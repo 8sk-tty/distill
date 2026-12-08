@@ -8,7 +8,7 @@
 //                     shared-source | proto-key (key=<sourceKey>) | missing-resolver | missing-resolver-proto | throwing-block |
 //                     async-block | hidden-blocks | timezone | controlled | rerender
 //                     (custom blocks e2e-throws / e2e-never-settles are registered for every scenario)
-//   noResolvers=1     register no resolver at all
+//   noResolvers=1     register no resolver at all (implied by missing-resolver; missing-resolver-proto passes a plain {})
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
 // The parent exposes `window.__distillParent` (rerender / setState / renders) and, for scenarios, a toolbar
@@ -54,7 +54,9 @@ const width = params.get("width");
 const rows = Number(params.get("rows") ?? 100_000);
 const delay = Number(params.get("delay") ?? 0);
 const scenario = params.get("scenario");
-const noResolvers = params.get("noResolvers") === "1" || scenario?.startsWith("missing-resolver") === true;
+const noResolvers = params.get("noResolvers") === "1" || scenario === "missing-resolver";
+// missing-resolver-proto hands the renderer a plain `{}` (what an app writes), with no resolver for "toString".
+const emptyPlainResolvers = scenario === "missing-resolver-proto";
 const lock = params.get("lock") === "1";
 const docUrl = params.get("docUrl");
 const probe: NonNullable<Window["__distill"]> = {
@@ -119,7 +121,7 @@ type Loaded = { doc?: unknown; blocks?: typeof E2eBlocks };
 
 function App({ loaded }: { loaded: Loaded }) {
   const doc = loaded.doc ?? (scenario === "rerender" ? samples["clean/monthly-report"] : undefined) ?? samples[name];
-  const memoResolvers = useMemo(() => (noResolvers ? undefined : buildResolvers(doc)), [doc]);
+  const memoResolvers = useMemo(() => (emptyPlainResolvers ? {} : noResolvers ? undefined : buildResolvers(doc)), [doc]);
   // R1: with `rerender` the parent hands the renderer a NEW `resolvers` object (same functions) on every render.
   const resolvers = scenario === "rerender" && memoResolvers ? { ...memoResolvers } : memoResolvers;
   const [renders, setRenders] = useState(0);
