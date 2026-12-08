@@ -11,8 +11,9 @@ export type TabsProps = ChoiceProps & { id?: string | undefined };
 
 const TAB_BASE =
   "ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:shrink-0 ds:cursor-pointer ds:items-center ds:justify-center ds:whitespace-nowrap ds:border-0 ds:border-b-2 ds:border-solid ds:bg-transparent ds:px-4 ds:text-sm ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
-// Selected state = underline + stronger text; the border exists on every tab so nothing shifts.
-const TAB_SELECTED = "ds:border-(color:--ds-primary) ds:text-(color:--ds-fg) ds:font-semibold";
+// Selected state = underline + stronger text colour. Same font weight and an existing (transparent)
+// border on every tab, so selecting a tab never changes any tab's size or position.
+const TAB_SELECTED = "ds:border-(color:--ds-primary) ds:text-(color:--ds-fg)";
 const TAB_IDLE = "ds:border-transparent ds:text-(color:--ds-muted-fg)";
 
 export function Tabs({ label, items, value, onChange, id }: TabsProps) {
