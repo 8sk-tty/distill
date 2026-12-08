@@ -3,7 +3,7 @@
 // this block only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows.
 import { useEffect, useRef, useState } from "react";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
-import type { Messages } from "../../internal/contracts.ts";
+import type { Messages, SpanWidth } from "../../internal/contracts.ts";
 import type {
   BlockComponentProps,
   Column,
@@ -36,18 +36,19 @@ interface ViewProps {
   messages: Messages;
   columns: Column[];
   scrollElement: HTMLElement | null | undefined;
+  width: SpanWidth;
   reportSettled(status: SettleStatus): void;
 }
 
 export function Table({ block, data, mode, target, tier, format, reportSettled }: BlockComponentProps<TableProps | undefined>) {
-  const { messages, scrollElement } = useBlockEnvironment();
+  const { messages, scrollElement, width } = useBlockEnvironment();
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
-  const view: ViewProps = { block, mode, target, tier, format, messages, columns, scrollElement, reportSettled };
+  const view: ViewProps = { block, mode, target, tier, format, messages, columns, scrollElement, width, reportSettled };
   let content;
   if (data === undefined) {
     // Unusable data (the frame normally shows its own fallback): still settle.
     content = (
-      <TableRoot next={decideSettle(undefined)} resetKey="no-data" reportSettled={reportSettled}>
+      <TableRoot next={decideSettle(undefined)} resetKey="no-data" data={data} width={width} reportSettled={reportSettled}>
         <Message>{messages.error}</Message>
       </TableRoot>
     );
@@ -91,9 +92,9 @@ function Loading({ messages }: { messages: Messages }) {
 // ---------------------------------------------------------------------------------------
 
 function PrintView(view: ViewProps & { data: PrintDatasetState }) {
-  const { data, messages, columns, format, reportSettled } = view;
+  const { data, messages, columns, format, width, reportSettled } = view;
   return (
-    <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} reportSettled={reportSettled}>
+    <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} data={data} width={width} reportSettled={reportSettled}>
       {data.status === "loading" ? <Loading messages={messages} /> : <PrintTable data={data} columns={columns} format={format} messages={messages} />}
     </TableRoot>
   );
@@ -104,7 +105,7 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
 // ---------------------------------------------------------------------------------------
 
 function InlineView(view: ViewProps & { data: InlineDatasetState }) {
-  const { data, messages, columns, format, tier, scrollElement, reportSettled, block } = view;
+  const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } = view;
   const source: RowSource = {
     kind: "inline",
     total: data.rows.length,
@@ -116,7 +117,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
     retry: () => {},
   };
   return (
-    <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} reportSettled={reportSettled}>
+    <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} data={data} width={width} reportSettled={reportSettled}>
       {data.status === "empty" || data.rows.length === 0 ? (
         <Message>{messages.empty}</Message>
       ) : (
@@ -142,7 +143,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
 // ---------------------------------------------------------------------------------------
 
 function RefView(view: ViewProps & { data: RefDatasetState }) {
-  const { data, messages, columns, format, tier, scrollElement, reportSettled, block } = view;
+  const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } = view;
   const resetKey = resetKeyOf(view, data);
   // The first range the table asked for decides the status; scrolling never changes it.
   const [first, setFirst] = useState<{ key: string; range: [number, number] } | null>(null);
@@ -192,7 +193,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       />
     );
   return (
-    <TableRoot next={decideSettle(data, firstRows)} resetKey={resetKey} reportSettled={reportSettled}>
+    <TableRoot next={decideSettle(data, firstRows)} resetKey={resetKey} data={data} width={width} reportSettled={reportSettled}>
       {body}
     </TableRoot>
   );

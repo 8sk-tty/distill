@@ -20,12 +20,18 @@ const visibleRows = (clientHeight: number) => Math.ceil(clientHeight / ROW_HEIGH
 const STUB_FORMATTER_ERROR = /Currency code is required with currency style/;
 
 async function open(page: Page, sample: string, options: Parameters<typeof e2eUrl>[1], viewportWidth: number) {
+  // A page-level crash (pageerror) and a block-level crash caught by an error boundary (React logs it as a console error).
   const pageErrors: string[] = [];
   page.on("pageerror", (e) => pageErrors.push(String(e)));
+  page.on("console", (m) => {
+    if (m.type() === "error") pageErrors.push(m.text());
+  });
   await page.setViewportSize({ width: viewportWidth, height: 800 });
   await page.goto(e2eUrl(sample, { width: viewportWidth, ...options }));
   try {
     await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
+    // With an error boundary the page is ready but the table block shows a fallback.
+    if (pageErrors.some((m) => STUB_FORMATTER_ERROR.test(m))) throw new Error(`the stub formatter threw: ${pageErrors.join(" | ")}`);
   } catch (error) {
     test.fixme(pageErrors.some((m) => STUB_FORMATTER_ERROR.test(m)), "the stub formatter throws for currency without meta.currency (needs T1.5)");
     throw error;
@@ -113,8 +119,10 @@ for (const mode of MODES) {
       test("the page never overflows horizontally; the table has no inner vertical scroll", async ({ page }) => {
         expect(await pageOverflowX(page)).toBeLessThanOrEqual(0);
         const scroller = block(page, "detail").locator("[data-distill-table-scroller]");
-        const { sh, ch } = await scroller.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
+        const { sh, ch, sw, cw } = await scroller.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth }));
         expect(sh).toBeLessThanOrEqual(ch + 1);
+        // 4 columns of at least 120px do not fit in a 390px page: the table scrolls inside the block
+        if (width === 390) expect(sw).toBeGreaterThan(cw);
       });
 
       test("screenshot", async ({ page }) => {
@@ -163,12 +171,16 @@ test("ref table: a skeleton is shown while the first page is loading, and the bl
 
 const REAL = "needs the real data layer (T1.4)";
 
+// Both samples have an "orders-table" ref table: clean/ref-table and clean/monthly-report (report mode first).
+const REF_SAMPLES = ["clean/ref-table", "clean/monthly-report"] as const;
+
 for (const mode of MODES) {
   test.describe(`ref table, ${mode}, 1280px`, () => {
-    test.fixme(`rendered rows stay within visible + DOM_ROW_MARGIN (100k rows), last rows reachable, no errors — ${REAL}`, async ({ page }) => {
+    for (const sample of REF_SAMPLES) {
+    test.fixme(`rendered rows stay within visible + DOM_ROW_MARGIN (100k rows, ${sample}), last rows reachable, no errors — ${REAL}`, async ({ page }) => {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(String(e)));
-      await open(page, "clean/ref-table", { mode, rows: 100_000 }, 1280);
+      await open(page, sample, { mode, rows: 100_000 }, 1280);
       const table = block(page, "orders-table");
       const scroller = table.locator("[data-distill-table-scroller]");
       await expect(table.locator("tbody tr[aria-rowindex]").first()).toBeVisible();
@@ -192,8 +204,9 @@ for (const mode of MODES) {
       expect(errors).toEqual([]);
       expect((await probe(page)).events).toBe(0);
       mkdirSync(EVIDENCE, { recursive: true });
-      await table.screenshot({ path: join(EVIDENCE, `table-ref-${mode}-1280.png`) });
+      await table.screenshot({ path: join(EVIDENCE, `table-ref-${sample.replace("clean/", "")}-${mode}-1280.png`) });
     });
+    }
 
     test.fixme(`sort: a header click changes aria-sort and calls the resolver again — ${REAL}`, async ({ page }) => {
       await open(page, "clean/ref-table", { mode, rows: 100_000 }, 1280);
@@ -222,7 +235,8 @@ test.describe("ref table, narrow (390px)", () => {
     expect(dims.sh).toBeLessThanOrEqual(dims.ch + 1);
     expect(dims.sw).toBeGreaterThan(dims.cw); // 5 columns do not fit in 390px: horizontal scroll inside the block
     expect(await pageOverflowX(page)).toBeLessThanOrEqual(0);
-    const bound = visibleRows(800) + DOM_ROW_MARGIN;
+    const viewportHeight = await page.evaluate(() => window.innerHeight); // the page scrolls: its viewport is the virtualiser's
+    const bound = visibleRows(viewportHeight) + DOM_ROW_MARGIN;
     expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
     // scroll the page to the end
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

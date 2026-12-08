@@ -9,15 +9,24 @@ import { SETTLED_ATTR } from "./constants.ts";
  * The latch stores the first final status, not a "has reported" flag: StrictMode (and a new
  * readiness generation) re-run the effect with the refs intact, and the status must reach the
  * re-registered handle again. The latch resets only when `resetKey` (value inputs) changes.
+ *
+ * What re-triggers the report is wider than what resets the latch: the frame registers the block
+ * with `[block, data, width, mode, target, tier]`, and a new generation resets a block whose inputs
+ * changed. So the (idempotent) report is repeated whenever `data` or `width` changes identity.
  */
 export function TableRoot({
   next,
   resetKey,
+  data,
+  width,
   reportSettled,
   children,
 }: {
   next: SettleStatus | undefined;
   resetKey: string;
+  /** Readiness compares the block's inputs by identity: a new `data` / `width` is reported again. */
+  data: unknown;
+  width: unknown;
   reportSettled(status: SettleStatus): void;
   children: ReactNode;
 }) {
@@ -33,6 +42,6 @@ export function TableRoot({
     if (!latched) return;
     rootRef.current?.setAttribute(SETTLED_ATTR, latched.status);
     reportSettled(latched.status);
-  }, [reportSettled, resetKey, next]);
+  }, [reportSettled, resetKey, next, data, width]);
   return <div ref={rootRef}>{children}</div>;
 }
