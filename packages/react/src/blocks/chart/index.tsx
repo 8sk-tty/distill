@@ -105,7 +105,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
   const chartRows = useMemo(() => toChartRows(sourceRows, cp.x, fields), [sourceRows, cp.x, fields.join("\u0000")]);
-  const hasPoints = chartRows.some((r) => fields.some((f) => r[f] !== null));
+  // A series without any value draws no geometry (and may render no group), so only series with data are probed.
+  const seriesWithPoints = fields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
 
   // Motion: only a dashboard on screen can animate, and only once the preference is known.
   const reducedMotion = useReducedMotion();
@@ -124,6 +125,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   );
 
   const [settled, setSettled] = useState<Settled | undefined>(undefined);
+  const [animationOffFor, setAnimationOff] = useState<object | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<HTMLDivElement>(null);
   // reportSettled is a fresh closure on most renders: read it through a ref, never as a dependency.
@@ -136,6 +138,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // "Painted" is not enough: Recharts re-lays out after its first paint (the Y axis measures its
   // tick labels) and an animated series keeps rewriting its geometry. So the chart settles
   // "success" once it is painted AND its subtree has been quiet for QUIET_MS, checked in a frame.
+  // Recharts also replays its animation on any re-render (even the one that shows
+  // data-distill-settled), so an animated chart first turns the animation off, waits for quiet
+  // again, and only then reports.
   useEffect(() => {
     if (decision.settle !== undefined) {
       reportRef.current(decision.settle);
@@ -147,6 +152,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     if (!plot) return;
     let cancelled = false;
     let done = false;
+    let animationOff = !animate;
     let frame = 0;
     let quietTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = (status: SettleStatus) => {
@@ -157,8 +163,13 @@ export function Chart(props: BlockComponentProps<unknown>) {
     };
     const check = () => {
       if (cancelled || done) return;
-      if (isPainted(plot, chartType, cp.series.length, hasPoints)) finish("success");
-      else schedule(); // not in the DOM yet (ResponsiveContainer measures after mount)
+      if (!isPainted(plot, chartType, seriesWithPoints, seriesWithPoints > 0)) return schedule(); // not in the DOM yet
+      if (!animationOff) {
+        animationOff = true;
+        setAnimationOff(token);
+        return schedule(); // the re-render may touch the SVG once more: wait for quiet again
+      }
+      finish("success");
     };
     const schedule = () => {
       if (quietTimer !== undefined) clearTimeout(quietTimer);
@@ -178,6 +189,15 @@ export function Chart(props: BlockComponentProps<unknown>) {
       if (quietTimer !== undefined) clearTimeout(quietTimer);
     };
   }, [token]);
+
+  // Carry-over (contract: useBlockSettle compares the frame's raw inputs with Object.is). The
+  // frame hands out fresh objects (width, data) on re-render; the readiness then resets this
+  // block to "unsettled" although nothing visible changed (our token did not). Re-send the
+  // current status for exactly those raw inputs. No state is set here, so this cannot loop.
+  useEffect(() => {
+    if (decision.settle !== undefined) reportRef.current(decision.settle);
+    else if (settled !== undefined && settled.token === token) reportRef.current(settled.status);
+  }, [data, width, block.props, mode, target, tier]);
 
   const settledAttr = decision.settle ?? (settled?.token === token ? settled.status : undefined);
   const rootProps = {
@@ -225,9 +245,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
         labels={labels}
         format={format}
         tier={tier}
-        // Recharts replays its animation whenever the chart re-renders for any reason (e.g. the re-render
-        // that shows data-distill-settled), so animation is only on until this chart has settled.
-        animate={animate && settled?.token !== token}
+        // Recharts replays its animation whenever the chart re-renders for any reason, so the animation
+        // is only on for the first paint of each input set (see the settle effect).
+        animate={animate && animationOffFor !== token}
         printSize={target === "print" ? printChartSize(width) : undefined}
         screenHeight={screenChartHeight(tier)}
         label={block.title ?? block.description ?? labels.join(", ")}
@@ -273,7 +293,7 @@ function PlotArea(p: PlotAreaProps) {
   const xColumn = columns.find((c) => c.key === cp.x);
   const kind = xFormatterKind(xColumn?.type);
   const formatX = (v: unknown): string => {
-    if (v === null || v === undefined || v === "") return "—";
+    if (v === null || v === undefined || v === "") return format.number(null);
     // A format from the document can make Intl throw (RangeError); show the raw value instead of losing the chart.
     return guarded(() => {
       switch (kind) {
@@ -293,7 +313,7 @@ function PlotArea(p: PlotAreaProps) {
     return s?.format ?? columns.find((c) => c.key === field)?.format;
   };
   const formatValue = (v: unknown, field: string) =>
-    guarded(() => format.number(typeof v === "number" ? v : null, seriesFormat(field)), v === null || v === undefined ? "—" : String(v));
+    guarded(() => format.number(typeof v === "number" ? v : null, seriesFormat(field)), v === null || v === undefined ? format.number(null) : String(v));
   // The Y axis has one scale, so it uses the format of the first series.
   const yField = cp.series[0]?.field ?? "";
 

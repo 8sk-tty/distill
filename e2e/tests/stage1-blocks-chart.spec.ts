@@ -117,17 +117,28 @@ test("target=print report: every chart has exactly the PRINT_CHART size (full or
 // `document.getAnimations()` is empty in every case and proves nothing. The probe instead counts
 // the MutationObserver batches (= frames) in which the chart SVG changed an attribute. A static
 // chart is written in a few passes (mount, then the Y axis re-measures its labels); an animating
-// series rewrites its geometry on every frame (tens of batches).
+// series rewrites its geometry on every frame. Batch counts shrink when frames are dropped under
+// load, so "animated" is proven differently: the height of the first bar at the moment it enters
+// the DOM is far below its final height (an animation grows it from 0).
 const MUTATION_PROBE = () => {
-  const w = window as unknown as { __chartBatches: number };
+  const w = window as unknown as { __chartBatches: number; __firstBarHeight?: number };
   w.__chartBatches = 0;
   new MutationObserver((records) => {
     if (records.some((r) => r.type === "attributes" && (r.target as Element).closest?.("svg.recharts-surface"))) w.__chartBatches++;
-  }).observe(document, { subtree: true, attributes: true });
+    if (w.__firstBarHeight === undefined) {
+      const bar = document.querySelector(".recharts-bar-rectangle");
+      if (bar) w.__firstBarHeight = bar.getBoundingClientRect().height;
+    }
+  }).observe(document, { subtree: true, attributes: true, childList: true });
 };
 const batches = (page: Page) => page.evaluate(() => (window as unknown as { __chartBatches: number }).__chartBatches);
+const barGrowth = (page: Page) =>
+  page.evaluate(() => {
+    const first = (window as unknown as { __firstBarHeight?: number }).__firstBarHeight ?? -1;
+    const final = document.querySelector(".recharts-bar-rectangle")?.getBoundingClientRect().height ?? -1;
+    return { first, final };
+  });
 const STATIC_MAX_BATCHES = 5;
-const ANIMATED_MIN_BATCHES = 12;
 
 /** After every chart reported success the geometry must not change any more. */
 async function expectFrozen(page: Page, ids: readonly string[]) {
@@ -145,6 +156,8 @@ test.describe("motion", () => {
       await open(page, "clean/monthly-report", { mode: "dashboard" });
       await expectFrozen(page, ["sales-chart", "mrr-chart"]);
       expect(await batches(page)).toBeLessThanOrEqual(STATIC_MAX_BATCHES);
+      const { first, final } = await barGrowth(page);
+      expect(first).toBeGreaterThan(final * 0.9);
       await page.screenshot({ path: join(EVIDENCE, "chart-monthly-report-dashboard-dark-reduced-motion.png"), fullPage: true });
     });
   });
@@ -167,7 +180,9 @@ test.describe("motion", () => {
     await page.addInitScript(MUTATION_PROBE);
     await open(page, "clean/monthly-report", { mode: "dashboard" });
     await expectFrozen(page, ["sales-chart", "mrr-chart"]);
-    expect(await batches(page)).toBeGreaterThanOrEqual(ANIMATED_MIN_BATCHES);
+    const { first, final } = await barGrowth(page);
+    expect(final).toBeGreaterThan(50);
+    expect(first).toBeLessThan(final * 0.8);
   });
 });
 
@@ -200,8 +215,11 @@ test.describe("narrow tier", () => {
     await open(page, "clean/monthly-report", { mode: "dashboard", width: 390 });
     await allSettled(page, ["sales-chart"]);
     const bar = chartOf(page, "sales-chart").locator(".recharts-bar-rectangle").nth(3);
-    await bar.scrollIntoViewIfNeeded();
-    await bar.tap();
+    // Tap by coordinates: Playwright's own "element is stable" wait can hang on a busy machine.
+    await bar.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const box = await bar.boundingBox();
+    expect(box).not.toBeNull();
+    await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2);
     const tooltip = chartOf(page, "sales-chart").locator(".recharts-tooltip-wrapper");
     await expect(tooltip).toBeVisible();
     await expect(tooltip.locator(".recharts-tooltip-item")).toHaveCount(1);
