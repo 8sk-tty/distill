@@ -1,0 +1,115 @@
+// Server-render smoke checks of the composition root (react-dom/server: no DOM simulation, no effects).
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
+import type { DistillRendererProps } from "../src/types.ts";
+
+const SAMPLES = join(import.meta.dirname, "../../../samples");
+const sample = (name: string) => JSON.parse(readFileSync(join(SAMPLES, `${name}.json`), "utf8"));
+const html = (props: Partial<DistillRendererProps> & { document: unknown }) => renderToStaticMarkup(createElement(DistillRenderer, props));
+const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
+
+describe("root element", () => {
+  test("attributes, class, container-type and theme", () => {
+    const out = html({ document: sample("clean/kpi-dashboard"), mode: "report", theme: "shadcn", className: "mine" });
+    expect(out).toContain("data-distill-root");
+    expect(out).toContain('data-distill-mode="report"');
+    expect(out).toContain('data-distill-target="screen"');
+    expect(out).toContain('data-distill-tier="wide"');
+    expect(out).toContain('data-ds-theme="shadcn"');
+    expect(out).toContain('class="ds-root mine"');
+    expect(out).toContain("container-type:inline-size");
+  });
+  test('target="print": tier print and no container-type', () => {
+    const out = html({ document: sample("clean/kpi-dashboard"), target: "print" });
+    expect(out).toContain('data-distill-target="print"');
+    expect(out).toContain('data-distill-tier="print"');
+    expect(out).not.toContain("container-type");
+  });
+  test('mode "slides" is rendered as report', () => {
+    expect(html({ document: sample("clean/kpi-dashboard"), mode: "slides" })).toContain('data-distill-mode="report"');
+  });
+  test("the print copy is not mounted eagerly", () => {
+    expect(html({ document: sample("clean/kpi-dashboard") })).not.toContain("data-distill-print-copy");
+  });
+});
+
+describe("banner and fallbacks", () => {
+  test("minRenderer too new: a banner with the version, the document still renders", () => {
+    const out = html({ document: sample("compat/min-renderer-too-new") });
+    expect(out).toContain('data-tone="warning"');
+    expect(out).toContain("9.0.0");
+    expect(out).toContain("data-distill-block");
+  });
+  test("no banner for a document that fits", () => {
+    expect(html({ document: sample("clean/kpi-dashboard") })).not.toContain('data-tone="warning"');
+  });
+  test("an unknown block: one invalid fallback, siblings survive", () => {
+    const out = html({ document: sample("compat/unknown-block") });
+    expect(count(out, /data-fallback="invalid"/g)).toBe(1);
+    expect(count(out, /data-distill-block="/g)).toBeGreaterThanOrEqual(3); // root + two siblings
+  });
+  test("an unknown root: exactly one fallback for the document", () => {
+    const out = html({ document: sample("compat/unknown-root") });
+    expect(count(out, /data-fallback=/g)).toBe(1);
+    expect(out).toContain('data-fallback="invalid"');
+  });
+  test("a document that cannot be read: one fallback in the root", () => {
+    const out = html({ document: "not a document" });
+    expect(count(out, /data-fallback=/g)).toBe(1);
+    expect(out).toContain("data-distill-root");
+  });
+  test("reserved chart type: that block falls back as unsupported, the sibling renders", () => {
+    const out = html({ document: sample("reserved/pie-chart") });
+    expect(out).toContain('data-fallback="unsupported"');
+    expect(out).toContain("data-distill-block=\"after\"");
+  });
+  test("url dataset: the table falls back as unsupported", () => {
+    expect(html({ document: sample("reserved/url-dataset") })).toContain('data-fallback="unsupported"');
+  });
+  test("a ref table without a resolver falls back as missing-resolver; with one it does not", () => {
+    expect(html({ document: sample("clean/ref-table") })).toContain('data-fallback="missing-resolver"');
+    const withResolver = html({ document: sample("clean/ref-table"), resolvers: { orders: async () => ({ rows: [], total: 0 }) } });
+    expect(withResolver).not.toContain("missing-resolver");
+  });
+});
+
+describe("hidden blocks (R3)", () => {
+  const doc = {
+    version: "1",
+    meta: { title: "t" },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        { id: "dash-only", type: "markdown", props: { content: "a" }, visibility: ["dashboard"] },
+        { id: "report-only", type: "markdown", props: { content: "b" }, visibility: ["report"] },
+        { id: "both", type: "markdown", props: { content: "c" } },
+      ],
+    },
+  };
+  test("a block hidden for the mode is not mounted", () => {
+    const dash = html({ document: doc, mode: "dashboard" });
+    expect(dash).toContain('data-distill-block="dash-only"');
+    expect(dash).not.toContain('data-distill-block="report-only"');
+    const rep = html({ document: doc, mode: "report" });
+    expect(rep).toContain('data-distill-block="report-only"');
+    expect(rep).not.toContain('data-distill-block="dash-only"');
+  });
+  test("a hidden root mounts nothing", () => {
+    const out = html({ document: { ...doc, root: { ...doc.root, visibility: ["report"] } }, mode: "dashboard" });
+    expect(out).not.toContain("data-distill-block");
+  });
+});
+
+describe("custom blocks", () => {
+  test("an unregistered custom block is an invalid fallback; the document survives", () => {
+    const out = html({
+      document: { version: "1", meta: { title: "t" }, root: { id: "root", type: "grid", children: [{ id: "c", type: "custom", name: "funnel", props: {} }] } },
+    });
+    expect(out).toContain("data-fallback");
+  });
+});

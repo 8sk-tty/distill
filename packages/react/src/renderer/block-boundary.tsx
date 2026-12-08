@@ -1,0 +1,33 @@
+import { Component, type ReactNode } from "react";
+import { deriveFromError, deriveFromProps, INITIAL_BOUNDARY, type BoundaryState } from "./boundary-state.ts";
+
+interface Props {
+  /** Changes with the document: a new document gives a failed block another chance. */
+  resetKey: unknown;
+  /** Called from `componentDidCatch`. Deduplication is the renderer's job (one guard for both trees). */
+  onCatch(error: unknown): void;
+  /** Shown instead of the block after it threw (a `render-error` Fallback). */
+  fallback: ReactNode;
+  children: ReactNode;
+}
+
+/** Isolates one block: a throw shows `fallback` and reports it, siblings survive. */
+export class BlockBoundary extends Component<Props, BoundaryState> {
+  override state: BoundaryState = INITIAL_BOUNDARY;
+
+  static getDerivedStateFromError(error: unknown): BoundaryState {
+    return deriveFromError(error);
+  }
+
+  static getDerivedStateFromProps(props: Props, state: BoundaryState): BoundaryState {
+    return deriveFromProps(state, props.resetKey);
+  }
+
+  override componentDidCatch(error: unknown): void {
+    this.props.onCatch(error);
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
