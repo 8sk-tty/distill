@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { defaultRangeExtractor } from "@tanstack/react-virtual";
 import {
   ariaSortFor,
+  awaitsScrollElement,
   decideSettle,
   displayedColumns,
   displayState,
@@ -9,6 +10,7 @@ import {
   nextLatch,
   nextSort,
   requestRangeFor,
+  retryStep,
   settleResetKey,
   shouldReport,
   shouldVirtualize,
@@ -296,7 +298,7 @@ describe("one displayed state for body and settle (review fix 1)", () => {
   });
 });
 
-describe("settle latch (review fix 2 and 3)", () => {
+describe("settle latch (review rounds 1 and 2)", () => {
   test("the first final status is latched; undefined keeps waiting", () => {
     expect(nextLatch(undefined, undefined)).toBeUndefined();
     expect(nextLatch(undefined, "success")).toBe("success");
@@ -305,47 +307,78 @@ describe("settle latch (review fix 2 and 3)", () => {
   test("success is final", () => {
     expect(nextLatch("success", undefined)).toBe("success");
     expect(nextLatch("success", "error")).toBe("success");
+    expect(nextLatch("success", "error", true)).toBe("success");
   });
-  test("an error upgrades to success (row retry recovered) and to nothing else", () => {
-    expect(nextLatch("error", "success")).toBe("success");
-    expect(nextLatch("error", undefined)).toBe("error");
-    expect(nextLatch("error", "error")).toBe("error");
-    expect(nextLatch("empty", "success")).toBe("empty");
+  test("an error upgrades to success only with the retry-recovered signal, not because another range loaded", () => {
+    expect(nextLatch("error", "success")).toBe("error"); // plain scroll to a loaded range
+    expect(nextLatch("error", "success", false)).toBe("error");
+    expect(nextLatch("error", "success", true)).toBe("success");
+    expect(nextLatch("error", undefined, true)).toBe("error");
+    expect(nextLatch("empty", "success", true)).toBe("empty");
   });
-  test("a latched error is re-reported only while the current state still shows an error", () => {
-    expect(shouldReport("error", "error")).toBe(true);
-    expect(shouldReport("error", undefined)).toBe(false); // retry pending
-    expect(shouldReport("error", "success")).toBe(false);
-    expect(shouldReport("success", undefined)).toBe(true);
-    expect(shouldReport("empty", "empty")).toBe(true);
-    expect(shouldReport(undefined, "success")).toBe(false);
+  test("everything is re-reported except a latched error while a retry is pending", () => {
+    expect(shouldReport("error", false)).toBe(true); // also while the new range after a plain scroll is pending
+    expect(shouldReport("error", true)).toBe(false);
+    expect(shouldReport("success", true)).toBe(true);
+    expect(shouldReport("success", false)).toBe(true);
+    expect(shouldReport("empty", false)).toBe(true);
+    expect(shouldReport(undefined, false)).toBe(false);
   });
-  test("failed rows -> retry -> loaded: error, then success is reported", () => {
+  test("plain scroll after an error: still reported as error while the new range is pending, no upgrade when it loads", () => {
     let latched = nextLatch(undefined, decideSettle(ref("ready"), [loaded(0), failed]));
     expect(latched).toBe("error");
-    expect(shouldReport(latched, decideSettle(ref("ready"), [loaded(0), failed]))).toBe(true);
-    // retry in flight: nothing is re-reported
-    const pendingNext = decideSettle(ref("ready"), [loaded(0), pending]);
-    expect(pendingNext).toBeUndefined();
-    latched = nextLatch(latched, pendingNext);
-    expect(shouldReport(latched, pendingNext)).toBe(false);
-    // recovered
-    const okNext = decideSettle(ref("ready"), [loaded(0), loaded(1)]);
-    latched = nextLatch(latched, okNext);
-    expect(latched).toBe("success");
-    expect(shouldReport(latched, okNext)).toBe(true);
+    const pendingRange = decideSettle(ref("ready"), [pending, pending]);
+    latched = nextLatch(latched, pendingRange, false);
+    expect(shouldReport(latched, false)).toBe(true);
+    latched = nextLatch(latched, decideSettle(ref("ready"), [loaded(900), loaded(901)]), false);
+    expect(latched).toBe("error");
   });
-  test("eviction after a far scroll cannot unsettle: the range now shows pending rows, success stays", () => {
+  test("retry tracking: requested -> loading -> recovered", () => {
+    expect(retryStep("idle", [failed])).toEqual({ phase: "idle", recovered: false });
+    expect(retryStep("requested", [loaded(0), failed])).toEqual({ phase: "requested", recovered: false }); // data layer not updated yet
+    expect(retryStep("requested", [loaded(0), pending])).toEqual({ phase: "loading", recovered: false });
+    expect(retryStep("loading", [pending, pending])).toEqual({ phase: "loading", recovered: false });
+    expect(retryStep("loading", [loaded(0), loaded(1)])).toEqual({ phase: "idle", recovered: true });
+    expect(retryStep("loading", [loaded(0), failed])).toEqual({ phase: "idle", recovered: false }); // failed again
+    expect(retryStep("requested", [loaded(0), loaded(1)])).toEqual({ phase: "idle", recovered: true }); // loaded without a pending frame
+    expect(retryStep("requested", undefined)).toEqual({ phase: "requested", recovered: false });
+  });
+  test("failed rows -> retry -> loaded: error, withheld during the retry, then success", () => {
+    const failedRows = [loaded(0), failed];
+    let latched = nextLatch(undefined, decideSettle(ref("ready"), failedRows));
+    expect(latched).toBe("error");
+    let phase = retryStep("requested", [loaded(0), pending]); // retry() called, rows pending
+    expect(shouldReport(latched, phase.phase !== "idle")).toBe(false);
+    phase = retryStep(phase.phase, [loaded(0), loaded(1)]);
+    expect(phase).toEqual({ phase: "idle", recovered: true });
+    latched = nextLatch(latched, decideSettle(ref("ready"), [loaded(0), loaded(1)]), phase.recovered);
+    expect(latched).toBe("success");
+    expect(shouldReport(latched, false)).toBe(true);
+  });
+  test("eviction after a far scroll cannot unsettle: success stays and is reported", () => {
     let latched = nextLatch(undefined, decideSettle(ref("ready"), [loaded(0), loaded(1)]));
     expect(latched).toBe("success");
-    const afterScroll = decideSettle(ref("ready"), [pending, pending]); // far range, not loaded yet
+    const afterScroll = decideSettle(ref("ready"), [pending, pending]);
     latched = nextLatch(latched, afterScroll);
     expect(latched).toBe("success");
-    expect(shouldReport(latched, afterScroll)).toBe(true);
+    expect(shouldReport(latched, false)).toBe(true);
   });
   test("before anything is latched, the CURRENT range decides (not the first one asked for)", () => {
-    // first range pending (evicted / never loaded), current range loaded -> settles
     expect(decideSettle(ref("ready"), [loaded(500), loaded(501)])).toBe("success");
     expect(decideSettle(ref("ready"), [loaded(500), pending])).toBeUndefined();
+  });
+});
+
+describe("awaitsScrollElement (host scroll container not attached yet)", () => {
+  test("narrow + null + virtual rows waits; undefined means the page", () => {
+    expect(awaitsScrollElement("narrow", null, "ref", 10)).toBe(true);
+    expect(awaitsScrollElement("narrow", null, "inline", 201)).toBe(true);
+    expect(awaitsScrollElement("narrow", undefined, "ref", 10)).toBe(false);
+    expect(awaitsScrollElement("narrow", {}, "ref", 10)).toBe(false);
+  });
+  test("plain inline rows and other tiers never wait", () => {
+    expect(awaitsScrollElement("narrow", null, "inline", 12)).toBe(false);
+    expect(awaitsScrollElement("wide", null, "ref", 1000)).toBe(false);
+    expect(awaitsScrollElement("print", null, "ref", 1000)).toBe(false);
   });
 });

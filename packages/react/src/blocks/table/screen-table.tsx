@@ -39,7 +39,11 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 export function ScreenTable(props: ScreenTableProps) {
   const { source, tier } = props;
   if (!shouldVirtualize(source.kind, source.total)) return <PlainTable {...props} />;
-  if (tier === "narrow") return props.scrollElement ? <ElementPagedTable {...props} scrollElement={props.scrollElement} /> : <WindowPagedTable {...props} />;
+  if (tier === "narrow") {
+    // `null` = the host's scroll container is not attached yet: the views wait and never mount this.
+    if (props.scrollElement === null) return null;
+    return props.scrollElement ? <ElementPagedTable {...props} scrollElement={props.scrollElement} /> : <WindowPagedTable {...props} />;
+  }
   return <InnerScrollTable {...props} />;
 }
 
@@ -158,33 +162,30 @@ function InnerScrollTable(props: ScreenTableProps) {
 function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement: HTMLElement | null | undefined): number {
   const [margin, setMargin] = useState(0);
   const measureRef = useRef<() => void>(() => {});
-  measureRef.current = () => {
-    const body = bodyRef.current;
-    if (!body) return;
-    const top = body.getBoundingClientRect().top;
-    const next = scrollElement ? top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop : top + window.scrollY;
-    setMargin((prev) => (Math.abs(prev - next) < 1 ? prev : Math.round(next)));
-  };
-  // Re-measured after every commit (cheap, guarded), on resize and when the page layout changes.
+  // Re-measured after every commit (cheap, guarded: state only changes with the value).
   useIsoLayoutEffect(() => {
+    measureRef.current = () => {
+      const body = bodyRef.current;
+      if (!body) return;
+      const top = body.getBoundingClientRect().top;
+      const next = scrollElement ? top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop : top + window.scrollY;
+      setMargin((prev) => (Math.abs(prev - next) < 1 ? prev : Math.round(next)));
+    };
     measureRef.current();
   });
+  // Window resize and layout changes around the table. A scroll element's own scroll never changes
+  // the margin (it is measured relative to its content), so there is no scroll listener.
   useEffect(() => {
     const measure = () => measureRef.current();
     window.addEventListener("resize", measure);
-    // The page layout above the table can change without a render of the table: watch it.
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     observer?.observe(document.body);
-    // With a host scroll container: its own size, its content (first child) and its scroll events.
-    // `measure` only sets state when the rounded value changed, so scrolling does not re-render.
     if (scrollElement) {
-      scrollElement.addEventListener("scroll", measure, { passive: true });
       observer?.observe(scrollElement);
       if (scrollElement.firstElementChild) observer?.observe(scrollElement.firstElementChild);
     }
     return () => {
       window.removeEventListener("resize", measure);
-      scrollElement?.removeEventListener("scroll", measure);
       observer?.disconnect();
     };
   }, [scrollElement]);

@@ -17,7 +17,7 @@ import type {
 } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
 import { INITIAL_REQUEST_END, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
-import { decideSettle, displayedColumns, displayState, settleResetKey } from "./logic.ts";
+import { awaitsScrollElement, decideSettle, displayedColumns, displayState, retryStep, settleResetKey, type RetryPhase } from "./logic.ts";
 import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
@@ -118,9 +118,13 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
     ensureRange: () => {},
     retry: () => {},
   };
+  // Host scroll container not attached yet: wait without settling.
+  const waiting = displayState(data) === "table" && awaitsScrollElement(tier, scrollElement, "inline", source.total);
   return (
-    <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} data={data} width={width} reportSettled={reportSettled}>
-      {displayState(data) === "empty" ? (
+    <TableRoot next={waiting ? undefined : decideSettle(data)} resetKey={resetKeyOf(view, data)} data={data} width={width} reportSettled={reportSettled}>
+      {waiting ? (
+        <Loading messages={messages} />
+      ) : displayState(data) === "empty" ? (
         <Message>{messages.empty}</Message>
       ) : (
         <ScreenTable
@@ -162,21 +166,38 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
     if (data.status === "loading") latestEnsure.current(0, INITIAL_REQUEST_END);
   }, [data.status, resetKey]);
 
+  // Explicit retry (a failed row or the retry button): the report of a latched error is withheld while
+  // it runs, and a latched error may only upgrade to success once the retried range loaded.
+  const [retryState, setRetryState] = useState<{ key: string; phase: RetryPhase; recovered: boolean }>({ key: resetKey, phase: "idle", recovered: false });
+  const current = retryState.key === resetKey ? retryState : { key: resetKey, phase: "idle" as RetryPhase, recovered: false };
+  useEffect(() => {
+    setRetryState((prev) => {
+      if (prev.key !== resetKey || prev.phase === "idle") return prev;
+      const step = retryStep(prev.phase, visibleRows);
+      return step.phase === prev.phase && !step.recovered ? prev : { key: prev.key, phase: step.phase, recovered: step.recovered };
+    });
+  });
+  const retry = () => {
+    data.retry();
+    setRetryState({ key: resetKey, phase: "requested", recovered: false });
+  };
+
   const source: RowSource = {
     kind: "ref",
     total: data.total ?? 0,
     getRow: data.getRow,
     ensureRange: data.ensureRange,
-    retry: data.retry,
+    retry,
   };
   const state = displayState(data);
+  const waiting = state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   let body;
-  if (state === "loading") body = <Loading messages={messages} />;
+  if (state === "loading" || waiting) body = <Loading messages={messages} />;
   else if (state === "error")
     body = (
       <>
         <Message>{messages.error}</Message>
-        <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
+        <RetryButton onClick={retry}>{messages.retry}</RetryButton>
       </>
     );
   else if (state === "empty") body = <Message>{messages.empty}</Message>;
@@ -199,7 +220,15 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       />
     );
   return (
-    <TableRoot next={decideSettle(data, visibleRows)} resetKey={resetKey} data={data} width={width} reportSettled={reportSettled}>
+    <TableRoot
+      next={waiting ? undefined : decideSettle(data, visibleRows)}
+      resetKey={resetKey}
+      data={data}
+      width={width}
+      retrying={current.phase !== "idle" && state === "table"}
+      upgrade={current.recovered}
+      reportSettled={reportSettled}
+    >
       {body}
     </TableRoot>
   );

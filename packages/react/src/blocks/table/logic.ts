@@ -136,23 +136,49 @@ export function decideSettle(data: DatasetState | undefined, visibleRows?: reado
 }
 
 /**
- * The latched status: "success" is final (eviction after a far scroll never unsettles it), a latched
- * "error" upgrades to "success" once the visible rows recovered (row retry), and the first final
- * status is latched. Anything else keeps the latch.
+ * The latched status: "success" is final (eviction after a far scroll never unsettles it) and the
+ * first final status is latched. A latched "error" upgrades to "success" only when `upgrade` is
+ * set, i.e. after `retry()` was called and the retried range loaded; a different range that merely
+ * happens to be loaded after a plain scroll does not recover anything.
  */
-export function nextLatch(latched: SettleStatus | undefined, next: SettleStatus | undefined): SettleStatus | undefined {
+export function nextLatch(latched: SettleStatus | undefined, next: SettleStatus | undefined, upgrade = false): SettleStatus | undefined {
   if (latched === undefined) return next;
-  if (latched === "error" && next === "success") return "success";
+  if (latched === "error" && upgrade && next === "success") return "success";
   return latched;
 }
 
 /**
- * Whether the latched status may be (re-)reported now: "success" and "empty" stay valid; a latched
- * "error" only while the current state still shows an error (not while a retry is pending).
+ * Whether the latched status may be (re-)reported now. Everything is re-reported (a plain scroll
+ * never unsettles), except a latched "error" while an explicit retry is pending.
  */
-export function shouldReport(latched: SettleStatus | undefined, next: SettleStatus | undefined): latched is SettleStatus {
+export function shouldReport(latched: SettleStatus | undefined, retrying: boolean): latched is SettleStatus {
   if (latched === undefined) return false;
-  return latched === "error" ? next === "error" : true;
+  return !(latched === "error" && retrying);
+}
+
+/** Retry tracking: "requested" (retry() called) -> "loading" (rows pending) -> "idle" (rows settled again). */
+export type RetryPhase = "idle" | "requested" | "loading";
+
+export function retryStep(phase: RetryPhase, rows: readonly RowState[] | undefined): { phase: RetryPhase; recovered: boolean } {
+  if (phase === "idle" || !rows || rows.length === 0) return { phase, recovered: false };
+  const pending = rows.some((r) => r.state === "pending");
+  const failed = rows.some((r) => r.state === "failed");
+  if (phase === "requested") {
+    if (pending) return { phase: "loading", recovered: false };
+    // Rows already loaded again (nothing was shown as pending), or still the old failures.
+    return failed ? { phase, recovered: false } : { phase: "idle", recovered: true };
+  }
+  if (pending) return { phase, recovered: false };
+  return { phase: "idle", recovered: !failed };
+}
+
+/**
+ * Narrow tier with a host scroll container whose ref is not attached yet (`scrollElement === null`):
+ * a virtual table has nothing to scroll against, so the block waits (placeholder, no settle).
+ * `undefined` means "use the page".
+ */
+export function awaitsScrollElement(tier: string, scrollElement: unknown, kind: "inline" | "ref", total: number): boolean {
+  return tier === "narrow" && scrollElement === null && shouldVirtualize(kind, total);
 }
 
 /**

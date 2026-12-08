@@ -284,3 +284,32 @@ describe("aria-rowindex is consistent for loaded, pending and failed rows (revie
     for (const n of [2, 3, 4]) expect(html).toContain(`aria-rowindex="${n}"`);
   });
 });
+
+describe("failed-row retry and a not-yet-attached scroll container (review round 2)", () => {
+  test("the failed-row retry button is a 44px touch target without growing the 36px row", () => {
+    const data = ref({ total: 3 }, () => ({ state: "failed", error: new Error("x") }));
+    const html = render(data).html;
+    const button = html.match(/<button[^>]*>[^<]*<\/button>/g)?.find((b) => b.includes(messages.retry)) ?? "";
+    expect(button).toContain("min-height:44px");
+    expect(button).toContain("min-width:44px");
+    expect(button).toContain(`margin-block:${(ROW_HEIGHT_PX - 44) / 2}px`);
+  });
+  test("narrow + scrollElement null: placeholder, no table and nothing mounted", () => {
+    const withNull = { ...env, scrollElement: null };
+    const html = renderToString(
+      <BlockEnvironmentContext.Provider value={withNull}>
+        <Table
+          block={{ id: "t", type: "table", title: "Orders", dataset: "ds", props: undefined }}
+          data={ref()}
+          mode="dashboard"
+          target="screen"
+          tier="narrow"
+          format={format}
+          reportSettled={() => {}}
+        />
+      </BlockEnvironmentContext.Provider>,
+    );
+    expect(html).not.toContain("<table");
+    expect(html).toContain('aria-busy="true"');
+  });
+});

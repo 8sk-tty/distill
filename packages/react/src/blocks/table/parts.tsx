@@ -145,7 +145,9 @@ export function FailedRow({ columnCount, rowIndex, messages, onRetry }: { column
           <button
             type="button"
             onClick={onRetry}
-            className="ds:relative ds:cursor-pointer ds:underline ds:after:absolute ds:after:-inset-y-1 ds:after:inset-x-0 ds:after:content-['']"
+            className="ds:inline-flex ds:cursor-pointer ds:items-center ds:justify-center ds:underline"
+            // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding.
+            style={{ minHeight: MIN_TOUCH_TARGET_PX, minWidth: MIN_TOUCH_TARGET_PX, marginBlock: (ROW_HEIGHT_PX - MIN_TOUCH_TARGET_PX) / 2 }}
           >
             {messages.retry}
           </button>

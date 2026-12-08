@@ -10,9 +10,10 @@ import { nextLatch, shouldReport } from "./logic.ts";
  * The latch stores the first final status, not a "has reported" flag: StrictMode (and a new
  * readiness generation) re-run the effect with the refs intact, and the status must reach the
  * re-registered handle again. The latch resets only when `resetKey` (value inputs) changes.
- * "success" is final; a latched "error" upgrades to "success" when the rows recovered (row retry);
- * a latched "error" is re-reported only while the current state still shows an error
- * (`nextLatch` / `shouldReport`).
+ * "success" is final; a latched "error" upgrades to "success" only after retry() recovered the
+ * range (`upgrade`); it keeps being re-reported (a plain scroll never unsettles) except while a
+ * retry is pending, when the report and `data-distill-settled` are withheld (`nextLatch` /
+ * `shouldReport`).
  *
  * What re-triggers the report is wider than what resets the latch: the frame registers the block
  * with `[block, data, width, mode, target, tier]`, and a new generation resets a block whose inputs
@@ -23,9 +24,13 @@ export function TableRoot({
   resetKey,
   data,
   width,
+  retrying = false,
+  upgrade = false,
   reportSettled,
   children,
 }: {
+  retrying?: boolean;
+  upgrade?: boolean;
   next: SettleStatus | undefined;
   resetKey: string;
   /** Readiness compares the block's inputs by identity: a new `data` / `width` is reported again. */
@@ -41,11 +46,15 @@ export function TableRoot({
       latch.current = null;
       rootRef.current?.removeAttribute(SETTLED_ATTR);
     }
-    const status = nextLatch(latch.current?.status, next);
+    const status = nextLatch(latch.current?.status, next, upgrade);
     latch.current = status === undefined ? null : { key: resetKey, status };
-    if (!shouldReport(status, next)) return;
+    if (status === undefined) return;
+    if (!shouldReport(status, retrying)) {
+      rootRef.current?.removeAttribute(SETTLED_ATTR); // the attribute shows what was reported
+      return;
+    }
     rootRef.current?.setAttribute(SETTLED_ATTR, status);
     reportSettled(status);
-  }, [reportSettled, resetKey, next, data, width]);
+  }, [reportSettled, resetKey, next, data, width, retrying, upgrade]);
   return <div ref={rootRef}>{children}</div>;
 }
