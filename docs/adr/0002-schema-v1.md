@@ -275,6 +275,8 @@ type Resolver = (q: {
 | 後のフェーズで新しいブロック種別として追加 | stack、section、callout、image、page_break、divider（v0.2）、repeat（v1.0） |
 | v0.1 で列挙値を予約し、後で反映 | chartType（pie / donut は v0.2、scatter / heatmap / funnel / waterfall は v0.3）、データセットの type（url、v0.3） |
 
+未対応の機能の扱い（2026-12-08 追記）：v1 として正しいが、その版の Renderer がまだ描けないもの（予約した chartType の値、`url` データセット、v0.2 より前の `filters`、`control: "segmented"`、`mode: "slides"`）は、schema パッケージでは診断を出さない。代替表示や警告は Renderer が出す。schema パッケージは v1 の形の検証に徹し、Renderer の版ごとの対応状況を持たない。
+
 列挙値の追加について：古い Renderer は新しい値を知らないので、その値を持つブロックやデータセットだけを代替表示か無効にする（規則 A-2〜A-4）。これを v1 の中で許す変更に含める（規則 A-6）。予定済みの値は上の表のとおり v0.1 で予約し、予定外の値を足す場合も同じ扱いにする。
 
 ## 理由・検討した代替案
