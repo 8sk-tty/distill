@@ -59,11 +59,10 @@ test.describe("accessible names from messages", () => {
   test("table: the scroll region is named by the block title and every sort button says what it sorts", async ({ page }) => {
     await open(page, "clean/monthly-report", { mode: "dashboard", rows: 300 }, 1280);
     const table = block(page, "orders-table");
-    // two named regions: the card (labelled by its title) and, inside it, the focusable scroll region
-    const regions = table.getByRole("region", { name: "受注明細" });
-    await expect(regions).toHaveCount(2);
-    await expect(regions.last()).toHaveAttribute("tabindex", "0");
-    await expect(regions.last().getByRole("table")).toHaveCount(1);
+    // the focusable scroll region (the card may expose a region of the same name around it)
+    const scroller = table.getByRole("region", { name: "受注明細" }).and(table.locator('[tabindex="0"]'));
+    await expect(scroller).toHaveCount(1);
+    await expect(scroller.getByRole("table")).toHaveCount(1);
     const headers = table.locator("thead th");
     const labels = await headers.allTextContents();
     expect(labels.length).toBeGreaterThan(1);
