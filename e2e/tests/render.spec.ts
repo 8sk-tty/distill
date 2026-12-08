@@ -10,9 +10,11 @@
 //     reviews baselines on the PR). Without the flag these tests are skipped.
 //
 // Generate (or refresh) the baselines locally, from the worktree root:
-//   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm e2e -- render.spec.ts --update-snapshots
+//   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test tests/render.spec.ts --update-snapshots
 // Compare against existing baselines (no --update-snapshots):
-//   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm e2e -- render.spec.ts
+//   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test tests/render.spec.ts
+// (`pnpm e2e -- <file>` does not forward the file filter; it runs the whole suite, so never combine it
+// with --update-snapshots.)
 // Snapshots land in e2e/tests/render.spec.ts-snapshots/ (not committed). Locale ja-JP, time zone
 // Asia/Tokyo and the diff tolerance come from e2e/playwright.config.ts.
 import { expect, test, type Page } from "@playwright/test";
