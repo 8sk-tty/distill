@@ -15,8 +15,14 @@ export function SettlingFallback(props: {
   title?: string | undefined;
   message: string;
   blockId?: string | undefined;
-  /** Runs once after commit (e.g. reports `resolver_missing`). */
+  /** Runs after commit, again whenever `shownKey` changes (e.g. reports `resolver_missing`). */
   onShown?: (() => void) | undefined;
+  /**
+   * The current document version. The fallback stays mounted across versions while the reporter
+   * is recreated per version, so `onShown` must run again for the new one (R2: from an effect,
+   * never during render; report() dedupes by code + path inside a version).
+   */
+  shownKey?: unknown;
 }) {
   const { settleKey, kind, title, message, blockId } = props;
   const settle = useBlockSettle(settleKey, true, [kind, message]);
@@ -26,8 +32,10 @@ export function SettlingFallback(props: {
   shownRef.current = props.onShown;
   useEffect(() => {
     settleRef.current("error");
-    shownRef.current?.();
   }, [kind, message, settleKey]);
+  useEffect(() => {
+    shownRef.current?.();
+  }, [kind, message, settleKey, props.shownKey]);
   return (
     <div {...{ [ATTR.block]: blockId ?? settleKey, [ATTR.blockStatus]: "error" }}>
       <Fallback kind={kind} title={title} message={message} blockId={blockId} />
