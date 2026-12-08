@@ -1,6 +1,7 @@
 // Markup shared by the screen and print variants of the table block.
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
+import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, Row, SortSpec } from "../../types.ts";
 import { HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
@@ -37,6 +38,8 @@ export interface TableElementProps {
   /** Screen only: with `onSort` the headers are sort buttons. Print passes neither. */
   sort?: readonly SortSpec[];
   onSort?: (field: string) => void;
+  /** Screen only: `messages.sortBy`, the template of a sort button's name (`{label}` = the column label). */
+  sortByLabel?: string;
   /** Header stays visible in the inner scroller. */
   sticky?: boolean;
   /** Total body rows, set for virtual rows (`aria-rowcount` counts the header row too). */
@@ -44,7 +47,7 @@ export interface TableElementProps {
   children: ReactNode;
 }
 
-export function TableElement({ columns, sort = [], onSort, sticky = false, rowCount, children }: TableElementProps) {
+export function TableElement({ columns, sort = [], onSort, sortByLabel, sticky = false, rowCount, children }: TableElementProps) {
   const style: CSSProperties = onSort ? { minWidth: columns.length * MIN_COLUMN_WIDTH_PX } : {};
   return (
     <table
@@ -72,6 +75,7 @@ export function TableElement({ columns, sort = [], onSort, sticky = false, rowCo
                   <button
                     type="button"
                     onClick={() => onSort(column.key)}
+                    aria-label={sortByLabel === undefined ? undefined : interpolate(sortByLabel, { label })}
                     className={`ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2 ${JUSTIFY_CLASS[alignOf(column)]}`}
                     style={{ minHeight: MIN_TOUCH_TARGET_PX, height: HEADER_HEIGHT_PX }}
                     title={label}

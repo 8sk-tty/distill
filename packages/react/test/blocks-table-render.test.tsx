@@ -18,10 +18,10 @@ const format = createFormatters({ locale: "en-US", meta: {} as never });
 const messages = allMessages.en;
 const env: BlockEnvironment = { width: { kind: "grid", span: 12 }, scrollElement: undefined, messages };
 
-function render(data: DatasetState | undefined, options: { fmt?: typeof format; tier?: Tier; target?: "screen" | "print"; props?: { columns?: string[] }; title?: string | undefined; scrollElement?: HTMLElement } = {}) {
+function render(data: DatasetState | undefined, options: { fmt?: typeof format; tier?: Tier; target?: "screen" | "print"; props?: { columns?: string[] }; title?: string | undefined; description?: string; scrollElement?: HTMLElement } = {}) {
   const settled: string[] = [];
   const props: BlockComponentProps<{ columns?: string[] } | undefined> = {
-    block: { id: "t", type: "table", title: "title" in options ? options.title : "Orders", dataset: "ds", props: options.props },
+    block: { id: "t", type: "table", title: "title" in options ? options.title : "Orders", description: options.description, dataset: "ds", props: options.props },
     data,
     mode: "dashboard",
     target: options.target ?? "screen",
@@ -85,6 +85,16 @@ describe("sort headers (screen)", () => {
     expect(html).not.toContain('aria-sort="ascending"');
     expect(html).toMatch(/aria-sort="descending"[^>]*><button/);
   });
+  test("a header button is named by messages.sortBy (the visible label stays inside the name)", () => {
+    const { html } = render(inline(2));
+    expect(html).toContain('aria-label="Sort by ID"');
+    expect(html).toContain('aria-label="Sort by Amount"');
+    expect(html).toContain('aria-label="Sort by note"'); // no label: the key
+  });
+  test("a whitespace-only description renders no description element", () => {
+    const { html } = render(inline(2), { description: "   " });
+    expect(html).not.toContain("<p");
+  });
   test("the touch target of a header button is at least 44px", () => {
     expect(render(inline(1)).html).toContain("min-height:44px");
   });
@@ -118,10 +128,12 @@ describe("inline: plain or virtual rows", () => {
     expect(narrow).not.toContain("max-height");
     expect(narrow).not.toContain("ds:sticky");
   });
-  test("no title: the scroll region stays focusable but has no region role", () => {
+  test("no title: the focusable scroll region is still a named region (messages.tableRegion)", () => {
     const { html } = render(inline(3), { title: undefined });
-    expect(html).toContain('tabindex="0"');
-    expect(html).not.toContain('role="region"');
+    expect(html).toMatch(/<div tabindex="0" role="region" aria-label="Table"/);
+  });
+  test("a whitespace-only title does not name the region either", () => {
+    expect(render(inline(3), { title: "  " }).html).toMatch(/role="region" aria-label="Table"/);
   });
   test("empty inline data shows messages.empty", () => {
     const { html } = render(inline(0));

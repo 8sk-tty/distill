@@ -192,3 +192,11 @@ export function settleResetKey(input: {
 }): string {
   return JSON.stringify([input.dataset ?? null, input.sort, input.mode, input.target, input.tier, input.kind, input.status]);
 }
+
+/**
+ * The scroll container a table uses once the grace for a not-yet-attached one (`null`) is over: the
+ * page (`undefined`), so a host that never attaches its element does not hold readiness until the timeout.
+ */
+export function effectiveScrollElement(scrollElement: HTMLElement | null | undefined, graceOver: boolean): HTMLElement | null | undefined {
+  return scrollElement === null && graceOver ? undefined : scrollElement;
+}

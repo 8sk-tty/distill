@@ -4,6 +4,7 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, Respons
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus, Tier } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
+import { presentText } from "../present-text.ts";
 import {
   decideChartView,
   isInteractionMutation,
@@ -265,7 +266,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         animate={animate && animationOffFor !== token}
         printSize={target === "print" ? printChartSize(width) : undefined}
         screenHeight={screenChartHeight(tier)}
-        label={block.title || block.description || labels.join(", ")}
+        label={presentText(block.title) ?? presentText(block.description) ?? labels.join(", ")}
         plotRef={plotRef}
       />
     );
@@ -280,7 +281,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   return (
     <div {...rootProps}>
-      <Card title={block.title} description={block.description}>
+      <Card title={block.title} description={presentText(block.description)}>
         {body}
       </Card>
     </div>

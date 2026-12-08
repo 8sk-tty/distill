@@ -6,6 +6,7 @@ import {
   decideSettle,
   displayedColumns,
   displayState,
+  effectiveScrollElement,
   extractRowIndexes,
   nextLatch,
   nextSort,
@@ -396,5 +397,23 @@ describe("awaitsScrollElement (host scroll container not attached yet)", () => {
     expect(awaitsScrollElement("narrow", null, "inline", 12)).toBe(false);
     expect(awaitsScrollElement("wide", null, "ref", 1000)).toBe(false);
     expect(awaitsScrollElement("print", null, "ref", 1000)).toBe(false);
+  });
+});
+
+describe("effectiveScrollElement (a scroll container that never attaches)", () => {
+  const el = {} as HTMLElement;
+  test("null stays null during the grace, then falls back to the page (undefined)", () => {
+    expect(effectiveScrollElement(null, false)).toBeNull();
+    expect(effectiveScrollElement(null, true)).toBeUndefined();
+  });
+  test("an attached element or an explicit page is never changed", () => {
+    expect(effectiveScrollElement(el, false)).toBe(el);
+    expect(effectiveScrollElement(el, true)).toBe(el);
+    expect(effectiveScrollElement(undefined, false)).toBeUndefined();
+    expect(effectiveScrollElement(undefined, true)).toBeUndefined();
+  });
+  test("after the fallback the block no longer awaits the element", () => {
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, true), "inline", 501)).toBe(false);
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, false), "inline", 501)).toBe(true);
   });
 });

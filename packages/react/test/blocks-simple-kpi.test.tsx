@@ -54,13 +54,30 @@ describe("pickComparison (v0.1: first comparison only)", () => {
     expect(inherited?.sentiment).toBe("positive");
   });
 
-  test("relative without its own format falls back to the item's format (ADR 0002), plus exceptZero", () => {
-    const picked = pickComparison(item({ format: { style: "percent", maximumFractionDigits: 1 }, comparisons: [{ value: 0.124, kind: "relative" }] }));
-    expect(picked?.format).toEqual({ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  const PERCENT = { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" } as const;
+
+  test("relative without its own format is a signed percent with one decimal, whatever the item's format is", () => {
+    expect(pickComparison(item({ format: { style: "currency", currency: "JPY" }, comparisons: [{ value: 0.123, kind: "relative" }] }))?.format).toEqual(PERCENT);
+    expect(pickComparison(item({ format: { style: "percent", maximumFractionDigits: 3 }, comparisons: [{ value: 0.123, kind: "relative" }] }))?.format).toEqual(PERCENT);
+    expect(pickComparison(item({ comparisons: [{ value: -0.04, kind: "relative" }] }))?.format).toEqual(PERCENT);
   });
 
-  test("relative with neither its own nor an item format: only exceptZero is added", () => {
-    expect(pickComparison(item({ comparisons: [{ value: 0.124, kind: "relative" }] }))?.format).toEqual({ signDisplay: "exceptZero" });
+  test("that default renders +12.3% / -4.0% through Intl (en-US and ja-JP)", () => {
+    for (const [value, text] of [
+      [0.123, "+12.3%"],
+      [-0.04, "-4.0%"],
+      [0, "0.0%"],
+    ] as const) {
+      const format = pickComparison(item({ comparisons: [{ value, kind: "relative" }] }))?.format as Intl.NumberFormatOptions;
+      expect(new Intl.NumberFormat("en-US", format).format(value)).toBe(text);
+      expect(new Intl.NumberFormat("ja-JP", format).format(value)).toBe(text);
+    }
+  });
+
+  test("absolute without its own format uses the item's format (ADR 0002), plus exceptZero", () => {
+    const picked = pickComparison(item({ format: { style: "percent", maximumFractionDigits: 1 }, comparisons: [{ value: 5, kind: "absolute" }] }));
+    expect(picked?.format).toEqual({ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" });
+    expect(pickComparison(item({ comparisons: [{ value: 5, kind: "absolute" }] }))?.format).toEqual({ signDisplay: "exceptZero" });
   });
 
   test("an explicitly given format is passed through untouched", () => {
@@ -116,8 +133,8 @@ describe("kpi_grid block", () => {
     ]);
     expect(out).toContain("first");
     expect(out).not.toContain("second");
-    // no own format → the item's format (+ exceptZero)
-    expect(out).toContain('0.1|{"style":"percent","maximumFractionDigits":1,"signDisplay":"exceptZero"}');
+    // relative with no own format → signed percent, one decimal (not the item's format)
+    expect(out).toContain('0.1|{"style":"percent","minimumFractionDigits":1,"maximumFractionDigits":1,"signDisplay":"exceptZero"}');
   });
 
   test("the comparison is coloured by sentiment, not by the sign of its value", () => {
@@ -135,6 +152,21 @@ describe("kpi_grid block", () => {
     const flat = grid([{ label: "A", value: 1, comparisons: [{ value: 0, kind: "relative" }] }]);
     expect(flat).not.toContain("▲");
     expect(flat).not.toContain("▼");
+  });
+
+  test("the direction also has screen-reader words (messages), and a flat change has none", () => {
+    const up = grid([{ label: "A", value: 1, comparisons: [{ value: 0.1, kind: "relative" }] }]);
+    expect(up).toMatch(/<span class="ds:sr-only">Increase<\/span>/);
+    const down = grid([{ label: "A", value: 1, comparisons: [{ value: -0.1, kind: "relative" }] }]);
+    expect(down).toMatch(/<span class="ds:sr-only">Decrease<\/span>/);
+    const flat = grid([{ label: "A", value: 1, comparisons: [{ value: 0, kind: "relative" }] }]);
+    expect(flat).not.toContain("ds:sr-only");
+  });
+
+  test("a whitespace-only description renders no description element", () => {
+    const out = grid(items, { title: "T", description: "   " });
+    expect(out).not.toContain("<p");
+    expect(grid(items, { description: " \n " })).not.toContain("<header");
   });
 
   test("narrow tier → 2 columns; other tiers → auto-fit", () => {

@@ -111,6 +111,25 @@ describe("insight block", () => {
     expect(out).toContain("By AI");
   });
 
+  test("each list is named by messages (not by colour or marker alone)", () => {
+    const out = render(<InsightView {...makeProps(full, { mode: "report" })} />);
+    expect(out).toMatch(/<ul[^>]*data-distill-insight-list="highlights"[^>]*aria-label="Highlights"|<ul[^>]*aria-label="Highlights"[^>]*data-distill-insight-list="highlights"/);
+    expect(out).toMatch(/<ul[^>]*data-distill-insight-list="concerns"[^>]*aria-label="Concerns"|<ul[^>]*aria-label="Concerns"[^>]*data-distill-insight-list="concerns"/);
+  });
+
+  test("the toggle keeps the summary in its name and adds a screen-reader action word from messages", () => {
+    const collapsed = insight(full, { mode: "dashboard", target: "screen" });
+    expect(collapsed).not.toMatch(/<button[^>]*aria-label/);
+    expect(collapsed).toContain('<span class="ds:sr-only">Show details</span>');
+    const expanded = render(<InsightView {...makeProps(full)} expanded onToggle={() => {}} />);
+    expect(expanded).toContain('<span class="ds:sr-only">Hide details</span>');
+  });
+
+  test("a whitespace-only description renders no description element", () => {
+    const out = insight(full, { mode: "report", description: "  " });
+    expect(out).not.toContain("<header");
+  });
+
   test("exposes the settled status on its root", () => {
     expect(insight(full)).toContain('data-distill-settled="success"');
   });

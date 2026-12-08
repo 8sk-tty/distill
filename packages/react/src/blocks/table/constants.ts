@@ -12,3 +12,5 @@ export const MIN_COLUMN_WIDTH_PX = 120;
 export const INITIAL_REQUEST_END = SCROLLER_MAX_ROWS + OVERSCAN_ROWS;
 /** Set on the block root: "success" | "empty" | "error" once the table has reported. */
 export const SETTLED_ATTR = "data-distill-settled";
+/** How long a virtual table waits for a host scroll container that is still `null`, before it scrolls with the page. */
+export const SCROLL_ELEMENT_GRACE_MS = 1000;
