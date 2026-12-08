@@ -1,0 +1,43 @@
+# 0003. CSS の配布方法：ビルド済み CSS を同梱する
+
+- 状態: 提案
+- 日付: 2026-12-08
+
+## 背景
+Distill は Next.js などのホストアプリに組み込まれる。ホストには Tailwind v4 のもの、v3 のもの、Tailwind を使わないものがあり、shadcn を入れているかもまちまち。どのホストでも Distill の見た目が変わらず、逆に Distill を入れてもホストの見た目が変わらないことが必要。印刷時はホストの画面を隠すが、Distill の無いページの印刷には影響させない。
+
+出典: 設計書「推奨技術スタック」、比較表 B、7章（印刷用 CSS）、10章、v0.1 の完了条件（CSS）。
+
+## 決定
+- **配布物**: Tailwind v4 でビルドした CSS を `@8sk-tty/distill/styles.css` として npm パッケージに同梱する。利用者は `import "@8sk-tty/distill/styles.css"` の1行で使える。ソースは `packages/react/src/styles/index.css`
+- **依存**: `tailwindcss` は開発時の依存だけにし、peerDependencies に入れない。shadcn 関連の依存も持たない（部品は自前）
+- **衝突回避**:
+  - ユーティリティは `ds:` 接頭辞（Tailwind v4 の `prefix(ds)`）で生成する
+  - 出力はすべて `@layer distill` の中に置く。利用者には `@layer theme, base, components, distill, utilities;` の宣言を推奨する
+  - リセット CSS（preflight）は出さない。`@import "tailwindcss"` は preflight を含むので使わず、theme と utilities だけを接頭辞付きで読み込む構成でビルドする。必要な初期化はルート要素（`.ds-root`）の下だけに書く
+  - 出力した `dist/styles.css` に対するテストで、すべての規則が `@layer distill` の中にあること、preflight の規則が無いこと、セレクタが `.ds-root` の下か `ds:` 付きのクラスか `html[data-distill-printing]` に限られること、を確かめる（`@property` の登録は別に一覧して確認する）
+  - 利用者の `className` はルート要素に付けるだけにして、tailwind-merge は使わない
+- **テーマ変数（二段構え）**:
+  - 既定では `--distill-*` → 既定値の順に読む。Tailwind v3 の HSL 数値形式のアプリでも色が壊れない
+  - `theme="shadcn"` を指定したときだけ、`--distill-*` → shadcn の変数（`--background`・`--primary`・`--chart-1` など）→ 既定値の順に読む（v4 の完全な色値が前提）
+  - 内部では `--ds-*` に解決してから使う。チャートの配色は `--chart-1..5` 相当、KPI の色は `--ds-positive` / `--ds-negative`
+  - ダークモードは `.dark` と `[data-theme]` の両方に対応する
+- **印刷用 CSS の閉じ込め**:
+  - 名前付きのページ `@page distill-a4` を使い、ホストの印刷設定に影響させない
+  - `print-color-adjust: exact` と明るいテーマを強制する
+  - ホスト画面を隠す指定は、印刷ボタンの処理中か `target="print"` のマウント中（`html[data-distill-printing]`）に限って効かせ、layer 内で `!important` を付ける。Distill の無いページで Ctrl+P しても普通に印刷される
+  - ブラウザ標準の印刷（Ctrl+P）では `data-distill-printing` を付けず、ホスト画面は隠さない。ページ全体がそのまま印刷され、Distill の部分だけが `beforeprint` で印刷向けに描き直される（設計書 7章の代替表示）。描き直しは `afterprint`、来ない環境では画面に戻ったときに元へ戻す
+  - 確認する4通り: 印刷ボタン、`target="print"` の直接表示、Distill のあるページでの Ctrl+P、Distill の無いページでの Ctrl+P
+- **追加の配布経路**: 自前の部品を shadcn レジストリでコピー配布する経路は v0.2 で追加する（npm パッケージと併用。置き換えではない）
+
+## 理由・検討した代替案
+- Tailwind のソースを配布し、利用者側でビルドさせる: 不採用。CSS の重複は無くなるが、利用者が `@source` を設定し忘れると表示が崩れ、Tailwind v3 では動かない。利用者全員が v4 の社内向けライブラリなら選ぶ余地がある
+- shadcn レジストリのみ（コピー配布）: 不採用。更新が利用者に届かず、ロジックが二重化する。見た目だけを差し替えたい人向けに v0.2 で併用する
+- CSS-in-JS: 検討外。印刷と SSR で扱いが難しく、ビルド済み CSS で足りる
+- 弱み（ユーティリティクラス単位での上書きがしにくい）は、CSS 変数と className で補う
+
+## 影響
+- v0.1 の完了条件として、Tailwind v4 + shadcn、Tailwind v3 + shadcn、素の CSS の3種のホストで、Distill の見た目が変わらないこと、`styles.css` を読み込んでもホスト画面が変わらないことを、読み込み順の前・後の両方で確かめる
+- 部品のスタイルは `ds:` 付きのクラスと `--ds-*` 変数だけで書く。ホストのクラス名や変数を直接参照しない（`theme="shadcn"` の解決部分を除く）
+- 未確認: Tailwind v4 が全体に登録する `@property --tw-*` が、接頭辞付きのビルドでもホストの定義と衝突しないか。CSS 衝突テストで確かめ、衝突する場合はこの ADR を改訂する
+- 未確認: `@page` の余白領域（ページ番号など、v0.2）のブラウザごとの対応状況
