@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { compareSemver, DistillParseError, isCellValueValid, isSemver, parseDocument, safeParseDocument, sanitizeTableSort } from "../src/index.ts";
+import { compareSemver, DistillParseError, isCellValueValid, isSemver, parseDocument, safeParseDocument, sanitizeTableSort, toJSONSchema } from "../src/index.ts";
+import { funnelBlock } from "./helpers.ts";
 
 describe("semver", () => {
   test("validates", () => {
@@ -157,9 +158,10 @@ describe("review regressions (round 2)", () => {
     expect(r.diagnostics.every((d) => d.severity === "warning")).toBe(true);
   });
 
-  test("a literal mismatch is an authoring error, not an unknown value", () => {
+  test("a literal mismatch on a container drops the field and keeps the container", () => {
     const r = safeParseDocument(doc({}, [{ id: "g", type: "grid", props: { columns: "12" }, children: [] }]));
-    expect(r.diagnostics.map((d) => [d.code, d.severity])).toEqual([["block_invalid", "error"]]);
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["field_dropped"]);
+    findBlock(r, "g");
   });
 
   test("non-JSON values under x-* keys do not make parsing throw", () => {
@@ -233,5 +235,71 @@ describe("review regressions (round 3)", () => {
 
   test("compareSemver keeps precision on large numbers", () => {
     expect(compareSemver("0.0.9007199254740993", "0.0.9007199254740992")).toBe(1);
+  });
+});
+
+describe("review regressions (round 4)", () => {
+  const md = (id: string) => ({ id, type: "markdown", props: { content: id } });
+  const withRoot = (root: Record<string, unknown>) => ({ version: "1", meta: { title: "t" }, root });
+
+  test("a bad own field on the root is dropped and the children still render", () => {
+    for (const extra of [{ visibility: ["print"] }, { layout: { colSpan: 13 } }, { title: 1 }, { props: { columns: 6 } }]) {
+      const r = safeParseDocument(withRoot({ id: "r", type: "grid", ...extra, children: [md("a"), md("b")] }));
+      if (!r.success) throw new Error("expected success");
+      expect(r.document.root.status).toBe("ok");
+      expect(r.diagnostics.map((d) => d.code)).toEqual(["field_dropped"]);
+    }
+  });
+
+  test("a switch with an unknown control keeps its candidates and falls back to tabs", () => {
+    const r = safeParseDocument(withRoot({ id: "s", type: "switch", props: { control: "carousel", label: "x" }, children: [md("a")] }));
+    if (!r.success || r.document.root.status !== "ok") throw new Error("expected ok root");
+    const b = r.document.root.block;
+    expect(b.type === "switch" && b.props.control).toBe("tabs");
+    expect(r.document.root.children).toHaveLength(1);
+  });
+
+  test("deeply nested opaque x-* values do not make the repair overflow", () => {
+    let deep: unknown = 1;
+    for (let i = 0; i < 100_000; i++) deep = [deep];
+    const r = safeParseDocument(withRoot({ id: "r", type: "grid", children: [{ ...md("a"), "x-meta": deep, typo: 1 }] }));
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["unknown_key"]);
+  });
+
+  test("the input document is not mutated by repairs", () => {
+    const input = withRoot({ id: "r", type: "grid", children: [{ ...md("a"), typo: 1 }] });
+    const before = JSON.stringify(input);
+    safeParseDocument(input);
+    expect(JSON.stringify(input)).toBe(before);
+  });
+
+  test("non-root containers with a duplicated id fall back (ADR 0002 A-8)", () => {
+    const sw = { id: "period", type: "switch", props: { control: "tabs" }, children: [md("x")] };
+    const r = safeParseDocument(withRoot({ id: "r", type: "grid", children: [sw, { ...sw, children: [md("y")] }] }));
+    if (!r.success || r.document.root.status !== "ok") throw new Error("expected ok root");
+    expect(r.document.root.children.map((c) => c.status)).toEqual(["invalid", "invalid"]);
+  });
+
+  test("unknown keys in registered custom props are ignored with a warning", () => {
+    const r = safeParseDocument(
+      withRoot({ id: "r", type: "grid", children: [{ id: "f", type: "custom", name: "funnel", props: { steps: [{ label: "a", value: 1 }], color: "red" } }] }),
+      { blocks: [funnelBlock] },
+    );
+    expect(r.diagnostics.map((d) => [d.code, d.severity])).toEqual([["unknown_key", "warning"]]);
+  });
+
+  test("toJSONSchema with custom blocks does not claim the public $id", () => {
+    expect(toJSONSchema({ blocks: [funnelBlock] }).$id).toBeUndefined();
+    expect(toJSONSchema().$id).toBeDefined();
+  });
+
+  test("format problems are not reported for a dataset that is invalid for duplicate columns", () => {
+    const r = safeParseDocument({
+      version: "1",
+      meta: { title: "t" },
+      datasets: { d: { type: "inline", columns: [{ key: "a", type: "number", format: { style: "unit" } }, { key: "a", type: "string" }], rows: [] } },
+      root: { id: "r", type: "grid", children: [] },
+    });
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["dataset_invalid"]);
   });
 });

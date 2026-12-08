@@ -18,7 +18,9 @@ export function toJSONSchema(options: DocumentSchemaOptions = {}): JSONSchema {
     unrepresentable: "any",
     override: (ctx) => applyExtensionKeys(ctx as never),
   }) as JSONSchema;
-  return { $schema, $id: SCHEMA_URL, title: "Distill document (schema v1)", ...rest };
+  // The public $id belongs to the published schema only; a schema with custom blocks is a different schema.
+  const id = options.blocks && options.blocks.length > 0 ? {} : { $id: SCHEMA_URL };
+  return { $schema, ...id, title: "Distill document (schema v1)", ...rest };
 }
 
 /**

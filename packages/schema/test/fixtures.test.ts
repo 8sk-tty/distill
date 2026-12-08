@@ -60,7 +60,7 @@ const INVALID: Record<string, Expectation> = {
   "table-columns-not-array": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
   "insight-summary-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
   "markdown-content-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "switch-control-bad": { outcome: "fallback", codes: ["unknown_value"], invalid: ["root.children[0]"], ok: ["sibling"] },
+  "switch-control-bad": { outcome: "dropped", codes: ["field_dropped"], ok: ["s", "sibling"] },
   "switch-children-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
   "custom-name-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
   "root-unknown-type": { outcome: "fallback", codes: ["unknown_block_type"], invalid: ["root"] },

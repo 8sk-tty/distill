@@ -56,9 +56,10 @@ export type DiagnosticPath = (string | number)[];
 export interface Diagnostic {
   code: DiagnosticCode;
   /**
-   * "warning": forward-compatible or tolerated problem (unknown keys, types or values that a newer
-   * document may contain). The unit may still fall back or be dropped. "error": a defect in the
-   * document. Strict mode reports every problem as an error.
+   * "warning": a tolerated problem. Either a newer document may legitimately contain it (unknown
+   * keys, types, values), or the parser repaired it by dropping a field, a format or a reference.
+   * The unit may still fall back. "error": a block or dataset cannot be used as written.
+   * Strict mode reports every problem as an error.
    */
   severity: DiagnosticSeverity;
   /** "structural": the JSON Schema can express it. "semantic": cross-references and combinations. */
@@ -232,15 +233,33 @@ interface UnitResult<T> {
   dropped: { path: DiagnosticPath; issues: Issue[] }[];
 }
 
-/** Copies plain objects and arrays; any other value (including non-JSON ones) is kept by reference. */
-function cloneJson(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(cloneJson);
+function shallowCopy(v: unknown): unknown {
+  if (Array.isArray(v)) return [...v];
   if (isPlainObject(v)) {
     const out: Record<string, unknown> = {};
-    for (const [k, x] of Object.entries(v)) Object.defineProperty(out, k, { value: cloneJson(x), enumerable: true, writable: true, configurable: true });
+    for (const [k, x] of Object.entries(v)) Object.defineProperty(out, k, { value: x, enumerable: true, writable: true, configurable: true });
     return out;
   }
   return v;
+}
+
+/**
+ * Copy-on-write along one path: every object on the way to the last key is copied once, so the
+ * caller's input is never mutated and nothing outside the path is copied (no recursion, no depth limit).
+ */
+function makeWritable(root: unknown, path: readonly PropertyKey[], copied: WeakSet<object>): void {
+  let cur = root as Record<PropertyKey, unknown>;
+  for (let i = 0; i < path.length - 1; i++) {
+    const key = path[i] as PropertyKey;
+    const child = cur[key];
+    if (!isPlainObject(child) && !Array.isArray(child)) return;
+    if (!copied.has(child)) {
+      const c = shallowCopy(child) as Record<PropertyKey, unknown>;
+      copied.add(c);
+      cur[key] = c;
+      cur = c;
+    } else cur = child as Record<PropertyKey, unknown>;
+  }
 }
 
 /** An `invalid_value` issue on a string for an enum with several members: a value a newer document may use. */
@@ -266,29 +285,36 @@ function getAt(root: unknown, path: readonly PropertyKey[]): unknown {
   return cur;
 }
 
-/** Copies a unit for repair. `children` is kept by reference: it is validated node by node later. */
-function cloneUnit(v: unknown): unknown {
-  if (!isPlainObject(v)) return cloneJson(v);
-  const out: Record<string, unknown> = {};
-  for (const [k, x] of Object.entries(v)) {
-    Object.defineProperty(out, k, { value: k === "children" ? x : cloneJson(x), enumerable: true, writable: true, configurable: true });
-  }
-  return out;
-}
+type Repair = { path: PropertyKey[]; action: "delete" } | { path: PropertyKey[]; action: "set"; value: unknown };
 
-type Repair = { path: PropertyKey[]; action: "delete" | "null-cell" | "empty-row" };
+type RepairMode = "default" | "none" | "grid" | "switch";
+
+/** A container's own optional fields that can be dropped without losing the container. */
+const CONTAINER_DROPPABLE = new Set(["title", "description", "dataset", "layout", "visibility", "print"]);
 
 /**
  * How tolerant mode repairs an issue, if it can: an invalid `format` is dropped, an invalid cell
- * becomes `null` (missing) and a row that is not an object becomes an empty row.
+ * becomes `null` (missing) and a row that is not an object becomes an empty row. A container
+ * (grid, switch) also drops its own invalid fields instead of falling back with all its children.
  */
-function repairOf(path: readonly PropertyKey[]): Repair | undefined {
+function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
+  if (mode === "none") return undefined;
   if (path[0] === "rows" && typeof path[1] === "number") {
-    if (path.length === 2) return { path: path.slice(0, 2), action: "empty-row" };
-    return { path: path.slice(0, 3), action: "null-cell" };
+    if (path.length === 2) return { path: path.slice(0, 2), action: "set", value: {} };
+    return { path: path.slice(0, 3), action: "set", value: null };
   }
   const i = path.lastIndexOf("format");
-  return i >= 0 ? { path: path.slice(0, i + 1), action: "delete" } : undefined;
+  if (i >= 0) return { path: path.slice(0, i + 1), action: "delete" };
+  if (mode === "grid" || mode === "switch") {
+    const top = path[0];
+    if (typeof top === "string" && CONTAINER_DROPPABLE.has(top)) return { path: [top], action: "delete" };
+    if (top === "props") {
+      if (mode === "grid") return { path: ["props"], action: "delete" };
+      if (path[1] === "control" || path.length === 1) return { path: ["props"], action: "set", value: { control: "tabs" } };
+      return { path: ["props", path[1] as PropertyKey], action: "delete" };
+    }
+  }
+  return undefined;
 }
 
 function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): void {
@@ -301,10 +327,11 @@ function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): voi
  * Tolerant mode strips unknown keys and drops invalid `format` fields, then re-validates.
  * Strict mode accepts nothing that the strict schema rejects.
  */
-function validateUnit<T>(schema: z.ZodType<T>, input: unknown, strict: boolean, dropFormats = true): UnitResult<T> {
+function validateUnit<T>(schema: z.ZodType<T>, input: unknown, strict: boolean, mode: RepairMode = "default"): UnitResult<T> {
   const result: UnitResult<T> = { ok: false, issues: [], ignored: [], dropped: [] };
   let current = input;
   let cloned = false;
+  const copied = new WeakSet<object>();
   for (let attempt = 0; attempt < 4; attempt++) {
     const r = schema.safeParse(current);
     if (r.success) {
@@ -319,19 +346,23 @@ function validateUnit<T>(schema: z.ZodType<T>, input: unknown, strict: boolean, 
     }
     const unknown = issues.filter((i) => i.code === "unrecognized_keys");
     const others = issues.filter((i) => i.code !== "unrecognized_keys");
-    const repairs = dropFormats ? others.map((i) => repairOf(i.path)) : [];
-    const repairable = others.length === 0 || (dropFormats && repairs.every((p) => p !== undefined));
+    const repairs = others.map((i) => repairOf(i.path, mode));
+    const repairable = repairs.every((p) => p !== undefined);
     if (!repairable) {
       result.issues = others;
       return result;
     }
     if (!cloned) {
-      current = cloneUnit(current);
+      current = shallowCopy(current);
+      if (typeof current === "object" && current !== null) copied.add(current);
       cloned = true;
     }
     for (const i of unknown) {
       if (i.code !== "unrecognized_keys") continue;
-      for (const key of i.keys) deleteAt(current, [...i.path, key]);
+      for (const key of i.keys) {
+        makeWritable(current, [...i.path, key], copied);
+        deleteAt(current, [...i.path, key]);
+      }
       result.ignored.push(i);
     }
     const byPath = new Map<string, { repair: Repair; issues: Issue[] }>();
@@ -343,8 +374,9 @@ function validateUnit<T>(schema: z.ZodType<T>, input: unknown, strict: boolean, 
       byPath.set(k, e);
     });
     for (const { repair, issues: its } of byPath.values()) {
+      makeWritable(current, repair.path, copied);
       if (repair.action === "delete") deleteAt(current, repair.path);
-      else setAt(current, repair.path, repair.action === "null-cell" ? null : {});
+      else setAt(current, repair.path, repair.value);
       result.dropped.push({ path: repair.path as DiagnosticPath, issues: its });
     }
   }
@@ -457,6 +489,8 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
         return { status: "invalid", reason: "dataset_invalid", message };
       }
       seen.add(col.key);
+    }
+    for (const [i, col] of dataset.columns.entries()) {
       if (col.format) {
         const f = checkFormat(ctx, col.format, [...path, "columns", i, "format"], { currency: meta.currency, columnType: col.type });
         if (f) col.format = f;
@@ -502,7 +536,7 @@ function parseFilters(ctx: Ctx, raw: unknown): Filter[] {
   const out: Filter[] = [];
   raw.forEach((f, i) => {
     const path: DiagnosticPath = ["filters", i];
-    const r = validateUnit(filterSchema, f, ctx.strict, false);
+    const r = validateUnit(filterSchema, f, ctx.strict, "none");
     if (!r.ok || !r.data) {
       report(ctx, "filter_invalid", path, `Filter dropped: ${describeIssues(r.issues)}`);
       return;
@@ -559,7 +593,7 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
     return invalidNode(ctx, raw, path, "root_not_container", `The root must be a container (grid or switch), got "${type}"`);
   }
   const schema = nodeSchemas[type as BlockType] as unknown as z.ZodType<Record<string, unknown>>;
-  const r = validateUnit(schema, raw, ctx.strict);
+  const r = validateUnit(schema, raw, ctx.strict, type === "grid" || type === "switch" ? type : "default");
   if (!r.ok || !r.data) {
     // An enum value we do not know (a newer document) is a warning; a missing field is an error.
     const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
@@ -575,10 +609,12 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
     if (!def) {
       return invalidNode(ctx, raw, path, "unknown_custom_block", `Custom block "${name}" is not registered`);
     }
-    const p = def.props.safeParse(data.props);
-    if (!p.success) {
-      return invalidNode(ctx, raw, path, "block_invalid", `Custom block "${name}" has invalid props: ${describeIssues(p.error.issues)}`, [...path, "props"]);
+    const p = validateUnit(def.props, data.props, ctx.strict, "none");
+    if (!p.ok) {
+      const code: DiagnosticCode = strictUnknownKeys(p.issues) ? "unknown_key" : "block_invalid";
+      return invalidNode(ctx, raw, path, code, `Custom block "${name}" has invalid props: ${describeIssues(p.issues)}`, [...path, "props"]);
     }
+    reportRepairs(ctx, [...path, "props"], p, raw.id);
     data.props = p.data;
   }
 
@@ -634,8 +670,9 @@ function checkTree(
     };
 
     if ((counts.get(b.id) ?? 0) > 1) {
-      const r = fail("duplicate_id", `Block id "${b.id}" is used more than once`, [...p, "id"]);
-      if (r) return r;
+      // ADR 0002 A-8: both blocks fall back (renderer state is keyed by id). Only the root is kept.
+      if (n !== root) return toInvalid(n, "duplicate_id", `Block id "${b.id}" is used more than once`, [...p, "id"]);
+      report(ctx, "duplicate_id", [...p, "id"], `Block id "${b.id}" is used more than once`, { blockId: b.id });
     }
 
     let entry: DatasetEntry | undefined;
