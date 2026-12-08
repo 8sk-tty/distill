@@ -38,6 +38,27 @@ export function thinValues<T>(values: readonly T[], maxVisible: number): T[] {
   return thinTicks(values.length, maxVisible).map((i) => values[i] as T);
 }
 
+/**
+ * The x values a tick can be placed on: null / undefined / "" are dropped and repeats are
+ * removed (first occurrence wins), so thinning by index can never produce an empty or duplicate tick.
+ */
+export function uniqueTickValues<T>(values: readonly (T | null | undefined)[]): T[] {
+  const seen = new Set<T>();
+  const out: T[] = [];
+  for (const v of values) {
+    if (v === null || v === undefined || (v as unknown) === "" || seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+  }
+  return out;
+}
+
+/** A number for an x value on a number column, or undefined when it is not a finite number. */
+export function toFiniteNumber(v: unknown): number | undefined {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
+}
+
 /** Narrow screens keep a handful of x labels; wider ones let Recharts decide. */
 export function maxVisibleTicks(tier: Tier): number | undefined {
   return tier === "narrow" ? 4 : undefined;
@@ -152,6 +173,27 @@ export function toChartRows(rows: readonly Row[], x: string, fields: readonly st
     }
     return out;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Quiet detection
+// ---------------------------------------------------------------------------
+
+/** Recharts elements that move with the pointer / focus (tooltip box, cursor, active dot / bar). */
+export const INTERACTION_SELECTOR = ".recharts-tooltip-wrapper, .recharts-tooltip-cursor, .recharts-active-dot, .recharts-active-bar";
+
+type MutationNode = object;
+
+/** True when a DOM mutation only reflects the pointer (tooltip / cursor), which must not restart the quiet timer. */
+export function isInteractionMutation(record: { target: MutationNode; addedNodes?: ArrayLike<MutationNode>; removedNodes?: ArrayLike<MutationNode> }): boolean {
+  const inside = (n: MutationNode) => {
+    const el = n as { closest?: (selector: string) => unknown };
+    return typeof el.closest === "function" && el.closest(INTERACTION_SELECTOR) !== null;
+  };
+  const nodes = [...Array.from(record.addedNodes ?? []), ...Array.from(record.removedNodes ?? [])];
+  // A target inside the tooltip / cursor, or a change that only adds / removes such an element.
+  if (inside(record.target)) return true;
+  return nodes.length > 0 && nodes.every(inside);
 }
 
 // ---------------------------------------------------------------------------

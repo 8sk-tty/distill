@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   CHART_COLOR_COUNT,
   decideChartView,
+  isInteractionMutation,
   isPainted,
   isSupportedChartType,
   legendPlacement,
@@ -14,7 +15,9 @@ import {
   shouldAnimate,
   thinTicks,
   thinValues,
+  toFiniteNumber,
   toChartRows,
+  uniqueTickValues,
   xFormatterKind,
 } from "../src/blocks/chart/logic.ts";
 import { PRINT_CHART } from "../src/internal/geometry.ts";
@@ -258,5 +261,52 @@ describe("isPainted (structural DOM probe)", () => {
   test("shapes are only required when the data has points", () => {
     expect(probe(el(300, 1, 0), 1, true)).toBe(false);
     expect(probe(el(300, 1, 0), 1, false)).toBe(true);
+  });
+});
+
+describe("tick values (thinning by index over unique, non-empty x values)", () => {
+  test("drops null / undefined / empty and repeats, keeps order", () => {
+    expect(uniqueTickValues(["a", null, "b", "a", "", undefined, "c", "b"])).toEqual(["a", "b", "c"]);
+    expect(uniqueTickValues([1, 1, 2, 3, 3])).toEqual([1, 2, 3]);
+    expect(uniqueTickValues([null, undefined, ""])).toEqual([]);
+    expect(uniqueTickValues([])).toEqual([]);
+  });
+  test("thinning the unique values never yields duplicate or empty ticks, keeps first and last, at most max", () => {
+    const xs = ["a", "a", null, "b", "b", "c", "", "d", "d", "e", "f", "f", "g", "h", "i", "j"];
+    const ticks = thinValues(uniqueTickValues(xs), 4);
+    expect(ticks).toEqual(["a", "d", "g", "j"]);
+    expect(new Set(ticks).size).toBe(ticks.length);
+    expect(ticks.every((t) => t !== "" && t !== null)).toBe(true);
+    // a single repeated value is one tick, not many
+    expect(thinValues(uniqueTickValues(["x", "x", "x", "x", "x", "x"]), 4)).toEqual(["x"]);
+    // all empty: no ticks
+    expect(thinValues(uniqueTickValues([null, "", null]), 4)).toEqual([]);
+  });
+});
+
+describe("toFiniteNumber (x formatter NaN guard)", () => {
+  test("finite numbers and numeric strings pass", () => {
+    expect(toFiniteNumber(3)).toBe(3);
+    expect(toFiniteNumber(0)).toBe(0);
+    expect(toFiniteNumber("2.5")).toBe(2.5);
+  });
+  test("NaN, Infinity, empty / blank / non-numeric strings and other types are rejected", () => {
+    for (const v of [Number.NaN, Number.POSITIVE_INFINITY, "", "  ", "abc", "1x", null, undefined, true, {}]) expect(toFiniteNumber(v)).toBeUndefined();
+  });
+});
+
+describe("isInteractionMutation (pointer moves must not restart the quiet timer)", () => {
+  const el = (inside: boolean) => ({ closest: () => (inside ? {} : null) });
+  test("target inside the tooltip / cursor is an interaction", () => {
+    expect(isInteractionMutation({ target: el(true) })).toBe(true);
+  });
+  test("a change that only adds or removes tooltip / cursor elements is an interaction", () => {
+    expect(isInteractionMutation({ target: el(false), addedNodes: [el(true)], removedNodes: [] })).toBe(true);
+    expect(isInteractionMutation({ target: el(false), addedNodes: [], removedNodes: [el(true), el(true)] })).toBe(true);
+  });
+  test("a change to the chart itself is not", () => {
+    expect(isInteractionMutation({ target: el(false) })).toBe(false);
+    expect(isInteractionMutation({ target: el(false), addedNodes: [el(true), el(false)] })).toBe(false);
+    expect(isInteractionMutation({ target: {} })).toBe(false);
   });
 });

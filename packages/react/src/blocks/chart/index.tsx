@@ -6,6 +6,7 @@ import type { BlockComponentProps, Formatters, SettleStatus, Tier } from "../../
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
 import {
   decideChartView,
+  isInteractionMutation,
   isPainted,
   legendPlacement,
   maxVisibleTicks,
@@ -15,7 +16,9 @@ import {
   seriesLabel,
   shouldAnimate,
   thinValues,
+  toFiniteNumber,
   toChartRows,
+  uniqueTickValues,
   X_KEY,
   xFormatterKind,
   type ChartRow,
@@ -29,8 +32,6 @@ const ANIMATION_MS = 300;
  * (the Y axis re-measures its labels right after mounting) and than the gap between animation frames.
  */
 const QUIET_MS = 150;
-/** A chart that is still not painted and quiet after this long settles "error" (readyTimeout is the outer backstop). */
-const PAINT_TIMEOUT_MS = 5000;
 
 // Colours derived from the theme variables (no hex): muted text / grid lines.
 const MUTED = "color-mix(in srgb, var(--ds-fg) 60%, transparent)";
@@ -82,14 +83,6 @@ function useReducedMotion(): boolean | undefined {
     return () => query.removeEventListener("change", update);
   }, []);
   return reduced;
-}
-
-function guarded(fn: () => string, fallback: string): string {
-  try {
-    return fn();
-  } catch {
-    return fallback;
-  }
 }
 
 type Settled = { token: object; status: SettleStatus };
@@ -174,18 +167,23 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const schedule = () => {
       if (quietTimer !== undefined) clearTimeout(quietTimer);
       quietTimer = setTimeout(() => {
-        frame = requestAnimationFrame(check);
+        // rAF does not run in a hidden tab (a PDF run, a background tab): check on the timer instead.
+        if (document.hidden) check();
+        else frame = requestAnimationFrame(check);
       }, QUIET_MS);
     };
-    const observer = new MutationObserver(schedule);
+    // Pointer-driven changes (tooltip box, cursor, active dot) are not "the chart still moving".
+    const observer = new MutationObserver((records) => {
+      if (records.some((r) => !isInteractionMutation(r))) schedule();
+    });
     observer.observe(plot, { subtree: true, attributes: true, childList: true, characterData: true });
-    const deadline = setTimeout(() => finish("error"), PAINT_TIMEOUT_MS);
+    // No self-timeout: a good chart never becomes a permanent error because it was slow to go quiet;
+    // readyTimeout is the only backstop.
     schedule();
     return () => {
       cancelled = true;
       observer.disconnect();
       cancelAnimationFrame(frame);
-      clearTimeout(deadline);
       if (quietTimer !== undefined) clearTimeout(quietTimer);
     };
   }, [token]);
@@ -193,11 +191,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Carry-over (contract: useBlockSettle compares the frame's raw inputs with Object.is). The
   // frame hands out fresh objects (width, data) on re-render; the readiness then resets this
   // block to "unsettled" although nothing visible changed (our token did not). Re-send the
-  // current status for exactly those raw inputs. No state is set here, so this cannot loop.
+  // current status for exactly those raw inputs, with the CURRENT reporter. `settled` / `token` are
+  // deps so it also re-sends right after setSettled. No state is set here, so this cannot loop.
   useEffect(() => {
     if (decision.settle !== undefined) reportRef.current(decision.settle);
     else if (settled !== undefined && settled.token === token) reportRef.current(settled.status);
-  }, [data, width, block.props, mode, target, tier]);
+  }, [data, width, block.props, mode, target, tier, settled, token, reportSettled]);
 
   const settledAttr = decision.settle ?? (settled?.token === token ? settled.status : undefined);
   const rootProps = {
@@ -214,7 +213,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     body = (
       <Fallback
         kind={decision.reason === "unsupported" ? "unsupported" : "data-error"}
-        title={block.title}
+        // no title: the Card around it already shows it
         message={decision.reason === "unsupported" ? messages.unsupportedBlock : messages.error}
         blockId={block.id}
       />
@@ -294,31 +293,29 @@ function PlotArea(p: PlotAreaProps) {
   const kind = xFormatterKind(xColumn?.type);
   const formatX = (v: unknown): string => {
     if (v === null || v === undefined || v === "") return format.number(null);
-    // A format from the document can make Intl throw (RangeError); show the raw value instead of losing the chart.
-    return guarded(() => {
-      switch (kind) {
-        case "date":
-          return format.date(String(v), xColumn?.format);
-        case "datetime":
-          return format.datetime(String(v), xColumn?.format);
-        case "number":
-          return format.number(typeof v === "number" ? v : Number(v), xColumn?.format);
-        default:
-          return String(v);
+    switch (kind) {
+      case "date":
+        return format.date(String(v), xColumn?.format);
+      case "datetime":
+        return format.datetime(String(v), xColumn?.format);
+      case "number": {
+        const n = toFiniteNumber(v);
+        return n === undefined ? String(v) : format.number(n, xColumn?.format);
       }
-    }, String(v));
+      default:
+        return String(v);
+    }
   };
   const seriesFormat = (field: string): Format | undefined => {
     const s = cp.series.find((x) => x.field === field);
     return s?.format ?? columns.find((c) => c.key === field)?.format;
   };
-  const formatValue = (v: unknown, field: string) =>
-    guarded(() => format.number(typeof v === "number" ? v : null, seriesFormat(field)), v === null || v === undefined ? format.number(null) : String(v));
+  const formatValue = (v: unknown, field: string) => format.number(typeof v === "number" ? v : null, seriesFormat(field));
   // The Y axis has one scale, so it uses the format of the first series.
   const yField = cp.series[0]?.field ?? "";
 
   const maxTicks = maxVisibleTicks(tier);
-  const xTicks = maxTicks === undefined ? undefined : thinValues(rows.map((r) => r[X_KEY] as string | number), maxTicks);
+  const xTicks = maxTicks === undefined ? undefined : thinValues(uniqueTickValues(rows.map((r) => r[X_KEY] as string | number | null)), maxTicks);
 
   const chartProps = { data: rows, margin: { top: 8, right: 8, bottom: 0, left: 0 }, accessibilityLayer: false } as const;
   const stackId = cp.stacked ? "stack" : undefined;

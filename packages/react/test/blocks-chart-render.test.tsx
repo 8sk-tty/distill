@@ -112,6 +112,8 @@ describe("chart block markup (server render)", () => {
       expect(html).toContain('data-distill-settled="error"');
       expect(html).not.toContain("<svg");
       expect(html).not.toContain('role="img"');
+      // the Card shows the title once; the fallback inside it must not repeat it
+      expect(html.split("月次売上").length - 1).toBe(1);
     }
   });
   test("undefined data → skeleton, not settled", () => {
