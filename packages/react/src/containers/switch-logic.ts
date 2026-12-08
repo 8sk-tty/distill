@@ -1,5 +1,6 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import type { EffectiveMode } from "../internal/contracts.ts";
+import { visibleNodes } from "../layout/visible.ts";
 import type { Target, Tier } from "../types.ts";
 
 export type Control = "tabs" | "select" | "segmented";
@@ -69,6 +70,65 @@ export function chooseControl(control: Control, tier: Tier): "tabs" | "select" {
 /** Report (also on screen) and every print target have nothing to operate: `printAs` applies. */
 export function isStaticOutput(mode: EffectiveMode, target: Target): boolean {
   return mode === "report" || target === "print";
+}
+
+const LEAF_TYPES: ReadonlySet<string> = new Set(["kpi_grid", "chart", "table", "insight", "markdown"]);
+
+/**
+ * Whether a candidate renders its own title: a titled built-in leaf block does (in its Card), an invalid
+ * node does (in its fallback). Containers and custom blocks do not, and an untitled candidate has none.
+ * In `printAs: "all"` the switch adds a heading only for candidates that do not.
+ */
+export function candidateShowsOwnTitle(node: BlockNode): boolean {
+  if (node.status === "invalid") return node.title !== undefined;
+  return node.block.title !== undefined && LEAF_TYPES.has(node.block.type);
+}
+
+export interface SwitchCellPlan {
+  candidate: Candidate;
+  /** Screen only: the cell is the panel of the control (role tabpanel / group). */
+  panel: boolean;
+  /** `printAs: "all"` only, and only when the candidate shows no title of its own. */
+  heading: boolean;
+}
+
+export interface SwitchPlan {
+  /** What sits above the cells: the control, the 「表示中：…」 note, or nothing. */
+  top: "tabs" | "select" | "current" | "none";
+  cells: SwitchCellPlan[];
+}
+
+/**
+ * One structure for every output: `top` + keyed cells in ONE container. The selected candidate is a cell
+ * with the same key (its node path) on screen, in `current` and in `all`, so switching output never
+ * remounts it. Only the attributes of the cell and the extra cells around it change.
+ */
+export function planSwitch(input: {
+  candidates: readonly Candidate[];
+  selected: Candidate;
+  props: { control: Control; printAs?: PrintAs | undefined };
+  isStatic: boolean;
+  tier: Tier;
+}): SwitchPlan {
+  const { candidates, selected, props, isStatic, tier } = input;
+  if (candidates.length === 0) return { top: "none", cells: [] };
+  if (!isStatic) return { top: chooseControl(props.control, tier), cells: [{ candidate: selected, panel: true, heading: false }] };
+  const printAs = printAsOf(props, candidates.length);
+  if (printAs === "hide") return { top: "none", cells: [] };
+  if (printAs === "current") return { top: "current", cells: [{ candidate: selected, panel: false, heading: false }] };
+  return { top: "none", cells: candidates.map((candidate) => ({ candidate, panel: false, heading: !candidateShowsOwnTitle(candidate.node) })) };
+}
+
+/**
+ * True when a switch node renders nothing in this output (no visible candidate, or `printAs: "hide"` in
+ * static output). `planGrid` drops it before pairing so it does not leave an empty slot.
+ */
+export function switchRendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: boolean): boolean {
+  if (node.status !== "ok" || node.block.type !== "switch") return false;
+  const visible = visibleNodes(node.children, mode);
+  if (visible.length === 0) return true;
+  const props = node.block.props as { control: Control; printAs?: PrintAs };
+  return isStatic && printAsOf(props, visible.length) === "hide";
 }
 
 /** 「表示中：{label}」 with the placeholder replaced inline (a function replacer: `$` in a label is literal). */

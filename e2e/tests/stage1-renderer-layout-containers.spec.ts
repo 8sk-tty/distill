@@ -175,6 +175,33 @@ test.describe("grid in the report flow (halves pair, a full block sits alone)", 
   });
 });
 
+test.describe("one DOM tree across layouts (no remount when the layout values change)", () => {
+  // The e2e page cannot flip screen -> print (Ctrl+P needs T2.2's beforeprint hook, mode / target are URL
+  // parameters), so the flip below is the tier change; the cell elements are keyed by node path in one
+  // grid container whatever the layout (the screen -> print key list equality is proven by `bun test`).
+  const markAndFlip = async (page: Page, ids: string[], sample: string, mode: "dashboard" | "report") => {
+    await open(page, 1280, sample, { mode });
+    await tierIs(page, "wide");
+    for (const id of ids) await block(page, id).first().waitFor({ state: "attached" });
+    await page.evaluate((list) => {
+      for (const id of list) (document.querySelector(`[data-distill-block="${id}"]`) as unknown as { __mark: string }).__mark = id;
+    }, ids);
+    await page.setViewportSize({ width: 700, height: 900 });
+    await tierIs(page, "medium");
+    await page.setViewportSize({ width: 390, height: 900 });
+    await tierIs(page, "narrow");
+    return page.evaluate((list) => list.map((id) => (document.querySelector(`[data-distill-block="${id}"]`) as unknown as { __mark?: string } | null)?.__mark), ids);
+  };
+
+  test("dashboard: blocks keep their DOM node across wide -> medium -> narrow", async ({ page }) => {
+    expect(await markAndFlip(page, ["kpi", "stack", "period", "q4-note"], "clean/kpi-dashboard", "dashboard")).toEqual(["kpi", "stack", "period", "q4-note"]);
+  });
+
+  test("report flow: blocks keep their DOM node across wide -> medium -> narrow", async ({ page }) => {
+    expect(await markAndFlip(page, ["sales-chart", "mrr-chart", "tokyo", "osaka"], "clean/monthly-report", "report")).toEqual(["sales-chart", "mrr-chart", "tokyo", "osaka"]);
+  });
+});
+
 test.describe("switch", () => {
   test("select control (kpi-dashboard `period`): defaultValue q4, only one candidate mounted, picking q3 swaps it", async ({ page }) => {
     await open(page, 1280, "clean/kpi-dashboard");
@@ -272,5 +299,9 @@ test.describe("switch", () => {
 //    proven by `bun test`: test/layout-switch.test.ts),
 //  - a document with a hidden candidate inside a switch (visibility on a candidate),
 //  - a controlled `state` prop with a stale switch id (state.switch[...] pointing at a removed candidate),
+//  - a screen -> print flip (Ctrl+P, or a mode / target toggle) with a marked DOM node that must survive: the e2e
+//    page cannot flip it (the beforeprint hook is T2.2's; mode / target are URL parameters),
+//  - a switch with `printAs: "hide"` (or no visible candidate) between two half blocks in report mode (no empty
+//    half slot) and a switch whose selected candidate must keep its DOM node from screen to print,
 //  - a grid placed DIRECTLY inside another grid (no sample has one; a grid inside a switch candidate is
 //    covered above by kpi-dashboard `period` > q3 / q4 grids).

@@ -39,7 +39,7 @@ describe("planGrid on screen (dashboard)", () => {
     expect(plan.cells.map((c) => c.width.span)).toEqual([12, 12, 12, 12, 12, 12]);
   });
   test("an empty grid has no cells", () => {
-    expect(planGrid([], "dashboard", "wide")).toEqual({ kind: "grid", cells: [] });
+    expect(planGrid([], "dashboard", "wide")).toEqual({ kind: "grid", columns: 12, cells: [] });
   });
 });
 

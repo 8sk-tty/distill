@@ -1,18 +1,9 @@
 import type { ContainerComponentProps } from "../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../internal/geometry.ts";
-import { useBlockEnvironment } from "../renderer/environment.ts";
 import { useRenderContext } from "../renderer/context.ts";
+import { useBlockEnvironment } from "../renderer/environment.ts";
 import { Select, Tabs } from "../ui/index.tsx";
-import {
-  type Control,
-  type PrintAs,
-  candidatesOf,
-  chooseControl,
-  currentCandidateText,
-  isStaticOutput,
-  printAsOf,
-  selectedCandidate,
-} from "./switch-logic.ts";
+import { type Control, type PrintAs, candidatesOf, currentCandidateText, isStaticOutput, planSwitch, selectedCandidate } from "./switch-logic.ts";
 
 interface SwitchProps {
   control: Control;
@@ -27,6 +18,9 @@ interface SwitchProps {
  *   (reserved) renders as tabs (T1.1 emits the diagnostic). Only the selected candidate is mounted, so
  *   the others never register for readiness.
  * - Report and print have nothing to operate: `printAs` decides (all / current / hide).
+ * One element tree in every output (see `planSwitch`): a container, a `top` slot (control, the 「表示中」
+ * note, or nothing) and keyed cells. The selected candidate keeps its key and position when the output
+ * changes (screen -> print on Ctrl+P), so it is never remounted; only attributes and the other cells change.
  * The selection is derived on every render (state, then `defaultValue`, then the first usable candidate)
  * and is written to `state.switch` only when the user picks something.
  * Candidates get the width this switch got from its container (design: a candidate's own colSpan is ignored).
@@ -37,46 +31,43 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   const props = block.props;
   const candidates = candidatesOf(childNodes);
   const selected = selectedCandidate(candidates, ctx.state.switch[block.id], props.defaultValue);
-  if (candidates.length === 0 || !selected) return null;
+  if (!selected) return null;
 
-  if (isStaticOutput(ctx.mode, ctx.target)) {
-    const printAs = printAsOf({ control: props.control, printAs: props.printAs }, candidates.length);
-    if (printAs === "hide") return null;
-    if (printAs === "current") {
-      return (
-        <div style={{ minWidth: 0 }}>
-          <p className="ds:text-sm">{currentCandidateText(env.messages.currentCandidate, selected.label)}</p>
-          {renderChild(selected.node, env.width)}
-        </div>
-      );
-    }
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }}>
-        {candidates.map((c) => (
-          <section key={c.node.path} style={{ minWidth: 0 }}>
-            <h3 className="ds:font-semibold">{c.label}</h3>
-            {renderChild(c.node, env.width)}
-          </section>
-        ))}
-      </div>
-    );
-  }
+  const isStatic = isStaticOutput(ctx.mode, ctx.target);
+  const plan = planSwitch({ candidates, selected, props, isStatic, tier: ctx.tier });
+  if (plan.cells.length === 0) return null;
 
-  const control = chooseControl(props.control, ctx.tier);
-  const Choice = control === "tabs" ? Tabs : Select;
   const label = props.label ?? block.title ?? block.id;
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+  let top = null;
+  if (plan.top === "tabs" || plan.top === "select") {
+    const Choice = plan.top === "tabs" ? Tabs : Select;
+    top = (
       <Choice
         label={label}
         items={candidates.map((c) => ({ id: c.id, label: c.label }))}
         value={selected.id}
         onChange={(id) => ctx.setSwitch(block.id, id)}
       />
-      {/* ChoiceProps carries no ids, so the panel cannot point at its tab with aria-labelledby: it is named by the candidate label. */}
-      <div key={selected.node.path} role={control === "tabs" ? "tabpanel" : "group"} aria-label={selected.label} style={{ minWidth: 0 }}>
-        {renderChild(selected.node, env.width)}
-      </div>
+    );
+  } else if (plan.top === "current") {
+    top = <p className="ds:text-sm">{currentCandidateText(env.messages.currentCandidate, selected.label)}</p>;
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: isStatic && plan.top === "none" ? PAIR_GAP_PX : 12, minWidth: 0 }}>
+      {top}
+      {plan.cells.map(({ candidate, panel, heading }) => (
+        // ChoiceProps carries no ids, so a panel cannot point at its tab with aria-labelledby: it is named by the candidate label.
+        <div
+          key={candidate.node.path}
+          role={panel ? (plan.top === "tabs" ? "tabpanel" : "group") : undefined}
+          aria-label={panel ? candidate.label : undefined}
+          style={{ minWidth: 0 }}
+        >
+          {heading ? <h3 className="ds:font-semibold">{candidate.label}</h3> : null}
+          {renderChild(candidate.node, env.width)}
+        </div>
+      ))}
     </div>
   );
 }
