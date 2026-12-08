@@ -28,8 +28,8 @@ export function PrintTable({
           ))}
         </tbody>
       </TableElement>
-      {data.omitted > 0 && <p className="ds:pt-2 ds:text-sm ds:opacity-70">{interpolate(messages.omittedRows, { count: data.omitted })}</p>}
-      {!data.complete && <p className="ds:pt-2 ds:text-sm ds:opacity-70">{messages.printLoadedRowsOnly}</p>}
+      {data.omitted > 0 && <p className="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">{interpolate(messages.omittedRows, { count: data.omitted })}</p>}
+      {!data.complete && <p className="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">{messages.printLoadedRowsOnly}</p>}
     </div>
   );
 }

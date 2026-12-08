@@ -6,8 +6,10 @@ import type { Column, Formatters, Row, SortSpec } from "../../types.ts";
 import { HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
 import { ariaSortFor } from "./logic.ts";
 
-const BORDER = "ds:border-b ds:border-[color-mix(in_oklab,var(--ds-fg,currentColor)_14%,transparent)]";
-const MUTED_BG = "ds:bg-[color-mix(in_oklab,var(--ds-fg,currentColor)_12%,transparent)]";
+const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
+const SKELETON_BAR = "ds:bg-border ds:motion-safe:animate-pulse";
+// outline (not ring), explicit colour
+const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 const ALIGN_CLASS = { left: "ds:text-left", center: "ds:text-center", right: "ds:text-right" } as const;
 const JUSTIFY_CLASS = { left: "ds:justify-start", center: "ds:justify-center", right: "ds:justify-end" } as const;
@@ -21,7 +23,7 @@ export function labelOf(column: Column): string {
 }
 
 function cellClass(column: Column): string {
-  return ["ds:truncate ds:px-3 ds:py-0", BORDER, ALIGN_CLASS[alignOf(column)], column.type === "number" ? "ds:tabular-nums" : ""]
+  return ["ds:truncate ds:px-3 ds:py-0", BORDER, ALIGN_CLASS[alignOf(column)], column.type === "number" ? "ds:[font-variant-numeric:tabular-nums]" : ""]
     .filter(Boolean)
     .join(" ");
 }
@@ -46,7 +48,7 @@ export function TableElement({ columns, sort = [], onSort, sticky = false, rowCo
   const style: CSSProperties = onSort ? { minWidth: columns.length * MIN_COLUMN_WIDTH_PX } : {};
   return (
     <table
-      className="ds:w-full ds:table-fixed ds:border-collapse ds:text-sm"
+      className="ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm"
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}
     >
@@ -59,8 +61,8 @@ export function TableElement({ columns, sort = [], onSort, sticky = false, rowCo
               "ds:font-semibold",
               BORDER,
               ALIGN_CLASS[alignOf(column)],
-              sticky ? "ds:sticky ds:top-0 ds:z-10 ds:bg-[var(--ds-bg,Canvas)]" : "",
-              onSort ? "ds:p-0" : "ds:truncate ds:px-3",
+              sticky ? "ds:sticky ds:top-0 ds:z-10 ds:bg-card" : "",
+              onSort ? "ds:p-0" : "ds:truncate ds:px-3 ds:py-0",
             ]
               .filter(Boolean)
               .join(" ");
@@ -70,7 +72,7 @@ export function TableElement({ columns, sort = [], onSort, sticky = false, rowCo
                   <button
                     type="button"
                     onClick={() => onSort(column.key)}
-                    className={`ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:text-sm ds:font-semibold ds:[font-family:inherit] ds:text-inherit ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(--ds-primary) ${JUSTIFY_CLASS[alignOf(column)]}`}
+                    className={`ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2 ${JUSTIFY_CLASS[alignOf(column)]}`}
                     style={{ minHeight: MIN_TOUCH_TARGET_PX, height: HEADER_HEIGHT_PX }}
                     title={label}
                   >
@@ -129,7 +131,7 @@ export function PendingRow({ columns, rowIndex }: { columns: readonly Column[]; 
     <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: ROW_HEIGHT_PX }}>
       {columns.map((column) => (
         <td key={column.key} className={cellClass(column)}>
-          <span aria-hidden="true" className={`ds:block ds:h-3 ds:w-2/3 ds:animate-pulse ds:rounded-sm ${MUTED_BG}`} />
+          <span aria-hidden="true" className={`ds:block ds:h-3 ds:w-2/3 ds:rounded-sm ${SKELETON_BAR}`} />
         </td>
       ))}
     </tr>
@@ -140,12 +142,12 @@ export function FailedRow({ columnCount, rowIndex, messages, onRetry }: { column
   return (
     <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: ROW_HEIGHT_PX }}>
       <td colSpan={columnCount} className={`ds:px-3 ds:py-0 ${BORDER}`}>
-        <span className="ds:inline-flex ds:items-center ds:gap-3 ds:text-(--ds-negative)">
+        <span className="ds:inline-flex ds:items-center ds:gap-3 ds:text-negative">
           <span>{messages.error}</span>
           <button
             type="button"
             onClick={onRetry}
-            className="ds:inline-flex ds:cursor-pointer ds:items-center ds:justify-center ds:underline"
+            className="ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:underline ds:[font:inherit]"
             // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding.
             style={{ minHeight: MIN_TOUCH_TARGET_PX, minWidth: MIN_TOUCH_TARGET_PX, marginBlock: (ROW_HEIGHT_PX - MIN_TOUCH_TARGET_PX) / 2 }}
           >
@@ -172,7 +174,7 @@ export function Spacer({ height, columnCount }: { height: number; columnCount: n
 // ---------------------------------------------------------------------------------------
 
 export function Message({ children }: { children: ReactNode }) {
-  return <p className="ds:py-6 ds:text-center ds:text-sm ds:opacity-70">{children}</p>;
+  return <p className="ds:m-0 ds:py-6 ds:text-center ds:text-sm ds:text-muted-fg">{children}</p>;
 }
 
 export function RetryButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
@@ -180,7 +182,7 @@ export function RetryButton({ onClick, children }: { onClick: () => void; childr
     <button
       type="button"
       onClick={onClick}
-      className="ds:mx-auto ds:block ds:cursor-pointer ds:rounded-(--ds-radius) ds:border ds:border-current ds:px-4 ds:text-sm"
+      className={`ds:mx-auto ds:block ds:cursor-pointer ds:appearance-none ds:rounded-md ds:border ds:border-solid ds:border-border ds:bg-transparent ds:px-4 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS}`}
       style={{ minHeight: MIN_TOUCH_TARGET_PX }}
     >
       {children}
@@ -208,7 +210,7 @@ export function ScrollRegion({
       tabIndex={0}
       role={label ? "region" : undefined}
       aria-label={label}
-      className={`${className} ds:focus-visible:outline-2 ds:focus-visible:outline-(--ds-primary)`}
+      className={`${className} ${FOCUS}`}
       style={style}
       data-distill-table-scroller=""
     >
