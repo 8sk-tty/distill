@@ -25,9 +25,11 @@ export function buildGenerationKey(input: { version: number; mode: string; targe
   return `${input.version}|${input.mode}|${input.target}|${stableStringify(input.state)}`;
 }
 
-/** Which resolvers exist, by name (not by identity). */
+/** Which resolvers exist, by name (not by identity). Only values that are functions count. */
 export function resolverKeyString(resolvers: Record<string, Resolver> | undefined): string {
-  return Object.keys(resolvers ?? {})
+  return Object.entries(resolvers ?? {})
+    .filter(([, fn]) => typeof fn === "function")
+    .map(([key]) => key)
     .sort()
     .join("\u0000");
 }

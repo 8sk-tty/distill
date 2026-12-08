@@ -136,16 +136,17 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
  */
 function useSettleMirror(rawSettle: (status: SettleStatus) => void, isAsync: boolean, inputs: readonly unknown[]) {
   const [mirror] = useState(() => createStatusMirror(ATTR.blockStatus));
-  const inputsRef = useRef(inputs);
-  inputsRef.current = inputs;
-  const rawRef = useRef(rawSettle);
-  rawRef.current = rawSettle;
-  const reportSettled = useCallback(
-    (status: SettleStatus) => {
-      rawRef.current(status);
-      mirror.record(status, inputsRef.current);
+  mirror.track(inputs);
+  // Derived from the function `useBlockSettle` returned for THESE inputs: its identity follows
+  // them, and a late report of an old render is recorded under its own (old) inputs, which the
+  // mirror drops.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- inputs is a fixed-length list compared element by element
+  const reportSettled = useMemo(
+    () => (status: SettleStatus) => {
+      rawSettle(status);
+      mirror.record(status, inputs);
     },
-    [mirror],
+    [rawSettle, mirror, ...inputs],
   );
   useEffect(() => {
     // After the block's own effects (children first): a status it reported for these inputs wins.

@@ -1,13 +1,11 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
-import { visibleNodes } from "../layout/index.ts";
 import { ReadinessProvider } from "../ready/index.tsx";
-import { BlockFrame } from "./block-frame.tsx";
+import { RendererBody } from "./body.tsx";
 import { InternalsContext, PRINT_COPY_ATTR, useInternals, type RendererInternals } from "./internals.ts";
 import { RenderContext, useRenderContext } from "./context.ts";
-import { timeoutDiagnostics } from "./diagnostics.ts";
+import { analyzeCapabilities, timeoutDiagnostics } from "./diagnostics.ts";
 import { buildGenerationKey } from "./stability.ts";
-import { rootWidth } from "./root.ts";
 
 /**
  * The document as the print pipeline renders it (seam decision 6): mode report, target print,
@@ -30,7 +28,11 @@ export function PrintCopy() {
     },
     [ctx],
   );
-  const roots = visibleNodes([ctx.document.root], "report");
+  // The copy shows blocks that are visible only in report mode, which the screen's diagnostics
+  // (computed for its own mode) never saw. report() drops what the screen already sent.
+  useEffect(() => {
+    for (const d of analyzeCapabilities(ctx.document, "report", ctx.registry.custom).diagnostics) ctx.report(d);
+  }, [ctx.document, ctx.registry, ctx.report]);
   return (
     <div
       ref={rootRef}
@@ -40,9 +42,7 @@ export function PrintCopy() {
       <RenderContext.Provider value={copyCtx}>
         <InternalsContext.Provider value={copyInternals}>
           <ReadinessProvider generationKey={generationKey} timeout={internals.readyTimeout} rootRef={rootRef} onReady={onReady} onTimeout={onTimeout}>
-            {roots.map((n) => (
-              <BlockFrame key={n.path} node={n} width={rootWidth(n, "report", "print")} />
-            ))}
+            <RendererBody />
           </ReadinessProvider>
         </InternalsContext.Provider>
       </RenderContext.Provider>

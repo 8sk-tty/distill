@@ -135,11 +135,16 @@ export function planStaticEmit(
 export interface Reporter {
   /** Forwards the diagnostic unless this code + path was already reported for the document. */
   report(diagnostic: RendererDiagnostic): void;
+  /** Records a diagnostic that went out another way (the static event) so a later report() drops it. */
+  mark(diagnostic: { code: string; path: DiagnosticPath }): void;
 }
 
 export function createReporter(forward: (diagnostic: RendererDiagnostic) => void): Reporter {
   const seen = new Set<string>();
   return {
+    mark(d) {
+      seen.add(diagnosticKey(d));
+    },
     report(d) {
       const key = diagnosticKey(d);
       if (seen.has(key)) return;

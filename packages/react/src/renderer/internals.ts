@@ -13,6 +13,8 @@ export interface RendererInternals {
   /** Changes with the parsed document; resets failed block boundaries. */
   documentVersion: number;
   readyTimeout: number;
+  /** The document's `minRenderer` when this renderer is older than it (a banner shows), else undefined. */
+  minRendererNeeded: string | undefined;
   /**
    * Renderer-level guard for `{kind:"render"}` events: true the first time for a (document
    * version, node path). Shared by the screen tree and the print copy (which spreads internals).

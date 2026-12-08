@@ -181,6 +181,7 @@ test.describe("data-distill-status mirror", () => {
     await page.goto(e2eUrl("clean/kpi-dashboard"));
     await mounted(page);
     await expect(page.locator("[data-distill-block=kpi]")).toHaveAttribute("data-distill-status", "success");
-    await expect(page.locator("[data-distill-block=q3-note]")).toHaveAttribute("data-distill-status", "success");
+    // Blocks that are mounted with the stub AND the real switch (which candidate shows differs): a grid and a kpi grid.
+    await expect(page.locator("[data-distill-block=root]")).toHaveAttribute("data-distill-status", "success");
   });
 });

@@ -6,15 +6,14 @@ import { DataProvider } from "../data/index.tsx";
 import { createFormatters, getMessages } from "../i18n/index.ts";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
-import { visibleNodes } from "../layout/index.ts";
 import { useTier } from "../layout/index.ts";
 import { useBrowserPrintSnapshot } from "../print/fallback/index.ts";
 import { usePrintingMarker, usePrintPipeline } from "../print/pipeline/seams.ts";
 import { ReadinessProvider } from "../ready/index.tsx";
 import type { BlockDefinition, DistillErrorEvent, DistillHandle, DistillRendererProps, DistillState, RendererDiagnostic, Resolver, SortSpec } from "../types.ts";
-import { Banner, UiMessagesProvider } from "../ui/index.tsx";
+import { UiMessagesProvider } from "../ui/index.tsx";
 import { VERSION } from "../version.ts";
-import { BlockFrame } from "./block-frame.tsx";
+import { RendererBody } from "./body.tsx";
 import { RenderContext } from "./context.ts";
 import { dataPurpose } from "./data-purpose.ts";
 import { createRenderEventGuard } from "./boundary-state.ts";
@@ -23,7 +22,7 @@ import { SettlingFallback } from "./fallbacks.tsx";
 import { InternalsContext, type RendererInternals } from "./internals.ts";
 import { PrintCopy } from "./print-copy.tsx";
 import { createRegistry } from "./registry.ts";
-import { rootStyle, rootWidth } from "./root.ts";
+import { rootStyle } from "./root.ts";
 import { buildGenerationKey, nextDocumentVersion, resolverKeySet, resolverKeyString, stableArray, type VersionedResult } from "./stability.ts";
 import { applySort, applySwitch, createStateStore, initialState, resolveControlledState } from "./state.ts";
 
@@ -112,16 +111,19 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
     const plan = planStaticEmit(emittedRef.current, result, capability?.diagnostics ?? [], version, effectiveMode);
     emittedRef.current = plan.state;
     if (plan.event) emit(plan.event);
+    // Anything the static event carried is a repeat for report() (the print copy re-checks in report mode).
+    if (plan.event?.kind === "diagnostics") for (const d of plan.event.diagnostics) reporterRef.current?.reporter.mark(d);
   }, [result, capability, version, effectiveMode, emit]);
 
   const formatters = useMemo(() => (doc ? createFormatters({ locale, meta: doc.meta }) : undefined), [doc, locale]);
   const purpose = dataPurpose({ targetProp: target, browserPrint, printCopy: false });
   const readyTimeout = props.readyTimeout ?? DEFAULT_READY_TIMEOUT_MS;
+  const minRendererNeeded = result.success && result.rendererSatisfied === false ? doc?.minRenderer : undefined;
   // One render-event guard per renderer, shared by the screen tree and the print copy.
   const [renderGuard] = useState(createRenderEventGuard);
   const internals = useMemo<RendererInternals>(
-    () => ({ dataPurpose: purpose, resolverKeys, documentVersion: version, readyTimeout, claimRenderEvent: renderGuard.claim }),
-    [purpose, resolverKeys, version, readyTimeout, renderGuard],
+    () => ({ dataPurpose: purpose, resolverKeys, documentVersion: version, readyTimeout, minRendererNeeded, claimRenderEvent: renderGuard.claim }),
+    [purpose, resolverKeys, version, readyTimeout, minRendererNeeded, renderGuard],
   );
   const ctx = useMemo<RenderContextValue | undefined>(
     () =>
@@ -154,27 +156,33 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
   const retryLabel = messages.retry;
   const uiMessages = useMemo(() => ({ retry: retryLabel }), [retryLabel]);
 
-  let body;
-  if (ctx && doc) {
-    body = (
-      <RenderContext.Provider value={ctx}>
-        <InternalsContext.Provider value={internals}>
-          {result.success && result.rendererSatisfied === false && doc.minRenderer !== undefined && (
-            <Banner tone="warning">{messages.rendererTooOld.replace("{version}", doc.minRenderer)}</Banner>
-          )}
-          {/* R3: the root is filtered too, so a hidden root never mounts a frame. */}
-          {visibleNodes([doc.root], effectiveMode).map((n) => (
-            <BlockFrame key={n.path} node={n} width={rootWidth(n, effectiveMode, tier)} />
-          ))}
-          {/* The print copy mounts only while the pipeline asks for it. */}
-          {pipeline.portal}
-        </InternalsContext.Provider>
-      </RenderContext.Provider>
+  const body =
+    ctx && doc ? (
+      <>
+        <RendererBody />
+        {/* The print copy mounts only while the pipeline asks for it. */}
+        {pipeline.portal}
+      </>
+    ) : (
+      // The whole document cannot be read: one fallback; it settles "error" so automated PDFs see it.
+      <SettlingFallback settleKey="document" kind="invalid" message={messages.invalidBlock} />
     );
-  } else {
-    // The whole document cannot be read: one fallback; it settles "error" so automated PDFs see it.
-    body = <SettlingFallback settleKey="document" kind="invalid" message={messages.invalidBlock} />;
-  }
+  // The data layer reads the locale from the render context, so the context wraps it and the
+  // readiness provider. A document that cannot be read has no context: the data layer falls back.
+  const providers = (
+    <DataProvider options={{ datasets: doc?.datasets ?? NO_DATASETS, resolvers: resolversRef.current, onResolverError, report }}>
+      <ReadinessProvider generationKey={generationKey} timeout={readyTimeout} rootRef={rootRef} onReady={onReady} onTimeout={onTimeout}>
+        {body}
+      </ReadinessProvider>
+    </DataProvider>
+  );
+  const tree = ctx ? (
+    <RenderContext.Provider value={ctx}>
+      <InternalsContext.Provider value={internals}>{providers}</InternalsContext.Provider>
+    </RenderContext.Provider>
+  ) : (
+    providers
+  );
 
   return (
     <div
@@ -183,13 +191,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
       style={rootStyle(effectiveTarget)}
       {...{ [ATTR.root]: "", [ATTR.mode]: effectiveMode, [ATTR.target]: effectiveTarget, [ATTR.tier]: tier, [ATTR.theme]: theme }}
     >
-      <UiMessagesProvider value={uiMessages}>
-        <DataProvider options={{ datasets: doc?.datasets ?? NO_DATASETS, resolvers: resolversRef.current, onResolverError, report }}>
-          <ReadinessProvider generationKey={generationKey} timeout={readyTimeout} rootRef={rootRef} onReady={onReady} onTimeout={onTimeout}>
-            {body}
-          </ReadinessProvider>
-        </DataProvider>
-      </UiMessagesProvider>
+      <UiMessagesProvider value={uiMessages}>{tree}</UiMessagesProvider>
     </div>
   );
 });
