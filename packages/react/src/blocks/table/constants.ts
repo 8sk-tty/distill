@@ -1,0 +1,14 @@
+import { MIN_TOUCH_TARGET_PX, OVERSCAN_ROWS, ROW_HEIGHT_PX } from "../../internal/constants.ts";
+
+/** Body rows visible at once in the inner vertical scroller (wide / medium tier, virtual rows). */
+export const SCROLLER_MAX_ROWS = 10;
+/** Header row height: also the touch target of the sort buttons (design ch.9). */
+export const HEADER_HEIGHT_PX = MIN_TOUCH_TARGET_PX;
+/** Fixed max height of the inner scroller: the sticky header plus `SCROLLER_MAX_ROWS` rows. */
+export const SCROLLER_MAX_HEIGHT_PX = HEADER_HEIGHT_PX + SCROLLER_MAX_ROWS * ROW_HEIGHT_PX;
+/** Columns never get narrower than this; the table scrolls horizontally inside the block instead. */
+export const MIN_COLUMN_WIDTH_PX = 120;
+/** First rows a ref table asks for while its status is still "loading" (page 0 holds them). */
+export const INITIAL_REQUEST_END = SCROLLER_MAX_ROWS + OVERSCAN_ROWS;
+/** Set on the block root: "success" | "empty" | "error" once the table has reported. */
+export const SETTLED_ATTR = "data-distill-settled";
