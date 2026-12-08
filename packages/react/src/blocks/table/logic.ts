@@ -41,6 +41,17 @@ export function shouldVirtualize(kind: "inline" | "ref", total: number): boolean
   return kind === "ref" || total > VIRTUALIZE_ABOVE_ROWS;
 }
 
+/**
+ * Whether the table reports `reportSettled` itself (the registry's `async` for the table). Ref and
+ * print tables always do. A virtualised inline table can be waiting for the host scroll element
+ * (`awaitsScrollElement`: a skeleton, no settle), so it must hold readiness back too; a small inline
+ * table has nothing to wait for and the frame settles it after its first commit.
+ */
+export function tableSettlesItself(data: DatasetState | undefined): boolean {
+  if (data?.kind === "ref" || data?.kind === "print") return true;
+  return data?.kind === "inline" && shouldVirtualize("inline", data.rows.length);
+}
+
 /** Rows that fit a viewport when it starts exactly on a row boundary (a partly visible row counts). */
 export function visibleRowCount(viewportHeight: number): number {
   return viewportHeight > 0 ? Math.ceil(viewportHeight / ROW_HEIGHT_PX) : 0;
