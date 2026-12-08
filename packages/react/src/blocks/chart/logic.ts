@@ -1,0 +1,263 @@
+/**
+ * Pure decisions of the chart block (no React, no DOM except the structural `isPainted` probe),
+ * so every rule can be tested with `bun test`.
+ */
+import type { Column, ColumnType, Row } from "@8sk-tty/distill-schema";
+import type { SpanWidth } from "../../internal/contracts.ts";
+import { PRINT_CHART } from "../../internal/geometry.ts";
+import type { DatasetState, Mode, SettleStatus, Target, Tier } from "../../types.ts";
+
+export const SUPPORTED_CHART_TYPES = ["bar", "line", "area"] as const;
+export type SupportedChartType = (typeof SUPPORTED_CHART_TYPES)[number];
+
+/** Reserved values (pie, donut, scatter, heatmap, funnel, waterfall) and anything unknown are not supported. */
+export function isSupportedChartType(value: unknown): value is SupportedChartType {
+  return typeof value === "string" && (SUPPORTED_CHART_TYPES as readonly string[]).includes(value);
+}
+
+// ---------------------------------------------------------------------------
+// Ticks
+// ---------------------------------------------------------------------------
+
+/**
+ * Indices of the ticks to keep: first and last always (when `maxVisible >= 2`), evenly spaced,
+ * never more than `maxVisible`. `maxVisible` 0 (or less) keeps none; 1 keeps the first only.
+ */
+export function thinTicks(count: number, maxVisible: number): number[] {
+  if (!Number.isFinite(count) || !Number.isFinite(maxVisible)) return [];
+  const n = Math.floor(count);
+  const max = Math.floor(maxVisible);
+  if (n <= 0 || max <= 0) return [];
+  if (max === 1) return [0];
+  if (n <= max) return Array.from({ length: n }, (_, i) => i);
+  // n > max >= 2: consecutive steps are (n - 1) / (max - 1) > 1, so the rounded indices stay distinct.
+  return Array.from({ length: max }, (_, i) => Math.round((i * (n - 1)) / (max - 1)));
+}
+
+export function thinValues<T>(values: readonly T[], maxVisible: number): T[] {
+  return thinTicks(values.length, maxVisible).map((i) => values[i] as T);
+}
+
+/**
+ * The x values a tick can be placed on: null / undefined / "" are dropped and repeats are
+ * removed (first occurrence wins), so thinning by index can never produce an empty or duplicate tick.
+ */
+export function uniqueTickValues<T>(values: readonly (T | null | undefined)[]): T[] {
+  const seen = new Set<T>();
+  const out: T[] = [];
+  for (const v of values) {
+    if (v === null || v === undefined || (v as unknown) === "" || seen.has(v)) continue;
+    seen.add(v);
+    out.push(v);
+  }
+  return out;
+}
+
+/** A number for an x value on a number column, or undefined when it is not a finite number. */
+export function toFiniteNumber(v: unknown): number | undefined {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** Narrow screens keep a handful of x labels; wider ones let Recharts decide. */
+export function maxVisibleTicks(tier: Tier): number | undefined {
+  return tier === "narrow" ? 4 : undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Sizes and placement
+// ---------------------------------------------------------------------------
+
+/**
+ * Print size key from the width the container gives the block. The print tree normally uses
+ * the report flow (`{ kind: "flow" }`). A 12-column grid width (print of a dashboard tree) is
+ * mapped with a fallback: up to 6 columns is "half", wider is "full".
+ */
+export function printSizeKey(width: SpanWidth): "full" | "half" {
+  if (width.kind === "flow") return width.width;
+  return width.span <= 6 ? "half" : "full";
+}
+
+export function printChartSize(width: SpanWidth): { width: number; height: number } {
+  return PRINT_CHART[printSizeKey(width)];
+}
+
+/** Height of the chart on screen (its width follows the frame). Fixed so it never collapses to 0. */
+export function screenChartHeight(tier: Tier): number {
+  switch (tier) {
+    case "narrow":
+      return 240;
+    case "medium":
+      return 280;
+    default:
+      return 300;
+  }
+}
+
+/** Legend below the plot on narrow screens, above it otherwise. */
+export function legendPlacement(tier: Tier): "top" | "bottom" {
+  return tier === "narrow" ? "bottom" : "top";
+}
+
+// ---------------------------------------------------------------------------
+// Colours, motion, labels
+// ---------------------------------------------------------------------------
+
+export const CHART_COLOR_COUNT = 5;
+
+/** `var(--ds-chart-1)` … `var(--ds-chart-5)`, cycling by series index. */
+export function seriesColor(index: number): string {
+  const i = Math.max(0, Math.floor(index));
+  return `var(--ds-chart-${(i % CHART_COLOR_COUNT) + 1})`;
+}
+
+/** Animation only on a dashboard on screen, and only when the user did not ask for less motion. */
+export function shouldAnimate(input: { mode: Mode; target: Target; reducedMotion: boolean }): boolean {
+  return input.mode === "dashboard" && input.target === "screen" && !input.reducedMotion;
+}
+
+export type XFormatterKind = "date" | "datetime" | "number" | "text";
+
+export function xFormatterKind(type: ColumnType | undefined): XFormatterKind {
+  return type === "date" || type === "datetime" || type === "number" ? type : "text";
+}
+
+export function seriesLabel(series: { field: string; label?: string | undefined }, columns: readonly Column[]): string {
+  return series.label ?? columns.find((c) => c.key === series.field)?.label ?? series.field;
+}
+
+// ---------------------------------------------------------------------------
+// View decision (what is on screen and how the block settles)
+// ---------------------------------------------------------------------------
+
+export type ChartView =
+  | { view: "chart"; settle: undefined }
+  | { view: "loading"; settle: undefined }
+  | { view: "empty"; settle: "empty" }
+  | { view: "error"; reason: "unsupported" | "data"; settle: "error" };
+
+/**
+ * `settle` is set when the status is known without painting. A chart settles "success" only after
+ * it painted (see `isPainted`); loading never settles (the readiness timeout is the backstop).
+ */
+export function decideChartView(input: { chartType: string; data: DatasetState | undefined }): ChartView {
+  const { chartType, data } = input;
+  if (!isSupportedChartType(chartType)) return { view: "error", reason: "unsupported", settle: "error" };
+  if (data === undefined) return { view: "loading", settle: undefined };
+  // The parser rejects chart on ref datasets; if one arrives anyway it cannot be drawn.
+  if (data.kind === "ref") return { view: "error", reason: "data", settle: "error" };
+  if (data.status === "error") return { view: "error", reason: "data", settle: "error" };
+  if (data.status === "loading") return { view: "loading", settle: undefined };
+  if (data.status === "empty" || data.rows.length === 0) return { view: "empty", settle: "empty" };
+  return { view: "chart", settle: undefined };
+}
+
+export type { SettleStatus };
+
+// ---------------------------------------------------------------------------
+// Rows
+// ---------------------------------------------------------------------------
+
+/** Key of the category value in the chart rows (kept apart from series keys). */
+export const X_KEY = "__x";
+
+export type ChartRow = Record<string, string | number | boolean | null>;
+
+/** Series values must be finite numbers; anything else becomes a gap (`null`). Never sorts or slices. */
+export function toChartRows(rows: readonly Row[], x: string, fields: readonly string[]): ChartRow[] {
+  return rows.map((row) => {
+    const out: ChartRow = { [X_KEY]: row[x] ?? null };
+    for (const field of fields) {
+      const v = row[field];
+      out[field] = typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    return out;
+  });
+}
+
+/** Key of the cumulative value of a stacked line series (the series' own value stays under its field). */
+export const STACK_PREFIX = "__stack:";
+export const stackDataKey = (field: string): string => STACK_PREFIX + field;
+
+/**
+ * Stacked line charts: adds, per series, the running total over the series up to and including it
+ * (in series order) under `stackDataKey(field)`. A null stays a gap (its cumulative is null) and
+ * does not contribute to the series above it. The own values are left untouched so the tooltip can
+ * show them. Returns new rows; the input is not changed.
+ */
+export function withLineStack(rows: readonly ChartRow[], fields: readonly string[]): ChartRow[] {
+  return rows.map((row) => {
+    const out: ChartRow = { ...row };
+    let total = 0;
+    for (const field of fields) {
+      const v = row[field];
+      if (typeof v === "number") {
+        total += v;
+        out[stackDataKey(field)] = total;
+      } else {
+        out[stackDataKey(field)] = null;
+      }
+    }
+    return out;
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Quiet detection
+// ---------------------------------------------------------------------------
+
+/** Recharts elements that move with the pointer / focus (tooltip box, cursor, active dot / bar). */
+export const INTERACTION_SELECTOR = ".recharts-tooltip-wrapper, .recharts-tooltip-cursor, .recharts-active-dot, .recharts-active-bar";
+
+type MutationNode = object;
+
+/** True when a DOM mutation only reflects the pointer (tooltip / cursor), which must not restart the quiet timer. */
+export function isInteractionMutation(record: { target: MutationNode; addedNodes?: ArrayLike<MutationNode>; removedNodes?: ArrayLike<MutationNode> }): boolean {
+  const inside = (n: MutationNode) => {
+    // Tooltip text changes arrive as characterData mutations on a Text node, which has no closest().
+    const node = n as { nodeType?: number; parentElement?: MutationNode | null };
+    const el = (node.nodeType === 3 ? node.parentElement : n) as { closest?: (selector: string) => unknown } | null | undefined;
+    return !!el && typeof el.closest === "function" && el.closest(INTERACTION_SELECTOR) !== null;
+  };
+  const nodes = [...Array.from(record.addedNodes ?? []), ...Array.from(record.removedNodes ?? [])];
+  // A target inside the tooltip / cursor, or a change that only adds / removes such an element.
+  if (inside(record.target)) return true;
+  return nodes.length > 0 && nodes.every(inside);
+}
+
+// ---------------------------------------------------------------------------
+// Paint probe
+// ---------------------------------------------------------------------------
+
+const GROUP_SELECTOR: Record<SupportedChartType, string> = {
+  bar: "g.recharts-bar",
+  line: "g.recharts-line",
+  area: "g.recharts-area",
+};
+const SHAPE_SELECTOR: Record<SupportedChartType, string> = {
+  bar: ".recharts-bar-rectangle",
+  line: ".recharts-line-curve",
+  area: ".recharts-area-area",
+};
+
+export interface PaintProbeSurface {
+  getBoundingClientRect(): { width: number };
+  querySelectorAll(selector: string): { length: number };
+}
+
+/**
+ * True once the chart is in the DOM: an SVG surface wider than 0, one series group per series,
+ * and (when the data has points) at least one drawn shape. Groups, not shapes, are required per
+ * series because all-null data draws no geometry.
+ */
+export function isPainted(
+  root: { querySelector(selector: string): PaintProbeSurface | null },
+  chartType: SupportedChartType,
+  seriesCount: number,
+  expectShapes: boolean,
+): boolean {
+  const svg = root.querySelector("svg.recharts-surface");
+  if (!svg || !(svg.getBoundingClientRect().width > 0)) return false;
+  if (svg.querySelectorAll(GROUP_SELECTOR[chartType]).length < seriesCount) return false;
+  return !expectShapes || svg.querySelectorAll(SHAPE_SELECTOR[chartType]).length > 0;
+}
