@@ -41,7 +41,6 @@ import { consumerKind, sortKey, type ConsumerKind } from "./keys.ts";
 export const PRINT_FETCH_CONCURRENCY = 4;
 /** Rows of an inline dataset checked for cell types when a block subscribes (never the whole dataset). */
 export const INLINE_VALIDATE_ROWS = 1000;
-const INLINE_SORT_MEMO = 8;
 
 export type Purpose = DataRequest["purpose"];
 
@@ -100,9 +99,7 @@ interface Group {
   key: string;
   kind: ConsumerKind;
   sourceKey: string;
-  datasetKey: string;
   sort: SortSpec[];
-  columns: readonly Column[];
   entries: Map<number, PageEntry>;
   total: number | undefined;
   /** Bumps when what a screen consumer can see changes (page loaded / failed / restarted, total). */
@@ -114,6 +111,24 @@ interface Group {
 }
 
 const PENDING: RowState = { state: "pending" };
+
+/**
+ * Ingestion of a resolver result, once: `{ rows: object[], total: finite number >= 0 }` or an Error.
+ * A page longer than pageSize is cut (a naive resolver may ignore paging); a row that is not a
+ * plain object makes the whole page fail. Nothing downstream re-validates the shape.
+ */
+function normalizeResult(result: unknown): { rows: Row[]; total: number } | Error {
+  if (typeof result !== "object" || result === null) return new Error("The resolver returned no result object ({ rows, total } is required)");
+  const { rows, total } = result as { rows?: unknown; total?: unknown };
+  if (!Array.isArray(rows)) return new Error("The resolver result has no rows array");
+  if (typeof total !== "number" || !Number.isFinite(total) || total < 0) return new Error("The resolver result has no valid total (a finite number >= 0)");
+  const page: unknown[] = rows.length > REF_PAGE_SIZE ? rows.slice(0, REF_PAGE_SIZE) : rows;
+  for (let i = 0; i < page.length; i++) {
+    const row = page[i];
+    if (typeof row !== "object" || row === null || Array.isArray(row)) return new Error(`The resolver result has an invalid row at index ${i} (a plain object is required)`);
+  }
+  return { rows: page as Row[], total: Math.floor(total) };
+}
 
 function pageOf(index: number): number {
   return Math.floor(index / REF_PAGE_SIZE);
@@ -133,6 +148,8 @@ class Consumer implements DatasetConsumer {
   purpose: Purpose;
   /** Pages of the last ensureRange; null = never asked (page 0 is implied). */
   window: { first: number; last: number } | null = null;
+  /** This consumer's sorted inline rows (strong reference: keeps the shared entry alive). */
+  inlineSorted: { memoKey: string; result: SortResult } | null = null;
   /** Range asked for while in snapshot purpose: applied when the purpose returns to screen. */
   pendingWindow: { first: number; last: number } | null = null;
   /** Whether this consumer has fetch demand (screen consumers; frozen, not removed, in snapshot). */
@@ -225,7 +242,7 @@ class Store implements DataStore {
   private readonly reported = new Set<string>();
   private readonly headValidated = new Set<string>();
   private readonly reportedColumns = new Map<string, Set<number>>();
-  private readonly inlineSorted = new Map<string, Map<string, SortResult>>();
+  private readonly inlineSorted = new Map<string, WeakRef<SortResult>>();
   private readonly inlineConsumers = new Set<Consumer>();
   /** Store-wide counter: versions are unique across groups, so a recreated group never repeats one. */
   private clock = 0;
@@ -338,9 +355,7 @@ class Store implements DataStore {
         key,
         kind: c.kind,
         sourceKey,
-        datasetKey: c.datasetKey,
         sort: c.sort,
-        columns,
         entries: new Map(),
         total: undefined,
         version: 0,
@@ -349,7 +364,14 @@ class Store implements DataStore {
       };
       this.groups.set(key, g);
     }
-    g.consumers.add(c);
+    if (!g.consumers.has(c)) {
+      g.consumers.add(c);
+      // A dataset that joins a group whose pages are already in: check them against ITS columns.
+      for (const e of g.entries.values()) {
+        if (e.status === "loaded" && e.rows) this.validateRows(c.datasetKey, columns, e.rows, c.blockId);
+        else if (e.status === "failed" && e.error instanceof MissingResolverError) this.reportMissingResolver(c.datasetKey, sourceKey, c.blockId);
+      }
+    }
     c.group = g;
     return g;
   }
@@ -495,14 +517,16 @@ class Store implements DataStore {
 
   private onResult(g: Group, page: number, entry: PageEntry, result: ResolverResult): void {
     if (!this.isCurrent(g, page, entry)) return; // stale (aborted, evicted, group gone): dropped
-    if (!result || !Array.isArray(result.rows) || typeof result.total !== "number" || !Number.isFinite(result.total) || result.total < 0) {
-      this.onFailure(g, page, entry, new Error("The resolver returned an invalid result (rows array and total are required)"));
+    const parsed = normalizeResult(result);
+    if (parsed instanceof Error) {
+      this.onFailure(g, page, entry, parsed);
       return;
     }
     entry.status = "loaded";
-    entry.rows = result.rows;
-    g.total = Math.floor(result.total);
-    this.validateRows(g.datasetKey, g.columns, result.rows, entry.blockId);
+    entry.rows = parsed.rows;
+    g.total = parsed.total;
+    // Pages are shared per sourceKey, but cells are checked against EACH dataset's own columns.
+    for (const [datasetKey, m] of this.members(g)) this.validateRows(datasetKey, m.columns, parsed.rows, m.blockId);
     if (g.kind === "print" && !this.needsRows(g, page)) entry.rows = undefined; // only the total was wanted
     this.bump(g);
     this.pump(g);
@@ -520,14 +544,7 @@ class Store implements DataStore {
     entry.error = error;
     this.bump(g);
     if (error instanceof MissingResolverError) {
-      this.reportOnce({
-        code: "resolver_missing",
-        severity: "error",
-        category: "semantic",
-        path: ["datasets", g.datasetKey, "sourceKey"],
-        message: `Dataset "${g.datasetKey}" needs the resolver "${g.sourceKey}", but none is registered; its blocks cannot show data.`,
-        ...(entry.blockId ? { blockId: entry.blockId } : {}),
-      });
+      for (const [datasetKey, m] of this.members(g)) this.reportMissingResolver(datasetKey, g.sourceKey, m.blockId);
       return;
     }
     try {
@@ -535,6 +552,28 @@ class Store implements DataStore {
     } catch {
       // a throwing callback must not break the store
     }
+  }
+
+  /** The datasets (and one block of each) that currently use a group's pages. */
+  private members(g: Group): Map<string, { columns: readonly Column[]; blockId: string }> {
+    const out = new Map<string, { columns: readonly Column[]; blockId: string }>();
+    for (const c of g.consumers) {
+      if (out.has(c.datasetKey)) continue;
+      const ds = this.dataset(c.datasetKey);
+      if (ds?.type === "ref") out.set(c.datasetKey, { columns: ds.columns, blockId: c.blockId });
+    }
+    return out;
+  }
+
+  private reportMissingResolver(datasetKey: string, sourceKey: string, blockId: string): void {
+    this.reportOnce({
+      code: "resolver_missing",
+      severity: "error",
+      category: "semantic",
+      path: ["datasets", datasetKey, "sourceKey"],
+      message: `Dataset "${datasetKey}" needs the resolver "${sourceKey}", but none is registered; its blocks cannot show data.`,
+      ...(blockId ? { blockId } : {}),
+    });
   }
 
   private bump(g: Group): void {
@@ -645,16 +684,20 @@ class Store implements DataStore {
   }
 
   private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): readonly Row[] {
+    // A sorted result lives as long as a consumer holds it (the consumer keeps a strong reference);
+    // the shared map only holds WeakRefs, so a live entry can never be evicted and a dead one is
+    // collected. Same (dataset, locale, sort) across consumers still shares one sorted array.
     const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.sort)}`;
-    let perDataset = this.inlineSorted.get(c.datasetKey);
-    if (!perDataset) this.inlineSorted.set(c.datasetKey, (perDataset = new Map()));
-    let result = perDataset.get(memoKey);
+    if (c.inlineSorted?.memoKey === memoKey) return c.inlineSorted.result.rows;
+    const shared = `${c.datasetKey}\u0000${memoKey}`;
+    let result = this.inlineSorted.get(shared)?.deref();
     if (!result) {
       result = sortRows(ds.rows, ds.columns, c.sort, { locale: this.locale });
-      if (perDataset.size >= INLINE_SORT_MEMO) perDataset.delete(perDataset.keys().next().value as string);
-      perDataset.set(memoKey, result);
+      if (this.inlineSorted.size >= 32) for (const [k, ref] of this.inlineSorted) if (ref.deref() === undefined) this.inlineSorted.delete(k);
+      this.inlineSorted.set(shared, new WeakRef(result));
       this.scheduleMismatch(c.datasetKey, ds.columns, result.mismatchColumns, c.blockId);
     }
+    c.inlineSorted = { memoKey, result };
     return result.rows;
   }
 
@@ -764,7 +807,7 @@ class Store implements DataStore {
       const e = g.entries.get(page);
       if (e?.status === "failed") return { ...loading, status: "error", total, error: e.error };
       if (e?.status !== "loaded" || !e.rows) return { ...loading, total };
-      rows.push(...e.rows);
+      for (const row of e.rows) rows.push(row); // a loop: no spread arguments, nothing can overflow the stack
     }
     const slice = rows.length > need ? rows.slice(0, need) : rows;
     return { kind: "print", status: "ready", columns, rows: slice, total, omitted: total - slice.length, complete: true };
