@@ -9,6 +9,7 @@ import {
   nodeFallback,
   nodePathToDiagnosticPath,
   planStaticEmit,
+  reporterForVersion,
   SUPPORTED_CHART_TYPES,
   timeoutDiagnostics,
 } from "../src/renderer/diagnostics.ts";
@@ -203,6 +204,22 @@ describe("report() dedupe (R2)", () => {
     r.report(d("unsupported_chart_type", ["root", "children", 0, "props", "chartType"]));
     r.report(d("unsupported_chart_type", ["root", "children", 1, "props", "chartType"]));
     expect(out.map((x) => x.path.join("/"))).toEqual(["root/children/1/props/chartType"]);
+  });
+  test("one reporter per document version: deduped within a version, emitted again for the next", () => {
+    const out: string[] = [];
+    const forward = (x: RendererDiagnostic) => out.push(`${x.code}:${x.path.join("/")}`);
+    const missing = d("resolver_missing", ["datasets", "ds", "sourceKey"]);
+    let holder = reporterForVersion(undefined, 1, forward);
+    holder.reporter.report(missing);
+    // a re-render and a StrictMode effect run in the same version: same holder, nothing new
+    holder = reporterForVersion(holder, 1, forward);
+    holder.reporter.report(missing);
+    expect(out).toEqual(["resolver_missing:datasets/ds/sourceKey"]);
+    // a new document version: a fresh reporter, so a fallback that stays mounted reports it again
+    holder = reporterForVersion(holder, 2, forward);
+    holder.reporter.report(missing);
+    holder.reporter.report(missing);
+    expect(out).toEqual(["resolver_missing:datasets/ds/sourceKey", "resolver_missing:datasets/ds/sourceKey"]);
   });
   test("a new reporter (new document) starts empty", () => {
     const out: RendererDiagnostic[] = [];
