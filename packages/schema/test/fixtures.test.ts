@@ -77,7 +77,8 @@ const INVALID: Record<string, Expectation> = {
     check: (r) => {
       const m = r.document.datasets.m;
       expect(m?.status).toBe("ok");
-      if (m?.status === "ok") expect(m.dataset.columns[1]?.format).toBeUndefined();
+      if (m?.status === "ok" && m.dataset.type === "inline") expect(m.dataset.columns[1]?.format).toBeUndefined();
+      else throw new Error("dataset m should be an ok inline dataset");
     },
   },
   "format-currency-lowercase": { outcome: "dropped", codes: ["field_dropped"], ok: ["k", "sibling"] },
