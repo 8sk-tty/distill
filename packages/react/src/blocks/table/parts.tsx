@@ -4,7 +4,7 @@ import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts"
 import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, Row, SortSpec } from "../../types.ts";
-import { HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
+import { DATE_COLUMN_WIDTH_PX, DATETIME_COLUMN_WIDTH_PX, HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
 import { ariaSortFor } from "./logic.ts";
 
 const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
@@ -21,6 +21,13 @@ export function alignOf(column: Column): "left" | "center" | "right" {
 
 export function labelOf(column: Column): string {
   return column.label ?? column.key;
+}
+
+/** Screen only: the width a column asks for (a date / datetime column needs more than the minimum to avoid an ellipsis). */
+export function columnWidthPx(column: Column): number {
+  if (column.type === "datetime") return DATETIME_COLUMN_WIDTH_PX;
+  if (column.type === "date") return DATE_COLUMN_WIDTH_PX;
+  return MIN_COLUMN_WIDTH_PX;
 }
 
 function cellClass(column: Column): string {
@@ -48,13 +55,20 @@ export interface TableElementProps {
 }
 
 export function TableElement({ columns, sort = [], onSort, sortByLabel, sticky = false, rowCount, children }: TableElementProps) {
-  const style: CSSProperties = onSort ? { minWidth: columns.length * MIN_COLUMN_WIDTH_PX } : {};
+  const style: CSSProperties = onSort ? { minWidth: columns.reduce((sum, column) => sum + columnWidthPx(column), 0) } : {};
   return (
     <table
       className="ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm"
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}
     >
+      {onSort && (
+        <colgroup>
+          {columns.map((column) => (
+            <col key={column.key} style={{ width: columnWidthPx(column) }} />
+          ))}
+        </colgroup>
+      )}
       <thead className="ds:table-header-group">
         <tr aria-rowindex={rowCount === undefined ? undefined : 1} style={{ height: HEADER_HEIGHT_PX }}>
           {columns.map((column) => {

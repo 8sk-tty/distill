@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
 import { decideSettle, requestRows } from "../src/blocks/table/logic.ts";
+import { DATE_COLUMN_WIDTH_PX, DATETIME_COLUMN_WIDTH_PX, MIN_COLUMN_WIDTH_PX } from "../src/blocks/table/constants.ts";
+import { columnWidthPx } from "../src/blocks/table/parts.tsx";
 import { ScreenTable, type RowSource } from "../src/blocks/table/screen-table.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
@@ -142,6 +144,45 @@ describe("inline: plain or virtual rows", () => {
   });
   test("undefined data shows messages.error", () => {
     expect(render(undefined).html).toContain(messages.error);
+  });
+});
+
+describe("date columns keep room on screen (screen only)", () => {
+  const dated: Column[] = [
+    { key: "id", label: "ID", type: "string" },
+    { key: "day", label: "Day", type: "date" },
+    { key: "at", label: "At", type: "datetime" },
+    { key: "amount", label: "Amount", type: "number" },
+  ];
+  const rows = [{ id: "a", day: "2026-06-10", at: "2026-06-10T14:30:00+09:00", amount: 1 }];
+  const data = (kind: "inline" | "print"): DatasetState =>
+    kind === "inline"
+      ? { kind: "inline", status: "ready", columns: dated, rows, total: 1, sort: [], setSort() {} }
+      : { kind: "print", status: "ready", columns: dated, rows, total: 1, omitted: 0, complete: true };
+
+  test("columnWidthPx: a date or datetime column is wider than the minimum, the others get the minimum", () => {
+    expect(columnWidthPx({ key: "a", type: "string" })).toBe(MIN_COLUMN_WIDTH_PX);
+    expect(columnWidthPx({ key: "a", type: "number" })).toBe(MIN_COLUMN_WIDTH_PX);
+    expect(columnWidthPx({ key: "a", type: "date" })).toBe(DATE_COLUMN_WIDTH_PX);
+    expect(columnWidthPx({ key: "a", type: "datetime" })).toBe(DATETIME_COLUMN_WIDTH_PX);
+    expect(DATE_COLUMN_WIDTH_PX).toBeGreaterThan(MIN_COLUMN_WIDTH_PX);
+    expect(DATETIME_COLUMN_WIDTH_PX).toBeGreaterThan(DATE_COLUMN_WIDTH_PX);
+  });
+
+  test("the screen table fixes the widths of its date columns with a colgroup and sums the minimum width", () => {
+    const { html } = render(data("inline"));
+    const cols = html.match(/<col [^>]*>/g) ?? [];
+    expect(cols.length).toBe(4);
+    expect(cols[0]).toContain(`width:${MIN_COLUMN_WIDTH_PX}px`);
+    expect(cols[1]).toContain(`width:${DATE_COLUMN_WIDTH_PX}px`);
+    expect(cols[2]).toContain(`width:${DATETIME_COLUMN_WIDTH_PX}px`);
+    expect(html).toContain(`min-width:${2 * MIN_COLUMN_WIDTH_PX + DATE_COLUMN_WIDTH_PX + DATETIME_COLUMN_WIDTH_PX}px`);
+  });
+
+  test("the print table is untouched: no colgroup, no min-width", () => {
+    const { html } = render(data("print"), { target: "print", tier: "print" });
+    expect(html).not.toContain("<col");
+    expect(html).not.toContain("min-width");
   });
 });
 
