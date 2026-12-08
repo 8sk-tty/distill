@@ -218,6 +218,7 @@ test.describe("print CSS: Ctrl+P snapshot (beforeprint / afterprint)", () => {
     }, ROOT);
     expect(state.before.target).toBe("screen");
     expect(state.during.target, "print tree committed synchronously").toBe("print");
+    expect(state.during.charts, "the print tree's charts are already in the DOM when beforeprint returns (before layout)").toBe(4);
     expect(state.during.marker, "Ctrl+P never sets the marker").toBe(false);
     expect(state.after.target, "afterprint restores the screen tree synchronously").toBe("screen");
     expect(state.after.marker).toBe(false);
