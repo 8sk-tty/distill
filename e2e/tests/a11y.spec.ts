@@ -60,6 +60,9 @@ const AXE_DEFECTS: Record<string, string> = {};
 for (const sample of Object.keys(manifest.clean)) {
   for (const mode of MODES) {
     test(`axe: clean/${sample} (${mode}, ${WIDTH}px) has no WCAG 2.1 A/AA violations`, async ({ page }) => {
+      // axe walks the whole rendered tree (a virtualized table, charts) and the first request of a cold vite server compiles;
+      // the 30 s default timed out under 4 parallel workers.
+      test.setTimeout(90_000);
       const defect = AXE_DEFECTS[`${sample}/${mode}`];
       test.fail(defect !== undefined, defect);
       await open(page, `clean/${sample}`, mode);
