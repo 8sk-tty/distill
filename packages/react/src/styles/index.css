@@ -9,6 +9,7 @@
    put Tailwind's own --font-sans, --spacing, ... into the --ds-* namespace. */
 @import "tailwindcss/theme.css" layer(distill.theme) prefix(ds) theme(inline);
 @import "./theme.css";
+@import "./print.css";
 @import "tailwindcss/utilities.css" layer(distill.utilities) prefix(ds) source("../");
 
 /* Reset-ish basics, only for the root element and its descendants (no preflight). */

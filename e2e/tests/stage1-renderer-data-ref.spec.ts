@@ -22,6 +22,18 @@ async function settle(page: Page): Promise<void> {
   await frames(page);
 }
 
+/**
+ * The calls are exactly `expected` (sorted by page) right after ready, and still are once the network has
+ * been idle and two more frames have passed: a late duplicate (a remount, a retry, a scroll fetch) shows up there.
+ */
+async function expectCalls(page: Page, expected: Call[]): Promise<void> {
+  const sorted = async () => (await calls(page)).slice().sort((a, b) => a.page - b.page);
+  expect(await sorted()).toEqual(expected);
+  await page.waitForLoadState("networkidle");
+  await frames(page);
+  expect(await sorted()).toEqual(expected);
+}
+
 test.describe("ref dataset on screen (StrictMode page)", () => {
   test("requests page 0 exactly once, never aborts it, and nothing else", async ({ page }) => {
     const errors: string[] = [];
@@ -29,12 +41,12 @@ test.describe("ref dataset on screen (StrictMode page)", () => {
     await page.goto(e2eUrl("clean/ref-table"));
     await expect.poll(async () => (await calls(page)).length).toBeGreaterThan(0);
     await settle(page);
-    expect(await calls(page)).toEqual([{ sourceKey: "orders", page: 0, aborted: false }]);
+    await expectCalls(page, [{ sourceKey: "orders", page: 0, aborted: false }]);
     expect(errors).toEqual([]);
   });
 
   test("a slow resolver is not aborted by the StrictMode remount (loading state stays alive)", async ({ page }) => {
-    await page.goto(e2eUrl("clean/ref-table", { delay: 800 }));
+    await page.goto(e2eUrl("clean/ref-table", { delay: 2500 }));
     await expect.poll(async () => (await calls(page)).length).toBeGreaterThan(0);
     // still loading: the table shows its busy placeholder and the page is not ready
     await expect(page.locator('[data-distill-root] [aria-busy="true"]').first()).toBeVisible();
@@ -43,7 +55,7 @@ test.describe("ref dataset on screen (StrictMode page)", () => {
     // resolved: the placeholder is gone and the same single call is the only one
     await settle(page);
     await expect(page.locator('[data-distill-root] [aria-busy="true"]')).toHaveCount(0);
-    expect(await calls(page)).toEqual([{ sourceKey: "orders", page: 0, aborted: false }]);
+    await expectCalls(page, [{ sourceKey: "orders", page: 0, aborted: false }]);
   });
 });
 
@@ -52,8 +64,7 @@ test.describe("ref dataset in the print tree (target=print, maxRows 200 in the s
     await page.goto(e2eUrl("clean/ref-table", { target: "print" }));
     await expect.poll(async () => (await calls(page)).length).toBeGreaterThanOrEqual(2);
     await settle(page);
-    const all = (await calls(page)).slice().sort((a, b) => a.page - b.page);
-    expect(all).toEqual([
+    await expectCalls(page, [
       { sourceKey: "orders", page: 0, aborted: false },
       { sourceKey: "orders", page: 1, aborted: false },
     ]);
@@ -63,13 +74,16 @@ test.describe("ref dataset in the print tree (target=print, maxRows 200 in the s
     await page.goto(e2eUrl("clean/ref-table", { target: "print", rows: 120 }));
     await expect.poll(async () => (await calls(page)).length).toBeGreaterThanOrEqual(2);
     await settle(page);
-    expect((await calls(page)).map((c) => c.page).sort()).toEqual([0, 1]);
+    await expectCalls(page, [
+      { sourceKey: "orders", page: 0, aborted: false },
+      { sourceKey: "orders", page: 1, aborted: false },
+    ]);
   });
 
   test("an empty dataset makes exactly one request", async ({ page }) => {
     await page.goto(e2eUrl("clean/ref-table", { target: "print", rows: 0 }));
     await expect.poll(async () => (await calls(page)).length).toBeGreaterThan(0);
     await settle(page);
-    expect(await calls(page)).toEqual([{ sourceKey: "orders", page: 0, aborted: false }]);
+    await expectCalls(page, [{ sourceKey: "orders", page: 0, aborted: false }]);
   });
 });

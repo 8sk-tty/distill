@@ -396,6 +396,17 @@ describe("getMessages()", () => {
     for (const lang of [messages.ja, messages.en]) for (const v of Object.values(lang)) expect(v.length).toBeGreaterThan(0);
   });
 
+  test("the accessible-name strings exist in both languages; sortBy takes the column label", () => {
+    for (const lang of [messages.ja, messages.en]) {
+      for (const key of ["insightExpand", "insightCollapse", "highlightsLabel", "concernsLabel", "kpiIncrease", "kpiDecrease", "tableRegion"] as const) {
+        expect(lang[key].trim().length).toBeGreaterThan(0);
+      }
+      expect(lang.sortBy).toContain("{label}");
+    }
+    expect(interpolate(messages.en.sortBy, { label: "Sales" })).toBe("Sort by Sales");
+    expect(interpolate(messages.ja.sortBy, { label: "売上" })).toContain("売上");
+  });
+
   test("placeholders stay in the templates callers substitute inline", () => {
     expect(messages.ja.omittedRows).toContain("{count}");
     expect(messages.en.omittedRows).toContain("{count}");

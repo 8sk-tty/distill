@@ -16,8 +16,18 @@ import type {
   Tier,
 } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
-import { SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
-import { awaitsScrollElement, decideSettle, displayedColumns, displayState, initialRange, rowsToJudge, settleResetKey } from "./logic.ts";
+import { presentText } from "../present-text.ts";
+import { SCROLL_ELEMENT_GRACE_MS, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
+import {
+  awaitsScrollElement,
+  decideSettle,
+  displayedColumns,
+  displayState,
+  effectiveScrollElement,
+  initialRange,
+  rowsToJudge,
+  settleResetKey,
+} from "./logic.ts";
 import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
@@ -41,8 +51,25 @@ interface ViewProps {
   reportSettled(status: SettleStatus): void;
 }
 
+/**
+ * A host scroll container that is `null` is "not attached yet": the table waits for it. If it is still
+ * `null` after the grace, the table scrolls with the page instead (readiness never waits for the timeout)
+ * and keeps doing so for the life of the mount, even if the element attaches later (no remount).
+ */
+function useScrollElementWithGrace(scrollElement: HTMLElement | null | undefined): HTMLElement | null | undefined {
+  const [fellBack, setFellBack] = useState(false);
+  useEffect(() => {
+    if (scrollElement !== null || fellBack) return;
+    const timer = setTimeout(() => setFellBack(true), SCROLL_ELEMENT_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [scrollElement, fellBack]);
+  return effectiveScrollElement(scrollElement, fellBack);
+}
+
 export function Table({ block, data, mode, target, tier, format, reportSettled }: BlockComponentProps<TableProps | undefined>) {
-  const { messages, scrollElement, width } = useBlockEnvironment();
+  const env = useBlockEnvironment();
+  const { messages, width } = env;
+  const scrollElement = useScrollElementWithGrace(env.scrollElement);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
   const view: ViewProps = { block, mode, target, tier, format, messages, columns, scrollElement, width, reportSettled };
   let content;
@@ -61,7 +88,7 @@ export function Table({ block, data, mode, target, tier, format, reportSettled }
     content = <InlineView {...view} data={data} />;
   }
   return (
-    <Card title={block.title} description={block.description}>
+    <Card title={block.title} description={presentText(block.description)}>
       {content}
     </Card>
   );

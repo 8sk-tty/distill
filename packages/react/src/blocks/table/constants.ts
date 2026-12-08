@@ -8,7 +8,12 @@ export const HEADER_HEIGHT_PX = MIN_TOUCH_TARGET_PX;
 export const SCROLLER_MAX_HEIGHT_PX = HEADER_HEIGHT_PX + SCROLLER_MAX_ROWS * ROW_HEIGHT_PX;
 /** Columns never get narrower than this; the table scrolls horizontally inside the block instead. */
 export const MIN_COLUMN_WIDTH_PX = 120;
+/** Screen only: a date / datetime column keeps room for its formatted value ("2026/06/10 14:30" plus the cell padding). */
+export const DATE_COLUMN_WIDTH_PX = 136;
+export const DATETIME_COLUMN_WIDTH_PX = 176;
 /** First rows a ref table asks for while its status is still "loading" (page 0 holds them). */
 export const INITIAL_REQUEST_END = SCROLLER_MAX_ROWS + OVERSCAN_ROWS;
 /** Set on the block root: "success" | "empty" | "error" once the table has reported. */
 export const SETTLED_ATTR = "data-distill-settled";
+/** How long a virtual table waits for a host scroll container that is still `null`, before it scrolls with the page. */
+export const SCROLL_ELEMENT_GRACE_MS = 1000;

@@ -3,6 +3,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { BlockComponentProps, SettleStatus } from "../../types.ts";
 import { Card } from "../../ui/index.tsx";
+import { presentText } from "../present-text.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { isAllowedHref, isWebHref } from "./href.ts";
 
@@ -136,7 +137,7 @@ export function Markdown({ block, mode, target, tier, reportSettled }: BlockComp
   }, [status, content, mode, target, tier, wKey]);
 
   return (
-    <Card title={block.title} description={block.description}>
+    <Card title={block.title} description={presentText(block.description)}>
       {status === "empty" ? (
         <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
           {messages.empty}

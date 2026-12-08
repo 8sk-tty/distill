@@ -1,0 +1,133 @@
+/*
+ * Print stylesheet (T2.2, ADR 0003, design ch.7). Imported by index.css; everything is inside @layer distill.
+ *
+ * Four print paths (contracts.ts): the button print and `target="print"` set html[data-distill-printing];
+ * the browser's own Ctrl+P does not. So:
+ *  - Rules for the Distill print tree (`.ds-root[data-distill-target="print"]`: the offscreen copy, a
+ *    `target="print"` mount, or the Ctrl+P snapshot) apply under every print path. They only touch that tree.
+ *  - Everything that touches the HOST page (hiding it, resetting its wrappers) is gated by
+ *    html[data-distill-printing] and carries !important: an `!important` rule in a layer beats the host's
+ *    unlayered rules and the inline style of the print portal. Without the marker (Ctrl+P, or a page
+ *    without Distill) nothing here changes the host's print.
+ *  - `@page` is the NAMED page `distill-a4`; no unnamed @page, so the host's own pages are never touched.
+ * A4 values come from internal/geometry.ts (PAGE); css.test.ts keeps both in sync.
+ */
+@layer distill.base {
+  @page distill-a4 {
+    size: 210mm 297mm;
+    margin: 12mm;
+  }
+
+  @media print {
+    /* ---- The Distill print tree ------------------------------------------------------------------- */
+    /* The named page only on the marker path (button print, direct `target="print"`): there the print tree IS
+       the document. On Ctrl+P (no marker) the snapshot root must not change the page: a named page would force
+       breaks around the report and switch it to A4 / 12mm margins, altering the host's own pagination (ADR 0003:
+       Ctrl+P prints the page as it is). */
+    html[data-distill-printing] .ds-root[data-distill-target="print"] {
+      page: distill-a4;
+    }
+
+    .ds-root[data-distill-target="print"] {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+      /* Normal flow, at most the printable width (210mm - 2 x 12mm = 186mm, the width the print charts are
+         drawn for). `width: auto` fills the box the parent gives it: exactly 186mm on the marker path, where
+         the wrappers are reset, and never wider than the host's own box on the Ctrl+P path (padding, sidebars). */
+      width: auto;
+      max-width: 186mm;
+      margin: 0;
+
+      /* Light theme under print, whatever the screen theme is: the default light palette (ds theme chain,
+         theme.css). The host's dark class and the shadcn variables (they may be dark) are ignored; only
+         the explicit --distill-* overrides still apply. */
+      color-scheme: light !important;
+      --ds-bg: var(--distill-bg, oklch(1 0 0)) !important;
+      --ds-fg: var(--distill-fg, oklch(0.145 0 0)) !important;
+      --ds-card: var(--distill-card, oklch(1 0 0)) !important;
+      --ds-card-fg: var(--distill-card-fg, oklch(0.145 0 0)) !important;
+      --ds-muted: var(--distill-muted, oklch(0.97 0 0)) !important;
+      --ds-muted-fg: var(--distill-muted-fg, oklch(0.45 0 0)) !important;
+      --ds-border: var(--distill-border, oklch(0.9 0 0)) !important;
+      --ds-primary: var(--distill-primary, oklch(0.205 0 0)) !important;
+      --ds-primary-fg: var(--distill-primary-fg, oklch(0.985 0 0)) !important;
+      --ds-ring: var(--distill-ring, oklch(0.55 0.19 260)) !important;
+      --ds-positive: var(--distill-positive, oklch(0.5 0.13 150)) !important;
+      --ds-negative: var(--distill-negative, oklch(0.5 0.19 27)) !important;
+      --ds-warning: var(--distill-warning, oklch(0.5 0.12 70)) !important;
+      --ds-info: var(--distill-info, oklch(0.5 0.15 250)) !important;
+      --ds-chart-1: var(--distill-chart-1, oklch(0.55 0.17 255)) !important;
+      --ds-chart-2: var(--distill-chart-2, oklch(0.7 0.15 55)) !important;
+      --ds-chart-3: var(--distill-chart-3, oklch(0.6 0.13 165)) !important;
+      --ds-chart-4: var(--distill-chart-4, oklch(0.6 0.2 330)) !important;
+      --ds-chart-5: var(--distill-chart-5, oklch(0.75 0.14 95)) !important;
+      --ds-radius: var(--distill-radius, 0.5rem) !important;
+      --ds-font-sans: var(--distill-font-sans, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji") !important;
+    }
+
+    /* Break rules (design ch.7). kpi_grid and insight carry `break-inside: avoid` on their block root already. */
+    .ds-root[data-distill-target="print"] thead {
+      display: table-header-group;
+    }
+    .ds-root[data-distill-target="print"] tfoot {
+      display: table-footer-group;
+    }
+    .ds-root[data-distill-target="print"] tr {
+      break-inside: avoid;
+    }
+    .ds-root[data-distill-target="print"] [data-distill-chart] {
+      break-inside: avoid;
+    }
+
+    /* ---- The host page, only while html[data-distill-printing] is set ----------------------------- */
+
+    /* Keep the print roots, the portal that holds the offscreen copy, their ancestors and their descendants;
+       hide every other element of the body (host UI), so a `target="print"` root nested in the host's layout
+       and the portal copy both work. */
+    html[data-distill-printing] body
+      *:not(.ds-root[data-distill-target="print"]):not(:has(.ds-root[data-distill-target="print"], [data-distill-print-portal])):not(.ds-root[data-distill-target="print"] *):not([data-distill-print-portal]):not([data-distill-print-portal] *) {
+      display: none !important;
+    }
+
+    /* A `target="print"` root mounted in the page AND the pipeline's portal copy would print the report twice:
+       while the portal exists, hide the print roots that are not inside it. A lone `target="print"` (no portal)
+       is not matched and still prints. */
+    html[data-distill-printing]:has([data-distill-print-portal]) .ds-root[data-distill-target="print"]:not([data-distill-print-portal] *) {
+      display: none !important;
+    }
+
+    /* The page itself and the wrappers around the print tree: a plain white page of flowing blocks (no host
+       padding, fixed heights, scroll containers, grid or flex shells that would clip or squeeze the print). */
+    html[data-distill-printing],
+    html[data-distill-printing] body {
+      background: #fff !important;
+      color-scheme: light !important;
+    }
+    html[data-distill-printing],
+    html[data-distill-printing] body,
+    html[data-distill-printing] body :has(.ds-root[data-distill-target="print"], [data-distill-print-portal]) {
+      display: block !important;
+      position: static !important;
+      width: auto !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      overflow: visible !important;
+      transform: none !important;
+      box-shadow: none !important;
+    }
+
+    /* The offscreen portal (inline style: absolute, left -10000px, width 210mm) back into normal flow. */
+    html[data-distill-printing] [data-distill-print-portal] {
+      position: static !important;
+      left: auto !important;
+      top: auto !important;
+      width: auto !important;
+    }
+  }
+}

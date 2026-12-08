@@ -137,8 +137,9 @@ describe("markdown block", () => {
   test("a mailto: link is a plain link: no target, no rel", () => {
     const out = html("[mail](mailto:a@example.com)");
     expect(out).toContain('href="mailto:a@example.com"');
-    expect(out).not.toContain("target=");
-    expect(out).not.toContain("rel=");
+    // Attribute checks (leading space): the Card's class list mentions `[distill-target=print]`.
+    expect(out).not.toContain(" target=");
+    expect(out).not.toContain(" rel=");
   });
 
   const wide = "| A | B |\n|---|---|\n| 1 | 2 |\n\n```\nlong code line\n```";
@@ -195,6 +196,10 @@ describe("markdown block", () => {
     const out = html("text", { title: "My title", description: "My description" });
     expect(out).toContain("My title");
     expect(out).toContain("My description");
+  });
+
+  test("a whitespace-only description renders no description element", () => {
+    expect(html("text", { description: "  " })).not.toContain("<header");
   });
 
   test("exposes the settled status on its root", () => {

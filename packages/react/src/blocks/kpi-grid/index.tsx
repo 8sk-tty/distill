@@ -1,8 +1,10 @@
 import type { KpiItem } from "@8sk-tty/distill-schema";
 import { useEffect, useRef } from "react";
+import type { Messages } from "../../internal/contracts.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus } from "../../types.ts";
 import { Card } from "../../ui/index.tsx";
+import { presentText } from "../present-text.ts";
 import { comparisonDirection, pickComparison, SENTIMENT_TEXT_CLASS } from "./logic.ts";
 
 interface KpiGridProps {
@@ -11,8 +13,9 @@ interface KpiGridProps {
 
 const ARROW = { up: "▲", down: "▼" } as const;
 
-function KpiCard({ item, format }: { item: KpiItem; format: Formatters }) {
+function KpiCard({ item, format, messages }: { item: KpiItem; format: Formatters; messages: Messages }) {
   const picked = pickComparison(item);
+  const direction = picked === undefined ? "flat" : comparisonDirection(picked.comparison.value);
   return (
     <li className="ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-3 ds:py-2.5">
       <span className="ds:block ds:text-xs ds:text-muted-fg ds:wrap-anywhere">{item.label}</span>
@@ -25,10 +28,13 @@ function KpiCard({ item, format }: { item: KpiItem; format: Formatters }) {
           {picked.comparison.label !== undefined && <span className="ds:font-normal ds:text-muted-fg">{picked.comparison.label}</span>}
           <span>
             {/* The arrow shows the direction of the change; the colour shows the sentiment. The number carries its own sign. */}
-            {comparisonDirection(picked.comparison.value) !== "flat" && (
-              <span aria-hidden="true" className="ds:mr-0.5 ds:text-[0.8em]">
-                {ARROW[comparisonDirection(picked.comparison.value) as "up" | "down"]}
-              </span>
+            {direction !== "flat" && (
+              <>
+                <span aria-hidden="true" className="ds:mr-0.5 ds:text-[0.8em]">
+                  {ARROW[direction]}
+                </span>
+                <span className="ds:sr-only">{direction === "up" ? messages.kpiIncrease : messages.kpiDecrease}</span>
+              </>
             )}
             {format.number(picked.comparison.value, picked.format)}
           </span>
@@ -63,7 +69,7 @@ export function KpiGrid({ block, mode, target, tier, format, reportSettled }: Bl
   // card (title, description) stays and shows the "empty" message inside it.
   return (
     <div className="ds:break-inside-avoid">
-      <Card title={block.title} description={block.description}>
+      <Card title={block.title} description={presentText(block.description)}>
         {items.length === 0 ? (
           <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
             {messages.empty}
@@ -71,7 +77,7 @@ export function KpiGrid({ block, mode, target, tier, format, reportSettled }: Bl
         ) : (
           <ul role="list" data-distill-settled={status} className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}>
             {items.map((item, i) => (
-              <KpiCard key={i} item={item} format={format} />
+              <KpiCard key={i} item={item} format={format} messages={messages} />
             ))}
           </ul>
         )}
