@@ -192,3 +192,13 @@ export function settleResetKey(input: {
 }): string {
   return JSON.stringify([input.dataset ?? null, input.sort, input.mode, input.target, input.tier, input.kind, input.status]);
 }
+
+/**
+ * The scroll container a table uses. Once the grace for a not-yet-attached one (`null`) is over
+ * (`fellBack`) the table scrolls with the page (`undefined`) for the rest of its life, even if the host
+ * attaches its element later: switching then would remount the view while the ready latch was already
+ * judged against the first one.
+ */
+export function effectiveScrollElement(scrollElement: HTMLElement | null | undefined, fellBack: boolean): HTMLElement | null | undefined {
+  return fellBack ? undefined : scrollElement;
+}

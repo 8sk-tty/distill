@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
 import { decideSettle, requestRows } from "../src/blocks/table/logic.ts";
+import { DATE_COLUMN_WIDTH_PX, DATETIME_COLUMN_WIDTH_PX, MIN_COLUMN_WIDTH_PX } from "../src/blocks/table/constants.ts";
+import { columnWidthPx } from "../src/blocks/table/parts.tsx";
 import { ScreenTable, type RowSource } from "../src/blocks/table/screen-table.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
@@ -18,10 +20,10 @@ const format = createFormatters({ locale: "en-US", meta: {} as never });
 const messages = allMessages.en;
 const env: BlockEnvironment = { width: { kind: "grid", span: 12 }, scrollElement: undefined, messages };
 
-function render(data: DatasetState | undefined, options: { fmt?: typeof format; tier?: Tier; target?: "screen" | "print"; props?: { columns?: string[] }; title?: string | undefined; scrollElement?: HTMLElement } = {}) {
+function render(data: DatasetState | undefined, options: { fmt?: typeof format; tier?: Tier; target?: "screen" | "print"; props?: { columns?: string[] }; title?: string | undefined; description?: string; scrollElement?: HTMLElement } = {}) {
   const settled: string[] = [];
   const props: BlockComponentProps<{ columns?: string[] } | undefined> = {
-    block: { id: "t", type: "table", title: "title" in options ? options.title : "Orders", dataset: "ds", props: options.props },
+    block: { id: "t", type: "table", title: "title" in options ? options.title : "Orders", description: options.description, dataset: "ds", props: options.props },
     data,
     mode: "dashboard",
     target: options.target ?? "screen",
@@ -85,6 +87,16 @@ describe("sort headers (screen)", () => {
     expect(html).not.toContain('aria-sort="ascending"');
     expect(html).toMatch(/aria-sort="descending"[^>]*><button/);
   });
+  test("a header button is named by messages.sortBy (the visible label stays inside the name)", () => {
+    const { html } = render(inline(2));
+    expect(html).toContain('aria-label="Sort by ID"');
+    expect(html).toContain('aria-label="Sort by Amount"');
+    expect(html).toContain('aria-label="Sort by note"'); // no label: the key
+  });
+  test("a whitespace-only description renders no description element", () => {
+    const { html } = render(inline(2), { description: "   " });
+    expect(html).not.toContain("<p");
+  });
   test("the touch target of a header button is at least 44px", () => {
     expect(render(inline(1)).html).toContain("min-height:44px");
   });
@@ -118,10 +130,12 @@ describe("inline: plain or virtual rows", () => {
     expect(narrow).not.toContain("max-height");
     expect(narrow).not.toContain("ds:sticky");
   });
-  test("no title: the scroll region stays focusable but has no region role", () => {
+  test("no title: the focusable scroll region is still a named region (messages.tableRegion)", () => {
     const { html } = render(inline(3), { title: undefined });
-    expect(html).toContain('tabindex="0"');
-    expect(html).not.toContain('role="region"');
+    expect(html).toMatch(/<div tabindex="0" role="region" aria-label="Table"/);
+  });
+  test("a whitespace-only title does not name the region either", () => {
+    expect(render(inline(3), { title: "  " }).html).toMatch(/role="region" aria-label="Table"/);
   });
   test("empty inline data shows messages.empty", () => {
     const { html } = render(inline(0));
@@ -130,6 +144,45 @@ describe("inline: plain or virtual rows", () => {
   });
   test("undefined data shows messages.error", () => {
     expect(render(undefined).html).toContain(messages.error);
+  });
+});
+
+describe("date columns keep room on screen (screen only)", () => {
+  const dated: Column[] = [
+    { key: "id", label: "ID", type: "string" },
+    { key: "day", label: "Day", type: "date" },
+    { key: "at", label: "At", type: "datetime" },
+    { key: "amount", label: "Amount", type: "number" },
+  ];
+  const rows = [{ id: "a", day: "2026-06-10", at: "2026-06-10T14:30:00+09:00", amount: 1 }];
+  const data = (kind: "inline" | "print"): DatasetState =>
+    kind === "inline"
+      ? { kind: "inline", status: "ready", columns: dated, rows, total: 1, sort: [], setSort() {} }
+      : { kind: "print", status: "ready", columns: dated, rows, total: 1, omitted: 0, complete: true };
+
+  test("columnWidthPx: a date or datetime column is wider than the minimum, the others get the minimum", () => {
+    expect(columnWidthPx({ key: "a", type: "string" })).toBe(MIN_COLUMN_WIDTH_PX);
+    expect(columnWidthPx({ key: "a", type: "number" })).toBe(MIN_COLUMN_WIDTH_PX);
+    expect(columnWidthPx({ key: "a", type: "date" })).toBe(DATE_COLUMN_WIDTH_PX);
+    expect(columnWidthPx({ key: "a", type: "datetime" })).toBe(DATETIME_COLUMN_WIDTH_PX);
+    expect(DATE_COLUMN_WIDTH_PX).toBeGreaterThan(MIN_COLUMN_WIDTH_PX);
+    expect(DATETIME_COLUMN_WIDTH_PX).toBeGreaterThan(DATE_COLUMN_WIDTH_PX);
+  });
+
+  test("the screen table fixes the widths of its date columns with a colgroup and sums the minimum width", () => {
+    const { html } = render(data("inline"));
+    const cols = html.match(/<col [^>]*>/g) ?? [];
+    expect(cols.length).toBe(4);
+    expect(cols[0]).toContain(`width:${MIN_COLUMN_WIDTH_PX}px`);
+    expect(cols[1]).toContain(`width:${DATE_COLUMN_WIDTH_PX}px`);
+    expect(cols[2]).toContain(`width:${DATETIME_COLUMN_WIDTH_PX}px`);
+    expect(html).toContain(`min-width:${2 * MIN_COLUMN_WIDTH_PX + DATE_COLUMN_WIDTH_PX + DATETIME_COLUMN_WIDTH_PX}px`);
+  });
+
+  test("the print table is untouched: no colgroup, no min-width", () => {
+    const { html } = render(data("print"), { target: "print", tier: "print" });
+    expect(html).not.toContain("<col");
+    expect(html).not.toContain("min-width");
   });
 });
 

@@ -197,6 +197,10 @@ describe("markdown block", () => {
     expect(out).toContain("My description");
   });
 
+  test("a whitespace-only description renders no description element", () => {
+    expect(html("text", { description: "  " })).not.toContain("<header");
+  });
+
   test("exposes the settled status on its root", () => {
     expect(html("text")).toContain('data-distill-settled="success"');
     expect(html("   ")).toContain('data-distill-settled="empty"');

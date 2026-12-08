@@ -6,6 +6,7 @@ import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, RowState, SortSpec, Tier } from "../../types.ts";
 import { HEADER_HEIGHT_PX, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
 import { extractRowIndexes, nextSort, requestRangeFor, requestRows, shouldVirtualize } from "./logic.ts";
+import { presentText } from "../present-text.ts";
 import { DataRow, FailedRow, PendingRow, ScrollRegion, Spacer, TableElement } from "./parts.tsx";
 
 /** What the screen table reads rows from: inline rows or a ref dataset behind `getRow`. */
@@ -40,7 +41,8 @@ export function ScreenTable(props: ScreenTableProps) {
   const { source, tier } = props;
   if (!shouldVirtualize(source.kind, source.total)) return <PlainTable {...props} />;
   if (tier === "narrow") {
-    // `null` = the host's scroll container is not attached yet: the views wait and never mount this.
+    // `null` = the host's scroll container is not attached yet: the views wait (until their grace is over,
+    // after which they pass the page scroller, `undefined`, for good) and never mount this.
     if (props.scrollElement === null) return null;
     return props.scrollElement ? <ElementPagedTable {...props} scrollElement={props.scrollElement} /> : <WindowPagedTable {...props} />;
   }
@@ -109,12 +111,13 @@ const rangeExtractor = (range: Range) => extractRowIndexes(range);
 // ---------------------------------------------------------------------------------------
 
 function PlainTable(props: ScreenTableProps) {
-  const { source, columns, sort, setSort, label } = props;
+  const { source, columns, sort, setSort, messages } = props;
+  const label = presentText(props.label) ?? messages.tableRegion;
   const rows: number[] = [];
   for (let i = 0; i < source.total; i++) rows.push(i);
   return (
     <ScrollRegion label={label} className="ds:overflow-x-auto">
-      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))}>
+      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))} sortByLabel={messages.sortBy}>
         <tbody>
           {rows.map((index) => (
             <RowView key={index} {...props} index={index} virtual={false} />
@@ -130,7 +133,8 @@ function PlainTable(props: ScreenTableProps) {
 // ---------------------------------------------------------------------------------------
 
 function InnerScrollTable(props: ScreenTableProps) {
-  const { source, columns, sort, setSort, label } = props;
+  const { source, columns, sort, setSort, messages } = props;
+  const label = presentText(props.label) ?? messages.tableRegion;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: source.total,
@@ -146,7 +150,7 @@ function InnerScrollTable(props: ScreenTableProps) {
   useRangeRequest(props, indexes);
   return (
     <ScrollRegion label={label} className="ds:relative ds:overflow-auto" style={{ maxHeight: SCROLLER_MAX_HEIGHT_PX }} regionRef={scrollerRef}>
-      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))} sticky rowCount={source.total}>
+      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))} sortByLabel={messages.sortBy} sticky rowCount={source.total}>
         <VirtualBody indexes={indexes} {...props} />
       </TableElement>
     </ScrollRegion>
@@ -197,11 +201,12 @@ function PagedTable({
   bodyRef,
   ...props
 }: ScreenTableProps & { indexes: readonly number[]; bodyRef: Ref<HTMLTableSectionElement> }) {
-  const { source, columns, sort, setSort, label } = props;
+  const { source, columns, sort, setSort, messages } = props;
+  const label = presentText(props.label) ?? messages.tableRegion;
   useRangeRequest(props, indexes);
   return (
     <ScrollRegion label={label} className="ds:overflow-x-auto">
-      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))} rowCount={source.total}>
+      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))} sortByLabel={messages.sortBy} rowCount={source.total}>
         <VirtualBody indexes={indexes} bodyRef={bodyRef} {...props} />
       </TableElement>
     </ScrollRegion>

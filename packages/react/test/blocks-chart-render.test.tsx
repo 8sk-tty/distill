@@ -28,6 +28,7 @@ function render(opts: {
   chartType?: string;
   stacked?: boolean;
   title?: string | undefined;
+  description?: string;
   data?: DatasetState | undefined;
   mode?: Mode;
   target?: Target;
@@ -45,6 +46,7 @@ function render(opts: {
       id: "c1",
       type: "chart",
       ...(opts.title === undefined && "title" in opts ? {} : { title: opts.title ?? "月次売上" }),
+      ...(opts.description === undefined ? {} : { description: opts.description }),
       dataset: "d",
       props: { chartType: opts.chartType ?? "bar", x: "month", series: opts.series ?? [{ field: "sales" }], stacked: opts.stacked },
     },
@@ -138,6 +140,12 @@ describe("chart block markup (server render)", () => {
     const html = render({ chartType: "line", stacked: true, title: "", target: "print", mode: "report", series: [{ field: "sales" }, { field: "mrr", label: "MRR" }] });
     expect(html).toContain("recharts-wrapper");
     expect(html).toContain('aria-label="売上, MRR"');
+  });
+  test("a whitespace-only title or description is absent: no empty header, and the name falls back to the series labels", () => {
+    const html = render({ title: "  ", description: "   ", target: "print", mode: "report", series: [{ field: "sales" }, { field: "mrr", label: "MRR" }] });
+    expect(html).toContain('aria-label="売上, MRR"');
+    expect(html).not.toContain("<header");
+    expect(html).not.toMatch(/aria-label="\s+"/);
   });
   test("chart without a title still gets an accessible name (series labels)", () => {
     const html = render({ title: undefined, target: "print", mode: "report", series: [{ field: "sales" }, { field: "mrr", label: "MRR" }] });

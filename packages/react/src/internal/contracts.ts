@@ -302,6 +302,19 @@ export interface Messages {
   invalidBlock: string;
   unsupportedBlock: string;
   missingResolver: string;
+  /** Insight toggle, screen-reader action word while collapsed / expanded (the summary stays the name). */
+  insightExpand: string;
+  insightCollapse: string;
+  /** Names of the two insight lists. */
+  highlightsLabel: string;
+  concernsLabel: string;
+  /** Screen-reader words for the ▲ / ▼ of a KPI comparison. */
+  kpiIncrease: string;
+  kpiDecrease: string;
+  /** Name of a table scroll region that has no block title. */
+  tableRegion: string;
+  /** Name of a sort button: 「{label}で並べ替え」. */
+  sortBy: string;
 }
 
 // ---------------------------------------------------------------------------

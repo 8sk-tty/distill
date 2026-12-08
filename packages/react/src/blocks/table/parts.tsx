@@ -1,9 +1,10 @@
 // Markup shared by the screen and print variants of the table block.
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
+import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, Row, SortSpec } from "../../types.ts";
-import { HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
+import { DATE_COLUMN_WIDTH_PX, DATETIME_COLUMN_WIDTH_PX, HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
 import { ariaSortFor } from "./logic.ts";
 
 const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
@@ -22,6 +23,13 @@ export function labelOf(column: Column): string {
   return column.label ?? column.key;
 }
 
+/** Screen only: the width a column asks for (a date / datetime column needs more than the minimum to avoid an ellipsis). */
+export function columnWidthPx(column: Column): number {
+  if (column.type === "datetime") return DATETIME_COLUMN_WIDTH_PX;
+  if (column.type === "date") return DATE_COLUMN_WIDTH_PX;
+  return MIN_COLUMN_WIDTH_PX;
+}
+
 function cellClass(column: Column): string {
   return ["ds:truncate ds:px-3 ds:py-0", BORDER, ALIGN_CLASS[alignOf(column)], column.type === "number" ? "ds:[font-variant-numeric:tabular-nums]" : ""]
     .filter(Boolean)
@@ -37,6 +45,8 @@ export interface TableElementProps {
   /** Screen only: with `onSort` the headers are sort buttons. Print passes neither. */
   sort?: readonly SortSpec[];
   onSort?: (field: string) => void;
+  /** Screen only: `messages.sortBy`, the template of a sort button's name (`{label}` = the column label). */
+  sortByLabel?: string;
   /** Header stays visible in the inner scroller. */
   sticky?: boolean;
   /** Total body rows, set for virtual rows (`aria-rowcount` counts the header row too). */
@@ -44,14 +54,21 @@ export interface TableElementProps {
   children: ReactNode;
 }
 
-export function TableElement({ columns, sort = [], onSort, sticky = false, rowCount, children }: TableElementProps) {
-  const style: CSSProperties = onSort ? { minWidth: columns.length * MIN_COLUMN_WIDTH_PX } : {};
+export function TableElement({ columns, sort = [], onSort, sortByLabel, sticky = false, rowCount, children }: TableElementProps) {
+  const style: CSSProperties = onSort ? { minWidth: columns.reduce((sum, column) => sum + columnWidthPx(column), 0) } : {};
   return (
     <table
       className="ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm"
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}
     >
+      {onSort && (
+        <colgroup>
+          {columns.map((column) => (
+            <col key={column.key} style={{ width: columnWidthPx(column) }} />
+          ))}
+        </colgroup>
+      )}
       <thead className="ds:table-header-group">
         <tr aria-rowindex={rowCount === undefined ? undefined : 1} style={{ height: HEADER_HEIGHT_PX }}>
           {columns.map((column) => {
@@ -72,6 +89,7 @@ export function TableElement({ columns, sort = [], onSort, sticky = false, rowCo
                   <button
                     type="button"
                     onClick={() => onSort(column.key)}
+                    aria-label={sortByLabel === undefined ? undefined : interpolate(sortByLabel, { label })}
                     className={`ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2 ${JUSTIFY_CLASS[alignOf(column)]}`}
                     style={{ minHeight: MIN_TOUCH_TARGET_PX, height: HEADER_HEIGHT_PX }}
                     title={label}
