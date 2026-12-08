@@ -91,6 +91,11 @@ describe("Fallback", () => {
       expect(out).toContain("Could not be shown");
     }
   });
+  test("an empty title counts as absent (no empty <strong>)", () => {
+    const out = html(<Fallback kind="invalid" title="" message="m" />);
+    expect(out).not.toContain("<strong");
+    expect(out).toContain(">m<");
+  });
   test("no title element and no data-block-id when not given", () => {
     const out = html(<Fallback kind="invalid" message="m" />);
     expect(out).not.toContain("<strong");
@@ -148,32 +153,43 @@ describe("Tabs", () => {
   });
   test("one tab per item, aria-selected follows value", () => {
     expect(out.match(/role="tab"/g)?.length).toBe(3);
-    expect(out).toMatch(/id="sw-tab-a"[^>]*aria-selected="false"/);
-    expect(out).toMatch(/id="sw-tab-b"[^>]*aria-selected="true"/);
+    expect(out).toMatch(/id="sw_tab_a"[^>]*aria-selected="false"/);
+    expect(out).toMatch(/id="sw_tab_b"[^>]*aria-selected="true"/);
   });
   test("roving tabindex: only the selected tab is a tab stop", () => {
-    expect(out).toMatch(/id="sw-tab-a"[^>]*tabindex="-1"/);
-    expect(out).toMatch(/id="sw-tab-b"[^>]*tabindex="0"/);
-    expect(out).toMatch(/id="sw-tab-c%20d"[^>]*tabindex="-1"/);
+    expect(out).toMatch(/id="sw_tab_a"[^>]*tabindex="-1"/);
+    expect(out).toMatch(/id="sw_tab_b"[^>]*tabindex="0"/);
+    expect(out).toMatch(/id="sw_tab_c%20d"[^>]*tabindex="-1"/);
   });
-  test("only the selected tab has aria-controls, pointing at the `${id}-panel-<itemId>` panel", () => {
+  test("only the selected tab has aria-controls, pointing at the `${id}_panel_<itemId>` panel", () => {
     expect(out.match(/aria-controls=/g)?.length).toBe(1);
-    expect(out).toMatch(/id="sw-tab-b"[^>]*aria-controls="sw-panel-b"/);
-    expect(out).not.toContain('aria-controls="sw-panel-a"');
-    expect(out).not.toContain('aria-controls="sw-panel-c%20d"');
+    expect(out).toMatch(/id="sw_tab_b"[^>]*aria-controls="sw_panel_b"/);
+    expect(out).not.toContain('aria-controls="sw_panel_a"');
+    expect(out).not.toContain('aria-controls="sw_panel_c%20d"');
     const spaced = html(<Tabs id="sw" label="View" items={items} value="c d" onChange={noop} />);
-    expect(spaced).toContain('aria-controls="sw-panel-c%20d"');
+    expect(spaced).toContain('aria-controls="sw_panel_c%20d"');
   });
   test("without id the tab ids come from useId and aria-controls is omitted (no dangling idref)", () => {
     const o = html(<Tabs label="View" items={items} value="a" onChange={noop} />);
     const base = /<div id="([^"]+)" role="tablist"/.exec(o)?.[1];
     expect(base).toBeTruthy();
-    expect(o).toContain(`id="${base}-tab-a"`);
+    expect(o).toContain(`id="${base}_tab_a"`);
     expect(o).not.toContain("aria-controls");
+  });
+  test("a raw block id with spaces yields whitespace-free ids; '' counts as absent", () => {
+    const o = html(<Tabs id="sales overview" label="View" items={items} value="a" onChange={noop} />);
+    expect(o).toContain('id="sales%20overview"');
+    expect(o).toContain('id="sales%20overview_tab_a"');
+    expect(o).toContain('aria-controls="sales%20overview_panel_a"');
+    for (const [, v] of o.matchAll(/(?:id|aria-controls)="([^"]*)"/g)) expect(v).not.toMatch(/\s/);
+    const empty = html(<Tabs id="" label="View" items={items} value="a" onChange={noop} />);
+    expect(empty).not.toContain('id=""');
+    expect(empty).not.toContain("aria-controls");
+    expect(empty).toMatch(/<div id="[^"]+" role="tablist"/);
   });
   test("a value that matches no item leaves the first tab reachable", () => {
     const o = html(<Tabs id="sw" label="View" items={items} value="zzz" onChange={noop} />);
-    expect(o).toMatch(/id="sw-tab-a"[^>]*tabindex="0"/);
+    expect(o).toMatch(/id="sw_tab_a"[^>]*tabindex="0"/);
     expect(o.match(/tabindex="0"/g)?.length).toBe(1);
   });
   test("each tab is at least 44px", () => {

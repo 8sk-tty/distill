@@ -26,7 +26,7 @@ export function Fallback({ kind, title, message, blockId, onRetry }: FallbackPro
     >
       <Icon />
       <div className="ds:flex ds:min-w-0 ds:flex-1 ds:flex-col ds:gap-1 ds:text-sm">
-        {title !== undefined && <strong className="ds:font-semibold">{title}</strong>}
+        {title !== undefined && title !== "" && <strong className="ds:font-semibold">{title}</strong>}
         <span className="ds:text-(color:--ds-muted-fg)">{message}</span>
         {onRetry !== undefined && (
           <button

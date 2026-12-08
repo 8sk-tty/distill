@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useId } from "react";
 import type { ChoiceProps } from "../internal/contracts.ts";
-import { choicePanelId, choiceTabId, nextChoiceIndex } from "./choice-keys.ts";
+import { choiceListId, choicePanelId, choiceTabId, nextChoiceIndex } from "./choice-keys.ts";
 
 /**
  * `ChoiceProps` plus an optional `id`: the switch container passes the same id to `Tabs` and to
@@ -18,7 +18,9 @@ const TAB_IDLE = "ds:border-transparent ds:text-(color:--ds-muted-fg)";
 
 export function Tabs({ label, items, value, onChange, id }: TabsProps) {
   const generated = useId();
-  const base = id ?? generated;
+  // `id` is the raw block id from the container; "" counts as absent. Escaping lives in the helpers.
+  const given = id !== undefined && id !== "" ? id : undefined;
+  const base = given ?? generated;
   const selectedIndex = items.findIndex((i) => i.id === value);
   // With no matching value the first tab stays reachable with Tab.
   const tabStopIndex = selectedIndex >= 0 ? selectedIndex : 0;
@@ -40,7 +42,7 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
   return (
     // The keydown handler only routes keys of the focusable tabs inside; the list itself is not focusable.
     <div
-      id={base}
+      id={choiceListId(base)}
       role="tablist"
       aria-label={label}
       aria-orientation="horizontal"
@@ -58,7 +60,7 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
             aria-selected={selected}
             // Only the selected tab, and only when the container passed `id`: the switch renders just the
             // selected panel, so other tabs would point at an element that does not exist.
-            aria-controls={selected && id !== undefined ? choicePanelId(id, item.id) : undefined}
+            aria-controls={selected && given !== undefined ? choicePanelId(given, item.id) : undefined}
             tabIndex={index === tabStopIndex ? 0 : -1}
             onClick={() => {
               if (item.id !== value) onChange(item.id);
