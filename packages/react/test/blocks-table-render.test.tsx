@@ -18,7 +18,7 @@ const format = createFormatters({ locale: "en-US", meta: {} as never });
 const messages = allMessages.en;
 const env: BlockEnvironment = { width: { kind: "grid", span: 12 }, scrollElement: undefined, messages };
 
-function render(data: DatasetState | undefined, options: { tier?: Tier; target?: "screen" | "print"; props?: { columns?: string[] }; title?: string | undefined; scrollElement?: HTMLElement } = {}) {
+function render(data: DatasetState | undefined, options: { fmt?: typeof format; tier?: Tier; target?: "screen" | "print"; props?: { columns?: string[] }; title?: string | undefined; scrollElement?: HTMLElement } = {}) {
   const settled: string[] = [];
   const props: BlockComponentProps<{ columns?: string[] } | undefined> = {
     block: { id: "t", type: "table", title: "title" in options ? options.title : "Orders", dataset: "ds", props: options.props },
@@ -26,7 +26,7 @@ function render(data: DatasetState | undefined, options: { tier?: Tier; target?:
     mode: "dashboard",
     target: options.target ?? "screen",
     tier: options.tier ?? "wide",
-    format,
+    format: options.fmt ?? format,
     reportSettled: (s) => settled.push(s),
   };
   const html = renderToString(
@@ -149,10 +149,18 @@ describe("print variant", () => {
     const { html } = render(print({ rows: makeRows(2), total: 502, omitted: 500 }), { target: "print" });
     expect(html).toContain("500 more rows");
   });
+  test("the omitted count goes through format.number: digit grouping of the document locale", () => {
+    const data = print({ rows: makeRows(2), total: 1_234_567, omitted: 1_234_067 });
+    expect(render(data, { target: "print" }).html).toContain("1,234,067 more rows");
+    const de = createFormatters({ locale: "de-DE", meta: {} as never });
+    const out = render(data, { target: "print", fmt: de }).html;
+    expect(out).toContain("1.234.067 more rows");
+    expect(out).not.toContain("1234067");
+  });
   test("maxRows 0: header and the omitted line, not the empty message", () => {
     const { html } = render(print({ rows: [], total: 1000, omitted: 1000 }), { target: "print" });
     expect(html).toContain("<thead");
-    expect(html).toContain("1000 more rows");
+    expect(html).toContain("1,000 more rows");
     expect(html).not.toContain(messages.empty);
     expect(count(html, /<tbody>\s*<\/tbody>|<tbody><\/tbody>/g)).toBe(1);
   });

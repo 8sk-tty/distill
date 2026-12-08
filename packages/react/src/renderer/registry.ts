@@ -3,6 +3,7 @@ import { Insight } from "../blocks/insight/index.tsx";
 import { KpiGrid } from "../blocks/kpi-grid/index.tsx";
 import { Markdown } from "../blocks/markdown/index.tsx";
 import { Table } from "../blocks/table/index.tsx";
+import { tableSettlesItself } from "../blocks/table/logic.ts";
 import { Grid } from "../containers/grid.tsx";
 import { Switch } from "../containers/switch.tsx";
 import type { BlockRegistry } from "../internal/contracts.ts";
@@ -16,7 +17,7 @@ export function createRegistry(custom: readonly BlockDefinition[] = []): BlockRe
     leaves: {
       kpi_grid: { component: KpiGrid, async: false },
       chart: { component: Chart, async: true },
-      table: { component: Table, async: (_node, data) => data?.kind === "ref" || data?.kind === "print" },
+      table: { component: Table, async: (_node, data) => tableSettlesItself(data) },
       insight: { component: Insight, async: false },
       markdown: { component: Markdown, async: false },
     },

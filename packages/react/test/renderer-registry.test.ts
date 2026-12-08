@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { safeParseDocument, type OkBlockNode } from "@8sk-tty/distill-schema";
 import { z } from "zod";
 import type { BlockRegistry } from "../src/internal/contracts.ts";
+import { VIRTUALIZE_ABOVE_ROWS } from "../src/internal/constants.ts";
+import { createRegistry } from "../src/renderer/registry.ts";
 import { buildCustomMap, defineBlock, isAsyncBlock } from "../src/renderer/registry-core.ts";
 import type { DatasetState } from "../src/types.ts";
 
@@ -44,6 +46,28 @@ describe("props are validated through the schema `blocks` argument", () => {
   test("an unregistered name → invalid node", () => {
     const r = safeParseDocument(doc({ steps: ["a"] }), { blocks: [] });
     expect(r.success && r.document.root.status === "ok" && r.document.root.children[0]!.status).toBe("invalid");
+  });
+});
+
+describe("the real registry: when a table settles itself", () => {
+  const table = createRegistry([]).leaves.table;
+  const tableNode = { status: "ok", path: "root", block: { id: "t", type: "table" }, children: [] } as unknown as OkBlockNode;
+  const inline = (rows: number) => ({ kind: "inline", status: "ready", rows: new Array(rows).fill({}), total: rows }) as unknown as DatasetState;
+  const isAsync = (data: DatasetState | undefined) => (typeof table.async === "function" ? table.async(tableNode, data) : table.async);
+
+  test("ref and print tables report themselves", () => {
+    expect(isAsync({ kind: "ref" } as DatasetState)).toBe(true);
+    expect(isAsync({ kind: "print" } as DatasetState)).toBe(true);
+  });
+  test("a small inline table (no virtualiser, nothing to wait for) is settled by the frame: unchanged", () => {
+    expect(isAsync(inline(1))).toBe(false);
+    expect(isAsync(inline(VIRTUALIZE_ABOVE_ROWS))).toBe(false);
+  });
+  test("a virtualised inline table can wait for the host scroll element, so it must hold readiness itself", () => {
+    expect(isAsync(inline(VIRTUALIZE_ABOVE_ROWS + 1))).toBe(true);
+  });
+  test("no data: settled by the frame", () => {
+    expect(isAsync(undefined)).toBe(false);
   });
 });
 

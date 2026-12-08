@@ -258,7 +258,8 @@ test.describe("ref table, print target", () => {
     await expect(table.locator("table > thead")).toHaveCount(1);
     await expect(table.locator("tbody tr")).toHaveCount(200);
     await expect(table.getByRole("button")).toHaveCount(0);
-    await expect(table).toContainText("99800");
+    // the omitted count goes through format.number (digit grouping of the document locale)
+    await expect(table).toContainText("99,800");
     await expect(table.locator(`[${SETTLED}]`)).toHaveAttribute(SETTLED, "success");
     expect((await probe(page)).ready).toBe(true);
     mkdirSync(EVIDENCE, { recursive: true });
