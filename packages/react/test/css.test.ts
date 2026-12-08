@@ -607,8 +607,10 @@ describe("print stylesheet (T2.2)", () => {
     expect(decl("page")).toBe(PAGE.name);
     expect(decl("print-color-adjust")).toBe("exact");
     expect(decl("color-scheme")).toBe("light!important");
-    // 210mm - 2 x 12mm: the same content width the print charts use (CONTENT_WIDTH_PX).
-    expect(decl("width")).toBe(`${PAGE.widthMm - PAGE.marginMm * 2}mm`);
+    // At most 210mm - 2 x 12mm (the content width the print charts use, CONTENT_WIDTH_PX), but never wider than the
+    // box the host gives it on the Ctrl+P path: `width: auto` + `max-width`, not a fixed width.
+    expect(decl("width")).toBe("auto");
+    expect(decl("max-width")).toBe(`${PAGE.widthMm - PAGE.marginMm * 2}mm`);
   });
 
   test("light theme under print: every --ds-* variable is the default light value, !important, no host variable", () => {

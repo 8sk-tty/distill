@@ -24,9 +24,11 @@
       page: distill-a4;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
-      /* Normal flow at the printable width (210mm - 2 x 12mm = 186mm, the width the print charts are drawn for). */
-      width: 186mm;
-      max-width: none;
+      /* Normal flow, at most the printable width (210mm - 2 x 12mm = 186mm, the width the print charts are
+         drawn for). `width: auto` fills the box the parent gives it: exactly 186mm on the marker path, where
+         the wrappers are reset, and never wider than the host's own box on the Ctrl+P path (padding, sidebars). */
+      width: auto;
+      max-width: 186mm;
       margin: 0;
 
       /* Light theme under print, whatever the screen theme is: the default light palette (ds theme chain,
