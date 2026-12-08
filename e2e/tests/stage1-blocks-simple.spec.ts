@@ -8,14 +8,6 @@ import { e2eUrl } from "../fixtures/samples.ts";
 const EVIDENCE = join(import.meta.dirname, "../../.devflow/evidence");
 mkdirSync(EVIDENCE, { recursive: true });
 
-// FIXME until the stub `createFormatters` (packages/react/src/i18n/index.ts, T1.5) falls back to
-// `meta.currency`: every KPI in these samples uses `{style:"currency"}` without `currency`, the stub
-// throws on it, and the stub renderer has no error boundary, so the whole page crashes (the shared
-// smoke.spec.ts fails the same way). Set this to false (or delete the line) to re-enable all specs;
-// with a one-line `meta.currency` fallback in the stub formatter all of them pass (see the report).
-const STUB_FORMATTER_THROWS_ON_CURRENCY = true;
-test.fixme(() => STUB_FORMATTER_THROWS_ON_CURRENCY, "stub createFormatters has no meta.currency fallback (T1.5): the page crashes on the sample KPIs");
-
 const WIDTHS = [390, 1280] as const;
 const MODES = ["dashboard", "report"] as const;
 
