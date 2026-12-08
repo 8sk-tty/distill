@@ -22,12 +22,15 @@ export function candidateLabel(node: BlockNode): string {
 
 /** Candidates are exactly the (already visibility-filtered, R3) children, in order. */
 export function candidatesOf(childNodes: readonly BlockNode[]): Candidate[] {
-  return childNodes.map((node) => ({
-    id: node.status === "ok" ? node.block.id : (node.id ?? node.path),
-    label: candidateLabel(node),
-    node,
-    usable: node.status === "ok",
-  }));
+  const taken = new Set<string>();
+  return childNodes.map((node) => {
+    const own = node.status === "ok" ? node.block.id : (node.id ?? node.path);
+    // The parser invalidates both blocks of a duplicate id but keeps the id: the later candidate falls back
+    // to its path so ids stay unique (documents without duplicates keep their ids, state is unchanged).
+    const id = taken.has(own) ? node.path : own;
+    taken.add(id);
+    return { id, label: candidateLabel(node), node, usable: node.status === "ok" };
+  });
 }
 
 /**

@@ -2,6 +2,7 @@ import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import type { ContainerComponentProps } from "../internal/contracts.ts";
 import { planGrid } from "../layout/plan.ts";
 import { useRenderContext } from "../renderer/context.ts";
+import { useBlockEnvironment } from "../renderer/environment.ts";
 
 /**
  * Grid container (design ch.3). Screen: 12 columns, spans from `resolveSpan`. Report flow (print, and
@@ -12,7 +13,8 @@ import { useRenderContext } from "../renderer/context.ts";
  */
 export function Grid({ childNodes, renderChild }: ContainerComponentProps<{ columns?: 12 } | undefined>) {
   const ctx = useRenderContext();
-  const plan = planGrid(childNodes, ctx.mode, ctx.tier);
+  const env = useBlockEnvironment();
+  const plan = planGrid(childNodes, ctx.mode, ctx.tier, env.width);
 
   if (plan.kind === "grid") {
     return (
@@ -31,7 +33,8 @@ export function Grid({ childNodes, renderChild }: ContainerComponentProps<{ colu
       {plan.rows.map((row) => {
         const first = row[0];
         if (!first) return null;
-        const alone = row.length === 1 && first.width.width === "full";
+        // A stacked grid (itself half width) fills its cell: its children are labelled half but are one per row.
+        const alone = row.length === 1 && (plan.stacked || first.width.width === "full");
         return (
           <div
             key={first.node.path}

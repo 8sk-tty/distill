@@ -29,6 +29,18 @@ describe("candidateLabel / candidatesOf", () => {
       ["c", "c", true],
     ]);
   });
+  test("a duplicate id (the parser invalidates both blocks but keeps the id): the later candidate uses its path", () => {
+    const first = invalidNode("root.children[0]", { id: "dup" });
+    const second = invalidNode("root.children[1]", { id: "dup" });
+    const list = candidatesOf([first, okNode("x"), second]);
+    expect(list.map((c) => c.id)).toEqual(["dup", "x", "root.children[1]"]);
+    expect(new Set(list.map((c) => c.id)).size).toBe(3);
+    // labels still show the block's own name
+    expect(list.map((c) => c.label)).toEqual(["dup", "x", "dup"]);
+  });
+  test("without duplicates every id is kept as is (state.switch values do not change)", () => {
+    expect(candidatesOf([okNode("a"), okNode("b"), invalidNode("p", { id: "c" })]).map((c) => c.id)).toEqual(["a", "b", "c"]);
+  });
   test("candidates come from the filtered children: hidden blocks never get here (R3)", () => {
     expect(candidatesOf([])).toEqual([]);
   });

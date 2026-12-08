@@ -27,6 +27,27 @@ describe("design ch.9 table (colSpan 1-12 x mode x tier)", () => {
   }
 });
 
+describe("identity stability (the renderer compares widths with Object.is)", () => {
+  test("the same input gives the very same, frozen object", () => {
+    const tiers: Tier[] = ["wide", "medium", "narrow", "print"];
+    const modes: EffectiveMode[] = ["dashboard", "report"];
+    for (const mode of modes) {
+      for (const tier of tiers) {
+        for (let span = 1; span <= 12; span++) {
+          const a = resolveSpan({ colSpan: span }, mode, tier);
+          expect(resolveSpan({ colSpan: span }, mode, tier)).toBe(a);
+          expect(Object.isFrozen(a)).toBe(true);
+        }
+        expect(resolveSpan(undefined, mode, tier)).toBe(resolveSpan({}, mode, tier));
+      }
+    }
+  });
+  test("different inputs that mean the same width share the object", () => {
+    expect(resolveSpan({ colSpan: 3 }, "report", "wide")).toBe(resolveSpan({ colSpan: 6 }, "report", "wide"));
+    expect(resolveSpan({ colSpan: 8 }, "dashboard", "medium")).toBe(resolveSpan({ colSpan: 12 }, "dashboard", "narrow"));
+  });
+});
+
 describe("defaults", () => {
   test("no layout / no colSpan means 12 (full)", () => {
     expect(resolveSpan(undefined, "dashboard", "wide")).toEqual(grid(12));
