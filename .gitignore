@@ -1,0 +1,16 @@
+# devflow / worktrees
+.devflow/
+.worktrees/
+
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# env (secrets come from infisical)
+.env*
+
+# OS
+.DS_Store
