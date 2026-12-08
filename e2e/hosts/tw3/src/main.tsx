@@ -25,11 +25,29 @@ const adrLayers = params.get("layers") === "adr";
 const sampleName = page === "table" ? "clean/monthly-report" : "clean/kpi-dashboard";
 const doc = samples[sampleName];
 
+/**
+ * Resolves once the host stylesheet is loaded and non-empty; rejects otherwise, so a missing or failed host stylesheet fails the run
+ * (the host then never sets data-host-ready) instead of being measured as "no host CSS". The non-empty check matters: vite's dev
+ * server answers a missing /host.css with index.html (200), which fires `load`, not `error`, and parses to an empty sheet.
+ */
 function sheetLoaded(link: HTMLLinkElement): Promise<void> {
-  if (link.sheet) return Promise.resolve();
+  const check = (): void => {
+    if (!link.sheet || link.sheet.cssRules.length === 0) throw new Error(`host stylesheet is missing or empty: ${link.href}`);
+  };
+  if (link.sheet) return Promise.resolve().then(check);
   return new Promise((resolve, reject) => {
-    link.addEventListener("load", () => resolve(), { once: true });
-    // A host stylesheet that fails to load must fail the run (the host then never sets data-host-ready), not be measured as "no host CSS".
+    link.addEventListener(
+      "load",
+      () => {
+        try {
+          check();
+          resolve();
+        } catch (error) {
+          reject(error);
+        }
+      },
+      { once: true },
+    );
     link.addEventListener("error", () => reject(new Error(`host stylesheet failed to load: ${link.href}`)), { once: true });
   });
 }
