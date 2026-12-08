@@ -144,12 +144,12 @@ describe("Tabs", () => {
     expect(out).toContain('aria-controls="sw-panel-b"');
     expect(out).toContain('aria-controls="sw-panel-c_d"');
   });
-  test("without id the ids come from useId and are consistent", () => {
+  test("without id the tab ids come from useId and aria-controls is omitted (no dangling idref)", () => {
     const o = html(<Tabs label="View" items={items} value="a" onChange={noop} />);
     const base = /<div id="([^"]+)" role="tablist"/.exec(o)?.[1];
     expect(base).toBeTruthy();
     expect(o).toContain(`id="${base}-tab-a"`);
-    expect(o).toContain(`aria-controls="${base}-panel-a"`);
+    expect(o).not.toContain("aria-controls");
   });
   test("a value that matches no item leaves the first tab reachable", () => {
     const o = html(<Tabs id="sw" label="View" items={items} value="zzz" onChange={noop} />);

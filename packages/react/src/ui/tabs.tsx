@@ -5,7 +5,7 @@ import { choicePanelId, choiceTabId, nextChoiceIndex } from "./choice-keys.ts";
 /**
  * `ChoiceProps` plus an optional `id`: the switch container passes the same id to `Tabs` and to
  * its `role="tabpanel"` element (`choicePanelId(id, selected)`), so `aria-controls` resolves.
- * Without `id`, `useId()` is used and `aria-controls` points at ids no panel carries.
+ * Without `id`, `useId()` names the tab ids and `aria-controls` is omitted (no panel to point at).
  */
 export type TabsProps = ChoiceProps & { id?: string | undefined };
 
@@ -54,7 +54,8 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
             role="tab"
             id={choiceTabId(base, item.id)}
             aria-selected={selected}
-            aria-controls={choicePanelId(base, item.id)}
+            // Only when the container passed `id` (so a panel with that id exists); never a dangling idref.
+            aria-controls={id !== undefined ? choicePanelId(id, item.id) : undefined}
             tabIndex={index === tabStopIndex ? 0 : -1}
             onClick={() => {
               if (item.id !== value) onChange(item.id);
