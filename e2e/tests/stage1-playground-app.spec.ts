@@ -68,6 +68,17 @@ test.describe("malformed JSON", () => {
   });
 });
 
+test.describe("__proto__", () => {
+  test("a top-level __proto__ key is kept by the parser and reported as an unknown key", async ({ page }) => {
+    await page.goto("/?sample=clean/kpi-dashboard");
+    const editor = page.getByTestId("json-editor");
+    await editor.fill((await editor.inputValue()).replace("{", '{\n  "__proto__": { "x": 1 },'));
+    const item = page.locator('[data-testid="schema-diagnostic"][data-code="unknown_key"][data-path=""]');
+    await expect(item).toContainText("__proto__");
+    await expect(page.getByTestId("parse-error")).toHaveCount(0);
+  });
+});
+
 test.describe("strict mode", () => {
   test("unknown keys are warnings when tolerant and errors when strict, and the URL keeps the choice", async ({ page }, testInfo) => {
     await page.goto("/?sample=compat/unknown-keys");
@@ -139,6 +150,23 @@ test.describe("diagnostics navigation", () => {
     });
     expect(selected.start).toBeLessThan(selected.end);
     expect(JSON.parse(selected.text)).toMatchObject({ id: "c", colour: "red" });
+  });
+
+  test("with a duplicate key the diagnostic selects the LAST copy (the one JSON.parse keeps)", async ({ page }) => {
+    await page.goto("/?sample=clean/kpi-dashboard");
+    const editor = page.getByTestId("json-editor");
+    // The first copy is satisfied by the renderer (0.0.0); the last one (9.0.0) is too new and is the kept value.
+    const text = (await editor.inputValue()).replace("{", '{\n  "minRenderer": "0.0.0",\n  "minRenderer": "9.0.0",');
+    await editor.fill(text);
+    const item = page.locator('[data-testid="schema-diagnostic"][data-code="renderer_too_old"][data-path="minRenderer"]');
+    await item.click();
+    await expect(editor).toBeFocused();
+    const selection = await editor.evaluate((el) => {
+      const t = el as HTMLTextAreaElement;
+      return { start: t.selectionStart, text: t.value.slice(t.selectionStart, t.selectionEnd) };
+    });
+    expect(selection.text).toBe('"9.0.0"');
+    expect(selection.start).toBe(text.lastIndexOf('"9.0.0"'));
   });
 
   test("a document-level diagnostic (empty path) moves the caret to the start", async ({ page }) => {

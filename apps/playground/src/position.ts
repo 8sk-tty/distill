@@ -1,5 +1,5 @@
 // Pure helpers that map between document paths, text offsets and 1-based line / column numbers.
-import { findNodeAtLocation, type Node } from "jsonc-parser";
+import type { Node } from "jsonc-parser";
 
 export type Path = (string | number)[];
 
@@ -35,15 +35,34 @@ export function pathToText(path: Path): string {
 }
 
 /**
+ * Child of `node` for one path segment. Objects use the LAST property with that key, because
+ * `JSON.parse` keeps the last duplicate (`findNodeAtLocation` would return the first).
+ */
+function childAt(node: Node, segment: string | number): Node | undefined {
+  if (node.type === "object" && typeof segment === "string") {
+    let found: Node | undefined;
+    for (const property of node.children ?? []) {
+      const [key, value] = property.children ?? [];
+      if (key?.value === segment && value !== undefined) found = value;
+    }
+    return found;
+  }
+  if (node.type === "array" && typeof segment === "number") return node.children?.[segment];
+  return undefined;
+}
+
+/**
  * The text range a diagnostic path points at. A path that does not exist in the text (a missing
  * field, say) resolves to its nearest existing ancestor; the empty path resolves to the start of
  * the text (offset 0, nothing selected).
  */
 export function resolveRange(root: Node | undefined, path: Path): Range {
-  if (root === undefined) return { offset: 0, length: 0 };
-  for (let n = path.length; n >= 1; n--) {
-    const node = findNodeAtLocation(root, path.slice(0, n));
-    if (node !== undefined) return { offset: node.offset, length: node.length };
+  let found: Node | undefined;
+  let node = root;
+  for (const segment of path) {
+    node = node && childAt(node, segment);
+    if (node === undefined) break;
+    found = node;
   }
-  return { offset: 0, length: 0 };
+  return found ? { offset: found.offset, length: found.length } : { offset: 0, length: 0 };
 }

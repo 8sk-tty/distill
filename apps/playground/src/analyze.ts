@@ -13,10 +13,20 @@ export type Analysis =
   | { ok: true; text: string; value: unknown; tree: Node | undefined }
   | { ok: false; text: string; errors: ParseIssue[] };
 
-/** Strict JSON: no comments, no trailing commas, no empty text. Any error means malformed. */
+const STRICT_JSON = { allowTrailingComma: false, disallowComments: true } as const;
+
+/** Syntax tree of `text` (best effort when malformed), for mapping paths to offsets. */
+export function treeOf(text: string): Node | undefined {
+  return parseTree(text, [], STRICT_JSON);
+}
+
+/**
+ * Strict JSON: no comments, no trailing commas, no empty text. jsonc-parser only finds the error
+ * positions; the value comes from `JSON.parse` (jsonc's `parse` drops a "__proto__" key).
+ */
 export function analyze(text: string): Analysis {
   const errors: ParseError[] = [];
-  const value: unknown = parse(text, errors, { allowTrailingComma: false, disallowComments: true });
+  parse(text, errors, STRICT_JSON);
   if (errors.length > 0) {
     return {
       ok: false,
@@ -24,7 +34,14 @@ export function analyze(text: string): Analysis {
       errors: errors.map((e) => ({ reason: printParseErrorCode(e.error), offset: e.offset, length: e.length, ...lineColumn(text, e.offset) })),
     };
   }
-  return { ok: true, text, value, tree: parseTree(text, [], { allowTrailingComma: false, disallowComments: true }) };
+  try {
+    return { ok: true, text, value: JSON.parse(text) as unknown, tree: treeOf(text) };
+  } catch (error) {
+    // jsonc found no error but the engine rejects the text: report it instead of crashing.
+    const at = /position (\d+)/.exec(String(error))?.[1];
+    const offset = at === undefined ? 0 : Number(at);
+    return { ok: false, text, errors: [{ reason: `JSON.parse: ${error instanceof Error ? error.message : String(error)}`, offset, length: 0, ...lineColumn(text, offset) }] };
+  }
 }
 
 export interface LocatedDiagnostic extends Range, Position {

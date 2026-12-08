@@ -2,9 +2,14 @@
 import type { ReactNode } from "react";
 import type { LocatedDiagnostic, ParseIssue } from "./analyze.ts";
 import type { RendererEntry } from "./renderer-events.ts";
-import type { Range } from "./position.ts";
+import type { Path } from "./position.ts";
 
-export type Jump = (range: Range, line: number) => void;
+/** A jump is resolved against the live editor text at click time, never against offsets of older text. */
+export interface Jumps {
+  toPath(path: Path): void;
+  /** `index` is the position in the current list of syntax errors. */
+  toSyntaxError(index: number): void;
+}
 
 function Group({ id, title, count, children }: { id: string; title: string; count: number; children: ReactNode }) {
   return (
@@ -17,7 +22,7 @@ function Group({ id, title, count, children }: { id: string; title: string; coun
   );
 }
 
-export function ParseErrors({ errors, onJump }: { errors: readonly ParseIssue[]; onJump: Jump }) {
+export function ParseErrors({ errors, jumps }: { errors: readonly ParseIssue[]; jumps: Jumps }) {
   return (
     <Group id="pg-parse-title" title="JSON syntax" count={errors.length}>
       <div data-testid="parse-errors">
@@ -27,7 +32,7 @@ export function ParseErrors({ errors, onJump }: { errors: readonly ParseIssue[];
           <ul>
             {errors.map((e, i) => (
               <li key={`${e.offset}-${e.reason}-${i}`}>
-                <button type="button" data-testid="parse-error" className="pg-item" data-severity="error" onClick={() => onJump({ offset: e.offset, length: e.length }, e.line)}>
+                <button type="button" data-testid="parse-error" className="pg-item" data-severity="error" onClick={() => jumps.toSyntaxError(i)}>
                   <span className="pg-badge pg-error">error</span>
                   <span className="pg-pos">{`line ${e.line}, column ${e.column}`}</span>
                   <span className="pg-msg">{e.reason}</span>
@@ -41,7 +46,7 @@ export function ParseErrors({ errors, onJump }: { errors: readonly ParseIssue[];
   );
 }
 
-export function SchemaDiagnostics({ items, skipped, onJump }: { items: readonly LocatedDiagnostic[]; skipped: boolean; onJump: Jump }) {
+export function SchemaDiagnostics({ items, skipped, jumps }: { items: readonly LocatedDiagnostic[]; skipped: boolean; jumps: Jumps }) {
   return (
     <Group id="pg-schema-title" title="Schema" count={items.length}>
       <div data-testid="schema-diagnostics">
@@ -58,7 +63,7 @@ export function SchemaDiagnostics({ items, skipped, onJump }: { items: readonly 
                   data-code={d.diagnostic.code}
                   data-severity={d.diagnostic.severity}
                   data-path={d.pathText}
-                  onClick={() => onJump({ offset: d.offset, length: d.length }, d.line)}
+                  onClick={() => jumps.toPath(d.diagnostic.path)}
                 >
                   <span className={`pg-badge pg-${d.diagnostic.severity}`}>{d.diagnostic.severity}</span>
                   <span className="pg-code">{d.diagnostic.code}</span>

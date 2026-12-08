@@ -1,9 +1,10 @@
-import { DistillRenderer, VERSION, type Column, type DistillErrorEvent, type Mode, type Resolver } from "@8sk-tty/distill";
+import { DistillRenderer, VERSION, type DistillErrorEvent, type Mode, type Resolver } from "@8sk-tty/distill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { analyze, validate } from "./analyze.ts";
-import { ParseErrors, RendererDiagnostics, SchemaDiagnostics } from "./diagnostics.tsx";
-import type { Range } from "./position.ts";
-import { entriesFromEvent, type RendererEntry } from "./renderer-events.ts";
+import { analyze, treeOf, validate } from "./analyze.ts";
+import { ParseErrors, RendererDiagnostics, SchemaDiagnostics, type Jumps } from "./diagnostics.tsx";
+import { lineColumn, resolveRange, type Range } from "./position.ts";
+import { refColumnsBySourceKey } from "./ref-columns.ts";
+import { entriesFromEvent, mergeEntries, type RendererEntry } from "./renderer-events.ts";
 import { mockResolver, samples } from "./samples.ts";
 import { MODES, readUrlState, WIDTHS, writeUrlState, type Width } from "./url-state.ts";
 
@@ -14,22 +15,10 @@ const LINE_HEIGHT_PX = 18;
 const sampleNames = Object.keys(samples).sort();
 const toText = (name: string) => JSON.stringify(samples[name], null, 2);
 
-interface RefDataset {
-  type?: unknown;
-  sourceKey?: unknown;
-  columns?: unknown;
-}
-
-/** One mock resolver per ref dataset, served from the dataset's own column definitions. */
+/** One mock resolver per sourceKey, served from the ref datasets' own column definitions. */
 function resolversFor(doc: unknown): Record<string, Resolver> {
   const out: Record<string, Resolver> = {};
-  const datasets = (doc as { datasets?: unknown } | null)?.datasets;
-  if (typeof datasets !== "object" || datasets === null) return out;
-  for (const ds of Object.values(datasets as Record<string, RefDataset | null>)) {
-    if (ds?.type !== "ref" || typeof ds.sourceKey !== "string" || !Array.isArray(ds.columns)) continue;
-    const columns = ds.columns.filter((c): c is Column => typeof c === "object" && c !== null && typeof (c as { key?: unknown }).key === "string");
-    out[ds.sourceKey] = mockResolver(columns);
-  }
+  for (const [sourceKey, columns] of refColumnsBySourceKey(doc)) out[sourceKey] = mockResolver(columns);
   return out;
 }
 
@@ -64,7 +53,7 @@ export function App() {
 
   // Renderer events belong to one (document, mode). Reset while rendering, so that events the new
   // renderer emits in its effects after this commit are kept.
-  const [entries, setEntries] = useState<RendererEntry[]>([]);
+  const [entries, setEntries] = useState<readonly RendererEntry[]>([]);
   const [scope, setScope] = useState({ last, mode });
   if (scope.last !== last || scope.mode !== mode) {
     setScope({ last, mode });
@@ -73,15 +62,30 @@ export function App() {
   const onError = useCallback((event: DistillErrorEvent) => {
     const incoming = entriesFromEvent(event);
     if (incoming.length === 0) return;
-    setEntries((prev) => [...prev, ...incoming.filter((e) => !prev.some((p) => p.id === e.id))]);
+    setEntries((prev) => mergeEntries(prev, incoming));
   }, []);
 
-  const jump = useCallback((range: Range, line: number) => {
-    const el = editorRef.current;
-    if (!el) return;
-    el.focus();
-    el.setSelectionRange(range.offset, range.offset + range.length);
-    el.scrollTop = Math.max(0, (line - 3) * LINE_HEIGHT_PX);
+  const jumps = useMemo<Jumps>(() => {
+    // Offsets always come from the text the textarea holds at click time, never from older text.
+    const select = (el: HTMLTextAreaElement, range: Range) => {
+      el.focus();
+      el.setSelectionRange(range.offset, range.offset + range.length);
+      el.scrollTop = Math.max(0, (lineColumn(el.value, range.offset).line - 3) * LINE_HEIGHT_PX);
+    };
+    return {
+      toPath(path) {
+        const el = editorRef.current;
+        if (el) select(el, resolveRange(treeOf(el.value), path));
+      },
+      toSyntaxError(index) {
+        const el = editorRef.current;
+        if (!el) return;
+        const live = analyze(el.value);
+        if (live.ok) return; // the text was fixed since the list was drawn
+        const error = live.errors[Math.min(index, live.errors.length - 1)];
+        if (error) select(el, error);
+      },
+    };
   }, []);
 
   const loadSample = (name: string) => {
@@ -152,8 +156,8 @@ export function App() {
           <p role="status" className="pg-status" data-ok={analysis.ok}>
             {status}
           </p>
-          <ParseErrors errors={analysis.ok ? [] : analysis.errors} onJump={jump} />
-          <SchemaDiagnostics items={schema} skipped={!analysis.ok} onJump={jump} />
+          <ParseErrors errors={analysis.ok ? [] : analysis.errors} jumps={jumps} />
+          <SchemaDiagnostics items={schema} skipped={!analysis.ok} jumps={jumps} />
           <RendererDiagnostics entries={entries} />
         </div>
 

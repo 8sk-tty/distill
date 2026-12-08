@@ -50,10 +50,6 @@ body {
     grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr);
     align-items: start;
   }
-  .pg-right {
-    position: sticky;
-    top: 16px;
-  }
 }
 .pg-left,
 .pg-right {

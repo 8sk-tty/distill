@@ -29,6 +29,13 @@ export interface RendererEntry {
   message: string;
 }
 
+/** Appends `incoming` to `prev`, keeping ids unique against `prev` and within `incoming` (ids are React keys). */
+export function mergeEntries(prev: readonly RendererEntry[], incoming: readonly RendererEntry[]): readonly RendererEntry[] {
+  const seen = new Set(prev.map((e) => e.id));
+  const added = incoming.filter((e) => !seen.has(e.id) && seen.add(e.id));
+  return added.length === 0 ? prev : [...prev, ...added];
+}
+
 export function entriesFromEvent(event: DistillErrorEvent): RendererEntry[] {
   switch (event.kind) {
     case "diagnostics":
