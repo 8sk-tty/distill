@@ -154,6 +154,24 @@ export function createReporter(forward: (diagnostic: RendererDiagnostic) => void
   };
 }
 
+export interface VersionedReporter {
+  version: number;
+  reporter: Reporter;
+}
+
+/**
+ * One reporter per document version: the same holder while the version holds, a fresh one (empty
+ * dedupe set) for the next. A fallback that stays mounted across versions reports again from an
+ * effect keyed on the version.
+ */
+export function reporterForVersion(
+  prev: VersionedReporter | undefined,
+  version: number,
+  forward: (diagnostic: RendererDiagnostic) => void,
+): VersionedReporter {
+  return prev?.version === version ? prev : { version, reporter: createReporter(forward) };
+}
+
 function findByPath(node: BlockNode, path: string): BlockNode | undefined {
   if (node.path === path) return node;
   if (node.status !== "ok") return undefined;

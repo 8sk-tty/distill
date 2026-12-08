@@ -2,25 +2,23 @@
 // the calls into the print seams (stage 2 implements them without editing this folder).
 import { safeParseDocument } from "@8sk-tty/distill-schema";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { DataProvider } from "../data/index.tsx";
 import { createFormatters, getMessages } from "../i18n/index.ts";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
 import { useTier } from "../layout/index.ts";
 import { useBrowserPrintSnapshot } from "../print/fallback/index.ts";
 import { usePrintingMarker, usePrintPipeline } from "../print/pipeline/seams.ts";
-import { ReadinessProvider } from "../ready/index.tsx";
 import type { BlockDefinition, DistillErrorEvent, DistillHandle, DistillRendererProps, DistillState, RendererDiagnostic, Resolver, SortSpec } from "../types.ts";
 import { UiMessagesProvider } from "../ui/index.tsx";
 import { VERSION } from "../version.ts";
 import { RendererBody } from "./body.tsx";
-import { RenderContext } from "./context.ts";
 import { dataPurpose } from "./data-purpose.ts";
 import { createRenderEventGuard } from "./boundary-state.ts";
-import { analyzeCapabilities, createReporter, effectiveModeOf, planStaticEmit, timeoutDiagnostics, type Reporter, type StaticEmitState } from "./diagnostics.ts";
+import { analyzeCapabilities, effectiveModeOf, planStaticEmit, reporterForVersion, timeoutDiagnostics, type StaticEmitState, type VersionedReporter } from "./diagnostics.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
-import { InternalsContext, type RendererInternals } from "./internals.ts";
+import type { RendererInternals } from "./internals.ts";
 import { PrintCopy } from "./print-copy.tsx";
+import { ProviderStack } from "./provider-stack.tsx";
 import { createRegistry } from "./registry.ts";
 import { rootStyle } from "./root.ts";
 import { buildGenerationKey, nextDocumentVersion, resolverKeySet, resolverKeyString, stableArray, type VersionedResult } from "./stability.ts";
@@ -87,10 +85,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
   usePrintingMarker(target === "print");
 
   // R2: runtime diagnostics go through report(), deduplicated by code + path per document.
-  const reporterRef = useRef<{ version: number; reporter: Reporter } | undefined>(undefined);
-  if (reporterRef.current?.version !== version) {
-    reporterRef.current = { version, reporter: createReporter((d) => emit({ kind: "diagnostics", diagnostics: [d] })) };
-  }
+  const reporterRef = useRef<VersionedReporter | undefined>(undefined);
+  reporterRef.current = reporterForVersion(reporterRef.current, version, (d) => emit({ kind: "diagnostics", diagnostics: [d] }));
   const report = useCallback((d: RendererDiagnostic) => reporterRef.current?.reporter.report(d), []);
   const onResolverError = useCallback(
     (blockId: string, sourceKey: string, error: unknown) => emit({ kind: "resolver", blockId, sourceKey, error }),
@@ -168,20 +164,17 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
       <SettlingFallback settleKey="document" kind="invalid" message={messages.invalidBlock} />
     );
   // The data layer reads the locale from the render context, so the context wraps it and the
-  // readiness provider. A document that cannot be read has no context: the data layer falls back.
-  const providers = (
-    <DataProvider options={{ datasets: doc?.datasets ?? NO_DATASETS, resolvers: resolversRef.current, onResolverError, report }}>
-      <ReadinessProvider generationKey={generationKey} timeout={readyTimeout} rootRef={rootRef} onReady={onReady} onTimeout={onTimeout}>
-        {body}
-      </ReadinessProvider>
-    </DataProvider>
-  );
-  const tree = ctx ? (
-    <RenderContext.Provider value={ctx}>
-      <InternalsContext.Provider value={internals}>{providers}</InternalsContext.Provider>
-    </RenderContext.Provider>
-  ) : (
-    providers
+  // readiness provider. One fixed provider order (an unreadable document provides null markers),
+  // so switching a document between unreadable and readable does not remount the data store.
+  const tree = (
+    <ProviderStack
+      ctx={ctx}
+      internals={internals}
+      dataOptions={{ datasets: doc?.datasets ?? NO_DATASETS, resolvers: resolversRef.current, onResolverError, report }}
+      readiness={{ generationKey, timeout: readyTimeout, rootRef, onReady, onTimeout }}
+    >
+      {body}
+    </ProviderStack>
   );
 
   return (

@@ -11,7 +11,13 @@ interface Props {
   children: ReactNode;
 }
 
-/** Isolates one block: a throw shows `fallback` and reports it, siblings survive. */
+/**
+ * Isolates one block: a throw shows `fallback` and reports it, siblings survive.
+ *
+ * Browser only: React runs no error boundaries during server rendering, so a block that throws
+ * while rendering on the server fails the whole server render (accepted, core #8). Isolation
+ * starts once the tree renders on the client.
+ */
 export class BlockBoundary extends Component<Props, BoundaryState> {
   override state: BoundaryState = INITIAL_BOUNDARY;
 
