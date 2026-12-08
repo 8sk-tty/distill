@@ -177,11 +177,12 @@ async function sheetOrder(page: Page): Promise<{ distill: number; host: number; 
   });
 }
 
-const BUILT_CSS = readFileSync(join(REPO_ROOT, "packages/react/dist/styles.css"), "utf8");
-/** `@property --tw-*` declarations read from the built file itself (minified or not). */
+let builtCss: string | undefined;
+/** `@property --tw-*` declarations read from the built file itself (minified or not). Read lazily, so the spec loads (and skips) without a build. */
 function builtProperties(): Map<string, { syntax: string; inherits: string; initialValue: string | null }> {
+  builtCss ??= readFileSync(join(REPO_ROOT, "packages/react/dist/styles.css"), "utf8");
   const out = new Map<string, { syntax: string; inherits: string; initialValue: string | null }>();
-  for (const m of BUILT_CSS.matchAll(/@property\s+(--[\w-]+)\s*\{([^}]*)\}/g)) {
+  for (const m of builtCss.matchAll(/@property\s+(--[\w-]+)\s*\{([^}]*)\}/g)) {
     const body = m[2] ?? "";
     const get = (k: string) => new RegExp(`${k}\\s*:\\s*([^;]+)`).exec(body)?.[1]?.trim() ?? null;
     out.set(m[1] ?? "", { syntax: (get("syntax") ?? "").replace(/^"|"$/g, ""), inherits: get("inherits") ?? "", initialValue: get("initial-value") });
@@ -189,11 +190,26 @@ function builtProperties(): Map<string, { syntax: string; inherits: string; init
   return out;
 }
 
-/**
- * Product defects measured by (a), keyed `host/order/layers` (`layers`: "none" or "adr"); each combination has the same
- * defect on both pages. The test is `test.fail()` until the product is fixed: the assertion itself is not weakened, so an
- * entry must be removed when its defect is fixed (the test then fails as "expected to fail but passed"). Details and repro
- * (per-element before/after values): .devflow/report.md.
+/*
+ * Product defects measured by (a), keyed `host/order/layers` (`layers`: "none" or "adr"); each combination has the same defect
+ * on both pages (dashboard, table). The (a) test runs its setup (navigation, readiness, non-empty reference) as normal
+ * assertions, then calls `test.fail(true, defect)` right before the diff assertion: the assertion itself is not weakened, and
+ * a setup error still fails the test for real. Remove the entry when the defect is fixed (the test then fails as "expected to
+ * fail but passed").
+ *
+ *   D1  tw4, Distill first, no @layer statement: `distill` is the lowest layer, so the host's preflight (layer base) overrides
+ *       Distill's ds: utilities (padding, borders, font-weight on button/li/section/h3/select/td/th).
+ *   D2  tw4 (any order, also with the ADR @layer statement): the host's preflight reaches into Distill because Distill ships
+ *       none: `svg { vertical-align: middle }`, `option` / `button[role=tab]` padding.
+ *   D3  tw3: its UNLAYERED preflight (`*{border:0 solid}`, `button,select{padding:0}`, `h1-h6{font-weight:inherit}`) beats every
+ *       Distill rule in @layer, in either order and with the @layer statement.
+ *   D4  plain: unlayered element selectors (`h3 { color; text-transform }`, `table { border }`) beat Distill's layered rules
+ *       in either order.
+ *
+ * Repro (needs `pnpm build` first), for example D1:
+ *   PLAYGROUND_PORT=5189 HOST_PORT_BASE=5389 E2E_HOSTS=1 pnpm --filter distill-e2e exec playwright test "css-hosts.*tw4.*\\(a\\).*before, dashboard\\)"
+ * Per-element values (selector, property, reference value, actual value) are written as JSON by `CSS_DUMP=1` (add it to the
+ * command above) to `.devflow/evidence/a-<host>-<order>-<page>[-adr].json`, one entry per differing computed style.
  */
 const D_TW4_LAYER_ORDER =
   "D1: Tailwind v4 host, Distill first, no @layer statement: `distill` is the lowest layer, so the host's preflight (layer base) overrides Distill's ds: utilities (padding, borders, font-weight on button/li/section/h3/select/td/th)";
@@ -250,14 +266,18 @@ for (const host of HOSTS) {
           const variant = layers ? ", with the ADR @layer statement" : "";
           test(`(a) Distill unchanged (${order}, ${pg}${variant})`, async ({ page }) => {
             const defect = A_DEFECTS[`${host}/${order}/${layers ?? "none"}`];
-            test.fail(defect !== undefined, defect);
+            // Setup first, as normal assertions: a setup error must fail the test for real, not count as the expected failure.
             await openReference(page, pg);
             const reference = await snapshot(page, DISTILL);
             expect(reference.length).toBeGreaterThan(20);
             await openHost(page, host, { order, distill: true, page: pg, layers });
+            await expect(page.locator("[data-distill-root]")).toHaveCount(1);
             const actual = await snapshot(page, DISTILL);
+            expect(actual.length).toBeGreaterThan(20);
             const lines = diff(reference, actual);
             dump(`a-${host}-${order}-${pg}${layers ? "-adr" : ""}`, lines);
+            // Only the diff assertion below is expected to fail for a known product defect.
+            test.fail(defect !== undefined, defect);
             expect(lines, `Distill styles that differ from the isolated reference (${lines.length})`).toEqual([]);
           });
         }
