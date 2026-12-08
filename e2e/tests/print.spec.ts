@@ -17,6 +17,7 @@
 //    T2.2 fixture (Japanese text): the extracted text is NFKC-normalised (Chromium maps some kanji to Kangxi radicals).
 import { inflateSync } from "node:zlib";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { nextPort } from "../playwright.config.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Minimal PDF text extractor
@@ -645,5 +646,166 @@ test.describe("Ctrl+P without Distill on the page", () => {
     } finally {
       await context.close();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// example-next: the two PDF paths of the library's own app (E2E_NEXT=1; the config's webServer serves it on NEXT_PORT)
+// ---------------------------------------------------------------------------------------------------------------
+
+const nextBase = `http://localhost:${nextPort}`;
+// samples/clean/monthly-report.json: block titles are the stable text (meta.title is not rendered inside the root).
+const NEXT_BARS = "月次売上";
+const NEXT_LINE = "MRR 推移";
+const NEXT_TABLE_TITLE = "受注明細";
+const NEXT_HEADER = "受注ID顧客プラン金額受注日時";
+const NEXT_ROW = /^ORD-(\d{5})顧客 (\d+)(Starter|Pro|Enterprise)/;
+const NEXT_PRINT_ROWS = 500; // `print.maxRows` of the sample's orders table; the resolver has 1200 rows
+const NEXT_OMITTED = 700;
+
+/** Whole-report assertions of the example-next PDFs (direct and button): A4, the report text, no host chrome, the 500
+ *  printed rows once each, the table header on every page that has rows, the omitted-rows line once, the chart marks. */
+function expectNextReportPdf(pages: PdfPage[]) {
+  // More than 8 pages: Skia nests its page tree, so this also exercises the tree walk of `parsePdf`.
+  expect(pages.length, "the 500-row table needs many pages").toBeGreaterThan(8);
+  for (const [i, p] of pages.entries()) {
+    expect(Math.abs(p.width - 595.28), `page ${i} width ${p.width}pt`).toBeLessThan(1);
+    expect(Math.abs(p.height - 841.89), `page ${i} height ${p.height}pt`).toBeLessThan(1.5);
+  }
+  const text = pages.map((p) => p.text).join("\n");
+  for (const wanted of [NEXT_BARS, NEXT_LINE, NEXT_TABLE_TITLE]) expect(text, `report text "${wanted}"`).toContain(wanted);
+  expect(text, "host heading").not.toContain("Distill example");
+  expect(text, "host print button").not.toContain("印刷 / PDF");
+  expect(text, "host button while preparing").not.toContain("準備中");
+
+  const rows = pages.flatMap((p, pageIndex) => p.lines.flatMap((line) => (NEXT_ROW.test(line.text) ? [{ pageIndex, ...line, id: NEXT_ROW.exec(line.text)![1]! }] : [])));
+  expect(rows, `${NEXT_PRINT_ROWS} order rows printed (print.maxRows)`).toHaveLength(NEXT_PRINT_ROWS);
+  expect(new Set(rows.map((r) => r.id)).size, "each row exactly once").toBe(NEXT_PRINT_ROWS);
+  expect(rows.map((r) => r.id), "table order").toEqual(Array.from({ length: NEXT_PRINT_ROWS }, (_, i) => String(10000 + i)));
+  for (const row of rows) expect(row.y, `${row.text} baseline within the content height of page ${row.pageIndex}`).toBeLessThanOrEqual(PAGE_STRIDE);
+
+  const rowPages = [...new Set(rows.map((r) => r.pageIndex))];
+  expect(rowPages.length, "the table spans many pages").toBeGreaterThan(8);
+  expect(occurrences(pages, NEXT_HEADER), "one table header on every page that has rows").toEqual(rowPages);
+  const omitted = occurrences(pages, `他 ${NEXT_OMITTED} 件`);
+  expect(omitted, "the omitted-rows line appears once").toHaveLength(1);
+  expect(omitted[0]!, "after the rows").toBeGreaterThanOrEqual(Math.max(...rowPages));
+  expectChartMarks(pages, [NEXT_BARS], NEXT_LINE);
+}
+
+/** Decision 1 on the Next paths: every chart box lies inside the A4 content box of the print tree. */
+function expectChartsInsideContentBox(g: Awaited<ReturnType<typeof printGeometry>>) {
+  expect(Math.abs(g.root.width - CONTENT_PX), `print tree ${g.root.width}px vs 186mm`).toBeLessThan(1);
+  expect(g.charts.length, "bar, line and the selected area chart").toBeGreaterThanOrEqual(3);
+  for (const [i, c] of g.charts.entries()) {
+    expect(c.painted, `chart ${i} painted`).toBeGreaterThan(0);
+    expect(c.left, `chart ${i} left`).toBeGreaterThanOrEqual(g.root.left - 0.5);
+    expect(c.right, `chart ${i} right`).toBeLessThanOrEqual(g.root.right + 0.5);
+  }
+  expect(g.scrollWidth, "no horizontal overflow").toBeLessThanOrEqual(g.clientWidth + 0.5);
+}
+
+test.describe("example-next /print (direct target=print)", () => {
+  test.skip(!process.env.E2E_NEXT, "set E2E_NEXT=1 to run against apps/example-next");
+  test.describe.configure({ mode: "serial", timeout: 180_000 });
+  let context: BrowserContext;
+  let page: Page;
+  let pages: PdfPage[];
+
+  test.beforeAll(async ({ browser }) => {
+    ({ context, page } = await newPage(browser, nextBase));
+    await page.goto("/print", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(READY)).toHaveCount(1, { timeout: 120_000 });
+    pages = await pdfOf(page);
+  });
+  test.afterAll(async () => {
+    await context?.close();
+  });
+
+  test("the PDF is the A4 report: 500 whole rows, repeated header, omitted-rows line, chart marks", async () => {
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-errors", "0");
+    expectNextReportPdf(pages);
+  });
+
+  test("the report is the only thing printed; charts stay inside the A4 content box", async () => {
+    // example-next/print has no host chrome at all (the page is just the renderer), so "host UI hidden" can only be
+    // checked as: nothing but the report is displayed, and the marker is set.
+    expect(await page.locator(PRINTING).count(), "target=print sets the marker").toBe(1);
+    await page.emulateMedia({ media: "print" });
+    await frames(page);
+    expect(await visibleHostElements(page), "nothing but the report is displayed").toEqual([]);
+    const g = await printGeometry(page, "[data-distill-root]");
+    expectChartsInsideContentBox(g);
+    await page.emulateMedia({ media: null });
+  });
+});
+
+test.describe("example-next / (button print)", () => {
+  test.skip(!process.env.E2E_NEXT, "set E2E_NEXT=1 to run against apps/example-next");
+  test.describe.configure({ mode: "serial", timeout: 180_000 });
+  let context: BrowserContext;
+  let page: Page;
+  let pages: PdfPage[];
+  let during: { marker: boolean; copies: number; buttonDisabled: boolean };
+  let hostVisible: string[];
+  let geometry: Awaited<ReturnType<typeof printGeometry>>;
+  let events: Window["__t26"]["events"];
+
+  test.beforeAll(async ({ browser }) => {
+    ({ context, page } = await newPage(browser, nextBase));
+    // As apps/example-next/scripts/print-pdf.mjs: a focus / visibilitychange after the return-gate grace period (500 ms)
+    // would end the run before page.pdf() captures. Only the events aimed at the window / document themselves are stopped.
+    await context.addInitScript(() => {
+      window.addEventListener("focus", (e) => e.target === window && e.stopImmediatePropagation(), true);
+      document.addEventListener("visibilitychange", (e) => e.target === document && e.stopImmediatePropagation(), true);
+    });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator(READY)).toHaveCount(1, { timeout: 120_000 });
+    await watchPrintEvents(page);
+    await page.getByTestId("print-button").click();
+    await expect.poll(() => page.evaluate(() => window.__t26.calls.length), { timeout: 60_000 }).toBe(1);
+    // The dialog is "open": the marker and the ready copy are there. Measure before the PDF (its afterprint cleans up).
+    during = await page.evaluate(() => ({
+      marker: document.documentElement.hasAttribute("data-distill-printing"),
+      copies: document.querySelectorAll("[data-distill-print-copy]").length,
+      buttonDisabled: (document.querySelector("[data-testid=print-button]") as HTMLButtonElement).disabled,
+    }));
+    await page.emulateMedia({ media: "print" });
+    await frames(page);
+    hostVisible = await visibleHostElements(page);
+    geometry = await printGeometry(page, "[data-distill-print-copy]");
+    await page.emulateMedia({ media: null });
+    pages = await pdfOf(page);
+    events = await page.evaluate(() => window.__t26.events);
+  });
+  test.afterAll(async () => {
+    await context?.close();
+  });
+
+  test("window.print() ran inside the marker on a ready copy", async () => {
+    const [call] = await page.evaluate(() => window.__t26.calls);
+    expect(call).toMatchObject({ marker: true, copyReady: "true", copies: 1, portals: 1 });
+    expect(during).toEqual({ marker: true, copies: 1, buttonDisabled: true });
+  });
+
+  test("the PDF is the print copy: A4, 500 whole rows, repeated header, omitted-rows line, chart marks, no host chrome", async () => {
+    expectNextReportPdf(pages);
+    const text = pages.map((p) => p.text).join("\n");
+    expect(text.split(NEXT_TABLE_TITLE).length - 1, "the screen tree is hidden too: the report is printed once").toBe(1);
+  });
+
+  test("only the copy is displayed; charts stay inside the A4 content box", async () => {
+    expect(hostVisible, "host heading, button and the screen tree are hidden in print").toEqual([]);
+    expectChartsInsideContentBox(geometry);
+  });
+
+  test("page.pdf() afterprint cleans up marker, copy and portal; the button is enabled again", async () => {
+    expect(events.map((e) => e.type)).toEqual(["beforeprint", "afterprint"]);
+    expect(events[0], "beforeprint is ignored under the marker").toMatchObject({ marker: true, copies: 1, portals: 1 });
+    await expect(page.locator("[data-distill-print-copy]")).toHaveCount(0);
+    await expect(page.locator("[data-distill-print-portal]")).toHaveCount(0);
+    await expect(page.locator(PRINTING)).toHaveCount(0);
+    await expect(page.getByTestId("print-button")).toBeEnabled();
+    expect(await page.evaluate(() => window.__t26.calls.length), "exactly one window.print()").toBe(1);
   });
 });
