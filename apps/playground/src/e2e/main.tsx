@@ -29,7 +29,7 @@ declare global {
       events: unknown[];
       resolverCalls: { sourceKey: string; page: number; aborted: boolean }[];
       // Additive (T2.5)
-      /** Successive values of the root's data-distill-ready attribute (MutationObserver; one entry per change). */
+      /** Successive values of the root's data-distill-ready attribute (MutationObserver; one entry per change; "absent" when removed). */
       readyLog: string[];
       /** performance.now() when onReady first fired (origin = navigation start), or null. */
       readyAt: number | null;
@@ -81,7 +81,8 @@ if (scenario || docUrl) {
     for (const r of records) {
       const el = r.target as Element;
       if (!el.hasAttribute("data-distill-root")) continue;
-      const value = String(el.getAttribute("data-distill-ready"));
+      // "absent" when the product removes the attribute (pending); a bare String(null) would hide that as "null"
+      const value = el.hasAttribute("data-distill-ready") ? (el.getAttribute("data-distill-ready") as string) : "absent";
       probe.readyLog.push(value);
       if (value === "true") probe.readyAttrAt ??= performance.now();
     }
@@ -183,7 +184,15 @@ async function bootstrap(): Promise<Loaded> {
     loaded.doc = scenarioDoc(scenario, params);
   }
   if (docUrl) {
-    loaded.doc = await (await fetch(docUrl)).json();
+    const res = await fetch(docUrl);
+    if (!res.ok) {
+      // fail loudly: a spec sees the error count and the message instead of timing out on a blank page
+      probe.errors += 1;
+      probe.events.push({ code: "e2e_doc_fetch_failed", status: res.status, url: docUrl });
+      document.body.setAttribute("data-e2e-doc-error", `${res.status} ${docUrl}`);
+      throw new Error(`e2e: fetching ${docUrl} failed with ${res.status}`);
+    }
+    loaded.doc = await res.json();
     probe.docAt = performance.now();
   }
   return loaded;

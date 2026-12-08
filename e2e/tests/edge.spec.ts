@@ -60,9 +60,10 @@ test.describe("page harness: resolvers keyed by sourceKey", () => {
   }
 });
 
-const falseAfterTrue = (log: string[]): boolean => {
+/** True when the root left the ready state after it first became ready (any value but "true", including "absent"). */
+const droppedAfterReady = (log: string[]): boolean => {
   const first = log.indexOf("true");
-  return first >= 0 && log.slice(first).includes("false");
+  return first >= 0 && log.slice(first).some((v) => v !== "true");
 };
 
 test.describe("R1: the parent re-renders with a new inline resolvers object (same document)", () => {
@@ -82,8 +83,25 @@ test.describe("R1: the parent re-renders with a new inline resolvers object (sam
     expect(after.resolverCalls).toEqual(before.resolverCalls);
     expect(after.events).toEqual(before.events);
     expect(after.errors).toBe(0);
-    expect(falseAfterTrue(after.readyLog), `ready log ${JSON.stringify(after.readyLog)}`).toBe(false);
+    expect(droppedAfterReady(after.readyLog), `ready log ${JSON.stringify(after.readyLog)}`).toBe(false);
     await expect(root(page)).toHaveAttribute("data-distill-ready", "true");
+  });
+});
+
+test.describe("R1 positive control", () => {
+  test("the no-flicker helper does report a drop (attribute removed, or set to false, after ready)", async ({ page }) => {
+    await page.goto(scenarioUrl("rerender"));
+    await settle(page);
+    expect(droppedAfterReady((await probe(page)).readyLog)).toBe(false);
+    await root(page).evaluate((el) => {
+      el.removeAttribute("data-distill-ready");
+    });
+    await expect.poll(async () => (await probe(page)).readyLog.includes("absent")).toBe(true);
+    await root(page).evaluate((el) => {
+      el.setAttribute("data-distill-ready", "true");
+    });
+    await expect.poll(async () => (await probe(page)).readyLog.length).toBeGreaterThanOrEqual(3);
+    expect(droppedAfterReady((await probe(page)).readyLog)).toBe(true);
   });
 });
 
