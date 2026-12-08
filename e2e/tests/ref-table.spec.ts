@@ -69,10 +69,10 @@ async function scrollToRow(page: Page, row: number): Promise<void> {
 }
 
 /** The row `row` is on screen with its data (a pending placeholder carries aria-busy). */
-async function expectRowLoaded(page: Page, row: number): Promise<void> {
+async function expectRowLoaded(page: Page, row: number, timeout?: number): Promise<void> {
   const tr = scroller(page).locator(`tbody tr[aria-rowindex="${row + 2}"]`);
-  await expect(tr).not.toHaveAttribute("aria-busy", "true");
-  await expect(tr.locator("td").first()).toHaveText(`受注ID ${row + 1}`);
+  await expect(tr).not.toHaveAttribute("aria-busy", "true", { timeout });
+  await expect(tr.locator("td").first()).toHaveText(`受注ID ${row + 1}`, { timeout });
 }
 
 /** Waits until the data layer and the table are quiet: nothing in flight, rows rendered. */
@@ -84,8 +84,10 @@ async function quiet(page: Page): Promise<void> {
 async function open(page: Page, options: Parameters<typeof e2eUrl>[1] = {}): Promise<void> {
   await page.goto(e2eUrl("clean/ref-table", options));
   await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-tier", "wide");
-  await expectRowLoaded(page, 0);
-  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
+  // the first page takes as long as the resolver delay, so the waits must outlast it
+  const timeout = (options.delay ?? 0) + 15_000;
+  await expectRowLoaded(page, 0, timeout);
+  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true", { timeout });
   await quiet(page);
 }
 
