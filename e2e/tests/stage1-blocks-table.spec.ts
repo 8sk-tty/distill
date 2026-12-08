@@ -1,6 +1,5 @@
 // Table block (T1.8). Specs locate things by role, [data-distill-block], aria-* and the window.__distill probe.
-// Tests marked fixme need the real data layer / readiness / tier measurement (T1.4, T1.3, T1.2) and are
-// proven at the integration checkpoint (T1.13); the block is exercised against a simulated data layer before that.
+// They run against the real renderer, data layer, readiness, formatters and tier measurement.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -15,27 +14,15 @@ const SETTLED = "data-distill-settled";
 const block = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"]`);
 const visibleRows = (clientHeight: number) => Math.ceil(clientHeight / ROW_HEIGHT_PX);
 
-// The stub formatter (T1.5 replaces it) throws for `format: { style: "currency" }` without meta.currency,
-// which crashes every page that formats such a cell. Only that known stub symptom turns a test into fixme.
-const STUB_FORMATTER_ERROR = /Currency code is required with currency style/;
-
+/** Opens the page and waits for data-distill-ready: with the real readiness that means every block settled. */
 async function open(page: Page, sample: string, options: Parameters<typeof e2eUrl>[1], viewportWidth: number) {
-  // A page-level crash (pageerror) and a block-level crash caught by an error boundary (React logs it as a console error).
-  const pageErrors: string[] = [];
-  page.on("pageerror", (e) => pageErrors.push(String(e)));
-  page.on("console", (m) => {
-    if (m.type() === "error") pageErrors.push(m.text());
-  });
+  await setViewportAndGo(page, sample, options, viewportWidth);
+  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
+}
+
+async function setViewportAndGo(page: Page, sample: string, options: Parameters<typeof e2eUrl>[1], viewportWidth: number) {
   await page.setViewportSize({ width: viewportWidth, height: 800 });
   await page.goto(e2eUrl(sample, { width: viewportWidth, ...options }));
-  try {
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
-    // With an error boundary the page is ready but the table block shows a fallback.
-    if (pageErrors.some((m) => STUB_FORMATTER_ERROR.test(m))) throw new Error(`the stub formatter threw: ${pageErrors.join(" | ")}`);
-  } catch (error) {
-    test.fixme(pageErrors.some((m) => STUB_FORMATTER_ERROR.test(m)), "the stub formatter throws for currency without meta.currency (needs T1.5)");
-    throw error;
-  }
 }
 
 /** window.__distill (apps/playground/src/e2e/main.tsx), reduced to what this spec reads. */
@@ -161,15 +148,31 @@ test.describe("inline table, print target", () => {
 // Ref table (clean/ref-table: "orders-table", 100k rows served by the mock resolver)
 // ---------------------------------------------------------------------------------------
 
-test("ref table: a skeleton is shown while the first page is loading, and the block has not settled", async ({ page }) => {
-  await open(page, "clean/ref-table", { delay: 3000 }, 1280);
+test("ref table: a skeleton while the first page loads; the page is ready only after the table settled", async ({ page }) => {
+  await setViewportAndGo(page, "clean/ref-table", { delay: 3000 }, 1280);
+  const root = page.locator("[data-distill-root]");
   const table = block(page, "orders-table");
   await expect(table.locator('[role="status"][aria-busy="true"]')).toBeVisible();
   await expect(table.locator("table")).toHaveCount(0);
   await expect(table.locator(`[${SETTLED}]`)).toHaveCount(0);
+  await expect(table).toHaveAttribute("data-distill-status", "pending");
+  await expect(root).not.toHaveAttribute("data-distill-ready", "true"); // the ref table has not settled
+  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 15_000 });
+  // ready came after the table settled, with no error
+  await expect(table.locator(`[${SETTLED}]`)).toHaveAttribute(SETTLED, "success");
+  await expect(table).toHaveAttribute("data-distill-status", "success");
+  await expect(root).toHaveAttribute("data-distill-errors", "0");
+  await expect(table.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
 });
 
-const REAL = "needs the real data layer (T1.4)";
+test("ref table with no rows: the empty message, settled empty, the page ready", async ({ page }) => {
+  await open(page, "clean/ref-table", { rows: 0 }, 1280);
+  const table = block(page, "orders-table");
+  await expect(table.locator("table")).toHaveCount(0);
+  await expect(table.locator(`[${SETTLED}]`)).toHaveAttribute(SETTLED, "empty");
+  await expect(table).toHaveAttribute("data-distill-status", "empty");
+  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-errors", "0");
+});
 
 // Both samples have an "orders-table" ref table: clean/ref-table and clean/monthly-report (report mode first).
 const REF_SAMPLES = ["clean/ref-table", "clean/monthly-report"] as const;
@@ -177,7 +180,7 @@ const REF_SAMPLES = ["clean/ref-table", "clean/monthly-report"] as const;
 for (const mode of MODES) {
   test.describe(`ref table, ${mode}, 1280px`, () => {
     for (const sample of REF_SAMPLES) {
-    test.fixme(`rendered rows stay within visible + DOM_ROW_MARGIN (100k rows, ${sample}), last rows reachable, no errors — ${REAL}`, async ({ page }) => {
+    test(`rendered rows stay within visible + DOM_ROW_MARGIN (100k rows, ${sample}), last rows reachable, no errors`, async ({ page }) => {
       const errors: string[] = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       await open(page, sample, { mode, rows: 100_000 }, 1280);
@@ -208,7 +211,7 @@ for (const mode of MODES) {
     });
     }
 
-    test.fixme(`sort: a header click changes aria-sort and calls the resolver again — ${REAL}`, async ({ page }) => {
+    test(`sort: a header click changes aria-sort and calls the resolver again`, async ({ page }) => {
       await open(page, "clean/ref-table", { mode, rows: 100_000 }, 1280);
       const table = block(page, "orders-table");
       await expect(table.locator(`[${SETTLED}]`)).toHaveAttribute(SETTLED, "success");
@@ -225,10 +228,11 @@ for (const mode of MODES) {
 }
 
 test.describe("ref table, narrow (390px)", () => {
-  test.fixme(`no inner vertical scroll: the page scrolls, rows stay within the bound, the table scrolls horizontally — ${REAL} + the real tier measurement (T1.2)`, async ({ page }) => {
+  test(`no inner vertical scroll: the page scrolls, rows stay within the bound, the table scrolls horizontally`, async ({ page }) => {
     await open(page, "clean/ref-table", { mode: "dashboard", rows: 100_000 }, 390);
     const table = block(page, "orders-table");
     const scroller = table.locator("[data-distill-table-scroller]");
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-tier", "narrow"); // the real tier measurement
     await expect(table.locator("tbody tr[aria-rowindex]").first()).toBeVisible();
     const dims = await scroller.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth, oy: getComputedStyle(el).overflowY }));
     // no vertical scroll container: it grows with the 100k virtual rows and the page scrolls
@@ -248,7 +252,7 @@ test.describe("ref table, narrow (390px)", () => {
 });
 
 test.describe("ref table, print target", () => {
-  test.fixme(`native table with a header and the 「他 N 件」 line (maxRows 200 of 100000) — ${REAL}`, async ({ page }) => {
+  test(`native table with a header and the 「他 N 件」 line (maxRows 200 of 100000)`, async ({ page }) => {
     await open(page, "clean/ref-table", { mode: "report", target: "print", rows: 100_000 }, 1280);
     const table = block(page, "orders-table");
     await expect(table.locator("table > thead")).toHaveCount(1);
