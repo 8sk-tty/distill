@@ -21,7 +21,7 @@ export function Card({ title, description, children, footer }: CardProps) {
       )}
       {children}
       {hasFooter && (
-        <footer className="ds:border-t ds:border-solid ds:border-(color:--ds-border) ds:pt-2 ds:text-sm ds:text-(color:--ds-muted-fg)">{footer}</footer>
+        <footer className="ds:border-0 ds:border-t ds:border-solid ds:border-(color:--ds-border) ds:pt-2 ds:text-sm ds:text-(color:--ds-muted-fg)">{footer}</footer>
       )}
     </section>
   );

@@ -43,7 +43,7 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
       aria-label={label}
       aria-orientation="horizontal"
       onKeyDown={onKeyDown}
-      className="ds:flex ds:max-w-full ds:overflow-x-auto ds:overflow-y-hidden ds:border-b ds:border-solid ds:border-(color:--ds-border) ds:[scrollbar-width:thin]"
+      className="ds:flex ds:max-w-full ds:overflow-x-auto ds:overflow-y-hidden ds:border-0 ds:border-b ds:border-solid ds:border-(color:--ds-border) ds:[scrollbar-width:thin]"
     >
       {items.map((item, index) => {
         const selected = index === selectedIndex;

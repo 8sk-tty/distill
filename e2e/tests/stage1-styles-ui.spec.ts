@@ -246,7 +246,7 @@ test.describe("Skeleton", () => {
   test("hidden from assistive tech, pulses normally, is still under reduced motion", async ({ page }) => {
     await openParts(page);
     const bar = page.getByTestId("part-skeleton-block").locator('[aria-hidden="true"]').first();
-    await expect(bar).toHaveCSS("animation-name", "pulse");
+    await expect(bar).toHaveCSS("animation-name", "ds-pulse");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(bar).toHaveCSS("animation-name", "none");
     const lines = page.getByTestId("part-skeleton-lines").locator('[aria-hidden="true"] > div');
