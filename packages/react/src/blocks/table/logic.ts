@@ -1,4 +1,5 @@
 // Pure helpers of the table block (tested in test/blocks-table-logic.test.ts).
+import { INITIAL_REQUEST_END } from "./constants.ts";
 import { DOM_ROW_MARGIN, OVERSCAN_ROWS, ROW_HEIGHT_PX, VIRTUALIZE_ABOVE_ROWS } from "../../internal/constants.ts";
 import type { Column, DatasetState, RowState, SettleStatus, SortSpec } from "../../types.ts";
 
@@ -135,41 +136,24 @@ export function decideSettle(data: DatasetState | undefined, visibleRows?: reado
   return visibleRows.some((r) => r.state === "failed") ? "error" : "success";
 }
 
-/**
- * The latched status: "success" is final (eviction after a far scroll never unsettles it) and the
- * first final status is latched. A latched "error" upgrades to "success" only when `upgrade` is
- * set, i.e. after `retry()` was called and the retried range loaded; a different range that merely
- * happens to be loaded after a plain scroll does not recover anything.
- */
-export function nextLatch(latched: SettleStatus | undefined, next: SettleStatus | undefined, upgrade = false): SettleStatus | undefined {
-  if (latched === undefined) return next;
-  if (latched === "error" && upgrade && next === "success") return "success";
-  return latched;
+/** The latch: the first final status stays until the reset key changes (final, never upgraded). */
+export function nextLatch(latched: SettleStatus | undefined, next: SettleStatus | undefined): SettleStatus | undefined {
+  return latched ?? next;
+}
+
+/** Rows a ref table asks for while it is still "loading" (page 0 holds them). */
+export function initialRange(total: number | undefined): [number, number] {
+  return [0, Math.min(total ?? INITIAL_REQUEST_END, INITIAL_REQUEST_END)];
 }
 
 /**
- * Whether the latched status may be (re-)reported now. Everything is re-reported (a plain scroll
- * never unsettles), except a latched "error" while an explicit retry is pending.
+ * Rows to judge for the settle status: the range rendered now. When the virtualiser produced no
+ * range (measured scroll size 0) but the table is ready with rows, the range requested while
+ * loading is judged instead, so the block can never wait for a range that will not come.
  */
-export function shouldReport(latched: SettleStatus | undefined, retrying: boolean): latched is SettleStatus {
-  if (latched === undefined) return false;
-  return !(latched === "error" && retrying);
-}
-
-/** Retry tracking: "requested" (retry() called) -> "loading" (rows pending) -> "idle" (rows settled again). */
-export type RetryPhase = "idle" | "requested" | "loading";
-
-export function retryStep(phase: RetryPhase, rows: readonly RowState[] | undefined): { phase: RetryPhase; recovered: boolean } {
-  if (phase === "idle" || !rows || rows.length === 0) return { phase, recovered: false };
-  const pending = rows.some((r) => r.state === "pending");
-  const failed = rows.some((r) => r.state === "failed");
-  if (phase === "requested") {
-    if (pending) return { phase: "loading", recovered: false };
-    // Rows already loaded again (nothing was shown as pending), or still the old failures.
-    return failed ? { phase, recovered: false } : { phase: "idle", recovered: true };
-  }
-  if (pending) return { phase, recovered: false };
-  return { phase: "idle", recovered: !failed };
+export function rowsToJudge(range: readonly [number, number] | undefined, total: number | undefined, getRow: (index: number) => RowState): RowState[] {
+  const [start, end] = range ?? initialRange(total);
+  return Array.from({ length: Math.max(0, Math.min(end, total ?? end) - start) }, (_, i) => getRow(start + i));
 }
 
 /**

@@ -168,7 +168,7 @@ function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement
       const body = bodyRef.current;
       if (!body) return;
       const top = body.getBoundingClientRect().top;
-      const next = scrollElement ? top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop : top + window.scrollY;
+      const next = scrollElement ? top - scrollElement.getBoundingClientRect().top - scrollElement.clientTop + scrollElement.scrollTop : top + window.scrollY;
       setMargin((prev) => (Math.abs(prev - next) < 1 ? prev : Math.round(next)));
     };
     measureRef.current();

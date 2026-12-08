@@ -16,8 +16,8 @@ import type {
   Tier,
 } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
-import { INITIAL_REQUEST_END, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
-import { awaitsScrollElement, decideSettle, displayedColumns, displayState, retryStep, settleResetKey, type RetryPhase } from "./logic.ts";
+import { SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
+import { awaitsScrollElement, decideSettle, displayedColumns, displayState, initialRange, rowsToJudge, settleResetKey } from "./logic.ts";
 import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
@@ -151,11 +151,13 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
 function RefView(view: ViewProps & { data: RefDatasetState }) {
   const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } = view;
   const resetKey = resetKeyOf(view, data);
-  // The table judges the range it renders NOW (a far scroll may evict the first rows): the latch in
-  // TableRoot keeps "success" final, so the block never becomes unsettled again.
+  // The table judges the range it renders NOW (a far scroll may evict the first rows); the latch in
+  // TableRoot is final. Without a rendered range (the virtualiser measured a size of 0) the range
+  // requested while loading is judged, so the block never waits for a range that will not come.
   const [shown, setShown] = useState<{ key: string; range: [number, number] } | null>(null);
   const range = shown && shown.key === resetKey ? shown.range : undefined;
-  const visibleRows = range ? Array.from({ length: range[1] - range[0] }, (_, i) => data.getRow(range[0] + i)) : undefined;
+  const hasRange = range !== undefined;
+  const visibleRows = rowsToJudge(range, data.total, data.getRow);
 
   // The data layer does not fetch by itself: ask for the first rows while the status is "loading".
   const latestEnsure = useRef(data.ensureRange);
@@ -163,31 +165,16 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
     latestEnsure.current = data.ensureRange;
   });
   useEffect(() => {
-    if (data.status === "loading") latestEnsure.current(0, INITIAL_REQUEST_END);
-  }, [data.status, resetKey]);
-
-  // Explicit retry (a failed row or the retry button): the report of a latched error is withheld while
-  // it runs, and a latched error may only upgrade to success once the retried range loaded.
-  const [retryState, setRetryState] = useState<{ key: string; phase: RetryPhase; recovered: boolean }>({ key: resetKey, phase: "idle", recovered: false });
-  const current = retryState.key === resetKey ? retryState : { key: resetKey, phase: "idle" as RetryPhase, recovered: false };
-  useEffect(() => {
-    setRetryState((prev) => {
-      if (prev.key !== resetKey || prev.phase === "idle") return prev;
-      const step = retryStep(prev.phase, visibleRows);
-      return step.phase === prev.phase && !step.recovered ? prev : { key: prev.key, phase: step.phase, recovered: step.recovered };
-    });
-  });
-  const retry = () => {
-    data.retry();
-    setRetryState({ key: resetKey, phase: "requested", recovered: false });
-  };
+    // Also when ready without a rendered range: the first rows must be requested by someone.
+    if (data.status === "loading" || (data.status === "ready" && !hasRange)) latestEnsure.current(...initialRange(data.total));
+  }, [data.status, resetKey, hasRange]);
 
   const source: RowSource = {
     kind: "ref",
     total: data.total ?? 0,
     getRow: data.getRow,
     ensureRange: data.ensureRange,
-    retry,
+    retry: data.retry,
   };
   const state = displayState(data);
   const waiting = state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
@@ -197,7 +184,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
     body = (
       <>
         <Message>{messages.error}</Message>
-        <RetryButton onClick={retry}>{messages.retry}</RetryButton>
+        <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
       </>
     );
   else if (state === "empty") body = <Message>{messages.empty}</Message>;
@@ -225,8 +212,6 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       resetKey={resetKey}
       data={data}
       width={width}
-      retrying={current.phase !== "idle" && state === "table"}
-      upgrade={current.recovered}
       reportSettled={reportSettled}
     >
       {body}

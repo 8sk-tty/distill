@@ -10,15 +10,15 @@ import {
   nextLatch,
   nextSort,
   requestRangeFor,
-  retryStep,
+  initialRange,
+  rowsToJudge,
   settleResetKey,
-  shouldReport,
   shouldVirtualize,
   visibleRowCount,
   windowRows,
 } from "../src/blocks/table/logic.ts";
 import { DOM_ROW_MARGIN, OVERSCAN_ROWS, ROW_HEIGHT_PX, VIRTUALIZE_ABOVE_ROWS } from "../src/internal/constants.ts";
-import type { Column, InlineDatasetState, PrintDatasetState, RefDatasetState, RowState, SortSpec } from "../src/types.ts";
+import type { Column, InlineDatasetState, PrintDatasetState, RefDatasetState, RowState, SettleStatus, SortSpec } from "../src/types.ts";
 
 const H = ROW_HEIGHT_PX;
 const cols: Column[] = [
@@ -298,74 +298,90 @@ describe("one displayed state for body and settle (review fix 1)", () => {
   });
 });
 
-describe("settle latch (review rounds 1 and 2)", () => {
+/**
+ * What TableRoot does on each effect run, as a pure sequence: latch (final until the reset key changes),
+ * report the latched status every time, mirror it in the attribute (never removed while latched).
+ */
+function simulate(steps: (SettleStatus | undefined)[]) {
+  let latched: SettleStatus | undefined;
+  const reports: SettleStatus[] = [];
+  const attribute: (SettleStatus | null)[] = [];
+  for (const next of steps) {
+    latched = nextLatch(latched, next);
+    if (latched === undefined) {
+      attribute.push(null);
+      continue;
+    }
+    reports.push(latched);
+    attribute.push(latched);
+  }
+  return { reports, attribute };
+}
+
+describe("settle latch: final until the reset key changes", () => {
   test("the first final status is latched; undefined keeps waiting", () => {
     expect(nextLatch(undefined, undefined)).toBeUndefined();
     expect(nextLatch(undefined, "success")).toBe("success");
     expect(nextLatch(undefined, "error")).toBe("error");
-  });
-  test("success is final", () => {
-    expect(nextLatch("success", undefined)).toBe("success");
     expect(nextLatch("success", "error")).toBe("success");
-    expect(nextLatch("success", "error", true)).toBe("success");
+    expect(nextLatch("error", "success")).toBe("error");
+    expect(nextLatch("empty", "success")).toBe("empty");
   });
-  test("an error upgrades to success only with the retry-recovered signal, not because another range loaded", () => {
-    expect(nextLatch("error", "success")).toBe("error"); // plain scroll to a loaded range
-    expect(nextLatch("error", "success", false)).toBe("error");
-    expect(nextLatch("error", "success", true)).toBe("success");
-    expect(nextLatch("error", undefined, true)).toBe("error");
-    expect(nextLatch("empty", "success", true)).toBe("empty");
+  test("SEQUENCE error, then scroll: stays error, is reported every time, the attribute stays", () => {
+    const failedRange = decideSettle(ref("ready"), [loaded(0), failed]);
+    const scrolledPending = decideSettle(ref("ready"), [pending, pending]);
+    const scrolledLoaded = decideSettle(ref("ready"), [loaded(900), loaded(901)]);
+    expect([failedRange, scrolledPending, scrolledLoaded]).toEqual(["error", undefined, "success"]);
+    const { reports, attribute } = simulate([failedRange, scrolledPending, scrolledLoaded]);
+    expect(reports).toEqual(["error", "error", "error"]);
+    expect(attribute).toEqual(["error", "error", "error"]);
   });
-  test("everything is re-reported except a latched error while a retry is pending", () => {
-    expect(shouldReport("error", false)).toBe(true); // also while the new range after a plain scroll is pending
-    expect(shouldReport("error", true)).toBe(false);
-    expect(shouldReport("success", true)).toBe(true);
-    expect(shouldReport("success", false)).toBe(true);
-    expect(shouldReport("empty", false)).toBe(true);
-    expect(shouldReport(undefined, false)).toBe(false);
+  test("SEQUENCE error, then retry (rows pending, then loaded): stays error, attribute present throughout", () => {
+    const steps = [
+      decideSettle(ref("ready"), [loaded(0), failed]),
+      decideSettle(ref("ready"), [loaded(0), pending]), // retry() called, row pending
+      decideSettle(ref("ready"), [loaded(0), loaded(1)]), // recovered
+    ];
+    const { reports, attribute } = simulate(steps);
+    expect(reports).toEqual(["error", "error", "error"]);
+    expect(attribute).toEqual(["error", "error", "error"]);
   });
-  test("plain scroll after an error: still reported as error while the new range is pending, no upgrade when it loads", () => {
-    let latched = nextLatch(undefined, decideSettle(ref("ready"), [loaded(0), failed]));
-    expect(latched).toBe("error");
-    const pendingRange = decideSettle(ref("ready"), [pending, pending]);
-    latched = nextLatch(latched, pendingRange, false);
-    expect(shouldReport(latched, false)).toBe(true);
-    latched = nextLatch(latched, decideSettle(ref("ready"), [loaded(900), loaded(901)]), false);
-    expect(latched).toBe("error");
+  test("SEQUENCE success, then eviction after a far scroll: success stays and is reported", () => {
+    const { reports, attribute } = simulate([
+      decideSettle(ref("ready"), [loaded(0), loaded(1)]),
+      decideSettle(ref("ready"), [pending, pending]),
+      decideSettle(ref("ready"), [loaded(500), failed]),
+    ]);
+    expect(reports).toEqual(["success", "success", "success"]);
+    expect(attribute).toEqual(["success", "success", "success"]);
   });
-  test("retry tracking: requested -> loading -> recovered", () => {
-    expect(retryStep("idle", [failed])).toEqual({ phase: "idle", recovered: false });
-    expect(retryStep("requested", [loaded(0), failed])).toEqual({ phase: "requested", recovered: false }); // data layer not updated yet
-    expect(retryStep("requested", [loaded(0), pending])).toEqual({ phase: "loading", recovered: false });
-    expect(retryStep("loading", [pending, pending])).toEqual({ phase: "loading", recovered: false });
-    expect(retryStep("loading", [loaded(0), loaded(1)])).toEqual({ phase: "idle", recovered: true });
-    expect(retryStep("loading", [loaded(0), failed])).toEqual({ phase: "idle", recovered: false }); // failed again
-    expect(retryStep("requested", [loaded(0), loaded(1)])).toEqual({ phase: "idle", recovered: true }); // loaded without a pending frame
-    expect(retryStep("requested", undefined)).toEqual({ phase: "requested", recovered: false });
-  });
-  test("failed rows -> retry -> loaded: error, withheld during the retry, then success", () => {
-    const failedRows = [loaded(0), failed];
-    let latched = nextLatch(undefined, decideSettle(ref("ready"), failedRows));
-    expect(latched).toBe("error");
-    let phase = retryStep("requested", [loaded(0), pending]); // retry() called, rows pending
-    expect(shouldReport(latched, phase.phase !== "idle")).toBe(false);
-    phase = retryStep(phase.phase, [loaded(0), loaded(1)]);
-    expect(phase).toEqual({ phase: "idle", recovered: true });
-    latched = nextLatch(latched, decideSettle(ref("ready"), [loaded(0), loaded(1)]), phase.recovered);
-    expect(latched).toBe("success");
-    expect(shouldReport(latched, false)).toBe(true);
-  });
-  test("eviction after a far scroll cannot unsettle: success stays and is reported", () => {
-    let latched = nextLatch(undefined, decideSettle(ref("ready"), [loaded(0), loaded(1)]));
-    expect(latched).toBe("success");
-    const afterScroll = decideSettle(ref("ready"), [pending, pending]);
-    latched = nextLatch(latched, afterScroll);
-    expect(latched).toBe("success");
-    expect(shouldReport(latched, false)).toBe(true);
-  });
-  test("before anything is latched, the CURRENT range decides (not the first one asked for)", () => {
+  test("before anything is latched, the CURRENT range decides", () => {
     expect(decideSettle(ref("ready"), [loaded(500), loaded(501)])).toBe("success");
     expect(decideSettle(ref("ready"), [loaded(500), pending])).toBeUndefined();
+  });
+});
+
+describe("no virtual items (measured scroll size 0)", () => {
+  const getRow = (i: number): RowState => (i < 100 ? loaded(i) : pending);
+  test("initialRange: the rows requested while loading", () => {
+    expect(initialRange(undefined)).toEqual([0, 20]);
+    expect(initialRange(100_000)).toEqual([0, 20]);
+    expect(initialRange(5)).toEqual([0, 5]);
+  });
+  test("ready with total > 0 and no rendered range still settles, from the initially requested rows", () => {
+    const rows = rowsToJudge(undefined, 100_000, getRow);
+    expect(rows).toHaveLength(20);
+    expect(decideSettle(ref("ready"), rows)).toBe("success");
+    expect(simulate([decideSettle(ref("ready"), rows)]).reports).toEqual(["success"]);
+  });
+  test("pending initial rows keep waiting, failed ones settle as error, a short table judges only its rows", () => {
+    expect(decideSettle(ref("ready"), rowsToJudge(undefined, 100_000, () => pending))).toBeUndefined();
+    expect(decideSettle(ref("ready"), rowsToJudge(undefined, 100_000, (i) => (i === 3 ? failed : loaded(i))))).toBe("error");
+    expect(rowsToJudge(undefined, 3, loaded)).toHaveLength(3);
+  });
+  test("a rendered range takes over from the fallback", () => {
+    expect(rowsToJudge([40, 43], 100_000, (i) => (i === 41 ? pending : loaded(i)))).toHaveLength(3);
+    expect(decideSettle(ref("ready"), rowsToJudge([40, 43], 100_000, (i) => (i === 41 ? pending : loaded(i))))).toBeUndefined();
   });
 });
 
