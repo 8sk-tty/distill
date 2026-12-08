@@ -11,7 +11,7 @@ export function Card({ title, description, children, footer }: CardProps) {
   return (
     <section
       aria-labelledby={hasTitle ? titleId : undefined}
-      className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg)"
+      className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg) ds:in-data-[distill-target=print]:rounded-none ds:in-data-[distill-target=print]:border-x-0 ds:in-data-[distill-target=print]:px-0"
     >
       {(hasTitle || hasDescription) && (
         <header className="ds:flex ds:flex-col ds:gap-1">

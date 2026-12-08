@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PAGE } from "../src/internal/geometry.ts";
 
 /**
  * Guards the isolation guarantees of the shipped stylesheet (ADR 0003) on the real build output.
@@ -26,7 +27,7 @@ beforeAll(() => {
   );
   if (r.exitCode !== 0) throw new Error(`tailwindcss build failed:\n${r.stderr.toString()}`);
   css = readFileSync(out, "utf8");
-});
+}, 30_000);
 afterAll(() => {
   if (tmp) rmSync(tmp, { recursive: true, force: true });
 });
@@ -543,5 +544,169 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
       else expect(lumBg).toBeLessThan(lumFg);
     }
     console.log(`contrast ratios:\n  ${rows.join("\n  ")}`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Print stylesheet (T2.2, ADR 0003): `@page distill-a4`, colour adjust, light theme, gated host hiding,
+// normal-flow layout from the geometry, break rules. Text assertions on the built CSS; the real layout is
+// checked in e2e/tests/stage2-print-css.spec.ts.
+// ---------------------------------------------------------------------------
+
+interface PrintRule {
+  /** `layer:distill.base`, `media:print`, ... from the outside in. */
+  context: string[];
+  /** Normalised selectors (`@page distill-a4` for a page block). */
+  selectors: string[];
+  /** Normalised declaration values, `!important` kept at the end. */
+  decls: Map<string, string>;
+}
+
+function flatRules(nodes: Node[], context: string[] = [], out: PrintRule[] = []): PrintRule[] {
+  for (const n of nodes) {
+    if (n.kind === "rule") {
+      const decls = new Map<string, string>();
+      for (const d of n.body) if (d.kind === "decl") decls.set(d.prop, norm(d.value));
+      out.push({ context, selectors: splitTopLevel(n.selector, ",").map(norm), decls });
+      flatRules(
+        n.body.filter((c) => c.kind !== "decl"),
+        context,
+        out,
+      );
+    } else if (n.kind === "at" && n.body) {
+      if (n.name === "page") {
+        const decls = new Map<string, string>();
+        for (const d of n.body) if (d.kind === "decl") decls.set(d.prop, norm(d.value));
+        out.push({ context: [...context, "page"], selectors: [`@page ${n.prelude}`], decls });
+      } else flatRules(n.body, [...context, n.name === "layer" ? `layer:${n.prelude}` : `${n.name}:${norm(n.prelude)}`], out);
+    }
+  }
+  return out;
+}
+
+const PRINT_ROOT = ".ds-root[data-distill-target=print]";
+const important = (v: string | undefined) => v?.endsWith("!important") ?? false;
+const bare = (v: string | undefined) => (v ?? "").replace(/!important$/, "");
+
+describe("print stylesheet (T2.2)", () => {
+  const rules = () => flatRules(parse(css));
+  const inPrint = (r: PrintRule) => r.context.includes("media:print");
+
+  test("@page distill-a4 is A4 from the geometry; there is no unnamed @page (the host's pages are untouched)", () => {
+    const pages = rules().filter((r) => r.selectors[0]!.startsWith("@page"));
+    expect(pages.map((p) => p.selectors[0])).toEqual([`@page ${PAGE.name}`]);
+    const page = pages[0]!;
+    expect(page.context.some((c) => c.startsWith("layer:distill"))).toBe(true);
+    expect(page.decls.get("size")).toBe(`${PAGE.widthMm}mm${PAGE.heightMm}mm`);
+    expect(page.decls.get("margin")).toBe(`${PAGE.marginMm}mm`);
+  });
+
+  test("the Distill print root takes the named page, exact colours, a light scheme and the content width", () => {
+    const root = rules().filter((r) => inPrint(r) && r.selectors.includes(PRINT_ROOT));
+    const decl = (prop: string) => root.map((r) => r.decls.get(prop)).find((v) => v !== undefined);
+    expect(decl("print-color-adjust")).toBe("exact");
+    expect(decl("color-scheme")).toBe("light!important");
+    // At most 210mm - 2 x 12mm (the content width the print charts use, CONTENT_WIDTH_PX), but never wider than the
+    // box the host gives it on the Ctrl+P path: `width: auto` + `max-width`, not a fixed width.
+    expect(decl("width")).toBe("auto");
+    expect(decl("max-width")).toBe(`${PAGE.widthMm - PAGE.marginMm * 2}mm`);
+  });
+
+  test("the named page is applied only on the marker path: every rule that declares `page` is gated by html[data-distill-printing] (Ctrl+P prints on the host's page)", () => {
+    const withPage = rules().filter((r) => r.decls.has("page") && !r.selectors[0]!.startsWith("@page"));
+    expect(withPage.length, "the print root takes the named page on the marker path").toBeGreaterThan(0);
+    for (const r of withPage) {
+      expect(inPrint(r)).toBe(true);
+      expect(r.decls.get("page")).toBe(PAGE.name);
+      for (const s of r.selectors) {
+        expect(s.startsWith("html[data-distill-printing]"), `selector declaring page is not marker-gated: ${s}`).toBe(true);
+        expect(s.endsWith(PRINT_ROOT), `selector declaring page targets the print root: ${s}`).toBe(true);
+      }
+    }
+  });
+
+  test("light theme under print: every --ds-* variable is the default light value, !important, no host variable", () => {
+    const all = rules();
+    const light = all.find((r) => r.selectors.length === 1 && r.selectors[0] === ".ds-root" && r.decls.has("--ds-bg") && !inPrint(r))!;
+    const print = all.filter((r) => inPrint(r) && r.selectors.includes(PRINT_ROOT) && r.decls.has("--ds-bg"));
+    expect(print.length).toBe(1);
+    for (const x of VARS) {
+      const value = print[0]!.decls.get(`--ds-${x}`);
+      expect(important(value), `--ds-${x} is !important (beats the dark and shadcn blocks)`).toBe(true);
+      expect(bare(value), `--ds-${x} equals the light default`).toBe(light.decls.get(`--ds-${x}`)!);
+      expect(bare(value)).not.toMatch(/var\(--(background|foreground|card|muted|border|primary|ring|destructive|chart-\d|radius)/);
+    }
+  });
+
+  test("everything that hides host UI is gated by html[data-distill-printing], inside @media print, with !important", () => {
+    const all = rules();
+    const hides = (r: PrintRule) => ["display", "visibility"].some((p) => ["none", "hidden"].includes(bare(r.decls.get(p))));
+    const ours = all.filter((r) => hides(r) && r.selectors.some((s) => s.includes("data-distill-printing")));
+    expect(ours.length).toBeGreaterThan(0);
+    for (const r of ours) {
+      expect(inPrint(r)).toBe(true);
+      expect(r.selectors.every((s) => s.startsWith("html[data-distill-printing]"))).toBe(true);
+      expect(important(r.decls.get("display"))).toBe(true);
+    }
+    // Ctrl+P (no marker) keeps the host: under @media print every selector is gated or under the Distill root.
+    for (const r of all.filter(inPrint)) {
+      for (const s of r.selectors) {
+        expect(s.startsWith("html[data-distill-printing]") || s.startsWith(".ds-root"), `selector not gated and not under .ds-root: ${s}`).toBe(true);
+      }
+    }
+  });
+
+  test("the hiding keeps the print roots, their ancestors and the print portal", () => {
+    const hide = rules().find((r) => inPrint(r) && bare(r.decls.get("display")) === "none" && r.selectors.some((s) => s.startsWith("html[data-distill-printing]body")))!;
+    const sel = hide.selectors[0]!;
+    expect(sel).toContain(`:not(${PRINT_ROOT})`);
+    expect(sel).toContain(`:not(:has(${PRINT_ROOT}`);
+    expect(sel).toContain(`:not(${PRINT_ROOT}*)`);
+    expect(sel).toContain("[data-distill-print-portal]");
+  });
+
+  test("a print root outside the portal is hidden while the portal exists (no double print); alone it is kept", () => {
+    const gate = "html[data-distill-printing]:has([data-distill-print-portal])";
+    // The optimiser may group this selector with the other hide rule (same declarations): look at the selector itself.
+    const dup = rules().filter((r) => inPrint(r) && r.selectors.some((s) => s.startsWith(gate)));
+    expect(dup.length, "one rule hides the non-portal print roots").toBe(1);
+    const rule = dup[0]!;
+    expect(rule.selectors.filter((s) => s.startsWith(gate))).toEqual([`${gate}${PRINT_ROOT}:not([data-distill-print-portal]*)`]);
+    expect(rule.context.some((c) => c.startsWith("layer:distill"))).toBe(true);
+    expect(bare(rule.decls.get("display"))).toBe("none");
+    expect(important(rule.decls.get("display"))).toBe(true);
+    // No other rule may hide a print root without the portal gate (a lone `target="print"` must still print).
+    for (const r of rules().filter((x) => inPrint(x) && bare(x.decls.get("display")) === "none")) {
+      for (const s of r.selectors) {
+        if (s.endsWith(PRINT_ROOT) || s.endsWith(`${PRINT_ROOT}:not([data-distill-print-portal]*)`)) expect(s).toContain(":has([data-distill-print-portal])");
+      }
+    }
+  });
+
+  test("the offscreen print portal is put back into normal flow (overrides the inline style with !important)", () => {
+    const portal = rules().find((r) => inPrint(r) && r.selectors.some((s) => s.endsWith("[data-distill-print-portal]") && s.startsWith("html[data-distill-printing]") && !s.includes(":not")))!;
+    expect(portal).toBeDefined();
+    for (const p of ["position", "left", "top", "width"]) expect(important(portal.decls.get(p)), `${p} is !important`).toBe(true);
+    expect(bare(portal.decls.get("position"))).toBe("static");
+    for (const p of ["left", "top", "width"]) expect(bare(portal.decls.get(p))).toBe("auto");
+  });
+
+  test("break rules: header repeats, rows and charts stay whole, tables and markdown may split", () => {
+    const print = rules().filter(inPrint);
+    const decl = (selector: string, prop: string) => print.filter((r) => r.selectors.includes(selector)).map((r) => r.decls.get(prop)).find((v) => v !== undefined);
+    expect(decl(`${PRINT_ROOT}thead`, "display")).toBe("table-header-group");
+    expect(decl(`${PRINT_ROOT}tr`, "break-inside")).toBe("avoid");
+    expect(decl(`${PRINT_ROOT}[data-distill-chart]`, "break-inside")).toBe("avoid");
+    // Cards of tables and markdown must be able to split: no blanket break rule on <section>.
+    for (const r of print) for (const s of r.selectors) expect(s.endsWith("section") && r.decls.has("break-inside"), s).toBe(false);
+  });
+
+  test("the Card drops its horizontal chrome in a print tree (the fixed-width chart then fits its block)", () => {
+    const card = rules().filter((r) => r.selectors.some((s) => s.includes("[data-distill-target=print]") && s.includes(".ds\\:in-data-")));
+    const props = new Map<string, string>();
+    for (const r of card) for (const [k, v] of r.decls) props.set(k, v);
+    const zero = (name: string) => ["0", "0px"].includes(props.get(name) ?? "");
+    expect(zero("padding-inline") || (zero("padding-left") && zero("padding-right")), "no horizontal padding").toBe(true);
+    expect(zero("border-inline-width") || (zero("border-left-width") && zero("border-right-width")), "no side borders").toBe(true);
   });
 });
