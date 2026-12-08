@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "k",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "a",
+              "value": 1,
+              "format": {
+                "minimumFractionDigits": 3,
+                "maximumFractionDigits": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

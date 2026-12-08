@@ -1,0 +1,36 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "i1",
+        "type": "insight",
+        "props": {
+          "summary": "要約のみ",
+          "highlights": null,
+          "concerns": null
+        }
+      },
+      {
+        "id": "i2",
+        "type": "insight",
+        "props": {
+          "summary": "省略"
+        }
+      },
+      {
+        "id": "t",
+        "type": "switch",
+        "props": {
+          "control": "tabs"
+        },
+        "children": []
+      }
+    ]
+  }
+}

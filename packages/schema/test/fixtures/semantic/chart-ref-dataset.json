@@ -1,0 +1,49 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "c",
+        "type": "chart",
+        "dataset": "r",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "sales"
+            }
+          ]
+        }
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  },
+  "datasets": {
+    "r": {
+      "type": "ref",
+      "sourceKey": "r",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        }
+      ]
+    }
+  }
+}
