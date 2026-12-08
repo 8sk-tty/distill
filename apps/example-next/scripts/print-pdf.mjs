@@ -105,8 +105,9 @@ async function buttonPdf(browser) {
     };
     // Safeguard: a focus / visibilitychange after the return-gate grace period (500 ms) would end the run
     // before page.pdf() captures. Headless Chromium fires neither (observed), but swallow them anyway.
-    window.addEventListener("focus", (e) => e.stopImmediatePropagation(), true);
-    document.addEventListener("visibilitychange", (e) => e.stopImmediatePropagation(), true);
+    // Capture phase on window sees every element's focus, so only stop events aimed at the window itself.
+    window.addEventListener("focus", (e) => e.target === window && e.stopImmediatePropagation(), true);
+    document.addEventListener("visibilitychange", (e) => e.target === document && e.stopImmediatePropagation(), true);
   });
   await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout });
   await page.waitForSelector(READY, { state: "attached", timeout });
