@@ -458,13 +458,13 @@ describe("ref dataset: consumers", () => {
     h.fake.calls[0]?.resolve();
     await tick();
     a.state().ensureRange(100, 140);
-    b.state().ensureRange(200, 240);
+    b.state().ensureRange(400, 440); // page 4: page 1 is outside its kept margin (2..6)
     const p1 = h.fake.calls.find((c) => c.page === 1);
-    const p2 = h.fake.calls.find((c) => c.page === 2);
+    const p4 = h.fake.calls.find((c) => c.page === 4);
     a.off();
     h.scheduler.flush();
     expect(p1?.aborted).toBe(true);
-    expect(p2?.aborted).toBe(false);
+    expect(p4?.aborted).toBe(false);
   });
 });
 

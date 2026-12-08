@@ -1,10 +1,10 @@
 // Data layer entry (T1.4): thin React wrappers over the React-free store in ./store.ts.
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { DataStoreOptions, UseDataset } from "../internal/contracts.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import type { SortSpec } from "../types.ts";
 import { consumerKey } from "./keys.ts";
-import { createDataStore, type DataStore } from "./store.ts";
+import { resolveStore, type DataStore } from "./store.ts";
 
 const DataContext = createContext<DataStore | null>(null);
 
@@ -29,11 +29,14 @@ export function DataProvider({ options, children }: { options: DataStoreOptions;
   } catch {
     locale = undefined;
   }
-  const holder = useRef<{ datasets: DataStoreOptions["datasets"]; store: DataStore } | null>(null);
-  if (holder.current === null || holder.current.datasets !== options.datasets) {
-    holder.current = { datasets: options.datasets, store: createDataStore(options, { locale }) };
-  }
-  const store = holder.current.store;
+  // The store lives in React state and is derived from the `datasets` identity by a pure function.
+  // Nothing is written to a ref during render, so a discarded concurrent render cannot replace the
+  // store the committed tree is using (setState during render of the own component is the
+  // sanctioned "derive state from props" pattern: React re-renders immediately with the new value).
+  const [held, setHeld] = useState(() => resolveStore(undefined, options, { locale }));
+  const next = resolveStore(held, options, { locale });
+  if (next !== held) setHeld(next);
+  const store: DataStore = next.store;
   useIsomorphicLayoutEffect(() => {
     store.setOptions(options);
     store.setLocale(locale);

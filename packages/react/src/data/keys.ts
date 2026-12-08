@@ -1,5 +1,6 @@
 // Value keys for the data layer (T1.4). The frame builds a new request object, `sort` array and
 // `setSort` function on every render, so everything is keyed by VALUE, never by identity.
+import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
 import type { DataRequest } from "../internal/contracts.ts";
 import type { SortSpec } from "../types.ts";
 
@@ -18,9 +19,20 @@ export function consumerKind(purpose: DataRequest["purpose"]): ConsumerKind {
   return purpose === "print" ? "print" : "paged";
 }
 
+/**
+ * `maxRows` is normalised ONCE here and everywhere it is used (key, fetching, slicing):
+ * NaN (or any non-number) → DEFAULT_PRINT_MAX_ROWS, +Infinity stays, negative → 0, fraction → floor.
+ */
+export function normalizeMaxRows(maxRows: number): number {
+  if (typeof maxRows !== "number" || Number.isNaN(maxRows)) return DEFAULT_PRINT_MAX_ROWS;
+  if (maxRows === Number.POSITIVE_INFINITY) return maxRows;
+  return maxRows > 0 ? Math.floor(maxRows) : 0;
+}
+
 /** Identity of one block's data subscription. `maxRows` only matters for print (it drives fetching). */
 export function consumerKey(request: DataRequest): string {
   const kind = consumerKind(request.purpose);
-  const max = kind === "print" ? (Number.isFinite(request.maxRows) ? String(request.maxRows) : "inf") : "";
+  const normalized = normalizeMaxRows(request.maxRows);
+  const max = kind === "print" ? (Number.isFinite(normalized) ? String(normalized) : "inf") : "";
   return JSON.stringify([kind, request.blockId, request.datasetKey, sortKey(request.sort), max]);
 }

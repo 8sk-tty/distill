@@ -35,12 +35,14 @@ import type {
   SortSpec,
 } from "../types.ts";
 import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
-import { consumerKind, sortKey, type ConsumerKind } from "./keys.ts";
+import { consumerKind, normalizeMaxRows, sortKey, type ConsumerKind } from "./keys.ts";
 
 /** Concurrent page requests of one print group (maxRows Infinity can mean 1000 pages). */
 export const PRINT_FETCH_CONCURRENCY = 4;
 /** Rows of an inline dataset checked for cell types when a block subscribes (never the whole dataset). */
 export const INLINE_VALIDATE_ROWS = 1000;
+/** Most pages one `ensureRange` may span (it is public: a huge range must not mean a huge fetch). */
+export const MAX_RANGE_PAGES = 16;
 
 export type Purpose = DataRequest["purpose"];
 
@@ -93,6 +95,10 @@ interface PageEntry {
   error: unknown;
   controller: AbortController;
   blockId: string;
+  /** The one failed RowState of this page (stable identity; its Error is the page's failure). */
+  failedState?: RowState;
+  /** Fallback for a row the page cannot serve (the total grew after the page was loaded). */
+  shortState?: RowState;
 }
 
 interface Group {
@@ -108,6 +114,8 @@ interface Group {
   dataVersion: number;
   /** Live members: attached consumers and detached ones waiting for the reap. */
   consumers: Set<Consumer>;
+  /** Print only: set by the first failed page; no more pages are requested (no retry in print). */
+  halted?: boolean;
 }
 
 const PENDING: RowState = { state: "pending" };
@@ -166,7 +174,7 @@ class Consumer implements DatasetConsumer {
     this.blockId = request.blockId;
     this.datasetKey = request.datasetKey;
     this.sort = request.sort.map((s) => ({ ...s }));
-    this.maxRows = request.maxRows;
+    this.maxRows = normalizeMaxRows(request.maxRows);
     this.purpose = request.purpose;
     const setSort = request.setSort;
     this.setSortFn = (s) => setSort(s);
@@ -215,7 +223,7 @@ class Consumer implements DatasetConsumer {
 
   read(purpose?: Purpose, maxRows?: number): DatasetState | undefined {
     const p: Purpose = this.kind === "print" ? "print" : (purpose ?? this.purpose) === "screen" ? "screen" : "snapshot";
-    return this.store.read(this, p, maxRows ?? this.maxRows);
+    return this.store.read(this, p, normalizeMaxRows(maxRows ?? this.maxRows));
   }
 
   /** Returns the cached value while `key` is element-wise equal (Object.is), else builds it. */
@@ -231,6 +239,21 @@ class Consumer implements DatasetConsumer {
 
 export function createDataStore(options: DataStoreOptions, config: DataStoreConfig = {}): DataStore {
   return new Store(options, config);
+}
+
+export interface StoreHolder {
+  datasets: DataStoreOptions["datasets"];
+  store: DataStore;
+}
+
+/**
+ * One store per `datasets` object identity. Pure and idempotent: returns `prev` while the datasets
+ * are the same, and never mutates anything, so a discarded concurrent render that computed a new
+ * holder cannot replace the store the committed tree uses.
+ */
+export function resolveStore(prev: StoreHolder | undefined, options: DataStoreOptions, config: DataStoreConfig = {}): StoreHolder {
+  if (prev && prev.datasets === options.datasets) return prev;
+  return { datasets: options.datasets, store: createDataStore(options, config) };
 }
 
 class Store implements DataStore {
@@ -406,11 +429,29 @@ class Store implements DataStore {
   // demand, fetching, eviction
   // -------------------------------------------------------------------------
 
+  /** A consumer's window, clamped to the pages the dataset has once the total is known. */
+  private windowIn(g: Group, c: Consumer): { first: number; last: number } {
+    const w = c.windowPages();
+    if (g.total === undefined || g.total <= 0) return w;
+    const lastPage = pageCount(g.total) - 1;
+    return { first: Math.min(w.first, lastPage), last: Math.min(w.last, lastPage) };
+  }
+
   private windowSet(c: Consumer): Set<number> {
     const w = c.windowPages();
     const out = new Set<number>();
     for (let p = w.first; p <= w.last; p++) out.add(p);
     return out;
+  }
+
+  /** Whether any demanding consumer keeps `page` (its window +- KEPT_PAGES_AROUND): the eviction AND abort margin. */
+  private inKeptMargin(g: Group, page: number): boolean {
+    for (const c of g.consumers) {
+      if (!c.demand) continue;
+      const w = this.windowIn(g, c);
+      if (page >= w.first - KEPT_PAGES_AROUND && page <= w.last + KEPT_PAGES_AROUND) return true;
+    }
+    return false;
   }
 
   /** Rows a print consumer needs: pages 0 .. count-1 (page 0 is always needed for the total). */
@@ -424,7 +465,7 @@ class Store implements DataStore {
     for (const c of g.consumers) {
       if (!c.demand) continue;
       if (g.kind === "paged") {
-        const w = c.windowPages();
+        const w = this.windowIn(g, c);
         for (let p = w.first; p <= w.last; p++) out.add(p);
       } else {
         out.add(0);
@@ -460,11 +501,14 @@ class Store implements DataStore {
     const wanted = this.wanted(g);
     const wantedSet = new Set(wanted);
     for (const [page, e] of [...g.entries]) {
-      if (e.status === "loading" && !wantedSet.has(page)) {
+      // A page in flight inside the kept margin of any window is not aborted by a small scroll
+      // (the same margin as eviction); it is delivered and evicted later if nobody comes back.
+      if (e.status === "loading" && !wantedSet.has(page) && !(g.kind === "paged" && this.inKeptMargin(g, page))) {
         e.controller.abort();
         g.entries.delete(page);
       }
     }
+    if (g.halted) return;
     for (const page of wanted) {
       if (g.kind === "print") {
         let loading = 0;
@@ -522,6 +566,13 @@ class Store implements DataStore {
       this.onFailure(g, page, entry, parsed);
       return;
     }
+    // A short page (fewer rows than the announced total allows) is decided here, once, as a
+    // failed page: the existing retry paths refetch it.
+    const expected = Math.max(0, Math.min(REF_PAGE_SIZE, parsed.total - page * REF_PAGE_SIZE));
+    if (parsed.rows.length < expected) {
+      this.onFailure(g, page, entry, new Error(`The resolver returned ${parsed.rows.length} rows for page ${page}, but its total (${parsed.total}) requires ${expected}`));
+      return;
+    }
     entry.status = "loaded";
     entry.rows = parsed.rows;
     g.total = parsed.total;
@@ -543,6 +594,16 @@ class Store implements DataStore {
     entry.status = "failed";
     entry.error = error;
     this.bump(g);
+    if (g.kind === "print") {
+      // Print has no retry: stop at the first failed page, abort the rest, request nothing more.
+      g.halted = true;
+      for (const [p, e] of [...g.entries]) {
+        if (e.status === "loading") {
+          e.controller.abort();
+          g.entries.delete(p);
+        }
+      }
+    }
     if (error instanceof MissingResolverError) {
       for (const [datasetKey, m] of this.members(g)) this.reportMissingResolver(datasetKey, g.sourceKey, m.blockId);
       return;
@@ -587,17 +648,8 @@ class Store implements DataStore {
   private evict(g: Group): void {
     if (g.kind !== "paged") return;
     for (const [page, e] of [...g.entries]) {
-      if (e.status === "loading") continue; // pump aborts the ones nobody needs
-      let keep = false;
-      for (const c of g.consumers) {
-        if (!c.demand) continue;
-        const w = c.windowPages();
-        if (page >= w.first - KEPT_PAGES_AROUND && page <= w.last + KEPT_PAGES_AROUND) {
-          keep = true;
-          break;
-        }
-      }
-      if (!keep) {
+      if (e.status === "loading") continue; // pump aborts the ones nobody keeps
+      if (!this.inKeptMargin(g, page)) {
         g.entries.delete(page);
         g.dataVersion = ++this.clock;
       }
@@ -614,10 +666,12 @@ class Store implements DataStore {
 
   ensureRange(c: Consumer, start: number, end: number): void {
     if (c.kind !== "paged") return;
-    const s = Math.max(0, Math.floor(Number.isFinite(start) ? start : 0));
-    const e = Math.max(s + 1, Math.ceil(Number.isFinite(end) ? end : s + 1));
+    // Public API: normalise the bounds (NaN / negative / infinite / huge) and cap the span.
+    const bound = (v: number, fallback: number) => (Number.isFinite(v) ? Math.min(Math.max(v, 0), Number.MAX_SAFE_INTEGER) : fallback);
+    const s = Math.floor(bound(start, 0));
+    const e = Math.max(s + 1, Math.ceil(bound(end, end === Number.POSITIVE_INFINITY ? Number.MAX_SAFE_INTEGER : s + 1)));
     let first = pageOf(s);
-    let last = pageOf(e - 1);
+    let last = Math.min(pageOf(e - 1), first + MAX_RANGE_PAGES - 1);
     const g = this.liveGroup(c);
     if (g?.total !== undefined && g.total > 0) {
       const lastPage = pageCount(g.total) - 1;
@@ -658,10 +712,11 @@ class Store implements DataStore {
     if (g.total !== undefined && index >= g.total) return PENDING;
     const entry = g.entries.get(pageOf(index));
     if (!entry || entry.status === "loading") return PENDING;
-    if (entry.status === "failed") return { state: "failed", error: entry.error };
+    if (entry.status === "failed") return (entry.failedState ??= { state: "failed", error: entry.error });
     const offset = index - pageOf(index) * REF_PAGE_SIZE;
     const row = entry.rows?.[offset];
-    if (!row) return { state: "failed", error: new Error("The resolver returned fewer rows than its total announced") };
+    // Short pages fail at ingestion; this only covers a total that grew after the page loaded.
+    if (!row) return (entry.shortState ??= { state: "failed", error: new Error("The page holds fewer rows than the dataset total now announces") });
     const states = (entry.rowStates ??= []);
     return (states[offset] ??= { state: "loaded", row });
   }
@@ -802,10 +857,13 @@ class Store implements DataStore {
     if (total === 0) return { ...loading, status: "empty" };
     const need = Math.min(limit, total);
     const count = need <= 0 ? 0 : pageCount(need);
-    const rows: Row[] = [];
     for (let page = 0; page < count; page++) {
       const e = g.entries.get(page);
       if (e?.status === "failed") return { ...loading, status: "error", total, error: e.error };
+    }
+    const rows: Row[] = [];
+    for (let page = 0; page < count; page++) {
+      const e = g.entries.get(page);
       if (e?.status !== "loaded" || !e.rows) return { ...loading, total };
       for (const row of e.rows) rows.push(row); // a loop: no spread arguments, nothing can overflow the stack
     }
