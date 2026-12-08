@@ -1,0 +1,96 @@
+/** Pure builders of the frame: data request, missing-resolver detection, readiness inputs. */
+import type { Block, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
+import { resolveEffectiveSort } from "../data/sort.ts";
+import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
+import type { DataRequest, EffectiveMode, SpanWidth } from "../internal/contracts.ts";
+import type { DatasetState, DistillState, RendererDiagnostic, SortSpec, Target, Tier } from "../types.ts";
+
+function datasetOf(document: ParsedDocument, key: string | undefined) {
+  if (key === undefined || !Object.hasOwn(document.datasets, key)) return undefined;
+  const entry = document.datasets[key];
+  return entry?.status === "ok" ? entry.dataset : undefined;
+}
+
+/**
+ * Builds the request the frame gives `useDataset`. R4: the effective sort comes from
+ * `resolveEffectiveSort` and nowhere else. R5: `maxRows` is for tables only.
+ */
+export function buildDataRequest(input: {
+  node: OkBlockNode;
+  document: ParsedDocument;
+  purpose: DataRequest["purpose"];
+  state: DistillState;
+  setSort(blockId: string, sort: SortSpec[]): void;
+}): DataRequest | undefined {
+  const b = input.node.block;
+  if (b.dataset === undefined) return undefined;
+  const ds = datasetOf(input.document, b.dataset);
+  const columns = ds && (ds.type === "inline" || ds.type === "ref") ? ds.columns : [];
+  return {
+    blockId: b.id,
+    datasetKey: b.dataset,
+    purpose: input.purpose,
+    maxRows: b.type === "table" ? (b.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
+    sort: resolveEffectiveSort(b, columns, input.state.sort[b.id]),
+    setSort: (sort) => input.setSort(b.id, sort),
+  };
+}
+
+/** Seam decision 4: a ref dataset whose `sourceKey` has no resolver. Static, no store call. */
+export function detectMissingResolver(
+  document: ParsedDocument,
+  block: Block,
+  resolverKeys: ReadonlySet<string>,
+): { datasetKey: string; sourceKey: string } | undefined {
+  const ds = datasetOf(document, block.dataset);
+  if (ds?.type !== "ref" || resolverKeys.has(ds.sourceKey)) return undefined;
+  return { datasetKey: block.dataset as string, sourceKey: ds.sourceKey };
+}
+
+export function missingResolverDiagnostic(block: Block, datasetKey: string, sourceKey: string): RendererDiagnostic {
+  return {
+    code: "resolver_missing",
+    severity: "warning",
+    category: "semantic",
+    // The data layer's path for this diagnostic: the same code + path lets report() collapse both.
+    path: ["datasets", datasetKey, "sourceKey"],
+    message: `dataset "${datasetKey}" needs a resolver for "${sourceKey}", but none was given`,
+    blockId: block.id,
+  };
+}
+
+/**
+ * Inputs of `useBlockSettle` (seam decision 2): fixed length, primitives except the block
+ * (stable per parsed document) and the ref columns. Ref data is described by value, never by the
+ * changing state object, so scrolling a ref table never unsettles it; `width` is flattened.
+ */
+export function settleInputs(input: {
+  block: Block;
+  datasetKey: string | undefined;
+  sort: readonly SortSpec[];
+  data: DatasetState | undefined;
+  width: SpanWidth;
+  mode: EffectiveMode;
+  target: Target;
+  tier: Tier;
+}): unknown[] {
+  const d = input.data;
+  const isRef = d?.kind === "ref";
+  return [
+    input.block,
+    d?.kind ?? "none",
+    input.datasetKey ?? "",
+    JSON.stringify(input.sort),
+    // a ref table settles on its first range: its loading → ready change is not an input
+    d === undefined || isRef ? "" : d.status,
+    d === undefined || isRef ? -1 : d.total,
+    d === undefined ? undefined : d.columns,
+    d?.kind === "print" ? d.omitted : 0,
+    d?.kind === "print" ? d.complete : true,
+    input.width.kind,
+    input.width.kind === "grid" ? input.width.span : input.width.width,
+    input.mode,
+    input.target,
+    input.tier,
+  ];
+}
