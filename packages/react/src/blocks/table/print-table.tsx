@@ -2,6 +2,7 @@
 import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, PrintDatasetState } from "../../types.ts";
+import { displayState } from "./logic.ts";
 import { DataRow, Message, TableElement } from "./parts.tsx";
 
 export function PrintTable({
@@ -15,8 +16,9 @@ export function PrintTable({
   format: Formatters;
   messages: Messages;
 }) {
-  if (data.status === "error") return <Message>{messages.error}</Message>;
-  if (data.status === "empty" || (data.total === 0 && data.rows.length === 0)) return <Message>{messages.empty}</Message>;
+  const state = displayState(data);
+  if (state === "error") return <Message>{messages.error}</Message>;
+  if (state === "empty") return <Message>{messages.empty}</Message>;
   return (
     <div>
       <TableElement columns={columns}>

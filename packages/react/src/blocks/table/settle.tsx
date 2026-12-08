@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { SettleStatus } from "../../types.ts";
 import { SETTLED_ATTR } from "./constants.ts";
+import { nextLatch, shouldReport } from "./logic.ts";
 
 /**
  * Root element of the table content. Reports the settle status from an effect (never during
@@ -9,6 +10,9 @@ import { SETTLED_ATTR } from "./constants.ts";
  * The latch stores the first final status, not a "has reported" flag: StrictMode (and a new
  * readiness generation) re-run the effect with the refs intact, and the status must reach the
  * re-registered handle again. The latch resets only when `resetKey` (value inputs) changes.
+ * "success" is final; a latched "error" upgrades to "success" when the rows recovered (row retry);
+ * a latched "error" is re-reported only while the current state still shows an error
+ * (`nextLatch` / `shouldReport`).
  *
  * What re-triggers the report is wider than what resets the latch: the frame registers the block
  * with `[block, data, width, mode, target, tier]`, and a new generation resets a block whose inputs
@@ -37,11 +41,11 @@ export function TableRoot({
       latch.current = null;
       rootRef.current?.removeAttribute(SETTLED_ATTR);
     }
-    if (!latch.current && next !== undefined) latch.current = { key: resetKey, status: next };
-    const latched = latch.current;
-    if (!latched) return;
-    rootRef.current?.setAttribute(SETTLED_ATTR, latched.status);
-    reportSettled(latched.status);
+    const status = nextLatch(latch.current?.status, next);
+    latch.current = status === undefined ? null : { key: resetKey, status };
+    if (!shouldReport(status, next)) return;
+    rootRef.current?.setAttribute(SETTLED_ATTR, status);
+    reportSettled(status);
   }, [reportSettled, resetKey, next, data, width]);
   return <div ref={rootRef}>{children}</div>;
 }

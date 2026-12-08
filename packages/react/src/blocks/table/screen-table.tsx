@@ -58,8 +58,8 @@ function RowView({
   const rowIndex = virtual ? index + 2 : undefined; // aria-rowindex: the header row is 1
   const state = source.getRow(index);
   if (state.state === "loaded") return <DataRow row={state.row} columns={columns} format={format} rowIndex={rowIndex} />;
-  if (state.state === "failed") return <FailedRow columnCount={columns.length} rowIndex={index + 2} messages={messages} onRetry={source.retry} />;
-  return <PendingRow columns={columns} rowIndex={index + 2} />;
+  if (state.state === "failed") return <FailedRow columnCount={columns.length} rowIndex={rowIndex} messages={messages} onRetry={source.retry} />;
+  return <PendingRow columns={columns} rowIndex={rowIndex} />;
 }
 
 function VirtualBody({
@@ -172,13 +172,22 @@ function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement
   useEffect(() => {
     const measure = () => measureRef.current();
     window.addEventListener("resize", measure);
+    // The page layout above the table can change without a render of the table: watch it.
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     observer?.observe(document.body);
+    // With a host scroll container: its own size, its content (first child) and its scroll events.
+    // `measure` only sets state when the rounded value changed, so scrolling does not re-render.
+    if (scrollElement) {
+      scrollElement.addEventListener("scroll", measure, { passive: true });
+      observer?.observe(scrollElement);
+      if (scrollElement.firstElementChild) observer?.observe(scrollElement.firstElementChild);
+    }
     return () => {
       window.removeEventListener("resize", measure);
+      scrollElement?.removeEventListener("scroll", measure);
       observer?.disconnect();
     };
-  }, []);
+  }, [scrollElement]);
   return margin;
 }
 

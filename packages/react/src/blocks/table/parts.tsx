@@ -124,7 +124,7 @@ export function DataRow({
   );
 }
 
-export function PendingRow({ columns, rowIndex }: { columns: readonly Column[]; rowIndex: number }) {
+export function PendingRow({ columns, rowIndex }: { columns: readonly Column[]; rowIndex?: number | undefined }) {
   return (
     <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: ROW_HEIGHT_PX }}>
       {columns.map((column) => (
@@ -136,7 +136,7 @@ export function PendingRow({ columns, rowIndex }: { columns: readonly Column[]; 
   );
 }
 
-export function FailedRow({ columnCount, rowIndex, messages, onRetry }: { columnCount: number; rowIndex: number; messages: Messages; onRetry: () => void }) {
+export function FailedRow({ columnCount, rowIndex, messages, onRetry }: { columnCount: number; rowIndex?: number | undefined; messages: Messages; onRetry: () => void }) {
   return (
     <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: ROW_HEIGHT_PX }}>
       <td colSpan={columnCount} className={`ds:px-3 ds:py-0 ${BORDER}`}>

@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
-import { requestRows } from "../src/blocks/table/logic.ts";
+import { decideSettle, requestRows } from "../src/blocks/table/logic.ts";
+import { ScreenTable, type RowSource } from "../src/blocks/table/screen-table.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
 import type { BlockEnvironment } from "../src/internal/contracts.ts";
@@ -234,5 +235,52 @@ describe("requestRows (range handed to ensureRange)", () => {
     const asked: unknown[] = [];
     expect(requestRows((s, e) => asked.push([s, e]), [], 100)).toBeNull();
     expect(asked).toEqual([]);
+  });
+});
+
+describe("rendered body and settle status agree (review fix 1)", () => {
+  const cases: [string, DatasetState][] = [
+    ["ref ready, total 0", ref({ total: 0 })],
+    ["ref ready, total unknown", ref({ total: undefined })],
+    ["inline ready, no rows", { kind: "inline", status: "ready", columns, rows: [], total: 0, sort: [], setSort() {} }],
+    ["print ready, no rows, total 0", print({ rows: [], total: 0, omitted: 0 })],
+    ["print ready, rows missing but total > 0", print({ rows: [], total: 4, omitted: 0 })],
+    ["print maxRows 0", print({ rows: [], total: 9, omitted: 9 })],
+    ["print snapshot note only", print({ rows: [], total: 9, omitted: 0, complete: false })],
+    ["inline rows", inline(3)],
+    ["ref ready", ref({ total: 5 })],
+  ];
+  for (const [name, data] of cases) {
+    test(name, () => {
+      const loadedRows: RowState[] = [{ state: "loaded", row: { id: "x" } }];
+      const settle = decideSettle(data, loadedRows);
+      const { html } = render(data, { target: data.kind === "print" ? "print" : "screen" });
+      expect(html.includes(messages.empty)).toBe(settle === "empty");
+      expect(html.includes("<table")).toBe(settle === "success");
+    });
+  }
+});
+
+describe("aria-rowindex is consistent for loaded, pending and failed rows (review fix 5)", () => {
+  const mixed = (i: number): RowState => (i === 0 ? { state: "loaded", row: { id: "a", amount: 1, note: null } } : i === 1 ? { state: "pending" } : { state: "failed", error: new Error("x") });
+  function screen(total: number, kind: "inline" | "ref") {
+    const source: RowSource = { kind, total, getRow: mixed, ensureRange() {}, retry() {} };
+    return renderToString(
+      <ScreenTable source={source} columns={columns} sort={[]} setSort={() => {}} tier="wide" format={format} messages={messages} label="Orders" scrollElement={undefined} requestKey="" />,
+    );
+  }
+  test("plain table: no row carries aria-rowindex", () => {
+    const html = screen(3, "inline");
+    expect(html).toContain('aria-busy="true"'); // the pending row
+    expect(html).toContain('data-distill-row-state="failed"');
+    expect(html).not.toContain("aria-rowindex");
+  });
+  test("virtual table: every body row carries it (index + 2)", () => {
+    const html = screen(3, "ref");
+    const rows = html.match(/<tr [^>]*>/g) ?? [];
+    const bodyRows = rows.filter((r) => !r.includes("aria-hidden"));
+    expect(bodyRows).toHaveLength(4); // header + 3
+    for (const r of bodyRows) expect(r).toContain("aria-rowindex=");
+    for (const n of [2, 3, 4]) expect(html).toContain(`aria-rowindex="${n}"`);
   });
 });

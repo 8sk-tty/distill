@@ -4,10 +4,13 @@ import {
   ariaSortFor,
   decideSettle,
   displayedColumns,
+  displayState,
   extractRowIndexes,
+  nextLatch,
   nextSort,
   requestRangeFor,
   settleResetKey,
+  shouldReport,
   shouldVirtualize,
   visibleRowCount,
   windowRows,
@@ -213,7 +216,7 @@ describe("decideSettle", () => {
     expect(decideSettle(ref("error"), [])).toBe("error");
     expect(decideSettle(ref("empty"), [])).toBe("empty");
   });
-  test("ref ready: the first requested rows decide", () => {
+  test("ref ready: the rows of the range rendered now decide", () => {
     expect(decideSettle(ref("ready"), undefined)).toBeUndefined(); // nothing asked yet
     expect(decideSettle(ref("ready"), [])).toBeUndefined();
     expect(decideSettle(ref("ready"), [loaded(0), pending])).toBeUndefined();
@@ -249,5 +252,100 @@ describe("settleResetKey", () => {
     ]) {
       expect(settleResetKey({ ...base, ...change })).not.toBe(k);
     }
+  });
+});
+
+describe("one displayed state for body and settle (review fix 1)", () => {
+  const inlineBase: Omit<InlineDatasetState, "status"> = { kind: "inline", columns: cols, rows: [], total: 0, sort: [], setSort() {} };
+  const printBase: Omit<PrintDatasetState, "status"> = { kind: "print", columns: cols, rows: [], total: 0, omitted: 0, complete: true };
+  const loadedRows = Array.from({ length: 5 }, (_, i) => loaded(i));
+
+  test("empty message shown <=> settled empty", () => {
+    const cases: [string, Parameters<typeof displayState>[0]][] = [
+      ["ref ready, total 0", { ...ref("ready"), total: 0 }],
+      ["ref ready, total unknown", { ...ref("ready"), total: undefined }],
+      ["ref empty", ref("empty")],
+      ["inline ready, no rows", { ...inlineBase, status: "ready" }],
+      ["inline empty", { ...inlineBase, status: "empty" }],
+      ["print ready, no rows, nothing omitted, total 0", { ...printBase, status: "ready" }],
+      ["print empty", { ...printBase, status: "empty" }],
+    ];
+    for (const [name, data] of cases) {
+      expect([name, displayState(data), decideSettle(data, loadedRows)]).toEqual([name, "empty", "empty"]);
+    }
+  });
+  test("a table shown (rows, the omitted line or the snapshot note) <=> settled success", () => {
+    const cases: [string, Parameters<typeof displayState>[0]][] = [
+      ["inline rows", { ...inlineBase, status: "ready", rows: [{ a: "x" }], total: 1 }],
+      ["print rows", { ...printBase, status: "ready", rows: [{ a: "x" }], total: 1 }],
+      ["print maxRows 0", { ...printBase, status: "ready", total: 1000, omitted: 1000 }],
+      ["print snapshot without rows", { ...printBase, status: "ready", total: 40, complete: false }],
+      ["print ready, rows missing but total > 0", { ...printBase, status: "ready", total: 3 }],
+      ["ref ready", ref("ready")],
+    ];
+    for (const [name, data] of cases) {
+      expect([name, displayState(data), decideSettle(data, loadedRows)]).toEqual([name, "table", "success"]);
+    }
+  });
+  test("loading and error", () => {
+    expect(displayState(ref("loading"))).toBe("loading");
+    expect(displayState({ ...printBase, status: "loading" })).toBe("loading");
+    expect(displayState({ ...printBase, status: "error" })).toBe("error");
+    expect(displayState(undefined)).toBe("error");
+    expect(decideSettle({ ...printBase, status: "loading" })).toBeUndefined();
+  });
+});
+
+describe("settle latch (review fix 2 and 3)", () => {
+  test("the first final status is latched; undefined keeps waiting", () => {
+    expect(nextLatch(undefined, undefined)).toBeUndefined();
+    expect(nextLatch(undefined, "success")).toBe("success");
+    expect(nextLatch(undefined, "error")).toBe("error");
+  });
+  test("success is final", () => {
+    expect(nextLatch("success", undefined)).toBe("success");
+    expect(nextLatch("success", "error")).toBe("success");
+  });
+  test("an error upgrades to success (row retry recovered) and to nothing else", () => {
+    expect(nextLatch("error", "success")).toBe("success");
+    expect(nextLatch("error", undefined)).toBe("error");
+    expect(nextLatch("error", "error")).toBe("error");
+    expect(nextLatch("empty", "success")).toBe("empty");
+  });
+  test("a latched error is re-reported only while the current state still shows an error", () => {
+    expect(shouldReport("error", "error")).toBe(true);
+    expect(shouldReport("error", undefined)).toBe(false); // retry pending
+    expect(shouldReport("error", "success")).toBe(false);
+    expect(shouldReport("success", undefined)).toBe(true);
+    expect(shouldReport("empty", "empty")).toBe(true);
+    expect(shouldReport(undefined, "success")).toBe(false);
+  });
+  test("failed rows -> retry -> loaded: error, then success is reported", () => {
+    let latched = nextLatch(undefined, decideSettle(ref("ready"), [loaded(0), failed]));
+    expect(latched).toBe("error");
+    expect(shouldReport(latched, decideSettle(ref("ready"), [loaded(0), failed]))).toBe(true);
+    // retry in flight: nothing is re-reported
+    const pendingNext = decideSettle(ref("ready"), [loaded(0), pending]);
+    expect(pendingNext).toBeUndefined();
+    latched = nextLatch(latched, pendingNext);
+    expect(shouldReport(latched, pendingNext)).toBe(false);
+    // recovered
+    const okNext = decideSettle(ref("ready"), [loaded(0), loaded(1)]);
+    latched = nextLatch(latched, okNext);
+    expect(latched).toBe("success");
+    expect(shouldReport(latched, okNext)).toBe(true);
+  });
+  test("eviction after a far scroll cannot unsettle: the range now shows pending rows, success stays", () => {
+    let latched = nextLatch(undefined, decideSettle(ref("ready"), [loaded(0), loaded(1)]));
+    expect(latched).toBe("success");
+    const afterScroll = decideSettle(ref("ready"), [pending, pending]); // far range, not loaded yet
+    latched = nextLatch(latched, afterScroll);
+    expect(latched).toBe("success");
+    expect(shouldReport(latched, afterScroll)).toBe(true);
+  });
+  test("before anything is latched, the CURRENT range decides (not the first one asked for)", () => {
+    // first range pending (evicted / never loaded), current range loaded -> settles
+    expect(decideSettle(ref("ready"), [loaded(500), loaded(501)])).toBe("success");
+    expect(decideSettle(ref("ready"), [loaded(500), pending])).toBeUndefined();
   });
 });

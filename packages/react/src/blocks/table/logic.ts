@@ -105,23 +105,54 @@ export function requestRows(ensureRange: (start: number, end: number) => void, i
 // ---------------------------------------------------------------------------------------
 
 /**
- * Status the table reports, or undefined while it is not final yet.
- * `firstRange` = row states of the first range a ref table asked for (never changes on scroll).
+ * What the block shows, decided once per view. The rendered body and `decideSettle` both read it,
+ * so "the empty message is on screen" and "settled empty" can never disagree.
+ * - "loading": skeleton; "error": error message; "empty": `messages.empty`;
+ * - "table": a table (rows, or only the omitted line / snapshot note for print).
  */
-export function decideSettle(data: DatasetState | undefined, firstRange?: readonly RowState[]): SettleStatus | undefined {
-  if (data === undefined) return "error";
-  if (data.status === "error") return "error";
-  if (data.kind === "inline") return data.status === "empty" ? "empty" : "success";
-  if (data.kind === "print") {
-    if (data.status === "loading") return undefined;
-    if (data.status === "empty" || (data.total === 0 && data.rows.length === 0)) return "empty";
-    return data.rows.length > 0 || data.omitted > 0 ? "success" : "empty";
-  }
-  if (data.status === "loading") return undefined;
-  if (data.status === "empty") return "empty";
-  if (!firstRange || firstRange.length === 0) return undefined;
-  if (firstRange.some((r) => r.state === "pending")) return undefined;
-  return firstRange.some((r) => r.state === "failed") ? "error" : "success";
+export type DisplayState = "loading" | "error" | "empty" | "table";
+
+export function displayState(data: DatasetState | undefined): DisplayState {
+  if (data === undefined || data.status === "error") return "error";
+  if (data.kind === "inline") return data.status === "empty" || data.rows.length === 0 ? "empty" : "table";
+  if (data.status === "loading") return "loading";
+  if (data.kind === "print") return data.status === "empty" || (data.total === 0 && data.rows.length === 0) ? "empty" : "table";
+  return data.status === "empty" || !data.total ? "empty" : "table";
+}
+
+/**
+ * Status the table reports, or undefined while it is not final yet.
+ * `visibleRows` = row states of the range a ref table currently renders (not the first one).
+ */
+export function decideSettle(data: DatasetState | undefined, visibleRows?: readonly RowState[]): SettleStatus | undefined {
+  const shown = displayState(data);
+  if (shown === "loading") return undefined;
+  if (shown === "error") return "error";
+  if (shown === "empty") return "empty";
+  if (data?.kind !== "ref") return "success";
+  if (!visibleRows || visibleRows.length === 0) return undefined;
+  if (visibleRows.some((r) => r.state === "pending")) return undefined;
+  return visibleRows.some((r) => r.state === "failed") ? "error" : "success";
+}
+
+/**
+ * The latched status: "success" is final (eviction after a far scroll never unsettles it), a latched
+ * "error" upgrades to "success" once the visible rows recovered (row retry), and the first final
+ * status is latched. Anything else keeps the latch.
+ */
+export function nextLatch(latched: SettleStatus | undefined, next: SettleStatus | undefined): SettleStatus | undefined {
+  if (latched === undefined) return next;
+  if (latched === "error" && next === "success") return "success";
+  return latched;
+}
+
+/**
+ * Whether the latched status may be (re-)reported now: "success" and "empty" stay valid; a latched
+ * "error" only while the current state still shows an error (not while a retry is pending).
+ */
+export function shouldReport(latched: SettleStatus | undefined, next: SettleStatus | undefined): latched is SettleStatus {
+  if (latched === undefined) return false;
+  return latched === "error" ? next === "error" : true;
 }
 
 /**

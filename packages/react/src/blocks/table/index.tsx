@@ -7,6 +7,7 @@ import type { Messages, SpanWidth } from "../../internal/contracts.ts";
 import type {
   BlockComponentProps,
   Column,
+  DatasetState,
   Formatters,
   InlineDatasetState,
   PrintDatasetState,
@@ -16,7 +17,7 @@ import type {
 } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
 import { INITIAL_REQUEST_END, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
-import { decideSettle, displayedColumns, settleResetKey } from "./logic.ts";
+import { decideSettle, displayedColumns, displayState, settleResetKey } from "./logic.ts";
 import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
@@ -66,15 +67,16 @@ export function Table({ block, data, mode, target, tier, format, reportSettled }
   );
 }
 
-function resetKeyOf(view: ViewProps, data: { kind: string; status: string; sort?: readonly { field: string; dir: "asc" | "desc" }[] }): string {
+function resetKeyOf(view: ViewProps, data: DatasetState): string {
   return settleResetKey({
     dataset: view.block.dataset,
-    sort: data.sort ?? [],
+    sort: data.kind === "print" ? [] : data.sort,
     mode: view.mode,
     target: view.target,
     tier: view.tier,
     kind: data.kind,
-    status: data.status,
+    // what is shown, not only the data status: ready -> empty (no rows) starts a new latch too
+    status: `${data.status}|${displayState(data)}`,
   });
 }
 
@@ -95,7 +97,7 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
   const { data, messages, columns, format, width, reportSettled } = view;
   return (
     <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} data={data} width={width} reportSettled={reportSettled}>
-      {data.status === "loading" ? <Loading messages={messages} /> : <PrintTable data={data} columns={columns} format={format} messages={messages} />}
+      {displayState(data) === "loading" ? <Loading messages={messages} /> : <PrintTable data={data} columns={columns} format={format} messages={messages} />}
     </TableRoot>
   );
 }
@@ -118,7 +120,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
   };
   return (
     <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} data={data} width={width} reportSettled={reportSettled}>
-      {data.status === "empty" || data.rows.length === 0 ? (
+      {displayState(data) === "empty" ? (
         <Message>{messages.empty}</Message>
       ) : (
         <ScreenTable
@@ -145,10 +147,11 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
 function RefView(view: ViewProps & { data: RefDatasetState }) {
   const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } = view;
   const resetKey = resetKeyOf(view, data);
-  // The first range the table asked for decides the status; scrolling never changes it.
-  const [first, setFirst] = useState<{ key: string; range: [number, number] } | null>(null);
-  const firstRange = first && first.key === resetKey ? first.range : undefined;
-  const firstRows = firstRange ? Array.from({ length: firstRange[1] - firstRange[0] }, (_, i) => data.getRow(firstRange[0] + i)) : undefined;
+  // The table judges the range it renders NOW (a far scroll may evict the first rows): the latch in
+  // TableRoot keeps "success" final, so the block never becomes unsettled again.
+  const [shown, setShown] = useState<{ key: string; range: [number, number] } | null>(null);
+  const range = shown && shown.key === resetKey ? shown.range : undefined;
+  const visibleRows = range ? Array.from({ length: range[1] - range[0] }, (_, i) => data.getRow(range[0] + i)) : undefined;
 
   // The data layer does not fetch by itself: ask for the first rows while the status is "loading".
   const latestEnsure = useRef(data.ensureRange);
@@ -166,16 +169,17 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
     ensureRange: data.ensureRange,
     retry: data.retry,
   };
+  const state = displayState(data);
   let body;
-  if (data.status === "loading") body = <Loading messages={messages} />;
-  else if (data.status === "error")
+  if (state === "loading") body = <Loading messages={messages} />;
+  else if (state === "error")
     body = (
       <>
         <Message>{messages.error}</Message>
         <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
       </>
     );
-  else if (data.status === "empty" || source.total === 0) body = <Message>{messages.empty}</Message>;
+  else if (state === "empty") body = <Message>{messages.empty}</Message>;
   else
     body = (
       <ScreenTable
@@ -189,11 +193,13 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         label={block.title}
         scrollElement={scrollElement}
         requestKey={`${data.status}|${resetKey}`}
-        onRange={(range) => setFirst((prev) => (prev && prev.key === resetKey ? prev : { key: resetKey, range }))}
+        onRange={(next) =>
+          setShown((prev) => (prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1] ? prev : { key: resetKey, range: next }))
+        }
       />
     );
   return (
-    <TableRoot next={decideSettle(data, firstRows)} resetKey={resetKey} data={data} width={width} reportSettled={reportSettled}>
+    <TableRoot next={decideSettle(data, visibleRows)} resetKey={resetKey} data={data} width={width} reportSettled={reportSettled}>
       {body}
     </TableRoot>
   );
