@@ -1,0 +1,46 @@
+{
+  "version": "1",
+  "meta": { "title": "Print pipeline fixture", "generatedAt": "2026-12-01T00:00:00Z", "locale": "en-US", "timezone": "UTC" },
+  "datasets": {
+    "items": {
+      "type": "inline",
+      "columns": [
+        { "key": "name", "label": "Name", "type": "string" },
+        { "key": "amount", "label": "Amount", "type": "number" }
+      ],
+      "rows": [
+        { "name": "Row Charlie", "amount": 300 },
+        { "name": "Row Alpha", "amount": 100 },
+        { "name": "Row Echo", "amount": 500 },
+        { "name": "Row Bravo", "amount": 200 },
+        { "name": "Row Delta", "amount": 400 }
+      ]
+    },
+    "remote": {
+      "type": "ref",
+      "sourceKey": "remote",
+      "columns": [
+        { "key": "id", "label": "Id", "type": "string" },
+        { "key": "value", "label": "Value", "type": "number" }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "view",
+        "type": "switch",
+        "title": "View",
+        "props": { "control": "select", "label": "View" },
+        "children": [
+          { "id": "alpha", "type": "markdown", "title": "Alpha view", "props": { "content": "ALPHA-BODY text" } },
+          { "id": "beta", "type": "markdown", "title": "Beta view", "props": { "content": "BETA-BODY text" } }
+        ]
+      },
+      { "id": "items-table", "type": "table", "title": "Items", "dataset": "items", "props": {} },
+      { "id": "remote-table", "type": "table", "title": "Remote", "dataset": "remote", "print": { "maxRows": 20 }, "props": {} }
+    ]
+  }
+}
