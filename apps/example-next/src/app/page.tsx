@@ -5,7 +5,7 @@ export default function Page() {
   return (
     <main style={{ padding: 16 }}>
       <h1>Distill example</h1>
-      <DistillView document={doc} />
+      <DistillView document={doc} printButton />
     </main>
   );
 }
