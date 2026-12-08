@@ -196,6 +196,14 @@ describe("report() dedupe (R2)", () => {
       "cell_type_mismatch:datasets/a",
     ]);
   });
+  test("a diagnostic already sent in the static event is marked, so report() drops its repeat", () => {
+    const out: RendererDiagnostic[] = [];
+    const r = createReporter((x) => out.push(x));
+    r.mark(d("unsupported_chart_type", ["root", "children", 0, "props", "chartType"]));
+    r.report(d("unsupported_chart_type", ["root", "children", 0, "props", "chartType"]));
+    r.report(d("unsupported_chart_type", ["root", "children", 1, "props", "chartType"]));
+    expect(out.map((x) => x.path.join("/"))).toEqual(["root/children/1/props/chartType"]);
+  });
   test("a new reporter (new document) starts empty", () => {
     const out: RendererDiagnostic[] = [];
     createReporter((x) => out.push(x)).report(d("resolver_missing", ["x"]));

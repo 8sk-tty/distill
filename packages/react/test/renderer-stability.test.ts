@@ -58,6 +58,11 @@ describe("generation key (seam decision 1)", () => {
     expect(resolverKeyString({ a: async () => ({ rows: [], total: 1 }), b: fn })).toBe("a\u0000b");
     expect(resolverKeyString(undefined)).toBe("");
   });
+  test("only values that are functions count as resolvers", () => {
+    const fn = async () => ({ rows: [], total: 0 });
+    const odd = { a: fn, b: undefined, c: null, d: "x", e: {} } as unknown as Record<string, typeof fn>;
+    expect(resolverKeyString(odd)).toBe("a");
+  });
 });
 
 describe("state helpers", () => {

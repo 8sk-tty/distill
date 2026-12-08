@@ -7,7 +7,7 @@ import { createRenderEventGuard, deriveFromError, deriveFromProps, INITIAL_BOUND
 import { dataPurpose } from "../src/renderer/data-purpose.ts";
 import { createReporter } from "../src/renderer/diagnostics.ts";
 import { buildDataRequest, detectMissingResolver, missingResolverDiagnostic, settleInputs } from "../src/renderer/request.ts";
-import { rootStyle } from "../src/renderer/root.ts";
+import { rootStyle, rootWidth } from "../src/renderer/root.ts";
 import { createStatusMirror, entryStatus, recordStatus, sameInputs } from "../src/renderer/settle-status.ts";
 import { DEFAULT_PRINT_MAX_ROWS } from "../src/internal/constants.ts";
 import type { DatasetState, RendererDiagnostic, Target } from "../src/types.ts";
@@ -194,16 +194,40 @@ describe("status mirror writes the attribute through the element (no React state
       writes: () => writes,
     };
   };
-  test("pending → success → empty, written on the element", () => {
+  test("pending → success / empty / error, written on the element", () => {
+    for (const status of ["success", "empty", "error"] as const) {
+      const f = fakeEl();
+      const m = createStatusMirror("data-s");
+      m.attach(f.el);
+      expect(f.attr()).toBe("pending");
+      m.record(status, ["a"]);
+      expect(f.attr()).toBe(status);
+    }
+  });
+  test("the FIRST status for the same inputs wins (a block's error is not overwritten by the frame's success)", () => {
     const f = fakeEl();
     const m = createStatusMirror("data-s");
     m.attach(f.el);
-    m.record("success", ["a"]);
-    expect(f.attr()).toBe("success");
-    m.record("empty", ["a"]);
-    expect(f.attr()).toBe("empty");
-    m.record("error", ["a"]);
+    m.track(["a"]);
+    m.record("error", ["a"]); // the block, in its mount effect
+    m.record("success", ["a"]); // the frame, after the block's effects
     expect(f.attr()).toBe("error");
+    m.sync(["a"]);
+    expect(f.attr()).toBe("error");
+  });
+  test("a late report from an old render is not recorded under newer inputs", () => {
+    const f = fakeEl();
+    const m = createStatusMirror("data-s");
+    m.attach(f.el);
+    m.track(["a", 1]);
+    m.track(["a", 2]); // newer render
+    m.record("success", ["a", 1]); // a stale wrapper reports
+    m.sync(["a", 2]);
+    expect(f.attr()).toBe("pending");
+    m.record("empty", ["a", 2]);
+    expect(f.attr()).toBe("empty");
+    m.record("success", ["a", 1]); // still stale: must not clobber the current status
+    expect(f.attr()).toBe("empty");
   });
   test("changed inputs reset it to pending on sync; the same inputs keep it", () => {
     const f = fakeEl();
@@ -293,5 +317,15 @@ describe("root element", () => {
   test("container-type inline-size on screen only (print root has none)", () => {
     expect(rootStyle("screen")).toEqual({ containerType: "inline-size" });
     expect(rootStyle("print")).toBeUndefined();
+  });
+  test("the root node always gets the full-width span, never its own colSpan", () => {
+    // resolveSpan(undefined, ...): a grid root with layout.colSpan 4 is still the whole row
+    expect(rootWidth("dashboard", "wide")).toEqual({ kind: "grid", span: 12 });
+    expect(rootWidth("dashboard", "narrow")).toEqual({ kind: "grid", span: 12 });
+    expect(rootWidth("report", "wide")).toEqual({ kind: "flow", width: "full" });
+    expect(rootWidth("report", "print")).toEqual({ kind: "flow", width: "full" });
+  });
+  test("the width is a stable value: equal calls give equal objects", () => {
+    expect(rootWidth("dashboard", "wide")).toEqual(rootWidth("dashboard", "wide"));
   });
 });
