@@ -161,6 +161,39 @@ test.describe("print CSS: the host page is hidden only under the marker", () => 
     expect(g.scrollWidth).toBeLessThanOrEqual(g.clientWidth + 0.5);
   });
 
+  test("a target=print root next to the pipeline's portal copy: print shows the report once (the portal copy); alone, the root prints", async ({ page }) => {
+    await open(page, "css-report-print-and-portal");
+    await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length === 8);
+    const visibleRoots = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.ds-root[data-distill-target="print"]')].map((el) => ({
+          inPortal: !!el.closest("[data-distill-print-portal]"),
+          display: getComputedStyle(el).display,
+          width: el.getBoundingClientRect().width,
+        })),
+      );
+    expect(await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing"))).toBe(true);
+
+    // Screen: nothing is hidden by the print CSS.
+    expect((await visibleRoots()).map((r) => r.display)).toEqual(["block", "block"]);
+
+    await page.emulateMedia({ media: "print" });
+    await frames(page);
+    const roots = await visibleRoots();
+    expect(roots).toHaveLength(2);
+    expect(roots.filter((r) => r.display !== "none"), "exactly one print root is shown").toHaveLength(1);
+    expect(roots.find((r) => r.inPortal)!.display, "the portal copy is the one that prints").not.toBe("none");
+    expect(roots.find((r) => !r.inPortal)!.display).toBe("none");
+    expect(Math.abs(roots.find((r) => r.inPortal)!.width - CONTENT_PX), "the portal copy is back in the page flow at A4 width").toBeLessThan(1);
+
+    // Without a portal the lone print root must still print.
+    await page.evaluate(() => document.querySelector("[data-distill-print-portal]")!.remove());
+    await frames(page);
+    const alone = await visibleRoots();
+    expect(alone).toHaveLength(1);
+    expect(alone[0]!.display).not.toBe("none");
+  });
+
   test("no marker (Ctrl+P): the host stays visible in print; the marker alone hides it, and only in print media", async ({ page }) => {
     await open(page, "css-host-ctrlp");
     expect(await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing"))).toBe(false);

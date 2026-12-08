@@ -653,6 +653,22 @@ describe("print stylesheet (T2.2)", () => {
     expect(sel).toContain("[data-distill-print-portal]");
   });
 
+  test("a print root outside the portal is hidden while the portal exists (no double print); alone it is kept", () => {
+    const dup = rules().filter((r) => inPrint(r) && r.selectors.some((s) => s.includes(":has([data-distill-print-portal])") && s.endsWith(`:not([data-distill-print-portal]*)`) && s.includes(PRINT_ROOT)));
+    expect(dup.length, "one rule hides the non-portal print roots").toBe(1);
+    const rule = dup[0]!;
+    expect(rule.selectors.every((s) => s.startsWith("html[data-distill-printing]:has([data-distill-print-portal])")), "gated by the marker AND by the portal's presence").toBe(true);
+    expect(rule.context.some((c) => c.startsWith("layer:distill"))).toBe(true);
+    expect(bare(rule.decls.get("display"))).toBe("none");
+    expect(important(rule.decls.get("display"))).toBe(true);
+    // No other rule may hide a print root without the portal gate (a lone `target="print"` must still print).
+    for (const r of rules().filter((x) => inPrint(x) && bare(x.decls.get("display")) === "none")) {
+      for (const s of r.selectors) {
+        if (s.endsWith(PRINT_ROOT) || s.endsWith(`${PRINT_ROOT}:not([data-distill-print-portal]*)`)) expect(s).toContain(":has([data-distill-print-portal])");
+      }
+    }
+  });
+
   test("the offscreen print portal is put back into normal flow (overrides the inline style with !important)", () => {
     const portal = rules().find((r) => inPrint(r) && r.selectors.some((s) => s.endsWith("[data-distill-print-portal]") && s.startsWith("html[data-distill-printing]") && !s.includes(":not")))!;
     expect(portal).toBeDefined();
