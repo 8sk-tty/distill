@@ -106,7 +106,7 @@ describe("missing resolver (seam decision 4)", () => {
   test("the diagnostic is a resolver_missing warning at the dataset path with the block id", () => {
     const d = missingResolverDiagnostic(table.block, "ds", "orders");
     // the data layer's path: same code + path, so report() collapses both reports into one
-    expect(d).toMatchObject({ code: "resolver_missing", path: ["datasets", "ds", "sourceKey"], blockId: table.block.id });
+    expect(d).toMatchObject({ code: "resolver_missing", severity: "error", path: ["datasets", "ds", "sourceKey"], blockId: table.block.id });
   });
   test("the renderer's report and the data layer's report dedupe to one event", () => {
     const out: RendererDiagnostic[] = [];

@@ -59,7 +59,7 @@ describe("missing resolver safety net (seam decision 4)", () => {
     expect(s.error).toBeInstanceOf(Error);
     const reports = h.reports();
     expect(reports.length).toBe(1);
-    expect(reports[0]).toMatchObject({ code: "resolver_missing", path: ["datasets", "orders", "sourceKey"], blockId: "tbl" });
+    expect(reports[0]).toMatchObject({ code: "resolver_missing", severity: "error", path: ["datasets", "orders", "sourceKey"], blockId: "tbl" });
     expect(h.onResolverError.mock.calls.length).toBe(0);
   });
 

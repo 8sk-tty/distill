@@ -50,7 +50,7 @@ export function detectMissingResolver(
 export function missingResolverDiagnostic(block: Block, datasetKey: string, sourceKey: string): RendererDiagnostic {
   return {
     code: "resolver_missing",
-    severity: "warning",
+    severity: "error",
     category: "semantic",
     // The data layer's path for this diagnostic: the same code + path lets report() collapse both.
     path: ["datasets", datasetKey, "sourceKey"],
