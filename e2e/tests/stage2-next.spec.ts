@@ -25,6 +25,8 @@ test.describe("example-next /", () => {
     await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
     const root = page.locator("[data-distill-root]");
     await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 120_000 });
+    // A ready page with failed blocks is still "ready": zero errors proves real content.
+    await expect(root).toHaveAttribute("data-distill-errors", "0");
     await expect(root).toHaveAttribute("data-distill-mode", "dashboard");
     await expect(root).toHaveAttribute("data-distill-target", "screen");
     for (const text of SAMPLE_TEXT) await expect(root).toContainText(text);
@@ -40,6 +42,7 @@ test.describe("example-next /print", () => {
     await page.goto(`${base}/print`, { waitUntil: "domcontentloaded" });
     const root = page.locator("[data-distill-root]");
     await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 120_000 });
+    await expect(root).toHaveAttribute("data-distill-errors", "0");
     await expect(root).toHaveAttribute("data-distill-mode", "report");
     await expect(root).toHaveAttribute("data-distill-target", "print");
     for (const text of SAMPLE_TEXT) await expect(root).toContainText(text);
