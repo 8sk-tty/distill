@@ -1,31 +1,78 @@
-// STUB (stage 0). Owner from stage 1: T1.4. Keep the exported signatures.
-import { createContext, useContext, type ReactNode } from "react";
+// Data layer entry (T1.4): thin React wrappers over the React-free store in ./store.ts.
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { DataStoreOptions, UseDataset } from "../internal/contracts.ts";
+import { useRenderContext } from "../renderer/context.ts";
+import type { SortSpec } from "../types.ts";
+import { consumerKey } from "./keys.ts";
+import { createDataStore, type DataStore } from "./store.ts";
 
-const DataContext = createContext<DataStoreOptions | null>(null);
+const DataContext = createContext<DataStore | null>(null);
 
+/** useLayoutEffect warns on the server in React 18; the store only needs the update before passive effects. */
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+const noopUnsubscribe = () => {};
+const noopSubscribe = () => noopUnsubscribe;
+const noState = () => undefined;
+
+/**
+ * One store per `datasets` object identity (= per parsed document). `resolvers`,
+ * `onResolverError` and `report` are read through the store's latest-ref at call time: a new
+ * identity of any of them causes no refetch and no new store (R1).
+ */
 export function DataProvider({ options, children }: { options: DataStoreOptions; children: ReactNode }) {
-  return <DataContext.Provider value={options}>{children}</DataContext.Provider>;
+  // Sort strings with the renderer's effective locale (deterministic across machines). Outside a
+  // renderer the store falls back to a fixed default locale.
+  let locale: string | undefined;
+  try {
+    locale = useRenderContext().formatters.locale;
+  } catch {
+    locale = undefined;
+  }
+  const holder = useRef<{ datasets: DataStoreOptions["datasets"]; store: DataStore } | null>(null);
+  if (holder.current === null || holder.current.datasets !== options.datasets) {
+    holder.current = { datasets: options.datasets, store: createDataStore(options, { locale }) };
+  }
+  const store = holder.current.store;
+  useIsomorphicLayoutEffect(() => {
+    store.setOptions(options);
+    store.setLocale(locale);
+  }, [store, options, locale]);
+  return <DataContext.Provider value={store}>{children}</DataContext.Provider>;
 }
 
+/**
+ * Subscribes the calling block to its dataset. The consumer is keyed by VALUE (block, dataset,
+ * sort, print maxRows): the frame builds a new request, `sort` array and `setSort` on every
+ * render, none of which may restart anything. Subscribing happens in the effect phase through
+ * `useSyncExternalStore`, so a discarded render fetches nothing and StrictMode's simulated
+ * unmount / remount makes one resolver call per page.
+ */
 export const useDataset: UseDataset = (request) => {
   const store = useContext(DataContext);
-  if (!request || !store) return undefined;
-  const entry = store.datasets[request.datasetKey];
-  if (entry?.status !== "ok") return undefined;
-  const ds = entry.dataset;
-  if (ds.type === "inline") {
-    if (request.purpose !== "screen") {
-      const rows = ds.rows.slice(0, request.maxRows);
-      return { kind: "print", status: rows.length ? "ready" : "empty", columns: ds.columns, rows, total: ds.rows.length, omitted: ds.rows.length - rows.length, complete: true };
-    }
-    return { kind: "inline", status: ds.rows.length ? "ready" : "empty", columns: ds.columns, rows: ds.rows, total: ds.rows.length, sort: request.sort, setSort: request.setSort };
-  }
-  if (ds.type === "ref") {
-    return {
-      kind: "ref", status: "loading", columns: ds.columns, total: undefined, sort: request.sort, setSort: request.setSort,
-      getRow: () => ({ state: "pending" }), ensureRange: () => {}, retry: () => {},
-    };
-  }
-  return undefined;
+  const setSortRef = useRef<((sort: SortSpec[]) => void) | undefined>(request?.setSort);
+  useIsomorphicLayoutEffect(() => {
+    setSortRef.current = request?.setSort;
+  });
+  const stableSetSort = useCallback((sort: SortSpec[]) => setSortRef.current?.(sort), []);
+
+  const key = request ? consumerKey(request) : undefined;
+  const consumer = useMemo(
+    () => (store && request ? store.createConsumer({ ...request, setSort: stableSetSort }) : null),
+    // Keyed by value on purpose: a new request object with equal values keeps the consumer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store, key, stableSetSort],
+  );
+
+  const purpose = request?.purpose ?? "screen";
+  const maxRows = request?.maxRows ?? 0;
+  const subscribe = useMemo(() => (consumer ? (listener: () => void) => consumer.subscribe(listener) : noopSubscribe), [consumer]);
+  const getSnapshot = consumer ? () => consumer.read(purpose, maxRows) : noState;
+  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+
+  useEffect(() => {
+    consumer?.setPurpose(purpose);
+  }, [consumer, purpose]);
+
+  return state;
 };
