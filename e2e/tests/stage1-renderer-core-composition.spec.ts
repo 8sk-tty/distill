@@ -90,13 +90,13 @@ test.describe("fallbacks and the version banner", () => {
   test("minRenderer too new: a banner above the document, the document still renders", async ({ page }) => {
     await page.goto(e2eUrl("compat/min-renderer-too-new"));
     await mounted(page);
-    const banner = page.locator("[data-distill-root] [role=status]");
+    const banner = page.locator('[data-distill-root] [data-tone="warning"]');
     await expect(banner).toHaveCount(1);
     await expect(banner).toContainText("9.0.0");
     await expect(page.locator("[data-distill-block=a]")).toHaveCount(1);
     // the banner comes before the first block in the document order
     const bannerFirst = await page.evaluate(() => {
-      const b = document.querySelector("[role=status]");
+      const b = document.querySelector('[data-tone="warning"]');
       const a = document.querySelector("[data-distill-block]");
       return !!b && !!a && !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
     });

@@ -40,12 +40,12 @@ describe("root element", () => {
 describe("banner and fallbacks", () => {
   test("minRenderer too new: a banner with the version, the document still renders", () => {
     const out = html({ document: sample("compat/min-renderer-too-new") });
-    expect(out).toContain('role="status"');
+    expect(out).toContain('data-tone="warning"');
     expect(out).toContain("9.0.0");
     expect(out).toContain("data-distill-block");
   });
   test("no banner for a document that fits", () => {
-    expect(html({ document: sample("clean/kpi-dashboard") })).not.toContain('role="status"');
+    expect(html({ document: sample("clean/kpi-dashboard") })).not.toContain('data-tone="warning"');
   });
   test("an unknown block: one invalid fallback, siblings survive", () => {
     const out = html({ document: sample("compat/unknown-block") });

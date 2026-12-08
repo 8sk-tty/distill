@@ -12,7 +12,7 @@ import { useBrowserPrintSnapshot } from "../print/fallback/index.ts";
 import { usePrintingMarker, usePrintPipeline } from "../print/pipeline/seams.ts";
 import { ReadinessProvider } from "../ready/index.tsx";
 import type { BlockDefinition, DistillErrorEvent, DistillHandle, DistillRendererProps, DistillState, RendererDiagnostic, Resolver, SortSpec } from "../types.ts";
-import { Banner } from "../ui/index.tsx";
+import { Banner, UiMessagesProvider } from "../ui/index.tsx";
 import { VERSION } from "../version.ts";
 import { BlockFrame } from "./block-frame.tsx";
 import { RenderContext } from "./context.ts";
@@ -150,6 +150,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
 
   const generationKey = buildGenerationKey({ version, mode: effectiveMode, target: effectiveTarget, state });
   const messages = getMessages(ctx?.formatters.locale ?? locale ?? "en");
+  // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.
+  const retryLabel = messages.retry;
+  const uiMessages = useMemo(() => ({ retry: retryLabel }), [retryLabel]);
 
   let body;
   if (ctx && doc) {
@@ -180,11 +183,13 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
       style={rootStyle(effectiveTarget)}
       {...{ [ATTR.root]: "", [ATTR.mode]: effectiveMode, [ATTR.target]: effectiveTarget, [ATTR.tier]: tier, [ATTR.theme]: theme }}
     >
-      <DataProvider options={{ datasets: doc?.datasets ?? NO_DATASETS, resolvers: resolversRef.current, onResolverError, report }}>
-        <ReadinessProvider generationKey={generationKey} timeout={readyTimeout} rootRef={rootRef} onReady={onReady} onTimeout={onTimeout}>
-          {body}
-        </ReadinessProvider>
-      </DataProvider>
+      <UiMessagesProvider value={uiMessages}>
+        <DataProvider options={{ datasets: doc?.datasets ?? NO_DATASETS, resolvers: resolversRef.current, onResolverError, report }}>
+          <ReadinessProvider generationKey={generationKey} timeout={readyTimeout} rootRef={rootRef} onReady={onReady} onTimeout={onTimeout}>
+            {body}
+          </ReadinessProvider>
+        </DataProvider>
+      </UiMessagesProvider>
     </div>
   );
 });
