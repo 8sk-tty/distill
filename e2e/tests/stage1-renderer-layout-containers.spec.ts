@@ -5,7 +5,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
-const GAP = 16; // PAIR_GAP_PX
+const GAP = 16; // = PAIR_GAP_PX (internal/geometry.ts); e2e does not import react sources, keep in sync
 
 const block = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"]`);
 
@@ -271,4 +271,6 @@ test.describe("switch", () => {
 //  - a switch with 6+ tab candidates and printAs "current" / "hide" in report mode (printAs defaults are
 //    proven by `bun test`: test/layout-switch.test.ts),
 //  - a document with a hidden candidate inside a switch (visibility on a candidate),
-//  - a controlled `state` prop with a stale switch id (state.switch[...] pointing at a removed candidate).
+//  - a controlled `state` prop with a stale switch id (state.switch[...] pointing at a removed candidate),
+//  - a grid placed DIRECTLY inside another grid (no sample has one; a grid inside a switch candidate is
+//    covered above by kpi-dashboard `period` > q3 / q4 grids).

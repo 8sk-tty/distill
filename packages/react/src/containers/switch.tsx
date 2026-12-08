@@ -1,4 +1,5 @@
 import type { ContainerComponentProps } from "../internal/contracts.ts";
+import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { Select, Tabs } from "../ui/index.tsx";
@@ -50,7 +51,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
       );
     }
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }}>
         {candidates.map((c) => (
           <section key={c.node.path} style={{ minWidth: 0 }}>
             <h3 className="ds:font-semibold">{c.label}</h3>
