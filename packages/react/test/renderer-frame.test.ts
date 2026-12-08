@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument, type OkBlockNode, type ParsedDocument } from "@8sk-tty/distill-schema";
 import { buildBlockProps } from "../src/renderer/block-props.ts";
-import { createBoundaryGuard, deriveFromError, deriveFromProps, INITIAL_BOUNDARY } from "../src/renderer/boundary-state.ts";
+import { createRenderEventGuard, deriveFromError, deriveFromProps, INITIAL_BOUNDARY } from "../src/renderer/boundary-state.ts";
 import { dataPurpose } from "../src/renderer/data-purpose.ts";
+import { createReporter } from "../src/renderer/diagnostics.ts";
 import { buildDataRequest, detectMissingResolver, missingResolverDiagnostic, settleInputs } from "../src/renderer/request.ts";
 import { rootStyle } from "../src/renderer/root.ts";
-import { entryStatus, recordStatus, sameInputs } from "../src/renderer/settle-status.ts";
+import { createStatusMirror, entryStatus, recordStatus, sameInputs } from "../src/renderer/settle-status.ts";
 import { DEFAULT_PRINT_MAX_ROWS } from "../src/internal/constants.ts";
-import type { DatasetState, Target } from "../src/types.ts";
+import type { DatasetState, RendererDiagnostic, Target } from "../src/types.ts";
 import { VERSION } from "../src/version.ts";
 
 const SAMPLES = join(import.meta.dirname, "../../../samples");
@@ -104,7 +105,15 @@ describe("missing resolver (seam decision 4)", () => {
   });
   test("the diagnostic is a resolver_missing warning at the dataset path with the block id", () => {
     const d = missingResolverDiagnostic(table.block, "ds", "orders");
-    expect(d).toMatchObject({ code: "resolver_missing", path: ["datasets", "ds"], blockId: table.block.id });
+    // the data layer's path: same code + path, so report() collapses both reports into one
+    expect(d).toMatchObject({ code: "resolver_missing", path: ["datasets", "ds", "sourceKey"], blockId: table.block.id });
+  });
+  test("the renderer's report and the data layer's report dedupe to one event", () => {
+    const out: RendererDiagnostic[] = [];
+    const reporter = createReporter((x) => out.push(x));
+    reporter.report(missingResolverDiagnostic(table.block, "ds", "orders")); // the frame
+    reporter.report({ code: "resolver_missing", severity: "warning", category: "semantic", path: ["datasets", "ds", "sourceKey"], message: "data layer" });
+    expect(out).toHaveLength(1);
   });
 });
 
@@ -169,6 +178,75 @@ describe("settle status mirror (data-distill-status)", () => {
   });
 });
 
+describe("status mirror writes the attribute through the element (no React state)", () => {
+  const fakeEl = () => {
+    const attrs = new Map<string, string>([["data-s", "pending"]]);
+    let writes = 0;
+    return {
+      el: {
+        getAttribute: (n: string) => attrs.get(n) ?? null,
+        setAttribute: (n: string, v: string) => {
+          writes++;
+          attrs.set(n, v);
+        },
+      },
+      attr: () => attrs.get("data-s"),
+      writes: () => writes,
+    };
+  };
+  test("pending → success → empty, written on the element", () => {
+    const f = fakeEl();
+    const m = createStatusMirror("data-s");
+    m.attach(f.el);
+    m.record("success", ["a"]);
+    expect(f.attr()).toBe("success");
+    m.record("empty", ["a"]);
+    expect(f.attr()).toBe("empty");
+    m.record("error", ["a"]);
+    expect(f.attr()).toBe("error");
+  });
+  test("changed inputs reset it to pending on sync; the same inputs keep it", () => {
+    const f = fakeEl();
+    const m = createStatusMirror("data-s");
+    m.attach(f.el);
+    m.record("success", ["a", 1]);
+    m.sync(["a", 1]);
+    expect(f.attr()).toBe("success");
+    m.sync(["a", 2]);
+    expect(f.attr()).toBe("pending");
+    m.record("success", ["a", 2]); // the block settled for the new inputs
+    m.sync(["a", 2]);
+    expect(f.attr()).toBe("success");
+  });
+  test("a repeated report with the same status and inputs writes nothing", () => {
+    const f = fakeEl();
+    const m = createStatusMirror("data-s");
+    m.attach(f.el);
+    m.record("success", ["a"]);
+    const w = f.writes();
+    m.record("success", ["a"]);
+    m.sync(["a"]);
+    expect(f.writes()).toBe(w);
+  });
+  test("before the element exists (or after it unmounted) nothing throws, and attach does not rewrite", () => {
+    const m = createStatusMirror("data-s");
+    m.record("success", ["a"]);
+    const f = fakeEl();
+    m.attach(f.el);
+    m.attach(null);
+    m.sync(["a"]);
+    expect(f.attr()).toBe("pending"); // JSX renders "pending"; the effect after commit syncs
+  });
+  test("a report that arrives before attach is applied by the next sync", () => {
+    const m = createStatusMirror("data-s");
+    const f = fakeEl();
+    m.record("empty", ["a"]);
+    m.attach(f.el);
+    m.sync(["a"]);
+    expect(f.attr()).toBe("empty");
+  });
+});
+
 describe("block error boundary pure state", () => {
   test("an error switches to the failed state and keeps the error", () => {
     const err = new Error("boom");
@@ -179,11 +257,24 @@ describe("block error boundary pure state", () => {
     expect(deriveFromProps(failed, 1)).toBe(failed);
     expect(deriveFromProps(failed, 2)).toEqual({ ...INITIAL_BOUNDARY, resetKey: 2 });
   });
-  test("the render event is claimed once per failure (StrictMode / re-render safe)", () => {
-    const g = createBoundaryGuard();
-    expect(g.claim(1)).toBe(true);
-    expect(g.claim(1)).toBe(false);
-    expect(g.claim(2)).toBe(true);
+  test("the render event is claimed once per (document version, node path), at renderer level", () => {
+    const g = createRenderEventGuard();
+    expect(g.claim(1, "root.children[0]")).toBe(true);
+    // StrictMode / a re-render / a remount of the boundary / the print copy: same version + path
+    expect(g.claim(1, "root.children[0]")).toBe(false);
+    expect(g.claim(1, "root.children[1]")).toBe(true); // another block
+    expect(g.claim(2, "root.children[0]")).toBe(true); // a new document starts again
+    expect(g.claim(2, "root.children[0]")).toBe(false);
+  });
+  test("one guard shared by the screen tree and the print copy collapses their events", () => {
+    const shared = createRenderEventGuard();
+    const emitted: string[] = [];
+    const boundary = (tree: string) => {
+      if (shared.claim(7, "root.children[3]")) emitted.push(tree);
+    };
+    boundary("screen");
+    boundary("print-copy");
+    expect(emitted).toEqual(["screen"]);
   });
 });
 

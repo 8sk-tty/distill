@@ -6,6 +6,7 @@ import {
   analyzeCapabilities,
   createReporter,
   diagnosticKey,
+  nodeFallback,
   nodePathToDiagnosticPath,
   planStaticEmit,
   SUPPORTED_CHART_TYPES,
@@ -30,6 +31,21 @@ function load(name: string, rendererVersion = VERSION) {
 }
 const codes = (ds: { code: string }[]) => [...new Set(ds.map((d) => d.code))].sort();
 type OkRoot = Extract<ParsedDocument["root"], { status: "ok" }>;
+
+/** The capability fallback of the node at `path` (the frame reads this: there is no second source). */
+function fallbackAt(doc: ParsedDocument, path: string, custom: string[] = []) {
+  const find = (n: ParsedDocument["root"]): ParsedDocument["root"] | undefined => {
+    if (n.path === path) return n;
+    if (n.status !== "ok") return undefined;
+    for (const c of n.children) {
+      const hit = find(c);
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  const node = find(doc.root);
+  return node ? nodeFallback(doc, node, new Set(custom)) : undefined;
+}
 
 describe("capability diagnostics (every manifest entry)", () => {
   for (const [name, expected] of Object.entries(manifest.reserved)) {
@@ -67,16 +83,16 @@ describe("capability diagnostics (every manifest entry)", () => {
 
 describe("capability fallbacks (per node path)", () => {
   test("a reserved chart type and a url dataset fall back as unsupported; siblings do not", () => {
-    const pie = analyzeCapabilities(load("reserved/pie-chart").document, "dashboard", new Set());
-    expect(pie.fallbacks.get("root.children[0]")).toEqual({ kind: "unsupported" });
-    expect(pie.fallbacks.has("root.children[1]")).toBe(false);
-    const url = analyzeCapabilities(load("reserved/url-dataset").document, "dashboard", new Set());
-    expect(url.fallbacks.get("root.children[0]")).toEqual({ kind: "unsupported" });
-    expect(url.fallbacks.has("root.children[1]")).toBe(false);
+    const pie = load("reserved/pie-chart").document;
+    expect(fallbackAt(pie, "root.children[0]")).toEqual({ kind: "unsupported" });
+    expect(fallbackAt(pie, "root.children[1]")).toBeUndefined();
+    const url = load("reserved/url-dataset").document;
+    expect(fallbackAt(url, "root.children[0]")).toEqual({ kind: "unsupported" });
+    expect(fallbackAt(url, "root.children[1]")).toBeUndefined();
   });
   test("filters and segmented do not make a block fall back", () => {
-    expect(analyzeCapabilities(load("reserved/filters").document, "dashboard", new Set()).fallbacks.size).toBe(0);
-    expect(analyzeCapabilities(load("reserved/segmented-switch").document, "dashboard", new Set()).fallbacks.size).toBe(0);
+    expect(fallbackAt(load("reserved/filters").document, "root.children[0]")).toBeUndefined();
+    expect(fallbackAt(load("reserved/segmented-switch").document, "root.children[0]")).toBeUndefined();
   });
   test("the supported chart types are exactly bar / line / area", () => {
     expect([...SUPPORTED_CHART_TYPES].sort()).toEqual(["area", "bar", "line"]);
@@ -101,8 +117,8 @@ describe("capability fallbacks (per node path)", () => {
         children: [{ status: "ok", path: "root.children[0]", block: { id: "c", type: "custom", name: "funnel" }, children: [] }],
       },
     };
-    expect(analyzeCapabilities(fake, "dashboard", new Set()).fallbacks.get("root.children[0]")).toEqual({ kind: "unsupported" });
-    expect(analyzeCapabilities(fake, "dashboard", new Set(["funnel"])).fallbacks.has("root.children[0]")).toBe(false);
+    expect(fallbackAt(fake, "root.children[0]")).toEqual({ kind: "unsupported" });
+    expect(fallbackAt(fake, "root.children[0]", ["funnel"])).toBeUndefined();
   });
   test("an ok block whose dataset entry is missing or invalid falls back as data-error", () => {
     const parsed = load("reserved/filters");
@@ -119,12 +135,11 @@ describe("capability fallbacks (per node path)", () => {
         ],
       },
     };
-    const { fallbacks, diagnostics } = analyzeCapabilities(fake, "dashboard", new Set());
-    expect(fallbacks.get("root.children[0]")).toEqual({ kind: "data-error" });
-    expect(fallbacks.get("root.children[1]")).toEqual({ kind: "data-error" });
-    expect(diagnostics.map((d) => d.code)).not.toContain("unsupported_dataset");
+    expect(fallbackAt(fake, "root.children[0]")).toEqual({ kind: "data-error" });
+    expect(fallbackAt(fake, "root.children[1]")).toEqual({ kind: "data-error" });
+    expect(analyzeCapabilities(fake, "dashboard", new Set()).diagnostics.map((d) => d.code)).not.toContain("unsupported_dataset");
   });
-  test("hidden blocks (R3) produce neither fallbacks nor diagnostics for the effective mode", () => {
+  test("hidden blocks (R3) produce no diagnostics for the effective mode", () => {
     const doc = load("reserved/pie-chart").document;
     const root = doc.root as OkRoot;
     const hidden: ParsedDocument = {
@@ -137,7 +152,6 @@ describe("capability fallbacks (per node path)", () => {
       },
     };
     expect(analyzeCapabilities(hidden, "dashboard", new Set()).diagnostics).toEqual([]);
-    expect(analyzeCapabilities(hidden, "dashboard", new Set()).fallbacks.size).toBe(0);
     expect(codes(analyzeCapabilities(hidden, "report", new Set()).diagnostics)).toEqual(["unsupported_chart_type"]);
   });
   test("mode slides is rendered as report and warns once", () => {
@@ -193,33 +207,62 @@ describe("report() dedupe (R2)", () => {
 describe("planStaticEmit (R2, StrictMode safe)", () => {
   const ok = load("compat/unknown-block");
   const cap: RendererDiagnostic[] = [];
-  test("emits once; the second effect run with the same key emits nothing", () => {
+  const pie = load("reserved/pie-chart");
+  const capOf = (mode: Mode) => analyzeCapabilities(pie.document, mode, new Set()).diagnostics;
+  const sent = (e: ReturnType<typeof planStaticEmit>["event"]) => (e && "diagnostics" in e ? codes(e.diagnostics) : null);
+
+  test("emits once; the second effect run with the returned state emits nothing", () => {
     const first = planStaticEmit(undefined, ok, cap, 1, "dashboard");
     expect(first.event).toEqual({ kind: "diagnostics", diagnostics: ok.diagnostics });
-    const second = planStaticEmit(first.key, ok, cap, 1, "dashboard");
+    const second = planStaticEmit(first.state, ok, cap, 1, "dashboard");
     expect(second.event).toBeUndefined();
-    expect(second.key).toBe(first.key);
   });
   test("parser and capability diagnostics are ONE event", () => {
-    const r = load("reserved/pie-chart");
-    const { diagnostics } = analyzeCapabilities(r.document, "dashboard", new Set());
-    const plan = planStaticEmit(undefined, r, diagnostics, 1, "dashboard");
+    const plan = planStaticEmit(undefined, pie, capOf("dashboard"), 1, "dashboard");
     expect(plan.event?.kind).toBe("diagnostics");
-    expect(plan.event && "diagnostics" in plan.event && codes(plan.event.diagnostics)).toEqual(["unsupported_chart_type"]);
+    expect(sent(plan.event)).toEqual(["unsupported_chart_type"]);
   });
   test("no event when the combined list is empty", () => {
     expect(planStaticEmit(undefined, load("clean/kpi-dashboard"), [], 1, "dashboard").event).toBeUndefined();
   });
-  test("a new document version or mode emits again", () => {
+  test("a new document version or a new EFFECTIVE mode starts a new batch: the full list again", () => {
     const a = planStaticEmit(undefined, ok, cap, 1, "dashboard");
-    expect(planStaticEmit(a.key, ok, cap, 2, "dashboard").event).toBeDefined();
-    expect(planStaticEmit(a.key, ok, cap, 1, "report").event).toBeDefined();
+    expect(planStaticEmit(a.state, ok, cap, 2, "dashboard").event).toBeDefined();
+    expect(planStaticEmit(a.state, ok, cap, 1, "report").event).toBeDefined();
   });
-  test("a whole-document failure is one fatal event, once", () => {
+  test("report → slides (same effective mode) sends only the NEW unsupported_mode diagnostic", () => {
+    const rep = planStaticEmit(undefined, pie, capOf("report"), 1, "report");
+    expect(sent(rep.event)).toEqual(["unsupported_chart_type"]);
+    const slides = planStaticEmit(rep.state, pie, capOf("slides"), 1, "report");
+    expect(slides.event?.kind).toBe("diagnostics");
+    expect(sent(slides.event)).toEqual(["unsupported_mode"]);
+    // slides → report: nothing new; report → slides again: already emitted in this scope
+    const back = planStaticEmit(slides.state, pie, capOf("report"), 1, "report");
+    expect(back.event).toBeUndefined();
+    expect(planStaticEmit(back.state, pie, capOf("slides"), 1, "report").event).toBeUndefined();
+  });
+  test("each code + path is emitted at most once within a document and effective mode", () => {
+    const out: string[] = [];
+    let state: ReturnType<typeof planStaticEmit>["state"] | undefined;
+    for (const mode of ["report", "slides", "report", "slides", "report"] as const) {
+      const plan = planStaticEmit(state, pie, capOf(mode), 1, "report");
+      state = plan.state;
+      if (plan.event && "diagnostics" in plan.event) out.push(...plan.event.diagnostics.map(diagnosticKey));
+    }
+    expect(out.length).toBe(new Set(out).size);
+  });
+  test("a changed effective mode forgets what was emitted (dashboard → report → dashboard re-emits)", () => {
+    const a = planStaticEmit(undefined, pie, capOf("dashboard"), 1, "dashboard");
+    const b = planStaticEmit(a.state, pie, capOf("report"), 1, "report");
+    expect(sent(b.event)).toEqual(["unsupported_chart_type"]);
+    expect(sent(planStaticEmit(b.state, pie, capOf("dashboard"), 1, "dashboard").event)).toEqual(["unsupported_chart_type"]);
+  });
+  test("a whole-document failure is one fatal event, once per document version", () => {
     const bad = safeParseDocument("nope");
     const first = planStaticEmit(undefined, bad, [], 1, "dashboard");
     expect(first.event?.kind).toBe("fatal");
-    expect(planStaticEmit(first.key, bad, [], 1, "dashboard").event).toBeUndefined();
+    expect(planStaticEmit(first.state, bad, [], 1, "dashboard").event).toBeUndefined();
+    expect(planStaticEmit(first.state, bad, [], 2, "dashboard").event?.kind).toBe("fatal");
   });
   test("the manifest's combined sets are what one event carries (compat incl. renderer version)", () => {
     for (const [name, entry] of Object.entries(manifest.compat)) {

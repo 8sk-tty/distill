@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applySort, applySwitch, EMPTY_STATE, initialState, resolveControlledState, stableStringify, statesEqual } from "../src/renderer/state.ts";
+import { applySort, applySwitch, createStateStore, EMPTY_STATE, initialState, resolveControlledState, stableStringify, statesEqual } from "../src/renderer/state.ts";
 import { buildGenerationKey, nextDocumentVersion, resolverKeyString, stableArray } from "../src/renderer/stability.ts";
 import type { DistillState } from "../src/types.ts";
 
@@ -98,6 +98,53 @@ describe("state helpers", () => {
     expect(resolveControlledState(undefined, a)).toBe(a);
   });
   test("stableStringify sorts keys", () => {
+    expect(stableStringify({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(stableStringify({ a: [{ c: 2, d: 1 }], b: 1 }));
+  });
+});
+
+describe("state store: updates build on the last EMITTED state", () => {
+  const sort = [{ field: "x", dir: "asc" as const }];
+  test("controlled: two updates before the parent re-renders both survive", () => {
+    const parentState: DistillState = { switch: {}, sort: {} };
+    const store = createStateStore(parentState);
+    store.sync(parentState); // render with the controlled `state` prop
+    const emitted: DistillState[] = [];
+    const a = store.apply((s) => applySwitch(s, "a", "1"));
+    if (a) emitted.push(a);
+    const b = store.apply((s) => applySort(s, "t", sort)); // the parent has NOT re-rendered yet
+    if (b) emitted.push(b);
+    expect(emitted).toHaveLength(2);
+    expect(emitted[1]).toEqual({ switch: { a: "1" }, sort: { t: sort } });
+    expect(store.get()).toBe(emitted[1]);
+  });
+  test("the next render resyncs from the state prop (the parent may have ignored a change)", () => {
+    const store = createStateStore(EMPTY_STATE);
+    store.apply((s) => applySwitch(s, "a", "1"));
+    const fromParent: DistillState = { switch: { z: "9" }, sort: {} };
+    store.sync(fromParent);
+    expect(store.get()).toBe(fromParent);
+    expect(store.apply((s) => applySwitch(s, "b", "2"))).toEqual({ switch: { z: "9", b: "2" }, sort: {} });
+  });
+  test("a change that changes nothing emits nothing and keeps the identity", () => {
+    const store = createStateStore({ switch: { a: "1" }, sort: {} });
+    const before = store.get();
+    expect(store.apply((s) => applySwitch(s, "a", "1"))).toBeUndefined();
+    expect(store.get()).toBe(before);
+  });
+  test("uncontrolled: the store is the state, two updates in one tick both survive", () => {
+    const store = createStateStore(initialState({ switch: { s: "x" } }));
+    store.apply((s) => applySwitch(s, "a", "1"));
+    store.apply((s) => applySort(s, "t", sort));
+    expect(store.get()).toEqual({ switch: { s: "x", a: "1" }, sort: { t: sort } });
+  });
+  test("sync keeps the identity while the controlled value is equal (no churn)", () => {
+    const store = createStateStore(EMPTY_STATE);
+    const a: DistillState = { switch: { a: "1" }, sort: {} };
+    store.sync(a);
+    store.sync({ sort: {}, switch: { a: "1" } });
+    expect(store.get()).toBe(a);
+  });
+  test("stableStringify still sorts keys", () => {
     expect(stableStringify({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(stableStringify({ a: [{ c: 2, d: 1 }], b: 1 }));
   });
 });
