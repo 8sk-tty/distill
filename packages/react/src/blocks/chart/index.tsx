@@ -17,8 +17,11 @@ import {
   shouldAnimate,
   thinValues,
   toFiniteNumber,
+  STACK_PREFIX,
+  stackDataKey,
   toChartRows,
   uniqueTickValues,
+  withLineStack,
   X_KEY,
   xFormatterKind,
   type ChartRow,
@@ -32,6 +35,8 @@ const ANIMATION_MS = 300;
  * (the Y axis re-measures its labels right after mounting) and than the gap between animation frames.
  */
 const QUIET_MS = 150;
+/** If the animation frame has not run this long after it was queued (hidden tab), check anyway. */
+const RAF_FALLBACK_MS = 100;
 
 // Theme tokens (theme.css): axis text, grid lines and tooltip cursor. SVG props take the variable string.
 const MUTED = "var(--ds-muted-fg)";
@@ -97,7 +102,11 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const columns = useStableArray<Column>(data?.columns ?? []);
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
-  const chartRows = useMemo(() => toChartRows(sourceRows, cp.x, fields), [sourceRows, cp.x, fields.join("\u0000")]);
+  const stackLine = cp.stacked && cp.chartType === "line";
+  const chartRows = useMemo(() => {
+    const rows = toChartRows(sourceRows, cp.x, fields);
+    return stackLine ? withLineStack(rows, fields) : rows;
+  }, [sourceRows, cp.x, fields.join("\u0000"), stackLine]);
   // A series without any value draws no geometry (and may render no group), so only series with data are probed.
   const seriesWithPoints = fields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
 
@@ -119,7 +128,6 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   const [settled, setSettled] = useState<Settled | undefined>(undefined);
   const [animationOffFor, setAnimationOff] = useState<object | undefined>(undefined);
-  const rootRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<HTMLDivElement>(null);
   // reportSettled is a fresh closure on most renders: read it through a ref, never as a dependency.
   const reportRef = useRef(reportSettled);
@@ -147,6 +155,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     let done = false;
     let animationOff = !animate;
     let frame = 0;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
     let quietTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = (status: SettleStatus) => {
       if (cancelled || done) return;
@@ -167,9 +176,15 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const schedule = () => {
       if (quietTimer !== undefined) clearTimeout(quietTimer);
       quietTimer = setTimeout(() => {
-        // rAF does not run in a hidden tab (a PDF run, a background tab): check on the timer instead.
-        if (document.hidden) check();
-        else frame = requestAnimationFrame(check);
+        // Check in a frame, but race it with a short timer: rAF never runs in a hidden tab, including a
+        // tab that became hidden after the frame was queued (a PDF run, a background tab).
+        const run = () => {
+          cancelAnimationFrame(frame);
+          if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+          check();
+        };
+        frame = requestAnimationFrame(run);
+        fallbackTimer = setTimeout(run, RAF_FALLBACK_MS);
       }, QUIET_MS);
     };
     // Pointer-driven changes (tooltip box, cursor, active dot) are not "the chart still moving".
@@ -184,6 +199,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       cancelled = true;
       observer.disconnect();
       cancelAnimationFrame(frame);
+      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
       if (quietTimer !== undefined) clearTimeout(quietTimer);
     };
   }, [token]);
@@ -200,7 +216,6 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   const settledAttr = decision.settle ?? (settled?.token === token ? settled.status : undefined);
   const rootProps = {
-    ref: rootRef,
     "data-distill-chart": chartType,
     "data-distill-settled": settledAttr,
     className: "ds:w-full ds:min-w-0",
@@ -241,6 +256,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         cp={cp}
         columns={columns}
         rows={chartRows}
+        stackLine={stackLine}
         labels={labels}
         format={format}
         tier={tier}
@@ -249,7 +265,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         animate={animate && animationOffFor !== token}
         printSize={target === "print" ? printChartSize(width) : undefined}
         screenHeight={screenChartHeight(tier)}
-        label={block.title ?? block.description ?? labels.join(", ")}
+        label={block.title || block.description || labels.join(", ")}
         plotRef={plotRef}
       />
     );
@@ -276,6 +292,8 @@ interface PlotAreaProps {
   cp: ChartProps;
   columns: readonly Column[];
   rows: ChartRow[];
+  /** stacked line: the lines are drawn from the cumulative values (own values stay in the rows). */
+  stackLine: boolean;
   labels: string[];
   format: Formatters;
   tier: Tier;
@@ -341,7 +359,13 @@ function PlotArea(p: PlotAreaProps) {
             trigger={tier === "narrow" ? "click" : "hover"}
             isAnimationActive={false}
             labelFormatter={formatX}
-            formatter={(value, _name, item) => formatValue(value, String(item.dataKey))}
+            formatter={(value, _name, item) => {
+              // Each series shows its OWN value: for a stacked line the plotted value is the cumulative one.
+              const key = String(item.dataKey);
+              const field = key.startsWith(STACK_PREFIX) ? key.slice(STACK_PREFIX.length) : key;
+              const own = (item.payload as ChartRow | undefined)?.[field];
+              return formatValue(own ?? value, field);
+            }}
             contentStyle={{ background: "var(--ds-card)", color: "var(--ds-card-fg)", border: `1px solid ${GRID}`, borderRadius: "var(--ds-radius)", fontSize: 12 }}
             labelStyle={{ color: "var(--ds-card-fg)" }}
             itemStyle={{ color: "var(--ds-card-fg)" }}
@@ -358,7 +382,7 @@ function PlotArea(p: PlotAreaProps) {
         return (
           <Line
             key={key}
-            dataKey={s.field}
+            dataKey={p.stackLine ? stackDataKey(s.field) : s.field}
             name={name}
             type="monotone"
             stroke={color}

@@ -134,6 +134,11 @@ describe("chart block markup (server render)", () => {
     };
     expect(render({ data: ref })).toContain('data-distill-settled="error"');
   });
+  test("stacked line renders (stacking applies to line too) and an empty title falls back to the series labels", () => {
+    const html = render({ chartType: "line", stacked: true, title: "", target: "print", mode: "report", series: [{ field: "sales" }, { field: "mrr", label: "MRR" }] });
+    expect(html).toContain("recharts-wrapper");
+    expect(html).toContain('aria-label="売上, MRR"');
+  });
   test("chart without a title still gets an accessible name (series labels)", () => {
     const html = render({ title: undefined, target: "print", mode: "report", series: [{ field: "sales" }, { field: "mrr", label: "MRR" }] });
     expect(html).toContain('aria-label="売上, MRR"');

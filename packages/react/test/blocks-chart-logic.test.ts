@@ -17,7 +17,9 @@ import {
   thinValues,
   toFiniteNumber,
   toChartRows,
+  stackDataKey,
   uniqueTickValues,
+  withLineStack,
   xFormatterKind,
 } from "../src/blocks/chart/logic.ts";
 import { PRINT_CHART } from "../src/internal/geometry.ts";
@@ -304,9 +306,45 @@ describe("isInteractionMutation (pointer moves must not restart the quiet timer)
     expect(isInteractionMutation({ target: el(false), addedNodes: [el(true)], removedNodes: [] })).toBe(true);
     expect(isInteractionMutation({ target: el(false), addedNodes: [], removedNodes: [el(true), el(true)] })).toBe(true);
   });
+  test("a Text node (tooltip text changes are characterData mutations) is resolved to its parent element", () => {
+    const text = (inside: boolean) => ({ nodeType: 3, parentElement: el(inside) });
+    expect(isInteractionMutation({ target: text(true) })).toBe(true);
+    expect(isInteractionMutation({ target: text(false) })).toBe(false);
+    // a detached Text node has no parent: not an interaction, and it must not throw
+    expect(isInteractionMutation({ target: { nodeType: 3, parentElement: null } })).toBe(false);
+    expect(isInteractionMutation({ target: el(false), addedNodes: [text(true)] })).toBe(true);
+  });
   test("a change to the chart itself is not", () => {
     expect(isInteractionMutation({ target: el(false) })).toBe(false);
     expect(isInteractionMutation({ target: el(false), addedNodes: [el(true), el(false)] })).toBe(false);
     expect(isInteractionMutation({ target: {} })).toBe(false);
+  });
+});
+
+describe("withLineStack (stacked line charts)", () => {
+  const rows = [
+    { __x: "a", s1: 1, s2: 2, s3: 3 },
+    { __x: "b", s1: null, s2: 5, s3: 1 },
+    { __x: "c", s1: 4, s2: null, s3: 2 },
+    { __x: "d", s1: null, s2: null, s3: null },
+  ];
+  const out = withLineStack(rows, ["s1", "s2", "s3"]);
+  test("running total in series order, under the stack key", () => {
+    expect(out[0]).toMatchObject({ [stackDataKey("s1")]: 1, [stackDataKey("s2")]: 3, [stackDataKey("s3")]: 6 });
+  });
+  test("a null stays a gap and does not contribute to the series above", () => {
+    expect(out[1]).toMatchObject({ [stackDataKey("s1")]: null, [stackDataKey("s2")]: 5, [stackDataKey("s3")]: 6 });
+    expect(out[2]).toMatchObject({ [stackDataKey("s1")]: 4, [stackDataKey("s2")]: null, [stackDataKey("s3")]: 6 });
+    expect(out[3]).toMatchObject({ [stackDataKey("s1")]: null, [stackDataKey("s2")]: null, [stackDataKey("s3")]: null });
+  });
+  test("own values are kept (the tooltip shows them) and the input is not changed", () => {
+    expect(out.map((r) => [r.s1, r.s2, r.s3])).toEqual(rows.map((r) => [r.s1, r.s2, r.s3]));
+    expect(out.map((r) => r.__x)).toEqual(["a", "b", "c", "d"]);
+    expect(rows[0]).toEqual({ __x: "a", s1: 1, s2: 2, s3: 3 });
+    expect(Object.keys(rows[0]!)).toHaveLength(4);
+  });
+  test("no series / no rows", () => {
+    expect(withLineStack([], ["s1"])).toEqual([]);
+    expect(withLineStack([{ __x: "a" }], [])).toEqual([{ __x: "a" }]);
   });
 });

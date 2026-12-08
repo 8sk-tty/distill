@@ -175,6 +175,33 @@ export function toChartRows(rows: readonly Row[], x: string, fields: readonly st
   });
 }
 
+/** Key of the cumulative value of a stacked line series (the series' own value stays under its field). */
+export const STACK_PREFIX = "__stack:";
+export const stackDataKey = (field: string): string => STACK_PREFIX + field;
+
+/**
+ * Stacked line charts: adds, per series, the running total over the series up to and including it
+ * (in series order) under `stackDataKey(field)`. A null stays a gap (its cumulative is null) and
+ * does not contribute to the series above it. The own values are left untouched so the tooltip can
+ * show them. Returns new rows; the input is not changed.
+ */
+export function withLineStack(rows: readonly ChartRow[], fields: readonly string[]): ChartRow[] {
+  return rows.map((row) => {
+    const out: ChartRow = { ...row };
+    let total = 0;
+    for (const field of fields) {
+      const v = row[field];
+      if (typeof v === "number") {
+        total += v;
+        out[stackDataKey(field)] = total;
+      } else {
+        out[stackDataKey(field)] = null;
+      }
+    }
+    return out;
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Quiet detection
 // ---------------------------------------------------------------------------
@@ -187,8 +214,10 @@ type MutationNode = object;
 /** True when a DOM mutation only reflects the pointer (tooltip / cursor), which must not restart the quiet timer. */
 export function isInteractionMutation(record: { target: MutationNode; addedNodes?: ArrayLike<MutationNode>; removedNodes?: ArrayLike<MutationNode> }): boolean {
   const inside = (n: MutationNode) => {
-    const el = n as { closest?: (selector: string) => unknown };
-    return typeof el.closest === "function" && el.closest(INTERACTION_SELECTOR) !== null;
+    // Tooltip text changes arrive as characterData mutations on a Text node, which has no closest().
+    const node = n as { nodeType?: number; parentElement?: MutationNode | null };
+    const el = (node.nodeType === 3 ? node.parentElement : n) as { closest?: (selector: string) => unknown } | null | undefined;
+    return !!el && typeof el.closest === "function" && el.closest(INTERACTION_SELECTOR) !== null;
   };
   const nodes = [...Array.from(record.addedNodes ?? []), ...Array.from(record.removedNodes ?? [])];
   // A target inside the tooltip / cursor, or a change that only adds / removes such an element.
