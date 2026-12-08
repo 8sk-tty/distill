@@ -1,8 +1,8 @@
-// T1.4 data layer, observable on the stubs. The stub Table never calls `ensureRange` and never
-// reports settled, so only what the store does on its own is visible here: the first page, the
-// print fetch, StrictMode safety. Scroll windows, eviction, sort aborts, failed-page retry and the
-// DOM row bound are proven by `bun test` (packages/react/test/data-*.test.ts) and, with the real
-// table, by the manager after the merge ([M]).
+// T1.4 data layer, observed with the real table: the resolver calls the store makes for a ref dataset
+// on screen (the first page, and later ranges only when the table asks for them), the print fetch, and
+// StrictMode safety. Scroll windows, eviction, sort aborts, failed-page retry and the DOM row bound are
+// proven by `bun test` (packages/react/test/data-*.test.ts) and by the table / T1.13 specs.
+// No fixed sleeps: every wait is a condition (a poll, or the readiness attribute the renderer exposes).
 import { expect, test, type Page } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
@@ -10,9 +10,16 @@ type Call = { sourceKey: string; page: number; aborted: boolean };
 
 const calls = (page: Page): Promise<Call[]> => page.evaluate(() => (window as unknown as { __distill: { resolverCalls: Call[] } }).__distill.resolverCalls.map((c) => ({ ...c })));
 
+const root = (page: Page) => page.locator("[data-distill-root]");
+const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+
+/**
+ * The page is idle: the renderer says it is ready (the table settled, so its requests are done) and
+ * two animation frames have passed, which is when a wrongly duplicated call would already show up.
+ */
 async function settle(page: Page): Promise<void> {
-  // The e2e page is idle after the first requests; give late (wrongly duplicated) calls a chance to show up.
-  await page.waitForTimeout(600);
+  await expect(root(page)).toHaveAttribute("data-distill-ready", "true");
+  await frames(page);
 }
 
 test.describe("ref dataset on screen (StrictMode page)", () => {
@@ -29,9 +36,13 @@ test.describe("ref dataset on screen (StrictMode page)", () => {
   test("a slow resolver is not aborted by the StrictMode remount (loading state stays alive)", async ({ page }) => {
     await page.goto(e2eUrl("clean/ref-table", { delay: 800 }));
     await expect.poll(async () => (await calls(page)).length).toBeGreaterThan(0);
-    await page.waitForTimeout(300); // still loading
+    // still loading: the table shows its busy placeholder and the page is not ready
+    await expect(page.locator('[data-distill-root] [aria-busy="true"]').first()).toBeVisible();
+    await expect(root(page)).not.toHaveAttribute("data-distill-ready", "true");
     expect(await calls(page)).toEqual([{ sourceKey: "orders", page: 0, aborted: false }]);
-    await page.waitForTimeout(900); // resolved
+    // resolved: the placeholder is gone and the same single call is the only one
+    await settle(page);
+    await expect(page.locator('[data-distill-root] [aria-busy="true"]')).toHaveCount(0);
     expect(await calls(page)).toEqual([{ sourceKey: "orders", page: 0, aborted: false }]);
   });
 });
