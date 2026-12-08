@@ -1,8 +1,9 @@
+import { useId } from "react";
 import type { ContainerComponentProps } from "../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
-import { Select, Tabs } from "../ui/index.tsx";
+import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
 import { type Control, type PrintAs, candidatesOf, currentCandidateText, isStaticOutput, planSwitch, selectedCandidate } from "./switch-logic.ts";
 
 interface SwitchProps {
@@ -28,6 +29,8 @@ interface SwitchProps {
 export function Switch({ block, childNodes, renderChild }: ContainerComponentProps<SwitchProps>) {
   const ctx = useRenderContext();
   const env = useBlockEnvironment();
+  // Unique per renderer instance (the offscreen print tree can mount the same block ids): useId + block id.
+  const choiceBase = `${useId()}-${block.id}`;
   const props = block.props;
   const candidates = candidatesOf(childNodes);
   const selected = selectedCandidate(candidates, ctx.state.switch[block.id], props.defaultValue);
@@ -40,15 +43,13 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   const label = props.label ?? block.title ?? block.id;
   let top = null;
   if (plan.top === "tabs" || plan.top === "select") {
-    const Choice = plan.top === "tabs" ? Tabs : Select;
-    top = (
-      <Choice
-        label={label}
-        items={candidates.map((c) => ({ id: c.id, label: c.label }))}
-        value={selected.id}
-        onChange={(id) => ctx.setSwitch(block.id, id)}
-      />
-    );
+    const choice = {
+      label,
+      items: candidates.map((c) => ({ id: c.id, label: c.label })),
+      value: selected.id,
+      onChange: (id: string) => ctx.setSwitch(block.id, id),
+    };
+    top = plan.top === "tabs" ? <Tabs {...choice} id={choiceBase} /> : <Select {...choice} />;
   } else if (plan.top === "current") {
     top = <p className="ds:text-sm">{currentCandidateText(env.messages.currentCandidate, selected.label)}</p>;
   }
@@ -57,11 +58,11 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
     <div style={{ display: "flex", flexDirection: "column", gap: isStatic && plan.top === "none" ? PAIR_GAP_PX : 12, minWidth: 0 }}>
       {top}
       {plan.cells.map(({ candidate, panel, heading }) => (
-        // ChoiceProps carries no ids, so a panel cannot point at its tab with aria-labelledby: it is named by the candidate label.
         <div
           key={candidate.node.path}
-          role={panel ? (plan.top === "tabs" ? "tabpanel" : "group") : undefined}
-          aria-label={panel ? candidate.label : undefined}
+          {...(panel && plan.top === "tabs"
+            ? { role: "tabpanel", id: choicePanelId(choiceBase, candidate.id), "aria-labelledby": choiceTabId(choiceBase, candidate.id) }
+            : {})}
           style={{ minWidth: 0 }}
         >
           {heading ? <h3 className="ds:font-semibold">{candidate.label}</h3> : null}

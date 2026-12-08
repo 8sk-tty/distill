@@ -202,6 +202,87 @@ test.describe("one DOM tree across layouts (no remount when the layout values ch
   });
 });
 
+test.describe("switch with the real Tabs / Select", () => {
+  test("ARIA: only the selected tab has aria-controls, and it points at a tabpanel labelled by that tab", async ({ page }) => {
+    await open(page, 1280, "clean/monthly-report");
+    await tierIs(page, "wide");
+    const tabs = page.getByRole("tablist", { name: "地域" }).getByRole("tab");
+    for (const [selectedName, otherName] of [
+      ["東京", "大阪"],
+      ["大阪", "東京"],
+    ] as const) {
+      if (selectedName === "大阪") await tabs.filter({ hasText: "大阪" }).click();
+      const selected = tabs.filter({ hasText: selectedName });
+      const other = tabs.filter({ hasText: otherName });
+      await expect(selected).toHaveAttribute("aria-selected", "true");
+      await expect(other).not.toHaveAttribute("aria-controls", /.+/);
+      const controls = await selected.getAttribute("aria-controls");
+      const tabId = await selected.getAttribute("id");
+      expect(controls).toBeTruthy();
+      expect(tabId).toBeTruthy();
+      const panel = page.locator("[role=tabpanel]");
+      await expect(panel).toHaveCount(1);
+      expect(await panel.getAttribute("id")).toBe(controls);
+      expect(await panel.getAttribute("aria-labelledby")).toBe(tabId);
+      await expect(page.getByRole("tabpanel", { name: selectedName })).toHaveCount(1);
+    }
+  });
+
+  test("keyboard: arrows (wrapping), Home and End move the selection and the focus", async ({ page }) => {
+    await open(page, 1280, "clean/monthly-report");
+    await tierIs(page, "wide");
+    const tabs = page.getByRole("tablist", { name: "地域" }).getByRole("tab");
+    const tokyo = tabs.filter({ hasText: "東京" });
+    const osaka = tabs.filter({ hasText: "大阪" });
+    await tokyo.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(osaka).toBeFocused();
+    await expect(osaka).toHaveAttribute("aria-selected", "true");
+    await expect(block(page, "osaka")).toHaveCount(1);
+    await expect(block(page, "tokyo")).toHaveCount(0);
+    await page.keyboard.press("ArrowRight"); // wraps
+    await expect(tokyo).toBeFocused();
+    await expect(tokyo).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("End");
+    await expect(osaka).toBeFocused();
+    await expect(osaka).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Home");
+    await expect(tokyo).toBeFocused();
+    await expect(block(page, "tokyo")).toHaveCount(1);
+    await expect(block(page, "osaka")).toHaveCount(0);
+  });
+
+  test("re-clicking the selected tab keeps the selection", async ({ page }) => {
+    await open(page, 1280, "clean/monthly-report");
+    const tokyo = page.getByRole("tab", { name: "東京" });
+    await tokyo.click();
+    await expect(tokyo).toHaveAttribute("aria-selected", "true");
+    await expect(block(page, "tokyo")).toHaveCount(1);
+  });
+
+  for (const [sample, viewport, role, name] of [
+    ["clean/monthly-report", 1280, "tab", "東京"],
+    ["clean/monthly-report", 390, "combobox", "地域"],
+    ["clean/kpi-dashboard", 1280, "combobox", "期間"],
+  ] as const) {
+    test(`${role} "${name}" is at least 44px (viewport ${viewport})`, async ({ page }) => {
+      await open(page, viewport, sample);
+      await tierIs(page, viewport === 390 ? "narrow" : "wide");
+      const b = await page.getByRole(role, { name }).first().boundingBox();
+      if (!b) throw new Error("no box");
+      expect(b.height).toBeGreaterThanOrEqual(44);
+      expect(b.width).toBeGreaterThanOrEqual(44);
+    });
+  }
+
+  test("the tab panel follows the selection when the output is the dashboard on a medium box", async ({ page }) => {
+    await open(page, 768, "clean/monthly-report");
+    await tierIs(page, "medium");
+    await page.getByRole("tab", { name: "大阪" }).click();
+    await expect(page.getByRole("tabpanel", { name: "大阪" })).toHaveCount(1);
+  });
+});
+
 test.describe("switch", () => {
   test("select control (kpi-dashboard `period`): defaultValue q4, only one candidate mounted, picking q3 swaps it", async ({ page }) => {
     await open(page, 1280, "clean/kpi-dashboard");
