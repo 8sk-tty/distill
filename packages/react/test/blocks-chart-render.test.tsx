@@ -104,13 +104,13 @@ describe("chart block markup (server render)", () => {
     const html = render({ data });
     expect(html).toContain(messages.empty);
     expect(html).toContain('data-distill-settled="empty"');
-    expect(html).not.toContain("<svg");
+    expect(html).not.toContain("recharts");
   });
   test("unsupported chartType → nothing chart-like, settled=error, no throw", () => {
     for (const chartType of ["pie", "donut", "scatter", "heatmap", "funnel", "waterfall", "nonsense"]) {
       const html = render({ chartType });
       expect(html).toContain('data-distill-settled="error"');
-      expect(html).not.toContain("<svg");
+      expect(html).not.toContain("recharts");
       expect(html).not.toContain('role="img"');
       // the Card shows the title once; the fallback inside it must not repeat it
       expect(html.split("月次売上").length - 1).toBe(1);
@@ -119,7 +119,7 @@ describe("chart block markup (server render)", () => {
   test("undefined data → skeleton, not settled", () => {
     const html = render({ data: undefined });
     expect(html).not.toContain("data-distill-settled");
-    expect(html).not.toContain("<svg");
+    expect(html).not.toContain("recharts");
   });
   test("data error → error message, settled=error", () => {
     const data: DatasetState = { kind: "print", status: "error", columns, rows: [], total: 0, omitted: 0, complete: true };

@@ -33,10 +33,10 @@ const ANIMATION_MS = 300;
  */
 const QUIET_MS = 150;
 
-// Colours derived from the theme variables (no hex): muted text / grid lines.
-const MUTED = "color-mix(in srgb, var(--ds-fg) 60%, transparent)";
-const GRID = "color-mix(in srgb, var(--ds-fg) 15%, transparent)";
-const CURSOR_FILL = "color-mix(in srgb, var(--ds-fg) 8%, transparent)";
+// Theme tokens (theme.css): axis text, grid lines and tooltip cursor. SVG props take the variable string.
+const MUTED = "var(--ds-muted-fg)";
+const GRID = "var(--ds-border)";
+const CURSOR_FILL = "var(--ds-muted)";
 const TICK = { fill: MUTED, fontSize: 12 } as const;
 
 interface ChartProps {
@@ -219,13 +219,13 @@ export function Chart(props: BlockComponentProps<unknown>) {
       />
     );
   } else if (decision.view === "empty") {
-    body = <p>{messages.empty}</p>;
+    body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>;
   } else if (decision.view === "loading" || waitingForMotion) {
     body = <Skeleton height={target === "print" ? printChartSize(width).height : screenChartHeight(tier)} />;
   } else {
     const labels = cp.series.map((s) => seriesLabel(s, columns));
     const legend = (
-      <ul data-distill-chart-legend="" className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-4 ds:gap-y-1 ds:p-0 ds:text-sm">
+      <ul data-distill-chart-legend="" className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-4 ds:gap-y-1 ds:p-0 ds:text-sm ds:text-muted-fg">
         {cp.series.map((s, i) => (
           <li key={`${s.field}:${i}`} className="ds:inline-flex ds:items-center ds:gap-1.5">
             <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: seriesColor(i) }} />
@@ -342,9 +342,9 @@ function PlotArea(p: PlotAreaProps) {
             isAnimationActive={false}
             labelFormatter={formatX}
             formatter={(value, _name, item) => formatValue(value, String(item.dataKey))}
-            contentStyle={{ background: "var(--ds-bg)", color: "var(--ds-fg)", border: `1px solid ${GRID}`, borderRadius: "var(--ds-radius)", fontSize: 12 }}
-            labelStyle={{ color: "var(--ds-fg)" }}
-            itemStyle={{ color: "var(--ds-fg)" }}
+            contentStyle={{ background: "var(--ds-card)", color: "var(--ds-card-fg)", border: `1px solid ${GRID}`, borderRadius: "var(--ds-radius)", fontSize: 12 }}
+            labelStyle={{ color: "var(--ds-card-fg)" }}
+            itemStyle={{ color: "var(--ds-card-fg)" }}
             cursor={{ fill: CURSOR_FILL, stroke: GRID }}
           />,
         ]
@@ -364,7 +364,7 @@ function PlotArea(p: PlotAreaProps) {
             stroke={color}
             strokeWidth={2}
             dot={{ r: 3, fill: color, stroke: color }}
-            activeDot={{ r: 5, fill: color, stroke: "var(--ds-bg)" }}
+            activeDot={{ r: 5, fill: color, stroke: "var(--ds-card)" }}
             {...common}
           />
         );
@@ -378,7 +378,7 @@ function PlotArea(p: PlotAreaProps) {
           fill={color}
           fillOpacity={0.25}
           stackId={stackId}
-          activeDot={{ r: 5, fill: color, stroke: "var(--ds-bg)" }}
+          activeDot={{ r: 5, fill: color, stroke: "var(--ds-card)" }}
           {...common}
         />
       );
