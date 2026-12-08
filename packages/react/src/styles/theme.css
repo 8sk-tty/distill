@@ -1,7 +1,7 @@
 /*
  * How components use this (ds: prefix). Colours/radius/font come only from `--ds-*` (defined on .ds-root, never :root):
  * ds:bg-card ds:text-card-fg ds:border-border ds:bg-muted ds:text-muted-fg ds:bg-primary ds:text-primary-fg ds:text-positive
- * ds:bg-negative/10 ds:fill-chart-1 ds:rounded-lg ds:font-sans (ds:bg-bg / ds:text-fg = page colours). No palette: ds:bg-white emits
+ * ds:bg-negative/10 ds:fill-chart-1 ds:rounded-lg ds:font-body (ds:bg-bg / ds:text-fg = page colours). No palette: ds:bg-white emits
  * nothing; any variable also works as ds:bg-(--ds-card). Only animation: ds:animate-pulse. Write class names as full literals.
  * Always give ring/outline an explicit colour (ds:ring-2 ds:ring-ring): Tailwind v3 hosts set --tw-ring-color on `*`, unlayered.
  */
@@ -32,7 +32,9 @@
   --radius-lg: var(--ds-radius);
   --radius-xl: calc(var(--ds-radius) + 4px);
 
-  --font-sans: var(--ds-font-sans);
+  /* Not `--font-sans`: with prefix(ds) that theme variable is itself named --ds-font-sans and would self-reference. */
+  --font-sans: initial;
+  --font-body: var(--ds-font-sans);
 
   --animate-*: initial;
   --animate-pulse: ds-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
