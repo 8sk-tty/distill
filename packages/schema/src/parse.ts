@@ -11,7 +11,7 @@ import { DATASET_TYPES, inlineDatasetSchema, refDatasetSchema, urlDatasetSchema,
 import { envelopeSchema, metaSchema, type Meta } from "./document.ts";
 import { isExtensionKey } from "./extensible.ts";
 import { filterSchema, type Filter } from "./filter.ts";
-import { checkFormatCombination, type Format } from "./format.ts";
+import { checkFormatCombination, isSupportedUnit, type Format } from "./format.ts";
 import { compareSemver, isSemver } from "./semver.ts";
 import { sanitizeTableSort } from "./sort.ts";
 
@@ -189,12 +189,12 @@ function report(
   code: DiagnosticCode,
   path: DiagnosticPath,
   message: string,
-  extra: { blockId?: string | undefined; category?: DiagnosticCategory; forward?: boolean } = {},
+  extra: { blockId?: string | undefined; category?: DiagnosticCategory; forward?: boolean; severity?: DiagnosticSeverity } = {},
 ): void {
   const forward = extra.forward ?? FORWARD_CODES.has(code);
   const d: Diagnostic = {
     code,
-    severity: forward && !ctx.strict ? "warning" : "error",
+    severity: extra.severity ?? (forward && !ctx.strict ? "warning" : "error"),
     category: extra.category ?? (SEMANTIC_CODES.has(code) ? "semantic" : "structural"),
     path,
     message,
@@ -266,11 +266,34 @@ function getAt(root: unknown, path: readonly PropertyKey[]): unknown {
   return cur;
 }
 
-/** Returns the path of the `format` field an issue belongs to (outside of rows), if any. */
-function formatPathOf(path: readonly PropertyKey[]): PropertyKey[] | undefined {
-  if (path[0] === "rows") return undefined;
+/** Copies a unit for repair. `children` is kept by reference: it is validated node by node later. */
+function cloneUnit(v: unknown): unknown {
+  if (!isPlainObject(v)) return cloneJson(v);
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    Object.defineProperty(out, k, { value: k === "children" ? x : cloneJson(x), enumerable: true, writable: true, configurable: true });
+  }
+  return out;
+}
+
+type Repair = { path: PropertyKey[]; action: "delete" | "null-cell" | "empty-row" };
+
+/**
+ * How tolerant mode repairs an issue, if it can: an invalid `format` is dropped, an invalid cell
+ * becomes `null` (missing) and a row that is not an object becomes an empty row.
+ */
+function repairOf(path: readonly PropertyKey[]): Repair | undefined {
+  if (path[0] === "rows" && typeof path[1] === "number") {
+    if (path.length === 2) return { path: path.slice(0, 2), action: "empty-row" };
+    return { path: path.slice(0, 3), action: "null-cell" };
+  }
   const i = path.lastIndexOf("format");
-  return i >= 0 ? path.slice(0, i + 1) : undefined;
+  return i >= 0 ? { path: path.slice(0, i + 1), action: "delete" } : undefined;
+}
+
+function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): void {
+  const parent = getAt(root, path.slice(0, -1));
+  if (isPlainObject(parent) || Array.isArray(parent)) (parent as Record<PropertyKey, unknown>)[path[path.length - 1] as PropertyKey] = value;
 }
 
 /**
@@ -296,14 +319,14 @@ function validateUnit<T>(schema: z.ZodType<T>, input: unknown, strict: boolean, 
     }
     const unknown = issues.filter((i) => i.code === "unrecognized_keys");
     const others = issues.filter((i) => i.code !== "unrecognized_keys");
-    const formatPaths = dropFormats ? others.map((i) => formatPathOf(i.path)) : [];
-    const repairable = others.length === 0 || (dropFormats && formatPaths.every((p) => p !== undefined));
+    const repairs = dropFormats ? others.map((i) => repairOf(i.path)) : [];
+    const repairable = others.length === 0 || (dropFormats && repairs.every((p) => p !== undefined));
     if (!repairable) {
       result.issues = others;
       return result;
     }
     if (!cloned) {
-      current = cloneJson(current);
+      current = cloneUnit(current);
       cloned = true;
     }
     for (const i of unknown) {
@@ -311,17 +334,18 @@ function validateUnit<T>(schema: z.ZodType<T>, input: unknown, strict: boolean, 
       for (const key of i.keys) deleteAt(current, [...i.path, key]);
       result.ignored.push(i);
     }
-    const byPath = new Map<string, { path: PropertyKey[]; issues: Issue[] }>();
+    const byPath = new Map<string, { repair: Repair; issues: Issue[] }>();
     others.forEach((issue, n) => {
-      const p = formatPaths[n] as PropertyKey[];
-      const k = JSON.stringify(p);
-      const e = byPath.get(k) ?? { path: p, issues: [] };
+      const repair = repairs[n] as Repair;
+      const k = JSON.stringify(repair.path);
+      const e = byPath.get(k) ?? { repair, issues: [] };
       e.issues.push(issue);
       byPath.set(k, e);
     });
-    for (const e of byPath.values()) {
-      deleteAt(current, e.path);
-      result.dropped.push({ path: e.path as DiagnosticPath, issues: e.issues });
+    for (const { repair, issues: its } of byPath.values()) {
+      if (repair.action === "delete") deleteAt(current, repair.path);
+      else setAt(current, repair.path, repair.action === "null-cell" ? null : {});
+      result.dropped.push({ path: repair.path as DiagnosticPath, issues: its });
     }
   }
   result.issues = [];
@@ -334,7 +358,8 @@ function reportRepairs(ctx: Ctx, base: DiagnosticPath, r: UnitResult<unknown>, b
     report(ctx, "unknown_key", [...base, ...(i.path as DiagnosticPath)], `Unknown key(s) ignored: ${i.keys.join(", ")}`, { blockId });
   }
   for (const d of r.dropped) {
-    report(ctx, "field_dropped", [...base, ...d.path], `Invalid field dropped: ${describeIssues(d.issues)}`, { blockId });
+    const what = d.path[0] === "rows" ? (d.path.length === 2 ? "Invalid row treated as empty" : "Invalid cell treated as missing") : "Invalid field dropped";
+    report(ctx, "field_dropped", [...base, ...d.path], `${what}: ${describeIssues(d.issues)}`, { blockId });
   }
 }
 
@@ -432,7 +457,11 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
         return { status: "invalid", reason: "dataset_invalid", message };
       }
       seen.add(col.key);
-      if (col.format && !checkFormat(ctx, col.format, [...path, "columns", i, "format"], { currency: meta.currency, columnType: col.type })) delete col.format;
+      if (col.format) {
+        const f = checkFormat(ctx, col.format, [...path, "columns", i, "format"], { currency: meta.currency, columnType: col.type });
+        if (f) col.format = f;
+        else delete col.format;
+      }
     }
   }
   return { status: "ok", dataset };
@@ -445,11 +474,23 @@ function checkFormat(
   fctx: { currency?: string | undefined; columnType?: string | undefined },
   blockId?: string,
 ): Format | undefined {
-  const problems = checkFormatCombination(format, fctx);
+  let f = format;
+  if (fctx.columnType === "date" && f.timeStyle !== undefined) {
+    // Only the offending key is ignored (ADR 0002 B); the rest of the format still applies.
+    const { timeStyle: _ignored, ...rest } = f;
+    f = rest;
+    report(ctx, "format_combination", [...path, "timeStyle"], "timeStyle is not allowed on a date column; ignored", { blockId });
+  }
+  if (f.style === "unit" && f.unit !== undefined && !isSupportedUnit(f.unit)) {
+    // Depends on the running Intl engine, so it is never an error, even in strict mode.
+    report(ctx, "format_combination", [...path, "unit"], `unit "${f.unit}" is not supported by this Intl engine; the format is dropped`, { blockId, severity: "warning" });
+    return undefined;
+  }
+  const problems = checkFormatCombination(f, fctx);
   for (const problem of problems) {
     report(ctx, "format_combination", path, `${problem}; the format is dropped and the default format is used`, { blockId });
   }
-  return problems.length > 0 ? undefined : format;
+  return problems.length > 0 ? undefined : f;
 }
 
 function parseFilters(ctx: Ctx, raw: unknown): Filter[] {
@@ -583,18 +624,37 @@ function checkTree(
     if (n.status === "invalid") return n;
     const b = n.block;
     const p = pathArray(n.path);
+    // A container is never replaced for a semantic problem of its own: that would hide all of its
+    // valid children (and, for the root, the whole document). Containers report and keep going.
+    const isContainer = b.type === "grid" || b.type === "switch";
+    const fail = (reason: DiagnosticCode, message: string, diag: DiagnosticPath, forward?: boolean): InvalidBlockNode | undefined => {
+      if (!isContainer) return toInvalid(n, reason, message, diag, forward);
+      report(ctx, reason, diag, message, forward === undefined ? { blockId: b.id } : { blockId: b.id, forward });
+      return undefined;
+    };
+
     if ((counts.get(b.id) ?? 0) > 1) {
-      return toInvalid(n, "duplicate_id", `Block id "${b.id}" is used more than once`, [...p, "id"]);
+      const r = fail("duplicate_id", `Block id "${b.id}" is used more than once`, [...p, "id"]);
+      if (r) return r;
     }
 
     let entry: DatasetEntry | undefined;
     if (b.dataset !== undefined) {
       entry = Object.hasOwn(datasets, b.dataset) ? datasets[b.dataset] : undefined;
-      if (!entry) return toInvalid(n, "dataset_missing", `Dataset "${b.dataset}" is not defined`, [...p, "dataset"]);
-      if (entry.status === "invalid") {
-        return toInvalid(n, "dataset_unusable", `Dataset "${b.dataset}" cannot be used: ${entry.message}`, [...p, "dataset"], FORWARD_CODES.has(entry.reason));
+      const r = !entry
+        ? fail("dataset_missing", `Dataset "${b.dataset}" is not defined`, [...p, "dataset"])
+        : entry.status === "invalid"
+          ? fail("dataset_unusable", `Dataset "${b.dataset}" cannot be used: ${entry.message}`, [...p, "dataset"], FORWARD_CODES.has(entry.reason))
+          : undefined;
+      if (r) return r;
+      if (isContainer && entry?.status !== "ok") {
+        delete b.dataset;
+        entry = undefined;
       }
     }
+
+    // Children first, so that checks on a container see which candidates actually fell back.
+    n.children = n.children.map(visit);
     const ds = entry?.status === "ok" ? entry.dataset : undefined;
     const columns = ds && (ds.type === "inline" || ds.type === "ref") ? ds.columns : undefined;
     const columnType = (key: string) => columns?.find((c) => c.key === key)?.type;
@@ -612,7 +672,11 @@ function checkTree(
           }
         }
         b.props.series.forEach((s, i) => {
-          if (s.format && !checkFormat(ctx, s.format, [...p, "props", "series", i, "format"], { currency: meta.currency, columnType: columnType(s.field) }, b.id)) delete s.format;
+          if (s.format) {
+            const f = checkFormat(ctx, s.format, [...p, "props", "series", i, "format"], { currency: meta.currency, columnType: columnType(s.field) }, b.id);
+            if (f) s.format = f;
+            else delete s.format;
+          }
         });
         break;
       }
@@ -651,9 +715,16 @@ function checkTree(
       case "kpi_grid": {
         b.props.items.forEach((item, i) => {
           const ip = [...p, "props", "items", i];
-          if (item.format && !checkFormat(ctx, item.format, [...ip, "format"], { currency: meta.currency }, b.id)) delete item.format;
+          if (item.format) {
+            const f = checkFormat(ctx, item.format, [...ip, "format"], { currency: meta.currency }, b.id);
+            if (f) item.format = f;
+            else delete item.format;
+          }
           item.comparisons?.forEach((c, j) => {
-            if (c.format && !checkFormat(ctx, c.format, [...ip, "comparisons", j, "format"], { currency: meta.currency }, b.id)) delete c.format;
+            if (!c.format) return;
+            const f = checkFormat(ctx, c.format, [...ip, "comparisons", j, "format"], { currency: meta.currency }, b.id);
+            if (f) c.format = f;
+            else delete c.format;
           });
         });
         break;
@@ -661,15 +732,14 @@ function checkTree(
       case "switch": {
         const dv = b.props.defaultValue;
         if (dv !== undefined) {
-          const ids = n.children.map((c) => (c.status === "ok" ? c.block.id : c.id));
-          if (!ids.includes(dv)) {
-            report(ctx, "switch_default_not_found", [...p, "props", "defaultValue"], `defaultValue "${dv}" is not a candidate id; the first candidate is used`, { blockId: b.id });
+          const usable = n.children.filter((c) => c.status === "ok").map((c) => (c as OkBlockNode).block.id);
+          if (!usable.includes(dv)) {
+            report(ctx, "switch_default_not_found", [...p, "props", "defaultValue"], `defaultValue "${dv}" is not a usable candidate id; the first usable candidate is used`, { blockId: b.id });
           }
         }
         break;
       }
     }
-    n.children = n.children.map(visit);
     return n;
   };
   return visit(root);

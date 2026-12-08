@@ -183,3 +183,55 @@ describe("review regressions (round 2)", () => {
     expect(r.diagnostics.map((d) => d.code)).toEqual(["block_invalid"]);
   });
 });
+
+describe("review regressions (round 3)", () => {
+  const md = (id: string) => ({ id, type: "markdown", props: { content: id } });
+
+  test("deep nesting with a repair on the root does not overflow the stack", () => {
+    let node: Record<string, unknown> = md("leaf");
+    for (let i = 0; i < 20_000; i++) node = { id: `g${i}`, type: "grid", children: [node] };
+    node.foo = 1;
+    const r = safeParseDocument({ version: "1", meta: { title: "t" }, root: node });
+    expect(r.diagnostics.map((d) => d.code).sort()).toEqual(["block_invalid", "unknown_key"]);
+  });
+
+  test("a semantic problem on the root keeps the root and its children", () => {
+    const dup = safeParseDocument({ version: "1", meta: { title: "t" }, root: { id: "main", type: "grid", children: [md("main"), md("ok")] } });
+    if (!dup.success) throw new Error("expected success");
+    expect(dup.document.root.status).toBe("ok");
+    if (dup.document.root.status === "ok") expect(dup.document.root.children.map((c) => c.status)).toEqual(["invalid", "ok"]);
+
+    const typo = safeParseDocument({ version: "1", meta: { title: "t" }, root: { id: "root", type: "grid", dataset: "typo", children: [md("a")] } });
+    if (!typo.success) throw new Error("expected success");
+    expect(typo.diagnostics.map((d) => d.code)).toEqual(["dataset_missing"]);
+    expect(typo.document.root.status).toBe("ok");
+  });
+
+  test("switch defaultValue pointing at a candidate that falls back is reported", () => {
+    const r = safeParseDocument({
+      version: "1",
+      meta: { title: "t" },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [{ id: "s", type: "switch", props: { control: "tabs", defaultValue: "a" }, children: [{ id: "a", type: "table", dataset: "missing" }, md("b")] }],
+      },
+    });
+    expect(r.diagnostics.map((d) => d.code).sort()).toEqual(["dataset_missing", "switch_default_not_found"]);
+  });
+
+  test("unit is checked only with style unit, and never as an error", () => {
+    const kpi = (format: Record<string, unknown>) => ({
+      version: "1",
+      meta: { title: "t" },
+      root: { id: "root", type: "grid", children: [{ id: "k", type: "kpi_grid", props: { items: [{ label: "a", value: 1, format }] } }] },
+    });
+    expect(safeParseDocument(kpi({ style: "decimal", unit: "foo" })).diagnostics).toEqual([]);
+    const r = safeParseDocument(kpi({ style: "unit", unit: "foo" }), { strict: true });
+    expect(r.diagnostics.map((d) => [d.code, d.severity])).toEqual([["format_combination", "warning"]]);
+  });
+
+  test("compareSemver keeps precision on large numbers", () => {
+    expect(compareSemver("0.0.9007199254740993", "0.0.9007199254740992")).toBe(1);
+  });
+});

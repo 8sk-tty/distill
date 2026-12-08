@@ -68,8 +68,22 @@ const INVALID: Record<string, Expectation> = {
 
   "dataset-unknown-type": { outcome: "fallback", codes: ["dataset_unusable", "unknown_dataset_type"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
   "dataset-column-type-bad": { outcome: "fallback", codes: ["dataset_unusable", "unknown_value"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
-  "dataset-row-not-object": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
-  "dataset-cell-object": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
+  "dataset-row-not-object": {
+    outcome: "dropped", codes: ["field_dropped"], ok: ["uses-bad", "uses-good"],
+    check: (r) => {
+      const d = r.document.datasets.bad;
+      if (d?.status !== "ok" || d.dataset.type !== "inline") throw new Error("bad should be ok");
+      expect(d.dataset.rows).toEqual([{}]);
+    },
+  },
+  "dataset-cell-object": {
+    outcome: "dropped", codes: ["field_dropped"], ok: ["uses-bad", "uses-good"],
+    check: (r) => {
+      const d = r.document.datasets.bad;
+      if (d?.status !== "ok" || d.dataset.type !== "inline") throw new Error("bad should be ok");
+      expect(d.dataset.rows).toEqual([{ a: null }]);
+    },
+  },
   "dataset-ref-sourcekey-missing": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
 
   "format-digits-21": {
@@ -112,7 +126,14 @@ const SEMANTIC: Record<string, Expectation> = {
   "format-min-gt-max": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },
   "format-currency-missing": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },
   "format-unit-missing": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },
-  "format-timestyle-on-date": { outcome: "diagnostic", codes: ["format_combination"], ok: ["t"] },
+  "format-timestyle-on-date": {
+    outcome: "diagnostic", codes: ["format_combination"], ok: ["t"],
+    check: (r) => {
+      const m = r.document.datasets.m;
+      if (m?.status !== "ok" || m.dataset.type !== "inline") throw new Error("m should be ok");
+      expect(m.dataset.columns[0]?.format).toEqual({ dateStyle: "short" });
+    },
+  },
   "switch-default-not-found": { outcome: "diagnostic", codes: ["switch_default_not_found"], ok: ["s", "a"] },
   "timezone-invalid": { outcome: "dropped", codes: ["timezone_invalid"], check: (r) => expect(r.document.meta.timezone).toBeUndefined() },
   "locale-invalid": { outcome: "dropped", codes: ["locale_invalid"], check: (r) => expect(r.document.meta.locale).toBeUndefined() },

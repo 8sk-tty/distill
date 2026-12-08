@@ -11,10 +11,17 @@ export function isSemver(value: string): boolean {
   return SEMVER_PATTERN.test(value);
 }
 
+/** Compares non-negative integers given as digit strings without losing precision. */
+function compareNumeric(a: string, b: string): number {
+  const x = BigInt(a);
+  const y = BigInt(b);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
 function compareIdentifiers(a: string, b: string): number {
   const an = /^\d+$/.test(a);
   const bn = /^\d+$/.test(b);
-  if (an && bn) return Math.sign(Number(a) - Number(b));
+  if (an && bn) return compareNumeric(a, b);
   if (an) return -1;
   if (bn) return 1;
   return a < b ? -1 : a > b ? 1 : 0;
@@ -26,7 +33,7 @@ export function compareSemver(a: string, b: string): -1 | 0 | 1 {
   const mb = SEMVER_PATTERN.exec(b);
   if (!ma || !mb) throw new Error(`Invalid semver: ${!ma ? a : b}`);
   for (let i = 1; i <= 3; i++) {
-    const d = Math.sign(Number(ma[i]) - Number(mb[i]));
+    const d = compareNumeric(ma[i] as string, mb[i] as string);
     if (d !== 0) return d as -1 | 1;
   }
   const pa = ma[4];

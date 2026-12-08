@@ -42,16 +42,14 @@ export function checkFormatCombination(format: Format, ctx: FormatContext = {}):
   if (format.style === "unit" && !format.unit) {
     problems.push('style "unit" needs format.unit');
   }
-  if (format.unit !== undefined && !isSupportedUnit(format.unit)) {
-    problems.push(`unit "${format.unit}" is not supported by Intl.NumberFormat`);
-  }
   if (ctx.columnType === "date" && format.timeStyle !== undefined) {
     problems.push("timeStyle is not allowed on a date column");
   }
   return problems;
 }
 
-function isSupportedUnit(unit: string): boolean {
+/** Whether the running Intl engine accepts the unit (engine-dependent, so callers only warn). */
+export function isSupportedUnit(unit: string): boolean {
   try {
     new Intl.NumberFormat("en", { style: "unit", unit });
     return true;
