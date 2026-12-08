@@ -218,6 +218,19 @@ const A_DEFECTS: Record<string, string> = {
 
 for (const host of HOSTS) {
   test.describe(`host ${host}`, () => {
+    // Warm the host's vite dev server once (first request compiles / pre-bundles). In the full suite the first test of a host
+    // hit the 90 s timeout in page.goto while the other specs were loading the machine.
+    test.beforeAll(async ({ browser }) => {
+      test.setTimeout(240_000);
+      const warm = await browser.newPage();
+      try {
+        await warm.goto(`http://localhost:${hostPorts[host]}/?order=before&page=dashboard&distill=1`, { timeout: 200_000 });
+        await warm.locator("html[data-host-ready=true]").waitFor({ timeout: 30_000 });
+      } finally {
+        await warm.close();
+      }
+    });
+
     for (const order of ORDERS) {
       for (const pg of PAGES) {
         test(`the import order switch works (${order}, ${pg})`, async ({ page }) => {
