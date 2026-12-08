@@ -20,8 +20,15 @@
 
   @media print {
     /* ---- The Distill print tree ------------------------------------------------------------------- */
-    .ds-root[data-distill-target="print"] {
+    /* The named page only on the marker path (button print, direct `target="print"`): there the print tree IS
+       the document. On Ctrl+P (no marker) the snapshot root must not change the page: a named page would force
+       breaks around the report and switch it to A4 / 12mm margins, altering the host's own pagination (ADR 0003:
+       Ctrl+P prints the page as it is). */
+    html[data-distill-printing] .ds-root[data-distill-target="print"] {
       page: distill-a4;
+    }
+
+    .ds-root[data-distill-target="print"] {
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
       /* Normal flow, at most the printable width (210mm - 2 x 12mm = 186mm, the width the print charts are
