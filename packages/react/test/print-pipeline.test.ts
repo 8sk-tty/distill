@@ -382,6 +382,61 @@ describe("print() before attach()", () => {
   });
 });
 
+// React StrictMode (dev) runs effects as mount → simulated unmount → mount, all synchronously.
+// With a layout-phase caller the order is: print() (early), attach, detach, print(), attach.
+describe("StrictMode: an early print() survives the simulated unmount", () => {
+  test("print → attach → detach → print → attach: exactly one window.print(), both promises settle with that run", async () => {
+    const t = setup();
+    const first = t.controller.print(); // layout-phase call, before the passive attach
+    const detach = t.controller.attach();
+    detach(); // simulated unmount
+    const second = t.controller.print(); // the re-run layout effect
+    t.controller.attach(); // the re-run passive effect
+    t.controller.setContainer(t.container);
+    t.releaseReady();
+    await tick();
+    expect(t.log.filter((l) => l === "print")).toHaveLength(1);
+    expect(t.log.filter((l) => l === "marker:on")).toHaveLength(1);
+    expect(t.controller.running).toBe(true);
+    t.fireAfterPrint();
+    await Promise.all([first, second]);
+    expect(t.markerHeld()).toBe(0);
+    expect(t.mounted()).toBe(false);
+  });
+
+  test("detach with no re-attach still cleans up: no print, marker released, promise resolved", async () => {
+    const t = setup();
+    const detach = t.controller.attach();
+    const done = t.controller.print();
+    t.controller.setContainer(t.container);
+    detach();
+    await done;
+    expect(t.controller.running).toBe(false);
+    expect(t.markerHeld()).toBe(0);
+    expect(t.mounted()).toBe(false);
+    t.releaseReady();
+    await tick();
+    expect(t.log).not.toContain("print");
+    // and the unmounted controller stays inert
+    await t.controller.print();
+    expect(t.log.filter((l) => l === "marker:on")).toHaveLength(1);
+  });
+
+  test("detach after window.print() was called finishes at once (no deferral)", async () => {
+    const t = setup();
+    const detach = t.controller.attach();
+    const done = t.controller.print();
+    t.controller.setContainer(t.container);
+    t.releaseReady();
+    await tick();
+    expect(t.log).toContain("print");
+    detach();
+    expect(t.controller.running).toBe(false);
+    expect(t.markerHeld()).toBe(0);
+    await done;
+  });
+});
+
 describe("waitForSettledCopy (readiness re-checked before printing, one overall cap)", () => {
   // A scripted probe: time only moves when the test says so.
   function fakeProbe() {
