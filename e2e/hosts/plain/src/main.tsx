@@ -29,9 +29,10 @@ const doc = samples[sampleName];
 
 function sheetLoaded(link: HTMLLinkElement): Promise<void> {
   if (link.sheet) return Promise.resolve();
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     link.addEventListener("load", () => resolve(), { once: true });
-    link.addEventListener("error", () => resolve(), { once: true });
+    // A host stylesheet that fails to load must fail the run (the host then never sets data-host-ready), not be measured as "no host CSS".
+    link.addEventListener("error", () => reject(new Error(`host stylesheet failed to load: ${link.href}`)), { once: true });
   });
 }
 
@@ -119,7 +120,13 @@ function App() {
   );
 }
 
-void placeStyles().then(() => {
-  createRoot(document.getElementById("root") as HTMLElement).render(<App />);
-  document.documentElement.dataset.hostReady = "true";
-});
+void placeStyles().then(
+  () => {
+    createRoot(document.getElementById("root") as HTMLElement).render(<App />);
+    document.documentElement.dataset.hostReady = "true";
+  },
+  (error: unknown) => {
+    document.documentElement.dataset.hostError = String(error);
+    console.error(error);
+  },
+);
