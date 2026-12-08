@@ -6,7 +6,7 @@ import type { UsePrintingMarker, UsePrintPipeline } from "../../internal/contrac
 import { PrintController } from "./controller.ts";
 import { createBrowserEnv } from "./env.ts";
 import { acquirePrintingMarker } from "./marker.ts";
-import { OFFSCREEN, PRINT_PORTAL_ATTR } from "./offscreen.ts";
+import { OFFSCREEN, OFFSCREEN_PAGE, PRINT_PORTAL_ATTR } from "./offscreen.ts";
 
 // React 19 takes `inert` as a boolean; React 18 passes the attribute through only as a string.
 const INERT = Number.parseInt(version, 10) >= 19 ? true : "";
@@ -43,7 +43,7 @@ export const usePrintPipeline: UsePrintPipeline = ({ renderPrintTree }) => {
   const portal =
     mounted && typeof document !== "undefined"
       ? createPortal(
-          createElement("div", { ref: containerRef, [PRINT_PORTAL_ATTR]: "", inert: INERT, "aria-hidden": "true", style: OFFSCREEN }, renderPrintTree()),
+          createElement("div", { ref: containerRef, [PRINT_PORTAL_ATTR]: "", inert: INERT, "aria-hidden": "true", style: OFFSCREEN }, createElement("div", { style: OFFSCREEN_PAGE }, renderPrintTree())),
           document.body,
         )
       : null;

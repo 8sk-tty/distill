@@ -686,9 +686,11 @@ describe("print stylesheet (T2.2)", () => {
   test("the offscreen print portal is put back into normal flow (overrides the inline style with !important)", () => {
     const portal = rules().find((r) => inPrint(r) && r.selectors.some((s) => s.endsWith("[data-distill-print-portal]") && s.startsWith("html[data-distill-printing]") && !s.includes(":not")))!;
     expect(portal).toBeDefined();
-    for (const p of ["position", "left", "top", "width"]) expect(important(portal.decls.get(p)), `${p} is !important`).toBe(true);
+    for (const p of ["position", "left", "top", "width", "height", "overflow"]) expect(important(portal.decls.get(p)), `${p} is !important`).toBe(true);
     expect(bare(portal.decls.get("position"))).toBe("static");
-    for (const p of ["left", "top", "width"]) expect(bare(portal.decls.get(p))).toBe("auto");
+    for (const p of ["left", "top", "width", "height"]) expect(bare(portal.decls.get(p))).toBe("auto");
+    // the portal is a zero-size clipped box on screen: unclipped in print, or the PDF would be empty
+    expect(bare(portal.decls.get("overflow"))).toBe("visible");
   });
 
   test("break rules: header repeats, rows and charts stay whole, tables and markdown may split", () => {

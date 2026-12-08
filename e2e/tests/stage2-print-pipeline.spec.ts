@@ -89,7 +89,7 @@ test.describe("button print", () => {
     expect(call?.portalParent).toBe("BODY");
     expect(call?.portalInert).toBe(true);
     expect(call?.portalAriaHidden).toBe("true");
-    expect(call?.portalLeft).toBe("-10000px");
+    expect(call?.portalLeft).toBe("0px");
     // Switch state: select defaults to printAs "current", so only the chosen candidate prints.
     expect(call?.copyText).toContain("BETA-BODY");
     expect(call?.copyText).not.toContain("ALPHA-BODY");

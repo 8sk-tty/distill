@@ -20,6 +20,8 @@ export interface RendererInternals {
    * version, node path). Shared by the screen tree and the print copy (which spreads internals).
    */
   claimRenderEvent(documentVersion: number, nodePath: string): boolean;
+  /** The host's `className` for the root; the print copy root carries it too. */
+  className: string | undefined;
 }
 
 export const InternalsContext = createContext<RendererInternals | null>(null);

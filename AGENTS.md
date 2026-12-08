@@ -5,7 +5,7 @@
 ## スタック
 - ランタイム / テスト: Node.js（ESM 専用で配布）。スキーマとロジックは `bun test`、画面と PDF は Playwright
 - パッケージ管理: pnpm workspaces（npm / yarn は使わない）。リリースは Changesets
-- 主要ライブラリ: Zod 4、React 18.3 以上、Recharts 3、TanStack Table / Virtual、react-markdown + remark-gfm、ビルドは tsdown、CSS は Tailwind v4 でビルドして同梱
+- 主要ライブラリ: Zod 4、React 18.3 以上、Recharts 3、TanStack Virtual、react-markdown + remark-gfm、ビルドは tsdown、CSS は Tailwind v4 でビルドして同梱
 - DB・認証・デプロイ: なし（npm パッケージ。Playground と example-next はローカルで動かす）
 
 ## シークレット（`.env` は作らない）

@@ -122,11 +122,17 @@
       box-shadow: none !important;
     }
 
-    /* The offscreen portal (inline style: absolute, left -10000px, width 210mm) back into normal flow. */
+    /* The offscreen portal (inline style: a zero-size, clipped, absolute box; its 210mm child is the page)
+       back into normal flow, unclipped. */
     html[data-distill-printing] [data-distill-print-portal] {
       position: static !important;
       left: auto !important;
       top: auto !important;
+      width: auto !important;
+      height: auto !important;
+      overflow: visible !important;
+    }
+    html[data-distill-printing] [data-distill-print-portal] > div {
       width: auto !important;
     }
   }
