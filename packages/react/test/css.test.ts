@@ -220,6 +220,7 @@ interface Analysis {
   varRefs: Map<string, Set<string>>;
 }
 
+const ALLOWED_SUBLAYERS = ["theme", "base", "utilities"];
 const isDistillLayer = (name: string) => name === "distill" || name.startsWith("distill.");
 
 function checkSelector(sel: string, out: string[]) {
@@ -254,7 +255,7 @@ function analyze(src: string): Analysis {
     }
   };
 
-  const inside = (body: Node[], parentSelectors: string[], atDepth: number, inKeyframes: boolean) => {
+  const inside = (body: Node[], parentSelectors: string[], atDepth: number, inKeyframes: boolean, layer: string) => {
     const decls = new Map<string, string>();
     for (const n of body) if (n.kind === "decl") decls.set(n.prop, n.value);
     if (parentSelectors.length) {
@@ -280,12 +281,18 @@ function analyze(src: string): Analysis {
           );
         }
         selectors.forEach((s) => checkSelector(s, v));
-        inside(n.body, selectors, atDepth, false);
-      } else if (n.kind === "at" && n.body) {
-        if (n.name === "layer" && !parentSelectors.length && !isDistillLayer(n.prelude) && !isDistillLayer(`distill.${n.prelude}`)) {
-          v.push(`nested @layer ${n.prelude} inside @layer distill`);
+        inside(n.body, selectors, atDepth, false, layer);
+      } else if (n.kind === "at") {
+        if (n.name === "layer") {
+          // Sub-layers are only allowed directly under `@layer distill`, and only the three declared ones.
+          for (const name of splitTopLevel(n.prelude, ",")) {
+            if (!(layer === "distill" && ALLOWED_SUBLAYERS.includes(name))) v.push(`nested @layer ${name} inside @layer ${layer}`);
+          }
         }
-        inside(n.body, parentSelectors, atDepth + (n.name === "layer" ? 0 : 1), inKeyframes || /keyframes$/.test(n.name));
+        if (n.body) {
+          const childLayer = n.name === "layer" ? `${layer}.${n.prelude}` : layer;
+          inside(n.body, parentSelectors, atDepth + (n.name === "layer" ? 0 : 1), inKeyframes || /keyframes$/.test(n.name), childLayer);
+        }
       }
     }
   };
@@ -298,7 +305,7 @@ function analyze(src: string): Analysis {
         if (name !== "properties") v.push(`unexpected top-level @layer statement: ${name}`);
       }
     } else if (n.kind === "at" && n.name === "layer") {
-      if (isDistillLayer(n.prelude)) inside(n.body!, [], 0, false);
+      if (isDistillLayer(n.prelude)) inside(n.body!, [], 0, false, n.prelude);
       else if (n.prelude === "properties") {
         a.outsideLayer.push("@layer properties { @supports … { *,:before,:after,::backdrop { --tw-* } } }");
         for (const child of n.body!) {
@@ -400,7 +407,10 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
   test("(1)(2)(3)(4) every rule is layered, no preflight, selectors scoped, no :root/:host", () => {
     const a = analyze(css);
     expect(a.violations).toEqual([]);
-    expect(/(^|[,{}])\s*(\*|html|body|button|input|select|textarea|:root|:host)\s*[,{]/.test(css.replace(/@layer properties\{[\s\S]*$/, ""))).toBe(false);
+    // Parsed tree, not a regex: every top-level node is `@layer` or `@property`; nothing else (no bare rules, no preflight).
+    for (const n of parse(css)) {
+      expect(n.kind === "at" && (n.name === "layer" || n.name === "property")).toBe(true);
+    }
   });
 
   test("(6) @property at-rules and rules outside @layer distill are exactly the documented allow-list", () => {
@@ -429,6 +439,22 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
     expect(bad).toContain("--distill-bg must only be read");
     expect(bad).toContain("@property --tw-unknown is not in the allow-list");
     expect(bad).toContain("rule outside @layer distill: @layer base");
+  });
+
+  test("analyzer self-test: preflight rules AFTER the @layer properties block are still flagged", () => {
+    const props = "@layer properties{@supports (a:b){*,:before,:after,::backdrop{--tw-x:initial}}}";
+    const violations = analyze(`${props}*{margin:0}html{line-height:1.5}button{font:inherit}`).violations.join("\n");
+    expect(violations).toContain("outside @layer distill: *");
+    expect(violations).toContain("outside @layer distill: html");
+    expect(violations).toContain("outside @layer distill: button");
+  });
+
+  test("analyzer self-test: nested @layer must be theme, base or utilities directly under distill", () => {
+    const flagged = (src: string) => analyze(src).violations.filter((x) => x.startsWith("nested @layer"));
+    expect(flagged("@layer distill{@layer foo{.ds-root{color:red}}}")).toEqual(["nested @layer foo inside @layer distill"]);
+    expect(flagged("@layer distill{@layer foo,base;}")).toEqual(["nested @layer foo inside @layer distill"]);
+    expect(flagged("@layer distill.theme{@layer base{.ds-root{color:red}}}")).toEqual(["nested @layer base inside @layer distill.theme"]);
+    expect(flagged("@layer distill{@layer theme{.ds-root{color:red}}@layer base{.ds-root{color:red}}@layer utilities{.ds-root{color:red}}}")).toEqual([]);
   });
 
   test("(5) variable chain: default, shadcn, dark and dark+shadcn define the full list", () => {
