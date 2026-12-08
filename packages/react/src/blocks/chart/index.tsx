@@ -22,9 +22,14 @@ import {
   type SupportedChartType,
 } from "./logic.ts";
 
-/** Length of the dashboard animation. Settling waits this long (plus a frame check) when animating. */
+/** Length of the dashboard animation. */
 const ANIMATION_MS = 300;
-/** A chart that has not appeared in the DOM after this long settles "error" (readyTimeout is the outer backstop). */
+/**
+ * The chart counts as final once its DOM has not changed for this long: longer than a layout pass
+ * (the Y axis re-measures its labels right after mounting) and than the gap between animation frames.
+ */
+const QUIET_MS = 150;
+/** A chart that is still not painted and quiet after this long settles "error" (readyTimeout is the outer backstop). */
 const PAINT_TIMEOUT_MS = 5000;
 
 // Colours derived from the theme variables (no hex): muted text / grid lines.
@@ -79,6 +84,14 @@ function useReducedMotion(): boolean | undefined {
   return reduced;
 }
 
+function guarded(fn: () => string, fallback: string): string {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+}
+
 type Settled = { token: object; status: SettleStatus };
 
 export function Chart(props: BlockComponentProps<unknown>) {
@@ -120,6 +133,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
   });
 
   // Settle: always from an effect, again whenever the inputs change, never before the paint.
+  // "Painted" is not enough: Recharts re-lays out after its first paint (the Y axis measures its
+  // tick labels) and an animated series keeps rewriting its geometry. So the chart settles
+  // "success" once it is painted AND its subtree has been quiet for QUIET_MS, checked in a frame.
   useEffect(() => {
     if (decision.settle !== undefined) {
       reportRef.current(decision.settle);
@@ -130,26 +146,36 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const plot = plotRef.current;
     if (!plot) return;
     let cancelled = false;
+    let done = false;
     let frame = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const startedAt = performance.now();
+    let quietTimer: ReturnType<typeof setTimeout> | undefined;
     const finish = (status: SettleStatus) => {
+      if (cancelled || done) return;
+      done = true;
       setSettled({ token, status });
       reportRef.current(status);
     };
     const check = () => {
-      if (cancelled) return;
-      if (isPainted(plot, chartType, cp.series.length, hasPoints)) return finish("success");
-      if (performance.now() - startedAt > PAINT_TIMEOUT_MS) return finish("error");
-      frame = requestAnimationFrame(check);
+      if (cancelled || done) return;
+      if (isPainted(plot, chartType, cp.series.length, hasPoints)) finish("success");
+      else schedule(); // not in the DOM yet (ResponsiveContainer measures after mount)
     };
-    // While animating, the series are only final after the animation: wait it out, then probe.
-    if (animate) timer = setTimeout(() => (frame = requestAnimationFrame(check)), ANIMATION_MS + 50);
-    else frame = requestAnimationFrame(check);
+    const schedule = () => {
+      if (quietTimer !== undefined) clearTimeout(quietTimer);
+      quietTimer = setTimeout(() => {
+        frame = requestAnimationFrame(check);
+      }, QUIET_MS);
+    };
+    const observer = new MutationObserver(schedule);
+    observer.observe(plot, { subtree: true, attributes: true, childList: true, characterData: true });
+    const deadline = setTimeout(() => finish("error"), PAINT_TIMEOUT_MS);
+    schedule();
     return () => {
       cancelled = true;
+      observer.disconnect();
       cancelAnimationFrame(frame);
-      if (timer !== undefined) clearTimeout(timer);
+      clearTimeout(deadline);
+      if (quietTimer !== undefined) clearTimeout(quietTimer);
     };
   }, [token]);
 
@@ -199,7 +225,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
         labels={labels}
         format={format}
         tier={tier}
-        animate={animate}
+        // Recharts replays its animation whenever the chart re-renders for any reason (e.g. the re-render
+        // that shows data-distill-settled), so animation is only on until this chart has settled.
+        animate={animate && settled?.token !== token}
         printSize={target === "print" ? printChartSize(width) : undefined}
         screenHeight={screenChartHeight(tier)}
         label={block.title ?? block.description ?? labels.join(", ")}
@@ -246,22 +274,26 @@ function PlotArea(p: PlotAreaProps) {
   const kind = xFormatterKind(xColumn?.type);
   const formatX = (v: unknown): string => {
     if (v === null || v === undefined || v === "") return "—";
-    switch (kind) {
-      case "date":
-        return format.date(String(v), xColumn?.format);
-      case "datetime":
-        return format.datetime(String(v), xColumn?.format);
-      case "number":
-        return format.number(typeof v === "number" ? v : Number(v), xColumn?.format);
-      default:
-        return String(v);
-    }
+    // A format from the document can make Intl throw (RangeError); show the raw value instead of losing the chart.
+    return guarded(() => {
+      switch (kind) {
+        case "date":
+          return format.date(String(v), xColumn?.format);
+        case "datetime":
+          return format.datetime(String(v), xColumn?.format);
+        case "number":
+          return format.number(typeof v === "number" ? v : Number(v), xColumn?.format);
+        default:
+          return String(v);
+      }
+    }, String(v));
   };
   const seriesFormat = (field: string): Format | undefined => {
     const s = cp.series.find((x) => x.field === field);
     return s?.format ?? columns.find((c) => c.key === field)?.format;
   };
-  const formatValue = (v: unknown, field: string) => format.number(typeof v === "number" ? v : null, seriesFormat(field));
+  const formatValue = (v: unknown, field: string) =>
+    guarded(() => format.number(typeof v === "number" ? v : null, seriesFormat(field)), v === null || v === undefined ? "—" : String(v));
   // The Y axis has one scale, so it uses the format of the first series.
   const yField = cp.series[0]?.field ?? "";
 
