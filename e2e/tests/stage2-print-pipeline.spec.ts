@@ -167,6 +167,22 @@ test.describe("button print", () => {
   });
 });
 
+test.describe("print() from a layout effect on mount (StrictMode page)", () => {
+  test("the early call survives the StrictMode simulated unmount: exactly one window.print()", async ({ page }) => {
+    await page.goto("/e2e-print.html?fixture=mount-print");
+    await expect.poll(async () => (await printCalls(page)).length).toBe(1);
+    const [call] = await printCalls(page);
+    expect(call?.marker).toBe(true);
+    expect(call?.copyReady).toBe("true");
+    // Stays at one while the dialog would be open, then ends on afterprint.
+    await page.waitForTimeout(500);
+    expect(await printCalls(page)).toHaveLength(1);
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(page.locator(PRINTING)).toHaveCount(0);
+    await expect(page.getByTestId("print-status")).toHaveText("idle");
+  });
+});
+
 test.describe("direct target=print", () => {
   test("sets html[data-distill-printing] while mounted and mounts no extra copy", async ({ page }) => {
     await page.goto("/e2e-print.html?fixture=direct-print");

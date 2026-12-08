@@ -74,7 +74,10 @@ export class PrintController {
     return this.run !== undefined;
   }
 
-  /** Mount effect: allows runs. The returned detach (unmount) cancels the active run. */
+  /**
+   * Mount effect: allows runs. The returned detach (unmount) ends the active run: at once if
+   * window.print() was already called, otherwise after one microtask unless attach() ran again.
+   */
   attach(): () => void {
     this.attached = true;
     this.everAttached = true;

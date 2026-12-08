@@ -1,6 +1,6 @@
 // Pages of the print pipeline e2e (T2.1). Selected by `?fixture=` through ./fixtures.ts.
 import { DistillRenderer, useDistillPrint, type DistillHandle, type Resolver, type Row } from "@8sk-tty/distill";
-import { useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import doc from "./button-print.json";
 
 declare global {
@@ -43,6 +43,24 @@ export function ButtonPrintPage() {
         <button id="print-button" type="button" onClick={() => void print()}>
           Print
         </button>
+        <span data-testid="print-status">{status}</span>
+      </HostBar>
+      <DistillRenderer ref={ref} document={doc} resolvers={resolvers} />
+    </div>
+  );
+}
+
+/** Calls `print()` from a layout effect on mount: before the pipeline passive attach, and across the StrictMode simulated unmount. */
+export function MountPrintPage() {
+  const ref = useRef<DistillHandle>(null);
+  const { print, status } = useDistillPrint(ref);
+  const resolvers = useMemo(() => ({ remote: remoteResolver() }), []);
+  useLayoutEffect(() => {
+    void print();
+  }, [print]);
+  return (
+    <div>
+      <HostBar>
         <span data-testid="print-status">{status}</span>
       </HostBar>
       <DistillRenderer ref={ref} document={doc} resolvers={resolvers} />
