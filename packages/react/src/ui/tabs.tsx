@@ -1,0 +1,69 @@
+import { type KeyboardEvent, useId } from "react";
+import type { ChoiceProps } from "../internal/contracts.ts";
+import { choicePanelId, choiceTabId, nextChoiceIndex } from "./choice-keys.ts";
+
+/**
+ * `ChoiceProps` plus an optional `id`: the switch container passes the same id to `Tabs` and to
+ * its `role="tabpanel"` element (`choicePanelId(id, selected)`), so `aria-controls` resolves.
+ * Without `id`, `useId()` is used and `aria-controls` points at ids no panel carries.
+ */
+export type TabsProps = ChoiceProps & { id?: string | undefined };
+
+const TAB_BASE =
+  "ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:shrink-0 ds:cursor-pointer ds:items-center ds:justify-center ds:whitespace-nowrap ds:border-0 ds:border-b-2 ds:border-solid ds:bg-transparent ds:px-4 ds:text-sm ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
+// Selected state = underline + stronger text; the border exists on every tab so nothing shifts.
+const TAB_SELECTED = "ds:border-(color:--ds-primary) ds:text-(color:--ds-fg) ds:font-semibold";
+const TAB_IDLE = "ds:border-transparent ds:text-(color:--ds-muted-fg)";
+
+export function Tabs({ label, items, value, onChange, id }: TabsProps) {
+  const generated = useId();
+  const base = id ?? generated;
+  const selectedIndex = items.findIndex((i) => i.id === value);
+  // With no matching value the first tab stays reachable with Tab.
+  const tabStopIndex = selectedIndex >= 0 ? selectedIndex : 0;
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[role="tab"]');
+    if (!target) return;
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const next = nextChoiceIndex(event.key, tabs.indexOf(target), items.length);
+    if (next === null) return;
+    event.preventDefault();
+    tabs[next]?.focus();
+    const item = items[next];
+    if (item !== undefined && item.id !== value) onChange(item.id); // automatic activation
+  };
+
+  return (
+    // The keydown handler only routes keys of the focusable tabs inside; the list itself is not focusable.
+    <div
+      id={base}
+      role="tablist"
+      aria-label={label}
+      aria-orientation="horizontal"
+      onKeyDown={onKeyDown}
+      className="ds:flex ds:max-w-full ds:overflow-x-auto ds:overflow-y-hidden ds:border-b ds:border-solid ds:border-(color:--ds-border) ds:[scrollbar-width:thin]"
+    >
+      {items.map((item, index) => {
+        const selected = index === selectedIndex;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            id={choiceTabId(base, item.id)}
+            aria-selected={selected}
+            aria-controls={choicePanelId(base, item.id)}
+            tabIndex={index === tabStopIndex ? 0 : -1}
+            onClick={() => {
+              if (item.id !== value) onChange(item.id);
+            }}
+            className={`${TAB_BASE} ${selected ? TAB_SELECTED : TAB_IDLE}`}
+          >
+            {item.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
