@@ -4,7 +4,7 @@ import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
-import { type Control, type PrintAs, currentCandidateText, isStaticOutput, offeredCandidates, planSwitch, selectedCandidate } from "./switch-logic.ts";
+import { type Control, type PrintAs, currentCandidateText, isStaticOutput, offeredCandidates, planSwitch, selectedCandidate, switchLabel } from "./switch-logic.ts";
 
 interface SwitchProps {
   control: Control;
@@ -42,7 +42,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   const plan = planSwitch({ candidates, selected, props, isStatic, tier: ctx.tier });
   if (plan.cells.length === 0) return null;
 
-  const label = props.label ?? block.title ?? block.id;
+  const label = switchLabel(props.label, block.title, block.id);
   let top = null;
   if (plan.top === "tabs" || plan.top === "select") {
     const choice = {

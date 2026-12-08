@@ -42,6 +42,22 @@ describe("Card with empty strings", () => {
   });
 });
 
+describe("Card with a whitespace-only title", () => {
+  test("it counts as absent, like the switch's hasText (no blank h3, no aria-labelledby)", () => {
+    for (const title of [" ", "   ", "\t", "\n ", "　"]) {
+      const out = html(<Card title={title}>body</Card>);
+      expect(out, JSON.stringify(title)).not.toContain("<h3");
+      expect(out).not.toContain("aria-labelledby");
+    }
+    const withDescription = html(<Card title="  " description="d">body</Card>);
+    expect(withDescription).not.toContain("<h3");
+    expect(withDescription).toContain(">d</p>");
+  });
+  test("a title with text is kept as given", () => {
+    expect(html(<Card title=" T ">body</Card>)).toContain("<h3");
+  });
+});
+
 describe("Badge", () => {
   test("keeps the children visible and exposes the tone", () => {
     for (const tone of ["positive", "negative", "neutral"] as const) {

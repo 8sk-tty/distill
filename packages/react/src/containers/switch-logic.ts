@@ -19,6 +19,15 @@ function hasText(title: string | undefined): title is string {
   return title !== undefined && title.trim() !== "";
 }
 
+/**
+ * Accessible name of the tabs / select: the `label` prop, else the block title, else its id. A blank
+ * value (empty or whitespace only) is not a name, so it never reaches `aria-label`.
+ */
+export function switchLabel(label: string | undefined, title: string | undefined, id: string): string {
+  if (hasText(label)) return label;
+  return hasText(title) ? title : id;
+}
+
 /** Candidate name: the child `title` when it has text, else its `id` (an invalid node without either: its path). */
 export function candidateLabel(node: BlockNode): string {
   if (node.status === "ok") return hasText(node.block.title) ? node.block.title : node.block.id;

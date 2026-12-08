@@ -4,7 +4,8 @@ import type { CardProps } from "../internal/contracts.ts";
 export function Card({ title, description, children, footer }: CardProps) {
   const titleId = useId();
   // The schema allows "" for title / description: treat it as absent (no empty heading or label).
-  const hasTitle = title !== undefined && title !== "";
+  // A title with only whitespace is absent too, the same rule as the switch's `hasText`.
+  const hasTitle = title !== undefined && title.trim() !== "";
   const hasDescription = description !== undefined && description !== "";
   const hasFooter = footer !== undefined && footer !== null && footer !== false;
   return (

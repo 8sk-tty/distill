@@ -1,6 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { candidateShowsOwnTitle } from "../src/containers/switch-logic.ts";
+import { candidateShowsOwnTitle, switchLabel } from "../src/containers/switch-logic.ts";
 import { invalidNode, okNode } from "./layout-helpers.ts";
+
+describe("switchLabel (the aria-label of the tabs / select)", () => {
+  test("prefers the props label, then the title, then the id; blank values never win", () => {
+    expect(switchLabel("Region", "Title", "id")).toBe("Region");
+    expect(switchLabel(undefined, "Title", "id")).toBe("Title");
+    expect(switchLabel(undefined, undefined, "id")).toBe("id");
+  });
+  test("an empty or whitespace-only label / title is not a name", () => {
+    expect(switchLabel("", "Title", "id")).toBe("Title");
+    expect(switchLabel("  ", "Title", "id")).toBe("Title");
+    expect(switchLabel("", "", "id")).toBe("id");
+    expect(switchLabel(" ", "\t", "id")).toBe("id");
+    expect(switchLabel(undefined, "   ", "id")).toBe("id");
+  });
+});
 
 describe("candidateShowsOwnTitle (no duplicate heading in printAs all)", () => {
   test("a titled leaf block renders its title in its own Card", () => {
