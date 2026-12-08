@@ -1,11 +1,9 @@
 /*
- * Distill theme (ADR 0003). HOW COMPONENTS USE IT:
- *  - Colours/radius/font come ONLY from `--ds-*` variables, defined on `.ds-root` (never on :root/:host).
- *  - `@theme inline` below maps them to utilities: ds:bg-card ds:text-card-fg ds:border-border ds:bg-muted
- *    ds:text-muted-fg ds:bg-primary ds:text-primary-fg ds:ring-ring ds:text-positive ds:bg-negative/10
- *    ds:fill-chart-1 ds:rounded-lg ds:font-sans ... (bg-bg / text-fg for page colours). No palette: ds:bg-white fails.
- *  - Arbitrary-value shorthand also works for any variable: ds:bg-(--ds-card), ds:rounded-(--ds-radius).
- *  - Use `ds:animate-pulse` (our own `ds-pulse` keyframes); other built-in animations are removed.
+ * How components use this (ds: prefix). Colours/radius/font come only from `--ds-*` (defined on .ds-root, never :root):
+ * ds:bg-card ds:text-card-fg ds:border-border ds:bg-muted ds:text-muted-fg ds:bg-primary ds:text-primary-fg ds:text-positive
+ * ds:bg-negative/10 ds:fill-chart-1 ds:rounded-lg ds:font-sans (ds:bg-bg / ds:text-fg = page colours). No palette: ds:bg-white emits
+ * nothing; any variable also works as ds:bg-(--ds-card). Only animation: ds:animate-pulse. Write class names as full literals.
+ * Always give ring/outline an explicit colour (ds:ring-2 ds:ring-ring): Tailwind v3 hosts set --tw-ring-color on `*`, unlayered.
  */
 @theme inline {
   --color-*: initial;
@@ -38,12 +36,6 @@
 
   --animate-*: initial;
   --animate-pulse: ds-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-
-  @keyframes ds-pulse {
-    50% {
-      opacity: 0.5;
-    }
-  }
 }
 
 /*

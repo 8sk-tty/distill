@@ -5,6 +5,8 @@
  */
 @layer distill.theme, distill.base, distill.utilities;
 
+/* theme(inline) is load-bearing: no Tailwind theme variable is emitted on :root/:host, and prefix(ds) would otherwise
+   put Tailwind's own --font-sans, --spacing, ... into the --ds-* namespace. */
 @import "tailwindcss/theme.css" layer(distill.theme) prefix(ds) theme(inline);
 @import "./theme.css";
 @import "tailwindcss/utilities.css" layer(distill.utilities) prefix(ds) source("../");
@@ -23,5 +25,12 @@
   .ds-root ::before,
   .ds-root ::after {
     box-sizing: border-box;
+  }
+
+  /* Declared here (not in @theme) so it stays inside the layer; used by `ds:animate-pulse` (theme.css). */
+  @keyframes ds-pulse {
+    50% {
+      opacity: 0.5;
+    }
   }
 }
