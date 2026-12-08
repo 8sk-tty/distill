@@ -1,21 +1,19 @@
 import { Component, type ReactNode } from "react";
-import type { DistillErrorEvent } from "../types.ts";
-import { createBoundaryGuard, deriveFromError, deriveFromProps, INITIAL_BOUNDARY, type BoundaryState } from "./boundary-state.ts";
+import { deriveFromError, deriveFromProps, INITIAL_BOUNDARY, type BoundaryState } from "./boundary-state.ts";
 
 interface Props {
-  blockId: string;
   /** Changes with the document: a new document gives a failed block another chance. */
   resetKey: unknown;
-  emit(event: DistillErrorEvent): void;
+  /** Called from `componentDidCatch`. Deduplication is the renderer's job (one guard for both trees). */
+  onCatch(error: unknown): void;
   /** Shown instead of the block after it threw (a `render-error` Fallback). */
   fallback: ReactNode;
   children: ReactNode;
 }
 
-/** Isolates one block: a throw shows `fallback`, emits `{kind:"render"}` once, siblings survive. */
+/** Isolates one block: a throw shows `fallback` and reports it, siblings survive. */
 export class BlockBoundary extends Component<Props, BoundaryState> {
   override state: BoundaryState = INITIAL_BOUNDARY;
-  private readonly guard = createBoundaryGuard();
 
   static getDerivedStateFromError(error: unknown): BoundaryState {
     return deriveFromError(error);
@@ -26,7 +24,7 @@ export class BlockBoundary extends Component<Props, BoundaryState> {
   }
 
   override componentDidCatch(error: unknown): void {
-    if (this.guard.claim(this.props.resetKey)) this.props.emit({ kind: "render", blockId: this.props.blockId, error });
+    this.props.onCatch(error);
   }
 
   override render(): ReactNode {

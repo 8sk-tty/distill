@@ -15,9 +15,8 @@ const RESERVED_CHART_TYPES = new Set<string>(CHART_TYPES.filter((t) => !SUPPORTE
 export type CapabilityFallback = { kind: "unsupported" } | { kind: "data-error" };
 
 export interface CapabilityAnalysis {
+  /** What to report. What a node SHOWS instead of its block is `nodeFallback()`, read by the frame. */
   diagnostics: RendererDiagnostic[];
-  /** Fallback per `BlockNode.path`: the frame looks the node up and never re-derives this. */
-  fallbacks: Map<string, CapabilityFallback>;
 }
 
 export function effectiveModeOf(mode: Mode): EffectiveMode {
@@ -63,7 +62,6 @@ export function nodeFallback(document: ParsedDocument, node: BlockNode, customNa
 export function analyzeCapabilities(document: ParsedDocument, rawMode: Mode, customNames: { has(name: string): boolean }): CapabilityAnalysis {
   const mode = effectiveModeOf(rawMode);
   const diagnostics: RendererDiagnostic[] = [];
-  const fallbacks = new Map<string, CapabilityFallback>();
 
   if (rawMode === "slides") diagnostics.push(warn("unsupported_mode", [], 'mode "slides" is not supported yet; rendered as "report"'));
   if (document.filters.length > 0) diagnostics.push(warn("filters_ignored", ["filters"], "filters are not applied by this version"));
@@ -84,40 +82,54 @@ export function analyzeCapabilities(document: ParsedDocument, rawMode: Mode, cus
     if (b.type === "switch" && b.props.control === "segmented") {
       diagnostics.push(warn("unsupported_control", [...path, "props", "control"], 'control "segmented" is not supported yet; shown as tabs', b.id));
     }
-    const fb = nodeFallback(document, node, customNames);
-    if (fb) fallbacks.set(node.path, fb);
     for (const child of visibleNodes(node.children, mode)) walk(child);
   };
   for (const root of visibleNodes([document.root], mode)) walk(root);
 
-  return { diagnostics, fallbacks };
+  return { diagnostics };
+}
+
+/** What was already emitted for one scope (a document version + an effective mode). */
+export interface StaticEmitState {
+  scope: string;
+  /** `diagnosticKey` (code + path) of everything emitted in this scope. */
+  seen: ReadonlySet<string>;
 }
 
 export interface StaticEmitPlan {
-  /** Remember this and pass it back next time: the same key never emits twice. */
-  key: string;
+  /** Remember this and pass it back next time (StrictMode runs effects twice: nothing repeats). */
+  state: StaticEmitState;
   event: DistillErrorEvent | undefined;
 }
 
 /**
- * R2: parser + capability diagnostics are ONE event per (document version, effective mode).
- * Calling it again with the key it returned (StrictMode runs effects twice) emits nothing.
+ * R2: parser + capability diagnostics are ONE event per batch, and within one scope (document
+ * version + EFFECTIVE mode) each code + path is emitted at most once. A new document or a changed
+ * effective mode starts a new batch with the full list; `report` ↔ `slides` (same effective mode)
+ * therefore sends only what is new (`unsupported_mode`).
  */
 export function planStaticEmit(
-  prevKey: string | undefined,
+  prev: StaticEmitState | undefined,
   result: ParseResult,
   capability: readonly RendererDiagnostic[],
   version: number,
   mode: EffectiveMode,
 ): StaticEmitPlan {
   if (!result.success) {
-    const key = `fatal|${version}`;
-    return { key, event: key === prevKey ? undefined : { kind: "fatal", diagnostics: result.diagnostics } };
+    const scope = `fatal|${version}`;
+    const state: StaticEmitState = { scope, seen: new Set() };
+    return { state, event: prev?.scope === scope ? undefined : { kind: "fatal", diagnostics: result.diagnostics } };
   }
-  const all: (Diagnostic | RendererDiagnostic)[] = [...result.diagnostics, ...capability];
-  const key = `${version}|${mode}|${all.map(diagnosticKey).join(";")}`;
-  if (key === prevKey || all.length === 0) return { key, event: undefined };
-  return { key, event: { kind: "diagnostics", diagnostics: all } };
+  const scope = `${version}|${mode}`;
+  const seen = new Set(prev?.scope === scope ? prev.seen : []);
+  const fresh: (Diagnostic | RendererDiagnostic)[] = [];
+  for (const d of [...result.diagnostics, ...capability]) {
+    const key = diagnosticKey(d);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    fresh.push(d);
+  }
+  return { state: { scope, seen }, event: fresh.length === 0 ? undefined : { kind: "diagnostics", diagnostics: fresh } };
 }
 
 export interface Reporter {

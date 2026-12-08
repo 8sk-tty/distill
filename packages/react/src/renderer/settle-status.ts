@@ -20,3 +20,37 @@ export function recordStatus(inputs: readonly unknown[], status: SettleStatus): 
 export function entryStatus(entry: StatusEntry | undefined, inputs: readonly unknown[]): BlockStatus {
   return entry !== undefined && sameInputs(entry.inputs, inputs) ? entry.status : "pending";
 }
+
+export interface AttrTarget {
+  getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+}
+
+/**
+ * Writes the status attribute straight on the element: it is NOT React state, so a settle never
+ * re-renders the block frame (or a container's subtree). The JSX renders the constant "pending",
+ * which React never rewrites, so the value written here survives re-renders.
+ */
+export function createStatusMirror(attr: string) {
+  let entry: StatusEntry | undefined;
+  let target: AttrTarget | null = null;
+  const write = (inputs: readonly unknown[]): void => {
+    const status = entryStatus(entry, inputs);
+    if (target !== null && target.getAttribute(attr) !== status) target.setAttribute(attr, status);
+  };
+  return {
+    attach(el: AttrTarget | null): void {
+      target = el;
+    },
+    /** The block (or the frame, for a non-async block) settled for `inputs`. */
+    record(status: SettleStatus, inputs: readonly unknown[]): void {
+      if (entry !== undefined && entry.status === status && sameInputs(entry.inputs, inputs)) return;
+      entry = recordStatus(inputs, status);
+      write(inputs);
+    },
+    /** The inputs may have changed: re-derive pending / status for the current ones. */
+    sync(inputs: readonly unknown[]): void {
+      write(inputs);
+    },
+  };
+}

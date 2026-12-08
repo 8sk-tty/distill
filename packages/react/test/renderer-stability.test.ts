@@ -115,7 +115,7 @@ describe("state store: updates build on the last EMITTED state", () => {
     if (b) emitted.push(b);
     expect(emitted).toHaveLength(2);
     expect(emitted[1]).toEqual({ switch: { a: "1" }, sort: { t: sort } });
-    expect(store.get()).toBe(emitted[1]);
+    expect(store.get()).toBe(b as DistillState);
   });
   test("the next render resyncs from the state prop (the parent may have ignored a change)", () => {
     const store = createStateStore(EMPTY_STATE);

@@ -13,6 +13,11 @@ export interface RendererInternals {
   /** Changes with the parsed document; resets failed block boundaries. */
   documentVersion: number;
   readyTimeout: number;
+  /**
+   * Renderer-level guard for `{kind:"render"}` events: true the first time for a (document
+   * version, node path). Shared by the screen tree and the print copy (which spreads internals).
+   */
+  claimRenderEvent(documentVersion: number, nodePath: string): boolean;
 }
 
 export const InternalsContext = createContext<RendererInternals | null>(null);

@@ -22,7 +22,7 @@ import { SettlingFallback } from "./fallbacks.tsx";
 import { useInternals } from "./internals.ts";
 import { isAsyncBlock } from "./registry-core.ts";
 import { buildDataRequest, detectMissingResolver, missingResolverDiagnostic, settleInputs } from "./request.ts";
-import { entryStatus, recordStatus, sameInputs, type StatusEntry } from "./settle-status.ts";
+import { createStatusMirror } from "./settle-status.ts";
 
 export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth }) {
   const ctx = useRenderContext();
@@ -35,9 +35,11 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
   if (visibleNodes([node], ctx.mode).length === 0) return null;
   return (
     <BlockBoundary
-      blockId={node.block.id}
       resetKey={internals.documentVersion}
-      emit={ctx.emit}
+      onCatch={(error) => {
+        // R2: once per (document version, node path) for the whole renderer, print copy included.
+        if (internals.claimRenderEvent(internals.documentVersion, node.path)) ctx.emit({ kind: "render", blockId: node.block.id, error });
+      }}
       fallback={<SettlingFallback settleKey={node.path} kind="render-error" title={node.block.title} message={messages.error} blockId={node.block.id} />}
     >
       <CheckedFrame node={node} width={width} />
@@ -92,7 +94,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     tier: ctx.tier,
   });
   const rawSettle = useBlockSettle(node.path, isAsync, inputs);
-  const { status, reportSettled } = useSettleMirror(rawSettle, isAsync, inputs);
+  const { attach, reportSettled } = useSettleMirror(rawSettle, isAsync, inputs);
 
   const props = buildBlockProps(node, { data, mode: ctx.mode, target: ctx.target, tier: ctx.tier, format: ctx.formatters, reportSettled });
   const locale = ctx.formatters.locale;
@@ -120,34 +122,36 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     content = <C {...props} />;
   }
   const wrapped = b.type === "custom" ? content : <BlockEnvironmentContext.Provider value={env}>{content}</BlockEnvironmentContext.Provider>;
-  return <div {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: status }}>{wrapped}</div>;
+  // The status attribute is a constant "pending" here: React never rewrites it, the mirror owns it.
+  return <div ref={attach} {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}>{wrapped}</div>;
 }
 
 /**
- * Mirrors the block's settle status for `data-distill-status`. `useBlockSettle` hides it (a
- * non-async block settles by itself), so the frame owns the signal: it wraps `reportSettled`
- * and settles non-async blocks itself after commit. Changed inputs reset it to "pending".
+ * Mirrors the block's settle status on the block element (`data-distill-status`). `useBlockSettle`
+ * hides it (a non-async block settles by itself), so the frame owns the signal: it wraps
+ * `reportSettled` and settles non-async blocks itself after commit. Changed inputs reset it to
+ * "pending". The attribute is written through the element (a ref), NOT React state: a settle
+ * never re-renders the frame, so a container's subtree does not re-render after commit because
+ * of the mirror.
  */
 function useSettleMirror(rawSettle: (status: SettleStatus) => void, isAsync: boolean, inputs: readonly unknown[]) {
-  const [entry, setEntry] = useState<StatusEntry | undefined>(undefined);
+  const [mirror] = useState(() => createStatusMirror(ATTR.blockStatus));
   const inputsRef = useRef(inputs);
   inputsRef.current = inputs;
   const rawRef = useRef(rawSettle);
   rawRef.current = rawSettle;
-  const record = useCallback((status: SettleStatus, at: readonly unknown[]) => {
-    // Returns the previous entry when nothing changed, so a repeated call never re-renders.
-    setEntry((prev) => (prev !== undefined && prev.status === status && sameInputs(prev.inputs, at) ? prev : recordStatus(at, status)));
-  }, []);
   const reportSettled = useCallback(
     (status: SettleStatus) => {
       rawRef.current(status);
-      record(status, inputsRef.current);
+      mirror.record(status, inputsRef.current);
     },
-    [record],
+    [mirror],
   );
   useEffect(() => {
-    if (!isAsync) record("success", inputs);
+    // After the block's own effects (children first): a status it reported for these inputs wins.
+    if (isAsync) mirror.sync(inputs);
+    else mirror.record("success", inputs);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- inputs is a fixed-length list compared element by element
-  }, [isAsync, record, ...inputs]);
-  return { status: entryStatus(entry, inputs), reportSettled };
+  }, [isAsync, mirror, ...inputs]);
+  return { attach: mirror.attach, reportSettled };
 }

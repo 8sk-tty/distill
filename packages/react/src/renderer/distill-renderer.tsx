@@ -17,14 +17,15 @@ import { VERSION } from "../version.ts";
 import { BlockFrame } from "./block-frame.tsx";
 import { RenderContext } from "./context.ts";
 import { dataPurpose } from "./data-purpose.ts";
-import { analyzeCapabilities, createReporter, effectiveModeOf, planStaticEmit, timeoutDiagnostics, type Reporter } from "./diagnostics.ts";
+import { createRenderEventGuard } from "./boundary-state.ts";
+import { analyzeCapabilities, createReporter, effectiveModeOf, planStaticEmit, timeoutDiagnostics, type Reporter, type StaticEmitState } from "./diagnostics.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import { InternalsContext, type RendererInternals } from "./internals.ts";
 import { PrintCopy } from "./print-copy.tsx";
 import { createRegistry } from "./registry.ts";
 import { rootStyle, rootWidth } from "./root.ts";
 import { buildGenerationKey, nextDocumentVersion, resolverKeySet, resolverKeyString, stableArray, type VersionedResult } from "./stability.ts";
-import { applySort, applySwitch, initialState, resolveControlledState } from "./state.ts";
+import { applySort, applySwitch, createStateStore, initialState, resolveControlledState } from "./state.ts";
 
 const NO_BLOCKS: readonly BlockDefinition[] = [];
 const NO_RESOLVERS: Record<string, Resolver> = {};
@@ -57,26 +58,24 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
   const docRef = useRef(doc);
   docRef.current = doc;
 
-  // State: controlled (compared by value) or uncontrolled. The setters read the latest state, so
-  // two updates in one tick both survive.
-  const [inner, setInner] = useState<DistillState>(() => initialState(props.defaultState));
-  const innerRef = useRef(inner);
+  // State: controlled (compared by value) or uncontrolled. Every update builds on the last EMITTED
+  // state (the store), which a controlled `state` prop resyncs on each render, so two updates
+  // before the parent re-renders both survive.
+  const [store] = useState(() => createStateStore(initialState(props.defaultState)));
+  const [inner, setInner] = useState<DistillState>(() => store.get());
+  if (props.state !== undefined) store.sync(props.state);
   const stateRef = useRef<DistillState | undefined>(undefined);
   stateRef.current = resolveControlledState(stateRef.current, props.state ?? inner);
   const state = stateRef.current;
-  const getState = useCallback(() => latest.current.state ?? innerRef.current, []);
+  const getState = useCallback(() => latest.current.state ?? store.get(), [store]);
   const update = useCallback(
     (change: (s: DistillState) => DistillState) => {
-      const base = getState();
-      const next = change(base);
-      if (next === base) return;
-      if (latest.current.state === undefined) {
-        innerRef.current = next;
-        setInner(next);
-      }
+      const next = store.apply(change);
+      if (next === undefined) return;
+      if (latest.current.state === undefined) setInner(next);
       latest.current.onStateChange?.(next);
     },
-    [getState],
+    [store],
   );
   const setSwitch = useCallback((id: string, candidate: string) => update((s) => applySwitch(s, id, candidate)), [update]);
   const setSort = useCallback((id: string, sort: SortSpec[]) => update((s) => applySort(s, id, sort)), [update]);
@@ -108,19 +107,21 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
 
   // R2: parser + capability diagnostics, emitted once per (document, effective mode), in one effect.
   const capability = useMemo(() => (doc ? analyzeCapabilities(doc, mode, registry.custom) : undefined), [doc, mode, registry]);
-  const emittedRef = useRef<string | undefined>(undefined);
+  const emittedRef = useRef<StaticEmitState | undefined>(undefined);
   useEffect(() => {
     const plan = planStaticEmit(emittedRef.current, result, capability?.diagnostics ?? [], version, effectiveMode);
-    emittedRef.current = plan.key;
+    emittedRef.current = plan.state;
     if (plan.event) emit(plan.event);
   }, [result, capability, version, effectiveMode, emit]);
 
   const formatters = useMemo(() => (doc ? createFormatters({ locale, meta: doc.meta }) : undefined), [doc, locale]);
   const purpose = dataPurpose({ targetProp: target, browserPrint, printCopy: false });
   const readyTimeout = props.readyTimeout ?? DEFAULT_READY_TIMEOUT_MS;
+  // One render-event guard per renderer, shared by the screen tree and the print copy.
+  const [renderGuard] = useState(createRenderEventGuard);
   const internals = useMemo<RendererInternals>(
-    () => ({ dataPurpose: purpose, resolverKeys, documentVersion: version, readyTimeout }),
-    [purpose, resolverKeys, version, readyTimeout],
+    () => ({ dataPurpose: purpose, resolverKeys, documentVersion: version, readyTimeout, claimRenderEvent: renderGuard.claim }),
+    [purpose, resolverKeys, version, readyTimeout, renderGuard],
   );
   const ctx = useMemo<RenderContextValue | undefined>(
     () =>

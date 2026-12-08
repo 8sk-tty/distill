@@ -52,7 +52,8 @@ export function missingResolverDiagnostic(block: Block, datasetKey: string, sour
     code: "resolver_missing",
     severity: "warning",
     category: "semantic",
-    path: ["datasets", datasetKey],
+    // The data layer's path for this diagnostic: the same code + path lets report() collapse both.
+    path: ["datasets", datasetKey, "sourceKey"],
     message: `dataset "${datasetKey}" needs a resolver for "${sourceKey}", but none was given`,
     blockId: block.id,
   };

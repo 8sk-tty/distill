@@ -23,14 +23,25 @@ export function deriveFromProps(state: BoundaryState, resetKey: unknown): Bounda
   return { ...INITIAL_BOUNDARY, resetKey };
 }
 
-/** The `{kind:"render"}` event goes out once per reset key (re-renders and StrictMode safe). */
-export function createBoundaryGuard() {
-  let last: { key: unknown } | undefined;
+/**
+ * The `{kind:"render"}` event goes out once per (document version, node path). One guard lives
+ * at renderer level and is shared by the screen tree and the print copy, so a boundary that
+ * remounts, StrictMode, or the second tree never emits the same failure twice.
+ */
+export function createRenderEventGuard() {
+  let version: number | undefined;
+  let paths = new Set<string>();
   return {
-    claim(resetKey: unknown): boolean {
-      if (last !== undefined && Object.is(last.key, resetKey)) return false;
-      last = { key: resetKey };
+    claim(documentVersion: number, nodePath: string): boolean {
+      if (version !== documentVersion) {
+        version = documentVersion;
+        paths = new Set();
+      }
+      if (paths.has(nodePath)) return false;
+      paths.add(nodePath);
       return true;
     },
   };
 }
+
+export type RenderEventGuard = ReturnType<typeof createRenderEventGuard>;
