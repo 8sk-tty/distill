@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Distill UI parts</title>
+    <style>
+      /* Stand-in for a host with shadcn: complete oklch colours on :root and .dark (used with theme=shadcn). */
+      :root {
+        --background: oklch(1 0 0);
+        --foreground: oklch(0.145 0 0);
+        --card: oklch(1 0 0);
+        --card-foreground: oklch(0.145 0 0);
+        --muted: oklch(0.97 0 0);
+        --muted-foreground: oklch(0.45 0 0);
+        --border: oklch(0.85 0 0);
+        --primary: oklch(0.55 0.2 300);
+        --primary-foreground: oklch(0.985 0 0);
+        --ring: oklch(0.6 0.2 300);
+        --destructive: oklch(0.577 0.245 27.325);
+        --chart-1: oklch(0.646 0.222 41.116);
+        --chart-2: oklch(0.6 0.118 184.704);
+        --chart-3: oklch(0.398 0.07 227.392);
+        --chart-4: oklch(0.828 0.189 84.429);
+        --chart-5: oklch(0.769 0.188 70.08);
+        --radius: 0.75rem;
+      }
+      .dark {
+        --background: oklch(0.145 0 0);
+        --foreground: oklch(0.985 0 0);
+        --card: oklch(0.205 0 0);
+        --card-foreground: oklch(0.985 0 0);
+        --muted: oklch(0.269 0 0);
+        --muted-foreground: oklch(0.708 0 0);
+        --border: oklch(1 0 0 / 15%);
+        --primary: oklch(0.72 0.17 300);
+        --primary-foreground: oklch(0.145 0 0);
+        --ring: oklch(0.75 0.15 300);
+        --destructive: oklch(0.704 0.191 22.216);
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+      }
+      /* Only the page chrome (outside .ds-root) follows the scheme; the parts take their colours from .ds-root. */
+      html[data-page-scheme="dark"] body {
+        background: #111;
+      }
+      #parts-group > * + * {
+        margin-top: 24px;
+      }
+      .parts-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/e2e/parts.tsx"></script>
+  </body>
+</html>
