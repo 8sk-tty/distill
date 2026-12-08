@@ -809,3 +809,116 @@ test.describe("example-next / (button print)", () => {
     expect(await page.evaluate(() => window.__t26.calls.length), "exactly one window.print()").toBe(1);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Print screenshots (E2E_BASELINES=1 only, like render.spec.ts). No baseline is committed in this phase (the user
+// reviews them on the PR); they are darwin-only (`-chromium-darwin`), generated with
+// `E2E_BASELINES=1 ... playwright test tests/print.spec.ts --update-snapshots`.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** What the print palette looks like: text and background colours of the report root and of its first block. */
+const colours = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector("[data-distill-root]") as HTMLElement;
+    const block = root.querySelector("[data-distill-block]") as HTMLElement;
+    const style = (el: HTMLElement) => ({ color: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor });
+    return { root: style(root), block: style(block) };
+  });
+
+test.describe("print palette (decision 2)", () => {
+  test("theme=shadcn on a dark shadcn host: under print the report uses the light default palette", async ({ browser, baseURL }) => {
+    const { context, page } = await newPage(browser, baseURL);
+    try {
+      // Reference: the default theme under print.
+      await page.goto("/e2e-print.html?fixture=pdf-direct");
+      await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
+      await page.emulateMedia({ media: "print" });
+      await frames(page);
+      const light = await colours(page);
+
+      await page.goto("/e2e-print.html?fixture=pdf-direct&theme=shadcn");
+      await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
+      await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-ds-theme", "shadcn");
+      await page.emulateMedia({ media: "screen" });
+      await frames(page);
+      const screen = await colours(page);
+      // Non-vacuous: on screen the host variables do reach the report (text colour and background differ).
+      expect(screen.root.color, "shadcn text colour on screen differs from the light default").not.toBe(light.root.color);
+      expect(screen.root.background, "shadcn background on screen differs from the light default").not.toBe(light.root.background);
+      expect(light.root.background, "the light default root background is painted").not.toBe("rgba(0, 0, 0, 0)");
+
+      await page.emulateMedia({ media: "print" });
+      await frames(page);
+      expect(await colours(page), "under print the shadcn colours are replaced by the light default palette").toEqual(light);
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+test.describe("print screenshots", () => {
+  test.skip(!process.env.E2E_BASELINES, "print screenshots run only with E2E_BASELINES=1 (see render.spec.ts)");
+  test.describe.configure({ timeout: 90_000 });
+
+  /** A page of its own with the viewport fixed by `newPage`; the print media is emulated by the test itself. */
+  async function shoot(browser: Browser, baseURL: string | undefined, body: (page: Page) => Promise<void>) {
+    const { context, page } = await newPage(browser, baseURL);
+    try {
+      await body(page);
+    } finally {
+      await context.close();
+    }
+  }
+
+  test("direct target=print report (pdf-direct), ready after the 2 s resolver", async ({ browser, baseURL }) => {
+    await shoot(browser, baseURL, async (page) => {
+      await page.goto("/e2e-print.html?fixture=pdf-direct");
+      await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
+      await page.emulateMedia({ media: "print" });
+      await frames(page);
+      await expect(page).toHaveScreenshot("print-direct.png", { fullPage: true, animations: "disabled" });
+      await page.emulateMedia({ media: null });
+    });
+  });
+
+  test("button print: the offscreen copy while the run is open (pdf-button)", async ({ browser, baseURL }) => {
+    await shoot(browser, baseURL, async (page) => {
+      await page.goto("/e2e-print.html?fixture=pdf-button");
+      await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
+      await page.locator("#print-button").click();
+      await expect.poll(() => page.evaluate(() => window.__t26.calls.length), { timeout: 30_000 }).toBe(1);
+      await page.emulateMedia({ media: "print" });
+      await frames(page);
+      // No page.pdf() here: its afterprint would end the run. The copy is the only thing displayed.
+      expect(await visibleHostElements(page)).toEqual([]);
+      await expect(page).toHaveScreenshot("print-button-copy.png", { fullPage: true, animations: "disabled" });
+      await page.emulateMedia({ media: null });
+    });
+  });
+
+  test("Ctrl+P with Distill on the page: the host stays, the report is redrawn from the snapshot (css-host-ctrlp)", async ({ browser, baseURL }) => {
+    await shoot(browser, baseURL, async (page) => {
+      await page.goto("/e2e-print.html?fixture=css-host-ctrlp");
+      await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
+      await page.emulateMedia({ media: "print" });
+      // What the browser does for Ctrl+P: beforeprint swaps in the print tree (committed synchronously).
+      await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+      await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length === 4);
+      await frames(page);
+      await expect(page).toHaveScreenshot("print-ctrlp-host.png", { fullPage: true, animations: "disabled" });
+      await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+      await page.emulateMedia({ media: null });
+    });
+  });
+
+  test("theme=shadcn on a dark shadcn host (pdf-direct)", async ({ browser, baseURL }) => {
+    await shoot(browser, baseURL, async (page) => {
+      await page.goto("/e2e-print.html?fixture=pdf-direct&theme=shadcn");
+      await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
+      await page.emulateMedia({ media: "print" });
+      await frames(page);
+      await expect(page).toHaveScreenshot("print-direct-shadcn.png", { fullPage: true, animations: "disabled" });
+      await page.emulateMedia({ media: null });
+    });
+  });
+});
