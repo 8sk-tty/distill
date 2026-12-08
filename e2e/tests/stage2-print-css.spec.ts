@@ -272,6 +272,11 @@ test.describe("print CSS: Ctrl+P snapshot (beforeprint / afterprint)", () => {
     expect(await hostDisplay(page), "host UI is not hidden on the Ctrl+P path").toMatchObject({ toolbar: "block", nav: "block", footer: "block" });
     const bg = await page.evaluate((rootSel) => getComputedStyle(document.querySelector(rootSel) as HTMLElement).backgroundColor, ROOT);
     expect(lightness(bg), "light under print even though the host is dark").toBeGreaterThan(0.98);
+    const namedPage = () => page.evaluate((rootSel) => getComputedStyle(document.querySelector(rootSel) as HTMLElement).page, ROOT);
+    expect(await namedPage(), "Ctrl+P prints on the host's page: the snapshot root does not take the named page").not.toBe("distill-a4");
+    await marker(page, true);
+    expect(await namedPage(), "with the marker (button print) the root takes the named page").toBe("distill-a4");
+    await marker(page, false);
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     expect(await page.evaluate((rootSel) => document.querySelector(rootSel)!.getAttribute("data-distill-target"), ROOT)).toBe("screen");
   });

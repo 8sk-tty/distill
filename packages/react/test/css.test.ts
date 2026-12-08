@@ -604,13 +604,25 @@ describe("print stylesheet (T2.2)", () => {
   test("the Distill print root takes the named page, exact colours, a light scheme and the content width", () => {
     const root = rules().filter((r) => inPrint(r) && r.selectors.includes(PRINT_ROOT));
     const decl = (prop: string) => root.map((r) => r.decls.get(prop)).find((v) => v !== undefined);
-    expect(decl("page")).toBe(PAGE.name);
     expect(decl("print-color-adjust")).toBe("exact");
     expect(decl("color-scheme")).toBe("light!important");
     // At most 210mm - 2 x 12mm (the content width the print charts use, CONTENT_WIDTH_PX), but never wider than the
     // box the host gives it on the Ctrl+P path: `width: auto` + `max-width`, not a fixed width.
     expect(decl("width")).toBe("auto");
     expect(decl("max-width")).toBe(`${PAGE.widthMm - PAGE.marginMm * 2}mm`);
+  });
+
+  test("the named page is applied only on the marker path: every rule that declares `page` is gated by html[data-distill-printing] (Ctrl+P prints on the host's page)", () => {
+    const withPage = rules().filter((r) => r.decls.has("page") && !r.selectors[0]!.startsWith("@page"));
+    expect(withPage.length, "the print root takes the named page on the marker path").toBeGreaterThan(0);
+    for (const r of withPage) {
+      expect(inPrint(r)).toBe(true);
+      expect(r.decls.get("page")).toBe(PAGE.name);
+      for (const s of r.selectors) {
+        expect(s.startsWith("html[data-distill-printing]"), `selector declaring page is not marker-gated: ${s}`).toBe(true);
+        expect(s.endsWith(PRINT_ROOT), `selector declaring page targets the print root: ${s}`).toBe(true);
+      }
+    }
   });
 
   test("light theme under print: every --ds-* variable is the default light value, !important, no host variable", () => {
