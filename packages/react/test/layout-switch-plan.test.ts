@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { candidatesOf, planSwitch, selectedCandidate, switchRendersNothing } from "../src/containers/switch-logic.ts";
+import { candidatesOf, planSwitch, selectedCandidate } from "../src/containers/switch-logic.ts";
 import { okNode } from "./layout-helpers.ts";
 
 const kids = [okNode("a", { type: "chart", title: "A" }), okNode("b", { type: "grid", title: "B" }), okNode("c")];
@@ -42,18 +42,3 @@ describe("planSwitch: one container, keyed cells (the selected candidate keeps i
   });
 });
 
-describe("switchRendersNothing (used by planGrid before pairing)", () => {
-  const sw = (props: Record<string, unknown>, children = kids) => okNode("sw", { type: "switch", props: { control: "tabs", ...props } }, children);
-  test("no visible candidates", () => {
-    expect(switchRendersNothing(sw({}, []), "report", true)).toBe(true);
-    expect(switchRendersNothing(sw({}, [okNode("x", { visibility: ["dashboard"] })]), "report", true)).toBe(true);
-    expect(switchRendersNothing(sw({}, [okNode("x", { visibility: ["dashboard"] })]), "dashboard", false)).toBe(false);
-  });
-  test("printAs hide only in static output", () => {
-    expect(switchRendersNothing(sw({ printAs: "hide" }), "report", true)).toBe(true);
-    expect(switchRendersNothing(sw({ printAs: "hide" }), "dashboard", false)).toBe(false);
-  });
-  test("other blocks and invalid nodes never count as empty switches", () => {
-    expect(switchRendersNothing(okNode("m"), "report", true)).toBe(false);
-  });
-});

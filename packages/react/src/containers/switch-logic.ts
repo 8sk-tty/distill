@@ -1,6 +1,5 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import type { EffectiveMode } from "../internal/contracts.ts";
-import { visibleNodes } from "../layout/visible.ts";
 import type { Target, Tier } from "../types.ts";
 
 export type Control = "tabs" | "select" | "segmented";
@@ -15,10 +14,16 @@ export interface Candidate {
   usable: boolean;
 }
 
-/** Candidate name: the child `title`, else its `id` (an invalid node without either: its path). */
+/** A title counts only when it is a non-empty string after trim (an empty title is not a name). */
+function hasText(title: string | undefined): title is string {
+  return title !== undefined && title.trim() !== "";
+}
+
+/** Candidate name: the child `title` when it has text, else its `id` (an invalid node without either: its path). */
 export function candidateLabel(node: BlockNode): string {
-  if (node.status === "ok") return node.block.title ?? node.block.id;
-  return node.title ?? node.id ?? node.path;
+  if (node.status === "ok") return hasText(node.block.title) ? node.block.title : node.block.id;
+  if (hasText(node.title)) return node.title;
+  return node.id ?? node.path;
 }
 
 /** Candidates are exactly the (already visibility-filtered, R3) children, in order. */
@@ -80,8 +85,8 @@ const LEAF_TYPES: ReadonlySet<string> = new Set(["kpi_grid", "chart", "table", "
  * In `printAs: "all"` the switch adds a heading only for candidates that do not.
  */
 export function candidateShowsOwnTitle(node: BlockNode): boolean {
-  if (node.status === "invalid") return node.title !== undefined;
-  return node.block.title !== undefined && LEAF_TYPES.has(node.block.type);
+  if (node.status === "invalid") return hasText(node.title);
+  return hasText(node.block.title) && LEAF_TYPES.has(node.block.type);
 }
 
 export interface SwitchCellPlan {
@@ -120,15 +125,27 @@ export function planSwitch(input: {
 }
 
 /**
- * True when a switch node renders nothing in this output (no visible candidate, or `printAs: "hide"` in
- * static output). `planGrid` drops it before pairing so it does not leave an empty slot.
+ * The ONE recursive rule for "this node renders nothing in this output", shared by `Switch` (which
+ * candidates are offered) and `planGrid` (which cells exist before pairing):
+ * - a block hidden for the mode;
+ * - a grid whose visible children all render nothing (or that has none);
+ * - a switch that offers no candidate, or has `printAs: "hide"` in static output.
+ * An invalid node renders its fallback, so it never counts as empty.
  */
-export function switchRendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: boolean): boolean {
-  if (node.status !== "ok" || node.block.type !== "switch") return false;
-  const visible = visibleNodes(node.children, mode);
-  if (visible.length === 0) return true;
+export function rendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: boolean): boolean {
+  if (node.status !== "ok") return false;
+  if (node.block.visibility && !node.block.visibility.includes(mode)) return true;
+  if (node.block.type === "grid") return !node.children.some((child) => !rendersNothing(child, mode, isStatic));
+  if (node.block.type !== "switch") return false;
+  const offered = node.children.filter((child) => !rendersNothing(child, mode, isStatic));
+  if (offered.length === 0) return true;
   const props = node.block.props as { control: Control; printAs?: PrintAs };
-  return isStatic && printAsOf(props, visible.length) === "hide";
+  return isStatic && printAsOf(props, offered.length) === "hide";
+}
+
+/** The candidates a switch offers (tabs, options, selection): the children that render something here. */
+export function offeredCandidates(childNodes: readonly BlockNode[], mode: EffectiveMode, isStatic: boolean): Candidate[] {
+  return candidatesOf(childNodes.filter((node) => !rendersNothing(node, mode, isStatic)));
 }
 
 /** 「表示中：{label}」 with the placeholder replaced inline (a function replacer: `$` in a label is literal). */
