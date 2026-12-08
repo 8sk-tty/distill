@@ -1,20 +1,23 @@
-// STUB (stage 0). Owner from stage 2: T2.1. Keep the exported signature.
-import { useState, type RefObject } from "react";
+import { useCallback, useState, type RefObject } from "react";
 import type { DistillHandle, PrintStatus, UseDistillPrint } from "../../types.ts";
 
-/** Print button hook (design ch.13): `const { print, status } = useDistillPrint(ref)`. */
+export { OFFSCREEN, PRINT_PORTAL_ATTR } from "./offscreen.ts";
+
+/**
+ * Print button hook (design ch.13): `const { print, status } = useDistillPrint(ref)`.
+ * `status` is "preparing" from the call until the print dialog closed and the copy was removed.
+ */
 export function useDistillPrint(ref: RefObject<DistillHandle | null>): UseDistillPrint {
   const [status, setStatus] = useState<PrintStatus>("idle");
-  return {
-    status,
-    print: async () => {
-      if (!ref.current) return;
-      setStatus("preparing");
-      try {
-        await ref.current.print();
-      } finally {
-        setStatus("idle");
-      }
-    },
-  };
+  const print = useCallback(async () => {
+    const handle = ref.current;
+    if (!handle) return;
+    setStatus("preparing");
+    try {
+      await handle.print();
+    } finally {
+      setStatus("idle");
+    }
+  }, [ref]);
+  return { status, print };
 }

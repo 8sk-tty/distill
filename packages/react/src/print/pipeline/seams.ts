@@ -1,13 +1,43 @@
-// STUB (stage 0). Owner from stage 2: T2.1. The renderer already calls these (PrintSeams).
-import { useEffect } from "react";
-import { ATTR, type UsePrintingMarker, type UsePrintPipeline } from "../../internal/contracts.ts";
+// Print pipeline seams (T2.1): the renderer calls these (PrintSeams). The state machine is in
+// `controller.ts`, the DOM parts in `env.ts`; this file is the React wrapper.
+import { createElement, useCallback, useEffect, useMemo, useState, version } from "react";
+import { createPortal } from "react-dom";
+import type { UsePrintingMarker, UsePrintPipeline } from "../../internal/contracts.ts";
+import { PrintController } from "./controller.ts";
+import { createBrowserEnv } from "./env.ts";
+import { acquirePrintingMarker } from "./marker.ts";
+import { OFFSCREEN, PRINT_PORTAL_ATTR } from "./offscreen.ts";
 
-export const usePrintPipeline: UsePrintPipeline = () => ({ print: async () => {}, portal: null });
+// React 19 takes `inert` as a boolean; React 18 passes the attribute through only as a string.
+const INERT = Number.parseInt(version, 10) >= 19 ? true : "";
 
+/**
+ * Button print: `print()` mounts the offscreen report / print copy as `portal` (the renderer places
+ * it inside its provider tree, so it shares the screen tree's state and data store), waits for the
+ * copy's own readiness, calls `window.print()` and tears everything down on `afterprint` or when
+ * the user returns. Calling `print()` while a run is active returns the same promise.
+ */
+export const usePrintPipeline: UsePrintPipeline = ({ renderPrintTree }) => {
+  const [mounted, setMounted] = useState(false);
+  const [controller] = useState(() => new PrintController(createBrowserEnv((on) => setMounted(on))));
+  useEffect(() => controller.attach(), [controller]);
+  const print = useCallback(() => controller.print(), [controller]);
+  const containerRef = useCallback((el: HTMLElement | null) => controller.setContainer(el), [controller]);
+
+  const portal =
+    mounted && typeof document !== "undefined"
+      ? createPortal(
+          createElement("div", { ref: containerRef, [PRINT_PORTAL_ATTR]: "", inert: INERT, "aria-hidden": "true", style: OFFSCREEN }, renderPrintTree()),
+          document.body,
+        )
+      : null;
+  return useMemo(() => ({ print, portal }), [print, portal]);
+};
+
+/** Direct `target="print"` mount: `html[data-distill-printing]` stays set while `active`. */
 export const usePrintingMarker: UsePrintingMarker = (active) => {
   useEffect(() => {
     if (!active) return;
-    document.documentElement.setAttribute(ATTR.printing, "");
-    return () => document.documentElement.removeAttribute(ATTR.printing);
+    return acquirePrintingMarker(document.documentElement);
   }, [active]);
 };
