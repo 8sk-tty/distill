@@ -48,6 +48,26 @@ test.describe("tier: the box of the renderer, not the viewport", () => {
     });
   }
 
+  test("a narrow box never paints the wide layout on the first frames", async ({ page }) => {
+    // Sample the root's tier in every animation frame from the start of the page: a rAF callback runs just
+    // before the frame is painted, so what it reads is what that frame shows.
+    await page.addInitScript(() => {
+      const samples: string[] = [];
+      (window as unknown as { __tierSamples: string[] }).__tierSamples = samples;
+      const tick = () => {
+        const root = document.querySelector("[data-distill-root]");
+        if (root) samples.push(root.getAttribute("data-distill-tier") ?? "");
+        if (samples.length < 20) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await open(page, 1280, "clean/kpi-dashboard", { width: 390 });
+    await tierIs(page, "narrow");
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __tierSamples: string[] }).__tierSamples.length)).toBeGreaterThanOrEqual(10);
+    const samples = await page.evaluate(() => (window as unknown as { __tierSamples: string[] }).__tierSamples);
+    expect(samples.every((s) => s === "narrow")).toBe(true);
+  });
+
   test("target=print is the print tier whatever the width", async ({ page }) => {
     await open(page, 1280, "clean/kpi-dashboard", { width: 500, target: "print" });
     await tierIs(page, "print");

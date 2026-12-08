@@ -88,8 +88,16 @@ describe("precedence (ADR 0002): mode override > base colSpan; narrow / medium n
     expect(resolveSpan({ colSpan: 12, dashboard: { colSpan: 3 } }, "dashboard", "medium")).toEqual(grid(6));
     expect(resolveSpan({ colSpan: 12, dashboard: { colSpan: 3 } }, "dashboard", "narrow")).toEqual(grid(12));
   });
-  test("print tier keeps the prop mode's override (target=print with mode=dashboard)", () => {
-    expect(resolveSpan({ colSpan: 12, dashboard: { colSpan: 3 } }, "dashboard", "print")).toEqual(flow("half"));
-    expect(resolveSpan({ colSpan: 3, report: { colSpan: 12 } }, "dashboard", "print")).toEqual(flow("half"));
+  test("print tier ALWAYS uses layout.report (design ch.9 lists print under the report row), whatever the mode prop", () => {
+    for (const mode of ["dashboard", "report"] as const) {
+      expect(resolveSpan({ colSpan: 12, report: { colSpan: 3 } }, mode, "print")).toEqual(flow("half"));
+      expect(resolveSpan({ colSpan: 3, report: { colSpan: 12 } }, mode, "print")).toEqual(flow("full"));
+      // layout.dashboard is ignored in print, even with mode="dashboard"
+      expect(resolveSpan({ colSpan: 12, dashboard: { colSpan: 3 } }, mode, "print")).toEqual(flow("full"));
+      expect(resolveSpan({ colSpan: 3, dashboard: { colSpan: 12 } }, mode, "print")).toEqual(flow("half"));
+    }
+  });
+  test("a report override with only `order` still falls through to the base colSpan in print", () => {
+    expect(resolveSpan({ colSpan: 5, report: { order: 1 } }, "dashboard", "print")).toEqual(flow("half"));
   });
 });

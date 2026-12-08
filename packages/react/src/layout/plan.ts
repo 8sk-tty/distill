@@ -1,5 +1,5 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
-import { switchRendersNothing } from "../containers/switch-logic.ts";
+import { rendersNothing } from "../containers/switch-logic.ts";
 import type { EffectiveMode, SpanWidth } from "../internal/contracts.ts";
 import type { Tier } from "../types.ts";
 import { pairForReport } from "./pair.ts";
@@ -30,7 +30,8 @@ export type GridPlan =
 /**
  * How a grid places its (already visible) children: a 12-column grid on screen, or the report flow
  * (print, and report on screen) where halves pair up. Invalid nodes have no layout: full width.
- * A switch that renders nothing in this output is dropped first, so it leaves no empty slot.
+ * A node that renders nothing in this output (`rendersNothing`: a nested grid / switch with nothing to
+ * show, recursively) is dropped first, so it neither leaves an empty slot nor shifts the pairs.
  *
  * In the flow a container never hands out more than it has: a grid that is itself half width
  * (`ownWidth` is flow half) gives every child flow half, one per row, with no pairing. The widths are the
@@ -38,7 +39,7 @@ export type GridPlan =
  */
 export function planGrid(nodes: readonly BlockNode[], mode: EffectiveMode, tier: Tier, ownWidth?: SpanWidth): GridPlan {
   const isFlow = mode === "report" || tier === "print";
-  const shown = nodes.filter((node) => !switchRendersNothing(node, mode, isFlow));
+  const shown = nodes.filter((node) => !rendersNothing(node, mode, isFlow));
   if (isFlow) {
     if (ownWidth?.kind === "flow" && ownWidth.width === "half") {
       const cells = shown.map((node): GridCell<FlowWidth> => ({ node, width: FLOW_HALF, span: 1 }));
