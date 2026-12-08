@@ -51,7 +51,12 @@ for (const sample of ["clean/kpi-dashboard", "clean/monthly-report"]) {
         expect(await page.evaluate(() => (window as unknown as { __distill?: { errors: number } }).__distill?.errors)).toBe(0);
         expect(pageErrors).toEqual([]);
         await noHorizontalOverflow(page);
-        await page.screenshot({ path: join(EVIDENCE, `simple-${sample.split("/")[1]}-${mode}-${width}.png`), fullPage: true });
+        // Block screenshots, never fullPage: with the real data layer the narrow reference table can make
+        // the page millions of px tall, and a fullPage capture is then impossible.
+        const name = `simple-${sample.split("/")[1]}-${mode}-${width}`;
+        await block(page, "kpi").screenshot({ path: join(EVIDENCE, `${name}-kpi.png`) });
+        const text = sample === "clean/monthly-report" ? block(page, mode === "report" ? "notes" : "summary") : page.locator('[data-distill-block="q3-note"], [data-distill-block="q4-note"]');
+        await text.screenshot({ path: join(EVIDENCE, `${name}-text.png`) });
       });
     }
   }
@@ -121,7 +126,7 @@ test.describe("insight", () => {
       await expect(summary).toContainText("SaaSプランのMRRが過去最高を更新");
       await expect(summary).toContainText("広告経由のCPAが前月比15%上昇");
       expect((await summary.boundingBox())!.height).toBeGreaterThan(collapsedHeight);
-      await page.screenshot({ path: join(EVIDENCE, `simple-insight-expanded-${width}.png`), fullPage: true });
+      await summary.screenshot({ path: join(EVIDENCE, `simple-insight-expanded-${width}.png`) });
 
       await button.click();
       await expect(button).toHaveAttribute("aria-expanded", "false");
