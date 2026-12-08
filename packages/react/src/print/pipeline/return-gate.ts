@@ -10,21 +10,19 @@ export interface ReturnGateOptions {
 }
 
 /**
- * Calls `cb` once the user is back. An event inside the grace period is latched, not dropped: it is
- * honoured when the grace ends (if the page is visible then). An event while hidden never counts.
- * The returned dispose clears the timer and the listener.
+ * Calls `cb` once the user is back. An event inside the grace period is DROPPED (not latched):
+ * where print() returns before the dialog closes (Safari, iOS, Android) it is the dialog opening,
+ * and ending the run then would pull the copy and the marker out from under an open dialog (a wrong
+ * printout, worse than a bounded hang). After the grace, a visible event ends the run; an event
+ * while hidden never counts. The returned dispose clears the timer and the listener.
  */
 export function armReturnFallback(cb: () => void, options: ReturnGateOptions): () => void {
-  let latched = false;
   let graceOver = false;
   const timer = setTimeout(() => {
     graceOver = true;
-    if (latched && options.isVisible()) cb();
   }, options.graceMs);
   const unlisten = options.listen(() => {
-    if (!options.isVisible()) return;
-    if (graceOver) cb();
-    else latched = true;
+    if (graceOver && options.isVisible()) cb();
   });
   return () => {
     clearTimeout(timer);
