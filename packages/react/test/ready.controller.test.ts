@@ -827,15 +827,94 @@ describe("BlockBinding (what useBlockSettle does, without React)", () => {
     expect(fake.pendingPaints()).toBe(0); // unsettled until the chart reports again
   });
 
-  test("reporter identity is stable while key and inputs are element-wise equal", () => {
+  test("reporter identity is stable after a commit while key and inputs are element-wise equal", () => {
+    const { core } = setup();
     const binding = new BlockBinding();
+    const first = [1, "x"];
+    const r0 = binding.reporter("a", first);
+    binding.attach(core, "a", first);
+    binding.commit(first, true, r0);
     const r1 = binding.reporter("a", [1, "x"]);
     const r2 = binding.reporter("a", [1, "x"]);
     const r3 = binding.reporter("a", [2, "x"]);
-    const r4 = binding.reporter("b", [2, "x"]);
-    expect(r2).toBe(r1);
-    expect(r3).not.toBe(r1);
-    expect(r4).not.toBe(r3);
+    const r4 = binding.reporter("b", [1, "x"]);
+    expect(r1).toBe(r0);
+    expect(r2).toBe(r0);
+    expect(r3).not.toBe(r0);
+    expect(r4).not.toBe(r0);
+  });
+
+  test("render passes: a report through the pass-1 function is applied after commit with the equal pass-2 inputs", () => {
+    const { core, fake, ready } = setup();
+    const binding = new BlockBinding();
+    const a = [1];
+    const reportA = binding.reporter("chart", a);
+    binding.attach(core, "chart", a);
+    binding.commit(a, true, reportA);
+    core.start("k1");
+    reportA("success");
+    fake.paint();
+
+    const i1 = [2]; // StrictMode: two render passes build equal arrays with different identity
+    const i2 = [2];
+    const pass1 = binding.reporter("chart", i1);
+    binding.reporter("chart", i2);
+    binding.commit(i2, true);
+    pass1("error"); // the child holds the pass-1 function
+    core.start("k2");
+    fake.paint();
+    expect(ready).toEqual([{ errors: 0 }, { errors: 1 }]);
+  });
+
+  test("render passes: a report made BEFORE the commit through the pass-1 function survives the commit", () => {
+    const { core, fake, ready } = setup();
+    const binding = new BlockBinding();
+    const a = [1];
+    const reportA = binding.reporter("chart", a);
+    binding.attach(core, "chart", a);
+    binding.commit(a, true, reportA);
+    core.start("k1");
+    reportA("success");
+    fake.paint();
+
+    const i1 = [2];
+    const i2 = [2];
+    const pass1 = binding.reporter("chart", i1);
+    binding.reporter("chart", i2);
+    pass1("success"); // child effect, before the frame's commit effect
+    binding.commit(i2, true);
+    core.start("k2");
+    expect(fake.pendingPaints()).toBe(1); // settled: straight to the gate
+    fake.paint();
+    expect(ready).toEqual([{ errors: 0 }, { errors: 0 }]);
+  });
+
+  test("a discarded render with other inputs does not replace the committed function", () => {
+    const { core } = setup();
+    const binding = new BlockBinding();
+    const a = [1];
+    const committed = binding.reporter("chart", a);
+    binding.attach(core, "chart", a);
+    binding.commit(a, true, committed);
+    const discarded = binding.reporter("chart", [2]); // rendered, never committed
+    expect(discarded).not.toBe(committed);
+    expect(binding.reporter("chart", [1])).toBe(committed); // back to the committed values
+  });
+
+  test("a report made before an earlier commit is not reused when the inputs return (A, B, A)", () => {
+    const { core, fake } = setup();
+    const binding = new BlockBinding();
+    const a1 = [1];
+    const reportA = binding.reporter("chart", a1);
+    binding.attach(core, "chart", a1);
+    binding.commit(a1, true, reportA);
+    core.start("k1");
+    reportA("success");
+    fake.paint();
+    binding.commit([2], true);
+    binding.commit([1], true); // back to A: nobody reported for this commit
+    core.start("k2");
+    expect(fake.pendingPaints()).toBe(0);
   });
 
   test("a changed key re-registers; the old registration is gone", () => {

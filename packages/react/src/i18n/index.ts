@@ -61,10 +61,15 @@ const SIGN_DISPLAYS: readonly string[] = ["auto", "always", "exceptZero", "never
 const KNOWN_TYPES: readonly string[] = ["string", "number", "boolean", "date", "datetime"];
 const CURRENCY = /^[A-Z]{3}$/;
 
+/** A well-formed locale that this runtime's Intl really supports (else the next candidate is used). */
 function canonicalLocale(value: unknown): string | undefined {
   if (typeof value !== "string" || value === "") return undefined;
   try {
-    return Intl.getCanonicalLocales(value)[0];
+    const canonical = Intl.getCanonicalLocales(value)[0];
+    if (canonical === undefined) return undefined;
+    const supported =
+      Intl.NumberFormat.supportedLocalesOf(canonical).length > 0 && Intl.DateTimeFormat.supportedLocalesOf(canonical).length > 0;
+    return supported ? canonical : undefined;
   } catch {
     return undefined;
   }

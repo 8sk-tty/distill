@@ -22,8 +22,9 @@
  *   `onTimeout(keys)` is called; the generation then completes normally (fonts + 2 frames).
  *   The generation stays "expired": a block that registers or changes after that is re-checked
  *   once, after the commit's effects have run (a synchronous block settles in them), and if it
- *   is still unsettled it times out (a second `onTimeout` call, only on this path), so the
- *   generation cannot hang. The deadline is kept across `stop()` / `start()`. A late settle of a timed-out block is recorded (for carry-over)
+ *   is still unsettled it times out (a second `onTimeout` call, only on this path), so a block
+ *   that never settles cannot keep the generation waiting for blocks. (The fonts + 2 frames gate
+ *   itself has no bound: a contract-level question, not decided here.) The deadline is kept across `stop()` / `start()`. A late settle of a timed-out block is recorded (for carry-over)
  *   but never changes the result.
  * - Nothing here is module-level state: the screen root and the print copy each own a core.
  */
@@ -379,7 +380,10 @@ export class ReadinessCore implements ReadinessController {
     if (this.entries.get(entry.id) !== entry || entry.epoch !== epoch) return;
     this.entries.delete(entry.id);
     entry.epoch++;
-    // A block that left before ready is not on the page: its error does not count.
+    // A block that SETTLED with error and then unregisters before ready is dropped from the count
+    // (it is no longer on the page). A block that TIMED OUT keeps counting after it unregisters:
+    // its ready_timeout was already reported, so errors stays equal to those events (over-counting
+    // is the safe side for PDF automation). Whether both readings are right is an open decision.
     if (this.gen !== null && this.gen.phase !== "done") this.gen.errorIds.delete(entry.id);
     this.evaluate();
   }
@@ -393,7 +397,11 @@ interface Report {
   key: string;
   inputs: readonly unknown[];
   status: SettleStatus;
+  /** Number of commits done when the report was made (see `commit`). */
+  commits: number;
 }
+
+type Reporter = (status: SettleStatus) => void;
 
 /**
  * One block's link to the core. `useBlockSettle` creates one per mounted block and calls
@@ -404,26 +412,32 @@ interface Report {
  * can call `reportSettled` before the frame registered it (and again in StrictMode's second
  * pass, or never again if it guards with a ref). The binding therefore remembers the last
  * report and applies it whenever a registration exists whose inputs match the report's.
+ *
+ * Render purity: `reporter` writes nothing. A render pass may be repeated (StrictMode) or
+ * discarded (concurrent rendering), and the frame builds a new, element-wise equal inputs
+ * array on every pass. So reports are matched to inputs by element-wise equality, never by
+ * array identity, and the function cache is written only in `commit`.
  */
 export class BlockBinding {
   private reg: Registration | null = null;
   private reported: Report | null = null;
-  private cache: { key: string; inputs: readonly unknown[]; fn: (status: SettleStatus) => void } | null = null;
+  /** The function of the last COMMITTED render; written in `commit` only. */
+  private cache: { key: string; inputs: readonly unknown[]; fn: Reporter } | null = null;
+  private commits = 0;
 
   /**
-   * The `reportSettled` function for this render. Same identity while the key and the inputs
-   * are element-wise equal. The function remembers the inputs it was made for: a report made
-   * for inputs that are no longer current is ignored.
+   * The `reportSettled` function for this render. The committed function when key and inputs
+   * are element-wise equal to the committed ones (stable identity); otherwise a new function
+   * that remembers the inputs it was made for: a report made for inputs that are no longer
+   * current is ignored. Pure: nothing is stored.
    */
-  reporter(key: string, inputs: readonly unknown[]): (status: SettleStatus) => void {
+  reporter(key: string, inputs: readonly unknown[]): Reporter {
     const cache = this.cache;
     if (cache !== null && cache.key === key && sameInputs(cache.inputs, inputs)) return cache.fn;
-    const fn = (status: SettleStatus) => {
-      this.reported = { key, inputs, status };
+    return (status) => {
+      this.reported = { key, inputs, status, commits: this.commits };
       this.flush();
     };
-    this.cache = { key, inputs, fn };
-    return fn;
   }
 
   attach(core: ReadinessCore, key: string, inputs: readonly unknown[]): void {
@@ -437,16 +451,24 @@ export class BlockBinding {
     this.reg = null;
   }
 
-  /** After every commit: publish the inputs, apply a pending report, settle a non-async block. */
-  commit(inputs: readonly unknown[], async: boolean): void {
+  /**
+   * After every commit: publish the inputs, apply a pending report, settle a non-async block.
+   * `fn` is the function this render handed to the block; it becomes the committed one.
+   */
+  commit(inputs: readonly unknown[], async: boolean, fn?: Reporter): void {
     const reg = this.reg;
     if (reg === null) return;
+    if (fn !== undefined && (this.cache === null || this.cache.key !== reg.key || !sameInputs(this.cache.inputs, inputs))) {
+      this.cache = { key: reg.key, inputs, fn };
+    }
     if (!sameInputs(reg.inputs, inputs)) {
-      // A report from before this change belongs to the old output: only a report made by
-      // THIS render (same array identity) may survive.
-      if (this.reported !== null && this.reported.inputs !== inputs) this.reported = null;
+      // A report from before this change belongs to the old output. Only a report made since
+      // the previous commit (i.e. by this render's effects) for equal inputs may survive.
+      const report = this.reported;
+      if (report !== null && (report.commits !== this.commits || !sameInputs(report.inputs, inputs))) this.reported = null;
       reg.update(inputs);
     }
+    this.commits++;
     this.flush();
     if (!async && reg.status === undefined) reg.settle("success");
   }

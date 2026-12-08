@@ -50,13 +50,19 @@ export function ReadinessProvider({ generationKey, timeout, rootRef, onReady, on
   useIsomorphicLayoutEffect(() => {
     latest.current = { timeout, rootRef, onReady, onTimeout };
   });
-  // Child effects (block registrations) run before this one in the same commit.
-  useEffect(() => {
-    core.start(generationKey);
+  // The generation key changed (or unmount): stop the old generation and clear the root attributes
+  // in the same commit, BEFORE paint, so a stale data-distill-ready="true" is never visible next to
+  // new content. (SSR: a plain effect, which does not run there.)
+  useIsomorphicLayoutEffect(() => {
     return () => {
       core.stop();
       writeAttributes(latest.current.rootRef.current, null);
     };
+  }, [core, generationKey]);
+  // Child effects (block registrations) run before this one in the same commit.
+  useEffect(() => {
+    core.start(generationKey);
+    return () => core.stop();
   }, [core, generationKey]);
   return <ReadinessContext.Provider value={core}>{children}</ReadinessContext.Provider>;
 }
@@ -73,7 +79,7 @@ export const useBlockSettle: UseBlockSettle = (key, async, inputs) => {
     return () => binding.detach();
   }, [core, key, binding]);
   useEffect(() => {
-    binding.commit(inputs, async);
+    binding.commit(inputs, async, reportSettled);
   });
   return core ? reportSettled : NOOP;
 };

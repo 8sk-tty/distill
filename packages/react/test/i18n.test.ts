@@ -20,6 +20,23 @@ describe("effective locale and time zone", () => {
     expect(f.number(1234.5)).toBe("1,234.5");
   });
 
+  test("a well-formed locale that Intl does not support is skipped (explicit en-US, not the runtime default)", () => {
+    for (const bad of ["xx", "zz", "xx-YY"]) {
+      expect(Intl.NumberFormat.supportedLocalesOf(bad)).toEqual([]); // the premise in this runtime
+      expect(createFormatters({ locale: bad, meta: meta({ locale: "ja-JP" }) }).locale).toBe("ja-JP");
+      expect(createFormatters({ locale: "ja-JP", meta: meta({ locale: bad }) }).locale).toBe("ja-JP");
+      const f = createFormatters({ locale: bad, meta: meta({ locale: bad }) });
+      expect(f.locale).toBe("en-US");
+      expect(f.number(1234567.5)).toBe(new Intl.NumberFormat("en-US").format(1234567.5));
+      expect(f.date("2026-03-01")).toBe("Mar 1, 2026");
+    }
+  });
+
+  test("a supported locale is kept as the effective locale", () => {
+    expect(createFormatters({ locale: "ja-JP", meta: meta() }).locale).toBe("ja-JP");
+    expect(createFormatters({ locale: "de-DE", meta: meta() }).number(1234.5)).toBe("1.234,5");
+  });
+
   test("meta.timezone, else UTC; an invalid zone falls back to UTC", () => {
     expect(createFormatters({ meta: meta({ timezone: "Asia/Tokyo" }) }).timeZone).toBe("Asia/Tokyo");
     expect(createFormatters({ meta: meta() }).timeZone).toBe("UTC");
