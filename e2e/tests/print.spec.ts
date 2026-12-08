@@ -1,4 +1,7 @@
-// T2.6 print e2e: the four print paths, observed in real Chromium PDFs.
+// T2.6 print e2e: the print paths, observed in real Chromium PDFs. Numbering of the sections below:
+// 1 = the multi-page PDF and 3 = direct `target="print"` (the same document, one shared PDF), 2 = button print
+// (`useDistillPrint`), 4 / 5 = Ctrl+P with / without Distill on the page (two cases of the same browser path).
+// The describes gated by `E2E_NEXT` (example-next) and `E2E_BASELINES` (screenshots) are skipped without the flag.
 //
 //  - `page.pdf()` fires `beforeprint` / `afterprint` on the page but never calls `window.print` (probe, see
 //    .devflow/report.md). So the two Ctrl+P paths run a REAL `page.pdf()` (the events come by themselves), the
@@ -8,7 +11,8 @@
 //    `target="print"` path is a plain `page.pdf()` after readiness.
 //  - There is no PDF library in the repo, so this file carries a small text extractor (node `zlib`): Skia/PDF
 //    writes every text run into a subsetted font with a ToUnicode CMap. It returns, per page, the media box, the text
-//    lines (with their position) and the fill colours. Nothing here is committed as a PDF or a baseline.
+//    lines (with their position) and the colours that were actually painted (fill / stroke). Nothing here is committed
+//    as a PDF or a baseline.
 //  - The Distill content is ASCII in the fixtures (css/pdf-doc.ts) so matching is simple. The Ctrl+P path uses the
 //    T2.2 fixture (Japanese text): the extracted text is NFKC-normalised (Chromium maps some kanji to Kangxi radicals).
 import { inflateSync } from "node:zlib";
@@ -36,15 +40,23 @@ interface PdfPage {
   width: number;
   height: number;
   lines: PdfLine[];
-  /** Fill colours (`r g b rg`), 0..1. */
-  fills: [number, number, number][];
+  /** Paint operations: the colour that was current when a path was filled or stroked. */
+  paints: PdfPaint[];
   /** All lines, top to bottom, joined with "\n". */
   text: string;
 }
 
+interface PdfPaint {
+  kind: "fill" | "stroke";
+  colour: [number, number, number];
+  /** The painted path was built from rectangles (`re`): bars, boxes. Otherwise lines and curves. */
+  rect: boolean;
+}
+
 /**
  * Height of one printed page's content box (273mm = 1032px) in the content stream: Skia stacks the pages of a named
- * @page one under the other, so the baseline of a run on page i is `localY + i * PAGE_STRIDE`.
+ * @page one under the other, so the baseline of a run on page i is `localY + i * PAGE_STRIDE`. Measured on the real
+ * PDFs (the second page's runs start at 1032 + the top margin), not derived from the CSS.
  */
 const PAGE_STRIDE = 1032;
 
@@ -103,15 +115,61 @@ function parseCMap(text: string): CMap {
   return { codeBytes, map };
 }
 
+type Rgb = [number, number, number];
+
+/** Pages in document order: a walk from the Catalog's /Pages through /Kids (Skia nests the tree, 8 kids per node).
+ *  The leaf count is checked against every `/Type /Page` object in the file, so a page can never be dropped silently
+ *  (which would let a negative `not.toContain(...)` check pass for the wrong reason). */
+function pageObjectIds(objects: Map<number, PdfObject>, text: string): number[] {
+  const catalog = Number(/\/Root (\d+) 0 R/.exec(text)?.[1]);
+  const treeRoot = refOf(objects.get(catalog)?.dict ?? "", "Pages");
+  if (treeRoot === undefined) throw new Error("PDF has no Catalog /Pages");
+  const leaves: number[] = [];
+  const walk = (id: number) => {
+    const node = objects.get(id);
+    if (!node) throw new Error(`missing page tree node ${id}`);
+    if (/\/Type \/Pages\b/.test(node.dict)) for (const kid of (/\/Kids \[([^\]]*)\]/.exec(node.dict)?.[1] ?? "").matchAll(/(\d+) 0 R/g)) walk(Number(kid[1]));
+    else leaves.push(id);
+  };
+  walk(treeRoot);
+  const inFile = [...objects.values()].filter((o) => /\/Type \/Page\b(?!s)/.test(o.dict)).length;
+  if (leaves.length !== inFile) throw new Error(`PDF page tree walk found ${leaves.length} pages but the file holds ${inFile} /Type /Page objects`);
+  return leaves;
+}
+
+/** Paint operations of a content stream: the fill / stroke colour current at each painting operator. */
+function parsePaints(stream: string): PdfPaint[] {
+  const paints: PdfPaint[] = [];
+  let fill: Rgb = [0, 0, 0];
+  let stroke: Rgb = [0, 0, 0];
+  const saved: { fill: Rgb; stroke: Rgb }[] = [];
+  let args: string[] = [];
+  let rect = false;
+  for (const token of stream.split(/\s+/)) {
+    if (!/^[A-Za-z][A-Za-z0-9*]*$/.test(token)) {
+      args.push(token);
+      continue;
+    }
+    const rgb = args.slice(-3).map(Number) as Rgb;
+    if (token === "rg") fill = rgb;
+    else if (token === "RG") stroke = rgb;
+    else if (token === "q") saved.push({ fill, stroke });
+    else if (token === "Q") ({ fill, stroke } = saved.pop() ?? { fill, stroke });
+    else if (token === "re") rect = true;
+    if (["f", "F", "f*", "B", "B*", "b", "b*"].includes(token)) paints.push({ kind: "fill", colour: fill, rect });
+    if (["S", "s", "B", "B*", "b", "b*"].includes(token)) paints.push({ kind: "stroke", colour: stroke, rect });
+    if (["f", "F", "f*", "S", "s", "B", "B*", "b", "b*", "n"].includes(token)) rect = false;
+    args = [];
+  }
+  return paints;
+}
+
 function parsePdf(buf: Buffer): PdfPage[] {
   const objects = parseObjects(buf);
-  const root = [...objects.values()].find((o) => /\/Type \/Pages/.test(o.dict));
-  if (!root) throw new Error("not a PDF page tree");
-  const kids = [...root.dict.matchAll(/(\d+) 0 R/g)].map((m) => Number(m[1]));
+  const kids = pageObjectIds(objects, buf.toString("latin1"));
   const cmaps = new Map<number, CMap | null>();
   return kids.map((kid, pageIndex) => {
-    const page = objects.get(kid);
-    if (!page) throw new Error(`missing page object ${kid}`);
+    const page = objects.get(kid)!;
     const box = (/\/MediaBox \[([^\]]*)\]/.exec(page.dict)?.[1] ?? "").trim().split(/\s+/).map(Number);
     const resources = refOf(page.dict, "Resources");
     const resourceDict = resources === undefined ? page.dict : (objects.get(resources)?.dict ?? "");
@@ -152,8 +210,7 @@ function parsePdf(buf: Buffer): PdfPage[] {
         const sorted = [...parts].sort((a, b) => a.x - b.x);
         return { x: sorted[0]?.x ?? 0, y: y - pageIndex * PAGE_STRIDE, text: sorted.map((p) => p.text).join("").normalize("NFKC") };
       });
-    const fills = [...stream.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) rg\b/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])] as [number, number, number]);
-    return { width: box[2] ?? 0, height: box[3] ?? 0, lines, fills, text: lines.map((l) => l.text).join("\n") };
+    return { width: box[2] ?? 0, height: box[3] ?? 0, lines, paints: parsePaints(stream), text: lines.map((l) => l.text).join("\n") };
   });
 }
 
@@ -230,7 +287,9 @@ async function newPage(browser: Browser, baseURL: string | undefined): Promise<{
   return { context, page: await context.newPage() };
 }
 
-const pdfOf = async (page: Page) => parsePdf(await page.pdf({ format: "A4", printBackground: true }));
+/** The same options as `PDF_OPTIONS` in apps/example-next/scripts/print-pdf.mjs (the automated PDF of the library). */
+const PDF_OPTIONS = { format: "A4", preferCSSPageSize: true, printBackground: true } as const;
+const pdfOf = async (page: Page) => parsePdf(await page.pdf(PDF_OPTIONS));
 
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
@@ -272,7 +331,7 @@ function expectA4(pages: PdfPage[]) {
   }
 }
 
-/** The whole-report assertions shared by the direct and the button PDF. `rowsSorted` = rows are in ascending amount. */
+/** The whole-report assertions shared by the direct and the button PDF. `sorted` = the rows are in ascending amount. */
 function expectReportPdf(pages: PdfPage[], { sorted }: { sorted: boolean }) {
   expectA4(pages);
 
@@ -282,7 +341,7 @@ function expectReportPdf(pages: PdfPage[], { sorted }: { sorted: boolean }) {
   expect(new Set(rows.map((r) => r.match[1])).size, "each row exactly once (none split across pages)").toBe(ORDER_PRINT_ROWS);
   for (const row of rows) {
     expect(row.y, `${row.text} starts inside page ${row.pageIndex}`).toBeGreaterThan(0);
-    expect(row.y, `${row.text} ends inside page ${row.pageIndex}`).toBeLessThanOrEqual(PAGE_STRIDE);
+    expect(row.y, `${row.text} baseline within the ${PAGE_STRIDE}px content height of page ${row.pageIndex}`).toBeLessThanOrEqual(PAGE_STRIDE);
   }
   if (sorted) {
     const amounts = rows.map((r) => Number((r.match[4] ?? "").replaceAll(",", "")));
@@ -313,7 +372,21 @@ function expectReportPdf(pages: PdfPage[], { sorted }: { sorted: boolean }) {
   expect(omitted[0]!, "after the rows").toBeGreaterThanOrEqual(Math.max(...rowPages));
 }
 
-const hasBlue = (page: PdfPage) => page.fills.some(([r, g, b]) => b > 0.5 && b - r > 0.3 && b - g > 0.1);
+const isBlue = ([r, g, b]: [number, number, number]) => b > 0.5 && b - r > 0.3 && b - g > 0.1;
+/** Bars are filled rectangles; a line series is a stroked path that is not made of rectangles (legend dots are curve fills). */
+const hasBarFill = (page: PdfPage) => page.paints.some((p) => p.kind === "fill" && p.rect && isBlue(p.colour));
+const hasLineStroke = (page: PdfPage) => page.paints.some((p) => p.kind === "stroke" && !p.rect && isBlue(p.colour));
+
+/** Each chart kind is evidenced on the page that holds its title: bars by a blue filled rectangle, the line series by
+ *  a blue stroked path. Axis labels (dates) are printed on the same pages. */
+function expectChartMarks(pages: PdfPage[], barTitles: string[], lineTitle: string) {
+  const barPages = [...new Set(barTitles.flatMap((title) => occurrences(pages, title)))];
+  const linePages = [...new Set(occurrences(pages, lineTitle))];
+  expect(barPages.length, "bar chart titles are printed").toBeGreaterThanOrEqual(1);
+  expect(linePages.length, "line chart title is printed").toBeGreaterThanOrEqual(1);
+  for (const i of barPages) expect(hasBarFill(pages[i]!), `bar fill colour on page ${i}`).toBe(true);
+  for (const i of linePages) expect(hasLineStroke(pages[i]!), `line series colour stroked on page ${i}`).toBe(true);
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Path 1 + 3: the report as `target="print"` (automated PDF) in host chrome
@@ -360,12 +433,9 @@ test.describe("PDF of the multi-page report (direct target=print)", () => {
   });
 
   test("charts are drawn: three charts with marks in the DOM, axis labels and the series colour in the PDF", async () => {
-    const chartPages = [...new Set(occurrences(pages, "Monthly sales (full)").concat(occurrences(pages, "Sales (half)"), occurrences(pages, "MRR (half)")))];
-    expect(chartPages.length).toBeGreaterThanOrEqual(1);
-    for (const i of chartPages) {
-      expect(pages[i]!.text, `chart axis labels on page ${i}`).toMatch(/Jan 1, 2026/);
-      expect(hasBlue(pages[i]!), `the series colour is filled on page ${i}`).toBe(true);
-    }
+    expectChartMarks(pages, ["Monthly sales (full)", "Sales (half)"], "MRR (half)");
+    for (const title of ["Monthly sales (full)", "Sales (half)", "MRR (half)"])
+      for (const i of occurrences(pages, title)) expect(pages[i]!.text, `chart axis labels on page ${i}`).toMatch(/Jan 1, 2026/);
     await page.emulateMedia({ media: "print" });
     await frames(page);
     const g = await printGeometry(page, ".ds-root");
@@ -470,7 +540,7 @@ test.describe("button print (useDistillPrint)", () => {
     const text = pages.map((p) => p.text).join("\n");
     expect(text).not.toContain("HOST-CHROME");
     expect(text.split("NOTES-LAST-BLOCK").length - 1, "the screen tree is hidden too: the report is printed once").toBe(1);
-    expect(pages.some(hasBlue), "chart colour filled").toBe(true);
+    expectChartMarks(pages, ["Monthly sales (full)", "Sales (half)"], "MRR (half)");
     expect(hostVisible, "nothing but the copy is displayed under print media").toEqual([]);
     const g = geometry;
     expect(g.charts, "full + two half-width charts in the copy").toHaveLength(3);
