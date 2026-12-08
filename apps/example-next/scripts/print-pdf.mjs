@@ -10,7 +10,8 @@
 //   pnpm --filter distill-example-next pdf --url http://localhost:3000 --out report.pdf
 //
 // Options: --url <base URL> (default http://localhost:3000), --out <file> (default .next/pdf/report.pdf,
-// gitignored), --timeout <ms> (default 120000). Chromium only. Install once with:
+// gitignored; a relative --out resolves against the directory pnpm was run from, INIT_CWD, else the cwd),
+// --timeout <ms> (default 120000). Chromium only. Install once with:
 //   pnpm --filter distill-example-next exec playwright install chromium
 //
 // The PDF is checked at two levels: DOM assertions on the print tree before page.pdf(), and a page
@@ -25,7 +26,9 @@ const { values } = parseArgs({
   options: { url: { type: "string" }, out: { type: "string" }, timeout: { type: "string" } },
 });
 const base = (values.url ?? "http://localhost:3000").replace(/\/+$/, "");
-const out = resolve(values.out ?? ".next/pdf/report.pdf");
+const out = values.out
+  ? resolve(process.env.INIT_CWD ?? process.cwd(), values.out)
+  : resolve(".next/pdf/report.pdf");
 const outButton = `${out.slice(0, out.length - extname(out).length)}-button.pdf`;
 const timeout = Number(values.timeout ?? 120_000);
 
