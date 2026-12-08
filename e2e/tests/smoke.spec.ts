@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { playgroundUrl } from "../fixtures/samples.ts";
+import { e2eUrl } from "../fixtures/samples.ts";
 
-test("the playground renders a sample and reports ready", async ({ page }) => {
-  await page.goto(playgroundUrl("clean/monthly-report"));
+test("the e2e page renders a sample and reports ready", async ({ page }) => {
+  await page.goto(e2eUrl("clean/monthly-report"));
   const root = page.locator("[data-distill-root]");
   await expect(root).toHaveAttribute("data-distill-ready", "true");
   await expect(root).toHaveAttribute("data-distill-errors", "0");

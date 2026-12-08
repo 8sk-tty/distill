@@ -10,5 +10,5 @@ interface SwitchProps {
 
 export function Switch({ childNodes, renderChild }: ContainerComponentProps<SwitchProps>) {
   const first = childNodes[0];
-  return <div>{first ? renderChild(first) : null}</div>;
+  return <div>{first ? renderChild(first, { kind: "grid", span: 12 }) : null}</div>;
 }

@@ -43,7 +43,7 @@ export interface DistillState {
 
 export interface ResolverQuery {
   sourceKey: string;
-  /** 0-based page number */
+  /** 0-based page number (the first page is 0). */
   page: number;
   pageSize: number;
   sort?: SortSpec[];
@@ -62,6 +62,12 @@ export type Resolver = (query: ResolverQuery) => Promise<ResolverResult>;
 
 /** State of one row of a ref dataset on screen. */
 export type RowState = { state: "loaded"; row: Row } | { state: "pending" } | { state: "failed"; error: unknown };
+
+/**
+ * Data given to a block. Every variant has `kind`, `status` and `columns`; `total` is the row
+ * count (undefined for ref data until the first page arrives). Rows are an array for inline
+ * and print data; ref data on screen is read row by row with `getRow` (it may be 100k rows).
+ */
 
 /** Inline data on screen: all rows are present, already sorted by the effective sort. */
 export interface InlineDatasetState {

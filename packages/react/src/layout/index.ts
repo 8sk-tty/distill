@@ -13,3 +13,9 @@ export const pairForReport: PairForReport = (items) => items.map((i) => [i.item]
 export function useTier(_ref: { current: HTMLElement | null }, target: "screen" | "print"): Tier {
   return target === "print" ? "print" : "wide";
 }
+
+import type { VisibleNodes } from "../internal/contracts.ts";
+
+/** R3: blocks hidden for the mode are dropped; invalid nodes stay (they show a fallback). */
+export const visibleNodes: VisibleNodes = (nodes, mode) =>
+  nodes.filter((n) => n.status === "invalid" || !n.block.visibility || n.block.visibility.includes(mode));

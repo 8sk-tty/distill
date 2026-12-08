@@ -7,8 +7,29 @@
  *   readiness (T1.3) ──implements──▶ ReadinessController, useBlockSettle
  *   data (T1.4) ──implements──▶ DataStore, useDataset
  *   i18n (T1.5) ──implements──▶ CreateFormatters, messages
- *   blocks (T1.6–T1.9) ──receive──▶ BlockComponentProps (public type) only
+ *   blocks (T1.6–T1.9) ──receive──▶ BlockComponentProps (public type) + useBlockEnvironment()
  *   ui (T1.11) ──implements──▶ the *Props below
+ *   print (T2.1, T2.2) ──implement──▶ PrintSeams (stage 2 never edits renderer/**)
+ *
+ * Rules that every part follows:
+ *
+ * R1 Prop identity. `blocks` and `resolvers` are often written inline (`blocks={[funnel]}`,
+ *    `resolvers={{ orders }}`). A new array / object identity must not re-parse the document,
+ *    refetch data or start a readiness generation. Blocks are compared element by element;
+ *    resolvers are read through a ref (latest function wins, no dependency).
+ *    `document` is compared by identity (pass a stable object); `state` is compared by value.
+ * R2 Diagnostics. Static diagnostics (parser + capability checks) are computed together with
+ *    the parse and emitted once, in one effect, per (document, effective mode) change.
+ *    Runtime diagnostics (cell_type_mismatch, ready_timeout, resolver errors) go through
+ *    `report()` / `emit()` from effects or callbacks, never during render (StrictMode safe),
+ *    deduplicated by code + path.
+ * R3 Visibility. A block hidden by `visibility` for the effective mode is not mounted, is not
+ *    paired in the report flow, is not a switch candidate and never registers for readiness.
+ *    Everyone uses `visibleNodes()` from layout (T1.2) for this.
+ * R4 Sort. The effective sort of a table has one owner: `resolveEffectiveSort()` in data (T1.4).
+ *    The frame calls it; nobody else sanitizes or merges `state.sort` and `defaultSort`.
+ * R5 maxRows. `print.maxRows` applies to tables only (ADR 0002). Other blocks in the print
+ *    tree get every row of their dataset.
  */
 import type { BlockNode, DatasetEntry, Diagnostic, Layout, Meta, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
 import type { ComponentType, ReactNode, RefObject } from "react";
@@ -88,10 +109,27 @@ export type FallbackKind = "invalid" | "unsupported" | "missing-resolver" | "dat
 // ---------------------------------------------------------------------------
 
 export interface ContainerComponentProps<P = unknown> extends BlockComponentProps<P> {
+  /** Children already filtered with `visibleNodes()` for the effective mode (R3). */
   childNodes: readonly BlockNode[];
-  /** Renders a child through its BlockFrame. */
-  renderChild(node: BlockNode): ReactNode;
+  /** Renders a child through its BlockFrame, telling it the width the container gives it. */
+  renderChild(node: BlockNode, width: SpanWidth): ReactNode;
 }
+
+/** R3: filters out blocks hidden for the mode (invalid nodes are kept: they show a fallback). */
+export type VisibleNodes = (nodes: readonly BlockNode[], mode: EffectiveMode) => BlockNode[];
+
+/**
+ * What built-in blocks may read besides `BlockComponentProps` (custom blocks get only the
+ * public props). Provided by the BlockFrame from the container's `renderChild` width.
+ */
+export interface BlockEnvironment {
+  /** Width given by the container; the chart picks `PRINT_CHART.full / half` from it. */
+  width: SpanWidth;
+  scrollElement: HTMLElement | null | undefined;
+  messages: Messages;
+}
+
+export type UseBlockEnvironment = () => BlockEnvironment;
 
 /**
  * Width of a block. Screen grids use 12 columns; the report flow (print, and report on
@@ -145,8 +183,17 @@ export interface ReadinessProviderProps {
 /**
  * Registers the calling block for the current generation and returns `reportSettled`.
  * When `async` is false the hook settles "success" after the first commit by itself.
+ *
+ * Carry-over: `inputs` lists what the block's output depends on (block props, data identity,
+ * width, mode, target, tier), compared element by element with Object.is. When a new
+ * generation starts and the inputs are unchanged since the block last settled, its last
+ * status is carried over and it does not need to report again (e.g. a chart in another tab
+ * when the switch changes). Changed inputs reset the block to "unsettled".
+ *
+ * A ref table counts as settled when the first range it asked for is loaded or failed;
+ * later scrolling never unsettles it. In the print tree it settles when the print fetch ends.
  */
-export type UseBlockSettle = (key: string, async: boolean) => (status: SettleStatus) => void;
+export type UseBlockSettle = (key: string, async: boolean, inputs: readonly unknown[]) => (status: SettleStatus) => void;
 
 // ---------------------------------------------------------------------------
 // Data (T1.4)
@@ -189,6 +236,48 @@ export interface DataRequest {
 }
 
 export type UseDataset = (request: DataRequest | undefined) => DatasetState | undefined;
+
+/**
+ * R4: the one place that computes a table's sort: `sanitizeTableSort(displayed,
+ * stateSort ?? defaultSort ?? [])`, where `displayed` = `props.columns` (non-empty) or all
+ * column keys. Non-table blocks get [].
+ */
+export type ResolveEffectiveSort = (block: OkBlockNode["block"], columns: readonly { key: string }[], stateSort: readonly SortSpec[] | undefined) => SortSpec[];
+
+// ---------------------------------------------------------------------------
+// Print paths (T2.1, T2.2). What each path gives the blocks:
+//
+// | path                     | mode              | target | tier  | data purpose | html marker | data store            |
+// |--------------------------|-------------------|--------|-------|--------------|-------------|-----------------------|
+// | screen                   | prop (slides→report) | screen | measured | screen    | no          | the renderer's        |
+// | print button (handle)    | report            | print  | print | print        | yes, while running | same store (offscreen tree mounted inside the renderer) |
+// | target="print" mount     | prop              | print  | print | print        | yes, while mounted | the renderer's |
+// | Ctrl+P (beforeprint)     | prop              | print  | print | snapshot     | no (host stays visible, ADR 0003) | the screen tree's store |
+//
+// The renderer calls these seams; stage 0 ships stubs, stage 2 implements them in print/**.
+// ---------------------------------------------------------------------------
+
+export interface PrintPipelineOptions {
+  rootRef: RefObject<HTMLElement | null>;
+  /** Renders the document as a print tree (mode report, target print) for the offscreen copy. */
+  renderPrintTree(): ReactNode;
+}
+
+export interface PrintPipeline {
+  /** Implements `DistillHandle.print()`. */
+  print(): Promise<void>;
+  /** Offscreen print tree to mount inside the renderer while printing (null otherwise). */
+  portal: ReactNode;
+}
+
+/** T2.1: `print/pipeline` — button print. */
+export type UsePrintPipeline = (options: PrintPipelineOptions) => PrintPipeline;
+
+/** T2.2: `print/fallback` — true between beforeprint and afterprint (Ctrl+P snapshot render). */
+export type UseBrowserPrintSnapshot = () => boolean;
+
+/** T2.1: `print/pipeline` — sets / clears `html[data-distill-printing]` while `active`. */
+export type UsePrintingMarker = (active: boolean) => void;
 
 // ---------------------------------------------------------------------------
 // i18n (T1.5)

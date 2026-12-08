@@ -16,7 +16,21 @@ export const manifest: Manifest = JSON.parse(readFileSync(join(SAMPLES_DIR, "man
 export const WIDTHS = [390, 768, 1280] as const;
 export const MODES = ["dashboard", "report"] as const;
 
-/** Playground URL for a sample (see apps/playground/src/main.tsx). */
-export function playgroundUrl(sample: string, mode: string = "dashboard"): string {
-  return `/?sample=${encodeURIComponent(sample)}&mode=${mode}`;
+export interface PageOptions {
+  mode?: string;
+  target?: "screen" | "print";
+  /** Renderer box width in px (the viewport is set separately). */
+  width?: number;
+  /** Total rows served by the mock ref resolver (default 100000). */
+  rows?: number;
+  /** Resolver delay in ms. */
+  delay?: number;
+  theme?: "default" | "shadcn";
+}
+
+/** URL of the bare e2e page (apps/playground/e2e.html, src/e2e/main.tsx). */
+export function e2eUrl(sample: string, options: PageOptions = {}): string {
+  const p = new URLSearchParams({ sample });
+  for (const [k, v] of Object.entries(options)) if (v !== undefined) p.set(k, String(v));
+  return `/e2e.html?${p}`;
 }

@@ -23,7 +23,7 @@ export function ReadinessProvider({ generationKey, rootRef, onReady, children }:
   return <ReadinessContext.Provider value={controller.current}>{children}</ReadinessContext.Provider>;
 }
 
-export const useBlockSettle: UseBlockSettle = (_key, _async) => {
+export const useBlockSettle: UseBlockSettle = (_key, _async, _inputs) => {
   useContext(ReadinessContext);
   return () => {};
 };
