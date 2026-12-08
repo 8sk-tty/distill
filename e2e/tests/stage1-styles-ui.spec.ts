@@ -60,6 +60,31 @@ test.describe("Tabs keyboard + ARIA", () => {
     await expect(page.getByTestId("tabs-value")).toHaveText("overview");
   });
 
+  test("modifier combinations are left to the browser (no selection change, no preventDefault)", async ({ page }) => {
+    await openParts(page);
+    const all = tabs(page);
+    await all.first().focus();
+    // Dispatch ArrowRight with each modifier on the focused tab (a real Alt+Arrow would navigate the page).
+    const results = await all.first().evaluate((el) => {
+      const out: Record<string, { prevented: boolean; selected: string | null }> = {};
+      for (const [name, init] of Object.entries({ alt: { altKey: true }, ctrl: { ctrlKey: true }, meta: { metaKey: true }, plain: {} })) {
+        const ev = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true, ...init });
+        el.dispatchEvent(ev);
+        out[name] = { prevented: ev.defaultPrevented, selected: el.closest('[role="tablist"]')?.querySelector('[aria-selected="true"]')?.textContent ?? null };
+      }
+      return out;
+    });
+    expect(results.alt?.selected).toBe("概要");
+    expect(results.ctrl?.selected).toBe("概要");
+    expect(results.meta?.selected).toBe("概要");
+    expect(results.alt?.prevented).toBe(false);
+    expect(results.ctrl?.prevented).toBe(false);
+    expect(results.meta?.prevented).toBe(false);
+    // the plain press (last dispatched) is handled and moved the selection once; the modified ones did not
+    expect(results.plain?.prevented).toBe(true);
+    await expect(page.getByTestId("tabs-value")).toHaveText("monthly");
+  });
+
   test("Home and End jump to the first and last tab", async ({ page }) => {
     await openParts(page);
     const all = tabs(page);
@@ -124,6 +149,7 @@ test.describe("Tabs keyboard + ARIA", () => {
         }),
       );
     const before = await boxes();
+    expect(before.length).toBe(6);
     await all.nth(2).click();
     await all.nth(4).click();
     expect(await boxes()).toEqual(before);
@@ -193,9 +219,13 @@ test.describe("Touch targets", () => {
   }
 
   test("the 44px floor holds when the host root font size is small", async ({ page }) => {
-    await page.goto(partsUrl());
-    await page.evaluate(() => (document.documentElement.style.fontSize = "10px"));
-    for (const t of await page.locator('[data-testid="ds-root"] :is(button, [role="tab"], select)').all()) {
+    await openParts(page); // waits for .ds-root to render
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "10px";
+    });
+    const targets = await page.locator('[data-testid="ds-root"] :is(button, [role="tab"], select)').all();
+    expect(targets.length).toBeGreaterThanOrEqual(5 + 6 + 3 + 1 + 1);
+    for (const t of targets) {
       const box = (await t.boundingBox()) as { width: number; height: number };
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
     }

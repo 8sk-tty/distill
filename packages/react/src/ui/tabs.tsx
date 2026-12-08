@@ -5,7 +5,7 @@ import { choicePanelId, choiceTabId, nextChoiceIndex } from "./choice-keys.ts";
 /**
  * `ChoiceProps` plus an optional `id`: the switch container passes the same id to `Tabs` and to
  * its `role="tabpanel"` element (`choicePanelId(id, selected)`), so `aria-controls` resolves.
- * Without `id`, `useId()` names the tab ids and `aria-controls` is omitted (no panel to point at).
+ * Without `id`, `useId()` names the tab ids and `aria-controls` is omitted (no panel to point at). With `id`, only the selected tab has `aria-controls`.
  */
 export type TabsProps = ChoiceProps & { id?: string | undefined };
 
@@ -24,6 +24,8 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
   const tabStopIndex = selectedIndex >= 0 ? selectedIndex : 0;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Leave browser / OS shortcuts alone (Alt+ArrowLeft = back, Cmd+ArrowLeft, Ctrl+Home ...).
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     const target = (event.target as HTMLElement).closest<HTMLElement>('[role="tab"]');
     if (!target) return;
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
@@ -54,8 +56,9 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
             role="tab"
             id={choiceTabId(base, item.id)}
             aria-selected={selected}
-            // Only when the container passed `id` (so a panel with that id exists); never a dangling idref.
-            aria-controls={id !== undefined ? choicePanelId(id, item.id) : undefined}
+            // Only the selected tab, and only when the container passed `id`: the switch renders just the
+            // selected panel, so other tabs would point at an element that does not exist.
+            aria-controls={selected && id !== undefined ? choicePanelId(id, item.id) : undefined}
             tabIndex={index === tabStopIndex ? 0 : -1}
             onClick={() => {
               if (item.id !== value) onChange(item.id);

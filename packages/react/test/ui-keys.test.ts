@@ -31,9 +31,15 @@ describe("tab / panel ids", () => {
   test("scheme is `${base}-tab-<id>` and `${base}-panel-<id>`", () => {
     expect(choiceTabId("sw", "a")).toBe("sw-tab-a");
     expect(choicePanelId("sw", "a")).toBe("sw-panel-a");
+    expect(choiceTabId("sw", "Kpi-1")).toBe("sw-tab-Kpi-1");
   });
-  test("whitespace in an item id becomes an underscore", () => {
-    expect(choiceTabId("sw", "a b\tc")).toBe("sw-tab-a_b_c");
-    expect(choicePanelId("sw", "a b")).toBe("sw-panel-a_b");
+  test("is injective: 'a b' and 'a_b' (and '%', tabs, non-ASCII) never share an id", () => {
+    const ids = ["a b", "a_b", "a%20b", "a\tb", "a b ", "a  b", "売上", "売_上", "a%", "a%25", "A", "a"];
+    for (const fn of [choiceTabId, choicePanelId]) expect(new Set(ids.map((i) => fn("sw", i))).size).toBe(ids.length);
+    expect(choiceTabId("sw", "a b")).toBe("sw-tab-a%20b");
+    expect(choiceTabId("sw", "a_b")).toBe("sw-tab-a%5Fb");
+  });
+  test("an id has no whitespace", () => {
+    expect(choiceTabId("sw", " a\tb\n")).not.toMatch(/\s/);
   });
 });

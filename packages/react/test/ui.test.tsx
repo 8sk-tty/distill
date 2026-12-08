@@ -25,6 +25,23 @@ describe("Card", () => {
   });
 });
 
+describe("Card with empty strings", () => {
+  test("an empty title or description counts as absent (no empty h3 / p, no aria-labelledby)", () => {
+    const out = html(<Card title="" description="">body</Card>);
+    expect(out).not.toContain("<h3");
+    expect(out).not.toContain("<header");
+    expect(out).not.toContain("<p");
+    expect(out).not.toContain("aria-labelledby");
+    const onlyDescription = html(<Card title="" description="d">body</Card>);
+    expect(onlyDescription).not.toContain("<h3");
+    expect(onlyDescription).not.toContain("aria-labelledby");
+    expect(onlyDescription).toContain(">d</p>");
+    const onlyTitle = html(<Card title="T" description="">body</Card>);
+    expect(onlyTitle).toContain("<h3");
+    expect(onlyTitle).not.toContain("<p");
+  });
+});
+
 describe("Badge", () => {
   test("keeps the children visible and exposes the tone", () => {
     for (const tone of ["positive", "negative", "neutral"] as const) {
@@ -137,12 +154,15 @@ describe("Tabs", () => {
   test("roving tabindex: only the selected tab is a tab stop", () => {
     expect(out).toMatch(/id="sw-tab-a"[^>]*tabindex="-1"/);
     expect(out).toMatch(/id="sw-tab-b"[^>]*tabindex="0"/);
-    expect(out).toMatch(/id="sw-tab-c_d"[^>]*tabindex="-1"/);
+    expect(out).toMatch(/id="sw-tab-c%20d"[^>]*tabindex="-1"/);
   });
-  test("aria-controls follows the `${id}-panel-<itemId>` scheme", () => {
-    expect(out).toContain('aria-controls="sw-panel-a"');
-    expect(out).toContain('aria-controls="sw-panel-b"');
-    expect(out).toContain('aria-controls="sw-panel-c_d"');
+  test("only the selected tab has aria-controls, pointing at the `${id}-panel-<itemId>` panel", () => {
+    expect(out.match(/aria-controls=/g)?.length).toBe(1);
+    expect(out).toMatch(/id="sw-tab-b"[^>]*aria-controls="sw-panel-b"/);
+    expect(out).not.toContain('aria-controls="sw-panel-a"');
+    expect(out).not.toContain('aria-controls="sw-panel-c%20d"');
+    const spaced = html(<Tabs id="sw" label="View" items={items} value="c d" onChange={noop} />);
+    expect(spaced).toContain('aria-controls="sw-panel-c%20d"');
   });
   test("without id the tab ids come from useId and aria-controls is omitted (no dangling idref)", () => {
     const o = html(<Tabs label="View" items={items} value="a" onChange={noop} />);
