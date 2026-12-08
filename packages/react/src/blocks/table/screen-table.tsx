@@ -41,7 +41,8 @@ export function ScreenTable(props: ScreenTableProps) {
   const { source, tier } = props;
   if (!shouldVirtualize(source.kind, source.total)) return <PlainTable {...props} />;
   if (tier === "narrow") {
-    // `null` = the host's scroll container is not attached yet: the views wait and never mount this.
+    // `null` = the host's scroll container is not attached yet: the views wait (until their grace is over,
+    // after which they pass the page scroller, `undefined`, for good) and never mount this.
     if (props.scrollElement === null) return null;
     return props.scrollElement ? <ElementPagedTable {...props} scrollElement={props.scrollElement} /> : <WindowPagedTable {...props} />;
   }

@@ -53,19 +53,17 @@ interface ViewProps {
 
 /**
  * A host scroll container that is `null` is "not attached yet": the table waits for it. If it is still
- * `null` after the grace, the table scrolls with the page instead (readiness never waits for the timeout).
+ * `null` after the grace, the table scrolls with the page instead (readiness never waits for the timeout)
+ * and keeps doing so for the life of the mount, even if the element attaches later (no remount).
  */
 function useScrollElementWithGrace(scrollElement: HTMLElement | null | undefined): HTMLElement | null | undefined {
-  const [graceOver, setGraceOver] = useState(false);
+  const [fellBack, setFellBack] = useState(false);
   useEffect(() => {
-    if (scrollElement !== null) {
-      setGraceOver(false);
-      return;
-    }
-    const timer = setTimeout(() => setGraceOver(true), SCROLL_ELEMENT_GRACE_MS);
+    if (scrollElement !== null || fellBack) return;
+    const timer = setTimeout(() => setFellBack(true), SCROLL_ELEMENT_GRACE_MS);
     return () => clearTimeout(timer);
-  }, [scrollElement]);
-  return effectiveScrollElement(scrollElement, graceOver);
+  }, [scrollElement, fellBack]);
+  return effectiveScrollElement(scrollElement, fellBack);
 }
 
 export function Table({ block, data, mode, target, tier, format, reportSettled }: BlockComponentProps<TableProps | undefined>) {

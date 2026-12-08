@@ -41,15 +41,13 @@ test.describe("accessible names from messages", () => {
     for (let i = 0; i < count; i++) {
       const item = items.nth(i);
       const arrows = await item.locator('[aria-hidden="true"]').allTextContents();
-      const text = (await item.textContent()) ?? "";
+      // the screen-reader word is the element right after the hidden arrow (not the label or the value text)
+      const spoken = await item.locator('[aria-hidden="true"] + *').allTextContents();
       const up = arrows.some((a) => a.includes("▲"));
       const down = arrows.some((a) => a.includes("▼"));
-      if (up) expect(text).toContain("増加");
-      if (down) expect(text).toContain("減少");
-      if (!up && !down) {
-        expect(text).not.toContain("増加");
-        expect(text).not.toContain("減少");
-      }
+      if (up) expect(spoken).toEqual(["増加"]);
+      if (down) expect(spoken).toEqual(["減少"]);
+      if (!up && !down) expect(spoken).toEqual([]);
       words.push(up ? "up" : down ? "down" : "none");
     }
     // the sample really exercises a direction

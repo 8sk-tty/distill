@@ -406,11 +406,14 @@ describe("effectiveScrollElement (a scroll container that never attaches)", () =
     expect(effectiveScrollElement(null, false)).toBeNull();
     expect(effectiveScrollElement(null, true)).toBeUndefined();
   });
-  test("an attached element or an explicit page is never changed", () => {
+  test("before the fallback an attached element or an explicit page is never changed", () => {
     expect(effectiveScrollElement(el, false)).toBe(el);
-    expect(effectiveScrollElement(el, true)).toBe(el);
     expect(effectiveScrollElement(undefined, false)).toBeUndefined();
+  });
+  test("the fallback is locked: an element that attaches after the grace keeps the page scroller (no remount, no re-judging)", () => {
+    expect(effectiveScrollElement(el, true)).toBeUndefined();
     expect(effectiveScrollElement(undefined, true)).toBeUndefined();
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(el, true), "inline", 501)).toBe(false);
   });
   test("after the fallback the block no longer awaits the element", () => {
     expect(awaitsScrollElement("narrow", effectiveScrollElement(null, true), "inline", 501)).toBe(false);
