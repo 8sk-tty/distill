@@ -109,7 +109,7 @@ const timezone = base(
       rows: [
         // 2026-03-08 00:30 +09:00 is 2026-03-07 07:30 in Los Angeles (PST): the day differs between the zones.
         { name: "early-tokyo", day: "2026-03-08", at: "2026-03-08T00:30:00+09:00" },
-        // 2026-03-08 23:30 +09:00 is 2026-03-08 06:30 in Los Angeles (PDT after the change).
+        // 2026-03-08 23:30 +09:00 is 14:30 UTC = 2026-03-08 07:30 in Los Angeles (PDT after the change).
         { name: "late-tokyo", day: "2026-03-09", at: "2026-03-08T23:30:00+09:00" },
         { name: "utc-midnight", day: "2026-01-01", at: "2026-01-01T00:00:00Z" },
         { name: "year-end", day: "2026-12-31", at: "2026-12-31T23:59:00-08:00" },
