@@ -57,9 +57,13 @@ describe("pickComparison (v0.1: first comparison only)", () => {
     expect(inherited?.sentiment).toBe("positive");
   });
 
-  test("relative without format → a percent with one decimal and a sign", () => {
-    const picked = pickComparison(item({ format: { style: "currency", currency: "JPY" }, comparisons: [{ value: 0.124, kind: "relative" }] }));
+  test("relative without its own format falls back to the item's format (ADR 0002), plus exceptZero", () => {
+    const picked = pickComparison(item({ format: { style: "percent", maximumFractionDigits: 1 }, comparisons: [{ value: 0.124, kind: "relative" }] }));
     expect(picked?.format).toEqual({ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  });
+
+  test("relative with neither its own nor an item format: only exceptZero is added", () => {
+    expect(pickComparison(item({ comparisons: [{ value: 0.124, kind: "relative" }] }))?.format).toEqual({ signDisplay: "exceptZero" });
   });
 
   test("an explicitly given format is passed through untouched", () => {
@@ -106,6 +110,7 @@ describe("kpi_grid block", () => {
       {
         label: "Sales",
         value: 1,
+        format: { style: "percent", maximumFractionDigits: 1 },
         comparisons: [
           { label: "first", value: 0.1, kind: "relative" },
           { label: "second", value: 0.9, kind: "relative" },
@@ -114,6 +119,7 @@ describe("kpi_grid block", () => {
     ]);
     expect(out).toContain("first");
     expect(out).not.toContain("second");
+    // no own format → the item's format (+ exceptZero)
     expect(out).toContain('0.1|{"style":"percent","maximumFractionDigits":1,"signDisplay":"exceptZero"}');
   });
 
@@ -147,8 +153,16 @@ describe("kpi_grid block", () => {
     expect(grid(items, { target: "print", tier: "print" })).toContain("ds:break-inside-avoid");
   });
 
-  test("empty items render nothing visible but a settled marker", () => {
-    const out = grid([], { title: "T" });
+  test("the whole block, title included, sits inside one break-inside-avoid root", () => {
+    const out = grid(items, { title: "My KPIs", target: "print", tier: "print" });
+    expect(out.startsWith('<div class="ds:break-inside-avoid"')).toBe(true);
+    expect(out.indexOf("ds:break-inside-avoid")).toBeLessThan(out.indexOf("My KPIs"));
+  });
+
+  test("empty items keep the card (title, description) and render nothing visible inside", () => {
+    const out = grid([], { title: "My title", description: "My description" });
+    expect(out).toContain("My title");
+    expect(out).toContain("My description");
     expect(out).not.toContain("<li");
     expect(out).not.toContain("<ul");
     expect(out).toContain('data-distill-settled="empty"');

@@ -57,18 +57,24 @@ export function KpiGrid({ block, mode, target, tier, format, reportSettled }: Bl
     latest.current(status);
   }, [status, items, mode, target, tier, wKey]);
 
-  // No items: nothing visible, but the block stays valid and settled.
-  if (items.length === 0) return <div data-distill-settled={status} />;
-
   // Narrow box → 2 columns; otherwise as many columns as fit. Classes are literal for the scanner.
   const columns = tier === "narrow" ? "ds:grid-cols-2" : "ds:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]";
+  // The root carries the page-break rule for the whole block (title included). With no items the
+  // card (title, description) stays and nothing visible is rendered inside it; the marker keeps the
+  // block valid and settled.
   return (
-    <Card title={block.title} description={block.description}>
-      <ul role="list" data-distill-settled={status} className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}>
-        {items.map((item, i) => (
-          <KpiCard key={i} item={item} format={format} />
-        ))}
-      </ul>
-    </Card>
+    <div className="ds:break-inside-avoid">
+      <Card title={block.title} description={block.description}>
+        {items.length === 0 ? (
+          <div data-distill-settled={status} />
+        ) : (
+          <ul role="list" data-distill-settled={status} className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}>
+            {items.map((item, i) => (
+              <KpiCard key={i} item={item} format={format} />
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
   );
 }

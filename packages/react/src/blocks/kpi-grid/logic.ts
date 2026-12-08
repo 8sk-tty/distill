@@ -33,19 +33,15 @@ export interface PickedComparison {
  * v0.1 shows the first comparison only (design ch.4).
  *
  * Sign display: a comparison is a change, so a plus sign is shown for increases (`+12.4%`);
- * a zero change shows no sign. This is applied only when the document gives no format of its
- * own for the comparison; an explicit `format` is passed through untouched.
- *  - relative, no own format: `percent`, one decimal, `signDisplay: "exceptZero"`
- *    (the value is a ratio, 0.124 → +12.4%),
- *  - absolute, no own format: the item's format with `signDisplay` defaulted to "exceptZero".
+ * a zero change shows no sign. An explicit comparison `format` is passed through untouched.
+ * Without one, ADR 0002 applies (`Comparison.format`: 無ければ項目の format) for both kinds: the
+ * item's format, with `signDisplay` defaulted to "exceptZero" (the document author is
+ * responsible for a format that suits a relative value; the block adds no percent default).
  */
 export function pickComparison(item: KpiItem): PickedComparison | undefined {
   const comparison = item.comparisons?.[0];
   if (comparison === undefined) return undefined;
-  let format: Format | undefined;
-  if (comparison.format !== undefined) format = comparison.format;
-  else if (comparison.kind === "relative") format = { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" };
-  else format = { ...item.format, signDisplay: item.format?.signDisplay ?? "exceptZero" };
+  const format: Format = comparison.format ?? { ...item.format, signDisplay: item.format?.signDisplay ?? "exceptZero" };
   return { comparison, format, sentiment: sentimentOf(comparison.sentiment, item.sentiment) };
 }
 

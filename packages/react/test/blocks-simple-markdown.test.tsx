@@ -69,6 +69,38 @@ describe("markdown block", () => {
     expect(wrapper).toBeLessThan(out.indexOf("<table"));
   });
 
+  test("an ordered list keeps its start number", () => {
+    expect(html("3. a\n4. b")).toContain('<ol start="3"');
+    expect(html("1. a\n2. b")).not.toContain("start=");
+  });
+
+  test("GFM column alignment is kept on th and td as classes, never inline style", () => {
+    const out = html("| L | C | R | N |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |");
+    const cells = out.match(/<t[hd](?:\s[^>]*)?>/g) ?? [];
+    expect(cells.length).toBe(8);
+    expect(cells[0]).toContain("ds:text-left");
+    expect(cells[1]).toContain("ds:text-center");
+    expect(cells[2]).toContain("ds:text-right");
+    expect(cells[4]).toContain("ds:text-left");
+    expect(cells[5]).toContain("ds:text-center");
+    expect(cells[6]).toContain("ds:text-right");
+    // an unaligned column: the header follows the text direction, the cell sets nothing
+    expect(cells[3]).toContain("ds:text-start");
+    expect(cells[7]).not.toMatch(/ds:text-(left|center|right|start)/);
+    expect(out).not.toContain("style=");
+  });
+
+  test("footnotes: no English 'Footnotes' heading, no fragment links, no back link; the text stays", () => {
+    const out = html("Claim[^1]\n\n[^1]: the note");
+    expect(out).not.toContain("Footnotes");
+    expect(out).not.toContain("footnote-label");
+    expect(out).not.toContain("<a");
+    expect(out).not.toContain("href=");
+    expect(out).not.toContain("↩");
+    expect(out).toContain("Claim");
+    expect(out).toContain("the note");
+  });
+
   test("raw HTML never becomes elements", () => {
     const out = html('before <script>alert(1)</script> <img src="x" onerror="alert(2)"> <b onclick="x()">b</b> <iframe src="https://e.com"></iframe> after');
     expect(out).not.toMatch(/<script/i);

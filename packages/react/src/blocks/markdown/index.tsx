@@ -19,25 +19,44 @@ type Tag<K extends keyof JSX.IntrinsicElements> = Omit<ComponentProps<K>, "ref">
  * - links go through `isAllowedHref`; a rejected link is plain text,
  * - every element is styled with `ds:` utilities only.
  */
+/**
+ * Literal classes for the Tailwind scanner. A column without alignment follows the text direction
+ * (`ds:text-start`) for a header, since the browser would centre `th`; a cell inherits.
+ */
+export function alignClass(align: unknown, header = false): string {
+  return align === "left" ? "ds:text-left" : align === "center" ? "ds:text-center" : align === "right" ? "ds:text-right" : header ? "ds:text-start" : "";
+}
+
 const components: Components = {
-  a: ({ node: _node, href, children }: Tag<"a">) =>
-    isAllowedHref(href) ? (
+  a: (props: Tag<"a"> & { "data-footnote-backref"?: unknown }) => {
+    const { node: _node, href, children } = props;
+    // Footnotes: remark-gfm 4 cannot turn them off. Fragment links are not allowed (http / https /
+    // mailto only), so a footnote reference stays plain text and its "↩" back link is dropped.
+    if (props["data-footnote-backref"] !== undefined) return null;
+    return isAllowedHref(href) ? (
       <a href={href.trim()} target="_blank" rel="noopener noreferrer" className="ds:text-(color:--ds-primary) ds:underline ds:underline-offset-2 ds:wrap-anywhere">
         {children}
       </a>
     ) : (
       <>{children}</>
-    ),
+    );
+  },
   img: ({ node: _node, alt }: Tag<"img">) => <>{alt ?? ""}</>,
   h1: ({ node: _node, children }: Tag<"h1">) => <h1 className="ds:mt-4 ds:mb-2 ds:text-xl ds:font-semibold ds:first:mt-0">{children}</h1>,
-  h2: ({ node: _node, children }: Tag<"h2">) => <h2 className="ds:mt-4 ds:mb-2 ds:text-lg ds:font-semibold ds:first:mt-0">{children}</h2>,
+  // The sr-only "Footnotes" heading that remark-gfm adds is English text no message can replace: dropped.
+  h2: ({ node: _node, id, children }: Tag<"h2">) =>
+    id === "footnote-label" ? null : <h2 className="ds:mt-4 ds:mb-2 ds:text-lg ds:font-semibold ds:first:mt-0">{children}</h2>,
   h3: ({ node: _node, children }: Tag<"h3">) => <h3 className="ds:mt-3 ds:mb-1.5 ds:text-base ds:font-semibold ds:first:mt-0">{children}</h3>,
   h4: ({ node: _node, children }: Tag<"h4">) => <h4 className="ds:mt-3 ds:mb-1 ds:text-sm ds:font-semibold ds:first:mt-0">{children}</h4>,
   h5: ({ node: _node, children }: Tag<"h5">) => <h5 className="ds:mt-3 ds:mb-1 ds:text-sm ds:font-medium ds:first:mt-0">{children}</h5>,
   h6: ({ node: _node, children }: Tag<"h6">) => <h6 className="ds:mt-3 ds:mb-1 ds:text-sm ds:font-medium ds:opacity-70 ds:first:mt-0">{children}</h6>,
   p: ({ node: _node, children }: Tag<"p">) => <p className="ds:my-2 ds:leading-relaxed ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0">{children}</p>,
   ul: ({ node: _node, children }: Tag<"ul">) => <ul className="ds:my-2 ds:list-disc ds:pl-6">{children}</ul>,
-  ol: ({ node: _node, children }: Tag<"ol">) => <ol className="ds:my-2 ds:list-decimal ds:pl-6">{children}</ol>,
+  ol: ({ node: _node, start, children }: Tag<"ol">) => (
+    <ol start={start} className="ds:my-2 ds:list-decimal ds:pl-6">
+      {children}
+    </ol>
+  ),
   li: ({ node: _node, children }: Tag<"li">) => <li className="ds:my-0.5 ds:wrap-anywhere">{children}</li>,
   blockquote: ({ node: _node, children }: Tag<"blockquote">) => (
     <blockquote className="ds:my-2 ds:border-l-4 ds:border-(color:--ds-fg)/25 ds:pl-3 ds:opacity-80">{children}</blockquote>
@@ -53,10 +72,13 @@ const components: Components = {
       <table className="ds:w-full ds:border-collapse ds:text-sm">{children}</table>
     </div>
   ),
-  th: ({ node: _node, children }: Tag<"th">) => (
-    <th className="ds:border ds:border-(color:--ds-fg)/20 ds:bg-(color:--ds-fg)/5 ds:px-2 ds:py-1 ds:text-left ds:font-semibold">{children}</th>
+  // GFM column alignment (`:--`, `:-:`, `--:`) arrives as style.textAlign; mapped to classes (no inline style).
+  th: ({ node: _node, style, children }: Tag<"th">) => (
+    <th className={`ds:border ds:border-(color:--ds-fg)/20 ds:bg-(color:--ds-fg)/5 ds:px-2 ds:py-1 ds:font-semibold ${alignClass(style?.textAlign, true)}`}>{children}</th>
   ),
-  td: ({ node: _node, children }: Tag<"td">) => <td className="ds:border ds:border-(color:--ds-fg)/20 ds:px-2 ds:py-1">{children}</td>,
+  td: ({ node: _node, style, children }: Tag<"td">) => (
+    <td className={`ds:border ds:border-(color:--ds-fg)/20 ds:px-2 ds:py-1 ${alignClass(style?.textAlign)}`}>{children}</td>
+  ),
 };
 
 const REMARK_PLUGINS = [remarkGfm];
@@ -81,7 +103,7 @@ export function Markdown({ block, mode, target, tier, reportSettled }: BlockComp
   const wKey = widthKey(width);
   useEffect(() => {
     latest.current(status);
-  }, [status, mode, target, tier, wKey]);
+  }, [status, content, mode, target, tier, wKey]);
 
   return (
     <Card title={block.title} description={block.description}>

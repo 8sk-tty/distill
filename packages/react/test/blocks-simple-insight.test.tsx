@@ -93,6 +93,12 @@ describe("insight block", () => {
     expect(out).toContain("&lt;script&gt;");
   });
 
+  test("the whole block, title included, sits inside one break-inside-avoid root", () => {
+    const out = insight(full, { title: "Summary", mode: "report", target: "print", tier: "print" });
+    expect(out.startsWith('<div class="ds:break-inside-avoid"')).toBe(true);
+    expect(out.indexOf("ds:break-inside-avoid")).toBeLessThan(out.indexOf("Summary"));
+  });
+
   test("shows the block title and description through the card", () => {
     const out = insight(full, { title: "Summary", description: "By AI" });
     expect(out).toContain("Summary");

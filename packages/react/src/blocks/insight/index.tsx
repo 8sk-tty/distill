@@ -57,7 +57,7 @@ export function InsightView({ block, mode, target, expanded = false, onToggle }:
 
   if (!collapsible) {
     return (
-      <div data-distill-settled="success" className="ds:break-inside-avoid">
+      <div data-distill-settled="success">
         <p className="ds:m-0 ds:leading-relaxed ds:wrap-anywhere">{summary}</p>
         <Details highlights={highlights} concerns={concerns} />
       </div>
@@ -115,9 +115,12 @@ export function Insight(props: BlockComponentProps<InsightProps>) {
     latest.current(status);
   }, [status, block.props, mode, target, tier, wKey]);
 
+  // The root carries the page-break rule for the whole block (title included).
   return (
-    <Card title={block.title} description={block.description}>
-      <InsightView {...props} expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
-    </Card>
+    <div className="ds:break-inside-avoid">
+      <Card title={block.title} description={block.description}>
+        <InsightView {...props} expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
+      </Card>
+    </div>
   );
 }
