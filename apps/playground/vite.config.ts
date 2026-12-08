@@ -12,5 +12,5 @@ export default defineConfig({
   resolve: { conditions: ["distill-source"] },
   server: { port, strictPort: true, fs: { allow: ["../.."] } },
   preview: { port, strictPort: true },
-  build: { rollupOptions: { input: { main: resolve(import.meta.dirname, "index.html"), e2e: resolve(import.meta.dirname, "e2e.html") } } },
+  build: { rollupOptions: { input: { main: resolve(import.meta.dirname, "index.html"), e2e: resolve(import.meta.dirname, "e2e.html"), parts: resolve(import.meta.dirname, "parts.html") } } },
 });

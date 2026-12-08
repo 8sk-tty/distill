@@ -1,0 +1,547 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/**
+ * Guards the isolation guarantees of the shipped stylesheet (ADR 0003) on the real build output.
+ * The CSS is built fresh on every run (same flags as `build:css`) into a temp file, so a stale
+ * dist/styles.css can neither hide nor cause a failure. No new dependency: a small CSS parser below.
+ */
+
+// ---------------------------------------------------------------------------
+// Build
+// ---------------------------------------------------------------------------
+
+const PKG_DIR = join(import.meta.dir, "..");
+let tmp = "";
+let css = "";
+
+beforeAll(() => {
+  tmp = mkdtempSync(join(tmpdir(), "distill-css-"));
+  const out = join(tmp, "styles.css");
+  const r = Bun.spawnSync(
+    [join(PKG_DIR, "node_modules/.bin/tailwindcss"), "-i", "src/styles/index.css", "-o", out, "--minify"],
+    { cwd: PKG_DIR, stdout: "pipe", stderr: "pipe" },
+  );
+  if (r.exitCode !== 0) throw new Error(`tailwindcss build failed:\n${r.stderr.toString()}`);
+  css = readFileSync(out, "utf8");
+});
+afterAll(() => {
+  if (tmp) rmSync(tmp, { recursive: true, force: true });
+});
+
+// ---------------------------------------------------------------------------
+// Minimal CSS parser (comments stripped; strings, escapes, parens and brackets respected)
+// ---------------------------------------------------------------------------
+
+interface Decl {
+  kind: "decl";
+  prop: string;
+  value: string;
+}
+interface Rule {
+  kind: "rule";
+  selector: string;
+  body: Node[];
+}
+interface At {
+  kind: "at";
+  name: string;
+  prelude: string;
+  body: Node[] | null;
+}
+type Node = Decl | Rule | At;
+
+function stripComments(src: string): string {
+  let out = "";
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c) j += src[j] === "\\" ? 2 : 1;
+      out += src.slice(i, j + 1);
+      i = j;
+    } else if (c === "\\") {
+      out += src.slice(i, i + 2);
+      i++;
+    } else if (c === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end === -1 ? src.length : end + 1;
+    } else out += c;
+  }
+  return out;
+}
+
+/** Reads up to the next top-level `;`, `{` or `}`. */
+function scan(src: string, start: number): { text: string; end: number; term: string } {
+  let depth = 0;
+  let i = start;
+  for (; i < src.length; i++) {
+    const c = src[i]!;
+    if (c === "\\") i++;
+    else if (c === '"' || c === "'") {
+      i++;
+      while (i < src.length && src[i] !== c) i += src[i] === "\\" ? 2 : 1;
+    } else if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (depth <= 0 && (c === ";" || c === "{" || c === "}")) return { text: src.slice(start, i), end: i, term: c };
+  }
+  return { text: src.slice(start), end: src.length, term: "" };
+}
+
+function parseBlock(src: string, pos: { i: number }): Node[] {
+  const nodes: Node[] = [];
+  for (;;) {
+    while (pos.i < src.length && /\s/.test(src[pos.i]!)) pos.i++;
+    if (pos.i >= src.length) return nodes;
+    if (src[pos.i] === "}") {
+      pos.i++;
+      return nodes;
+    }
+    const { text, end, term } = scan(src, pos.i);
+    const chunk = text.trim();
+    pos.i = end + 1;
+    if (term === "{") {
+      const body = parseBlock(src, pos);
+      if (chunk.startsWith("@")) {
+        const m = /^@([\w-]+)\s*([\s\S]*)$/.exec(chunk)!;
+        nodes.push({ kind: "at", name: m[1]!, prelude: m[2]!.trim(), body });
+      } else nodes.push({ kind: "rule", selector: chunk, body });
+    } else if (chunk) {
+      if (chunk.startsWith("@")) {
+        const m = /^@([\w-]+)\s*([\s\S]*)$/.exec(chunk)!;
+        nodes.push({ kind: "at", name: m[1]!, prelude: m[2]!.trim(), body: null });
+      } else {
+        const colon = chunk.indexOf(":");
+        nodes.push({ kind: "decl", prop: chunk.slice(0, colon).trim(), value: chunk.slice(colon + 1).trim() });
+      }
+    }
+    if (term === "}") {
+      return nodes; // the terminating "}" was consumed by `pos.i = end + 1`
+    }
+    if (term === "") return nodes;
+  }
+}
+
+function parse(src: string): Node[] {
+  return parseBlock(stripComments(src), { i: 0 });
+}
+
+function splitTopLevel(s: string, sep: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let last = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (c === "\\") i++;
+    else if (c === '"' || c === "'") {
+      i++;
+      while (i < s.length && s[i] !== c) i += s[i] === "\\" ? 2 : 1;
+    } else if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (c === sep && depth === 0) {
+      parts.push(s.slice(last, i).trim());
+      last = i + 1;
+    }
+  }
+  parts.push(s.slice(last).trim());
+  return parts.filter(Boolean);
+}
+
+/** Whitespace and quotes removed, so `[data-theme="dark"]` and `[data-theme=dark]` compare equal. */
+const norm = (s: string) => s.replace(/\s+/g, "").replace(/["']/g, "");
+
+// ---------------------------------------------------------------------------
+// Contract lists
+// ---------------------------------------------------------------------------
+
+const VARS = [
+  "bg", "fg", "card", "card-fg", "muted", "muted-fg", "border", "primary", "primary-fg", "ring",
+  "positive", "negative", "warning", "info", "chart-1", "chart-2", "chart-3", "chart-4", "chart-5",
+  "radius", "font-sans",
+] as const;
+
+/** `--ds-X` -> the shadcn variable it reads (positive / warning / info / font-sans have none). */
+const SHADCN: Record<string, string> = {
+  bg: "background", fg: "foreground", card: "card", "card-fg": "card-foreground", muted: "muted",
+  "muted-fg": "muted-foreground", border: "border", primary: "primary", "primary-fg": "primary-foreground",
+  ring: "ring", negative: "destructive", "chart-1": "chart-1", "chart-2": "chart-2", "chart-3": "chart-3",
+  "chart-4": "chart-4", "chart-5": "chart-5", radius: "radius",
+};
+const SHADCN_NAMES = new Set(Object.values(SHADCN));
+
+const DARK_SELECTORS = [".dark .ds-root", ".ds-root.dark", '[data-theme="dark"] .ds-root', '.ds-root[data-theme="dark"]'];
+const DARK_SHADCN_SELECTORS = [
+  '.dark .ds-root[data-ds-theme="shadcn"]',
+  '.ds-root.dark[data-ds-theme="shadcn"]',
+  '[data-theme="dark"] .ds-root[data-ds-theme="shadcn"]',
+  '.ds-root[data-theme="dark"][data-ds-theme="shadcn"]',
+];
+
+/**
+ * ALLOW-LIST of everything Tailwind v4 emits OUTSIDE `@layer distill` (documented in ADR 0003 note, T1.10):
+ *  - `@layer properties;` and `@layer properties { @supports (<old Safari/Firefox only>) { *,:before,:after,::backdrop { --tw-*: initial } } }`
+ *  - one `@property --tw-X { syntax; inherits:false; initial-value? }` per `--tw-*` variable a used utility needs.
+ * It cannot be avoided from CSS: `ds:border` reads `var(--tw-border-style)` without a fallback, so Tailwind registers it.
+ * Harmless: names are `--tw-*` (host Tailwind v4 registers identical definitions), `@property` is global but only
+ * affects `--tw-*`, and the `@layer properties` rule is a separate, lowest-priority layer under an @supports gate.
+ * The names below are the families the UI may use (transform translate, space/divide, border, typography, shadow,
+ * ring, filter, outline). A name that is not listed (new utility family, e.g. gradients, backdrop-filter, duration)
+ * fails this test: review it, then add it here.
+ */
+const ALLOWED_TW_PROPERTIES = [
+  "blur", "border-style", "brightness", "contrast", "divide-y-reverse", "drop-shadow", "drop-shadow-alpha",
+  "drop-shadow-color", "drop-shadow-size", "font-weight", "grayscale", "hue-rotate", "inset-ring-color",
+  "duration", "ease", "inset-ring-shadow", "inset-shadow", "inset-shadow-alpha", "inset-shadow-color", "invert", "leading",
+  "opacity", "outline-style", "ring-color", "ring-inset", "ring-offset-color", "ring-offset-shadow",
+  "ring-offset-width", "ring-shadow", "saturate", "sepia", "shadow", "shadow-alpha", "shadow-color",
+  "space-y-reverse", "tracking", "translate-x", "translate-y", "translate-z",
+].map((n) => `--tw-${n}`);
+
+// ---------------------------------------------------------------------------
+// Analysis: returns violations and the lists the brief asks to print
+// ---------------------------------------------------------------------------
+
+interface FlatRule {
+  selectors: string[];
+  decls: Map<string, string>;
+  index: number;
+}
+interface Analysis {
+  violations: string[];
+  /** `@property` at-rules, one per line: `--tw-x (syntax, inherits, initial)` */
+  properties: string[];
+  /** Every top-level item that is not inside `@layer distill*`. */
+  outsideLayer: string[];
+  /** Style rules inside `@layer distill*`, outside @media/@supports/@keyframes (the theme chain lives here). */
+  rules: FlatRule[];
+  /** All var() references: name -> selectors of the rules that use it. */
+  varRefs: Map<string, Set<string>>;
+}
+
+const ALLOWED_SUBLAYERS = ["theme", "base", "utilities"];
+const isDistillLayer = (name: string) => name === "distill" || name.startsWith("distill.");
+
+function checkSelector(sel: string, out: string[]) {
+  const stripped = sel.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "");
+  const n = norm(sel);
+  const printing = n.startsWith("html[data-distill-printing]");
+  const hasRoot = /\.ds-root(?![\w-])/.test(stripped);
+  const hasDs = /\.ds\\:/.test(stripped);
+  if (/:root|:host/.test(sel)) out.push(`selector uses :root/:host: ${sel}`);
+  if (!hasRoot && !hasDs && !printing) out.push(`selector is not under .ds-root, a ds: class or html[data-distill-printing]: ${sel}`);
+  // Host class names are forbidden: only .ds-root, .dark (host dark switch) and ds:-prefixed classes.
+  const noAttr = sel.replace(/\[[^\]]*\]/g, "");
+  for (const m of noAttr.matchAll(/\.((?:\\.|[\w-])+)/g)) {
+    const c = m[1]!;
+    if (c !== "ds-root" && c !== "dark" && !c.startsWith("ds\\:")) out.push(`selector references foreign class .${c}: ${sel}`);
+  }
+}
+
+function analyze(src: string): Analysis {
+  const a: Analysis = { violations: [], properties: [], outsideLayer: [], rules: [], varRefs: new Map() };
+  const v = a.violations;
+  const nodes = parse(src);
+  let index = 0;
+  const noteProps = new Set<string>(); // variables declared in the `@layer properties` fallback block
+  const propNames = new Set<string>(); // variables registered with @property
+
+  const noteVars = (value: string, selectors: string[]) => {
+    for (const m of value.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      const set = a.varRefs.get(m[1]!) ?? new Set<string>();
+      selectors.forEach((s) => set.add(s));
+      a.varRefs.set(m[1]!, set);
+    }
+  };
+
+  const inside = (body: Node[], parentSelectors: string[], atDepth: number, inKeyframes: boolean, layer: string) => {
+    const decls = new Map<string, string>();
+    for (const n of body) if (n.kind === "decl") decls.set(n.prop, n.value);
+    if (parentSelectors.length) {
+      for (const [prop, value] of decls) {
+        noteVars(value, parentSelectors);
+        if (prop.startsWith("--ds-") && !parentSelectors.every((s) => /\.ds-root(?![\w-])/.test(s))) {
+          v.push(`${prop} declared outside .ds-root: ${parentSelectors.join(", ")}`);
+        }
+        if (prop.startsWith("--distill-")) v.push(`${prop} must only be read, never declared`);
+        if (prop.startsWith("--tw-") && !parentSelectors.every((s) => /\.ds\\:/.test(s))) {
+          v.push(`${prop} declared outside a ds: utility: ${parentSelectors.join(", ")}`);
+        }
+      }
+      if (atDepth === 0 && !inKeyframes) a.rules.push({ selectors: parentSelectors, decls, index: index++ });
+    }
+    for (const n of body) {
+      if (n.kind === "rule") {
+        if (inKeyframes) continue; // `50%`, `from`, `to`
+        let selectors = splitTopLevel(n.selector, ",");
+        if (parentSelectors.length) {
+          selectors = selectors.flatMap((s) =>
+            parentSelectors.map((p) => (s.includes("&") ? s.replaceAll("&", p) : `${p} ${s}`)),
+          );
+        }
+        selectors.forEach((s) => checkSelector(s, v));
+        inside(n.body, selectors, atDepth, false, layer);
+      } else if (n.kind === "at") {
+        if (n.name === "layer") {
+          // Sub-layers are only allowed directly under `@layer distill`, and only the three declared ones.
+          for (const name of splitTopLevel(n.prelude, ",")) {
+            if (!(layer === "distill" && ALLOWED_SUBLAYERS.includes(name))) v.push(`nested @layer ${name} inside @layer ${layer}`);
+          }
+        }
+        if (n.body) {
+          const childLayer = n.name === "layer" ? `${layer}.${n.prelude}` : layer;
+          inside(n.body, parentSelectors, atDepth + (n.name === "layer" ? 0 : 1), inKeyframes || /keyframes$/.test(n.name), childLayer);
+        }
+      }
+    }
+  };
+
+  for (const n of nodes) {
+    if (n.kind === "at" && n.name === "layer" && n.body === null) {
+      for (const name of splitTopLevel(n.prelude, ",")) {
+        if (isDistillLayer(name)) continue;
+        a.outsideLayer.push(`@layer ${name};`);
+        if (name !== "properties") v.push(`unexpected top-level @layer statement: ${name}`);
+      }
+    } else if (n.kind === "at" && n.name === "layer") {
+      if (isDistillLayer(n.prelude)) inside(n.body!, [], 0, false, n.prelude);
+      else if (n.prelude === "properties") {
+        a.outsideLayer.push("@layer properties { @supports … { *,:before,:after,::backdrop { --tw-* } } }");
+        for (const child of n.body!) {
+          const ok =
+            child.kind === "at" &&
+            child.name === "supports" &&
+            child.body!.length === 1 &&
+            child.body![0]!.kind === "rule" &&
+            norm((child.body![0] as Rule).selector) === "*,:before,:after,::backdrop" &&
+            (child.body![0] as Rule).body.every((d) => d.kind === "decl" && d.prop.startsWith("--tw-"));
+          if (!ok) v.push("@layer properties has an unexpected shape");
+          else {
+            for (const d of (child.body![0] as Rule).body as Decl[]) noteProps.add(d.prop);
+          }
+        }
+      } else v.push(`rule outside @layer distill: @layer ${n.prelude}`);
+    } else if (n.kind === "at" && n.name === "property") {
+      const decls = new Map((n.body ?? []).filter((d): d is Decl => d.kind === "decl").map((d) => [d.prop, d.value]));
+      const initial = decls.get("initial-value");
+      a.properties.push(`${n.prelude} (syntax ${decls.get("syntax")}, inherits ${decls.get("inherits")}${initial ? `, initial ${initial}` : ""})`);
+      a.outsideLayer.push(`@property ${n.prelude}`);
+      if (!ALLOWED_TW_PROPERTIES.includes(n.prelude)) v.push(`@property ${n.prelude} is not in the allow-list`);
+      if (decls.get("inherits") !== "false") v.push(`@property ${n.prelude} must be inherits:false`);
+      propNames.add(n.prelude);
+    } else {
+      const what = n.kind === "at" ? `@${n.name} ${n.prelude}` : n.kind === "rule" ? n.selector : (n as Decl).prop;
+      a.outsideLayer.push(what);
+      v.push(`outside @layer distill: ${what}`);
+    }
+  }
+  // The fallback `*` block and the @property registrations must describe the same variables.
+  if (JSON.stringify([...noteProps].sort()) !== JSON.stringify([...propNames].sort())) {
+    v.push(`@layer properties declares ${[...noteProps].sort().join(",")} but @property registers ${[...propNames].sort().join(",")}`);
+  }
+  return a;
+}
+
+// ---------------------------------------------------------------------------
+// Colour helpers (contrast of the defaults)
+// ---------------------------------------------------------------------------
+
+function parseColour(raw: string): [number, number, number] {
+  const s = raw.trim();
+  let m = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)/.exec(s);
+  if (m) {
+    const L = parseFloat(m[1]!) / (m[2] ? 100 : 1);
+    const C = parseFloat(m[3]!);
+    const h = (parseFloat(m[4]!) * Math.PI) / 180;
+    const a = C * Math.cos(h);
+    const b = C * Math.sin(h);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const ss = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [
+      4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * ss,
+      -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * ss,
+      -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * ss,
+    ].map((x) => Math.min(1, Math.max(0, x))) as [number, number, number];
+  }
+  m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+  if (m) {
+    const hex = m[1]!.length === 3 ? [...m[1]!].map((c) => c + c).join("") : m[1]!;
+    return [0, 2, 4].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+  }
+  throw new Error(`cannot parse colour: ${raw}`);
+}
+const luminance = ([r, g, b]: [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+function contrast(fg: string, bg: string): number {
+  const [x, y] = [luminance(parseColour(fg)), luminance(parseColour(bg))];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+/** The default (last) fallback of `var(--distill-X, [var(--shadcn,] <default>))`. */
+function defaultOf(value: string): string {
+  const inner = value.slice(value.indexOf(",") + 1).replace(/\)$/, "");
+  const parts = splitTopLevel(inner, ",");
+  const last = parts[parts.length - 1]!;
+  return last.replace(/^var\([^,]+,\s*/, "").replace(/\)+$/, (m) => (last.startsWith("var(") ? "" : m));
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+function findRule(a: Analysis, selectors: string[], mustHave = "--ds-bg"): FlatRule {
+  const want = selectors.map(norm).sort().join("|");
+  const hit = a.rules.find((r) => r.selectors.map(norm).sort().join("|") === want && r.decls.has(mustHave));
+  if (!hit) throw new Error(`no rule for selector list: ${selectors.join(", ")}`);
+  return hit;
+}
+
+describe("dist/styles.css isolation (ADR 0003)", () => {
+  test("build produces a non-empty stylesheet", () => {
+    expect(css.length).toBeGreaterThan(1000);
+  });
+
+  test("(1)(2)(3)(4) every rule is layered, no preflight, selectors scoped, no :root/:host", () => {
+    const a = analyze(css);
+    expect(a.violations).toEqual([]);
+    // Parsed tree, not a regex: every top-level node is `@layer` or `@property`; nothing else (no bare rules, no preflight).
+    for (const n of parse(css)) {
+      expect(n.kind === "at" && (n.name === "layer" || n.name === "property")).toBe(true);
+    }
+  });
+
+  test("(6) @property at-rules and rules outside @layer distill are exactly the documented allow-list", () => {
+    const a = analyze(css);
+    console.log(`@property at-rules (${a.properties.length}):\n  ${a.properties.join("\n  ")}`);
+    console.log(`outside @layer distill (${a.outsideLayer.length}):\n  ${a.outsideLayer.join("\n  ")}`);
+    const names = a.properties.map((p) => p.split(" ")[0]!);
+    for (const n of names) expect(ALLOWED_TW_PROPERTIES).toContain(n);
+    // Everything outside the distill layer is one of: `@layer properties;`, the @layer properties block, @property --tw-*.
+    for (const o of a.outsideLayer) {
+      expect(
+        o === "@layer properties;" || o.startsWith("@layer properties {") || /^@property --tw-[\w-]+$/.test(o),
+      ).toBe(true);
+    }
+  });
+
+  test("allow-list guard: the analyzer rejects preflight, :root, unlayered rules and unknown @property", () => {
+    const bad = analyze(
+      "*,:before,:after{box-sizing:border-box}html{line-height:1.5}@layer distill{:root{--ds-bg:red}.host-card{color:red}.ds-root .x{--distill-bg:red}}@property --tw-unknown{syntax:'*';inherits:false}@layer base{a{color:red}}",
+    ).violations.join("\n");
+    expect(bad).toContain("outside @layer distill: *,:before,:after");
+    expect(bad).toContain("outside @layer distill: html");
+    expect(bad).toContain("selector uses :root/:host: :root");
+    expect(bad).toContain("--ds-bg declared outside .ds-root");
+    expect(bad).toContain("selector references foreign class .host-card");
+    expect(bad).toContain("--distill-bg must only be read");
+    expect(bad).toContain("@property --tw-unknown is not in the allow-list");
+    expect(bad).toContain("rule outside @layer distill: @layer base");
+  });
+
+  test("analyzer self-test: preflight rules AFTER the @layer properties block are still flagged", () => {
+    const props = "@layer properties{@supports (a:b){*,:before,:after,::backdrop{--tw-x:initial}}}";
+    const violations = analyze(`${props}*{margin:0}html{line-height:1.5}button{font:inherit}`).violations.join("\n");
+    expect(violations).toContain("outside @layer distill: *");
+    expect(violations).toContain("outside @layer distill: html");
+    expect(violations).toContain("outside @layer distill: button");
+  });
+
+  test("analyzer self-test: nested @layer must be theme, base or utilities directly under distill", () => {
+    const flagged = (src: string) => analyze(src).violations.filter((x) => x.startsWith("nested @layer"));
+    expect(flagged("@layer distill{@layer foo{.ds-root{color:red}}}")).toEqual(["nested @layer foo inside @layer distill"]);
+    expect(flagged("@layer distill{@layer foo,base;}")).toEqual(["nested @layer foo inside @layer distill"]);
+    expect(flagged("@layer distill.theme{@layer base{.ds-root{color:red}}}")).toEqual(["nested @layer base inside @layer distill.theme"]);
+    expect(flagged("@layer distill{@layer theme{.ds-root{color:red}}@layer base{.ds-root{color:red}}@layer utilities{.ds-root{color:red}}}")).toEqual([]);
+  });
+
+  test("(5) variable chain: default, shadcn, dark and dark+shadcn define the full list", () => {
+    const a = analyze(css);
+
+    const light = findRule(a, [".ds-root"]);
+    const shadcn = findRule(a, ['.ds-root[data-ds-theme="shadcn"]']);
+    const dark = findRule(a, DARK_SELECTORS);
+    const darkShadcn = findRule(a, DARK_SHADCN_SELECTORS);
+    expect(light.index).toBeLessThan(shadcn.index);
+    expect(shadcn.index).toBeLessThan(dark.index);
+    expect(dark.index).toBeLessThan(darkShadcn.index); // equal specificity ties are won by source order
+
+    for (const block of [light, dark]) {
+      for (const x of VARS) {
+        expect(norm(block.decls.get(`--ds-${x}`) ?? "")).toStartWith(`var(--distill-${x},`);
+      }
+    }
+    for (const block of [shadcn, darkShadcn]) {
+      const defined = [...block.decls.keys()].filter((k) => k.startsWith("--ds-")).sort();
+      expect(defined).toEqual(Object.keys(SHADCN).map((x) => `--ds-${x}`).sort());
+      for (const [x, name] of Object.entries(SHADCN)) {
+        expect(norm(block.decls.get(`--ds-${x}`) ?? "")).toStartWith(`var(--distill-${x},var(--${name},`);
+      }
+      // positive / warning / info / font-sans have no shadcn source (default only): not redefined here.
+      for (const x of ["positive", "warning", "info", "font-sans"]) expect(block.decls.has(`--ds-${x}`)).toBe(false);
+    }
+    // Dark really differs from light.
+    expect(light.decls.get("--ds-bg")).not.toBe(dark.decls.get("--ds-bg"));
+    expect(light.decls.get("--ds-fg")).not.toBe(dark.decls.get("--ds-fg"));
+  });
+
+  test("nothing references host variables except the shadcn mapping, and only under data-ds-theme=shadcn", () => {
+    const a = analyze(css);
+    for (const [name, selectors] of a.varRefs) {
+      if (/^--(ds|distill|tw)-/.test(name)) continue;
+      const shadcnName = name.slice(2);
+      expect(SHADCN_NAMES.has(shadcnName)).toBe(true);
+      for (const s of selectors) expect(norm(s)).toContain("[data-ds-theme=shadcn]");
+    }
+  });
+
+  test("root element sets base typography and box-sizing only for itself and its descendants", () => {
+    const a = analyze(css);
+    const base = a.rules.find((r) => r.selectors.length === 1 && r.selectors[0] === ".ds-root" && r.decls.has("font-family"));
+    expect(base).toBeDefined();
+    expect(base!.decls.get("color")).toBe("var(--ds-fg)");
+    expect(base!.decls.get("font-family")).toBe("var(--ds-font-sans)");
+    expect(base!.decls.has("line-height")).toBe(true);
+    expect(base!.decls.get("box-sizing")).toBe("border-box");
+    const star = a.rules.find((r) => r.selectors.some((s) => s.startsWith(".ds-root *")));
+    expect(star).toBeDefined();
+    expect(star!.decls.get("box-sizing")).toBe("border-box");
+  });
+
+  test("default colours are readable (WCAG AA 4.5:1 text, 3:1 focus ring) in light and dark", () => {
+    const a = analyze(css);
+    const rows: string[] = [];
+    for (const [scheme, block] of [
+      ["light", findRule(a, [".ds-root"])],
+      ["dark", findRule(a, DARK_SELECTORS)],
+    ] as const) {
+      const c = (x: string) => defaultOf(block.decls.get(`--ds-${x}`)!);
+      const pairs: [string, string, string, number][] = [
+        ["fg", "bg", "text", 4.5],
+        ["card-fg", "card", "text", 4.5],
+        ["muted-fg", "bg", "text", 4.5],
+        ["muted-fg", "muted", "text", 4.5],
+        ["primary-fg", "primary", "text", 4.5],
+        ["positive", "card", "text", 4.5],
+        ["negative", "card", "text", 4.5],
+        ["warning", "card", "text", 4.5],
+        ["info", "card", "text", 4.5],
+        ["ring", "bg", "ring", 3],
+        ["ring", "card", "ring", 3],
+      ];
+      for (const [f, b, kind, min] of pairs) {
+        const ratio = contrast(c(f), c(b));
+        rows.push(`${scheme}  ${f} on ${b} (${kind})  ${ratio.toFixed(2)}`);
+        expect(ratio).toBeGreaterThanOrEqual(min);
+      }
+      // neutral look: light scheme is a light background with dark text, dark scheme the reverse
+      const lumBg = luminance(parseColour(c("bg")));
+      const lumFg = luminance(parseColour(c("fg")));
+      if (scheme === "light") expect(lumBg).toBeGreaterThan(lumFg);
+      else expect(lumBg).toBeLessThan(lumFg);
+    }
+    console.log(`contrast ratios:\n  ${rows.join("\n  ")}`);
+  });
+});
