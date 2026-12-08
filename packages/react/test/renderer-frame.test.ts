@@ -50,7 +50,7 @@ describe("buildDataRequest (R4, R5)", () => {
     expect(buildDataRequest({ ...base, node: find(doc.root, "root"), purpose: "screen", state: { switch: {}, sort: {} } })).toBeUndefined();
   });
   test("a table gets print.maxRows ?? the default; others get Infinity (R5)", () => {
-    const table = find(doc.root, "orders");
+    const table = find(doc.root, "orders-table");
     const req = buildDataRequest({ ...base, node: table, purpose: "print", state: { switch: {}, sort: {} } })!;
     expect(req.maxRows).toBe(table.block.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS);
     const withMax = { ...table, block: { ...table.block, print: { maxRows: 7 } } } as OkBlockNode;
@@ -61,23 +61,23 @@ describe("buildDataRequest (R4, R5)", () => {
     expect(buildDataRequest({ ...base, node: chart, purpose: "print", state: { switch: {}, sort: {} } })!.maxRows).toBe(Number.POSITIVE_INFINITY);
   });
   test("the sort goes through resolveEffectiveSort: state first, then defaultSort, sanitized", () => {
-    const table = find(doc.root, "orders");
+    const table = find(doc.root, "orders-table");
     const cols = (doc.datasets[table.block.dataset!] as { status: "ok"; dataset: { columns: { key: string }[] } }).dataset.columns;
     const key = cols[0]!.key;
-    const req = buildDataRequest({ ...base, node: table, purpose: "screen", state: { switch: {}, sort: { orders: [{ field: key, dir: "desc" }] } } })!;
+    const req = buildDataRequest({ ...base, node: table, purpose: "screen", state: { switch: {}, sort: { "orders-table": [{ field: key, dir: "desc" }] } } })!;
     expect(req.sort).toEqual([{ field: key, dir: "desc" }]);
-    const bad = buildDataRequest({ ...base, node: table, purpose: "screen", state: { switch: {}, sort: { orders: [{ field: "no_such_column", dir: "asc" }] } } })!;
+    const bad = buildDataRequest({ ...base, node: table, purpose: "screen", state: { switch: {}, sort: { "orders-table": [{ field: "no_such_column", dir: "asc" }] } } })!;
     expect(bad.sort.every((s) => cols.some((c) => c.key === s.field))).toBe(true);
     const chart = [...collect(doc.root)].find((n) => n.block.type === "chart")!;
     expect(buildDataRequest({ ...base, node: chart, purpose: "screen", state: { switch: {}, sort: { [chart.block.id]: [{ field: "x", dir: "asc" }] } } })!.sort).toEqual([]);
   });
   test("setSort of the request writes for this block id", () => {
     const calls: unknown[] = [];
-    const table = find(doc.root, "orders");
+    const table = find(doc.root, "orders-table");
     const req = buildDataRequest({ document: doc, node: table, purpose: "screen", state: { switch: {}, sort: {} }, setSort: (id, s) => calls.push([id, s]) })!;
     req.setSort([{ field: "a", dir: "asc" }]);
-    expect(calls).toEqual([["orders", [{ field: "a", dir: "asc" }]]]);
-    expect(req.blockId).toBe("orders");
+    expect(calls).toEqual([["orders-table", [{ field: "a", dir: "asc" }]]]);
+    expect(req.blockId).toBe("orders-table");
     expect(req.datasetKey).toBe(table.block.dataset!);
     expect(req.purpose).toBe("screen");
   });
@@ -110,7 +110,7 @@ describe("missing resolver (seam decision 4)", () => {
 
 describe("settleInputs (seam decision 2)", () => {
   const doc = load("clean/monthly-report");
-  const table = find(doc.root, "orders");
+  const table = find(doc.root, "orders-table");
   const columns: never[] = [];
   const mk = (data: DatasetState | undefined, over: Partial<Parameters<typeof settleInputs>[0]> = {}) =>
     settleInputs({ block: table.block, datasetKey: "ds", sort: [], data, width: { kind: "grid", span: 12 }, mode: "dashboard", target: "screen", tier: "wide", ...over });
@@ -190,11 +190,11 @@ describe("block error boundary pure state", () => {
 describe("custom blocks get only the public props", () => {
   test("buildBlockProps keys", () => {
     const doc = load("clean/monthly-report");
-    const node = find(doc.root, "orders");
+    const node = find(doc.root, "orders-table");
     const props = buildBlockProps(node, { data: undefined, mode: "dashboard", target: "screen", tier: "wide", format: {} as never, reportSettled: () => {} });
     expect(Object.keys(props).sort()).toEqual(["block", "data", "format", "mode", "reportSettled", "target", "tier"]);
     expect(Object.keys(props.block).sort()).toEqual(["dataset", "description", "id", "props", "title", "type"]);
-    expect(props.block.id).toBe("orders");
+    expect(props.block.id).toBe("orders-table");
   });
 });
 
