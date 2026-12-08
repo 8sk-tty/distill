@@ -82,6 +82,13 @@
       display: none !important;
     }
 
+    /* A `target="print"` root mounted in the page AND the pipeline's portal copy would print the report twice:
+       while the portal exists, hide the print roots that are not inside it. A lone `target="print"` (no portal)
+       is not matched and still prints. */
+    html[data-distill-printing]:has([data-distill-print-portal]) .ds-root[data-distill-target="print"]:not([data-distill-print-portal] *) {
+      display: none !important;
+    }
+
     /* The page itself and the wrappers around the print tree: a plain white page of flowing blocks (no host
        padding, fixed heights, scroll containers, grid or flex shells that would clip or squeeze the print). */
     html[data-distill-printing],
