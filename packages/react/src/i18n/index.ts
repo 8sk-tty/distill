@@ -1,4 +1,9 @@
-// STUB (stage 0). Owner from stage 1: T1.5. Keep the exported signatures.
+// i18n + formatters (T1.5). React-free. Rules: ADR 0002 "整形", design ch.10.
+//   - effective locale: locale prop > meta.locale > "en-US"; effective time zone: meta.timezone > "UTC"
+//   - Format is sanitized here too (allow-listed keys, ranges): a bad value never throws, it falls
+//     back to the default format (numbers: plain decimal, dates: medium)
+//   - a cell that does not match its column type is shown as a dash (ADR 0002)
+//   - Intl instances are cached per createFormatters call (a table formats thousands of cells)
 import type { Column } from "@8sk-tty/distill-schema";
 import type { CreateFormatters, Messages } from "../internal/contracts.ts";
 import type { Format, Formatters } from "../types.ts";
@@ -32,26 +37,202 @@ export const messages: Record<"ja" | "en", Messages> = {
   },
 };
 
+const JA = /^ja(?:[-_]|$)/i;
+
+/** `ja` / `ja-*` → Japanese; anything else (including a missing or non-string locale) → English. */
 export function getMessages(locale: string): Messages {
-  return locale.toLowerCase().startsWith("ja") ? messages.ja : messages.en;
+  return typeof locale === "string" && JA.test(locale) ? messages.ja : messages.en;
 }
 
+/** Kept from the stage-0 stub (no caller yet). Callers may also substitute placeholders inline. */
 export function interpolate(template: string, vars: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`));
 }
 
+const DASH = "—";
+const DEFAULT_LOCALE = "en-US";
+const DEFAULT_TIME_ZONE = "UTC";
+
+type DateStyle = "full" | "long" | "medium" | "short";
+const DATE_STYLES: readonly string[] = ["full", "long", "medium", "short"];
+const NUMBER_STYLES: readonly string[] = ["decimal", "percent", "currency", "unit"];
+const NOTATIONS: readonly string[] = ["standard", "compact"];
+const SIGN_DISPLAYS: readonly string[] = ["auto", "always", "exceptZero", "never"];
+const CURRENCY = /^[A-Z]{3}$/;
+
+function canonicalLocale(value: unknown): string | undefined {
+  if (typeof value !== "string" || value === "") return undefined;
+  try {
+    return Intl.getCanonicalLocales(value)[0];
+  } catch {
+    return undefined;
+  }
+}
+
+function validTimeZone(value: unknown): string | undefined {
+  if (typeof value !== "string" || value === "") return undefined;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return value;
+  } catch {
+    return undefined;
+  }
+}
+
+function digits(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 20 ? value : undefined;
+}
+
+function pick<T extends string>(allowed: readonly string[], value: unknown): T | undefined {
+  return typeof value === "string" && allowed.includes(value) ? (value as T) : undefined;
+}
+
+/** Allow-listed number options; every invalid value is dropped (never thrown). */
+function numberOptions(format: unknown, metaCurrency: string | undefined): Intl.NumberFormatOptions {
+  const f = (typeof format === "object" && format !== null ? format : {}) as Record<string, unknown>;
+  const out: Intl.NumberFormatOptions = {};
+  let style = pick<NonNullable<Intl.NumberFormatOptions["style"]>>(NUMBER_STYLES, f.style);
+  if (style === "currency") {
+    const own = typeof f.currency === "string" && CURRENCY.test(f.currency) ? f.currency : undefined;
+    const currency = own ?? (metaCurrency !== undefined && CURRENCY.test(metaCurrency) ? metaCurrency : undefined);
+    if (currency) out.currency = currency;
+    else style = undefined; // no currency anywhere: plain decimal
+  } else if (style === "unit") {
+    if (typeof f.unit === "string" && f.unit !== "") out.unit = f.unit;
+    else style = undefined;
+  }
+  if (style) out.style = style;
+  const notation = pick<NonNullable<Intl.NumberFormatOptions["notation"]>>(NOTATIONS, f.notation);
+  if (notation) out.notation = notation;
+  const signDisplay = pick<NonNullable<Intl.NumberFormatOptions["signDisplay"]>>(SIGN_DISPLAYS, f.signDisplay);
+  if (signDisplay) out.signDisplay = signDisplay;
+  const min = digits(f.minimumFractionDigits);
+  if (min !== undefined) out.minimumFractionDigits = min;
+  const max = digits(f.maximumFractionDigits);
+  if (max !== undefined) out.maximumFractionDigits = max;
+  if (typeof f.useGrouping === "boolean") out.useGrouping = f.useGrouping;
+  return out;
+}
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})$/i;
+
+/** UTC time value of a calendar day, or undefined when it does not exist (2026-02-30). */
+function utcDay(y: number, m: number, d: number, h = 0, mi = 0, s = 0, ms = 0): number | undefined {
+  const t = new Date(0);
+  t.setUTCFullYear(y, m - 1, d); // setUTCFullYear: years below 100 are not shifted into 19xx
+  t.setUTCHours(h, mi, s, ms);
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return undefined;
+  return t.getTime();
+}
+
+function parseDate(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const m = DATE_RE.exec(value);
+  return m ? utcDay(Number(m[1]), Number(m[2]), Number(m[3])) : undefined;
+}
+
+/** Instant of an ISO 8601 string WITH offset; a bare local date-time is rejected. */
+function parseInstant(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const m = DATETIME_RE.exec(value);
+  if (!m) return undefined;
+  const h = Number(m[4]);
+  const mi = Number(m[5]);
+  const s = m[6] === undefined ? 0 : Number(m[6]);
+  if (h > 23 || mi > 59 || s > 59) return undefined;
+  const ms = m[7] === undefined ? 0 : Number(m[7].slice(0, 3).padEnd(3, "0"));
+  const local = utcDay(Number(m[1]), Number(m[2]), Number(m[3]), h, mi, s, ms);
+  if (local === undefined) return undefined;
+  const zone = m[8]!;
+  let offsetMinutes = 0;
+  if (zone.toUpperCase() !== "Z") {
+    const digitsOnly = zone.slice(1).replace(":", "");
+    const oh = Number(digitsOnly.slice(0, 2));
+    const om = Number(digitsOnly.slice(2));
+    if (oh > 23 || om > 59) return undefined;
+    offsetMinutes = (zone[0] === "-" ? -1 : 1) * (oh * 60 + om);
+  }
+  return local - offsetMinutes * 60_000;
+}
+
 export const createFormatters: CreateFormatters = ({ locale, meta }) => {
-  const loc = locale ?? meta.locale ?? "en-US";
-  const timeZone = meta.timezone ?? "UTC";
-  const number = (value: number | null, format?: Format) =>
-    value === null ? "—" : new Intl.NumberFormat(loc, format as Intl.NumberFormatOptions).format(value);
-  const date = (value: string) => value;
-  const datetime = (value: string) => value;
-  const cell = (value: unknown, column: Column) => {
-    if (value === null || value === undefined) return "—";
-    if (column.type === "number" && typeof value === "number") return number(value, column.format);
-    return String(value);
+  const loc = canonicalLocale(locale) ?? canonicalLocale(meta.locale) ?? DEFAULT_LOCALE;
+  const timeZone = validTimeZone(meta.timezone) ?? DEFAULT_TIME_ZONE;
+  const metaCurrency = meta.currency;
+
+  const numberCache = new Map<string, Intl.NumberFormat>();
+  const getNumberFormat = (options: Intl.NumberFormatOptions): Intl.NumberFormat => {
+    const key = JSON.stringify(options);
+    let nf = numberCache.get(key);
+    if (!nf) {
+      try {
+        nf = new Intl.NumberFormat(loc, options);
+      } catch {
+        // An option combination Intl rejects (min > max digits, an unsupported unit): plain number.
+        nf = key === "{}" ? new Intl.NumberFormat(DEFAULT_LOCALE) : getNumberFormat({});
+      }
+      numberCache.set(key, nf);
+    }
+    return nf;
   };
+
+  const dateCache = new Map<string, Intl.DateTimeFormat>();
+  const getDateFormat = (zone: string, dateStyle: DateStyle, timeStyle: DateStyle | undefined): Intl.DateTimeFormat => {
+    const key = `${zone}|${dateStyle}|${timeStyle ?? ""}`;
+    let df = dateCache.get(key);
+    if (!df) {
+      try {
+        df = new Intl.DateTimeFormat(loc, { timeZone: zone, dateStyle, ...(timeStyle ? { timeStyle } : {}) });
+      } catch {
+        df = new Intl.DateTimeFormat(DEFAULT_LOCALE, { timeZone: DEFAULT_TIME_ZONE, dateStyle: "medium" });
+      }
+      dateCache.set(key, df);
+    }
+    return df;
+  };
+
+  const number = (value: number | null, format?: Format): string => {
+    if (value === null || typeof value !== "number" || !Number.isFinite(value)) return DASH;
+    return getNumberFormat(numberOptions(format, metaCurrency)).format(value);
+  };
+
+  const date = (value: string, format?: Format): string => {
+    const t = parseDate(value);
+    if (t === undefined) return DASH;
+    // A calendar day: formatted as UTC so the process or meta time zone can never shift it.
+    // timeStyle does not apply to a date.
+    const dateStyle = pick<DateStyle>(DATE_STYLES, format?.dateStyle) ?? "medium";
+    return getDateFormat("UTC", dateStyle, undefined).format(t);
+  };
+
+  const datetime = (value: string, format?: Format): string => {
+    const t = parseInstant(value);
+    if (t === undefined) return DASH;
+    const dateStyle = pick<DateStyle>(DATE_STYLES, format?.dateStyle) ?? "medium";
+    const timeStyle = pick<DateStyle>(DATE_STYLES, format?.timeStyle) ?? "short";
+    return getDateFormat(timeZone, dateStyle, timeStyle).format(t);
+  };
+
+  const cell = (value: unknown, column: Column): string => {
+    if (value === null || value === undefined) return DASH;
+    switch (column.type) {
+      case "number":
+        return typeof value === "number" ? number(value, column.format) : DASH;
+      case "date":
+        return date(value as string, column.format);
+      case "datetime":
+        return datetime(value as string, column.format);
+      case "boolean":
+        return typeof value === "boolean" ? String(value) : DASH;
+      case "string":
+        return typeof value === "string" ? value : DASH;
+      default:
+        // A column type from a later schema: show primitives as text.
+        return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : DASH;
+    }
+  };
+
   const f: Formatters = { locale: loc, timeZone, number, date, datetime, cell };
   return f;
 };
