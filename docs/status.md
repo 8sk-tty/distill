@@ -35,7 +35,10 @@
 - 性能の目安（inline 5MB・5万行を3秒以内）は仮の値。実装時に計測して見直す。
 
 ## 次の手順
-1. 依存パッケージの一括承認（ユーザーが判断）。
+1. 依存パッケージは推奨の内容で承認済み（2026-12-08）。
+   - peerDependencies: react、react-dom、zod
+   - ランタイム依存: recharts、@tanstack/react-table、@tanstack/react-virtual、react-markdown、remark-gfm
+   - 開発用: tailwindcss、tsdown、typescript、@playwright/test、@changesets/cli、vite、next
 2. プロジェクトの土台を作る（AGENTS.md、GLOSSARY.md、`docs/adr/`）。
 3. ADR を3本起草し、承認をもらう。
    - 001: 責任範囲
