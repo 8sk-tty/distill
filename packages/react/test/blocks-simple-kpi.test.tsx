@@ -1,0 +1,167 @@
+import { describe, expect, test } from "bun:test";
+import type { KpiItem } from "@8sk-tty/distill-schema";
+import { KpiGrid } from "../src/blocks/kpi-grid/index.tsx";
+import { comparisonDirection, pickComparison, SENTIMENT_COLOR_VAR, SENTIMENT_TEXT_CLASS, sentimentOf } from "../src/blocks/kpi-grid/logic.ts";
+import { makeProps, render } from "./blocks-simple-helpers.tsx";
+
+describe("sentiment → colour", () => {
+  test("maps to the theme variables, never to a sign", () => {
+    expect(SENTIMENT_COLOR_VAR).toEqual({ positive: "--ds-positive", negative: "--ds-negative", neutral: "--ds-fg" });
+    expect(SENTIMENT_TEXT_CLASS.positive).toContain("--ds-positive");
+    expect(SENTIMENT_TEXT_CLASS.negative).toContain("--ds-negative");
+    expect(SENTIMENT_TEXT_CLASS.neutral).toContain("--ds-fg");
+  });
+
+  test("an omitted sentiment is neutral; the comparison falls back to the item", () => {
+    expect(sentimentOf(undefined, undefined)).toBe("neutral");
+    expect(sentimentOf(undefined, "negative")).toBe("negative");
+    expect(sentimentOf("positive", "negative")).toBe("positive");
+  });
+});
+
+describe("pickComparison (v0.1: first comparison only)", () => {
+  const item = (over: Partial<KpiItem>): KpiItem => ({ label: "L", value: 1, ...over });
+
+  test("no comparisons → undefined", () => {
+    expect(pickComparison(item({}))).toBeUndefined();
+    expect(pickComparison(item({ comparisons: [] }))).toBeUndefined();
+  });
+
+  test("uses only the first comparison", () => {
+    const picked = pickComparison(
+      item({
+        comparisons: [
+          { label: "first", value: 0.1, kind: "relative" },
+          { label: "second", value: 0.9, kind: "relative" },
+        ],
+      }),
+    );
+    expect(picked?.comparison.label).toBe("first");
+  });
+
+  test("own format and sentiment win; otherwise the item's", () => {
+    const own = pickComparison(
+      item({
+        format: { style: "currency", currency: "JPY" },
+        sentiment: "positive",
+        comparisons: [{ value: 5, kind: "absolute", format: { style: "decimal" }, sentiment: "negative" }],
+      }),
+    );
+    expect(own?.format).toEqual({ style: "decimal" });
+    expect(own?.sentiment).toBe("negative");
+
+    const inherited = pickComparison(
+      item({ format: { style: "currency", currency: "JPY" }, sentiment: "positive", comparisons: [{ value: 5, kind: "absolute" }] }),
+    );
+    expect(inherited?.format).toEqual({ style: "currency", currency: "JPY", signDisplay: "exceptZero" });
+    expect(inherited?.sentiment).toBe("positive");
+  });
+
+  test("relative without format → a percent with one decimal and a sign", () => {
+    const picked = pickComparison(item({ format: { style: "currency", currency: "JPY" }, comparisons: [{ value: 0.124, kind: "relative" }] }));
+    expect(picked?.format).toEqual({ style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" });
+  });
+
+  test("an explicitly given format is passed through untouched", () => {
+    const format = { style: "percent", maximumFractionDigits: 2 } as const;
+    expect(pickComparison(item({ comparisons: [{ value: 0.1, kind: "relative", format }] }))?.format).toBe(format);
+  });
+
+  test("an item format that already sets signDisplay is kept", () => {
+    const picked = pickComparison(item({ format: { signDisplay: "always" }, comparisons: [{ value: 1, kind: "absolute" }] }));
+    expect(picked?.format).toEqual({ signDisplay: "always" });
+  });
+});
+
+describe("comparisonDirection", () => {
+  test("follows the sign of the value", () => {
+    expect(comparisonDirection(0.1)).toBe("up");
+    expect(comparisonDirection(-0.1)).toBe("down");
+    expect(comparisonDirection(0)).toBe("flat");
+  });
+});
+
+// The fake formatter echoes the format as JSON; SSR escapes its quotes, so undo that for readable assertions.
+const grid = (items: KpiItem[], options?: Parameters<typeof makeProps>[1]) =>
+  render(<KpiGrid {...makeProps({ items }, options)} />).replaceAll("&quot;", '"');
+
+describe("kpi_grid block", () => {
+  const items: KpiItem[] = [
+    { label: "Sales", value: 12, format: { style: "decimal" }, sentiment: "positive", comparisons: [{ label: "MoM", value: 0.124, kind: "relative" }] },
+    { label: "CPA", value: 5, sentiment: "negative", comparisons: [{ label: "MoM", value: 0.15, kind: "relative" }] },
+    { label: "NPS", value: null, sentiment: "neutral" },
+  ];
+
+  test("one list item per KPI with label and value through format.number; null → the formatter's dash", () => {
+    const out = grid(items);
+    expect(out.match(/<li/g)?.length).toBe(3);
+    expect(out).toContain("Sales");
+    expect(out).toContain('12|{"style":"decimal"}');
+    expect(out).toContain("NPS");
+    expect(out).toContain("—");
+  });
+
+  test("only the first comparison is shown; its label and formatted value appear", () => {
+    const out = grid([
+      {
+        label: "Sales",
+        value: 1,
+        comparisons: [
+          { label: "first", value: 0.1, kind: "relative" },
+          { label: "second", value: 0.9, kind: "relative" },
+        ],
+      },
+    ]);
+    expect(out).toContain("first");
+    expect(out).not.toContain("second");
+    expect(out).toContain('0.1|{"style":"percent","maximumFractionDigits":1,"signDisplay":"exceptZero"}');
+  });
+
+  test("the comparison is coloured by sentiment, not by the sign of its value", () => {
+    const positiveButFalling = grid([{ label: "Churn", value: 1, sentiment: "positive", comparisons: [{ value: -0.2, kind: "absolute" }] }]);
+    expect(positiveButFalling).toContain("--ds-positive");
+    expect(positiveButFalling).not.toContain("--ds-negative");
+    const negativeButRising = grid([{ label: "CPA", value: 1, sentiment: "negative", comparisons: [{ value: 0.15, kind: "relative" }] }]);
+    expect(negativeButRising).toContain("--ds-negative");
+    expect(negativeButRising).not.toContain("--ds-positive");
+  });
+
+  test("the direction is shown by an arrow that is hidden from assistive tech, so colour is not the only cue", () => {
+    expect(grid([{ label: "A", value: 1, comparisons: [{ value: 0.1, kind: "relative" }] }])).toMatch(/<span aria-hidden="true"[^>]*>▲<\/span>/);
+    expect(grid([{ label: "A", value: 1, comparisons: [{ value: -0.1, kind: "relative" }] }])).toMatch(/<span aria-hidden="true"[^>]*>▼<\/span>/);
+    const flat = grid([{ label: "A", value: 1, comparisons: [{ value: 0, kind: "relative" }] }]);
+    expect(flat).not.toContain("▲");
+    expect(flat).not.toContain("▼");
+  });
+
+  test("narrow tier → 2 columns; other tiers → auto-fit", () => {
+    expect(grid(items, { tier: "narrow" })).toContain("ds:grid-cols-2");
+    for (const tier of ["medium", "wide", "print"] as const) {
+      const out = grid(items, { tier });
+      expect(out).not.toContain("ds:grid-cols-2");
+      expect(out).toContain("auto-fit");
+    }
+  });
+
+  test("cards do not split across pages in print", () => {
+    expect(grid(items, { target: "print", tier: "print" })).toContain("ds:break-inside-avoid");
+  });
+
+  test("empty items render nothing visible but a settled marker", () => {
+    const out = grid([], { title: "T" });
+    expect(out).not.toContain("<li");
+    expect(out).not.toContain("<ul");
+    expect(out).toContain('data-distill-settled="empty"');
+  });
+
+  test("exposes success on its root and shows the title through the card", () => {
+    const out = grid(items, { title: "My KPIs" });
+    expect(out).toContain('data-distill-settled="success"');
+    expect(out).toContain("My KPIs");
+  });
+
+  test("handles every mode and target without throwing", () => {
+    for (const mode of ["dashboard", "report"] as const)
+      for (const target of ["screen", "print"] as const) expect(() => grid(items, { mode, target })).not.toThrow();
+  });
+});
