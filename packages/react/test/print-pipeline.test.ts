@@ -534,21 +534,24 @@ describe("armReturnFallback (the user is back: focus / page visible)", () => {
     g.dispose();
   });
 
-  test("an event inside the grace period is latched and honoured when the grace ends", async () => {
+  // Browsers whose print() returns before the dialog closes (Safari, iOS, Android) fire focus /
+  // visibility right after it: ending the run then would pull the copy out from under an open dialog.
+  test("an event inside the grace period is dropped: it does not fire when the grace ends", async () => {
     const g = gate(20);
     g.event();
     expect(g.calls()).toBe(0);
     await wait(40);
-    expect(g.calls()).toBe(1);
+    expect(g.calls()).toBe(0);
     g.dispose();
   });
 
-  test("a latched event is dropped if the page is hidden again when the grace ends", async () => {
+  test("after a dropped in-grace event, a later visible event still ends the run", async () => {
     const g = gate(20);
     g.event();
-    g.hide();
     await wait(40);
     expect(g.calls()).toBe(0);
+    g.event();
+    expect(g.calls()).toBe(1);
     g.dispose();
   });
 
@@ -570,7 +573,7 @@ describe("armReturnFallback (the user is back: focus / page visible)", () => {
     expect(g.unlistened()).toBe(true);
   });
 
-  test("dispose before the grace ends cancels a latched event", async () => {
+  test("dispose before the grace ends: nothing fires afterwards", async () => {
     const g = gate(20);
     g.event();
     g.dispose();
