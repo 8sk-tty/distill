@@ -1,0 +1,158 @@
+/*
+ * Distill theme (ADR 0003). HOW COMPONENTS USE IT:
+ *  - Colours/radius/font come ONLY from `--ds-*` variables, defined on `.ds-root` (never on :root/:host).
+ *  - `@theme inline` below maps them to utilities: ds:bg-card ds:text-card-fg ds:border-border ds:bg-muted
+ *    ds:text-muted-fg ds:bg-primary ds:text-primary-fg ds:ring-ring ds:text-positive ds:bg-negative/10
+ *    ds:fill-chart-1 ds:rounded-lg ds:font-sans ... (bg-bg / text-fg for page colours). No palette: ds:bg-white fails.
+ *  - Arbitrary-value shorthand also works for any variable: ds:bg-(--ds-card), ds:rounded-(--ds-radius).
+ *  - Use `ds:animate-pulse` (our own `ds-pulse` keyframes); other built-in animations are removed.
+ */
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--ds-bg);
+  --color-fg: var(--ds-fg);
+  --color-card: var(--ds-card);
+  --color-card-fg: var(--ds-card-fg);
+  --color-muted: var(--ds-muted);
+  --color-muted-fg: var(--ds-muted-fg);
+  --color-border: var(--ds-border);
+  --color-primary: var(--ds-primary);
+  --color-primary-fg: var(--ds-primary-fg);
+  --color-ring: var(--ds-ring);
+  --color-positive: var(--ds-positive);
+  --color-negative: var(--ds-negative);
+  --color-warning: var(--ds-warning);
+  --color-info: var(--ds-info);
+  --color-chart-1: var(--ds-chart-1);
+  --color-chart-2: var(--ds-chart-2);
+  --color-chart-3: var(--ds-chart-3);
+  --color-chart-4: var(--ds-chart-4);
+  --color-chart-5: var(--ds-chart-5);
+
+  --radius-sm: calc(var(--ds-radius) - 4px);
+  --radius-md: calc(var(--ds-radius) - 2px);
+  --radius-lg: var(--ds-radius);
+  --radius-xl: calc(var(--ds-radius) + 4px);
+
+  --font-sans: var(--ds-font-sans);
+
+  --animate-*: initial;
+  --animate-pulse: ds-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+
+  @keyframes ds-pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+}
+
+/*
+ * Variable chain, light.
+ * default theme : --ds-X = --distill-X -> default
+ * shadcn theme  : --ds-X = --distill-X -> shadcn variable (full colour values, Tailwind v4 / shadcn v4) -> default
+ * positive / warning / info / font-sans have no shadcn source: default only.
+ */
+@layer distill.theme {
+  .ds-root {
+    color-scheme: light;
+    --ds-bg: var(--distill-bg, oklch(1 0 0));
+    --ds-fg: var(--distill-fg, oklch(0.145 0 0));
+    --ds-card: var(--distill-card, oklch(1 0 0));
+    --ds-card-fg: var(--distill-card-fg, oklch(0.145 0 0));
+    --ds-muted: var(--distill-muted, oklch(0.97 0 0));
+    --ds-muted-fg: var(--distill-muted-fg, oklch(0.45 0 0));
+    --ds-border: var(--distill-border, oklch(0.9 0 0));
+    --ds-primary: var(--distill-primary, oklch(0.205 0 0));
+    --ds-primary-fg: var(--distill-primary-fg, oklch(0.985 0 0));
+    --ds-ring: var(--distill-ring, oklch(0.55 0.19 260));
+    --ds-positive: var(--distill-positive, oklch(0.5 0.13 150));
+    --ds-negative: var(--distill-negative, oklch(0.5 0.19 27));
+    --ds-warning: var(--distill-warning, oklch(0.5 0.12 70));
+    --ds-info: var(--distill-info, oklch(0.5 0.15 250));
+    --ds-chart-1: var(--distill-chart-1, oklch(0.55 0.17 255));
+    --ds-chart-2: var(--distill-chart-2, oklch(0.7 0.15 55));
+    --ds-chart-3: var(--distill-chart-3, oklch(0.6 0.13 165));
+    --ds-chart-4: var(--distill-chart-4, oklch(0.6 0.2 330));
+    --ds-chart-5: var(--distill-chart-5, oklch(0.75 0.14 95));
+    --ds-radius: var(--distill-radius, 0.5rem);
+    --ds-font-sans: var(--distill-font-sans, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji");
+  }
+
+  .ds-root[data-ds-theme="shadcn"] {
+    --ds-bg: var(--distill-bg, var(--background, oklch(1 0 0)));
+    --ds-fg: var(--distill-fg, var(--foreground, oklch(0.145 0 0)));
+    --ds-card: var(--distill-card, var(--card, oklch(1 0 0)));
+    --ds-card-fg: var(--distill-card-fg, var(--card-foreground, oklch(0.145 0 0)));
+    --ds-muted: var(--distill-muted, var(--muted, oklch(0.97 0 0)));
+    --ds-muted-fg: var(--distill-muted-fg, var(--muted-foreground, oklch(0.45 0 0)));
+    --ds-border: var(--distill-border, var(--border, oklch(0.9 0 0)));
+    --ds-primary: var(--distill-primary, var(--primary, oklch(0.205 0 0)));
+    --ds-primary-fg: var(--distill-primary-fg, var(--primary-foreground, oklch(0.985 0 0)));
+    --ds-ring: var(--distill-ring, var(--ring, oklch(0.55 0.19 260)));
+    --ds-negative: var(--distill-negative, var(--destructive, oklch(0.5 0.19 27)));
+    --ds-chart-1: var(--distill-chart-1, var(--chart-1, oklch(0.55 0.17 255)));
+    --ds-chart-2: var(--distill-chart-2, var(--chart-2, oklch(0.7 0.15 55)));
+    --ds-chart-3: var(--distill-chart-3, var(--chart-3, oklch(0.6 0.13 165)));
+    --ds-chart-4: var(--distill-chart-4, var(--chart-4, oklch(0.6 0.2 330)));
+    --ds-chart-5: var(--distill-chart-5, var(--chart-5, oklch(0.75 0.14 95)));
+    --ds-radius: var(--distill-radius, var(--radius, 0.5rem));
+  }
+
+  /*
+   * Dark: the same variable set, re-declared. Four selectors for "the host is dark":
+   * `.dark .ds-root`, `.ds-root.dark`, `[data-theme="dark"] .ds-root`, `.ds-root[data-theme="dark"]`.
+   * Dark defaults only replace the default values; with data-ds-theme="shadcn" the host's own dark
+   * values flow in through the shadcn variables (the [data-ds-theme="shadcn"] block below is more
+   * specific, so it wins over the plain dark block).
+   */
+  .dark .ds-root,
+  .ds-root.dark,
+  [data-theme="dark"] .ds-root,
+  .ds-root[data-theme="dark"] {
+    color-scheme: dark;
+    --ds-bg: var(--distill-bg, oklch(0.145 0 0));
+    --ds-fg: var(--distill-fg, oklch(0.985 0 0));
+    --ds-card: var(--distill-card, oklch(0.205 0 0));
+    --ds-card-fg: var(--distill-card-fg, oklch(0.985 0 0));
+    --ds-muted: var(--distill-muted, oklch(0.269 0 0));
+    --ds-muted-fg: var(--distill-muted-fg, oklch(0.708 0 0));
+    --ds-border: var(--distill-border, oklch(0.32 0 0));
+    --ds-primary: var(--distill-primary, oklch(0.922 0 0));
+    --ds-primary-fg: var(--distill-primary-fg, oklch(0.205 0 0));
+    --ds-ring: var(--distill-ring, oklch(0.65 0.17 260));
+    --ds-positive: var(--distill-positive, oklch(0.75 0.15 150));
+    --ds-negative: var(--distill-negative, oklch(0.72 0.17 25));
+    --ds-warning: var(--distill-warning, oklch(0.8 0.14 80));
+    --ds-info: var(--distill-info, oklch(0.75 0.12 250));
+    --ds-chart-1: var(--distill-chart-1, oklch(0.65 0.17 255));
+    --ds-chart-2: var(--distill-chart-2, oklch(0.75 0.15 55));
+    --ds-chart-3: var(--distill-chart-3, oklch(0.7 0.13 165));
+    --ds-chart-4: var(--distill-chart-4, oklch(0.7 0.2 330));
+    --ds-chart-5: var(--distill-chart-5, oklch(0.8 0.14 95));
+    --ds-radius: var(--distill-radius, 0.5rem);
+    --ds-font-sans: var(--distill-font-sans, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji");
+  }
+
+  .dark .ds-root[data-ds-theme="shadcn"],
+  .ds-root.dark[data-ds-theme="shadcn"],
+  [data-theme="dark"] .ds-root[data-ds-theme="shadcn"],
+  .ds-root[data-theme="dark"][data-ds-theme="shadcn"] {
+    --ds-bg: var(--distill-bg, var(--background, oklch(0.145 0 0)));
+    --ds-fg: var(--distill-fg, var(--foreground, oklch(0.985 0 0)));
+    --ds-card: var(--distill-card, var(--card, oklch(0.205 0 0)));
+    --ds-card-fg: var(--distill-card-fg, var(--card-foreground, oklch(0.985 0 0)));
+    --ds-muted: var(--distill-muted, var(--muted, oklch(0.269 0 0)));
+    --ds-muted-fg: var(--distill-muted-fg, var(--muted-foreground, oklch(0.708 0 0)));
+    --ds-border: var(--distill-border, var(--border, oklch(0.32 0 0)));
+    --ds-primary: var(--distill-primary, var(--primary, oklch(0.922 0 0)));
+    --ds-primary-fg: var(--distill-primary-fg, var(--primary-foreground, oklch(0.205 0 0)));
+    --ds-ring: var(--distill-ring, var(--ring, oklch(0.65 0.17 260)));
+    --ds-negative: var(--distill-negative, var(--destructive, oklch(0.72 0.17 25)));
+    --ds-chart-1: var(--distill-chart-1, var(--chart-1, oklch(0.65 0.17 255)));
+    --ds-chart-2: var(--distill-chart-2, var(--chart-2, oklch(0.75 0.15 55)));
+    --ds-chart-3: var(--distill-chart-3, var(--chart-3, oklch(0.7 0.13 165)));
+    --ds-chart-4: var(--distill-chart-4, var(--chart-4, oklch(0.7 0.2 330)));
+    --ds-chart-5: var(--distill-chart-5, var(--chart-5, oklch(0.8 0.14 95)));
+    --ds-radius: var(--distill-radius, var(--radius, 0.5rem));
+  }
+}
