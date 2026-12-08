@@ -1,0 +1,63 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "uses-bad",
+        "type": "table",
+        "dataset": "bad"
+      },
+      {
+        "id": "uses-good",
+        "type": "table",
+        "dataset": "good"
+      }
+    ]
+  },
+  "datasets": {
+    "bad": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "a",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "a": {
+            "v": 1
+          }
+        }
+      ]
+    },
+    "good": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "sales": 100
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 120
+        }
+      ]
+    }
+  }
+}

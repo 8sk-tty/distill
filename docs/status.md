@@ -44,5 +44,5 @@
    - [0001: 責任範囲](adr/0001-scope-of-responsibility.md)
    - [0002: スキーマ v1（互換性の規則、型の最終形）](adr/0002-schema-v1.md)
    - [0003: CSS の配布方法](adr/0003-css-distribution.md)
-4. `packages/schema` を作る。テスト用JSONとテストを先に書いてから実装する。
+4. `packages/schema` を作る。テスト用JSONとテストを先に書いてから実装する。→ 実装済み（PR レビュー待ち）。開発用依存に ajv と @types/bun を追加（2026-12-08 承認）。
 5. `packages/react` を作る。grid と kpi_grid から始め、Playground で表示を確認しながら他のブロックを足していく。

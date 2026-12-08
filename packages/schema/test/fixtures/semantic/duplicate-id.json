@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "dup",
+        "type": "markdown",
+        "props": {
+          "content": "a"
+        }
+      },
+      {
+        "id": "dup",
+        "type": "markdown",
+        "props": {
+          "content": "b"
+        }
+      },
+      {
+        "id": "other",
+        "type": "markdown",
+        "props": {
+          "content": "c"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,869 @@
+import type { z } from "zod";
+import {
+  BLOCK_TYPES,
+  CONTAINER_TYPES,
+  nodeSchemas,
+  type Block,
+  type BlockType,
+  type SchemaBlockDefinition,
+} from "./blocks/schemas.ts";
+import { DATASET_TYPES, inlineDatasetSchema, refDatasetSchema, urlDatasetSchema, type Dataset } from "./dataset.ts";
+import { envelopeSchema, metaSchema, type Meta } from "./document.ts";
+import { isExtensionKey } from "./extensible.ts";
+import { filterSchema, type Filter } from "./filter.ts";
+import { checkFormatCombination, isSupportedUnit, type Format } from "./format.ts";
+import { compareSemver, isSemver } from "./semver.ts";
+import { sanitizeTableSort } from "./sort.ts";
+
+// ---------------------------------------------------------------------------
+// Public types
+// ---------------------------------------------------------------------------
+
+export type DiagnosticCode =
+  // fatal: the whole document fails (ADR 0002 A-1)
+  | "document_not_object"
+  | "unsupported_version"
+  | "root_invalid"
+  // structural
+  | "block_envelope_invalid"
+  | "block_invalid"
+  | "unknown_block_type"
+  | "unknown_value"
+  | "unknown_custom_block"
+  | "root_not_container"
+  | "unknown_key"
+  | "field_dropped"
+  | "filter_invalid"
+  | "dataset_invalid"
+  | "unknown_dataset_type"
+  // semantic
+  | "duplicate_id"
+  | "dataset_missing"
+  | "dataset_unusable"
+  | "chart_ref_dataset"
+  | "column_not_found"
+  | "table_reference_removed"
+  | "format_combination"
+  | "switch_default_not_found"
+  | "locale_invalid"
+  | "timezone_invalid"
+  | "renderer_too_old";
+
+export type DiagnosticSeverity = "error" | "warning";
+export type DiagnosticCategory = "structural" | "semantic";
+export type DiagnosticPath = (string | number)[];
+
+export interface Diagnostic {
+  code: DiagnosticCode;
+  /**
+   * "warning": a tolerated problem. Either a newer document may legitimately contain it (unknown
+   * keys, types, values), or the parser repaired it by dropping a field, a format or a reference.
+   * The unit may still fall back. "error": a block or dataset cannot be used as written.
+   * Strict mode reports every problem as an error.
+   */
+  severity: DiagnosticSeverity;
+  /** "structural": the JSON Schema can express it. "semantic": cross-references and combinations. */
+  category: DiagnosticCategory;
+  /** Location in the input document, e.g. ["root", "children", 2, "props", "x"]. */
+  path: DiagnosticPath;
+  message: string;
+  /** Id of the block the diagnostic belongs to, when known. */
+  blockId?: string;
+}
+
+export interface OkBlockNode {
+  status: "ok";
+  /** Structural path, e.g. "root.children[2]". */
+  path: string;
+  block: Block;
+  /** Children of containers (empty for other blocks). */
+  children: BlockNode[];
+}
+
+export interface InvalidBlockNode {
+  status: "invalid";
+  path: string;
+  /** Raw id/type/title when they could be read, for the fallback display. */
+  id?: string;
+  type?: string;
+  title?: string;
+  reason: DiagnosticCode;
+  message: string;
+}
+
+export type BlockNode = OkBlockNode | InvalidBlockNode;
+
+export type DatasetEntry =
+  | { status: "ok"; dataset: Dataset }
+  | { status: "invalid"; reason: DiagnosticCode; message: string };
+
+export interface ParsedDocument {
+  $schema?: string;
+  version: "1";
+  minRenderer?: string;
+  meta: Meta;
+  datasets: Record<string, DatasetEntry>;
+  /** Filters with a valid shape. Applied by renderers from v0.2. */
+  filters: Filter[];
+  root: BlockNode;
+}
+
+export type ParseResult =
+  | {
+      success: true;
+      document: ParsedDocument;
+      diagnostics: Diagnostic[];
+      /** Whether `rendererVersion` satisfies `minRenderer`. Undefined when `rendererVersion` is absent or not valid semver. */
+      rendererSatisfied: boolean | undefined;
+    }
+  | { success: false; diagnostics: Diagnostic[] };
+
+/**
+ * Options for `safeParseDocument`.
+ *
+ * The schema package validates the v1 shape and is not tied to what a renderer version can draw.
+ * Values that are valid v1 but not yet supported by a renderer (reserved `chartType` values, `url`
+ * datasets, `filters` before v0.2, `control: "segmented"`, `mode: "slides"`) parse without
+ * diagnostics; the renderer shows the fallback or warning for them.
+ */
+export interface ParseOptions {
+  /** Strict mode (Playground, CLI): unknown keys and forward-compatible problems become errors. */
+  strict?: boolean;
+  /** Version of `@8sk-tty/distill` doing the rendering (semver), checked against `minRenderer`. */
+  rendererVersion?: string;
+  /** Registered custom blocks. Custom blocks whose name is not registered fall back. */
+  blocks?: readonly SchemaBlockDefinition[];
+}
+
+export class DistillParseError extends Error {
+  readonly diagnostics: Diagnostic[];
+  constructor(diagnostics: Diagnostic[]) {
+    super(`Invalid Distill document: ${diagnostics.map((d) => d.message).join("; ")}`);
+    this.name = "DistillParseError";
+    this.diagnostics = diagnostics;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Internals
+// ---------------------------------------------------------------------------
+
+interface Ctx {
+  strict: boolean;
+  diagnostics: Diagnostic[];
+  registry: Map<string, SchemaBlockDefinition>;
+}
+
+const SEMANTIC_CODES = new Set<DiagnosticCode>([
+  "duplicate_id",
+  "dataset_missing",
+  "dataset_unusable",
+  "chart_ref_dataset",
+  "column_not_found",
+  "table_reference_removed",
+  "format_combination",
+  "switch_default_not_found",
+  "locale_invalid",
+  "timezone_invalid",
+  "renderer_too_old",
+]);
+
+/** Problems that a newer document can legitimately contain: warnings, errors in strict mode. */
+const FORWARD_CODES = new Set<DiagnosticCode>([
+  "unknown_block_type",
+  "unknown_value",
+  "unknown_custom_block",
+  "unknown_key",
+  "unknown_dataset_type",
+  "field_dropped",
+  "filter_invalid",
+  "table_reference_removed",
+  "format_combination",
+  "switch_default_not_found",
+  "locale_invalid",
+  "timezone_invalid",
+  "renderer_too_old",
+]);
+
+function report(
+  ctx: Ctx,
+  code: DiagnosticCode,
+  path: DiagnosticPath,
+  message: string,
+  extra: { blockId?: string | undefined; category?: DiagnosticCategory; forward?: boolean; severity?: DiagnosticSeverity } = {},
+): void {
+  const forward = extra.forward ?? FORWARD_CODES.has(code);
+  const d: Diagnostic = {
+    code,
+    severity: extra.severity ?? (forward && !ctx.strict ? "warning" : "error"),
+    category: extra.category ?? (SEMANTIC_CODES.has(code) ? "semantic" : "structural"),
+    path,
+    message,
+  };
+  if (extra.blockId !== undefined) d.blockId = extra.blockId;
+  ctx.diagnostics.push(d);
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function pathToString(path: DiagnosticPath): string {
+  let s = "";
+  for (const p of path) s += typeof p === "number" ? `[${p}]` : s === "" ? p : `.${p}`;
+  return s;
+}
+
+function describeIssues(issues: readonly z.core.$ZodIssue[]): string {
+  return issues
+    .map((i) => (i.path.length > 0 ? `${pathToString(i.path as DiagnosticPath)}: ${i.message}` : i.message))
+    .join("; ");
+}
+
+type Issue = z.core.$ZodIssue;
+
+interface UnitResult<T> {
+  ok: boolean;
+  data?: T;
+  /** Issues that made the unit invalid. */
+  issues: Issue[];
+  /** Unknown keys stripped in tolerant mode. */
+  ignored: Issue[];
+  /** Fields removed in tolerant mode (e.g. an invalid `format`). */
+  dropped: { path: DiagnosticPath; issues: Issue[] }[];
+}
+
+function shallowCopy(v: unknown): unknown {
+  if (Array.isArray(v)) return [...v];
+  if (isPlainObject(v)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) Object.defineProperty(out, k, { value: x, enumerable: true, writable: true, configurable: true });
+    return out;
+  }
+  return v;
+}
+
+/**
+ * Copy-on-write along one path: every object on the way to the last key is copied once, so the
+ * caller's input is never mutated and nothing outside the path is copied (no recursion, no depth limit).
+ */
+function makeWritable(root: unknown, path: readonly PropertyKey[], copied: WeakSet<object>): void {
+  let cur = root as Record<PropertyKey, unknown>;
+  for (let i = 0; i < path.length - 1; i++) {
+    const key = path[i] as PropertyKey;
+    const child = cur[key];
+    if (!isPlainObject(child) && !Array.isArray(child)) return;
+    if (!copied.has(child)) {
+      const c = shallowCopy(child) as Record<PropertyKey, unknown>;
+      copied.add(c);
+      cur[key] = c;
+      cur = c;
+    } else cur = child as Record<PropertyKey, unknown>;
+  }
+}
+
+/** An `invalid_value` issue on a string for an enum with several members: a value a newer document may use. */
+function isUnknownEnumValue(raw: unknown, issue: Issue): boolean {
+  return issue.code === "invalid_value" && issue.values.length > 1 && typeof getAt(raw, issue.path) === "string";
+}
+
+function deleteAt(root: unknown, path: readonly PropertyKey[]): void {
+  let cur: unknown = root;
+  for (let i = 0; i < path.length - 1; i++) {
+    if (!isPlainObject(cur) && !Array.isArray(cur)) return;
+    cur = (cur as Record<PropertyKey, unknown>)[path[i] as PropertyKey];
+  }
+  if (isPlainObject(cur)) delete cur[path[path.length - 1] as string];
+}
+
+function getAt(root: unknown, path: readonly PropertyKey[]): unknown {
+  let cur: unknown = root;
+  for (const k of path) {
+    if (!isPlainObject(cur) && !Array.isArray(cur)) return undefined;
+    cur = (cur as Record<PropertyKey, unknown>)[k];
+  }
+  return cur;
+}
+
+type Repair = { path: PropertyKey[]; action: "delete" } | { path: PropertyKey[]; action: "set"; value: unknown };
+
+type RepairMode = "default" | "none" | "grid" | "switch";
+
+/** A container's own optional fields that can be dropped without losing the container. */
+const CONTAINER_DROPPABLE = new Set(["title", "description", "dataset", "layout", "visibility", "print"]);
+
+/**
+ * How tolerant mode repairs an issue, if it can: an invalid `format` is dropped, an invalid cell
+ * becomes `null` (missing) and a row that is not an object becomes an empty row. A container
+ * (grid, switch) also drops its own invalid fields instead of falling back with all its children.
+ */
+function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
+  if (mode === "none") return undefined;
+  if (path[0] === "rows" && typeof path[1] === "number") {
+    if (path.length === 2) return { path: path.slice(0, 2), action: "set", value: {} };
+    return { path: path.slice(0, 3), action: "set", value: null };
+  }
+  const i = path.lastIndexOf("format");
+  if (i >= 0) return { path: path.slice(0, i + 1), action: "delete" };
+  if (mode === "grid" || mode === "switch") {
+    const top = path[0];
+    if (typeof top === "string" && CONTAINER_DROPPABLE.has(top)) return { path: [top], action: "delete" };
+    if (top === "props") {
+      if (mode === "grid") return { path: ["props"], action: "delete" };
+      if (path[1] === "control" || path.length === 1) return { path: ["props"], action: "set", value: { control: "tabs" } };
+      return { path: ["props", path[1] as PropertyKey], action: "delete" };
+    }
+  }
+  return undefined;
+}
+
+function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): void {
+  const parent = getAt(root, path.slice(0, -1));
+  if (isPlainObject(parent) || Array.isArray(parent)) (parent as Record<PropertyKey, unknown>)[path[path.length - 1] as PropertyKey] = value;
+}
+
+/**
+ * Validates one unit (block, dataset, filter...) with the strict schema.
+ * Tolerant mode strips unknown keys and drops invalid `format` fields, then re-validates.
+ * Strict mode accepts nothing that the strict schema rejects.
+ */
+function validateUnit<T>(schema: z.ZodType<T>, input: unknown, strict: boolean, mode: RepairMode = "default"): UnitResult<T> {
+  const result: UnitResult<T> = { ok: false, issues: [], ignored: [], dropped: [] };
+  let current = input;
+  let cloned = false;
+  const copied = new WeakSet<object>();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = schema.safeParse(current);
+    if (r.success) {
+      result.ok = true;
+      result.data = r.data;
+      return result;
+    }
+    const issues = r.error.issues;
+    if (strict) {
+      result.issues = issues;
+      return result;
+    }
+    const unknown = issues.filter((i) => i.code === "unrecognized_keys");
+    const others = issues.filter((i) => i.code !== "unrecognized_keys");
+    const repairs = others.map((i) => repairOf(i.path, mode));
+    const repairable = repairs.every((p) => p !== undefined);
+    if (!repairable) {
+      result.issues = others;
+      return result;
+    }
+    if (!cloned) {
+      current = shallowCopy(current);
+      if (typeof current === "object" && current !== null) copied.add(current);
+      cloned = true;
+    }
+    for (const i of unknown) {
+      if (i.code !== "unrecognized_keys") continue;
+      for (const key of i.keys) {
+        makeWritable(current, [...i.path, key], copied);
+        deleteAt(current, [...i.path, key]);
+      }
+      result.ignored.push(i);
+    }
+    const byPath = new Map<string, { repair: Repair; issues: Issue[] }>();
+    others.forEach((issue, n) => {
+      const repair = repairs[n] as Repair;
+      const k = JSON.stringify(repair.path);
+      const e = byPath.get(k) ?? { repair, issues: [] };
+      e.issues.push(issue);
+      byPath.set(k, e);
+    });
+    for (const { repair, issues: its } of byPath.values()) {
+      makeWritable(current, repair.path, copied);
+      if (repair.action === "delete") deleteAt(current, repair.path);
+      else setAt(current, repair.path, repair.value);
+      result.dropped.push({ path: repair.path as DiagnosticPath, issues: its });
+    }
+  }
+  result.issues = [];
+  return result;
+}
+
+function reportRepairs(ctx: Ctx, base: DiagnosticPath, r: UnitResult<unknown>, blockId?: string): void {
+  for (const i of r.ignored) {
+    if (i.code !== "unrecognized_keys") continue;
+    report(ctx, "unknown_key", [...base, ...(i.path as DiagnosticPath)], `Unknown key(s) ignored: ${i.keys.join(", ")}`, { blockId });
+  }
+  for (const d of r.dropped) {
+    const what = d.path[0] === "rows" ? (d.path.length === 2 ? "Invalid row treated as empty" : "Invalid cell treated as missing") : "Invalid field dropped";
+    report(ctx, "field_dropped", [...base, ...d.path], `${what}: ${describeIssues(d.issues)}`, { blockId });
+  }
+}
+
+function strictUnknownKeys(issues: Issue[]): boolean {
+  return issues.length > 0 && issues.every((i) => i.code === "unrecognized_keys");
+}
+
+// ---------------------------------------------------------------------------
+// Document parts
+// ---------------------------------------------------------------------------
+
+function parseMeta(ctx: Ctx, raw: unknown): Meta {
+  const path: DiagnosticPath = ["meta"];
+  if (!isPlainObject(raw)) {
+    report(ctx, "field_dropped", path, "meta must be an object; using an empty title");
+    return { title: "" };
+  }
+  const current: Record<string, unknown> = { ...raw };
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const r = metaSchema.safeParse(current);
+    if (r.success) return r.data;
+    for (const i of r.error.issues) {
+      if (i.code === "unrecognized_keys") {
+        for (const k of i.keys) delete current[k];
+        report(ctx, "unknown_key", path, `Unknown key(s) ignored: ${i.keys.join(", ")}`);
+        continue;
+      }
+      const key = i.path[0];
+      if (key === undefined) continue;
+      if (key === "title") {
+        current.title = "";
+        report(ctx, "field_dropped", [...path, "title"], `meta.title is invalid (${i.message}); using an empty title`);
+      } else {
+        delete current[key as string];
+        report(ctx, "field_dropped", [...path, key as string], `meta.${String(key)} dropped: ${i.message}`);
+      }
+    }
+  }
+  return { title: typeof current.title === "string" ? current.title : "" };
+}
+
+function checkMetaSemantics(ctx: Ctx, meta: Meta): Meta {
+  const out = { ...meta };
+  if (out.locale !== undefined) {
+    try {
+      Intl.getCanonicalLocales(out.locale);
+    } catch {
+      report(ctx, "locale_invalid", ["meta", "locale"], `meta.locale "${out.locale}" is not a valid BCP 47 tag; ignored`);
+      delete out.locale;
+    }
+  }
+  if (out.timezone !== undefined) {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: out.timezone });
+    } catch {
+      report(ctx, "timezone_invalid", ["meta", "timezone"], `meta.timezone "${out.timezone}" is not a known IANA time zone; using UTC`);
+      delete out.timezone;
+    }
+  }
+  return out;
+}
+
+const DATASET_SCHEMAS = { inline: inlineDatasetSchema, ref: refDatasetSchema, url: urlDatasetSchema } as const;
+
+function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetEntry {
+  const path: DiagnosticPath = ["datasets", key];
+  if (!isPlainObject(raw) || typeof raw.type !== "string") {
+    const message = `Dataset "${key}" must be an object with a "type"`;
+    report(ctx, "dataset_invalid", path, message);
+    return { status: "invalid", reason: "dataset_invalid", message };
+  }
+  const type = raw.type;
+  if (!(DATASET_TYPES as readonly string[]).includes(type)) {
+    const message = `Unknown dataset type "${type}" in "${key}"`;
+    report(ctx, "unknown_dataset_type", [...path, "type"], message);
+    return { status: "invalid", reason: "unknown_dataset_type", message };
+  }
+  const schema = DATASET_SCHEMAS[type as keyof typeof DATASET_SCHEMAS] as z.ZodType<Dataset>;
+  const r = validateUnit(schema, raw, ctx.strict);
+  if (!r.ok || !r.data) {
+    const message = `Dataset "${key}" is invalid: ${describeIssues(r.issues)}`;
+    const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
+    const reason: DiagnosticCode = strictUnknownKeys(r.issues) ? "unknown_key" : enumOnly ? "unknown_value" : "dataset_invalid";
+    report(ctx, reason, path, message);
+    return { status: "invalid", reason, message };
+  }
+  reportRepairs(ctx, path, r);
+  const dataset = r.data;
+  if (dataset.type === "inline" || dataset.type === "ref") {
+    const seen = new Set<string>();
+    for (const [i, col] of dataset.columns.entries()) {
+      if (seen.has(col.key)) {
+        const message = `Dataset "${key}" declares column "${col.key}" more than once`;
+        report(ctx, "dataset_invalid", [...path, "columns", i, "key"], message, { category: "semantic" });
+        return { status: "invalid", reason: "dataset_invalid", message };
+      }
+      seen.add(col.key);
+    }
+    for (const [i, col] of dataset.columns.entries()) {
+      if (col.format) {
+        const f = checkFormat(ctx, col.format, [...path, "columns", i, "format"], { currency: meta.currency, columnType: col.type });
+        if (f) col.format = f;
+        else delete col.format;
+      }
+    }
+  }
+  return { status: "ok", dataset };
+}
+
+function checkFormat(
+  ctx: Ctx,
+  format: Format,
+  path: DiagnosticPath,
+  fctx: { currency?: string | undefined; columnType?: string | undefined },
+  blockId?: string,
+): Format | undefined {
+  let f = format;
+  if (fctx.columnType === "date" && f.timeStyle !== undefined) {
+    // Only the offending key is ignored (ADR 0002 B); the rest of the format still applies.
+    const { timeStyle: _ignored, ...rest } = f;
+    f = rest;
+    report(ctx, "format_combination", [...path, "timeStyle"], "timeStyle is not allowed on a date column; ignored", { blockId });
+  }
+  if (f.style === "unit" && f.unit !== undefined && !isSupportedUnit(f.unit)) {
+    // Depends on the running Intl engine, so it is never an error, even in strict mode.
+    report(ctx, "format_combination", [...path, "unit"], `unit "${f.unit}" is not supported by this Intl engine; the format is dropped`, { blockId, severity: "warning" });
+    return undefined;
+  }
+  const problems = checkFormatCombination(f, fctx);
+  for (const problem of problems) {
+    report(ctx, "format_combination", path, `${problem}; the format is dropped and the default format is used`, { blockId });
+  }
+  return problems.length > 0 ? undefined : f;
+}
+
+function parseFilters(ctx: Ctx, raw: unknown): Filter[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) {
+    report(ctx, "filter_invalid", ["filters"], "filters must be an array; ignored");
+    return [];
+  }
+  const out: Filter[] = [];
+  raw.forEach((f, i) => {
+    const path: DiagnosticPath = ["filters", i];
+    const r = validateUnit(filterSchema, f, ctx.strict, "none");
+    if (!r.ok || !r.data) {
+      report(ctx, "filter_invalid", path, `Filter dropped: ${describeIssues(r.issues)}`);
+      return;
+    }
+    reportRepairs(ctx, path, r);
+    out.push(r.data);
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Block tree
+// ---------------------------------------------------------------------------
+
+const KNOWN_BLOCKS = new Set<string>(BLOCK_TYPES);
+const ENVELOPE_KEYS = new Set(Object.keys(envelopeSchema.shape));
+const CONTAINERS = new Set<string>(CONTAINER_TYPES);
+
+function invalidNode(
+  ctx: Ctx,
+  raw: unknown,
+  path: DiagnosticPath,
+  reason: DiagnosticCode,
+  message: string,
+  diagPath: DiagnosticPath = path,
+): InvalidBlockNode {
+  const node: InvalidBlockNode = { status: "invalid", path: pathToString(path), reason, message };
+  let blockId: string | undefined;
+  if (isPlainObject(raw)) {
+    if (typeof raw.id === "string" && raw.id !== "") node.id = blockId = raw.id;
+    if (typeof raw.type === "string") node.type = raw.type;
+    if (typeof raw.title === "string") node.title = raw.title;
+  }
+  report(ctx, reason, diagPath, message, { blockId });
+  return node;
+}
+
+/** Nesting deeper than this is treated as an invalid block, so that parsing never overflows the stack. */
+export const MAX_NESTING_DEPTH = 32;
+
+function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNode {
+  const isRoot = path.length === 1;
+  if (depth > MAX_NESTING_DEPTH) {
+    return invalidNode(ctx, raw, path, "block_invalid", `Blocks are nested more than ${MAX_NESTING_DEPTH} levels deep`);
+  }
+  if (!isPlainObject(raw) || typeof raw.id !== "string" || raw.id === "" || typeof raw.type !== "string") {
+    return invalidNode(ctx, raw, path, "block_envelope_invalid", 'A block must be an object with a non-empty string "id" and a string "type"');
+  }
+  const type = raw.type;
+  if (!KNOWN_BLOCKS.has(type)) {
+    return invalidNode(ctx, raw, path, "unknown_block_type", `Unknown block type "${type}"`);
+  }
+  if (isRoot && !CONTAINERS.has(type)) {
+    return invalidNode(ctx, raw, path, "root_not_container", `The root must be a container (grid or switch), got "${type}"`);
+  }
+  const schema = nodeSchemas[type as BlockType] as unknown as z.ZodType<Record<string, unknown>>;
+  const r = validateUnit(schema, raw, ctx.strict, type === "grid" || type === "switch" ? type : "default");
+  if (!r.ok || !r.data) {
+    // An enum value we do not know (a newer document) is a warning; a missing field is an error.
+    const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
+    const code: DiagnosticCode = strictUnknownKeys(r.issues) ? "unknown_key" : enumOnly ? "unknown_value" : "block_invalid";
+    return invalidNode(ctx, raw, path, code, `Block "${raw.id}" (${type}) is invalid: ${describeIssues(r.issues)}`);
+  }
+  reportRepairs(ctx, path, r, raw.id);
+  const { children: rawChildren, ...data } = r.data;
+
+  if (type === "custom") {
+    const name = data.name as string;
+    const def = ctx.registry.get(name);
+    if (!def) {
+      return invalidNode(ctx, raw, path, "unknown_custom_block", `Custom block "${name}" is not registered`);
+    }
+    const p = validateUnit(def.props, data.props, ctx.strict, "none");
+    if (!p.ok) {
+      const code: DiagnosticCode = strictUnknownKeys(p.issues) ? "unknown_key" : "block_invalid";
+      return invalidNode(ctx, raw, path, code, `Custom block "${name}" has invalid props: ${describeIssues(p.issues)}`, [...path, "props"]);
+    }
+    reportRepairs(ctx, [...path, "props"], p, raw.id);
+    data.props = p.data;
+  }
+
+  const children = Array.isArray(rawChildren)
+    ? rawChildren.map((child, i) => walk(ctx, child, [...path, "children", i], depth + 1))
+    : [];
+  return { status: "ok", path: pathToString(path), block: data as unknown as Block, children };
+}
+
+function collectNodes(node: BlockNode, out: BlockNode[] = []): BlockNode[] {
+  out.push(node);
+  if (node.status === "ok") for (const c of node.children) collectNodes(c, out);
+  return out;
+}
+
+function pathArray(nodePath: string): DiagnosticPath {
+  const out: DiagnosticPath = [];
+  for (const m of nodePath.matchAll(/([^.[\]]+)|\[(\d+)\]/g)) out.push(m[2] !== undefined ? Number(m[2]) : (m[1] as string));
+  return out;
+}
+
+/** Semantic checks over the validated tree. Returns the (possibly replaced) node. */
+function checkTree(
+  ctx: Ctx,
+  root: BlockNode,
+  datasets: Record<string, DatasetEntry>,
+  meta: Meta,
+): BlockNode {
+  const counts = new Map<string, number>();
+  for (const n of collectNodes(root)) {
+    const id = n.status === "ok" ? n.block.id : n.id;
+    if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+
+  const toInvalid = (n: OkBlockNode, reason: DiagnosticCode, message: string, diag: DiagnosticPath, forward?: boolean): InvalidBlockNode => {
+    report(ctx, reason, diag, message, forward === undefined ? { blockId: n.block.id } : { blockId: n.block.id, forward });
+    const out: InvalidBlockNode = { status: "invalid", path: n.path, id: n.block.id, type: n.block.type, reason, message };
+    if (n.block.title !== undefined) out.title = n.block.title;
+    return out;
+  };
+
+  const visit = (n: BlockNode): BlockNode => {
+    if (n.status === "invalid") return n;
+    const b = n.block;
+    const p = pathArray(n.path);
+    // A container is never replaced for a semantic problem of its own: that would hide all of its
+    // valid children (and, for the root, the whole document). Containers report and keep going.
+    const isContainer = b.type === "grid" || b.type === "switch";
+    const fail = (reason: DiagnosticCode, message: string, diag: DiagnosticPath, forward?: boolean): InvalidBlockNode | undefined => {
+      if (!isContainer) return toInvalid(n, reason, message, diag, forward);
+      report(ctx, reason, diag, message, forward === undefined ? { blockId: b.id } : { blockId: b.id, forward });
+      return undefined;
+    };
+
+    if ((counts.get(b.id) ?? 0) > 1) {
+      // ADR 0002 A-8: both blocks fall back (renderer state is keyed by id). Only the root is kept.
+      if (n !== root) return toInvalid(n, "duplicate_id", `Block id "${b.id}" is used more than once`, [...p, "id"]);
+      report(ctx, "duplicate_id", [...p, "id"], `Block id "${b.id}" is used more than once`, { blockId: b.id });
+    }
+
+    let entry: DatasetEntry | undefined;
+    if (b.dataset !== undefined) {
+      entry = Object.hasOwn(datasets, b.dataset) ? datasets[b.dataset] : undefined;
+      const r = !entry
+        ? fail("dataset_missing", `Dataset "${b.dataset}" is not defined`, [...p, "dataset"])
+        : entry.status === "invalid"
+          ? fail("dataset_unusable", `Dataset "${b.dataset}" cannot be used: ${entry.message}`, [...p, "dataset"], FORWARD_CODES.has(entry.reason))
+          : undefined;
+      if (r) return r;
+      if (isContainer && entry?.status !== "ok") {
+        delete b.dataset;
+        entry = undefined;
+      }
+    }
+
+    // Children first, so that checks on a container see which candidates actually fell back.
+    n.children = n.children.map(visit);
+    const ds = entry?.status === "ok" ? entry.dataset : undefined;
+    const columns = ds && (ds.type === "inline" || ds.type === "ref") ? ds.columns : undefined;
+    const columnType = (key: string) => columns?.find((c) => c.key === key)?.type;
+
+    switch (b.type) {
+      case "chart": {
+        if (ds?.type === "ref") {
+          return toInvalid(n, "chart_ref_dataset", `Chart "${b.id}" needs an inline dataset; "${b.dataset}" is a ref dataset`, [...p, "dataset"]);
+        }
+        if (columns) {
+          const keys = new Set(columns.map((c) => c.key));
+          const missing = [b.props.x, ...b.props.series.map((s) => s.field)].filter((f) => !keys.has(f));
+          if (missing.length > 0) {
+            return toInvalid(n, "column_not_found", `Chart "${b.id}" refers to unknown column(s): ${missing.join(", ")}`, [...p, "props"]);
+          }
+        }
+        b.props.series.forEach((s, i) => {
+          if (s.format) {
+            const f = checkFormat(ctx, s.format, [...p, "props", "series", i, "format"], { currency: meta.currency, columnType: columnType(s.field) }, b.id);
+            if (f) s.format = f;
+            else delete s.format;
+          }
+        });
+        break;
+      }
+      case "table": {
+        if (columns && b.props) {
+          const keys = columns.map((c) => c.key);
+          const known = new Set(keys);
+          let displayed = keys;
+          if (b.props.columns !== undefined) {
+            const seen = new Set<string>();
+            const kept: string[] = [];
+            const removed: string[] = [];
+            for (const c of b.props.columns) {
+              if (!known.has(c) || seen.has(c)) removed.push(c);
+              else {
+                seen.add(c);
+                kept.push(c);
+              }
+            }
+            if (removed.length > 0) {
+              report(ctx, "table_reference_removed", [...p, "props", "columns"], `Unknown or repeated column(s) removed: ${removed.join(", ")}`, { blockId: b.id });
+            }
+            b.props.columns = kept;
+            if (kept.length > 0) displayed = kept;
+          }
+          if (b.props.defaultSort !== undefined) {
+            const s = sanitizeTableSort(displayed, b.props.defaultSort);
+            if (s.removed.length > 0) {
+              report(ctx, "table_reference_removed", [...p, "props", "defaultSort"], `Sort field(s) removed (unknown, repeated or not displayed): ${s.removed.join(", ")}`, { blockId: b.id });
+            }
+            b.props.defaultSort = s.sort;
+          }
+        }
+        break;
+      }
+      case "kpi_grid": {
+        b.props.items.forEach((item, i) => {
+          const ip = [...p, "props", "items", i];
+          if (item.format) {
+            const f = checkFormat(ctx, item.format, [...ip, "format"], { currency: meta.currency }, b.id);
+            if (f) item.format = f;
+            else delete item.format;
+          }
+          item.comparisons?.forEach((c, j) => {
+            if (!c.format) return;
+            const f = checkFormat(ctx, c.format, [...ip, "comparisons", j, "format"], { currency: meta.currency }, b.id);
+            if (f) c.format = f;
+            else delete c.format;
+          });
+        });
+        break;
+      }
+      case "switch": {
+        const dv = b.props.defaultValue;
+        if (dv !== undefined) {
+          const usable = n.children.filter((c) => c.status === "ok").map((c) => (c as OkBlockNode).block.id);
+          if (!usable.includes(dv)) {
+            report(ctx, "switch_default_not_found", [...p, "props", "defaultValue"], `defaultValue "${dv}" is not a usable candidate id; the first usable candidate is used`, { blockId: b.id });
+          }
+        }
+        break;
+      }
+    }
+    return n;
+  };
+  return visit(root);
+}
+
+// ---------------------------------------------------------------------------
+// Entry points
+// ---------------------------------------------------------------------------
+
+/**
+ * Validates a document without throwing (ADR 0002 A).
+ * Only three problems fail the whole document; everything else is isolated to the smallest unit.
+ */
+export function safeParseDocument(input: unknown, options: ParseOptions = {}): ParseResult {
+  const ctx: Ctx = {
+    strict: options.strict ?? false,
+    diagnostics: [],
+    registry: new Map((options.blocks ?? []).map((b) => [b.name, b])),
+  };
+
+  if (!isPlainObject(input)) {
+    report(ctx, "document_not_object", [], "The document must be a JSON object");
+    return { success: false, diagnostics: ctx.diagnostics };
+  }
+  if (input.version !== "1") {
+    report(ctx, "unsupported_version", ["version"], `Unsupported schema version ${JSON.stringify(input.version)}; expected "1"`);
+    return { success: false, diagnostics: ctx.diagnostics };
+  }
+  if (!isPlainObject(input.root)) {
+    report(ctx, "root_invalid", ["root"], "The document needs a root block object");
+    return { success: false, diagnostics: ctx.diagnostics };
+  }
+
+  // Envelope: unknown top-level keys are checked directly, since refinements do not run once a
+  // field has a type error. Then $schema and minRenderer.
+  const unknownTop = Object.keys(input).filter((k) => !ENVELOPE_KEYS.has(k) && !isExtensionKey(k));
+  if (unknownTop.length > 0) report(ctx, "unknown_key", [], `Unknown key(s) ignored: ${unknownTop.join(", ")}`);
+  const envelope = { ...input };
+  for (const k of unknownTop) delete envelope[k];
+  const env = envelopeSchema.safeParse(envelope);
+  if (!env.success) {
+    for (const i of env.error.issues) {
+      if (i.code === "unrecognized_keys") continue;
+      const key = i.path[0];
+      if (typeof key === "string") {
+        report(ctx, "field_dropped", [key], `${key} dropped: ${i.message}`);
+        delete envelope[key];
+      }
+    }
+  }
+
+  const meta = checkMetaSemantics(ctx, parseMeta(ctx, input.meta));
+
+  // Keys are defined as own properties so that "__proto__" is kept; lookups use Object.hasOwn.
+  const datasets: Record<string, DatasetEntry> = {};
+  if (input.datasets !== undefined) {
+    if (!isPlainObject(input.datasets)) {
+      report(ctx, "field_dropped", ["datasets"], "datasets must be an object; ignored");
+    } else {
+      for (const [key, raw] of Object.entries(input.datasets)) {
+        Object.defineProperty(datasets, key, { value: parseDataset(ctx, key, raw, meta), enumerable: true, writable: true, configurable: true });
+      }
+    }
+  }
+
+  const filters = parseFilters(ctx, input.filters);
+  const root = checkTree(ctx, walk(ctx, input.root, ["root"]), datasets, meta);
+
+  const document: ParsedDocument = { version: "1", meta, datasets, filters, root };
+  if (typeof envelope.$schema === "string") document.$schema = envelope.$schema;
+  if (typeof envelope.minRenderer === "string") document.minRenderer = envelope.minRenderer;
+
+  let rendererSatisfied: boolean | undefined;
+  if (options.rendererVersion !== undefined && isSemver(options.rendererVersion)) {
+    rendererSatisfied = true;
+    if (document.minRenderer !== undefined && compareSemver(options.rendererVersion, document.minRenderer) < 0) {
+      rendererSatisfied = false;
+      report(ctx, "renderer_too_old", ["minRenderer"], `This document needs Distill ${document.minRenderer} or later (running ${options.rendererVersion})`);
+    }
+  }
+
+  return { success: true, document, diagnostics: ctx.diagnostics, rendererSatisfied };
+}
+
+/** Like `safeParseDocument`, but throws `DistillParseError` when the document cannot be read at all. */
+export function parseDocument(input: unknown, options: ParseOptions = {}): ParsedDocument {
+  const r = safeParseDocument(input, options);
+  if (!r.success) throw new DistillParseError(r.diagnostics);
+  return r.document;
+}

@@ -1,0 +1,58 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "c",
+        "type": "chart",
+        "dataset": "nope",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "sales"
+            }
+          ]
+        }
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "sales": 100
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 120
+        }
+      ]
+    }
+  }
+}

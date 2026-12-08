@@ -1,0 +1,9 @@
+{
+  "version": "1",
+  "meta": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": []
+  }
+}

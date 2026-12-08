@@ -1,0 +1,36 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "s",
+        "type": "switch",
+        "props": {
+          "control": "tabs",
+          "defaultValue": "zzz"
+        },
+        "children": [
+          {
+            "id": "a",
+            "type": "markdown",
+            "props": {
+              "content": "A"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

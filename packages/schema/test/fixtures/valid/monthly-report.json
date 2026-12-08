@@ -1,0 +1,476 @@
+{
+  "$schema": "https://8sk-tty.github.io/distill/schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.1.0",
+  "meta": {
+    "title": "2026年11月 月次レポート",
+    "subtitle": "全社",
+    "generatedAt": "2026-12-01T00:00:00Z",
+    "locale": "ja-JP",
+    "currency": "JPY",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "月",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "売上",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "currency": "JPY",
+            "notation": "compact",
+            "maximumFractionDigits": 1
+          },
+          "align": "right",
+          "unit": "円",
+          "x-source": "dwh.sales"
+        },
+        {
+          "key": "orders",
+          "label": "受注数",
+          "type": "number",
+          "format": {
+            "style": "decimal",
+            "useGrouping": true,
+            "minimumFractionDigits": 0,
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "rate",
+          "label": "達成率",
+          "type": "number",
+          "format": {
+            "style": "percent",
+            "signDisplay": "exceptZero"
+          }
+        },
+        {
+          "key": "updatedAt",
+          "label": "更新",
+          "type": "datetime",
+          "format": {
+            "dateStyle": "short",
+            "timeStyle": "short"
+          }
+        },
+        {
+          "key": "closed",
+          "label": "締め",
+          "type": "boolean"
+        },
+        {
+          "key": "note",
+          "label": "備考",
+          "type": "string",
+          "align": "left"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-09-01",
+          "sales": 10200000,
+          "orders": 812,
+          "rate": 0.94,
+          "updatedAt": "2026-10-01T09:00:00+09:00",
+          "closed": true,
+          "note": null
+        },
+        {
+          "month": "2026-10-01",
+          "sales": 11030000,
+          "orders": 870,
+          "rate": 1.02,
+          "updatedAt": "2026-11-01T09:00:00+09:00",
+          "closed": true,
+          "note": "キャンペーン"
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 12400000,
+          "orders": 931,
+          "rate": 1.08,
+          "updatedAt": "2026-12-01T09:00:00+09:00",
+          "closed": false
+        }
+      ],
+      "x-owner": "finance"
+    },
+    "orders": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [
+        {
+          "key": "orderId",
+          "label": "受注ID",
+          "type": "string"
+        },
+        {
+          "key": "plan",
+          "label": "プラン",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "金額",
+          "type": "number",
+          "format": {
+            "style": "currency"
+          }
+        },
+        {
+          "key": "orderedAt",
+          "label": "受注日時",
+          "type": "datetime"
+        }
+      ]
+    },
+    "sales_tokyo": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "sales": 100
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 120
+        }
+      ]
+    },
+    "sales_osaka": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "sales": 100
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 120
+        }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "plan",
+      "type": "multi_select",
+      "label": "プラン",
+      "options": [
+        "Starter",
+        "Pro",
+        "Enterprise"
+      ],
+      "bindings": [
+        {
+          "dataset": "orders",
+          "field": "plan"
+        }
+      ]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "props": {
+      "columns": 12
+    },
+    "children": [
+      {
+        "id": "ins",
+        "type": "insight",
+        "title": "サマリー",
+        "visibility": [
+          "report"
+        ],
+        "props": {
+          "summary": "全体売上は前月比+12.4%で着地。",
+          "highlights": [
+            {
+              "text": "SaaSプランのMRRが過去最高を更新"
+            },
+            {
+              "text": "解約率が0.8%に改善"
+            }
+          ],
+          "concerns": [
+            {
+              "text": "広告経由のCPAが前月比15%上昇"
+            }
+          ]
+        }
+      },
+      {
+        "id": "kpi",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "月間売上",
+              "value": 12400000,
+              "format": {
+                "style": "currency",
+                "notation": "compact"
+              },
+              "sentiment": "positive",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": 0.124,
+                  "kind": "relative",
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1,
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "解約率",
+              "value": 0.008,
+              "format": {
+                "style": "percent",
+                "maximumFractionDigits": 1
+              },
+              "sentiment": "positive",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": -0.002,
+                  "kind": "absolute",
+                  "sentiment": "positive"
+                }
+              ]
+            },
+            {
+              "label": "CPA",
+              "value": 4830,
+              "sentiment": "negative"
+            },
+            {
+              "label": "NPS",
+              "value": null,
+              "sentiment": "neutral"
+            }
+          ]
+        }
+      },
+      {
+        "id": "c1",
+        "type": "chart",
+        "title": "月次売上",
+        "description": "百万円",
+        "dataset": "monthly",
+        "layout": {
+          "colSpan": 6,
+          "narrow": {
+            "colSpan": 12,
+            "order": 2,
+            "hidden": false
+          },
+          "medium": {
+            "colSpan": 12
+          },
+          "dashboard": {
+            "colSpan": 6,
+            "order": 1
+          },
+          "report": {
+            "colSpan": 12
+          },
+          "slides": {
+            "template": "hero"
+          }
+        },
+        "print": {
+          "keepTogether": true,
+          "breakBefore": false
+        },
+        "x-chart-note": "社内メモ",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "stacked": true,
+          "series": [
+            {
+              "field": "sales",
+              "label": "売上",
+              "format": {
+                "style": "currency",
+                "notation": "compact"
+              }
+            },
+            {
+              "field": "orders"
+            }
+          ]
+        }
+      },
+      {
+        "id": "c2",
+        "type": "chart",
+        "title": "達成率",
+        "dataset": "monthly",
+        "layout": {
+          "colSpan": 6
+        },
+        "props": {
+          "chartType": "line",
+          "x": "month",
+          "series": [
+            {
+              "field": "rate"
+            }
+          ]
+        }
+      },
+      {
+        "id": "t1",
+        "type": "table",
+        "title": "受注明細",
+        "dataset": "orders",
+        "print": {
+          "maxRows": 200
+        },
+        "props": {
+          "columns": [
+            "orderId",
+            "plan",
+            "amount"
+          ],
+          "defaultSort": [
+            {
+              "field": "amount",
+              "dir": "desc"
+            }
+          ]
+        }
+      },
+      {
+        "id": "region",
+        "type": "switch",
+        "title": "地域別",
+        "props": {
+          "control": "select",
+          "label": "地域",
+          "printAs": "current",
+          "defaultValue": "osaka"
+        },
+        "children": [
+          {
+            "id": "tokyo",
+            "type": "chart",
+            "title": "東京",
+            "dataset": "sales_tokyo",
+            "props": {
+              "chartType": "area",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ]
+            }
+          },
+          {
+            "id": "osaka",
+            "type": "grid",
+            "title": "大阪",
+            "children": [
+              {
+                "id": "osaka-chart",
+                "type": "chart",
+                "dataset": "sales_osaka",
+                "layout": {
+                  "colSpan": 8
+                },
+                "props": {
+                  "chartType": "bar",
+                  "x": "month",
+                  "series": [
+                    {
+                      "field": "sales"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "osaka-note",
+                "type": "markdown",
+                "layout": {
+                  "colSpan": 4
+                },
+                "props": {
+                  "content": "## 補足\n\n- 大阪は **新店** 効果\n- [詳細](https://example.com)"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "md",
+        "type": "markdown",
+        "visibility": [
+          "dashboard",
+          "report"
+        ],
+        "props": {
+          "content": "| 項目 | 値 |\n|---|---|\n| A | 1 |"
+        }
+      },
+      {
+        "id": "funnel",
+        "type": "custom",
+        "name": "funnel",
+        "title": "ファネル",
+        "props": {
+          "steps": [
+            {
+              "label": "訪問",
+              "value": 1000
+            },
+            {
+              "label": "購入",
+              "value": 30
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "x-generator": "batch-2026-12"
+}

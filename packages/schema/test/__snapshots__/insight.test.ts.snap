@@ -1,0 +1,62 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`insightSchema (LLM strict structured output) matches the frozen v0.1 shape 1`] = `
+{
+  "additionalProperties": false,
+  "properties": {
+    "concerns": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "text",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        {
+          "type": "null",
+        },
+      ],
+    },
+    "highlights": {
+      "anyOf": [
+        {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "text",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        {
+          "type": "null",
+        },
+      ],
+    },
+    "summary": {
+      "type": "string",
+    },
+  },
+  "required": [
+    "summary",
+    "highlights",
+    "concerns",
+  ],
+  "type": "object",
+}
+`;

@@ -1,0 +1,95 @@
+import { z } from "zod";
+import { extensible } from "../extensible.ts";
+import { layoutSchema, printSchema, visibilitySchema } from "../layout.ts";
+import {
+  chartPropsSchema,
+  gridPropsSchema,
+  insightPropsSchema,
+  kpiGridPropsSchema,
+  markdownPropsSchema,
+  switchPropsSchema,
+  tablePropsSchema,
+} from "./props.ts";
+
+/** A custom block definition that the schema package can validate (React-free). */
+export interface SchemaBlockDefinition<P extends z.ZodType = z.ZodType> {
+  readonly name: string;
+  readonly props: P;
+}
+
+export function defineSchemaBlock<P extends z.ZodType>(def: { name: string; props: P }): SchemaBlockDefinition<P> {
+  return { name: def.name, props: def.props };
+}
+
+export const BLOCK_TYPES = ["grid", "switch", "kpi_grid", "chart", "table", "insight", "markdown", "custom"] as const;
+export const CONTAINER_TYPES = ["grid", "switch"] as const;
+export type BlockType = (typeof BLOCK_TYPES)[number];
+
+function baseShape() {
+  return {
+    id: z.string().min(1),
+    title: z.string().optional(),
+    description: z.string().optional(),
+    dataset: z.string().min(1).optional(),
+    layout: layoutSchema.optional(),
+    visibility: visibilitySchema.optional(),
+    print: printSchema.optional(),
+  };
+}
+
+/**
+ * Builds the schema of every block type with the given `children` schema.
+ * Node schemas (per-block validation) use `z.array(z.unknown())`; the authoring tree uses the recursive union.
+ */
+export function buildBlockSchemas<C extends z.ZodType>(children: C) {
+  const base = baseShape();
+  return {
+    grid: extensible({ ...base, type: z.literal("grid"), props: gridPropsSchema.optional(), children }),
+    switch: extensible({ ...base, type: z.literal("switch"), props: switchPropsSchema, children }),
+    kpi_grid: extensible({ ...base, type: z.literal("kpi_grid"), props: kpiGridPropsSchema }),
+    chart: extensible({ ...base, type: z.literal("chart"), dataset: z.string().min(1), props: chartPropsSchema }),
+    table: extensible({
+      ...base,
+      type: z.literal("table"),
+      dataset: z.string().min(1),
+      props: tablePropsSchema.optional(),
+    }),
+    insight: extensible({ ...base, type: z.literal("insight"), props: insightPropsSchema }),
+    markdown: extensible({ ...base, type: z.literal("markdown"), props: markdownPropsSchema }),
+    custom: extensible({ ...base, type: z.literal("custom"), name: z.string().min(1), props: z.unknown().optional() }),
+  };
+}
+
+export function buildCustomVariant(def: SchemaBlockDefinition) {
+  return extensible({ ...baseShape(), type: z.literal("custom"), name: z.literal(def.name), props: def.props });
+}
+
+/** Per-block schemas: containers' children are validated one by one afterwards. */
+export const nodeSchemas = buildBlockSchemas(z.array(z.unknown()));
+
+type NodeOutput<K extends BlockType> = z.output<(typeof nodeSchemas)[K]>;
+type WithoutChildren<T> = Omit<T, "children">;
+
+export type GridBlock = WithoutChildren<NodeOutput<"grid">>;
+export type SwitchBlock = WithoutChildren<NodeOutput<"switch">>;
+export type KpiGridBlock = NodeOutput<"kpi_grid">;
+export type ChartBlock = NodeOutput<"chart">;
+export type TableBlock = NodeOutput<"table">;
+export type InsightBlock = NodeOutput<"insight">;
+export type MarkdownBlock = NodeOutput<"markdown">;
+export type CustomBlock = NodeOutput<"custom">;
+
+/** A validated block without its children (see `BlockNode` for the tree). */
+export type Block =
+  | GridBlock
+  | SwitchBlock
+  | KpiGridBlock
+  | ChartBlock
+  | TableBlock
+  | InsightBlock
+  | MarkdownBlock
+  | CustomBlock;
+
+/** Authoring types: a document as written by a batch job. */
+export type ContainerBlockInput = (GridBlock | SwitchBlock) & { children: BlockInput[] };
+export type BlockInput = ContainerBlockInput | KpiGridBlock | ChartBlock | TableBlock | InsightBlock | MarkdownBlock | CustomBlock;

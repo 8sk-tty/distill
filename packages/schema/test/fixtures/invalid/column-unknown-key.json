@@ -1,0 +1,50 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "t",
+        "type": "table",
+        "dataset": "m"
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date",
+          "width": 120
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "sales": 100
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 120
+        }
+      ]
+    }
+  }
+}

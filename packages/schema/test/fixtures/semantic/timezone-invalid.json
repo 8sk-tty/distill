@@ -1,0 +1,12 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "最小",
+    "timezone": "Mars/Olympus"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": []
+  }
+}
