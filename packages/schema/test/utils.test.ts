@@ -346,3 +346,42 @@ describe("strict mode: unknown-key diagnostic paths", () => {
     expect(strictDiags(child, { blocks: [funnelBlock] })).toEqual([["unknown_key", "error", ["root", "children", 0, "props", "steps", 0]]]);
   });
 });
+
+describe("strict mode: unknown-key diagnostics for datasets and filters", () => {
+  const doc = (extra: Record<string, unknown>) => ({ version: "1", meta: { title: "t" }, root: { id: "root", type: "grid", children: [] }, ...extra });
+  const strictDiags = (extra: Record<string, unknown>) =>
+    safeParseDocument(doc(extra), { strict: true }).diagnostics.map((d) => [d.code, d.severity, d.path] as const);
+  const col = { key: "a", type: "number" };
+
+  test("a dataset column's unknown key is reported at the column, like tolerant mode", () => {
+    const datasets = { d: { type: "inline", columns: [{ ...col, zzz: 1 }], rows: [] } };
+    expect(strictDiags({ datasets })).toEqual([["unknown_key", "error", ["datasets", "d", "columns", 0]]]);
+    expect(safeParseDocument(doc({ datasets })).diagnostics.map((d) => d.path)).toEqual([["datasets", "d", "columns", 0]]);
+  });
+
+  test("a dataset keeps its invalid status and reason in strict mode", () => {
+    const r = safeParseDocument(doc({ datasets: { d: { type: "inline", columns: [col], rows: [], cache: true } } }), { strict: true });
+    if (!r.success) throw new Error("expected success");
+    const d = r.document.datasets.d;
+    expect(d?.status === "invalid" && d.reason).toBe("unknown_key");
+    expect(r.diagnostics.map((x) => [x.code, x.path])).toEqual([["unknown_key", ["datasets", "d"]]]);
+  });
+
+  test("a filter's unknown key is reported at the object that holds it, like tolerant mode", () => {
+    const filters = [{ id: "f", type: "select", bindings: [{ dataset: "d", field: "a", zzz: 1 }] }];
+    expect(strictDiags({ filters })).toEqual([["unknown_key", "error", ["filters", 0, "bindings", 0]]]);
+    expect(safeParseDocument(doc({ filters })).diagnostics.map((d) => d.path)).toEqual([["filters", 0, "bindings", 0]]);
+  });
+
+  test("a filter with a structural error is still filter_invalid at the filter", () => {
+    expect(strictDiags({ filters: [{ id: "f", type: "nope", bindings: [] }] })).toEqual([["filter_invalid", "error", ["filters", 0]]]);
+  });
+
+  test("the unknown-key message names the keys without repeating the path", () => {
+    const root = { id: "root", type: "grid", children: [{ id: "m", type: "markdown", props: { content: "x", smooth: true } }] };
+    const m = safeParseDocument(doc({ root }), { strict: true }).diagnostics[0]?.message;
+    expect(m).toContain("smooth");
+    expect(m).not.toContain("props:");
+    expect(m).not.toContain("is invalid");
+  });
+});
