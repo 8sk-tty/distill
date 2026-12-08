@@ -68,18 +68,17 @@ describe("chart block markup (server render)", () => {
       const html = render({ chartType, mode: "report", target: "print", width: { kind: "flow", width: "full" } });
       expect(html).toContain('role="img"');
       expect(html).toContain('aria-label="月次売上"');
-      expect(html).toContain("<svg");
+      // Recharts draws nothing on the server: the sized wrapper is there, the SVG comes after mount.
+      expect(html).toContain("recharts-wrapper");
     }
   });
-  test("print target: svg has exactly the PRINT_CHART size for full and half", () => {
+  test("print target: the plot box has exactly the PRINT_CHART size for full and half", () => {
     const full = render({ target: "print", mode: "report", width: { kind: "flow", width: "full" } });
-    expect(full).toContain(`width="${PRINT_CHART.full.width}"`);
-    expect(full).toContain(`height="${PRINT_CHART.full.height}"`);
+    expect(full).toContain(`width:${PRINT_CHART.full.width}px;height:${PRINT_CHART.full.height}px`);
     const half = render({ target: "print", mode: "report", width: { kind: "flow", width: "half" } });
-    expect(half).toContain(`width="${PRINT_CHART.half.width}"`);
-    expect(half).toContain(`height="${PRINT_CHART.half.height}"`);
+    expect(half).toContain(`width:${PRINT_CHART.half.width}px;height:${PRINT_CHART.half.height}px`);
     const grid = render({ target: "print", mode: "report", width: { kind: "grid", span: 6 } });
-    expect(grid).toContain(`width="${PRINT_CHART.half.width}"`);
+    expect(grid).toContain(`width:${PRINT_CHART.half.width}px;height:${PRINT_CHART.half.height}px`);
   });
   test("legend is real text, one item per series, with chart colour variables and no hex", () => {
     const html = render({ target: "print", mode: "report", series: [{ field: "sales" }, { field: "mrr", label: "MRR" }], stacked: true });
@@ -94,9 +93,11 @@ describe("chart block markup (server render)", () => {
     expect(html).not.toContain("recharts-bar");
     expect(html).not.toContain('data-distill-settled="success"');
   });
-  test("screen report renders on the server with the initial size (no window access)", () => {
+  test("screen report renders on the server without window access: a fixed-height responsive box, not settled", () => {
     const html = render({ mode: "report", target: "screen", tier: "narrow" });
-    expect(html).toContain("<svg");
+    expect(html).toContain("recharts-responsive-container");
+    expect(html).toContain("height:240px");
+    expect(html).not.toContain("data-distill-settled");
   });
   test("empty data → empty message and data-distill-settled=empty", () => {
     const data: DatasetState = { kind: "inline", status: "empty", columns, rows: [], total: 0, sort: [], setSort: () => {} };
