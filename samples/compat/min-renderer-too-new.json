@@ -1,0 +1,23 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "新しい版が必要",
+    "locale": "ja-JP",
+    "currency": "JPY"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "a",
+        "type": "markdown",
+        "props": {
+          "content": "この文書は Distill 9.0.0 以上を想定"
+        }
+      }
+    ]
+  },
+  "minRenderer": "9.0.0"
+}

@@ -15,3 +15,10 @@ test-results/
 
 # OS
 .DS_Store
+
+# app build output
+.next/
+apps/playground/dist/
+e2e/hosts/*/dist/
+e2e/hosts/tw4/public/host.css
+e2e/hosts/tw3/public/host.css

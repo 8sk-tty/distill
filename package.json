@@ -6,7 +6,9 @@
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "e2e": "pnpm --filter distill-e2e test",
+    "check:consumers": "pnpm --filter \"./e2e/consumers/*\" run --if-present check:types && pnpm --filter distill-consumer-node run check"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",

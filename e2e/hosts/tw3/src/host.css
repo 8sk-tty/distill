@@ -1,0 +1,12 @@
+/* Host fixture: Tailwind v3 + shadcn-style variables (v3 HSL number form). */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222.2 84% 4.9%;
+  --primary: 222.2 47.4% 11.2%;
+  --chart-1: 12 76% 61%;
+  --radius: 0.5rem;
+}
+.host-header { @apply p-4 text-lg font-bold; }

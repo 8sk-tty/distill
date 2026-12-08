@@ -1,0 +1,73 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "受注一覧（10万行）",
+    "locale": "ja-JP",
+    "currency": "JPY",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "orders": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [
+        {
+          "key": "orderId",
+          "label": "受注ID",
+          "type": "string"
+        },
+        {
+          "key": "customer",
+          "label": "顧客",
+          "type": "string"
+        },
+        {
+          "key": "plan",
+          "label": "プラン",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "金額",
+          "type": "number",
+          "format": {
+            "style": "currency"
+          }
+        },
+        {
+          "key": "orderedAt",
+          "label": "受注日時",
+          "type": "datetime",
+          "format": {
+            "dateStyle": "short",
+            "timeStyle": "short"
+          }
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "orders-table",
+        "type": "table",
+        "title": "受注明細",
+        "dataset": "orders",
+        "print": {
+          "maxRows": 200
+        },
+        "props": {
+          "defaultSort": [
+            {
+              "field": "orderedAt",
+              "dir": "desc"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

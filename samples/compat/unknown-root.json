@@ -1,0 +1,20 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "未知のルート"
+  },
+  "root": {
+    "id": "root",
+    "type": "carousel",
+    "children": [
+      {
+        "id": "a",
+        "type": "markdown",
+        "props": {
+          "content": "A"
+        }
+      }
+    ]
+  }
+}

@@ -19,9 +19,11 @@
 - 報告の送信先: 既定の `claude-dev`
 
 ## 検証コマンド（すべて実行確認済みのものだけ書く）
-- テスト: `pnpm test`（各パッケージで `bun test`）
+- テスト: `pnpm test`（各パッケージで `bun test`。react パッケージは `--conditions=distill-source` でソースを参照）
 - 型: `pnpm typecheck`
-- ビルド: `pnpm build`、続けて `pnpm --filter @8sk-tty/distill-schema smoke`（Node の ESM で dist を import）
+- ビルド: `pnpm build`（schema → react → apps / hosts の順）、続けて `pnpm --filter @8sk-tty/distill-schema smoke`
+- 利用者側の確認: `pnpm check:consumers`（`pnpm build` の後。React 18.3 / 19 で dist の型、Node の ESM で schema を import）
+- e2e: `pnpm e2e`（Playwright。初回は `pnpm --filter distill-e2e exec playwright install chromium`。Playground を 5173 番で起動する）
 - スキーマを変えたら `pnpm --filter @8sk-tty/distill-schema generate:json-schema` で `schema/v1.json` を作り直す（テストで差分を検出）。JSON Schema のスナップショットは `bun test -u` で更新し、差分をレビューする
 
 - テスト・型・lint の対象から `.worktrees/` を除外する（メインのチェックアウトで走らせると、ネストした worktree の複製コードまで拾う）。各 worktree の中で実行する。

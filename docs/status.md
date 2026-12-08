@@ -28,7 +28,6 @@
 - **範囲外**: SQL・集計、LLM の呼び出し、サーバー側でのPDF生成、PowerPoint 出力。DnD ビルダーは本体に含めず、別アプリ（`apps/studio`）として作る。
 
 ## 未確認
-- Recharts 3 が react-is を peer 依存として要求するか（依存を追加するときに確認）。
 - `@page` の余白領域にページ番号などを出す方法の、ブラウザごとの対応状況（v0.2 で使う）。
 - iOS Safari で `afterprint` が確実に発火するか。Firefox と Safari の改ページの挙動。
 - Tailwind v4 の `@property --tw-*` がホスト側の定義と衝突しないか。
@@ -39,6 +38,7 @@
    - peerDependencies: react、react-dom、zod
    - ランタイム依存: recharts、@tanstack/react-table、@tanstack/react-virtual、react-markdown、remark-gfm
    - 開発用: tailwindcss、tsdown、typescript、@playwright/test、@changesets/cli、vite、next
+   - 追加承認（2026-12-08）: ajv、@types/bun（schema の開発用）、react-is（Recharts 3 が peer 依存として要求。react のランタイム依存）、@types/react・@types/react-dom（18 と 19）、@tailwindcss/cli、@vitejs/plugin-react、jsonc-parser（Playground だけ）、@axe-core/playwright（e2e）、tailwindcss 3.4.19（e2e の v3 ホストだけ）
 2. プロジェクトの土台を作る（AGENTS.md、GLOSSARY.md、`docs/adr/`）。→ 済み（`docs/roadmap.md` は設計書からの下書き）。検証コマンドは手順4で追加する。
 3. ADR を3本起草し、承認をもらう。→ 承認済み（2026-12-08）。
    - [0001: 責任範囲](adr/0001-scope-of-responsibility.md)

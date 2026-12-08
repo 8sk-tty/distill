@@ -1,0 +1,8 @@
+/*
+ * Distill stylesheet (ADR 0003). Tailwind v4 theme + utilities only (no preflight),
+ * `ds:` prefix, everything inside `@layer distill`. Owned by T1.10 from stage 1 on.
+ */
+@layer distill.theme, distill.base, distill.utilities;
+
+@import "tailwindcss/theme.css" layer(distill.theme) prefix(ds);
+@import "tailwindcss/utilities.css" layer(distill.utilities) prefix(ds) source("../");

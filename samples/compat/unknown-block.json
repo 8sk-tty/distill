@@ -1,0 +1,37 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "未知のブロック",
+    "locale": "ja-JP",
+    "currency": "JPY"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "before",
+        "type": "markdown",
+        "props": {
+          "content": "前のブロック"
+        }
+      },
+      {
+        "id": "future",
+        "type": "timeline",
+        "title": "未来のブロック",
+        "props": {
+          "events": []
+        }
+      },
+      {
+        "id": "after",
+        "type": "markdown",
+        "props": {
+          "content": "後のブロック"
+        }
+      }
+    ]
+  }
+}

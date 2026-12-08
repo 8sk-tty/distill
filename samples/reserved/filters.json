@@ -1,0 +1,174 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "filters（v0.2 予約）",
+    "locale": "ja-JP",
+    "currency": "JPY"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "a",
+        "type": "markdown",
+        "props": {
+          "content": "フィルタは v0.2 から"
+        }
+      }
+    ]
+  },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "月",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "売上",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "notation": "compact",
+            "maximumFractionDigits": 1
+          }
+        },
+        {
+          "key": "new",
+          "label": "新規受注",
+          "type": "number"
+        },
+        {
+          "key": "mrr",
+          "label": "MRR",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "notation": "compact",
+            "maximumFractionDigits": 1
+          }
+        },
+        {
+          "key": "churn",
+          "label": "解約率",
+          "type": "number",
+          "format": {
+            "style": "percent",
+            "maximumFractionDigits": 1
+          }
+        }
+      ],
+      "rows": [
+        {
+          "month": "2025-12-01",
+          "sales": 8100000,
+          "new": 729,
+          "mrr": 3100000,
+          "churn": 0.012
+        },
+        {
+          "month": "2026-01-01",
+          "sales": 8400000,
+          "new": 756,
+          "mrr": 3200000,
+          "churn": 0.0117
+        },
+        {
+          "month": "2026-02-01",
+          "sales": 8900000,
+          "new": 801,
+          "mrr": 3300000,
+          "churn": 0.0114
+        },
+        {
+          "month": "2026-03-01",
+          "sales": 9200000,
+          "new": 827,
+          "mrr": 3500000,
+          "churn": 0.0111
+        },
+        {
+          "month": "2026-04-01",
+          "sales": 9000000,
+          "new": 810,
+          "mrr": 3600000,
+          "churn": 0.0108
+        },
+        {
+          "month": "2026-05-01",
+          "sales": 9600000,
+          "new": 864,
+          "mrr": 3800000,
+          "churn": 0.0105
+        },
+        {
+          "month": "2026-06-01",
+          "sales": 10100000,
+          "new": 909,
+          "mrr": 3900000,
+          "churn": 0.0102
+        },
+        {
+          "month": "2026-07-01",
+          "sales": 10400000,
+          "new": 936,
+          "mrr": 4099999,
+          "churn": 0.0099
+        },
+        {
+          "month": "2026-08-01",
+          "sales": 10000000,
+          "new": 900,
+          "mrr": 4200000,
+          "churn": 0.0096
+        },
+        {
+          "month": "2026-09-01",
+          "sales": 10200000,
+          "new": 917,
+          "mrr": 4400000,
+          "churn": 0.0093
+        },
+        {
+          "month": "2026-10-01",
+          "sales": 11030000,
+          "new": 992,
+          "mrr": 4600000,
+          "churn": 0.009
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 12400000,
+          "new": 1116,
+          "mrr": 4900000,
+          "churn": 0.0087
+        }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "plan",
+      "type": "multi_select",
+      "label": "プラン",
+      "options": [
+        "Starter",
+        "Pro"
+      ],
+      "bindings": [
+        {
+          "dataset": "m",
+          "field": "month"
+        }
+      ]
+    }
+  ]
+}
