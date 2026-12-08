@@ -6,8 +6,8 @@ import type { Column, Formatters, Row, SortSpec } from "../../types.ts";
 import { HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
 import { ariaSortFor } from "./logic.ts";
 
-const BORDER = "ds:border-b ds:border-[color-mix(in_oklab,var(--ds-fg)_14%,transparent)]";
-const MUTED_BG = "ds:bg-[color-mix(in_oklab,var(--ds-fg)_12%,transparent)]";
+const BORDER = "ds:border-b ds:border-[color-mix(in_oklab,var(--ds-fg,currentColor)_14%,transparent)]";
+const MUTED_BG = "ds:bg-[color-mix(in_oklab,var(--ds-fg,currentColor)_12%,transparent)]";
 
 const ALIGN_CLASS = { left: "ds:text-left", center: "ds:text-center", right: "ds:text-right" } as const;
 const JUSTIFY_CLASS = { left: "ds:justify-start", center: "ds:justify-center", right: "ds:justify-end" } as const;
@@ -59,7 +59,7 @@ export function TableElement({ columns, sort = [], onSort, sticky = false, rowCo
               "ds:font-semibold",
               BORDER,
               ALIGN_CLASS[alignOf(column)],
-              sticky ? "ds:sticky ds:top-0 ds:z-10 ds:bg-(--ds-bg)" : "",
+              sticky ? "ds:sticky ds:top-0 ds:z-10 ds:bg-[var(--ds-bg,Canvas)]" : "",
               onSort ? "ds:p-0" : "ds:truncate ds:px-3",
             ]
               .filter(Boolean)
@@ -70,7 +70,7 @@ export function TableElement({ columns, sort = [], onSort, sticky = false, rowCo
                   <button
                     type="button"
                     onClick={() => onSort(column.key)}
-                    className={`ds:flex ds:w-full ds:cursor-pointer ds:items-center ds:gap-1 ds:px-3 ds:font-semibold ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(--ds-primary) ${JUSTIFY_CLASS[alignOf(column)]}`}
+                    className={`ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:text-sm ds:font-semibold ds:[font-family:inherit] ds:text-inherit ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(--ds-primary) ${JUSTIFY_CLASS[alignOf(column)]}`}
                     style={{ minHeight: MIN_TOUCH_TARGET_PX, height: HEADER_HEIGHT_PX }}
                     title={label}
                   >
