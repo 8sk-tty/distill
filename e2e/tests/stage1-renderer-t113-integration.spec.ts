@@ -217,4 +217,59 @@ test.describe("(d) A4 content width", () => {
     expect(problems, problems.join("\n")).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
+
+  // target=print gives charts FIXED sizes (PRINT_CHART: full 703 x 300, half 343 x 240) which are wider than
+  // the Card content box (block width minus its chrome), so the chart overflows its block by ~17 px.
+  // Known defect in src/blocks/chart and src/ui/card (not fixed here). test.fail() keeps the suite green and
+  // turns into a failure, as a reminder to remove it, when the defect is fixed.
+  test(
+    "A4 702 target=print: a full and a half chart fit inside their blocks",
+    { annotation: { type: "T2.2", description: "A4 chart overflow: Card chrome vs fixed print chart size" } },
+    async ({ page }) => {
+      test.fail();
+      const consoleErrors = watchConsole(page);
+      await open(page, "clean/monthly-report", A4, { mode: "report", target: "print" });
+      await waitReady(page);
+      await expect(root(page)).toHaveAttribute("data-distill-tier", "print");
+
+      const m = await page.evaluate((ids) => {
+        const rr = (document.querySelector("[data-distill-root]") as HTMLElement).getBoundingClientRect();
+        const charts = ids.map((id) => {
+          const block = document.querySelector(`[data-distill-block="${id}"]`) as HTMLElement;
+          const bb = block.getBoundingClientRect();
+          // the chart svg is the widest svg in the block (the legend / icons are small)
+          const svg = [...block.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
+          const sb = svg?.getBoundingClientRect();
+          const card = block.querySelector("section") as HTMLElement | null;
+          return {
+            id,
+            block: { left: bb.left, right: bb.right, width: bb.width },
+            svg: sb ? { left: sb.left, right: sb.right, width: sb.width } : undefined,
+            card: card ? { scrollWidth: card.scrollWidth, clientWidth: card.clientWidth } : undefined,
+          };
+        });
+        return { root: { left: rr.left, right: rr.right, width: rr.width }, charts, doc: { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth } };
+      }, ["sales-chart", "mrr-chart", "tokyo", "osaka"]);
+
+      console.log(`[T1.13 d-print] root left=${m.root.left} right=${m.root.right} width=${m.root.width}; document scrollWidth=${m.doc.scroll} clientWidth=${m.doc.client} (diff ${m.doc.scroll - m.doc.client})`);
+      for (const c of m.charts) {
+        console.log(
+          `[T1.13 d-print] ${c.id}: block ${c.block.left.toFixed(2)}..${c.block.right.toFixed(2)} (width ${c.block.width.toFixed(2)}); ` +
+            `svg ${c.svg ? `${c.svg.left.toFixed(2)}..${c.svg.right.toFixed(2)} (width ${c.svg.width.toFixed(2)})` : "none"}; ` +
+            `card scrollWidth=${c.card?.scrollWidth} clientWidth=${c.card?.clientWidth}`,
+        );
+      }
+      await shot(page, "t113-a4-print-702.png");
+
+      const problems = [
+        ...(m.doc.scroll > m.doc.client ? [`document scrollWidth ${m.doc.scroll} > clientWidth ${m.doc.client}`] : []),
+        ...m.charts.flatMap((c) => [
+          ...(c.svg && c.svg.right > c.block.right + 0.5 ? [`${c.id}: svg right ${c.svg.right.toFixed(2)} > block right ${c.block.right.toFixed(2)} (svg width ${c.svg.width.toFixed(2)}, block width ${c.block.width.toFixed(2)})`] : []),
+          ...(c.card && c.card.scrollWidth > c.card.clientWidth ? [`${c.id}: Card section scrollWidth ${c.card.scrollWidth} > clientWidth ${c.card.clientWidth}`] : []),
+        ]),
+      ];
+      expect(problems, problems.join("\n")).toEqual([]);
+      expect(consoleErrors).toEqual([]);
+    },
+  );
 });
