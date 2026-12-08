@@ -1,102 +1,189 @@
-// STUB (stage 0). Owner from stage 1: T1.1. Keep the exported component, props and handle,
-// and the calls into the print seams (stage 2 implements them without editing this folder).
+// Composition root of the renderer (T1.1). Keeps the exported component, props and handle, and
+// the calls into the print seams (stage 2 implements them without editing this folder).
 import { safeParseDocument } from "@8sk-tty/distill-schema";
-import { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { DataProvider } from "../data/index.tsx";
 import { createFormatters, getMessages } from "../i18n/index.ts";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
+import { visibleNodes } from "../layout/index.ts";
 import { useTier } from "../layout/index.ts";
 import { useBrowserPrintSnapshot } from "../print/fallback/index.ts";
 import { usePrintingMarker, usePrintPipeline } from "../print/pipeline/seams.ts";
 import { ReadinessProvider } from "../ready/index.tsx";
-import type { BlockDefinition, DistillHandle, DistillRendererProps, DistillState, Resolver } from "../types.ts";
-import { Fallback } from "../ui/index.tsx";
+import type { BlockDefinition, DistillErrorEvent, DistillHandle, DistillRendererProps, DistillState, RendererDiagnostic, Resolver, SortSpec } from "../types.ts";
+import { Banner } from "../ui/index.tsx";
 import { VERSION } from "../version.ts";
 import { BlockFrame } from "./block-frame.tsx";
 import { RenderContext } from "./context.ts";
+import { dataPurpose } from "./data-purpose.ts";
+import { analyzeCapabilities, createReporter, effectiveModeOf, planStaticEmit, timeoutDiagnostics, type Reporter } from "./diagnostics.ts";
+import { SettlingFallback } from "./fallbacks.tsx";
+import { InternalsContext, type RendererInternals } from "./internals.ts";
+import { PrintCopy } from "./print-copy.tsx";
 import { createRegistry } from "./registry.ts";
+import { rootStyle, rootWidth } from "./root.ts";
+import { buildGenerationKey, nextDocumentVersion, resolverKeySet, resolverKeyString, stableArray, type VersionedResult } from "./stability.ts";
+import { applySort, applySwitch, initialState, resolveControlledState } from "./state.ts";
 
-const EMPTY_STATE: DistillState = { switch: {}, sort: {} };
 const NO_BLOCKS: readonly BlockDefinition[] = [];
-
-/** R1: keeps the previous array while its elements are the same. */
-function useStableArray<T>(next: readonly T[]): readonly T[] {
-  const ref = useRef(next);
-  const prev = ref.current;
-  if (prev.length !== next.length || prev.some((v, i) => !Object.is(v, next[i]))) ref.current = next;
-  return ref.current;
-}
+const NO_RESOLVERS: Record<string, Resolver> = {};
+const NO_DATASETS = {};
 
 export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(function DistillRenderer(props, ref) {
   const { document: input, mode = "dashboard", target = "screen", theme = "default", locale } = props;
   const rootRef = useRef<HTMLDivElement>(null);
-  const blocks = useStableArray(props.blocks ?? NO_BLOCKS);
-  // R1: resolvers are read through a ref; a new object identity never refetches.
-  const resolversRef = useRef<Record<string, Resolver>>({});
-  resolversRef.current = props.resolvers ?? {};
+
+  // R1: the latest props are read through a ref by every callback below (no dependency).
+  const latest = useRef(props);
+  latest.current = props;
+  const emit = useCallback((e: DistillErrorEvent) => latest.current.onError?.(e), []);
+
+  // R1: `blocks` is compared element by element; `resolvers` are read at call time.
+  const blocksRef = useRef<readonly BlockDefinition[]>(NO_BLOCKS);
+  blocksRef.current = stableArray(blocksRef.current, props.blocks ?? NO_BLOCKS);
+  const blocks = blocksRef.current;
+  const resolversRef = useRef<Record<string, Resolver>>(NO_RESOLVERS);
+  resolversRef.current = props.resolvers ?? NO_RESOLVERS;
+  const resolverKeysStr = resolverKeyString(props.resolvers);
+  const resolverKeys = useMemo(() => resolverKeySet(resolverKeysStr), [resolverKeysStr]);
+
   const registry = useMemo(() => createRegistry(blocks), [blocks]);
   const result = useMemo(() => safeParseDocument(input, { rendererVersion: VERSION, blocks }), [input, blocks]);
-  const [inner, setInner] = useState<DistillState>({ ...EMPTY_STATE, ...props.defaultState });
-  const state = props.state ?? inner;
-  const setState = (next: DistillState) => {
-    if (!props.state) setInner(next);
-    props.onStateChange?.(next);
-  };
-  const browserPrint = useBrowserPrintSnapshot();
-  const effectiveTarget = browserPrint ? "print" : target;
-  const tier = useTier(rootRef, effectiveTarget);
-  const effectiveMode = mode === "slides" ? "report" : mode;
-  usePrintingMarker(target === "print");
-  const pipeline = usePrintPipeline({ rootRef, renderPrintTree: () => null });
-  useImperativeHandle(ref, () => ({ print: pipeline.print, getState: () => state }), [pipeline.print, state]);
-  // R1: state compared by value; document by identity.
-  const generationKey = `${effectiveMode}|${effectiveTarget}|${JSON.stringify(state)}`;
+  const versionRef = useRef<VersionedResult<typeof result> | undefined>(undefined);
+  versionRef.current = nextDocumentVersion(versionRef.current, result);
+  const version = versionRef.current.version;
+  const doc = result.success ? result.document : undefined;
+  const docRef = useRef(doc);
+  docRef.current = doc;
 
-  if (!result.success) {
-    return (
-      <div ref={rootRef} {...{ [ATTR.root]: "" }} className={props.className}>
-        <Fallback kind="invalid" message={getMessages(locale ?? "en").invalidBlock} />
-      </div>
-    );
+  // State: controlled (compared by value) or uncontrolled. The setters read the latest state, so
+  // two updates in one tick both survive.
+  const [inner, setInner] = useState<DistillState>(() => initialState(props.defaultState));
+  const innerRef = useRef(inner);
+  const stateRef = useRef<DistillState | undefined>(undefined);
+  stateRef.current = resolveControlledState(stateRef.current, props.state ?? inner);
+  const state = stateRef.current;
+  const getState = useCallback(() => latest.current.state ?? innerRef.current, []);
+  const update = useCallback(
+    (change: (s: DistillState) => DistillState) => {
+      const base = getState();
+      const next = change(base);
+      if (next === base) return;
+      if (latest.current.state === undefined) {
+        innerRef.current = next;
+        setInner(next);
+      }
+      latest.current.onStateChange?.(next);
+    },
+    [getState],
+  );
+  const setSwitch = useCallback((id: string, candidate: string) => update((s) => applySwitch(s, id, candidate)), [update]);
+  const setSort = useCallback((id: string, sort: SortSpec[]) => update((s) => applySort(s, id, sort)), [update]);
+
+  // Target: `target="print"` and the Ctrl+P snapshot both render the print tree.
+  const browserPrint = useBrowserPrintSnapshot();
+  const effectiveTarget = target === "print" || browserPrint ? "print" : "screen";
+  const effectiveMode = effectiveModeOf(mode);
+  const tier = useTier(rootRef, effectiveTarget);
+  usePrintingMarker(target === "print");
+
+  // R2: runtime diagnostics go through report(), deduplicated by code + path per document.
+  const reporterRef = useRef<{ version: number; reporter: Reporter } | undefined>(undefined);
+  if (reporterRef.current?.version !== version) {
+    reporterRef.current = { version, reporter: createReporter((d) => emit({ kind: "diagnostics", diagnostics: [d] })) };
   }
-  const doc = result.document;
-  const formatters = createFormatters({ locale, meta: doc.meta });
-  const ctx: RenderContextValue = {
-    document: doc,
-    mode: effectiveMode,
-    target: effectiveTarget,
-    theme,
-    tier,
-    formatters,
-    state,
-    setSwitch: (id, c) => setState({ ...state, switch: { ...state.switch, [id]: c } }),
-    setSort: (id, s) => setState({ ...state, sort: { ...state.sort, [id]: s } }),
-    registry,
-    report: () => {},
-    emit: (e) => props.onError?.(e),
-    scrollElement: props.scrollElement,
-  };
+  const report = useCallback((d: RendererDiagnostic) => reporterRef.current?.reporter.report(d), []);
+  const onResolverError = useCallback(
+    (blockId: string, sourceKey: string, error: unknown) => emit({ kind: "resolver", blockId, sourceKey, error }),
+    [emit],
+  );
+  const onTimeout = useCallback(
+    (keys: string[]) => {
+      if (docRef.current) for (const d of timeoutDiagnostics(docRef.current, keys)) report(d);
+    },
+    [report],
+  );
+  const onReady = useCallback((info: { errors: number }) => latest.current.onReady?.(info), []);
+
+  // R2: parser + capability diagnostics, emitted once per (document, effective mode), in one effect.
+  const capability = useMemo(() => (doc ? analyzeCapabilities(doc, mode, registry.custom) : undefined), [doc, mode, registry]);
+  const emittedRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const plan = planStaticEmit(emittedRef.current, result, capability?.diagnostics ?? [], version, effectiveMode);
+    emittedRef.current = plan.key;
+    if (plan.event) emit(plan.event);
+  }, [result, capability, version, effectiveMode, emit]);
+
+  const formatters = useMemo(() => (doc ? createFormatters({ locale, meta: doc.meta }) : undefined), [doc, locale]);
+  const purpose = dataPurpose({ targetProp: target, browserPrint, printCopy: false });
+  const readyTimeout = props.readyTimeout ?? DEFAULT_READY_TIMEOUT_MS;
+  const internals = useMemo<RendererInternals>(
+    () => ({ dataPurpose: purpose, resolverKeys, documentVersion: version, readyTimeout }),
+    [purpose, resolverKeys, version, readyTimeout],
+  );
+  const ctx = useMemo<RenderContextValue | undefined>(
+    () =>
+      doc && formatters
+        ? {
+            document: doc,
+            mode: effectiveMode,
+            target: effectiveTarget,
+            theme,
+            tier,
+            formatters,
+            state,
+            setSwitch,
+            setSort,
+            registry,
+            report,
+            emit,
+            scrollElement: props.scrollElement,
+          }
+        : undefined,
+    [doc, formatters, effectiveMode, effectiveTarget, theme, tier, state, setSwitch, setSort, registry, report, emit, props.scrollElement],
+  );
+
+  const pipeline = usePrintPipeline({ rootRef, renderPrintTree: () => (ctx ? <PrintCopy /> : null) });
+  useImperativeHandle(ref, () => ({ print: pipeline.print, getState }), [pipeline.print, getState]);
+
+  const generationKey = buildGenerationKey({ version, mode: effectiveMode, target: effectiveTarget, state });
+  const messages = getMessages(ctx?.formatters.locale ?? locale ?? "en");
+
+  let body;
+  if (ctx && doc) {
+    body = (
+      <RenderContext.Provider value={ctx}>
+        <InternalsContext.Provider value={internals}>
+          {result.success && result.rendererSatisfied === false && doc.minRenderer !== undefined && (
+            <Banner tone="warning">{messages.rendererTooOld.replace("{version}", doc.minRenderer)}</Banner>
+          )}
+          {/* R3: the root is filtered too, so a hidden root never mounts a frame. */}
+          {visibleNodes([doc.root], effectiveMode).map((n) => (
+            <BlockFrame key={n.path} node={n} width={rootWidth(n, effectiveMode, tier)} />
+          ))}
+          {/* The print copy mounts only while the pipeline asks for it. */}
+          {pipeline.portal}
+        </InternalsContext.Provider>
+      </RenderContext.Provider>
+    );
+  } else {
+    // The whole document cannot be read: one fallback; it settles "error" so automated PDFs see it.
+    body = <SettlingFallback settleKey="document" kind="invalid" message={messages.invalidBlock} />;
+  }
+
   return (
     <div
       ref={rootRef}
       className={["ds-root", props.className].filter(Boolean).join(" ")}
+      style={rootStyle(effectiveTarget)}
       {...{ [ATTR.root]: "", [ATTR.mode]: effectiveMode, [ATTR.target]: effectiveTarget, [ATTR.tier]: tier, [ATTR.theme]: theme }}
     >
-      <RenderContext.Provider value={ctx}>
-        <DataProvider options={{ datasets: doc.datasets, resolvers: resolversRef.current, onResolverError: () => {}, report: () => {} }}>
-          <ReadinessProvider
-            generationKey={[input, generationKey]}
-            timeout={props.readyTimeout ?? DEFAULT_READY_TIMEOUT_MS}
-            rootRef={rootRef}
-            onReady={(info) => props.onReady?.(info)}
-            onTimeout={() => {}}
-          >
-            <BlockFrame node={doc.root} width={{ kind: "grid", span: 12 }} />
-            {pipeline.portal}
-          </ReadinessProvider>
-        </DataProvider>
-      </RenderContext.Provider>
+      <DataProvider options={{ datasets: doc?.datasets ?? NO_DATASETS, resolvers: resolversRef.current, onResolverError, report }}>
+        <ReadinessProvider generationKey={generationKey} timeout={readyTimeout} rootRef={rootRef} onReady={onReady} onTimeout={onTimeout}>
+          {body}
+        </ReadinessProvider>
+      </DataProvider>
     </div>
   );
 });
