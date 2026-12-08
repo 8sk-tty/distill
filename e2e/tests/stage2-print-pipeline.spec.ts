@@ -23,6 +23,8 @@ interface PrintCall {
 declare global {
   interface Window {
     __printLog: PrintCall[];
+    /** Recorded by the fixture's remote resolver (apps/playground/src/e2e-print/pages.tsx). */
+    __printProbe?: { resolverCalls: { purpose: string; page: number; pageSize: number }[] };
   }
 }
 
