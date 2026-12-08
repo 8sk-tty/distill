@@ -67,6 +67,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
         title={b.title}
         message={messages.missingResolver}
         blockId={b.id}
+        shownKey={internals.documentVersion}
         onShown={() => ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))}
       />
     );
@@ -130,7 +131,10 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
  * Mirrors the block's settle status on the block element (`data-distill-status`). `useBlockSettle`
  * hides it (a non-async block settles by itself), so the frame owns the signal: it wraps
  * `reportSettled` and settles non-async blocks itself after commit. Changed inputs reset it to
- * "pending". The attribute is written through the element (a ref), NOT React state: a settle
+ * "pending". DOCUMENTED DIVERGENCE: the LAST explicit `reportSettled` of the block wins here (a ref
+ * table that failed and recovers on retry leaves "error"), and the frame's automatic "success"
+ * for a non-async block never overwrites an explicit report for the same inputs. Readiness and
+ * `data-distill-errors` keep the controller's first-status-per-inputs rule. The attribute is written through the element (a ref), NOT React state: a settle
  * never re-renders the frame, so a container's subtree does not re-render after commit because
  * of the mirror.
  */
@@ -144,14 +148,14 @@ function useSettleMirror(rawSettle: (status: SettleStatus) => void, isAsync: boo
   const reportSettled = useMemo(
     () => (status: SettleStatus) => {
       rawSettle(status);
-      mirror.record(status, inputs);
+      mirror.report(status, inputs);
     },
     [rawSettle, mirror, ...inputs],
   );
   useEffect(() => {
     // After the block's own effects (children first): a status it reported for these inputs wins.
     if (isAsync) mirror.sync(inputs);
-    else mirror.record("success", inputs);
+    else mirror.settleAuto(inputs);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- inputs is a fixed-length list compared element by element
   }, [isAsync, mirror, ...inputs]);
   return { attach: mirror.attach, reportSettled };

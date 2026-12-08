@@ -200,20 +200,52 @@ describe("status mirror writes the attribute through the element (no React state
       const m = createStatusMirror("data-s");
       m.attach(f.el);
       expect(f.attr()).toBe("pending");
-      m.record(status, ["a"]);
+      m.report(status, ["a"]);
       expect(f.attr()).toBe(status);
     }
   });
-  test("the FIRST status for the same inputs wins (a block's error is not overwritten by the frame's success)", () => {
+  test("the frame's automatic success never overwrites an explicit report for the same inputs", () => {
     const f = fakeEl();
     const m = createStatusMirror("data-s");
     m.attach(f.el);
     m.track(["a"]);
-    m.record("error", ["a"]); // the block, in its mount effect
-    m.record("success", ["a"]); // the frame, after the block's effects
+    m.report("error", ["a"]); // the block, in its mount effect
+    m.settleAuto(["a"]); // the frame, after the block's effects
     expect(f.attr()).toBe("error");
     m.sync(["a"]);
     expect(f.attr()).toBe("error");
+  });
+  test("the automatic success settles a block that reported nothing, and only once per inputs", () => {
+    const f = fakeEl();
+    const m = createStatusMirror("data-s");
+    m.attach(f.el);
+    m.track(["a"]);
+    m.settleAuto(["a"]);
+    expect(f.attr()).toBe("success");
+    m.report("empty", ["a"]); // an explicit report may still replace the automatic one
+    expect(f.attr()).toBe("empty");
+    m.settleAuto(["a"]);
+    expect(f.attr()).toBe("empty");
+  });
+  test("the LAST explicit report wins (a ref table that recovers on retry leaves 'error')", () => {
+    const f = fakeEl();
+    const m = createStatusMirror("data-s");
+    m.attach(f.el);
+    m.track(["a"]);
+    m.report("error", ["a"]);
+    expect(f.attr()).toBe("error");
+    m.report("success", ["a"]); // the retry succeeded
+    expect(f.attr()).toBe("success");
+    m.report("empty", ["a"]);
+    expect(f.attr()).toBe("empty");
+  });
+  test("a stale automatic success is dropped like a stale report", () => {
+    const f = fakeEl();
+    const m = createStatusMirror("data-s");
+    m.attach(f.el);
+    m.track(["a", 2]);
+    m.settleAuto(["a", 1]);
+    expect(f.attr()).toBe("pending");
   });
   test("a late report from an old render is not recorded under newer inputs", () => {
     const f = fakeEl();
@@ -221,24 +253,24 @@ describe("status mirror writes the attribute through the element (no React state
     m.attach(f.el);
     m.track(["a", 1]);
     m.track(["a", 2]); // newer render
-    m.record("success", ["a", 1]); // a stale wrapper reports
+    m.report("success", ["a", 1]); // a stale wrapper reports
     m.sync(["a", 2]);
     expect(f.attr()).toBe("pending");
-    m.record("empty", ["a", 2]);
+    m.report("empty", ["a", 2]);
     expect(f.attr()).toBe("empty");
-    m.record("success", ["a", 1]); // still stale: must not clobber the current status
+    m.report("success", ["a", 1]); // still stale: must not clobber the current status
     expect(f.attr()).toBe("empty");
   });
   test("changed inputs reset it to pending on sync; the same inputs keep it", () => {
     const f = fakeEl();
     const m = createStatusMirror("data-s");
     m.attach(f.el);
-    m.record("success", ["a", 1]);
+    m.report("success", ["a", 1]);
     m.sync(["a", 1]);
     expect(f.attr()).toBe("success");
     m.sync(["a", 2]);
     expect(f.attr()).toBe("pending");
-    m.record("success", ["a", 2]); // the block settled for the new inputs
+    m.report("success", ["a", 2]); // the block settled for the new inputs
     m.sync(["a", 2]);
     expect(f.attr()).toBe("success");
   });
@@ -246,15 +278,15 @@ describe("status mirror writes the attribute through the element (no React state
     const f = fakeEl();
     const m = createStatusMirror("data-s");
     m.attach(f.el);
-    m.record("success", ["a"]);
+    m.report("success", ["a"]);
     const w = f.writes();
-    m.record("success", ["a"]);
+    m.report("success", ["a"]);
     m.sync(["a"]);
     expect(f.writes()).toBe(w);
   });
   test("before the element exists (or after it unmounted) nothing throws, and attach does not rewrite", () => {
     const m = createStatusMirror("data-s");
-    m.record("success", ["a"]);
+    m.report("success", ["a"]);
     const f = fakeEl();
     m.attach(f.el);
     m.attach(null);
@@ -264,7 +296,7 @@ describe("status mirror writes the attribute through the element (no React state
   test("a report that arrives before attach is applied by the next sync", () => {
     const m = createStatusMirror("data-s");
     const f = fakeEl();
-    m.record("empty", ["a"]);
+    m.report("empty", ["a"]);
     m.attach(f.el);
     m.sync(["a"]);
     expect(f.attr()).toBe("empty");

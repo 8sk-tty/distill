@@ -48,15 +48,25 @@ export function createStatusMirror(attr: string) {
       current = inputs;
     },
     /**
-     * The block (or the frame, for a non-async block) settled for `inputs`. A report made under
-     * inputs that are no longer the newest is dropped (a late report of an old render), and the
-     * FIRST status for the same inputs wins (a block's "error" is not overwritten by the frame's
-     * "success", which comes after the block's own effects).
+     * An explicit `reportSettled` call of the block. The LAST explicit report wins, so a ref table
+     * that failed and then recovers on retry leaves "error". (Documented divergence: readiness and
+     * `data-distill-errors` keep the controller's first-status-per-inputs rule; this attribute only
+     * mirrors what the block reported last.) A report made under inputs that are no longer the
+     * newest is dropped (a late report of an old render).
      */
-    record(status: SettleStatus, inputs: readonly unknown[]): void {
+    report(status: SettleStatus, inputs: readonly unknown[]): void {
+      if (current !== undefined && !sameInputs(current, inputs)) return;
+      entry = recordStatus(inputs, status);
+      write(inputs);
+    },
+    /**
+     * The frame's automatic "success" for a non-async block, after the block's own effects. It never
+     * overwrites a status already recorded for the same inputs (an explicit report, e.g. "error").
+     */
+    settleAuto(inputs: readonly unknown[]): void {
       if (current !== undefined && !sameInputs(current, inputs)) return;
       if (entry !== undefined && sameInputs(entry.inputs, inputs)) return;
-      entry = recordStatus(inputs, status);
+      entry = recordStatus(inputs, "success");
       write(inputs);
     },
     /** The inputs may have changed: re-derive pending / status for the current ones. */

@@ -61,12 +61,19 @@ describe("resolver results are normalised once at ingestion (1, 5)", () => {
     expect(h.onResolverError.mock.calls.length).toBe(1);
   });
 
+  /**
+   * A naive resolver that ignores paging: one page of valid rows, then a huge tail of garbage
+   * (null rows). 150k entries are enough to overflow a spread call (the failure this guards
+   * against); the garbage tail proves the cut happens BEFORE row validation.
+   */
+  const naivePage = () => [...makeRows(0, REF_PAGE_SIZE), ...new Array<null>(150_000 - REF_PAGE_SIZE).fill(null)] as never[];
+
   test("a page longer than pageSize is cut to pageSize (a naive resolver returning 150k rows)", async () => {
-    const big = makeRows(0, 150_000);
+    const big = naivePage();
     const h = harness({ resolvers: { orders: async () => ({ rows: big, total: 150_000 }) } });
     const m = mount(h);
     await tick();
-    expect(m.state().status).toBe("ready");
+    expect(m.state().status).toBe("ready"); // red if the surplus (null rows) were validated, i.e. no cut
     expect(m.state().total).toBe(150_000);
     expect(m.state().getRow(REF_PAGE_SIZE - 1)).toMatchObject({ state: "loaded" });
     // row 100 belongs to page 1, which was not loaded: it must not come from page 0's surplus
@@ -74,20 +81,26 @@ describe("resolver results are normalised once at ingestion (1, 5)", () => {
   });
 
   test("print and snapshot reading never throw on huge naive pages (no spread push)", async () => {
-    const big = makeRows(0, 150_000);
-    const h = harness({ resolvers: { orders: async () => ({ rows: big, total: 150_000 }) } });
+    // Only 3 pages are announced (total 250): the proof needs a huge RESPONSE per page, not a huge
+    // dataset. (It used to announce 150k rows = 1500 pages and spun 4000 ticks: ~46 s wall on a
+    // loaded machine.) Every page answers with the same naive 150k-entry array.
+    const big = naivePage();
+    const h = harness({ resolvers: { orders: async () => ({ rows: big, total: 250 }) } });
     const print = h.store.createConsumer(request({ purpose: "print", maxRows: Number.POSITIVE_INFINITY, blockId: "p" }));
     print.subscribe(() => {});
-    await tick();
-    // every page of the dataset is the same naive 150k array; pump runs with bounded concurrency
-    for (let i = 0; i < 4000; i++) await tick(2);
+    for (let i = 0; i < 100 && (print.read() as PrintDatasetState).status === "loading"; i++) await tick();
     let state: PrintDatasetState | undefined;
     expect(() => (state = print.read() as PrintDatasetState)).not.toThrow();
-    expect(state?.kind).toBe("print");
+    expect(state).toMatchObject({ kind: "print", status: "ready", total: 250, omitted: 0 });
+    expect(state?.rows.length).toBe(250);
     const screen = mount(h, { blockId: "s" });
     await tick();
-    expect(() => screen.consumer.read("snapshot", Number.POSITIVE_INFINITY)).not.toThrow();
-  }, 60_000);
+    screen.state().ensureRange(0, 250);
+    await tick();
+    let snapshot: PrintDatasetState | undefined;
+    expect(() => (snapshot = screen.consumer.read("snapshot", Number.POSITIVE_INFINITY) as PrintDatasetState)).not.toThrow();
+    expect(snapshot?.rows.length).toBe(250);
+  }, 120_000);
 });
 
 describe("inline sorted rows live as long as a consumer uses that sort (2)", () => {

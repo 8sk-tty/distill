@@ -114,8 +114,6 @@ interface Group {
   dataVersion: number;
   /** Live members: attached consumers and detached ones waiting for the reap. */
   consumers: Set<Consumer>;
-  /** Print only: set by the first failed page; no more pages are requested (no retry in print). */
-  halted?: boolean;
 }
 
 const PENDING: RowState = { state: "pending" };
@@ -288,12 +286,17 @@ class Store implements DataStore {
     this.options = options;
     // A resolver that was missing may exist now: restart exactly those pages. Nothing else moves.
     for (const g of [...this.groups.values()]) {
-      const retry = new Set<number>();
-      for (const [page, e] of g.entries) {
-        if (e.status === "failed" && e.error instanceof MissingResolverError && options.resolvers[g.sourceKey]) retry.add(page);
+      if (!options.resolvers[g.sourceKey]) continue;
+      let cleared = false;
+      for (const [page, e] of [...g.entries]) {
+        if (e.status === "failed" && e.error instanceof MissingResolverError) {
+          g.entries.delete(page);
+          cleared = true;
+        }
       }
-      if (retry.size > 0) {
-        this.pump(g, retry);
+      if (cleared) {
+        this.bump(g);
+        this.pump(g);
         this.notify(g);
       }
     }
@@ -468,15 +471,32 @@ class Store implements DataStore {
         const w = this.windowIn(g, c);
         for (let p = w.first; p <= w.last; p++) out.add(p);
       } else {
-        out.add(0);
-        const n = this.printPages(c, g.total);
-        for (let p = 0; p < n; p++) out.add(p);
+        // Print has no retry: a consumer whose pages include a failed one stays in error and
+        // asks for nothing more; healthy consumers keep fetching what THEY need.
+        if (!this.printHealthy(g, c)) continue;
+        for (let p = 0, n = this.printNeed(c, g.total); p < n; p++) out.add(p);
       }
     }
     if (out.size === 0) return [];
     if (g.total === undefined) return [0]; // the first page tells the total; others follow
     const count = pageCount(g.total);
     return [...out].filter((p) => p >= 0 && p < count).sort((a, b) => a - b);
+  }
+
+  /** Pages a print consumer needs: page 0 (the total) plus those covering its normalised maxRows. */
+  private printNeed(c: Consumer, total: number | undefined): number {
+    return Math.max(1, this.printPages(c, total));
+  }
+
+  private printHealthy(g: Group, c: Consumer): boolean {
+    for (let p = 0, n = this.printNeed(c, g.total); p < n; p++) if (g.entries.get(p)?.status === "failed") return false;
+    return true;
+  }
+
+  /** A loaded page with fewer rows than the CURRENT total allows (the total grew after it loaded). */
+  private isShort(g: Group, page: number, e: PageEntry): boolean {
+    if (e.status !== "loaded" || !e.rows || g.total === undefined) return false;
+    return e.rows.length < Math.max(0, Math.min(REF_PAGE_SIZE, g.total - page * REF_PAGE_SIZE));
   }
 
   private needsRows(g: Group, page: number): boolean {
@@ -488,7 +508,10 @@ class Store implements DataStore {
   private initiator(g: Group, page: number): string {
     for (const c of g.consumers) {
       if (!c.demand) continue;
-      if (g.kind === "print") return c.blockId;
+      if (g.kind === "print") {
+        if (page < this.printNeed(c, g.total)) return c.blockId;
+        continue;
+      }
       const w = c.windowPages();
       if (page >= w.first && page <= w.last) return c.blockId;
     }
@@ -508,7 +531,6 @@ class Store implements DataStore {
         g.entries.delete(page);
       }
     }
-    if (g.halted) return;
     for (const page of wanted) {
       if (g.kind === "print") {
         let loading = 0;
@@ -518,6 +540,7 @@ class Store implements DataStore {
       const e = g.entries.get(page);
       if (!e) this.start(g, page);
       else if (e.status === "failed" && retry?.has(page)) this.start(g, page);
+      else if (retry?.has(page) && this.isShort(g, page, e)) this.start(g, page); // the total grew after it loaded
       else if (e.status === "loaded" && e.rows === undefined && this.needsRows(g, page)) this.start(g, page);
     }
   }
@@ -587,6 +610,7 @@ class Store implements DataStore {
   private onFailure(g: Group, page: number, entry: PageEntry, error: unknown): void {
     if (!this.isCurrent(g, page, entry)) return; // aborted requests are never failures
     this.fail(g, page, entry, error);
+    if (g.kind === "print") this.pump(g); // pages nobody healthy needs any more are aborted
     this.notify(g);
   }
 
@@ -594,16 +618,6 @@ class Store implements DataStore {
     entry.status = "failed";
     entry.error = error;
     this.bump(g);
-    if (g.kind === "print") {
-      // Print has no retry: stop at the first failed page, abort the rest, request nothing more.
-      g.halted = true;
-      for (const [p, e] of [...g.entries]) {
-        if (e.status === "loading") {
-          e.controller.abort();
-          g.entries.delete(p);
-        }
-      }
-    }
     if (error instanceof MissingResolverError) {
       for (const [datasetKey, m] of this.members(g)) this.reportMissingResolver(datasetKey, g.sourceKey, m.blockId);
       return;
@@ -822,18 +836,20 @@ class Store implements DataStore {
   /** Synchronous view: rows already in the screen cache, contiguous from index 0, up to maxRows. */
   private snapshotState(g: Group | undefined, columns: Column[], limit: number): PrintDatasetState {
     const rows: Row[] = [];
-    if (g) {
-      for (let page = 0; rows.length < limit; page++) {
+    const total = g?.total;
+    if (g && total !== undefined) {
+      // Cut to min(maxRows, total), and each page to the rows its announced size allows
+      // (a naive resolver may return more rows than the total says).
+      const cap = Math.min(limit, total);
+      for (let page = 0; rows.length < cap; page++) {
         const e = g.entries.get(page);
         if (e?.status !== "loaded" || !e.rows) break;
-        for (const row of e.rows) {
-          if (rows.length >= limit) break;
-          rows.push(row);
-        }
-        if (e.rows.length < REF_PAGE_SIZE) break;
+        const allowed = Math.max(0, Math.min(REF_PAGE_SIZE, total - page * REF_PAGE_SIZE));
+        const n = Math.min(e.rows.length, allowed);
+        for (let i = 0; i < n && rows.length < cap; i++) rows.push(e.rows[i] as Row);
+        if (n < allowed) break; // a hole: stop at the first missing row
       }
     }
-    const total = g?.total;
     const first = g?.entries.get(0);
     const status: PrintDatasetState["status"] = total === undefined ? (first?.status === "failed" ? "error" : "loading") : total === 0 ? "empty" : "ready";
     return {
@@ -842,7 +858,7 @@ class Store implements DataStore {
       columns,
       rows,
       total: total ?? 0,
-      omitted: (total ?? 0) - rows.length,
+      omitted: Math.max(0, (total ?? 0) - rows.length),
       complete: false,
       ...(status === "error" ? { error: first?.error } : {}),
     };

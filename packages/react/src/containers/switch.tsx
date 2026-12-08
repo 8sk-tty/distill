@@ -4,7 +4,7 @@ import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
-import { type Control, type PrintAs, candidatesOf, currentCandidateText, isStaticOutput, planSwitch, selectedCandidate } from "./switch-logic.ts";
+import { type Control, type PrintAs, currentCandidateText, isStaticOutput, offeredCandidates, planSwitch, selectedCandidate } from "./switch-logic.ts";
 
 interface SwitchProps {
   control: Control;
@@ -32,11 +32,13 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   // Unique per renderer instance (the offscreen print tree can mount the same block ids): useId + block id.
   const choiceBase = `${useId()}-${block.id}`;
   const props = block.props;
-  const candidates = candidatesOf(childNodes);
+  const isStatic = isStaticOutput(ctx.mode, ctx.target);
+  // Only candidates that render something are offered (no empty tab / option, no lone heading); the same
+  // rule planGrid uses. A selection that renders nothing falls back like a stale id.
+  const candidates = offeredCandidates(childNodes, ctx.mode, isStatic);
   const selected = selectedCandidate(candidates, ctx.state.switch[block.id], props.defaultValue);
   if (!selected) return null;
 
-  const isStatic = isStaticOutput(ctx.mode, ctx.target);
   const plan = planSwitch({ candidates, selected, props, isStatic, tier: ctx.tier });
   if (plan.cells.length === 0) return null;
 
