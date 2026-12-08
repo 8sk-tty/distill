@@ -46,6 +46,8 @@ export interface PrintEnv {
 
 interface Run {
   promise: Promise<void>;
+  /** True once `window.print()` was called. */
+  printed: boolean;
   finish(): void;
 }
 
@@ -83,7 +85,14 @@ export class PrintController {
     }
     return () => {
       this.attached = false;
-      this.run?.finish();
+      const run = this.run;
+      if (!run) return;
+      if (run.printed) return run.finish();
+      // Not printed yet: React StrictMode (dev) simulates an unmount and re-runs the effects right
+      // away. Wait one microtask: a re-attach by then keeps the run (and the early print() it serves).
+      queueMicrotask(() => {
+        if (!this.attached && this.run === run) run.finish();
+      });
     };
   }
 
@@ -136,6 +145,7 @@ export class PrintController {
     const promise = new Promise<void>((r) => (resolve = r));
     const run: Run = {
       promise,
+      printed: false,
       finish: () => {
         if (abort.signal.aborted) return;
         abort.abort();
@@ -162,6 +172,7 @@ export class PrintController {
       if (!copyReady) return run.finish(); // no copy to print
       // Subscribed before the call: some browsers fire afterprint before print() returns.
       cleanups.push(this.env.onAfterPrint(run.finish));
+      run.printed = true;
       this.env.print();
       if (signal.aborted) return;
       cleanups.push(this.env.onReturn(run.finish));
