@@ -14,15 +14,15 @@ const ARROW = { up: "▲", down: "▼" } as const;
 function KpiCard({ item, format }: { item: KpiItem; format: Formatters }) {
   const picked = pickComparison(item);
   return (
-    <li className="ds:min-w-0 ds:break-inside-avoid ds:rounded-(--ds-radius) ds:border ds:border-(color:--ds-fg)/15 ds:px-3 ds:py-2.5">
-      <span className="ds:block ds:text-xs ds:text-(color:--ds-fg)/65 ds:wrap-anywhere">{item.label}</span>
-      <span className="ds:block ds:text-xl ds:leading-tight ds:font-semibold ds:tabular-nums ds:wrap-anywhere">{format.number(item.value, item.format)}</span>
+    <li className="ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-3 ds:py-2.5">
+      <span className="ds:block ds:text-xs ds:text-muted-fg ds:wrap-anywhere">{item.label}</span>
+      <span className="ds:block ds:text-xl ds:leading-tight ds:font-semibold ds:[font-variant-numeric:tabular-nums] ds:wrap-anywhere">{format.number(item.value, item.format)}</span>
       {picked !== undefined && (
         <span
           data-sentiment={picked.sentiment}
-          className={`ds:mt-0.5 ds:flex ds:flex-wrap ds:items-baseline ds:gap-x-1.5 ds:text-xs ds:font-semibold ds:tabular-nums ${SENTIMENT_TEXT_CLASS[picked.sentiment]}`}
+          className={`ds:mt-0.5 ds:flex ds:flex-wrap ds:items-baseline ds:gap-x-1.5 ds:text-xs ds:font-semibold ds:[font-variant-numeric:tabular-nums] ${SENTIMENT_TEXT_CLASS[picked.sentiment]}`}
         >
-          {picked.comparison.label !== undefined && <span className="ds:font-normal ds:text-(color:--ds-fg)/65">{picked.comparison.label}</span>}
+          {picked.comparison.label !== undefined && <span className="ds:font-normal ds:text-muted-fg">{picked.comparison.label}</span>}
           <span>
             {/* The arrow shows the direction of the change; the colour shows the sentiment. The number carries its own sign. */}
             {comparisonDirection(picked.comparison.value) !== "flat" && (
@@ -65,7 +65,7 @@ export function KpiGrid({ block, mode, target, tier, format, reportSettled }: Bl
     <div className="ds:break-inside-avoid">
       <Card title={block.title} description={block.description}>
         {items.length === 0 ? (
-          <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-(color:--ds-fg)/65">
+          <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
             {messages.empty}
           </p>
         ) : (

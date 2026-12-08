@@ -18,9 +18,9 @@ interface InsightProps {
  */
 function List({ kind, items, marker, accent }: { kind: "highlights" | "concerns"; items: { text: string }[]; marker: string; accent: string }) {
   return (
-    <ul role="list" data-distill-insight-list={kind} className={`ds:m-0 ds:grid ds:list-none ds:gap-1 ds:border-l-2 ds:pl-3 ${accent}`}>
+    <ul role="list" data-distill-insight-list={kind} className={`ds:m-0 ds:grid ds:list-none ds:gap-1 ds:border-0 ds:border-l-2 ds:border-solid ds:pl-3 ${accent}`}>
       {items.map((item, i) => (
-        <li key={i} className="ds:flex ds:gap-2 ds:text-(color:--ds-fg)">
+        <li key={i} className="ds:flex ds:gap-2 ds:text-fg">
           <span aria-hidden="true" className="ds:w-4 ds:shrink-0 ds:text-center ds:font-semibold">
             {marker}
           </span>
@@ -37,8 +37,8 @@ function Details({ highlights, concerns }: Pick<InsightProps, "highlights" | "co
   if (!hasHighlights && !hasConcerns) return null;
   return (
     <div className="ds:mt-2 ds:grid ds:gap-3 ds:text-sm">
-      {hasHighlights && <List kind="highlights" items={highlights} marker="✓" accent="ds:border-(color:--ds-positive)" />}
-      {hasConcerns && <List kind="concerns" items={concerns} marker="!" accent="ds:border-(color:--ds-negative)" />}
+      {hasHighlights && <List kind="highlights" items={highlights} marker="✓" accent="ds:border-positive" />}
+      {hasConcerns && <List kind="concerns" items={concerns} marker="!" accent="ds:border-negative" />}
     </div>
   );
 }
@@ -71,7 +71,7 @@ export function InsightView({ block, mode, target, expanded = false, onToggle }:
         aria-expanded={expanded}
         aria-controls={contentId}
         onClick={onToggle}
-        className="ds:flex ds:min-h-11 ds:w-full ds:cursor-pointer ds:items-center ds:gap-2 ds:border-0 ds:bg-transparent ds:p-0 ds:text-left ds:text-inherit ds:[font:inherit]"
+        className="ds:flex ds:min-h-11 ds:w-full ds:cursor-pointer ds:items-center ds:gap-2 ds:border-0 ds:bg-transparent ds:p-0 ds:text-left ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
       >
         {/* The button is named by the summary text itself (no label string exists in Messages). */}
         <span className={expanded ? "ds:min-w-0 ds:flex-1 ds:leading-relaxed ds:wrap-anywhere" : "ds:min-w-0 ds:flex-1 ds:truncate"}>{summary}</span>
@@ -85,9 +85,10 @@ export function InsightView({ block, mode, target, expanded = false, onToggle }:
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className={expanded ? "ds:shrink-0 ds:rotate-180" : "ds:shrink-0"}
+          className="ds:shrink-0"
         >
-          <path d="M3 6l5 5 5-5" />
+          {/* Down when collapsed, up when expanded (two paths: no transform utility, the stylesheet allows none). */}
+          <path d={expanded ? "M3 10l5-5 5 5" : "M3 6l5 5 5-5"} />
         </svg>
       </button>
       <div id={contentId}>{expanded && <Details highlights={highlights} concerns={concerns} />}</div>

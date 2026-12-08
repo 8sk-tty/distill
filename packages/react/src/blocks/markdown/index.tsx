@@ -27,7 +27,7 @@ export function alignClass(align: unknown, header = false): string {
   return align === "left" ? "ds:text-left" : align === "center" ? "ds:text-center" : align === "right" ? "ds:text-right" : header ? "ds:text-start" : "";
 }
 
-const LINK_CLASS = "ds:text-(color:--ds-primary) ds:underline ds:underline-offset-2 ds:wrap-anywhere";
+const LINK_CLASS = "ds:text-primary ds:underline ds:underline-offset-2 ds:wrap-anywhere";
 
 /**
  * On paper nothing may be clipped (no scrolling): in print `pre` wraps and the table fits the page
@@ -61,7 +61,7 @@ function createComponents(print: boolean): Components {
   h3: ({ node: _node, children }: Tag<"h3">) => <h3 className="ds:mt-3 ds:mb-1.5 ds:text-base ds:font-semibold ds:first:mt-0">{children}</h3>,
   h4: ({ node: _node, children }: Tag<"h4">) => <h4 className="ds:mt-3 ds:mb-1 ds:text-sm ds:font-semibold ds:first:mt-0">{children}</h4>,
   h5: ({ node: _node, children }: Tag<"h5">) => <h5 className="ds:mt-3 ds:mb-1 ds:text-sm ds:font-medium ds:first:mt-0">{children}</h5>,
-  h6: ({ node: _node, children }: Tag<"h6">) => <h6 className="ds:mt-3 ds:mb-1 ds:text-sm ds:font-medium ds:opacity-70 ds:first:mt-0">{children}</h6>,
+  h6: ({ node: _node, children }: Tag<"h6">) => <h6 className="ds:mt-3 ds:mb-1 ds:text-sm ds:font-medium ds:text-muted-fg ds:first:mt-0">{children}</h6>,
   p: ({ node: _node, children }: Tag<"p">) => <p className="ds:my-2 ds:leading-relaxed ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0">{children}</p>,
   ul: ({ node: _node, children }: Tag<"ul">) => <ul className="ds:my-2 ds:list-disc ds:pl-6">{children}</ul>,
   ol: ({ node: _node, start, children }: Tag<"ol">) => (
@@ -71,21 +71,21 @@ function createComponents(print: boolean): Components {
   ),
   li: ({ node: _node, children }: Tag<"li">) => <li className="ds:my-0.5 ds:wrap-anywhere">{children}</li>,
   blockquote: ({ node: _node, children }: Tag<"blockquote">) => (
-    <blockquote className="ds:my-2 ds:border-l-4 ds:border-(color:--ds-fg)/25 ds:pl-3 ds:opacity-80">{children}</blockquote>
+    <blockquote className="ds:mx-0 ds:my-2 ds:border-0 ds:border-l-4 ds:border-solid ds:border-border ds:pl-3 ds:text-muted-fg">{children}</blockquote>
   ),
-  hr: () => <hr className="ds:my-4 ds:border-(color:--ds-fg)/20" />,
+  hr: () => <hr className="ds:mx-0 ds:my-4 ds:h-0 ds:border-0 ds:border-t ds:border-solid ds:border-border" />,
   pre: ({ node: _node, children }: Tag<"pre">) => (
     <pre
       className={
         print
-          ? "ds:my-2 ds:rounded-(--ds-radius) ds:bg-(color:--ds-fg)/5 ds:p-3 ds:text-sm ds:whitespace-pre-wrap ds:wrap-anywhere"
-          : "ds:my-2 ds:overflow-x-auto ds:rounded-(--ds-radius) ds:bg-(color:--ds-fg)/5 ds:p-3 ds:text-sm"
+          ? "ds:mx-0 ds:my-2 ds:rounded-md ds:bg-muted ds:p-3 ds:text-sm ds:whitespace-pre-wrap ds:wrap-anywhere"
+          : "ds:mx-0 ds:my-2 ds:overflow-x-auto ds:rounded-md ds:bg-muted ds:p-3 ds:text-sm"
       }
     >
       {children}
     </pre>
   ),
-  code: ({ node: _node, children }: Tag<"code">) => <code className="ds:rounded ds:bg-(color:--ds-fg)/5 ds:px-1 ds:font-mono ds:text-[0.9em]">{children}</code>,
+  code: ({ node: _node, children }: Tag<"code">) => <code className="ds:rounded-sm ds:bg-muted ds:px-1 ds:font-mono ds:text-[0.9em]">{children}</code>,
   // Screen: a wide table scrolls inside the block; the page never overflows.
   // Print: no scroller; the table is fixed to the page width and its cells wrap.
   table: ({ node: _node, children }: Tag<"table">) =>
@@ -100,10 +100,10 @@ function createComponents(print: boolean): Components {
     ),
   // GFM column alignment (`:--`, `:-:`, `--:`) arrives as style.textAlign; mapped to classes (no inline style).
   th: ({ node: _node, style, children }: Tag<"th">) => (
-    <th className={`ds:border ds:border-(color:--ds-fg)/20 ds:bg-(color:--ds-fg)/5 ds:px-2 ds:py-1 ds:font-semibold ${print ? "ds:wrap-anywhere " : ""}${alignClass(style?.textAlign, true)}`}>{children}</th>
+    <th className={`ds:border ds:border-solid ds:border-border ds:bg-muted ds:px-2 ds:py-1 ds:font-semibold ${print ? "ds:wrap-anywhere " : ""}${alignClass(style?.textAlign, true)}`}>{children}</th>
   ),
   td: ({ node: _node, style, children }: Tag<"td">) => (
-    <td className={`ds:border ds:border-(color:--ds-fg)/20 ds:px-2 ds:py-1 ${print ? "ds:wrap-anywhere " : ""}${alignClass(style?.textAlign)}`}>{children}</td>
+    <td className={`ds:border ds:border-solid ds:border-border ds:px-2 ds:py-1 ${print ? "ds:wrap-anywhere " : ""}${alignClass(style?.textAlign)}`}>{children}</td>
   ),
   };
 }
@@ -138,7 +138,7 @@ export function Markdown({ block, mode, target, tier, reportSettled }: BlockComp
   return (
     <Card title={block.title} description={block.description}>
       {status === "empty" ? (
-        <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-(color:--ds-fg)/65">
+        <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
           {messages.empty}
         </p>
       ) : (

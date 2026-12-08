@@ -1,15 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { KpiItem } from "@8sk-tty/distill-schema";
 import { KpiGrid } from "../src/blocks/kpi-grid/index.tsx";
-import { comparisonDirection, pickComparison, SENTIMENT_COLOR_VAR, SENTIMENT_TEXT_CLASS, sentimentOf } from "../src/blocks/kpi-grid/logic.ts";
+import { comparisonDirection, pickComparison, SENTIMENT_TEXT_CLASS, sentimentOf } from "../src/blocks/kpi-grid/logic.ts";
 import { makeProps, render } from "./blocks-simple-helpers.tsx";
 
 describe("sentiment → colour", () => {
-  test("maps to the theme variables, never to a sign", () => {
-    expect(SENTIMENT_COLOR_VAR).toEqual({ positive: "--ds-positive", negative: "--ds-negative", neutral: "--ds-fg" });
-    expect(SENTIMENT_TEXT_CLASS.positive).toContain("--ds-positive");
-    expect(SENTIMENT_TEXT_CLASS.negative).toContain("--ds-negative");
-    expect(SENTIMENT_TEXT_CLASS.neutral).toContain("--ds-fg");
+  test("maps to the theme token classes, never to a sign", () => {
+    expect(SENTIMENT_TEXT_CLASS).toEqual({ positive: "ds:text-positive", negative: "ds:text-negative", neutral: "ds:text-fg" });
   });
 
   test("an omitted sentiment is neutral; the comparison falls back to the item", () => {
@@ -125,11 +122,11 @@ describe("kpi_grid block", () => {
 
   test("the comparison is coloured by sentiment, not by the sign of its value", () => {
     const positiveButFalling = grid([{ label: "Churn", value: 1, sentiment: "positive", comparisons: [{ value: -0.2, kind: "absolute" }] }]);
-    expect(positiveButFalling).toContain("--ds-positive");
-    expect(positiveButFalling).not.toContain("--ds-negative");
+    expect(positiveButFalling).toContain("ds:text-positive");
+    expect(positiveButFalling).not.toContain("ds:text-negative");
     const negativeButRising = grid([{ label: "CPA", value: 1, sentiment: "negative", comparisons: [{ value: 0.15, kind: "relative" }] }]);
-    expect(negativeButRising).toContain("--ds-negative");
-    expect(negativeButRising).not.toContain("--ds-positive");
+    expect(negativeButRising).toContain("ds:text-negative");
+    expect(negativeButRising).not.toContain("ds:text-positive");
   });
 
   test("the direction is shown by an arrow that is hidden from assistive tech, so colour is not the only cue", () => {

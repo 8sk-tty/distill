@@ -1,20 +1,13 @@
 import type { Comparison, Format, KpiItem, Sentiment } from "@8sk-tty/distill-schema";
 
 /**
- * Sentiment → theme variable. The colour comes from `sentiment` only (GLOSSARY), never from the
- * sign of a value: a falling churn rate with `sentiment: "positive"` is green.
+ * Sentiment → theme token class. The colour comes from `sentiment` only (GLOSSARY), never from the sign
+ * of a value: a falling churn rate with `sentiment: "positive"` is green. Literal strings, for the scanner.
  */
-export const SENTIMENT_COLOR_VAR: Record<Sentiment, string> = {
-  positive: "--ds-positive",
-  negative: "--ds-negative",
-  neutral: "--ds-fg",
-};
-
-/** Literal class strings, so the Tailwind scanner finds them. */
 export const SENTIMENT_TEXT_CLASS: Record<Sentiment, string> = {
-  positive: "ds:text-(color:--ds-positive)",
-  negative: "ds:text-(color:--ds-negative)",
-  neutral: "ds:text-(color:--ds-fg)",
+  positive: "ds:text-positive",
+  negative: "ds:text-negative",
+  neutral: "ds:text-fg",
 };
 
 /** The comparison's own sentiment, else the item's, else neutral (ADR 0002). */
