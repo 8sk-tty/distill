@@ -40,7 +40,7 @@
    - ランタイム依存: recharts、@tanstack/react-table、@tanstack/react-virtual、react-markdown、remark-gfm
    - 開発用: tailwindcss、tsdown、typescript、@playwright/test、@changesets/cli、vite、next
 2. プロジェクトの土台を作る（AGENTS.md、GLOSSARY.md、`docs/adr/`）。→ 済み（`docs/roadmap.md` は設計書からの下書き）。検証コマンドは手順4で追加する。
-3. ADR を3本起草し、承認をもらう。→ 起草済み、承認待ち（状態: 提案）。
+3. ADR を3本起草し、承認をもらう。→ 承認済み（2026-12-08）。
    - [0001: 責任範囲](adr/0001-scope-of-responsibility.md)
    - [0002: スキーマ v1（互換性の規則、型の最終形）](adr/0002-schema-v1.md)
    - [0003: CSS の配布方法](adr/0003-css-distribution.md)
