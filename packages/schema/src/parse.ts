@@ -189,11 +189,12 @@ function report(
   code: DiagnosticCode,
   path: DiagnosticPath,
   message: string,
-  extra: { blockId?: string | undefined; category?: DiagnosticCategory } = {},
+  extra: { blockId?: string | undefined; category?: DiagnosticCategory; forward?: boolean } = {},
 ): void {
+  const forward = extra.forward ?? FORWARD_CODES.has(code);
   const d: Diagnostic = {
     code,
-    severity: FORWARD_CODES.has(code) && !ctx.strict ? "warning" : "error",
+    severity: forward && !ctx.strict ? "warning" : "error",
     category: extra.category ?? (SEMANTIC_CODES.has(code) ? "semantic" : "structural"),
     path,
     message,
@@ -229,6 +230,22 @@ interface UnitResult<T> {
   ignored: Issue[];
   /** Fields removed in tolerant mode (e.g. an invalid `format`). */
   dropped: { path: DiagnosticPath; issues: Issue[] }[];
+}
+
+/** Copies plain objects and arrays; any other value (including non-JSON ones) is kept by reference. */
+function cloneJson(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(cloneJson);
+  if (isPlainObject(v)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) Object.defineProperty(out, k, { value: cloneJson(x), enumerable: true, writable: true, configurable: true });
+    return out;
+  }
+  return v;
+}
+
+/** An `invalid_value` issue on a string for an enum with several members: a value a newer document may use. */
+function isUnknownEnumValue(raw: unknown, issue: Issue): boolean {
+  return issue.code === "invalid_value" && issue.values.length > 1 && typeof getAt(raw, issue.path) === "string";
 }
 
 function deleteAt(root: unknown, path: readonly PropertyKey[]): void {
@@ -286,7 +303,7 @@ function validateUnit<T>(schema: z.ZodType<T>, input: unknown, strict: boolean, 
       return result;
     }
     if (!cloned) {
-      current = structuredClone(current);
+      current = cloneJson(current);
       cloned = true;
     }
     for (const i of unknown) {
@@ -399,7 +416,8 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
   const r = validateUnit(schema, raw, ctx.strict);
   if (!r.ok || !r.data) {
     const message = `Dataset "${key}" is invalid: ${describeIssues(r.issues)}`;
-    const reason: DiagnosticCode = strictUnknownKeys(r.issues) ? "unknown_key" : "dataset_invalid";
+    const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
+    const reason: DiagnosticCode = strictUnknownKeys(r.issues) ? "unknown_key" : enumOnly ? "unknown_value" : "dataset_invalid";
     report(ctx, reason, path, message);
     return { status: "invalid", reason, message };
   }
@@ -414,7 +432,7 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
         return { status: "invalid", reason: "dataset_invalid", message };
       }
       seen.add(col.key);
-      if (col.format) checkFormat(ctx, col.format, [...path, "columns", i, "format"], { currency: meta.currency, columnType: col.type });
+      if (col.format && !checkFormat(ctx, col.format, [...path, "columns", i, "format"], { currency: meta.currency, columnType: col.type })) delete col.format;
     }
   }
   return { status: "ok", dataset };
@@ -426,10 +444,12 @@ function checkFormat(
   path: DiagnosticPath,
   fctx: { currency?: string | undefined; columnType?: string | undefined },
   blockId?: string,
-): void {
-  for (const problem of checkFormatCombination(format, fctx)) {
-    report(ctx, "format_combination", path, `${problem}; the value falls back to the default format`, { blockId });
+): Format | undefined {
+  const problems = checkFormatCombination(format, fctx);
+  for (const problem of problems) {
+    report(ctx, "format_combination", path, `${problem}; the format is dropped and the default format is used`, { blockId });
   }
+  return problems.length > 0 ? undefined : format;
 }
 
 function parseFilters(ctx: Ctx, raw: unknown): Filter[] {
@@ -479,8 +499,14 @@ function invalidNode(
   return node;
 }
 
-function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath): BlockNode {
+/** Nesting deeper than this is treated as an invalid block, so that parsing never overflows the stack. */
+export const MAX_NESTING_DEPTH = 32;
+
+function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNode {
   const isRoot = path.length === 1;
+  if (depth > MAX_NESTING_DEPTH) {
+    return invalidNode(ctx, raw, path, "block_invalid", `Blocks are nested more than ${MAX_NESTING_DEPTH} levels deep`);
+  }
   if (!isPlainObject(raw) || typeof raw.id !== "string" || raw.id === "" || typeof raw.type !== "string") {
     return invalidNode(ctx, raw, path, "block_envelope_invalid", 'A block must be an object with a non-empty string "id" and a string "type"');
   }
@@ -495,7 +521,7 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath): BlockNode {
   const r = validateUnit(schema, raw, ctx.strict);
   if (!r.ok || !r.data) {
     // An enum value we do not know (a newer document) is a warning; a missing field is an error.
-    const enumOnly = r.issues.length > 0 && r.issues.every((i) => i.code === "invalid_value" && typeof getAt(raw, i.path) === "string");
+    const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
     const code: DiagnosticCode = strictUnknownKeys(r.issues) ? "unknown_key" : enumOnly ? "unknown_value" : "block_invalid";
     return invalidNode(ctx, raw, path, code, `Block "${raw.id}" (${type}) is invalid: ${describeIssues(r.issues)}`);
   }
@@ -516,7 +542,7 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath): BlockNode {
   }
 
   const children = Array.isArray(rawChildren)
-    ? rawChildren.map((child, i) => walk(ctx, child, [...path, "children", i]))
+    ? rawChildren.map((child, i) => walk(ctx, child, [...path, "children", i], depth + 1))
     : [];
   return { status: "ok", path: pathToString(path), block: data as unknown as Block, children };
 }
@@ -546,8 +572,8 @@ function checkTree(
     if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
 
-  const toInvalid = (n: OkBlockNode, reason: DiagnosticCode, message: string, diag: DiagnosticPath): InvalidBlockNode => {
-    report(ctx, reason, diag, message, { blockId: n.block.id });
+  const toInvalid = (n: OkBlockNode, reason: DiagnosticCode, message: string, diag: DiagnosticPath, forward?: boolean): InvalidBlockNode => {
+    report(ctx, reason, diag, message, forward === undefined ? { blockId: n.block.id } : { blockId: n.block.id, forward });
     const out: InvalidBlockNode = { status: "invalid", path: n.path, id: n.block.id, type: n.block.type, reason, message };
     if (n.block.title !== undefined) out.title = n.block.title;
     return out;
@@ -566,7 +592,7 @@ function checkTree(
       entry = Object.hasOwn(datasets, b.dataset) ? datasets[b.dataset] : undefined;
       if (!entry) return toInvalid(n, "dataset_missing", `Dataset "${b.dataset}" is not defined`, [...p, "dataset"]);
       if (entry.status === "invalid") {
-        return toInvalid(n, "dataset_unusable", `Dataset "${b.dataset}" cannot be used: ${entry.message}`, [...p, "dataset"]);
+        return toInvalid(n, "dataset_unusable", `Dataset "${b.dataset}" cannot be used: ${entry.message}`, [...p, "dataset"], FORWARD_CODES.has(entry.reason));
       }
     }
     const ds = entry?.status === "ok" ? entry.dataset : undefined;
@@ -586,7 +612,7 @@ function checkTree(
           }
         }
         b.props.series.forEach((s, i) => {
-          if (s.format) checkFormat(ctx, s.format, [...p, "props", "series", i, "format"], { currency: meta.currency, columnType: columnType(s.field) }, b.id);
+          if (s.format && !checkFormat(ctx, s.format, [...p, "props", "series", i, "format"], { currency: meta.currency, columnType: columnType(s.field) }, b.id)) delete s.format;
         });
         break;
       }
@@ -625,9 +651,9 @@ function checkTree(
       case "kpi_grid": {
         b.props.items.forEach((item, i) => {
           const ip = [...p, "props", "items", i];
-          if (item.format) checkFormat(ctx, item.format, [...ip, "format"], { currency: meta.currency }, b.id);
+          if (item.format && !checkFormat(ctx, item.format, [...ip, "format"], { currency: meta.currency }, b.id)) delete item.format;
           item.comparisons?.forEach((c, j) => {
-            if (c.format) checkFormat(ctx, c.format, [...ip, "comparisons", j, "format"], { currency: meta.currency }, b.id);
+            if (c.format && !checkFormat(ctx, c.format, [...ip, "comparisons", j, "format"], { currency: meta.currency }, b.id)) delete c.format;
           });
         });
         break;
@@ -697,13 +723,15 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
 
   const meta = checkMetaSemantics(ctx, parseMeta(ctx, input.meta));
 
-  // Null prototype: dataset keys such as "constructor" or "__proto__" must behave like any other key.
-  const datasets: Record<string, DatasetEntry> = Object.create(null);
+  // Keys are defined as own properties so that "__proto__" is kept; lookups use Object.hasOwn.
+  const datasets: Record<string, DatasetEntry> = {};
   if (input.datasets !== undefined) {
     if (!isPlainObject(input.datasets)) {
       report(ctx, "field_dropped", ["datasets"], "datasets must be an object; ignored");
     } else {
-      for (const [key, raw] of Object.entries(input.datasets)) datasets[key] = parseDataset(ctx, key, raw, meta);
+      for (const [key, raw] of Object.entries(input.datasets)) {
+        Object.defineProperty(datasets, key, { value: parseDataset(ctx, key, raw, meta), enumerable: true, writable: true, configurable: true });
+      }
     }
   }
 

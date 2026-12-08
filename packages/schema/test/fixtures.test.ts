@@ -67,7 +67,7 @@ const INVALID: Record<string, Expectation> = {
   "root-not-container": { outcome: "fallback", codes: ["root_not_container"], invalid: ["root"] },
 
   "dataset-unknown-type": { outcome: "fallback", codes: ["dataset_unusable", "unknown_dataset_type"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
-  "dataset-column-type-bad": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
+  "dataset-column-type-bad": { outcome: "fallback", codes: ["dataset_unusable", "unknown_value"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
   "dataset-row-not-object": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
   "dataset-cell-object": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
   "dataset-ref-sourcekey-missing": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },

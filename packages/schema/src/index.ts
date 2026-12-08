@@ -43,6 +43,7 @@ export { insightJsonSchema, SCHEMA_URL, toJSONSchema, type JSONSchema } from "./
 export { type Layout, type Mode, type PrintOptions } from "./layout.ts";
 export {
   DistillParseError,
+  MAX_NESTING_DEPTH,
   parseDocument,
   safeParseDocument,
   type BlockNode,

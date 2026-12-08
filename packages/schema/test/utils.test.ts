@@ -112,3 +112,74 @@ describe("review regressions", () => {
     expect(r.success && r.rendererSatisfied).toBeUndefined();
   });
 });
+
+describe("review regressions (round 2)", () => {
+  const doc = (extra: Record<string, unknown>, children: unknown[] = []) => ({
+    version: "1",
+    meta: { title: "t" },
+    ...extra,
+    root: { id: "root", type: "grid", children },
+  });
+  const kpi = (format: Record<string, unknown>) => ({ id: "k", type: "kpi_grid", props: { items: [{ label: "a", value: 1, format }] } });
+  const findBlock = (r: ReturnType<typeof safeParseDocument>, id: string) => {
+    if (!r.success) throw new Error("expected success");
+    const n = r.document.root.status === "ok" ? r.document.root.children.find((c) => c.status === "ok" && c.block.id === id) : undefined;
+    if (n?.status !== "ok") throw new Error(`block ${id} not ok`);
+    return n.block;
+  };
+
+  test("a format with an unusable combination is dropped from the parsed document", () => {
+    const r = safeParseDocument(doc({}, [kpi({ minimumFractionDigits: 5, maximumFractionDigits: 2 })]));
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["format_combination"]);
+    const b = findBlock(r, "k");
+    if (b.type !== "kpi_grid") throw new Error("type");
+    expect(b.props.items[0]?.format).toBeUndefined();
+  });
+
+  test("a unit that Intl does not support is reported", () => {
+    const r = safeParseDocument(doc({}, [kpi({ style: "unit", unit: "kilograms" })]));
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["format_combination"]);
+    expect(safeParseDocument(doc({}, [kpi({ style: "unit", unit: "kilogram" })])).diagnostics).toEqual([]);
+  });
+
+  test("an unknown enum value in a dataset is a forward-compatible warning", () => {
+    const r = safeParseDocument(
+      doc({ datasets: { d: { type: "inline", columns: [{ key: "m", type: "currency" }], rows: [] } } }, [{ id: "t", type: "table", dataset: "d" }]),
+    );
+    expect(r.diagnostics.map((d) => [d.code, d.severity])).toEqual([
+      ["unknown_value", "warning"],
+      ["dataset_unusable", "warning"],
+    ]);
+  });
+
+  test("blocks using a dataset of unknown type get a warning, not an error", () => {
+    const r = safeParseDocument(doc({ datasets: { s: { type: "sql" } } }, [{ id: "t", type: "table", dataset: "s" }]));
+    expect(r.diagnostics.every((d) => d.severity === "warning")).toBe(true);
+  });
+
+  test("a literal mismatch is an authoring error, not an unknown value", () => {
+    const r = safeParseDocument(doc({}, [{ id: "g", type: "grid", props: { columns: "12" }, children: [] }]));
+    expect(r.diagnostics.map((d) => [d.code, d.severity])).toEqual([["block_invalid", "error"]]);
+  });
+
+  test("non-JSON values under x-* keys do not make parsing throw", () => {
+    const block = { id: "m", type: "markdown", props: { content: "x" }, "x-onClick": () => {}, foo: 1 };
+    const r = safeParseDocument(doc({}, [block]));
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["unknown_key"]);
+  });
+
+  test("parsed datasets are a plain object", () => {
+    const r = safeParseDocument(doc({ datasets: { d: { type: "inline", columns: [], rows: [] } } }));
+    if (!r.success) throw new Error("expected success");
+    expect(Object.getPrototypeOf(r.document.datasets)).toBe(Object.prototype);
+    expect(r.document.datasets.hasOwnProperty("d")).toBe(true);
+  });
+
+  test("very deep nesting becomes an invalid block instead of overflowing the stack", () => {
+    let node: Record<string, unknown> = { id: "leaf", type: "markdown", props: { content: "x" } };
+    for (let i = 0; i < 20_000; i++) node = { id: `g${i}`, type: "grid", children: [node] };
+    const r = safeParseDocument({ version: "1", meta: { title: "t" }, root: node });
+    expect(r.success).toBe(true);
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["block_invalid"]);
+  });
+});
