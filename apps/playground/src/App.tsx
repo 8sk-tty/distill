@@ -1,8 +1,8 @@
 import { DistillRenderer, VERSION, type DistillErrorEvent, type Mode, type Resolver } from "@8sk-tty/distill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { analyze, treeOf, validate } from "./analyze.ts";
-import { ParseErrors, RendererDiagnostics, SchemaDiagnostics, type Jumps } from "./diagnostics.tsx";
-import { lineColumn, resolveRange, type Range } from "./position.ts";
+import { analyze, validate } from "./analyze.ts";
+import { ParseErrors, RendererDiagnostics, SchemaDiagnostics } from "./diagnostics.tsx";
+import { lineColumn, type Range } from "./position.ts";
 import { refColumnsBySourceKey } from "./ref-columns.ts";
 import { entriesFromEvent, mergeEntries, type RendererEntry } from "./renderer-events.ts";
 import { mockResolver, samples } from "./samples.ts";
@@ -17,9 +17,8 @@ const toText = (name: string) => JSON.stringify(samples[name], null, 2);
 
 /** One mock resolver per sourceKey, served from the ref datasets' own column definitions. */
 function resolversFor(doc: unknown): Record<string, Resolver> {
-  const out: Record<string, Resolver> = {};
-  for (const [sourceKey, columns] of refColumnsBySourceKey(doc)) out[sourceKey] = mockResolver(columns);
-  return out;
+  // fromEntries defines own properties, so a sourceKey like "__proto__" is a key, not the prototype setter.
+  return Object.fromEntries(Array.from(refColumnsBySourceKey(doc), ([sourceKey, columns]) => [sourceKey, mockResolver(columns)]));
 }
 
 export function App() {
@@ -65,28 +64,23 @@ export function App() {
     setEntries((prev) => mergeEntries(prev, incoming));
   }, []);
 
-  const jumps = useMemo<Jumps>(() => {
-    // Offsets always come from the text the textarea holds at click time, never from older text.
-    const select = (el: HTMLTextAreaElement, range: Range) => {
+  // A jump selects exactly the range its list item was drawn from, and only while the editor still
+  // holds the committed text that range belongs to. If the text changed, flush the debounce so the
+  // lists refresh, and do not jump.
+  const onJump = useCallback(
+    (range: Range) => {
+      const el = editorRef.current;
+      if (!el) return;
+      if (el.value !== committed) {
+        setCommitted(el.value);
+        return;
+      }
       el.focus();
       el.setSelectionRange(range.offset, range.offset + range.length);
       el.scrollTop = Math.max(0, (lineColumn(el.value, range.offset).line - 3) * LINE_HEIGHT_PX);
-    };
-    return {
-      toPath(path) {
-        const el = editorRef.current;
-        if (el) select(el, resolveRange(treeOf(el.value), path));
-      },
-      toSyntaxError(index) {
-        const el = editorRef.current;
-        if (!el) return;
-        const live = analyze(el.value);
-        if (live.ok) return; // the text was fixed since the list was drawn
-        const error = live.errors[Math.min(index, live.errors.length - 1)];
-        if (error) select(el, error);
-      },
-    };
-  }, []);
+    },
+    [committed],
+  );
 
   const loadSample = (name: string) => {
     const next = toText(name);
@@ -156,8 +150,8 @@ export function App() {
           <p role="status" className="pg-status" data-ok={analysis.ok}>
             {status}
           </p>
-          <ParseErrors errors={analysis.ok ? [] : analysis.errors} jumps={jumps} />
-          <SchemaDiagnostics items={schema} skipped={!analysis.ok} jumps={jumps} />
+          <ParseErrors errors={analysis.ok ? [] : analysis.errors} onJump={onJump} />
+          <SchemaDiagnostics items={schema} skipped={!analysis.ok} onJump={onJump} />
           <RendererDiagnostics entries={entries} />
         </div>
 

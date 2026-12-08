@@ -29,6 +29,27 @@ export interface RendererEntry {
   message: string;
 }
 
+/** Text for a thrown value. Never throws: `String()` fails on null-prototype objects and hostile `toString`s. */
+export function errorText(error: unknown): string {
+  try {
+    if (error instanceof Error) return error.message || error.name;
+  } catch {
+    // fall through
+  }
+  try {
+    return String(error);
+  } catch {
+    // fall through
+  }
+  try {
+    const json = JSON.stringify(error);
+    if (json !== undefined) return json;
+  } catch {
+    // fall through
+  }
+  return "(unprintable error)";
+}
+
 /** Appends `incoming` to `prev`, keeping ids unique against `prev` and within `incoming` (ids are React keys). */
 export function mergeEntries(prev: readonly RendererEntry[], incoming: readonly RendererEntry[]): readonly RendererEntry[] {
   const seen = new Set(prev.map((e) => e.id));
@@ -46,15 +67,16 @@ export function entriesFromEvent(event: DistillErrorEvent): RendererEntry[] {
           return { id: `diagnostics|${d.code}|${where}|${d.message}`, kind: "diagnostics", label: d.code, severity: d.severity, where, message: d.message };
         });
     case "fatal": {
-      const message = event.diagnostics.map((d) => d.message).join("; ");
-      return [{ id: `fatal|${message}`, kind: "fatal", label: "fatal", severity: "error", where: "", message }];
+      // The parser's own messages are already in the Schema group; do not repeat them.
+      const message = "document unreadable (see Schema)";
+      return [{ id: "fatal", kind: "fatal", label: "fatal", severity: "error", where: "", message }];
     }
     case "render": {
-      const message = String(event.error);
+      const message = errorText(event.error);
       return [{ id: `render|${event.blockId}|${message}`, kind: "render", label: "render", severity: "error", where: event.blockId, message }];
     }
     case "resolver": {
-      const message = String(event.error);
+      const message = errorText(event.error);
       return [{ id: `resolver|${event.blockId}|${event.sourceKey}|${message}`, kind: "resolver", label: "resolver", severity: "error", where: `${event.blockId} · ${event.sourceKey}`, message }];
     }
   }
