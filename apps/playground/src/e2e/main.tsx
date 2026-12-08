@@ -33,6 +33,8 @@ declare global {
       readyLog: string[];
       /** performance.now() when onReady first fired (origin = navigation start), or null. */
       readyAt: number | null;
+      /** performance.now() when a [data-distill-root] first got data-distill-ready="true" (MutationObserver), or null. */
+      readyAttrAt: number | null;
       readyCount: number;
       /** performance.now() when the document was available (after the fetch when docUrl is used), or null. */
       docAt: number | null;
@@ -66,18 +68,22 @@ const probe: NonNullable<Window["__distill"]> = {
   resolverCalls: [],
   readyLog: [],
   readyAt: null,
+  readyAttrAt: null,
   readyCount: 0,
   docAt: null,
   stateChanges: [],
   resolverQueries: [],
 };
 window.__distill = probe;
-// Only scenarios record the readiness history; the plain page installs nothing extra.
-if (scenario) {
+// Only scenarios and docUrl pages record the readiness history; the plain page installs nothing extra.
+if (scenario || docUrl) {
   new MutationObserver((records) => {
     for (const r of records) {
       const el = r.target as Element;
-      if (el.hasAttribute("data-distill-root")) probe.readyLog.push(String(el.getAttribute("data-distill-ready")));
+      if (!el.hasAttribute("data-distill-root")) continue;
+      const value = String(el.getAttribute("data-distill-ready"));
+      probe.readyLog.push(value);
+      if (value === "true") probe.readyAttrAt ??= performance.now();
     }
   }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-distill-ready"] });
 }
