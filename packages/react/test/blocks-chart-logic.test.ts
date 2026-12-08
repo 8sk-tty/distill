@@ -1,0 +1,262 @@
+import { describe, expect, test } from "bun:test";
+import {
+  CHART_COLOR_COUNT,
+  decideChartView,
+  isPainted,
+  isSupportedChartType,
+  legendPlacement,
+  maxVisibleTicks,
+  printChartSize,
+  printSizeKey,
+  screenChartHeight,
+  seriesColor,
+  seriesLabel,
+  shouldAnimate,
+  thinTicks,
+  thinValues,
+  toChartRows,
+  xFormatterKind,
+} from "../src/blocks/chart/logic.ts";
+import { PRINT_CHART } from "../src/internal/geometry.ts";
+import type { DatasetState } from "../src/types.ts";
+
+const inline = (rows: Record<string, string | number | boolean | null>[], status: "ready" | "empty" = "ready"): DatasetState => ({
+  kind: "inline",
+  status,
+  columns: [],
+  rows,
+  total: rows.length,
+  sort: [],
+  setSort: () => {},
+});
+
+describe("thinTicks", () => {
+  test("handles 0 / 1 / 2 items", () => {
+    expect(thinTicks(0, 4)).toEqual([]);
+    expect(thinTicks(1, 4)).toEqual([0]);
+    expect(thinTicks(2, 4)).toEqual([0, 1]);
+    expect(thinTicks(2, 2)).toEqual([0, 1]);
+  });
+  test("keeps everything when it fits", () => {
+    expect(thinTicks(4, 4)).toEqual([0, 1, 2, 3]);
+    expect(thinTicks(3, 10)).toEqual([0, 1, 2]);
+  });
+  test("keeps first and last, evenly spaced, never more than maxVisible", () => {
+    expect(thinTicks(12, 4)).toEqual([0, 4, 7, 11]);
+    for (let count = 0; count <= 60; count++) {
+      for (let max = 2; max <= 8; max++) {
+        const t = thinTicks(count, max);
+        expect(t.length).toBeLessThanOrEqual(max);
+        if (count > 0) {
+          expect(t[0]).toBe(0);
+          expect(t[t.length - 1]).toBe(count - 1);
+        }
+        // strictly increasing, in range
+        for (let i = 1; i < t.length; i++) expect(t[i]!).toBeGreaterThan(t[i - 1]!);
+        // evenly spaced: neighbouring gaps differ by at most 1
+        const gaps = t.slice(1).map((v, i) => v - t[i]!);
+        if (gaps.length > 0) expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+  test("maxVisible below 2: 0 → none, 1 → the first only", () => {
+    expect(thinTicks(10, 0)).toEqual([]);
+    expect(thinTicks(10, -3)).toEqual([]);
+    expect(thinTicks(10, 1)).toEqual([0]);
+    expect(thinTicks(1, 1)).toEqual([0]);
+  });
+  test("non-finite input is treated as empty", () => {
+    expect(thinTicks(Number.NaN, 4)).toEqual([]);
+    expect(thinTicks(5, Number.NaN)).toEqual([]);
+  });
+  test("thinValues picks the values at those indices", () => {
+    const labels = Array.from({ length: 12 }, (_, i) => `m${i}`);
+    expect(thinValues(labels, 4)).toEqual(["m0", "m4", "m7", "m11"]);
+    expect(thinValues([], 4)).toEqual([]);
+  });
+});
+
+describe("print size", () => {
+  test("flow width maps to its key", () => {
+    expect(printSizeKey({ kind: "flow", width: "full" })).toBe("full");
+    expect(printSizeKey({ kind: "flow", width: "half" })).toBe("half");
+  });
+  test("grid span falls back: <= 6 columns is half, wider is full", () => {
+    expect(printSizeKey({ kind: "grid", span: 1 })).toBe("half");
+    expect(printSizeKey({ kind: "grid", span: 6 })).toBe("half");
+    expect(printSizeKey({ kind: "grid", span: 7 })).toBe("full");
+    expect(printSizeKey({ kind: "grid", span: 12 })).toBe("full");
+  });
+  test("sizes come from PRINT_CHART, never hard-coded", () => {
+    expect(printChartSize({ kind: "flow", width: "full" })).toEqual(PRINT_CHART.full);
+    expect(printChartSize({ kind: "flow", width: "half" })).toEqual(PRINT_CHART.half);
+    expect(printChartSize({ kind: "grid", span: 4 })).toEqual(PRINT_CHART.half);
+    expect(printChartSize({ kind: "grid", span: 12 })).toEqual(PRINT_CHART.full);
+  });
+});
+
+describe("series colours", () => {
+  test("cycle var(--ds-chart-1..5) by series index, no hex", () => {
+    expect(CHART_COLOR_COUNT).toBe(5);
+    expect([0, 1, 2, 3, 4].map(seriesColor)).toEqual([
+      "var(--ds-chart-1)",
+      "var(--ds-chart-2)",
+      "var(--ds-chart-3)",
+      "var(--ds-chart-4)",
+      "var(--ds-chart-5)",
+    ]);
+    expect(seriesColor(5)).toBe("var(--ds-chart-1)");
+    expect(seriesColor(11)).toBe("var(--ds-chart-2)");
+    for (let i = 0; i < 20; i++) expect(seriesColor(i)).toMatch(/^var\(--ds-chart-[1-5]\)$/);
+  });
+  test("never negative or fractional", () => {
+    expect(seriesColor(-1)).toBe("var(--ds-chart-1)");
+    expect(seriesColor(2.7)).toBe("var(--ds-chart-3)");
+  });
+});
+
+describe("shouldAnimate", () => {
+  const cases: [Parameters<typeof shouldAnimate>[0], boolean][] = [
+    [{ mode: "dashboard", target: "screen", reducedMotion: false }, true],
+    [{ mode: "dashboard", target: "screen", reducedMotion: true }, false],
+    [{ mode: "report", target: "screen", reducedMotion: false }, false],
+    [{ mode: "report", target: "screen", reducedMotion: true }, false],
+    [{ mode: "dashboard", target: "print", reducedMotion: false }, false],
+    [{ mode: "report", target: "print", reducedMotion: false }, false],
+    [{ mode: "slides", target: "screen", reducedMotion: false }, false],
+  ];
+  for (const [input, expected] of cases) {
+    test(`${input.mode} / ${input.target} / reducedMotion=${input.reducedMotion} → ${expected}`, () => {
+      expect(shouldAnimate(input)).toBe(expected);
+    });
+  }
+});
+
+describe("x formatter choice", () => {
+  test("by column type", () => {
+    expect(xFormatterKind("date")).toBe("date");
+    expect(xFormatterKind("datetime")).toBe("datetime");
+    expect(xFormatterKind("number")).toBe("number");
+    expect(xFormatterKind("string")).toBe("text");
+    expect(xFormatterKind("boolean")).toBe("text");
+    expect(xFormatterKind(undefined)).toBe("text");
+  });
+});
+
+describe("decideChartView (what the block shows and settles with)", () => {
+  const rows = [{ m: "a", v: 1 }];
+  test("unsupported chartType → error, even with good data", () => {
+    for (const t of ["pie", "donut", "scatter", "heatmap", "funnel", "waterfall", "radar", ""]) {
+      expect(decideChartView({ chartType: t, data: inline(rows) })).toEqual({ view: "error", reason: "unsupported", settle: "error" });
+    }
+  });
+  test("undefined data / loading → loading, no settle", () => {
+    expect(decideChartView({ chartType: "bar", data: undefined })).toEqual({ view: "loading", settle: undefined });
+    const loading: DatasetState = { kind: "print", status: "loading", columns: [], rows: [], total: 0, omitted: 0, complete: true };
+    expect(decideChartView({ chartType: "bar", data: loading })).toEqual({ view: "loading", settle: undefined });
+  });
+  test("status error → error", () => {
+    const err: DatasetState = { kind: "print", status: "error", columns: [], rows: [], total: 0, omitted: 0, complete: true };
+    expect(decideChartView({ chartType: "line", data: err })).toEqual({ view: "error", reason: "data", settle: "error" });
+  });
+  test("ref data (parser should have rejected it) → error", () => {
+    const ref: DatasetState = {
+      kind: "ref",
+      status: "ready",
+      columns: [],
+      total: 10,
+      sort: [],
+      setSort: () => {},
+      getRow: () => ({ state: "pending" }),
+      ensureRange: () => {},
+      retry: () => {},
+    };
+    expect(decideChartView({ chartType: "bar", data: ref })).toEqual({ view: "error", reason: "data", settle: "error" });
+  });
+  test("empty status or zero rows → empty", () => {
+    expect(decideChartView({ chartType: "area", data: inline([], "empty") })).toEqual({ view: "empty", settle: "empty" });
+    expect(decideChartView({ chartType: "area", data: inline([]) })).toEqual({ view: "empty", settle: "empty" });
+  });
+  test("inline and print rows → chart (settles after paint, so no settle yet)", () => {
+    expect(decideChartView({ chartType: "bar", data: inline(rows) })).toEqual({ view: "chart", settle: undefined });
+    const print: DatasetState = { kind: "print", status: "ready", columns: [], rows, total: 1, omitted: 0, complete: true };
+    expect(decideChartView({ chartType: "line", data: print })).toEqual({ view: "chart", settle: undefined });
+  });
+  test("isSupportedChartType", () => {
+    expect(["bar", "line", "area"].every(isSupportedChartType)).toBe(true);
+    expect(["pie", "", "BAR"].some(isSupportedChartType)).toBe(false);
+  });
+});
+
+describe("series label and rows", () => {
+  const columns = [
+    { key: "month", label: "月", type: "date" as const },
+    { key: "sales", label: "売上", type: "number" as const },
+    { key: "new", type: "number" as const },
+  ];
+  test("label: explicit > column label > key", () => {
+    expect(seriesLabel({ field: "sales", label: "Sales" }, columns)).toBe("Sales");
+    expect(seriesLabel({ field: "sales" }, columns)).toBe("売上");
+    expect(seriesLabel({ field: "new" }, columns)).toBe("new");
+    expect(seriesLabel({ field: "nope" }, columns)).toBe("nope");
+  });
+  test("toChartRows keeps order, maps non-numbers to null", () => {
+    const out = toChartRows(
+      [
+        { month: "2026-01-01", sales: 10, new: "x" },
+        { month: "2026-02-01", sales: null, new: 3 },
+        { month: "2026-03-01", sales: Number.NaN, new: true },
+      ],
+      "month",
+      ["sales", "new"],
+    );
+    expect(out).toEqual([
+      { __x: "2026-01-01", sales: 10, new: null },
+      { __x: "2026-02-01", sales: null, new: 3 },
+      { __x: "2026-03-01", sales: null, new: null },
+    ]);
+  });
+});
+
+describe("tier-dependent layout", () => {
+  test("legend goes below the plot on narrow screens, above otherwise", () => {
+    expect(legendPlacement("narrow")).toBe("bottom");
+    expect(legendPlacement("medium")).toBe("top");
+    expect(legendPlacement("wide")).toBe("top");
+    expect(legendPlacement("print")).toBe("top");
+  });
+  test("ticks are thinned on narrow only", () => {
+    expect(maxVisibleTicks("narrow")).toBeGreaterThanOrEqual(2);
+    expect(maxVisibleTicks("narrow")).toBeLessThanOrEqual(5);
+    expect(maxVisibleTicks("medium")).toBeUndefined();
+    expect(maxVisibleTicks("wide")).toBeUndefined();
+    expect(maxVisibleTicks("print")).toBeUndefined();
+  });
+  test("screen height is positive for every tier and does not grow on narrow", () => {
+    for (const t of ["narrow", "medium", "wide", "print"] as const) expect(screenChartHeight(t)).toBeGreaterThan(100);
+    expect(screenChartHeight("narrow")).toBeLessThanOrEqual(screenChartHeight("wide"));
+  });
+});
+
+describe("isPainted (structural DOM probe)", () => {
+  type FakeEl = { getBoundingClientRect(): { width: number }; querySelectorAll(sel: string): { length: number } };
+  const el = (width: number, groups: number, shapes: number): FakeEl => ({
+    getBoundingClientRect: () => ({ width }),
+    querySelectorAll: (sel: string) => ({ length: /rectangle|-curve|-area-area/.test(sel) ? shapes : groups }),
+  });
+  const probe = (svg: FakeEl | null, series: number, expectShapes: boolean, chartType: "bar" | "line" | "area" = "bar") =>
+    isPainted({ querySelector: () => svg as never }, chartType, series, expectShapes);
+  test("needs an svg wider than 0", () => {
+    expect(probe(null, 1, true)).toBe(false);
+    expect(probe(el(0, 1, 3), 1, true)).toBe(false);
+    expect(probe(el(300, 1, 3), 1, true)).toBe(true);
+  });
+  test("needs one series group per series", () => {
+    expect(probe(el(300, 1, 3), 2, true)).toBe(false);
+    expect(probe(el(300, 2, 3), 2, true)).toBe(true);
+  });
+  test("shapes are only required when the data has points", () => {
+    expect(probe(el(300, 1, 0), 1, true)).toBe(false);
+    expect(probe(el(300, 1, 0), 1, false)).toBe(true);
+  });
+});
