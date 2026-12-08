@@ -173,19 +173,16 @@ describe("snapshot purpose (Ctrl+P): synchronous, read-only over the screen cach
     expect(print(consumer.read("snapshot", 500))).toBe(s); // cached while nothing changed
   });
 
-  test("screen → snapshot → screen releases, aborts, evicts and refetches nothing", async () => {
+  test("a pure screen → snapshot → screen flip releases, aborts, evicts and refetches nothing", async () => {
     const h = harness({ total: 100_000 });
     const consumer = await loadedScreen(h);
     ref(consumer.read()).ensureRange(500, 540);
-    h.fake.open();
     const inflight = h.fake.open();
     expect(inflight.length).toBeGreaterThan(0);
     const calls = h.fake.calls.length;
     const resident = h.store.residentPages("orders");
     consumer.setPurpose("snapshot");
-    ref(consumer.read("screen")).ensureRange(9000, 9040); // ignored while snapshot
-    const snap = print(consumer.read("snapshot", 500));
-    expect(snap.complete).toBe(false);
+    expect(print(consumer.read("snapshot", 500)).complete).toBe(false);
     h.scheduler.flush();
     consumer.setPurpose("screen");
     h.scheduler.flush();
@@ -193,6 +190,22 @@ describe("snapshot purpose (Ctrl+P): synchronous, read-only over the screen cach
     expect(h.store.residentPages("orders")).toBe(resident);
     expect(inflight.every((c) => !c.aborted)).toBe(true);
     expect(ref(consumer.read("screen")).getRow(300)).toMatchObject({ state: "loaded" });
+  });
+
+  test("a range asked for during the snapshot fetches and evicts nothing then; it is applied when the screen purpose returns", async () => {
+    const h = harness({ total: 100_000 });
+    const consumer = await loadedScreen(h);
+    const calls = h.fake.calls.length;
+    const resident = h.store.residentPages("orders");
+    consumer.setPurpose("snapshot");
+    ref(consumer.read("screen")).ensureRange(9000, 9040); // a child effect, before the block flips back
+    expect(h.fake.calls.length).toBe(calls);
+    expect(h.store.residentPages("orders")).toBe(resident);
+    consumer.setPurpose("screen");
+    expect(h.fake.calls.length).toBe(calls + 1);
+    expect(h.fake.calls.at(-1)?.page).toBe(90);
+    await h.fake.resolveAll();
+    expect(ref(consumer.read("screen")).getRow(9000)).toMatchObject({ state: "loaded" });
   });
 
   test("nothing loaded yet: status loading, no rows", () => {

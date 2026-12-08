@@ -133,6 +133,8 @@ class Consumer implements DatasetConsumer {
   purpose: Purpose;
   /** Pages of the last ensureRange; null = never asked (page 0 is implied). */
   window: { first: number; last: number } | null = null;
+  /** Range asked for while in snapshot purpose: applied when the purpose returns to screen. */
+  pendingWindow: { first: number; last: number } | null = null;
   /** Whether this consumer has fetch demand (screen consumers; frozen, not removed, in snapshot). */
   demand = false;
   group: Group | null = null;
@@ -176,7 +178,7 @@ class Consumer implements DatasetConsumer {
     const next: Purpose = purpose === "screen" ? "screen" : "snapshot";
     if (this.purpose === next) return;
     this.purpose = next;
-    if (next === "screen") this.store.activate(this);
+    if (next === "screen") this.store.resume(this);
   }
 
   /** Window pages of this consumer (page 0 when it never asked). */
@@ -308,10 +310,23 @@ class Store implements DataStore {
     this.scheduleReap();
   }
 
-  /** screen purpose while attached and not yet demanding (snapshot -> screen on a snapshot-only consumer). */
-  activate(c: Consumer): void {
-    if (!c.attached || c.demand) return;
-    this.attach(c);
+  /**
+   * The purpose just became "screen". A range requested meanwhile is applied now; a consumer that
+   * never had demand (snapshot only so far) gets it.
+   */
+  resume(c: Consumer): void {
+    const pending = c.pendingWindow;
+    c.pendingWindow = null;
+    if (!c.attached) {
+      if (pending) c.window = pending;
+      return;
+    }
+    if (!c.demand) {
+      if (pending) c.window = pending;
+      this.attach(c);
+      return;
+    }
+    if (pending) this.applyWindow(c, pending);
   }
 
   private join(c: Consumer, sourceKey: string, columns: readonly Column[]): Group {
@@ -559,7 +574,7 @@ class Store implements DataStore {
   }
 
   ensureRange(c: Consumer, start: number, end: number): void {
-    if (c.kind !== "paged" || c.purpose !== "screen") return; // snapshot is read-only
+    if (c.kind !== "paged") return;
     const s = Math.max(0, Math.floor(Number.isFinite(start) ? start : 0));
     const e = Math.max(s + 1, Math.ceil(Number.isFinite(end) ? end : s + 1));
     let first = pageOf(s);
@@ -570,11 +585,19 @@ class Store implements DataStore {
       last = Math.min(last, lastPage);
       first = Math.min(first, last);
     }
+    // The snapshot is read-only: remember the range and apply it when the screen purpose returns
+    // (the table's effect runs before the block flips the purpose back).
+    if (c.purpose !== "screen") c.pendingWindow = { first, last };
+    else this.applyWindow(c, { first, last });
+  }
+
+  private applyWindow(c: Consumer, next: { first: number; last: number }): void {
     const before = c.windowPages();
-    c.window = { first, last };
+    c.window = next;
+    const g = this.liveGroup(c);
     if (!g) return; // not attached yet: remembered, applied on attach
     const entering = new Set<number>();
-    for (let p = first; p <= last; p++) if (p < before.first || p > before.last) entering.add(p);
+    for (let p = next.first; p <= next.last; p++) if (p < before.first || p > before.last) entering.add(p);
     this.evict(g);
     this.pump(g, entering);
     this.notify(g);
