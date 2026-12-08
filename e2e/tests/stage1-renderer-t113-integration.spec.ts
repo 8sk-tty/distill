@@ -272,13 +272,11 @@ test.describe("(d) A4 content width", () => {
   });
 });
 
-// target=print (tier print): charts get FIXED sizes (PRINT_CHART: full 702 x 300, half 343 x 240), which are
-// as wide as their block but start inside the Card chrome, so each chart ends ~17 px past its block.
-// Two tests in a serial group: the first one is a normal test (the print target is ready and settled, no
-// console error) and takes the measurements; the second one holds ONLY the geometry expectations and is
-// marked test.fail(), so a readiness or crash problem fails the first test and cannot be swallowed by the
-// marker. Known defect T2.2 in src/blocks/chart and src/ui/card, not fixed here: when it is fixed the second
-// test turns red as a reminder to remove test.fail().
+// target=print (tier print): charts get FIXED sizes (PRINT_CHART: full 702 x 300, half 343 x 240), as wide as
+// their block. The Card drops its horizontal border and padding in a print tree (T2.2), so each chart starts at
+// its block's edge and fits. Two tests in a serial group: the first one is the readiness test (the print target
+// is ready and settled, no console error) and takes the measurements; the second one holds ONLY the geometry
+// expectations, so a readiness or crash problem fails the first test.
 test.describe.serial("(d) A4 702 target=print", () => {
   const A4 = 702;
   const CHARTS = ["sales-chart", "mrr-chart", "tokyo", "osaka"];
@@ -347,7 +345,6 @@ test.describe.serial("(d) A4 702 target=print", () => {
     "A4 702 target=print: a full and a half chart fit inside their blocks",
     { annotation: { type: "T2.2", description: "A4 chart overflow: Card chrome vs fixed print chart size" } },
     () => {
-      test.fail();
       const m = measured;
       expect(m, "the readiness test above takes the measurements").toBeDefined();
       if (!m) return;
