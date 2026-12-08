@@ -2,8 +2,10 @@
 //
 //  - `page.pdf()` fires `beforeprint` / `afterprint` on the page but never calls `window.print` (probe, see
 //    .devflow/report.md). So the two Ctrl+P paths run a REAL `page.pdf()` (the events come by themselves), the
-//    button path stubs `window.print`, takes the PDF while the marker and the offscreen copy are present and then
-//    dispatches `afterprint` by hand, and `target="print"` is a plain `page.pdf()` after readiness.
+//    button path stubs `window.print`, measures the DOM under print emulation while the marker and the offscreen copy
+//    are present, resets the media with `emulateMedia({ media: null })` (a leftover "screen" would make the PDF use
+//    screen CSS), takes the PDF, and lets the PDF's own `afterprint` drive the cleanup that is asserted. The direct
+//    `target="print"` path is a plain `page.pdf()` after readiness.
 //  - There is no PDF library in the repo, so this file carries a small text extractor (node `zlib`): Skia/PDF
 //    writes every text run into a subsetted font with a ToUnicode CMap. It returns, per page, the media box, the text
 //    lines (with their position) and the fill colours. Nothing here is committed as a PDF or a baseline.
