@@ -243,6 +243,21 @@ test.describe("print CSS: Ctrl+P snapshot (beforeprint / afterprint)", () => {
     expect(await page.evaluate((rootSel) => document.querySelector(rootSel)!.getAttribute("data-distill-target"), ROOT)).toBe("screen");
   });
 
+  test("Ctrl+P inside host padding: the print root fits the box the host gives it (no fixed 186mm overflow)", async ({ page }) => {
+    // The page's printable width is the A4 content width; the host wraps the report in 16px padding on each side.
+    await page.setViewportSize({ width: Math.round(CONTENT_PX), height: 1200 });
+    await open(page, "css-host-ctrlp");
+    await page.emulateMedia({ media: "print" });
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length === 4);
+    await frames(page);
+    const g = await geometry(page);
+    expect(g.root.left, "the host's padding keeps the root inset").toBeGreaterThan(0);
+    expect(g.root.right, `root right edge ${g.root.right}px within the ${g.clientWidth}px printable width`).toBeLessThanOrEqual(g.clientWidth + 0.5);
+    for (const [i, c] of g.charts.entries()) expect(c.right, `chart ${i} right edge ${c.right}px within ${g.clientWidth}px`).toBeLessThanOrEqual(g.clientWidth + 0.5);
+    expect(g.scrollWidth, "no horizontal overflow of the document").toBeLessThanOrEqual(g.clientWidth + 0.5);
+  });
+
   test("beforeprint while the marker is set (button print) is ignored: one print tree only", async ({ page }) => {
     await open(page, "css-host-ctrlp");
     await marker(page, true);
