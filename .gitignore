@@ -11,6 +11,7 @@ test-results/
 
 # env (secrets come from infisical)
 .env*
+!.env.example
 
 # OS
 .DS_Store

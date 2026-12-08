@@ -1,0 +1,51 @@
+# distill
+
+集計済みデータと AI の考察テキストを 1 つの JSON で受け取り、ダッシュボードと A4 レポートを毎回同じ結果で描画する React ライブラリ（利用者はバッチ処理で JSON を作るアプリ開発者）。
+
+## スタック
+- ランタイム / テスト: Node.js（ESM 専用で配布）。スキーマとロジックは `bun test`、画面と PDF は Playwright
+- パッケージ管理: pnpm workspaces（npm / yarn は使わない）。リリースは Changesets
+- 主要ライブラリ: Zod 4、React 18.3 以上、Recharts 3、TanStack Table / Virtual、react-markdown + remark-gfm、ビルドは tsdown、CSS は Tailwind v4 でビルドして同梱
+- DB・認証・デプロイ: なし（npm パッケージ。Playground と example-next はローカルで動かす）
+
+## シークレット（`.env` は作らない）
+- 現状は不要（ライブラリで秘密情報を扱わない）。必要になったら `infisical init` してここに記録する
+
+## 依存関係
+- worktree ごとに `pnpm install --frozen-lockfile --prefer-offline`（`node_modules` は共有・シンボリックリンクにしない）
+- パッケージの追加はユーザーの承認後（子 Agent は提案だけ）。承認済みの一覧は `docs/status.md`
+
+## Slack
+- 報告の送信先: 既定の `claude-dev`
+
+## 検証コマンド（すべて実行確認済みのものだけ書く）
+- 未設定。`packages/schema` を作る PR で追加し、実行して確認したものだけ書く
+
+- テスト・型・lint の対象から `.worktrees/` を除外する（メインのチェックアウトで走らせると、ネストした worktree の複製コードまで拾う）。各 worktree の中で実行する。
+
+## ドメイン
+- 用語: `GLOSSARY.md`
+- 決定記録: `docs/adr/`。仕様の正本は `docs/design/distill-design.html`（ADR と食い違ったら ADR を優先し、設計書を直す）
+- 境界（並列化の単位）: `packages/schema` / `packages/react` / `apps/playground` / `apps/example-next` / `e2e`
+
+## プロジェクト固有の注意
+- `packages/schema` は zod 以外に依存しない（React を import しない）。サーバーで使う関数は schema パッケージからだけ出す
+- `"use client"` は react パッケージの出力にだけ付ける
+- スキーマ v1 の中で許す変更は、省略可能なフィールドの追加と新しいブロック種別の追加だけ（ADR 0002）
+- 未知のブロック・不正なブロックは代替表示にして、文書全体を失敗させない
+- AI が書いた文章を HTML として描画しない（markdown の生 HTML は無効）
+- ライブラリ内で集計・LLM 呼び出し・サーバー側 PDF 生成をしない（ADR 0001）
+- CSS のクラスは `ds:` 接頭辞、出力は `@layer distill` の中（ADR 0003）
+- テスト用 JSON とテストを先に書いてから実装する
+
+## レビュー規則
+<!-- 2つ以上の PR で繰り返したレビュー指摘から作った規則（cross-review が提案し、ユーザーが承認したもの）。lint で検出できるものは lint に入れ、ここには書かない -->
+- （まだなし）
+
+## リスク判定（自動マージ）
+```risk-policy
+auto_merge: off
+```
+
+## ユーザー確認が必要な操作
+- npm への公開、`.env*` の読み取り、依存パッケージの追加、ADR の承認

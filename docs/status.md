@@ -39,10 +39,10 @@
    - peerDependencies: react、react-dom、zod
    - ランタイム依存: recharts、@tanstack/react-table、@tanstack/react-virtual、react-markdown、remark-gfm
    - 開発用: tailwindcss、tsdown、typescript、@playwright/test、@changesets/cli、vite、next
-2. プロジェクトの土台を作る（AGENTS.md、GLOSSARY.md、`docs/adr/`）。
-3. ADR を3本起草し、承認をもらう。
-   - 001: 責任範囲
-   - 002: スキーマ v1（互換性の規則、型の最終形）
-   - 003: CSS の配布方法
+2. プロジェクトの土台を作る（AGENTS.md、GLOSSARY.md、`docs/adr/`）。→ 済み（`docs/roadmap.md` は設計書からの下書き）。検証コマンドは手順4で追加する。
+3. ADR を3本起草し、承認をもらう。→ 起草済み、承認待ち（状態: 提案）。
+   - [0001: 責任範囲](adr/0001-scope-of-responsibility.md)
+   - [0002: スキーマ v1（互換性の規則、型の最終形）](adr/0002-schema-v1.md)
+   - [0003: CSS の配布方法](adr/0003-css-distribution.md)
 4. `packages/schema` を作る。テスト用JSONとテストを先に書いてから実装する。
 5. `packages/react` を作る。grid と kpi_grid から始め、Playground で表示を確認しながら他のブロックを足していく。
