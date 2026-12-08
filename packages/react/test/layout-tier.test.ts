@@ -4,7 +4,7 @@ import { tierFromWidth } from "../src/layout/tier.ts";
 
 test("tierFromWidth: narrow < 640 <= medium < 1024 <= wide (boundaries)", () => {
   expect(TIER_BREAKPOINTS).toEqual({ narrow: 640, medium: 1024 });
-  const cases: [number, string][] = [
+  const cases: [number, "narrow" | "medium" | "wide"][] = [
     [0, "narrow"],
     [390, "narrow"],
     [639, "narrow"],
