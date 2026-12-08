@@ -6,7 +6,7 @@
 //     `data-distill-errors` are REMOVED (absent = not ready);
 //   - ready: `data-distill-errors="<n>"` is set first, then `data-distill-ready="true"`, then `onReady`.
 // Automation waits for `[data-distill-ready="true"]` and reads `data-distill-errors`.
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import type { ReadinessProviderProps, UseBlockSettle } from "../internal/contracts.ts";
 import { ATTR } from "../internal/contracts.ts";
@@ -25,6 +25,9 @@ function writeAttributes(el: HTMLElement | null, state: { ready: boolean; errors
   }
 }
 
+// useLayoutEffect warns on the server in React 18; effects do not run there anyway.
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 function normalizeTimeout(ms: number): number {
   return Number.isFinite(ms) && ms >= 0 ? ms : DEFAULT_READY_TIMEOUT_MS;
 }
@@ -41,8 +44,10 @@ export function ReadinessProvider({ generationKey, timeout, rootRef, onReady, on
         onStateChange: (state) => writeAttributes(latest.current.rootRef.current, state),
       }),
   );
-  // Declared before the start effect so a generation sees the latest props.
-  useEffect(() => {
+  // A layout effect runs after the children's layout effects but BEFORE any passive effect, so the
+  // blocks' registration / settle effects (and a timeout they trigger) already see the latest
+  // callbacks. The core reads them at call time (see "callbacks are read at call time" test).
+  useIsomorphicLayoutEffect(() => {
     latest.current = { timeout, rootRef, onReady, onTimeout };
   });
   // Child effects (block registrations) run before this one in the same commit.

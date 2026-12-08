@@ -4,7 +4,7 @@
 //     back to the default format (numbers: plain decimal, dates: medium)
 //   - a cell that does not match its column type is shown as a dash (ADR 0002)
 //   - Intl instances are cached per createFormatters call (a table formats thousands of cells)
-import type { Column } from "@8sk-tty/distill-schema";
+import { isCellValueValid, type Column } from "@8sk-tty/distill-schema";
 import type { CreateFormatters, Messages } from "../internal/contracts.ts";
 import type { Format, Formatters } from "../types.ts";
 
@@ -58,6 +58,7 @@ const DATE_STYLES: readonly string[] = ["full", "long", "medium", "short"];
 const NUMBER_STYLES: readonly string[] = ["decimal", "percent", "currency", "unit"];
 const NOTATIONS: readonly string[] = ["standard", "compact"];
 const SIGN_DISPLAYS: readonly string[] = ["auto", "always", "exceptZero", "never"];
+const KNOWN_TYPES: readonly string[] = ["string", "number", "boolean", "date", "datetime"];
 const CURRENCY = /^[A-Z]{3}$/;
 
 function canonicalLocale(value: unknown): string | undefined {
@@ -216,6 +217,11 @@ export const createFormatters: CreateFormatters = ({ locale, meta }) => {
 
   const cell = (value: unknown, column: Column): string => {
     if (value === null || value === undefined) return DASH;
+    // The schema is the single source of validity (ADR 0002): what it calls invalid is missing.
+    // `date()` / `datetime()` stay lenient on their own; this gate is what tables and blocks use.
+    if (!isCellValueValid(column.type, value)) {
+      if (KNOWN_TYPES.includes(column.type)) return DASH;
+    }
     switch (column.type) {
       case "number":
         return typeof value === "number" ? number(value, column.format) : DASH;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { Column, Meta } from "@8sk-tty/distill-schema";
+import { isCellValueValid, type Column, type Meta } from "@8sk-tty/distill-schema";
 import { createFormatters, getMessages, interpolate, messages } from "../src/i18n/index.ts";
 
 const meta = (m: Partial<Meta> = {}): Meta => ({ title: "t", ...m });
@@ -286,6 +286,23 @@ describe("cell()", () => {
     expect(en.cell("yes", col("boolean"))).toBe("—");
     expect(en.cell({ a: 1 }, col("string"))).toBe("—");
     expect(en.cell([1], col("number"))).toBe("—");
+  });
+
+  test("validity comes from the schema (isCellValueValid): strings it rejects show a dash", () => {
+    const dt = col("datetime");
+    expect(en.cell("2026-01-01T10:00:00Z", dt)).toContain("Jan 1, 2026"); // valid
+    expect(en.cell("2026-01-01T10:00:00+09:00", dt)).toContain("Jan 1, 2026");
+    for (const bad of ["2026-01-01T10:00Z", "2026-01-01T10:00:00+0900", "2026-01-01t10:00:00z", "2026-01-01T10:00:00z", "2026-01-01 10:00:00Z"]) {
+      expect(isCellValueValid("datetime", bad)).toBe(false); // the premise: the schema calls it invalid
+      expect(en.cell(bad, dt)).toBe("—");
+    }
+    expect(isCellValueValid("date", "2026-1-1")).toBe(false);
+    expect(en.cell("2026-1-1", col("date"))).toBe("—");
+    expect(en.cell(Number.POSITIVE_INFINITY, col("number"))).toBe("—");
+  });
+
+  test("datetime() itself stays lenient (the gate is cell())", () => {
+    expect(en.datetime("2026-01-01T10:00:00+0900")).toContain("Jan 1, 2026");
   });
 
   test("an unknown column type (a later schema) shows primitives as text and never throws", () => {

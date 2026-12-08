@@ -8,11 +8,18 @@ function fakeEnv() {
   let nextId = 1;
   const timers = new Map<number, { at: number; fn: () => void }>();
   const paints = new Set<{ done: () => void }>();
+  const delays: number[] = [];
+  let deferred: (() => void)[] = [];
   const env: ReadinessEnv = {
+    now: () => now,
     setTimeout(fn, ms) {
       const id = nextId++;
+      delays.push(ms);
       timers.set(id, { at: now + ms, fn });
       return id;
+    },
+    defer(fn) {
+      deferred.push(fn);
     },
     clearTimeout(handle) {
       timers.delete(handle as number);
@@ -44,19 +51,26 @@ function fakeEnv() {
         p.done();
       }
     },
+    /** Runs the deferred re-checks (what a microtask does after the commit's effects). */
+    flush() {
+      const run = deferred;
+      deferred = [];
+      for (const fn of run) fn();
+    },
+    delays,
     pendingTimers: () => timers.size,
     pendingPaints: () => paints.size,
   };
 }
 
-function setup(timeout = 10_000) {
+function setup(timeout: number | (() => number) = 10_000) {
   const fake = fakeEnv();
   const ready: ReadyInfo[] = [];
   const timeouts: string[][] = [];
   const states: { ready: boolean; errors: number }[] = [];
   const core = new ReadinessCore({
     env: fake.env,
-    timeout: () => timeout,
+    timeout: typeof timeout === "function" ? timeout : () => timeout,
     onReady: (info) => ready.push(info),
     onTimeout: (keys) => timeouts.push(keys),
     onStateChange: (s) => states.push(s),
@@ -499,14 +513,17 @@ describe("readyTimeout", () => {
     expect(ready).toEqual([{ errors: 0 }]);
   });
 
-  test("after expiry a late registration times out at once; ready follows the gate with it counted", () => {
+  test("after expiry a late registration is NOT expired at once: it is re-checked after the commit's effects", () => {
     const { core, fake, ready, timeouts } = setup(1_000);
     core.register("early").settle("success");
     core.start("k1");
     fake.advance(1_000); // gate open, nothing pending
     const late = core.register("late"); // never settles
+    expect(timeouts).toEqual([]);
+    expect(fake.pendingPaints()).toBe(0); // the open gate was interrupted
+    fake.flush(); // the re-check: still unsettled -> timed out
     expect(timeouts).toEqual([["late"]]);
-    expect(fake.pendingPaints()).toBe(1); // the gate was re-opened for the new state
+    expect(fake.pendingPaints()).toBe(1);
     expect(ready).toEqual([]);
     fake.paint();
     expect(ready).toEqual([{ errors: 1 }]);
@@ -514,16 +531,53 @@ describe("readyTimeout", () => {
     expect(ready).toEqual([{ errors: 1 }]);
   });
 
-  test("after expiry, changed inputs of a settled block that stay unsettled time out too (no hang)", () => {
+  test("after expiry a synchronous block that registers and settles in the same commit is not an error", () => {
+    const { core, fake, ready, timeouts } = setup(1_000);
+    core.start("k1");
+    fake.advance(1_000);
+    const sync = core.register("sync");
+    sync.settle("success"); // the commit's effect, before the re-check
+    fake.flush();
+    expect(timeouts).toEqual([]);
+    fake.paint();
+    expect(ready).toEqual([{ errors: 0 }]);
+  });
+
+  test("after expiry, changed inputs that settle in the same commit are not an error; unsettled ones time out", () => {
     const { core, fake, ready, timeouts } = setup(1_000);
     const a = core.register("a", [1]);
+    const b = core.register("b", [1]);
     core.start("k1");
     a.settle("success");
+    b.settle("success");
     fake.advance(1_000);
-    a.update([2]); // never settles again
-    expect(timeouts).toEqual([["a"]]);
+    a.update([2]);
+    a.settle("success"); // synchronous block
+    b.update([2]); // async block that never reports
+    fake.flush();
+    expect(timeouts).toEqual([["b"]]);
     fake.paint();
     expect(ready).toEqual([{ errors: 1 }]);
+  });
+
+  test("one re-check per commit: many registrations schedule one deferred call", () => {
+    const { core, fake, timeouts } = setup(1_000);
+    core.start("k1");
+    fake.advance(1_000);
+    core.register("x");
+    core.register("y");
+    fake.flush();
+    expect(timeouts).toEqual([["x", "y"]]);
+  });
+
+  test("a deferred re-check of a replaced or finished generation does nothing", () => {
+    const { core, fake, timeouts } = setup(1_000);
+    core.start("k1");
+    fake.advance(1_000);
+    core.register("x");
+    core.start("k2"); // replaces the expired generation before the re-check runs
+    fake.flush();
+    expect(timeouts).toEqual([]);
   });
 
   test("a carried-over, still-unsettled block times out again in the next generation", () => {
@@ -537,6 +591,90 @@ describe("readyTimeout", () => {
     fake.paint();
     expect(timeouts).toEqual([["slow"], ["slow"]]);
     expect(ready).toEqual([{ errors: 1 }, { errors: 1 }]);
+  });
+});
+
+describe("timeout value", () => {
+  test("is clamped to the setTimeout maximum so a huge value never fires at once", () => {
+    const { core, fake } = setup(Number.MAX_SAFE_INTEGER);
+    core.start("k1");
+    expect(fake.delays).toEqual([2_147_483_647]);
+  });
+
+  test("a negative or NaN value is treated as 0 instead of throwing", () => {
+    const one = setup(-5);
+    one.core.start("k1");
+    expect(one.fake.delays).toEqual([0]);
+    const two = setup(Number.NaN);
+    two.core.start("k1");
+    expect(two.fake.delays).toEqual([0]);
+  });
+});
+
+describe("deadline across stop() / start()", () => {
+  test("resume keeps the original deadline instead of restarting the full timeout", () => {
+    const { core, fake, timeouts } = setup(1_000);
+    core.register("a");
+    core.start("k1");
+    fake.advance(600);
+    core.stop();
+    core.start("k1");
+    expect(fake.delays).toEqual([1_000, 400]);
+    fake.advance(399);
+    expect(timeouts).toEqual([]);
+    fake.advance(1);
+    expect(timeouts).toEqual([["a"]]);
+  });
+
+  test("time spent while stopped counts: a passed deadline fires right after resume", () => {
+    const { core, fake, timeouts } = setup(1_000);
+    core.register("a");
+    core.start("k1");
+    core.stop();
+    fake.advance(5_000); // nothing fires while stopped
+    expect(timeouts).toEqual([]);
+    core.start("k1");
+    expect(fake.delays.at(-1)).toBe(0);
+    fake.advance(0);
+    expect(timeouts).toEqual([["a"]]);
+  });
+
+  test("an already expired generation stays expired and arms no new timer", () => {
+    const { core, fake, timeouts } = setup(1_000);
+    core.register("a");
+    core.start("k1");
+    fake.advance(1_000);
+    expect(timeouts).toEqual([["a"]]);
+    core.stop();
+    core.start("k1");
+    expect(fake.pendingTimers()).toBe(0);
+    fake.paint();
+    fake.advance(10_000);
+    expect(timeouts).toEqual([["a"]]);
+  });
+});
+
+describe("callbacks are read at call time (the provider refreshes them before children's effects)", () => {
+  test("onReady / onTimeout / timeout set after construction and before start are the ones used", () => {
+    const fake = fakeEnv();
+    const calls: string[] = [];
+    let latest = { timeout: 5_000, onReady: (_: ReadyInfo) => calls.push("old-ready"), onTimeout: (_: string[]) => calls.push("old-timeout") };
+    const core = new ReadinessCore({
+      env: fake.env,
+      timeout: () => latest.timeout,
+      onReady: (i) => latest.onReady(i),
+      onTimeout: (k) => latest.onTimeout(k),
+      onStateChange: () => {},
+    });
+    const a = core.register("a");
+    latest = { timeout: 100, onReady: () => calls.push("new-ready"), onTimeout: () => calls.push("new-timeout") };
+    core.start("k1");
+    expect(fake.delays).toEqual([100]);
+    fake.advance(100);
+    expect(calls).toEqual(["new-timeout"]);
+    a.settle("success");
+    fake.paint();
+    expect(calls).toEqual(["new-timeout", "new-ready"]);
   });
 });
 

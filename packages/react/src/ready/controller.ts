@@ -20,9 +20,10 @@
  *   later registrations, settles and input changes only affect the next generation.
  * - Timeout: when the timer fires, every registration still pending counts as one error and
  *   `onTimeout(keys)` is called; the generation then completes normally (fonts + 2 frames).
- *   The generation stays "expired": a block that registers or changes after that and is still
- *   unsettled times out at once (a second `onTimeout` call, only on this path), so the
- *   generation cannot hang. A late settle of a timed-out block is recorded (for carry-over)
+ *   The generation stays "expired": a block that registers or changes after that is re-checked
+ *   once, after the commit's effects have run (a synchronous block settles in them), and if it
+ *   is still unsettled it times out (a second `onTimeout` call, only on this path), so the
+ *   generation cannot hang. The deadline is kept across `stop()` / `start()`. A late settle of a timed-out block is recorded (for carry-over)
  *   but never changes the result.
  * - Nothing here is module-level state: the screen root and the print copy each own a core.
  */
@@ -31,6 +32,10 @@ import type { ReadinessController, SettleHandle } from "../internal/contracts.ts
 
 /** Everything the core needs from the outside world; injected so tests control time. */
 export interface ReadinessEnv {
+  /** Milliseconds, any origin (deadlines are differences). */
+  now(): number;
+  /** Runs `fn` after the current synchronous work, i.e. after the commit's effects (a microtask). */
+  defer(fn: () => void): void;
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
   /**
@@ -59,8 +64,13 @@ export function sameInputs(a: readonly unknown[], b: readonly unknown[]): boolea
   return true;
 }
 
+/** Largest delay `setTimeout` accepts; above it the timer fires at once. */
+export const MAX_TIMER_MS = 2_147_483_647;
+
 /** Real environment. `document` / `requestAnimationFrame` are read at call time (SSR safe). */
 export const browserEnv: ReadinessEnv = {
+  now: () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
+  defer: (fn) => (typeof queueMicrotask === "function" ? queueMicrotask(fn) : void Promise.resolve().then(fn)),
   setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
   afterPaint(done) {
@@ -103,6 +113,10 @@ interface Generation {
   readonly n: number;
   phase: Phase;
   timer: unknown;
+  /** `env.now()` at which the timeout expires; kept across stop() / start(). */
+  deadline: number;
+  /** A deferred re-check is already scheduled. */
+  recheck: boolean;
   cancelPaint: (() => void) | undefined;
   /** Registrations (ids) that settled with "error" in this generation (carried-over ones included). */
   errorIds: Set<number>;
@@ -145,7 +159,7 @@ export class ReadinessCore implements ReadinessController {
     const entry: Entry = { id: this.nextId++, key, inputs, epoch: 0, status: undefined };
     this.entries.set(entry.id, entry);
     this.interruptPaint(); // a new pending block delays ready
-    this.evaluate(); // an expired generation times it out at once
+    this.scheduleRecheck();
     const core = this;
     const handleFor = (epoch: number): SettleHandle => ({
       settle: (status) => core.settle(entry, epoch, status),
@@ -211,6 +225,8 @@ export class ReadinessCore implements ReadinessController {
       n: ++this.generation,
       phase: "waiting",
       timer: undefined,
+      deadline: this.env.now() + this.timeoutMs(),
+      recheck: false,
       cancelPaint: undefined,
       errorIds: new Set(),
       timedOut: new Set(),
@@ -228,13 +244,20 @@ export class ReadinessCore implements ReadinessController {
       this.options.onStateChange({ ready: true, errors: this.errorCount(gen) });
       return;
     }
-    if (gen.timer === undefined) this.armTimer(gen);
+    if (gen.expired) this.expirePending(gen); // blocks that registered while stopped
+    else if (gen.timer === undefined) this.armTimer(gen);
     this.evaluate();
   }
 
-  private armTimer(gen: Generation): void {
+  private timeoutMs(): number {
     const ms = this.options.timeout();
-    gen.timer = this.env.setTimeout(() => this.onTimer(gen), ms);
+    return Number.isNaN(ms) ? 0 : Math.min(Math.max(ms, 0), MAX_TIMER_MS);
+  }
+
+  /** Arms the timer for what is left of the deadline (the full timeout on a new generation). */
+  private armTimer(gen: Generation): void {
+    const left = Math.min(Math.max(gen.deadline - this.env.now(), 0), MAX_TIMER_MS);
+    gen.timer = this.env.setTimeout(() => this.onTimer(gen), left);
   }
 
   private cancelWork(gen: Generation): void {
@@ -262,7 +285,6 @@ export class ReadinessCore implements ReadinessController {
   private evaluate(): void {
     const gen = this.gen;
     if (gen === null || !this.active || gen.phase !== "waiting") return;
-    if (gen.expired) this.expirePending(gen);
     if (this.pendingEntries(gen).length > 0) return;
     gen.phase = "painting";
     const cancel = this.env.afterPaint(() => this.onPainted(gen));
@@ -294,8 +316,26 @@ export class ReadinessCore implements ReadinessController {
     if (this.gen !== gen || gen.phase === "done") return;
     gen.timer = undefined;
     gen.expired = true;
+    this.expirePending(gen);
     // Phase "painting" means nothing is pending: the gate (fonts + 2 frames) still has to end.
     this.evaluate();
+  }
+
+  /**
+   * After expiry a block that registers or changes is not timed out on the spot: its commit's
+   * effects have not all run yet (a synchronous block settles in them). One deferred re-check
+   * per generation; blocks still unsettled then time out.
+   */
+  private scheduleRecheck(): void {
+    const gen = this.gen;
+    if (gen === null || !gen.expired || gen.phase === "done" || gen.recheck) return;
+    gen.recheck = true;
+    this.env.defer(() => {
+      gen.recheck = false;
+      if (this.gen !== gen || gen.phase === "done" || !this.active) return;
+      this.expirePending(gen);
+      this.evaluate();
+    });
   }
 
   /** Every registration still pending counts as one error; `onTimeout` gets their keys. */
@@ -332,7 +372,7 @@ export class ReadinessCore implements ReadinessController {
     const gen = this.gen;
     if (gen !== null && gen.phase !== "done") gen.errorIds.delete(entry.id);
     this.interruptPaint();
-    this.evaluate();
+    this.scheduleRecheck();
   }
 
   private unregister(entry: Entry, epoch: number): void {
