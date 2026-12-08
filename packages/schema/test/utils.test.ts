@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { compareSemver, isCellValueValid, isSemver, parseDocument, DistillParseError, sanitizeTableSort } from "../src/index.ts";
+import { compareSemver, DistillParseError, isCellValueValid, isSemver, parseDocument, safeParseDocument, sanitizeTableSort } from "../src/index.ts";
 
 describe("semver", () => {
   test("validates", () => {
@@ -57,5 +57,58 @@ describe("parseDocument", () => {
   test("throws DistillParseError on fatal errors only", () => {
     expect(() => parseDocument({ version: "2" })).toThrow(DistillParseError);
     expect(() => parseDocument({ version: "1", meta: { title: "t" }, root: { id: "root", type: "nope", children: [] } })).not.toThrow();
+  });
+});
+
+describe("review regressions", () => {
+  const base = (extra: Record<string, unknown>) => ({ version: "1", meta: { title: "t" }, ...extra });
+  const chart = (dataset: string) => ({ id: "c", type: "chart", dataset, props: { chartType: "bar", x: "a", series: [{ field: "b" }] } });
+
+  test("dataset names inherited from Object.prototype are not treated as defined", () => {
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      const r = safeParseDocument(base({ datasets: {}, root: { id: "root", type: "grid", children: [chart(name)] } }));
+      expect(r.diagnostics.map((d) => d.code)).toEqual(["dataset_missing"]);
+    }
+  });
+
+  test('a dataset whose key is "__proto__" is kept', () => {
+    const input = JSON.parse(
+      '{"version":"1","meta":{"title":"t"},"datasets":{"__proto__":{"type":"inline","columns":[{"key":"a","type":"string"},{"key":"b","type":"number"}],"rows":[]}},"root":{"id":"root","type":"grid","children":[{"id":"c","type":"chart","dataset":"__proto__","props":{"chartType":"bar","x":"a","series":[{"field":"b"}]}}]}}',
+    );
+    const r = safeParseDocument(input);
+    expect(r.diagnostics).toEqual([]);
+    if (r.success) expect(Object.hasOwn(r.document.datasets, "__proto__")).toBe(true);
+  });
+
+  test("unknown top-level keys are reported even when another envelope field is invalid", () => {
+    const r = safeParseDocument(base({ $schema: 5, tpyo: 1, root: { id: "root", type: "grid", children: [] } }), { strict: true });
+    expect(r.diagnostics.map((d) => d.code).sort()).toEqual(["field_dropped", "unknown_key"]);
+  });
+
+  test("a non-string value in an enum field is an error, not an unknown value", () => {
+    for (const props of [{ chartType: null, x: "a", series: [{ field: "b" }] }, { chartType: 3, x: "a", series: [{ field: "b" }] }]) {
+      const doc = base({
+        datasets: { d: { type: "inline", columns: [{ key: "a", type: "string" }, { key: "b", type: "number" }], rows: [] } },
+        root: { id: "root", type: "grid", children: [{ id: "c", type: "chart", dataset: "d", props }] },
+      });
+      const r = safeParseDocument(doc);
+      expect(r.diagnostics.map((d) => [d.code, d.severity])).toEqual([["block_invalid", "error"]]);
+    }
+  });
+
+  test("a strict-mode dataset rejected for unknown keys reports the same reason", () => {
+    const doc = base({
+      datasets: { d: { type: "inline", columns: [], rows: [], cache: true } },
+      root: { id: "root", type: "grid", children: [] },
+    });
+    const r = safeParseDocument(doc, { strict: true });
+    if (!r.success) throw new Error("expected success");
+    const d = r.document.datasets.d;
+    expect(d?.status === "invalid" && d.reason).toBe("unknown_key");
+  });
+
+  test("an invalid rendererVersion leaves rendererSatisfied undefined", () => {
+    const r = safeParseDocument(base({ minRenderer: "0.2.0", root: { id: "root", type: "grid", children: [] } }), { rendererVersion: "v0.1.0" });
+    expect(r.success && r.rendererSatisfied).toBeUndefined();
   });
 });

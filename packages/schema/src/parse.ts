@@ -9,6 +9,7 @@ import {
 } from "./blocks/schemas.ts";
 import { DATASET_TYPES, inlineDatasetSchema, refDatasetSchema, urlDatasetSchema, type Dataset } from "./dataset.ts";
 import { envelopeSchema, metaSchema, type Meta } from "./document.ts";
+import { isExtensionKey } from "./extensible.ts";
 import { filterSchema, type Filter } from "./filter.ts";
 import { checkFormatCombination, type Format } from "./format.ts";
 import { compareSemver, isSemver } from "./semver.ts";
@@ -54,7 +55,11 @@ export type DiagnosticPath = (string | number)[];
 
 export interface Diagnostic {
   code: DiagnosticCode;
-  /** "warning": rendering continues as written. "error": something is dropped or shown as a fallback. */
+  /**
+   * "warning": forward-compatible or tolerated problem (unknown keys, types or values that a newer
+   * document may contain). The unit may still fall back or be dropped. "error": a defect in the
+   * document. Strict mode reports every problem as an error.
+   */
   severity: DiagnosticSeverity;
   /** "structural": the JSON Schema can express it. "semantic": cross-references and combinations. */
   category: DiagnosticCategory;
@@ -107,15 +112,23 @@ export type ParseResult =
       success: true;
       document: ParsedDocument;
       diagnostics: Diagnostic[];
-      /** Whether `rendererVersion` satisfies `minRenderer`. Undefined when no `rendererVersion` was given. */
+      /** Whether `rendererVersion` satisfies `minRenderer`. Undefined when `rendererVersion` is absent or not valid semver. */
       rendererSatisfied: boolean | undefined;
     }
   | { success: false; diagnostics: Diagnostic[] };
 
+/**
+ * Options for `safeParseDocument`.
+ *
+ * The schema package validates the v1 shape and is not tied to what a renderer version can draw.
+ * Values that are valid v1 but not yet supported by a renderer (reserved `chartType` values, `url`
+ * datasets, `filters` before v0.2, `control: "segmented"`, `mode: "slides"`) parse without
+ * diagnostics; the renderer shows the fallback or warning for them.
+ */
 export interface ParseOptions {
   /** Strict mode (Playground, CLI): unknown keys and forward-compatible problems become errors. */
   strict?: boolean;
-  /** Version of `@8sk-tty/distill` doing the rendering, checked against `minRenderer`. */
+  /** Version of `@8sk-tty/distill` doing the rendering (semver), checked against `minRenderer`. */
   rendererVersion?: string;
   /** Registered custom blocks. Custom blocks whose name is not registered fall back. */
   blocks?: readonly SchemaBlockDefinition[];
@@ -386,8 +399,9 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
   const r = validateUnit(schema, raw, ctx.strict);
   if (!r.ok || !r.data) {
     const message = `Dataset "${key}" is invalid: ${describeIssues(r.issues)}`;
-    report(ctx, strictUnknownKeys(r.issues) ? "unknown_key" : "dataset_invalid", path, message);
-    return { status: "invalid", reason: "dataset_invalid", message };
+    const reason: DiagnosticCode = strictUnknownKeys(r.issues) ? "unknown_key" : "dataset_invalid";
+    report(ctx, reason, path, message);
+    return { status: "invalid", reason, message };
   }
   reportRepairs(ctx, path, r);
   const dataset = r.data;
@@ -443,6 +457,7 @@ function parseFilters(ctx: Ctx, raw: unknown): Filter[] {
 // ---------------------------------------------------------------------------
 
 const KNOWN_BLOCKS = new Set<string>(BLOCK_TYPES);
+const ENVELOPE_KEYS = new Set(Object.keys(envelopeSchema.shape));
 const CONTAINERS = new Set<string>(CONTAINER_TYPES);
 
 function invalidNode(
@@ -480,7 +495,7 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath): BlockNode {
   const r = validateUnit(schema, raw, ctx.strict);
   if (!r.ok || !r.data) {
     // An enum value we do not know (a newer document) is a warning; a missing field is an error.
-    const enumOnly = r.issues.length > 0 && r.issues.every((i) => i.code === "invalid_value" && getAt(raw, i.path) !== undefined);
+    const enumOnly = r.issues.length > 0 && r.issues.every((i) => i.code === "invalid_value" && typeof getAt(raw, i.path) === "string");
     const code: DiagnosticCode = strictUnknownKeys(r.issues) ? "unknown_key" : enumOnly ? "unknown_value" : "block_invalid";
     return invalidNode(ctx, raw, path, code, `Block "${raw.id}" (${type}) is invalid: ${describeIssues(r.issues)}`);
   }
@@ -548,7 +563,7 @@ function checkTree(
 
     let entry: DatasetEntry | undefined;
     if (b.dataset !== undefined) {
-      entry = datasets[b.dataset];
+      entry = Object.hasOwn(datasets, b.dataset) ? datasets[b.dataset] : undefined;
       if (!entry) return toInvalid(n, "dataset_missing", `Dataset "${b.dataset}" is not defined`, [...p, "dataset"]);
       if (entry.status === "invalid") {
         return toInvalid(n, "dataset_unusable", `Dataset "${b.dataset}" cannot be used: ${entry.message}`, [...p, "dataset"]);
@@ -662,15 +677,16 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
     return { success: false, diagnostics: ctx.diagnostics };
   }
 
-  // Envelope: unknown top-level keys, $schema, minRenderer.
+  // Envelope: unknown top-level keys are checked directly, since refinements do not run once a
+  // field has a type error. Then $schema and minRenderer.
+  const unknownTop = Object.keys(input).filter((k) => !ENVELOPE_KEYS.has(k) && !isExtensionKey(k));
+  if (unknownTop.length > 0) report(ctx, "unknown_key", [], `Unknown key(s) ignored: ${unknownTop.join(", ")}`);
   const envelope = { ...input };
+  for (const k of unknownTop) delete envelope[k];
   const env = envelopeSchema.safeParse(envelope);
   if (!env.success) {
     for (const i of env.error.issues) {
-      if (i.code === "unrecognized_keys") {
-        report(ctx, "unknown_key", [], `Unknown key(s) ignored: ${i.keys.join(", ")}`);
-        continue;
-      }
+      if (i.code === "unrecognized_keys") continue;
       const key = i.path[0];
       if (typeof key === "string") {
         report(ctx, "field_dropped", [key], `${key} dropped: ${i.message}`);
@@ -681,7 +697,8 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
 
   const meta = checkMetaSemantics(ctx, parseMeta(ctx, input.meta));
 
-  const datasets: Record<string, DatasetEntry> = {};
+  // Null prototype: dataset keys such as "constructor" or "__proto__" must behave like any other key.
+  const datasets: Record<string, DatasetEntry> = Object.create(null);
   if (input.datasets !== undefined) {
     if (!isPlainObject(input.datasets)) {
       report(ctx, "field_dropped", ["datasets"], "datasets must be an object; ignored");
