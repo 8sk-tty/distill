@@ -1,11 +1,199 @@
-// STUB (stage 0). Owner from stage 1: see the strategy (T1.6–T1.9). Keep the exported signature.
-import type { BlockComponentProps } from "../../types.ts";
-import { Card } from "../../ui/index.tsx";
+// Table block (design ch.4 / ch.5 / ch.7 / ch.9). Screen: inline and ref data, sort, virtual rows.
+// Print: native table with a repeated header. Sorting and row loading belong to the data layer:
+// this block only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows.
+import { useEffect, useRef, useState } from "react";
+import { useBlockEnvironment } from "../../renderer/environment.ts";
+import type { Messages } from "../../internal/contracts.ts";
+import type {
+  BlockComponentProps,
+  Column,
+  Formatters,
+  InlineDatasetState,
+  PrintDatasetState,
+  RefDatasetState,
+  SettleStatus,
+  Tier,
+} from "../../types.ts";
+import { Card, Skeleton } from "../../ui/index.tsx";
+import { INITIAL_REQUEST_END, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
+import { decideSettle, displayedColumns, settleResetKey } from "./logic.ts";
+import { Message, RetryButton } from "./parts.tsx";
+import { PrintTable } from "./print-table.tsx";
+import { ScreenTable, type RowSource } from "./screen-table.tsx";
+import { TableRoot } from "./settle.tsx";
 
-export function Table({ block }: BlockComponentProps<unknown>) {
+interface TableProps {
+  columns?: string[] | undefined;
+  defaultSort?: unknown;
+}
+
+interface ViewProps {
+  block: BlockComponentProps<TableProps | undefined>["block"];
+  mode: string;
+  target: string;
+  tier: Tier;
+  format: Formatters;
+  messages: Messages;
+  columns: Column[];
+  scrollElement: HTMLElement | null | undefined;
+  reportSettled(status: SettleStatus): void;
+}
+
+export function Table({ block, data, mode, target, tier, format, reportSettled }: BlockComponentProps<TableProps | undefined>) {
+  const { messages, scrollElement } = useBlockEnvironment();
+  const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
+  const view: ViewProps = { block, mode, target, tier, format, messages, columns, scrollElement, reportSettled };
+  let content;
+  if (data === undefined) {
+    // Unusable data (the frame normally shows its own fallback): still settle.
+    content = (
+      <TableRoot next={decideSettle(undefined)} resetKey="no-data" reportSettled={reportSettled}>
+        <Message>{messages.error}</Message>
+      </TableRoot>
+    );
+  } else if (data.kind === "print") {
+    content = <PrintView {...view} data={data} />;
+  } else if (data.kind === "ref") {
+    content = <RefView {...view} data={data} />;
+  } else {
+    content = <InlineView {...view} data={data} />;
+  }
   return (
     <Card title={block.title} description={block.description}>
-      <p>{block.type} (stub)</p>
+      {content}
     </Card>
+  );
+}
+
+function resetKeyOf(view: ViewProps, data: { kind: string; status: string; sort?: readonly { field: string; dir: "asc" | "desc" }[] }): string {
+  return settleResetKey({
+    dataset: view.block.dataset,
+    sort: data.sort ?? [],
+    mode: view.mode,
+    target: view.target,
+    tier: view.tier,
+    kind: data.kind,
+    status: data.status,
+  });
+}
+
+function Loading({ messages }: { messages: Messages }) {
+  return (
+    <div role="status" aria-busy="true">
+      <span className="ds:sr-only">{messages.loading}</span>
+      <Skeleton height={SCROLLER_MAX_HEIGHT_PX} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Print
+// ---------------------------------------------------------------------------------------
+
+function PrintView(view: ViewProps & { data: PrintDatasetState }) {
+  const { data, messages, columns, format, reportSettled } = view;
+  return (
+    <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} reportSettled={reportSettled}>
+      {data.status === "loading" ? <Loading messages={messages} /> : <PrintTable data={data} columns={columns} format={format} messages={messages} />}
+    </TableRoot>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Screen: inline
+// ---------------------------------------------------------------------------------------
+
+function InlineView(view: ViewProps & { data: InlineDatasetState }) {
+  const { data, messages, columns, format, tier, scrollElement, reportSettled, block } = view;
+  const source: RowSource = {
+    kind: "inline",
+    total: data.rows.length,
+    getRow: (index) => {
+      const row = data.rows[index];
+      return row ? { state: "loaded", row } : { state: "pending" };
+    },
+    ensureRange: () => {},
+    retry: () => {},
+  };
+  return (
+    <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} reportSettled={reportSettled}>
+      {data.status === "empty" || data.rows.length === 0 ? (
+        <Message>{messages.empty}</Message>
+      ) : (
+        <ScreenTable
+          source={source}
+          columns={columns}
+          sort={data.sort}
+          setSort={data.setSort}
+          tier={tier}
+          format={format}
+          messages={messages}
+          label={block.title}
+          scrollElement={scrollElement}
+          requestKey=""
+        />
+      )}
+    </TableRoot>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Screen: ref
+// ---------------------------------------------------------------------------------------
+
+function RefView(view: ViewProps & { data: RefDatasetState }) {
+  const { data, messages, columns, format, tier, scrollElement, reportSettled, block } = view;
+  const resetKey = resetKeyOf(view, data);
+  // The first range the table asked for decides the status; scrolling never changes it.
+  const [first, setFirst] = useState<{ key: string; range: [number, number] } | null>(null);
+  const firstRange = first && first.key === resetKey ? first.range : undefined;
+  const firstRows = firstRange ? Array.from({ length: firstRange[1] - firstRange[0] }, (_, i) => data.getRow(firstRange[0] + i)) : undefined;
+
+  // The data layer does not fetch by itself: ask for the first rows while the status is "loading".
+  const latestEnsure = useRef(data.ensureRange);
+  useEffect(() => {
+    latestEnsure.current = data.ensureRange;
+  });
+  useEffect(() => {
+    if (data.status === "loading") latestEnsure.current(0, INITIAL_REQUEST_END);
+  }, [data.status, resetKey]);
+
+  const source: RowSource = {
+    kind: "ref",
+    total: data.total ?? 0,
+    getRow: data.getRow,
+    ensureRange: data.ensureRange,
+    retry: data.retry,
+  };
+  let body;
+  if (data.status === "loading") body = <Loading messages={messages} />;
+  else if (data.status === "error")
+    body = (
+      <>
+        <Message>{messages.error}</Message>
+        <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
+      </>
+    );
+  else if (data.status === "empty" || source.total === 0) body = <Message>{messages.empty}</Message>;
+  else
+    body = (
+      <ScreenTable
+        source={source}
+        columns={columns}
+        sort={data.sort}
+        setSort={data.setSort}
+        tier={tier}
+        format={format}
+        messages={messages}
+        label={block.title}
+        scrollElement={scrollElement}
+        requestKey={`${data.status}|${resetKey}`}
+        onRange={(range) => setFirst((prev) => (prev && prev.key === resetKey ? prev : { key: resetKey, range }))}
+      />
+    );
+  return (
+    <TableRoot next={decideSettle(data, firstRows)} resetKey={resetKey} reportSettled={reportSettled}>
+      {body}
+    </TableRoot>
   );
 }

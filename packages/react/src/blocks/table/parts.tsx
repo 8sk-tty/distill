@@ -1,0 +1,216 @@
+// Markup shared by the screen and print variants of the table block.
+import type { CSSProperties, ReactNode, Ref } from "react";
+import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
+import type { Messages } from "../../internal/contracts.ts";
+import type { Column, Formatters, Row, SortSpec } from "../../types.ts";
+import { HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
+import { ariaSortFor } from "./logic.ts";
+
+const BORDER = "ds:border-b ds:border-[color-mix(in_oklab,var(--ds-fg)_14%,transparent)]";
+const MUTED_BG = "ds:bg-[color-mix(in_oklab,var(--ds-fg)_12%,transparent)]";
+
+const ALIGN_CLASS = { left: "ds:text-left", center: "ds:text-center", right: "ds:text-right" } as const;
+const JUSTIFY_CLASS = { left: "ds:justify-start", center: "ds:justify-center", right: "ds:justify-end" } as const;
+
+export function alignOf(column: Column): "left" | "center" | "right" {
+  return column.align ?? (column.type === "number" ? "right" : "left");
+}
+
+export function labelOf(column: Column): string {
+  return column.label ?? column.key;
+}
+
+function cellClass(column: Column): string {
+  return ["ds:truncate ds:px-3 ds:py-0", BORDER, ALIGN_CLASS[alignOf(column)], column.type === "number" ? "ds:tabular-nums" : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
+// ---------------------------------------------------------------------------------------
+// Table element + header
+// ---------------------------------------------------------------------------------------
+
+export interface TableElementProps {
+  columns: readonly Column[];
+  /** Screen only: with `onSort` the headers are sort buttons. Print passes neither. */
+  sort?: readonly SortSpec[];
+  onSort?: (field: string) => void;
+  /** Header stays visible in the inner scroller. */
+  sticky?: boolean;
+  /** Total body rows, set for virtual rows (`aria-rowcount` counts the header row too). */
+  rowCount?: number | undefined;
+  children: ReactNode;
+}
+
+export function TableElement({ columns, sort = [], onSort, sticky = false, rowCount, children }: TableElementProps) {
+  const style: CSSProperties = onSort ? { minWidth: columns.length * MIN_COLUMN_WIDTH_PX } : {};
+  return (
+    <table
+      className="ds:w-full ds:table-fixed ds:border-collapse ds:text-sm"
+      style={style}
+      aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}
+    >
+      <thead className="ds:table-header-group">
+        <tr aria-rowindex={rowCount === undefined ? undefined : 1} style={{ height: HEADER_HEIGHT_PX }}>
+          {columns.map((column) => {
+            const label = labelOf(column);
+            const dir = onSort ? ariaSortFor(sort, column.key) : "none";
+            const thClass = [
+              "ds:font-semibold",
+              BORDER,
+              ALIGN_CLASS[alignOf(column)],
+              sticky ? "ds:sticky ds:top-0 ds:z-10 ds:bg-(--ds-bg)" : "",
+              onSort ? "ds:p-0" : "ds:truncate ds:px-3",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <th key={column.key} scope="col" className={thClass} aria-sort={onSort ? dir : undefined} title={onSort ? undefined : label}>
+                {onSort ? (
+                  <button
+                    type="button"
+                    onClick={() => onSort(column.key)}
+                    className={`ds:flex ds:w-full ds:cursor-pointer ds:items-center ds:gap-1 ds:px-3 ds:font-semibold ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(--ds-primary) ${JUSTIFY_CLASS[alignOf(column)]}`}
+                    style={{ minHeight: MIN_TOUCH_TARGET_PX, height: HEADER_HEIGHT_PX }}
+                    title={label}
+                  >
+                    <span className="ds:min-w-0 ds:truncate">{label}</span>
+                    <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:shrink-0">
+                      {dir === "ascending" ? "↑" : dir === "descending" ? "↓" : ""}
+                    </span>
+                  </button>
+                ) : (
+                  label
+                )}
+              </th>
+            );
+          })}
+        </tr>
+      </thead>
+      {children}
+    </table>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Rows
+// ---------------------------------------------------------------------------------------
+
+export function DataRow({
+  row,
+  columns,
+  format,
+  rowIndex,
+  print = false,
+}: {
+  row: Row;
+  columns: readonly Column[];
+  format: Formatters;
+  /** 1-based `aria-rowindex` (header = 1), set for virtual rows only. */
+  rowIndex?: number | undefined;
+  print?: boolean;
+}) {
+  return (
+    <tr aria-rowindex={rowIndex} className={print ? "ds:break-inside-avoid" : undefined} style={{ height: ROW_HEIGHT_PX }}>
+      {columns.map((column) => {
+        const text = format.cell(row[column.key], column);
+        return (
+          <td key={column.key} className={cellClass(column)} title={text}>
+            {text}
+          </td>
+        );
+      })}
+    </tr>
+  );
+}
+
+export function PendingRow({ columns, rowIndex }: { columns: readonly Column[]; rowIndex: number }) {
+  return (
+    <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: ROW_HEIGHT_PX }}>
+      {columns.map((column) => (
+        <td key={column.key} className={cellClass(column)}>
+          <span aria-hidden="true" className={`ds:block ds:h-3 ds:w-2/3 ds:animate-pulse ds:rounded-sm ${MUTED_BG}`} />
+        </td>
+      ))}
+    </tr>
+  );
+}
+
+export function FailedRow({ columnCount, rowIndex, messages, onRetry }: { columnCount: number; rowIndex: number; messages: Messages; onRetry: () => void }) {
+  return (
+    <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: ROW_HEIGHT_PX }}>
+      <td colSpan={columnCount} className={`ds:px-3 ds:py-0 ${BORDER}`}>
+        <span className="ds:inline-flex ds:items-center ds:gap-3 ds:text-(--ds-negative)">
+          <span>{messages.error}</span>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="ds:relative ds:cursor-pointer ds:underline ds:after:absolute ds:after:-inset-y-1 ds:after:inset-x-0 ds:after:content-['']"
+          >
+            {messages.retry}
+          </button>
+        </span>
+      </td>
+    </tr>
+  );
+}
+
+/** Empty `<tr>` that keeps the scroll height of rows that are not rendered. */
+export function Spacer({ height, columnCount }: { height: number; columnCount: number }) {
+  if (height <= 0) return null;
+  return (
+    <tr aria-hidden="true" data-distill-spacer="">
+      <td colSpan={columnCount} style={{ height, padding: 0, border: 0 }} />
+    </tr>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// Messages and wrappers
+// ---------------------------------------------------------------------------------------
+
+export function Message({ children }: { children: ReactNode }) {
+  return <p className="ds:py-6 ds:text-center ds:text-sm ds:opacity-70">{children}</p>;
+}
+
+export function RetryButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="ds:mx-auto ds:block ds:cursor-pointer ds:rounded-(--ds-radius) ds:border ds:border-current ds:px-4 ds:text-sm"
+      style={{ minHeight: MIN_TOUCH_TARGET_PX }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Focusable scroll region (keyboard users can scroll it). Named by the block title when there is one. */
+export function ScrollRegion({
+  label,
+  className,
+  style,
+  regionRef,
+  children,
+}: {
+  label: string | undefined;
+  className: string;
+  style?: CSSProperties;
+  regionRef?: Ref<HTMLDivElement>;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      ref={regionRef}
+      tabIndex={0}
+      role={label ? "region" : undefined}
+      aria-label={label}
+      className={`${className} ds:focus-visible:outline-2 ds:focus-visible:outline-(--ds-primary)`}
+      style={style}
+      data-distill-table-scroller=""
+    >
+      {children}
+    </div>
+  );
+}
