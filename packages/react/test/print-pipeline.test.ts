@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { PrintController, type PrintEnv } from "../src/print/pipeline/controller.ts";
+import { PrintController, type PrintEnv, type PrintTimings } from "../src/print/pipeline/controller.ts";
 import { acquirePrintingMarker, type MarkerTarget } from "../src/print/pipeline/marker.ts";
+import { waitForSettledCopy, type CopyProbe } from "../src/print/pipeline/ready-wait.ts";
+import { armReturnFallback } from "../src/print/pipeline/return-gate.ts";
 
 // A fake environment: every effect the controller has is recorded, every wait is released by hand.
-function setup() {
+function setup(timings?: Partial<PrintTimings>) {
   const log: string[] = [];
   const afterprint = new Set<() => void>();
   const returned = new Set<() => void>();
@@ -12,8 +14,11 @@ function setup() {
   let readyResolve: (() => void) | undefined;
   let readyReleased = false;
   let printThrows = false;
+  let renderable = true;
+  let readyResult = true;
   const container = {} as HTMLElement;
   const env: PrintEnv = {
+    canPrint: () => renderable,
     setMounted: (on) => {
       mountedNow = on;
       log.push(`mounted:${on}`);
@@ -29,7 +34,7 @@ function setup() {
         log.push("marker:off");
       };
     },
-    waitReady: () => new Promise<void>((resolve) => (readyReleased ? resolve() : (readyResolve = resolve))),
+    waitReady: () => new Promise<boolean>((resolve) => (readyReleased ? resolve(readyResult) : (readyResolve = () => resolve(readyResult)))),
     print: () => {
       log.push("print");
       if (printThrows) throw new Error("print failed");
@@ -43,7 +48,7 @@ function setup() {
       return () => returned.delete(cb);
     },
   };
-  const controller = new PrintController(env);
+  const controller = new PrintController(env, { containerWaitMs: 30, lastResortMs: 60, ...timings });
   return {
     controller,
     log,
@@ -58,6 +63,8 @@ function setup() {
     markerHeld: () => markerHeld,
     mounted: () => mountedNow,
     failPrint: () => (printThrows = true),
+    setRenderable: (on: boolean) => (renderable = on),
+    setReadyResult: (ok: boolean) => (readyResult = ok),
   };
 }
 
@@ -217,6 +224,358 @@ describe("PrintController state machine", () => {
     t.fireAfterPrint();
     await done;
     expect(t.log).toContain("print");
+  });
+});
+
+// Invariant of the next three groups: window.print() never runs with the marker set unless a print
+// copy exists in the attached container (the print CSS hides the whole body). After each of these
+// ends: marker cleared, mount released, and the next print() works.
+describe("runs that must end without printing", () => {
+  async function nextRunPrints(t: ReturnType<typeof setup>) {
+    t.setRenderable(true);
+    t.setReadyResult(true);
+    t.releaseReady();
+    const done = t.controller.print();
+    t.controller.setContainer(t.container);
+    await tick();
+    expect(t.log.filter((l) => l === "print")).toHaveLength(1);
+    t.fireAfterPrint();
+    await done;
+  }
+
+  test("an unreadable document (no print tree) resolves at once: no marker, no mount, no dialog", async () => {
+    const t = setup();
+    t.controller.attach();
+    t.setRenderable(false);
+    await t.controller.print();
+    expect(t.log).toEqual([]);
+    expect(t.controller.running).toBe(false);
+    await nextRunPrints(t);
+  });
+
+  test("the portal container never appears: the run ends after the wait, without printing", async () => {
+    const t = setup({ containerWaitMs: 20 });
+    t.controller.attach();
+    const done = t.controller.print();
+    expect(t.controller.running).toBe(true);
+    await done;
+    expect(t.log).toEqual(["marker:on", "mounted:true", "mounted:false", "marker:off"]);
+    expect(t.markerHeld()).toBe(0);
+    expect(t.controller.running).toBe(false);
+    await nextRunPrints(t);
+  });
+
+  test("the container holds no print copy (waitReady says no): no dialog, cleaned up", async () => {
+    const t = setup();
+    t.controller.attach();
+    t.setReadyResult(false);
+    const done = t.controller.print();
+    t.controller.setContainer(t.container);
+    t.releaseReady();
+    await done;
+    expect(t.log).not.toContain("print");
+    expect(t.markerHeld()).toBe(0);
+    expect(t.mounted()).toBe(false);
+    expect(t.listeners()).toBe(0);
+    await nextRunPrints(t);
+  });
+});
+
+describe("a run that would never end", () => {
+  test("a last-resort cap ends it when neither afterprint nor a return arrives (no-op print())", async () => {
+    const t = setup({ lastResortMs: 40 });
+    t.controller.attach();
+    const done = t.controller.print();
+    t.controller.setContainer(t.container);
+    t.releaseReady();
+    await tick();
+    // print() returned, but that alone does not end the run (Safari / iOS return before the dialog closes)
+    expect(t.log).toContain("print");
+    expect(t.controller.running).toBe(true);
+    await done;
+    expect(t.controller.running).toBe(false);
+    expect(t.markerHeld()).toBe(0);
+    expect(t.mounted()).toBe(false);
+    expect(t.listeners()).toBe(0);
+  });
+});
+
+describe("the portal unmounts during a run", () => {
+  test("while waiting for readiness: no print afterwards, marker cleared", async () => {
+    const t = setup();
+    t.controller.attach();
+    const done = t.controller.print();
+    t.controller.setContainer(t.container);
+    await tick();
+    t.controller.setContainer(null);
+    await done;
+    t.releaseReady(); // the readiness wait ends much later (its cap is 60 s in the browser)
+    await tick();
+    expect(t.log).not.toContain("print");
+    expect(t.markerHeld()).toBe(0);
+    expect(t.mounted()).toBe(false);
+  });
+
+  test("while the dialog is open: finishes like afterprint", async () => {
+    const t = setup();
+    t.controller.attach();
+    const done = t.controller.print();
+    t.controller.setContainer(t.container);
+    t.releaseReady();
+    await tick();
+    t.controller.setContainer(null);
+    await done;
+    expect(t.markerHeld()).toBe(0);
+    expect(t.listeners()).toBe(0);
+  });
+
+  test("a ref cycle (null then the element again, as StrictMode does) does not end the run", async () => {
+    const t = setup();
+    t.controller.attach();
+    const done = t.controller.print();
+    t.controller.setContainer(t.container);
+    t.controller.setContainer(null);
+    t.controller.setContainer(t.container);
+    await tick();
+    expect(t.controller.running).toBe(true);
+    t.releaseReady();
+    await tick();
+    expect(t.log).toContain("print");
+    t.fireAfterPrint();
+    await done;
+  });
+
+  test("with no run, clearing the container does nothing", async () => {
+    const t = setup();
+    t.controller.attach();
+    t.controller.setContainer(t.container);
+    t.controller.setContainer(null);
+    await tick();
+    expect(t.log).toEqual([]);
+  });
+});
+
+describe("print() before attach()", () => {
+  test("is queued and starts on attach; the promise resolves with the run", async () => {
+    const t = setup();
+    const early = t.controller.print();
+    expect(t.log).toEqual([]);
+    expect(t.controller.print()).toBe(early);
+    t.controller.attach();
+    expect(t.log).toEqual(["marker:on", "mounted:true"]);
+    t.controller.setContainer(t.container);
+    t.releaseReady();
+    await tick();
+    expect(t.log).toContain("print");
+    t.fireAfterPrint();
+    await early;
+    expect(t.markerHeld()).toBe(0);
+  });
+
+  test("an early call on an unreadable document resolves once attached, without a run", async () => {
+    const t = setup();
+    t.setRenderable(false);
+    const early = t.controller.print();
+    t.controller.attach();
+    await early;
+    expect(t.log).toEqual([]);
+  });
+});
+
+describe("waitForSettledCopy (readiness re-checked before printing, one overall cap)", () => {
+  // A scripted probe: time only moves when the test says so.
+  function fakeProbe() {
+    const s = { copy: true, ready: false, now: 0, waits: [] as number[], settles: 0, onSettle: () => {} };
+    let wake: (() => void) | undefined;
+    const probe: CopyProbe = {
+      hasCopy: () => s.copy,
+      isReady: () => s.ready,
+      now: () => s.now,
+      waitChange: (ms) => {
+        s.waits.push(ms);
+        return new Promise<void>((resolve) => (wake = resolve));
+      },
+      settle: async () => {
+        s.settles++;
+        s.onSettle();
+      },
+    };
+    return {
+      s,
+      probe,
+      change: () => wake?.(),
+      /** The last wait ran out of time. */
+      timeout: () => {
+        s.now += s.waits.at(-1) ?? 0;
+        wake?.();
+      },
+    };
+  }
+  const signal = () => new AbortController().signal;
+
+  test("ready → fonts / frames → true", async () => {
+    const f = fakeProbe();
+    f.s.ready = true;
+    expect(await waitForSettledCopy(f.probe, signal(), 60_000)).toBe(true);
+    expect(f.s.settles).toBe(1);
+  });
+
+  test("waits for the ready attribute to turn true", async () => {
+    const f = fakeProbe();
+    const result = waitForSettledCopy(f.probe, signal(), 60_000);
+    await tick();
+    expect(f.s.waits).toEqual([60_000]);
+    f.s.ready = true;
+    f.change();
+    expect(await result).toBe(true);
+  });
+
+  test("ready flipping back to false during the frames is waited for again", async () => {
+    const f = fakeProbe();
+    f.s.ready = true;
+    f.s.onSettle = () => {
+      f.s.onSettle = () => {};
+      f.s.ready = false; // the copy started loading something while fonts / frames passed
+    };
+    const result = waitForSettledCopy(f.probe, signal(), 60_000);
+    await tick();
+    expect(f.s.settles).toBe(1);
+    expect(f.s.waits).toHaveLength(1); // not printed yet: waiting again
+    f.s.ready = true;
+    f.change();
+    expect(await result).toBe(true);
+    expect(f.s.settles).toBe(2);
+  });
+
+  test("the re-wait shares the same cap: it gets the time that is left, not a fresh 60 s", async () => {
+    const f = fakeProbe();
+    const result = waitForSettledCopy(f.probe, signal(), 60_000);
+    await tick();
+    f.s.now = 40_000;
+    f.s.ready = true;
+    f.s.onSettle = () => {
+      f.s.onSettle = () => {};
+      f.s.ready = false;
+    };
+    f.change();
+    await tick();
+    expect(f.s.waits).toEqual([60_000, 20_000]);
+    f.timeout();
+    // the cap is spent and the copy exists: print anyway (as before), after one more settle
+    expect(await result).toBe(true);
+  });
+
+  test("never ready: the cap ends the wait and the copy is printed as it is", async () => {
+    const f = fakeProbe();
+    const result = waitForSettledCopy(f.probe, signal(), 60_000);
+    await tick();
+    f.timeout();
+    expect(await result).toBe(true);
+    expect(f.s.waits).toEqual([60_000]);
+  });
+
+  test("no copy in the container → false (do not print)", async () => {
+    const f = fakeProbe();
+    f.s.copy = false;
+    expect(await waitForSettledCopy(f.probe, signal(), 60_000)).toBe(false);
+    expect(f.s.settles).toBe(0);
+  });
+
+  test("the copy disappearing during the frames → false", async () => {
+    const f = fakeProbe();
+    f.s.ready = true;
+    f.s.onSettle = () => {
+      f.s.copy = false;
+    };
+    expect(await waitForSettledCopy(f.probe, signal(), 60_000)).toBe(false);
+  });
+
+  test("an abort → false", async () => {
+    const f = fakeProbe();
+    const abort = new AbortController();
+    const result = waitForSettledCopy(f.probe, abort.signal, 60_000);
+    await tick();
+    abort.abort();
+    f.change();
+    expect(await result).toBe(false);
+  });
+});
+
+describe("armReturnFallback (the user is back: focus / page visible)", () => {
+  function gate(graceMs: number) {
+    let visible = true;
+    let handler: (() => void) | undefined;
+    let unlistened = false;
+    let calls = 0;
+    const dispose = armReturnFallback(() => calls++, {
+      graceMs,
+      isVisible: () => visible,
+      listen: (h) => {
+        handler = h;
+        return () => (unlistened = true);
+      },
+    });
+    return {
+      dispose,
+      event: () => handler?.(),
+      hide: () => (visible = false),
+      show: () => (visible = true),
+      calls: () => calls,
+      unlistened: () => unlistened,
+    };
+  }
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  test("an event after the grace period counts at once", async () => {
+    const g = gate(10);
+    await wait(25);
+    g.event();
+    expect(g.calls()).toBe(1);
+    g.dispose();
+  });
+
+  test("an event inside the grace period is latched and honoured when the grace ends", async () => {
+    const g = gate(20);
+    g.event();
+    expect(g.calls()).toBe(0);
+    await wait(40);
+    expect(g.calls()).toBe(1);
+    g.dispose();
+  });
+
+  test("a latched event is dropped if the page is hidden again when the grace ends", async () => {
+    const g = gate(20);
+    g.event();
+    g.hide();
+    await wait(40);
+    expect(g.calls()).toBe(0);
+    g.dispose();
+  });
+
+  test("an event while hidden is ignored", async () => {
+    const g = gate(10);
+    g.hide();
+    g.event();
+    await wait(25);
+    g.event();
+    expect(g.calls()).toBe(0);
+    g.dispose();
+  });
+
+  test("no event, no call; dispose clears the timer and the listener", async () => {
+    const g = gate(10);
+    g.dispose();
+    await wait(25);
+    expect(g.calls()).toBe(0);
+    expect(g.unlistened()).toBe(true);
+  });
+
+  test("dispose before the grace ends cancels a latched event", async () => {
+    const g = gate(20);
+    g.event();
+    g.dispose();
+    await wait(40);
+    expect(g.calls()).toBe(0);
   });
 });
 

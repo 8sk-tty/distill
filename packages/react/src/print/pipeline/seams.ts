@@ -1,6 +1,6 @@
 // Print pipeline seams (T2.1): the renderer calls these (PrintSeams). The state machine is in
 // `controller.ts`, the DOM parts in `env.ts`; this file is the React wrapper.
-import { createElement, useCallback, useEffect, useMemo, useState, version } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, version } from "react";
 import { createPortal } from "react-dom";
 import type { UsePrintingMarker, UsePrintPipeline } from "../../internal/contracts.ts";
 import { PrintController } from "./controller.ts";
@@ -19,7 +19,23 @@ const INERT = Number.parseInt(version, 10) >= 19 ? true : "";
  */
 export const usePrintPipeline: UsePrintPipeline = ({ renderPrintTree }) => {
   const [mounted, setMounted] = useState(false);
-  const [controller] = useState(() => new PrintController(createBrowserEnv((on) => setMounted(on))));
+  // The env asks the latest `renderPrintTree`: `null` means there is nothing to print (unreadable document).
+  const renderRef = useRef(renderPrintTree);
+  renderRef.current = renderPrintTree;
+  const [controller] = useState(
+    () =>
+      new PrintController(
+        createBrowserEnv(
+          (on) => setMounted(on),
+          () => {
+            const tree = renderRef.current();
+            return tree !== null && tree !== undefined && tree !== false;
+          },
+        ),
+      ),
+  );
+  // Attach is a passive effect: a `print()` that arrives earlier (a layout-phase caller) is queued
+  // by the controller and starts on attach.
   useEffect(() => controller.attach(), [controller]);
   const print = useCallback(() => controller.print(), [controller]);
   const containerRef = useCallback((el: HTMLElement | null) => controller.setContainer(el), [controller]);
