@@ -18,7 +18,7 @@ interface InsightProps {
  */
 function List({ kind, items, marker, accent }: { kind: "highlights" | "concerns"; items: { text: string }[]; marker: string; accent: string }) {
   return (
-    <ul data-distill-insight-list={kind} className={`ds:m-0 ds:grid ds:list-none ds:gap-1 ds:border-l-2 ds:pl-3 ${accent}`}>
+    <ul role="list" data-distill-insight-list={kind} className={`ds:m-0 ds:grid ds:list-none ds:gap-1 ds:border-l-2 ds:pl-3 ${accent}`}>
       {items.map((item, i) => (
         <li key={i} className="ds:flex ds:gap-2 ds:text-(color:--ds-fg)">
           <span aria-hidden="true" className="ds:w-4 ds:shrink-0 ds:text-center ds:font-semibold">

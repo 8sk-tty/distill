@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm";
 import type { BlockComponentProps, SettleStatus } from "../../types.ts";
 import { Card } from "../../ui/index.tsx";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
-import { isAllowedHref } from "./href.ts";
+import { isAllowedHref, isWebHref } from "./href.ts";
 
 interface MarkdownProps {
   content: string;
@@ -27,18 +27,30 @@ export function alignClass(align: unknown, header = false): string {
   return align === "left" ? "ds:text-left" : align === "center" ? "ds:text-center" : align === "right" ? "ds:text-right" : header ? "ds:text-start" : "";
 }
 
-const components: Components = {
+const LINK_CLASS = "ds:text-(color:--ds-primary) ds:underline ds:underline-offset-2 ds:wrap-anywhere";
+
+/**
+ * On paper nothing may be clipped (no scrolling): in print `pre` wraps and the table fits the page
+ * with wrapping cells. Chosen by the `target` prop, not by a `print:` variant.
+ */
+function createComponents(print: boolean): Components {
+  return {
   a: (props: Tag<"a"> & { "data-footnote-backref"?: unknown }) => {
     const { node: _node, href, children } = props;
     // Footnotes: remark-gfm 4 cannot turn them off. Fragment links are not allowed (http / https /
     // mailto only), so a footnote reference stays plain text and its "↩" back link is dropped.
     if (props["data-footnote-backref"] !== undefined) return null;
-    return isAllowedHref(href) ? (
-      <a href={href.trim()} target="_blank" rel="noopener noreferrer" className="ds:text-(color:--ds-primary) ds:underline ds:underline-offset-2 ds:wrap-anywhere">
+    if (!isAllowedHref(href)) return <>{children}</>;
+    const url = href.trim();
+    // A new tab only for web links; mailto: hands over to the mail client in place.
+    return isWebHref(url) ? (
+      <a href={url} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
         {children}
       </a>
     ) : (
-      <>{children}</>
+      <a href={url} className={LINK_CLASS}>
+        {children}
+      </a>
     );
   },
   img: ({ node: _node, alt }: Tag<"img">) => <>{alt ?? ""}</>,
@@ -63,23 +75,41 @@ const components: Components = {
   ),
   hr: () => <hr className="ds:my-4 ds:border-(color:--ds-fg)/20" />,
   pre: ({ node: _node, children }: Tag<"pre">) => (
-    <pre className="ds:my-2 ds:overflow-x-auto ds:rounded-(--ds-radius) ds:bg-(color:--ds-fg)/5 ds:p-3 ds:text-sm">{children}</pre>
+    <pre
+      className={
+        print
+          ? "ds:my-2 ds:rounded-(--ds-radius) ds:bg-(color:--ds-fg)/5 ds:p-3 ds:text-sm ds:whitespace-pre-wrap ds:wrap-anywhere"
+          : "ds:my-2 ds:overflow-x-auto ds:rounded-(--ds-radius) ds:bg-(color:--ds-fg)/5 ds:p-3 ds:text-sm"
+      }
+    >
+      {children}
+    </pre>
   ),
   code: ({ node: _node, children }: Tag<"code">) => <code className="ds:rounded ds:bg-(color:--ds-fg)/5 ds:px-1 ds:font-mono ds:text-[0.9em]">{children}</code>,
-  // A wide table scrolls inside the block; the page never overflows.
-  table: ({ node: _node, children }: Tag<"table">) => (
-    <div className="ds:my-2 ds:max-w-full ds:overflow-x-auto">
-      <table className="ds:w-full ds:border-collapse ds:text-sm">{children}</table>
-    </div>
-  ),
+  // Screen: a wide table scrolls inside the block; the page never overflows.
+  // Print: no scroller; the table is fixed to the page width and its cells wrap.
+  table: ({ node: _node, children }: Tag<"table">) =>
+    print ? (
+      <div className="ds:my-2 ds:max-w-full">
+        <table className="ds:w-full ds:table-fixed ds:border-collapse ds:text-sm">{children}</table>
+      </div>
+    ) : (
+      <div className="ds:my-2 ds:max-w-full ds:overflow-x-auto">
+        <table className="ds:w-full ds:border-collapse ds:text-sm">{children}</table>
+      </div>
+    ),
   // GFM column alignment (`:--`, `:-:`, `--:`) arrives as style.textAlign; mapped to classes (no inline style).
   th: ({ node: _node, style, children }: Tag<"th">) => (
-    <th className={`ds:border ds:border-(color:--ds-fg)/20 ds:bg-(color:--ds-fg)/5 ds:px-2 ds:py-1 ds:font-semibold ${alignClass(style?.textAlign, true)}`}>{children}</th>
+    <th className={`ds:border ds:border-(color:--ds-fg)/20 ds:bg-(color:--ds-fg)/5 ds:px-2 ds:py-1 ds:font-semibold ${print ? "ds:wrap-anywhere " : ""}${alignClass(style?.textAlign, true)}`}>{children}</th>
   ),
   td: ({ node: _node, style, children }: Tag<"td">) => (
-    <td className={`ds:border ds:border-(color:--ds-fg)/20 ds:px-2 ds:py-1 ${alignClass(style?.textAlign)}`}>{children}</td>
+    <td className={`ds:border ds:border-(color:--ds-fg)/20 ds:px-2 ds:py-1 ${print ? "ds:wrap-anywhere " : ""}${alignClass(style?.textAlign)}`}>{children}</td>
   ),
-};
+  };
+}
+
+const SCREEN_COMPONENTS = createComponents(false);
+const PRINT_COMPONENTS = createComponents(true);
 
 const REMARK_PLUGINS = [remarkGfm];
 
@@ -91,7 +121,7 @@ function widthKey(width: ReturnType<typeof useBlockEnvironment>["width"]): strin
 }
 
 export function Markdown({ block, mode, target, tier, reportSettled }: BlockComponentProps<MarkdownProps>) {
-  const { width } = useBlockEnvironment();
+  const { width, messages } = useBlockEnvironment();
   const content = block.props.content;
   const status: SettleStatus = content.trim() === "" ? "empty" : "success";
 
@@ -107,11 +137,17 @@ export function Markdown({ block, mode, target, tier, reportSettled }: BlockComp
 
   return (
     <Card title={block.title} description={block.description}>
-      <div data-distill-settled={status} className="ds:min-w-0 ds:max-w-full">
-        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} skipHtml components={components} urlTransform={urlTransform}>
-          {content}
-        </ReactMarkdown>
-      </div>
+      {status === "empty" ? (
+        <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-(color:--ds-fg)/65">
+          {messages.empty}
+        </p>
+      ) : (
+        <div data-distill-settled={status} className="ds:min-w-0 ds:max-w-full">
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} skipHtml components={target === "print" ? PRINT_COMPONENTS : SCREEN_COMPONENTS} urlTransform={urlTransform}>
+            {content}
+          </ReactMarkdown>
+        </div>
+      )}
     </Card>
   );
 }

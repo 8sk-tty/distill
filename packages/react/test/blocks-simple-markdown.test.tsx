@@ -127,12 +127,37 @@ describe("markdown block", () => {
     expect(out).not.toContain("a.png");
   });
 
-  test("an allowed link opens in a new tab with noopener noreferrer", () => {
-    const out = html("[portal](https://example.com) [mail](mailto:a@example.com) [UP](HTTP://EXAMPLE.COM)");
+  test("an http / https link opens in a new tab with noopener noreferrer", () => {
+    const out = html("[portal](https://example.com) [UP](HTTP://EXAMPLE.COM) [plain](http://example.com)");
     expect(out).toContain('href="https://example.com"');
-    expect(out).toContain('href="mailto:a@example.com"');
     expect(out.match(/target="_blank"/g)?.length).toBe(3);
     expect(out.match(/rel="noopener noreferrer"/g)?.length).toBe(3);
+  });
+
+  test("a mailto: link is a plain link: no target, no rel", () => {
+    const out = html("[mail](mailto:a@example.com)");
+    expect(out).toContain('href="mailto:a@example.com"');
+    expect(out).not.toContain("target=");
+    expect(out).not.toContain("rel=");
+  });
+
+  const wide = "| A | B |\n|---|---|\n| 1 | 2 |\n\n```\nlong code line\n```";
+
+  test("screen: the table and the code block scroll inside the block", () => {
+    const out = html(wide, { target: "screen" });
+    expect(out.match(/ds:overflow-x-auto/g)?.length).toBe(2);
+    expect(out).not.toContain("ds:table-fixed");
+    expect(out).not.toContain("ds:whitespace-pre-wrap");
+  });
+
+  test("print (by the target prop): nothing scrolls; the code wraps and the table fits the page", () => {
+    for (const mode of ["dashboard", "report"] as const) {
+      const out = html(wide, { target: "print", mode, tier: "print" });
+      expect(out).not.toContain("overflow-x-auto");
+      expect(out).toContain("ds:table-fixed");
+      expect(out).toContain("ds:whitespace-pre-wrap");
+      expect(out.match(/<t[hd](?:\s[^>]*)?>/g)?.every((c) => c.includes("ds:wrap-anywhere"))).toBe(true);
+    }
   });
 
   test("a disallowed link renders as plain text (no <a>, no href)", () => {
@@ -175,5 +200,14 @@ describe("markdown block", () => {
   test("exposes the settled status on its root", () => {
     expect(html("text")).toContain('data-distill-settled="success"');
     expect(html("   ")).toContain('data-distill-settled="empty"');
+  });
+
+  test("empty content shows messages.empty inside the card (title and description stay)", () => {
+    const out = html("  ", { title: "My title", description: "My description" });
+    expect(out).toContain("No data");
+    expect(out).toContain("My title");
+    expect(out).toContain("My description");
+    expect(out.indexOf("My description")).toBeLessThan(out.indexOf("No data"));
+    expect(html("text")).not.toContain("No data");
   });
 });

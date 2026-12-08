@@ -159,13 +159,15 @@ describe("kpi_grid block", () => {
     expect(out.indexOf("ds:break-inside-avoid")).toBeLessThan(out.indexOf("My KPIs"));
   });
 
-  test("empty items keep the card (title, description) and render nothing visible inside", () => {
+  test("empty items keep the card (title, description) and show messages.empty inside it", () => {
     const out = grid([], { title: "My title", description: "My description" });
     expect(out).toContain("My title");
     expect(out).toContain("My description");
     expect(out).not.toContain("<li");
     expect(out).not.toContain("<ul");
     expect(out).toContain('data-distill-settled="empty"');
+    expect(out).toContain("No data");
+    expect(out.indexOf("My description")).toBeLessThan(out.indexOf("No data"));
   });
 
   test("exposes success on its root and shows the title through the card", () => {

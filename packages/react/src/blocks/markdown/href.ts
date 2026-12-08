@@ -12,3 +12,8 @@ const ALLOWED_SCHEME = /^(?:https?|mailto):/i;
 export function isAllowedHref(href: unknown): href is string {
   return typeof href === "string" && ALLOWED_SCHEME.test(href.trim());
 }
+
+/** http / https only: the links that open in a new tab (mailto: does not). */
+export function isWebHref(href: string): boolean {
+  return /^https?:/i.test(href.trim());
+}

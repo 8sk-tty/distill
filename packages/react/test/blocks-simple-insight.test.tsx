@@ -65,6 +65,12 @@ describe("insight block", () => {
     expect(count(out, /<span aria-hidden="true"[^>]*>(?!<)/g)).toBeGreaterThanOrEqual(3);
   });
 
+  test("every list carries an explicit list role", () => {
+    const out = insight(full, { mode: "report" });
+    expect(count(out, /<ul role="list"/g)).toBe(2);
+    expect(count(out, /<ul(?![^>]*role="list")/g)).toBe(0);
+  });
+
   test("lists that are null, absent or empty are omitted", () => {
     for (const props of [
       { summary: "S" },
