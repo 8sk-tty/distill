@@ -1,4 +1,20 @@
-// STUB (stage 0). Owner from stage 2: T2.2. Ctrl+P: true between beforeprint and afterprint.
+// T2.2: Ctrl+P fallback. True between `beforeprint` and `afterprint`; the renderer then draws the print tree
+// (target print, data purpose "snapshot") from the screen tree's own store, in the same turn.
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import type { UseBrowserPrintSnapshot } from "../../internal/contracts.ts";
+import { attachPrintSnapshot, type PrintWindow } from "./controller.ts";
 
-export const useBrowserPrintSnapshot: UseBrowserPrintSnapshot = () => false;
+export const useBrowserPrintSnapshot: UseBrowserPrintSnapshot = () => {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    // flushSync: the browser lays the page out right after the `beforeprint` listeners return,
+    // so the snapshot must already be in the DOM then, not in a later task or microtask.
+    const detach = attachPrintSnapshot(window as unknown as PrintWindow, setActive, flushSync);
+    return () => {
+      detach();
+      setActive(false);
+    };
+  }, []);
+  return active;
+};
