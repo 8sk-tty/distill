@@ -561,7 +561,7 @@ function invalidNode(
   path: DiagnosticPath,
   reason: DiagnosticCode,
   message: string,
-  diagPath: DiagnosticPath = path,
+  diagPath: DiagnosticPath | null = path,
 ): InvalidBlockNode {
   const node: InvalidBlockNode = { status: "invalid", path: pathToString(path), reason, message };
   let blockId: string | undefined;
@@ -570,8 +570,13 @@ function invalidNode(
     if (typeof raw.type === "string") node.type = raw.type;
     if (typeof raw.title === "string") node.title = raw.title;
   }
-  report(ctx, reason, diagPath, message, { blockId });
+  if (diagPath !== null) report(ctx, reason, diagPath, message, { blockId });
   return node;
+}
+
+/** Strict mode: one `unknown_key` error per object that holds unknown keys, at that object's path (as in tolerant mode). */
+function reportUnknownKeys(ctx: Ctx, base: DiagnosticPath, issues: readonly Issue[], what: string, blockId: string | undefined): void {
+  for (const i of issues) report(ctx, "unknown_key", [...base, ...(i.path as DiagnosticPath)], `${what}: ${describeIssues([i])}`, { blockId });
 }
 
 /** Nesting deeper than this is treated as an invalid block, so that parsing never overflows the stack. */
@@ -597,8 +602,12 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
   if (!r.ok || !r.data) {
     // An enum value we do not know (a newer document) is a warning; a missing field is an error.
     const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
-    const code: DiagnosticCode = strictUnknownKeys(r.issues) ? "unknown_key" : enumOnly ? "unknown_value" : "block_invalid";
-    return invalidNode(ctx, raw, path, code, `Block "${raw.id}" (${type}) is invalid: ${describeIssues(r.issues)}`);
+    const unknownOnly = strictUnknownKeys(r.issues);
+    const code: DiagnosticCode = unknownOnly ? "unknown_key" : enumOnly ? "unknown_value" : "block_invalid";
+    const message = `Block "${raw.id}" (${type}) is invalid: ${describeIssues(r.issues)}`;
+    if (!unknownOnly) return invalidNode(ctx, raw, path, code, message);
+    reportUnknownKeys(ctx, path, r.issues, `Block "${raw.id}" (${type}) is invalid`, raw.id);
+    return invalidNode(ctx, raw, path, code, message, null);
   }
   reportRepairs(ctx, path, r, raw.id);
   const { children: rawChildren, ...data } = r.data;
@@ -611,8 +620,10 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
     }
     const p = validateUnit(def.props, data.props, ctx.strict, "none");
     if (!p.ok) {
-      const code: DiagnosticCode = strictUnknownKeys(p.issues) ? "unknown_key" : "block_invalid";
-      return invalidNode(ctx, raw, path, code, `Custom block "${name}" has invalid props: ${describeIssues(p.issues)}`, [...path, "props"]);
+      const message = `Custom block "${name}" has invalid props: ${describeIssues(p.issues)}`;
+      if (!strictUnknownKeys(p.issues)) return invalidNode(ctx, raw, path, "block_invalid", message, [...path, "props"]);
+      reportUnknownKeys(ctx, [...path, "props"], p.issues, `Custom block "${name}" has invalid props`, raw.id);
+      return invalidNode(ctx, raw, path, "unknown_key", message, null);
     }
     reportRepairs(ctx, [...path, "props"], p, raw.id);
     data.props = p.data;

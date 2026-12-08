@@ -303,3 +303,46 @@ describe("review regressions (round 4)", () => {
     expect(r.diagnostics.map((d) => d.code)).toEqual(["dataset_invalid"]);
   });
 });
+
+describe("strict mode: unknown-key diagnostic paths", () => {
+  const withChild = (child: unknown) => ({ version: "1", meta: { title: "t" }, root: { id: "root", type: "grid", children: [child] } });
+  const strictDiags = (child: unknown, blocks?: Parameters<typeof safeParseDocument>[1]) =>
+    safeParseDocument(withChild(child), { strict: true, ...blocks }).diagnostics.map((d) => [d.code, d.severity, d.path]);
+  const tolerantPaths = (child: unknown) => safeParseDocument(withChild(child)).diagnostics.map((d) => d.path);
+
+  test("an unknown key in props is reported at props, like tolerant mode", () => {
+    const child = { id: "m", type: "markdown", props: { content: "x", smooth: true } };
+    expect(strictDiags(child)).toEqual([["unknown_key", "error", ["root", "children", 0, "props"]]]);
+    expect(tolerantPaths(child)).toEqual([["root", "children", 0, "props"]]);
+  });
+
+  test("a nested unknown key is reported at the object that holds it", () => {
+    const child = { id: "c", type: "chart", dataset: "d", props: { chartType: "bar", x: "a", series: [{ field: "b", zzz: 1 }] } };
+    expect(strictDiags(child)).toEqual([["unknown_key", "error", ["root", "children", 0, "props", "series", 0]]]);
+  });
+
+  test("a block-level unknown key stays at the block", () => {
+    const child = { id: "m", type: "markdown", props: { content: "x" }, colour: "red" };
+    expect(strictDiags(child)).toEqual([["unknown_key", "error", ["root", "children", 0]]]);
+  });
+
+  test("unknown keys in different places each get a diagnostic", () => {
+    const child = { id: "m", type: "markdown", props: { content: "x", smooth: true }, colour: "red" };
+    const paths = strictDiags(child).map(([code, severity, path]) => `${code}/${severity}/${JSON.stringify(path)}`);
+    expect(paths.sort()).toEqual(
+      [`unknown_key/error/${JSON.stringify(["root", "children", 0])}`, `unknown_key/error/${JSON.stringify(["root", "children", 0, "props"])}`].sort(),
+    );
+  });
+
+  test("the block is still invalid and carries its id", () => {
+    const r = safeParseDocument(withChild({ id: "m", type: "markdown", props: { content: "x", smooth: true } }), { strict: true });
+    if (!r.success) throw new Error("expected success");
+    expect(r.diagnostics[0]?.blockId).toBe("m");
+    expect(r.document.root.status === "ok" && r.document.root.children[0]?.status).toBe("invalid");
+  });
+
+  test("a custom block's unknown key is reported where it is, not at props", () => {
+    const child = { id: "f", type: "custom", name: "funnel", props: { steps: [{ label: "a", value: 1, extra: 1 }] } };
+    expect(strictDiags(child, { blocks: [funnelBlock] })).toEqual([["unknown_key", "error", ["root", "children", 0, "props", "steps", 0]]]);
+  });
+});
