@@ -302,6 +302,42 @@ describe("cell()", () => {
   });
 });
 
+describe("Intl instances are cached per createFormatters call", () => {
+  function counting<T extends object>(target: T, onConstruct: () => void): T {
+    return new Proxy(target, {
+      construct(t, args, newTarget) {
+        onConstruct();
+        return Reflect.construct(t as never, args, newTarget);
+      },
+    });
+  }
+
+  test("formatting 1000+ cells constructs one Intl object per distinct option set", () => {
+    const originalNumber = Intl.NumberFormat;
+    const originalDate = Intl.DateTimeFormat;
+    let numberCount = 0;
+    let dateCount = 0;
+    try {
+      Intl.NumberFormat = counting(originalNumber, () => numberCount++);
+      Intl.DateTimeFormat = counting(originalDate, () => dateCount++);
+      const f = createFormatters({ locale: "ja-JP", meta: meta({ currency: "JPY", timezone: "Asia/Tokyo" }) });
+      const baseline = { number: numberCount, date: dateCount };
+      const columns = [col("number"), col("number", { style: "currency" }), col("number", { style: "percent" }), col("date"), col("datetime")];
+      const values: unknown[] = [1234.5, 99000, 0.25, "2026-03-01", "2026-03-01T12:00:00+09:00"];
+      for (let row = 0; row < 250; row++) {
+        for (let c = 0; c < columns.length; c++) f.cell(values[c], columns[c]!);
+      }
+      // 3 number option sets (plain, currency, percent), 2 date options (date in UTC, datetime in the zone)
+      expect(numberCount - baseline.number).toBe(3);
+      expect(dateCount - baseline.date).toBe(2);
+    } finally {
+      Intl.NumberFormat = originalNumber;
+      Intl.DateTimeFormat = originalDate;
+    }
+    expect(Intl.NumberFormat).toBe(originalNumber);
+  });
+});
+
 describe("getMessages()", () => {
   test("ja for ja locales, en for everything else", () => {
     expect(getMessages("ja")).toBe(messages.ja);

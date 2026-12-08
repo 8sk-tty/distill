@@ -488,13 +488,42 @@ describe("readyTimeout", () => {
     expect(timeouts).toEqual([["a"]]);
   });
 
-  test("a hidden tab (paint gate never fires): the timer ends the generation anyway", () => {
-    const { core, fake, ready } = setup(1_000);
+  test("the timer firing while the gate is open (nothing pending) does not skip fonts + frames", () => {
+    const { core, fake, ready, timeouts } = setup(1_000);
     core.start("k1");
     expect(fake.pendingPaints()).toBe(1);
     fake.advance(1_000);
+    expect(ready).toEqual([]); // still waiting for fonts + 2 frames
+    expect(timeouts).toEqual([]);
+    fake.paint();
     expect(ready).toEqual([{ errors: 0 }]);
-    expect(fake.pendingPaints()).toBe(0);
+  });
+
+  test("after expiry a late registration times out at once; ready follows the gate with it counted", () => {
+    const { core, fake, ready, timeouts } = setup(1_000);
+    core.register("early").settle("success");
+    core.start("k1");
+    fake.advance(1_000); // gate open, nothing pending
+    const late = core.register("late"); // never settles
+    expect(timeouts).toEqual([["late"]]);
+    expect(fake.pendingPaints()).toBe(1); // the gate was re-opened for the new state
+    expect(ready).toEqual([]);
+    fake.paint();
+    expect(ready).toEqual([{ errors: 1 }]);
+    late.settle("success");
+    expect(ready).toEqual([{ errors: 1 }]);
+  });
+
+  test("after expiry, changed inputs of a settled block that stay unsettled time out too (no hang)", () => {
+    const { core, fake, ready, timeouts } = setup(1_000);
+    const a = core.register("a", [1]);
+    core.start("k1");
+    a.settle("success");
+    fake.advance(1_000);
+    a.update([2]); // never settles again
+    expect(timeouts).toEqual([["a"]]);
+    fake.paint();
+    expect(ready).toEqual([{ errors: 1 }]);
   });
 
   test("a carried-over, still-unsettled block times out again in the next generation", () => {

@@ -19,8 +19,11 @@
  *   open delays ready). `errors` is computed from the statuses at that moment and frozen:
  *   later registrations, settles and input changes only affect the next generation.
  * - Timeout: when the timer fires, every registration still pending counts as one error and
- *   `onTimeout(keys)` is called once; the generation then completes normally. A late settle of
- *   a timed-out block is recorded (for carry-over) but never changes the result.
+ *   `onTimeout(keys)` is called; the generation then completes normally (fonts + 2 frames).
+ *   The generation stays "expired": a block that registers or changes after that and is still
+ *   unsettled times out at once (a second `onTimeout` call, only on this path), so the
+ *   generation cannot hang. A late settle of a timed-out block is recorded (for carry-over)
+ *   but never changes the result.
  * - Nothing here is module-level state: the screen root and the print copy each own a core.
  */
 import type { ReadyInfo, SettleStatus } from "../types.ts";
@@ -103,8 +106,10 @@ interface Generation {
   cancelPaint: (() => void) | undefined;
   /** Registrations (ids) that settled with "error" in this generation (carried-over ones included). */
   errorIds: Set<number>;
-  /** Registrations (ids) that were still pending when the timer fired. */
+  /** Registrations (ids) that were still pending when the timer fired (or later, once expired). */
   timedOut: Set<number>;
+  /** The timer has fired: anything still pending is timed out immediately. */
+  expired: boolean;
 }
 
 /** A live registration. Also usable as a plain `SettleHandle` bound to the CURRENT epoch. */
@@ -140,6 +145,7 @@ export class ReadinessCore implements ReadinessController {
     const entry: Entry = { id: this.nextId++, key, inputs, epoch: 0, status: undefined };
     this.entries.set(entry.id, entry);
     this.interruptPaint(); // a new pending block delays ready
+    this.evaluate(); // an expired generation times it out at once
     const core = this;
     const handleFor = (epoch: number): SettleHandle => ({
       settle: (status) => core.settle(entry, epoch, status),
@@ -208,6 +214,7 @@ export class ReadinessCore implements ReadinessController {
       cancelPaint: undefined,
       errorIds: new Set(),
       timedOut: new Set(),
+      expired: false,
     };
     for (const e of this.entries.values()) if (e.status === "error") gen.errorIds.add(e.id);
     this.gen = gen;
@@ -255,6 +262,7 @@ export class ReadinessCore implements ReadinessController {
   private evaluate(): void {
     const gen = this.gen;
     if (gen === null || !this.active || gen.phase !== "waiting") return;
+    if (gen.expired) this.expirePending(gen);
     if (this.pendingEntries(gen).length > 0) return;
     gen.phase = "painting";
     const cancel = this.env.afterPaint(() => this.onPainted(gen));
@@ -276,6 +284,7 @@ export class ReadinessCore implements ReadinessController {
     if (this.pendingEntries(gen).length > 0) {
       // Something registered, or its inputs changed, while the gate was open: wait again.
       gen.phase = "waiting";
+      this.evaluate();
       return;
     }
     this.finish(gen);
@@ -284,19 +293,17 @@ export class ReadinessCore implements ReadinessController {
   private onTimer(gen: Generation): void {
     if (this.gen !== gen || gen.phase === "done") return;
     gen.timer = undefined;
+    gen.expired = true;
+    // Phase "painting" means nothing is pending: the gate (fonts + 2 frames) still has to end.
+    this.evaluate();
+  }
+
+  /** Every registration still pending counts as one error; `onTimeout` gets their keys. */
+  private expirePending(gen: Generation): void {
     const pending = this.pendingEntries(gen);
-    if (pending.length > 0) {
-      for (const e of pending) gen.timedOut.add(e.id);
-      this.options.onTimeout([...new Set(pending.map((e) => e.key))]);
-    }
-    if (gen.phase === "painting") {
-      // The gate never fired in time (a hidden tab pauses animation frames): do not hang.
-      gen.cancelPaint?.();
-      gen.cancelPaint = undefined;
-      this.finish(gen);
-    } else {
-      this.evaluate();
-    }
+    if (pending.length === 0) return;
+    for (const e of pending) gen.timedOut.add(e.id);
+    this.options.onTimeout([...new Set(pending.map((e) => e.key))]);
   }
 
   private finish(gen: Generation): void {
@@ -325,6 +332,7 @@ export class ReadinessCore implements ReadinessController {
     const gen = this.gen;
     if (gen !== null && gen.phase !== "done") gen.errorIds.delete(entry.id);
     this.interruptPaint();
+    this.evaluate();
   }
 
   private unregister(entry: Entry, epoch: number): void {
