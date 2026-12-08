@@ -1,7 +1,8 @@
 // T2.6 print e2e: the print paths, observed in real Chromium PDFs. Numbering of the sections below:
 // 1 = the multi-page PDF and 3 = direct `target="print"` (the same document, one shared PDF), 2 = button print
 // (`useDistillPrint`), 4 / 5 = Ctrl+P with / without Distill on the page (two cases of the same browser path).
-// The describes gated by `E2E_NEXT` (example-next) and `E2E_BASELINES` (screenshots) are skipped without the flag.
+// Always run: the print palette check (decision 2: under print a shadcn host gets the light default palette). Gated and
+// skipped without the flag: the describes of `E2E_NEXT` (example-next) and `E2E_BASELINES` (print screenshots).
 //
 //  - `page.pdf()` fires `beforeprint` / `afterprint` on the page but never calls `window.print` (probe, see
 //    .devflow/report.md). So the two Ctrl+P paths run a REAL `page.pdf()` (the events come by themselves), the
@@ -811,9 +812,8 @@ test.describe("example-next / (button print)", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Print screenshots (E2E_BASELINES=1 only, like render.spec.ts). No baseline is committed in this phase (the user
-// reviews them on the PR); they are darwin-only (`-chromium-darwin`), generated with
-// `E2E_BASELINES=1 ... playwright test tests/print.spec.ts --update-snapshots`.
+// Print palette (decision 2) and print screenshots. The palette describe always runs (a DOM assertion, no baseline);
+// only the `print screenshots` describe below is gated by E2E_BASELINES=1.
 // ---------------------------------------------------------------------------------------------------------------
 
 /** What the print palette looks like: text and background colours of the report root and of its first block. */
@@ -856,6 +856,9 @@ test.describe("print palette (decision 2)", () => {
   });
 });
 
+// Gated by E2E_BASELINES=1, like render.spec.ts. No baseline is committed in this phase (the user reviews them on the
+// PR); they are darwin-only (`-chromium-darwin`), generated with
+// `E2E_BASELINES=1 ... playwright test tests/print.spec.ts --update-snapshots`.
 test.describe("print screenshots", () => {
   test.skip(!process.env.E2E_BASELINES, "print screenshots run only with E2E_BASELINES=1 (see render.spec.ts)");
   test.describe.configure({ timeout: 90_000 });
@@ -892,6 +895,10 @@ test.describe("print screenshots", () => {
       // No page.pdf() here: its afterprint would end the run. The copy is the only thing displayed.
       expect(await visibleHostElements(page)).toEqual([]);
       await expect(page).toHaveScreenshot("print-button-copy.png", { fullPage: true, animations: "disabled" });
+      // --update-snapshots would save whatever is on screen: the run must still have been open for the whole shot.
+      await expect(page.locator(PRINTING)).toHaveCount(1);
+      await expect(page.locator("[data-distill-print-copy]")).toHaveCount(1);
+      expect(await page.evaluate(() => window.__t26.calls.length), "still the one window.print()").toBe(1);
       await page.emulateMedia({ media: null });
     });
   });
