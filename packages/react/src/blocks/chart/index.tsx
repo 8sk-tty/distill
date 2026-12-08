@@ -335,7 +335,7 @@ function PlotArea(p: PlotAreaProps) {
   const maxTicks = maxVisibleTicks(tier);
   const xTicks = maxTicks === undefined ? undefined : thinValues(uniqueTickValues(rows.map((r) => r[X_KEY] as string | number | null)), maxTicks);
 
-  const chartProps = { data: rows, margin: { top: 8, right: 8, bottom: 0, left: 0 }, accessibilityLayer: false } as const;
+  const chartProps = { data: rows, margin: { top: 8, right: 20, bottom: 0, left: 0 }, accessibilityLayer: false } as const;
   const stackId = cp.stacked ? "stack" : undefined;
   const common = { isAnimationActive: animate, animationDuration: ANIMATION_MS } as const;
 
