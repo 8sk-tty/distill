@@ -499,7 +499,7 @@ table.t td.ph{white-space:nowrap;width:1%}
   <h3>4. ブロック</h3>
   <div class="blocks">
    <div class="blk" data-v="1"><h4>kpi_grid <i class="v v1">v0.1</i></h4><p>KPIカードを並べる。色は増減の向きではなく <code>sentiment</code> で決める。</p><ul>
-    <li data-v="1"><span>label, value, format, sentiment, comparisons[]（v0.1 は先頭の1件だけ表示）。各比較は sentiment と format を任意で持てる（無ければ項目の値を使う）</span><i class="v v1">v0.1</i></li>
+    <li data-v="1"><span>label, value, format, sentiment, comparisons[]（v0.1 は先頭の1件だけ表示）。各比較は sentiment と format を任意で持てる（sentiment は無ければ項目の値。format は無ければ、relative は比率として符号付き % 小数1桁、absolute は項目の format。ADR 0002）</span><i class="v v1">v0.1</i></li>
     <li data-v="2"><span>スパークライン</span><i class="v v2">v0.2</i></li>
     <li data-v="2"><span>目標値と達成率のバー</span><i class="v v2">v0.2</i></li>
     <li data-v="2"><span>comparisons の2件目以降（前年比など）も表示</span><i class="v v2">v0.2</i></li></ul></div>
