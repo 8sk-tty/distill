@@ -1,0 +1,39 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "segmented（予約）",
+    "locale": "ja-JP",
+    "currency": "JPY"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "seg",
+        "type": "switch",
+        "props": {
+          "control": "segmented",
+          "label": "表示"
+        },
+        "children": [
+          {
+            "id": "a",
+            "type": "markdown",
+            "props": {
+              "content": "A"
+            }
+          },
+          {
+            "id": "b",
+            "type": "markdown",
+            "props": {
+              "content": "B"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,112 @@
+import type { KpiItem } from "@8sk-tty/distill-schema";
+import { useEffect, useId, useRef, type ReactNode } from "react";
+import type { Messages } from "../../internal/contracts.ts";
+import { useBlockEnvironment } from "../../renderer/environment.ts";
+import type { BlockComponentProps, Formatters, SettleStatus } from "../../types.ts";
+import { presentText } from "../present-text.ts";
+import { comparisonDirection, pickComparison, SENTIMENT_TEXT_CLASS } from "./logic.ts";
+
+interface KpiGridProps {
+  items: KpiItem[];
+}
+
+const ARROW = { up: "▲", down: "▼" } as const;
+
+function KpiCard({ item, format, messages }: { item: KpiItem; format: Formatters; messages: Messages }) {
+  const picked = pickComparison(item);
+  const direction = picked === undefined ? "flat" : comparisonDirection(picked.comparison.value);
+  return (
+    <li className="ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-3 ds:py-2.5">
+      <span className="ds:block ds:text-xs ds:text-muted-fg ds:wrap-anywhere">{item.label}</span>
+      <span className="ds:block ds:text-xl ds:leading-tight ds:font-semibold ds:[font-variant-numeric:tabular-nums] ds:wrap-anywhere">{format.number(item.value, item.format)}</span>
+      {picked !== undefined && (
+        <span
+          data-sentiment={picked.sentiment}
+          className={`ds:mt-0.5 ds:flex ds:flex-wrap ds:items-baseline ds:gap-x-1.5 ds:text-xs ds:font-semibold ds:[font-variant-numeric:tabular-nums] ${SENTIMENT_TEXT_CLASS[picked.sentiment]}`}
+        >
+          {picked.comparison.label !== undefined && <span className="ds:font-normal ds:text-muted-fg">{picked.comparison.label}</span>}
+          <span>
+            {/* The arrow shows the direction of the change; the colour shows the sentiment. The number carries its own sign. */}
+            {direction !== "flat" && (
+              <>
+                <span aria-hidden="true" className="ds:mr-0.5 ds:text-[0.8em]">
+                  {ARROW[direction]}
+                </span>
+                <span className="ds:sr-only">{direction === "up" ? messages.kpiIncrease : messages.kpiDecrease}</span>
+              </>
+            )}
+            {format.number(picked.comparison.value, picked.format)}
+          </span>
+        </span>
+      )}
+    </li>
+  );
+}
+
+function widthKey(width: ReturnType<typeof useBlockEnvironment>["width"]): string {
+  return width.kind === "grid" ? `grid:${width.span}` : `flow:${width.width}`;
+}
+
+/**
+ * The shared Card without its frame: the KPI items have their own border, so an outer border, background
+ * and padding would make a double one. Same rules as Card: a title that is empty or only whitespace and
+ * an empty description are absent; the section is named by its title (aria-labelledby) when there is one.
+ */
+function Frameless({ title, description, children }: { title: string | undefined; description: string | undefined; children: ReactNode }) {
+  const titleId = useId();
+  const hasTitle = title !== undefined && title.trim() !== "";
+  const hasDescription = description !== undefined && description !== "";
+  return (
+    <section aria-labelledby={hasTitle ? titleId : undefined} className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">
+      {(hasTitle || hasDescription) && (
+        <header className="ds:flex ds:flex-col ds:gap-1">
+          {hasTitle && (
+            <h3 id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
+              {title}
+            </h3>
+          )}
+          {hasDescription && <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function KpiGrid({ block, mode, target, tier, format, reportSettled }: BlockComponentProps<KpiGridProps>) {
+  const { width, messages } = useBlockEnvironment();
+  const items = block.props.items;
+  const status: SettleStatus = items.length === 0 ? "empty" : "success";
+
+  // Settlement: after commit, once per input change (never during render: R2 / StrictMode).
+  const latest = useRef(reportSettled);
+  useEffect(() => {
+    latest.current = reportSettled;
+  });
+  const wKey = widthKey(width);
+  useEffect(() => {
+    latest.current(status);
+  }, [status, items, mode, target, tier, wKey]);
+
+  // Narrow box → 2 columns; otherwise as many columns as fit. Classes are literal for the scanner.
+  const columns = tier === "narrow" ? "ds:grid-cols-2" : "ds:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]";
+  // The root carries the page-break rule for the whole block (title included). With no items the
+  // title and description stay and the "empty" message follows them.
+  return (
+    <div className="ds:break-inside-avoid">
+      <Frameless title={block.title} description={presentText(block.description)}>
+        {items.length === 0 ? (
+          <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
+            {messages.empty}
+          </p>
+        ) : (
+          <ul role="list" data-distill-settled={status} className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}>
+            {items.map((item, i) => (
+              <KpiCard key={i} item={item} format={format} messages={messages} />
+            ))}
+          </ul>
+        )}
+      </Frameless>
+    </div>
+  );
+}

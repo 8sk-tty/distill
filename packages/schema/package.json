@@ -1,21 +1,30 @@
 {
   "name": "@8sk-tty/distill-schema",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Schema and validation for Distill documents (React-free).",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/8sk-tty/distill.git",
+    "directory": "packages/schema"
+  },
+  "homepage": "https://github.com/8sk-tty/distill/tree/main/packages/schema#readme",
   "type": "module",
   "sideEffects": false,
   "exports": {
     ".": {
+      "distill-source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./v1.json": "./v1.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "v1.json"
   ],
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node scripts/copy-json-schema.mjs",
     "test": "bun test",
     "typecheck": "tsc -p tsconfig.json",
     "smoke": "node scripts/smoke-node.mjs",

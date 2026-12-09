@@ -13,5 +13,15 @@ test-results/
 .env*
 !.env.example
 
+# PDFs written by apps/example-next/scripts/print-pdf.mjs when pnpm runs from the repo root (relative --out)
+/*.pdf
+
 # OS
 .DS_Store
+
+# app build output
+.next/
+apps/playground/dist/
+e2e/hosts/*/dist/
+e2e/hosts/tw4/public/host.css
+e2e/hosts/tw3/public/host.css

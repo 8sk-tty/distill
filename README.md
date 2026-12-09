@@ -2,5 +2,16 @@
 
 集計済みデータと AI の考察テキストを 1 つの JSON で受け取り、ダッシュボード・A4 レポート（v0.3 からスライド）を決定論的に描画する React ライブラリ。
 
+## パッケージ
+
+| パッケージ | 内容 | README |
+|---|---|---|
+| `@8sk-tty/distill` | React のレンダラー（ダッシュボード・A4 レポート・印刷） | [packages/react/README.md](packages/react/README.md) |
+| `@8sk-tty/distill-schema` | 文書の型・検証・JSON Schema（React に依存しない） | [packages/schema/README.md](packages/schema/README.md) |
+
+## 文書
+
+- リリース前の確認: [docs/release-check.md](docs/release-check.md)
+- 印刷の手動確認: [docs/print-check.md](docs/print-check.md)
 - 現状と決定事項: [docs/status.md](docs/status.md)
 - 設計書: [docs/design/distill-design.html](docs/design/distill-design.html)

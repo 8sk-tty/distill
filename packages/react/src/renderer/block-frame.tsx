@@ -1,0 +1,162 @@
+/**
+ * The frame every node goes through. Order (contracts.ts): visibility → error boundary →
+ * capability checks → data (`useDataset`) → readiness (`useBlockSettle`) → block / Fallback.
+ * Each step that owns hooks is its own component, so a node that stops early (unsupported,
+ * missing resolver) never mounts the components below it.
+ */
+import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useDataset } from "../data/index.tsx";
+import { getMessages } from "../i18n/index.ts";
+import { ATTR, type BlockFrameProps, type SpanWidth } from "../internal/contracts.ts";
+import { visibleNodes } from "../layout/index.ts";
+import { useBlockSettle } from "../ready/index.tsx";
+import type { SettleStatus } from "../types.ts";
+import { Fallback } from "../ui/index.tsx";
+import { BlockBoundary } from "./block-boundary.tsx";
+import { buildBlockProps } from "./block-props.ts";
+import { useRenderContext } from "./context.ts";
+import { nodeFallback } from "./diagnostics.ts";
+import { BlockEnvironmentContext } from "./environment.ts";
+import { SettlingFallback } from "./fallbacks.tsx";
+import { useInternals } from "./internals.ts";
+import { isAsyncBlock } from "./registry-core.ts";
+import { buildDataRequest, detectMissingResolver, missingResolverDiagnostic, settleInputs } from "./request.ts";
+import { createStatusMirror } from "./settle-status.ts";
+
+export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth }) {
+  const ctx = useRenderContext();
+  const internals = useInternals();
+  const messages = getMessages(ctx.formatters.locale);
+  if (node.status === "invalid") {
+    return <Fallback kind="invalid" title={node.title} message={messages.invalidBlock} blockId={node.id} />;
+  }
+  // R3: callers filter with visibleNodes() before creating a frame; this only guards a stray call.
+  if (visibleNodes([node], ctx.mode).length === 0) return null;
+  return (
+    <BlockBoundary
+      resetKey={internals.documentVersion}
+      onCatch={(error) => {
+        // R2: once per (document version, node path) for the whole renderer, print copy included.
+        if (internals.claimRenderEvent(internals.documentVersion, node.path)) ctx.emit({ kind: "render", blockId: node.block.id, error });
+      }}
+      fallback={<SettlingFallback settleKey={node.path} kind="render-error" title={node.block.title} message={messages.error} blockId={node.block.id} />}
+    >
+      <CheckedFrame node={node} width={width} />
+    </BlockBoundary>
+  );
+}
+
+function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
+  const ctx = useRenderContext();
+  const internals = useInternals();
+  const messages = getMessages(ctx.formatters.locale);
+  const b = node.block;
+  const fb = nodeFallback(ctx.document, node, ctx.registry.custom);
+  if (fb?.kind === "unsupported") return <Fallback kind="unsupported" title={b.title} message={messages.unsupportedBlock} blockId={b.id} />;
+  if (fb?.kind === "data-error") {
+    return <SettlingFallback settleKey={node.path} kind="data-error" title={b.title} message={messages.error} blockId={b.id} />;
+  }
+  // Seam decision 4: static detection, no store call; it follows the CURRENT resolvers.
+  const missing = detectMissingResolver(ctx.document, b, internals.resolverKeys);
+  if (missing) {
+    return (
+      <SettlingFallback
+        settleKey={node.path}
+        kind="missing-resolver"
+        title={b.title}
+        message={messages.missingResolver}
+        blockId={b.id}
+        shownKey={internals.documentVersion}
+        onShown={() => ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))}
+      />
+    );
+  }
+  return <DataFrame node={node} width={width} />;
+}
+
+function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
+  const ctx = useRenderContext();
+  const internals = useInternals();
+  const b = node.block;
+
+  const request = buildDataRequest({ node, document: ctx.document, purpose: internals.dataPurpose, state: ctx.state, setSort: ctx.setSort });
+  const data = useDataset(request);
+
+  const isAsync = isAsyncBlock(ctx.registry, node, data);
+  const inputs = settleInputs({
+    block: b,
+    datasetKey: request?.datasetKey,
+    sort: request?.sort ?? [],
+    data,
+    width,
+    mode: ctx.mode,
+    target: ctx.target,
+    tier: ctx.tier,
+  });
+  const rawSettle = useBlockSettle(node.path, isAsync, inputs);
+  const { attach, reportSettled } = useSettleMirror(rawSettle, isAsync, inputs);
+
+  const props = buildBlockProps(node, { data, mode: ctx.mode, target: ctx.target, tier: ctx.tier, format: ctx.formatters, reportSettled });
+  const locale = ctx.formatters.locale;
+  const widthKey = width.kind === "grid" ? `g${width.span}` : `f${width.width}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `width` is a fresh object per call; widthKey is its value
+  const env = useMemo(() => ({ width, scrollElement: ctx.scrollElement, messages: getMessages(locale) }), [widthKey, ctx.scrollElement, locale]);
+  const children = useMemo(() => visibleNodes(node.children, ctx.mode), [node, ctx.mode]);
+
+  let content;
+  if (b.type === "grid" || b.type === "switch") {
+    const C = ctx.registry.containers[b.type];
+    content = (
+      <C
+        {...props}
+        childNodes={children}
+        renderChild={(n: BlockNode, w: SpanWidth) => (visibleNodes([n], ctx.mode).length > 0 ? <BlockFrame key={n.path} node={n} width={w} /> : null)}
+      />
+    );
+  } else if (b.type === "custom") {
+    // Custom blocks get only the public props and no built-in environment.
+    const C = ctx.registry.custom.get(b.name)?.component;
+    content = C ? <BlockEnvironmentContext.Provider value={null}>{<C {...props} />}</BlockEnvironmentContext.Provider> : null;
+  } else {
+    const C = ctx.registry.leaves[b.type].component;
+    content = <C {...props} />;
+  }
+  const wrapped = b.type === "custom" ? content : <BlockEnvironmentContext.Provider value={env}>{content}</BlockEnvironmentContext.Provider>;
+  // The status attribute is a constant "pending" here: React never rewrites it, the mirror owns it.
+  return <div ref={attach} {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}>{wrapped}</div>;
+}
+
+/**
+ * Mirrors the block's settle status on the block element (`data-distill-status`). `useBlockSettle`
+ * hides it (a non-async block settles by itself), so the frame owns the signal: it wraps
+ * `reportSettled` and settles non-async blocks itself after commit. Changed inputs reset it to
+ * "pending". DOCUMENTED DIVERGENCE: the LAST explicit `reportSettled` of the block wins here (a ref
+ * table that failed and recovers on retry leaves "error"), and the frame's automatic "success"
+ * for a non-async block never overwrites an explicit report for the same inputs. Readiness and
+ * `data-distill-errors` keep the controller's first-status-per-inputs rule. The attribute is written through the element (a ref), NOT React state: a settle
+ * never re-renders the frame, so a container's subtree does not re-render after commit because
+ * of the mirror.
+ */
+function useSettleMirror(rawSettle: (status: SettleStatus) => void, isAsync: boolean, inputs: readonly unknown[]) {
+  const [mirror] = useState(() => createStatusMirror(ATTR.blockStatus));
+  mirror.track(inputs);
+  // Derived from the function `useBlockSettle` returned for THESE inputs: its identity follows
+  // them, and a late report of an old render is recorded under its own (old) inputs, which the
+  // mirror drops.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- inputs is a fixed-length list compared element by element
+  const reportSettled = useMemo(
+    () => (status: SettleStatus) => {
+      rawSettle(status);
+      mirror.report(status, inputs);
+    },
+    [rawSettle, mirror, ...inputs],
+  );
+  useEffect(() => {
+    // After the block's own effects (children first): a status it reported for these inputs wins.
+    if (isAsync) mirror.sync(inputs);
+    else mirror.settleAuto(inputs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- inputs is a fixed-length list compared element by element
+  }, [isAsync, mirror, ...inputs]);
+  return { attach: mirror.attach, reportSettled };
+}

@@ -1,0 +1,57 @@
+{
+  "name": "@8sk-tty/distill",
+  "version": "0.1.0",
+  "description": "Deterministic dashboards and A4 reports from one JSON document (React renderer).",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/8sk-tty/distill.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://github.com/8sk-tty/distill/tree/main/packages/react#readme",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": {
+      "distill-source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown && pnpm run build:css",
+    "build:css": "tailwindcss -i src/styles/index.css -o dist/styles.css --minify",
+    "test": "bun test --conditions=distill-source",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "react": "^18.3.0 || ^19.0.0",
+    "react-dom": "^18.3.0 || ^19.0.0",
+    "react-is": "^18.3.0 || ^19.0.0",
+    "zod": "^4.0.0"
+  },
+  "dependencies": {
+    "@8sk-tty/distill-schema": "workspace:*",
+    "@tanstack/react-virtual": "^3.14.32",
+    "react-markdown": "^10.1.0",
+    "recharts": "^3.11.3",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-is": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "tsdown": "0.23.8",
+    "zod": "^4.6.7"
+  }
+}

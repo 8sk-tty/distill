@@ -1,0 +1,32 @@
+import type { ContainerComponentProps } from "../internal/contracts.ts";
+import { PAIR_GAP_PX } from "../internal/geometry.ts";
+import { planGrid } from "../layout/plan.ts";
+import { useRenderContext } from "../renderer/context.ts";
+import { useBlockEnvironment } from "../renderer/environment.ts";
+
+/**
+ * Grid container (design ch.3). ONE element tree in every layout: a single grid container with one keyed
+ * cell per child; only inline style values change between layouts, so a layout change (screen -> print on
+ * Ctrl+P) never remounts the descendants.
+ * - Screen: 12 columns, a cell spans its `colSpan` (after the tier table).
+ * - Report flow (print, and report on screen): 2 columns, a half cell spans 1 and a full cell spans 2, so
+ *   auto placement pairs halves front to back, a full block sits alone and an odd half stays on the left.
+ * - A grid that is itself half width (flow) has 1 column: its children are one per row.
+ * Everything that decides GEOMETRY is inline, so the layout does not depend on which utilities the CSS
+ * build emits; `ds:` classes are for cosmetics only. `minWidth: 0` on every cell keeps wide children
+ * (tables, charts) from pushing the page sideways.
+ */
+export function Grid({ childNodes, renderChild }: ContainerComponentProps<{ columns?: 12 } | undefined>) {
+  const ctx = useRenderContext();
+  const env = useBlockEnvironment();
+  const plan = planGrid(childNodes, ctx.mode, ctx.tier, env.width);
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: `repeat(${plan.columns}, minmax(0, 1fr))`, gap: PAIR_GAP_PX, minWidth: 0 }}>
+      {plan.cells.map(({ node, width, span }) => (
+        <div key={node.path} style={{ gridColumn: `span ${span}`, minWidth: 0 }}>
+          {renderChild(node, width)}
+        </div>
+      ))}
+    </div>
+  );
+}

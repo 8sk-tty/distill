@@ -1,0 +1,35 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "url データセット（v0.3 予約）",
+    "locale": "ja-JP",
+    "currency": "JPY"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "remote",
+        "type": "table",
+        "title": "外部データ",
+        "dataset": "remote"
+      },
+      {
+        "id": "after",
+        "type": "markdown",
+        "props": {
+          "content": "後のブロック"
+        }
+      }
+    ]
+  },
+  "datasets": {
+    "remote": {
+      "type": "url",
+      "url": "https://example.com/data.csv",
+      "format": "csv"
+    }
+  }
+}

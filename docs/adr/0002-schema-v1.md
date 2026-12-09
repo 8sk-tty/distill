@@ -244,7 +244,7 @@ type InsightGeneration = {
 ```ts
 interface BlockComponentProps<P> {
   block: { id: string; type: string; title?: string; description?: string; dataset?: string; props: P };
-  data?: DatasetState;            // rows, columns, status, total
+  data?: DatasetState;            // kind, status, columns, total。行は inline と print が rows、ref が getRow(i)（2026-12-08 改訂）
   mode: "dashboard" | "report" | "slides";
   target: "screen" | "print";
   tier: "narrow" | "medium" | "wide" | "print";

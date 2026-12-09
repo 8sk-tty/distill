@@ -1,0 +1,81 @@
+{
+  "clean": {
+    "monthly-report": {
+      "resolvers": [
+        "orders"
+      ]
+    },
+    "kpi-dashboard": {},
+    "ref-table": {
+      "resolvers": [
+        "orders"
+      ]
+    }
+  },
+  "compat": {
+    "unknown-block": {
+      "parser": [
+        "unknown_block_type"
+      ]
+    },
+    "unknown-root": {
+      "parser": [
+        "unknown_block_type"
+      ]
+    },
+    "unknown-dataset-type": {
+      "parser": [
+        "dataset_unusable",
+        "unknown_dataset_type"
+      ]
+    },
+    "unknown-chart-type": {
+      "parser": [
+        "unknown_value"
+      ]
+    },
+    "unknown-keys": {
+      "parser": [
+        "unknown_key"
+      ]
+    },
+    "min-renderer-too-new": {
+      "parser": [],
+      "rendererVersion": "0.1.0",
+      "parserWithVersion": [
+        "renderer_too_old"
+      ]
+    }
+  },
+  "reserved": {
+    "url-dataset": {
+      "renderer": [
+        "unsupported_dataset"
+      ]
+    },
+    "pie-chart": {
+      "renderer": [
+        "unsupported_chart_type"
+      ]
+    },
+    "segmented-switch": {
+      "renderer": [
+        "unsupported_control"
+      ]
+    },
+    "filters": {
+      "renderer": [
+        "filters_ignored"
+      ]
+    }
+  },
+  "props": {
+    "mode-slides": {
+      "sample": "clean/monthly-report",
+      "mode": "slides",
+      "renderer": [
+        "unsupported_mode"
+      ]
+    }
+  }
+}

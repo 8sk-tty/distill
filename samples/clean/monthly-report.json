@@ -1,0 +1,493 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "2026年11月 月次ビジネスレポート",
+    "subtitle": "全社",
+    "generatedAt": "2026-12-01T00:00:00Z",
+    "locale": "ja-JP",
+    "currency": "JPY",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "月",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "売上",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "notation": "compact",
+            "maximumFractionDigits": 1
+          }
+        },
+        {
+          "key": "new",
+          "label": "新規受注",
+          "type": "number"
+        },
+        {
+          "key": "mrr",
+          "label": "MRR",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "notation": "compact",
+            "maximumFractionDigits": 1
+          }
+        },
+        {
+          "key": "churn",
+          "label": "解約率",
+          "type": "number",
+          "format": {
+            "style": "percent",
+            "maximumFractionDigits": 1
+          }
+        }
+      ],
+      "rows": [
+        {
+          "month": "2025-12-01",
+          "sales": 8100000,
+          "new": 729,
+          "mrr": 3100000,
+          "churn": 0.012
+        },
+        {
+          "month": "2026-01-01",
+          "sales": 8400000,
+          "new": 756,
+          "mrr": 3200000,
+          "churn": 0.0117
+        },
+        {
+          "month": "2026-02-01",
+          "sales": 8900000,
+          "new": 801,
+          "mrr": 3300000,
+          "churn": 0.0114
+        },
+        {
+          "month": "2026-03-01",
+          "sales": 9200000,
+          "new": 827,
+          "mrr": 3500000,
+          "churn": 0.0111
+        },
+        {
+          "month": "2026-04-01",
+          "sales": 9000000,
+          "new": 810,
+          "mrr": 3600000,
+          "churn": 0.0108
+        },
+        {
+          "month": "2026-05-01",
+          "sales": 9600000,
+          "new": 864,
+          "mrr": 3800000,
+          "churn": 0.0105
+        },
+        {
+          "month": "2026-06-01",
+          "sales": 10100000,
+          "new": 909,
+          "mrr": 3900000,
+          "churn": 0.0102
+        },
+        {
+          "month": "2026-07-01",
+          "sales": 10400000,
+          "new": 936,
+          "mrr": 4099999,
+          "churn": 0.0099
+        },
+        {
+          "month": "2026-08-01",
+          "sales": 10000000,
+          "new": 900,
+          "mrr": 4200000,
+          "churn": 0.0096
+        },
+        {
+          "month": "2026-09-01",
+          "sales": 10200000,
+          "new": 917,
+          "mrr": 4400000,
+          "churn": 0.0093
+        },
+        {
+          "month": "2026-10-01",
+          "sales": 11030000,
+          "new": 992,
+          "mrr": 4600000,
+          "churn": 0.009
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 12400000,
+          "new": 1116,
+          "mrr": 4900000,
+          "churn": 0.0087
+        }
+      ]
+    },
+    "orders": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [
+        {
+          "key": "orderId",
+          "label": "受注ID",
+          "type": "string"
+        },
+        {
+          "key": "customer",
+          "label": "顧客",
+          "type": "string"
+        },
+        {
+          "key": "plan",
+          "label": "プラン",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "金額",
+          "type": "number",
+          "format": {
+            "style": "currency"
+          }
+        },
+        {
+          "key": "orderedAt",
+          "label": "受注日時",
+          "type": "datetime",
+          "format": {
+            "dateStyle": "short",
+            "timeStyle": "short"
+          }
+        }
+      ]
+    },
+    "sales_tokyo": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "月",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "label": "売上",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-06-01",
+          "sales": 4242000
+        },
+        {
+          "month": "2026-07-01",
+          "sales": 4368000
+        },
+        {
+          "month": "2026-08-01",
+          "sales": 4200000
+        },
+        {
+          "month": "2026-09-01",
+          "sales": 4284000
+        },
+        {
+          "month": "2026-10-01",
+          "sales": 4632600
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 5208000
+        }
+      ]
+    },
+    "sales_osaka": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "月",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "label": "売上",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-06-01",
+          "sales": 2626000
+        },
+        {
+          "month": "2026-07-01",
+          "sales": 2704000
+        },
+        {
+          "month": "2026-08-01",
+          "sales": 2600000
+        },
+        {
+          "month": "2026-09-01",
+          "sales": 2652000
+        },
+        {
+          "month": "2026-10-01",
+          "sales": 2867800
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 3224000
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "summary",
+        "type": "insight",
+        "title": "サマリー",
+        "props": {
+          "summary": "全体売上は前月比+12.4%で着地。新規エンタープライズ契約が牽引。",
+          "highlights": [
+            {
+              "text": "SaaSプランのMRRが過去最高を更新"
+            },
+            {
+              "text": "解約率が0.8%に改善"
+            }
+          ],
+          "concerns": [
+            {
+              "text": "広告経由のCPAが前月比15%上昇"
+            }
+          ]
+        }
+      },
+      {
+        "id": "kpi",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "月間売上",
+              "value": 12400000,
+              "format": {
+                "style": "currency",
+                "notation": "compact",
+                "maximumFractionDigits": 1
+              },
+              "sentiment": "positive",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": 0.124,
+                  "kind": "relative",
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1,
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "MRR",
+              "value": 4900000,
+              "format": {
+                "style": "currency",
+                "notation": "compact",
+                "maximumFractionDigits": 1
+              },
+              "sentiment": "positive",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": 0.065,
+                  "kind": "relative",
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1,
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "解約率",
+              "value": 0.008,
+              "format": {
+                "style": "percent",
+                "maximumFractionDigits": 1
+              },
+              "sentiment": "positive",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": -0.002,
+                  "kind": "absolute",
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1,
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "CPA",
+              "value": 4830,
+              "format": {
+                "style": "currency"
+              },
+              "sentiment": "negative",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": 0.15,
+                  "kind": "relative",
+                  "format": {
+                    "style": "percent",
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "sales-chart",
+        "type": "chart",
+        "title": "月次売上",
+        "dataset": "monthly",
+        "layout": {
+          "colSpan": 6
+        },
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "sales",
+              "label": "売上"
+            }
+          ]
+        }
+      },
+      {
+        "id": "mrr-chart",
+        "type": "chart",
+        "title": "MRR 推移",
+        "dataset": "monthly",
+        "layout": {
+          "colSpan": 6
+        },
+        "props": {
+          "chartType": "line",
+          "x": "month",
+          "series": [
+            {
+              "field": "mrr",
+              "label": "MRR"
+            }
+          ]
+        }
+      },
+      {
+        "id": "region",
+        "type": "switch",
+        "title": "地域別売上",
+        "props": {
+          "control": "tabs",
+          "label": "地域"
+        },
+        "children": [
+          {
+            "id": "tokyo",
+            "type": "chart",
+            "title": "東京",
+            "dataset": "sales_tokyo",
+            "props": {
+              "chartType": "area",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ]
+            }
+          },
+          {
+            "id": "osaka",
+            "type": "chart",
+            "title": "大阪",
+            "dataset": "sales_osaka",
+            "props": {
+              "chartType": "area",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "orders-table",
+        "type": "table",
+        "title": "受注明細",
+        "description": "resolver 経由で取得",
+        "dataset": "orders",
+        "print": {
+          "maxRows": 500
+        },
+        "props": {
+          "defaultSort": [
+            {
+              "field": "orderedAt",
+              "dir": "desc"
+            }
+          ]
+        }
+      },
+      {
+        "id": "notes",
+        "type": "markdown",
+        "visibility": [
+          "report"
+        ],
+        "props": {
+          "content": "## 補足\n\n- 数値はすべてサンプル\n- 詳細は [社内ポータル](https://example.com) を参照\n\n| 指標 | 定義 |\n|---|---|\n| MRR | 月次経常収益 |\n| CPA | 顧客獲得単価 |"
+        }
+      }
+    ]
+  }
+}

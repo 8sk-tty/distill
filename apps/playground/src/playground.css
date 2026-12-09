@@ -1,0 +1,248 @@
+/* Playground chrome only. Everything is scoped with the pg- prefix so it cannot touch the renderer (ds:). */
+body {
+  margin: 0;
+  font: 14px/1.4 system-ui, sans-serif;
+  color: #1c1c1e;
+  background: #f4f4f6;
+}
+
+.pg-app {
+  min-height: 100vh;
+}
+
+.pg-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid #d8d8de;
+}
+.pg-header h1 {
+  margin: 0 8px 0 0;
+  font-size: 16px;
+}
+.pg-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pg-header select {
+  font: inherit;
+  padding: 3px 6px;
+}
+.pg-version {
+  margin-left: auto;
+  color: #6b6b73;
+  font-size: 12px;
+}
+
+/* Two columns on wide screens, stacked on narrow ones. */
+.pg-main {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  padding: 16px;
+}
+@media (min-width: 1000px) {
+  /* Desktop: the app is exactly the viewport high, the header stays and the two panes scroll on their own. */
+  .pg-app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .pg-header {
+    flex: none;
+  }
+  .pg-main {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .pg-left,
+  .pg-right {
+    min-height: 0;
+    overflow: auto;
+  }
+}
+.pg-left,
+.pg-right {
+  min-width: 0;
+}
+
+.pg-editor-label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.pg-editor {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 360px;
+  resize: vertical;
+  padding: 8px;
+  font: 12px/18px ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre;
+  overflow: auto;
+  border: 1px solid #b8b8c0;
+  border-radius: 4px;
+  background: #fff;
+}
+.pg-status {
+  margin: 8px 0;
+  font-size: 12px;
+  color: #6b6b73;
+}
+.pg-status[data-ok="false"] {
+  color: #b42318;
+  font-weight: 600;
+}
+
+.pg-group {
+  margin-top: 12px;
+}
+.pg-group h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+.pg-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pg-count {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #e4e4ea;
+  font-size: 11px;
+  text-align: center;
+}
+.pg-empty {
+  margin: 0;
+  color: #6b6b73;
+  font-size: 12px;
+}
+
+.pg-item {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 6px 8px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #d8d8de;
+  border-radius: 4px;
+}
+button.pg-item {
+  cursor: pointer;
+}
+button.pg-item:hover {
+  border-color: #6b6bd8;
+}
+button.pg-item:focus-visible {
+  outline: 2px solid #4a4ae0;
+  outline-offset: 1px;
+}
+.pg-badge {
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.pg-error {
+  color: #fff;
+  background: #c0362c;
+}
+.pg-warning {
+  color: #4a3600;
+  background: #f2c94c;
+}
+.pg-code {
+  font: 12px ui-monospace, Menlo, monospace;
+  font-weight: 600;
+}
+.pg-path,
+.pg-pos {
+  font: 12px ui-monospace, Menlo, monospace;
+  color: #55555d;
+}
+.pg-msg {
+  flex-basis: 100%;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* The preview box: the border lives on .pg-scroll so .pg-preview's CSS width is exactly the chosen width. */
+.pg-scroll {
+  overflow-x: auto;
+  padding: 16px;
+  border: 1px solid #d8d8de;
+  background: #fff;
+}
+.pg-preview {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  min-height: 120px;
+}
+.pg-stale {
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #4a3600;
+  background: #f2c94c;
+}
+.pg-dim {
+  opacity: 0.5;
+}
+
+/* Ctrl+P: only the report prints (no header, no editor pane, not narrowed by the width picker), back in normal flow so nothing clips the preview and the browser prints all of it. Keep this last. */
+@media print {
+  /* The body background becomes the page canvas: the screen gray would fill the rest of the last page. */
+  body {
+    background: #fff;
+  }
+  .pg-header,
+  .pg-left {
+    display: none;
+  }
+  .pg-app {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  .pg-main {
+    display: block;
+    padding: 0;
+  }
+  .pg-left,
+  .pg-right {
+    min-height: 0;
+    overflow: visible;
+  }
+  .pg-scroll {
+    overflow: visible;
+    padding: 0;
+    border: 0;
+  }
+  /* The width picker sets an inline width on the preview; the report prints at the page width, not at the picked one. */
+  .pg-preview {
+    width: auto !important;
+    max-width: none;
+    min-height: 0;
+  }
+}

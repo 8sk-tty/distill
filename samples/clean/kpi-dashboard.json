@@ -1,0 +1,334 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "KPI ダッシュボード",
+    "locale": "ja-JP",
+    "currency": "JPY",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "月",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "売上",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "notation": "compact",
+            "maximumFractionDigits": 1
+          }
+        },
+        {
+          "key": "new",
+          "label": "新規受注",
+          "type": "number"
+        },
+        {
+          "key": "mrr",
+          "label": "MRR",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "notation": "compact",
+            "maximumFractionDigits": 1
+          }
+        },
+        {
+          "key": "churn",
+          "label": "解約率",
+          "type": "number",
+          "format": {
+            "style": "percent",
+            "maximumFractionDigits": 1
+          }
+        }
+      ],
+      "rows": [
+        {
+          "month": "2025-12-01",
+          "sales": 8100000,
+          "new": 729,
+          "mrr": 3100000,
+          "churn": 0.012
+        },
+        {
+          "month": "2026-01-01",
+          "sales": 8400000,
+          "new": 756,
+          "mrr": 3200000,
+          "churn": 0.0117
+        },
+        {
+          "month": "2026-02-01",
+          "sales": 8900000,
+          "new": 801,
+          "mrr": 3300000,
+          "churn": 0.0114
+        },
+        {
+          "month": "2026-03-01",
+          "sales": 9200000,
+          "new": 827,
+          "mrr": 3500000,
+          "churn": 0.0111
+        },
+        {
+          "month": "2026-04-01",
+          "sales": 9000000,
+          "new": 810,
+          "mrr": 3600000,
+          "churn": 0.0108
+        },
+        {
+          "month": "2026-05-01",
+          "sales": 9600000,
+          "new": 864,
+          "mrr": 3800000,
+          "churn": 0.0105
+        },
+        {
+          "month": "2026-06-01",
+          "sales": 10100000,
+          "new": 909,
+          "mrr": 3900000,
+          "churn": 0.0102
+        },
+        {
+          "month": "2026-07-01",
+          "sales": 10400000,
+          "new": 936,
+          "mrr": 4099999,
+          "churn": 0.0099
+        },
+        {
+          "month": "2026-08-01",
+          "sales": 10000000,
+          "new": 900,
+          "mrr": 4200000,
+          "churn": 0.0096
+        },
+        {
+          "month": "2026-09-01",
+          "sales": 10200000,
+          "new": 917,
+          "mrr": 4400000,
+          "churn": 0.0093
+        },
+        {
+          "month": "2026-10-01",
+          "sales": 11030000,
+          "new": 992,
+          "mrr": 4600000,
+          "churn": 0.009
+        },
+        {
+          "month": "2026-11-01",
+          "sales": 12400000,
+          "new": 1116,
+          "mrr": 4900000,
+          "churn": 0.0087
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "kpi",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "月間売上",
+              "value": 12400000,
+              "format": {
+                "style": "currency",
+                "notation": "compact",
+                "maximumFractionDigits": 1
+              },
+              "sentiment": "positive",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": 0.124,
+                  "kind": "relative",
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1,
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "MRR",
+              "value": 4900000,
+              "format": {
+                "style": "currency",
+                "notation": "compact",
+                "maximumFractionDigits": 1
+              },
+              "sentiment": "positive",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": 0.065,
+                  "kind": "relative",
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1,
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "解約率",
+              "value": 0.008,
+              "format": {
+                "style": "percent",
+                "maximumFractionDigits": 1
+              },
+              "sentiment": "positive",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": -0.002,
+                  "kind": "absolute",
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1,
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "CPA",
+              "value": 4830,
+              "format": {
+                "style": "currency"
+              },
+              "sentiment": "negative",
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": 0.15,
+                  "kind": "relative",
+                  "format": {
+                    "style": "percent",
+                    "signDisplay": "always"
+                  }
+                }
+              ]
+            },
+            {
+              "label": "NPS",
+              "value": null,
+              "sentiment": "neutral"
+            }
+          ]
+        }
+      },
+      {
+        "id": "stack",
+        "type": "chart",
+        "title": "売上と MRR（積み上げ）",
+        "dataset": "monthly",
+        "layout": {
+          "colSpan": 8
+        },
+        "props": {
+          "chartType": "bar",
+          "stacked": true,
+          "x": "month",
+          "series": [
+            {
+              "field": "sales",
+              "label": "売上"
+            },
+            {
+              "field": "mrr",
+              "label": "MRR"
+            }
+          ]
+        }
+      },
+      {
+        "id": "period",
+        "type": "switch",
+        "layout": {
+          "colSpan": 4
+        },
+        "props": {
+          "control": "select",
+          "label": "期間",
+          "defaultValue": "q4"
+        },
+        "children": [
+          {
+            "id": "q3",
+            "type": "grid",
+            "title": "Q3",
+            "children": [
+              {
+                "id": "q3-note",
+                "type": "markdown",
+                "props": {
+                  "content": "**Q3**: 前年同期比 +8%"
+                }
+              }
+            ]
+          },
+          {
+            "id": "q4",
+            "type": "grid",
+            "title": "Q4",
+            "children": [
+              {
+                "id": "q4-note",
+                "type": "markdown",
+                "props": {
+                  "content": "**Q4**: 前年同期比 +14%"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "detail",
+        "type": "table",
+        "title": "月次明細",
+        "dataset": "monthly",
+        "props": {
+          "columns": [
+            "month",
+            "sales",
+            "new",
+            "churn"
+          ],
+          "defaultSort": [
+            {
+              "field": "month",
+              "dir": "desc"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

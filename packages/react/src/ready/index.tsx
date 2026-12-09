@@ -1,0 +1,85 @@
+// Readiness (T1.3). The logic lives in `controller.ts` (React-free, tested with `bun test`);
+// this file is the thin React wrapper.
+//
+// DOM contract on the element `rootRef` points to (written imperatively):
+//   - pending (a generation started and has not finished): `data-distill-ready` and
+//     `data-distill-errors` are REMOVED (absent = not ready);
+//   - ready: `data-distill-errors="<n>"` is set first, then `data-distill-ready="true"`, then `onReady`.
+// Automation waits for `[data-distill-ready="true"]` and reads `data-distill-errors`.
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
+import type { ReadinessProviderProps, UseBlockSettle } from "../internal/contracts.ts";
+import { ATTR } from "../internal/contracts.ts";
+import { BlockBinding, ReadinessCore } from "./controller.ts";
+
+const ReadinessContext = createContext<ReadinessCore | null>(null);
+
+function writeAttributes(el: HTMLElement | null, state: { ready: boolean; errors: number } | null): void {
+  if (!el) return;
+  if (state?.ready) {
+    el.setAttribute(ATTR.errors, String(state.errors));
+    el.setAttribute(ATTR.ready, "true");
+  } else {
+    el.removeAttribute(ATTR.ready);
+    el.removeAttribute(ATTR.errors);
+  }
+}
+
+// useLayoutEffect warns on the server in React 18; effects do not run there anyway.
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+function normalizeTimeout(ms: number): number {
+  return Number.isFinite(ms) && ms >= 0 ? ms : DEFAULT_READY_TIMEOUT_MS;
+}
+
+export function ReadinessProvider({ generationKey, timeout, rootRef, onReady, onTimeout, children }: ReadinessProviderProps) {
+  // Callbacks and the timeout are read through a ref: a new identity never starts a generation.
+  const latest = useRef({ timeout, rootRef, onReady, onTimeout });
+  const [core] = useState(
+    () =>
+      new ReadinessCore({
+        timeout: () => normalizeTimeout(latest.current.timeout),
+        onReady: (info) => latest.current.onReady(info),
+        onTimeout: (keys) => latest.current.onTimeout(keys),
+        onStateChange: (state) => writeAttributes(latest.current.rootRef.current, state),
+      }),
+  );
+  // A layout effect runs after the children's layout effects but BEFORE any passive effect, so the
+  // blocks' registration / settle effects (and a timeout they trigger) already see the latest
+  // callbacks. The core reads them at call time (see "callbacks are read at call time" test).
+  useIsomorphicLayoutEffect(() => {
+    latest.current = { timeout, rootRef, onReady, onTimeout };
+  });
+  // The generation key changed (or unmount): stop the old generation and clear the root attributes
+  // in the same commit, BEFORE paint, so a stale data-distill-ready="true" is never visible next to
+  // new content. (SSR: a plain effect, which does not run there.)
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      core.stop();
+      writeAttributes(latest.current.rootRef.current, null);
+    };
+  }, [core, generationKey]);
+  // Child effects (block registrations) run before this one in the same commit.
+  useEffect(() => {
+    core.start(generationKey);
+    return () => core.stop();
+  }, [core, generationKey]);
+  return <ReadinessContext.Provider value={core}>{children}</ReadinessContext.Provider>;
+}
+
+const NOOP = () => {};
+
+export const useBlockSettle: UseBlockSettle = (key, async, inputs) => {
+  const core = useContext(ReadinessContext);
+  const [binding] = useState(() => new BlockBinding());
+  const reportSettled = binding.reporter(key, inputs);
+  useEffect(() => {
+    if (!core) return;
+    binding.attach(core, key, inputs);
+    return () => binding.detach();
+  }, [core, key, binding]);
+  useEffect(() => {
+    binding.commit(inputs, async, reportSettled);
+  });
+  return core ? reportSettled : NOOP;
+};

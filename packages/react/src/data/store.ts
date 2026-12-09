@@ -1,0 +1,946 @@
+// The data store (T1.4). React-free: hooks and the provider in index.tsx are thin wrappers.
+//
+// Model
+// - One store per `datasets` object (= per parsed document). It owns every resolver call, the
+//   page cache, cancellation and staleness. Options (resolvers, onResolverError, report) are read
+//   at call time, so replacing them never refetches (R1).
+// - A CONSUMER is one mounted `useDataset` subscription of a block. Demand is tracked per
+//   consumer: its window (pages of the last `ensureRange`). Requests and cached pages are shared
+//   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort).
+// - A request is aborted only when no consumer still needs its page. Eviction keeps the UNION of
+//   every consumer's window +- KEPT_PAGES_AROUND and runs only inside `ensureRange`.
+// - Subscribing attaches a consumer (this is what `useSyncExternalStore` calls in an effect).
+//   Unsubscribing only detaches it: its demand stays until a scheduled "reap" runs, so the
+//   StrictMode simulated unmount (unsubscribe, subscribe in the same tick) neither aborts nor
+//   evicts nor refetches anything, and a sibling's `ensureRange` in that gap cannot evict the
+//   detached consumer's pages.
+// - A late result is accepted only if its page entry is still the current entry of its group and
+//   the group is still the live group for its key (identity check: a request token). That covers
+//   sort changes (X -> Y -> X) and resolvers that ignore AbortSignal.
+// - Failed pages are retried when the page NEWLY enters a consumer's window (scrolling back), on
+//   `retry()`, and when a consumer attaches. The same window asked again does not retry, so a
+//   failing resolver is not hammered by re-renders.
+import type { Column, DatasetEntry, Row } from "@8sk-tty/distill-schema";
+import { KEPT_PAGES_AROUND, REF_PAGE_SIZE } from "../internal/constants.ts";
+import type { DataRequest, DataStoreOptions } from "../internal/contracts.ts";
+import type {
+  DatasetState,
+  InlineDatasetState,
+  PrintDatasetState,
+  RefDatasetState,
+  RendererDiagnostic,
+  ResolverQuery,
+  ResolverResult,
+  RowState,
+  SortSpec,
+} from "../types.ts";
+import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
+import { consumerKind, normalizeMaxRows, sortKey, type ConsumerKind } from "./keys.ts";
+
+/** Concurrent page requests of one print group (maxRows Infinity can mean 1000 pages). */
+export const PRINT_FETCH_CONCURRENCY = 4;
+/** Rows of an inline dataset checked for cell types when a block subscribes (never the whole dataset). */
+export const INLINE_VALIDATE_ROWS = 1000;
+/** Most pages one `ensureRange` may span (it is public: a huge range must not mean a huge fetch). */
+export const MAX_RANGE_PAGES = 16;
+
+export type Purpose = DataRequest["purpose"];
+
+export interface StoreScheduler {
+  /** Runs soon, after the current synchronous work (reap, deferred reports). */
+  microtask(fn: () => void): void;
+  /** Runs later (not used for correctness; kept for symmetry and future chunking). */
+  later(fn: () => void): void;
+}
+
+export const defaultScheduler: StoreScheduler = {
+  microtask: (fn) => queueMicrotask(fn),
+  later: (fn) => void setTimeout(fn, 0),
+};
+
+export interface DataStoreConfig {
+  locale?: string | undefined;
+  scheduler?: StoreScheduler;
+}
+
+export interface DatasetConsumer {
+  /** Attach (first listener) / detach (last one). The returned function is idempotent. */
+  subscribe(listener: () => void): () => void;
+  /** Pure read; returns a cached object while nothing it describes changed. Never fetches. */
+  read(purpose?: Purpose, maxRows?: number): DatasetState | undefined;
+  /** Effect-time purpose change (screen <-> snapshot keeps the consumer and its demand). */
+  setPurpose(purpose: Purpose): void;
+}
+
+export interface DataStore {
+  createConsumer(request: DataRequest): DatasetConsumer;
+  /** Replaces resolvers / callbacks (latest wins). `datasets` of a store never change. */
+  setOptions(options: DataStoreOptions): void;
+  setLocale(locale: string | undefined): void;
+  /** Test introspection: pages held in the screen cache (any status), optionally of one source. */
+  residentPages(sourceKey?: string): number;
+}
+
+class MissingResolverError extends Error {
+  constructor(sourceKey: string) {
+    super(`No resolver is registered for sourceKey "${sourceKey}"`);
+    this.name = "MissingResolverError";
+  }
+}
+
+interface PageEntry {
+  status: "loading" | "loaded" | "failed";
+  rows: readonly Row[] | undefined;
+  rowStates: (RowState | undefined)[] | undefined;
+  error: unknown;
+  controller: AbortController;
+  blockId: string;
+  /** The one failed RowState of this page (stable identity; its Error is the page's failure). */
+  failedState?: RowState;
+  /** Fallback for a row the page cannot serve (the total grew after the page was loaded). */
+  shortState?: RowState;
+}
+
+interface Group {
+  key: string;
+  kind: ConsumerKind;
+  sourceKey: string;
+  sort: SortSpec[];
+  entries: Map<number, PageEntry>;
+  total: number | undefined;
+  /** Bumps when what a screen consumer can see changes (page loaded / failed / restarted, total). */
+  version: number;
+  /** `version` plus evictions: what the snapshot view depends on. */
+  dataVersion: number;
+  /** Live members: attached consumers and detached ones waiting for the reap. */
+  consumers: Set<Consumer>;
+}
+
+const PENDING: RowState = { state: "pending" };
+
+/**
+ * Ingestion of a resolver result, once: `{ rows: object[], total: finite number >= 0 }` or an Error.
+ * A page longer than pageSize is cut (a naive resolver may ignore paging); a row that is not a
+ * plain object makes the whole page fail. Nothing downstream re-validates the shape.
+ */
+function normalizeResult(result: unknown): { rows: Row[]; total: number } | Error {
+  if (typeof result !== "object" || result === null) return new Error("The resolver returned no result object ({ rows, total } is required)");
+  const { rows, total } = result as { rows?: unknown; total?: unknown };
+  if (!Array.isArray(rows)) return new Error("The resolver result has no rows array");
+  if (typeof total !== "number" || !Number.isFinite(total) || total < 0) return new Error("The resolver result has no valid total (a finite number >= 0)");
+  const page: unknown[] = rows.length > REF_PAGE_SIZE ? rows.slice(0, REF_PAGE_SIZE) : rows;
+  for (let i = 0; i < page.length; i++) {
+    const row = page[i];
+    if (typeof row !== "object" || row === null || Array.isArray(row)) return new Error(`The resolver result has an invalid row at index ${i} (a plain object is required)`);
+  }
+  return { rows: page as Row[], total: Math.floor(total) };
+}
+
+function pageOf(index: number): number {
+  return Math.floor(index / REF_PAGE_SIZE);
+}
+
+function pageCount(total: number): number {
+  return Math.ceil(total / REF_PAGE_SIZE);
+}
+
+class Consumer implements DatasetConsumer {
+  readonly kind: ConsumerKind;
+  readonly blockId: string;
+  readonly datasetKey: string;
+  readonly sort: SortSpec[];
+  readonly maxRows: number;
+  readonly setSortFn: (sort: SortSpec[]) => void;
+  purpose: Purpose;
+  /** Pages of the last ensureRange; null = never asked (page 0 is implied). */
+  window: { first: number; last: number } | null = null;
+  /** This consumer's sorted inline rows (strong reference: keeps the shared entry alive). */
+  inlineSorted: { memoKey: string; result: SortResult } | null = null;
+  /** Range asked for while in snapshot purpose: applied when the purpose returns to screen. */
+  pendingWindow: { first: number; last: number } | null = null;
+  /** Whether this consumer has fetch demand (screen consumers; frozen, not removed, in snapshot). */
+  demand = false;
+  group: Group | null = null;
+  private readonly listeners = new Set<{ fn: () => void }>();
+  private readonly cache = new Map<string, { key: unknown[]; value: DatasetState | undefined }>();
+
+  constructor(
+    private readonly store: Store,
+    request: DataRequest,
+  ) {
+    this.kind = consumerKind(request.purpose);
+    this.blockId = request.blockId;
+    this.datasetKey = request.datasetKey;
+    this.sort = request.sort.map((s) => ({ ...s }));
+    this.maxRows = normalizeMaxRows(request.maxRows);
+    this.purpose = request.purpose;
+    const setSort = request.setSort;
+    this.setSortFn = (s) => setSort(s);
+  }
+
+  get attached(): boolean {
+    return this.listeners.size > 0;
+  }
+
+  subscribe(listener: () => void): () => void {
+    const token = { fn: listener };
+    this.listeners.add(token);
+    if (this.listeners.size === 1) this.store.attach(this);
+    return () => {
+      if (!this.listeners.delete(token)) return;
+      if (this.listeners.size === 0) this.store.detach(this);
+    };
+  }
+
+  emit(): void {
+    for (const token of [...this.listeners]) token.fn();
+  }
+
+  setPurpose(purpose: Purpose): void {
+    if (this.kind === "print") return;
+    const next: Purpose = purpose === "screen" ? "screen" : "snapshot";
+    if (this.purpose === next) return;
+    this.purpose = next;
+    if (next === "screen") this.store.resume(this);
+  }
+
+  /** Window pages of this consumer (page 0 when it never asked). */
+  windowPages(): { first: number; last: number } {
+    return this.window ?? { first: 0, last: 0 };
+  }
+
+  readonly ensureRange = (start: number, end: number): void => {
+    this.store.ensureRange(this, start, end);
+  };
+
+  readonly retry = (): void => {
+    this.store.retry(this);
+  };
+
+  readonly getRow = (index: number): RowState => this.store.getRow(this, index);
+
+  read(purpose?: Purpose, maxRows?: number): DatasetState | undefined {
+    const p: Purpose = this.kind === "print" ? "print" : (purpose ?? this.purpose) === "screen" ? "screen" : "snapshot";
+    return this.store.read(this, p, normalizeMaxRows(maxRows ?? this.maxRows));
+  }
+
+  /** Returns the cached value while `key` is element-wise equal (Object.is), else builds it. */
+  memo(slot: string, key: unknown[], build: () => DatasetState | undefined): DatasetState | undefined {
+    const hit = this.cache.get(slot);
+    if (hit && hit.key.length === key.length && hit.key.every((k, i) => Object.is(k, key[i]))) return hit.value;
+    const value = build();
+    if (this.cache.size >= 8) this.cache.delete(this.cache.keys().next().value as string);
+    this.cache.set(slot, { key, value });
+    return value;
+  }
+}
+
+export function createDataStore(options: DataStoreOptions, config: DataStoreConfig = {}): DataStore {
+  return new Store(options, config);
+}
+
+export interface StoreHolder {
+  datasets: DataStoreOptions["datasets"];
+  store: DataStore;
+}
+
+/**
+ * One store per `datasets` object identity. Pure and idempotent: returns `prev` while the datasets
+ * are the same, and never mutates anything, so a discarded concurrent render that computed a new
+ * holder cannot replace the store the committed tree uses.
+ */
+export function resolveStore(prev: StoreHolder | undefined, options: DataStoreOptions, config: DataStoreConfig = {}): StoreHolder {
+  if (prev && prev.datasets === options.datasets) return prev;
+  return { datasets: options.datasets, store: createDataStore(options, config) };
+}
+
+class Store implements DataStore {
+  private options: DataStoreOptions;
+  private locale: string | undefined;
+  private readonly scheduler: StoreScheduler;
+  private readonly datasets: Record<string, DatasetEntry>;
+  private readonly groups = new Map<string, Group>();
+  private readonly reported = new Set<string>();
+  private readonly headValidated = new Set<string>();
+  private readonly reportedColumns = new Map<string, Set<number>>();
+  private readonly inlineSorted = new Map<string, WeakRef<SortResult>>();
+  private readonly inlineConsumers = new Set<Consumer>();
+  /** Store-wide counter: versions are unique across groups, so a recreated group never repeats one. */
+  private clock = 0;
+  private reapScheduled = false;
+  private readonly pendingMismatch: { datasetKey: string; columns: readonly Column[]; indexes: number[]; blockId: string }[] = [];
+  private mismatchScheduled = false;
+
+  constructor(options: DataStoreOptions, config: DataStoreConfig) {
+    this.options = options;
+    this.datasets = options.datasets;
+    this.locale = config.locale;
+    this.scheduler = config.scheduler ?? defaultScheduler;
+  }
+
+  createConsumer(request: DataRequest): DatasetConsumer {
+    return new Consumer(this, request);
+  }
+
+  setOptions(options: DataStoreOptions): void {
+    this.options = options;
+    // A resolver that was missing may exist now: restart exactly those pages. Nothing else moves.
+    for (const g of [...this.groups.values()]) {
+      if (!options.resolvers[g.sourceKey]) continue;
+      let cleared = false;
+      for (const [page, e] of [...g.entries]) {
+        if (e.status === "failed" && e.error instanceof MissingResolverError) {
+          g.entries.delete(page);
+          cleared = true;
+        }
+      }
+      if (cleared) {
+        this.bump(g);
+        this.pump(g);
+        this.notify(g);
+      }
+    }
+  }
+
+  setLocale(locale: string | undefined): void {
+    if (locale === this.locale) return;
+    this.locale = locale;
+    this.inlineSorted.clear();
+    for (const c of [...this.inlineConsumers]) c.emit();
+  }
+
+  residentPages(sourceKey?: string): number {
+    let n = 0;
+    for (const g of this.groups.values()) if (g.kind === "paged" && (sourceKey === undefined || g.sourceKey === sourceKey)) n += g.entries.size;
+    return n;
+  }
+
+  // -------------------------------------------------------------------------
+  // dataset lookup
+  // -------------------------------------------------------------------------
+
+  private dataset(datasetKey: string): { type: "inline"; columns: Column[]; rows: Row[] } | { type: "ref"; columns: Column[]; sourceKey: string } | undefined {
+    const entry = this.datasets[datasetKey];
+    if (entry?.status !== "ok") return undefined;
+    const ds = entry.dataset;
+    if (ds.type === "inline") return { type: "inline", columns: ds.columns, rows: ds.rows };
+    if (ds.type === "ref") return { type: "ref", columns: ds.columns, sourceKey: ds.sourceKey };
+    return undefined;
+  }
+
+  // -------------------------------------------------------------------------
+  // lifecycle
+  // -------------------------------------------------------------------------
+
+  attach(c: Consumer): void {
+    const ds = this.dataset(c.datasetKey);
+    if (!ds) return;
+    if (ds.type === "inline") {
+      this.inlineConsumers.add(c);
+      this.validateHead(c.datasetKey, ds.columns, ds.rows, c.blockId);
+      return;
+    }
+    if (c.kind === "print" || c.purpose === "screen") c.demand = true;
+    const g = this.join(c, ds.sourceKey, ds.columns);
+    if (c.demand) {
+      this.pump(g, this.windowSet(c));
+      this.notify(g);
+    }
+  }
+
+  detach(c: Consumer): void {
+    this.inlineConsumers.delete(c);
+    this.scheduleReap();
+  }
+
+  /**
+   * The purpose just became "screen". A range requested meanwhile is applied now; a consumer that
+   * never had demand (snapshot only so far) gets it.
+   */
+  resume(c: Consumer): void {
+    const pending = c.pendingWindow;
+    c.pendingWindow = null;
+    if (!c.attached) {
+      if (pending) c.window = pending;
+      return;
+    }
+    if (!c.demand) {
+      if (pending) c.window = pending;
+      this.attach(c);
+      return;
+    }
+    if (pending) this.applyWindow(c, pending);
+  }
+
+  private join(c: Consumer, sourceKey: string, columns: readonly Column[]): Group {
+    const key = `${c.kind}\u0000${sourceKey}\u0000${sortKey(c.sort)}`;
+    if (c.group && this.groups.get(c.group.key) === c.group) return c.group;
+    let g = this.groups.get(key);
+    if (!g) {
+      g = {
+        key,
+        kind: c.kind,
+        sourceKey,
+        sort: c.sort,
+        entries: new Map(),
+        total: undefined,
+        version: 0,
+        dataVersion: 0,
+        consumers: new Set(),
+      };
+      this.groups.set(key, g);
+    }
+    if (!g.consumers.has(c)) {
+      g.consumers.add(c);
+      // A dataset that joins a group whose pages are already in: check them against ITS columns.
+      for (const e of g.entries.values()) {
+        if (e.status === "loaded" && e.rows) this.validateRows(c.datasetKey, columns, e.rows, c.blockId);
+        else if (e.status === "failed" && e.error instanceof MissingResolverError) this.reportMissingResolver(c.datasetKey, sourceKey, c.blockId);
+      }
+    }
+    c.group = g;
+    return g;
+  }
+
+  private scheduleReap(): void {
+    if (this.reapScheduled) return;
+    this.reapScheduled = true;
+    this.scheduler.microtask(() => {
+      this.reapScheduled = false;
+      this.reap();
+    });
+  }
+
+  private reap(): void {
+    for (const g of [...this.groups.values()]) {
+      for (const c of [...g.consumers]) {
+        if (!c.attached) {
+          g.consumers.delete(c);
+          if (c.group === g) c.group = null;
+        }
+      }
+      if (g.consumers.size === 0) {
+        for (const e of g.entries.values()) if (e.status === "loading") e.controller.abort();
+        this.groups.delete(g.key);
+      } else {
+        this.pump(g);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // demand, fetching, eviction
+  // -------------------------------------------------------------------------
+
+  /** A consumer's window, clamped to the pages the dataset has once the total is known. */
+  private windowIn(g: Group, c: Consumer): { first: number; last: number } {
+    const w = c.windowPages();
+    if (g.total === undefined || g.total <= 0) return w;
+    const lastPage = pageCount(g.total) - 1;
+    return { first: Math.min(w.first, lastPage), last: Math.min(w.last, lastPage) };
+  }
+
+  private windowSet(c: Consumer): Set<number> {
+    const w = c.windowPages();
+    const out = new Set<number>();
+    for (let p = w.first; p <= w.last; p++) out.add(p);
+    return out;
+  }
+
+  /** Whether any demanding consumer keeps `page` (its window +- KEPT_PAGES_AROUND): the eviction AND abort margin. */
+  private inKeptMargin(g: Group, page: number): boolean {
+    for (const c of g.consumers) {
+      if (!c.demand) continue;
+      const w = this.windowIn(g, c);
+      if (page >= w.first - KEPT_PAGES_AROUND && page <= w.last + KEPT_PAGES_AROUND) return true;
+    }
+    return false;
+  }
+
+  /** Rows a print consumer needs: pages 0 .. count-1 (page 0 is always needed for the total). */
+  private printPages(c: Consumer, total: number | undefined): number {
+    if (total === undefined || c.maxRows <= 0) return 0;
+    return pageCount(Math.min(c.maxRows, total));
+  }
+
+  private wanted(g: Group): number[] {
+    const out = new Set<number>();
+    for (const c of g.consumers) {
+      if (!c.demand) continue;
+      if (g.kind === "paged") {
+        const w = this.windowIn(g, c);
+        for (let p = w.first; p <= w.last; p++) out.add(p);
+      } else {
+        // Print has no retry: a consumer whose pages include a failed one stays in error and
+        // asks for nothing more; healthy consumers keep fetching what THEY need.
+        if (!this.printHealthy(g, c)) continue;
+        for (let p = 0, n = this.printNeed(c, g.total); p < n; p++) out.add(p);
+      }
+    }
+    if (out.size === 0) return [];
+    if (g.total === undefined) return [0]; // the first page tells the total; others follow
+    const count = pageCount(g.total);
+    return [...out].filter((p) => p >= 0 && p < count).sort((a, b) => a - b);
+  }
+
+  /** Pages a print consumer needs: page 0 (the total) plus those covering its normalised maxRows. */
+  private printNeed(c: Consumer, total: number | undefined): number {
+    return Math.max(1, this.printPages(c, total));
+  }
+
+  private printHealthy(g: Group, c: Consumer): boolean {
+    for (let p = 0, n = this.printNeed(c, g.total); p < n; p++) if (g.entries.get(p)?.status === "failed") return false;
+    return true;
+  }
+
+  /** A loaded page with fewer rows than the CURRENT total allows (the total grew after it loaded). */
+  private isShort(g: Group, page: number, e: PageEntry): boolean {
+    if (e.status !== "loaded" || !e.rows || g.total === undefined) return false;
+    return e.rows.length < Math.max(0, Math.min(REF_PAGE_SIZE, g.total - page * REF_PAGE_SIZE));
+  }
+
+  private needsRows(g: Group, page: number): boolean {
+    if (g.kind === "paged") return true;
+    for (const c of g.consumers) if (c.demand && page < this.printPages(c, g.total)) return true;
+    return false;
+  }
+
+  private initiator(g: Group, page: number): string {
+    for (const c of g.consumers) {
+      if (!c.demand) continue;
+      if (g.kind === "print") {
+        if (page < this.printNeed(c, g.total)) return c.blockId;
+        continue;
+      }
+      const w = c.windowPages();
+      if (page >= w.first && page <= w.last) return c.blockId;
+    }
+    for (const c of g.consumers) return c.blockId;
+    return "";
+  }
+
+  private pump(g: Group, retry?: ReadonlySet<number>): void {
+    if (this.groups.get(g.key) !== g) return;
+    const wanted = this.wanted(g);
+    const wantedSet = new Set(wanted);
+    for (const [page, e] of [...g.entries]) {
+      // A page in flight inside the kept margin of any window is not aborted by a small scroll
+      // (the same margin as eviction); it is delivered and evicted later if nobody comes back.
+      if (e.status === "loading" && !wantedSet.has(page) && !(g.kind === "paged" && this.inKeptMargin(g, page))) {
+        e.controller.abort();
+        g.entries.delete(page);
+      }
+    }
+    for (const page of wanted) {
+      if (g.kind === "print") {
+        let loading = 0;
+        for (const e of g.entries.values()) if (e.status === "loading") loading++;
+        if (loading >= PRINT_FETCH_CONCURRENCY) break;
+      }
+      const e = g.entries.get(page);
+      if (!e) this.start(g, page);
+      else if (e.status === "failed" && retry?.has(page)) this.start(g, page);
+      else if (retry?.has(page) && this.isShort(g, page, e)) this.start(g, page); // the total grew after it loaded
+      else if (e.status === "loaded" && e.rows === undefined && this.needsRows(g, page)) this.start(g, page);
+    }
+  }
+
+  private start(g: Group, page: number): void {
+    const previous = g.entries.get(page);
+    const blockId = this.initiator(g, page);
+    const entry: PageEntry = { status: "loading", rows: undefined, rowStates: undefined, error: undefined, controller: new AbortController(), blockId };
+    g.entries.set(page, entry);
+    if (previous) {
+      this.bump(g);
+    }
+    const resolver = this.options.resolvers[g.sourceKey];
+    if (!resolver) {
+      this.fail(g, page, entry, new MissingResolverError(g.sourceKey));
+      return;
+    }
+    const query: ResolverQuery = {
+      sourceKey: g.sourceKey,
+      page,
+      pageSize: REF_PAGE_SIZE,
+      ...(g.sort.length > 0 ? { sort: g.sort.map((s) => ({ ...s })) } : {}),
+      purpose: g.kind === "print" ? "print" : "screen",
+      signal: entry.controller.signal,
+    };
+    let promise: Promise<ResolverResult>;
+    try {
+      promise = Promise.resolve(resolver(query));
+    } catch (error) {
+      promise = Promise.reject(error);
+    }
+    promise.then(
+      (result) => this.onResult(g, page, entry, result),
+      (error) => this.onFailure(g, page, entry, error),
+    );
+  }
+
+  private isCurrent(g: Group, page: number, entry: PageEntry): boolean {
+    return this.groups.get(g.key) === g && g.entries.get(page) === entry && !entry.controller.signal.aborted;
+  }
+
+  private onResult(g: Group, page: number, entry: PageEntry, result: ResolverResult): void {
+    if (!this.isCurrent(g, page, entry)) return; // stale (aborted, evicted, group gone): dropped
+    const parsed = normalizeResult(result);
+    if (parsed instanceof Error) {
+      this.onFailure(g, page, entry, parsed);
+      return;
+    }
+    // A short page (fewer rows than the announced total allows) is decided here, once, as a
+    // failed page: the existing retry paths refetch it.
+    const expected = Math.max(0, Math.min(REF_PAGE_SIZE, parsed.total - page * REF_PAGE_SIZE));
+    if (parsed.rows.length < expected) {
+      this.onFailure(g, page, entry, new Error(`The resolver returned ${parsed.rows.length} rows for page ${page}, but its total (${parsed.total}) requires ${expected}`));
+      return;
+    }
+    entry.status = "loaded";
+    entry.rows = parsed.rows;
+    g.total = parsed.total;
+    // Pages are shared per sourceKey, but cells are checked against EACH dataset's own columns.
+    for (const [datasetKey, m] of this.members(g)) this.validateRows(datasetKey, m.columns, parsed.rows, m.blockId);
+    if (g.kind === "print" && !this.needsRows(g, page)) entry.rows = undefined; // only the total was wanted
+    this.bump(g);
+    this.pump(g);
+    this.notify(g);
+  }
+
+  private onFailure(g: Group, page: number, entry: PageEntry, error: unknown): void {
+    if (!this.isCurrent(g, page, entry)) return; // aborted requests are never failures
+    this.fail(g, page, entry, error);
+    if (g.kind === "print") this.pump(g); // pages nobody healthy needs any more are aborted
+    this.notify(g);
+  }
+
+  private fail(g: Group, page: number, entry: PageEntry, error: unknown): void {
+    entry.status = "failed";
+    entry.error = error;
+    this.bump(g);
+    if (error instanceof MissingResolverError) {
+      for (const [datasetKey, m] of this.members(g)) this.reportMissingResolver(datasetKey, g.sourceKey, m.blockId);
+      return;
+    }
+    try {
+      this.options.onResolverError(entry.blockId, g.sourceKey, error);
+    } catch {
+      // a throwing callback must not break the store
+    }
+  }
+
+  /** The datasets (and one block of each) that currently use a group's pages. */
+  private members(g: Group): Map<string, { columns: readonly Column[]; blockId: string }> {
+    const out = new Map<string, { columns: readonly Column[]; blockId: string }>();
+    for (const c of g.consumers) {
+      if (out.has(c.datasetKey)) continue;
+      const ds = this.dataset(c.datasetKey);
+      if (ds?.type === "ref") out.set(c.datasetKey, { columns: ds.columns, blockId: c.blockId });
+    }
+    return out;
+  }
+
+  private reportMissingResolver(datasetKey: string, sourceKey: string, blockId: string): void {
+    this.reportOnce({
+      code: "resolver_missing",
+      severity: "error",
+      category: "semantic",
+      path: ["datasets", datasetKey, "sourceKey"],
+      message: `Dataset "${datasetKey}" needs the resolver "${sourceKey}", but none is registered; its blocks cannot show data.`,
+      ...(blockId ? { blockId } : {}),
+    });
+  }
+
+  private bump(g: Group): void {
+    g.version = g.dataVersion = ++this.clock;
+  }
+
+  private notify(g: Group): void {
+    for (const c of [...g.consumers]) if (c.attached) c.emit();
+  }
+
+  private evict(g: Group): void {
+    if (g.kind !== "paged") return;
+    for (const [page, e] of [...g.entries]) {
+      if (e.status === "loading") continue; // pump aborts the ones nobody keeps
+      if (!this.inKeptMargin(g, page)) {
+        g.entries.delete(page);
+        g.dataVersion = ++this.clock;
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // operations behind the ref state
+  // -------------------------------------------------------------------------
+
+  private liveGroup(c: Consumer): Group | undefined {
+    return c.group && this.groups.get(c.group.key) === c.group && c.group.consumers.has(c) ? c.group : undefined;
+  }
+
+  ensureRange(c: Consumer, start: number, end: number): void {
+    if (c.kind !== "paged") return;
+    // Public API: normalise the bounds (NaN / negative / infinite / huge) and cap the span.
+    const bound = (v: number, fallback: number) => (Number.isFinite(v) ? Math.min(Math.max(v, 0), Number.MAX_SAFE_INTEGER) : fallback);
+    const s = Math.floor(bound(start, 0));
+    const e = Math.max(s + 1, Math.ceil(bound(end, end === Number.POSITIVE_INFINITY ? Number.MAX_SAFE_INTEGER : s + 1)));
+    let first = pageOf(s);
+    let last = Math.min(pageOf(e - 1), first + MAX_RANGE_PAGES - 1);
+    const g = this.liveGroup(c);
+    if (g?.total !== undefined && g.total > 0) {
+      const lastPage = pageCount(g.total) - 1;
+      last = Math.min(last, lastPage);
+      first = Math.min(first, last);
+    }
+    // The snapshot is read-only: remember the range and apply it when the screen purpose returns
+    // (the table's effect runs before the block flips the purpose back).
+    if (c.purpose !== "screen") c.pendingWindow = { first, last };
+    else this.applyWindow(c, { first, last });
+  }
+
+  private applyWindow(c: Consumer, next: { first: number; last: number }): void {
+    const before = c.windowPages();
+    c.window = next;
+    const g = this.liveGroup(c);
+    if (!g) return; // not attached yet: remembered, applied on attach
+    const entering = new Set<number>();
+    for (let p = next.first; p <= next.last; p++) if (p < before.first || p > before.last) entering.add(p);
+    this.evict(g);
+    this.pump(g, entering);
+    this.notify(g);
+  }
+
+  retry(c: Consumer): void {
+    if (c.kind !== "paged" || c.purpose !== "screen") return;
+    const g = this.liveGroup(c);
+    if (!g) return;
+    const pages = this.windowSet(c);
+    if (g.total === undefined) pages.add(0);
+    this.pump(g, pages);
+    this.notify(g);
+  }
+
+  getRow(c: Consumer, index: number): RowState {
+    const g = this.liveGroup(c) ?? this.groupOf(c);
+    if (!g || !Number.isInteger(index) || index < 0) return PENDING;
+    if (g.total !== undefined && index >= g.total) return PENDING;
+    const entry = g.entries.get(pageOf(index));
+    if (!entry || entry.status === "loading") return PENDING;
+    if (entry.status === "failed") return (entry.failedState ??= { state: "failed", error: entry.error });
+    const offset = index - pageOf(index) * REF_PAGE_SIZE;
+    const row = entry.rows?.[offset];
+    // Short pages fail at ingestion; this only covers a total that grew after the page loaded.
+    if (!row) return (entry.shortState ??= { state: "failed", error: new Error("The page holds fewer rows than the dataset total now announces") });
+    const states = (entry.rowStates ??= []);
+    return (states[offset] ??= { state: "loaded", row });
+  }
+
+  /** The group a consumer would use, even before it attaches (reads never create anything). */
+  private groupOf(c: Consumer): Group | undefined {
+    const ds = this.dataset(c.datasetKey);
+    if (ds?.type !== "ref") return undefined;
+    return this.groups.get(`${c.kind}\u0000${ds.sourceKey}\u0000${sortKey(c.sort)}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // reading states (pure: no fetching, no reporting)
+  // -------------------------------------------------------------------------
+
+  read(c: Consumer, purpose: Purpose, maxRows: number): DatasetState | undefined {
+    const ds = this.dataset(c.datasetKey);
+    if (!ds) return undefined;
+    return ds.type === "inline" ? this.readInline(c, ds, purpose, maxRows) : this.readRef(c, ds, purpose, maxRows);
+  }
+
+  private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): readonly Row[] {
+    // A sorted result lives as long as a consumer holds it (the consumer keeps a strong reference);
+    // the shared map only holds WeakRefs, so a live entry can never be evicted and a dead one is
+    // collected. Same (dataset, locale, sort) across consumers still shares one sorted array.
+    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.sort)}`;
+    if (c.inlineSorted?.memoKey === memoKey) return c.inlineSorted.result.rows;
+    const shared = `${c.datasetKey}\u0000${memoKey}`;
+    let result = this.inlineSorted.get(shared)?.deref();
+    if (!result) {
+      result = sortRows(ds.rows, ds.columns, c.sort, { locale: this.locale });
+      if (this.inlineSorted.size >= 32) for (const [k, ref] of this.inlineSorted) if (ref.deref() === undefined) this.inlineSorted.delete(k);
+      this.inlineSorted.set(shared, new WeakRef(result));
+      this.scheduleMismatch(c.datasetKey, ds.columns, result.mismatchColumns, c.blockId);
+    }
+    c.inlineSorted = { memoKey, result };
+    return result.rows;
+  }
+
+  private readInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }, purpose: Purpose, maxRows: number): DatasetState {
+    const rows = this.sortedInline(c, ds);
+    if (purpose === "screen") {
+      return c.memo("screen", [rows], () => {
+        const state: InlineDatasetState = {
+          kind: "inline",
+          status: rows.length > 0 ? "ready" : "empty",
+          columns: ds.columns,
+          rows,
+          total: rows.length,
+          sort: c.sort,
+          setSort: c.setSortFn,
+        };
+        return state;
+      }) as DatasetState;
+    }
+    const limit = Math.max(0, maxRows);
+    return c.memo(`print:${limit}`, [rows], () => {
+      const slice = limit >= rows.length ? rows : rows.slice(0, limit);
+      const missing = findMismatchColumns(slice, ds.columns, this.reportedColumns.get(c.datasetKey));
+      if (missing.length > 0) this.scheduleMismatch(c.datasetKey, ds.columns, missing, c.blockId);
+      const state: PrintDatasetState = {
+        kind: "print",
+        status: rows.length === 0 ? "empty" : "ready",
+        columns: ds.columns,
+        rows: slice,
+        total: rows.length,
+        omitted: rows.length - slice.length,
+        complete: true,
+      };
+      return state;
+    }) as DatasetState;
+  }
+
+  private readRef(c: Consumer, ds: { columns: Column[]; sourceKey: string }, purpose: Purpose, maxRows: number): DatasetState {
+    const g = this.groupOf(c);
+    if (purpose === "screen") {
+      return c.memo("screen", [g?.version ?? 0], () => {
+        const total = g?.total;
+        const first = g?.entries.get(0);
+        const status: RefDatasetState["status"] = total === undefined ? (first?.status === "failed" ? "error" : "loading") : total === 0 ? "empty" : "ready";
+        const state: RefDatasetState = {
+          kind: "ref",
+          status,
+          columns: ds.columns,
+          total,
+          sort: c.sort,
+          setSort: c.setSortFn,
+          getRow: c.getRow,
+          ensureRange: c.ensureRange,
+          retry: c.retry,
+          ...(status === "error" ? { error: first?.error } : {}),
+        };
+        return state;
+      }) as DatasetState;
+    }
+    const limit = Math.max(0, maxRows);
+    if (purpose === "snapshot") {
+      return c.memo(`snapshot:${limit}`, [g?.dataVersion ?? 0], () => this.snapshotState(g, ds.columns, limit)) as DatasetState;
+    }
+    return c.memo(`print:${limit}`, [g?.version ?? 0], () => this.printState(g, ds.columns, limit)) as DatasetState;
+  }
+
+  /** Synchronous view: rows already in the screen cache, contiguous from index 0, up to maxRows. */
+  private snapshotState(g: Group | undefined, columns: Column[], limit: number): PrintDatasetState {
+    const rows: Row[] = [];
+    const total = g?.total;
+    if (g && total !== undefined) {
+      // Cut to min(maxRows, total), and each page to the rows its announced size allows
+      // (a naive resolver may return more rows than the total says).
+      const cap = Math.min(limit, total);
+      for (let page = 0; rows.length < cap; page++) {
+        const e = g.entries.get(page);
+        if (e?.status !== "loaded" || !e.rows) break;
+        const allowed = Math.max(0, Math.min(REF_PAGE_SIZE, total - page * REF_PAGE_SIZE));
+        const n = Math.min(e.rows.length, allowed);
+        for (let i = 0; i < n && rows.length < cap; i++) rows.push(e.rows[i] as Row);
+        if (n < allowed) break; // a hole: stop at the first missing row
+      }
+    }
+    const first = g?.entries.get(0);
+    const status: PrintDatasetState["status"] = total === undefined ? (first?.status === "failed" ? "error" : "loading") : total === 0 ? "empty" : "ready";
+    return {
+      kind: "print",
+      status,
+      columns,
+      rows,
+      total: total ?? 0,
+      omitted: Math.max(0, (total ?? 0) - rows.length),
+      complete: false,
+      ...(status === "error" ? { error: first?.error } : {}),
+    };
+  }
+
+  private printState(g: Group | undefined, columns: Column[], limit: number): PrintDatasetState {
+    const loading: PrintDatasetState = { kind: "print", status: "loading", columns, rows: [], total: 0, omitted: 0, complete: true };
+    if (!g) return loading;
+    const total = g.total;
+    const first = g.entries.get(0);
+    if (total === undefined) return first?.status === "failed" ? { ...loading, status: "error", error: first.error } : loading;
+    if (total === 0) return { ...loading, status: "empty" };
+    const need = Math.min(limit, total);
+    const count = need <= 0 ? 0 : pageCount(need);
+    for (let page = 0; page < count; page++) {
+      const e = g.entries.get(page);
+      if (e?.status === "failed") return { ...loading, status: "error", total, error: e.error };
+    }
+    const rows: Row[] = [];
+    for (let page = 0; page < count; page++) {
+      const e = g.entries.get(page);
+      if (e?.status !== "loaded" || !e.rows) return { ...loading, total };
+      for (const row of e.rows) rows.push(row); // a loop: no spread arguments, nothing can overflow the stack
+    }
+    const slice = rows.length > need ? rows.slice(0, need) : rows;
+    return { kind: "print", status: "ready", columns, rows: slice, total, omitted: total - slice.length, complete: true };
+  }
+
+  // -------------------------------------------------------------------------
+  // diagnostics (R2): never during render
+  // -------------------------------------------------------------------------
+
+  private reportOnce(d: RendererDiagnostic): void {
+    const key = `${d.code}|${d.path.join(".")}`;
+    if (this.reported.has(key)) return;
+    this.reported.add(key);
+    try {
+      this.options.report(d);
+    } catch {
+      // a throwing callback must not break the store
+    }
+  }
+
+  private reportMismatch(datasetKey: string, columns: readonly Column[], index: number, blockId: string): void {
+    let done = this.reportedColumns.get(datasetKey);
+    if (!done) this.reportedColumns.set(datasetKey, (done = new Set()));
+    if (done.has(index)) return;
+    done.add(index);
+    const column = columns[index];
+    if (!column) return;
+    this.reportOnce({
+      code: "cell_type_mismatch",
+      severity: "warning",
+      category: "semantic",
+      path: ["datasets", datasetKey, "columns", index],
+      message: `Dataset "${datasetKey}": column "${column.key}" has cells that do not match its type "${column.type}"; they are shown as missing.`,
+      ...(blockId ? { blockId } : {}),
+    });
+  }
+
+  /** Called from callbacks (page loaded, subscribe). */
+  private validateRows(datasetKey: string, columns: readonly Column[], rows: readonly Row[], blockId: string): void {
+    for (const i of findMismatchColumns(rows, columns, this.reportedColumns.get(datasetKey))) this.reportMismatch(datasetKey, columns, i, blockId);
+  }
+
+  private validateHead(datasetKey: string, columns: readonly Column[], rows: readonly Row[], blockId: string): void {
+    if (this.headValidated.has(datasetKey)) return;
+    this.headValidated.add(datasetKey);
+    this.validateRows(datasetKey, columns, rows.length > INLINE_VALIDATE_ROWS ? rows.slice(0, INLINE_VALIDATE_ROWS) : rows, blockId);
+  }
+
+  /** Mismatches found while computing a state (render): reported later, from a scheduled callback. */
+  private scheduleMismatch(datasetKey: string, columns: readonly Column[], indexes: number[], blockId: string): void {
+    const done = this.reportedColumns.get(datasetKey);
+    const fresh = indexes.filter((i) => !done?.has(i));
+    if (fresh.length === 0) return;
+    this.pendingMismatch.push({ datasetKey, columns, indexes: fresh, blockId });
+    if (this.mismatchScheduled) return;
+    this.mismatchScheduled = true;
+    this.scheduler.microtask(() => {
+      this.mismatchScheduled = false;
+      for (const p of this.pendingMismatch.splice(0)) for (const i of p.indexes) this.reportMismatch(p.datasetKey, p.columns, i, p.blockId);
+    });
+  }
+}

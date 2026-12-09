@@ -1,0 +1,76 @@
+import { useId } from "react";
+import type { ContainerComponentProps } from "../internal/contracts.ts";
+import { PAIR_GAP_PX } from "../internal/geometry.ts";
+import { useRenderContext } from "../renderer/context.ts";
+import { useBlockEnvironment } from "../renderer/environment.ts";
+import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
+import { type Control, type PrintAs, currentCandidateText, isStaticOutput, offeredCandidates, planSwitch, selectedCandidate, switchLabel } from "./switch-logic.ts";
+
+interface SwitchProps {
+  control: Control;
+  label?: string;
+  printAs?: PrintAs;
+  defaultValue?: string;
+}
+
+/**
+ * Switch container (design ch.3 / ch.9): shows ONE candidate at a time.
+ * - Screen dashboard: tabs (default) or select; narrow is a select whatever `control` says; `segmented`
+ *   (reserved) renders as tabs (T1.1 emits the diagnostic). Only the selected candidate is mounted, so
+ *   the others never register for readiness.
+ * - Report and print have nothing to operate: `printAs` decides (all / current / hide).
+ * One element tree in every output (see `planSwitch`): a container, a `top` slot (control, the 「表示中」
+ * note, or nothing) and keyed cells. The selected candidate keeps its key and position when the output
+ * changes (screen -> print on Ctrl+P), so it is never remounted; only attributes and the other cells change.
+ * The selection is derived on every render (state, then `defaultValue`, then the first usable candidate)
+ * and is written to `state.switch` only when the user picks something.
+ * Candidates get the width this switch got from its container (design: a candidate's own colSpan is ignored).
+ */
+export function Switch({ block, childNodes, renderChild }: ContainerComponentProps<SwitchProps>) {
+  const ctx = useRenderContext();
+  const env = useBlockEnvironment();
+  // Unique per renderer instance (the offscreen print tree can mount the same block ids): useId + block id.
+  const choiceBase = `${useId()}-${block.id}`;
+  const props = block.props;
+  const isStatic = isStaticOutput(ctx.mode, ctx.target);
+  // Only candidates that render something are offered (no empty tab / option, no lone heading); the same
+  // rule planGrid uses. A selection that renders nothing falls back like a stale id.
+  const candidates = offeredCandidates(childNodes, ctx.mode, isStatic);
+  const selected = selectedCandidate(candidates, ctx.state.switch[block.id], props.defaultValue);
+  if (!selected) return null;
+
+  const plan = planSwitch({ candidates, selected, props, isStatic, tier: ctx.tier });
+  if (plan.cells.length === 0) return null;
+
+  const label = switchLabel(props.label, block.title, block.id);
+  let top = null;
+  if (plan.top === "tabs" || plan.top === "select") {
+    const choice = {
+      label,
+      items: candidates.map((c) => ({ id: c.id, label: c.label })),
+      value: selected.id,
+      onChange: (id: string) => ctx.setSwitch(block.id, id),
+    };
+    top = plan.top === "tabs" ? <Tabs {...choice} id={choiceBase} /> : <Select {...choice} />;
+  } else if (plan.top === "current") {
+    top = <p className="ds:text-sm">{currentCandidateText(env.messages.currentCandidate, selected.label)}</p>;
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: isStatic && plan.top === "none" ? PAIR_GAP_PX : 12, minWidth: 0 }}>
+      {top}
+      {plan.cells.map(({ candidate, panel, heading }) => (
+        <div
+          key={candidate.node.path}
+          {...(panel && plan.top === "tabs"
+            ? { role: "tabpanel", id: choicePanelId(choiceBase, candidate.id), "aria-labelledby": choiceTabId(choiceBase, candidate.id) }
+            : {})}
+          style={{ minWidth: 0 }}
+        >
+          {heading ? <h3 className="ds:font-semibold">{candidate.label}</h3> : null}
+          {renderChild(candidate.node, env.width)}
+        </div>
+      ))}
+    </div>
+  );
+}

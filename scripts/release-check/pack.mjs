@@ -1,0 +1,126 @@
+// Builds, packs both packages into a temp dir and checks what the tarballs contain.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { gzipSize, kb, listTarball, readFromTarball, record, REPO, run } from "./lib.mjs";
+
+const PACKAGES = [
+  {
+    name: "@8sk-tty/distill-schema",
+    dir: "packages/schema",
+    required: ["dist/index.js", "dist/index.d.ts", "v1.json", "README.md", "package.json"],
+    sized: ["dist/index.js"],
+  },
+  {
+    name: "@8sk-tty/distill",
+    dir: "packages/react",
+    required: ["dist/index.js", "dist/index.d.ts", "dist/styles.css", "README.md", "package.json"],
+    sized: ["dist/index.js", "dist/styles.css"],
+    // `VERSION` (src/version.ts) is a literal that `changeset version` does not touch; it must match the packed manifest.
+    versionConstantIn: "dist/index.js",
+  },
+];
+
+/** Every string target of an `exports` map, with the path of conditions that led to it. */
+function exportTargets(node, path = []) {
+  if (node === null) return []; // `null` blocks a path; there is no file behind it
+  if (typeof node === "string") return [{ path, target: node }];
+  if (Array.isArray(node)) return node.flatMap((value) => exportTargets(value, path)); // fallback list: every entry is a target, the index is not a condition
+  return Object.entries(node).flatMap(([key, value]) => exportTargets(value, [...path, key]));
+}
+
+/** Builds and packs; returns { tarballs: { [packageName]: path }, sizes } or throws on a failed build or pack. */
+export function packAll({ workDir, skipBuild }) {
+  const logFile = join(workDir, "logs", "pack.log");
+  if (!skipBuild) {
+    const build = run("pnpm", ["build"], { logFile });
+    if (build.status !== 0) {
+      record("FAIL", "pnpm build", `exit ${build.status} (log: ${logFile})`);
+      return undefined;
+    }
+    record("ok", "pnpm build", "exit 0");
+  }
+
+  const tarballs = {};
+  const sizes = [];
+  let schemaFiles = [];
+  const dest = join(workDir, "tarballs");
+  for (const pkg of PACKAGES) {
+    const before = new Set(readdirSyncSafe(dest));
+    const packed = run("pnpm", ["pack", "--pack-destination", dest], { cwd: join(REPO, pkg.dir), logFile });
+    const created = readdirSyncSafe(dest).find((file) => !before.has(file) && file.endsWith(".tgz"));
+    if (packed.status !== 0 || !created) {
+      record("FAIL", `pnpm pack ${pkg.name}`, `exit ${packed.status} (log: ${logFile})`);
+      return undefined;
+    }
+    const tgz = join(dest, created);
+    tarballs[pkg.name] = tgz;
+
+    const files = listTarball(tgz);
+    if (pkg.name === "@8sk-tty/distill-schema") schemaFiles = files;
+    console.log(`\n${pkg.name}  ${created}  (${kb(statSync(tgz).size)} packed, ${files.length} files)`);
+    for (const file of files) console.log(`  ${file}`);
+
+    const missing = pkg.required.filter((entry) => !files.includes(entry));
+    record(missing.length === 0 ? "ok" : "FAIL", `${pkg.name}: required files`, missing.length === 0 ? pkg.required.join(", ") : `missing: ${missing.join(", ")}`);
+
+    if (!files.includes("package.json")) {
+      record("FAIL", `${pkg.name}: packed manifest`, "package.json is not in the tarball");
+      continue;
+    }
+    const manifest = JSON.parse(readFromTarball(tgz, "package.json").toString("utf8"));
+    const workspaceRanges = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].flatMap((field) =>
+      Object.entries(manifest[field] ?? {})
+        .filter(([, range]) => String(range).includes("workspace:"))
+        .map(([dep, range]) => `${field}.${dep}=${range}`),
+    );
+    record(workspaceRanges.length === 0 ? "ok" : "FAIL", `${pkg.name}: packed manifest has no workspace: ranges`, workspaceRanges.join(", "));
+
+    if (pkg.versionConstantIn) {
+      const label = `${pkg.name}: VERSION in packed ${pkg.versionConstantIn} equals the packed manifest version`;
+      const bundle = files.includes(pkg.versionConstantIn) ? readFromTarball(tgz, pkg.versionConstantIn).toString("utf8") : "";
+      const match = /\bVERSION\s*=\s*"([^"]+)"/.exec(bundle);
+      if (!files.includes(pkg.versionConstantIn)) record("FAIL", label, `${pkg.versionConstantIn} is not in the tarball`);
+      else if (!match) record("FAIL", label, `no VERSION = "..." found in ${pkg.versionConstantIn}`);
+      else record(match[1] === manifest.version ? "ok" : "FAIL", label, `VERSION ${match[1]}, manifest ${manifest.version}`);
+    }
+
+    // Every file an `exports` entry points at must be in the tarball. The "distill-source" condition is
+    // the monorepo's own (src is not shipped), so it is skipped.
+    const dangling = exportTargets(manifest.exports ?? {})
+      .filter(({ path }) => !path.includes("distill-source"))
+      .map(({ target }) => target.replace(/^\.\//, ""))
+      .filter((target) => !files.includes(target));
+    record(dangling.length === 0 ? "ok" : "FAIL", `${pkg.name}: every exports target is packed`, dangling.join(", "));
+
+    for (const entry of pkg.sized.filter((entry) => files.includes(entry))) {
+      const bytes = readFromTarball(tgz, entry);
+      sizes.push({ pkg: pkg.name, entry, raw: bytes.length, gzip: gzipSize(bytes) });
+    }
+  }
+
+  // The schema package ships the same JSON Schema as the repository (a test checks the working-tree copies too).
+  const jsonLabel = "@8sk-tty/distill-schema: packed v1.json equals schema/v1.json";
+  if (!schemaFiles.includes("v1.json")) {
+    record("FAIL", jsonLabel, "v1.json is not in the tarball");
+  } else {
+    const shipped = readFromTarball(tarballs["@8sk-tty/distill-schema"], "v1.json");
+    const repoCopy = readFileSync(join(REPO, "schema/v1.json"));
+    record(repoCopy.equals(shipped) ? "ok" : "FAIL", jsonLabel);
+  }
+
+  console.log("\nSizes (from the tarballs)");
+  console.log("package                    file              raw        gzip");
+  for (const s of sizes) console.log(`${s.pkg.padEnd(26)} ${s.entry.padEnd(17)} ${kb(s.raw).padStart(10)} ${kb(s.gzip).padStart(10)}`);
+  for (const [name, tgz] of Object.entries(tarballs)) console.log(`${name.padEnd(26)} (tarball)${"".padEnd(8)} ${kb(statSync(tgz).size).padStart(10)}`);
+  console.log("(dist/index.js is the main entry; the chunks it imports, if any, are listed above)\n");
+
+  return { tarballs, sizes };
+}
+
+function readdirSyncSafe(dir) {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}

@@ -1,0 +1,79 @@
+# リリース前の確認（v0.1）
+
+公開（`changeset publish`）の前に、パックした tarball そのものが使える状態かを確かめる。公開はこの確認に含めない。
+
+## 実行
+
+```sh
+pnpm release:check              # ビルド → パック → 中身の検査 → 利用者側の確認（next build まで）
+pnpm release:check --skip-build # dist を作り直さない
+pnpm release:check --no-next    # next build を省く（UNVERIFIED と記録される。終了コードは 2 になる）
+pnpm release:check --allow-unverified  # UNVERIFIED だけなら終了コード 0 にする（要約には残る）
+pnpm release:check --keep       # 一時ディレクトリを残す（失敗したとき・`UNVERIFIED` があるときは常に残り、パスが出る）
+```
+
+- 実装: `scripts/release-check/`（Node の ESM のみ、追加の依存なし）
+- 一時ディレクトリは OS の temp 下に作る（リポジトリの外）。ログは `logs/` に残る。`FAIL` または `UNVERIFIED` があるときは削除せず、パスを出力する
+- 終了コード（どの規則で決まったかは最後の行に出る）:
+  - `0`: すべて ok。または `UNVERIFIED` だけで `--allow-unverified` を付けた
+  - `1`: `FAIL` が 1 つでもある（ビルド・パック自体の失敗を含む）
+  - `2`: `FAIL` は無いが `UNVERIFIED` がある（オフラインの install で解決できなかった、`--no-next` で省いた、など）。`--allow-unverified` を付けると `0`
+
+## 検査の中身
+
+| 区分 | 内容 |
+|---|---|
+| パック | `pnpm build` の後、両パッケージを `pnpm pack` で一時ディレクトリに出す |
+| 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `README.md`。どれかが無ければ失敗 |
+| マニフェスト | パック後の `package.json` に `workspace:` の範囲が無い。`exports` が指すファイルがすべて tarball に入っている（`distill-source` 条件は除く） |
+| 版 | パックした `@8sk-tty/distill` の `dist/index.js` の `VERSION`（`src/version.ts`）が、パックした `package.json` の `version` と同じ。違えば失敗 |
+| JSON Schema | tarball の `v1.json` と `schema/v1.json` がバイト単位で一致 |
+| サイズ | tarball の大きさと、メインの JS・CSS の生サイズと gzip |
+| 型 | React 18.3 / 19 の利用者（`e2e/consumers/react18`・`react19` の `src` を再利用）を、パックした tarball を入れた一時ディレクトリで `tsc` |
+| Node ESM | パックした schema を import（`e2e/consumers/node/index.mjs` を再利用）。続けて `import schema from "@8sk-tty/distill-schema/v1.json" with { type: "json" }` が `exports` の `./v1.json` 経由で通ること |
+| `$schema` | `"$schema": "./node_modules/@8sk-tty/distill-schema/v1.json"` が実際に解決でき、リポジトリの ajv で正しい文書は通り、`version: "2"` の文書は落ちる |
+| Vite | `@8sk-tty/distill` と `@8sk-tty/distill/styles.css` を import する最小のアプリを `vite build`。出力の CSS に `@layer distill` がある |
+| Next | `apps/example-next` の `next build`。**ワークスペースのビルドを使う**（tarball ではない） |
+
+一時ディレクトリでの install は `--offline`。`@8sk-tty/distill` の schema への依存は、`pnpm-workspace.yaml` の `overrides` で tarball に差し替える（pnpm 12 は `package.json` の `pnpm` フィールドを読まない）。
+
+## 結果（2026-12-09、v0.1 の準備ブランチ）
+
+`pnpm release:check`: 16 ok / 0 failed / 0 unverified。
+
+| パッケージ | ファイル | 生 | gzip |
+|---|---|---|---|
+| `@8sk-tty/distill` | `dist/index.js` | 199.9 kB | 58.4 kB |
+| `@8sk-tty/distill` | `dist/styles.css` | 17.2 kB | 3.7 kB |
+| `@8sk-tty/distill-schema` | `dist/index.js` | 39.5 kB | 11.7 kB |
+| tarball | `@8sk-tty/distill` | 71.9 kB | |
+| tarball | `@8sk-tty/distill-schema` | 24.6 kB | |
+
+- Vite の最小アプリ（Recharts などを含む）の JS は 1065 kB（gzip 308.5 kB）、CSS は 17.3 kB（gzip 3.7 kB）
+- React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る
+- `pnpm changeset status`: `@8sk-tty/distill` と `@8sk-tty/distill-schema` がどちらも minor。その後 2026-12-09 に `pnpm version-packages` を実行し、両パッケージと `VERSION` は 0.1.0（changeset は消費され、各パッケージに CHANGELOG.md ができた）
+- 版上げの前の changeset は `.changeset/release-v0-1.md` の 1 つだった（両パッケージ minor）。`changeset version` で消費され、各パッケージの CHANGELOG.md の 0.1.0 の項になった（各 CHANGELOG はそのパッケージの記述だけを残すよう手で整理）
+- 版上げの後（0.1.0）にも `pnpm build` → `pnpm release:check --skip-build` を実行し、15 ok / 0 failed / 0 unverified（VERSION と manifest の一致を含む）。上のサイズは 0.0.0 で梱包したときの値
+
+## 版を上げるときの手順
+
+`packages/react/src/version.ts` の `VERSION` は文字列リテラルで、`minRenderer` の判定に使われる。`changeset version` は `package.json` の `version` だけを上げるので、そのままだと `VERSION` が古いまま残る。`scripts/sync-version.mjs` が `packages/react/package.json` の `version` を `version.ts` の文字列リテラルに書き込む（コメントは残す。同じ値なら何もしない。`VERSION` の行が見つからなければメッセージを出して終了コード 1）。
+
+1. `pnpm version-packages`（= `changeset version && node scripts/sync-version.mjs`）
+2. `pnpm test`（`packages/react/test/version.test.ts` が `VERSION` と `package.json` の一致を見る）
+3. `pnpm release:check`（パックした tarball の `VERSION` と `version` の不一致も失敗にする）
+
+`changeset version` だけを単独で実行しない。実行した場合は `node scripts/sync-version.mjs` を続けて回す。
+
+## 検査していないこと・残り
+
+- `next build` は tarball ではなくワークスペースのビルドで確認した。tarball での確認は未実施
+- 実際の npm レジストリからの install は未確認（公開していない）
+- 版を付けた `v1.0.0.json` は未対応（v1.0 で出す。ADR 0002）。公開 URL（GitHub Pages）の `$id` も未公開
+- 印刷の手動確認: [print-check.md](print-check.md)（Safari / Firefox / iOS は未確認）
+- ajv が `strict mode: use allowUnionTypes ...`（`datasets` の `rows`）の警告を出す。検証の結果には影響しないが、公開する JSON Schema を strict な ajv で読むと出る
+
+## 公開前に決めること（未決）
+
+- (a) 公開形態（OSS か社内用か）は未定。OSS なら MIT で、両パッケージに `license` と LICENSE ファイルを足し、`release:check` の必須ファイルに入れる
+- (b) `.changeset/config.json` の `access` は今 `restricted`。OSS 公開なら `public`

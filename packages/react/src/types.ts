@@ -1,0 +1,235 @@
+/**
+ * Public types of `@8sk-tty/distill` (design ch.13, ADR 0002 "Renderer 側の公開型").
+ * Fixed in v0.1: later phases only add optional fields.
+ */
+import type { Cell, Column, Diagnostic, DistillDocument, Format, Row, SchemaBlockDefinition } from "@8sk-tty/distill-schema";
+import type { ComponentType } from "react";
+import type { z } from "zod";
+
+export type { Cell, Column, Diagnostic, DistillDocument, Format, Row };
+
+// ---------------------------------------------------------------------------
+// Modes, targets, tiers
+// ---------------------------------------------------------------------------
+
+/** "slides" is reserved: v0.1 renders it as "report" and warns. */
+export type Mode = "dashboard" | "report" | "slides";
+/** "print" renders the same tree as the print pipeline (used for automated PDF). */
+export type Target = "screen" | "print";
+/** Width class of the renderer's own box (container query), or "print" for the print tree. */
+export type Tier = "narrow" | "medium" | "wide" | "print";
+export type Theme = "default" | "shadcn";
+
+// ---------------------------------------------------------------------------
+// State (switch selection, sort order). Shared by the screen tree and the print tree.
+// ---------------------------------------------------------------------------
+
+export interface SortSpec {
+  field: string;
+  dir: "asc" | "desc";
+}
+
+export interface DistillState {
+  /** switch block id → selected candidate id */
+  switch: Record<string, string>;
+  /** table block id → sort order (sanitized with `sanitizeTableSort` before use) */
+  sort: Record<string, SortSpec[]>;
+  // filters?: FilterState  (v0.2)
+}
+
+// ---------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------
+
+export interface ResolverQuery {
+  sourceKey: string;
+  /** 0-based page number (the first page is 0). */
+  page: number;
+  pageSize: number;
+  sort?: SortSpec[];
+  purpose: "screen" | "print";
+  signal: AbortSignal;
+  // cursor / filters: v0.2
+}
+
+export interface ResolverResult {
+  rows: Row[];
+  /** Total number of rows; required with page numbers. */
+  total: number;
+}
+
+export type Resolver = (query: ResolverQuery) => Promise<ResolverResult>;
+
+/** State of one row of a ref dataset on screen. */
+export type RowState = { state: "loaded"; row: Row } | { state: "pending" } | { state: "failed"; error: unknown };
+
+/**
+ * Data given to a block. Every variant has `kind`, `status` and `columns`; `total` is the row
+ * count (undefined for ref data until the first page arrives). Rows are an array for inline
+ * and print data; ref data on screen is read row by row with `getRow` (it may be 100k rows).
+ */
+
+/** Inline data on screen: all rows are present, already sorted by the effective sort. */
+export interface InlineDatasetState {
+  kind: "inline";
+  status: "ready" | "empty";
+  columns: Column[];
+  rows: readonly Row[];
+  total: number;
+  sort: SortSpec[];
+  setSort(sort: SortSpec[]): void;
+}
+
+/** Ref data on screen: rows are fetched page by page as the table asks for them. */
+export interface RefDatasetState {
+  kind: "ref";
+  /** "loading" until the first page (and so `total`) is known. */
+  status: "loading" | "ready" | "empty" | "error";
+  columns: Column[];
+  total: number | undefined;
+  sort: SortSpec[];
+  setSort(sort: SortSpec[]): void;
+  getRow(index: number): RowState;
+  /** Ask for rows [start, end). Fetches missing pages; far pages may be evicted. */
+  ensureRange(start: number, end: number): void;
+  /** Error of the first page, when status is "error". */
+  error?: unknown;
+  /** Re-fetch failed pages in the current window. */
+  retry(): void;
+}
+
+/** Data in the print tree (button print, `target="print"`, or the Ctrl+P snapshot). */
+export interface PrintDatasetState {
+  kind: "print";
+  status: "loading" | "ready" | "empty" | "error";
+  columns: Column[];
+  /** At most `print.maxRows` rows, in the effective sort order. */
+  rows: readonly Row[];
+  /** Total rows in the dataset (for 「他 N 件」). */
+  total: number;
+  /** total - rows.length when rows were cut by maxRows. */
+  omitted: number;
+  /** false for the Ctrl+P snapshot of a ref dataset (only already-loaded rows). */
+  complete: boolean;
+  error?: unknown;
+}
+
+export type DatasetState = InlineDatasetState | RefDatasetState | PrintDatasetState;
+
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
+
+export interface Formatters {
+  /** Effective locale (locale prop > meta.locale > "en-US"). */
+  locale: string;
+  /** Effective time zone (meta.timezone > "UTC"). */
+  timeZone: string;
+  /** Number with an optional format (currency falls back to meta.currency). `null` → "—". */
+  number(value: number | null, format?: Format): string;
+  /** "YYYY-MM-DD" as a calendar day (never shifted by time zone). */
+  date(value: string, format?: Format): string;
+  /** ISO 8601 with offset, shown in `timeZone`. */
+  datetime(value: string, format?: Format): string;
+  /** Any cell by its column type and format. Missing or invalid → "—". */
+  cell(value: unknown, column: Column): string;
+}
+
+// ---------------------------------------------------------------------------
+// Blocks
+// ---------------------------------------------------------------------------
+
+export type SettleStatus = "success" | "empty" | "error";
+
+/** What every block component receives, built-in or custom (design ch.13). */
+export interface BlockComponentProps<P = unknown> {
+  block: { id: string; type: string; title?: string; description?: string; dataset?: string; props: P };
+  data?: DatasetState;
+  mode: Mode;
+  target: Target;
+  tier: Tier;
+  format: Formatters;
+  /** Readiness: call once the block shows its final content (success / empty / error). */
+  reportSettled(status: SettleStatus): void;
+}
+
+export interface BlockDefinition<S extends z.ZodType = z.ZodType> extends SchemaBlockDefinition<S> {
+  readonly name: string;
+  readonly props: S;
+  component: ComponentType<BlockComponentProps<z.output<S>>>;
+  /** Async blocks must call `reportSettled`; others settle after their first commit. */
+  async: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Renderer
+// ---------------------------------------------------------------------------
+
+/** Diagnostic codes added by the renderer (capabilities of this version, runtime problems). */
+export type RendererDiagnosticCode =
+  | "unsupported_mode" // mode="slides" before v0.3 → report
+  | "unsupported_dataset" // url dataset before v0.3 → blocks fall back
+  | "unsupported_chart_type" // reserved chartType → block falls back
+  | "unsupported_control" // control "segmented" → tabs
+  | "filters_ignored" // filters before v0.2
+  | "resolver_missing" // ref dataset without a resolver → blocks fall back
+  | "cell_type_mismatch" // a cell does not match its column type (one per column)
+  | "ready_timeout"; // a block did not settle within readyTimeout
+
+export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
+  code: RendererDiagnosticCode;
+}
+
+export type DistillErrorEvent =
+  /** The document cannot be read at all; the renderer shows one fallback. */
+  | { kind: "fatal"; diagnostics: Diagnostic[] }
+  /** Parser and renderer diagnostics, once per document / mode change. */
+  | { kind: "diagnostics"; diagnostics: (Diagnostic | RendererDiagnostic)[] }
+  /** A block threw while rendering; it shows a fallback. */
+  | { kind: "render"; blockId: string; error: unknown }
+  /** A resolver call failed. */
+  | { kind: "resolver"; blockId: string; sourceKey: string; error: unknown };
+
+export interface ReadyInfo {
+  /** Blocks that settled with "error" or timed out. Same value as `data-distill-errors`. */
+  errors: number;
+}
+
+export interface DistillRendererProps {
+  /** A document object (parsed JSON). Validated internally; invalid blocks fall back. */
+  document: unknown;
+  mode?: Mode;
+  target?: Target;
+  theme?: Theme;
+  resolvers?: Record<string, Resolver>;
+  blocks?: readonly BlockDefinition[];
+  /** Overrides meta.locale. */
+  locale?: string;
+  onReady?(info: ReadyInfo): void;
+  onError?(event: DistillErrorEvent): void;
+  /** Controlled state. Without it the renderer keeps its own state. */
+  state?: DistillState;
+  /** Initial state when uncontrolled. */
+  defaultState?: Partial<DistillState>;
+  onStateChange?(state: DistillState): void;
+  /** Milliseconds before an unsettled block counts as an error. Default 10000. */
+  readyTimeout?: number;
+  /** Scroll container for virtual tables on narrow screens. Without it they scroll inside their own block. */
+  scrollElement?: HTMLElement | null;
+  /** Added to the root element only. */
+  className?: string;
+}
+
+/** Imperative handle (`ref` of `DistillRenderer`). */
+export interface DistillHandle {
+  /** Runs the print pipeline (design ch.7). Resolves after the print dialog closes. */
+  print(): Promise<void>;
+  getState(): DistillState;
+}
+
+export type PrintStatus = "idle" | "preparing" | "printing";
+
+export interface UseDistillPrint {
+  print(): Promise<void>;
+  status: PrintStatus;
+}

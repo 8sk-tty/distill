@@ -5,7 +5,7 @@
 ## スタック
 - ランタイム / テスト: Node.js（ESM 専用で配布）。スキーマとロジックは `bun test`、画面と PDF は Playwright
 - パッケージ管理: pnpm workspaces（npm / yarn は使わない）。リリースは Changesets
-- 主要ライブラリ: Zod 4、React 18.3 以上、Recharts 3、TanStack Table / Virtual、react-markdown + remark-gfm、ビルドは tsdown、CSS は Tailwind v4 でビルドして同梱
+- 主要ライブラリ: Zod 4、React 18.3 以上、Recharts 3、TanStack Virtual、react-markdown + remark-gfm、ビルドは tsdown、CSS は Tailwind v4 でビルドして同梱
 - DB・認証・デプロイ: なし（npm パッケージ。Playground と example-next はローカルで動かす）
 
 ## シークレット（`.env` は作らない）
@@ -19,9 +19,11 @@
 - 報告の送信先: 既定の `claude-dev`
 
 ## 検証コマンド（すべて実行確認済みのものだけ書く）
-- テスト: `pnpm test`（各パッケージで `bun test`）
+- テスト: `pnpm test`（e2e を除く各パッケージで `bun test`。react パッケージは `--conditions=distill-source` でソースを参照。Playwright は起動しない）
 - 型: `pnpm typecheck`
-- ビルド: `pnpm build`、続けて `pnpm --filter @8sk-tty/distill-schema smoke`（Node の ESM で dist を import）
+- ビルド: `pnpm build`（schema → react → apps / hosts の順）、続けて `pnpm --filter @8sk-tty/distill-schema smoke`
+- 利用者側の確認: `pnpm check:consumers`（`pnpm build` の後。React 18.3 / 19 と example-next で dist の型、Node の ESM で schema を import）
+- e2e: `pnpm e2e`（Playwright。初回は `pnpm --filter distill-e2e exec playwright install chromium`。JS はソースを参照するのでビルド不要、CSS だけ自動でビルドする。worktree ごとに `PLAYGROUND_PORT` を変える。既定 5173）。単一 spec は `pnpm --filter distill-e2e exec playwright test <spec>`
 - スキーマを変えたら `pnpm --filter @8sk-tty/distill-schema generate:json-schema` で `schema/v1.json` を作り直す（テストで差分を検出）。JSON Schema のスナップショットは `bun test -u` で更新し、差分をレビューする
 
 - テスト・型・lint の対象から `.worktrees/` を除外する（メインのチェックアウトで走らせると、ネストした worktree の複製コードまで拾う）。各 worktree の中で実行する。

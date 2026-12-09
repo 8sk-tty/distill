@@ -1,0 +1,483 @@
+/**
+ * Readiness core (T1.3). React-free on purpose: the provider and the hook are thin wrappers,
+ * and `bun test` drives this file with a manual clock and a manual "fonts + 2 frames" gate.
+ *
+ * Model
+ * - A block registers once (`register`) and stays registered while it is mounted. A new
+ *   generation does NOT clear the registry: it re-evaluates the live registrations. A block
+ *   whose effect does not re-run (a chart still drawing, a table that settled long ago) must
+ *   still be able to settle, or be carried over, in the new generation.
+ * - Every registration has a unique id (keys may repeat) and an epoch. The epoch bumps when
+ *   the block's `inputs` change or when it unregisters. A handle is bound to the epoch it was
+ *   issued for; a handle whose epoch is gone (older epoch, unregistered block) is ignored.
+ *   A generation change alone does not invalidate a handle: the block would never report
+ *   again, and its output is still the same when the inputs are unchanged.
+ * - `status` is the last settle of the CURRENT epoch. It survives generations (carry-over)
+ *   and is cleared when the inputs change. The first status of an epoch wins.
+ * - Ready for a generation = no registration pending, then "fonts + 2 frames", then the
+ *   pending set is checked once more (a block that registered or changed while the gate was
+ *   open delays ready). `errors` is computed from the statuses at that moment and frozen:
+ *   later registrations, settles and input changes only affect the next generation.
+ * - Timeout: when the timer fires, every registration still pending counts as one error and
+ *   `onTimeout(keys)` is called; the generation then completes normally (fonts + 2 frames).
+ *   The generation stays "expired": a block that registers or changes after that is re-checked
+ *   once, after the commit's effects have run (a synchronous block settles in them), and if it
+ *   is still unsettled it times out (a second `onTimeout` call, only on this path), so a block
+ *   that never settles cannot keep the generation waiting for blocks. (The fonts + 2 frames gate
+ *   itself has no bound: a contract-level question, not decided here.) The deadline is kept across `stop()` / `start()`. A late settle of a timed-out block is recorded (for carry-over)
+ *   but never changes the result.
+ * - Nothing here is module-level state: the screen root and the print copy each own a core.
+ */
+import type { ReadyInfo, SettleStatus } from "../types.ts";
+import type { ReadinessController, SettleHandle } from "../internal/contracts.ts";
+
+/** Everything the core needs from the outside world; injected so tests control time. */
+export interface ReadinessEnv {
+  /** Milliseconds, any origin (deadlines are differences). */
+  now(): number;
+  /** Runs `fn` after the current synchronous work, i.e. after the commit's effects (a microtask). */
+  defer(fn: () => void): void;
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+  /**
+   * Calls `done` once `document.fonts.ready` has resolved and two animation frames have
+   * passed. Returns a cancel function (a promise cannot be cancelled; the returned function
+   * makes `done` a no-op). Must never call `done` synchronously before returning.
+   */
+  afterPaint(done: () => void): () => void;
+}
+
+export interface ReadinessCoreOptions {
+  env?: ReadinessEnv;
+  /** Read at the start of every generation. */
+  timeout(): number;
+  onReady(info: ReadyInfo): void;
+  onTimeout(blockKeys: string[]): void;
+  /** Mirror of the root attributes: pending (`ready: false`) or finished (`ready: true`). */
+  onStateChange(state: { ready: boolean; errors: number }): void;
+}
+
+/** Element-wise `Object.is` (same length, same values). */
+export function sameInputs(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+/** Largest delay `setTimeout` accepts; above it the timer fires at once. */
+export const MAX_TIMER_MS = 2_147_483_647;
+
+/** Real environment. `document` / `requestAnimationFrame` are read at call time (SSR safe). */
+export const browserEnv: ReadinessEnv = {
+  now: () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
+  defer: (fn) => (typeof queueMicrotask === "function" ? queueMicrotask(fn) : void Promise.resolve().then(fn)),
+  setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+  clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
+  afterPaint(done) {
+    let cancelled = false;
+    let frame: number | undefined;
+    const raf = (fn: () => void): number | undefined => {
+      if (typeof requestAnimationFrame === "function") return requestAnimationFrame(fn);
+      globalThis.setTimeout(fn, 16);
+      return undefined;
+    };
+    const fonts: Promise<unknown> =
+      typeof document !== "undefined" && document.fonts?.ready ? document.fonts.ready.catch(() => undefined) : Promise.resolve();
+    void fonts.then(() => {
+      if (cancelled) return;
+      frame = raf(() => {
+        if (cancelled) return;
+        frame = raf(() => {
+          if (!cancelled) done();
+        });
+      });
+    });
+    return () => {
+      cancelled = true;
+      if (frame !== undefined && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+    };
+  },
+};
+
+interface Entry {
+  readonly id: number;
+  readonly key: string;
+  inputs: readonly unknown[];
+  epoch: number;
+  status: SettleStatus | undefined;
+}
+
+type Phase = "waiting" | "painting" | "done";
+
+interface Generation {
+  readonly n: number;
+  phase: Phase;
+  timer: unknown;
+  /** `env.now()` at which the timeout expires; kept across stop() / start(). */
+  deadline: number;
+  /** A deferred re-check is already scheduled. */
+  recheck: boolean;
+  cancelPaint: (() => void) | undefined;
+  /** Registrations (ids) that settled with "error" in this generation (carried-over ones included). */
+  errorIds: Set<number>;
+  /** Registrations (ids) that were still pending when the timer fired (or later, once expired). */
+  timedOut: Set<number>;
+  /** The timer has fired: anything still pending is timed out immediately. */
+  expired: boolean;
+}
+
+/** A live registration. Also usable as a plain `SettleHandle` bound to the CURRENT epoch. */
+export interface Registration extends SettleHandle {
+  readonly id: number;
+  readonly key: string;
+  readonly inputs: readonly unknown[];
+  readonly status: SettleStatus | undefined;
+  readonly epoch: number;
+  /** Handle bound to the epoch that is current right now (a new object after every epoch bump). */
+  readonly handle: SettleHandle;
+  /** Declares the inputs of the latest commit. Changed inputs bump the epoch and reset the status. */
+  update(inputs: readonly unknown[]): void;
+}
+
+export class ReadinessCore implements ReadinessController {
+  /** Number of the current generation (0 before the first `start`). */
+  generation = 0;
+
+  private readonly env: ReadinessEnv;
+  private readonly entries = new Map<number, Entry>();
+  private nextId = 1;
+  private gen: Generation | null = null;
+  private genKey: unknown;
+  private active = false;
+
+  constructor(private readonly options: ReadinessCoreOptions) {
+    this.env = options.env ?? browserEnv;
+  }
+
+  /** `ReadinessController.register`: also takes the block's inputs (default: none). */
+  register(key: string, inputs: readonly unknown[] = []): Registration {
+    const entry: Entry = { id: this.nextId++, key, inputs, epoch: 0, status: undefined };
+    this.entries.set(entry.id, entry);
+    this.interruptPaint(); // a new pending block delays ready
+    this.scheduleRecheck();
+    const core = this;
+    const handleFor = (epoch: number): SettleHandle => ({
+      settle: (status) => core.settle(entry, epoch, status),
+      unregister: () => core.unregister(entry, epoch),
+    });
+    let handle = handleFor(entry.epoch);
+    let handleEpoch = entry.epoch;
+    return {
+      id: entry.id,
+      key,
+      get inputs() {
+        return entry.inputs;
+      },
+      get status() {
+        return entry.status;
+      },
+      get epoch() {
+        return entry.epoch;
+      },
+      get handle() {
+        if (handleEpoch !== entry.epoch) {
+          handleEpoch = entry.epoch;
+          handle = handleFor(entry.epoch);
+        }
+        return handle;
+      },
+      settle: (status) => core.settle(entry, entry.epoch, status),
+      unregister: () => core.unregister(entry, entry.epoch),
+      update: (next) => core.update(entry, next),
+    };
+  }
+
+  /**
+   * Starts a generation when `key` differs (`Object.is`) from the current one. Calling it again
+   * with the same key is a no-op, except after `stop()`: then the same generation resumes
+   * (StrictMode runs effects twice on mount).
+   */
+  start(key: unknown): void {
+    this.active = true;
+    if (this.gen !== null && Object.is(key, this.genKey)) {
+      this.resume(this.gen);
+      return;
+    }
+    this.genKey = key;
+    this.begin();
+  }
+
+  /** Cancels the timer and the paint wait. Idempotent; the core can be started again. */
+  stop(): void {
+    this.active = false;
+    const gen = this.gen;
+    if (gen === null) return;
+    this.cancelWork(gen);
+    if (gen.phase === "painting") gen.phase = "waiting";
+  }
+
+  // -- internals ------------------------------------------------------------------------
+
+  private begin(): void {
+    const previous = this.gen;
+    if (previous !== null) this.cancelWork(previous);
+    const gen: Generation = {
+      n: ++this.generation,
+      phase: "waiting",
+      timer: undefined,
+      deadline: this.env.now() + this.timeoutMs(),
+      recheck: false,
+      cancelPaint: undefined,
+      errorIds: new Set(),
+      timedOut: new Set(),
+      expired: false,
+    };
+    for (const e of this.entries.values()) if (e.status === "error") gen.errorIds.add(e.id);
+    this.gen = gen;
+    this.options.onStateChange({ ready: false, errors: 0 });
+    this.armTimer(gen);
+    this.evaluate();
+  }
+
+  private resume(gen: Generation): void {
+    if (gen.phase === "done") {
+      this.options.onStateChange({ ready: true, errors: this.errorCount(gen) });
+      return;
+    }
+    if (gen.expired) this.expirePending(gen); // blocks that registered while stopped
+    else if (gen.timer === undefined) this.armTimer(gen);
+    this.evaluate();
+  }
+
+  private timeoutMs(): number {
+    const ms = this.options.timeout();
+    return Number.isNaN(ms) ? 0 : Math.min(Math.max(ms, 0), MAX_TIMER_MS);
+  }
+
+  /** Arms the timer for what is left of the deadline (the full timeout on a new generation). */
+  private armTimer(gen: Generation): void {
+    const left = Math.min(Math.max(gen.deadline - this.env.now(), 0), MAX_TIMER_MS);
+    gen.timer = this.env.setTimeout(() => this.onTimer(gen), left);
+  }
+
+  private cancelWork(gen: Generation): void {
+    if (gen.timer !== undefined) this.env.clearTimeout(gen.timer);
+    gen.timer = undefined;
+    gen.cancelPaint?.();
+    gen.cancelPaint = undefined;
+  }
+
+  private isPending(gen: Generation, e: Entry): boolean {
+    return e.status === undefined && !gen.timedOut.has(e.id);
+  }
+
+  private pendingEntries(gen: Generation): Entry[] {
+    const out: Entry[] = [];
+    for (const e of this.entries.values()) if (this.isPending(gen, e)) out.push(e);
+    return out;
+  }
+
+  private errorCount(gen: Generation): number {
+    return gen.errorIds.size + gen.timedOut.size;
+  }
+
+  /** Arms the "fonts + 2 frames" gate as soon as nothing is pending. */
+  private evaluate(): void {
+    const gen = this.gen;
+    if (gen === null || !this.active || gen.phase !== "waiting") return;
+    if (this.pendingEntries(gen).length > 0) return;
+    gen.phase = "painting";
+    const cancel = this.env.afterPaint(() => this.onPainted(gen));
+    if (gen.phase === "painting") gen.cancelPaint = cancel;
+  }
+
+  /** A block appeared or changed while the gate was open: the gate result no longer counts. */
+  private interruptPaint(): void {
+    const gen = this.gen;
+    if (gen === null || gen.phase !== "painting") return;
+    gen.cancelPaint?.();
+    gen.cancelPaint = undefined;
+    gen.phase = "waiting";
+  }
+
+  private onPainted(gen: Generation): void {
+    if (this.gen !== gen || gen.phase !== "painting") return;
+    gen.cancelPaint = undefined;
+    if (this.pendingEntries(gen).length > 0) {
+      // Something registered, or its inputs changed, while the gate was open: wait again.
+      gen.phase = "waiting";
+      this.evaluate();
+      return;
+    }
+    this.finish(gen);
+  }
+
+  private onTimer(gen: Generation): void {
+    if (this.gen !== gen || gen.phase === "done") return;
+    gen.timer = undefined;
+    gen.expired = true;
+    this.expirePending(gen);
+    // Phase "painting" means nothing is pending: the gate (fonts + 2 frames) still has to end.
+    this.evaluate();
+  }
+
+  /**
+   * After expiry a block that registers or changes is not timed out on the spot: its commit's
+   * effects have not all run yet (a synchronous block settles in them). One deferred re-check
+   * per generation; blocks still unsettled then time out.
+   */
+  private scheduleRecheck(): void {
+    const gen = this.gen;
+    if (gen === null || !gen.expired || gen.phase === "done" || gen.recheck) return;
+    gen.recheck = true;
+    this.env.defer(() => {
+      gen.recheck = false;
+      if (this.gen !== gen || gen.phase === "done" || !this.active) return;
+      this.expirePending(gen);
+      this.evaluate();
+    });
+  }
+
+  /** Every registration still pending counts as one error; `onTimeout` gets their keys. */
+  private expirePending(gen: Generation): void {
+    const pending = this.pendingEntries(gen);
+    if (pending.length === 0) return;
+    for (const e of pending) gen.timedOut.add(e.id);
+    this.options.onTimeout([...new Set(pending.map((e) => e.key))]);
+  }
+
+  private finish(gen: Generation): void {
+    gen.phase = "done";
+    this.cancelWork(gen);
+    const errors = this.errorCount(gen);
+    this.options.onStateChange({ ready: true, errors });
+    this.options.onReady({ errors });
+  }
+
+  private settle(entry: Entry, epoch: number, status: SettleStatus): void {
+    if (this.entries.get(entry.id) !== entry || entry.epoch !== epoch) return; // stale handle
+    if (entry.status !== undefined) return; // the first status of an epoch wins
+    entry.status = status;
+    const gen = this.gen;
+    if (gen !== null && gen.phase !== "done" && status === "error" && !gen.timedOut.has(entry.id)) gen.errorIds.add(entry.id);
+    this.evaluate();
+  }
+
+  private update(entry: Entry, inputs: readonly unknown[]): void {
+    if (this.entries.get(entry.id) !== entry) return;
+    if (sameInputs(entry.inputs, inputs)) return;
+    entry.inputs = inputs;
+    entry.epoch++;
+    entry.status = undefined;
+    const gen = this.gen;
+    if (gen !== null && gen.phase !== "done") gen.errorIds.delete(entry.id);
+    this.interruptPaint();
+    this.scheduleRecheck();
+  }
+
+  private unregister(entry: Entry, epoch: number): void {
+    if (this.entries.get(entry.id) !== entry || entry.epoch !== epoch) return;
+    this.entries.delete(entry.id);
+    entry.epoch++;
+    // A block that SETTLED with error and then unregisters before ready is dropped from the count
+    // (it is no longer on the page). A block that TIMED OUT keeps counting after it unregisters:
+    // its ready_timeout was already reported, so errors stays equal to those events (over-counting
+    // is the safe side for PDF automation). Whether both readings are right is an open decision.
+    if (this.gen !== null && this.gen.phase !== "done") this.gen.errorIds.delete(entry.id);
+    this.evaluate();
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// The hook's logic, React-free
+// ---------------------------------------------------------------------------------------
+
+interface Report {
+  key: string;
+  inputs: readonly unknown[];
+  status: SettleStatus;
+  /** Number of commits done when the report was made (see `commit`). */
+  commits: number;
+}
+
+type Reporter = (status: SettleStatus) => void;
+
+/**
+ * One block's link to the core. `useBlockSettle` creates one per mounted block and calls
+ * `reporter` during render, `attach` / `detach` in an effect keyed on (core, key), and
+ * `commit` in an effect after every commit.
+ *
+ * Effect order is the trap: a child block's effects run BEFORE its parent frame's, so a block
+ * can call `reportSettled` before the frame registered it (and again in StrictMode's second
+ * pass, or never again if it guards with a ref). The binding therefore remembers the last
+ * report and applies it whenever a registration exists whose inputs match the report's.
+ *
+ * Render purity: `reporter` writes nothing. A render pass may be repeated (StrictMode) or
+ * discarded (concurrent rendering), and the frame builds a new, element-wise equal inputs
+ * array on every pass. So reports are matched to inputs by element-wise equality, never by
+ * array identity, and the function cache is written only in `commit`.
+ */
+export class BlockBinding {
+  private reg: Registration | null = null;
+  private reported: Report | null = null;
+  /** The function of the last COMMITTED render; written in `commit` only. */
+  private cache: { key: string; inputs: readonly unknown[]; fn: Reporter } | null = null;
+  private commits = 0;
+
+  /**
+   * The `reportSettled` function for this render. The committed function when key and inputs
+   * are element-wise equal to the committed ones (stable identity); otherwise a new function
+   * that remembers the inputs it was made for: a report made for inputs that are no longer
+   * current is ignored. Pure: nothing is stored.
+   */
+  reporter(key: string, inputs: readonly unknown[]): Reporter {
+    const cache = this.cache;
+    if (cache !== null && cache.key === key && sameInputs(cache.inputs, inputs)) return cache.fn;
+    return (status) => {
+      this.reported = { key, inputs, status, commits: this.commits };
+      this.flush();
+    };
+  }
+
+  attach(core: ReadinessCore, key: string, inputs: readonly unknown[]): void {
+    this.reg?.unregister();
+    this.reg = core.register(key, inputs);
+    this.flush();
+  }
+
+  detach(): void {
+    this.reg?.unregister();
+    this.reg = null;
+  }
+
+  /**
+   * After every commit: publish the inputs, apply a pending report, settle a non-async block.
+   * `fn` is the function this render handed to the block; it becomes the committed one.
+   */
+  commit(inputs: readonly unknown[], async: boolean, fn?: Reporter): void {
+    const reg = this.reg;
+    if (reg === null) return;
+    if (fn !== undefined && (this.cache === null || this.cache.key !== reg.key || !sameInputs(this.cache.inputs, inputs))) {
+      this.cache = { key: reg.key, inputs, fn };
+    }
+    if (!sameInputs(reg.inputs, inputs)) {
+      // A report from before this change belongs to the old output. Only a report made since
+      // the previous commit (i.e. by this render's effects) for equal inputs may survive.
+      const report = this.reported;
+      if (report !== null && (report.commits !== this.commits || !sameInputs(report.inputs, inputs))) this.reported = null;
+      reg.update(inputs);
+    }
+    this.commits++;
+    this.flush();
+    if (!async && reg.status === undefined) reg.settle("success");
+  }
+
+  private flush(): void {
+    const reg = this.reg;
+    const report = this.reported;
+    if (reg === null || report === null) return;
+    if (report.key !== reg.key || !sameInputs(report.inputs, reg.inputs)) return;
+    reg.settle(report.status);
+  }
+}

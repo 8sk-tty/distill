@@ -9,6 +9,7 @@
     "exactOptionalPropertyTypes": false,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
+    "customConditions": ["distill-source"],
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true
