@@ -46,9 +46,26 @@ body {
   padding: 16px;
 }
 @media (min-width: 1000px) {
+  /* Desktop: the app is exactly the viewport high, the header stays and the two panes scroll on their own. */
+  .pg-app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .pg-header {
+    flex: none;
+  }
   .pg-main {
+    flex: 1 1 0;
+    min-height: 0;
     grid-template-columns: minmax(360px, 5fr) minmax(0, 7fr);
-    align-items: start;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .pg-left,
+  .pg-right {
+    min-height: 0;
+    overflow: auto;
   }
 }
 .pg-left,
@@ -171,6 +188,7 @@ button.pg-item:focus-visible {
 /* The preview box: the border lives on .pg-scroll so .pg-preview's CSS width is exactly the chosen width. */
 .pg-scroll {
   overflow-x: auto;
+  padding: 16px;
   border: 1px solid #d8d8de;
   background: #fff;
 }
@@ -190,4 +208,31 @@ button.pg-item:focus-visible {
 }
 .pg-dim {
   opacity: 0.5;
+}
+
+/* Ctrl+P: only the report prints (no header, no editor pane), back in normal flow so nothing clips the preview and the browser prints all of it. Keep this last. */
+@media print {
+  .pg-header,
+  .pg-left {
+    display: none;
+  }
+  .pg-app {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  .pg-main {
+    display: block;
+    padding: 0;
+  }
+  .pg-left,
+  .pg-right {
+    min-height: 0;
+    overflow: visible;
+  }
+  .pg-scroll {
+    overflow: visible;
+    padding: 0;
+    border: 0;
+  }
 }

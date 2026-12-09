@@ -26,6 +26,7 @@ import {
   effectiveScrollElement,
   initialRange,
   rowsToJudge,
+  runsScrollElementGrace,
   settleResetKey,
 } from "./logic.ts";
 import { Message, RetryButton } from "./parts.tsx";
@@ -53,23 +54,24 @@ interface ViewProps {
 
 /**
  * A host scroll container that is `null` is "not attached yet": the table waits for it. If it is still
- * `null` after the grace, the table scrolls with the page instead (readiness never waits for the timeout)
+ * `null` after the grace, the table scrolls inside its own block instead (readiness never waits for the timeout)
  * and keeps doing so for the life of the mount, even if the element attaches later (no remount).
+ * The grace only runs on the narrow tier, the only one that uses `scrollElement`.
  */
-function useScrollElementWithGrace(scrollElement: HTMLElement | null | undefined): HTMLElement | null | undefined {
+function useScrollElementWithGrace(tier: Tier, scrollElement: HTMLElement | null | undefined): HTMLElement | null | undefined {
   const [fellBack, setFellBack] = useState(false);
   useEffect(() => {
-    if (scrollElement !== null || fellBack) return;
+    if (!runsScrollElementGrace(tier, scrollElement, fellBack)) return;
     const timer = setTimeout(() => setFellBack(true), SCROLL_ELEMENT_GRACE_MS);
     return () => clearTimeout(timer);
-  }, [scrollElement, fellBack]);
+  }, [tier, scrollElement, fellBack]);
   return effectiveScrollElement(scrollElement, fellBack);
 }
 
 export function Table({ block, data, mode, target, tier, format, reportSettled }: BlockComponentProps<TableProps | undefined>) {
   const env = useBlockEnvironment();
   const { messages, width } = env;
-  const scrollElement = useScrollElementWithGrace(env.scrollElement);
+  const scrollElement = useScrollElementWithGrace(tier, env.scrollElement);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
   const view: ViewProps = { block, mode, target, tier, format, messages, columns, scrollElement, width, reportSettled };
   let content;

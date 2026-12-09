@@ -2,8 +2,9 @@
 # .next/types and .next/dev/types, so it must not be tracked.
 /next-env.d.ts
 
-# PDFs written by scripts/print-pdf.mjs (a relative --out can land anywhere under the app).
-*.pdf
+# PDFs written by scripts/print-pdf.mjs with a relative --out when pnpm runs here (the repo root's
+# .gitignore covers the repo root). Only the top level: a PDF asset under public/ etc. stays trackable.
+/*.pdf
 
 # Safety net: `next dev` writes this file unless next.config.ts sets agentRules / experimental.agentUpgrade
 # to false. A nested AGENTS.md would be loaded by agents as project instructions.

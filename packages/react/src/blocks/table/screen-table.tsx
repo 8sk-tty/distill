@@ -1,5 +1,6 @@
-// Screen variant of the table: inline and ref data, plain rows or virtual rows, two scroll paths.
-import { useVirtualizer, useWindowVirtualizer, type Range } from "@tanstack/react-virtual";
+// Screen variant of the table: inline and ref data, plain rows or virtual rows, two scroll paths
+// (the block's own inner scroller, or the host's `scrollElement`).
+import { useVirtualizer, type Range } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { OVERSCAN_ROWS, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
@@ -42,9 +43,10 @@ export function ScreenTable(props: ScreenTableProps) {
   if (!shouldVirtualize(source.kind, source.total)) return <PlainTable {...props} />;
   if (tier === "narrow") {
     // `null` = the host's scroll container is not attached yet: the views wait (until their grace is over,
-    // after which they pass the page scroller, `undefined`, for good) and never mount this.
+    // after which they pass `undefined`, for good) and never mount this.
     if (props.scrollElement === null) return null;
-    return props.scrollElement ? <ElementPagedTable {...props} scrollElement={props.scrollElement} /> : <WindowPagedTable {...props} />;
+    // A host scroll container pages the rows; without one the narrow tier scrolls inside the block like wide.
+    if (props.scrollElement) return <ElementPagedTable {...props} scrollElement={props.scrollElement} />;
   }
   return <InnerScrollTable {...props} />;
 }
@@ -129,7 +131,7 @@ function PlainTable(props: ScreenTableProps) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Virtual rows, wide / medium tier: the body is an inner vertical scroller of a fixed max height.
+// Virtual rows without a host scroll container (every tier): the body is an inner vertical scroller of a fixed max height.
 // ---------------------------------------------------------------------------------------
 
 function InnerScrollTable(props: ScreenTableProps) {
@@ -158,12 +160,12 @@ function InnerScrollTable(props: ScreenTableProps) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Virtual rows, narrow tier: no inner vertical scroll. The page (or `scrollElement`) scrolls;
-// the table scrolls horizontally inside its own wrapper.
+// Virtual rows, narrow tier with a host `scrollElement`: no inner vertical scroll. The host element
+// scrolls; the table scrolls horizontally inside its own wrapper.
 // ---------------------------------------------------------------------------------------
 
-/** Offset of the first body row inside the scroll container (window or `scrollElement`). */
-function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement: HTMLElement | null | undefined): number {
+/** Offset of the first body row inside the host's `scrollElement`. */
+function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement: HTMLElement): number {
   const [margin, setMargin] = useState(0);
   const measureRef = useRef<() => void>(() => {});
   // Re-measured after every commit (cheap, guarded: state only changes with the value).
@@ -172,7 +174,7 @@ function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement
       const body = bodyRef.current;
       if (!body) return;
       const top = body.getBoundingClientRect().top;
-      const next = scrollElement ? top - scrollElement.getBoundingClientRect().top - scrollElement.clientTop + scrollElement.scrollTop : top + window.scrollY;
+      const next = top - scrollElement.getBoundingClientRect().top - scrollElement.clientTop + scrollElement.scrollTop;
       setMargin((prev) => (Math.abs(prev - next) < 1 ? prev : Math.round(next)));
     };
     measureRef.current();
@@ -184,10 +186,8 @@ function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement
     window.addEventListener("resize", measure);
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     observer?.observe(document.body);
-    if (scrollElement) {
-      observer?.observe(scrollElement);
-      if (scrollElement.firstElementChild) observer?.observe(scrollElement.firstElementChild);
-    }
+    observer?.observe(scrollElement);
+    if (scrollElement.firstElementChild) observer?.observe(scrollElement.firstElementChild);
     return () => {
       window.removeEventListener("resize", measure);
       observer?.disconnect();
@@ -211,20 +211,6 @@ function PagedTable({
       </TableElement>
     </ScrollRegion>
   );
-}
-
-function WindowPagedTable(props: ScreenTableProps) {
-  const bodyRef = useRef<HTMLTableSectionElement>(null);
-  const scrollMargin = useScrollMargin(bodyRef, undefined);
-  const virtualizer = useWindowVirtualizer({
-    count: props.source.total,
-    estimateSize: () => ROW_HEIGHT_PX,
-    overscan: OVERSCAN_ROWS,
-    rangeExtractor,
-    scrollMargin,
-  });
-  const indexes = virtualizer.getVirtualItems().map((item) => item.index);
-  return <PagedTable {...props} indexes={indexes} bodyRef={bodyRef} />;
 }
 
 function ElementPagedTable(props: ScreenTableProps & { scrollElement: HTMLElement }) {

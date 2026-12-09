@@ -119,16 +119,14 @@ describe("inline: plain or virtual rows", () => {
     expect(bodyRows).toBeLessThan(201);
     expect(html).toContain('aria-rowindex="2"'); // first body row = index 0 + 2
   });
-  test("an inner vertical scroller (focusable, named) on wide / medium; none on narrow", () => {
-    const wide = render(inline(300), { tier: "wide" }).html;
-    expect(wide).toMatch(/<div tabindex="0" role="region" aria-label="Orders" class="[^"]*ds:overflow-auto/);
-    expect(wide).toContain("max-height:");
-    expect(wide).toContain("ds:sticky");
-    const narrow = render(inline(300), { tier: "narrow" }).html;
-    expect(narrow).toContain("ds:overflow-x-auto");
-    expect(narrow).not.toContain("ds:overflow-auto");
-    expect(narrow).not.toContain("max-height");
-    expect(narrow).not.toContain("ds:sticky");
+  test("an inner vertical scroller (focusable, named, bounded) at every tier, narrow included", () => {
+    // Fix round 2 (option A): narrow no longer pages with the window; it scrolls inside the block like wide.
+    for (const tier of ["wide", "medium", "narrow"] as const) {
+      const html = render(inline(300), { tier }).html;
+      expect(html, tier).toMatch(/<div tabindex="0" role="region" aria-label="Orders" class="[^"]*ds:overflow-auto/);
+      expect(html, tier).toContain("max-height:");
+      expect(html, tier).toContain("ds:sticky");
+    }
   });
   test("no title: the focusable scroll region is still a named region (messages.tableRegion)", () => {
     const { html } = render(inline(3), { title: undefined });
@@ -270,8 +268,28 @@ describe("ref states", () => {
     // every row keeps the fixed height
     expect(count(html, new RegExp(`height:${ROW_HEIGHT_PX}px`, "g"))).toBeGreaterThanOrEqual(6);
   });
-  test("narrow tier: table scrolls horizontally in its wrapper, no inner vertical scroller", () => {
+  test("narrow tier without a scrollElement: the same bounded inner scroller as wide (it scrolls both ways)", () => {
     const { html } = render(ref(), { tier: "narrow" });
+    expect(html).toContain("ds:overflow-auto");
+    expect(html).toContain("max-height:");
+    expect(html).toContain("ds:sticky");
+    expect(html).toContain('aria-rowcount="100001"');
+  });
+  test("narrow tier with a scrollElement: no inner vertical scroller, the host element scrolls", () => {
+    const host = { ...env, scrollElement: {} as HTMLElement };
+    const html = renderToString(
+      <BlockEnvironmentContext.Provider value={host}>
+        <Table
+          block={{ id: "t", type: "table", title: "Orders", dataset: "ds", props: undefined }}
+          data={ref()}
+          mode="dashboard"
+          target="screen"
+          tier="narrow"
+          format={format}
+          reportSettled={() => {}}
+        />
+      </BlockEnvironmentContext.Provider>,
+    );
     expect(html).toContain("ds:overflow-x-auto");
     expect(html).not.toContain("ds:overflow-auto");
     expect(html).not.toContain("max-height");

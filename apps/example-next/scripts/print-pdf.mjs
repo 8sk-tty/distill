@@ -8,6 +8,7 @@
 //   pnpm --filter distill-example-next build
 //   pnpm --filter distill-example-next start --port 3000
 //   pnpm --filter distill-example-next pdf --url http://localhost:3000 --out report.pdf
+//   (run from the repo root or from apps/example-next: ./report.pdf lands there and is gitignored by both .gitignore files)
 //
 // Options: --url <base URL> (default http://localhost:3000), --out <file> (default .next/pdf/report.pdf,
 // gitignored; a relative --out resolves against the directory pnpm was run from, INIT_CWD, else the cwd),

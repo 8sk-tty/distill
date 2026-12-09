@@ -118,8 +118,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(f
   // One render-event guard per renderer, shared by the screen tree and the print copy.
   const [renderGuard] = useState(createRenderEventGuard);
   const internals = useMemo<RendererInternals>(
-    () => ({ dataPurpose: purpose, resolverKeys, documentVersion: version, readyTimeout, minRendererNeeded, claimRenderEvent: renderGuard.claim, className: props.className }),
-    [purpose, resolverKeys, version, readyTimeout, minRendererNeeded, renderGuard, props.className],
+    () => ({ dataPurpose: purpose, resolverKeys, documentVersion: version, readyTimeout, minRendererNeeded, claimRenderEvent: renderGuard.claim }),
+    [purpose, resolverKeys, version, readyTimeout, minRendererNeeded, renderGuard],
   );
   const ctx = useMemo<RenderContextValue | undefined>(
     () =>

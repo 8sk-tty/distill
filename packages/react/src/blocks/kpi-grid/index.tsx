@@ -1,9 +1,8 @@
 import type { KpiItem } from "@8sk-tty/distill-schema";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { Messages } from "../../internal/contracts.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus } from "../../types.ts";
-import { Card } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
 import { comparisonDirection, pickComparison, SENTIMENT_TEXT_CLASS } from "./logic.ts";
 
@@ -48,6 +47,32 @@ function widthKey(width: ReturnType<typeof useBlockEnvironment>["width"]): strin
   return width.kind === "grid" ? `grid:${width.span}` : `flow:${width.width}`;
 }
 
+/**
+ * The shared Card without its frame: the KPI items have their own border, so an outer border, background
+ * and padding would make a double one. Same rules as Card: a title that is empty or only whitespace and
+ * an empty description are absent; the section is named by its title (aria-labelledby) when there is one.
+ */
+function Frameless({ title, description, children }: { title: string | undefined; description: string | undefined; children: ReactNode }) {
+  const titleId = useId();
+  const hasTitle = title !== undefined && title.trim() !== "";
+  const hasDescription = description !== undefined && description !== "";
+  return (
+    <section aria-labelledby={hasTitle ? titleId : undefined} className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">
+      {(hasTitle || hasDescription) && (
+        <header className="ds:flex ds:flex-col ds:gap-1">
+          {hasTitle && (
+            <h3 id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
+              {title}
+            </h3>
+          )}
+          {hasDescription && <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
 export function KpiGrid({ block, mode, target, tier, format, reportSettled }: BlockComponentProps<KpiGridProps>) {
   const { width, messages } = useBlockEnvironment();
   const items = block.props.items;
@@ -66,10 +91,10 @@ export function KpiGrid({ block, mode, target, tier, format, reportSettled }: Bl
   // Narrow box → 2 columns; otherwise as many columns as fit. Classes are literal for the scanner.
   const columns = tier === "narrow" ? "ds:grid-cols-2" : "ds:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]";
   // The root carries the page-break rule for the whole block (title included). With no items the
-  // card (title, description) stays and shows the "empty" message inside it.
+  // title and description stay and the "empty" message follows them.
   return (
     <div className="ds:break-inside-avoid">
-      <Card title={block.title} description={presentText(block.description)}>
+      <Frameless title={block.title} description={presentText(block.description)}>
         {items.length === 0 ? (
           <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
             {messages.empty}
@@ -81,7 +106,7 @@ export function KpiGrid({ block, mode, target, tier, format, reportSettled }: Bl
             ))}
           </ul>
         )}
-      </Card>
+      </Frameless>
     </div>
   );
 }

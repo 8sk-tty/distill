@@ -36,7 +36,7 @@ export function PrintCopy() {
   return (
     <div
       ref={rootRef}
-      className={["ds-root", internals.className].filter(Boolean).join(" ")}
+      className="ds-root"
       {...{ [PRINT_COPY_ATTR]: "", [ATTR.mode]: "report", [ATTR.target]: "print", [ATTR.tier]: "print", [ATTR.theme]: ctx.theme }}
     >
       <RenderContext.Provider value={copyCtx}>
