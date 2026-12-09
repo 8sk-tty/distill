@@ -25,7 +25,13 @@ export interface GridCell<W extends SpanWidth = SpanWidth> {
  */
 export type GridPlan =
   | { kind: "grid"; columns: 12; cells: GridCell<GridWidth>[] }
-  | { kind: "flow"; stacked: boolean; columns: 1 | 2; cells: GridCell<FlowWidth>[]; rows: GridCell<FlowWidth>[][] };
+  | {
+      kind: "flow";
+      stacked: boolean;
+      columns: 1 | 2;
+      cells: GridCell<FlowWidth>[];
+      rows: GridCell<FlowWidth>[][];
+    };
 
 /**
  * How a grid places its (already visible) children: a 12-column grid on screen, or the report flow
@@ -37,7 +43,12 @@ export type GridPlan =
  * (`ownWidth` is flow half) gives every child flow half, one per row, with no pairing. The widths are the
  * shared constants of `resolveSpan`, so identity is stable across renders.
  */
-export function planGrid(nodes: readonly BlockNode[], mode: EffectiveMode, tier: Tier, ownWidth?: SpanWidth): GridPlan {
+export function planGrid(
+  nodes: readonly BlockNode[],
+  mode: EffectiveMode,
+  tier: Tier,
+  ownWidth?: SpanWidth,
+): GridPlan {
   const isFlow = mode === "report" || tier === "print";
   const shown = nodes.filter((node) => !rendersNothing(node, mode, isFlow));
   if (isFlow) {
@@ -49,7 +60,9 @@ export function planGrid(nodes: readonly BlockNode[], mode: EffectiveMode, tier:
       const width = resolveSpan(node.status === "ok" ? node.block.layout : undefined, mode, tier);
       return width.kind === "flow" ? [{ node, width, span: width.width === "half" ? 1 : 2 }] : [];
     });
-    const rows = pairForReport(cells.map((cell) => ({ item: cell, width: cell.width.width }))).map((row) => [...row]);
+    const rows = pairForReport(cells.map((cell) => ({ item: cell, width: cell.width.width }))).map(
+      (row) => [...row],
+    );
     return { kind: "flow", stacked: false, columns: 2, cells, rows };
   }
   const cells = shown.flatMap((node): GridCell<GridWidth>[] => {

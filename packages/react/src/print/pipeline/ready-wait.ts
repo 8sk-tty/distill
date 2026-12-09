@@ -22,7 +22,11 @@ export interface CopyProbe {
  * Readiness is re-checked after fonts and frames: the copy can start loading again meanwhile. All
  * rounds share ONE cap (`capMs` from the call), they do not each get a fresh one.
  */
-export async function waitForSettledCopy(probe: CopyProbe, signal: AbortSignal, capMs: number): Promise<boolean> {
+export async function waitForSettledCopy(
+  probe: CopyProbe,
+  signal: AbortSignal,
+  capMs: number,
+): Promise<boolean> {
   const deadline = probe.now() + capMs;
   for (;;) {
     while (probe.hasCopy() && !probe.isReady() && !signal.aborted) {

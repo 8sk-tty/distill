@@ -1,6 +1,18 @@
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus, Tier } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
@@ -67,7 +79,8 @@ function readChartProps(raw: unknown): ChartProps {
 function useStableArray<T>(next: readonly T[]): readonly T[] {
   const ref = useRef(next);
   const prev = ref.current;
-  if (prev !== next && (prev.length !== next.length || prev.some((v, i) => !Object.is(v, next[i])))) ref.current = next;
+  if (prev !== next && (prev.length !== next.length || prev.some((v, i) => !Object.is(v, next[i]))))
+    ref.current = next;
   return ref.current;
 }
 
@@ -114,7 +127,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Motion: only a dashboard on screen can animate, and only once the preference is known.
   const reducedMotion = useReducedMotion();
   const needsMotionPreference = mode === "dashboard" && target === "screen";
-  const waitingForMotion = decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
+  const waitingForMotion =
+    decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
   const animate = shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
 
   // Everything the painted output depends on, as primitives / stable identities (the data layer
@@ -124,7 +138,18 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const token = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [decision.view, waitingForMotion, propsKey, widthKey, mode, target, tier, animate, sourceRows, columns],
+    [
+      decision.view,
+      waitingForMotion,
+      propsKey,
+      widthKey,
+      mode,
+      target,
+      tier,
+      animate,
+      sourceRows,
+      columns,
+    ],
   );
 
   const [settled, setSettled] = useState<Settled | undefined>(undefined);
@@ -192,7 +217,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const observer = new MutationObserver((records) => {
       if (records.some((r) => !isInteractionMutation(r))) schedule();
     });
-    observer.observe(plot, { subtree: true, attributes: true, childList: true, characterData: true });
+    observer.observe(plot, {
+      subtree: true,
+      attributes: true,
+      childList: true,
+      characterData: true,
+    });
     // No self-timeout: a good chart never becomes a permanent error because it was slow to go quiet;
     // readyTimeout is the only backstop.
     schedule();
@@ -237,14 +267,24 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "empty") {
     body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>;
   } else if (decision.view === "loading" || waitingForMotion) {
-    body = <Skeleton height={target === "print" ? printChartSize(width).height : screenChartHeight(tier)} />;
+    body = (
+      <Skeleton
+        height={target === "print" ? printChartSize(width).height : screenChartHeight(tier)}
+      />
+    );
   } else {
     const labels = cp.series.map((s) => seriesLabel(s, columns));
     const legend = (
-      <ul data-distill-chart-legend="" className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-4 ds:gap-y-1 ds:p-0 ds:text-sm ds:text-muted-fg">
+      <ul
+        data-distill-chart-legend=""
+        className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-4 ds:gap-y-1 ds:p-0 ds:text-sm ds:text-muted-fg"
+      >
         {cp.series.map((s, i) => (
           <li key={`${s.field}:${i}`} className="ds:inline-flex ds:items-center ds:gap-1.5">
-            <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: seriesColor(i) }} />
+            <span
+              aria-hidden="true"
+              style={{ width: 10, height: 10, borderRadius: 2, background: seriesColor(i) }}
+            />
             {labels[i]}
           </li>
         ))}
@@ -329,14 +369,22 @@ function PlotArea(p: PlotAreaProps) {
     const s = cp.series.find((x) => x.field === field);
     return s?.format ?? columns.find((c) => c.key === field)?.format;
   };
-  const formatValue = (v: unknown, field: string) => format.number(typeof v === "number" ? v : null, seriesFormat(field));
+  const formatValue = (v: unknown, field: string) =>
+    format.number(typeof v === "number" ? v : null, seriesFormat(field));
   // The Y axis has one scale, so it uses the format of the first series.
   const yField = cp.series[0]?.field ?? "";
 
   const maxTicks = maxVisibleTicks(tier);
-  const xTicks = maxTicks === undefined ? undefined : thinValues(uniqueTickValues(rows.map((r) => r[X_KEY] as string | number | null)), maxTicks);
+  const xTicks =
+    maxTicks === undefined
+      ? undefined
+      : thinValues(uniqueTickValues(rows.map((r) => r[X_KEY] as string | number | null)), maxTicks);
 
-  const chartProps = { data: rows, margin: { top: 8, right: 20, bottom: 0, left: 0 }, accessibilityLayer: false } as const;
+  const chartProps = {
+    data: rows,
+    margin: { top: 8, right: 20, bottom: 0, left: 0 },
+    accessibilityLayer: false,
+  } as const;
   const stackId = cp.stacked ? "stack" : undefined;
   const common = { isAnimationActive: animate, animationDuration: ANIMATION_MS } as const;
 
@@ -349,9 +397,18 @@ function PlotArea(p: PlotAreaProps) {
       tickLine={false}
       axisLine={{ stroke: GRID }}
       tickFormatter={formatX}
-      {...(xTicks !== undefined ? { ticks: xTicks, interval: 0 } : { interval: "preserveStartEnd" as const })}
+      {...(xTicks !== undefined
+        ? { ticks: xTicks, interval: 0 }
+        : { interval: "preserveStartEnd" as const })}
     />,
-    <YAxis key="y" width="auto" tick={TICK} tickLine={false} axisLine={false} tickFormatter={(v: unknown) => formatValue(v, yField)} />,
+    <YAxis
+      key="y"
+      width="auto"
+      tick={TICK}
+      tickLine={false}
+      axisLine={false}
+      tickFormatter={(v: unknown) => formatValue(v, yField)}
+    />,
     // No hover/focus tooltip in print; on narrow screens it opens on tap (click), not hover.
     ...(printSize === undefined
       ? [
@@ -367,7 +424,13 @@ function PlotArea(p: PlotAreaProps) {
               const own = (item.payload as ChartRow | undefined)?.[field];
               return formatValue(own ?? value, field);
             }}
-            contentStyle={{ background: "var(--ds-card)", color: "var(--ds-card-fg)", border: `1px solid ${GRID}`, borderRadius: "var(--ds-radius)", fontSize: 12 }}
+            contentStyle={{
+              background: "var(--ds-card)",
+              color: "var(--ds-card-fg)",
+              border: `1px solid ${GRID}`,
+              borderRadius: "var(--ds-radius)",
+              fontSize: 12,
+            }}
             labelStyle={{ color: "var(--ds-card-fg)" }}
             itemStyle={{ color: "var(--ds-card-fg)" }}
             cursor={{ fill: CURSOR_FILL, stroke: GRID }}
@@ -378,7 +441,18 @@ function PlotArea(p: PlotAreaProps) {
       const color = seriesColor(i);
       const name = p.labels[i];
       const key = `${s.field}:${i}`;
-      if (p.chartType === "bar") return <Bar key={key} dataKey={s.field} name={name} fill={color} stackId={stackId} maxBarSize={48} {...common} />;
+      if (p.chartType === "bar")
+        return (
+          <Bar
+            key={key}
+            dataKey={s.field}
+            name={name}
+            fill={color}
+            stackId={stackId}
+            maxBarSize={48}
+            {...common}
+          />
+        );
       if (p.chartType === "line")
         return (
           <Line
@@ -424,7 +498,11 @@ function PlotArea(p: PlotAreaProps) {
       role="img"
       aria-label={p.label}
       data-distill-chart-plot=""
-      style={printSize ? { width: printSize.width, height: printSize.height } : { width: "100%", height: p.screenHeight }}
+      style={
+        printSize
+          ? { width: printSize.width, height: printSize.height }
+          : { width: "100%", height: p.screenHeight }
+      }
     >
       {printSize ? (
         chart(printSize)

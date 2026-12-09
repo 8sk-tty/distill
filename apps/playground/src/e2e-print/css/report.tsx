@@ -7,13 +7,30 @@ import { hostTheme, probe, reportDocument } from "./doc.ts";
 function Report({ target }: { target: "screen" | "print" }): ReactElement {
   const theme = hostTheme();
   const { onReady } = probe();
-  return <DistillRenderer document={reportDocument} mode="report" target={target} theme={theme} onReady={onReady} />;
+  return (
+    <DistillRenderer
+      document={reportDocument}
+      mode="report"
+      target={target}
+      theme={theme}
+      onReady={onReady}
+    />
+  );
 }
 
 /** A host shell the print CSS has to see through: padding, a fixed-height scroll area, a flex row with a sidebar, host-only UI. */
 function HostShell({ children }: { children: ReactElement }): ReactElement {
   return (
-    <div data-host="shell" style={{ display: "flex", height: "100vh", overflow: "hidden", background: "#222", padding: 24 }}>
+    <div
+      data-host="shell"
+      style={{
+        display: "flex",
+        height: "100vh",
+        overflow: "hidden",
+        background: "#222",
+        padding: 24,
+      }}
+    >
       <aside data-host="sidebar" style={{ width: 200, background: "#444", color: "#fff" }}>
         host sidebar
       </aside>
@@ -39,10 +56,27 @@ function PrintRootAndPortal(): ReactElement {
   return (
     <>
       <div data-host="content">
-        <DistillRenderer document={reportDocument} mode="report" target="print" theme={theme} onReady={onReady} />
+        <DistillRenderer
+          document={reportDocument}
+          mode="report"
+          target="print"
+          theme={theme}
+          onReady={onReady}
+        />
       </div>
       {createPortal(
-        <div data-distill-print-portal="" inert aria-hidden="true" style={{ position: "absolute", left: "-10000px", top: 0, width: "210mm", pointerEvents: "none" }}>
+        <div
+          data-distill-print-portal=""
+          inert
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: "-10000px",
+            top: 0,
+            width: "210mm",
+            pointerEvents: "none",
+          }}
+        >
           <div data-distill-print-copy="" data-distill-target="print">
             <DistillRenderer document={reportDocument} mode="report" target="print" theme={theme} />
           </div>

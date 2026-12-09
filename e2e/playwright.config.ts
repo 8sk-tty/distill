@@ -10,7 +10,11 @@ const port = Number(process.env.PLAYGROUND_PORT ?? 5173);
 // - E2E_NEXT=1: apps/example-next (next dev) on NEXT_PORT (default 3100).
 // Specs that need them read the same variables and skip when the flag is not set.
 const hostPortBase = Number(process.env.HOST_PORT_BASE ?? 5274);
-export const hostPorts = { tw4: hostPortBase, tw3: hostPortBase + 1, plain: hostPortBase + 2 } as const;
+export const hostPorts = {
+  tw4: hostPortBase,
+  tw3: hostPortBase + 1,
+  plain: hostPortBase + 2,
+} as const;
 export const nextPort = Number(process.env.NEXT_PORT ?? 3100);
 const hostServers = process.env.E2E_HOSTS
   ? (Object.entries(hostPorts) as [keyof typeof hostPorts, number][]).map(([name, p]) => ({

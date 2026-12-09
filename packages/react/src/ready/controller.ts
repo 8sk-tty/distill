@@ -71,7 +71,8 @@ export const MAX_TIMER_MS = 2_147_483_647;
 /** Real environment. `document` / `requestAnimationFrame` are read at call time (SSR safe). */
 export const browserEnv: ReadinessEnv = {
   now: () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
-  defer: (fn) => (typeof queueMicrotask === "function" ? queueMicrotask(fn) : void Promise.resolve().then(fn)),
+  defer: (fn) =>
+    typeof queueMicrotask === "function" ? queueMicrotask(fn) : void Promise.resolve().then(fn),
   setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
   afterPaint(done) {
@@ -83,7 +84,9 @@ export const browserEnv: ReadinessEnv = {
       return undefined;
     };
     const fonts: Promise<unknown> =
-      typeof document !== "undefined" && document.fonts?.ready ? document.fonts.ready.catch(() => undefined) : Promise.resolve();
+      typeof document !== "undefined" && document.fonts?.ready
+        ? document.fonts.ready.catch(() => undefined)
+        : Promise.resolve();
     void fonts.then(() => {
       if (cancelled) return;
       frame = raf(() => {
@@ -95,7 +98,8 @@ export const browserEnv: ReadinessEnv = {
     });
     return () => {
       cancelled = true;
-      if (frame !== undefined && typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame);
+      if (frame !== undefined && typeof cancelAnimationFrame === "function")
+        cancelAnimationFrame(frame);
     };
   },
 };
@@ -360,7 +364,8 @@ export class ReadinessCore implements ReadinessController {
     if (entry.status !== undefined) return; // the first status of an epoch wins
     entry.status = status;
     const gen = this.gen;
-    if (gen !== null && gen.phase !== "done" && status === "error" && !gen.timedOut.has(entry.id)) gen.errorIds.add(entry.id);
+    if (gen !== null && gen.phase !== "done" && status === "error" && !gen.timedOut.has(entry.id))
+      gen.errorIds.add(entry.id);
     this.evaluate();
   }
 
@@ -458,14 +463,21 @@ export class BlockBinding {
   commit(inputs: readonly unknown[], async: boolean, fn?: Reporter): void {
     const reg = this.reg;
     if (reg === null) return;
-    if (fn !== undefined && (this.cache === null || this.cache.key !== reg.key || !sameInputs(this.cache.inputs, inputs))) {
+    if (
+      fn !== undefined &&
+      (this.cache === null || this.cache.key !== reg.key || !sameInputs(this.cache.inputs, inputs))
+    ) {
       this.cache = { key: reg.key, inputs, fn };
     }
     if (!sameInputs(reg.inputs, inputs)) {
       // A report from before this change belongs to the old output. Only a report made since
       // the previous commit (i.e. by this render's effects) for equal inputs may survive.
       const report = this.reported;
-      if (report !== null && (report.commits !== this.commits || !sameInputs(report.inputs, inputs))) this.reported = null;
+      if (
+        report !== null &&
+        (report.commits !== this.commits || !sameInputs(report.inputs, inputs))
+      )
+        this.reported = null;
       reg.update(inputs);
     }
     this.commits++;

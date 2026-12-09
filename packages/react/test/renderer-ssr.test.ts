@@ -9,12 +9,18 @@ import type { DistillRendererProps } from "../src/types.ts";
 
 const SAMPLES = join(import.meta.dirname, "../../../samples");
 const sample = (name: string) => JSON.parse(readFileSync(join(SAMPLES, `${name}.json`), "utf8"));
-const html = (props: Partial<DistillRendererProps> & { document: unknown }) => renderToStaticMarkup(createElement(DistillRenderer, props));
+const html = (props: Partial<DistillRendererProps> & { document: unknown }) =>
+  renderToStaticMarkup(createElement(DistillRenderer, props));
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 
 describe("root element", () => {
   test("attributes, class, container-type and theme", () => {
-    const out = html({ document: sample("clean/kpi-dashboard"), mode: "report", theme: "shadcn", className: "mine" });
+    const out = html({
+      document: sample("clean/kpi-dashboard"),
+      mode: "report",
+      theme: "shadcn",
+      className: "mine",
+    });
     expect(out).toContain("data-distill-root");
     expect(out).toContain('data-distill-mode="report"');
     expect(out).toContain('data-distill-target="screen"');
@@ -30,10 +36,14 @@ describe("root element", () => {
     expect(out).not.toContain("container-type");
   });
   test('mode "slides" is rendered as report', () => {
-    expect(html({ document: sample("clean/kpi-dashboard"), mode: "slides" })).toContain('data-distill-mode="report"');
+    expect(html({ document: sample("clean/kpi-dashboard"), mode: "slides" })).toContain(
+      'data-distill-mode="report"',
+    );
   });
   test("the print copy is not mounted eagerly", () => {
-    expect(html({ document: sample("clean/kpi-dashboard") })).not.toContain("data-distill-print-copy");
+    expect(html({ document: sample("clean/kpi-dashboard") })).not.toContain(
+      "data-distill-print-copy",
+    );
   });
 });
 
@@ -65,14 +75,21 @@ describe("banner and fallbacks", () => {
   test("reserved chart type: that block falls back as unsupported, the sibling renders", () => {
     const out = html({ document: sample("reserved/pie-chart") });
     expect(out).toContain('data-fallback="unsupported"');
-    expect(out).toContain("data-distill-block=\"after\"");
+    expect(out).toContain('data-distill-block="after"');
   });
   test("url dataset: the table falls back as unsupported", () => {
-    expect(html({ document: sample("reserved/url-dataset") })).toContain('data-fallback="unsupported"');
+    expect(html({ document: sample("reserved/url-dataset") })).toContain(
+      'data-fallback="unsupported"',
+    );
   });
   test("a ref table without a resolver falls back as missing-resolver; with one it does not", () => {
-    expect(html({ document: sample("clean/ref-table") })).toContain('data-fallback="missing-resolver"');
-    const withResolver = html({ document: sample("clean/ref-table"), resolvers: { orders: async () => ({ rows: [], total: 0 }) } });
+    expect(html({ document: sample("clean/ref-table") })).toContain(
+      'data-fallback="missing-resolver"',
+    );
+    const withResolver = html({
+      document: sample("clean/ref-table"),
+      resolvers: { orders: async () => ({ rows: [], total: 0 }) },
+    });
     expect(withResolver).not.toContain("missing-resolver");
   });
 });
@@ -100,7 +117,10 @@ describe("hidden blocks (R3)", () => {
     expect(rep).not.toContain('data-distill-block="dash-only"');
   });
   test("a hidden root mounts nothing", () => {
-    const out = html({ document: { ...doc, root: { ...doc.root, visibility: ["report"] } }, mode: "dashboard" });
+    const out = html({
+      document: { ...doc, root: { ...doc.root, visibility: ["report"] } },
+      mode: "dashboard",
+    });
     expect(out).not.toContain("data-distill-block");
   });
 });
@@ -108,7 +128,15 @@ describe("hidden blocks (R3)", () => {
 describe("custom blocks", () => {
   test("an unregistered custom block is an invalid fallback; the document survives", () => {
     const out = html({
-      document: { version: "1", meta: { title: "t" }, root: { id: "root", type: "grid", children: [{ id: "c", type: "custom", name: "funnel", props: {} }] } },
+      document: {
+        version: "1",
+        meta: { title: "t" },
+        root: {
+          id: "root",
+          type: "grid",
+          children: [{ id: "c", type: "custom", name: "funnel", props: {} }],
+        },
+      },
     });
     expect(out).toContain("data-fallback");
   });

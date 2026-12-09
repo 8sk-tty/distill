@@ -2,8 +2,23 @@
 import { describe, expect, test } from "bun:test";
 import type { Column, Row } from "@8sk-tty/distill-schema";
 import { REF_PAGE_SIZE } from "../src/internal/constants.ts";
-import type { DatasetState, InlineDatasetState, PrintDatasetState, RefDatasetState, Resolver } from "../src/types.ts";
-import { harness, inlineEntry, makeRows, ok, ORDER_COLUMNS, refEntry, request, tick } from "./data-helpers.ts";
+import type {
+  DatasetState,
+  InlineDatasetState,
+  PrintDatasetState,
+  RefDatasetState,
+  Resolver,
+} from "../src/types.ts";
+import {
+  harness,
+  inlineEntry,
+  makeRows,
+  ok,
+  ORDER_COLUMNS,
+  refEntry,
+  request,
+  tick,
+} from "./data-helpers.ts";
 
 const ref = (s: DatasetState | undefined) => s as RefDatasetState;
 
@@ -66,7 +81,11 @@ describe("resolver results are normalised once at ingestion (1, 5)", () => {
    * (null rows). 150k entries are enough to overflow a spread call (the failure this guards
    * against); the garbage tail proves the cut happens BEFORE row validation.
    */
-  const naivePage = () => [...makeRows(0, REF_PAGE_SIZE), ...new Array<null>(150_000 - REF_PAGE_SIZE).fill(null)] as never[];
+  const naivePage = () =>
+    [
+      ...makeRows(0, REF_PAGE_SIZE),
+      ...new Array<null>(150_000 - REF_PAGE_SIZE).fill(null),
+    ] as never[];
 
   test("a page longer than pageSize is cut to pageSize (a naive resolver returning 150k rows)", async () => {
     const big = naivePage();
@@ -86,9 +105,12 @@ describe("resolver results are normalised once at ingestion (1, 5)", () => {
     // loaded machine.) Every page answers with the same naive 150k-entry array.
     const big = naivePage();
     const h = harness({ resolvers: { orders: async () => ({ rows: big, total: 250 }) } });
-    const print = h.store.createConsumer(request({ purpose: "print", maxRows: Number.POSITIVE_INFINITY, blockId: "p" }));
+    const print = h.store.createConsumer(
+      request({ purpose: "print", maxRows: Number.POSITIVE_INFINITY, blockId: "p" }),
+    );
     print.subscribe(() => {});
-    for (let i = 0; i < 100 && (print.read() as PrintDatasetState).status === "loading"; i++) await tick();
+    for (let i = 0; i < 100 && (print.read() as PrintDatasetState).status === "loading"; i++)
+      await tick();
     let state: PrintDatasetState | undefined;
     expect(() => (state = print.read() as PrintDatasetState)).not.toThrow();
     expect(state).toMatchObject({ kind: "print", status: "ready", total: 250, omitted: 0 });
@@ -98,24 +120,62 @@ describe("resolver results are normalised once at ingestion (1, 5)", () => {
     screen.state().ensureRange(0, 250);
     await tick();
     let snapshot: PrintDatasetState | undefined;
-    expect(() => (snapshot = screen.consumer.read("snapshot", Number.POSITIVE_INFINITY) as PrintDatasetState)).not.toThrow();
+    expect(
+      () =>
+        (snapshot = screen.consumer.read(
+          "snapshot",
+          Number.POSITIVE_INFINITY,
+        ) as PrintDatasetState),
+    ).not.toThrow();
     expect(snapshot?.rows.length).toBe(250);
   }, 120_000);
 });
 
 describe("inline sorted rows live as long as a consumer uses that sort (2)", () => {
   test("12 different sorts across 12 consumers: every getSnapshot is stable, interleaved", () => {
-    const rows: Row[] = Array.from({ length: 30 }, (_, i) => ({ id: `r${(i * 7) % 30}`, n: (i * 11) % 30, day: "2024-01-01" }));
+    const rows: Row[] = Array.from({ length: 30 }, (_, i) => ({
+      id: `r${(i * 7) % 30}`,
+      n: (i * 11) % 30,
+      day: "2024-01-01",
+    }));
     const h = harness({ datasets: { t: inlineEntry(rows) } });
     const sorts = [
-      [{ field: "n", dir: "asc" }], [{ field: "n", dir: "desc" }],
-      [{ field: "id", dir: "asc" }], [{ field: "id", dir: "desc" }],
-      [{ field: "day", dir: "asc" }], [{ field: "day", dir: "desc" }],
-      [{ field: "n", dir: "asc" }, { field: "id", dir: "asc" }], [{ field: "n", dir: "asc" }, { field: "id", dir: "desc" }],
-      [{ field: "n", dir: "desc" }, { field: "id", dir: "asc" }], [{ field: "n", dir: "desc" }, { field: "id", dir: "desc" }],
-      [{ field: "id", dir: "asc" }, { field: "n", dir: "asc" }], [{ field: "id", dir: "desc" }, { field: "n", dir: "desc" }],
+      [{ field: "n", dir: "asc" }],
+      [{ field: "n", dir: "desc" }],
+      [{ field: "id", dir: "asc" }],
+      [{ field: "id", dir: "desc" }],
+      [{ field: "day", dir: "asc" }],
+      [{ field: "day", dir: "desc" }],
+      [
+        { field: "n", dir: "asc" },
+        { field: "id", dir: "asc" },
+      ],
+      [
+        { field: "n", dir: "asc" },
+        { field: "id", dir: "desc" },
+      ],
+      [
+        { field: "n", dir: "desc" },
+        { field: "id", dir: "asc" },
+      ],
+      [
+        { field: "n", dir: "desc" },
+        { field: "id", dir: "desc" },
+      ],
+      [
+        { field: "id", dir: "asc" },
+        { field: "n", dir: "asc" },
+      ],
+      [
+        { field: "id", dir: "desc" },
+        { field: "n", dir: "desc" },
+      ],
     ] as const;
-    const consumers = sorts.map((sort, i) => h.store.createConsumer(request({ datasetKey: "t", blockId: `b${i}`, sort: sort.map((s) => ({ ...s })) })));
+    const consumers = sorts.map((sort, i) =>
+      h.store.createConsumer(
+        request({ datasetKey: "t", blockId: `b${i}`, sort: sort.map((s) => ({ ...s })) }),
+      ),
+    );
     const first = consumers.map((c) => c.read() as InlineDatasetState);
     for (let round = 0; round < 3; round++) {
       consumers.forEach((c, i) => {
@@ -124,13 +184,20 @@ describe("inline sorted rows live as long as a consumer uses that sort (2)", () 
       });
     }
     // consumers with the same sort still share the sorted array
-    const twin = h.store.createConsumer(request({ datasetKey: "t", blockId: "twin", sort: [{ field: "n", dir: "asc" }] }));
+    const twin = h.store.createConsumer(
+      request({ datasetKey: "t", blockId: "twin", sort: [{ field: "n", dir: "asc" }] }),
+    );
     expect((twin.read() as InlineDatasetState).rows).toBe((first[0] as InlineDatasetState).rows);
   });
 
   test("a locale change still re-sorts, and the new result is stable too", () => {
-    const h = harness({ datasets: { t: inlineEntry([{ id: "z" }, { id: "ä" }, { id: "a" }]) }, locale: "de" });
-    const c = h.store.createConsumer(request({ datasetKey: "t", sort: [{ field: "id", dir: "asc" }] }));
+    const h = harness({
+      datasets: { t: inlineEntry([{ id: "z" }, { id: "ä" }, { id: "a" }]) },
+      locale: "de",
+    });
+    const c = h.store.createConsumer(
+      request({ datasetKey: "t", sort: [{ field: "id", dir: "asc" }] }),
+    );
     c.read();
     h.store.setLocale("sv");
     const a = c.read();
@@ -144,7 +211,10 @@ describe("pages are shared per sourceKey; validation and diagnostics run PER DAT
     { key: "id", type: "string" },
     { key: "n", type: "boolean" }, // the shared rows hold numbers: a mismatch for dataset b only
   ];
-  const datasets = () => ({ a: refEntry("orders", ORDER_COLUMNS), b: ok({ type: "ref", sourceKey: "orders", columns: colsB }) });
+  const datasets = () => ({
+    a: refEntry("orders", ORDER_COLUMNS),
+    b: ok({ type: "ref", sourceKey: "orders", columns: colsB }),
+  });
 
   test("one resolver call serves both datasets; each is validated against its own columns, path and block", async () => {
     const h = harness({ datasets: datasets() });
@@ -165,7 +235,9 @@ describe("pages are shared per sourceKey; validation and diagnostics run PER DAT
     expect(h.reports().length).toBe(0);
     mount(h, { datasetKey: "b", blockId: "blockB" });
     expect(h.fake.calls.length).toBe(1);
-    expect(h.reports().filter((d) => d.code === "cell_type_mismatch")).toMatchObject([{ path: ["datasets", "b", "columns", 1], blockId: "blockB" }]);
+    expect(h.reports().filter((d) => d.code === "cell_type_mismatch")).toMatchObject([
+      { path: ["datasets", "b", "columns", 1], blockId: "blockB" },
+    ]);
   });
 
   test("a missing resolver is reported for EVERY dataset that needs the source, each with its own block", () => {
@@ -173,7 +245,10 @@ describe("pages are shared per sourceKey; validation and diagnostics run PER DAT
     mount(h, { datasetKey: "a", blockId: "blockA" });
     mount(h, { datasetKey: "b", blockId: "blockB" });
     const found = h.reports().filter((d) => d.code === "resolver_missing");
-    expect(found.map((d) => d.path)).toEqual([["datasets", "a", "sourceKey"], ["datasets", "b", "sourceKey"]]);
+    expect(found.map((d) => d.path)).toEqual([
+      ["datasets", "a", "sourceKey"],
+      ["datasets", "b", "sourceKey"],
+    ]);
     expect(found.map((d) => d.blockId)).toEqual(["blockA", "blockB"]);
     expect(h.onResolverError.mock.calls.length).toBe(0);
   });
@@ -186,6 +261,11 @@ describe("pages are shared per sourceKey; validation and diagnostics run PER DAT
     const b = h.store.createConsumer(request({ datasetKey: "b", blockId: "blockB" }));
     a.subscribe(() => {});
     b.subscribe(() => {});
-    expect(h.reports().filter((d) => d.code === "resolver_missing").map((d) => d.path[1])).toEqual(["a", "b"]);
+    expect(
+      h
+        .reports()
+        .filter((d) => d.code === "resolver_missing")
+        .map((d) => d.path[1]),
+    ).toEqual(["a", "b"]);
   });
 });

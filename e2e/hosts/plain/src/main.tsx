@@ -34,7 +34,8 @@ const doc = samples[sampleName];
  */
 function sheetLoaded(link: HTMLLinkElement): Promise<void> {
   const check = (): void => {
-    if (!link.sheet || link.sheet.cssRules.length === 0) throw new Error(`host stylesheet is missing or empty: ${link.href}`);
+    if (!link.sheet || link.sheet.cssRules.length === 0)
+      throw new Error(`host stylesheet is missing or empty: ${link.href}`);
   };
   if (link.sheet) return Promise.resolve().then(check);
   return new Promise((resolve, reject) => {
@@ -50,13 +51,19 @@ function sheetLoaded(link: HTMLLinkElement): Promise<void> {
       },
       { once: true },
     );
-    link.addEventListener("error", () => reject(new Error(`host stylesheet failed to load: ${link.href}`)), { once: true });
+    link.addEventListener(
+      "error",
+      () => reject(new Error(`host stylesheet failed to load: ${link.href}`)),
+      { once: true },
+    );
   });
 }
 
 async function placeStyles(): Promise<void> {
   const html = document.documentElement;
-  const hostLink = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href="/host.css"]');
+  const hostLink = document.querySelector<HTMLLinkElement>(
+    'link[rel="stylesheet"][href="/host.css"]',
+  );
   if (!hostLink) throw new Error("host stylesheet link missing");
   await sheetLoaded(hostLink);
   const extra = document.createElement("style");
@@ -84,7 +91,12 @@ async function placeStyles(): Promise<void> {
 /** Same resolver wiring as the e2e page (apps/playground/src/e2e/main.tsx), without the probe. */
 function resolversFor(): Record<string, Resolver> {
   const out: Record<string, Resolver> = {};
-  const datasets = (doc as { datasets?: Record<string, { type?: string; sourceKey?: string; columns?: Column[] }> }).datasets ?? {};
+  const datasets =
+    (
+      doc as {
+        datasets?: Record<string, { type?: string; sourceKey?: string; columns?: Column[] }>;
+      }
+    ).datasets ?? {};
   for (const ds of Object.values(datasets)) {
     if (ds.type === "ref" && ds.sourceKey) out[ds.sourceKey] = mockResolver(ds.columns ?? [], 40);
   }

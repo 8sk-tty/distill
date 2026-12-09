@@ -2,7 +2,15 @@
  * Public types of `@8sk-tty/distill` (design ch.13, ADR 0002 "Renderer 側の公開型").
  * Fixed in v0.1: later phases only add optional fields.
  */
-import type { Cell, Column, Diagnostic, DistillDocument, Format, Row, SchemaBlockDefinition } from "@8sk-tty/distill-schema";
+import type {
+  Cell,
+  Column,
+  Diagnostic,
+  DistillDocument,
+  Format,
+  Row,
+  SchemaBlockDefinition,
+} from "@8sk-tty/distill-schema";
 import type { ComponentType } from "react";
 import type { z } from "zod";
 
@@ -61,7 +69,10 @@ export interface ResolverResult {
 export type Resolver = (query: ResolverQuery) => Promise<ResolverResult>;
 
 /** State of one row of a ref dataset on screen. */
-export type RowState = { state: "loaded"; row: Row } | { state: "pending" } | { state: "failed"; error: unknown };
+export type RowState =
+  | { state: "loaded"; row: Row }
+  | { state: "pending" }
+  | { state: "failed"; error: unknown };
 
 /**
  * Data given to a block. Every variant has `kind`, `status` and `columns`; `total` is the row
@@ -143,7 +154,14 @@ export type SettleStatus = "success" | "empty" | "error";
 
 /** What every block component receives, built-in or custom (design ch.13). */
 export interface BlockComponentProps<P = unknown> {
-  block: { id: string; type: string; title?: string; description?: string; dataset?: string; props: P };
+  block: {
+    id: string;
+    type: string;
+    title?: string;
+    description?: string;
+    dataset?: string;
+    props: P;
+  };
   data?: DatasetState;
   mode: Mode;
   target: Target;

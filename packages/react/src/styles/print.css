@@ -62,7 +62,14 @@
       --ds-chart-4: var(--distill-chart-4, oklch(0.6 0.2 330)) !important;
       --ds-chart-5: var(--distill-chart-5, oklch(0.75 0.14 95)) !important;
       --ds-radius: var(--distill-radius, 0.5rem) !important;
-      --ds-font-sans: var(--distill-font-sans, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji") !important;
+      --ds-font-sans: var(
+        --distill-font-sans,
+        ui-sans-serif,
+        system-ui,
+        sans-serif,
+        "Apple Color Emoji",
+        "Segoe UI Emoji"
+      ) !important;
     }
 
     /* Break rules (design ch.7). kpi_grid and insight carry `break-inside: avoid` on their block root already. */
@@ -84,15 +91,21 @@
     /* Keep the print roots, the portal that holds the offscreen copy, their ancestors and their descendants;
        hide every other element of the body (host UI), so a `target="print"` root nested in the host's layout
        and the portal copy both work. */
-    html[data-distill-printing] body
-      *:not(.ds-root[data-distill-target="print"]):not(:has(.ds-root[data-distill-target="print"], [data-distill-print-portal])):not(.ds-root[data-distill-target="print"] *):not([data-distill-print-portal]):not([data-distill-print-portal] *) {
+    html[data-distill-printing]
+      body
+      *:not(.ds-root[data-distill-target="print"]):not(
+        :has(.ds-root[data-distill-target="print"], [data-distill-print-portal])
+      ):not(.ds-root[data-distill-target="print"] *):not([data-distill-print-portal]):not(
+        [data-distill-print-portal] *
+      ) {
       display: none !important;
     }
 
     /* A `target="print"` root mounted in the page AND the pipeline's portal copy would print the report twice:
        while the portal exists, hide the print roots that are not inside it. A lone `target="print"` (no portal)
        is not matched and still prints. */
-    html[data-distill-printing]:has([data-distill-print-portal]) .ds-root[data-distill-target="print"]:not([data-distill-print-portal] *) {
+    html[data-distill-printing]:has([data-distill-print-portal])
+      .ds-root[data-distill-target="print"]:not([data-distill-print-portal] *) {
       display: none !important;
     }
 
@@ -105,7 +118,9 @@
     }
     html[data-distill-printing],
     html[data-distill-printing] body,
-    html[data-distill-printing] body :has(.ds-root[data-distill-target="print"], [data-distill-print-portal]) {
+    html[data-distill-printing]
+      body
+      :has(.ds-root[data-distill-target="print"], [data-distill-print-portal]) {
       display: block !important;
       position: static !important;
       width: auto !important;

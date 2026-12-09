@@ -16,11 +16,14 @@ export function refColumnsBySourceKey(doc: unknown): Map<string, Column[]> {
   const datasets = (doc as { datasets?: unknown } | null)?.datasets;
   if (typeof datasets !== "object" || datasets === null) return out;
   for (const ds of Object.values(datasets as Record<string, RefDataset | null>)) {
-    if (ds?.type !== "ref" || typeof ds.sourceKey !== "string" || !Array.isArray(ds.columns)) continue;
+    if (ds?.type !== "ref" || typeof ds.sourceKey !== "string" || !Array.isArray(ds.columns))
+      continue;
     const columns = out.get(ds.sourceKey) ?? [];
     for (const c of ds.columns) {
-      if (typeof c !== "object" || c === null || typeof (c as { key?: unknown }).key !== "string") continue;
-      if (!columns.some((existing) => existing.key === (c as Column).key)) columns.push(c as Column);
+      if (typeof c !== "object" || c === null || typeof (c as { key?: unknown }).key !== "string")
+        continue;
+      if (!columns.some((existing) => existing.key === (c as Column).key))
+        columns.push(c as Column);
     }
     out.set(ds.sourceKey, columns);
   }

@@ -18,7 +18,13 @@ function contentWidth(el: HTMLElement): number {
   const rect = el.getBoundingClientRect();
   const style = getComputedStyle(el);
   const px = (v: string) => Number.parseFloat(v) || 0;
-  return rect.width - px(style.paddingLeft) - px(style.paddingRight) - px(style.borderLeftWidth) - px(style.borderRightWidth);
+  return (
+    rect.width -
+    px(style.paddingLeft) -
+    px(style.paddingRight) -
+    px(style.borderLeftWidth) -
+    px(style.borderRightWidth)
+  );
 }
 
 /**

@@ -1,12 +1,24 @@
 // Fixtures of the T2.6 print e2e (e2e/tests/print.spec.ts): a multi-page report with host chrome and a 2 s resolver.
-import { DistillRenderer, useDistillPrint, type DistillHandle, type Resolver, type Row, type Theme } from "@8sk-tty/distill";
+import {
+  DistillRenderer,
+  useDistillPrint,
+  type DistillHandle,
+  type Resolver,
+  type Row,
+  type Theme,
+} from "@8sk-tty/distill";
 import { useMemo, useRef, type ReactElement } from "react";
 import { pdfDocument, REMOTE_ROWS, RESOLVER_DELAY_MS } from "./pdf-doc.ts";
 
 declare global {
   interface Window {
     /** Timeline of the slow resolver and of readiness (performance.now() ms), read by the spec. */
-    __pdfFixture?: { resolverStart?: number; resolverDone?: number; readyAt?: number; errors?: number };
+    __pdfFixture?: {
+      resolverStart?: number;
+      resolverDone?: number;
+      readyAt?: number;
+      errors?: number;
+    };
   }
 }
 
@@ -17,7 +29,8 @@ function slowResolver(): Resolver {
     probe.resolverStart ??= performance.now();
     await new Promise((resolve) => setTimeout(resolve, RESOLVER_DELAY_MS));
     const rows: Row[] = [];
-    for (let i = page * pageSize; i < Math.min((page + 1) * pageSize, REMOTE_ROWS); i++) rows.push({ id: `REMOTE-${i + 1}`, value: (i + 1) * 10 });
+    for (let i = page * pageSize; i < Math.min((page + 1) * pageSize, REMOTE_ROWS); i++)
+      rows.push({ id: `REMOTE-${i + 1}`, value: (i + 1) * 10 });
     probe.resolverDone = performance.now();
     return { rows, total: REMOTE_ROWS };
   };
@@ -39,11 +52,13 @@ const SHADCN_HOST_VARS: Record<string, string> = {
 /** `?theme=shadcn`: the shadcn theme chain with the host variables above. Otherwise the default theme. */
 function pdfTheme(): Theme {
   if (new URLSearchParams(location.search).get("theme") !== "shadcn") return "default";
-  for (const [name, value] of Object.entries(SHADCN_HOST_VARS)) document.documentElement.style.setProperty(name, value);
+  for (const [name, value] of Object.entries(SHADCN_HOST_VARS))
+    document.documentElement.style.setProperty(name, value);
   return "shadcn";
 }
 
-const onReady = ({ errors }: { errors: number }) => Object.assign((window.__pdfFixture ??= {}), { readyAt: performance.now(), errors });
+const onReady = ({ errors }: { errors: number }) =>
+  Object.assign((window.__pdfFixture ??= {}), { readyAt: performance.now(), errors });
 
 /** The report as a `target="print"` mount (automated PDF), inside host chrome that must not reach the print. */
 function PdfDirect(): ReactElement {
@@ -55,7 +70,14 @@ function PdfDirect(): ReactElement {
         HOST-CHROME-HEADER
       </header>
       <aside data-host-ui>HOST-CHROME-SIDEBAR</aside>
-      <DistillRenderer document={pdfDocument} mode="report" target="print" theme={theme} resolvers={resolvers} onReady={onReady} />
+      <DistillRenderer
+        document={pdfDocument}
+        mode="report"
+        target="print"
+        theme={theme}
+        resolvers={resolvers}
+        onReady={onReady}
+      />
       <footer data-host-ui>HOST-CHROME-FOOTER</footer>
     </div>
   );
@@ -77,7 +99,13 @@ function PdfButton(): ReactElement {
         <span data-testid="print-status">{status}</span>
       </header>
       <aside data-host-ui>HOST-CHROME-SIDEBAR</aside>
-      <DistillRenderer ref={ref} document={pdfDocument} theme={theme} resolvers={resolvers} onReady={onReady} />
+      <DistillRenderer
+        ref={ref}
+        document={pdfDocument}
+        theme={theme}
+        resolvers={resolvers}
+        onReady={onReady}
+      />
       <footer data-host-ui>HOST-CHROME-FOOTER</footer>
     </div>
   );

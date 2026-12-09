@@ -27,8 +27,12 @@ interface Probe {
   resolverCalls: { sourceKey: string; page: number; aborted: boolean }[];
 }
 
-const probe = (page: Page) => page.evaluate(() => (window as unknown as { __distill: Probe }).__distill);
-const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+const probe = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __distill: Probe }).__distill);
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
 const root = (page: Page) => page.locator("[data-distill-root]");
 
 /** Collects console errors and uncaught page errors from before the first navigation. */
@@ -75,12 +79,16 @@ test.describe("clean samples render", () => {
           expect(p.events, `events: ${JSON.stringify(p.events)}`).toEqual([]);
           const wanted = manifest.clean[sample]?.resolvers ?? [];
           const called = [...new Set(p.resolverCalls.map((c) => c.sourceKey))].sort();
-          expect(called, `resolver calls: ${JSON.stringify(p.resolverCalls)}`).toEqual([...wanted].sort());
+          expect(called, `resolver calls: ${JSON.stringify(p.resolverCalls)}`).toEqual(
+            [...wanted].sort(),
+          );
 
           // At phone width the PAGE must not scroll sideways (tables scroll inside their own region).
           if (width === 390) {
             const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-            expect(scrollWidth, `document scrollWidth ${scrollWidth} > 390`).toBeLessThanOrEqual(390);
+            expect(scrollWidth, `document scrollWidth ${scrollWidth} > 390`).toBeLessThanOrEqual(
+              390,
+            );
           }
 
           expect(consoleErrors).toEqual([]);
@@ -100,7 +108,10 @@ const MAX_CAPTURE_HEIGHT = 16_000;
 const CLIP_HEIGHT = 2400;
 
 test.describe("clean samples visual baselines", () => {
-  test.skip(!process.env.E2E_BASELINES, "visual baselines run only with E2E_BASELINES=1 (see the header of this file)");
+  test.skip(
+    !process.env.E2E_BASELINES,
+    "visual baselines run only with E2E_BASELINES=1 (see the header of this file)",
+  );
 
   for (const sample of samples) {
     for (const mode of MODES) {
@@ -114,7 +125,9 @@ test.describe("clean samples visual baselines", () => {
           if (height > MAX_CAPTURE_HEIGHT) {
             await page.setViewportSize({ width, height: CLIP_HEIGHT });
             await frames(page);
-            await expect(page).toHaveScreenshot(name, { clip: { x: 0, y: 0, width, height: CLIP_HEIGHT } });
+            await expect(page).toHaveScreenshot(name, {
+              clip: { x: 0, y: 0, width, height: CLIP_HEIGHT },
+            });
           } else {
             await expect(page).toHaveScreenshot(name, { fullPage: true });
           }

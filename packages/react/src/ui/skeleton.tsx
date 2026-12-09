@@ -7,9 +7,17 @@ export function Skeleton({ height, lines }: SkeletonProps) {
   if (lines !== undefined && lines > 0) {
     const count = Math.floor(lines);
     return (
-      <div aria-hidden="true" data-skeleton-lines={count} className="ds:flex ds:flex-col ds:gap-2" style={height !== undefined ? { height } : undefined}>
+      <div
+        aria-hidden="true"
+        data-skeleton-lines={count}
+        className="ds:flex ds:flex-col ds:gap-2"
+        style={height !== undefined ? { height } : undefined}
+      >
         {Array.from({ length: count }, (_, i) => (
-          <div key={i} className={`${BAR} ds:h-4 ${i === count - 1 && count > 1 ? "ds:w-3/5" : "ds:w-full"}`} />
+          <div
+            key={i}
+            className={`${BAR} ds:h-4 ${i === count - 1 && count > 1 ? "ds:w-3/5" : "ds:w-full"}`}
+          />
         ))}
       </div>
     );

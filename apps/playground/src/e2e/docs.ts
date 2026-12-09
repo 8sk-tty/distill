@@ -15,7 +15,12 @@ const refColumns = (prefix: string): Column[] => [
   { key: `${prefix}Id`, label: `${prefix}Id`, type: "string" },
   { key: `${prefix}Value`, label: `${prefix}Value`, type: "number" },
 ];
-const refTable = (id: string, dataset: string, title = id) => ({ id, type: "table", title, dataset });
+const refTable = (id: string, dataset: string, title = id) => ({
+  id,
+  type: "table",
+  title,
+  dataset,
+});
 const markdown = (id: string, content: string) => ({ id, type: "markdown", props: { content } });
 
 /** (a) Two ref datasets that share one sourceKey but show different columns. */
@@ -28,27 +33,47 @@ const sharedSource = base(
 );
 
 /** (b) A sourceKey that names a member of Object.prototype (?scenario=proto-key&key=__proto__). */
-const protoKey = (key: string): Doc => base({ d: { type: "ref", sourceKey: key, columns: refColumns("p") } }, [refTable("table-p", "d")]);
+const protoKey = (key: string): Doc =>
+  base({ d: { type: "ref", sourceKey: key, columns: refColumns("p") } }, [
+    refTable("table-p", "d"),
+  ]);
 
 /** Missing resolver: one ref dataset the page registers no resolver for, next to healthy blocks. */
 const missingResolver = base(
   { orders: { type: "ref", sourceKey: "orders", columns: refColumns("order") } },
-  [markdown("intro", "# 前置き\n\n本文は表示される。"), refTable("orders-table", "orders"), markdown("outro", "おわり")],
+  [
+    markdown("intro", "# 前置き\n\n本文は表示される。"),
+    refTable("orders-table", "orders"),
+    markdown("outro", "おわり"),
+  ],
 );
 /** Same, with a sourceKey that is also a member of Object.prototype (a plain `{}` lookup finds a function). */
 const missingResolverProto = base(
   { orders: { type: "ref", sourceKey: "toString", columns: refColumns("order") } },
-  [markdown("intro", "# 前置き\n\n本文は表示される。"), refTable("orders-table", "orders"), markdown("outro", "おわり")],
+  [
+    markdown("intro", "# 前置き\n\n本文は表示される。"),
+    refTable("orders-table", "orders"),
+    markdown("outro", "おわり"),
+  ],
 );
 
 /** Custom blocks (see blocks.tsx): one throws while rendering, one never reports settled. */
-const customBlock = (id: string, name: string) => ({ id, type: "custom", name, title: id, props: {} });
+const customBlock = (id: string, name: string) => ({
+  id,
+  type: "custom",
+  name,
+  title: id,
+  props: {},
+});
 const throwingBlock = base({}, [
   markdown("before", "ブロックの前"),
   customBlock("boom", "e2e-throws"),
   markdown("after", "ブロックの後"),
 ]);
-const asyncBlock = base({}, [markdown("fine", "すぐ完了する本文"), customBlock("never", "e2e-never-settles")]);
+const asyncBlock = base({}, [
+  markdown("fine", "すぐ完了する本文"),
+  customBlock("never", "e2e-never-settles"),
+]);
 /** A switch whose unselected candidate is a block that never settles. It must not hold readiness. */
 const hiddenBlocks = base({}, [
   markdown("visible-top", "常に表示"),
@@ -104,7 +129,12 @@ const timezone = base(
       columns: [
         { key: "name", label: "名前", type: "string" },
         { key: "day", label: "日", type: "date", format: { dateStyle: "medium" } },
-        { key: "at", label: "日時", type: "datetime", format: { dateStyle: "medium", timeStyle: "short" } },
+        {
+          key: "at",
+          label: "日時",
+          type: "datetime",
+          format: { dateStyle: "medium", timeStyle: "short" },
+        },
       ],
       rows: [
         // 2026-03-08 00:30 +09:00 is 2026-03-07 07:30 in Los Angeles (PST): the day differs between the zones.

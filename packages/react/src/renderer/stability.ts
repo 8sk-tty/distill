@@ -14,14 +14,22 @@ export interface VersionedResult<R> {
 }
 
 /** The document version changes only when the parsed result identity changes. */
-export function nextDocumentVersion<R>(prev: VersionedResult<R> | undefined, result: R): VersionedResult<R> {
+export function nextDocumentVersion<R>(
+  prev: VersionedResult<R> | undefined,
+  result: R,
+): VersionedResult<R> {
   if (prev === undefined) return { result, version: 1 };
   if (Object.is(prev.result, result)) return prev;
   return { result, version: prev.version + 1 };
 }
 
 /** Seam decision 1: a stable primitive; a new `blocks` / `resolvers` identity is not an input. */
-export function buildGenerationKey(input: { version: number; mode: string; target: string; state: DistillState }): string {
+export function buildGenerationKey(input: {
+  version: number;
+  mode: string;
+  target: string;
+  state: DistillState;
+}): string {
   return `${input.version}|${input.mode}|${input.target}|${stableStringify(input.state)}`;
 }
 

@@ -28,6 +28,9 @@ export function toJSONSchema(options: DocumentSchemaOptions = {}): JSONSchema {
  * No `$schema` key, since some providers reject it.
  */
 export function insightJsonSchema(): JSONSchema {
-  const { $schema: _ignored, ...rest } = z.toJSONSchema(insightSchema, { target: "draft-2020-12", io: "output" }) as JSONSchema;
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(insightSchema, {
+    target: "draft-2020-12",
+    io: "output",
+  }) as JSONSchema;
   return rest;
 }

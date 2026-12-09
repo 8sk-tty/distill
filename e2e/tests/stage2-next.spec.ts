@@ -37,23 +37,39 @@ test.describe("example-next /", () => {
     await expect(page.getByTestId("print-button")).toBeEnabled();
   });
 
-  test("Ctrl+P registers no print-media listener, and the print tree stays until afterprint", async ({ page }) => {
+  test("Ctrl+P registers no print-media listener, and the print tree stays until afterprint", async ({
+    page,
+  }) => {
     // Chrome fires matchMedia('print') change(matches:false) ~50ms after beforeprint while the dialog is still open, so the app must not listen to it at all: capture every print listener (addEventListener and legacy addListener).
     await page.addInitScript(() => {
       const captured = new Set<(event: unknown) => void>();
-      (window as unknown as { __printMediaListeners: typeof captured }).__printMediaListeners = captured;
+      (window as unknown as { __printMediaListeners: typeof captured }).__printMediaListeners =
+        captured;
       const original = window.matchMedia.bind(window);
       window.matchMedia = (query: string) => {
         const mql = original(query);
         if (query.trim() === "print") {
-          const add = mql.addEventListener.bind(mql) as (type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => void;
-          (mql as { addEventListener: unknown }).addEventListener = (type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => {
-            if (type === "change" && typeof listener === "function") captured.add(listener as (event: unknown) => void);
+          const add = mql.addEventListener.bind(mql) as (
+            type: string,
+            listener: EventListenerOrEventListenerObject,
+            options?: unknown,
+          ) => void;
+          (mql as { addEventListener: unknown }).addEventListener = (
+            type: string,
+            listener: EventListenerOrEventListenerObject,
+            options?: unknown,
+          ) => {
+            if (type === "change" && typeof listener === "function")
+              captured.add(listener as (event: unknown) => void);
             add(type, listener, options);
           };
           // Legacy MediaQueryList.addListener (Safari < 14 style) counts as a print listener too.
-          const addLegacy = (mql as unknown as { addListener(listener: (event: unknown) => void): void }).addListener.bind(mql);
-          (mql as unknown as { addListener: unknown }).addListener = (listener: (event: unknown) => void) => {
+          const addLegacy = (
+            mql as unknown as { addListener(listener: (event: unknown) => void): void }
+          ).addListener.bind(mql);
+          (mql as unknown as { addListener: unknown }).addListener = (
+            listener: (event: unknown) => void,
+          ) => {
             if (typeof listener === "function") captured.add(listener);
             addLegacy(listener);
           };
@@ -71,16 +87,32 @@ test.describe("example-next /", () => {
 
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
     await expect(root).toHaveAttribute("data-distill-target", "print");
-    const registered = await page.evaluate(() => (window as unknown as { __printMediaListeners: Set<unknown> }).__printMediaListeners.size);
+    const registered = await page.evaluate(
+      () =>
+        (window as unknown as { __printMediaListeners: Set<unknown> }).__printMediaListeners.size,
+    );
     // The contract: the app registers no listener on matchMedia('print') (restoring on its change would put the screen tree back while the dialog is open).
-    expect(registered, "number of distinct listeners the app registered on matchMedia('print') (addEventListener or addListener)").toBe(0);
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    await expect(root, "still the print tree after beforeprint").toHaveAttribute("data-distill-target", "print");
+    expect(
+      registered,
+      "number of distinct listeners the app registered on matchMedia('print') (addEventListener or addListener)",
+    ).toBe(0);
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    );
+    await expect(root, "still the print tree after beforeprint").toHaveAttribute(
+      "data-distill-target",
+      "print",
+    );
     await expect(root.getByRole("tablist"), "no tabs in the print tree").toHaveCount(0);
-    await page.waitForFunction(() => document.querySelectorAll("[data-distill-root] svg.recharts-surface").length >= 3);
+    await page.waitForFunction(
+      () => document.querySelectorAll("[data-distill-root] svg.recharts-surface").length >= 3,
+    );
 
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
-    await expect(root, "afterprint restores the screen tree").toHaveAttribute("data-distill-target", "screen");
+    await expect(root, "afterprint restores the screen tree").toHaveAttribute(
+      "data-distill-target",
+      "screen",
+    );
     await expect(root.getByRole("tablist").first()).toBeVisible();
     await page.emulateMedia({ media: null });
   });
@@ -101,7 +133,8 @@ test.describe("example-next /print", () => {
 });
 
 /** Leaf page objects of a Chromium PDF (`/Type /Page`, not `/Type /Pages`). */
-const pageCount = (pdf: Buffer) => (pdf.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length;
+const pageCount = (pdf: Buffer) =>
+  (pdf.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length;
 
 test.describe("example-next PDF script", () => {
   // The script asserts the print tree (500 rows, omitted note, zero errors) on both print paths and
@@ -112,11 +145,18 @@ test.describe("example-next PDF script", () => {
     const direct = join(EVIDENCE, "stage2-next.pdf");
     const button = join(EVIDENCE, "stage2-next-button.pdf");
     // execFile rejects on a non-zero exit code.
-    await run("node", ["scripts/print-pdf.mjs", "--url", base, "--out", direct], { cwd: APP_DIR, timeout: 150_000 });
+    await run("node", ["scripts/print-pdf.mjs", "--url", base, "--out", direct], {
+      cwd: APP_DIR,
+      timeout: 150_000,
+    });
 
     // Baseline: the screen page printed as it is (no print run).
     await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true", { timeout: 120_000 });
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute(
+      "data-distill-ready",
+      "true",
+      { timeout: 120_000 },
+    );
     const screenPages = pageCount(await page.pdf({ format: "A4", printBackground: true }));
     expect(screenPages).toBeGreaterThan(0);
 
@@ -125,7 +165,10 @@ test.describe("example-next PDF script", () => {
       expect(statSync(file).size, file).toBeGreaterThan(1000);
       expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
       // 500 table rows alone take many pages; the screen print is a few.
-      expect(pageCount(pdf), `${file}: print copy vs screen baseline ${screenPages}`).toBeGreaterThan(screenPages * 2);
+      expect(
+        pageCount(pdf),
+        `${file}: print copy vs screen baseline ${screenPages}`,
+      ).toBeGreaterThan(screenPages * 2);
     }
   });
 });

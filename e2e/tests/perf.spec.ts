@@ -43,7 +43,8 @@ function fixture(): { body: string; bytes: number } {
 type Run = { readyMs: number; docMs: number; load: number };
 const runs: Run[] = [];
 
-const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? Number.NaN;
+const median = (xs: number[]): number =>
+  [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? Number.NaN;
 const round = (x: number): number => Math.round(x * 10) / 10;
 
 test.describe.configure({ mode: "serial" });
@@ -53,28 +54,51 @@ test.describe("50 000-row inline table (a 5 MB document)", () => {
 
   async function once(page: Page): Promise<Run> {
     const { body } = fixture();
-    await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ contentType: "application/json", body }));
+    await page.route(`**${DOC_PATH}`, (route) =>
+      route.fulfill({ contentType: "application/json", body }),
+    );
     await page.goto(`/e2e.html?${new URLSearchParams({ docUrl: DOC_PATH })}`);
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true", { timeout: READY_TIMEOUT_MS });
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute(
+      "data-distill-ready",
+      "true",
+      { timeout: READY_TIMEOUT_MS },
+    );
     const probe = await page.evaluate(() => {
-      const p = (window as unknown as { __distill: { readyAttrAt: number | null; docAt: number | null; errors: number } }).__distill;
+      const p = (
+        window as unknown as {
+          __distill: { readyAttrAt: number | null; docAt: number | null; errors: number };
+        }
+      ).__distill;
       return { ready: p.readyAttrAt, doc: p.docAt, errors: p.errors };
     });
     expect(probe.errors).toBe(0);
     expect(probe.ready).not.toBeNull();
     // the table is really there: 50 001 rows announced
-    await expect(page.locator("[data-distill-table-scroller] table").first()).toHaveAttribute("aria-rowcount", String(ROWS + 1));
-    return { readyMs: probe.ready ?? Number.NaN, docMs: probe.doc ?? Number.NaN, load: os.loadavg()[0] ?? Number.NaN };
+    await expect(page.locator("[data-distill-table-scroller] table").first()).toHaveAttribute(
+      "aria-rowcount",
+      String(ROWS + 1),
+    );
+    return {
+      readyMs: probe.ready ?? Number.NaN,
+      docMs: probe.doc ?? Number.NaN,
+      load: os.loadavg()[0] ?? Number.NaN,
+    };
   }
 
   test("fixture: size and rows", () => {
     const { bytes } = fixture();
     expect(bytes).toBeGreaterThan(5_000_000);
     expect(bytes).toBeLessThan(6_500_000);
-    console.log(`PERF fixture perfDocument(${ROWS}): ${bytes} bytes of JSON, ${ROWS} rows x 7 columns`);
+    console.log(
+      `PERF fixture perfDocument(${ROWS}): ${bytes} bytes of JSON, ${ROWS} rows x 7 columns`,
+    );
   });
 
-  test("always: the 50 000-row document reaches ready with no errors and a rendered table", async ({ page, browser, browserName }) => {
+  test("always: the 50 000-row document reaches ready with no errors and a rendered table", async ({
+    page,
+    browser,
+    browserName,
+  }) => {
     const r = await once(page);
     console.log(
       `PERF always: ready=${round(r.readyMs)} ms, docAt=${round(r.docMs)} ms, ready-docAt=${round(r.readyMs - r.docMs)} ms, ` +

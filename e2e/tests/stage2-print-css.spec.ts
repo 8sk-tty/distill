@@ -14,24 +14,52 @@ const ROOT = ".ds-root";
 function lightness(css: string): number {
   const ok = /^oklch\(\s*([\d.]+)(%?)/.exec(css);
   if (ok) return ok[2] ? Number(ok[1]) / 100 : Number(ok[1]);
-  const rgb = css.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+  const rgb = css
+    .match(/[\d.]+/g)
+    ?.slice(0, 3)
+    .map(Number);
   if (!rgb || rgb.length < 3) throw new Error(`unreadable colour: ${css}`);
   return (rgb[0]! + rgb[1]! + rgb[2]!) / (3 * 255);
 }
 
-async function open(page: Page, fixture: string, query = "", { waitReady = true } = {}): Promise<void> {
+async function open(
+  page: Page,
+  fixture: string,
+  query = "",
+  { waitReady = true } = {},
+): Promise<void> {
   await page.goto(`/e2e-print.html?fixture=${fixture}${query}`);
-  if (waitReady) await page.waitForFunction(() => (window as unknown as { __cssFixture?: { ready: boolean } }).__cssFixture?.ready === true);
+  if (waitReady)
+    await page.waitForFunction(
+      () =>
+        (window as unknown as { __cssFixture?: { ready: boolean } }).__cssFixture?.ready === true,
+    );
 }
 
-const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
 
 /** Computed display of every `[data-host=...]` element, by name. */
 const hostDisplay = (page: Page) =>
-  page.evaluate(() => Object.fromEntries([...document.querySelectorAll("[data-host]")].map((el) => [(el as HTMLElement).dataset.host!, getComputedStyle(el).display])));
+  page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll("[data-host]")].map((el) => [
+        (el as HTMLElement).dataset.host!,
+        getComputedStyle(el).display,
+      ]),
+    ),
+  );
 
 const marker = (page: Page, on: boolean) =>
-  page.evaluate((v) => (v ? document.documentElement.setAttribute("data-distill-printing", "") : document.documentElement.removeAttribute("data-distill-printing")), on);
+  page.evaluate(
+    (v) =>
+      v
+        ? document.documentElement.setAttribute("data-distill-printing", "")
+        : document.documentElement.removeAttribute("data-distill-printing"),
+    on,
+  );
 
 interface Geometry {
   root: { left: number; right: number; width: number };
@@ -54,7 +82,10 @@ const geometry = (page: Page): Promise<Geometry> =>
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
       charts: [...root.querySelectorAll("svg.recharts-surface")].map(box),
-      cardsScroll: [...root.querySelectorAll("section")].map((s) => ({ scrollWidth: s.scrollWidth, clientWidth: s.clientWidth })),
+      cardsScroll: [...root.querySelectorAll("section")].map((s) => ({
+        scrollWidth: s.scrollWidth,
+        clientWidth: s.clientWidth,
+      })),
     };
   }, ROOT);
 
@@ -63,22 +94,34 @@ test.describe("print CSS: the print tree", () => {
     await page.setViewportSize({ width: 1000, height: 1200 });
   });
 
-  test("print emulation: the root is the A4 content width and every chart fits inside it", async ({ page }) => {
+  test("print emulation: the root is the A4 content width and every chart fits inside it", async ({
+    page,
+  }) => {
     await open(page, "css-report-print");
     await page.emulateMedia({ media: "print" });
     await frames(page);
     const g = await geometry(page);
     expect(g.charts.length, "the report has four charts").toBe(4);
-    expect(Math.abs(g.root.width - CONTENT_PX), `root ${g.root.width}px vs 186mm ${CONTENT_PX}px`).toBeLessThan(1);
+    expect(
+      Math.abs(g.root.width - CONTENT_PX),
+      `root ${g.root.width}px vs 186mm ${CONTENT_PX}px`,
+    ).toBeLessThan(1);
     for (const [i, c] of g.charts.entries()) {
       expect(c.left, `chart ${i} left`).toBeGreaterThanOrEqual(g.root.left - 0.5);
       expect(c.right, `chart ${i} right`).toBeLessThanOrEqual(g.root.right + 0.5);
     }
-    expect(g.scrollWidth, "no horizontal overflow of the document").toBeLessThanOrEqual(g.clientWidth + 0.5);
-    for (const [i, c] of g.cardsScroll.entries()) expect(c.scrollWidth, `card ${i} does not scroll sideways`).toBeLessThanOrEqual(c.clientWidth + 0.5);
+    expect(g.scrollWidth, "no horizontal overflow of the document").toBeLessThanOrEqual(
+      g.clientWidth + 0.5,
+    );
+    for (const [i, c] of g.cardsScroll.entries())
+      expect(c.scrollWidth, `card ${i} does not scroll sideways`).toBeLessThanOrEqual(
+        c.clientWidth + 0.5,
+      );
   });
 
-  test("print emulation: named page, exact colours, light colour scheme, rows and charts kept whole", async ({ page }) => {
+  test("print emulation: named page, exact colours, light colour scheme, rows and charts kept whole", async ({
+    page,
+  }) => {
     await open(page, "css-report-print");
     await page.emulateMedia({ media: "print" });
     const style = await page.evaluate((rootSel) => {
@@ -106,19 +149,28 @@ test.describe("print CSS: the print tree", () => {
     expect(style.rows, "the long table prints every row").toBe(70);
   });
 
-  test("print emulation with a dark host: the Distill tree prints light, while the same page on screen stays dark", async ({ page }) => {
+  test("print emulation with a dark host: the Distill tree prints light, while the same page on screen stays dark", async ({
+    page,
+  }) => {
     await open(page, "css-report-print", "&dark=1");
     const colours = () =>
       page.evaluate((rootSel) => {
         const root = document.querySelector(rootSel) as HTMLElement;
         const card = root.querySelector("section") as HTMLElement;
-        return { bg: getComputedStyle(root).backgroundColor, fg: getComputedStyle(root).color, card: getComputedStyle(card).backgroundColor };
+        return {
+          bg: getComputedStyle(root).backgroundColor,
+          fg: getComputedStyle(root).color,
+          card: getComputedStyle(card).backgroundColor,
+        };
       }, ROOT);
     await page.emulateMedia({ media: "screen" });
     const screen = await colours();
     await page.emulateMedia({ media: "print" });
     const print = await colours();
-    expect(lightness(screen.bg), "screen is dark (the print override must not leak into screen)").toBeLessThan(0.5);
+    expect(
+      lightness(screen.bg),
+      "screen is dark (the print override must not leak into screen)",
+    ).toBeLessThan(0.5);
     expect(lightness(print.bg)).toBeGreaterThan(0.98);
     expect(lightness(print.card)).toBeGreaterThan(0.98);
     expect(lightness(print.fg), "dark text on the light page").toBeLessThan(0.2);
@@ -130,14 +182,23 @@ test.describe("print CSS: the host page is hidden only under the marker", () => 
     await page.setViewportSize({ width: 1000, height: 1200 });
   });
 
-  test("target=print inside host wrappers (marker set by the renderer): host UI hidden in print, the report flows from the page edge", async ({ page }) => {
+  test("target=print inside host wrappers (marker set by the renderer): host UI hidden in print, the report flows from the page edge", async ({
+    page,
+  }) => {
     await open(page, "css-report-print-in-host");
-    expect(await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing"))).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing")),
+    ).toBe(true);
 
     // Screen: the marker is set but @media print rules do not apply, so the host is untouched.
     await page.emulateMedia({ media: "screen" });
     const screen = await hostDisplay(page);
-    expect(screen).toMatchObject({ shell: "flex", sidebar: "block", toolbar: "block", footer: "block" });
+    expect(screen).toMatchObject({
+      shell: "flex",
+      sidebar: "block",
+      toolbar: "block",
+      footer: "block",
+    });
 
     await page.emulateMedia({ media: "print" });
     await frames(page);
@@ -149,7 +210,14 @@ test.describe("print CSS: the host page is hidden only under the marker", () => 
       const root = document.querySelector(rootSel) as HTMLElement;
       const b = root.getBoundingClientRect();
       const shell = document.querySelector('[data-host="shell"]') as HTMLElement;
-      return { left: b.left + window.scrollX, top: b.top + window.scrollY, height: b.height, shellHeight: shell.getBoundingClientRect().height, scrollHeight: document.documentElement.scrollHeight, shellOverflow: getComputedStyle(shell).overflow };
+      return {
+        left: b.left + window.scrollX,
+        top: b.top + window.scrollY,
+        height: b.height,
+        shellHeight: shell.getBoundingClientRect().height,
+        scrollHeight: document.documentElement.scrollHeight,
+        shellOverflow: getComputedStyle(shell).overflow,
+      };
     }, ROOT);
     expect(flow.left, "no host padding or sidebar offsets the report").toBeLessThan(1);
     expect(flow.top).toBeLessThan(1);
@@ -161,9 +229,13 @@ test.describe("print CSS: the host page is hidden only under the marker", () => 
     expect(g.scrollWidth).toBeLessThanOrEqual(g.clientWidth + 0.5);
   });
 
-  test("a target=print root next to the pipeline's portal copy: print shows the report once (the portal copy); alone, the root prints", async ({ page }) => {
+  test("a target=print root next to the pipeline's portal copy: print shows the report once (the portal copy); alone, the root prints", async ({
+    page,
+  }) => {
     await open(page, "css-report-print-and-portal");
-    await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length === 8);
+    await page.waitForFunction(
+      () => document.querySelectorAll("svg.recharts-surface").length === 8,
+    );
     const visibleRoots = () =>
       page.evaluate(() =>
         [...document.querySelectorAll('.ds-root[data-distill-target="print"]')].map((el) => ({
@@ -172,7 +244,9 @@ test.describe("print CSS: the host page is hidden only under the marker", () => 
           width: el.getBoundingClientRect().width,
         })),
       );
-    expect(await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing"))).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing")),
+    ).toBe(true);
 
     // Screen: nothing is hidden by the print CSS.
     expect((await visibleRoots()).map((r) => r.display)).toEqual(["block", "block"]);
@@ -181,10 +255,19 @@ test.describe("print CSS: the host page is hidden only under the marker", () => 
     await frames(page);
     const roots = await visibleRoots();
     expect(roots).toHaveLength(2);
-    expect(roots.filter((r) => r.display !== "none"), "exactly one print root is shown").toHaveLength(1);
-    expect(roots.find((r) => r.inPortal)!.display, "the portal copy is the one that prints").not.toBe("none");
+    expect(
+      roots.filter((r) => r.display !== "none"),
+      "exactly one print root is shown",
+    ).toHaveLength(1);
+    expect(
+      roots.find((r) => r.inPortal)!.display,
+      "the portal copy is the one that prints",
+    ).not.toBe("none");
     expect(roots.find((r) => !r.inPortal)!.display).toBe("none");
-    expect(Math.abs(roots.find((r) => r.inPortal)!.width - CONTENT_PX), "the portal copy is back in the page flow at A4 width").toBeLessThan(1);
+    expect(
+      Math.abs(roots.find((r) => r.inPortal)!.width - CONTENT_PX),
+      "the portal copy is back in the page flow at A4 width",
+    ).toBeLessThan(1);
 
     // Without a portal the lone print root must still print.
     await page.evaluate(() => document.querySelector("[data-distill-print-portal]")!.remove());
@@ -194,22 +277,36 @@ test.describe("print CSS: the host page is hidden only under the marker", () => 
     expect(alone[0]!.display).not.toBe("none");
   });
 
-  test("no marker (Ctrl+P): the host stays visible in print; the marker alone hides it, and only in print media", async ({ page }) => {
+  test("no marker (Ctrl+P): the host stays visible in print; the marker alone hides it, and only in print media", async ({
+    page,
+  }) => {
     await open(page, "css-host-ctrlp");
-    expect(await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing"))).toBe(false);
+    expect(
+      await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing")),
+    ).toBe(false);
 
     await page.emulateMedia({ media: "print" });
-    expect(await hostDisplay(page), "print media without the marker changes nothing").toMatchObject({ toolbar: "block", nav: "block", content: "block", footer: "block" });
+    expect(await hostDisplay(page), "print media without the marker changes nothing").toMatchObject(
+      { toolbar: "block", nav: "block", content: "block", footer: "block" },
+    );
 
     // The pipeline sets the marker during its own print; with it the host UI is hidden, but only under @media print.
     await marker(page, true);
     expect(await hostDisplay(page)).toMatchObject({ toolbar: "none", nav: "none", footer: "none" });
     await page.emulateMedia({ media: "screen" });
-    expect(await hostDisplay(page), "the same marker on screen hides nothing").toMatchObject({ toolbar: "block", nav: "block", footer: "block" });
+    expect(await hostDisplay(page), "the same marker on screen hides nothing").toMatchObject({
+      toolbar: "block",
+      nav: "block",
+      footer: "block",
+    });
 
     await marker(page, false);
     await page.emulateMedia({ media: "print" });
-    expect(await hostDisplay(page)).toMatchObject({ toolbar: "block", nav: "block", footer: "block" });
+    expect(await hostDisplay(page)).toMatchObject({
+      toolbar: "block",
+      nav: "block",
+      footer: "block",
+    });
   });
 
   test("a page without Distill is untouched by print emulation", async ({ page }) => {
@@ -219,7 +316,17 @@ test.describe("print CSS: the host page is hidden only under the marker", () => 
       page.evaluate(() =>
         [...document.querySelectorAll("[data-host], body, html")].map((el) => {
           const cs = getComputedStyle(el);
-          return [el.tagName, cs.display, cs.position, cs.padding, cs.margin, cs.overflow, cs.width, cs.height, cs.backgroundColor].join("|");
+          return [
+            el.tagName,
+            cs.display,
+            cs.position,
+            cs.padding,
+            cs.margin,
+            cs.overflow,
+            cs.width,
+            cs.height,
+            cs.backgroundColor,
+          ].join("|");
         }),
       );
     await page.emulateMedia({ media: "screen" });
@@ -234,12 +341,18 @@ test.describe("print CSS: Ctrl+P snapshot (beforeprint / afterprint)", () => {
     await page.setViewportSize({ width: 1000, height: 1200 });
   });
 
-  test("beforeprint switches the report to its print tree synchronously, afterprint switches it back; the host stays visible", async ({ page }) => {
+  test("beforeprint switches the report to its print tree synchronously, afterprint switches it back; the host stays visible", async ({
+    page,
+  }) => {
     await open(page, "css-host-ctrlp");
     const state = await page.evaluate((rootSel) => {
       const read = () => {
         const root = document.querySelector(rootSel) as HTMLElement;
-        return { target: root.getAttribute("data-distill-target"), marker: document.documentElement.hasAttribute("data-distill-printing"), charts: root.querySelectorAll("svg.recharts-surface").length };
+        return {
+          target: root.getAttribute("data-distill-target"),
+          marker: document.documentElement.hasAttribute("data-distill-printing"),
+          charts: root.querySelectorAll("svg.recharts-surface").length,
+        };
       };
       const before = read();
       // One synchronous task: the commit must already be done when dispatchEvent returns (flushSync).
@@ -251,17 +364,24 @@ test.describe("print CSS: Ctrl+P snapshot (beforeprint / afterprint)", () => {
     }, ROOT);
     expect(state.before.target).toBe("screen");
     expect(state.during.target, "print tree committed synchronously").toBe("print");
-    expect(state.during.charts, "the print tree's charts are already in the DOM when beforeprint returns (before layout)").toBe(4);
+    expect(
+      state.during.charts,
+      "the print tree's charts are already in the DOM when beforeprint returns (before layout)",
+    ).toBe(4);
     expect(state.during.marker, "Ctrl+P never sets the marker").toBe(false);
     expect(state.after.target, "afterprint restores the screen tree synchronously").toBe("screen");
     expect(state.after.marker).toBe(false);
   });
 
-  test("while the snapshot is shown in print media: A4 content width, light, charts fit, host UI visible", async ({ page }) => {
+  test("while the snapshot is shown in print media: A4 content width, light, charts fit, host UI visible", async ({
+    page,
+  }) => {
     await open(page, "css-host-ctrlp", "&dark=1");
     await page.emulateMedia({ media: "print" });
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
-    await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length === 4);
+    await page.waitForFunction(
+      () => document.querySelectorAll("svg.recharts-surface").length === 4,
+    );
     await frames(page);
     const g = await geometry(page);
     expect(Math.abs(g.root.width - CONTENT_PX)).toBeLessThan(1);
@@ -269,41 +389,75 @@ test.describe("print CSS: Ctrl+P snapshot (beforeprint / afterprint)", () => {
       expect(c.left).toBeGreaterThanOrEqual(g.root.left - 0.5);
       expect(c.right).toBeLessThanOrEqual(g.root.right + 0.5);
     }
-    expect(await hostDisplay(page), "host UI is not hidden on the Ctrl+P path").toMatchObject({ toolbar: "block", nav: "block", footer: "block" });
-    const bg = await page.evaluate((rootSel) => getComputedStyle(document.querySelector(rootSel) as HTMLElement).backgroundColor, ROOT);
+    expect(await hostDisplay(page), "host UI is not hidden on the Ctrl+P path").toMatchObject({
+      toolbar: "block",
+      nav: "block",
+      footer: "block",
+    });
+    const bg = await page.evaluate(
+      (rootSel) => getComputedStyle(document.querySelector(rootSel) as HTMLElement).backgroundColor,
+      ROOT,
+    );
     expect(lightness(bg), "light under print even though the host is dark").toBeGreaterThan(0.98);
-    const namedPage = () => page.evaluate((rootSel) => getComputedStyle(document.querySelector(rootSel) as HTMLElement).page, ROOT);
-    expect(await namedPage(), "Ctrl+P prints on the host's page: the snapshot root does not take the named page").not.toBe("distill-a4");
+    const namedPage = () =>
+      page.evaluate(
+        (rootSel) => getComputedStyle(document.querySelector(rootSel) as HTMLElement).page,
+        ROOT,
+      );
+    expect(
+      await namedPage(),
+      "Ctrl+P prints on the host's page: the snapshot root does not take the named page",
+    ).not.toBe("distill-a4");
     await marker(page, true);
-    expect(await namedPage(), "with the marker (button print) the root takes the named page").toBe("distill-a4");
+    expect(await namedPage(), "with the marker (button print) the root takes the named page").toBe(
+      "distill-a4",
+    );
     await marker(page, false);
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
-    expect(await page.evaluate((rootSel) => document.querySelector(rootSel)!.getAttribute("data-distill-target"), ROOT)).toBe("screen");
+    expect(
+      await page.evaluate(
+        (rootSel) => document.querySelector(rootSel)!.getAttribute("data-distill-target"),
+        ROOT,
+      ),
+    ).toBe("screen");
   });
 
-  test("Ctrl+P inside host padding: the print root fits the box the host gives it (no fixed 186mm overflow)", async ({ page }) => {
+  test("Ctrl+P inside host padding: the print root fits the box the host gives it (no fixed 186mm overflow)", async ({
+    page,
+  }) => {
     // The page's printable width is the A4 content width; the host wraps the report in 16px padding on each side.
     await page.setViewportSize({ width: Math.round(CONTENT_PX), height: 1200 });
     await open(page, "css-host-ctrlp");
     await page.emulateMedia({ media: "print" });
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
-    await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length === 4);
+    await page.waitForFunction(
+      () => document.querySelectorAll("svg.recharts-surface").length === 4,
+    );
     await frames(page);
     const g = await geometry(page);
     expect(g.root.left, "the host's padding keeps the root inset").toBeGreaterThan(0);
-    expect(g.root.right, `root right edge ${g.root.right}px within the ${g.clientWidth}px printable width`).toBeLessThanOrEqual(g.clientWidth + 0.5);
-    expect(g.root.width, "never wider than the A4 content width").toBeLessThanOrEqual(CONTENT_PX + 0.5);
+    expect(
+      g.root.right,
+      `root right edge ${g.root.right}px within the ${g.clientWidth}px printable width`,
+    ).toBeLessThanOrEqual(g.clientWidth + 0.5);
+    expect(g.root.width, "never wider than the A4 content width").toBeLessThanOrEqual(
+      CONTENT_PX + 0.5,
+    );
     // Known limit, not asserted: the print charts have the fixed A4 widths of PRINT_CHART (702 / 343, geometry.ts), so
     // on this path the two full-width charts still end at 718px (16px host padding + 702px) in the 703px page.
   });
 
-  test("beforeprint while the marker is set (button print) is ignored: one print tree only", async ({ page }) => {
+  test("beforeprint while the marker is set (button print) is ignored: one print tree only", async ({
+    page,
+  }) => {
     await open(page, "css-host-ctrlp");
     await marker(page, true);
     const target = await page.evaluate((rootSel) => {
       window.dispatchEvent(new Event("beforeprint"));
       return document.querySelector(rootSel)!.getAttribute("data-distill-target");
     }, ROOT);
-    expect(target, "the pipeline owns this print; the hook must not flip the screen root").toBe("screen");
+    expect(target, "the pipeline owns this print; the hook must not flip the screen root").toBe(
+      "screen",
+    );
   });
 });

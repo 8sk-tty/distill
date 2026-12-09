@@ -17,7 +17,10 @@ export function Select({ label, items, value, onChange }: ChoiceProps) {
           </option>
         ))}
       </select>
-      <span aria-hidden="true" className="ds:pointer-events-none ds:absolute ds:inset-y-0 ds:right-3 ds:flex ds:items-center ds:text-(color:--ds-muted-fg)">
+      <span
+        aria-hidden="true"
+        className="ds:pointer-events-none ds:absolute ds:inset-y-0 ds:right-3 ds:flex ds:items-center ds:text-(color:--ds-muted-fg)"
+      >
         <IconChevronDown />
       </span>
     </div>

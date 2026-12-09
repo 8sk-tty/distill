@@ -11,7 +11,8 @@ const nodes = [
   okNode("e"),
   invalidNode("root.children[5]", { id: "bad" }),
 ];
-const idOf = (n: { status: string; block?: { id: string }; id?: string; path: string }) => (n.status === "ok" ? n.block?.id : (n.id ?? n.path));
+const idOf = (n: { status: string; block?: { id: string }; id?: string; path: string }) =>
+  n.status === "ok" ? n.block?.id : (n.id ?? n.path);
 
 describe("planGrid on screen (dashboard)", () => {
   test("wide: 12 columns, spans from layout (default 12; invalid nodes take the full row)", () => {
@@ -86,7 +87,9 @@ describe("planGrid: shared width objects and nesting in a half-width cell", () =
     const plain = planGrid(nodes, "dashboard", "wide");
     expect(planGrid(nodes, "dashboard", "wide", { kind: "grid", span: 6 })).toEqual(plain);
     expect(planGrid(nodes, "dashboard", "wide", HALF)).toEqual(plain);
-    expect(planGrid(nodes, "dashboard", "medium", { kind: "grid", span: 12 })).toEqual(planGrid(nodes, "dashboard", "medium"));
+    expect(planGrid(nodes, "dashboard", "medium", { kind: "grid", span: 12 })).toEqual(
+      planGrid(nodes, "dashboard", "medium"),
+    );
   });
   test("the root grid (a grid width, e.g. in the print tree) is not stacked", () => {
     const plan = planGrid(nodes, "report", "print", { kind: "grid", span: 12 });
@@ -102,13 +105,9 @@ describe("planGrid in the report flow", () => {
       expect(plan.kind).toBe("flow");
       if (plan.kind !== "flow") return;
       // a(8)=full | b(4) c(6) = half pair | d(6) = lone half, then e full breaks | e full | bad full
-      expect(plan.rows.map((r) => r.map((c) => `${idOf(c.node as never)}:${c.width.width}`))).toEqual([
-        ["a:full"],
-        ["b:half", "c:half"],
-        ["d:half"],
-        ["e:full"],
-        ["bad:full"],
-      ]);
+      expect(
+        plan.rows.map((r) => r.map((c) => `${idOf(c.node as never)}:${c.width.width}`)),
+      ).toEqual([["a:full"], ["b:half", "c:half"], ["d:half"], ["e:full"], ["bad:full"]]);
     }
   });
   test("report on narrow: one block per row, all full", () => {
@@ -123,7 +122,11 @@ describe("planGrid in the report flow", () => {
   });
   test("hidden blocks are not planned: the caller filters with visibleNodes first", () => {
     // planGrid trusts its input (R3 filtering happens in the frame); order is preserved.
-    const plan = planGrid([okNode("x", { layout: { colSpan: 3 } }), okNode("y", { layout: { colSpan: 3 } })], "report", "print");
+    const plan = planGrid(
+      [okNode("x", { layout: { colSpan: 3 } }), okNode("y", { layout: { colSpan: 3 } })],
+      "report",
+      "print",
+    );
     if (plan.kind !== "flow") throw new Error("expected a flow plan");
     expect(plan.rows.map((r) => r.length)).toEqual([2]);
   });

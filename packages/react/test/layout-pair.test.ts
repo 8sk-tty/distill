@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { pairForReport } from "../src/layout/index.ts";
 
 type W = "full" | "half";
-const items = (spec: string) => [...spec].map((c, i) => ({ item: `${c}${i}`, width: (c === "F" ? "full" : "half") as W }));
+const items = (spec: string) =>
+  [...spec].map((c, i) => ({ item: `${c}${i}`, width: (c === "F" ? "full" : "half") as W }));
 const ids = (rows: readonly (readonly string[])[]) => rows.map((r) => r.join("+"));
 
 describe("pairForReport", () => {
@@ -29,7 +30,10 @@ describe("pairForReport", () => {
     const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     for (let n = 0; n < 300; n++) {
       const len = Math.floor(rand() * 12);
-      const input = Array.from({ length: len }, (_, i) => ({ item: { i }, width: (rand() < 0.55 ? "half" : "full") as W }));
+      const input = Array.from({ length: len }, (_, i) => ({
+        item: { i },
+        width: (rand() < 0.55 ? "half" : "full") as W,
+      }));
       const rows = pairForReport(input);
       expect(rows.flat()).toEqual(input.map((x) => x.item));
       const widthOf = new Map(input.map((x) => [x.item, x.width]));
@@ -41,7 +45,8 @@ describe("pairForReport", () => {
       for (let r = 0; r + 1 < rows.length; r++) {
         const a = rows[r]!;
         const b = rows[r + 1]!;
-        if (a.length === 1 && widthOf.get(a[0]!) === "half") expect(widthOf.get(b[0]!)).toBe("full");
+        if (a.length === 1 && widthOf.get(a[0]!) === "half")
+          expect(widthOf.get(b[0]!)).toBe("full");
       }
     }
   });

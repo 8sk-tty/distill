@@ -14,7 +14,10 @@ import { BlockBinding, ReadinessCore } from "./controller.ts";
 
 const ReadinessContext = createContext<ReadinessCore | null>(null);
 
-function writeAttributes(el: HTMLElement | null, state: { ready: boolean; errors: number } | null): void {
+function writeAttributes(
+  el: HTMLElement | null,
+  state: { ready: boolean; errors: number } | null,
+): void {
   if (!el) return;
   if (state?.ready) {
     el.setAttribute(ATTR.errors, String(state.errors));
@@ -32,7 +35,14 @@ function normalizeTimeout(ms: number): number {
   return Number.isFinite(ms) && ms >= 0 ? ms : DEFAULT_READY_TIMEOUT_MS;
 }
 
-export function ReadinessProvider({ generationKey, timeout, rootRef, onReady, onTimeout, children }: ReadinessProviderProps) {
+export function ReadinessProvider({
+  generationKey,
+  timeout,
+  rootRef,
+  onReady,
+  onTimeout,
+  children,
+}: ReadinessProviderProps) {
   // Callbacks and the timeout are read through a ref: a new identity never starts a generation.
   const latest = useRef({ timeout, rootRef, onReady, onTimeout });
   const [core] = useState(

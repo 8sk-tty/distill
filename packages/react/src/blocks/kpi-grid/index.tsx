@@ -12,19 +12,31 @@ interface KpiGridProps {
 
 const ARROW = { up: "▲", down: "▼" } as const;
 
-function KpiCard({ item, format, messages }: { item: KpiItem; format: Formatters; messages: Messages }) {
+function KpiCard({
+  item,
+  format,
+  messages,
+}: {
+  item: KpiItem;
+  format: Formatters;
+  messages: Messages;
+}) {
   const picked = pickComparison(item);
   const direction = picked === undefined ? "flat" : comparisonDirection(picked.comparison.value);
   return (
     <li className="ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-3 ds:py-2.5">
       <span className="ds:block ds:text-xs ds:text-muted-fg ds:wrap-anywhere">{item.label}</span>
-      <span className="ds:block ds:text-xl ds:leading-tight ds:font-semibold ds:[font-variant-numeric:tabular-nums] ds:wrap-anywhere">{format.number(item.value, item.format)}</span>
+      <span className="ds:block ds:text-xl ds:leading-tight ds:font-semibold ds:[font-variant-numeric:tabular-nums] ds:wrap-anywhere">
+        {format.number(item.value, item.format)}
+      </span>
       {picked !== undefined && (
         <span
           data-sentiment={picked.sentiment}
           className={`ds:mt-0.5 ds:flex ds:flex-wrap ds:items-baseline ds:gap-x-1.5 ds:text-xs ds:font-semibold ds:[font-variant-numeric:tabular-nums] ${SENTIMENT_TEXT_CLASS[picked.sentiment]}`}
         >
-          {picked.comparison.label !== undefined && <span className="ds:font-normal ds:text-muted-fg">{picked.comparison.label}</span>}
+          {picked.comparison.label !== undefined && (
+            <span className="ds:font-normal ds:text-muted-fg">{picked.comparison.label}</span>
+          )}
           <span>
             {/* The arrow shows the direction of the change; the colour shows the sentiment. The number carries its own sign. */}
             {direction !== "flat" && (
@@ -32,7 +44,9 @@ function KpiCard({ item, format, messages }: { item: KpiItem; format: Formatters
                 <span aria-hidden="true" className="ds:mr-0.5 ds:text-[0.8em]">
                   {ARROW[direction]}
                 </span>
-                <span className="ds:sr-only">{direction === "up" ? messages.kpiIncrease : messages.kpiDecrease}</span>
+                <span className="ds:sr-only">
+                  {direction === "up" ? messages.kpiIncrease : messages.kpiDecrease}
+                </span>
               </>
             )}
             {format.number(picked.comparison.value, picked.format)}
@@ -52,12 +66,23 @@ function widthKey(width: ReturnType<typeof useBlockEnvironment>["width"]): strin
  * and padding would make a double one. Same rules as Card: a title that is empty or only whitespace and
  * an empty description are absent; the section is named by its title (aria-labelledby) when there is one.
  */
-function Frameless({ title, description, children }: { title: string | undefined; description: string | undefined; children: ReactNode }) {
+function Frameless({
+  title,
+  description,
+  children,
+}: {
+  title: string | undefined;
+  description: string | undefined;
+  children: ReactNode;
+}) {
   const titleId = useId();
   const hasTitle = title !== undefined && title.trim() !== "";
   const hasDescription = description !== undefined && description !== "";
   return (
-    <section aria-labelledby={hasTitle ? titleId : undefined} className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">
+    <section
+      aria-labelledby={hasTitle ? titleId : undefined}
+      className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3"
+    >
       {(hasTitle || hasDescription) && (
         <header className="ds:flex ds:flex-col ds:gap-1">
           {hasTitle && (
@@ -65,7 +90,9 @@ function Frameless({ title, description, children }: { title: string | undefined
               {title}
             </h3>
           )}
-          {hasDescription && <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>}
+          {hasDescription && (
+            <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
+          )}
         </header>
       )}
       {children}
@@ -73,7 +100,14 @@ function Frameless({ title, description, children }: { title: string | undefined
   );
 }
 
-export function KpiGrid({ block, mode, target, tier, format, reportSettled }: BlockComponentProps<KpiGridProps>) {
+export function KpiGrid({
+  block,
+  mode,
+  target,
+  tier,
+  format,
+  reportSettled,
+}: BlockComponentProps<KpiGridProps>) {
   const { width, messages } = useBlockEnvironment();
   const items = block.props.items;
   const status: SettleStatus = items.length === 0 ? "empty" : "success";
@@ -89,7 +123,8 @@ export function KpiGrid({ block, mode, target, tier, format, reportSettled }: Bl
   }, [status, items, mode, target, tier, wKey]);
 
   // Narrow box → 2 columns; otherwise as many columns as fit. Classes are literal for the scanner.
-  const columns = tier === "narrow" ? "ds:grid-cols-2" : "ds:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]";
+  const columns =
+    tier === "narrow" ? "ds:grid-cols-2" : "ds:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]";
   // The root carries the page-break rule for the whole block (title included). With no items the
   // title and description stay and the "empty" message follows them.
   return (
@@ -100,7 +135,11 @@ export function KpiGrid({ block, mode, target, tier, format, reportSettled }: Bl
             {messages.empty}
           </p>
         ) : (
-          <ul role="list" data-distill-settled={status} className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}>
+          <ul
+            role="list"
+            data-distill-settled={status}
+            className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}
+          >
             {items.map((item, i) => (
               <KpiCard key={i} item={item} format={format} messages={messages} />
             ))}

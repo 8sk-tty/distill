@@ -32,10 +32,13 @@ async function resolveColor(page: Page, expr: string): Promise<string> {
 }
 
 const tabs = (page: Page) => page.getByTestId("part-tabs").getByRole("tab");
-const selectedTab = (page: Page) => page.getByTestId("part-tabs").locator('[role="tab"][aria-selected="true"]');
+const selectedTab = (page: Page) =>
+  page.getByTestId("part-tabs").locator('[role="tab"][aria-selected="true"]');
 
 test.describe("Tabs keyboard + ARIA", () => {
-  test("arrow keys move focus and select (automatic activation), wrapping at both ends", async ({ page }) => {
+  test("arrow keys move focus and select (automatic activation), wrapping at both ends", async ({
+    page,
+  }) => {
     await openParts(page);
     const all = tabs(page);
     const n = await all.count();
@@ -60,17 +63,34 @@ test.describe("Tabs keyboard + ARIA", () => {
     await expect(page.getByTestId("tabs-value")).toHaveText("overview");
   });
 
-  test("modifier combinations are left to the browser (no selection change, no preventDefault)", async ({ page }) => {
+  test("modifier combinations are left to the browser (no selection change, no preventDefault)", async ({
+    page,
+  }) => {
     await openParts(page);
     const all = tabs(page);
     await all.first().focus();
     // Dispatch ArrowRight with each modifier on the focused tab (a real Alt+Arrow would navigate the page).
     const results = await all.first().evaluate((el) => {
       const out: Record<string, { prevented: boolean; selected: string | null }> = {};
-      for (const [name, init] of Object.entries({ alt: { altKey: true }, ctrl: { ctrlKey: true }, meta: { metaKey: true }, plain: {} })) {
-        const ev = new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true, ...init });
+      for (const [name, init] of Object.entries({
+        alt: { altKey: true },
+        ctrl: { ctrlKey: true },
+        meta: { metaKey: true },
+        plain: {},
+      })) {
+        const ev = new KeyboardEvent("keydown", {
+          key: "ArrowRight",
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
         el.dispatchEvent(ev);
-        out[name] = { prevented: ev.defaultPrevented, selected: el.closest('[role="tablist"]')?.querySelector('[aria-selected="true"]')?.textContent ?? null };
+        out[name] = {
+          prevented: ev.defaultPrevented,
+          selected:
+            el.closest('[role="tablist"]')?.querySelector('[aria-selected="true"]')?.textContent ??
+            null,
+        };
       }
       return out;
     });
@@ -99,13 +119,16 @@ test.describe("Tabs keyboard + ARIA", () => {
     await expect(all.first()).toHaveAttribute("aria-selected", "true");
   });
 
-  test("roving tabindex: exactly the selected tab is a tab stop and follows the selection", async ({ page }) => {
+  test("roving tabindex: exactly the selected tab is a tab stop and follows the selection", async ({
+    page,
+  }) => {
     await openParts(page);
     const all = tabs(page);
     const n = await all.count();
     for (const step of [0, 1, 3]) {
       await all.nth(step).click();
-      for (let i = 0; i < n; i++) await expect(all.nth(i)).toHaveAttribute("tabindex", i === step ? "0" : "-1");
+      for (let i = 0; i < n; i++)
+        await expect(all.nth(i)).toHaveAttribute("tabindex", i === step ? "0" : "-1");
     }
   });
 
@@ -123,7 +146,9 @@ test.describe("Tabs keyboard + ARIA", () => {
     await expect(page.getByTestId("after-tabs")).toBeFocused();
   });
 
-  test("tablist is named, tabs control the panel and the panel is labelled by its tab", async ({ page }) => {
+  test("tablist is named, tabs control the panel and the panel is labelled by its tab", async ({
+    page,
+  }) => {
     await openParts(page);
     const list = page.getByTestId("part-tabs").getByRole("tablist");
     await expect(list).toHaveAttribute("aria-label", "表示の切り替え");
@@ -132,7 +157,10 @@ test.describe("Tabs keyboard + ARIA", () => {
     expect(controls).toBeTruthy();
     const panel = page.getByTestId("part-tabs-panel");
     await expect(panel).toHaveAttribute("id", controls as string);
-    await expect(panel).toHaveAttribute("aria-labelledby", (await sel.getAttribute("id")) as string);
+    await expect(panel).toHaveAttribute(
+      "aria-labelledby",
+      (await sel.getAttribute("id")) as string,
+    );
     await expect(panel).toHaveAttribute("role", "tabpanel");
   });
 
@@ -143,8 +171,16 @@ test.describe("Tabs keyboard + ARIA", () => {
     const boxes = async () =>
       Promise.all(
         (await all.all()).map(async (t) => {
-          const b = (await t.boundingBox()) as { x: number; y: number; width: number; height: number };
-          const l = (await page.getByTestId("part-tabs").getByRole("tablist").boundingBox()) as { x: number; y: number };
+          const b = (await t.boundingBox()) as {
+            x: number;
+            y: number;
+            width: number;
+            height: number;
+          };
+          const l = (await page.getByTestId("part-tabs").getByRole("tablist").boundingBox()) as {
+            x: number;
+            y: number;
+          };
           return { x: b.x - l.x, y: b.y - l.y, width: b.width, height: b.height };
         }),
       );
@@ -155,12 +191,16 @@ test.describe("Tabs keyboard + ARIA", () => {
     expect(await boxes()).toEqual(before);
   });
 
-  test("many tabs scroll inside the list on a narrow screen, the page does not overflow", async ({ page }) => {
+  test("many tabs scroll inside the list on a narrow screen, the page does not overflow", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await openParts(page, { width: 358 });
     const list = page.getByTestId("part-tabs").getByRole("tablist");
     expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
     await tabs(page).last().focus();
     await expect(tabs(page).last()).toBeInViewport();
   });
@@ -178,7 +218,9 @@ test.describe("Select", () => {
     expect(await select.evaluate((el) => el.tagName)).toBe("SELECT");
   });
 
-  test("keyboard: Tab reaches it and type-ahead changes the value (native behaviour)", async ({ page }) => {
+  test("keyboard: Tab reaches it and type-ahead changes the value (native behaviour)", async ({
+    page,
+  }) => {
     // Arrow keys / Home / End open the native popup on macOS Chromium, so type-ahead (Latin labels) is the portable probe.
     await openParts(page);
     const select = page.getByTestId("part-select-latin").locator("select");
@@ -195,15 +237,25 @@ test.describe("Select", () => {
     await openParts(page);
     const select = page.getByTestId("part-select").locator("select");
     await select.scrollIntoViewIfNeeded();
-    const box = (await select.boundingBox()) as { x: number; y: number; width: number; height: number };
-    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x as number, y as number)?.tagName, [box.x + box.width - 14, box.y + box.height / 2]);
+    const box = (await select.boundingBox()) as {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+    const hit = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x as number, y as number)?.tagName,
+      [box.x + box.width - 14, box.y + box.height / 2],
+    );
     expect(hit).toBe("SELECT");
   });
 });
 
 test.describe("Touch targets", () => {
   for (const viewport of [390, 1280]) {
-    test(`every button, tab and select is at least ${MIN_TOUCH_TARGET_PX}px (viewport ${viewport})`, async ({ page }) => {
+    test(`every button, tab and select is at least ${MIN_TOUCH_TARGET_PX}px (viewport ${viewport})`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width: viewport, height: 900 });
       await openParts(page, { width: viewport - 32 });
       const targets = page.locator('[data-testid="ds-root"] :is(button, [role="tab"], select)');
@@ -223,7 +275,9 @@ test.describe("Touch targets", () => {
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "10px";
     });
-    const targets = await page.locator('[data-testid="ds-root"] :is(button, [role="tab"], select)').all();
+    const targets = await page
+      .locator('[data-testid="ds-root"] :is(button, [role="tab"], select)')
+      .all();
     expect(targets.length).toBeGreaterThanOrEqual(5 + 6 + 3 + 1 + 1);
     for (const t of targets) {
       const box = (await t.boundingBox()) as { width: number; height: number };
@@ -241,7 +295,10 @@ test.describe("Fallback", () => {
       await expect(fb).toHaveAttribute("data-block-id", `block-${kind}`);
       await expect(fb).toContainText("売上の推移");
       await expect(fb.locator("button")).toHaveCount(0);
-      await expect(fb).toHaveAttribute("role", kind === "data-error" || kind === "render-error" ? "alert" : "note");
+      await expect(fb).toHaveAttribute(
+        "role",
+        kind === "data-error" || kind === "render-error" ? "alert" : "note",
+      );
     }
   });
 
@@ -254,10 +311,18 @@ test.describe("Fallback", () => {
     }
     await page.getByTestId("part-fallback-data-error-retry").getByRole("button").click();
     const counts = JSON.parse((await page.getByTestId("retry-counts").textContent()) ?? "{}");
-    expect(counts).toEqual({ invalid: 1, unsupported: 1, "missing-resolver": 1, "data-error": 2, "render-error": 1 });
+    expect(counts).toEqual({
+      invalid: 1,
+      unsupported: 1,
+      "missing-resolver": 1,
+      "data-error": 2,
+      "render-error": 1,
+    });
   });
 
-  test("kinds are told apart by more than colour (glyph markup and border style differ)", async ({ page }) => {
+  test("kinds are told apart by more than colour (glyph markup and border style differ)", async ({
+    page,
+  }) => {
     await openParts(page);
     const sig = await Promise.all(
       KINDS.map(async (kind) => {
@@ -273,7 +338,9 @@ test.describe("Fallback", () => {
 });
 
 test.describe("Skeleton", () => {
-  test("hidden from assistive tech, pulses normally, is still under reduced motion", async ({ page }) => {
+  test("hidden from assistive tech, pulses normally, is still under reduced motion", async ({
+    page,
+  }) => {
     await openParts(page);
     const bar = page.getByTestId("part-skeleton-block").locator('[aria-hidden="true"]').first();
     await expect(bar).toHaveCSS("animation-name", "ds-pulse");
@@ -288,8 +355,12 @@ test.describe("Skeleton", () => {
 test.describe("Roles", () => {
   test("banners and cards", async ({ page }) => {
     await openParts(page);
-    await expect(page.getByTestId("part-banner-info").getByRole("status")).toContainText("Distill 0.1");
-    await expect(page.getByTestId("part-banner-warning").getByRole("alert")).toContainText("Distill 0.2");
+    await expect(page.getByTestId("part-banner-info").getByRole("status")).toContainText(
+      "Distill 0.1",
+    );
+    await expect(page.getByTestId("part-banner-warning").getByRole("alert")).toContainText(
+      "Distill 0.2",
+    );
     await expect(page.getByTestId("part-card").getByRole("region", { name: "売上" })).toBeVisible();
   });
 });
@@ -302,23 +373,33 @@ const VARIANTS: { theme: Theme; scheme: Scheme }[] = [
 ];
 
 test.describe("Theme variables resolve through the documented chain", () => {
-  test("default theme: --distill-* wins over the default; dark changes the resolved background", async ({ page }) => {
+  test("default theme: --distill-* wins over the default; dark changes the resolved background", async ({
+    page,
+  }) => {
     await openParts(page, { theme: "default", scheme: "light" });
     const lightBg = await resolveColor(page, "var(--ds-bg)");
     expect(lightBg).not.toBe("");
-    await page.getByTestId("ds-root").evaluate((el) => el.style.setProperty("--distill-primary", "rgb(1, 2, 3)"));
+    await page
+      .getByTestId("ds-root")
+      .evaluate((el) => el.style.setProperty("--distill-primary", "rgb(1, 2, 3)"));
     expect(await resolveColor(page, "var(--ds-primary)")).toBe("rgb(1, 2, 3)");
 
     await openParts(page, { theme: "default", scheme: "dark" });
     expect(await resolveColor(page, "var(--ds-bg)")).not.toBe(lightBg);
   });
 
-  test("shadcn theme: --ds-primary comes from the host's --primary; --distill-primary wins over it", async ({ page }) => {
+  test("shadcn theme: --ds-primary comes from the host's --primary; --distill-primary wins over it", async ({
+    page,
+  }) => {
     await openParts(page, { theme: "shadcn", scheme: "light" });
     const hostPrimary = await resolveColor(page, "var(--primary)");
     expect(await resolveColor(page, "var(--ds-primary)")).toBe(hostPrimary);
-    expect(await resolveColor(page, "var(--ds-bg)")).toBe(await resolveColor(page, "var(--background)"));
-    await page.getByTestId("ds-root").evaluate((el) => el.style.setProperty("--distill-primary", "rgb(1, 2, 3)"));
+    expect(await resolveColor(page, "var(--ds-bg)")).toBe(
+      await resolveColor(page, "var(--background)"),
+    );
+    await page
+      .getByTestId("ds-root")
+      .evaluate((el) => el.style.setProperty("--distill-primary", "rgb(1, 2, 3)"));
     expect(await resolveColor(page, "var(--ds-primary)")).toBe("rgb(1, 2, 3)");
 
     // the default theme on the same host variables does NOT read them
@@ -328,8 +409,12 @@ test.describe("Theme variables resolve through the documented chain", () => {
 
   test("shadcn dark: the host's dark values flow through", async ({ page }) => {
     await openParts(page, { theme: "shadcn", scheme: "dark" });
-    expect(await resolveColor(page, "var(--ds-bg)")).toBe(await resolveColor(page, "var(--background)"));
-    expect(await resolveColor(page, "var(--ds-primary)")).toBe(await resolveColor(page, "var(--primary)"));
+    expect(await resolveColor(page, "var(--ds-bg)")).toBe(
+      await resolveColor(page, "var(--background)"),
+    );
+    expect(await resolveColor(page, "var(--ds-primary)")).toBe(
+      await resolveColor(page, "var(--primary)"),
+    );
     await openParts(page, { theme: "shadcn", scheme: "light" });
     const lightBg = await resolveColor(page, "var(--ds-bg)");
     await openParts(page, { theme: "shadcn", scheme: "dark" });
@@ -338,16 +423,28 @@ test.describe("Theme variables resolve through the documented chain", () => {
 
   test("variables are defined on .ds-root, never on :root", async ({ page }) => {
     await openParts(page);
-    const onHtml = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ds-bg").trim());
+    const onHtml = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--ds-bg").trim(),
+    );
     expect(onHtml).toBe("");
-    const onRoot = await page.getByTestId("ds-root").evaluate((el) => getComputedStyle(el).getPropertyValue("--ds-bg").trim());
+    const onRoot = await page
+      .getByTestId("ds-root")
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--ds-bg").trim());
     expect(onRoot).not.toBe("");
   });
 });
 
 test.describe("Screenshots (evidence for review)", () => {
   const dir = join(import.meta.dirname, "../../.devflow/evidence");
-  const PARTS = ["part-card", "part-badge", "part-skeleton", "part-fallbacks", "part-banners", "part-tabs-group", "part-select-group"];
+  const PARTS = [
+    "part-card",
+    "part-badge",
+    "part-skeleton",
+    "part-fallbacks",
+    "part-banners",
+    "part-tabs-group",
+    "part-select-group",
+  ];
   mkdirSync(dir, { recursive: true });
 
   for (const { theme, scheme } of VARIANTS) {
@@ -360,19 +457,27 @@ test.describe("Screenshots (evidence for review)", () => {
       await tabs(page).nth(1).focus();
       await page.keyboard.press("ArrowLeft");
       const variant = `${theme}-${scheme}`;
-      await page.getByTestId("ds-root").screenshot({ path: join(dir, `styles-page-${variant}.png`) });
+      await page
+        .getByTestId("ds-root")
+        .screenshot({ path: join(dir, `styles-page-${variant}.png`) });
       for (const part of PARTS) {
         const target: Locator = page.getByTestId(part);
-        await target.screenshot({ path: join(dir, `styles-${part.replace(/^part-/, "")}-${variant}.png`) });
+        await target.screenshot({
+          path: join(dir, `styles-${part.replace(/^part-/, "")}-${variant}.png`),
+        });
       }
       await page.getByTestId("part-select").locator("select").focus();
       await page.keyboard.press("Tab");
       await page.keyboard.press("Shift+Tab");
-      await page.getByTestId("part-select-group").screenshot({ path: join(dir, `styles-select-focus-${variant}.png`) });
+      await page
+        .getByTestId("part-select-group")
+        .screenshot({ path: join(dir, `styles-select-focus-${variant}.png`) });
       await page.setViewportSize({ width: 390, height: 900 });
       await page.goto(partsUrl({ theme, scheme, width: 358 }));
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await page.getByTestId("ds-root").screenshot({ path: join(dir, `styles-page-narrow-${variant}.png`) });
+      await page
+        .getByTestId("ds-root")
+        .screenshot({ path: join(dir, `styles-page-narrow-${variant}.png`) });
     });
   }
 });

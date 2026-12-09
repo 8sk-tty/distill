@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { PrintController, type PrintEnv, type PrintTimings } from "../src/print/pipeline/controller.ts";
+import {
+  PrintController,
+  type PrintEnv,
+  type PrintTimings,
+} from "../src/print/pipeline/controller.ts";
 import { acquirePrintingMarker, type MarkerTarget } from "../src/print/pipeline/marker.ts";
 import { waitForSettledCopy, type CopyProbe } from "../src/print/pipeline/ready-wait.ts";
 import { armReturnFallback } from "../src/print/pipeline/return-gate.ts";
@@ -34,7 +38,10 @@ function setup(timings?: Partial<PrintTimings>) {
         log.push("marker:off");
       };
     },
-    waitReady: () => new Promise<boolean>((resolve) => (readyReleased ? resolve(readyResult) : (readyResolve = () => resolve(readyResult)))),
+    waitReady: () =>
+      new Promise<boolean>((resolve) =>
+        readyReleased ? resolve(readyResult) : (readyResolve = () => resolve(readyResult)),
+      ),
     print: () => {
       log.push("print");
       if (printThrows) throw new Error("print failed");
@@ -48,7 +55,11 @@ function setup(timings?: Partial<PrintTimings>) {
       return () => returned.delete(cb);
     },
   };
-  const controller = new PrintController(env, { containerWaitMs: 30, lastResortMs: 60, ...timings });
+  const controller = new PrintController(env, {
+    containerWaitMs: 30,
+    lastResortMs: 60,
+    ...timings,
+  });
   return {
     controller,
     log,
@@ -440,7 +451,14 @@ describe("StrictMode: an early print() survives the simulated unmount", () => {
 describe("waitForSettledCopy (readiness re-checked before printing, one overall cap)", () => {
   // A scripted probe: time only moves when the test says so.
   function fakeProbe() {
-    const s = { copy: true, ready: false, now: 0, waits: [] as number[], settles: 0, onSettle: () => {} };
+    const s = {
+      copy: true,
+      ready: false,
+      now: 0,
+      waits: [] as number[],
+      settles: 0,
+      onSettle: () => {},
+    };
     let wake: (() => void) | undefined;
     const probe: CopyProbe = {
       hasCopy: () => s.copy,

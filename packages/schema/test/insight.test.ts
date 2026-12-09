@@ -4,11 +4,24 @@ import { insightJsonSchema, insightSchema, safeParseDocument } from "../src/inde
 type JS = Record<string, any>;
 
 // Keywords accepted by the strict structured-output modes of OpenAI and Claude.
-const ALLOWED = new Set(["type", "properties", "required", "additionalProperties", "items", "anyOf", "description", "enum", "const", "$defs", "$ref"]);
+const ALLOWED = new Set([
+  "type",
+  "properties",
+  "required",
+  "additionalProperties",
+  "items",
+  "anyOf",
+  "description",
+  "enum",
+  "const",
+  "$defs",
+  "$ref",
+]);
 
 function walk(node: JS, visit: (n: JS) => void) {
   visit(node);
-  for (const k of ["properties", "$defs"]) if (node[k]) for (const v of Object.values(node[k])) walk(v as JS, visit);
+  for (const k of ["properties", "$defs"])
+    if (node[k]) for (const v of Object.values(node[k])) walk(v as JS, visit);
   if (node.items) walk(node.items, visit);
   if (node.anyOf) for (const v of node.anyOf) walk(v, visit);
 }
@@ -39,16 +52,26 @@ describe("insightSchema (LLM strict structured output)", () => {
   });
 
   test("null stands for an absent list", () => {
-    expect(insightSchema.safeParse({ summary: "s", highlights: null, concerns: null }).success).toBe(true);
+    expect(
+      insightSchema.safeParse({ summary: "s", highlights: null, concerns: null }).success,
+    ).toBe(true);
     expect(insightSchema.safeParse({ summary: "s" }).success).toBe(false);
   });
 
   test("generated output wrapped as an insight block passes document validation", () => {
-    const generated = insightSchema.parse({ summary: "売上は前月比+12.4%", highlights: [{ text: "MRR 最高" }], concerns: null });
+    const generated = insightSchema.parse({
+      summary: "売上は前月比+12.4%",
+      highlights: [{ text: "MRR 最高" }],
+      concerns: null,
+    });
     const doc = {
       version: "1",
       meta: { title: "t" },
-      root: { id: "root", type: "grid", children: [{ id: "ins", type: "insight", props: generated }] },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [{ id: "ins", type: "insight", props: generated }],
+      },
     };
     for (const strict of [false, true]) {
       const r = safeParseDocument(doc, { strict });

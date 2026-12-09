@@ -21,7 +21,12 @@ import { BlockEnvironmentContext } from "./environment.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import { useInternals } from "./internals.ts";
 import { isAsyncBlock } from "./registry-core.ts";
-import { buildDataRequest, detectMissingResolver, missingResolverDiagnostic, settleInputs } from "./request.ts";
+import {
+  buildDataRequest,
+  detectMissingResolver,
+  missingResolverDiagnostic,
+  settleInputs,
+} from "./request.ts";
 import { createStatusMirror } from "./settle-status.ts";
 
 export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth }) {
@@ -29,7 +34,14 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
   const internals = useInternals();
   const messages = getMessages(ctx.formatters.locale);
   if (node.status === "invalid") {
-    return <Fallback kind="invalid" title={node.title} message={messages.invalidBlock} blockId={node.id} />;
+    return (
+      <Fallback
+        kind="invalid"
+        title={node.title}
+        message={messages.invalidBlock}
+        blockId={node.id}
+      />
+    );
   }
   // R3: callers filter with visibleNodes() before creating a frame; this only guards a stray call.
   if (visibleNodes([node], ctx.mode).length === 0) return null;
@@ -38,9 +50,18 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
       resetKey={internals.documentVersion}
       onCatch={(error) => {
         // R2: once per (document version, node path) for the whole renderer, print copy included.
-        if (internals.claimRenderEvent(internals.documentVersion, node.path)) ctx.emit({ kind: "render", blockId: node.block.id, error });
+        if (internals.claimRenderEvent(internals.documentVersion, node.path))
+          ctx.emit({ kind: "render", blockId: node.block.id, error });
       }}
-      fallback={<SettlingFallback settleKey={node.path} kind="render-error" title={node.block.title} message={messages.error} blockId={node.block.id} />}
+      fallback={
+        <SettlingFallback
+          settleKey={node.path}
+          kind="render-error"
+          title={node.block.title}
+          message={messages.error}
+          blockId={node.block.id}
+        />
+      }
     >
       <CheckedFrame node={node} width={width} />
     </BlockBoundary>
@@ -53,9 +74,25 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const messages = getMessages(ctx.formatters.locale);
   const b = node.block;
   const fb = nodeFallback(ctx.document, node, ctx.registry.custom);
-  if (fb?.kind === "unsupported") return <Fallback kind="unsupported" title={b.title} message={messages.unsupportedBlock} blockId={b.id} />;
+  if (fb?.kind === "unsupported")
+    return (
+      <Fallback
+        kind="unsupported"
+        title={b.title}
+        message={messages.unsupportedBlock}
+        blockId={b.id}
+      />
+    );
   if (fb?.kind === "data-error") {
-    return <SettlingFallback settleKey={node.path} kind="data-error" title={b.title} message={messages.error} blockId={b.id} />;
+    return (
+      <SettlingFallback
+        settleKey={node.path}
+        kind="data-error"
+        title={b.title}
+        message={messages.error}
+        blockId={b.id}
+      />
+    );
   }
   // Seam decision 4: static detection, no store call; it follows the CURRENT resolvers.
   const missing = detectMissingResolver(ctx.document, b, internals.resolverKeys);
@@ -68,7 +105,9 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
         message={messages.missingResolver}
         blockId={b.id}
         shownKey={internals.documentVersion}
-        onShown={() => ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))}
+        onShown={() =>
+          ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))
+        }
       />
     );
   }
@@ -80,7 +119,13 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   const internals = useInternals();
   const b = node.block;
 
-  const request = buildDataRequest({ node, document: ctx.document, purpose: internals.dataPurpose, state: ctx.state, setSort: ctx.setSort });
+  const request = buildDataRequest({
+    node,
+    document: ctx.document,
+    purpose: internals.dataPurpose,
+    state: ctx.state,
+    setSort: ctx.setSort,
+  });
   const data = useDataset(request);
 
   const isAsync = isAsyncBlock(ctx.registry, node, data);
@@ -97,11 +142,21 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   const rawSettle = useBlockSettle(node.path, isAsync, inputs);
   const { attach, reportSettled } = useSettleMirror(rawSettle, isAsync, inputs);
 
-  const props = buildBlockProps(node, { data, mode: ctx.mode, target: ctx.target, tier: ctx.tier, format: ctx.formatters, reportSettled });
+  const props = buildBlockProps(node, {
+    data,
+    mode: ctx.mode,
+    target: ctx.target,
+    tier: ctx.tier,
+    format: ctx.formatters,
+    reportSettled,
+  });
   const locale = ctx.formatters.locale;
   const widthKey = width.kind === "grid" ? `g${width.span}` : `f${width.width}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `width` is a fresh object per call; widthKey is its value
-  const env = useMemo(() => ({ width, scrollElement: ctx.scrollElement, messages: getMessages(locale) }), [widthKey, ctx.scrollElement, locale]);
+  const env = useMemo(
+    () => ({ width, scrollElement: ctx.scrollElement, messages: getMessages(locale) }),
+    [widthKey, ctx.scrollElement, locale],
+  );
   const children = useMemo(() => visibleNodes(node.children, ctx.mode), [node, ctx.mode]);
 
   let content;
@@ -111,20 +166,37 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       <C
         {...props}
         childNodes={children}
-        renderChild={(n: BlockNode, w: SpanWidth) => (visibleNodes([n], ctx.mode).length > 0 ? <BlockFrame key={n.path} node={n} width={w} /> : null)}
+        renderChild={(n: BlockNode, w: SpanWidth) =>
+          visibleNodes([n], ctx.mode).length > 0 ? (
+            <BlockFrame key={n.path} node={n} width={w} />
+          ) : null
+        }
       />
     );
   } else if (b.type === "custom") {
     // Custom blocks get only the public props and no built-in environment.
     const C = ctx.registry.custom.get(b.name)?.component;
-    content = C ? <BlockEnvironmentContext.Provider value={null}>{<C {...props} />}</BlockEnvironmentContext.Provider> : null;
+    content = C ? (
+      <BlockEnvironmentContext.Provider value={null}>
+        {<C {...props} />}
+      </BlockEnvironmentContext.Provider>
+    ) : null;
   } else {
     const C = ctx.registry.leaves[b.type].component;
     content = <C {...props} />;
   }
-  const wrapped = b.type === "custom" ? content : <BlockEnvironmentContext.Provider value={env}>{content}</BlockEnvironmentContext.Provider>;
+  const wrapped =
+    b.type === "custom" ? (
+      content
+    ) : (
+      <BlockEnvironmentContext.Provider value={env}>{content}</BlockEnvironmentContext.Provider>
+    );
   // The status attribute is a constant "pending" here: React never rewrites it, the mirror owns it.
-  return <div ref={attach} {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}>{wrapped}</div>;
+  return (
+    <div ref={attach} {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}>
+      {wrapped}
+    </div>
+  );
 }
 
 /**
@@ -138,7 +210,11 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
  * never re-renders the frame, so a container's subtree does not re-render after commit because
  * of the mirror.
  */
-function useSettleMirror(rawSettle: (status: SettleStatus) => void, isAsync: boolean, inputs: readonly unknown[]) {
+function useSettleMirror(
+  rawSettle: (status: SettleStatus) => void,
+  isAsync: boolean,
+  inputs: readonly unknown[],
+) {
   const [mirror] = useState(() => createStatusMirror(ATTR.blockStatus));
   mirror.track(inputs);
   // Derived from the function `useBlockSettle` returned for THESE inputs: its identity follows

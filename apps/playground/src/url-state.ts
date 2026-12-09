@@ -21,7 +21,12 @@ export function readUrlState(search: string, sampleNames: readonly string[]): Ur
   const mode = p.get("mode");
   const width = Number(p.get("width"));
   return {
-    sample: sample !== null && sampleNames.includes(sample) ? sample : sampleNames.includes(DEFAULT_SAMPLE) ? DEFAULT_SAMPLE : (sampleNames[0] ?? DEFAULT_SAMPLE),
+    sample:
+      sample !== null && sampleNames.includes(sample)
+        ? sample
+        : sampleNames.includes(DEFAULT_SAMPLE)
+          ? DEFAULT_SAMPLE
+          : (sampleNames[0] ?? DEFAULT_SAMPLE),
     mode: MODES.find((m) => m === mode) ?? "dashboard",
     width: WIDTHS.find((w) => w === width) ?? null,
     strict: p.get("strict") === "1",
@@ -30,7 +35,10 @@ export function readUrlState(search: string, sampleNames: readonly string[]): Ur
 
 /** Replaces the URL without adding history entries; "/" stays readable in `sample`. */
 export function writeUrlState(state: UrlState): void {
-  const parts = [`sample=${encodeURIComponent(state.sample).replaceAll("%2F", "/")}`, `mode=${state.mode}`];
+  const parts = [
+    `sample=${encodeURIComponent(state.sample).replaceAll("%2F", "/")}`,
+    `mode=${state.mode}`,
+  ];
   if (state.width !== null) parts.push(`width=${state.width}`);
   if (state.strict) parts.push("strict=1");
   history.replaceState(null, "", `${location.pathname}?${parts.join("&")}${location.hash}`);

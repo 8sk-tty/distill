@@ -31,13 +31,29 @@ export const kpiItemSchema = z.strictObject({
 
 export const kpiGridPropsSchema = z.strictObject({ items: z.array(kpiItemSchema) });
 
-export const CHART_TYPES = ["bar", "line", "area", "pie", "donut", "scatter", "heatmap", "funnel", "waterfall"] as const;
+export const CHART_TYPES = [
+  "bar",
+  "line",
+  "area",
+  "pie",
+  "donut",
+  "scatter",
+  "heatmap",
+  "funnel",
+  "waterfall",
+] as const;
 
 export const chartPropsSchema = z.strictObject({
   chartType: z.enum(CHART_TYPES),
   x: z.string().min(1),
   series: z
-    .array(z.strictObject({ field: z.string().min(1), label: z.string().optional(), format: formatSchema.optional() }))
+    .array(
+      z.strictObject({
+        field: z.string().min(1),
+        label: z.string().optional(),
+        format: formatSchema.optional(),
+      }),
+    )
     .min(1),
   stacked: z.boolean().optional(),
 });

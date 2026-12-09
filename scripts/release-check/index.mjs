@@ -24,17 +24,25 @@ let packed;
 try {
   packed = packAll({ workDir, skipBuild: args.has("--skip-build") });
 } catch (error) {
-  record("FAIL", "build and pack", `the check itself crashed: ${error instanceof Error ? error.message : String(error)}`);
+  record(
+    "FAIL",
+    "build and pack",
+    `the check itself crashed: ${error instanceof Error ? error.message : String(error)}`,
+  );
 }
-if (packed) await checkConsumers({ workDir, tarballs: packed.tarballs, withNext: !args.has("--no-next") });
+if (packed)
+  await checkConsumers({ workDir, tarballs: packed.tarballs, withNext: !args.has("--no-next") });
 
 const failed = results.filter((r) => r.status === "FAIL");
 const unverified = results.filter((r) => r.status === "UNVERIFIED");
 console.log("\nSummary");
 for (const r of results) console.log(`  ${r.status.padEnd(10)} ${r.name}`);
-console.log(`\n${results.length - failed.length - unverified.length} ok, ${failed.length} failed, ${unverified.length} unverified`);
+console.log(
+  `\n${results.length - failed.length - unverified.length} ok, ${failed.length} failed, ${unverified.length} unverified`,
+);
 
-if (failed.length === 0 && unverified.length === 0 && !args.has("--keep")) rmSync(workDir, { recursive: true, force: true });
+if (failed.length === 0 && unverified.length === 0 && !args.has("--keep"))
+  rmSync(workDir, { recursive: true, force: true });
 else console.log(`work dir kept: ${workDir}`);
 
 let code = 0;
@@ -43,7 +51,9 @@ if (failed.length > 0 || !packed) {
   console.log("exit 1: at least one check failed (FAIL)");
 } else if (unverified.length > 0 && !args.has("--allow-unverified")) {
   code = 2;
-  console.log("exit 2: no failures, but some checks are UNVERIFIED (pass --allow-unverified to accept that)");
+  console.log(
+    "exit 2: no failures, but some checks are UNVERIFIED (pass --allow-unverified to accept that)",
+  );
 } else if (unverified.length > 0) {
   console.log("exit 0: UNVERIFIED results accepted by --allow-unverified");
 } else {

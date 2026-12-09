@@ -69,7 +69,14 @@
     --ds-chart-4: var(--distill-chart-4, oklch(0.6 0.2 330));
     --ds-chart-5: var(--distill-chart-5, oklch(0.75 0.14 95));
     --ds-radius: var(--distill-radius, 0.5rem);
-    --ds-font-sans: var(--distill-font-sans, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji");
+    --ds-font-sans: var(
+      --distill-font-sans,
+      ui-sans-serif,
+      system-ui,
+      sans-serif,
+      "Apple Color Emoji",
+      "Segoe UI Emoji"
+    );
   }
 
   .ds-root[data-ds-theme="shadcn"] {
@@ -124,7 +131,14 @@
     --ds-chart-4: var(--distill-chart-4, oklch(0.7 0.2 330));
     --ds-chart-5: var(--distill-chart-5, oklch(0.8 0.14 95));
     --ds-radius: var(--distill-radius, 0.5rem);
-    --ds-font-sans: var(--distill-font-sans, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji");
+    --ds-font-sans: var(
+      --distill-font-sans,
+      ui-sans-serif,
+      system-ui,
+      sans-serif,
+      "Apple Color Emoji",
+      "Segoe UI Emoji"
+    );
   }
 
   .dark .ds-root[data-ds-theme="shadcn"],

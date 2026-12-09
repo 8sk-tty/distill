@@ -60,7 +60,8 @@ function check(name, ok, detail = "") {
 }
 
 /** Leaf page objects of a Chromium PDF (`/Type /Page`, not `/Type /Pages`). */
-const pageCount = (pdf) => (pdf.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length;
+const pageCount = (pdf) =>
+  (pdf.toString("latin1").match(/\/Type\s*\/Page(?![A-Za-z])/g) ?? []).length;
 
 async function checkPrintTree(page, scope, label) {
   const tree = await page.evaluate(
@@ -82,8 +83,16 @@ async function checkPrintTree(page, scope, label) {
   check(`${label}: print tree ready`, tree.ready === "true", `data-distill-ready=${tree.ready}`);
   check(`${label}: no block errors`, tree.errors === "0", `data-distill-errors=${tree.errors}`);
   check(`${label}: orders-table is a native <table>`, tree.native);
-  check(`${label}: orders-table has ${SHOWN_ROWS} body rows`, tree.rows === SHOWN_ROWS, `got ${tree.rows}`);
-  check(`${label}: omitted-rows note for ${OMITTED_ROWS} rows`, OMITTED_NOTE.test(tree.text), `block text ends "${tree.text.slice(-30)}"`);
+  check(
+    `${label}: orders-table has ${SHOWN_ROWS} body rows`,
+    tree.rows === SHOWN_ROWS,
+    `got ${tree.rows}`,
+  );
+  check(
+    `${label}: omitted-rows note for ${OMITTED_ROWS} rows`,
+    OMITTED_NOTE.test(tree.text),
+    `block text ends "${tree.text.slice(-30)}"`,
+  );
 }
 
 async function directPdf(browser) {
@@ -91,7 +100,10 @@ async function directPdf(browser) {
   await page.goto(`${base}/print`, { waitUntil: "domcontentloaded", timeout });
   await page.waitForSelector(READY, { state: "attached", timeout });
   await checkPrintTree(page, DIRECT_TREE, "direct");
-  check("direct: html[data-distill-printing] is set", await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing")));
+  check(
+    "direct: html[data-distill-printing] is set",
+    await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing")),
+  );
   const pdf = await page.pdf(PDF_OPTIONS);
   await mkdir(dirname(out), { recursive: true });
   await writeFile(out, pdf);
@@ -110,26 +122,52 @@ async function buttonPdf(browser) {
     // Safeguard: a focus / visibilitychange after the return-gate grace period (500 ms) would end the run
     // before page.pdf() captures. Headless Chromium fires neither (observed), but swallow them anyway.
     // Capture phase on window sees every element's focus, so only stop events aimed at the window itself.
-    window.addEventListener("focus", (e) => e.target === window && e.stopImmediatePropagation(), true);
-    document.addEventListener("visibilitychange", (e) => e.target === document && e.stopImmediatePropagation(), true);
+    window.addEventListener(
+      "focus",
+      (e) => e.target === window && e.stopImmediatePropagation(),
+      true,
+    );
+    document.addEventListener(
+      "visibilitychange",
+      (e) => e.target === document && e.stopImmediatePropagation(),
+      true,
+    );
   });
   await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout });
   await page.waitForSelector(READY, { state: "attached", timeout });
   await page.getByTestId("print-button").click();
-  await page.waitForFunction(() => window.__printCalls > 0, undefined, { timeout }).catch(() => check("button: window.print was called", false));
-  check("button: html[data-distill-printing] is set", await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing")));
-  check("button: print button is disabled during the run", await page.getByTestId("print-button").isDisabled());
+  await page
+    .waitForFunction(() => window.__printCalls > 0, undefined, { timeout })
+    .catch(() => check("button: window.print was called", false));
+  check(
+    "button: html[data-distill-printing] is set",
+    await page.evaluate(() => document.documentElement.hasAttribute("data-distill-printing")),
+  );
+  check(
+    "button: print button is disabled during the run",
+    await page.getByTestId("print-button").isDisabled(),
+  );
   await checkPrintTree(page, BUTTON_COPY, "button");
 
   // Chromium fires beforeprint / afterprint around page.pdf() itself. beforeprint is ignored while the
   // marker is held (no second print tree); afterprint ends the run, after the PDF was laid out.
   const pdf = await page.pdf(PDF_OPTIONS);
-  const gone = () => page.waitForFunction(() => !document.documentElement.hasAttribute("data-distill-printing") && !document.querySelector("[data-distill-print-portal]"), undefined, { timeout: 5_000 });
+  const gone = () =>
+    page.waitForFunction(
+      () =>
+        !document.documentElement.hasAttribute("data-distill-printing") &&
+        !document.querySelector("[data-distill-print-portal]"),
+      undefined,
+      { timeout: 5_000 },
+    );
   await gone().catch(() => check("button: portal and marker are gone after the print", false));
   // A real afterprint after the run ended changes nothing.
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   await gone().catch(() => check("button: portal and marker stay gone after afterprint", false));
-  check("button: print button is enabled again", await page.getByTestId("print-button").isEnabled());
+  check(
+    "button: print button is enabled again",
+    await page.getByTestId("print-button").isEnabled(),
+  );
   await writeFile(outButton, pdf);
   await page.close();
   return pdf;
@@ -154,8 +192,16 @@ try {
   console.log(`wrote ${outButton} (${button.length} bytes)`);
   console.log(`pages: direct=${pageCount(direct)} button=${pageCount(button)} screen=${screen}`);
   check("screen baseline has pages", screen > 0);
-  check("direct PDF is the print copy (page count)", pageCount(direct) > screen * PAGE_RATIO, `${pageCount(direct)} pages vs screen ${screen}`);
-  check("button PDF is the print copy (page count)", pageCount(button) > screen * PAGE_RATIO, `${pageCount(button)} pages vs screen ${screen}`);
+  check(
+    "direct PDF is the print copy (page count)",
+    pageCount(direct) > screen * PAGE_RATIO,
+    `${pageCount(direct)} pages vs screen ${screen}`,
+  );
+  check(
+    "button PDF is the print copy (page count)",
+    pageCount(button) > screen * PAGE_RATIO,
+    `${pageCount(button)} pages vs screen ${screen}`,
+  );
   console.log("errors: 0");
 } catch (error) {
   console.error(`FAILED: ${error instanceof Error ? error.message : String(error)}`);

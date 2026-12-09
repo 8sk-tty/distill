@@ -2,17 +2,38 @@
 // a document between unreadable and readable (live editing) never remounts the data / readiness
 // providers. A live-editing proof in a browser needs a fixture [needs fixture]; this checks the structure.
 import { describe, expect, test } from "bun:test";
-import { createElement, isValidElement, useContext, type ReactElement, type ReactNode } from "react";
+import {
+  createElement,
+  isValidElement,
+  useContext,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { DataStoreOptions, RenderContextValue } from "../src/internal/contracts.ts";
 import { RenderContext, useRenderContext } from "../src/renderer/context.ts";
-import { InternalsContext, useInternals, type RendererInternals } from "../src/renderer/internals.ts";
+import {
+  InternalsContext,
+  useInternals,
+  type RendererInternals,
+} from "../src/renderer/internals.ts";
 import { ProviderStack } from "../src/renderer/provider-stack.tsx";
 
 const ctx = { marker: "ctx" } as unknown as RenderContextValue;
 const internals = { marker: "internals" } as unknown as RendererInternals;
-const dataOptions = { datasets: {}, resolvers: {}, onResolverError() {}, report() {} } satisfies DataStoreOptions;
-const readiness = { generationKey: "k", timeout: 1, rootRef: { current: null }, onReady() {}, onTimeout() {} };
+const dataOptions = {
+  datasets: {},
+  resolvers: {},
+  onResolverError() {},
+  report() {},
+} satisfies DataStoreOptions;
+const readiness = {
+  generationKey: "k",
+  timeout: 1,
+  rootRef: { current: null },
+  onReady() {},
+  onTimeout() {},
+};
 
 const stack = (c: RenderContextValue | undefined, children: ReactNode = null) =>
   ProviderStack({ ctx: c, internals, dataOptions, readiness, children });
@@ -46,7 +67,16 @@ describe("the context the stack provides", () => {
     const ic = useContext(InternalsContext);
     return createElement("p", null, `${rc ? "ctx" : "none"}/${ic ? "internals" : "none"}`);
   }
-  const render = (c: RenderContextValue | undefined) => renderToStaticMarkup(createElement(ProviderStack, { ctx: c, internals, dataOptions, readiness, children: createElement(Probe) }));
+  const render = (c: RenderContextValue | undefined) =>
+    renderToStaticMarkup(
+      createElement(ProviderStack, {
+        ctx: c,
+        internals,
+        dataOptions,
+        readiness,
+        children: createElement(Probe),
+      }),
+    );
 
   test("a readable document provides both", () => {
     expect(render(ctx)).toContain("ctx/internals");
@@ -66,7 +96,15 @@ describe("the context the stack provides", () => {
     expect(() => renderToStaticMarkup(createElement(UsesContext))).toThrow();
     expect(() => renderToStaticMarkup(createElement(UsesInternals))).toThrow();
     expect(() =>
-      renderToStaticMarkup(createElement(ProviderStack, { ctx: undefined, internals, dataOptions, readiness, children: createElement(UsesContext) })),
+      renderToStaticMarkup(
+        createElement(ProviderStack, {
+          ctx: undefined,
+          internals,
+          dataOptions,
+          readiness,
+          children: createElement(UsesContext),
+        }),
+      ),
     ).toThrow();
   });
 });

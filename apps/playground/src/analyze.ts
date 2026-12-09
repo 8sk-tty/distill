@@ -31,7 +31,12 @@ export function analyze(text: string): Analysis {
     return {
       ok: false,
       text,
-      errors: errors.map((e) => ({ reason: printParseErrorCode(e.error), offset: e.offset, length: e.length, ...lineColumn(text, e.offset) })),
+      errors: errors.map((e) => ({
+        reason: printParseErrorCode(e.error),
+        offset: e.offset,
+        length: e.length,
+        ...lineColumn(text, e.offset),
+      })),
     };
   }
   try {
@@ -40,7 +45,18 @@ export function analyze(text: string): Analysis {
     // jsonc found no error but the engine rejects the text: report it instead of crashing.
     const at = /position (\d+)/.exec(String(error))?.[1];
     const offset = at === undefined ? 0 : Number(at);
-    return { ok: false, text, errors: [{ reason: `JSON.parse: ${error instanceof Error ? error.message : String(error)}`, offset, length: 0, ...lineColumn(text, offset) }] };
+    return {
+      ok: false,
+      text,
+      errors: [
+        {
+          reason: `JSON.parse: ${error instanceof Error ? error.message : String(error)}`,
+          offset,
+          length: 0,
+          ...lineColumn(text, offset),
+        },
+      ],
+    };
   }
 }
 
@@ -51,10 +67,22 @@ export interface LocatedDiagnostic extends Range, Position {
 }
 
 /** Schema diagnostics of a valid JSON text. The renderer version decides `renderer_too_old`. */
-export function validate(analysis: Extract<Analysis, { ok: true }>, strict: boolean): LocatedDiagnostic[] {
-  const result = safeParseDocument(analysis.value, { strict, rendererVersion: VERSION, blocks: [] });
+export function validate(
+  analysis: Extract<Analysis, { ok: true }>,
+  strict: boolean,
+): LocatedDiagnostic[] {
+  const result = safeParseDocument(analysis.value, {
+    strict,
+    rendererVersion: VERSION,
+    blocks: [],
+  });
   return result.diagnostics.map((diagnostic) => {
     const range = resolveRange(analysis.tree, diagnostic.path);
-    return { diagnostic, pathText: pathToText(diagnostic.path), ...range, ...lineColumn(analysis.text, range.offset) };
+    return {
+      diagnostic,
+      pathText: pathToText(diagnostic.path),
+      ...range,
+      ...lineColumn(analysis.text, range.offset),
+    };
   });
 }

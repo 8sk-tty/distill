@@ -25,7 +25,10 @@ import {
 import { PRINT_CHART } from "../src/internal/geometry.ts";
 import type { DatasetState } from "../src/types.ts";
 
-const inline = (rows: Record<string, string | number | boolean | null>[], status: "ready" | "empty" = "ready"): DatasetState => ({
+const inline = (
+  rows: Record<string, string | number | boolean | null>[],
+  status: "ready" | "empty" = "ready",
+): DatasetState => ({
   kind: "inline",
   status,
   columns: [],
@@ -152,17 +155,47 @@ describe("decideChartView (what the block shows and settles with)", () => {
   const rows = [{ m: "a", v: 1 }];
   test("unsupported chartType → error, even with good data", () => {
     for (const t of ["pie", "donut", "scatter", "heatmap", "funnel", "waterfall", "radar", ""]) {
-      expect(decideChartView({ chartType: t, data: inline(rows) })).toEqual({ view: "error", reason: "unsupported", settle: "error" });
+      expect(decideChartView({ chartType: t, data: inline(rows) })).toEqual({
+        view: "error",
+        reason: "unsupported",
+        settle: "error",
+      });
     }
   });
   test("undefined data / loading → loading, no settle", () => {
-    expect(decideChartView({ chartType: "bar", data: undefined })).toEqual({ view: "loading", settle: undefined });
-    const loading: DatasetState = { kind: "print", status: "loading", columns: [], rows: [], total: 0, omitted: 0, complete: true };
-    expect(decideChartView({ chartType: "bar", data: loading })).toEqual({ view: "loading", settle: undefined });
+    expect(decideChartView({ chartType: "bar", data: undefined })).toEqual({
+      view: "loading",
+      settle: undefined,
+    });
+    const loading: DatasetState = {
+      kind: "print",
+      status: "loading",
+      columns: [],
+      rows: [],
+      total: 0,
+      omitted: 0,
+      complete: true,
+    };
+    expect(decideChartView({ chartType: "bar", data: loading })).toEqual({
+      view: "loading",
+      settle: undefined,
+    });
   });
   test("status error → error", () => {
-    const err: DatasetState = { kind: "print", status: "error", columns: [], rows: [], total: 0, omitted: 0, complete: true };
-    expect(decideChartView({ chartType: "line", data: err })).toEqual({ view: "error", reason: "data", settle: "error" });
+    const err: DatasetState = {
+      kind: "print",
+      status: "error",
+      columns: [],
+      rows: [],
+      total: 0,
+      omitted: 0,
+      complete: true,
+    };
+    expect(decideChartView({ chartType: "line", data: err })).toEqual({
+      view: "error",
+      reason: "data",
+      settle: "error",
+    });
   });
   test("ref data (parser should have rejected it) → error", () => {
     const ref: DatasetState = {
@@ -176,16 +209,40 @@ describe("decideChartView (what the block shows and settles with)", () => {
       ensureRange: () => {},
       retry: () => {},
     };
-    expect(decideChartView({ chartType: "bar", data: ref })).toEqual({ view: "error", reason: "data", settle: "error" });
+    expect(decideChartView({ chartType: "bar", data: ref })).toEqual({
+      view: "error",
+      reason: "data",
+      settle: "error",
+    });
   });
   test("empty status or zero rows → empty", () => {
-    expect(decideChartView({ chartType: "area", data: inline([], "empty") })).toEqual({ view: "empty", settle: "empty" });
-    expect(decideChartView({ chartType: "area", data: inline([]) })).toEqual({ view: "empty", settle: "empty" });
+    expect(decideChartView({ chartType: "area", data: inline([], "empty") })).toEqual({
+      view: "empty",
+      settle: "empty",
+    });
+    expect(decideChartView({ chartType: "area", data: inline([]) })).toEqual({
+      view: "empty",
+      settle: "empty",
+    });
   });
   test("inline and print rows → chart (settles after paint, so no settle yet)", () => {
-    expect(decideChartView({ chartType: "bar", data: inline(rows) })).toEqual({ view: "chart", settle: undefined });
-    const print: DatasetState = { kind: "print", status: "ready", columns: [], rows, total: 1, omitted: 0, complete: true };
-    expect(decideChartView({ chartType: "line", data: print })).toEqual({ view: "chart", settle: undefined });
+    expect(decideChartView({ chartType: "bar", data: inline(rows) })).toEqual({
+      view: "chart",
+      settle: undefined,
+    });
+    const print: DatasetState = {
+      kind: "print",
+      status: "ready",
+      columns: [],
+      rows,
+      total: 1,
+      omitted: 0,
+      complete: true,
+    };
+    expect(decideChartView({ chartType: "line", data: print })).toEqual({
+      view: "chart",
+      settle: undefined,
+    });
   });
   test("isSupportedChartType", () => {
     expect(["bar", "line", "area"].every(isSupportedChartType)).toBe(true);
@@ -238,19 +295,29 @@ describe("tier-dependent layout", () => {
     expect(maxVisibleTicks("print")).toBeUndefined();
   });
   test("screen height is positive for every tier and does not grow on narrow", () => {
-    for (const t of ["narrow", "medium", "wide", "print"] as const) expect(screenChartHeight(t)).toBeGreaterThan(100);
+    for (const t of ["narrow", "medium", "wide", "print"] as const)
+      expect(screenChartHeight(t)).toBeGreaterThan(100);
     expect(screenChartHeight("narrow")).toBeLessThanOrEqual(screenChartHeight("wide"));
   });
 });
 
 describe("isPainted (structural DOM probe)", () => {
-  type FakeEl = { getBoundingClientRect(): { width: number }; querySelectorAll(sel: string): { length: number } };
+  type FakeEl = {
+    getBoundingClientRect(): { width: number };
+    querySelectorAll(sel: string): { length: number };
+  };
   const el = (width: number, groups: number, shapes: number): FakeEl => ({
     getBoundingClientRect: () => ({ width }),
-    querySelectorAll: (sel: string) => ({ length: /rectangle|-curve|-area-area/.test(sel) ? shapes : groups }),
+    querySelectorAll: (sel: string) => ({
+      length: /rectangle|-curve|-area-area/.test(sel) ? shapes : groups,
+    }),
   });
-  const probe = (svg: FakeEl | null, series: number, expectShapes: boolean, chartType: "bar" | "line" | "area" = "bar") =>
-    isPainted({ querySelector: () => svg as never }, chartType, series, expectShapes);
+  const probe = (
+    svg: FakeEl | null,
+    series: number,
+    expectShapes: boolean,
+    chartType: "bar" | "line" | "area" = "bar",
+  ) => isPainted({ querySelector: () => svg as never }, chartType, series, expectShapes);
   test("needs an svg wider than 0", () => {
     expect(probe(null, 1, true)).toBe(false);
     expect(probe(el(0, 1, 3), 1, true)).toBe(false);
@@ -268,7 +335,11 @@ describe("isPainted (structural DOM probe)", () => {
 
 describe("tick values (thinning by index over unique, non-empty x values)", () => {
   test("drops null / undefined / empty and repeats, keeps order", () => {
-    expect(uniqueTickValues(["a", null, "b", "a", "", undefined, "c", "b"])).toEqual(["a", "b", "c"]);
+    expect(uniqueTickValues(["a", null, "b", "a", "", undefined, "c", "b"])).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
     expect(uniqueTickValues([1, 1, 2, 3, 3])).toEqual([1, 2, 3]);
     expect(uniqueTickValues([null, undefined, ""])).toEqual([]);
     expect(uniqueTickValues([])).toEqual([]);
@@ -293,7 +364,19 @@ describe("toFiniteNumber (x formatter NaN guard)", () => {
     expect(toFiniteNumber("2.5")).toBe(2.5);
   });
   test("NaN, Infinity, empty / blank / non-numeric strings and other types are rejected", () => {
-    for (const v of [Number.NaN, Number.POSITIVE_INFINITY, "", "  ", "abc", "1x", null, undefined, true, {}]) expect(toFiniteNumber(v)).toBeUndefined();
+    for (const v of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      "",
+      "  ",
+      "abc",
+      "1x",
+      null,
+      undefined,
+      true,
+      {},
+    ])
+      expect(toFiniteNumber(v)).toBeUndefined();
   });
 });
 
@@ -303,8 +386,16 @@ describe("isInteractionMutation (pointer moves must not restart the quiet timer)
     expect(isInteractionMutation({ target: el(true) })).toBe(true);
   });
   test("a change that only adds or removes tooltip / cursor elements is an interaction", () => {
-    expect(isInteractionMutation({ target: el(false), addedNodes: [el(true)], removedNodes: [] })).toBe(true);
-    expect(isInteractionMutation({ target: el(false), addedNodes: [], removedNodes: [el(true), el(true)] })).toBe(true);
+    expect(
+      isInteractionMutation({ target: el(false), addedNodes: [el(true)], removedNodes: [] }),
+    ).toBe(true);
+    expect(
+      isInteractionMutation({
+        target: el(false),
+        addedNodes: [],
+        removedNodes: [el(true), el(true)],
+      }),
+    ).toBe(true);
   });
   test("a Text node (tooltip text changes are characterData mutations) is resolved to its parent element", () => {
     const text = (inside: boolean) => ({ nodeType: 3, parentElement: el(inside) });
@@ -316,7 +407,9 @@ describe("isInteractionMutation (pointer moves must not restart the quiet timer)
   });
   test("a change to the chart itself is not", () => {
     expect(isInteractionMutation({ target: el(false) })).toBe(false);
-    expect(isInteractionMutation({ target: el(false), addedNodes: [el(true), el(false)] })).toBe(false);
+    expect(isInteractionMutation({ target: el(false), addedNodes: [el(true), el(false)] })).toBe(
+      false,
+    );
     expect(isInteractionMutation({ target: {} })).toBe(false);
   });
 });
@@ -330,12 +423,28 @@ describe("withLineStack (stacked line charts)", () => {
   ];
   const out = withLineStack(rows, ["s1", "s2", "s3"]);
   test("running total in series order, under the stack key", () => {
-    expect(out[0]).toMatchObject({ [stackDataKey("s1")]: 1, [stackDataKey("s2")]: 3, [stackDataKey("s3")]: 6 });
+    expect(out[0]).toMatchObject({
+      [stackDataKey("s1")]: 1,
+      [stackDataKey("s2")]: 3,
+      [stackDataKey("s3")]: 6,
+    });
   });
   test("a null stays a gap and does not contribute to the series above", () => {
-    expect(out[1]).toMatchObject({ [stackDataKey("s1")]: null, [stackDataKey("s2")]: 5, [stackDataKey("s3")]: 6 });
-    expect(out[2]).toMatchObject({ [stackDataKey("s1")]: 4, [stackDataKey("s2")]: null, [stackDataKey("s3")]: 6 });
-    expect(out[3]).toMatchObject({ [stackDataKey("s1")]: null, [stackDataKey("s2")]: null, [stackDataKey("s3")]: null });
+    expect(out[1]).toMatchObject({
+      [stackDataKey("s1")]: null,
+      [stackDataKey("s2")]: 5,
+      [stackDataKey("s3")]: 6,
+    });
+    expect(out[2]).toMatchObject({
+      [stackDataKey("s1")]: 4,
+      [stackDataKey("s2")]: null,
+      [stackDataKey("s3")]: 6,
+    });
+    expect(out[3]).toMatchObject({
+      [stackDataKey("s1")]: null,
+      [stackDataKey("s2")]: null,
+      [stackDataKey("s3")]: null,
+    });
   });
   test("own values are kept (the tooltip shows them) and the input is not changed", () => {
     expect(out.map((r) => [r.s1, r.s2, r.s3])).toEqual(rows.map((r) => [r.s1, r.s2, r.s3]));

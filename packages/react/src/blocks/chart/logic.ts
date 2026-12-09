@@ -55,7 +55,8 @@ export function uniqueTickValues<T>(values: readonly (T | null | undefined)[]): 
 
 /** A number for an x value on a number column, or undefined when it is not a finite number. */
 export function toFiniteNumber(v: unknown): number | undefined {
-  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : Number.NaN;
+  const n =
+    typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : Number.NaN;
   return Number.isFinite(n) ? n : undefined;
 }
 
@@ -112,7 +113,11 @@ export function seriesColor(index: number): string {
 }
 
 /** Animation only on a dashboard on screen, and only when the user did not ask for less motion. */
-export function shouldAnimate(input: { mode: Mode; target: Target; reducedMotion: boolean }): boolean {
+export function shouldAnimate(input: {
+  mode: Mode;
+  target: Target;
+  reducedMotion: boolean;
+}): boolean {
   return input.mode === "dashboard" && input.target === "screen" && !input.reducedMotion;
 }
 
@@ -122,7 +127,10 @@ export function xFormatterKind(type: ColumnType | undefined): XFormatterKind {
   return type === "date" || type === "datetime" || type === "number" ? type : "text";
 }
 
-export function seriesLabel(series: { field: string; label?: string | undefined }, columns: readonly Column[]): string {
+export function seriesLabel(
+  series: { field: string; label?: string | undefined },
+  columns: readonly Column[],
+): string {
   return series.label ?? columns.find((c) => c.key === series.field)?.label ?? series.field;
 }
 
@@ -140,9 +148,13 @@ export type ChartView =
  * `settle` is set when the status is known without painting. A chart settles "success" only after
  * it painted (see `isPainted`); loading never settles (the readiness timeout is the backstop).
  */
-export function decideChartView(input: { chartType: string; data: DatasetState | undefined }): ChartView {
+export function decideChartView(input: {
+  chartType: string;
+  data: DatasetState | undefined;
+}): ChartView {
   const { chartType, data } = input;
-  if (!isSupportedChartType(chartType)) return { view: "error", reason: "unsupported", settle: "error" };
+  if (!isSupportedChartType(chartType))
+    return { view: "error", reason: "unsupported", settle: "error" };
   if (data === undefined) return { view: "loading", settle: undefined };
   // The parser rejects chart on ref datasets; if one arrives anyway it cannot be drawn.
   if (data.kind === "ref") return { view: "error", reason: "data", settle: "error" };
@@ -164,7 +176,11 @@ export const X_KEY = "__x";
 export type ChartRow = Record<string, string | number | boolean | null>;
 
 /** Series values must be finite numbers; anything else becomes a gap (`null`). Never sorts or slices. */
-export function toChartRows(rows: readonly Row[], x: string, fields: readonly string[]): ChartRow[] {
+export function toChartRows(
+  rows: readonly Row[],
+  x: string,
+  fields: readonly string[],
+): ChartRow[] {
   return rows.map((row) => {
     const out: ChartRow = { [X_KEY]: row[x] ?? null };
     for (const field of fields) {
@@ -207,16 +223,24 @@ export function withLineStack(rows: readonly ChartRow[], fields: readonly string
 // ---------------------------------------------------------------------------
 
 /** Recharts elements that move with the pointer / focus (tooltip box, cursor, active dot / bar). */
-export const INTERACTION_SELECTOR = ".recharts-tooltip-wrapper, .recharts-tooltip-cursor, .recharts-active-dot, .recharts-active-bar";
+export const INTERACTION_SELECTOR =
+  ".recharts-tooltip-wrapper, .recharts-tooltip-cursor, .recharts-active-dot, .recharts-active-bar";
 
 type MutationNode = object;
 
 /** True when a DOM mutation only reflects the pointer (tooltip / cursor), which must not restart the quiet timer. */
-export function isInteractionMutation(record: { target: MutationNode; addedNodes?: ArrayLike<MutationNode>; removedNodes?: ArrayLike<MutationNode> }): boolean {
+export function isInteractionMutation(record: {
+  target: MutationNode;
+  addedNodes?: ArrayLike<MutationNode>;
+  removedNodes?: ArrayLike<MutationNode>;
+}): boolean {
   const inside = (n: MutationNode) => {
     // Tooltip text changes arrive as characterData mutations on a Text node, which has no closest().
     const node = n as { nodeType?: number; parentElement?: MutationNode | null };
-    const el = (node.nodeType === 3 ? node.parentElement : n) as { closest?: (selector: string) => unknown } | null | undefined;
+    const el = (node.nodeType === 3 ? node.parentElement : n) as
+      | { closest?: (selector: string) => unknown }
+      | null
+      | undefined;
     return !!el && typeof el.closest === "function" && el.closest(INTERACTION_SELECTOR) !== null;
   };
   const nodes = [...Array.from(record.addedNodes ?? []), ...Array.from(record.removedNodes ?? [])];

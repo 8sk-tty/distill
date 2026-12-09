@@ -5,7 +5,8 @@ import type { RefDatasetState } from "../src/types.ts";
 import { harness, inlineEntry, makeRows, ORDER_COLUMNS, request, tick } from "./data-helpers.ts";
 
 const ref = (s: unknown) => s as RefDatasetState;
-const mismatches = (h: ReturnType<typeof harness>) => h.reports().filter((d) => d.code === "cell_type_mismatch");
+const mismatches = (h: ReturnType<typeof harness>) =>
+  h.reports().filter((d) => d.code === "cell_type_mismatch");
 
 describe("lazy cell validation: ref pages", () => {
   test("a page is validated when it loads; one cell_type_mismatch per (dataset, column), never during read()", async () => {
@@ -24,8 +25,16 @@ describe("lazy cell validation: ref pages", () => {
     ref(c.read()).getRow(7);
     const found = mismatches(h);
     expect(found.length).toBe(2);
-    expect(found.map((d) => d.path)).toEqual([["datasets", "orders", "columns", 1], ["datasets", "orders", "columns", 2]]);
-    expect(found[0]).toMatchObject({ code: "cell_type_mismatch", severity: "warning", category: "semantic", blockId: "tbl" });
+    expect(found.map((d) => d.path)).toEqual([
+      ["datasets", "orders", "columns", 1],
+      ["datasets", "orders", "columns", 2],
+    ]);
+    expect(found[0]).toMatchObject({
+      code: "cell_type_mismatch",
+      severity: "warning",
+      category: "semantic",
+      blockId: "tbl",
+    });
     expect(found[0]?.message).toContain("n");
     // a second page with the same problem does not report again
     ref(c.read()).ensureRange(100, 140);
@@ -89,7 +98,9 @@ describe("lazy cell validation: inline datasets (only cells the store touches; n
   test("but cells the store touches are: the sort column (reported from a scheduled callback, not from read())", () => {
     const n = INLINE_VALIDATE_ROWS + 500;
     const h = harness({ datasets: { t: inlineEntry(rowsWithBadAt(n, n - 1), cols) } });
-    const c = h.store.createConsumer(request({ datasetKey: "t", sort: [{ field: "n", dir: "asc" }] }));
+    const c = h.store.createConsumer(
+      request({ datasetKey: "t", sort: [{ field: "n", dir: "asc" }] }),
+    );
     c.read();
     expect(mismatches(h).length).toBe(0);
     h.scheduler.flush();
@@ -98,7 +109,9 @@ describe("lazy cell validation: inline datasets (only cells the store touches; n
 
   test("print / snapshot validate the slice they hand out", () => {
     const h = harness({ datasets: { t: inlineEntry(rowsWithBadAt(1000, 300), cols) } });
-    const inside = h.store.createConsumer(request({ datasetKey: "t", purpose: "print", maxRows: 500 }));
+    const inside = h.store.createConsumer(
+      request({ datasetKey: "t", purpose: "print", maxRows: 500 }),
+    );
     inside.read();
     h.scheduler.flush();
     expect(mismatches(h).length).toBe(1);

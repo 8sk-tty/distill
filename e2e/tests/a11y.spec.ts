@@ -40,7 +40,11 @@ async function expectFocusVisible(target: Locator): Promise<void> {
   await expect(target).toBeFocused();
   const style = await target.evaluate((el) => {
     const cs = getComputedStyle(el);
-    return { outlineStyle: cs.outlineStyle, outlineWidth: cs.outlineWidth, boxShadow: cs.boxShadow };
+    return {
+      outlineStyle: cs.outlineStyle,
+      outlineWidth: cs.outlineWidth,
+      boxShadow: cs.boxShadow,
+    };
   });
   const outline = style.outlineStyle !== "none" && style.outlineWidth !== "0px";
   const shadow = style.boxShadow !== "none" && style.boxShadow !== "";
@@ -59,7 +63,9 @@ const AXE_DEFECTS: Record<string, string> = {};
 
 for (const sample of Object.keys(manifest.clean)) {
   for (const mode of MODES) {
-    test(`axe: clean/${sample} (${mode}, ${WIDTH}px) has no WCAG 2.1 A/AA violations`, async ({ page }) => {
+    test(`axe: clean/${sample} (${mode}, ${WIDTH}px) has no WCAG 2.1 A/AA violations`, async ({
+      page,
+    }) => {
       // axe walks the whole rendered tree (a virtualized table, charts) and the first request of a cold vite server compiles;
       // the 30 s default timed out under 4 parallel workers.
       test.setTimeout(90_000);
@@ -88,7 +94,8 @@ for (const sample of Object.keys(manifest.clean)) {
 const TABS_SAMPLE = "reserved/segmented-switch";
 
 test.describe("keyboard: segmented switch", () => {
-  const selectedTab = (page: Page) => page.locator(`${ROOT} [role="tab"][aria-selected="true"]`).first();
+  const selectedTab = (page: Page) =>
+    page.locator(`${ROOT} [role="tab"][aria-selected="true"]`).first();
 
   test("Tab reaches the selected tab, with a visible focus indicator", async ({ page }) => {
     await open(page, TABS_SAMPLE, "dashboard");
@@ -140,7 +147,9 @@ test.describe("keyboard: segmented switch", () => {
       const tabs = page.locator(`${ROOT} [role="tablist"] [role="tab"]`);
       await tabTo(page, (el) => el.getAttribute("role") === "tab");
       // Pick a tab that is not selected; focus it without activating (programmatic focus), then operate it with the key.
-      const idx = await tabs.evaluateAll((els) => els.findIndex((e) => e.getAttribute("aria-selected") !== "true"));
+      const idx = await tabs.evaluateAll((els) =>
+        els.findIndex((e) => e.getAttribute("aria-selected") !== "true"),
+      );
       expect(idx).toBeGreaterThanOrEqual(0);
       const target = tabs.nth(idx);
       await target.focus();
@@ -175,7 +184,9 @@ test.describe("keyboard: sortable table header", () => {
       await page.keyboard.press("Tab");
       const th = page.locator(`${ROOT} th[aria-sort]:has(button:focus)`);
       await expect(th).toHaveCount(1);
-      const index = await th.evaluate((el) => Array.from(el.parentElement?.children ?? []).indexOf(el));
+      const index = await th.evaluate((el) =>
+        Array.from(el.parentElement?.children ?? []).indexOf(el),
+      );
       const before = await th.getAttribute("aria-sort");
       expect(before).toBe("none");
 
@@ -191,7 +202,10 @@ test.describe("keyboard: sortable table header", () => {
       await expect(sortHeaders(page).nth(index)).toHaveAttribute("aria-sort", "descending");
       await expect(focused).toBeFocused();
       // Every other header goes back to "none" (one sort key at a time).
-      const others = await sortHeaders(page).evaluateAll((els, i) => els.filter((_, j) => j !== i).map((e) => e.getAttribute("aria-sort")), index);
+      const others = await sortHeaders(page).evaluateAll(
+        (els, i) => els.filter((_, j) => j !== i).map((e) => e.getAttribute("aria-sort")),
+        index,
+      );
       expect(others.every((v) => v === "none")).toBe(true);
     });
   }

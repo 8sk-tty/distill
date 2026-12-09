@@ -5,4 +5,4 @@ packages:
   - e2e/hosts/*
   - e2e/consumers/*
 allowBuilds:
-  '@parcel/watcher': false
+  "@parcel/watcher": false

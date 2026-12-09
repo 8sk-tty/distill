@@ -79,7 +79,9 @@ describe("print purpose on a ref dataset", () => {
     h.fake.calls[0]?.resolve();
     await tick();
     for (let i = 0; i < 20 && h.fake.open().length > 0; i++) await h.fake.resolveAll();
-    expect(h.fake.calls.map((c) => c.page).sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(h.fake.calls.map((c) => c.page).sort((a, b) => a - b)).toEqual([
+      0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ]);
     expect(h.fake.maxInFlight()).toBeLessThanOrEqual(PRINT_FETCH_CONCURRENCY);
     const s = m.state();
     expect(s.status).toBe("ready");

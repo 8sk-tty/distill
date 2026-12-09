@@ -21,14 +21,19 @@ export function defineBlock<S extends z.ZodType>(def: {
 export function buildCustomMap(custom: readonly BlockDefinition[]): Map<string, BlockDefinition> {
   const map = new Map<string, BlockDefinition>();
   for (const def of custom) {
-    if (map.has(def.name)) throw new Error(`Distill: custom block "${def.name}" is registered twice`);
+    if (map.has(def.name))
+      throw new Error(`Distill: custom block "${def.name}" is registered twice`);
     map.set(def.name, def);
   }
   return map;
 }
 
 /** Whether the block reports `reportSettled` itself (else it settles after its first commit). */
-export function isAsyncBlock(registry: BlockRegistry, node: OkBlockNode, data: DatasetState | undefined): boolean {
+export function isAsyncBlock(
+  registry: BlockRegistry,
+  node: OkBlockNode,
+  data: DatasetState | undefined,
+): boolean {
   const b = node.block;
   if (b.type === "grid" || b.type === "switch") return false;
   if (b.type === "custom") return registry.custom.get(b.name)?.async ?? false;

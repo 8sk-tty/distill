@@ -1,5 +1,11 @@
 // Type-checks the emitted declarations (dist/index.d.ts) against this React version (T2.8).
-import { DistillRenderer, defineBlock, useDistillPrint, type BlockComponentProps, type DistillHandle } from "@8sk-tty/distill";
+import {
+  DistillRenderer,
+  defineBlock,
+  useDistillPrint,
+  type BlockComponentProps,
+  type DistillHandle,
+} from "@8sk-tty/distill";
 import { useRef } from "react";
 import { z } from "zod";
 
@@ -15,7 +21,9 @@ export function App({ doc }: { doc: unknown }) {
   const { print, status } = useDistillPrint(ref);
   return (
     <>
-      <button type="button" disabled={status !== "idle"} onClick={() => void print()}>print</button>
+      <button type="button" disabled={status !== "idle"} onClick={() => void print()}>
+        print
+      </button>
       <DistillRenderer ref={ref} document={doc} blocks={[echo]} />
     </>
   );

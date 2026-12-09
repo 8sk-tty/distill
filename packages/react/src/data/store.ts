@@ -124,14 +124,19 @@ const PENDING: RowState = { state: "pending" };
  * plain object makes the whole page fail. Nothing downstream re-validates the shape.
  */
 function normalizeResult(result: unknown): { rows: Row[]; total: number } | Error {
-  if (typeof result !== "object" || result === null) return new Error("The resolver returned no result object ({ rows, total } is required)");
+  if (typeof result !== "object" || result === null)
+    return new Error("The resolver returned no result object ({ rows, total } is required)");
   const { rows, total } = result as { rows?: unknown; total?: unknown };
   if (!Array.isArray(rows)) return new Error("The resolver result has no rows array");
-  if (typeof total !== "number" || !Number.isFinite(total) || total < 0) return new Error("The resolver result has no valid total (a finite number >= 0)");
+  if (typeof total !== "number" || !Number.isFinite(total) || total < 0)
+    return new Error("The resolver result has no valid total (a finite number >= 0)");
   const page: unknown[] = rows.length > REF_PAGE_SIZE ? rows.slice(0, REF_PAGE_SIZE) : rows;
   for (let i = 0; i < page.length; i++) {
     const row = page[i];
-    if (typeof row !== "object" || row === null || Array.isArray(row)) return new Error(`The resolver result has an invalid row at index ${i} (a plain object is required)`);
+    if (typeof row !== "object" || row === null || Array.isArray(row))
+      return new Error(
+        `The resolver result has an invalid row at index ${i} (a plain object is required)`,
+      );
   }
   return { rows: page as Row[], total: Math.floor(total) };
 }
@@ -220,14 +225,24 @@ class Consumer implements DatasetConsumer {
   readonly getRow = (index: number): RowState => this.store.getRow(this, index);
 
   read(purpose?: Purpose, maxRows?: number): DatasetState | undefined {
-    const p: Purpose = this.kind === "print" ? "print" : (purpose ?? this.purpose) === "screen" ? "screen" : "snapshot";
+    const p: Purpose =
+      this.kind === "print"
+        ? "print"
+        : (purpose ?? this.purpose) === "screen"
+          ? "screen"
+          : "snapshot";
     return this.store.read(this, p, normalizeMaxRows(maxRows ?? this.maxRows));
   }
 
   /** Returns the cached value while `key` is element-wise equal (Object.is), else builds it. */
-  memo(slot: string, key: unknown[], build: () => DatasetState | undefined): DatasetState | undefined {
+  memo(
+    slot: string,
+    key: unknown[],
+    build: () => DatasetState | undefined,
+  ): DatasetState | undefined {
     const hit = this.cache.get(slot);
-    if (hit && hit.key.length === key.length && hit.key.every((k, i) => Object.is(k, key[i]))) return hit.value;
+    if (hit && hit.key.length === key.length && hit.key.every((k, i) => Object.is(k, key[i])))
+      return hit.value;
     const value = build();
     if (this.cache.size >= 8) this.cache.delete(this.cache.keys().next().value as string);
     this.cache.set(slot, { key, value });
@@ -235,7 +250,10 @@ class Consumer implements DatasetConsumer {
   }
 }
 
-export function createDataStore(options: DataStoreOptions, config: DataStoreConfig = {}): DataStore {
+export function createDataStore(
+  options: DataStoreOptions,
+  config: DataStoreConfig = {},
+): DataStore {
   return new Store(options, config);
 }
 
@@ -249,7 +267,11 @@ export interface StoreHolder {
  * are the same, and never mutates anything, so a discarded concurrent render that computed a new
  * holder cannot replace the store the committed tree uses.
  */
-export function resolveStore(prev: StoreHolder | undefined, options: DataStoreOptions, config: DataStoreConfig = {}): StoreHolder {
+export function resolveStore(
+  prev: StoreHolder | undefined,
+  options: DataStoreOptions,
+  config: DataStoreConfig = {},
+): StoreHolder {
   if (prev && prev.datasets === options.datasets) return prev;
   return { datasets: options.datasets, store: createDataStore(options, config) };
 }
@@ -268,7 +290,12 @@ class Store implements DataStore {
   /** Store-wide counter: versions are unique across groups, so a recreated group never repeats one. */
   private clock = 0;
   private reapScheduled = false;
-  private readonly pendingMismatch: { datasetKey: string; columns: readonly Column[]; indexes: number[]; blockId: string }[] = [];
+  private readonly pendingMismatch: {
+    datasetKey: string;
+    columns: readonly Column[];
+    indexes: number[];
+    blockId: string;
+  }[] = [];
   private mismatchScheduled = false;
 
   constructor(options: DataStoreOptions, config: DataStoreConfig) {
@@ -311,7 +338,9 @@ class Store implements DataStore {
 
   residentPages(sourceKey?: string): number {
     let n = 0;
-    for (const g of this.groups.values()) if (g.kind === "paged" && (sourceKey === undefined || g.sourceKey === sourceKey)) n += g.entries.size;
+    for (const g of this.groups.values())
+      if (g.kind === "paged" && (sourceKey === undefined || g.sourceKey === sourceKey))
+        n += g.entries.size;
     return n;
   }
 
@@ -319,7 +348,12 @@ class Store implements DataStore {
   // dataset lookup
   // -------------------------------------------------------------------------
 
-  private dataset(datasetKey: string): { type: "inline"; columns: Column[]; rows: Row[] } | { type: "ref"; columns: Column[]; sourceKey: string } | undefined {
+  private dataset(
+    datasetKey: string,
+  ):
+    | { type: "inline"; columns: Column[]; rows: Row[] }
+    | { type: "ref"; columns: Column[]; sourceKey: string }
+    | undefined {
     const entry = this.datasets[datasetKey];
     if (entry?.status !== "ok") return undefined;
     const ds = entry.dataset;
@@ -394,8 +428,10 @@ class Store implements DataStore {
       g.consumers.add(c);
       // A dataset that joins a group whose pages are already in: check them against ITS columns.
       for (const e of g.entries.values()) {
-        if (e.status === "loaded" && e.rows) this.validateRows(c.datasetKey, columns, e.rows, c.blockId);
-        else if (e.status === "failed" && e.error instanceof MissingResolverError) this.reportMissingResolver(c.datasetKey, sourceKey, c.blockId);
+        if (e.status === "loaded" && e.rows)
+          this.validateRows(c.datasetKey, columns, e.rows, c.blockId);
+        else if (e.status === "failed" && e.error instanceof MissingResolverError)
+          this.reportMissingResolver(c.datasetKey, sourceKey, c.blockId);
       }
     }
     c.group = g;
@@ -489,7 +525,8 @@ class Store implements DataStore {
   }
 
   private printHealthy(g: Group, c: Consumer): boolean {
-    for (let p = 0, n = this.printNeed(c, g.total); p < n; p++) if (g.entries.get(p)?.status === "failed") return false;
+    for (let p = 0, n = this.printNeed(c, g.total); p < n; p++)
+      if (g.entries.get(p)?.status === "failed") return false;
     return true;
   }
 
@@ -526,7 +563,11 @@ class Store implements DataStore {
     for (const [page, e] of [...g.entries]) {
       // A page in flight inside the kept margin of any window is not aborted by a small scroll
       // (the same margin as eviction); it is delivered and evicted later if nobody comes back.
-      if (e.status === "loading" && !wantedSet.has(page) && !(g.kind === "paged" && this.inKeptMargin(g, page))) {
+      if (
+        e.status === "loading" &&
+        !wantedSet.has(page) &&
+        !(g.kind === "paged" && this.inKeptMargin(g, page))
+      ) {
         e.controller.abort();
         g.entries.delete(page);
       }
@@ -541,14 +582,22 @@ class Store implements DataStore {
       if (!e) this.start(g, page);
       else if (e.status === "failed" && retry?.has(page)) this.start(g, page);
       else if (retry?.has(page) && this.isShort(g, page, e)) this.start(g, page); // the total grew after it loaded
-      else if (e.status === "loaded" && e.rows === undefined && this.needsRows(g, page)) this.start(g, page);
+      else if (e.status === "loaded" && e.rows === undefined && this.needsRows(g, page))
+        this.start(g, page);
     }
   }
 
   private start(g: Group, page: number): void {
     const previous = g.entries.get(page);
     const blockId = this.initiator(g, page);
-    const entry: PageEntry = { status: "loading", rows: undefined, rowStates: undefined, error: undefined, controller: new AbortController(), blockId };
+    const entry: PageEntry = {
+      status: "loading",
+      rows: undefined,
+      rowStates: undefined,
+      error: undefined,
+      controller: new AbortController(),
+      blockId,
+    };
     g.entries.set(page, entry);
     if (previous) {
       this.bump(g);
@@ -579,7 +628,11 @@ class Store implements DataStore {
   }
 
   private isCurrent(g: Group, page: number, entry: PageEntry): boolean {
-    return this.groups.get(g.key) === g && g.entries.get(page) === entry && !entry.controller.signal.aborted;
+    return (
+      this.groups.get(g.key) === g &&
+      g.entries.get(page) === entry &&
+      !entry.controller.signal.aborted
+    );
   }
 
   private onResult(g: Group, page: number, entry: PageEntry, result: ResolverResult): void {
@@ -593,14 +646,22 @@ class Store implements DataStore {
     // failed page: the existing retry paths refetch it.
     const expected = Math.max(0, Math.min(REF_PAGE_SIZE, parsed.total - page * REF_PAGE_SIZE));
     if (parsed.rows.length < expected) {
-      this.onFailure(g, page, entry, new Error(`The resolver returned ${parsed.rows.length} rows for page ${page}, but its total (${parsed.total}) requires ${expected}`));
+      this.onFailure(
+        g,
+        page,
+        entry,
+        new Error(
+          `The resolver returned ${parsed.rows.length} rows for page ${page}, but its total (${parsed.total}) requires ${expected}`,
+        ),
+      );
       return;
     }
     entry.status = "loaded";
     entry.rows = parsed.rows;
     g.total = parsed.total;
     // Pages are shared per sourceKey, but cells are checked against EACH dataset's own columns.
-    for (const [datasetKey, m] of this.members(g)) this.validateRows(datasetKey, m.columns, parsed.rows, m.blockId);
+    for (const [datasetKey, m] of this.members(g))
+      this.validateRows(datasetKey, m.columns, parsed.rows, m.blockId);
     if (g.kind === "print" && !this.needsRows(g, page)) entry.rows = undefined; // only the total was wanted
     this.bump(g);
     this.pump(g);
@@ -619,7 +680,8 @@ class Store implements DataStore {
     entry.error = error;
     this.bump(g);
     if (error instanceof MissingResolverError) {
-      for (const [datasetKey, m] of this.members(g)) this.reportMissingResolver(datasetKey, g.sourceKey, m.blockId);
+      for (const [datasetKey, m] of this.members(g))
+        this.reportMissingResolver(datasetKey, g.sourceKey, m.blockId);
       return;
     }
     try {
@@ -675,15 +737,21 @@ class Store implements DataStore {
   // -------------------------------------------------------------------------
 
   private liveGroup(c: Consumer): Group | undefined {
-    return c.group && this.groups.get(c.group.key) === c.group && c.group.consumers.has(c) ? c.group : undefined;
+    return c.group && this.groups.get(c.group.key) === c.group && c.group.consumers.has(c)
+      ? c.group
+      : undefined;
   }
 
   ensureRange(c: Consumer, start: number, end: number): void {
     if (c.kind !== "paged") return;
     // Public API: normalise the bounds (NaN / negative / infinite / huge) and cap the span.
-    const bound = (v: number, fallback: number) => (Number.isFinite(v) ? Math.min(Math.max(v, 0), Number.MAX_SAFE_INTEGER) : fallback);
+    const bound = (v: number, fallback: number) =>
+      Number.isFinite(v) ? Math.min(Math.max(v, 0), Number.MAX_SAFE_INTEGER) : fallback;
     const s = Math.floor(bound(start, 0));
-    const e = Math.max(s + 1, Math.ceil(bound(end, end === Number.POSITIVE_INFINITY ? Number.MAX_SAFE_INTEGER : s + 1)));
+    const e = Math.max(
+      s + 1,
+      Math.ceil(bound(end, end === Number.POSITIVE_INFINITY ? Number.MAX_SAFE_INTEGER : s + 1)),
+    );
     let first = pageOf(s);
     let last = Math.min(pageOf(e - 1), first + MAX_RANGE_PAGES - 1);
     const g = this.liveGroup(c);
@@ -704,7 +772,8 @@ class Store implements DataStore {
     const g = this.liveGroup(c);
     if (!g) return; // not attached yet: remembered, applied on attach
     const entering = new Set<number>();
-    for (let p = next.first; p <= next.last; p++) if (p < before.first || p > before.last) entering.add(p);
+    for (let p = next.first; p <= next.last; p++)
+      if (p < before.first || p > before.last) entering.add(p);
     this.evict(g);
     this.pump(g, entering);
     this.notify(g);
@@ -726,11 +795,16 @@ class Store implements DataStore {
     if (g.total !== undefined && index >= g.total) return PENDING;
     const entry = g.entries.get(pageOf(index));
     if (!entry || entry.status === "loading") return PENDING;
-    if (entry.status === "failed") return (entry.failedState ??= { state: "failed", error: entry.error });
+    if (entry.status === "failed")
+      return (entry.failedState ??= { state: "failed", error: entry.error });
     const offset = index - pageOf(index) * REF_PAGE_SIZE;
     const row = entry.rows?.[offset];
     // Short pages fail at ingestion; this only covers a total that grew after the page loaded.
-    if (!row) return (entry.shortState ??= { state: "failed", error: new Error("The page holds fewer rows than the dataset total now announces") });
+    if (!row)
+      return (entry.shortState ??= {
+        state: "failed",
+        error: new Error("The page holds fewer rows than the dataset total now announces"),
+      });
     const states = (entry.rowStates ??= []);
     return (states[offset] ??= { state: "loaded", row });
   }
@@ -749,7 +823,9 @@ class Store implements DataStore {
   read(c: Consumer, purpose: Purpose, maxRows: number): DatasetState | undefined {
     const ds = this.dataset(c.datasetKey);
     if (!ds) return undefined;
-    return ds.type === "inline" ? this.readInline(c, ds, purpose, maxRows) : this.readRef(c, ds, purpose, maxRows);
+    return ds.type === "inline"
+      ? this.readInline(c, ds, purpose, maxRows)
+      : this.readRef(c, ds, purpose, maxRows);
   }
 
   private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): readonly Row[] {
@@ -762,7 +838,9 @@ class Store implements DataStore {
     let result = this.inlineSorted.get(shared)?.deref();
     if (!result) {
       result = sortRows(ds.rows, ds.columns, c.sort, { locale: this.locale });
-      if (this.inlineSorted.size >= 32) for (const [k, ref] of this.inlineSorted) if (ref.deref() === undefined) this.inlineSorted.delete(k);
+      if (this.inlineSorted.size >= 32)
+        for (const [k, ref] of this.inlineSorted)
+          if (ref.deref() === undefined) this.inlineSorted.delete(k);
       this.inlineSorted.set(shared, new WeakRef(result));
       this.scheduleMismatch(c.datasetKey, ds.columns, result.mismatchColumns, c.blockId);
     }
@@ -770,7 +848,12 @@ class Store implements DataStore {
     return result.rows;
   }
 
-  private readInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }, purpose: Purpose, maxRows: number): DatasetState {
+  private readInline(
+    c: Consumer,
+    ds: { columns: Column[]; rows: Row[] },
+    purpose: Purpose,
+    maxRows: number,
+  ): DatasetState {
     const rows = this.sortedInline(c, ds);
     if (purpose === "screen") {
       return c.memo("screen", [rows], () => {
@@ -789,7 +872,11 @@ class Store implements DataStore {
     const limit = Math.max(0, maxRows);
     return c.memo(`print:${limit}`, [rows], () => {
       const slice = limit >= rows.length ? rows : rows.slice(0, limit);
-      const missing = findMismatchColumns(slice, ds.columns, this.reportedColumns.get(c.datasetKey));
+      const missing = findMismatchColumns(
+        slice,
+        ds.columns,
+        this.reportedColumns.get(c.datasetKey),
+      );
       if (missing.length > 0) this.scheduleMismatch(c.datasetKey, ds.columns, missing, c.blockId);
       const state: PrintDatasetState = {
         kind: "print",
@@ -804,13 +891,25 @@ class Store implements DataStore {
     }) as DatasetState;
   }
 
-  private readRef(c: Consumer, ds: { columns: Column[]; sourceKey: string }, purpose: Purpose, maxRows: number): DatasetState {
+  private readRef(
+    c: Consumer,
+    ds: { columns: Column[]; sourceKey: string },
+    purpose: Purpose,
+    maxRows: number,
+  ): DatasetState {
     const g = this.groupOf(c);
     if (purpose === "screen") {
       return c.memo("screen", [g?.version ?? 0], () => {
         const total = g?.total;
         const first = g?.entries.get(0);
-        const status: RefDatasetState["status"] = total === undefined ? (first?.status === "failed" ? "error" : "loading") : total === 0 ? "empty" : "ready";
+        const status: RefDatasetState["status"] =
+          total === undefined
+            ? first?.status === "failed"
+              ? "error"
+              : "loading"
+            : total === 0
+              ? "empty"
+              : "ready";
         const state: RefDatasetState = {
           kind: "ref",
           status,
@@ -828,9 +927,13 @@ class Store implements DataStore {
     }
     const limit = Math.max(0, maxRows);
     if (purpose === "snapshot") {
-      return c.memo(`snapshot:${limit}`, [g?.dataVersion ?? 0], () => this.snapshotState(g, ds.columns, limit)) as DatasetState;
+      return c.memo(`snapshot:${limit}`, [g?.dataVersion ?? 0], () =>
+        this.snapshotState(g, ds.columns, limit),
+      ) as DatasetState;
     }
-    return c.memo(`print:${limit}`, [g?.version ?? 0], () => this.printState(g, ds.columns, limit)) as DatasetState;
+    return c.memo(`print:${limit}`, [g?.version ?? 0], () =>
+      this.printState(g, ds.columns, limit),
+    ) as DatasetState;
   }
 
   /** Synchronous view: rows already in the screen cache, contiguous from index 0, up to maxRows. */
@@ -851,7 +954,14 @@ class Store implements DataStore {
       }
     }
     const first = g?.entries.get(0);
-    const status: PrintDatasetState["status"] = total === undefined ? (first?.status === "failed" ? "error" : "loading") : total === 0 ? "empty" : "ready";
+    const status: PrintDatasetState["status"] =
+      total === undefined
+        ? first?.status === "failed"
+          ? "error"
+          : "loading"
+        : total === 0
+          ? "empty"
+          : "ready";
     return {
       kind: "print",
       status,
@@ -865,11 +975,22 @@ class Store implements DataStore {
   }
 
   private printState(g: Group | undefined, columns: Column[], limit: number): PrintDatasetState {
-    const loading: PrintDatasetState = { kind: "print", status: "loading", columns, rows: [], total: 0, omitted: 0, complete: true };
+    const loading: PrintDatasetState = {
+      kind: "print",
+      status: "loading",
+      columns,
+      rows: [],
+      total: 0,
+      omitted: 0,
+      complete: true,
+    };
     if (!g) return loading;
     const total = g.total;
     const first = g.entries.get(0);
-    if (total === undefined) return first?.status === "failed" ? { ...loading, status: "error", error: first.error } : loading;
+    if (total === undefined)
+      return first?.status === "failed"
+        ? { ...loading, status: "error", error: first.error }
+        : loading;
     if (total === 0) return { ...loading, status: "empty" };
     const need = Math.min(limit, total);
     const count = need <= 0 ? 0 : pageCount(need);
@@ -884,7 +1005,15 @@ class Store implements DataStore {
       for (const row of e.rows) rows.push(row); // a loop: no spread arguments, nothing can overflow the stack
     }
     const slice = rows.length > need ? rows.slice(0, need) : rows;
-    return { kind: "print", status: "ready", columns, rows: slice, total, omitted: total - slice.length, complete: true };
+    return {
+      kind: "print",
+      status: "ready",
+      columns,
+      rows: slice,
+      total,
+      omitted: total - slice.length,
+      complete: true,
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -902,7 +1031,12 @@ class Store implements DataStore {
     }
   }
 
-  private reportMismatch(datasetKey: string, columns: readonly Column[], index: number, blockId: string): void {
+  private reportMismatch(
+    datasetKey: string,
+    columns: readonly Column[],
+    index: number,
+    blockId: string,
+  ): void {
     let done = this.reportedColumns.get(datasetKey);
     if (!done) this.reportedColumns.set(datasetKey, (done = new Set()));
     if (done.has(index)) return;
@@ -920,18 +1054,39 @@ class Store implements DataStore {
   }
 
   /** Called from callbacks (page loaded, subscribe). */
-  private validateRows(datasetKey: string, columns: readonly Column[], rows: readonly Row[], blockId: string): void {
-    for (const i of findMismatchColumns(rows, columns, this.reportedColumns.get(datasetKey))) this.reportMismatch(datasetKey, columns, i, blockId);
+  private validateRows(
+    datasetKey: string,
+    columns: readonly Column[],
+    rows: readonly Row[],
+    blockId: string,
+  ): void {
+    for (const i of findMismatchColumns(rows, columns, this.reportedColumns.get(datasetKey)))
+      this.reportMismatch(datasetKey, columns, i, blockId);
   }
 
-  private validateHead(datasetKey: string, columns: readonly Column[], rows: readonly Row[], blockId: string): void {
+  private validateHead(
+    datasetKey: string,
+    columns: readonly Column[],
+    rows: readonly Row[],
+    blockId: string,
+  ): void {
     if (this.headValidated.has(datasetKey)) return;
     this.headValidated.add(datasetKey);
-    this.validateRows(datasetKey, columns, rows.length > INLINE_VALIDATE_ROWS ? rows.slice(0, INLINE_VALIDATE_ROWS) : rows, blockId);
+    this.validateRows(
+      datasetKey,
+      columns,
+      rows.length > INLINE_VALIDATE_ROWS ? rows.slice(0, INLINE_VALIDATE_ROWS) : rows,
+      blockId,
+    );
   }
 
   /** Mismatches found while computing a state (render): reported later, from a scheduled callback. */
-  private scheduleMismatch(datasetKey: string, columns: readonly Column[], indexes: number[], blockId: string): void {
+  private scheduleMismatch(
+    datasetKey: string,
+    columns: readonly Column[],
+    indexes: number[],
+    blockId: string,
+  ): void {
     const done = this.reportedColumns.get(datasetKey);
     const fresh = indexes.filter((i) => !done?.has(i));
     if (fresh.length === 0) return;
@@ -940,7 +1095,8 @@ class Store implements DataStore {
     this.mismatchScheduled = true;
     this.scheduler.microtask(() => {
       this.mismatchScheduled = false;
-      for (const p of this.pendingMismatch.splice(0)) for (const i of p.indexes) this.reportMismatch(p.datasetKey, p.columns, i, p.blockId);
+      for (const p of this.pendingMismatch.splice(0))
+        for (const i of p.indexes) this.reportMismatch(p.datasetKey, p.columns, i, p.blockId);
     });
   }
 }

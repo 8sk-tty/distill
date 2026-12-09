@@ -6,7 +6,10 @@ const dateTimeStyle = z.enum(["full", "long", "medium", "short"]);
 /** Allow-listed Intl options (ADR 0002 B "整形"). */
 export const formatSchema = z.strictObject({
   style: z.enum(["decimal", "percent", "currency", "unit"]).optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/, "ISO 4217 code in upper case").optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/, "ISO 4217 code in upper case")
+    .optional(),
   unit: z.string().min(1).optional(),
   notation: z.enum(["standard", "compact"]).optional(),
   signDisplay: z.enum(["auto", "always", "exceptZero", "never"]).optional(),

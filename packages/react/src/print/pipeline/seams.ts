@@ -38,12 +38,25 @@ export const usePrintPipeline: UsePrintPipeline = ({ renderPrintTree }) => {
   // by the controller and starts on attach.
   useEffect(() => controller.attach(), [controller]);
   const print = useCallback(() => controller.print(), [controller]);
-  const containerRef = useCallback((el: HTMLElement | null) => controller.setContainer(el), [controller]);
+  const containerRef = useCallback(
+    (el: HTMLElement | null) => controller.setContainer(el),
+    [controller],
+  );
 
   const portal =
     mounted && typeof document !== "undefined"
       ? createPortal(
-          createElement("div", { ref: containerRef, [PRINT_PORTAL_ATTR]: "", inert: INERT, "aria-hidden": "true", style: OFFSCREEN }, createElement("div", { style: OFFSCREEN_PAGE }, renderPrintTree())),
+          createElement(
+            "div",
+            {
+              ref: containerRef,
+              [PRINT_PORTAL_ATTR]: "",
+              inert: INERT,
+              "aria-hidden": "true",
+              style: OFFSCREEN,
+            },
+            createElement("div", { style: OFFSCREEN_PAGE }, renderPrintTree()),
+          ),
           document.body,
         )
       : null;
