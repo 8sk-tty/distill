@@ -1,9 +1,18 @@
 name: CI
 
+# 文書だけの変更（docs/ 配下と Markdown）では回さない。コードと混ざった PR は従来どおり回る
+# （paths-ignore は変更ファイルがすべて一致したときだけ実行を飛ばす）。
+# 注意: ブランチ保護で必須チェックにすると、飛ばした PR がマージできなくなる
 on:
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   push:
     branches: [main]
+    paths-ignore: # pull_request と同じ一覧
+      - "docs/**"
+      - "**/*.md"
 
 concurrency:
   # PR は新しい push で古い実行を取り消す。main への push はコミットごとに別の group にして、取り消しも待ち行列の破棄もしない
