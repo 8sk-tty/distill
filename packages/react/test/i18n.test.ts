@@ -91,11 +91,14 @@ describe("number()", () => {
     expect(en.number(1234.5, { style: "currency", currency: "EUR" })).toBe("€1,234.50");
   });
 
-  test("ja-JP yen: the exact code point of the sign (what Intl gives in this runtime)", () => {
+  test("ja-JP yen: the sign is whatever Intl gives in this runtime (not rewritten)", () => {
     const out = ja.number(1234, { style: "currency" });
-    // Bun (JavaScriptCore) gives U+00A5 here; V8 can give U+FFE5. The code does not rewrite it.
-    expect(codepoints(out)).toEqual(["a5", "31", "2c", "32", "33", "34"]);
-    expect(out).toBe("¥1,234");
+    // The sign depends on the runtime's ICU data: Bun on macOS gives U+00A5, Bun on Linux
+    // (CI) and V8 can give U+FFE5. The code passes it through unchanged.
+    const native = new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(1234);
+    expect(out).toBe(native);
+    expect(["a5", "ffe5"]).toContain(codepoints(out)[0] ?? "");
+    expect(codepoints(out).slice(1)).toEqual(["31", "2c", "32", "33", "34"]);
   });
 
   test("a currency style with no currency anywhere is a plain decimal, never a throw", () => {
@@ -273,7 +276,7 @@ describe("cell()", () => {
   test("number columns use the column format and meta.currency", () => {
     expect(en.cell(1234.5, col("number"))).toBe("1,234.5");
     expect(en.cell(1234.5, col("number", { style: "currency" }))).toBe("$1,234.50");
-    expect(ja.cell(1234, col("number", { style: "currency" }))).toBe("¥1,234");
+    expect(ja.cell(1234, col("number", { style: "currency" }))).toMatch(/^[\u00a5\uffe5]1,234$/);
     expect(ja.cell(0.256, col("number", { style: "percent" }))).toBe("26%");
     expect(ja.cell(0, col("number"))).toBe("0");
   });
