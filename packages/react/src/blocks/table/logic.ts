@@ -194,6 +194,15 @@ export function settleResetKey(input: {
 }
 
 /**
+ * Whether the grace timer for a not-yet-attached host scroll container (`null`) runs. Only the narrow tier
+ * uses `scrollElement`; medium, wide and print ignore it, so a ref that is still `null` there must not latch
+ * the fallback (a later resize to narrow would then never use the element once it attached).
+ */
+export function runsScrollElementGrace(tier: string, scrollElement: unknown, fellBack: boolean): boolean {
+  return tier === "narrow" && scrollElement === null && !fellBack;
+}
+
+/**
  * The scroll container a table uses. Once the grace for a not-yet-attached one (`null`) is over
  * (`fellBack`) the table scrolls inside its own block (`undefined`) for the rest of its life, even if the host
  * attaches its element later: switching then would remount the view while the ready latch was already

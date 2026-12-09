@@ -7,6 +7,7 @@ import {
   displayedColumns,
   displayState,
   effectiveScrollElement,
+  runsScrollElementGrace,
   extractRowIndexes,
   nextLatch,
   nextSort,
@@ -397,6 +398,33 @@ describe("awaitsScrollElement (host scroll container not attached yet)", () => {
     expect(awaitsScrollElement("narrow", null, "inline", 12)).toBe(false);
     expect(awaitsScrollElement("wide", null, "ref", 1000)).toBe(false);
     expect(awaitsScrollElement("print", null, "ref", 1000)).toBe(false);
+  });
+});
+
+describe("runsScrollElementGrace (the grace timer only matters on the narrow tier)", () => {
+  const el = {} as HTMLElement;
+  test("narrow + still null + not fallen back: the timer runs", () => {
+    expect(runsScrollElementGrace("narrow", null, false)).toBe(true);
+  });
+  test("the timer never runs on medium, wide or print (they ignore the host scroller)", () => {
+    for (const tier of ["medium", "wide", "print"]) expect(runsScrollElementGrace(tier, null, false)).toBe(false);
+  });
+  test("no timer for an attached element, an explicit undefined, or once fallen back", () => {
+    expect(runsScrollElementGrace("narrow", el, false)).toBe(false);
+    expect(runsScrollElementGrace("narrow", undefined, false)).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, true)).toBe(false);
+  });
+  test("wide first with a null ref, then a resize to narrow after the host attached: the element is used (no fallback was latched)", () => {
+    // wide: the null ref must not latch the fallback, whatever time passes
+    expect(runsScrollElementGrace("wide", null, false)).toBe(false);
+    const fellBack = false; // nothing ever set it on wide
+    // narrow, the host has attached by now: the table pages against the element
+    expect(effectiveScrollElement(el, fellBack)).toBe(el);
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(el, fellBack), "ref", 100_000)).toBe(false);
+  });
+  test("wide first with a null ref, then a resize to narrow while it is still null: the table waits and the grace starts then", () => {
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, false), "ref", 100_000)).toBe(true);
+    expect(runsScrollElementGrace("narrow", null, false)).toBe(true);
   });
 });
 
