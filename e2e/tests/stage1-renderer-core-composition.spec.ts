@@ -16,7 +16,9 @@ interface Probe {
 }
 
 const frames = (page: Page) =>
-  page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
 
 /**
  * Mount gate, NOT the ready attribute: static diagnostics are emitted by a mount effect and have
@@ -24,12 +26,16 @@ const frames = (page: Page) =>
  * 10 s timeout). Waits until something rendered, then two animation frames.
  */
 async function mounted(page: Page): Promise<Probe> {
-  await page.locator("[data-distill-root] :is([data-distill-block], [data-fallback])").first().waitFor();
+  await page
+    .locator("[data-distill-root] :is([data-distill-block], [data-fallback])")
+    .first()
+    .waitFor();
   await frames(page);
   return probe(page);
 }
 
-const probe = (page: Page) => page.evaluate(() => (window as unknown as { __distill: Probe }).__distill);
+const probe = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __distill: Probe }).__distill);
 
 /** Waits until exactly `n` non-timeout events exist, lets two frames pass, and checks the count held. */
 async function eventsSettledAt(page: Page, n: number): Promise<Probe["events"]> {
@@ -43,9 +49,12 @@ async function eventsSettledAt(page: Page, n: number): Promise<Probe["events"]> 
 
 /** A ready_timeout belongs to readiness and depends on the neighbours' stubs; it is not a static diagnostic. */
 const withoutTimeouts = (events: Probe["events"]) =>
-  events.filter((e) => !(e.kind === "diagnostics" && e.diagnostics?.every((d) => d.code === "ready_timeout")));
+  events.filter(
+    (e) => !(e.kind === "diagnostics" && e.diagnostics?.every((d) => d.code === "ready_timeout")),
+  );
 
-const codes = (e: Probe["events"][number] | undefined) => [...new Set((e?.diagnostics ?? []).map((d) => d.code))].sort();
+const codes = (e: Probe["events"][number] | undefined) =>
+  [...new Set((e?.diagnostics ?? []).map((d) => d.code))].sort();
 
 test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)", () => {
   for (const [name, entry] of Object.entries(manifest.reserved)) {
@@ -67,7 +76,10 @@ test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)
     test(`compat/${name}`, async ({ page }) => {
       await page.goto(e2eUrl(`compat/${name}`));
       // parser codes, plus renderer_too_old when the sample sets rendererVersion (the page runs this package's VERSION, below 9.0.0)
-      const expected = [...entry.parser, ...(entry.rendererVersion ? (entry.parserWithVersion ?? []) : [])].sort();
+      const expected = [
+        ...entry.parser,
+        ...(entry.rendererVersion ? (entry.parserWithVersion ?? []) : []),
+      ].sort();
       const events = await eventsSettledAt(page, expected.length === 0 ? 0 : 1);
       if (expected.length > 0) {
         expect(events[0]?.kind).toBe("diagnostics");
@@ -87,7 +99,9 @@ test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)
 });
 
 test.describe("fallbacks and the version banner", () => {
-  test("minRenderer too new: a banner above the document, the document still renders", async ({ page }) => {
+  test("minRenderer too new: a banner above the document, the document still renders", async ({
+    page,
+  }) => {
     await page.goto(e2eUrl("compat/min-renderer-too-new"));
     await mounted(page);
     const banner = page.locator('[data-distill-root] [data-tone="warning"]');
@@ -119,7 +133,9 @@ test.describe("fallbacks and the version banner", () => {
     await expect(page.locator("[data-distill-block]")).toHaveCount(0);
   });
 
-  test("a reserved chartType: that block falls back as unsupported, the sibling renders", async ({ page }) => {
+  test("a reserved chartType: that block falls back as unsupported, the sibling renders", async ({
+    page,
+  }) => {
     await page.goto(e2eUrl("reserved/pie-chart"));
     await mounted(page);
     await expect(page.locator('[data-fallback="unsupported"]')).toHaveCount(1);
@@ -127,7 +143,9 @@ test.describe("fallbacks and the version banner", () => {
     await expect(page.locator("[data-distill-block=pie]")).toHaveCount(0);
   });
 
-  test("a url dataset: the table falls back as unsupported, the sibling renders", async ({ page }) => {
+  test("a url dataset: the table falls back as unsupported, the sibling renders", async ({
+    page,
+  }) => {
     await page.goto(e2eUrl("reserved/url-dataset"));
     await mounted(page);
     await expect(page.locator('[data-fallback="unsupported"]')).toHaveCount(1);
@@ -159,7 +177,10 @@ test.describe("root element", () => {
   test('mode "slides" is rendered as report', async ({ page }) => {
     await page.goto(e2eUrl("clean/kpi-dashboard", { mode: "slides" }));
     await mounted(page);
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-mode", "report");
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute(
+      "data-distill-mode",
+      "report",
+    );
   });
   test('target="print": tier print and no container-type', async ({ page }) => {
     await page.goto(e2eUrl("clean/kpi-dashboard", { target: "print" }));
@@ -180,8 +201,14 @@ test.describe("data-distill-status mirror", () => {
   test("a non-async block goes pending → success", async ({ page }) => {
     await page.goto(e2eUrl("clean/kpi-dashboard"));
     await mounted(page);
-    await expect(page.locator("[data-distill-block=kpi]")).toHaveAttribute("data-distill-status", "success");
+    await expect(page.locator("[data-distill-block=kpi]")).toHaveAttribute(
+      "data-distill-status",
+      "success",
+    );
     // Blocks that are mounted with the stub AND the real switch (which candidate shows differs): a grid and a kpi grid.
-    await expect(page.locator("[data-distill-block=root]")).toHaveAttribute("data-distill-status", "success");
+    await expect(page.locator("[data-distill-block=root]")).toHaveAttribute(
+      "data-distill-status",
+      "success",
+    );
   });
 });

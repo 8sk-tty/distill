@@ -5,6 +5,7 @@ export const BlockEnvironmentContext = createContext<BlockEnvironment | null>(nu
 
 export const useBlockEnvironment: UseBlockEnvironment = () => {
   const env = useContext(BlockEnvironmentContext);
-  if (!env) throw new Error("useBlockEnvironment is only for built-in blocks inside <DistillRenderer>");
+  if (!env)
+    throw new Error("useBlockEnvironment is only for built-in blocks inside <DistillRenderer>");
   return env;
 };

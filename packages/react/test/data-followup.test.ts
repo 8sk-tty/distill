@@ -71,7 +71,9 @@ describe("a failed print page only fails the consumers that need it (#1)", () =>
     h.fake.calls.find((x) => x.page === 2)?.reject(new Error("x"));
     await tick();
     const calls = h.fake.calls.length;
-    expect(h.fake.calls.filter((x) => [1, 3, 4].includes(x.page)).every((x) => x.aborted)).toBe(true);
+    expect(h.fake.calls.filter((x) => [1, 3, 4].includes(x.page)).every((x) => x.aborted)).toBe(
+      true,
+    );
     h.scheduler.flush();
     expect(h.fake.calls.length).toBe(calls);
     expect(print(only.read()).status).toBe("error");
@@ -87,7 +89,9 @@ describe("the Ctrl+P snapshot is cut to what the dataset announces (#3)", () => 
   }
 
   test("a naive resolver returning 100 rows for a total of 30 gives 30 rows", async () => {
-    const h = harness({ resolvers: { orders: async () => ({ rows: makeRows(0, 100), total: 30 }) } });
+    const h = harness({
+      resolvers: { orders: async () => ({ rows: makeRows(0, 100), total: 30 }) },
+    });
     const c = await screenWith(h);
     const s = print(c.read("snapshot", 500));
     expect(s.rows.length).toBe(30);
@@ -98,7 +102,9 @@ describe("the Ctrl+P snapshot is cut to what the dataset announces (#3)", () => 
   });
 
   test("each page is cut to the rows its announced size allows (a naive last page)", async () => {
-    const h = harness({ resolvers: { orders: async () => ({ rows: makeRows(0, 100), total: 130 }) } });
+    const h = harness({
+      resolvers: { orders: async () => ({ rows: makeRows(0, 100), total: 130 }) },
+    });
     const c = await screenWith(h);
     ref(c.read()).ensureRange(100, 140);
     await tick();
@@ -162,7 +168,12 @@ describe("a missing resolver recovers for print groups too", () => {
     const h = harness({ resolvers: {} as Record<string, Resolver>, total: 150 });
     const p = printConsumer(h, "p", 500);
     expect(print(p.read()).status).toBe("error");
-    h.store.setOptions({ datasets: h.options().datasets, resolvers: { orders: h.fake.resolver }, onResolverError: () => {}, report: () => {} });
+    h.store.setOptions({
+      datasets: h.options().datasets,
+      resolvers: { orders: h.fake.resolver },
+      onResolverError: () => {},
+      report: () => {},
+    });
     expect(h.fake.calls.length).toBe(1);
     h.fake.calls[0]?.resolve();
     await tick();

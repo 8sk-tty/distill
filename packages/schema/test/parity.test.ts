@@ -28,7 +28,11 @@ describe("Zod (strict) and Ajv agree", () => {
     const doc = {
       version: "1",
       meta: { title: "t" },
-      root: { id: "root", type: "grid", children: [{ id: "c", type: "custom", name: "nope", props: {} }] },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [{ id: "c", type: "custom", name: "nope", props: {} }],
+      },
     };
     expect(zodStrict.safeParse(doc).success).toBe(false);
     expect(validate(doc)).toBe(false);
@@ -38,7 +42,11 @@ describe("Zod (strict) and Ajv agree", () => {
     const doc = {
       version: "1",
       meta: { title: "t" },
-      root: { id: "root", type: "grid", children: [{ id: "c", type: "custom", name: "anything", props: { a: 1 } }] },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [{ id: "c", type: "custom", name: "anything", props: { a: 1 } }],
+      },
     };
     expect(documentSchema().safeParse(doc).success).toBe(true);
     expect(new Ajv2020({ validateFormats: false }).compile(toJSONSchema())(doc)).toBe(true);

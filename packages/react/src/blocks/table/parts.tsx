@@ -4,7 +4,12 @@ import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts"
 import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, Row, SortSpec } from "../../types.ts";
-import { DATE_COLUMN_WIDTH_PX, DATETIME_COLUMN_WIDTH_PX, HEADER_HEIGHT_PX, MIN_COLUMN_WIDTH_PX } from "./constants.ts";
+import {
+  DATE_COLUMN_WIDTH_PX,
+  DATETIME_COLUMN_WIDTH_PX,
+  HEADER_HEIGHT_PX,
+  MIN_COLUMN_WIDTH_PX,
+} from "./constants.ts";
 import { ariaSortFor } from "./logic.ts";
 
 const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
@@ -12,8 +17,16 @@ const SKELETON_BAR = "ds:bg-border ds:motion-safe:animate-pulse";
 // outline (not ring), explicit colour
 const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
 
-const ALIGN_CLASS = { left: "ds:text-left", center: "ds:text-center", right: "ds:text-right" } as const;
-const JUSTIFY_CLASS = { left: "ds:justify-start", center: "ds:justify-center", right: "ds:justify-end" } as const;
+const ALIGN_CLASS = {
+  left: "ds:text-left",
+  center: "ds:text-center",
+  right: "ds:text-right",
+} as const;
+const JUSTIFY_CLASS = {
+  left: "ds:justify-start",
+  center: "ds:justify-center",
+  right: "ds:justify-end",
+} as const;
 
 export function alignOf(column: Column): "left" | "center" | "right" {
   return column.align ?? (column.type === "number" ? "right" : "left");
@@ -31,7 +44,12 @@ export function columnWidthPx(column: Column): number {
 }
 
 function cellClass(column: Column): string {
-  return ["ds:truncate ds:px-3 ds:py-0", BORDER, ALIGN_CLASS[alignOf(column)], column.type === "number" ? "ds:[font-variant-numeric:tabular-nums]" : ""]
+  return [
+    "ds:truncate ds:px-3 ds:py-0",
+    BORDER,
+    ALIGN_CLASS[alignOf(column)],
+    column.type === "number" ? "ds:[font-variant-numeric:tabular-nums]" : "",
+  ]
     .filter(Boolean)
     .join(" ");
 }
@@ -54,8 +72,18 @@ export interface TableElementProps {
   children: ReactNode;
 }
 
-export function TableElement({ columns, sort = [], onSort, sortByLabel, sticky = false, rowCount, children }: TableElementProps) {
-  const style: CSSProperties = onSort ? { minWidth: columns.reduce((sum, column) => sum + columnWidthPx(column), 0) } : {};
+export function TableElement({
+  columns,
+  sort = [],
+  onSort,
+  sortByLabel,
+  sticky = false,
+  rowCount,
+  children,
+}: TableElementProps) {
+  const style: CSSProperties = onSort
+    ? { minWidth: columns.reduce((sum, column) => sum + columnWidthPx(column), 0) }
+    : {};
   return (
     <table
       className="ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm"
@@ -70,7 +98,10 @@ export function TableElement({ columns, sort = [], onSort, sortByLabel, sticky =
         </colgroup>
       )}
       <thead className="ds:table-header-group">
-        <tr aria-rowindex={rowCount === undefined ? undefined : 1} style={{ height: HEADER_HEIGHT_PX }}>
+        <tr
+          aria-rowindex={rowCount === undefined ? undefined : 1}
+          style={{ height: HEADER_HEIGHT_PX }}
+        >
           {columns.map((column) => {
             const label = labelOf(column);
             const dir = onSort ? ariaSortFor(sort, column.key) : "none";
@@ -84,12 +115,20 @@ export function TableElement({ columns, sort = [], onSort, sortByLabel, sticky =
               .filter(Boolean)
               .join(" ");
             return (
-              <th key={column.key} scope="col" className={thClass} aria-sort={onSort ? dir : undefined} title={onSort ? undefined : label}>
+              <th
+                key={column.key}
+                scope="col"
+                className={thClass}
+                aria-sort={onSort ? dir : undefined}
+                title={onSort ? undefined : label}
+              >
                 {onSort ? (
                   <button
                     type="button"
                     onClick={() => onSort(column.key)}
-                    aria-label={sortByLabel === undefined ? undefined : interpolate(sortByLabel, { label })}
+                    aria-label={
+                      sortByLabel === undefined ? undefined : interpolate(sortByLabel, { label })
+                    }
                     className={`ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2 ${JUSTIFY_CLASS[alignOf(column)]}`}
                     style={{ minHeight: MIN_TOUCH_TARGET_PX, height: HEADER_HEIGHT_PX }}
                     title={label}
@@ -131,7 +170,11 @@ export function DataRow({
   print?: boolean;
 }) {
   return (
-    <tr aria-rowindex={rowIndex} className={print ? "ds:break-inside-avoid" : undefined} style={{ height: ROW_HEIGHT_PX }}>
+    <tr
+      aria-rowindex={rowIndex}
+      className={print ? "ds:break-inside-avoid" : undefined}
+      style={{ height: ROW_HEIGHT_PX }}
+    >
       {columns.map((column) => {
         const text = format.cell(row[column.key], column);
         return (
@@ -144,21 +187,42 @@ export function DataRow({
   );
 }
 
-export function PendingRow({ columns, rowIndex }: { columns: readonly Column[]; rowIndex?: number | undefined }) {
+export function PendingRow({
+  columns,
+  rowIndex,
+}: {
+  columns: readonly Column[];
+  rowIndex?: number | undefined;
+}) {
   return (
     <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: ROW_HEIGHT_PX }}>
       {columns.map((column) => (
+        // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell, not an interactive control
         <td key={column.key} className={cellClass(column)}>
-          <span aria-hidden="true" className={`ds:block ds:h-3 ds:w-2/3 ds:rounded-sm ${SKELETON_BAR}`} />
+          <span
+            aria-hidden="true"
+            className={`ds:block ds:h-3 ds:w-2/3 ds:rounded-sm ${SKELETON_BAR}`}
+          />
         </td>
       ))}
     </tr>
   );
 }
 
-export function FailedRow({ columnCount, rowIndex, messages, onRetry }: { columnCount: number; rowIndex?: number | undefined; messages: Messages; onRetry: () => void }) {
+export function FailedRow({
+  columnCount,
+  rowIndex,
+  messages,
+  onRetry,
+}: {
+  columnCount: number;
+  rowIndex?: number | undefined;
+  messages: Messages;
+  onRetry: () => void;
+}) {
   return (
     <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: ROW_HEIGHT_PX }}>
+      {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell / decoration, not an interactive control */}
       <td colSpan={columnCount} className={`ds:px-3 ds:py-0 ${BORDER}`}>
         <span className="ds:inline-flex ds:items-center ds:gap-3 ds:text-negative">
           <span>{messages.error}</span>
@@ -167,7 +231,11 @@ export function FailedRow({ columnCount, rowIndex, messages, onRetry }: { column
             onClick={onRetry}
             className="ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:underline ds:[font:inherit]"
             // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding.
-            style={{ minHeight: MIN_TOUCH_TARGET_PX, minWidth: MIN_TOUCH_TARGET_PX, marginBlock: (ROW_HEIGHT_PX - MIN_TOUCH_TARGET_PX) / 2 }}
+            style={{
+              minHeight: MIN_TOUCH_TARGET_PX,
+              minWidth: MIN_TOUCH_TARGET_PX,
+              marginBlock: (ROW_HEIGHT_PX - MIN_TOUCH_TARGET_PX) / 2,
+            }}
           >
             {messages.retry}
           </button>
@@ -182,6 +250,7 @@ export function Spacer({ height, columnCount }: { height: number; columnCount: n
   if (height <= 0) return null;
   return (
     <tr aria-hidden="true" data-distill-spacer="">
+      {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell / decoration, not an interactive control */}
       <td colSpan={columnCount} style={{ height, padding: 0, border: 0 }} />
     </tr>
   );

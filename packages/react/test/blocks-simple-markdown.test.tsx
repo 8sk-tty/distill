@@ -39,19 +39,24 @@ describe("isAllowedHref", () => {
     "httpx://example.com",
     "xhttps://example.com",
   ];
-  for (const url of allowed) test(`allows ${JSON.stringify(url)}`, () => expect(isAllowedHref(url)).toBe(true));
-  for (const url of rejected) test(`rejects ${JSON.stringify(url)}`, () => expect(isAllowedHref(url)).toBe(false));
+  for (const url of allowed)
+    test(`allows ${JSON.stringify(url)}`, () => expect(isAllowedHref(url)).toBe(true));
+  for (const url of rejected)
+    test(`rejects ${JSON.stringify(url)}`, () => expect(isAllowedHref(url)).toBe(false));
   test("rejects non-strings", () => {
     expect(isAllowedHref(undefined)).toBe(false);
     expect(isAllowedHref(null)).toBe(false);
   });
 });
 
-const html = (content: string, options?: Parameters<typeof makeProps>[1]) => render(<Markdown {...makeProps({ content }, options)} />);
+const html = (content: string, options?: Parameters<typeof makeProps>[1]) =>
+  render(<Markdown {...makeProps({ content }, options)} />);
 
 describe("markdown block", () => {
   test("renders headings, lists, emphasis, links and tables (GFM)", () => {
-    const out = html("## H\n\n- a\n- b\n\n**bold** *em* [x](https://example.com)\n\n| A | B |\n|---|---|\n| 1 | 2 |");
+    const out = html(
+      "## H\n\n- a\n- b\n\n**bold** *em* [x](https://example.com)\n\n| A | B |\n|---|---|\n| 1 | 2 |",
+    );
     expect(out).toContain("<h2");
     expect(out).toContain("<ul");
     expect(out).toContain("<li");
@@ -102,7 +107,9 @@ describe("markdown block", () => {
   });
 
   test("raw HTML never becomes elements", () => {
-    const out = html('before <script>alert(1)</script> <img src="x" onerror="alert(2)"> <b onclick="x()">b</b> <iframe src="https://e.com"></iframe> after');
+    const out = html(
+      'before <script>alert(1)</script> <img src="x" onerror="alert(2)"> <b onclick="x()">b</b> <iframe src="https://e.com"></iframe> after',
+    );
     expect(out).not.toMatch(/<script/i);
     expect(out).not.toMatch(/<img/i);
     expect(out).not.toMatch(/<iframe/i);
@@ -128,7 +135,9 @@ describe("markdown block", () => {
   });
 
   test("an http / https link opens in a new tab with noopener noreferrer", () => {
-    const out = html("[portal](https://example.com) [UP](HTTP://EXAMPLE.COM) [plain](http://example.com)");
+    const out = html(
+      "[portal](https://example.com) [UP](HTTP://EXAMPLE.COM) [plain](http://example.com)",
+    );
     expect(out).toContain('href="https://example.com"');
     expect(out.match(/target="_blank"/g)?.length).toBe(3);
     expect(out.match(/rel="noopener noreferrer"/g)?.length).toBe(3);
@@ -157,7 +166,9 @@ describe("markdown block", () => {
       expect(out).not.toContain("overflow-x-auto");
       expect(out).toContain("ds:table-fixed");
       expect(out).toContain("ds:whitespace-pre-wrap");
-      expect(out.match(/<t[hd](?:\s[^>]*)?>/g)?.every((c) => c.includes("ds:wrap-anywhere"))).toBe(true);
+      expect(out.match(/<t[hd](?:\s[^>]*)?>/g)?.every((c) => c.includes("ds:wrap-anywhere"))).toBe(
+        true,
+      );
     }
   });
 

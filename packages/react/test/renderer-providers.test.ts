@@ -25,13 +25,20 @@ beforeAll(async () => {
     // Reads what the real DataProvider reads; writes it into the markup.
     DataProvider: ({ children }: { children: ReactNode }) => {
       const ctx = useContext(RenderContext);
-      return createElement("div", { "data-probe-locale": ctx ? ctx.formatters.locale : "none" }, children);
+      return createElement(
+        "div",
+        { "data-probe-locale": ctx ? ctx.formatters.locale : "none" },
+        children,
+      );
     },
   }));
   mock.module(seamsPath, () => ({
     ...realSeams,
     // The print pipeline mounts the print copy while it runs; here it is always mounted.
-    usePrintPipeline: (opts: { renderPrintTree(): ReactNode }) => ({ print: async () => {}, portal: opts.renderPrintTree() }),
+    usePrintPipeline: (opts: { renderPrintTree(): ReactNode }) => ({
+      print: async () => {},
+      portal: opts.renderPrintTree(),
+    }),
   }));
   const { DistillRenderer } = await import("../src/renderer/distill-renderer.tsx");
   html = (props) => renderToStaticMarkup(createElement(DistillRenderer, props));
@@ -46,8 +53,12 @@ const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 
 describe("provider order", () => {
   test("a component inside DataProvider can read the render context (the locale reaches the data layer)", () => {
-    expect(html({ document: sample("clean/kpi-dashboard"), locale: "ja" })).toContain('data-probe-locale="ja"');
-    expect(html({ document: sample("clean/kpi-dashboard"), locale: "en" })).toContain('data-probe-locale="en"');
+    expect(html({ document: sample("clean/kpi-dashboard"), locale: "ja" })).toContain(
+      'data-probe-locale="ja"',
+    );
+    expect(html({ document: sample("clean/kpi-dashboard"), locale: "en" })).toContain(
+      'data-probe-locale="en"',
+    );
   });
   test("a document that cannot be read renders without a render context (the data layer falls back)", () => {
     const out = html({ document: "not a document" });
@@ -71,8 +82,15 @@ describe("the print copy shares the body of the root", () => {
   });
   test("the host className reaches the screen root only: the copy root is `ds-root` alone", () => {
     // A host's screen classes (`print:hidden`, a fixed height, `fixed inset-0`) would blank or clip the PDF.
-    const copyTag = (out: string) => out.slice(out.lastIndexOf("<div", out.indexOf("data-distill-print-copy")), out.indexOf(">", out.indexOf("data-distill-print-copy")));
-    const withClass = html({ document: sample("clean/kpi-dashboard"), className: "mine print:hidden" });
+    const copyTag = (out: string) =>
+      out.slice(
+        out.lastIndexOf("<div", out.indexOf("data-distill-print-copy")),
+        out.indexOf(">", out.indexOf("data-distill-print-copy")),
+      );
+    const withClass = html({
+      document: sample("clean/kpi-dashboard"),
+      className: "mine print:hidden",
+    });
     expect(copyTag(withClass)).toContain('class="ds-root"');
     expect(copyTag(withClass)).not.toContain("mine");
     expect(withClass).toContain('class="ds-root mine print:hidden"'); // the screen root keeps it

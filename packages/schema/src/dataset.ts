@@ -31,7 +31,11 @@ export const refDatasetSchema = extensible({
 /** Reserved for v0.3. The payload is opaque until then. */
 export const urlDatasetSchema = z.looseObject({ type: z.literal("url") });
 
-export const datasetSchema = z.discriminatedUnion("type", [inlineDatasetSchema, refDatasetSchema, urlDatasetSchema]);
+export const datasetSchema = z.discriminatedUnion("type", [
+  inlineDatasetSchema,
+  refDatasetSchema,
+  urlDatasetSchema,
+]);
 
 export const DATASET_TYPES = ["inline", "ref", "url"] as const;
 

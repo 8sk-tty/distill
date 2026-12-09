@@ -1,6 +1,11 @@
 {
   "version": "1",
-  "meta": { "title": "Print pipeline fixture", "generatedAt": "2026-12-01T00:00:00Z", "locale": "en-US", "timezone": "UTC" },
+  "meta": {
+    "title": "Print pipeline fixture",
+    "generatedAt": "2026-12-01T00:00:00Z",
+    "locale": "en-US",
+    "timezone": "UTC"
+  },
   "datasets": {
     "items": {
       "type": "inline",
@@ -35,12 +40,29 @@
         "title": "View",
         "props": { "control": "select", "label": "View" },
         "children": [
-          { "id": "alpha", "type": "markdown", "title": "Alpha view", "props": { "content": "ALPHA-BODY text" } },
-          { "id": "beta", "type": "markdown", "title": "Beta view", "props": { "content": "BETA-BODY text" } }
+          {
+            "id": "alpha",
+            "type": "markdown",
+            "title": "Alpha view",
+            "props": { "content": "ALPHA-BODY text" }
+          },
+          {
+            "id": "beta",
+            "type": "markdown",
+            "title": "Beta view",
+            "props": { "content": "BETA-BODY text" }
+          }
         ]
       },
       { "id": "items-table", "type": "table", "title": "Items", "dataset": "items", "props": {} },
-      { "id": "remote-table", "type": "table", "title": "Remote", "dataset": "remote", "print": { "maxRows": 20 }, "props": {} }
+      {
+        "id": "remote-table",
+        "type": "table",
+        "title": "Remote",
+        "dataset": "remote",
+        "print": { "maxRows": 20 },
+        "props": {}
+      }
     ]
   }
 }

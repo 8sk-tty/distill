@@ -8,10 +8,18 @@ import { e2eUrl } from "../fixtures/samples.ts";
 
 type Call = { sourceKey: string; page: number; aborted: boolean };
 
-const calls = (page: Page): Promise<Call[]> => page.evaluate(() => (window as unknown as { __distill: { resolverCalls: Call[] } }).__distill.resolverCalls.map((c) => ({ ...c })));
+const calls = (page: Page): Promise<Call[]> =>
+  page.evaluate(() =>
+    (window as unknown as { __distill: { resolverCalls: Call[] } }).__distill.resolverCalls.map(
+      (c) => ({ ...c }),
+    ),
+  );
 
 const root = (page: Page) => page.locator("[data-distill-root]");
-const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
 
 /**
  * The page is idle: the renderer says it is ready (the table settled, so its requests are done) and
@@ -45,7 +53,9 @@ test.describe("ref dataset on screen (StrictMode page)", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a slow resolver is not aborted by the StrictMode remount (loading state stays alive)", async ({ page }) => {
+  test("a slow resolver is not aborted by the StrictMode remount (loading state stays alive)", async ({
+    page,
+  }) => {
     await page.goto(e2eUrl("clean/ref-table", { delay: 2500 }));
     await expect.poll(async () => (await calls(page)).length).toBeGreaterThan(0);
     // still loading: the table shows its busy placeholder and the page is not ready
@@ -60,7 +70,9 @@ test.describe("ref dataset on screen (StrictMode page)", () => {
 });
 
 test.describe("ref dataset in the print tree (target=print, maxRows 200 in the sample)", () => {
-  test("fetches the pages covering maxRows once each (pages 0 and 1), none aborted", async ({ page }) => {
+  test("fetches the pages covering maxRows once each (pages 0 and 1), none aborted", async ({
+    page,
+  }) => {
     await page.goto(e2eUrl("clean/ref-table", { target: "print" }));
     await expect.poll(async () => (await calls(page)).length).toBeGreaterThanOrEqual(2);
     await settle(page);

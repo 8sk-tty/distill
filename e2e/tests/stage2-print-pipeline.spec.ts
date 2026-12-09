@@ -39,8 +39,10 @@ test.beforeEach(async ({ page }) => {
         copyReady: copy?.getAttribute("data-distill-ready") ?? null,
         copyErrors: copy?.getAttribute("data-distill-errors") ?? null,
         copyText: copy?.textContent ?? "",
-        firstItemRow: copy?.querySelector('[data-distill-block="items-table"] tbody tr')?.textContent ?? null,
-        remoteRows: copy?.querySelectorAll('[data-distill-block="remote-table"] tbody tr').length ?? 0,
+        firstItemRow:
+          copy?.querySelector('[data-distill-block="items-table"] tbody tr')?.textContent ?? null,
+        remoteRows:
+          copy?.querySelectorAll('[data-distill-block="remote-table"] tbody tr').length ?? 0,
         portalParent: portal?.parentElement?.tagName,
         portalInert: portal?.hasAttribute("inert") ?? false,
         portalAriaHidden: portal?.getAttribute("aria-hidden"),
@@ -70,7 +72,9 @@ const printCalls = (page: Page) => page.evaluate(() => window.__printLog);
 const click = (page: Page) => page.locator("#print-button").click();
 
 test.describe("button print", () => {
-  test("carries the switch and sort state into the offscreen copy, then cleans up on afterprint", async ({ page }) => {
+  test("carries the switch and sort state into the offscreen copy, then cleans up on afterprint", async ({
+    page,
+  }) => {
     const screenRoot = await openButtonPage(page);
     await operateScreen(page);
     await expect(page.locator(COPY)).toHaveCount(0);
@@ -113,7 +117,9 @@ test.describe("button print", () => {
     await expect(screenRoot).toHaveAttribute("data-distill-ready", "true");
   });
 
-  test("fetches print data through the copy (purpose print, up to print.maxRows)", async ({ page }) => {
+  test("fetches print data through the copy (purpose print, up to print.maxRows)", async ({
+    page,
+  }) => {
     await openButtonPage(page);
     const probe = () => page.evaluate(() => window.__printProbe?.resolverCalls ?? []);
     expect((await probe()).every((c) => c.purpose === "screen")).toBe(true);
@@ -129,7 +135,9 @@ test.describe("button print", () => {
   });
 
   for (const returned of ["focus", "visibilitychange"] as const) {
-    test(`cleans up when the user returns (${returned}) and afterprint never comes`, async ({ page }) => {
+    test(`cleans up when the user returns (${returned}) and afterprint never comes`, async ({
+      page,
+    }) => {
       await openButtonPage(page);
       await click(page);
       await expect.poll(async () => (await printCalls(page)).length).toBe(1);
@@ -137,7 +145,10 @@ test.describe("button print", () => {
       // The return events right after window.print() are ignored for a short grace period, so poll.
       await expect
         .poll(async () => {
-          await page.evaluate((kind) => (kind === "focus" ? window : document).dispatchEvent(new Event(kind)), returned);
+          await page.evaluate(
+            (kind) => (kind === "focus" ? window : document).dispatchEvent(new Event(kind)),
+            returned,
+          );
           return page.locator(COPY).count();
         })
         .toBe(0);
@@ -146,7 +157,9 @@ test.describe("button print", () => {
     });
   }
 
-  test("a second print() while one runs does not print twice; a later one starts a fresh run", async ({ page }) => {
+  test("a second print() while one runs does not print twice; a later one starts a fresh run", async ({
+    page,
+  }) => {
     await openButtonPage(page);
     await page.evaluate(() => {
       const button = document.querySelector<HTMLButtonElement>("#print-button");
@@ -168,7 +181,9 @@ test.describe("button print", () => {
 });
 
 test.describe("print() from a layout effect on mount (StrictMode page)", () => {
-  test("the early call survives the StrictMode simulated unmount: exactly one window.print()", async ({ page }) => {
+  test("the early call survives the StrictMode simulated unmount: exactly one window.print()", async ({
+    page,
+  }) => {
     await page.goto("/e2e-print.html?fixture=mount-print");
     await expect.poll(async () => (await printCalls(page)).length).toBe(1);
     const [call] = await printCalls(page);
@@ -184,10 +199,15 @@ test.describe("print() from a layout effect on mount (StrictMode page)", () => {
 });
 
 test.describe("direct target=print", () => {
-  test("sets html[data-distill-printing] while mounted and mounts no extra copy", async ({ page }) => {
+  test("sets html[data-distill-printing] while mounted and mounts no extra copy", async ({
+    page,
+  }) => {
     await page.goto("/e2e-print.html?fixture=direct-print");
     await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-target", "print");
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute(
+      "data-distill-target",
+      "print",
+    );
     await expect(page.locator(PRINTING)).toHaveCount(1);
     await expect(page.locator(COPY)).toHaveCount(0);
     expect(await printCalls(page)).toHaveLength(0);

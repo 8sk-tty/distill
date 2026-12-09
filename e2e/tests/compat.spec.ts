@@ -16,8 +16,12 @@ interface Probe {
   events: { kind: string; blockId?: string; diagnostics?: { code: string }[] }[];
 }
 
-const probe = (page: Page) => page.evaluate(() => (window as unknown as { __distill: Probe }).__distill);
-const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+const probe = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __distill: Probe }).__distill);
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
 const root = (page: Page) => page.locator("[data-distill-root]");
 
 /** Collects console errors and uncaught page errors from before the first navigation. */
@@ -39,22 +43,39 @@ async function open(page: Page, sample: string, width: number) {
 
 /** Sorted, de-duplicated diagnostics codes of every diagnostics event the renderer reported. */
 const codesOf = (events: Probe["events"]) =>
-  [...new Set(events.filter((e) => e.kind === "diagnostics").flatMap((e) => (e.diagnostics ?? []).map((d) => d.code)))].sort();
+  [
+    ...new Set(
+      events
+        .filter((e) => e.kind === "diagnostics")
+        .flatMap((e) => (e.diagnostics ?? []).map((d) => d.code)),
+    ),
+  ].sort();
 
 /** `kind:blockId` of every local fallback on the page, sorted. */
 const fallbacksOf = async (page: Page) =>
-  (await page.locator("[data-fallback]").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-fallback")}:${e.getAttribute("data-block-id")}`))).sort();
+  (
+    await page
+      .locator("[data-fallback]")
+      .evaluateAll((els) =>
+        els.map((e) => `${e.getAttribute("data-fallback")}:${e.getAttribute("data-block-id")}`),
+      )
+  ).sort();
 
 /** Ids of every mounted block, in document order. */
 const blockIds = (page: Page) =>
-  page.locator("[data-distill-root] [data-distill-block]").evaluateAll((els) => els.map((el) => el.getAttribute("data-distill-block") ?? ""));
+  page
+    .locator("[data-distill-root] [data-distill-block]")
+    .evaluateAll((els) => els.map((el) => el.getAttribute("data-distill-block") ?? ""));
 
 // ---------------------------------------------------------------------------------------------
 // compat samples
 // ---------------------------------------------------------------------------------------------
 // `fallbacks`: exact sorted `kind:blockId` list (a local fallback replaces only the bad block).
 // `survivors`: sibling blocks that must still be mounted. `wholeDocument`: the root itself is invalid.
-const COMPAT: Record<string, { fallbacks: string[]; survivors: string[]; wholeDocument?: boolean }> = {
+const COMPAT: Record<
+  string,
+  { fallbacks: string[]; survivors: string[]; wholeDocument?: boolean }
+> = {
   "unknown-block": { fallbacks: ["invalid:future"], survivors: ["before", "after"] },
   "unknown-root": { fallbacks: ["invalid:root"], survivors: [], wholeDocument: true },
   "unknown-dataset-type": { fallbacks: ["invalid:uses-sql"], survivors: ["uses-m"] },
@@ -82,7 +103,9 @@ test.describe("compat samples", () => {
       // The diagnostics codes are the manifest's. The e2e page passes no rendererVersion, so the parser
       // runs with this package's own VERSION; `min-renderer-too-new` (minRenderer 9.0.0) is then too new
       // and reports `parserWithVersion`.
-      expect(codesOf(p.events), `events: ${JSON.stringify(p.events)}`).toEqual([...(entry.parserWithVersion ?? entry.parser)].sort());
+      expect(codesOf(p.events), `events: ${JSON.stringify(p.events)}`).toEqual(
+        [...(entry.parserWithVersion ?? entry.parser)].sort(),
+      );
 
       // Version banner: shown only for `min-renderer-too-new`, and the document still renders under it.
       const banner = page.locator('[data-distill-root] [data-tone="warning"]');
@@ -130,7 +153,9 @@ test.describe("reserved samples", () => {
       const p = await probe(page);
 
       // One diagnostics event with exactly the manifest's renderer codes (read from the events, not the DOM).
-      expect(codesOf(p.events), `events: ${JSON.stringify(p.events)}`).toEqual([...entry.renderer].sort());
+      expect(codesOf(p.events), `events: ${JSON.stringify(p.events)}`).toEqual(
+        [...entry.renderer].sort(),
+      );
       expect(p.events.filter((e) => e.kind === "diagnostics")).toHaveLength(1);
       expect(p.events.filter((e) => e.kind === "fatal" || e.kind === "render")).toEqual([]);
 
@@ -184,10 +209,15 @@ test.describe("Playground", () => {
     await expect(page.getByTestId("preview")).toBeVisible();
   });
 
-  test("strict vs tolerant changes the severity of the compat/unknown-keys diagnostics", async ({ page }) => {
+  test("strict vs tolerant changes the severity of the compat/unknown-keys diagnostics", async ({
+    page,
+  }) => {
     // Only the count and severity are asserted, never the path text (the props-level path is changing).
     const items = page.getByTestId("schema-diagnostic");
-    const severities = () => items.evaluateAll((els) => [...new Set(els.map((el) => el.getAttribute("data-severity")))].sort());
+    const severities = () =>
+      items.evaluateAll((els) =>
+        [...new Set(els.map((el) => el.getAttribute("data-severity")))].sort(),
+      );
 
     await page.goto("/?sample=compat/unknown-keys");
     await expect(page.getByTestId("strict-toggle")).not.toBeChecked();

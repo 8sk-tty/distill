@@ -3,8 +3,10 @@ import { IconCheck, IconCross, IconDot } from "./icons.tsx";
 
 // Text stays in --ds-fg (always readable); the tone shows as tinted fill + border + a glyph shape.
 const TONE_CLASS: Record<BadgeProps["tone"], string> = {
-  positive: "ds:border-(color:--ds-positive) ds:bg-[color-mix(in_oklab,var(--ds-positive)_14%,transparent)]",
-  negative: "ds:border-(color:--ds-negative) ds:bg-[color-mix(in_oklab,var(--ds-negative)_14%,transparent)]",
+  positive:
+    "ds:border-(color:--ds-positive) ds:bg-[color-mix(in_oklab,var(--ds-positive)_14%,transparent)]",
+  negative:
+    "ds:border-(color:--ds-negative) ds:bg-[color-mix(in_oklab,var(--ds-negative)_14%,transparent)]",
   neutral: "ds:border-(color:--ds-border) ds:bg-(--ds-muted)",
 };
 

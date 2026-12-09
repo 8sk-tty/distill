@@ -14,7 +14,10 @@ export const layoutSchema = z.strictObject({
   dashboard: z.strictObject(overrideShape).optional(),
   report: z.strictObject(overrideShape).optional(),
   slides: z
-    .strictObject({ ...overrideShape, template: z.enum(["cover", "hero", "two-column", "kpi-chart"]).optional() })
+    .strictObject({
+      ...overrideShape,
+      template: z.enum(["cover", "hero", "two-column", "kpi-chart"]).optional(),
+    })
     .optional(),
 });
 

@@ -19,7 +19,13 @@ describe("ref dataset: first page, states, rows", () => {
     const h = harness({ total: 250 });
     const m = mount(h);
     expect(h.fake.calls.length).toBe(1);
-    expect(h.fake.calls[0]?.query).toStrictEqual({ sourceKey: "orders", page: 0, pageSize: REF_PAGE_SIZE, purpose: "screen", signal: h.fake.calls[0]?.query.signal as AbortSignal });
+    expect(h.fake.calls[0]?.query).toStrictEqual({
+      sourceKey: "orders",
+      page: 0,
+      pageSize: REF_PAGE_SIZE,
+      purpose: "screen",
+      signal: h.fake.calls[0]?.query.signal as AbortSignal,
+    });
     expect(m.state().kind).toBe("ref");
     expect(m.state().status).toBe("loading");
     expect(m.state().total).toBeUndefined();
@@ -62,7 +68,13 @@ describe("ref dataset: first page, states, rows", () => {
   });
 
   test("a malformed resolver result and a synchronous throw are failures, never exceptions", async () => {
-    const h = harness({ resolvers: { orders: () => { throw new Error("sync"); } } });
+    const h = harness({
+      resolvers: {
+        orders: () => {
+          throw new Error("sync");
+        },
+      },
+    });
     const m = mount(h);
     await tick();
     expect(m.state().status).toBe("error");
@@ -121,7 +133,13 @@ describe("ref dataset: ensureRange", () => {
     const m = mount(h);
     const loading = m.state();
     expect(m.state()).toBe(loading);
-    h.store.setOptions(h.options({ resolvers: { orders: h.fake.resolver }, report: () => {}, onResolverError: () => {} }));
+    h.store.setOptions(
+      h.options({
+        resolvers: { orders: h.fake.resolver },
+        report: () => {},
+        onResolverError: () => {},
+      }),
+    );
     expect(m.state()).toBe(loading);
     expect(h.fake.calls.length).toBe(1);
     h.fake.calls[0]?.resolve();

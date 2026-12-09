@@ -1,4 +1,10 @@
-import { DistillRenderer, VERSION, type DistillErrorEvent, type Mode, type Resolver } from "@8sk-tty/distill";
+import {
+  DistillRenderer,
+  VERSION,
+  type DistillErrorEvent,
+  type Mode,
+  type Resolver,
+} from "@8sk-tty/distill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyze, validate } from "./analyze.ts";
 import { ParseErrors, RendererDiagnostics, SchemaDiagnostics } from "./diagnostics.tsx";
@@ -18,7 +24,12 @@ const toText = (name: string) => JSON.stringify(samples[name], null, 2);
 /** One mock resolver per sourceKey, served from the ref datasets' own column definitions. */
 function resolversFor(doc: unknown): Record<string, Resolver> {
   // fromEntries defines own properties, so a sourceKey like "__proto__" is a key, not the prototype setter.
-  return Object.fromEntries(Array.from(refColumnsBySourceKey(doc), ([sourceKey, columns]) => [sourceKey, mockResolver(columns)]));
+  return Object.fromEntries(
+    Array.from(refColumnsBySourceKey(doc), ([sourceKey, columns]) => [
+      sourceKey,
+      mockResolver(columns),
+    ]),
+  );
 }
 
 export function App() {
@@ -44,8 +55,11 @@ export function App() {
 
   // The preview keeps the last valid document while the text is malformed. `last.value` changes
   // identity only when a new valid text arrives, so the renderer re-validates only then.
-  const [last, setLast] = useState<{ source: typeof analysis; value: unknown } | undefined>(() => (analysis.ok ? { source: analysis, value: analysis.value } : undefined));
-  if (analysis.ok && last?.source !== analysis) setLast({ source: analysis, value: analysis.value });
+  const [last, setLast] = useState<{ source: typeof analysis; value: unknown } | undefined>(() =>
+    analysis.ok ? { source: analysis, value: analysis.value } : undefined,
+  );
+  if (analysis.ok && last?.source !== analysis)
+    setLast({ source: analysis, value: analysis.value });
 
   const schema = useMemo(() => (analysis.ok ? validate(analysis, strict) : []), [analysis, strict]);
   const resolvers = useMemo(() => resolversFor(last?.value), [last]);
@@ -99,7 +113,11 @@ export function App() {
         <h1>Distill Playground</h1>
         <label>
           Sample
-          <select data-testid="sample-picker" value={sample} onChange={(e) => loadSample(e.target.value)}>
+          <select
+            data-testid="sample-picker"
+            value={sample}
+            onChange={(e) => loadSample(e.target.value)}
+          >
             {["clean", "compat", "reserved"].map((group) => (
               <optgroup key={group} label={group}>
                 {sampleNames
@@ -115,7 +133,11 @@ export function App() {
         </label>
         <label>
           Mode
-          <select data-testid="mode-select" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+          <select
+            data-testid="mode-select"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as Mode)}
+          >
             {MODES.map((m) => (
               <option key={m} value={m}>
                 {m === "slides" ? "slides (reserved)" : m}
@@ -125,7 +147,13 @@ export function App() {
         </label>
         <label>
           Width
-          <select data-testid="width-select" value={width === null ? "full" : String(width)} onChange={(e) => setWidth(e.target.value === "full" ? null : (Number(e.target.value) as Width))}>
+          <select
+            data-testid="width-select"
+            value={width === null ? "full" : String(width)}
+            onChange={(e) =>
+              setWidth(e.target.value === "full" ? null : (Number(e.target.value) as Width))
+            }
+          >
             {WIDTHS.map((w) => (
               <option key={w} value={w}>
                 {w}
@@ -135,7 +163,12 @@ export function App() {
           </select>
         </label>
         <label className="pg-check">
-          <input data-testid="strict-toggle" type="checkbox" checked={strict} onChange={(e) => setStrict(e.target.checked)} />
+          <input
+            data-testid="strict-toggle"
+            type="checkbox"
+            checked={strict}
+            onChange={(e) => setStrict(e.target.checked)}
+          />
           Strict
         </label>
         <span className="pg-version">renderer {VERSION}</span>
@@ -146,7 +179,17 @@ export function App() {
           <label className="pg-editor-label" htmlFor="pg-editor">
             Document JSON
           </label>
-          <textarea id="pg-editor" ref={editorRef} data-testid="json-editor" className="pg-editor" spellCheck={false} wrap="off" value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea
+            id="pg-editor"
+            ref={editorRef}
+            data-testid="json-editor"
+            className="pg-editor"
+            spellCheck={false}
+            wrap="off"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element */}
           <p role="status" className="pg-status" data-ok={analysis.ok}>
             {status}
           </p>
@@ -157,20 +200,32 @@ export function App() {
 
         <div className="pg-right" data-testid="pane-right">
           <div className="pg-scroll">
-            <div data-testid="preview" className="pg-preview" data-stale={!analysis.ok} style={{ width: width ?? "100%" }}>
+            <div
+              data-testid="preview"
+              className="pg-preview"
+              data-stale={!analysis.ok}
+              style={{ width: width ?? "100%" }}
+            >
               {last === undefined ? (
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
                 <p role="status" className="pg-empty">
                   Nothing to preview yet: fix the JSON syntax errors.
                 </p>
               ) : (
                 <>
                   {!analysis.ok && (
+                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
                     <p role="status" className="pg-stale">
                       last valid
                     </p>
                   )}
                   <div className={analysis.ok ? undefined : "pg-dim"}>
-                    <DistillRenderer document={last.value} mode={mode} resolvers={resolvers} onError={onError} />
+                    <DistillRenderer
+                      document={last.value}
+                      mode={mode}
+                      resolvers={resolvers}
+                      onError={onError}
+                    />
                   </div>
                 </>
               )}

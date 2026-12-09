@@ -3,18 +3,23 @@ import { isCellValueValid, type Column, type Meta } from "@8sk-tty/distill-schem
 import { createFormatters, getMessages, interpolate, messages } from "../src/i18n/index.ts";
 
 const meta = (m: Partial<Meta> = {}): Meta => ({ title: "t", ...m });
-const col = (type: Column["type"], format?: Column["format"]): Column => ({ key: "k", type, ...(format ? { format } : {}) }) as Column;
+const col = (type: Column["type"], format?: Column["format"]): Column =>
+  ({ key: "k", type, ...(format ? { format } : {}) }) as Column;
 const codepoints = (s: string) => [...s].map((c) => c.codePointAt(0)!.toString(16));
 
 describe("effective locale and time zone", () => {
   test("locale prop > meta.locale > en-US", () => {
-    expect(createFormatters({ locale: "ja-JP", meta: meta({ locale: "en-US" }) }).locale).toBe("ja-JP");
+    expect(createFormatters({ locale: "ja-JP", meta: meta({ locale: "en-US" }) }).locale).toBe(
+      "ja-JP",
+    );
     expect(createFormatters({ meta: meta({ locale: "ja-JP" }) }).locale).toBe("ja-JP");
     expect(createFormatters({ locale: undefined, meta: meta() }).locale).toBe("en-US");
   });
 
   test("an invalid locale falls back to the next candidate and never throws", () => {
-    expect(createFormatters({ locale: "not a locale!", meta: meta({ locale: "ja-JP" }) }).locale).toBe("ja-JP");
+    expect(
+      createFormatters({ locale: "not a locale!", meta: meta({ locale: "ja-JP" }) }).locale,
+    ).toBe("ja-JP");
     const f = createFormatters({ locale: "@@", meta: meta({ locale: "##" }) });
     expect(f.locale).toBe("en-US");
     expect(f.number(1234.5)).toBe("1,234.5");
@@ -23,8 +28,12 @@ describe("effective locale and time zone", () => {
   test("a well-formed locale that Intl does not support is skipped (explicit en-US, not the runtime default)", () => {
     for (const bad of ["xx", "zz", "xx-YY"]) {
       expect(Intl.NumberFormat.supportedLocalesOf(bad)).toEqual([]); // the premise in this runtime
-      expect(createFormatters({ locale: bad, meta: meta({ locale: "ja-JP" }) }).locale).toBe("ja-JP");
-      expect(createFormatters({ locale: "ja-JP", meta: meta({ locale: bad }) }).locale).toBe("ja-JP");
+      expect(createFormatters({ locale: bad, meta: meta({ locale: "ja-JP" }) }).locale).toBe(
+        "ja-JP",
+      );
+      expect(createFormatters({ locale: "ja-JP", meta: meta({ locale: bad }) }).locale).toBe(
+        "ja-JP",
+      );
       const f = createFormatters({ locale: bad, meta: meta({ locale: bad }) });
       expect(f.locale).toBe("en-US");
       expect(f.number(1234567.5)).toBe(new Intl.NumberFormat("en-US").format(1234567.5));
@@ -38,7 +47,9 @@ describe("effective locale and time zone", () => {
   });
 
   test("meta.timezone, else UTC; an invalid zone falls back to UTC", () => {
-    expect(createFormatters({ meta: meta({ timezone: "Asia/Tokyo" }) }).timeZone).toBe("Asia/Tokyo");
+    expect(createFormatters({ meta: meta({ timezone: "Asia/Tokyo" }) }).timeZone).toBe(
+      "Asia/Tokyo",
+    );
     expect(createFormatters({ meta: meta() }).timeZone).toBe("UTC");
     const f = createFormatters({ locale: "en-US", meta: meta({ timezone: "Mars/Olympus" }) });
     expect(f.timeZone).toBe("UTC");
@@ -67,7 +78,9 @@ describe("number()", () => {
   test("digits", () => {
     expect(en.number(1.5, { minimumFractionDigits: 2 })).toBe("1.50");
     expect(en.number(1.23456, { maximumFractionDigits: 2 })).toBe("1.23");
-    expect(en.number(1.23456, { minimumFractionDigits: 1, maximumFractionDigits: 3 })).toBe("1.235");
+    expect(en.number(1.23456, { minimumFractionDigits: 1, maximumFractionDigits: 3 })).toBe(
+      "1.235",
+    );
   });
 
   test("percent and sign display", () => {
@@ -103,7 +116,10 @@ describe("number()", () => {
     const Real = Intl.NumberFormat;
     class FullWidth extends Real {
       override format(value: number | bigint): string {
-        return super.format(value).replace(/\u00a5/g, "\uffe5") + (this.resolvedOptions().style === "currency" ? "" : "\uffe5");
+        return (
+          super.format(value).replace(/\u00a5/g, "\uffe5") +
+          (this.resolvedOptions().style === "currency" ? "" : "\uffe5")
+        );
       }
     }
     (Intl as { NumberFormat: unknown }).NumberFormat = FullWidth;
@@ -160,7 +176,12 @@ describe("number()", () => {
     const a = en.number(1234.5, { style: "currency", currency: "EUR" });
     const b = en.number(1234.5, { style: "currency", currency: "EUR" });
     expect(a).toBe(b);
-    expect(createFormatters({ locale: "en-US", meta: meta() }).number(1234.5, { style: "currency", currency: "EUR" })).toBe(a);
+    expect(
+      createFormatters({ locale: "en-US", meta: meta() }).number(1234.5, {
+        style: "currency",
+        currency: "EUR",
+      }),
+    ).toBe(a);
   });
 });
 
@@ -202,10 +223,20 @@ describe("date(): a calendar day, never shifted by the time zone", () => {
     test(`unchanged when the process time zone is ${tz}`, () => {
       process.env.TZ = tz;
       expect(new Date(2026, 0, 15, 12).getTimezoneOffset()).toBe(offsetOnJan15); // TZ really took effect
-      for (const day of ["2026-03-01", "2026-03-08", "2026-03-29", "2026-11-01", "2026-12-31", "2026-01-01"]) {
+      for (const day of [
+        "2026-03-01",
+        "2026-03-08",
+        "2026-03-29",
+        "2026-11-01",
+        "2026-12-31",
+        "2026-01-01",
+      ]) {
         const [y, m, d] = day.split("-").map(Number);
         const out = en.date(day, { dateStyle: "long" });
-        const monthName = new Date(Date.UTC(y!, m! - 1, 1)).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
+        const monthName = new Date(Date.UTC(y!, m! - 1, 1)).toLocaleString("en-US", {
+          month: "long",
+          timeZone: "UTC",
+        });
         expect(out).toBe(`${monthName} ${d}, ${y}`);
       }
       expect(ja.date("2026-03-01")).toBe("2026/03/01");
@@ -221,7 +252,17 @@ describe("date(): a calendar day, never shifted by the time zone", () => {
   });
 
   test("invalid dates are a dash (shape and real calendar)", () => {
-    for (const v of ["", "2026-02-30", "2026-13-01", "2026-00-10", "2026-3-1", "2026/03/01", "2026-03-01T00:00:00Z", "yesterday", " 2026-03-01"]) {
+    for (const v of [
+      "",
+      "2026-02-30",
+      "2026-13-01",
+      "2026-00-10",
+      "2026-3-1",
+      "2026/03/01",
+      "2026-03-01T00:00:00Z",
+      "yesterday",
+      " 2026-03-01",
+    ]) {
       expect(en.date(v)).toBe("—");
     }
     expect(en.date(undefined as never)).toBe("—");
@@ -241,7 +282,10 @@ describe("date(): a calendar day, never shifted by the time zone", () => {
 
 describe("datetime(): an instant shown in meta.timezone", () => {
   test("+09:00 midnight-ish is the previous day in Los Angeles", () => {
-    const la = createFormatters({ locale: "en-US", meta: meta({ timezone: "America/Los_Angeles" }) });
+    const la = createFormatters({
+      locale: "en-US",
+      meta: meta({ timezone: "America/Los_Angeles" }),
+    });
     const out = la.datetime("2026-03-01T00:30:00+09:00");
     expect(out).toContain("Feb 28, 2026");
     expect(out).toContain("7:30");
@@ -265,7 +309,9 @@ describe("datetime(): an instant shown in meta.timezone", () => {
   test("styles: only given styles override the defaults", () => {
     const utc = createFormatters({ locale: "en-US", meta: meta() });
     expect(utc.datetime("2026-03-01T12:00:00Z", { dateStyle: "long" })).toContain("March 1, 2026");
-    expect(utc.datetime("2026-03-01T12:00:00Z", { dateStyle: "short", timeStyle: "short" })).toContain("3/1/26");
+    expect(
+      utc.datetime("2026-03-01T12:00:00Z", { dateStyle: "short", timeStyle: "short" }),
+    ).toContain("3/1/26");
   });
 
   test("an offset is required: a bare local datetime is a dash", () => {
@@ -281,8 +327,14 @@ describe("datetime(): an instant shown in meta.timezone", () => {
 });
 
 describe("cell()", () => {
-  const ja = createFormatters({ locale: "ja-JP", meta: meta({ currency: "JPY", timezone: "Asia/Tokyo" }) });
-  const en = createFormatters({ locale: "en-US", meta: meta({ currency: "USD", timezone: "UTC" }) });
+  const ja = createFormatters({
+    locale: "ja-JP",
+    meta: meta({ currency: "JPY", timezone: "Asia/Tokyo" }),
+  });
+  const en = createFormatters({
+    locale: "en-US",
+    meta: meta({ currency: "USD", timezone: "UTC" }),
+  });
 
   test("missing is a dash for every type, and never throws", () => {
     for (const type of ["string", "number", "boolean", "date", "datetime"] as const) {
@@ -330,7 +382,13 @@ describe("cell()", () => {
     const dt = col("datetime");
     expect(en.cell("2026-01-01T10:00:00Z", dt)).toContain("Jan 1, 2026"); // valid
     expect(en.cell("2026-01-01T10:00:00+09:00", dt)).toContain("Jan 1, 2026");
-    for (const bad of ["2026-01-01T10:00Z", "2026-01-01T10:00:00+0900", "2026-01-01t10:00:00z", "2026-01-01T10:00:00z", "2026-01-01 10:00:00Z"]) {
+    for (const bad of [
+      "2026-01-01T10:00Z",
+      "2026-01-01T10:00:00+0900",
+      "2026-01-01t10:00:00z",
+      "2026-01-01T10:00:00z",
+      "2026-01-01 10:00:00Z",
+    ]) {
       expect(isCellValueValid("datetime", bad)).toBe(false); // the premise: the schema calls it invalid
       expect(en.cell(bad, dt)).toBe("—");
     }
@@ -352,8 +410,12 @@ describe("cell()", () => {
 
   test("a bad format on a column falls back and never throws", () => {
     expect(en.cell(1234.5, col("number", { style: "currency", currency: "ZZZZ" }))).not.toBe("");
-    expect(() => en.cell("2026-03-01", col("date", { dateStyle: "gigantic" } as never))).not.toThrow();
-    expect(en.cell("2026-03-01", col("date", { dateStyle: "gigantic" } as never))).toBe("Mar 1, 2026");
+    expect(() =>
+      en.cell("2026-03-01", col("date", { dateStyle: "gigantic" } as never)),
+    ).not.toThrow();
+    expect(en.cell("2026-03-01", col("date", { dateStyle: "gigantic" } as never))).toBe(
+      "Mar 1, 2026",
+    );
   });
 });
 
@@ -375,9 +437,18 @@ describe("Intl instances are cached per createFormatters call", () => {
     try {
       Intl.NumberFormat = counting(originalNumber, () => numberCount++);
       Intl.DateTimeFormat = counting(originalDate, () => dateCount++);
-      const f = createFormatters({ locale: "ja-JP", meta: meta({ currency: "JPY", timezone: "Asia/Tokyo" }) });
+      const f = createFormatters({
+        locale: "ja-JP",
+        meta: meta({ currency: "JPY", timezone: "Asia/Tokyo" }),
+      });
       const baseline = { number: numberCount, date: dateCount };
-      const columns = [col("number"), col("number", { style: "currency" }), col("number", { style: "percent" }), col("date"), col("datetime")];
+      const columns = [
+        col("number"),
+        col("number", { style: "currency" }),
+        col("number", { style: "percent" }),
+        col("date"),
+        col("datetime"),
+      ];
       const values: unknown[] = [1234.5, 99000, 0.25, "2026-03-01", "2026-03-01T12:00:00+09:00"];
       for (let row = 0; row < 250; row++) {
         for (let c = 0; c < columns.length; c++) f.cell(values[c], columns[c]!);
@@ -414,12 +485,21 @@ describe("getMessages()", () => {
 
   test("ja and en have the same keys and non-empty strings", () => {
     expect(Object.keys(messages.ja).sort()).toEqual(Object.keys(messages.en).sort());
-    for (const lang of [messages.ja, messages.en]) for (const v of Object.values(lang)) expect(v.length).toBeGreaterThan(0);
+    for (const lang of [messages.ja, messages.en])
+      for (const v of Object.values(lang)) expect(v.length).toBeGreaterThan(0);
   });
 
   test("the accessible-name strings exist in both languages; sortBy takes the column label", () => {
     for (const lang of [messages.ja, messages.en]) {
-      for (const key of ["insightExpand", "insightCollapse", "highlightsLabel", "concernsLabel", "kpiIncrease", "kpiDecrease", "tableRegion"] as const) {
+      for (const key of [
+        "insightExpand",
+        "insightCollapse",
+        "highlightsLabel",
+        "concernsLabel",
+        "kpiIncrease",
+        "kpiDecrease",
+        "tableRegion",
+      ] as const) {
         expect(lang[key].trim().length).toBeGreaterThan(0);
       }
       expect(lang.sortBy).toContain("{label}");

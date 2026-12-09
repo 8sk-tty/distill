@@ -1,10 +1,18 @@
 // Pure helpers of the table block (tested in test/blocks-table-logic.test.ts).
 import { INITIAL_REQUEST_END } from "./constants.ts";
-import { DOM_ROW_MARGIN, OVERSCAN_ROWS, ROW_HEIGHT_PX, VIRTUALIZE_ABOVE_ROWS } from "../../internal/constants.ts";
+import {
+  DOM_ROW_MARGIN,
+  OVERSCAN_ROWS,
+  ROW_HEIGHT_PX,
+  VIRTUALIZE_ABOVE_ROWS,
+} from "../../internal/constants.ts";
 import type { Column, DatasetState, RowState, SettleStatus, SortSpec } from "../../types.ts";
 
 /** Displayed columns: `props.columns` (already sanitized) in that order, else every data column. */
-export function displayedColumns(selected: readonly string[] | undefined, available: readonly Column[]): Column[] {
+export function displayedColumns(
+  selected: readonly string[] | undefined,
+  available: readonly Column[],
+): Column[] {
   if (!selected || selected.length === 0) return [...available];
   const byKey = new Map(available.map((c) => [c.key, c] as const));
   const out: Column[] = [];
@@ -27,7 +35,10 @@ export function nextSort(current: readonly SortSpec[], field: string): SortSpec[
   return [];
 }
 
-export function ariaSortFor(sort: readonly SortSpec[], field: string): "ascending" | "descending" | "none" {
+export function ariaSortFor(
+  sort: readonly SortSpec[],
+  field: string,
+): "ascending" | "descending" | "none" {
   const dir = sort.find((s) => s.field === field)?.dir;
   return dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none";
 }
@@ -64,7 +75,11 @@ export function visibleRowCount(viewportHeight: number): number {
  * height lets `ceil(viewport / H) + 1` rows intersect the viewport; plain overscan would then
  * render one row more than `visible + DOM_ROW_MARGIN`. The cap trims one trailing overscan row.
  */
-export function extractRowIndexes(range: { startIndex: number; endIndex: number; count: number }): number[] {
+export function extractRowIndexes(range: {
+  startIndex: number;
+  endIndex: number;
+  count: number;
+}): number[] {
   const { startIndex, endIndex, count } = range;
   if (count <= 0) return [];
   const start = Math.max(0, startIndex - OVERSCAN_ROWS);
@@ -85,19 +100,31 @@ export function windowRows(input: { scrollTop: number; viewportHeight: number; t
 } {
   const { viewportHeight, total } = input;
   if (total <= 0) return { start: 0, end: 0, paddingTop: 0, paddingBottom: 0 };
-  if (viewportHeight <= 0) return { start: 0, end: 0, paddingTop: 0, paddingBottom: total * ROW_HEIGHT_PX };
+  if (viewportHeight <= 0)
+    return { start: 0, end: 0, paddingTop: 0, paddingBottom: total * ROW_HEIGHT_PX };
   const maxTop = Math.max(0, total * ROW_HEIGHT_PX - viewportHeight);
   const top = Math.min(Math.max(0, input.scrollTop), maxTop);
   const first = Math.min(total - 1, Math.floor(top / ROW_HEIGHT_PX));
-  const last = Math.max(first, Math.min(total - 1, Math.ceil((top + viewportHeight) / ROW_HEIGHT_PX) - 1));
+  const last = Math.max(
+    first,
+    Math.min(total - 1, Math.ceil((top + viewportHeight) / ROW_HEIGHT_PX) - 1),
+  );
   const indexes = extractRowIndexes({ startIndex: first, endIndex: last, count: total });
   const start = indexes[0] ?? 0;
   const end = (indexes.at(-1) ?? -1) + 1;
-  return { start, end, paddingTop: start * ROW_HEIGHT_PX, paddingBottom: (total - end) * ROW_HEIGHT_PX };
+  return {
+    start,
+    end,
+    paddingTop: start * ROW_HEIGHT_PX,
+    paddingBottom: (total - end) * ROW_HEIGHT_PX,
+  };
 }
 
 /** [start, end) to hand to `ensureRange` for the rendered row indexes; null when nothing is rendered. */
-export function requestRangeFor(indexes: readonly number[], total: number): [number, number] | null {
+export function requestRangeFor(
+  indexes: readonly number[],
+  total: number,
+): [number, number] | null {
   const first = indexes[0];
   const last = indexes.at(-1);
   if (first === undefined || last === undefined || total <= 0) return null;
@@ -106,7 +133,11 @@ export function requestRangeFor(indexes: readonly number[], total: number): [num
 }
 
 /** Asks the data layer for the rendered rows. Returns the range it asked for (null: nothing to ask). */
-export function requestRows(ensureRange: (start: number, end: number) => void, indexes: readonly number[], total: number): [number, number] | null {
+export function requestRows(
+  ensureRange: (start: number, end: number) => void,
+  indexes: readonly number[],
+  total: number,
+): [number, number] | null {
   const range = requestRangeFor(indexes, total);
   if (range) ensureRange(range[0], range[1]);
   return range;
@@ -126,9 +157,13 @@ export type DisplayState = "loading" | "error" | "empty" | "table";
 
 export function displayState(data: DatasetState | undefined): DisplayState {
   if (data === undefined || data.status === "error") return "error";
-  if (data.kind === "inline") return data.status === "empty" || data.rows.length === 0 ? "empty" : "table";
+  if (data.kind === "inline")
+    return data.status === "empty" || data.rows.length === 0 ? "empty" : "table";
   if (data.status === "loading") return "loading";
-  if (data.kind === "print") return data.status === "empty" || (data.total === 0 && data.rows.length === 0) ? "empty" : "table";
+  if (data.kind === "print")
+    return data.status === "empty" || (data.total === 0 && data.rows.length === 0)
+      ? "empty"
+      : "table";
   return data.status === "empty" || !data.total ? "empty" : "table";
 }
 
@@ -136,7 +171,10 @@ export function displayState(data: DatasetState | undefined): DisplayState {
  * Status the table reports, or undefined while it is not final yet.
  * `visibleRows` = row states of the range a ref table currently renders (not the first one).
  */
-export function decideSettle(data: DatasetState | undefined, visibleRows?: readonly RowState[]): SettleStatus | undefined {
+export function decideSettle(
+  data: DatasetState | undefined,
+  visibleRows?: readonly RowState[],
+): SettleStatus | undefined {
   const shown = displayState(data);
   if (shown === "loading") return undefined;
   if (shown === "error") return "error";
@@ -148,7 +186,10 @@ export function decideSettle(data: DatasetState | undefined, visibleRows?: reado
 }
 
 /** The latch: the first final status stays until the reset key changes (final, never upgraded). */
-export function nextLatch(latched: SettleStatus | undefined, next: SettleStatus | undefined): SettleStatus | undefined {
+export function nextLatch(
+  latched: SettleStatus | undefined,
+  next: SettleStatus | undefined,
+): SettleStatus | undefined {
   return latched ?? next;
 }
 
@@ -162,9 +203,15 @@ export function initialRange(total: number | undefined): [number, number] {
  * range (measured scroll size 0) but the table is ready with rows, the range requested while
  * loading is judged instead, so the block can never wait for a range that will not come.
  */
-export function rowsToJudge(range: readonly [number, number] | undefined, total: number | undefined, getRow: (index: number) => RowState): RowState[] {
+export function rowsToJudge(
+  range: readonly [number, number] | undefined,
+  total: number | undefined,
+  getRow: (index: number) => RowState,
+): RowState[] {
   const [start, end] = range ?? initialRange(total);
-  return Array.from({ length: Math.max(0, Math.min(end, total ?? end) - start) }, (_, i) => getRow(start + i));
+  return Array.from({ length: Math.max(0, Math.min(end, total ?? end) - start) }, (_, i) =>
+    getRow(start + i),
+  );
 }
 
 /**
@@ -172,7 +219,12 @@ export function rowsToJudge(range: readonly [number, number] | undefined, total:
  * a virtual table has nothing to scroll against, so the block waits (placeholder, no settle).
  * `undefined` means "no host scroller: scroll inside the block".
  */
-export function awaitsScrollElement(tier: string, scrollElement: unknown, kind: "inline" | "ref", total: number): boolean {
+export function awaitsScrollElement(
+  tier: string,
+  scrollElement: unknown,
+  kind: "inline" | "ref",
+  total: number,
+): boolean {
   return tier === "narrow" && scrollElement === null && shouldVirtualize(kind, total);
 }
 
@@ -190,7 +242,15 @@ export function settleResetKey(input: {
   /** The data status: a table going back to "loading" (or ready -> empty) starts a new latch. */
   status: string;
 }): string {
-  return JSON.stringify([input.dataset ?? null, input.sort, input.mode, input.target, input.tier, input.kind, input.status]);
+  return JSON.stringify([
+    input.dataset ?? null,
+    input.sort,
+    input.mode,
+    input.target,
+    input.tier,
+    input.kind,
+    input.status,
+  ]);
 }
 
 /**
@@ -200,10 +260,21 @@ export function settleResetKey(input: {
  * and print data never use it, so they must not latch the fallback: once they turn virtual (data arrives,
  * more rows), an element that attached in the meantime has to be used.
  */
-export function runsScrollElementGrace(tier: string, scrollElement: unknown, fellBack: boolean, data: DatasetState | undefined): boolean {
-  if (fellBack || scrollElement !== null || data === undefined || data.kind === "print") return false;
+export function runsScrollElementGrace(
+  tier: string,
+  scrollElement: unknown,
+  fellBack: boolean,
+  data: DatasetState | undefined,
+): boolean {
+  if (fellBack || scrollElement !== null || data === undefined || data.kind === "print")
+    return false;
   if (displayState(data) !== "table") return false;
-  return awaitsScrollElement(tier, scrollElement, data.kind, data.kind === "ref" ? (data.total ?? 0) : data.rows.length);
+  return awaitsScrollElement(
+    tier,
+    scrollElement,
+    data.kind,
+    data.kind === "ref" ? (data.total ?? 0) : data.rows.length,
+  );
 }
 
 /**
@@ -212,6 +283,9 @@ export function runsScrollElementGrace(tier: string, scrollElement: unknown, fel
  * attaches its element later: switching then would remount the view while the ready latch was already
  * judged against the first one.
  */
-export function effectiveScrollElement(scrollElement: HTMLElement | null | undefined, fellBack: boolean): HTMLElement | null | undefined {
+export function effectiveScrollElement(
+  scrollElement: HTMLElement | null | undefined,
+  fellBack: boolean,
+): HTMLElement | null | undefined {
   return fellBack ? undefined : scrollElement;
 }

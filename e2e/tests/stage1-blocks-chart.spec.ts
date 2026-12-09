@@ -32,7 +32,9 @@ async function open(page: Page, sample: string, options: Parameters<typeof e2eUr
   await page.goto(e2eUrl(sample, options));
   // The 30 s ready timeout dates from when the narrow 100k-row ref table scrolled with the page (millions of px).
   // That table now scrolls inside its block at every tier; the timeout is left as it was.
-  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true", { timeout: 30_000 });
+  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true", {
+    timeout: 30_000,
+  });
 }
 
 function chartOf(page: Page, id: string) {
@@ -40,7 +42,10 @@ function chartOf(page: Page, id: string) {
 }
 
 async function allSettled(page: Page, ids: readonly string[]) {
-  for (const id of ids) await expect(chartOf(page, id)).toHaveAttribute("data-distill-settled", "success", { timeout: 15_000 });
+  for (const id of ids)
+    await expect(chartOf(page, id)).toHaveAttribute("data-distill-settled", "success", {
+      timeout: 15_000,
+    });
 }
 
 async function noHorizontalOverflow(page: Page) {
@@ -54,11 +59,16 @@ async function noHorizontalOverflow(page: Page) {
 for (const sample of Object.keys(EXPECTED) as SampleName[]) {
   for (const mode of ["dashboard", "report"] as const) {
     for (const width of [390, 1280] as const) {
-      test(`${sample} ${mode} @${width}: charts render series, settle "success", no errors, no page overflow`, async ({ page }) => {
+      test(`${sample} ${mode} @${width}: charts render series, settle "success", no errors, no page overflow`, async ({
+        page,
+      }) => {
         await page.setViewportSize({ width, height: 900 });
         await open(page, sample, { mode, width });
         const charts = EXPECTED[sample];
-        await allSettled(page, charts.map((c) => c.id));
+        await allSettled(
+          page,
+          charts.map((c) => c.id),
+        );
         for (const c of charts) {
           const chart = chartOf(page, c.id);
           await expect(chart).toHaveCount(1);
@@ -69,18 +79,28 @@ for (const sample of Object.keys(EXPECTED) as SampleName[]) {
           const plot = chart.locator('[role="img"]');
           await expect(plot).toHaveCount(1);
           expect((await plot.getAttribute("aria-label")) ?? "").not.toBe("");
-          expect((await chart.locator("[data-distill-chart-legend]").innerText()).trim().length).toBeGreaterThan(0);
+          expect(
+            (await chart.locator("[data-distill-chart-legend]").innerText()).trim().length,
+          ).toBeGreaterThan(0);
         }
-        expect(await page.evaluate(() => (window as unknown as { __distill?: { errors: number } }).__distill?.errors)).toBe(0);
+        expect(
+          await page.evaluate(
+            () => (window as unknown as { __distill?: { errors: number } }).__distill?.errors,
+          ),
+        ).toBe(0);
         await noHorizontalOverflow(page);
         // No inline hex colours anywhere in the chart markup (colours are var(--ds-chart-N)).
-        const html = await page.locator("[data-distill-chart]").first().evaluate((el) => el.outerHTML);
+        const html = await page
+          .locator("[data-distill-chart]")
+          .first()
+          .evaluate((el) => el.outerHTML);
         expect(html).not.toMatch(/(?:fill|stroke|background)(?:-color)?[=:]\s*"?#[0-9a-fA-F]{3,8}/);
         // monthly-report has a ref table (100k rows). It scrolls inside its block, so the page is short, but
         // only kpi-dashboard is captured full-page; for the others capture the first chart's block.
         const shot = join(EVIDENCE, `chart-${sample.split("/")[1]}-${mode}-${width}.png`);
         if (sample === "clean/kpi-dashboard") await page.screenshot({ path: shot, fullPage: true });
-        else await page.locator(`[data-distill-block="${charts[0]!.id}"]`).screenshot({ path: shot });
+        else
+          await page.locator(`[data-distill-block="${charts[0]!.id}"]`).screenshot({ path: shot });
       });
     }
   }
@@ -91,11 +111,19 @@ test("series use the chart colour variables, cycling by series index", async ({ 
   await allSettled(page, ["stack"]);
   const fills = await chartOf(page, "stack")
     .locator("g.recharts-bar")
-    .evaluateAll((groups) => groups.map((g) => g.querySelector(".recharts-bar-rectangle path, .recharts-bar-rectangle rect")?.getAttribute("fill")));
+    .evaluateAll((groups) =>
+      groups.map((g) =>
+        g
+          .querySelector(".recharts-bar-rectangle path, .recharts-bar-rectangle rect")
+          ?.getAttribute("fill"),
+      ),
+    );
   expect(fills).toEqual(["var(--ds-chart-1)", "var(--ds-chart-2)"]);
 });
 
-test("target=print report: every chart has exactly the PRINT_CHART size (full or half)", async ({ page }) => {
+test("target=print report: every chart has exactly the PRINT_CHART size (full or half)", async ({
+  page,
+}) => {
   await open(page, "clean/monthly-report", { mode: "report", target: "print" });
   const ids = EXPECTED["clean/monthly-report"].map((c) => c.id);
   await allSettled(page, ids);
@@ -106,16 +134,25 @@ test("target=print report: every chart has exactly the PRINT_CHART size (full or
     sizes.push({ id, w: Math.round(box?.width ?? 0), h: Math.round(box?.height ?? 0) });
   }
   const allowed = [PRINT_CHART.full, PRINT_CHART.half];
-  for (const s of sizes) expect(allowed.some((a) => a.width === s.w && a.height === s.h), `${s.id} is ${s.w}x${s.h}`).toBe(true);
+  for (const s of sizes)
+    expect(
+      allowed.some((a) => a.width === s.w && a.height === s.h),
+      `${s.id} is ${s.w}x${s.h}`,
+    ).toBe(true);
   // The sizes do not depend on the viewport: a narrow viewport gives the same numbers.
   await page.setViewportSize({ width: 390, height: 900 });
   await page.waitForTimeout(300);
   for (const s of sizes) {
     const box = await chartOf(page, s.id).locator("svg.recharts-surface").boundingBox();
-    expect({ w: Math.round(box?.width ?? 0), h: Math.round(box?.height ?? 0) }).toEqual({ w: s.w, h: s.h });
+    expect({ w: Math.round(box?.width ?? 0), h: Math.round(box?.height ?? 0) }).toEqual({
+      w: s.w,
+      h: s.h,
+    });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.locator('[data-distill-block="sales-chart"]').screenshot({ path: join(EVIDENCE, "chart-monthly-report-print.png") });
+  await page
+    .locator('[data-distill-block="sales-chart"]')
+    .screenshot({ path: join(EVIDENCE, "chart-monthly-report-print.png") });
 });
 
 // ---- Motion ---------------------------------------------------------------------------------
@@ -130,18 +167,25 @@ const MUTATION_PROBE = () => {
   const w = window as unknown as { __chartBatches: number; __firstBarHeight?: number };
   w.__chartBatches = 0;
   new MutationObserver((records) => {
-    if (records.some((r) => r.type === "attributes" && (r.target as Element).closest?.("svg.recharts-surface"))) w.__chartBatches++;
+    if (
+      records.some(
+        (r) => r.type === "attributes" && (r.target as Element).closest?.("svg.recharts-surface"),
+      )
+    )
+      w.__chartBatches++;
     if (w.__firstBarHeight === undefined) {
       const bar = document.querySelector(".recharts-bar-rectangle");
       if (bar) w.__firstBarHeight = bar.getBoundingClientRect().height;
     }
   }).observe(document, { subtree: true, attributes: true, childList: true });
 };
-const batches = (page: Page) => page.evaluate(() => (window as unknown as { __chartBatches: number }).__chartBatches);
+const batches = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __chartBatches: number }).__chartBatches);
 const barGrowth = (page: Page) =>
   page.evaluate(() => {
     const first = (window as unknown as { __firstBarHeight?: number }).__firstBarHeight ?? -1;
-    const final = document.querySelector(".recharts-bar-rectangle")?.getBoundingClientRect().height ?? -1;
+    const final =
+      document.querySelector(".recharts-bar-rectangle")?.getBoundingClientRect().height ?? -1;
     return { first, final };
   });
 const STATIC_MAX_BATCHES = 5;
@@ -164,7 +208,9 @@ test.describe("motion", () => {
       expect(await batches(page)).toBeLessThanOrEqual(STATIC_MAX_BATCHES);
       const { first, final } = await barGrowth(page);
       expect(first).toBeGreaterThan(final * 0.9);
-      await page.locator('[data-distill-block="sales-chart"]').screenshot({ path: join(EVIDENCE, "chart-monthly-report-dashboard-dark-reduced-motion.png") });
+      await page.locator('[data-distill-block="sales-chart"]').screenshot({
+        path: join(EVIDENCE, "chart-monthly-report-dashboard-dark-reduced-motion.png"),
+      });
     });
   });
 
@@ -182,7 +228,9 @@ test.describe("motion", () => {
     expect(await batches(page)).toBeLessThanOrEqual(STATIC_MAX_BATCHES);
   });
 
-  test("control: a dashboard without a motion preference does animate, and settles only after it ended", async ({ page }) => {
+  test("control: a dashboard without a motion preference does animate, and settles only after it ended", async ({
+    page,
+  }) => {
     await page.addInitScript(MUTATION_PROBE);
     await open(page, "clean/monthly-report", { mode: "dashboard" });
     await expectFrozen(page, ["sales-chart", "mrr-chart"]);
@@ -211,7 +259,10 @@ test.describe("narrow tier", () => {
 
   test("legend sits below the plot at 390, and above it on a wide box", async ({ page }) => {
     await open(page, "clean/monthly-report", { mode: "dashboard", width: 390 });
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-tier", "narrow");
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute(
+      "data-distill-tier",
+      "narrow",
+    );
     await allSettled(page, ["sales-chart"]);
     const narrow = await legendAndPlot(page);
     expect(narrow.legend.y).toBeGreaterThanOrEqual(narrow.plot.y + narrow.plot.height - 1);
@@ -224,14 +275,19 @@ test.describe("narrow tier", () => {
     expect(wide.legend.y + wide.legend.height).toBeLessThanOrEqual(wide.plot.y + 1);
   });
 
-  test("x ticks are thinned at 390 (first and last kept, 2 to 4 distinct labels), all shown on wide", async ({ page }) => {
+  test("x ticks are thinned at 390 (first and last kept, 2 to 4 distinct labels), all shown on wide", async ({
+    page,
+  }) => {
     const labelsOf = () =>
       // SVG <text> has no innerText: read textContent.
       chartOf(page, "sales-chart")
         .locator(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value")
         .evaluateAll((els) => els.map((e) => (e.textContent ?? "").trim()));
     await open(page, "clean/monthly-report", { mode: "dashboard", width: 390 });
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-tier", "narrow");
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute(
+      "data-distill-tier",
+      "narrow",
+    );
     await allSettled(page, ["sales-chart"]);
     const narrow = await labelsOf();
     expect(narrow.length).toBeGreaterThanOrEqual(2);
@@ -258,7 +314,9 @@ test.describe("narrow tier", () => {
     const tooltip = chartOf(page, "sales-chart").locator(".recharts-tooltip-wrapper");
     await expect(tooltip).toBeVisible();
     await expect(tooltip.locator(".recharts-tooltip-item")).toHaveCount(1);
-    await page.screenshot({ path: join(EVIDENCE, "chart-monthly-report-dashboard-390-tooltip.png") });
+    await page.screenshot({
+      path: join(EVIDENCE, "chart-monthly-report-dashboard-390-tooltip.png"),
+    });
   });
 });
 
@@ -271,20 +329,32 @@ const READY_PROBE = () => {
   new MutationObserver(() => {
     const root = document.querySelector("[data-distill-root]");
     if (root?.getAttribute("data-distill-ready") === "true" && w.__atReady === undefined) {
-      w.__atReady = [...document.querySelectorAll("[data-distill-chart]")].map((c) => c.getAttribute("data-distill-settled"));
+      w.__atReady = [...document.querySelectorAll("[data-distill-chart]")].map((c) =>
+        c.getAttribute("data-distill-settled"),
+      );
     }
-  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-distill-ready", "data-distill-settled"] });
+  }).observe(document, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-distill-ready", "data-distill-settled"],
+  });
 };
 
 for (const mode of ["dashboard", "report"] as const) {
-  test(`readiness (${mode}): data-distill-ready turns true only after the charts settled`, async ({ page }) => {
+  test(`readiness (${mode}): data-distill-ready turns true only after the charts settled`, async ({
+    page,
+  }) => {
     test.setTimeout(60_000);
     await page.addInitScript(READY_PROBE);
     await open(page, "clean/monthly-report", { mode });
-    const atReady = await page.evaluate(() => (window as unknown as { __atReady?: (string | null)[] }).__atReady);
+    const atReady = await page.evaluate(
+      () => (window as unknown as { __atReady?: (string | null)[] }).__atReady,
+    );
     expect(atReady, "the ready flip was observed").toBeDefined();
     // dashboard mounts the active switch candidate only (3 charts); report mounts both candidates (4).
-    expect(atReady!.length, "every mounted chart exists when ready flips").toBe(mode === "dashboard" ? 3 : 4);
+    expect(atReady!.length, "every mounted chart exists when ready flips").toBe(
+      mode === "dashboard" ? 3 : 4,
+    );
     expect(atReady!.every((v) => v === "success")).toBe(true);
     await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-errors", "0");
   });

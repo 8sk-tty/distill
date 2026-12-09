@@ -19,8 +19,21 @@ import {
   visibleRowCount,
   windowRows,
 } from "../src/blocks/table/logic.ts";
-import { DOM_ROW_MARGIN, OVERSCAN_ROWS, ROW_HEIGHT_PX, VIRTUALIZE_ABOVE_ROWS } from "../src/internal/constants.ts";
-import type { Column, InlineDatasetState, PrintDatasetState, RefDatasetState, RowState, SettleStatus, SortSpec } from "../src/types.ts";
+import {
+  DOM_ROW_MARGIN,
+  OVERSCAN_ROWS,
+  ROW_HEIGHT_PX,
+  VIRTUALIZE_ABOVE_ROWS,
+} from "../src/internal/constants.ts";
+import type {
+  Column,
+  InlineDatasetState,
+  PrintDatasetState,
+  RefDatasetState,
+  RowState,
+  SettleStatus,
+  SortSpec,
+} from "../src/types.ts";
 
 const H = ROW_HEIGHT_PX;
 const cols: Column[] = [
@@ -93,9 +106,24 @@ describe("windowRows", () => {
     expect(w.paddingBottom).toBe((100_000 - w.end) * H);
   });
   test("total = 0 and an empty viewport", () => {
-    expect(windowRows({ scrollTop: 0, viewportHeight: vh, total: 0 })).toEqual({ start: 0, end: 0, paddingTop: 0, paddingBottom: 0 });
-    expect(windowRows({ scrollTop: 500, viewportHeight: vh, total: 0 })).toEqual({ start: 0, end: 0, paddingTop: 0, paddingBottom: 0 });
-    expect(windowRows({ scrollTop: 0, viewportHeight: 0, total: 50 })).toEqual({ start: 0, end: 0, paddingTop: 0, paddingBottom: 50 * H });
+    expect(windowRows({ scrollTop: 0, viewportHeight: vh, total: 0 })).toEqual({
+      start: 0,
+      end: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+    });
+    expect(windowRows({ scrollTop: 500, viewportHeight: vh, total: 0 })).toEqual({
+      start: 0,
+      end: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+    });
+    expect(windowRows({ scrollTop: 0, viewportHeight: 0, total: 50 })).toEqual({
+      start: 0,
+      end: 0,
+      paddingTop: 0,
+      paddingBottom: 50 * H,
+    });
   });
   test("scrollTop beyond the end clamps to the last rows; negative clamps to 0", () => {
     const w = windowRows({ scrollTop: 10_000_000, viewportHeight: vh, total: 1000 });
@@ -105,7 +133,12 @@ describe("windowRows", () => {
     expect(windowRows({ scrollTop: -50, viewportHeight: vh, total: 1000 }).start).toBe(0);
   });
   test("few rows: everything is rendered", () => {
-    expect(windowRows({ scrollTop: 0, viewportHeight: vh, total: 5 })).toEqual({ start: 0, end: 5, paddingTop: 0, paddingBottom: 0 });
+    expect(windowRows({ scrollTop: 0, viewportHeight: vh, total: 5 })).toEqual({
+      start: 0,
+      end: 5,
+      paddingTop: 0,
+      paddingBottom: 0,
+    });
   });
   test("padding + rendered rows always add up to the full height", () => {
     for (const scrollTop of [0, 17, 36, 1000 * H, 1000 * H + 18, 99_990 * H]) {
@@ -116,9 +149,22 @@ describe("windowRows", () => {
   test("DOM-row bound for several viewport heights, aligned and misaligned offsets mid-list", () => {
     const total = 100_000;
     for (const viewportHeight of [H, 100, 359, 360, 361, 480, 640, 667, 844, 1080, 2000]) {
-      for (const scrollTop of [0, 1, 18, 36, 1000 * H, 1000 * H + 1, 1000 * H + 18, 1000 * H + 35, 55_555 * H + 7, (total - 1) * H]) {
+      for (const scrollTop of [
+        0,
+        1,
+        18,
+        36,
+        1000 * H,
+        1000 * H + 1,
+        1000 * H + 18,
+        1000 * H + 35,
+        55_555 * H + 7,
+        (total - 1) * H,
+      ]) {
         const w = windowRows({ scrollTop, viewportHeight, total });
-        expect(w.end - w.start).toBeLessThanOrEqual(visibleRowCount(viewportHeight) + DOM_ROW_MARGIN);
+        expect(w.end - w.start).toBeLessThanOrEqual(
+          visibleRowCount(viewportHeight) + DOM_ROW_MARGIN,
+        );
         // every row that intersects the viewport is inside the window
         const top = Math.max(0, Math.min(scrollTop, total * H - viewportHeight));
         const first = Math.floor(top / H);
@@ -138,7 +184,12 @@ describe("overscan fits the DOM margin (A5)", () => {
     const vh = 360;
     const first = 1000;
     const last = first + visibleRowCount(vh); // 11 rows intersect the viewport (endIndex is inclusive)
-    const plain = defaultRangeExtractor({ startIndex: first, endIndex: last, overscan: OVERSCAN_ROWS, count: 100_000 });
+    const plain = defaultRangeExtractor({
+      startIndex: first,
+      endIndex: last,
+      overscan: OVERSCAN_ROWS,
+      count: 100_000,
+    });
     expect(plain.length).toBe(visibleRowCount(vh) + 1 + DOM_ROW_MARGIN); // one over
     const capped = extractRowIndexes({ startIndex: first, endIndex: last, count: 100_000 });
     expect(capped.length).toBeLessThanOrEqual(visibleRowCount(vh) + DOM_ROW_MARGIN);
@@ -201,16 +252,34 @@ describe("decideSettle", () => {
     expect(decideSettle(undefined)).toBe("error");
   });
   test("inline", () => {
-    const base: Omit<InlineDatasetState, "status"> = { kind: "inline", columns: cols, rows: [], total: 0, sort: [], setSort() {} };
+    const base: Omit<InlineDatasetState, "status"> = {
+      kind: "inline",
+      columns: cols,
+      rows: [],
+      total: 0,
+      sort: [],
+      setSort() {},
+    };
     expect(decideSettle({ ...base, status: "empty" })).toBe("empty");
-    expect(decideSettle({ ...base, status: "ready", rows: [{ a: "x" }], total: 1 })).toBe("success");
+    expect(decideSettle({ ...base, status: "ready", rows: [{ a: "x" }], total: 1 })).toBe(
+      "success",
+    );
   });
   test("print", () => {
-    const base: Omit<PrintDatasetState, "status"> = { kind: "print", columns: cols, rows: [], total: 0, omitted: 0, complete: true };
+    const base: Omit<PrintDatasetState, "status"> = {
+      kind: "print",
+      columns: cols,
+      rows: [],
+      total: 0,
+      omitted: 0,
+      complete: true,
+    };
     expect(decideSettle({ ...base, status: "loading" })).toBeUndefined();
     expect(decideSettle({ ...base, status: "error" })).toBe("error");
     expect(decideSettle({ ...base, status: "empty" })).toBe("empty");
-    expect(decideSettle({ ...base, status: "ready", rows: [{ a: "x" }], total: 1 })).toBe("success");
+    expect(decideSettle({ ...base, status: "ready", rows: [{ a: "x" }], total: 1 })).toBe(
+      "success",
+    );
     // maxRows: 0 gives rows = [] and omitted = total: still a table, not "empty"
     expect(decideSettle({ ...base, status: "ready", total: 1000, omitted: 1000 })).toBe("success");
     expect(decideSettle({ ...base, status: "ready", total: 0 })).toBe("empty");
@@ -241,7 +310,9 @@ describe("settleResetKey", () => {
     status: "ready",
   };
   test("same value inputs give the same key, even for a new sort array", () => {
-    expect(settleResetKey(base)).toBe(settleResetKey({ ...base, sort: [{ field: "a", dir: "asc" }] }));
+    expect(settleResetKey(base)).toBe(
+      settleResetKey({ ...base, sort: [{ field: "a", dir: "asc" }] }),
+    );
   });
   test("each value input changes the key", () => {
     const k = settleResetKey(base);
@@ -260,8 +331,22 @@ describe("settleResetKey", () => {
 });
 
 describe("one displayed state for body and settle (review fix 1)", () => {
-  const inlineBase: Omit<InlineDatasetState, "status"> = { kind: "inline", columns: cols, rows: [], total: 0, sort: [], setSort() {} };
-  const printBase: Omit<PrintDatasetState, "status"> = { kind: "print", columns: cols, rows: [], total: 0, omitted: 0, complete: true };
+  const inlineBase: Omit<InlineDatasetState, "status"> = {
+    kind: "inline",
+    columns: cols,
+    rows: [],
+    total: 0,
+    sort: [],
+    setSort() {},
+  };
+  const printBase: Omit<PrintDatasetState, "status"> = {
+    kind: "print",
+    columns: cols,
+    rows: [],
+    total: 0,
+    omitted: 0,
+    complete: true,
+  };
   const loadedRows = Array.from({ length: 5 }, (_, i) => loaded(i));
 
   test("empty message shown <=> settled empty", () => {
@@ -275,7 +360,11 @@ describe("one displayed state for body and settle (review fix 1)", () => {
       ["print empty", { ...printBase, status: "empty" }],
     ];
     for (const [name, data] of cases) {
-      expect([name, displayState(data), decideSettle(data, loadedRows)]).toEqual([name, "empty", "empty"]);
+      expect([name, displayState(data), decideSettle(data, loadedRows)]).toEqual([
+        name,
+        "empty",
+        "empty",
+      ]);
     }
   });
   test("a table shown (rows, the omitted line or the snapshot note) <=> settled success", () => {
@@ -283,12 +372,19 @@ describe("one displayed state for body and settle (review fix 1)", () => {
       ["inline rows", { ...inlineBase, status: "ready", rows: [{ a: "x" }], total: 1 }],
       ["print rows", { ...printBase, status: "ready", rows: [{ a: "x" }], total: 1 }],
       ["print maxRows 0", { ...printBase, status: "ready", total: 1000, omitted: 1000 }],
-      ["print snapshot without rows", { ...printBase, status: "ready", total: 40, complete: false }],
+      [
+        "print snapshot without rows",
+        { ...printBase, status: "ready", total: 40, complete: false },
+      ],
       ["print ready, rows missing but total > 0", { ...printBase, status: "ready", total: 3 }],
       ["ref ready", ref("ready")],
     ];
     for (const [name, data] of cases) {
-      expect([name, displayState(data), decideSettle(data, loadedRows)]).toEqual([name, "table", "success"]);
+      expect([name, displayState(data), decideSettle(data, loadedRows)]).toEqual([
+        name,
+        "table",
+        "success",
+      ]);
     }
   });
   test("loading and error", () => {
@@ -377,13 +473,28 @@ describe("no virtual items (measured scroll size 0)", () => {
     expect(simulate([decideSettle(ref("ready"), rows)]).reports).toEqual(["success"]);
   });
   test("pending initial rows keep waiting, failed ones settle as error, a short table judges only its rows", () => {
-    expect(decideSettle(ref("ready"), rowsToJudge(undefined, 100_000, () => pending))).toBeUndefined();
-    expect(decideSettle(ref("ready"), rowsToJudge(undefined, 100_000, (i) => (i === 3 ? failed : loaded(i))))).toBe("error");
+    expect(
+      decideSettle(
+        ref("ready"),
+        rowsToJudge(undefined, 100_000, () => pending),
+      ),
+    ).toBeUndefined();
+    expect(
+      decideSettle(
+        ref("ready"),
+        rowsToJudge(undefined, 100_000, (i) => (i === 3 ? failed : loaded(i))),
+      ),
+    ).toBe("error");
     expect(rowsToJudge(undefined, 3, loaded)).toHaveLength(3);
   });
   test("a rendered range takes over from the fallback", () => {
     expect(rowsToJudge([40, 43], 100_000, (i) => (i === 41 ? pending : loaded(i)))).toHaveLength(3);
-    expect(decideSettle(ref("ready"), rowsToJudge([40, 43], 100_000, (i) => (i === 41 ? pending : loaded(i))))).toBeUndefined();
+    expect(
+      decideSettle(
+        ref("ready"),
+        rowsToJudge([40, 43], 100_000, (i) => (i === 41 ? pending : loaded(i))),
+      ),
+    ).toBeUndefined();
   });
 });
 
@@ -403,14 +514,30 @@ describe("awaitsScrollElement (host scroll container not attached yet)", () => {
 
 describe("runsScrollElementGrace (the grace timer only matters on the narrow tier, on virtual rows that are shown)", () => {
   const el = {} as HTMLElement;
-  const inlineBase: Omit<InlineDatasetState, "status" | "rows" | "total"> = { kind: "inline", columns: cols, sort: [], setSort() {} };
-  const inline = (n: number, status: InlineDatasetState["status"] = "ready"): InlineDatasetState => ({
+  const inlineBase: Omit<InlineDatasetState, "status" | "rows" | "total"> = {
+    kind: "inline",
+    columns: cols,
+    sort: [],
+    setSort() {},
+  };
+  const inline = (
+    n: number,
+    status: InlineDatasetState["status"] = "ready",
+  ): InlineDatasetState => ({
     ...inlineBase,
     status,
     rows: Array.from({ length: n }, (_, i) => ({ a: String(i) })),
     total: n,
   });
-  const printData: PrintDatasetState = { kind: "print", columns: cols, rows: [{ a: "x" }], total: 1, omitted: 0, complete: true, status: "ready" };
+  const printData: PrintDatasetState = {
+    kind: "print",
+    columns: cols,
+    rows: [{ a: "x" }],
+    total: 1,
+    omitted: 0,
+    complete: true,
+    status: "ready",
+  };
   const bigInline = inline(VIRTUALIZE_ABOVE_ROWS + 1);
   const bigRef = ref("ready");
 
@@ -419,7 +546,8 @@ describe("runsScrollElementGrace (the grace timer only matters on the narrow tie
     expect(runsScrollElementGrace("narrow", null, false, bigRef)).toBe(true);
   });
   test("the timer never runs on medium, wide or print (they ignore the host scroller)", () => {
-    for (const tier of ["medium", "wide", "print"]) expect(runsScrollElementGrace(tier, null, false, bigRef)).toBe(false);
+    for (const tier of ["medium", "wide", "print"])
+      expect(runsScrollElementGrace(tier, null, false, bigRef)).toBe(false);
   });
   test("no timer for an attached element, an explicit undefined, or once fallen back", () => {
     expect(runsScrollElementGrace("narrow", el, false, bigRef)).toBe(false);
@@ -427,7 +555,9 @@ describe("runsScrollElementGrace (the grace timer only matters on the narrow tie
     expect(runsScrollElementGrace("narrow", null, true, bigRef)).toBe(false);
   });
   test("a plain (non-virtual) inline table never starts the timer", () => {
-    expect(runsScrollElementGrace("narrow", null, false, inline(VIRTUALIZE_ABOVE_ROWS))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, false, inline(VIRTUALIZE_ABOVE_ROWS))).toBe(
+      false,
+    );
     expect(runsScrollElementGrace("narrow", null, false, inline(3))).toBe(false);
   });
   test("a table that is still loading, empty or in error never starts the timer", () => {
@@ -446,11 +576,15 @@ describe("runsScrollElementGrace (the grace timer only matters on the narrow tie
     expect(runsScrollElementGrace("narrow", null, false, ref("ready"))).toBe(true);
     // a small table that grows into a virtual one
     expect(runsScrollElementGrace("narrow", null, false, inline(10))).toBe(false);
-    expect(runsScrollElementGrace("narrow", null, false, inline(VIRTUALIZE_ABOVE_ROWS + 1))).toBe(true);
+    expect(runsScrollElementGrace("narrow", null, false, inline(VIRTUALIZE_ABOVE_ROWS + 1))).toBe(
+      true,
+    );
     // and it agrees with awaitsScrollElement whenever something is shown
     for (const data of [bigInline, inline(10), bigRef]) {
       const total = data.kind === "ref" ? (data.total ?? 0) : data.rows.length;
-      expect(runsScrollElementGrace("narrow", null, false, data)).toBe(awaitsScrollElement("narrow", null, data.kind === "ref" ? "ref" : "inline", total));
+      expect(runsScrollElementGrace("narrow", null, false, data)).toBe(
+        awaitsScrollElement("narrow", null, data.kind === "ref" ? "ref" : "inline", total),
+      );
     }
   });
   test("a plain or loading table does not latch the fallback: the element that attaches by the time it turns virtual is used", () => {
@@ -458,16 +592,22 @@ describe("runsScrollElementGrace (the grace timer only matters on the narrow tie
     expect(runsScrollElementGrace("narrow", null, fellBack, inline(10))).toBe(false);
     expect(runsScrollElementGrace("narrow", null, fellBack, ref("loading"))).toBe(false);
     expect(effectiveScrollElement(el, fellBack)).toBe(el);
-    expect(awaitsScrollElement("narrow", effectiveScrollElement(el, fellBack), "ref", 100_000)).toBe(false);
+    expect(
+      awaitsScrollElement("narrow", effectiveScrollElement(el, fellBack), "ref", 100_000),
+    ).toBe(false);
   });
   test("wide first with a null ref, then a resize to narrow after the host attached: the element is used (no fallback was latched)", () => {
     expect(runsScrollElementGrace("wide", null, false, bigRef)).toBe(false);
     const fellBack = false; // nothing ever set it on wide
     expect(effectiveScrollElement(el, fellBack)).toBe(el);
-    expect(awaitsScrollElement("narrow", effectiveScrollElement(el, fellBack), "ref", 100_000)).toBe(false);
+    expect(
+      awaitsScrollElement("narrow", effectiveScrollElement(el, fellBack), "ref", 100_000),
+    ).toBe(false);
   });
   test("wide first with a null ref, then a resize to narrow while it is still null: the table waits and the grace starts then", () => {
-    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, false), "ref", 100_000)).toBe(true);
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, false), "ref", 100_000)).toBe(
+      true,
+    );
     expect(runsScrollElementGrace("narrow", null, false, bigRef)).toBe(true);
   });
 });
@@ -485,10 +625,16 @@ describe("effectiveScrollElement (a scroll container that never attaches)", () =
   test("the fallback is locked: an element that attaches after the grace keeps the inner scroller (no remount, no re-judging)", () => {
     expect(effectiveScrollElement(el, true)).toBeUndefined();
     expect(effectiveScrollElement(undefined, true)).toBeUndefined();
-    expect(awaitsScrollElement("narrow", effectiveScrollElement(el, true), "inline", 501)).toBe(false);
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(el, true), "inline", 501)).toBe(
+      false,
+    );
   });
   test("after the fallback the block no longer awaits the element", () => {
-    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, true), "inline", 501)).toBe(false);
-    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, false), "inline", 501)).toBe(true);
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, true), "inline", 501)).toBe(
+      false,
+    );
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(null, false), "inline", 501)).toBe(
+      true,
+    );
   });
 });

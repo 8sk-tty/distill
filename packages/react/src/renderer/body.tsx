@@ -17,7 +17,11 @@ export function RendererBody() {
   const messages = getMessages(ctx.formatters.locale);
   return (
     <>
-      {minRendererNeeded !== undefined && <Banner tone="warning">{messages.rendererTooOld.replace("{version}", minRendererNeeded)}</Banner>}
+      {minRendererNeeded !== undefined && (
+        <Banner tone="warning">
+          {messages.rendererTooOld.replace("{version}", minRendererNeeded)}
+        </Banner>
+      )}
       {/* R3: the root is filtered too, so a hidden root never mounts a frame. */}
       {visibleNodes([ctx.document.root], ctx.mode).map((n) => (
         <BlockFrame key={n.path} node={n} width={rootWidth(ctx.mode, ctx.tier)} />

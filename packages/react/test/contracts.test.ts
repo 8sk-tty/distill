@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
-import { CONTENT_WIDTH_PX, HALF_WIDTH_PX, PAIR_GAP_PX, PRINT_CHART } from "../src/internal/geometry.ts";
-import { DEFAULT_PRINT_MAX_ROWS, KEPT_PAGES_AROUND, REF_PAGE_SIZE } from "../src/internal/constants.ts";
+import {
+  CONTENT_WIDTH_PX,
+  HALF_WIDTH_PX,
+  PAIR_GAP_PX,
+  PRINT_CHART,
+} from "../src/internal/geometry.ts";
+import {
+  DEFAULT_PRINT_MAX_ROWS,
+  KEPT_PAGES_AROUND,
+  REF_PAGE_SIZE,
+} from "../src/internal/constants.ts";
 import { TIER_BREAKPOINTS } from "../src/internal/contracts.ts";
 
 test("print geometry is internally consistent (A4)", () => {

@@ -1,11 +1,26 @@
 import { describe, expect, test } from "bun:test";
-import { candidateLabel, candidatesOf, candidateShowsOwnTitle, offeredCandidates, rendersNothing, selectedCandidate } from "../src/containers/switch-logic.ts";
+import {
+  candidateLabel,
+  candidatesOf,
+  candidateShowsOwnTitle,
+  offeredCandidates,
+  rendersNothing,
+  selectedCandidate,
+} from "../src/containers/switch-logic.ts";
 import { planGrid } from "../src/layout/plan.ts";
 import { invalidNode, okNode } from "./layout-helpers.ts";
 
-const sw = (id: string, props: Record<string, unknown>, children = [okNode(`${id}-a`), okNode(`${id}-b`)], extra: Record<string, unknown> = {}) =>
-  okNode(id, { type: "switch", props: { control: "tabs", ...props }, ...extra }, children);
-const grid = (id: string, children: ReturnType<typeof okNode>[], extra: Record<string, unknown> = {}) => okNode(id, { type: "grid", ...extra }, children);
+const sw = (
+  id: string,
+  props: Record<string, unknown>,
+  children = [okNode(`${id}-a`), okNode(`${id}-b`)],
+  extra: Record<string, unknown> = {},
+) => okNode(id, { type: "switch", props: { control: "tabs", ...props }, ...extra }, children);
+const grid = (
+  id: string,
+  children: ReturnType<typeof okNode>[],
+  extra: Record<string, unknown> = {},
+) => okNode(id, { type: "grid", ...extra }, children);
 const hiddenInReport = (id: string) => okNode(id, { visibility: ["dashboard"] });
 const hiddenInDashboard = (id: string) => okNode(id, { visibility: ["report"] });
 
@@ -20,9 +35,15 @@ describe("rendersNothing (one recursive rule for Switch and planGrid)", () => {
   });
   test("a grid with no children, or only children that render nothing, renders nothing", () => {
     expect(rendersNothing(grid("g", []), "dashboard", false)).toBe(true);
-    expect(rendersNothing(grid("g", [hiddenInReport("a"), hiddenInReport("b")]), "report", true)).toBe(true);
-    expect(rendersNothing(grid("g", [hiddenInReport("a"), okNode("b")]), "report", true)).toBe(false);
-    expect(rendersNothing(grid("g", [hiddenInReport("a"), hiddenInReport("b")]), "dashboard", false)).toBe(false);
+    expect(
+      rendersNothing(grid("g", [hiddenInReport("a"), hiddenInReport("b")]), "report", true),
+    ).toBe(true);
+    expect(rendersNothing(grid("g", [hiddenInReport("a"), okNode("b")]), "report", true)).toBe(
+      false,
+    );
+    expect(
+      rendersNothing(grid("g", [hiddenInReport("a"), hiddenInReport("b")]), "dashboard", false),
+    ).toBe(false);
   });
   test("a switch with no children / no visible candidates renders nothing", () => {
     expect(rendersNothing(sw("s", {}, []), "dashboard", false)).toBe(true);
@@ -37,11 +58,16 @@ describe("rendersNothing (one recursive rule for Switch and planGrid)", () => {
     const emptySwitch = sw("inner", { printAs: "hide" });
     expect(rendersNothing(grid("outer", [emptySwitch]), "report", true)).toBe(true);
     expect(rendersNothing(grid("outer", [emptySwitch]), "dashboard", false)).toBe(false);
-    expect(rendersNothing(sw("outer-sw", {}, [grid("g", [hiddenInReport("a")])]), "report", true)).toBe(true);
+    expect(
+      rendersNothing(sw("outer-sw", {}, [grid("g", [hiddenInReport("a")])]), "report", true),
+    ).toBe(true);
     expect(rendersNothing(grid("a", [grid("b", [grid("c", [])])]), "dashboard", false)).toBe(true);
   });
   test("the default printAs counts only candidates that render something (6 tabs, 3 empty -> all)", () => {
-    const kids = [...Array.from({ length: 3 }, (_, i) => okNode(`k${i}`)), ...Array.from({ length: 3 }, (_, i) => hiddenInReport(`e${i}`))];
+    const kids = [
+      ...Array.from({ length: 3 }, (_, i) => okNode(`k${i}`)),
+      ...Array.from({ length: 3 }, (_, i) => hiddenInReport(`e${i}`)),
+    ];
     // 3 offered -> default `all`, so the switch renders (not `hide`): it is not empty either way
     expect(rendersNothing(sw("s", {}, kids), "report", true)).toBe(false);
     expect(offeredCandidates(kids, "report", true).map((c) => c.id)).toEqual(["k0", "k1", "k2"]);
@@ -57,7 +83,13 @@ describe("offeredCandidates: tabs / options and selection ignore candidates that
   });
   test("screen: an empty grid is not offered; a hide switch is (it shows its control on screen)", () => {
     const emptyOnScreen = grid("egd", [hiddenInDashboard("y")]);
-    expect(offeredCandidates([okNode("a"), emptySwitch, emptyOnScreen, okNode("b")], "dashboard", false).map((c) => c.id)).toEqual(["a", "es", "b"]);
+    expect(
+      offeredCandidates(
+        [okNode("a"), emptySwitch, emptyOnScreen, okNode("b")],
+        "dashboard",
+        false,
+      ).map((c) => c.id),
+    ).toEqual(["a", "es", "b"]);
   });
   test("selection falls back when the selected candidate renders nothing (stale state)", () => {
     const list = offeredCandidates(kids, "report", true);
@@ -84,7 +116,8 @@ describe("planGrid drops nested containers that render nothing before pairing", 
   const A = okNode("A", half);
   const C = okNode("C", half);
   const G = grid("G", [hiddenInReport("g1"), hiddenInReport("g2")], half);
-  const paths = (rows: { node: { path: string } }[][]) => rows.map((r) => r.map((c) => c.node.path));
+  const paths = (rows: { node: { path: string } }[][]) =>
+    rows.map((r) => r.map((c) => c.node.path));
 
   test("[half A, empty grid G, half C] in the report flow: A and C pair", () => {
     for (const tier of ["wide", "medium", "print"] as const) {

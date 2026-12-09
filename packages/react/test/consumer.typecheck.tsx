@@ -11,9 +11,15 @@ import {
   type Resolver,
 } from "../src/index.ts";
 
-const FunnelProps = z.strictObject({ steps: z.array(z.strictObject({ label: z.string(), value: z.number() })) });
+const FunnelProps = z.strictObject({
+  steps: z.array(z.strictObject({ label: z.string(), value: z.number() })),
+});
 
-function Funnel({ block, format, reportSettled }: BlockComponentProps<z.output<typeof FunnelProps>>) {
+function Funnel({
+  block,
+  format,
+  reportSettled,
+}: BlockComponentProps<z.output<typeof FunnelProps>>) {
   reportSettled("success");
   return (
     <ol>
@@ -29,8 +35,14 @@ function Funnel({ block, format, reportSettled }: BlockComponentProps<z.output<t
 const funnel = defineBlock({ name: "funnel", props: FunnelProps, component: Funnel });
 
 const fetchOrders: Resolver = async ({ page, pageSize, sort, signal }) => {
-  const res = await fetch(`/api/orders?page=${page}&size=${pageSize}&sort=${JSON.stringify(sort ?? [])}`, { signal });
-  return (await res.json()) as { rows: Record<string, string | number | boolean | null>[]; total: number };
+  const res = await fetch(
+    `/api/orders?page=${page}&size=${pageSize}&sort=${JSON.stringify(sort ?? [])}`,
+    { signal },
+  );
+  return (await res.json()) as {
+    rows: Record<string, string | number | boolean | null>[];
+    total: number;
+  };
 };
 
 export function Example({ doc }: { doc: unknown }) {

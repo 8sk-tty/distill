@@ -19,8 +19,15 @@ export function record(status, name, detail = "") {
  * The tail of the output is printed when the command fails.
  */
 export function run(command, args, { cwd = REPO, logFile, env = {} } = {}) {
-  const res = spawnSync(command, args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env } });
-  const failure = [res.error?.message, res.signal && `killed by signal ${res.signal}`].filter(Boolean).join("; ");
+  const res = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: 256 * 1024 * 1024,
+    env: { ...process.env, ...env },
+  });
+  const failure = [res.error?.message, res.signal && `killed by signal ${res.signal}`]
+    .filter(Boolean)
+    .join("; ");
   const output = `$ ${command} ${args.join(" ")}\n${res.stdout ?? ""}${res.stderr ?? ""}${failure ? `${failure}\n` : ""}`;
   if (logFile) {
     mkdirSync(dirname(logFile), { recursive: true });
@@ -42,7 +49,9 @@ export function listTarball(tgz) {
 
 /** One file of a tarball as a Buffer. */
 export function readFromTarball(tgz, entry) {
-  const res = spawnSync("tar", ["-xzOf", tgz, `package/${entry}`], { maxBuffer: 256 * 1024 * 1024 });
+  const res = spawnSync("tar", ["-xzOf", tgz, `package/${entry}`], {
+    maxBuffer: 256 * 1024 * 1024,
+  });
   if (res.status !== 0) throw new Error(`tar -xzOf ${tgz} package/${entry} failed: ${res.stderr}`);
   return res.stdout;
 }
@@ -77,7 +86,8 @@ export function parseJsonc(text) {
       let j = i + 1;
       for (;;) {
         while (j < text.length && /\s/.test(text[j])) j += 1;
-        if (text[j] === "/" && text[j + 1] === "/") while (j < text.length && text[j] !== "\n") j += 1;
+        if (text[j] === "/" && text[j + 1] === "/")
+          while (j < text.length && text[j] !== "\n") j += 1;
         else if (text[j] === "/" && text[j + 1] === "*") {
           const end = text.indexOf("*/", j + 2);
           j = end === -1 ? text.length : end + 2;

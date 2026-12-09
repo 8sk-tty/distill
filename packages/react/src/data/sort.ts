@@ -5,6 +5,7 @@ import type { ResolveEffectiveSort } from "../internal/contracts.ts";
 export const resolveEffectiveSort: ResolveEffectiveSort = (block, columns, stateSort) => {
   if (block.type !== "table") return [];
   const keys = columns.map((c) => c.key);
-  const displayed = block.props?.columns && block.props.columns.length > 0 ? block.props.columns : keys;
+  const displayed =
+    block.props?.columns && block.props.columns.length > 0 ? block.props.columns : keys;
   return sanitizeTableSort(displayed, stateSort ?? block.props?.defaultSort ?? []).sort;
 };

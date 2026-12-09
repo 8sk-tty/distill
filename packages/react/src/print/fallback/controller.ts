@@ -23,7 +23,11 @@ const noop = () => {};
  *
  * Returns the cleanup. Without a window (SSR) nothing is attached.
  */
-export function attachPrintSnapshot(win: PrintWindow | undefined, set: (active: boolean) => void, flush: (apply: () => void) => void): () => void {
+export function attachPrintSnapshot(
+  win: PrintWindow | undefined,
+  set: (active: boolean) => void,
+  flush: (apply: () => void) => void,
+): () => void {
   if (!win) return noop;
   let active = false;
   const change = (next: boolean) => {

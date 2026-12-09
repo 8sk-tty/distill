@@ -20,14 +20,18 @@ const viewportHeight = Number(params.get("viewportHeight") ?? 500);
 const doc = samples[name];
 // A bad URL must show up as a message in the page (and the console), not as a blank page the spec times out on.
 const problem = !doc
-  ? `unknown sample "${name}" (known: ${Object.keys(samples).filter((key) => key.startsWith("clean/")).join(", ")})`
+  ? `unknown sample "${name}" (known: ${Object.keys(samples)
+      .filter((key) => key.startsWith("clean/"))
+      .join(", ")})`
   : !Number.isFinite(rows) || !Number.isFinite(viewportHeight)
     ? `unparsable number in the URL: rows=${params.get("rows")} viewportHeight=${params.get("viewportHeight")}`
     : undefined;
 if (problem) console.error(`e2e-scroll: ${problem}`);
 type RefDataset = { type?: string; sourceKey?: string; columns?: Column[] };
 const resolvers: Record<string, Resolver> = {};
-for (const ds of Object.values(((doc ?? {}) as { datasets?: Record<string, RefDataset> }).datasets ?? {})) {
+for (const ds of Object.values(
+  ((doc ?? {}) as { datasets?: Record<string, RefDataset> }).datasets ?? {},
+)) {
   if (ds.type === "ref" && ds.sourceKey && !(ds.sourceKey in resolvers)) {
     const inner = mockResolver(ds.columns ?? [], rows);
     // counts finished resolver calls, so the spec can tell "still loading" from "data in, waiting for the scroll element"
@@ -49,7 +53,12 @@ declare global {
 }
 
 function App() {
-  if (problem) return <p role="alert" data-testid="e2e-scroll-error">e2e-scroll: {problem}</p>;
+  if (problem)
+    return (
+      <p role="alert" data-testid="e2e-scroll-error">
+        e2e-scroll: {problem}
+      </p>
+    );
   return <Host />;
 }
 
@@ -60,8 +69,17 @@ function Host() {
     window.__attachScroll = () => setScrollElement(hostRef.current);
   }, []);
   return (
-    <div ref={hostRef} data-testid="host-scroller" style={{ width: 390, height: viewportHeight, overflow: "auto" }}>
-      <DistillRenderer document={doc} mode="dashboard" resolvers={resolvers} scrollElement={scrollElement} />
+    <div
+      ref={hostRef}
+      data-testid="host-scroller"
+      style={{ width: 390, height: viewportHeight, overflow: "auto" }}
+    >
+      <DistillRenderer
+        document={doc}
+        mode="dashboard"
+        resolvers={resolvers}
+        scrollElement={scrollElement}
+      />
     </div>
   );
 }

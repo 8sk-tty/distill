@@ -20,12 +20,16 @@ export function Card({ title, description, children, footer }: CardProps) {
               {title}
             </h3>
           )}
-          {hasDescription && <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>}
+          {hasDescription && (
+            <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
+          )}
         </header>
       )}
       {children}
       {hasFooter && (
-        <footer className="ds:border-0 ds:border-t ds:border-solid ds:border-(color:--ds-border) ds:pt-2 ds:text-sm ds:text-(color:--ds-muted-fg)">{footer}</footer>
+        <footer className="ds:border-0 ds:border-t ds:border-solid ds:border-(color:--ds-border) ds:pt-2 ds:text-sm ds:text-(color:--ds-muted-fg)">
+          {footer}
+        </footer>
       )}
     </section>
   );

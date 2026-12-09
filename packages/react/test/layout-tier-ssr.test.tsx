@@ -22,7 +22,11 @@ test("useTier is fixed to print for target=print (no measuring)", () => {
 const doc = {
   version: "1",
   meta: { title: "t" },
-  root: { id: "root", type: "grid", children: [{ id: "m", type: "markdown", props: { content: "x" } }] },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [{ id: "m", type: "markdown", props: { content: "x" } }],
+  },
 };
 
 test("the renderer root says wide on the server render, and print carries no container-type", () => {

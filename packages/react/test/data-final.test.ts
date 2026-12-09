@@ -1,10 +1,27 @@
 // Final review round (head 6fbb4bc): short pages, store holder, print halt, abort margin, range cap, maxRows.
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_PRINT_MAX_ROWS, KEPT_PAGES_AROUND, REF_PAGE_SIZE } from "../src/internal/constants.ts";
+import {
+  DEFAULT_PRINT_MAX_ROWS,
+  KEPT_PAGES_AROUND,
+  REF_PAGE_SIZE,
+} from "../src/internal/constants.ts";
 import { consumerKey, normalizeMaxRows } from "../src/data/keys.ts";
 import { MAX_RANGE_PAGES, createDataStore, resolveStore } from "../src/data/store.ts";
-import type { DatasetState, InlineDatasetState, PrintDatasetState, RefDatasetState } from "../src/types.ts";
-import { harness, inlineEntry, makeRows, request, tick, refEntry, type Harness } from "./data-helpers.ts";
+import type {
+  DatasetState,
+  InlineDatasetState,
+  PrintDatasetState,
+  RefDatasetState,
+} from "../src/types.ts";
+import {
+  harness,
+  inlineEntry,
+  makeRows,
+  request,
+  tick,
+  refEntry,
+  type Harness,
+} from "./data-helpers.ts";
 
 const ref = (s: DatasetState | undefined) => s as RefDatasetState;
 const print = (s: DatasetState | undefined) => s as PrintDatasetState;
@@ -86,7 +103,13 @@ describe("the store is resolved by a pure, idempotent function (2)", () => {
   test("same datasets → the same holder (nothing is created); other datasets → a new one; the input is not mutated", () => {
     const first = resolveStore(undefined, options, {});
     expect(resolveStore(first, options, {})).toBe(first);
-    expect(resolveStore(first, { ...options, resolvers: {}, report: () => {}, onResolverError: () => {} }, {})).toBe(first);
+    expect(
+      resolveStore(
+        first,
+        { ...options, resolvers: {}, report: () => {}, onResolverError: () => {} },
+        {},
+      ),
+    ).toBe(first);
     const other = resolveStore(first, { ...options, datasets: { ...options.datasets } }, {});
     expect(other).not.toBe(first);
     expect(other.store).not.toBe(first.store);
@@ -103,7 +126,9 @@ describe("the store is resolved by a pure, idempotent function (2)", () => {
 describe("print path stops at the first failed page (3)", () => {
   test("in-flight print pages are aborted and no more are requested; the state stays error", async () => {
     const h = harness({ total: 1050 });
-    const consumer = h.store.createConsumer(request({ purpose: "print", maxRows: Number.POSITIVE_INFINITY, blockId: "p" }));
+    const consumer = h.store.createConsumer(
+      request({ purpose: "print", maxRows: Number.POSITIVE_INFINITY, blockId: "p" }),
+    );
     consumer.subscribe(() => {});
     h.fake.calls[0]?.resolve();
     await tick();
@@ -112,7 +137,9 @@ describe("print path stops at the first failed page (3)", () => {
     h.fake.calls.find((c) => c.page === 2)?.reject(err);
     await tick();
     const calls = h.fake.calls.length;
-    expect(h.fake.calls.filter((c) => [1, 3, 4].includes(c.page)).every((c) => c.aborted)).toBe(true);
+    expect(h.fake.calls.filter((c) => [1, 3, 4].includes(c.page)).every((c) => c.aborted)).toBe(
+      true,
+    );
     // late results of aborted pages change nothing and nothing new starts
     for (const c of h.fake.calls) if (!c.settled) c.resolve();
     await tick();
@@ -136,13 +163,26 @@ describe("in-flight pages are aborted with the same margin as eviction (4)", () 
   test("window 4-5, page 5 in flight, scroll up one page: page 5 is NOT aborted and is delivered", async () => {
     const h = harness({ total: 100_000 });
     const m = await windowAt(h, 400, 600);
-    expect(h.fake.open().map((c) => c.page).sort()).toEqual([4, 5]);
-    h.fake.open().find((c) => c.page === 4)?.resolve();
+    expect(
+      h.fake
+        .open()
+        .map((c) => c.page)
+        .sort(),
+    ).toEqual([4, 5]);
+    h.fake
+      .open()
+      .find((c) => c.page === 4)
+      ?.resolve();
     await tick();
     const page5 = h.fake.calls.find((c) => c.page === 5);
     m.state().ensureRange(300, 500); // window 3-4
     expect(page5?.aborted).toBe(false);
-    expect(h.fake.open().map((c) => c.page).sort()).toEqual([3, 5]);
+    expect(
+      h.fake
+        .open()
+        .map((c) => c.page)
+        .sort(),
+    ).toEqual([3, 5]);
     page5?.resolve();
     await tick();
     expect(m.state().getRow(500)).toMatchObject({ state: "loaded" });
@@ -169,7 +209,9 @@ describe("ensureRange is public: bounds are normalised and the span is capped (6
     expect(h.fake.calls.length).toBeLessThanOrEqual(MAX_RANGE_PAGES);
     expect(h.fake.calls.length).toBeGreaterThan(1);
     await h.fake.resolveAll();
-    expect(h.store.residentPages("orders")).toBeLessThanOrEqual(MAX_RANGE_PAGES + 2 * KEPT_PAGES_AROUND);
+    expect(h.store.residentPages("orders")).toBeLessThanOrEqual(
+      MAX_RANGE_PAGES + 2 * KEPT_PAGES_AROUND,
+    );
   });
 
   test("NaN, negative, infinite and astronomically large bounds neither throw nor loop", async () => {
@@ -221,16 +263,25 @@ describe("maxRows is normalised once (7)", () => {
     h2.fake.calls[0]?.resolve();
     await tick();
     expect(h2.fake.calls.length).toBe(1);
-    expect(print(neg.read())).toMatchObject({ rows: [], total: 1000, omitted: 1000, status: "ready" });
+    expect(print(neg.read())).toMatchObject({
+      rows: [],
+      total: 1000,
+      omitted: 1000,
+      status: "ready",
+    });
   });
 
   test("inline print and snapshot use the same normalisation, also for read() arguments", () => {
     const rows = Array.from({ length: 700 }, (_, i) => ({ id: `r${i}`, n: i }));
     const h = harness({ datasets: { t: inlineEntry(rows), r: refEntry() } });
-    const nan = h.store.createConsumer(request({ datasetKey: "t", purpose: "print", maxRows: Number.NaN }));
+    const nan = h.store.createConsumer(
+      request({ datasetKey: "t", purpose: "print", maxRows: Number.NaN }),
+    );
     expect(print(nan.read()).rows.length).toBe(DEFAULT_PRINT_MAX_ROWS);
     expect(print(nan.read("print", -2)).rows.length).toBe(0);
-    const snap = h.store.createConsumer(request({ datasetKey: "t", purpose: "snapshot", maxRows: Number.NaN }));
+    const snap = h.store.createConsumer(
+      request({ datasetKey: "t", purpose: "snapshot", maxRows: Number.NaN }),
+    );
     expect(print(snap.read()).rows.length).toBe(DEFAULT_PRINT_MAX_ROWS);
     const screen = h.store.createConsumer(request({ datasetKey: "t" }));
     expect((screen.read() as InlineDatasetState).rows.length).toBe(700);

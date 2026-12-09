@@ -46,8 +46,13 @@ export function packAll({ workDir, skipBuild }) {
   const dest = join(workDir, "tarballs");
   for (const pkg of PACKAGES) {
     const before = new Set(readdirSyncSafe(dest));
-    const packed = run("pnpm", ["pack", "--pack-destination", dest], { cwd: join(REPO, pkg.dir), logFile });
-    const created = readdirSyncSafe(dest).find((file) => !before.has(file) && file.endsWith(".tgz"));
+    const packed = run("pnpm", ["pack", "--pack-destination", dest], {
+      cwd: join(REPO, pkg.dir),
+      logFile,
+    });
+    const created = readdirSyncSafe(dest).find(
+      (file) => !before.has(file) && file.endsWith(".tgz"),
+    );
     if (packed.status !== 0 || !created) {
       record("FAIL", `pnpm pack ${pkg.name}`, `exit ${packed.status} (log: ${logFile})`);
       return undefined;
@@ -57,31 +62,55 @@ export function packAll({ workDir, skipBuild }) {
 
     const files = listTarball(tgz);
     if (pkg.name === "@8sk-tty/distill-schema") schemaFiles = files;
-    console.log(`\n${pkg.name}  ${created}  (${kb(statSync(tgz).size)} packed, ${files.length} files)`);
+    console.log(
+      `\n${pkg.name}  ${created}  (${kb(statSync(tgz).size)} packed, ${files.length} files)`,
+    );
     for (const file of files) console.log(`  ${file}`);
 
     const missing = pkg.required.filter((entry) => !files.includes(entry));
-    record(missing.length === 0 ? "ok" : "FAIL", `${pkg.name}: required files`, missing.length === 0 ? pkg.required.join(", ") : `missing: ${missing.join(", ")}`);
+    record(
+      missing.length === 0 ? "ok" : "FAIL",
+      `${pkg.name}: required files`,
+      missing.length === 0 ? pkg.required.join(", ") : `missing: ${missing.join(", ")}`,
+    );
 
     if (!files.includes("package.json")) {
       record("FAIL", `${pkg.name}: packed manifest`, "package.json is not in the tarball");
       continue;
     }
     const manifest = JSON.parse(readFromTarball(tgz, "package.json").toString("utf8"));
-    const workspaceRanges = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].flatMap((field) =>
+    const workspaceRanges = [
+      "dependencies",
+      "devDependencies",
+      "peerDependencies",
+      "optionalDependencies",
+    ].flatMap((field) =>
       Object.entries(manifest[field] ?? {})
         .filter(([, range]) => String(range).includes("workspace:"))
         .map(([dep, range]) => `${field}.${dep}=${range}`),
     );
-    record(workspaceRanges.length === 0 ? "ok" : "FAIL", `${pkg.name}: packed manifest has no workspace: ranges`, workspaceRanges.join(", "));
+    record(
+      workspaceRanges.length === 0 ? "ok" : "FAIL",
+      `${pkg.name}: packed manifest has no workspace: ranges`,
+      workspaceRanges.join(", "),
+    );
 
     if (pkg.versionConstantIn) {
       const label = `${pkg.name}: VERSION in packed ${pkg.versionConstantIn} equals the packed manifest version`;
-      const bundle = files.includes(pkg.versionConstantIn) ? readFromTarball(tgz, pkg.versionConstantIn).toString("utf8") : "";
+      const bundle = files.includes(pkg.versionConstantIn)
+        ? readFromTarball(tgz, pkg.versionConstantIn).toString("utf8")
+        : "";
       const match = /\bVERSION\s*=\s*"([^"]+)"/.exec(bundle);
-      if (!files.includes(pkg.versionConstantIn)) record("FAIL", label, `${pkg.versionConstantIn} is not in the tarball`);
-      else if (!match) record("FAIL", label, `no VERSION = "..." found in ${pkg.versionConstantIn}`);
-      else record(match[1] === manifest.version ? "ok" : "FAIL", label, `VERSION ${match[1]}, manifest ${manifest.version}`);
+      if (!files.includes(pkg.versionConstantIn))
+        record("FAIL", label, `${pkg.versionConstantIn} is not in the tarball`);
+      else if (!match)
+        record("FAIL", label, `no VERSION = "..." found in ${pkg.versionConstantIn}`);
+      else
+        record(
+          match[1] === manifest.version ? "ok" : "FAIL",
+          label,
+          `VERSION ${match[1]}, manifest ${manifest.version}`,
+        );
     }
 
     // Every file an `exports` entry points at must be in the tarball. The "distill-source" condition is
@@ -90,9 +119,13 @@ export function packAll({ workDir, skipBuild }) {
       .filter(({ path }) => !path.includes("distill-source"))
       .map(({ target }) => target.replace(/^\.\//, ""))
       .filter((target) => !files.includes(target));
-    record(dangling.length === 0 ? "ok" : "FAIL", `${pkg.name}: every exports target is packed`, dangling.join(", "));
+    record(
+      dangling.length === 0 ? "ok" : "FAIL",
+      `${pkg.name}: every exports target is packed`,
+      dangling.join(", "),
+    );
 
-    for (const entry of pkg.sized.filter((entry) => files.includes(entry))) {
+    for (const entry of pkg.sized.filter((name) => files.includes(name))) {
       const bytes = readFromTarball(tgz, entry);
       sizes.push({ pkg: pkg.name, entry, raw: bytes.length, gzip: gzipSize(bytes) });
     }
@@ -110,9 +143,17 @@ export function packAll({ workDir, skipBuild }) {
 
   console.log("\nSizes (from the tarballs)");
   console.log("package                    file              raw        gzip");
-  for (const s of sizes) console.log(`${s.pkg.padEnd(26)} ${s.entry.padEnd(17)} ${kb(s.raw).padStart(10)} ${kb(s.gzip).padStart(10)}`);
-  for (const [name, tgz] of Object.entries(tarballs)) console.log(`${name.padEnd(26)} (tarball)${"".padEnd(8)} ${kb(statSync(tgz).size).padStart(10)}`);
-  console.log("(dist/index.js is the main entry; the chunks it imports, if any, are listed above)\n");
+  for (const s of sizes)
+    console.log(
+      `${s.pkg.padEnd(26)} ${s.entry.padEnd(17)} ${kb(s.raw).padStart(10)} ${kb(s.gzip).padStart(10)}`,
+    );
+  for (const [name, tgz] of Object.entries(tarballs))
+    console.log(
+      `${name.padEnd(26)} (tarball)${"".padEnd(8)} ${kb(statSync(tgz).size).padStart(10)}`,
+    );
+  console.log(
+    "(dist/index.js is the main entry; the chunks it imports, if any, are listed above)\n",
+  );
 
   return { tarballs, sizes };
 }

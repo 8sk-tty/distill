@@ -31,6 +31,10 @@ export function perfDocument(rows = 50_000): unknown {
         rows: data,
       },
     },
-    root: { id: "root", type: "grid", children: [{ id: "big-table", type: "table", title: "明細", dataset: "big" }] },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [{ id: "big-table", type: "table", title: "明細", dataset: "big" }],
+    },
   };
 }

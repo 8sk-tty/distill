@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { choiceListId, choicePanelId, choiceTabId, nextChoiceIndex } from "../src/ui/choice-keys.ts";
+import {
+  choiceListId,
+  choicePanelId,
+  choiceTabId,
+  nextChoiceIndex,
+} from "../src/ui/choice-keys.ts";
 
 describe("nextChoiceIndex", () => {
   test("ArrowRight moves forward and wraps to the first", () => {
@@ -19,7 +24,8 @@ describe("nextChoiceIndex", () => {
     expect(nextChoiceIndex("ArrowLeft", 0, 1)).toBe(0);
   });
   test("other keys are not handled (null), including vertical arrows, Tab and Enter", () => {
-    for (const key of ["Tab", "Enter", " ", "ArrowDown", "ArrowUp", "a", "Escape"]) expect(nextChoiceIndex(key, 1, 3)).toBeNull();
+    for (const key of ["Tab", "Enter", " ", "ArrowDown", "ArrowUp", "a", "Escape"])
+      expect(nextChoiceIndex(key, 1, 3)).toBeNull();
   });
   test("no items: nothing to move to", () => {
     expect(nextChoiceIndex("ArrowRight", 0, 0)).toBeNull();
@@ -35,8 +41,22 @@ describe("tab / panel ids", () => {
     expect(choiceTabId("sw", "Kpi-1")).toBe("sw_tab_Kpi-1");
   });
   test("is injective: 'a b' and 'a_b' (and '%', tabs, non-ASCII) never share an id", () => {
-    const ids = ["a b", "a_b", "a%20b", "a\tb", "a b ", "a  b", "売上", "売_上", "a%", "a%25", "A", "a"];
-    for (const fn of [choiceTabId, choicePanelId]) expect(new Set(ids.map((i) => fn("sw", i))).size).toBe(ids.length);
+    const ids = [
+      "a b",
+      "a_b",
+      "a%20b",
+      "a\tb",
+      "a b ",
+      "a  b",
+      "売上",
+      "売_上",
+      "a%",
+      "a%25",
+      "A",
+      "a",
+    ];
+    for (const fn of [choiceTabId, choicePanelId])
+      expect(new Set(ids.map((i) => fn("sw", i))).size).toBe(ids.length);
     expect(choiceTabId("sw", "a b")).toBe("sw_tab_a%20b");
     expect(choiceTabId("sw", "a_b")).toBe("sw_tab_a%5Fb");
   });
@@ -48,7 +68,9 @@ describe("tab / panel ids", () => {
     expect(choicePanelId("a", "b-panel-c")).not.toBe(choicePanelId("a-panel-b", "c"));
     expect(choiceTabId("a_tab", "b")).not.toBe(choiceTabId("a", "tab_b"));
     // list, tab and panel ids of the same pair are all distinct
-    expect(new Set([choiceListId("a"), choiceTabId("a", "x"), choicePanelId("a", "x")]).size).toBe(3);
+    expect(new Set([choiceListId("a"), choiceTabId("a", "x"), choicePanelId("a", "x")]).size).toBe(
+      3,
+    );
   });
   test("an id has no whitespace", () => {
     expect(choiceTabId(" s w\t", " a\tb\n")).not.toMatch(/\s/);

@@ -69,17 +69,24 @@ interface Spec {
   dir: 1 | -1;
 }
 
-export function sortRows(rows: readonly Row[], columns: readonly Column[], sort: readonly SortSpec[], options: SortOptions = {}): SortResult {
+export function sortRows(
+  rows: readonly Row[],
+  columns: readonly Column[],
+  sort: readonly SortSpec[],
+  options: SortOptions = {},
+): SortResult {
   const specs: Spec[] = [];
   for (const s of sort) {
     const index = columns.findIndex((c) => c.key === s.field);
     const column = columns[index];
-    if (column) specs.push({ index, type: column.type, key: column.key, dir: s.dir === "desc" ? -1 : 1 });
+    if (column)
+      specs.push({ index, type: column.type, key: column.key, dir: s.dir === "desc" ? -1 : 1 });
   }
   if (specs.length === 0) return { rows, mismatchColumns: [] };
   const collator = collatorFor(options.locale);
   const mismatch = new Set<number>();
   const keys: SortKeyValue[][] = specs.map((spec) => {
+    // oxlint-disable-next-line unicorn/no-new-array -- preallocated for the sort hot path and fully assigned by the loop below
     const out = new Array<SortKeyValue>(rows.length);
     for (let i = 0; i < rows.length; i++) {
       const k = keyOf(spec.type, (rows[i] as Row)[spec.key]);
@@ -102,12 +109,18 @@ export function sortRows(rows: readonly Row[], columns: readonly Column[], sort:
       }
       if (kb === undefined) return -1;
       if (ka === kb) continue;
-      const cmp = typeof ka === "string" ? collator.compare(ka, kb as string) : (ka as number) - (kb as number);
+      const cmp =
+        typeof ka === "string"
+          ? collator.compare(ka, kb as string)
+          : (ka as number) - (kb as number);
       if (cmp !== 0) return cmp * (specs[s] as Spec).dir;
     }
     return a - b;
   });
-  return { rows: order.map((i) => rows[i] as Row), mismatchColumns: [...mismatch].sort((x, y) => x - y) };
+  return {
+    rows: order.map((i) => rows[i] as Row),
+    mismatchColumns: [...mismatch].sort((x, y) => x - y),
+  };
 }
 
 /**
@@ -115,7 +128,11 @@ export function sortRows(rows: readonly Row[], columns: readonly Column[], sort:
  * Null and absent keys are valid missing values (ADR 0002 "行の扱い"). Stops scanning a column
  * at its first mismatch.
  */
-export function findMismatchColumns(rows: readonly Row[], columns: readonly Column[], skip?: ReadonlySet<number>): number[] {
+export function findMismatchColumns(
+  rows: readonly Row[],
+  columns: readonly Column[],
+  skip?: ReadonlySet<number>,
+): number[] {
   const pending = new Set<number>();
   columns.forEach((_, i) => {
     if (!skip?.has(i)) pending.add(i);

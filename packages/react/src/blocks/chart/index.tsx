@@ -1,6 +1,18 @@
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus, Tier } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
@@ -67,7 +79,8 @@ function readChartProps(raw: unknown): ChartProps {
 function useStableArray<T>(next: readonly T[]): readonly T[] {
   const ref = useRef(next);
   const prev = ref.current;
-  if (prev !== next && (prev.length !== next.length || prev.some((v, i) => !Object.is(v, next[i])))) ref.current = next;
+  if (prev !== next && (prev.length !== next.length || prev.some((v, i) => !Object.is(v, next[i]))))
+    ref.current = next;
   return ref.current;
 }
 
@@ -79,6 +92,7 @@ function useReducedMotion(): boolean | undefined {
   const [reduced, setReduced] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") {
+      // oxlint-disable-next-line react/set-state-in-effect -- `window` is never read during render (SSR), so the preference can only be set from an effect
       setReduced(true);
       return;
     }
@@ -104,17 +118,20 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
   const stackLine = cp.stacked && cp.chartType === "line";
+  // oxlint-disable react/exhaustive-deps, react/use-memo -- `fields.join(...)` is a stable value key for the series list (a fresh array on every render)
   const chartRows = useMemo(() => {
     const rows = toChartRows(sourceRows, cp.x, fields);
     return stackLine ? withLineStack(rows, fields) : rows;
   }, [sourceRows, cp.x, fields.join("\u0000"), stackLine]);
+  // oxlint-enable react/exhaustive-deps, react/use-memo
   // A series without any value draws no geometry (and may render no group), so only series with data are probed.
   const seriesWithPoints = fields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
 
   // Motion: only a dashboard on screen can animate, and only once the preference is known.
   const reducedMotion = useReducedMotion();
   const needsMotionPreference = mode === "dashboard" && target === "screen";
-  const waitingForMotion = decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
+  const waitingForMotion =
+    decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
   const animate = shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
 
   // Everything the painted output depends on, as primitives / stable identities (the data layer
@@ -124,7 +141,18 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const token = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [decision.view, waitingForMotion, propsKey, widthKey, mode, target, tier, animate, sourceRows, columns],
+    [
+      decision.view,
+      waitingForMotion,
+      propsKey,
+      widthKey,
+      mode,
+      target,
+      tier,
+      animate,
+      sourceRows,
+      columns,
+    ],
   );
 
   const [settled, setSettled] = useState<Settled | undefined>(undefined);
@@ -143,6 +171,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Recharts also replays its animation on any re-render (even the one that shows
   // data-distill-settled), so an animated chart first turns the animation off, waits for quiet
   // again, and only then reports.
+  // oxlint-disable react/exhaustive-deps -- the settle effect runs once per `token` (one per set of rendering inputs); everything else is read when it runs
   useEffect(() => {
     if (decision.settle !== undefined) {
       reportRef.current(decision.settle);
@@ -192,7 +221,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const observer = new MutationObserver((records) => {
       if (records.some((r) => !isInteractionMutation(r))) schedule();
     });
-    observer.observe(plot, { subtree: true, attributes: true, childList: true, characterData: true });
+    observer.observe(plot, {
+      subtree: true,
+      attributes: true,
+      childList: true,
+      characterData: true,
+    });
     // No self-timeout: a good chart never becomes a permanent error because it was slow to go quiet;
     // readyTimeout is the only backstop.
     schedule();
@@ -204,16 +238,19 @@ export function Chart(props: BlockComponentProps<unknown>) {
       if (quietTimer !== undefined) clearTimeout(quietTimer);
     };
   }, [token]);
+  // oxlint-enable react/exhaustive-deps
 
   // Carry-over (contract: useBlockSettle compares the frame's raw inputs with Object.is). The
   // frame hands out fresh objects (width, data) on re-render; the readiness then resets this
   // block to "unsettled" although nothing visible changed (our token did not). Re-send the
   // current status for exactly those raw inputs, with the CURRENT reporter. `settled` / `token` are
   // deps so it also re-sends right after setSettled. No state is set here, so this cannot loop.
+  // oxlint-disable react/exhaustive-deps -- `decision.settle` is derived from the listed inputs
   useEffect(() => {
     if (decision.settle !== undefined) reportRef.current(decision.settle);
     else if (settled !== undefined && settled.token === token) reportRef.current(settled.status);
   }, [data, width, block.props, mode, target, tier, settled, token, reportSettled]);
+  // oxlint-enable react/exhaustive-deps
 
   const settledAttr = decision.settle ?? (settled?.token === token ? settled.status : undefined);
   const rootProps = {
@@ -237,14 +274,24 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "empty") {
     body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>;
   } else if (decision.view === "loading" || waitingForMotion) {
-    body = <Skeleton height={target === "print" ? printChartSize(width).height : screenChartHeight(tier)} />;
+    body = (
+      <Skeleton
+        height={target === "print" ? printChartSize(width).height : screenChartHeight(tier)}
+      />
+    );
   } else {
     const labels = cp.series.map((s) => seriesLabel(s, columns));
     const legend = (
-      <ul data-distill-chart-legend="" className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-4 ds:gap-y-1 ds:p-0 ds:text-sm ds:text-muted-fg">
+      <ul
+        data-distill-chart-legend=""
+        className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-4 ds:gap-y-1 ds:p-0 ds:text-sm ds:text-muted-fg"
+      >
         {cp.series.map((s, i) => (
           <li key={`${s.field}:${i}`} className="ds:inline-flex ds:items-center ds:gap-1.5">
-            <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 2, background: seriesColor(i) }} />
+            <span
+              aria-hidden="true"
+              style={{ width: 10, height: 10, borderRadius: 2, background: seriesColor(i) }}
+            />
             {labels[i]}
           </li>
         ))}
@@ -329,14 +376,22 @@ function PlotArea(p: PlotAreaProps) {
     const s = cp.series.find((x) => x.field === field);
     return s?.format ?? columns.find((c) => c.key === field)?.format;
   };
-  const formatValue = (v: unknown, field: string) => format.number(typeof v === "number" ? v : null, seriesFormat(field));
+  const formatValue = (v: unknown, field: string) =>
+    format.number(typeof v === "number" ? v : null, seriesFormat(field));
   // The Y axis has one scale, so it uses the format of the first series.
   const yField = cp.series[0]?.field ?? "";
 
   const maxTicks = maxVisibleTicks(tier);
-  const xTicks = maxTicks === undefined ? undefined : thinValues(uniqueTickValues(rows.map((r) => r[X_KEY] as string | number | null)), maxTicks);
+  const xTicks =
+    maxTicks === undefined
+      ? undefined
+      : thinValues(uniqueTickValues(rows.map((r) => r[X_KEY] as string | number | null)), maxTicks);
 
-  const chartProps = { data: rows, margin: { top: 8, right: 20, bottom: 0, left: 0 }, accessibilityLayer: false } as const;
+  const chartProps = {
+    data: rows,
+    margin: { top: 8, right: 20, bottom: 0, left: 0 },
+    accessibilityLayer: false,
+  } as const;
   const stackId = cp.stacked ? "stack" : undefined;
   const common = { isAnimationActive: animate, animationDuration: ANIMATION_MS } as const;
 
@@ -349,9 +404,18 @@ function PlotArea(p: PlotAreaProps) {
       tickLine={false}
       axisLine={{ stroke: GRID }}
       tickFormatter={formatX}
-      {...(xTicks !== undefined ? { ticks: xTicks, interval: 0 } : { interval: "preserveStartEnd" as const })}
+      {...(xTicks !== undefined
+        ? { ticks: xTicks, interval: 0 }
+        : { interval: "preserveStartEnd" as const })}
     />,
-    <YAxis key="y" width="auto" tick={TICK} tickLine={false} axisLine={false} tickFormatter={(v: unknown) => formatValue(v, yField)} />,
+    <YAxis
+      key="y"
+      width="auto"
+      tick={TICK}
+      tickLine={false}
+      axisLine={false}
+      tickFormatter={(v: unknown) => formatValue(v, yField)}
+    />,
     // No hover/focus tooltip in print; on narrow screens it opens on tap (click), not hover.
     ...(printSize === undefined
       ? [
@@ -367,7 +431,13 @@ function PlotArea(p: PlotAreaProps) {
               const own = (item.payload as ChartRow | undefined)?.[field];
               return formatValue(own ?? value, field);
             }}
-            contentStyle={{ background: "var(--ds-card)", color: "var(--ds-card-fg)", border: `1px solid ${GRID}`, borderRadius: "var(--ds-radius)", fontSize: 12 }}
+            contentStyle={{
+              background: "var(--ds-card)",
+              color: "var(--ds-card-fg)",
+              border: `1px solid ${GRID}`,
+              borderRadius: "var(--ds-radius)",
+              fontSize: 12,
+            }}
             labelStyle={{ color: "var(--ds-card-fg)" }}
             itemStyle={{ color: "var(--ds-card-fg)" }}
             cursor={{ fill: CURSOR_FILL, stroke: GRID }}
@@ -378,7 +448,18 @@ function PlotArea(p: PlotAreaProps) {
       const color = seriesColor(i);
       const name = p.labels[i];
       const key = `${s.field}:${i}`;
-      if (p.chartType === "bar") return <Bar key={key} dataKey={s.field} name={name} fill={color} stackId={stackId} maxBarSize={48} {...common} />;
+      if (p.chartType === "bar")
+        return (
+          <Bar
+            key={key}
+            dataKey={s.field}
+            name={name}
+            fill={color}
+            stackId={stackId}
+            maxBarSize={48}
+            {...common}
+          />
+        );
       if (p.chartType === "line")
         return (
           <Line
@@ -421,10 +502,15 @@ function PlotArea(p: PlotAreaProps) {
     // role="img" wraps the plot only: the legend (real text) stays outside so it is not made presentational.
     <div
       ref={p.plotRef}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen: a `div` with `role="img"` wraps the SVG plot; `<img>` cannot contain it
       role="img"
       aria-label={p.label}
       data-distill-chart-plot=""
-      style={printSize ? { width: printSize.width, height: printSize.height } : { width: "100%", height: p.screenHeight }}
+      style={
+        printSize
+          ? { width: printSize.width, height: printSize.height }
+          : { width: "100%", height: p.screenHeight }
+      }
     >
       {printSize ? (
         chart(printSize)

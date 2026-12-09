@@ -13,7 +13,14 @@
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
 // The parent exposes `window.__distillParent` (rerender / setState / renders) and, for scenarios, a toolbar
 // with data-testid parent-rerender / parent-renders / parent-state.
-import { DistillRenderer, type DistillState, type Mode, type Resolver, type Target, type Theme } from "@8sk-tty/distill";
+import {
+  DistillRenderer,
+  type DistillState,
+  type Mode,
+  type Resolver,
+  type Target,
+  type Theme,
+} from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
 import type { Column } from "@8sk-tty/distill-schema";
 import { StrictMode, useMemo, useRef, useState } from "react";
@@ -82,11 +89,17 @@ if (scenario || docUrl) {
       const el = r.target as Element;
       if (!el.hasAttribute("data-distill-root")) continue;
       // "absent" when the product removes the attribute (pending); a bare String(null) would hide that as "null"
-      const value = el.hasAttribute("data-distill-ready") ? (el.getAttribute("data-distill-ready") as string) : "absent";
+      const value = el.hasAttribute("data-distill-ready")
+        ? (el.getAttribute("data-distill-ready") as string)
+        : "absent";
       probe.readyLog.push(value);
       if (value === "true") probe.readyAttrAt ??= performance.now();
     }
-  }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-distill-ready"] });
+  }).observe(document, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-distill-ready"],
+  });
 }
 
 function instrumented(inner: Resolver, sourceKey: string): Resolver {
@@ -117,7 +130,8 @@ function buildResolvers(doc: unknown): Record<string, Resolver> {
     columnsByKey.set(ds.sourceKey, columns);
   }
   const out = Object.create(null) as Record<string, Resolver>;
-  for (const [sourceKey, columns] of columnsByKey) out[sourceKey] = instrumented(mockResolver([...columns.values()], rows), sourceKey);
+  for (const [sourceKey, columns] of columnsByKey)
+    out[sourceKey] = instrumented(mockResolver([...columns.values()], rows), sourceKey);
   return out;
 }
 
@@ -127,21 +141,39 @@ const NO_STATE: DistillState = { switch: {}, sort: {} };
 type Loaded = { doc?: unknown; blocks?: typeof E2eBlocks };
 
 function App({ loaded }: { loaded: Loaded }) {
-  const doc = loaded.doc ?? (scenario === "rerender" ? samples["clean/monthly-report"] : undefined) ?? samples[name];
-  const memoResolvers = useMemo(() => (emptyPlainResolvers ? {} : noResolvers ? undefined : buildResolvers(doc)), [doc]);
+  const doc =
+    loaded.doc ??
+    (scenario === "rerender" ? samples["clean/monthly-report"] : undefined) ??
+    samples[name];
+  const memoResolvers = useMemo(
+    () => (emptyPlainResolvers ? {} : noResolvers ? undefined : buildResolvers(doc)),
+    [doc],
+  );
   // R1: with `rerender` the parent hands the renderer a NEW `resolvers` object (same functions) on every render.
   const resolvers = scenario === "rerender" && memoResolvers ? { ...memoResolvers } : memoResolvers;
   const [renders, setRenders] = useState(0);
   const [state, setState] = useState<DistillState>(NO_STATE);
   const rendersRef = useRef(0);
   rendersRef.current = renders;
-  window.__distillParent = { rerender: () => setRenders((n) => n + 1), setState, renders: () => rendersRef.current };
+  // oxlint-disable-next-line react/immutability -- e2e harness: publishes a handle on `window` for the tests
+  window.__distillParent = {
+    rerender: () => setRenders((n) => n + 1),
+    setState,
+    renders: () => rendersRef.current,
+  };
   const controlled = scenario === "controlled";
   return (
     <div style={width ? { width: Number(width) } : undefined}>
       {scenario ? (
-        <div data-testid="parent-toolbar" style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 8 }}>
-          <button type="button" data-testid="parent-rerender" onClick={() => setRenders((n) => n + 1)}>
+        <div
+          data-testid="parent-toolbar"
+          style={{ display: "flex", gap: 12, alignItems: "center", marginBottom: 8 }}
+        >
+          <button
+            type="button"
+            data-testid="parent-rerender"
+            onClick={() => setRenders((n) => n + 1)}
+          >
             parent re-render
           </button>
           <output data-testid="parent-renders">{renders}</output>
@@ -179,7 +211,10 @@ async function bootstrap(): Promise<Loaded> {
   const loaded: Loaded = {};
   if (scenario) {
     // Loaded on demand so that the plain page does not pull the scenario documents and custom blocks in.
-    const [{ e2eBlocks }, { scenarioDoc }] = await Promise.all([import("./blocks.tsx"), import("./docs.ts")]);
+    const [{ e2eBlocks }, { scenarioDoc }] = await Promise.all([
+      import("./blocks.tsx"),
+      import("./docs.ts"),
+    ]);
     loaded.blocks = e2eBlocks;
     loaded.doc = scenarioDoc(scenario, params);
   }

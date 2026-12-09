@@ -6,7 +6,11 @@ export interface BoundaryState {
   resetKey: unknown;
 }
 
-export const INITIAL_BOUNDARY: BoundaryState = { failed: false, error: undefined, resetKey: undefined };
+export const INITIAL_BOUNDARY: BoundaryState = {
+  failed: false,
+  error: undefined,
+  resetKey: undefined,
+};
 
 export function deriveFromError(error: unknown): BoundaryState {
   return { failed: true, error, resetKey: undefined };

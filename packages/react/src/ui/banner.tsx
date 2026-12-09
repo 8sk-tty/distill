@@ -4,7 +4,10 @@ import { IconInfo, IconWarning } from "./icons.tsx";
 
 // info → status (polite). warning → alert: it says the document may not render as intended,
 // so it is announced without waiting for the user to reach it.
-const TONES: Record<BannerProps["tone"], { role: "status" | "alert"; icon: () => ReactElement; box: string }> = {
+const TONES: Record<
+  BannerProps["tone"],
+  { role: "status" | "alert"; icon: () => ReactElement; box: string }
+> = {
   info: { role: "status", icon: IconInfo, box: "ds:border-(color:--ds-info)" },
   warning: { role: "alert", icon: IconWarning, box: "ds:border-(color:--ds-warning)" },
 };

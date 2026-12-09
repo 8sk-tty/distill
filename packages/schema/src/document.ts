@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { buildBlockSchemas, buildCustomVariant, type BlockInput, type ContainerBlockInput, type SchemaBlockDefinition } from "./blocks/schemas.ts";
+import {
+  buildBlockSchemas,
+  buildCustomVariant,
+  type BlockInput,
+  type ContainerBlockInput,
+  type SchemaBlockDefinition,
+} from "./blocks/schemas.ts";
 import { datasetSchema, type Dataset } from "./dataset.ts";
 import { extensible } from "./extensible.ts";
 import { filterSchema, type Filter } from "./filter.ts";
@@ -10,7 +16,10 @@ export const metaSchema = z.strictObject({
   subtitle: z.string().optional(),
   generatedAt: z.iso.datetime({ offset: true }).optional(),
   locale: z.string().min(1).optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/, "ISO 4217 code in upper case").optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/, "ISO 4217 code in upper case")
+    .optional(),
   timezone: z.string().min(1).optional(),
 });
 
@@ -47,7 +56,16 @@ export function documentSchema(options: DocumentSchemaOptions = {}): z.ZodType<D
   const children = z.array(z.lazy(() => blockUnion));
   const s = buildBlockSchemas(children);
   const customs = blocks.length > 0 ? blocks.map(buildCustomVariant) : [s.custom];
-  blockUnion = z.union([s.grid, s.switch, s.kpi_grid, s.chart, s.table, s.insight, s.markdown, ...customs]);
+  blockUnion = z.union([
+    s.grid,
+    s.switch,
+    s.kpi_grid,
+    s.chart,
+    s.table,
+    s.insight,
+    s.markdown,
+    ...customs,
+  ]);
 
   const schema = extensible({
     $schema: z.string().optional(),

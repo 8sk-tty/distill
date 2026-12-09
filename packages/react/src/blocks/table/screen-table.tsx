@@ -6,7 +6,13 @@ import { OVERSCAN_ROWS, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, RowState, SortSpec, Tier } from "../../types.ts";
 import { HEADER_HEIGHT_PX, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
-import { extractRowIndexes, nextSort, requestRangeFor, requestRows, shouldVirtualize } from "./logic.ts";
+import {
+  extractRowIndexes,
+  nextSort,
+  requestRangeFor,
+  requestRows,
+  shouldVirtualize,
+} from "./logic.ts";
 import { presentText } from "../present-text.ts";
 import { DataRow, FailedRow, PendingRow, ScrollRegion, Spacer, TableElement } from "./parts.tsx";
 
@@ -46,7 +52,8 @@ export function ScreenTable(props: ScreenTableProps) {
     // after which they pass `undefined`, for good) and never mount this.
     if (props.scrollElement === null) return null;
     // A host scroll container pages the rows; without one the narrow tier scrolls inside the block like wide.
-    if (props.scrollElement) return <ElementPagedTable {...props} scrollElement={props.scrollElement} />;
+    if (props.scrollElement)
+      return <ElementPagedTable {...props} scrollElement={props.scrollElement} />;
   }
   return <InnerScrollTable {...props} />;
 }
@@ -62,11 +69,23 @@ function RowView({
   format,
   messages,
   virtual,
-}: Pick<ScreenTableProps, "source" | "columns" | "format" | "messages"> & { index: number; virtual: boolean }) {
+}: Pick<ScreenTableProps, "source" | "columns" | "format" | "messages"> & {
+  index: number;
+  virtual: boolean;
+}) {
   const rowIndex = virtual ? index + 2 : undefined; // aria-rowindex: the header row is 1
   const state = source.getRow(index);
-  if (state.state === "loaded") return <DataRow row={state.row} columns={columns} format={format} rowIndex={rowIndex} />;
-  if (state.state === "failed") return <FailedRow columnCount={columns.length} rowIndex={rowIndex} messages={messages} onRetry={source.retry} />;
+  if (state.state === "loaded")
+    return <DataRow row={state.row} columns={columns} format={format} rowIndex={rowIndex} />;
+  if (state.state === "failed")
+    return (
+      <FailedRow
+        columnCount={columns.length}
+        rowIndex={rowIndex}
+        messages={messages}
+        onRetry={source.retry}
+      />
+    );
   return <PendingRow columns={columns} rowIndex={rowIndex} />;
 }
 
@@ -74,7 +93,10 @@ function VirtualBody({
   indexes,
   bodyRef,
   ...props
-}: Pick<ScreenTableProps, "source" | "columns" | "format" | "messages"> & { indexes: readonly number[]; bodyRef?: Ref<HTMLTableSectionElement> }) {
+}: Pick<ScreenTableProps, "source" | "columns" | "format" | "messages"> & {
+  indexes: readonly number[];
+  bodyRef?: Ref<HTMLTableSectionElement>;
+}) {
   const { source, columns } = props;
   const first = indexes[0] ?? 0;
   const last = indexes.at(-1) ?? -1;
@@ -84,13 +106,19 @@ function VirtualBody({
       {indexes.map((index) => (
         <RowView key={index} {...props} index={index} virtual />
       ))}
-      <Spacer height={Math.max(0, source.total - 1 - last) * ROW_HEIGHT_PX} columnCount={columns.length} />
+      <Spacer
+        height={Math.max(0, source.total - 1 - last) * ROW_HEIGHT_PX}
+        columnCount={columns.length}
+      />
     </tbody>
   );
 }
 
 /** Asks the data layer for the rendered rows, from an effect, whenever the range changes. */
-function useRangeRequest(props: Pick<ScreenTableProps, "source" | "requestKey" | "onRange">, indexes: readonly number[]) {
+function useRangeRequest(
+  props: Pick<ScreenTableProps, "source" | "requestKey" | "onRange">,
+  indexes: readonly number[],
+) {
   const latest = useRef({ props, indexes });
   useEffect(() => {
     latest.current = { props, indexes };
@@ -119,7 +147,12 @@ function PlainTable(props: ScreenTableProps) {
   for (let i = 0; i < source.total; i++) rows.push(i);
   return (
     <ScrollRegion label={label} className="ds:overflow-x-auto">
-      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))} sortByLabel={messages.sortBy}>
+      <TableElement
+        columns={columns}
+        sort={sort}
+        onSort={(field) => setSort(nextSort(sort, field))}
+        sortByLabel={messages.sortBy}
+      >
         <tbody>
           {rows.map((index) => (
             <RowView key={index} {...props} index={index} virtual={false} />
@@ -138,6 +171,7 @@ function InnerScrollTable(props: ScreenTableProps) {
   const { source, columns, sort, setSort, messages } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
   const scrollerRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: source.total,
     getScrollElement: () => scrollerRef.current,
@@ -151,8 +185,20 @@ function InnerScrollTable(props: ScreenTableProps) {
   const indexes = virtualizer.getVirtualItems().map((item) => item.index);
   useRangeRequest(props, indexes);
   return (
-    <ScrollRegion label={label} className="ds:relative ds:overflow-auto" style={{ maxHeight: SCROLLER_MAX_HEIGHT_PX }} regionRef={scrollerRef}>
-      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))} sortByLabel={messages.sortBy} sticky rowCount={source.total}>
+    <ScrollRegion
+      label={label}
+      className="ds:relative ds:overflow-auto"
+      style={{ maxHeight: SCROLLER_MAX_HEIGHT_PX }}
+      regionRef={scrollerRef}
+    >
+      <TableElement
+        columns={columns}
+        sort={sort}
+        onSort={(field) => setSort(nextSort(sort, field))}
+        sortByLabel={messages.sortBy}
+        sticky
+        rowCount={source.total}
+      >
         <VirtualBody indexes={indexes} {...props} />
       </TableElement>
     </ScrollRegion>
@@ -165,7 +211,10 @@ function InnerScrollTable(props: ScreenTableProps) {
 // ---------------------------------------------------------------------------------------
 
 /** Offset of the first body row inside the host's `scrollElement`. */
-function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement: HTMLElement): number {
+function useScrollMargin(
+  bodyRef: { current: HTMLElement | null },
+  scrollElement: HTMLElement,
+): number {
   const [margin, setMargin] = useState(0);
   const measureRef = useRef<() => void>(() => {});
   // Re-measured after every commit (cheap, guarded: state only changes with the value).
@@ -174,7 +223,11 @@ function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement
       const body = bodyRef.current;
       if (!body) return;
       const top = body.getBoundingClientRect().top;
-      const next = top - scrollElement.getBoundingClientRect().top - scrollElement.clientTop + scrollElement.scrollTop;
+      const next =
+        top -
+        scrollElement.getBoundingClientRect().top -
+        scrollElement.clientTop +
+        scrollElement.scrollTop;
       setMargin((prev) => (Math.abs(prev - next) < 1 ? prev : Math.round(next)));
     };
     measureRef.current();
@@ -184,7 +237,8 @@ function useScrollMargin(bodyRef: { current: HTMLElement | null }, scrollElement
   useEffect(() => {
     const measure = () => measureRef.current();
     window.addEventListener("resize", measure);
-    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     observer?.observe(document.body);
     observer?.observe(scrollElement);
     if (scrollElement.firstElementChild) observer?.observe(scrollElement.firstElementChild);
@@ -206,7 +260,13 @@ function PagedTable({
   useRangeRequest(props, indexes);
   return (
     <ScrollRegion label={label} className="ds:overflow-x-auto">
-      <TableElement columns={columns} sort={sort} onSort={(field) => setSort(nextSort(sort, field))} sortByLabel={messages.sortBy} rowCount={source.total}>
+      <TableElement
+        columns={columns}
+        sort={sort}
+        onSort={(field) => setSort(nextSort(sort, field))}
+        sortByLabel={messages.sortBy}
+        rowCount={source.total}
+      >
         <VirtualBody indexes={indexes} bodyRef={bodyRef} {...props} />
       </TableElement>
     </ScrollRegion>
@@ -217,6 +277,7 @@ function ElementPagedTable(props: ScreenTableProps & { scrollElement: HTMLElemen
   const { scrollElement } = props;
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const scrollMargin = useScrollMargin(bodyRef, scrollElement);
+  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: props.source.total,
     getScrollElement: () => scrollElement,

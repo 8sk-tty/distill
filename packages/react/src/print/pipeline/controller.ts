@@ -103,6 +103,7 @@ export class PrintController {
   setContainer(el: HTMLElement | null): void {
     this.container = el ?? undefined;
     if (el) {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: a waiter can register another waiter while the set is iterated
       for (const waiter of [...this.containerWaiters]) waiter(el);
       this.containerWaiters.clear();
       return;

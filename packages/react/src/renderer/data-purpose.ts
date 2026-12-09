@@ -7,7 +7,11 @@ import type { Target } from "../types.ts";
  *   target="print" prop → "print" (wins over beforeprint) · offscreen print copy → "print" ·
  *   screen tree during beforeprint → "snapshot" · otherwise "screen".
  */
-export function dataPurpose(input: { targetProp: Target; browserPrint: boolean; printCopy: boolean }): DataRequest["purpose"] {
+export function dataPurpose(input: {
+  targetProp: Target;
+  browserPrint: boolean;
+  printCopy: boolean;
+}): DataRequest["purpose"] {
   if (input.targetProp === "print" || input.printCopy) return "print";
   return input.browserPrint ? "snapshot" : "screen";
 }

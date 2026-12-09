@@ -19,7 +19,10 @@ import { VERSION } from "../src/version.ts";
 const SAMPLES = join(import.meta.dirname, "../../../samples");
 const manifest = JSON.parse(readFileSync(join(SAMPLES, "manifest.json"), "utf8")) as {
   clean: Record<string, { resolvers?: string[] }>;
-  compat: Record<string, { parser: string[]; rendererVersion?: string; parserWithVersion?: string[] }>;
+  compat: Record<
+    string,
+    { parser: string[]; rendererVersion?: string; parserWithVersion?: string[] }
+  >;
   reserved: Record<string, { renderer: string[] }>;
   props: Record<string, { sample: string; mode: string; renderer: string[] }>;
 };
@@ -69,7 +72,10 @@ describe("capability diagnostics (every manifest entry)", () => {
     test(`compat/${name}: no renderer codes, parser codes as listed`, () => {
       const r = load(`compat/${name}`, entry.rendererVersion ?? VERSION);
       expect(analyzeCapabilities(r.document, "dashboard", new Set()).diagnostics).toEqual([]);
-      const expectedParser = [...entry.parser, ...(entry.rendererVersion ? (entry.parserWithVersion ?? []) : [])].sort();
+      const expectedParser = [
+        ...entry.parser,
+        ...(entry.rendererVersion ? (entry.parserWithVersion ?? []) : []),
+      ].sort();
       expect(codes(r.diagnostics)).toEqual(expectedParser);
     });
   }
@@ -77,7 +83,8 @@ describe("capability diagnostics (every manifest entry)", () => {
     test(`clean/${name}: nothing`, () => {
       const r = load(`clean/${name}`);
       expect(r.diagnostics).toEqual([]);
-      for (const mode of ["dashboard", "report"] as const) expect(analyzeCapabilities(r.document, mode, new Set()).diagnostics).toEqual([]);
+      for (const mode of ["dashboard", "report"] as const)
+        expect(analyzeCapabilities(r.document, mode, new Set()).diagnostics).toEqual([]);
     });
   }
 });
@@ -93,18 +100,26 @@ describe("capability fallbacks (per node path)", () => {
   });
   test("filters and segmented do not make a block fall back", () => {
     expect(fallbackAt(load("reserved/filters").document, "root.children[0]")).toBeUndefined();
-    expect(fallbackAt(load("reserved/segmented-switch").document, "root.children[0]")).toBeUndefined();
+    expect(
+      fallbackAt(load("reserved/segmented-switch").document, "root.children[0]"),
+    ).toBeUndefined();
   });
   test("the supported chart types are exactly bar / line / area", () => {
     expect([...SUPPORTED_CHART_TYPES].sort()).toEqual(["area", "bar", "line"]);
   });
   test("diagnostic paths point into the input document", () => {
-    const d = analyzeCapabilities(load("reserved/pie-chart").document, "dashboard", new Set()).diagnostics[0]!;
+    const d = analyzeCapabilities(load("reserved/pie-chart").document, "dashboard", new Set())
+      .diagnostics[0]!;
     expect(d.path).toEqual(["root", "children", 0, "props", "chartType"]);
     expect(d.blockId).toBe("pie");
-    const s = analyzeCapabilities(load("reserved/segmented-switch").document, "dashboard", new Set()).diagnostics[0]!;
+    const s = analyzeCapabilities(
+      load("reserved/segmented-switch").document,
+      "dashboard",
+      new Set(),
+    ).diagnostics[0]!;
     expect(s.path).toEqual(["root", "children", 0, "props", "control"]);
-    const u = analyzeCapabilities(load("reserved/url-dataset").document, "dashboard", new Set()).diagnostics[0]!;
+    const u = analyzeCapabilities(load("reserved/url-dataset").document, "dashboard", new Set())
+      .diagnostics[0]!;
     expect(u.path).toEqual(["datasets", "remote"]);
   });
   test("an unregistered custom block falls back as unsupported; a registered one does not", () => {
@@ -115,7 +130,14 @@ describe("capability fallbacks (per node path)", () => {
         status: "ok",
         path: "root",
         block: { id: "root", type: "grid" },
-        children: [{ status: "ok", path: "root.children[0]", block: { id: "c", type: "custom", name: "funnel" }, children: [] }],
+        children: [
+          {
+            status: "ok",
+            path: "root.children[0]",
+            block: { id: "c", type: "custom", name: "funnel" },
+            children: [],
+          },
+        ],
       },
     };
     expect(fallbackAt(fake, "root.children[0]")).toEqual({ kind: "unsupported" });
@@ -131,14 +153,26 @@ describe("capability fallbacks (per node path)", () => {
         path: "root",
         block: { id: "root", type: "grid" },
         children: [
-          { status: "ok", path: "root.children[0]", block: { id: "a", type: "table", dataset: "bad" }, children: [] },
-          { status: "ok", path: "root.children[1]", block: { id: "b", type: "table", dataset: "nope" }, children: [] },
+          {
+            status: "ok",
+            path: "root.children[0]",
+            block: { id: "a", type: "table", dataset: "bad" },
+            children: [],
+          },
+          {
+            status: "ok",
+            path: "root.children[1]",
+            block: { id: "b", type: "table", dataset: "nope" },
+            children: [],
+          },
         ],
       },
     };
     expect(fallbackAt(fake, "root.children[0]")).toEqual({ kind: "data-error" });
     expect(fallbackAt(fake, "root.children[1]")).toEqual({ kind: "data-error" });
-    expect(analyzeCapabilities(fake, "dashboard", new Set()).diagnostics.map((d) => d.code)).not.toContain("unsupported_dataset");
+    expect(
+      analyzeCapabilities(fake, "dashboard", new Set()).diagnostics.map((d) => d.code),
+    ).not.toContain("unsupported_dataset");
   });
   test("hidden blocks (R3) produce no diagnostics for the effective mode", () => {
     const doc = load("reserved/pie-chart").document;
@@ -148,12 +182,16 @@ describe("capability fallbacks (per node path)", () => {
       root: {
         ...root,
         children: root.children.map((c) =>
-          c.status === "ok" && c.block.type === "chart" ? { ...c, block: { ...c.block, visibility: ["report" as const] } } : c,
+          c.status === "ok" && c.block.type === "chart"
+            ? { ...c, block: { ...c.block, visibility: ["report" as const] } }
+            : c,
         ),
       },
     };
     expect(analyzeCapabilities(hidden, "dashboard", new Set()).diagnostics).toEqual([]);
-    expect(codes(analyzeCapabilities(hidden, "report", new Set()).diagnostics)).toEqual(["unsupported_chart_type"]);
+    expect(codes(analyzeCapabilities(hidden, "report", new Set()).diagnostics)).toEqual([
+      "unsupported_chart_type",
+    ]);
   });
   test("mode slides is rendered as report and warns once", () => {
     const doc = load("clean/monthly-report").document;
@@ -167,12 +205,24 @@ describe("paths and dedupe keys", () => {
   test("nodePathToDiagnosticPath", () => {
     expect(nodePathToDiagnosticPath("root")).toEqual(["root"]);
     expect(nodePathToDiagnosticPath("root.children[2]")).toEqual(["root", "children", 2]);
-    expect(nodePathToDiagnosticPath("root.children[0].children[10]")).toEqual(["root", "children", 0, "children", 10]);
+    expect(nodePathToDiagnosticPath("root.children[0].children[10]")).toEqual([
+      "root",
+      "children",
+      0,
+      "children",
+      10,
+    ]);
   });
   test("diagnosticKey is code + path", () => {
-    expect(diagnosticKey({ code: "unsupported_mode", path: ["a", 1] })).toBe(diagnosticKey({ code: "unsupported_mode", path: ["a", 1] }));
-    expect(diagnosticKey({ code: "unsupported_mode", path: ["a", 1] })).not.toBe(diagnosticKey({ code: "unsupported_mode", path: ["a", "1"] }));
-    expect(diagnosticKey({ code: "resolver_missing", path: ["a"] })).not.toBe(diagnosticKey({ code: "cell_type_mismatch", path: ["a"] }));
+    expect(diagnosticKey({ code: "unsupported_mode", path: ["a", 1] })).toBe(
+      diagnosticKey({ code: "unsupported_mode", path: ["a", 1] }),
+    );
+    expect(diagnosticKey({ code: "unsupported_mode", path: ["a", 1] })).not.toBe(
+      diagnosticKey({ code: "unsupported_mode", path: ["a", "1"] }),
+    );
+    expect(diagnosticKey({ code: "resolver_missing", path: ["a"] })).not.toBe(
+      diagnosticKey({ code: "cell_type_mismatch", path: ["a"] }),
+    );
   });
 });
 
@@ -219,7 +269,10 @@ describe("report() dedupe (R2)", () => {
     holder = reporterForVersion(holder, 2, forward);
     holder.reporter.report(missing);
     holder.reporter.report(missing);
-    expect(out).toEqual(["resolver_missing:datasets/ds/sourceKey", "resolver_missing:datasets/ds/sourceKey"]);
+    expect(out).toEqual([
+      "resolver_missing:datasets/ds/sourceKey",
+      "resolver_missing:datasets/ds/sourceKey",
+    ]);
   });
   test("a new reporter (new document) starts empty", () => {
     const out: RendererDiagnostic[] = [];
@@ -234,7 +287,8 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
   const cap: RendererDiagnostic[] = [];
   const pie = load("reserved/pie-chart");
   const capOf = (mode: Mode) => analyzeCapabilities(pie.document, mode, new Set()).diagnostics;
-  const sent = (e: ReturnType<typeof planStaticEmit>["event"]) => (e && "diagnostics" in e ? codes(e.diagnostics) : null);
+  const sent = (e: ReturnType<typeof planStaticEmit>["event"]) =>
+    e && "diagnostics" in e ? codes(e.diagnostics) : null;
 
   test("emits once; the second effect run with the returned state emits nothing", () => {
     const first = planStaticEmit(undefined, ok, cap, 1, "dashboard");
@@ -248,7 +302,9 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
     expect(sent(plan.event)).toEqual(["unsupported_chart_type"]);
   });
   test("no event when the combined list is empty", () => {
-    expect(planStaticEmit(undefined, load("clean/kpi-dashboard"), [], 1, "dashboard").event).toBeUndefined();
+    expect(
+      planStaticEmit(undefined, load("clean/kpi-dashboard"), [], 1, "dashboard").event,
+    ).toBeUndefined();
   });
   test("a new document version or a new EFFECTIVE mode starts a new batch: the full list again", () => {
     const a = planStaticEmit(undefined, ok, cap, 1, "dashboard");
@@ -272,7 +328,8 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
     for (const mode of ["report", "slides", "report", "slides", "report"] as const) {
       const plan = planStaticEmit(state, pie, capOf(mode), 1, "report");
       state = plan.state;
-      if (plan.event && "diagnostics" in plan.event) out.push(...plan.event.diagnostics.map(diagnosticKey));
+      if (plan.event && "diagnostics" in plan.event)
+        out.push(...plan.event.diagnostics.map(diagnosticKey));
     }
     expect(out.length).toBe(new Set(out).size);
   });
@@ -280,7 +337,9 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
     const a = planStaticEmit(undefined, pie, capOf("dashboard"), 1, "dashboard");
     const b = planStaticEmit(a.state, pie, capOf("report"), 1, "report");
     expect(sent(b.event)).toEqual(["unsupported_chart_type"]);
-    expect(sent(planStaticEmit(b.state, pie, capOf("dashboard"), 1, "dashboard").event)).toEqual(["unsupported_chart_type"]);
+    expect(sent(planStaticEmit(b.state, pie, capOf("dashboard"), 1, "dashboard").event)).toEqual([
+      "unsupported_chart_type",
+    ]);
   });
   test("a whole-document failure is one fatal event, once per document version", () => {
     const bad = safeParseDocument("nope");
@@ -294,9 +353,15 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
       const r = load(`compat/${name}`, entry.rendererVersion ?? VERSION);
       const cap2 = analyzeCapabilities(r.document, "dashboard", new Set()).diagnostics;
       const plan = planStaticEmit(undefined, r, cap2, 1, "dashboard");
-      const expected = [...entry.parser, ...(entry.rendererVersion ? (entry.parserWithVersion ?? []) : [])];
+      const expected = [
+        ...entry.parser,
+        ...(entry.rendererVersion ? (entry.parserWithVersion ?? []) : []),
+      ];
       if (expected.length === 0) expect(plan.event).toBeUndefined();
-      else expect(plan.event && "diagnostics" in plan.event ? codes(plan.event.diagnostics) : null).toEqual([...expected].sort());
+      else
+        expect(
+          plan.event && "diagnostics" in plan.event ? codes(plan.event.diagnostics) : null,
+        ).toEqual([...expected].sort());
     }
   });
 });

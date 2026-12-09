@@ -23,7 +23,11 @@ function hasText(title: string | undefined): title is string {
  * Accessible name of the tabs / select: the `label` prop, else the block title, else its id. A blank
  * value (empty or whitespace only) is not a name, so it never reaches `aria-label`.
  */
-export function switchLabel(label: string | undefined, title: string | undefined, id: string): string {
+export function switchLabel(
+  label: string | undefined,
+  title: string | undefined,
+  id: string,
+): string {
   if (hasText(label)) return label;
   return hasText(title) ? title : id;
 }
@@ -54,10 +58,17 @@ export function candidatesOf(childNodes: readonly BlockNode[]): Candidate[] {
  * invalid candidates, the first). A stale id (gone, hidden) or an unknown / unusable
  * `defaultValue` falls through. Never written back into state: it is computed on every render.
  */
-export function selectedCandidate(candidates: readonly Candidate[], stateId: string | undefined, defaultValue: string | undefined): Candidate | undefined {
+export function selectedCandidate(
+  candidates: readonly Candidate[],
+  stateId: string | undefined,
+  defaultValue: string | undefined,
+): Candidate | undefined {
   const fromState = stateId === undefined ? undefined : candidates.find((c) => c.id === stateId);
   if (fromState) return fromState;
-  const fromDefault = defaultValue === undefined ? undefined : candidates.find((c) => c.id === defaultValue && c.usable);
+  const fromDefault =
+    defaultValue === undefined
+      ? undefined
+      : candidates.find((c) => c.id === defaultValue && c.usable);
   if (fromDefault) return fromDefault;
   return candidates.find((c) => c.usable) ?? candidates[0];
 }
@@ -71,7 +82,10 @@ export function defaultPrintAs(control: Control, count: number): "all" | "curren
   return control === "select" || count >= 6 ? "current" : "all";
 }
 
-export function printAsOf(props: { control: Control; printAs?: PrintAs | undefined }, count: number): PrintAs {
+export function printAsOf(
+  props: { control: Control; printAs?: PrintAs | undefined },
+  count: number,
+): PrintAs {
   return props.printAs ?? defaultPrintAs(props.control, count);
 }
 
@@ -86,7 +100,13 @@ export function isStaticOutput(mode: EffectiveMode, target: Target): boolean {
   return mode === "report" || target === "print";
 }
 
-const LEAF_TYPES: ReadonlySet<string> = new Set(["kpi_grid", "chart", "table", "insight", "markdown"]);
+const LEAF_TYPES: ReadonlySet<string> = new Set([
+  "kpi_grid",
+  "chart",
+  "table",
+  "insight",
+  "markdown",
+]);
 
 /**
  * Whether a candidate renders its own title: a titled built-in leaf block does (in its Card), an invalid
@@ -126,11 +146,23 @@ export function planSwitch(input: {
 }): SwitchPlan {
   const { candidates, selected, props, isStatic, tier } = input;
   if (candidates.length === 0) return { top: "none", cells: [] };
-  if (!isStatic) return { top: chooseControl(props.control, tier), cells: [{ candidate: selected, panel: true, heading: false }] };
+  if (!isStatic)
+    return {
+      top: chooseControl(props.control, tier),
+      cells: [{ candidate: selected, panel: true, heading: false }],
+    };
   const printAs = printAsOf(props, candidates.length);
   if (printAs === "hide") return { top: "none", cells: [] };
-  if (printAs === "current") return { top: "current", cells: [{ candidate: selected, panel: false, heading: false }] };
-  return { top: "none", cells: candidates.map((candidate) => ({ candidate, panel: false, heading: !candidateShowsOwnTitle(candidate.node) })) };
+  if (printAs === "current")
+    return { top: "current", cells: [{ candidate: selected, panel: false, heading: false }] };
+  return {
+    top: "none",
+    cells: candidates.map((candidate) => ({
+      candidate,
+      panel: false,
+      heading: !candidateShowsOwnTitle(candidate.node),
+    })),
+  };
 }
 
 /**
@@ -144,7 +176,8 @@ export function planSwitch(input: {
 export function rendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: boolean): boolean {
   if (node.status !== "ok") return false;
   if (node.block.visibility && !node.block.visibility.includes(mode)) return true;
-  if (node.block.type === "grid") return !node.children.some((child) => !rendersNothing(child, mode, isStatic));
+  if (node.block.type === "grid")
+    return !node.children.some((child) => !rendersNothing(child, mode, isStatic));
   if (node.block.type !== "switch") return false;
   const offered = node.children.filter((child) => !rendersNothing(child, mode, isStatic));
   if (offered.length === 0) return true;
@@ -153,7 +186,11 @@ export function rendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: b
 }
 
 /** The candidates a switch offers (tabs, options, selection): the children that render something here. */
-export function offeredCandidates(childNodes: readonly BlockNode[], mode: EffectiveMode, isStatic: boolean): Candidate[] {
+export function offeredCandidates(
+  childNodes: readonly BlockNode[],
+  mode: EffectiveMode,
+  isStatic: boolean,
+): Candidate[] {
   return candidatesOf(childNodes.filter((node) => !rendersNothing(node, mode, isStatic)));
 }
 
