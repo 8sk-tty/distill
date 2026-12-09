@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { KpiItem } from "@8sk-tty/distill-schema";
+import { Insight } from "../src/blocks/insight/index.tsx";
 import { KpiGrid } from "../src/blocks/kpi-grid/index.tsx";
 import { comparisonDirection, pickComparison, SENTIMENT_TEXT_CLASS, sentimentOf } from "../src/blocks/kpi-grid/logic.ts";
 import { makeProps, render } from "./blocks-simple-helpers.tsx";
@@ -203,6 +204,53 @@ describe("kpi_grid block", () => {
     const out = grid(items, { title: "My KPIs" });
     expect(out).toContain('data-distill-settled="success"');
     expect(out).toContain("My KPIs");
+  });
+
+  // Fix round 2: each KPI item has its own border, so an outer card frame made a double border.
+  describe("no outer card frame (the items carry the only border)", () => {
+    const FRAME = ["ds:bg-(--ds-card)", "ds:rounded-(--ds-radius)", "ds:border-(color:--ds-border)", "ds:p-4", "ds:text-(color:--ds-card-fg)"];
+    const frameIn = (html: string) => FRAME.filter((c) => html.includes(c));
+
+    test("kpi_grid has none of the shared Card's frame classes, on screen or in print, with or without items", () => {
+      for (const target of ["screen", "print"] as const) {
+        expect(frameIn(grid(items, { title: "T", description: "D", target, tier: target === "print" ? "print" : "wide" })), target).toEqual([]);
+        expect(frameIn(grid([], { title: "T", description: "D", target })), `${target} empty`).toEqual([]);
+      }
+    });
+
+    test("the KPI items keep their own border", () => {
+      expect(grid(items)).toContain("ds:border-border");
+      expect(grid(items).match(/<li class="[^"]*ds:border /g)).toHaveLength(items.length);
+    });
+
+    test("other blocks keep the card frame (the shared Card is unchanged)", () => {
+      const out = render(<Insight {...makeProps({ summary: "S" } as never, { title: "T" })} />);
+      expect(frameIn(out)).toEqual(FRAME);
+    });
+
+    test("with a title: a named section with an h3; the description has the Card's text styles", () => {
+      const out = grid(items, { title: "My KPIs", description: "About them" });
+      expect(out).toMatch(/<section aria-labelledby="([^"]+)"/);
+      const id = out.match(/<section aria-labelledby="([^"]+)"/)?.[1];
+      expect(out).toMatch(new RegExp(`<h3 id="${id}"[^>]*class="[^"]*ds:text-base[^"]*ds:font-semibold[^"]*">My KPIs</h3>`));
+      expect(out).toMatch(/<p class="[^"]*ds:text-sm ds:text-\(color:--ds-muted-fg\)">About them<\/p>/);
+    });
+
+    test("no title (absent, empty or whitespace): a section without a name and no h3", () => {
+      for (const title of [undefined, "", "   "]) {
+        const out = grid(items, { title });
+        expect(out, JSON.stringify(title)).toContain("<section");
+        expect(out, JSON.stringify(title)).not.toContain("aria-labelledby");
+        expect(out, JSON.stringify(title)).not.toContain("<h3");
+      }
+    });
+
+    test("the break-inside-avoid root and the empty message stay", () => {
+      expect(grid(items, { title: "T" }).startsWith('<div class="ds:break-inside-avoid"')).toBe(true);
+      const empty = grid([], { title: "T", description: "D" });
+      expect(empty.startsWith('<div class="ds:break-inside-avoid"')).toBe(true);
+      expect(empty).toContain("No data");
+    });
   });
 
   test("handles every mode and target without throwing", () => {

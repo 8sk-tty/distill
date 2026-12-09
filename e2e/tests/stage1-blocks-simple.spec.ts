@@ -95,6 +95,33 @@ test.describe("kpi_grid", () => {
     await expect(cards.nth(2).locator("[data-sentiment]")).toHaveAttribute("data-sentiment", "positive");
   });
 
+  test("no outer frame: nothing between the block root and the list has a border, background or padding; the items keep theirs; other blocks keep their card", async ({ page }) => {
+    for (const width of [390, 1280]) {
+      await open(page, "clean/monthly-report", "dashboard", width);
+      const frames = await block(page, "kpi").evaluate((root) => {
+        const ul = root.querySelector("ul")!;
+        const out: { tag: string; border: number; padding: number; bg: string }[] = [];
+        for (let el: Element | null = ul.parentElement; el && el !== root.parentElement; el = el.parentElement) {
+          const cs = getComputedStyle(el);
+          out.push({ tag: el.tagName, border: parseFloat(cs.borderTopWidth) + parseFloat(cs.borderLeftWidth), padding: parseFloat(cs.paddingTop) + parseFloat(cs.paddingLeft), bg: cs.backgroundColor });
+        }
+        return out;
+      });
+      expect(frames.length, `@${width}`).toBeGreaterThan(0);
+      for (const f of frames) {
+        expect(f.border, `${f.tag} border @${width}`).toBe(0);
+        expect(f.padding, `${f.tag} padding @${width}`).toBe(0);
+        expect(f.bg, `${f.tag} background @${width}`).toBe("rgba(0, 0, 0, 0)");
+      }
+      const item = block(page, "kpi").getByRole("listitem").first();
+      expect(await item.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBeGreaterThan(0);
+      // (the samples' kpi_grid has no title; the titled markup is covered by blocks-simple-kpi.test.tsx)
+    }
+    // the shared Card is unchanged for other blocks
+    const summary = block(page, "summary").locator("section").first();
+    expect(await summary.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBeGreaterThan(0);
+  });
+
   test("the item without a value shows the formatter's dash and keeps its card (kpi-dashboard NPS)", async ({ page }) => {
     await open(page, "clean/kpi-dashboard", "dashboard", 1280);
     const nps = block(page, "kpi").getByRole("listitem").filter({ hasText: "NPS" });
