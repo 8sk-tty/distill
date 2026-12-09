@@ -52,7 +52,8 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 - Vite の最小アプリ（Recharts などを含む）の JS は 1065 kB（gzip 308.5 kB）、CSS は 17.3 kB（gzip 3.7 kB）
 - React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る
 - `pnpm changeset status`: `@8sk-tty/distill` と `@8sk-tty/distill-schema` がどちらも minor。その後 2026-12-09 に `pnpm version-packages` を実行し、両パッケージと `VERSION` は 0.1.0（changeset は消費され、各パッケージに CHANGELOG.md ができた）
-- changeset は `.changeset/release-v0-1.md` の 1 つ（両パッケージ minor。schema の初版の記述は箇条書きとして含める）。CHANGELOG の entry は 1 つになる
+- 版上げの前の changeset は `.changeset/release-v0-1.md` の 1 つだった（両パッケージ minor）。`changeset version` で消費され、各パッケージの CHANGELOG.md の 0.1.0 の項になった（各 CHANGELOG はそのパッケージの記述だけを残すよう手で整理）
+- 版上げの後（0.1.0）にも `pnpm build` → `pnpm release:check --skip-build` を実行し、15 ok / 0 failed / 0 unverified（VERSION と manifest の一致を含む）。上のサイズは 0.0.0 で梱包したときの値
 
 ## 版を上げるときの手順
 
