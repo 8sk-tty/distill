@@ -42,8 +42,8 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 | `@8sk-tty/distill` | `dist/index.js` | 199.9 kB | 58.4 kB |
 | `@8sk-tty/distill` | `dist/styles.css` | 17.2 kB | 3.7 kB |
 | `@8sk-tty/distill-schema` | `dist/index.js` | 39.5 kB | 11.7 kB |
-| tarball | `@8sk-tty/distill` | 71.7 kB | |
-| tarball | `@8sk-tty/distill-schema` | 24.5 kB | |
+| tarball | `@8sk-tty/distill` | 71.9 kB | |
+| tarball | `@8sk-tty/distill-schema` | 24.6 kB | |
 
 - Vite の最小アプリ（Recharts などを含む）の JS は 1065 kB（gzip 308.5 kB）、CSS は 17.3 kB（gzip 3.7 kB）
 - React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る

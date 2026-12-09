@@ -298,31 +298,39 @@ test.describe("ref table, narrow (390px), host scrollElement attached late", () 
     // (the narrow tier holds the table back, `Loading`, until the host element is there). The grace is 1 s from the
     // moment the data lands, so no Playwright round trip or assertion may sit between seeing this and attaching. The
     // page records the ready attribute at that moment; the assertions run afterwards.
-    const readyWhileWaiting = await page.evaluate(
+    const waited = await page.evaluate(
       () =>
-        new Promise<string | null>((resolve) => {
+        new Promise<{ attached: boolean; ready: string | null; seen: string }>((resolve) => {
           const w = window as unknown as { __attachScroll: () => void; __resolved?: number };
+          const deadline = performance.now() + 10_000;
           let settledFrames = 0;
           const tick = () => {
             const el = document.querySelector('[data-distill-block="orders-table"]');
             const root = document.querySelector("[data-distill-root]");
-            const waiting =
-              (w.__resolved ?? 0) > 0 &&
-              root?.getAttribute("data-distill-tier") === "narrow" &&
-              !!el?.querySelector('[aria-busy="true"]') &&
-              !el.querySelector("tbody tr, [data-distill-table-scroller]");
+            const tier = root?.getAttribute("data-distill-tier") ?? null;
+            const state = {
+              resolved: w.__resolved ?? 0,
+              tier,
+              busy: !!el?.querySelector('[aria-busy="true"]'),
+              rows: el?.querySelectorAll("tbody tr").length ?? 0,
+              ownScroller: !!el?.querySelector("[data-distill-table-scroller]"),
+            };
+            const waiting = state.resolved > 0 && tier === "narrow" && state.busy && state.rows === 0 && !state.ownScroller;
             settledFrames = waiting ? settledFrames + 1 : 0;
             if (settledFrames >= 2) {
               // two frames in a row: the data commit has happened, the loading placeholder is the waiting state
               const ready = root?.getAttribute("data-distill-ready") ?? null;
               w.__attachScroll();
-              resolve(ready);
-            } else requestAnimationFrame(tick);
+              resolve({ attached: true, ready, seen: JSON.stringify(state) });
+            } else if (performance.now() > deadline) resolve({ attached: false, ready: null, seen: JSON.stringify(state) });
+            else requestAnimationFrame(tick);
           };
           tick();
         }),
     );
-    expect(readyWhileWaiting).not.toBe("true"); // the ready signal is held back while the table waits
+    // a named failure (with the last state seen) instead of a bare timeout when the table never waits
+    expect(waited.attached, `the table never reached the waiting state; last seen ${waited.seen}`).toBe(true);
+    expect(waited.ready).not.toBe("true"); // the ready signal is held back while the table waits
     // attached after the first render (no remount): rows appear and the table settles
     await expect(table.locator("tbody tr[aria-rowindex]").first()).toBeVisible();
     await expect(root).toHaveAttribute("data-distill-ready", "true");
