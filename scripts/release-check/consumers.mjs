@@ -62,6 +62,20 @@ function nodeConsumer({ workDir, tarballs, logFile }) {
   cpSync(join(REPO, "e2e/consumers/node/index.mjs"), join(dir, "index.mjs"));
   const result = run("node", ["index.mjs"], { cwd: dir, logFile });
   record(result.status === 0 ? "ok" : "FAIL", label, result.output.trim().split("\n").at(-1));
+
+  // The "./v1.json" subpath goes through the package's `exports` map (the README promises this import).
+  const subpathLabel = "consumer node ESM (packed schema tarball): import @8sk-tty/distill-schema/v1.json through exports";
+  writeFileSync(
+    join(dir, "subpath.mjs"),
+    [
+      `import schema from "${SCHEMA}/v1.json" with { type: "json" };`,
+      `if (typeof schema.$id !== "string" || schema.$schema === undefined) throw new Error("v1.json subpath import failed");`,
+      `console.log("v1.json subpath ok: " + schema.$id);`,
+      "",
+    ].join("\n"),
+  );
+  const subpath = run("node", ["subpath.mjs"], { cwd: dir, logFile });
+  record(subpath.status === 0 ? "ok" : "FAIL", subpathLabel, subpath.output.trim().split("\n").at(-1));
 }
 
 /** `"$schema": "./node_modules/@8sk-tty/distill-schema/v1.json"` resolves to the shipped file, and the repo's ajv validates a document against it. */

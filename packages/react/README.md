@@ -101,7 +101,7 @@ import "@8sk-tty/distill/styles.css";
 | `type` | 役割 | `props` |
 |---|---|---|
 | `grid` | 12 列のグリッド（コンテナ） | `columns`（`12` のみ、省略可）。`children` が必須 |
-| `switch` | 切り替え（コンテナ） | `control`（必須: `tabs` / `select` / `segmented`）、`label`、`printAs`（`all` / `current` / `hide`）、`defaultValue`。`children` が必須 |
+| `switch` | 切り替え（コンテナ） | `control`（必須: `tabs` / `select` / `segmented`。v0.1 の `segmented` は警告つきで `tabs` として描く）、`label`、`printAs`（`all` / `current` / `hide`）、`defaultValue`。`children` が必須 |
 | `kpi_grid` | KPI タイル | `items`（必須）: `label`、`value`（数値または `null`）、`format`、`sentiment`、`comparisons` |
 | `chart` | チャート | `chartType`、`x`、`series`（1 件以上: `field`、`label`、`format`）、`stacked`。`dataset` が必須 |
 | `table` | 表 | `columns`（表示する列のキー）、`defaultSort`（`field`、`dir`）。`dataset` が必須 |
@@ -109,7 +109,7 @@ import "@8sk-tty/distill/styles.css";
 | `markdown` | Markdown | `content`（必須）。生の HTML は無効 |
 | `custom` | 利用者定義 | `name`（必須）と、`defineBlock` で決めた `props` |
 
-- `layout`: `colSpan`（1〜12）。`narrow` / `medium` / `dashboard` / `report` / `slides` ごとの上書きの型も定義済みだが、v0.1 で反映されるのは `colSpan` のみ
+- `layout`: `colSpan`（1〜12）と、モード別の上書き `layout.dashboard.colSpan` / `layout.report.colSpan` が v0.1 で反映される。`layout.narrow` / `layout.medium` / `layout.slides` と `order` は受け付けるが反映しない
 - `chartType` の値: `bar` / `line` / `area` / `pie` / `donut` / `scatter` / `heatmap` / `funnel` / `waterfall`。v0.1 で描けるのは `bar` / `line` / `area` だけで、残りは予約値（代替表示と警告）
 - `insight` を LLM に書かせるときは `insightSchema`（全キー必須、無いものは `null`）を厳格な構造化出力に使う。`{ id, type: "insight", props }` で包んで文書に入れる
 
@@ -148,7 +148,7 @@ const resolvers = {
 
 ### 印刷のオプション（`print`）
 
-ブロックの `print.maxRows`（印刷する最大行数。超えた分は「他 N 件」の注記）が v0.1 で効く。`breakBefore` / `keepTogether` は型だけ定義済みで、反映は後の版。
+表ブロックの `print.maxRows`（印刷する最大行数。超えた分は「他 N 件」の注記）だけが v0.1 で効く（表以外のブロックでは無視される）。`breakBefore` / `keepTogether` は型だけ定義済みで、反映は後の版。
 
 ## 印刷
 

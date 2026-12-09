@@ -25,7 +25,7 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 | JSON Schema | tarball の `v1.json` と `schema/v1.json` がバイト単位で一致 |
 | サイズ | tarball の大きさと、メインの JS・CSS の生サイズと gzip |
 | 型 | React 18.3 / 19 の利用者（`e2e/consumers/react18`・`react19` の `src` を再利用）を、パックした tarball を入れた一時ディレクトリで `tsc` |
-| Node ESM | パックした schema を import（`e2e/consumers/node/index.mjs` を再利用） |
+| Node ESM | パックした schema を import（`e2e/consumers/node/index.mjs` を再利用）。続けて `import schema from "@8sk-tty/distill-schema/v1.json" with { type: "json" }` が `exports` の `./v1.json` 経由で通ること |
 | `$schema` | `"$schema": "./node_modules/@8sk-tty/distill-schema/v1.json"` が実際に解決でき、リポジトリの ajv で正しい文書は通り、`version: "2"` の文書は落ちる |
 | Vite | `@8sk-tty/distill` と `@8sk-tty/distill/styles.css` を import する最小のアプリを `vite build`。出力の CSS に `@layer distill` がある |
 | Next | `apps/example-next` の `next build`。**ワークスペースのビルドを使う**（tarball ではない） |
@@ -34,7 +34,7 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 ## 結果（2026-12-09、v0.1 の準備ブランチ）
 
-`pnpm release:check`: 14 ok / 0 failed / 0 unverified。
+`pnpm release:check`: 15 ok / 0 failed / 0 unverified。
 
 | パッケージ | ファイル | 生 | gzip |
 |---|---|---|---|
@@ -46,7 +46,16 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 - Vite の最小アプリ（Recharts などを含む）の JS は 1065 kB（gzip 308.5 kB）、CSS は 17.3 kB（gzip 3.7 kB）
 - React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る
-- `pnpm changeset status`: `@8sk-tty/distill` と `@8sk-tty/distill-schema` がどちらも minor（`.changeset/release-v0-1.md`）。`changeset version` は実行していない。パックした版は 0.0.0 のまま
+- `pnpm changeset status`: `@8sk-tty/distill` と `@8sk-tty/distill-schema` がどちらも minor。`changeset version` は実行していない。パックした版は 0.0.0 のまま
+- changeset は 2 つ残る: 既存の `.changeset/schema-initial.md`（schema のみ）と、今回足した `.changeset/release-v0-1.md`（両パッケージ）。CHANGELOG の entry は 2 つになる
+
+## 版を上げるときの手順（要注意）
+
+`packages/react/src/version.ts` の `VERSION` は `"0.0.0"` の文字列リテラルで、`minRenderer` の判定に使われる。`changeset version` は `package.json` の `version` だけを上げるので、そのままだと `VERSION` が 0.0.0 のまま残り、`minRenderer: "0.1.0"` の文書が v0.1.0 で「不足」と判定される。
+
+- `packages/react/test/version.test.ts` が `VERSION` と `package.json` の一致を見ているので、`changeset version` の後に `pnpm test` を回せば検出される（版を上げた直後にテストが落ちるのは仕様どおり）
+- `release:check` は検出できない（今は両方 0.0.0 で一致する）。手順: `changeset version` → `version.ts` を手で合わせる → `pnpm test` → `pnpm release:check`
+- 自動化（ビルド時に `package.json` から埋め込む、など）は `packages/react/src` の変更になるため、この確認の範囲外。親への判断事項として記録済み
 
 ## 検査していないこと・残り
 
