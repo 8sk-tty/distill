@@ -20,7 +20,8 @@ export function record(status, name, detail = "") {
  */
 export function run(command, args, { cwd = REPO, logFile, env = {} } = {}) {
   const res = spawnSync(command, args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env } });
-  const output = `$ ${command} ${args.join(" ")}\n${res.stdout ?? ""}${res.stderr ?? ""}`;
+  const failure = [res.error?.message, res.signal && `killed by signal ${res.signal}`].filter(Boolean).join("; ");
+  const output = `$ ${command} ${args.join(" ")}\n${res.stdout ?? ""}${res.stderr ?? ""}${failure ? `${failure}\n` : ""}`;
   if (logFile) {
     mkdirSync(dirname(logFile), { recursive: true });
     appendFileSync(logFile, `${output}\n[exit ${res.status}]\n\n`);
@@ -71,10 +72,23 @@ export function parseJsonc(text) {
     } else if (ch === "/" && text[i + 1] === "*") {
       const end = text.indexOf("*/", i + 2);
       i = end === -1 ? text.length : end + 2;
+    } else if (ch === ",") {
+      // a trailing comma: the next token (after whitespace and comments) closes an object or array
+      let j = i + 1;
+      for (;;) {
+        while (j < text.length && /\s/.test(text[j])) j += 1;
+        if (text[j] === "/" && text[j + 1] === "/") while (j < text.length && text[j] !== "\n") j += 1;
+        else if (text[j] === "/" && text[j + 1] === "*") {
+          const end = text.indexOf("*/", j + 2);
+          j = end === -1 ? text.length : end + 2;
+        } else break;
+      }
+      if (text[j] !== "}" && text[j] !== "]") out += ch;
+      i += 1;
     } else {
       out += ch;
       i += 1;
     }
   }
-  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+  return JSON.parse(out);
 }

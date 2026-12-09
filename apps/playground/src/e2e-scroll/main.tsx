@@ -2,7 +2,8 @@
 // The renderer sits inside a fixed-height, overflow:auto <div>. Like a host that keeps the element in state
 // from a callback ref, the page passes `scrollElement={null}` ("not attached yet") on the first render and
 // the element itself when the spec calls `window.__attachScroll()` (it must be within the table's 1 s grace
-// period after the first render), without remounting.
+// period, which starts when the first page of data has arrived and the table would show virtual rows (narrow
+// tier), not at first render; until then it shows its loading placeholder), without remounting.
 // URL parameters: sample=clean/ref-table   rows=<ref total, default 100000>   viewportHeight=<container height px, default 500>
 import { DistillRenderer, type Resolver } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";

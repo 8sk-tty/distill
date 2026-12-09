@@ -8,11 +8,11 @@
 pnpm release:check              # ビルド → パック → 中身の検査 → 利用者側の確認（next build まで）
 pnpm release:check --skip-build # dist を作り直さない
 pnpm release:check --no-next    # next build を省く（UNVERIFIED と記録される）
-pnpm release:check --keep       # 一時ディレクトリを残す（失敗したときは常に残る）
+pnpm release:check --keep       # 一時ディレクトリを残す（失敗したとき・`UNVERIFIED` があるときは常に残り、パスが出る）
 ```
 
 - 実装: `scripts/release-check/`（Node の ESM のみ、追加の依存なし）
-- 一時ディレクトリは OS の temp 下に作る（リポジトリの外）。ログは `logs/` に残る
+- 一時ディレクトリは OS の temp 下に作る（リポジトリの外）。ログは `logs/` に残る。`FAIL` または `UNVERIFIED` があるときは削除せず、パスを出力する
 - 失敗（`FAIL`）が 1 つでもあれば終了コード 1。`UNVERIFIED`（オフラインの install で解決できなかったなど）は終了コード 0 だが、要約に必ず出る
 
 ## 検査の中身
@@ -65,3 +65,9 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 - 版を付けた `v1.0.0.json` は未対応（v1.0 で出す。ADR 0002）。公開 URL（GitHub Pages）の `$id` も未公開
 - 印刷の手動確認: [print-check.md](print-check.md)（Safari / Firefox / iOS は未確認）
 - ajv が `strict mode: use allowUnionTypes ...`（`datasets` の `rows`）の警告を出す。検証の結果には影響しないが、公開する JSON Schema を strict な ajv で読むと出る
+
+## 公開前に決めること（未決）
+
+- (a) 公開形態（OSS か社内用か）は未定。OSS なら MIT で、両パッケージに `license` と LICENSE ファイルを足し、`release:check` の必須ファイルに入れる
+- (b) `.changeset/config.json` の `access` は今 `restricted`。OSS 公開なら `public`
+- (c) `packages/react/src/version.ts` の `VERSION` は手書きの `0.0.0`。`changeset version` の後に合わせる必要がある（`release:check` と `version.test.ts` が不一致を検出する）

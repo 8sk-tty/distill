@@ -22,7 +22,9 @@ const PACKAGES = [
 
 /** Every string target of an `exports` map, with the path of conditions that led to it. */
 function exportTargets(node, path = []) {
+  if (node === null) return []; // `null` blocks a path; there is no file behind it
   if (typeof node === "string") return [{ path, target: node }];
+  if (Array.isArray(node)) return node.flatMap((value) => exportTargets(value, path)); // fallback list: every entry is a target, the index is not a condition
   return Object.entries(node).flatMap(([key, value]) => exportTargets(value, [...path, key]));
 }
 

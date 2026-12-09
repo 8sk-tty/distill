@@ -81,7 +81,7 @@ function nodeConsumer({ workDir, tarballs, logFile }) {
 async function jsonSchemaConsumer({ workDir, tarballs, logFile }) {
   const label = "consumer $schema (packed v1.json): validate with the repo's ajv";
   const dir = join(workDir, "consumers", "json-schema");
-  const installed = install(dir, { tarballs, logFile, dependencies: { [SCHEMA]: "TARBALL", zod: "^4.6.7" } });
+  const installed = install(dir, { tarballs, logFile, dependencies: { [SCHEMA]: "TARBALL", zod: readJson(join(REPO, "packages/schema/package.json")).peerDependencies?.zod ?? "^4.6.7" } });
   if (installed.status !== 0) return record("UNVERIFIED", label, `offline install failed (log: ${logFile})`);
 
   const doc = {

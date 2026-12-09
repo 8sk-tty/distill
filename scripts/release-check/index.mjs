@@ -4,7 +4,7 @@
 //
 // --skip-build  use the existing dist (the default builds everything first)
 // --no-next     skip `next build` of apps/example-next (it uses the workspace build, not the tarballs)
-// --keep        keep the temp dir (it is always kept when something fails; its path is printed)
+// --keep        keep the temp dir (it is always kept when something fails or is unverified; its path is printed)
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,6 +30,6 @@ console.log("\nSummary");
 for (const r of results) console.log(`  ${r.status.padEnd(10)} ${r.name}`);
 console.log(`\n${results.length - failed.length - unverified.length} ok, ${failed.length} failed, ${unverified.length} unverified`);
 
-if (failed.length === 0 && !args.has("--keep")) rmSync(workDir, { recursive: true, force: true });
+if (failed.length === 0 && unverified.length === 0 && !args.has("--keep")) rmSync(workDir, { recursive: true, force: true });
 else console.log(`work dir kept: ${workDir}`);
 process.exit(failed.length > 0 || !packed ? 1 : 0);
