@@ -66,7 +66,7 @@ test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)
   for (const [name, entry] of Object.entries(manifest.compat)) {
     test(`compat/${name}`, async ({ page }) => {
       await page.goto(e2eUrl(`compat/${name}`));
-      // parser codes, plus renderer_too_old when the sample sets rendererVersion (the page runs VERSION 0.0.0)
+      // parser codes, plus renderer_too_old when the sample sets rendererVersion (the page runs this package's VERSION, below 9.0.0)
       const expected = [...entry.parser, ...(entry.rendererVersion ? (entry.parserWithVersion ?? []) : [])].sort();
       const events = await eventsSettledAt(page, expected.length === 0 ? 0 : 1);
       if (expected.length > 0) {

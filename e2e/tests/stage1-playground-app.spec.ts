@@ -155,7 +155,7 @@ test.describe("diagnostics navigation", () => {
   test("with a duplicate key the diagnostic selects the LAST copy (the one JSON.parse keeps)", async ({ page }) => {
     await page.goto("/?sample=clean/kpi-dashboard");
     const editor = page.getByTestId("json-editor");
-    // The first copy is satisfied by the renderer (0.0.0); the last one (9.0.0) is too new and is the kept value.
+    // The first copy is satisfied by any renderer version (minRenderer 0.0.0); the last one (9.0.0) is too new and is the kept value.
     const text = (await editor.inputValue()).replace("{", '{\n  "minRenderer": "0.0.0",\n  "minRenderer": "9.0.0",');
     await editor.fill(text);
     const item = page.locator('[data-testid="schema-diagnostic"][data-code="renderer_too_old"][data-path="minRenderer"]');

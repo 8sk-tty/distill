@@ -136,10 +136,10 @@ test.describe("(b) compat samples render tolerantly", () => {
 
         await expect(root(page)).toBeVisible();
         const banner = page.locator('[data-distill-root] [data-tone="warning"]');
-        // The e2e page passes no rendererVersion, so the parser runs with this package's VERSION (0.0.0)
+        // The e2e page passes no rendererVersion, so the parser runs with this package's VERSION (0.1.0 at the time of writing)
         // and `min-renderer-too-new` (minRenderer 9.0.0) is too new for it: the banner IS shown and the
         // codes are exactly the manifest's `parserWithVersion` (`renderer_too_old`). The manifest's own
-        // `rendererVersion` (0.1.0) is the version its parser test runs with; 0.0.0 < 0.1.0 < 9.0.0, so the
+        // `rendererVersion` (0.1.0) is the version its parser test runs with; VERSION <= 0.1.0 < 9.0.0, so the
         // same case applies. Every other sample has no minRenderer: no banner, the manifest's `parser` codes.
         let expected: string[];
         if (name === "min-renderer-too-new") {
