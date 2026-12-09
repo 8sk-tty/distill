@@ -210,8 +210,12 @@ button.pg-item:focus-visible {
   opacity: 0.5;
 }
 
-/* Ctrl+P: back to normal flow, so nothing clips the preview and the browser prints all of it. Keep this last. */
+/* Ctrl+P: only the report prints (no header, no editor pane), back in normal flow so nothing clips the preview and the browser prints all of it. Keep this last. */
 @media print {
+  .pg-header,
+  .pg-left {
+    display: none;
+  }
   .pg-app {
     display: block;
     height: auto;

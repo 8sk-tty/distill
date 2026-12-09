@@ -248,6 +248,12 @@ test.describe("desktop two-pane layout", () => {
     await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length >= 3);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
+    // Only the report prints: the header and the editor pane (editor, status, diagnostics) are not rendered.
+    await expect(page.locator("header.pg-header")).toHaveCSS("display", "none");
+    await expect(page.getByTestId("pane-left")).toHaveCSS("display", "none");
+    await expect(page.getByTestId("json-editor")).toBeHidden();
+    await expect(page.getByTestId("pane-right")).toBeVisible();
+
     const m = await page.evaluate(() => {
       const root = document.querySelector("[data-distill-root]") as HTMLElement;
       const r = root.getBoundingClientRect();
