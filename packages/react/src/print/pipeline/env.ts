@@ -60,6 +60,22 @@ export function waitForCopyReady(container: HTMLElement, signal: AbortSignal, ca
   return waitForSettledCopy(domProbe(container), signal, capMs);
 }
 
+/** The "user is back" fallback over the browser's own events: window focus and tab visibility, after a grace period. Shared by the button pipeline and the Ctrl+P snapshot. */
+export function armBrowserReturn(cb: () => void): () => void {
+  return armReturnFallback(cb, {
+    graceMs: RETURN_GRACE_MS,
+    isVisible: () => document.visibilityState !== "hidden",
+    listen: (handler) => {
+      window.addEventListener("focus", handler);
+      document.addEventListener("visibilitychange", handler);
+      return () => {
+        window.removeEventListener("focus", handler);
+        document.removeEventListener("visibilitychange", handler);
+      };
+    },
+  });
+}
+
 /**
  * @param setMounted mounts / unmounts the portal (a React state setter of the pipeline hook).
  * @param canPrint whether there is a print tree to render at all (false for an unreadable document).
@@ -75,18 +91,6 @@ export function createBrowserEnv(setMounted: (on: boolean) => void, canPrint: ()
       window.addEventListener("afterprint", cb);
       return () => window.removeEventListener("afterprint", cb);
     },
-    onReturn: (cb) =>
-      armReturnFallback(cb, {
-        graceMs: RETURN_GRACE_MS,
-        isVisible: () => document.visibilityState !== "hidden",
-        listen: (handler) => {
-          window.addEventListener("focus", handler);
-          document.addEventListener("visibilitychange", handler);
-          return () => {
-            window.removeEventListener("focus", handler);
-            document.removeEventListener("visibilitychange", handler);
-          };
-        },
-      }),
+    onReturn: armBrowserReturn,
   };
 }
