@@ -177,3 +177,119 @@ test.describe("diagnostics navigation", () => {
     expect(await editor.evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(0);
   });
 });
+
+// Fix round 2: desktop two-pane layout. From 1000px up the page fills the viewport, the header stays, and the editor
+// pane and the preview pane scroll on their own; Ctrl+P (print media) puts everything back into normal flow.
+test.describe("desktop two-pane layout", () => {
+  const box = (loc: Locator) =>
+    loc.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+
+  test("≥1000px: the document does not scroll; the preview pane scrolls while the header and the editor stay", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/?sample=clean/monthly-report&mode=report");
+    const right = page.getByTestId("pane-right");
+    const left = page.getByTestId("pane-left");
+    await expect(page.getByTestId("preview").locator("[data-distill-block]").first()).toBeVisible();
+
+    const metrics = await page.evaluate(() => ({ doc: document.documentElement.scrollHeight, inner: window.innerHeight }));
+    expect(metrics.doc, "the document itself does not scroll").toBeLessThanOrEqual(metrics.inner);
+    for (const pane of [left, right]) {
+      expect(await pane.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
+      expect(await pane.evaluate((el) => getComputedStyle(el).minHeight)).toBe("0px");
+    }
+    // the report is taller than the pane, so the pane scrolls
+    await expect.poll(() => right.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
+
+    const header = page.locator("header.pg-header");
+    const editor = page.getByTestId("json-editor");
+    const before = { header: await box(header), editor: await box(editor) };
+    await right.evaluate((el) => el.scrollTo(0, 400));
+    await expect.poll(() => right.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+    expect(await page.evaluate(() => window.scrollY), "the window did not scroll").toBe(0);
+    expect(await box(header)).toEqual(before.header);
+    expect(await box(editor), "the editor stays where it was").toEqual(before.editor);
+    await expect(editor).toBeInViewport();
+    await expect(header).toBeInViewport();
+
+    // the editor pane scrolls on its own too: the preview does not move
+    const scrolled = await right.evaluate((el) => el.scrollTop);
+    await left.evaluate((el) => el.scrollTo(0, 99999));
+    expect(await right.evaluate((el) => el.scrollTop)).toBe(scrolled);
+  });
+
+  test("the scroll box has 16px of padding and .pg-preview's CSS width is still the chosen width", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/?sample=clean/monthly-report&width=390");
+    const preview = page.getByTestId("preview");
+    await expect(preview).toHaveCSS("width", "390px");
+    const scrollBox = page.locator(".pg-scroll");
+    for (const side of ["top", "right", "bottom", "left"]) await expect(scrollBox).toHaveCSS(`padding-${side}`, "16px");
+    await expect(preview).toHaveCSS("padding-left", "0px");
+  });
+
+  test("<1000px: stacked and usable, the document scrolls and no pane clips", async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 700 });
+    await page.goto("/?sample=clean/monthly-report&mode=report");
+    await expect(page.getByTestId("preview").locator("[data-distill-block]").first()).toBeVisible();
+    for (const id of ["pane-left", "pane-right"]) expect(await page.getByTestId(id).evaluate((el) => getComputedStyle(el).overflowY)).toBe("visible");
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(700);
+  });
+
+  test("Ctrl+P: under print media nothing clips the preview; the print tree is whole and its charts stay inside it", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/?sample=clean/monthly-report&mode=report");
+    await expect(page.getByTestId("preview").locator("[data-distill-block]").first()).toBeVisible();
+    await page.emulateMedia({ media: "print" });
+    // What the browser does for Ctrl+P: beforeprint swaps in the print tree (committed synchronously).
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length >= 3);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+    const m = await page.evaluate(() => {
+      const root = document.querySelector("[data-distill-root]") as HTMLElement;
+      const r = root.getBoundingClientRect();
+      const clipping: string[] = [];
+      for (let el: HTMLElement | null = root; el && el !== document.documentElement; el = el.parentElement) {
+        const cs = getComputedStyle(el);
+        if (cs.overflowX !== "visible" || cs.overflowY !== "visible") clipping.push(`${el.className || el.tagName}: ${cs.overflowX}/${cs.overflowY}`);
+        if (el !== root && cs.height === `${window.innerHeight}px`) clipping.push(`${el.className || el.tagName}: height ${cs.height}`);
+      }
+      const charts = [...root.querySelectorAll("svg.recharts-surface")].map((svg) => svg.getBoundingClientRect());
+      return {
+        clipping,
+        bottom: r.bottom + window.scrollY,
+        doc: document.documentElement.scrollHeight,
+        root: { left: r.left, right: r.right, width: r.width },
+        overflow: Math.max(0, ...charts.map((c) => c.right - r.right), ...charts.map((c) => r.left - c.left)),
+        charts: charts.length,
+        docScrollWidth: document.documentElement.scrollWidth,
+        docClientWidth: document.documentElement.clientWidth,
+      };
+    });
+    expect(m.clipping, "no ancestor of the print tree clips or is viewport-high").toEqual([]);
+    expect(m.doc, "the document is as tall as the whole print tree").toBeGreaterThanOrEqual(m.bottom - 1);
+    expect(m.bottom, "the print tree is taller than the screen, so it really had to flow").toBeGreaterThan(720);
+    expect(m.charts).toBeGreaterThanOrEqual(3);
+    console.log(`PLAYGROUND-CTRLP chart overflow beyond the print tree: ${m.overflow}px (root ${m.root.width}px)`);
+    expect(m.overflow, "charts stay inside the print tree").toBeLessThanOrEqual(0.5);
+    expect(m.docScrollWidth, "no horizontal overflow").toBeLessThanOrEqual(m.docClientWidth + 0.5);
+
+    // A real print lays out at the A4 content width (186mm = 703px), where the <1000px layout applies: charts still inside the tree.
+    await page.setViewportSize({ width: 703, height: 1000 });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const a4 = await page.evaluate(() => {
+      const root = document.querySelector("[data-distill-root]") as HTMLElement;
+      const r = root.getBoundingClientRect();
+      const charts = [...root.querySelectorAll("svg.recharts-surface")].map((svg) => svg.getBoundingClientRect());
+      return { rootWidth: r.width, overflow: Math.max(0, ...charts.map((c) => c.right - r.right), ...charts.map((c) => r.left - c.left)), scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
+    });
+    console.log(`PLAYGROUND-CTRLP at 703px: chart overflow beyond the print tree ${a4.overflow}px, root ${a4.rootWidth}px, page scrollWidth ${a4.scrollWidth} vs ${a4.clientWidth}`);
+    expect(a4.overflow, "charts stay inside the print tree at the A4 content width").toBeLessThanOrEqual(0.5);
+    expect(a4.scrollWidth, "no horizontal overflow at the A4 content width").toBeLessThanOrEqual(a4.clientWidth + 0.5);
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await page.emulateMedia({ media: null });
+  });
+});

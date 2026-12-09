@@ -142,7 +142,7 @@ export function App() {
       </header>
 
       <main className="pg-main">
-        <div className="pg-left">
+        <div className="pg-left" data-testid="pane-left">
           <label className="pg-editor-label" htmlFor="pg-editor">
             Document JSON
           </label>
@@ -155,7 +155,7 @@ export function App() {
           <RendererDiagnostics entries={entries} />
         </div>
 
-        <div className="pg-right">
+        <div className="pg-right" data-testid="pane-right">
           <div className="pg-scroll">
             <div data-testid="preview" className="pg-preview" data-stale={!analysis.ok} style={{ width: width ?? "100%" }}>
               {last === undefined ? (
