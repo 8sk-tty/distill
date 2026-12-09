@@ -35,8 +35,14 @@ jobs:
       - run: pnpm check:consumers
 
   e2e:
+    # 2 コアのランナーでは 1 worker になり全体で約 18 分かかるので、4 ジョブに分けて同時に回す
+    name: e2e (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -48,15 +54,15 @@ jobs:
       # example-next と CSS ホストは dist を読むので先にビルドする
       - run: pnpm build
       - run: pnpm --filter distill-e2e exec playwright install --with-deps chromium
-      # 基準画像（E2E_BASELINES）は darwin のものしか無いので CI では回さない。性能（E2E_PERF）も回さない
-      - run: pnpm e2e
+      # 基準画像（E2E_BASELINES）は darwin 用しか無いので CI では回さない。性能（E2E_PERF）も回さない
+      - run: pnpm --filter distill-e2e exec playwright test --shard=${{ matrix.shard }}/4
         env:
           E2E_HOSTS: "1"
           E2E_NEXT: "1"
       - if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             e2e/test-results
             e2e/playwright-report
