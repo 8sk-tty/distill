@@ -33,3 +33,31 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter @8sk-tty/distill-schema smoke
       - run: pnpm check:consumers
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # example-next と CSS ホストは dist を読むので先にビルドする
+      - run: pnpm build
+      - run: pnpm --filter distill-e2e exec playwright install --with-deps chromium
+      # 基準画像（E2E_BASELINES）は darwin のものしか無いので CI では回さない。性能（E2E_PERF）も回さない
+      - run: pnpm e2e
+        env:
+          E2E_HOSTS: "1"
+          E2E_NEXT: "1"
+      - if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-report
+          path: |
+            e2e/test-results
+            e2e/playwright-report
+          retention-days: 7
