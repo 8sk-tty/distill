@@ -257,6 +257,18 @@ test.describe("desktop two-pane layout", () => {
     await expect(page.getByTestId("json-editor")).toBeHidden();
     await expect(page.getByTestId("pane-right")).toBeVisible();
 
+    // The screen gray (body, wrappers) must not print: the canvas takes the body background, so a gray body would fill the space below the report on the last page.
+    const backgrounds = await page.evaluate(() => {
+      const found: string[] = [];
+      const clear = (bg: string) => bg === "rgba(0, 0, 0, 0)" || bg === "transparent" || bg === "rgb(255, 255, 255)";
+      for (let el: HTMLElement | null = (document.querySelector("[data-distill-root]") as HTMLElement).parentElement; el; el = el.parentElement) {
+        const bg = getComputedStyle(el).backgroundColor;
+        if (!clear(bg)) found.push(`${el.className || el.tagName}: ${bg}`);
+      }
+      return found;
+    });
+    expect(backgrounds, "every wrapper around the print tree, up to <html>, is white or transparent in print").toEqual([]);
+
     const m = await page.evaluate(() => {
       const root = document.querySelector("[data-distill-root]") as HTMLElement;
       const r = root.getBoundingClientRect();

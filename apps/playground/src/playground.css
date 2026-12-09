@@ -212,6 +212,10 @@ button.pg-item:focus-visible {
 
 /* Ctrl+P: only the report prints (no header, no editor pane, not narrowed by the width picker), back in normal flow so nothing clips the preview and the browser prints all of it. Keep this last. */
 @media print {
+  /* The body background becomes the page canvas: the screen gray would fill the rest of the last page. */
+  body {
+    background: #fff;
+  }
   .pg-header,
   .pg-left {
     display: none;
