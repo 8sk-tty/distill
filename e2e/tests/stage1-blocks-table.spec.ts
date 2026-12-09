@@ -278,3 +278,47 @@ test("monthly-report: the ref table renders in report mode without breaking the 
   await expect(block(page, "orders-table")).toBeVisible();
   expect(await pageOverflowX(page)).toBeLessThanOrEqual(0);
 });
+
+// ---------------------------------------------------------------------------------------
+// Narrow tier with a host scroll container whose element attaches after the first render.
+// Host page: apps/playground/e2e-scroll.html (scrollElement is null first, then the container).
+// ---------------------------------------------------------------------------------------
+
+test.describe("ref table, narrow (390px), host scrollElement attached late", () => {
+  test("the table waits for the container, then virtualizes inside it instead of falling back", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/e2e-scroll.html?rows=100000&viewportHeight=500");
+    const root = page.locator("[data-distill-root]");
+    const host = page.getByTestId("host-scroller");
+    const table = block(page, "orders-table");
+    await expect(root).toHaveAttribute("data-distill-tier", "narrow");
+    await page.waitForFunction(() => typeof (window as unknown as { __attachScroll?: unknown }).__attachScroll === "function");
+
+    // 1. scrollElement === null: no rows, and the ready signal is held back (the grace is 1 s; this runs well inside it)
+    await expect(table.locator("tbody tr[aria-rowindex]")).toHaveCount(0);
+    await expect(root).not.toHaveAttribute("data-distill-ready", "true");
+
+    // 2. attach the element after the first render (no remount): rows appear and the table settles
+    await page.evaluate(() => (window as unknown as { __attachScroll: () => void }).__attachScroll());
+    await expect(table.locator("tbody tr[aria-rowindex]").first()).toBeVisible();
+    await expect(root).toHaveAttribute("data-distill-ready", "true");
+
+    // 3. the host container scrolls vertically; the table's own scroller does not (it only scrolls sideways)
+    const dims = await page.evaluate(() => {
+      const hostEl = document.querySelector('[data-testid="host-scroller"]') as HTMLElement;
+      const own = document.querySelector('[data-distill-block="orders-table"] [data-distill-table-scroller]') as HTMLElement;
+      return { hostSh: hostEl.scrollHeight, hostCh: hostEl.clientHeight, ownSh: own.scrollHeight, ownCh: own.clientHeight };
+    });
+    expect(dims.hostSh).toBeGreaterThan(dims.hostCh); // 100k virtual rows live in the host container
+    expect(dims.ownSh).toBeLessThanOrEqual(dims.ownCh); // not the fallback: no inner vertical scroller in the block
+    const bound = visibleRows(dims.hostCh) + 2 * DOM_ROW_MARGIN;
+    expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
+
+    // 4. scrolling the container, not the window, renders the last rows
+    await host.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(table.locator('tbody tr[aria-rowindex="100001"]')).toHaveCount(1);
+    expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
+    expect(await host.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});
