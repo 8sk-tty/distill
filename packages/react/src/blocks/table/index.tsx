@@ -53,7 +53,7 @@ interface ViewProps {
 
 /**
  * A host scroll container that is `null` is "not attached yet": the table waits for it. If it is still
- * `null` after the grace, the table scrolls with the page instead (readiness never waits for the timeout)
+ * `null` after the grace, the table scrolls inside its own block instead (readiness never waits for the timeout)
  * and keeps doing so for the life of the mount, even if the element attaches later (no remount).
  */
 function useScrollElementWithGrace(scrollElement: HTMLElement | null | undefined): HTMLElement | null | undefined {

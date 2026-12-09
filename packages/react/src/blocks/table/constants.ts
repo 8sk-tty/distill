@@ -15,5 +15,5 @@ export const DATETIME_COLUMN_WIDTH_PX = 176;
 export const INITIAL_REQUEST_END = SCROLLER_MAX_ROWS + OVERSCAN_ROWS;
 /** Set on the block root: "success" | "empty" | "error" once the table has reported. */
 export const SETTLED_ATTR = "data-distill-settled";
-/** How long a virtual table waits for a host scroll container that is still `null`, before it scrolls with the page. */
+/** How long a virtual table waits for a host scroll container that is still `null`, before it scrolls inside its own block. */
 export const SCROLL_ELEMENT_GRACE_MS = 1000;

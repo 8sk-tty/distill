@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../../packages/react/src/internal/constants.ts";
+import { SCROLLER_MAX_HEIGHT_PX } from "../../packages/react/src/blocks/table/constants.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 const EVIDENCE = join(import.meta.dirname, "../../.devflow/evidence");
@@ -228,24 +229,29 @@ for (const mode of MODES) {
 }
 
 test.describe("ref table, narrow (390px)", () => {
-  test(`no inner vertical scroll: the page scrolls, rows stay within the bound, the table scrolls horizontally`, async ({ page }) => {
+  // Fix round 2 (option A): the narrow tier scrolls inside the block like wide (no page-height paging).
+  test(`inner vertical scroll: bounded block, rows stay within the bound, the table also scrolls horizontally`, async ({ page }) => {
     await open(page, "clean/ref-table", { mode: "dashboard", rows: 100_000 }, 390);
     const table = block(page, "orders-table");
     const scroller = table.locator("[data-distill-table-scroller]");
     await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-tier", "narrow"); // the real tier measurement
     await expect(table.locator("tbody tr[aria-rowindex]").first()).toBeVisible();
     const dims = await scroller.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, sw: el.scrollWidth, cw: el.clientWidth, oy: getComputedStyle(el).overflowY }));
-    // no vertical scroll container: it grows with the 100k virtual rows and the page scrolls
-    expect(dims.sh).toBeLessThanOrEqual(dims.ch + 1);
+    expect(dims.oy).toBe("auto");
+    expect(dims.sh).toBeGreaterThan(dims.ch); // a real vertical scroll container: 100k virtual rows inside it
+    expect(dims.ch).toBeLessThanOrEqual(SCROLLER_MAX_HEIGHT_PX);
     expect(dims.sw).toBeGreaterThan(dims.cw); // 5 columns do not fit in 390px: horizontal scroll inside the block
     expect(await pageOverflowX(page)).toBeLessThanOrEqual(0);
-    const viewportHeight = await page.evaluate(() => window.innerHeight); // the page scrolls: its viewport is the virtualiser's
-    const bound = visibleRows(viewportHeight) + DOM_ROW_MARGIN;
+    // the document does not grow with the rows (390px, 100k rows): far below 100k x the row height
+    const docHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+    expect(docHeight).toBeLessThan(3000);
+    const bound = visibleRows(dims.ch) + DOM_ROW_MARGIN;
     expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
-    // scroll the page to the end
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // scroll the block to the end, not the page
+    await scroller.evaluate((el) => (el.scrollTop = el.scrollHeight));
     await expect(table.locator('tbody tr[aria-rowindex="100001"]')).toHaveCount(1);
     expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(3000);
     mkdirSync(EVIDENCE, { recursive: true });
     await page.screenshot({ path: join(EVIDENCE, "table-ref-narrow-390.png") });
   });

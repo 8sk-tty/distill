@@ -214,7 +214,7 @@ export interface DistillRendererProps {
   onStateChange?(state: DistillState): void;
   /** Milliseconds before an unsettled block counts as an error. Default 10000. */
   readyTimeout?: number;
-  /** Scroll container for virtual tables on narrow screens (default: the page). */
+  /** Scroll container for virtual tables on narrow screens. Without it they scroll inside their own block. */
   scrollElement?: HTMLElement | null;
   /** Added to the root element only. */
   className?: string;

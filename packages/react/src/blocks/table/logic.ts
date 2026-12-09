@@ -170,7 +170,7 @@ export function rowsToJudge(range: readonly [number, number] | undefined, total:
 /**
  * Narrow tier with a host scroll container whose ref is not attached yet (`scrollElement === null`):
  * a virtual table has nothing to scroll against, so the block waits (placeholder, no settle).
- * `undefined` means "use the page".
+ * `undefined` means "no host scroller: scroll inside the block".
  */
 export function awaitsScrollElement(tier: string, scrollElement: unknown, kind: "inline" | "ref", total: number): boolean {
   return tier === "narrow" && scrollElement === null && shouldVirtualize(kind, total);
@@ -195,7 +195,7 @@ export function settleResetKey(input: {
 
 /**
  * The scroll container a table uses. Once the grace for a not-yet-attached one (`null`) is over
- * (`fellBack`) the table scrolls with the page (`undefined`) for the rest of its life, even if the host
+ * (`fellBack`) the table scrolls inside its own block (`undefined`) for the rest of its life, even if the host
  * attaches its element later: switching then would remount the view while the ready latch was already
  * judged against the first one.
  */

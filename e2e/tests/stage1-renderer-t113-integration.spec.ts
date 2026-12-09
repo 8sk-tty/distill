@@ -45,9 +45,8 @@ const shot = async (page: Page, file: string) => {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   console.log(`[T1.13 shot] ${file}: page height ${height}px`);
   if (height > 16_000) {
-    // By design (blocks/table/screen-table.tsx, narrow tier): the table is window-virtualised, the PAGE
-    // scrolls, and spacer rows give it the height of all 100 000 rows (3.6 million px). Chromium cannot
-    // capture a page that tall, so the evidence is the top 2400 px (a taller viewport, same width).
+    // Since fix round 2 the 100k-row table scrolls inside its block at every tier, so pages stay short.
+    // Guard kept for a page taller than Chromium can capture: the evidence is then the top 2400 px.
     const width = page.viewportSize()?.width ?? 390;
     await page.setViewportSize({ width, height: 2400 });
     await frames(page);
