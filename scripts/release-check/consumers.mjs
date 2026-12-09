@@ -1,10 +1,10 @@
 // Consumer checks against the PACKED tarballs, in temp dirs outside the repository.
 // Installs run with --offline from the local pnpm store; if a package is missing from the store the check is
 // recorded as UNVERIFIED (with the reason), never skipped silently.
+import { createRequire } from "node:module";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import { gzipSize, kb, readJson, record, REPO, run } from "./lib.mjs";
+import { gzipSize, kb, parseJsonc, readJson, record, REPO, run } from "./lib.mjs";
 
 const SCHEMA = "@8sk-tty/distill-schema";
 const REACT = "@8sk-tty/distill";
@@ -13,14 +13,13 @@ const TSC = join(REPO, "node_modules/typescript/bin/tsc");
 /** Writes package.json (tarballs as file: deps, both overridden so distill's own dependency on the schema resolves to the tarball) and installs offline. */
 function install(dir, { tarballs, dependencies, devDependencies = {}, logFile }) {
   mkdirSync(dir, { recursive: true });
-  const fileDeps = {};
-  for (const name of Object.keys(dependencies)) if (dependencies[name] === "TARBALL") fileDeps[name] = `file:${tarballs[name]}`;
+  const withTarballs = (deps) => Object.fromEntries(Object.entries(deps).map(([name, range]) => [name, range === "TARBALL" ? `file:${tarballs[name]}` : range]));
   const manifest = {
     name: "release-check-consumer",
     private: true,
     type: "module",
-    dependencies: { ...dependencies, ...fileDeps },
-    devDependencies,
+    dependencies: withTarballs(dependencies),
+    devDependencies: withTarballs(devDependencies),
   };
   writeFileSync(join(dir, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
   // pnpm 12 reads overrides from pnpm-workspace.yaml (the "pnpm" field in package.json is ignored).
@@ -44,8 +43,8 @@ function typecheckConsumer({ name, repoDir, workDir, tarballs, logFile }) {
   cpSync(join(REPO, repoDir, "src"), join(dir, "src"), { recursive: true });
   // The repo's tsconfig extends ../../../tsconfig.base.json; flatten it so it works outside the repo.
   const base = JSON.parse(readFileSync(join(REPO, "tsconfig.base.json"), "utf8")).compilerOptions;
-  // The consumer tsconfig has full-line // comments (JSONC); drop them before parsing.
-  const own = JSON.parse(readFileSync(join(REPO, repoDir, "tsconfig.json"), "utf8").replace(/^\s*\/\/.*$/gm, ""));
+  // The consumer tsconfig is JSONC (comments).
+  const own = parseJsonc(readFileSync(join(REPO, repoDir, "tsconfig.json"), "utf8"));
   writeFileSync(join(dir, "tsconfig.json"), `${JSON.stringify({ compilerOptions: { ...base, ...own.compilerOptions }, include: own.include }, null, 2)}\n`);
 
   const tsc = run("node", [TSC, "-p", "tsconfig.json"], { cwd: dir, logFile });
@@ -94,7 +93,9 @@ async function jsonSchemaConsumer({ workDir, tarballs, logFile }) {
   const docPath = join(dir, "report.json");
   writeFileSync(docPath, `${JSON.stringify(doc, null, 2)}\n`);
 
-  const { default: Ajv2020 } = await import(pathToFileURL(join(REPO, "packages/schema/node_modules/ajv/dist/2020.js")).href);
+  // ajv is a devDependency of the schema package: resolve it the way that package would.
+  const ajvModule = createRequire(join(REPO, "packages/schema/package.json"))("ajv/dist/2020.js");
+  const Ajv2020 = ajvModule.default ?? ajvModule;
   const schemaPath = join(dir, doc.$schema); // what an editor does with a relative $schema
   if (!existsSync(schemaPath)) return record("FAIL", label, `${doc.$schema} does not resolve in the installed package`);
   const validate = new Ajv2020({ allErrors: true, validateFormats: false }).compile(JSON.parse(readFileSync(schemaPath, "utf8")));
@@ -148,13 +149,23 @@ function nextBuild({ workDir }) {
   record(result.status === 0 ? "ok" : "FAIL", label, `exit ${result.status} (log: ${logFile})`);
 }
 
+/** A check that throws (a missing file, a parse error) is recorded as FAIL, so the summary and the exit code always happen. */
+async function guarded(label, check) {
+  try {
+    await check();
+  } catch (error) {
+    record("FAIL", label, `the check itself crashed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 export async function checkConsumers({ workDir, tarballs, withNext }) {
   const logFile = join(workDir, "logs", "consumers.log");
-  typecheckConsumer({ name: "react18", repoDir: "e2e/consumers/react18", workDir, tarballs, logFile });
-  typecheckConsumer({ name: "react19", repoDir: "e2e/consumers/react19", workDir, tarballs, logFile });
-  nodeConsumer({ workDir, tarballs, logFile });
-  await jsonSchemaConsumer({ workDir, tarballs, logFile });
-  viteConsumer({ workDir, tarballs, logFile });
-  if (withNext) nextBuild({ workDir });
+  const args = { workDir, tarballs, logFile };
+  await guarded("consumer react18 (packed tarballs): typecheck", () => typecheckConsumer({ name: "react18", repoDir: "e2e/consumers/react18", ...args }));
+  await guarded("consumer react19 (packed tarballs): typecheck", () => typecheckConsumer({ name: "react19", repoDir: "e2e/consumers/react19", ...args }));
+  await guarded("consumer node ESM (packed schema tarball)", () => nodeConsumer(args));
+  await guarded("consumer $schema (packed v1.json)", () => jsonSchemaConsumer(args));
+  await guarded("consumer Vite build (packed tarballs)", () => viteConsumer(args));
+  if (withNext) await guarded("apps/example-next: next build", () => nextBuild({ workDir }));
   else record("UNVERIFIED", "apps/example-next: next build", "skipped (--no-next)");
 }

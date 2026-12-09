@@ -40,7 +40,8 @@ export function Report({ document }: { document: unknown }) {
 | `useDistillPrint(ref)` | 印刷ボタン用フック。`{ print, status }`（`status` は `"idle" \| "preparing" \| "printing"`） |
 | `defineBlock({ name, props, component, async? })` | カスタムブロックの定義 |
 | `VERSION` | このパッケージの版（`minRenderer` の判定に使う） |
-| スキーマ側の再エクスポート | `documentSchema`、`insightSchema`、`toJSONSchema`、`parseDocument`、`safeParseDocument`、型（`DistillDocument`、`Block`、`Dataset`、`Format` など） |
+| 型だけの再エクスポート | `@8sk-tty/distill-schema` の型 `DistillDocument`、`Cell`、`Column`、`Diagnostic`、`Format`、`Row`。関数や Zod スキーマ（`parseDocument` / `safeParseDocument` / `documentSchema` / `toJSONSchema` など）は再エクスポートしない。それらは `@8sk-tty/distill-schema` から import する |
+| 型 | `DistillRendererProps`、`DistillHandle`、`DistillState`、`BlockDefinition`、`BlockComponentProps`、`Resolver`、`ResolverQuery`、`ResolverResult`、`Mode`、`Target`、`Tier`、`Theme`、`PrintStatus`、`UseDistillPrint` ほか |
 
 ### `DistillRenderer` の props
 
@@ -111,7 +112,7 @@ import "@8sk-tty/distill/styles.css";
 
 - `layout`: `colSpan`（1〜12）と、モード別の上書き `layout.dashboard.colSpan` / `layout.report.colSpan` が v0.1 で反映される。`layout.narrow` / `layout.medium` / `layout.slides` と `order` は受け付けるが反映しない
 - `chartType` の値: `bar` / `line` / `area` / `pie` / `donut` / `scatter` / `heatmap` / `funnel` / `waterfall`。v0.1 で描けるのは `bar` / `line` / `area` だけで、残りは予約値（代替表示と警告）
-- `insight` を LLM に書かせるときは `insightSchema`（全キー必須、無いものは `null`）を厳格な構造化出力に使う。`{ id, type: "insight", props }` で包んで文書に入れる
+- `insight` を LLM に書かせるときは `@8sk-tty/distill-schema` の `insightSchema`（全キー必須、無いものは `null`）を厳格な構造化出力に使う。`{ id, type: "insight", props }` で包んで文書に入れる
 
 **ブロック種別と列挙値は v1 の中で増えることがある。網羅的な分岐には既定の枝を置く。**
 

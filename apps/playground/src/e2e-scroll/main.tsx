@@ -20,13 +20,23 @@ const doc = samples[name];
 type RefDataset = { type?: string; sourceKey?: string; columns?: Column[] };
 const resolvers: Record<string, Resolver> = {};
 for (const ds of Object.values((doc as { datasets?: Record<string, RefDataset> }).datasets ?? {})) {
-  if (ds.type === "ref" && ds.sourceKey && !(ds.sourceKey in resolvers)) resolvers[ds.sourceKey] = mockResolver(ds.columns ?? [], rows);
+  if (ds.type === "ref" && ds.sourceKey && !(ds.sourceKey in resolvers)) {
+    const inner = mockResolver(ds.columns ?? [], rows);
+    // counts finished resolver calls, so the spec can tell "still loading" from "data in, waiting for the scroll element"
+    resolvers[ds.sourceKey] = async (query) => {
+      const result = await inner(query);
+      window.__resolved = (window.__resolved ?? 0) + 1;
+      return result;
+    };
+  }
 }
 
 declare global {
   interface Window {
     /** Hands the host container to the renderer as `scrollElement` (it was `null` until now). */
     __attachScroll?: () => void;
+    /** Number of resolver calls that have returned. */
+    __resolved?: number;
   }
 }
 

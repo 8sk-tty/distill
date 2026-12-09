@@ -51,3 +51,30 @@ export const gzipSize = (buffer) => gzipSync(buffer, { level: 9 }).length;
 export const kb = (bytes) => `${(bytes / 1024).toFixed(1)} kB`;
 
 export const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+
+/**
+ * Parses JSONC (comments and trailing commas), as used by tsconfig.json. TypeScript 7 has no JS API to call
+ * (`ts.parseConfigFileTextToJson` is gone), so this scans the text once and skips comments outside strings.
+ */
+export function parseJsonc(text) {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j + 1;
+    } else if (ch === "/" && text[i + 1] === "/") {
+      while (i < text.length && text[i] !== "\n") i += 1;
+    } else if (ch === "/" && text[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2);
+      i = end === -1 ? text.length : end + 2;
+    } else {
+      out += ch;
+      i += 1;
+    }
+  }
+  return JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
+}

@@ -291,15 +291,39 @@ test.describe("ref table, narrow (390px), host scrollElement attached late", () 
     const root = page.locator("[data-distill-root]");
     const host = page.getByTestId("host-scroller");
     const table = block(page, "orders-table");
-    await expect(root).toHaveAttribute("data-distill-tier", "narrow");
     await page.waitForFunction(() => typeof (window as unknown as { __attachScroll?: unknown }).__attachScroll === "function");
 
-    // 1. scrollElement === null: no rows, and the ready signal is held back (the grace is 1 s; this runs well inside it)
-    await expect(table.locator("tbody tr[aria-rowindex]")).toHaveCount(0);
-    await expect(root).not.toHaveAttribute("data-distill-ready", "true");
-
-    // 2. attach the element after the first render (no remount): rows appear and the table settles
-    await page.evaluate(() => (window as unknown as { __attachScroll: () => void }).__attachScroll());
+    // 1+2. Wait until the table is waiting, and attach the element in the SAME page task. Waiting = the first page has
+    // come back (the page counts resolver results) and the block still shows its loading placeholder with no rows
+    // (the narrow tier holds the table back, `Loading`, until the host element is there). The grace is 1 s from the
+    // moment the data lands, so no Playwright round trip or assertion may sit between seeing this and attaching. The
+    // page records the ready attribute at that moment; the assertions run afterwards.
+    const readyWhileWaiting = await page.evaluate(
+      () =>
+        new Promise<string | null>((resolve) => {
+          const w = window as unknown as { __attachScroll: () => void; __resolved?: number };
+          let settledFrames = 0;
+          const tick = () => {
+            const el = document.querySelector('[data-distill-block="orders-table"]');
+            const root = document.querySelector("[data-distill-root]");
+            const waiting =
+              (w.__resolved ?? 0) > 0 &&
+              root?.getAttribute("data-distill-tier") === "narrow" &&
+              !!el?.querySelector('[aria-busy="true"]') &&
+              !el.querySelector("tbody tr, [data-distill-table-scroller]");
+            settledFrames = waiting ? settledFrames + 1 : 0;
+            if (settledFrames >= 2) {
+              // two frames in a row: the data commit has happened, the loading placeholder is the waiting state
+              const ready = root?.getAttribute("data-distill-ready") ?? null;
+              w.__attachScroll();
+              resolve(ready);
+            } else requestAnimationFrame(tick);
+          };
+          tick();
+        }),
+    );
+    expect(readyWhileWaiting).not.toBe("true"); // the ready signal is held back while the table waits
+    // attached after the first render (no remount): rows appear and the table settles
     await expect(table.locator("tbody tr[aria-rowindex]").first()).toBeVisible();
     await expect(root).toHaveAttribute("data-distill-ready", "true");
 
@@ -311,7 +335,7 @@ test.describe("ref table, narrow (390px), host scrollElement attached late", () 
     });
     expect(dims.hostSh).toBeGreaterThan(dims.hostCh); // 100k virtual rows live in the host container
     expect(dims.ownSh).toBeLessThanOrEqual(dims.ownCh); // not the fallback: no inner vertical scroller in the block
-    const bound = visibleRows(dims.hostCh) + 2 * DOM_ROW_MARGIN;
+    const bound = visibleRows(dims.hostCh) + DOM_ROW_MARGIN;
     expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
 
     // 4. scrolling the container, not the window, renders the last rows

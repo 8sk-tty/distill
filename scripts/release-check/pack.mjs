@@ -15,6 +15,8 @@ const PACKAGES = [
     dir: "packages/react",
     required: ["dist/index.js", "dist/index.d.ts", "dist/styles.css", "README.md", "package.json"],
     sized: ["dist/index.js", "dist/styles.css"],
+    // `VERSION` (src/version.ts) is a literal that `changeset version` does not touch; it must match the packed manifest.
+    versionConstantIn: "dist/index.js",
   },
 ];
 
@@ -64,6 +66,14 @@ export function packAll({ workDir, skipBuild }) {
         .map(([dep, range]) => `${field}.${dep}=${range}`),
     );
     record(workspaceRanges.length === 0 ? "ok" : "FAIL", `${pkg.name}: packed manifest has no workspace: ranges`, workspaceRanges.join(", "));
+
+    if (pkg.versionConstantIn) {
+      const bundle = readFromTarball(tgz, pkg.versionConstantIn).toString("utf8");
+      const match = /\bVERSION\s*=\s*"([^"]+)"/.exec(bundle);
+      const label = `${pkg.name}: VERSION in packed ${pkg.versionConstantIn} equals the packed manifest version`;
+      if (!match) record("FAIL", label, `no VERSION = "..." found in ${pkg.versionConstantIn}`);
+      else record(match[1] === manifest.version ? "ok" : "FAIL", label, `VERSION ${match[1]}, manifest ${manifest.version}`);
+    }
 
     // Every file an `exports` entry points at must be in the tarball. The "distill-source" condition is
     // the monorepo's own (src is not shipped), so it is skipped.

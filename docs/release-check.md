@@ -22,6 +22,7 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 | パック | `pnpm build` の後、両パッケージを `pnpm pack` で一時ディレクトリに出す |
 | 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `README.md`。どれかが無ければ失敗 |
 | マニフェスト | パック後の `package.json` に `workspace:` の範囲が無い。`exports` が指すファイルがすべて tarball に入っている（`distill-source` 条件は除く） |
+| 版 | パックした `@8sk-tty/distill` の `dist/index.js` の `VERSION`（`src/version.ts`）が、パックした `package.json` の `version` と同じ。違えば失敗 |
 | JSON Schema | tarball の `v1.json` と `schema/v1.json` がバイト単位で一致 |
 | サイズ | tarball の大きさと、メインの JS・CSS の生サイズと gzip |
 | 型 | React 18.3 / 19 の利用者（`e2e/consumers/react18`・`react19` の `src` を再利用）を、パックした tarball を入れた一時ディレクトリで `tsc` |
@@ -34,7 +35,7 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 ## 結果（2026-12-09、v0.1 の準備ブランチ）
 
-`pnpm release:check`: 15 ok / 0 failed / 0 unverified。
+`pnpm release:check`: 16 ok / 0 failed / 0 unverified。
 
 | パッケージ | ファイル | 生 | gzip |
 |---|---|---|---|
@@ -54,7 +55,7 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 `packages/react/src/version.ts` の `VERSION` は `"0.0.0"` の文字列リテラルで、`minRenderer` の判定に使われる。`changeset version` は `package.json` の `version` だけを上げるので、そのままだと `VERSION` が 0.0.0 のまま残り、`minRenderer: "0.1.0"` の文書が v0.1.0 で「不足」と判定される。
 
 - `packages/react/test/version.test.ts` が `VERSION` と `package.json` の一致を見ているので、`changeset version` の後に `pnpm test` を回せば検出される（版を上げた直後にテストが落ちるのは仕様どおり）
-- `release:check` は検出できない（今は両方 0.0.0 で一致する）。手順: `changeset version` → `version.ts` を手で合わせる → `pnpm test` → `pnpm release:check`
+- `release:check` もパックした tarball の `VERSION` と `version` の不一致を検出する（失敗にする）。手順: `changeset version` → `version.ts` を手で合わせる → `pnpm test` → `pnpm release:check`
 - 自動化（ビルド時に `package.json` から埋め込む、など）は `packages/react/src` の変更になるため、この確認の範囲外。親への判断事項として記録済み
 
 ## 検査していないこと・残り

@@ -10,13 +10,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkConsumers } from "./consumers.mjs";
 import { packAll } from "./pack.mjs";
-import { results } from "./lib.mjs";
+import { record, results } from "./lib.mjs";
 
 const args = new Set(process.argv.slice(2));
 const workDir = mkdtempSync(join(tmpdir(), "distill-release-check-"));
 console.log(`work dir: ${workDir}\n`);
 
-const packed = packAll({ workDir, skipBuild: args.has("--skip-build") });
+let packed;
+try {
+  packed = packAll({ workDir, skipBuild: args.has("--skip-build") });
+} catch (error) {
+  record("FAIL", "build and pack", `the check itself crashed: ${error instanceof Error ? error.message : String(error)}`);
+}
 if (packed) await checkConsumers({ workDir, tarballs: packed.tarballs, withNext: !args.has("--no-next") });
 
 const failed = results.filter((r) => r.status === "FAIL");
