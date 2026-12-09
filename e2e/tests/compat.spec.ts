@@ -184,7 +184,7 @@ test.describe("Playground", () => {
     await expect(page.getByTestId("preview")).toBeVisible();
   });
 
-  test("strict vs tolerant changes the diagnostics of compat/unknown-keys", async ({ page }) => {
+  test("strict vs tolerant changes the severity of the compat/unknown-keys diagnostics", async ({ page }) => {
     // Only the count and severity are asserted, never the path text (the props-level path is changing).
     const items = page.getByTestId("schema-diagnostic");
     const severities = () => items.evaluateAll((els) => [...new Set(els.map((el) => el.getAttribute("data-severity")))].sort());
@@ -201,8 +201,9 @@ test.describe("Playground", () => {
     const strict = await items.count();
     expect(strict).toBeGreaterThan(0);
 
-    // The two modes report a different number of diagnostics for the same document.
-    expect(strict, `tolerant ${tolerant} vs strict ${strict}`).not.toBe(tolerant);
+    // Strict reports each unknown key at the same object path as tolerant (d18028d / 728a4a3):
+    // the same number of diagnostics, only the severity changes.
+    expect(strict, `tolerant ${tolerant} vs strict ${strict}`).toBe(tolerant);
 
     // Strict does not stop the preview from rendering, and toggling back restores the tolerant result.
     await expect(page.getByTestId("preview").locator("[data-distill-root]")).toBeVisible();
