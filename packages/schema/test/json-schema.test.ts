@@ -38,6 +38,16 @@ describe("toJSONSchema", () => {
     expect(file).toEqual(schema);
   });
 
+  test("the copy shipped in the package (packages/schema/v1.json) has the same bytes as schema/v1.json", () => {
+    // `build` copies it and `generate:json-schema` writes both; the tarball ships the package copy ("./v1.json").
+    const repoCopy = readFileSync(join(import.meta.dir, "../../../schema/v1.json"));
+    const packageCopy = readFileSync(join(import.meta.dir, "../v1.json"));
+    expect(Buffer.compare(packageCopy, repoCopy)).toBe(0);
+    const manifest = JSON.parse(readFileSync(join(import.meta.dir, "../package.json"), "utf8")) as { files: string[]; exports: Record<string, unknown> };
+    expect(manifest.files).toContain("v1.json");
+    expect(manifest.exports["./v1.json"]).toBe("./v1.json");
+  });
+
   test("x-* is allowed exactly on document, block, dataset and column", () => {
     const hasX = (o: JS) => o.additionalProperties === false && o.patternProperties?.["^x-"] !== undefined;
     expect(hasX(schema)).toBe(true);

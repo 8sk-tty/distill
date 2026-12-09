@@ -278,3 +278,79 @@ test("monthly-report: the ref table renders in report mode without breaking the 
   await expect(block(page, "orders-table")).toBeVisible();
   expect(await pageOverflowX(page)).toBeLessThanOrEqual(0);
 });
+
+// ---------------------------------------------------------------------------------------
+// Narrow tier with a host scroll container whose element attaches after the first render.
+// Host page: apps/playground/e2e-scroll.html (scrollElement is null first, then the container).
+// ---------------------------------------------------------------------------------------
+
+test.describe("ref table, narrow (390px), host scrollElement attached late", () => {
+  test("the table waits for the container, then virtualizes inside it instead of falling back", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto("/e2e-scroll.html?rows=100000&viewportHeight=500");
+    const root = page.locator("[data-distill-root]");
+    const host = page.getByTestId("host-scroller");
+    const table = block(page, "orders-table");
+    await page.waitForFunction(() => typeof (window as unknown as { __attachScroll?: unknown }).__attachScroll === "function");
+
+    // 1+2. Wait until the table is waiting, and attach the element in the SAME page task. Waiting = the first page has
+    // come back (the page counts resolver results) and the block still shows its loading placeholder with no rows
+    // (the narrow tier holds the table back, `Loading`, until the host element is there). The grace is 1 s from the
+    // moment the data lands, so no Playwright round trip or assertion may sit between seeing this and attaching. The
+    // page records the ready attribute at that moment; the assertions run afterwards.
+    const waited = await page.evaluate(
+      () =>
+        new Promise<{ attached: boolean; ready: string | null; seen: string }>((resolve) => {
+          const w = window as unknown as { __attachScroll: () => void; __resolved?: number };
+          const deadline = performance.now() + 10_000;
+          let settledFrames = 0;
+          const tick = () => {
+            const el = document.querySelector('[data-distill-block="orders-table"]');
+            const root = document.querySelector("[data-distill-root]");
+            const tier = root?.getAttribute("data-distill-tier") ?? null;
+            const state = {
+              resolved: w.__resolved ?? 0,
+              tier,
+              busy: !!el?.querySelector('[aria-busy="true"]'),
+              rows: el?.querySelectorAll("tbody tr").length ?? 0,
+              ownScroller: !!el?.querySelector("[data-distill-table-scroller]"),
+            };
+            const waiting = state.resolved > 0 && tier === "narrow" && state.busy && state.rows === 0 && !state.ownScroller;
+            settledFrames = waiting ? settledFrames + 1 : 0;
+            if (settledFrames >= 2) {
+              // two frames in a row: the data commit has happened, the loading placeholder is the waiting state
+              const ready = root?.getAttribute("data-distill-ready") ?? null;
+              w.__attachScroll();
+              resolve({ attached: true, ready, seen: JSON.stringify(state) });
+            } else if (performance.now() > deadline) resolve({ attached: false, ready: null, seen: JSON.stringify(state) });
+            else requestAnimationFrame(tick);
+          };
+          tick();
+        }),
+    );
+    // a named failure (with the last state seen) instead of a bare timeout when the table never waits
+    expect(waited.attached, `the table never reached the waiting state; last seen ${waited.seen}`).toBe(true);
+    expect(waited.ready).not.toBe("true"); // the ready signal is held back while the table waits
+    // attached after the first render (no remount): rows appear and the table settles
+    await expect(table.locator("tbody tr[aria-rowindex]").first()).toBeVisible();
+    await expect(root).toHaveAttribute("data-distill-ready", "true");
+
+    // 3. the host container scrolls vertically; the table's own scroller does not (it only scrolls sideways)
+    const dims = await page.evaluate(() => {
+      const hostEl = document.querySelector('[data-testid="host-scroller"]') as HTMLElement;
+      const own = document.querySelector('[data-distill-block="orders-table"] [data-distill-table-scroller]') as HTMLElement;
+      return { hostSh: hostEl.scrollHeight, hostCh: hostEl.clientHeight, ownSh: own.scrollHeight, ownCh: own.clientHeight };
+    });
+    expect(dims.hostSh).toBeGreaterThan(dims.hostCh); // 100k virtual rows live in the host container
+    expect(dims.ownSh).toBeLessThanOrEqual(dims.ownCh); // not the fallback: no inner vertical scroller in the block
+    const bound = visibleRows(dims.hostCh) + DOM_ROW_MARGIN;
+    expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
+
+    // 4. scrolling the container, not the window, renders the last rows
+    await host.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(table.locator('tbody tr[aria-rowindex="100001"]')).toHaveCount(1);
+    expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
+    expect(await host.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+});

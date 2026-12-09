@@ -1,0 +1,61 @@
+// Host page with a real scroll container for the table's `scrollElement` (stage1-blocks-table.spec.ts).
+// The renderer sits inside a fixed-height, overflow:auto <div>. Like a host that keeps the element in state
+// from a callback ref, the page passes `scrollElement={null}` ("not attached yet") on the first render and
+// the element itself when the spec calls `window.__attachScroll()` (it must be within the table's 1 s grace
+// period, which starts when the first page of data has arrived and the table would show virtual rows (narrow
+// tier), not at first render; until then it shows its loading placeholder), without remounting.
+// URL parameters: sample=clean/ref-table   rows=<ref total, default 100000>   viewportHeight=<container height px, default 500>
+import { DistillRenderer, type Resolver } from "@8sk-tty/distill";
+import "@8sk-tty/distill/styles.css";
+import type { Column } from "@8sk-tty/distill-schema";
+import { StrictMode, useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { mockResolver, samples } from "../samples.ts";
+
+const params = new URLSearchParams(location.search);
+const name = params.get("sample") ?? "clean/ref-table";
+const rows = Number(params.get("rows") ?? 100_000);
+const viewportHeight = Number(params.get("viewportHeight") ?? 500);
+
+const doc = samples[name];
+type RefDataset = { type?: string; sourceKey?: string; columns?: Column[] };
+const resolvers: Record<string, Resolver> = {};
+for (const ds of Object.values((doc as { datasets?: Record<string, RefDataset> }).datasets ?? {})) {
+  if (ds.type === "ref" && ds.sourceKey && !(ds.sourceKey in resolvers)) {
+    const inner = mockResolver(ds.columns ?? [], rows);
+    // counts finished resolver calls, so the spec can tell "still loading" from "data in, waiting for the scroll element"
+    resolvers[ds.sourceKey] = async (query) => {
+      const result = await inner(query);
+      window.__resolved = (window.__resolved ?? 0) + 1;
+      return result;
+    };
+  }
+}
+
+declare global {
+  interface Window {
+    /** Hands the host container to the renderer as `scrollElement` (it was `null` until now). */
+    __attachScroll?: () => void;
+    /** Number of resolver calls that have returned. */
+    __resolved?: number;
+  }
+}
+
+function App() {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    window.__attachScroll = () => setScrollElement(hostRef.current);
+  }, []);
+  return (
+    <div ref={hostRef} data-testid="host-scroller" style={{ width: 390, height: viewportHeight, overflow: "auto" }}>
+      <DistillRenderer document={doc} mode="dashboard" resolvers={resolvers} scrollElement={scrollElement} />
+    </div>
+  );
+}
+
+createRoot(document.getElementById("root") as HTMLElement).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

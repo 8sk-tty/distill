@@ -8,6 +8,7 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "e2e": "pnpm --filter distill-e2e test",
+    "release:check": "node scripts/release-check/index.mjs",
     "check:consumers": "pnpm --filter \"./e2e/consumers/*\" --filter distill-example-next run --if-present check:types && pnpm --filter distill-consumer-node run check"
   },
   "devDependencies": {
