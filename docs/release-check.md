@@ -52,15 +52,17 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 - Vite の最小アプリ（Recharts などを含む）の JS は 1065 kB（gzip 308.5 kB）、CSS は 17.3 kB（gzip 3.7 kB）
 - React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る
 - `pnpm changeset status`: `@8sk-tty/distill` と `@8sk-tty/distill-schema` がどちらも minor。`changeset version` は実行していない。パックした版は 0.0.0 のまま
-- changeset は 2 つ残る: 既存の `.changeset/schema-initial.md`（schema のみ）と、今回足した `.changeset/release-v0-1.md`（両パッケージ）。CHANGELOG の entry は 2 つになる
+- changeset は `.changeset/release-v0-1.md` の 1 つ（両パッケージ minor。schema の初版の記述は箇条書きとして含める）。CHANGELOG の entry は 1 つになる
 
-## 版を上げるときの手順（要注意）
+## 版を上げるときの手順
 
-`packages/react/src/version.ts` の `VERSION` は `"0.0.0"` の文字列リテラルで、`minRenderer` の判定に使われる。`changeset version` は `package.json` の `version` だけを上げるので、そのままだと `VERSION` が 0.0.0 のまま残り、`minRenderer: "0.1.0"` の文書が v0.1.0 で「不足」と判定される。
+`packages/react/src/version.ts` の `VERSION` は文字列リテラルで、`minRenderer` の判定に使われる。`changeset version` は `package.json` の `version` だけを上げるので、そのままだと `VERSION` が古いまま残る。`scripts/sync-version.mjs` が `packages/react/package.json` の `version` を `version.ts` の文字列リテラルに書き込む（コメントは残す。同じ値なら何もしない。`VERSION` の行が見つからなければメッセージを出して終了コード 1）。
 
-- `packages/react/test/version.test.ts` が `VERSION` と `package.json` の一致を見ているので、`changeset version` の後に `pnpm test` を回せば検出される（版を上げた直後にテストが落ちるのは仕様どおり）
-- `release:check` もパックした tarball の `VERSION` と `version` の不一致を検出する（失敗にする）。手順: `changeset version` → `version.ts` を手で合わせる → `pnpm test` → `pnpm release:check`
-- 自動化（ビルド時に `package.json` から埋め込む、など）は `packages/react/src` の変更になるため、この確認の範囲外。親への判断事項として記録済み
+1. `pnpm version-packages`（= `changeset version && node scripts/sync-version.mjs`）
+2. `pnpm test`（`packages/react/test/version.test.ts` が `VERSION` と `package.json` の一致を見る）
+3. `pnpm release:check`（パックした tarball の `VERSION` と `version` の不一致も失敗にする）
+
+`changeset version` だけを単独で実行しない。実行した場合は `node scripts/sync-version.mjs` を続けて回す。
 
 ## 検査していないこと・残り
 
@@ -74,4 +76,3 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 - (a) 公開形態（OSS か社内用か）は未定。OSS なら MIT で、両パッケージに `license` と LICENSE ファイルを足し、`release:check` の必須ファイルに入れる
 - (b) `.changeset/config.json` の `access` は今 `restricted`。OSS 公開なら `public`
-- (c) `packages/react/src/version.ts` の `VERSION` は手書きの `0.0.0`。`changeset version` の後に合わせる必要がある（`release:check` と `version.test.ts` が不一致を検出する）
