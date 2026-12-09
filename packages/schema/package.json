@@ -10,13 +10,15 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./v1.json": "./v1.json",
     "./package.json": "./package.json"
   },
   "files": [
-    "dist"
+    "dist",
+    "v1.json"
   ],
   "scripts": {
-    "build": "tsdown",
+    "build": "tsdown && node scripts/copy-json-schema.mjs",
     "test": "bun test",
     "typecheck": "tsc -p tsconfig.json",
     "smoke": "node scripts/smoke-node.mjs",
