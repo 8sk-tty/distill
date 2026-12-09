@@ -401,30 +401,74 @@ describe("awaitsScrollElement (host scroll container not attached yet)", () => {
   });
 });
 
-describe("runsScrollElementGrace (the grace timer only matters on the narrow tier)", () => {
+describe("runsScrollElementGrace (the grace timer only matters on the narrow tier, on virtual rows that are shown)", () => {
   const el = {} as HTMLElement;
-  test("narrow + still null + not fallen back: the timer runs", () => {
-    expect(runsScrollElementGrace("narrow", null, false)).toBe(true);
+  const inlineBase: Omit<InlineDatasetState, "status" | "rows" | "total"> = { kind: "inline", columns: cols, sort: [], setSort() {} };
+  const inline = (n: number, status: InlineDatasetState["status"] = "ready"): InlineDatasetState => ({
+    ...inlineBase,
+    status,
+    rows: Array.from({ length: n }, (_, i) => ({ a: String(i) })),
+    total: n,
+  });
+  const printData: PrintDatasetState = { kind: "print", columns: cols, rows: [{ a: "x" }], total: 1, omitted: 0, complete: true, status: "ready" };
+  const bigInline = inline(VIRTUALIZE_ABOVE_ROWS + 1);
+  const bigRef = ref("ready");
+
+  test("narrow + still null + not fallen back + virtual rows shown: the timer runs (inline and ref)", () => {
+    expect(runsScrollElementGrace("narrow", null, false, bigInline)).toBe(true);
+    expect(runsScrollElementGrace("narrow", null, false, bigRef)).toBe(true);
   });
   test("the timer never runs on medium, wide or print (they ignore the host scroller)", () => {
-    for (const tier of ["medium", "wide", "print"]) expect(runsScrollElementGrace(tier, null, false)).toBe(false);
+    for (const tier of ["medium", "wide", "print"]) expect(runsScrollElementGrace(tier, null, false, bigRef)).toBe(false);
   });
   test("no timer for an attached element, an explicit undefined, or once fallen back", () => {
-    expect(runsScrollElementGrace("narrow", el, false)).toBe(false);
-    expect(runsScrollElementGrace("narrow", undefined, false)).toBe(false);
-    expect(runsScrollElementGrace("narrow", null, true)).toBe(false);
+    expect(runsScrollElementGrace("narrow", el, false, bigRef)).toBe(false);
+    expect(runsScrollElementGrace("narrow", undefined, false, bigRef)).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, true, bigRef)).toBe(false);
+  });
+  test("a plain (non-virtual) inline table never starts the timer", () => {
+    expect(runsScrollElementGrace("narrow", null, false, inline(VIRTUALIZE_ABOVE_ROWS))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, false, inline(3))).toBe(false);
+  });
+  test("a table that is still loading, empty or in error never starts the timer", () => {
+    expect(runsScrollElementGrace("narrow", null, false, ref("loading"))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, false, ref("empty"))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, false, ref("error"))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, false, inline(0, "empty"))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, false, undefined)).toBe(false);
+  });
+  test("print data never starts the timer", () => {
+    expect(runsScrollElementGrace("narrow", null, false, printData)).toBe(false);
+  });
+  test("the timer starts exactly when the block would wait for the element (data arrives, or rows grow past the threshold)", () => {
+    // loading -> ready: the timer starts only now
+    expect(runsScrollElementGrace("narrow", null, false, ref("loading"))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, false, ref("ready"))).toBe(true);
+    // a small table that grows into a virtual one
+    expect(runsScrollElementGrace("narrow", null, false, inline(10))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, false, inline(VIRTUALIZE_ABOVE_ROWS + 1))).toBe(true);
+    // and it agrees with awaitsScrollElement whenever something is shown
+    for (const data of [bigInline, inline(10), bigRef]) {
+      const total = data.kind === "ref" ? (data.total ?? 0) : data.rows.length;
+      expect(runsScrollElementGrace("narrow", null, false, data)).toBe(awaitsScrollElement("narrow", null, data.kind === "ref" ? "ref" : "inline", total));
+    }
+  });
+  test("a plain or loading table does not latch the fallback: the element that attaches by the time it turns virtual is used", () => {
+    const fellBack = false; // the timer never ran, so nothing set it
+    expect(runsScrollElementGrace("narrow", null, fellBack, inline(10))).toBe(false);
+    expect(runsScrollElementGrace("narrow", null, fellBack, ref("loading"))).toBe(false);
+    expect(effectiveScrollElement(el, fellBack)).toBe(el);
+    expect(awaitsScrollElement("narrow", effectiveScrollElement(el, fellBack), "ref", 100_000)).toBe(false);
   });
   test("wide first with a null ref, then a resize to narrow after the host attached: the element is used (no fallback was latched)", () => {
-    // wide: the null ref must not latch the fallback, whatever time passes
-    expect(runsScrollElementGrace("wide", null, false)).toBe(false);
+    expect(runsScrollElementGrace("wide", null, false, bigRef)).toBe(false);
     const fellBack = false; // nothing ever set it on wide
-    // narrow, the host has attached by now: the table pages against the element
     expect(effectiveScrollElement(el, fellBack)).toBe(el);
     expect(awaitsScrollElement("narrow", effectiveScrollElement(el, fellBack), "ref", 100_000)).toBe(false);
   });
   test("wide first with a null ref, then a resize to narrow while it is still null: the table waits and the grace starts then", () => {
     expect(awaitsScrollElement("narrow", effectiveScrollElement(null, false), "ref", 100_000)).toBe(true);
-    expect(runsScrollElementGrace("narrow", null, false)).toBe(true);
+    expect(runsScrollElementGrace("narrow", null, false, bigRef)).toBe(true);
   });
 });
 

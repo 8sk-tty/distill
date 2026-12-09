@@ -242,6 +242,9 @@ test.describe("desktop two-pane layout", () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto("/?sample=clean/monthly-report&mode=report");
     await expect(page.getByTestId("preview").locator("[data-distill-block]").first()).toBeVisible();
+    // The width picker narrows the preview box (inline style): Ctrl+P must not lay the report out in it.
+    await page.getByTestId("width-select").selectOption("390");
+    await expect(page.getByTestId("preview")).toHaveCSS("width", "390px");
     await page.emulateMedia({ media: "print" });
     // What the browser does for Ctrl+P: beforeprint swaps in the print tree (committed synchronously).
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
@@ -269,12 +272,16 @@ test.describe("desktop two-pane layout", () => {
         bottom: r.bottom + window.scrollY,
         doc: document.documentElement.scrollHeight,
         root: { left: r.left, right: r.right, width: r.width },
+        preview: (document.querySelector('[data-testid="preview"]') as HTMLElement).getBoundingClientRect().width,
         overflow: Math.max(0, ...charts.map((c) => c.right - r.right), ...charts.map((c) => r.left - c.left)),
         charts: charts.length,
         docScrollWidth: document.documentElement.scrollWidth,
         docClientWidth: document.documentElement.clientWidth,
       };
     });
+    console.log(`PLAYGROUND-CTRLP width 390 picked: preview ${m.preview}px, print tree ${m.root.width}px at a 1280px viewport`);
+    expect(m.preview, "the 390px width picker does not narrow the print layout").toBeGreaterThan(390);
+    expect(Math.abs(m.root.width - 703), "the print tree is about the A4 content width (703px) at a wide viewport, not the picked 390px").toBeLessThanOrEqual(2);
     expect(m.clipping, "no ancestor of the print tree clips or is viewport-high").toEqual([]);
     expect(m.doc, "the document is as tall as the whole print tree").toBeGreaterThanOrEqual(m.bottom - 1);
     expect(m.bottom, "the print tree is taller than the screen, so it really had to flow").toBeGreaterThan(720);
@@ -290,8 +297,10 @@ test.describe("desktop two-pane layout", () => {
       const root = document.querySelector("[data-distill-root]") as HTMLElement;
       const r = root.getBoundingClientRect();
       const charts = [...root.querySelectorAll("svg.recharts-surface")].map((svg) => svg.getBoundingClientRect());
-      return { rootWidth: r.width, overflow: Math.max(0, ...charts.map((c) => c.right - r.right), ...charts.map((c) => r.left - c.left)), scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
+      return { rootWidth: r.width, preview: (document.querySelector('[data-testid="preview"]') as HTMLElement).getBoundingClientRect().width, overflow: Math.max(0, ...charts.map((c) => c.right - r.right), ...charts.map((c) => r.left - c.left)), scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth };
     });
+    expect(a4.preview, "the preview box fills the A4 content width, not the picked 390px").toBeGreaterThan(390);
+    expect(Math.abs(a4.rootWidth - 703), "the print tree is about the A4 content width (703px)").toBeLessThanOrEqual(2);
     console.log(`PLAYGROUND-CTRLP at 703px: chart overflow beyond the print tree ${a4.overflow}px, root ${a4.rootWidth}px, page scrollWidth ${a4.scrollWidth} vs ${a4.clientWidth}`);
     expect(a4.overflow, "charts stay inside the print tree at the A4 content width").toBeLessThanOrEqual(0.5);
     expect(a4.scrollWidth, "no horizontal overflow at the A4 content width").toBeLessThanOrEqual(a4.clientWidth + 0.5);

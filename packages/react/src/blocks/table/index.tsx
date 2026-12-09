@@ -56,22 +56,23 @@ interface ViewProps {
  * A host scroll container that is `null` is "not attached yet": the table waits for it. If it is still
  * `null` after the grace, the table scrolls inside its own block instead (readiness never waits for the timeout)
  * and keeps doing so for the life of the mount, even if the element attaches later (no remount).
- * The grace only runs on the narrow tier, the only one that uses `scrollElement`.
+ * The grace only runs while the block really waits for the element: narrow tier, virtual rows on screen.
  */
-function useScrollElementWithGrace(tier: Tier, scrollElement: HTMLElement | null | undefined): HTMLElement | null | undefined {
+function useScrollElementWithGrace(tier: Tier, scrollElement: HTMLElement | null | undefined, data: DatasetState | undefined): HTMLElement | null | undefined {
   const [fellBack, setFellBack] = useState(false);
+  const runs = runsScrollElementGrace(tier, scrollElement, fellBack, data);
   useEffect(() => {
-    if (!runsScrollElementGrace(tier, scrollElement, fellBack)) return;
+    if (!runs) return;
     const timer = setTimeout(() => setFellBack(true), SCROLL_ELEMENT_GRACE_MS);
     return () => clearTimeout(timer);
-  }, [tier, scrollElement, fellBack]);
+  }, [runs]);
   return effectiveScrollElement(scrollElement, fellBack);
 }
 
 export function Table({ block, data, mode, target, tier, format, reportSettled }: BlockComponentProps<TableProps | undefined>) {
   const env = useBlockEnvironment();
   const { messages, width } = env;
-  const scrollElement = useScrollElementWithGrace(tier, env.scrollElement);
+  const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
   const view: ViewProps = { block, mode, target, tier, format, messages, columns, scrollElement, width, reportSettled };
   let content;
