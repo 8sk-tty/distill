@@ -69,6 +69,14 @@ describe("the print copy shares the body of the root", () => {
     const copy = out.slice(out.indexOf("data-distill-print-copy"));
     expect(count(copy, /data-tone="warning"/g)).toBe(1);
   });
+  test("the host className reaches the copy root as it reaches the screen root", () => {
+    const out = html({ document: sample("clean/kpi-dashboard"), className: "mine" });
+    const copyTag = out.slice(out.lastIndexOf("<div", out.indexOf("data-distill-print-copy")), out.indexOf(">", out.indexOf("data-distill-print-copy")));
+    expect(copyTag).toContain('class="ds-root mine"');
+    // and without a className the copy root is unchanged
+    const plain = html({ document: sample("clean/kpi-dashboard") });
+    expect(plain.slice(plain.lastIndexOf("<div", plain.indexOf("data-distill-print-copy")), plain.indexOf(">", plain.indexOf("data-distill-print-copy")))).toContain('class="ds-root"');
+  });
   test("a document that fits has no banner in either tree", () => {
     expect(html({ document: sample("clean/kpi-dashboard") })).not.toContain('data-tone="warning"');
   });
