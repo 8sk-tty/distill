@@ -155,6 +155,7 @@ function App({ loaded }: { loaded: Loaded }) {
   const [state, setState] = useState<DistillState>(NO_STATE);
   const rendersRef = useRef(0);
   rendersRef.current = renders;
+  // oxlint-disable-next-line react/immutability -- e2e harness: publishes a handle on `window` for the tests
   window.__distillParent = {
     rerender: () => setRenders((n) => n + 1),
     setState,

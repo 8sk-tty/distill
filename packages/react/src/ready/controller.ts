@@ -68,6 +68,13 @@ export function sameInputs(a: readonly unknown[], b: readonly unknown[]): boolea
 /** Largest delay `setTimeout` accepts; above it the timer fires at once. */
 export const MAX_TIMER_MS = 2_147_483_647;
 
+/** `requestAnimationFrame` when it exists, a 16 ms timer otherwise (no handle to cancel). */
+const raf = (fn: () => void): number | undefined => {
+  if (typeof requestAnimationFrame === "function") return requestAnimationFrame(fn);
+  globalThis.setTimeout(fn, 16);
+  return undefined;
+};
+
 /** Real environment. `document` / `requestAnimationFrame` are read at call time (SSR safe). */
 export const browserEnv: ReadinessEnv = {
   now: () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
@@ -78,11 +85,6 @@ export const browserEnv: ReadinessEnv = {
   afterPaint(done) {
     let cancelled = false;
     let frame: number | undefined;
-    const raf = (fn: () => void): number | undefined => {
-      if (typeof requestAnimationFrame === "function") return requestAnimationFrame(fn);
-      globalThis.setTimeout(fn, 16);
-      return undefined;
-    };
     const fonts: Promise<unknown> =
       typeof document !== "undefined" && document.fonts?.ready
         ? document.fonts.ready.catch(() => undefined)
@@ -165,6 +167,7 @@ export class ReadinessCore implements ReadinessController {
     this.entries.set(entry.id, entry);
     this.interruptPaint(); // a new pending block delays ready
     this.scheduleRecheck();
+    // oxlint-disable-next-line typescript/no-this-alias -- the handle getters/methods below have their own `this`, so they need the core by name
     const core = this;
     const handleFor = (epoch: number): SettleHandle => ({
       settle: (status) => core.settle(entry, epoch, status),

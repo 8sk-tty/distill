@@ -86,6 +86,7 @@ export function sortRows(
   const collator = collatorFor(options.locale);
   const mismatch = new Set<number>();
   const keys: SortKeyValue[][] = specs.map((spec) => {
+    // oxlint-disable-next-line unicorn/no-new-array -- preallocated for the sort hot path and fully assigned by the loop below
     const out = new Array<SortKeyValue>(rows.length);
     for (let i = 0; i < rows.length; i++) {
       const k = keyOf(spec.type, (rows[i] as Row)[spec.key]);

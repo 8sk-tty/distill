@@ -69,13 +69,9 @@ describe("the context the stack provides", () => {
   }
   const render = (c: RenderContextValue | undefined) =>
     renderToStaticMarkup(
-      createElement(ProviderStack, {
-        ctx: c,
-        internals,
-        dataOptions,
-        readiness,
-        children: createElement(Probe),
-      }),
+      <ProviderStack ctx={c} internals={internals} dataOptions={dataOptions} readiness={readiness}>
+        <Probe />
+      </ProviderStack>,
     );
 
   test("a readable document provides both", () => {
@@ -97,13 +93,14 @@ describe("the context the stack provides", () => {
     expect(() => renderToStaticMarkup(createElement(UsesInternals))).toThrow();
     expect(() =>
       renderToStaticMarkup(
-        createElement(ProviderStack, {
-          ctx: undefined,
-          internals,
-          dataOptions,
-          readiness,
-          children: createElement(UsesContext),
-        }),
+        <ProviderStack
+          ctx={undefined}
+          internals={internals}
+          dataOptions={dataOptions}
+          readiness={readiness}
+        >
+          <UsesContext />
+        </ProviderStack>,
       ),
     ).toThrow();
   });

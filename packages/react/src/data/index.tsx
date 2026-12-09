@@ -42,6 +42,7 @@ export function DataProvider({
   // renderer the store falls back to a fixed default locale.
   let locale: string | undefined;
   try {
+    // oxlint-disable-next-line react/rules-of-hooks, react/hooks -- useRenderContext calls useContext before it throws, so the hook order is the same on every render; the catch only covers "outside a renderer"
     locale = useRenderContext().formatters.locale;
   } catch {
     locale = undefined;

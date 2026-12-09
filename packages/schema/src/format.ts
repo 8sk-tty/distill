@@ -54,6 +54,7 @@ export function checkFormatCombination(format: Format, ctx: FormatContext = {}):
 /** Whether the running Intl engine accepts the unit (engine-dependent, so callers only warn). */
 export function isSupportedUnit(unit: string): boolean {
   try {
+    // oxlint-disable-next-line eslint/no-new -- the constructor throws a RangeError for an invalid value; constructing it is the check
     new Intl.NumberFormat("en", { style: "unit", unit });
     return true;
   } catch {

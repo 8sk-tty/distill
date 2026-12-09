@@ -28,6 +28,7 @@ async function tabTo(page: Page, matches: (el: Element) => boolean, max = 60): P
     await page.keyboard.press("Tab");
     const hit = await page.evaluate((s) => {
       const el = document.activeElement;
+      // oxlint-disable-next-line eslint/no-eval -- indirect eval of a test-supplied predicate source, run in the page under test
       return el !== null && el !== document.body && (0, eval)(`(${s})`)(el) === true;
     }, source);
     if (hit) return;

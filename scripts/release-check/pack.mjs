@@ -125,7 +125,7 @@ export function packAll({ workDir, skipBuild }) {
       dangling.join(", "),
     );
 
-    for (const entry of pkg.sized.filter((entry) => files.includes(entry))) {
+    for (const entry of pkg.sized.filter((name) => files.includes(name))) {
       const bytes = readFromTarball(tgz, entry);
       sizes.push({ pkg: pkg.name, entry, raw: bytes.length, gzip: gzipSize(bytes) });
     }

@@ -84,7 +84,7 @@ export function nodeFallback(
 export function analyzeCapabilities(
   document: ParsedDocument,
   rawMode: Mode,
-  customNames: { has(name: string): boolean },
+  _customNames: { has(name: string): boolean },
 ): CapabilityAnalysis {
   const mode = effectiveModeOf(rawMode);
   const diagnostics: RendererDiagnostic[] = [];

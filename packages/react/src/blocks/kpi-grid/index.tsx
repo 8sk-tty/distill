@@ -136,6 +136,7 @@ export function KpiGrid({
           </p>
         ) : (
           <ul
+            // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- markup is frozen: `role="list"` keeps list semantics where `list-style: none` removes them (Safari / VoiceOver)
             role="list"
             data-distill-settled={status}
             className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}

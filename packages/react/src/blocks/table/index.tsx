@@ -142,6 +142,7 @@ function resetKeyOf(view: ViewProps, data: DatasetState): string {
 
 function Loading({ messages }: { messages: Messages }) {
   return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
     <div role="status" aria-busy="true">
       <span className="ds:sr-only">{messages.loading}</span>
       <Skeleton height={SCROLLER_MAX_HEIGHT_PX} />
@@ -244,11 +245,13 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   useEffect(() => {
     latestEnsure.current = data.ensureRange;
   });
+  // oxlint-disable react/exhaustive-deps -- `data.total` only seeds the first range; asking again on every change of total would refetch
   useEffect(() => {
     // Also when ready without a rendered range: the first rows must be requested by someone.
     if (data.status === "loading" || (data.status === "ready" && !hasRange))
       latestEnsure.current(...initialRange(data.total));
   }, [data.status, resetKey, hasRange]);
+  // oxlint-enable react/exhaustive-deps
 
   const source: RowSource = {
     kind: "ref",

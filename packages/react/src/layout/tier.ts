@@ -13,11 +13,12 @@ export function tierFromWidth(width: number): Exclude<Tier, "print"> {
 /** Layout effect on the client (measure before paint); a plain effect on the server (no React 18 warning). */
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
+const px = (v: string) => Number.parseFloat(v) || 0;
+
 /** Content-box width of an element (the box a CSS container query uses). */
 function contentWidth(el: HTMLElement): number {
   const rect = el.getBoundingClientRect();
   const style = getComputedStyle(el);
-  const px = (v: string) => Number.parseFloat(v) || 0;
   return (
     rect.width -
     px(style.paddingLeft) -

@@ -34,6 +34,7 @@ function List({
 }) {
   return (
     <ul
+      // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- markup is frozen: `role="list"` keeps list semantics where `list-style: none` removes them (Safari / VoiceOver)
       role="list"
       aria-label={label}
       data-distill-insight-list={kind}

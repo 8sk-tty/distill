@@ -46,10 +46,12 @@ export function PrintCopy() {
   );
   // The copy shows blocks that are visible only in report mode, which the screen's diagnostics
   // (computed for its own mode) never saw. report() drops what the screen already sent.
+  // oxlint-disable react/exhaustive-deps -- the fields that are read are the dependencies; `ctx` itself is a new object on every render
   useEffect(() => {
     for (const d of analyzeCapabilities(ctx.document, "report", ctx.registry.custom).diagnostics)
       ctx.report(d);
   }, [ctx.document, ctx.registry, ctx.report]);
+  // oxlint-enable react/exhaustive-deps
   return (
     <div
       ref={rootRef}

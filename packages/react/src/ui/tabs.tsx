@@ -41,6 +41,7 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
 
   return (
     // The keydown handler only routes keys of the focusable tabs inside; the list itself is not focusable.
+    // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the tablist container is deliberately not focusable (see the comment above); the tabs inside are
     <div
       id={choiceListId(base)}
       role="tablist"

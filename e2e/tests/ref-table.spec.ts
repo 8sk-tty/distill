@@ -189,7 +189,7 @@ test.describe("100 000-row ref table (wide tier)", () => {
     const all = await calls(page);
     expect(countOf(all, 0)).toBe(2); // evicted by the jump, loaded again
     expect(countOf(all, 500)).toBe(1);
-    const visible = await visibleRows(page);
+    await visibleRows(page);
     const n = await bodyRows(page).count();
     expect(n).toBeLessThanOrEqual((await boxRows(page)) + DOM_ROW_MARGIN);
     // and the target page is gone in turn: going back needs it again

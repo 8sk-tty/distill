@@ -171,6 +171,7 @@ function InnerScrollTable(props: ScreenTableProps) {
   const { source, columns, sort, setSort, messages } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
   const scrollerRef = useRef<HTMLDivElement>(null);
+  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: source.total,
     getScrollElement: () => scrollerRef.current,
@@ -276,6 +277,7 @@ function ElementPagedTable(props: ScreenTableProps & { scrollElement: HTMLElemen
   const { scrollElement } = props;
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const scrollMargin = useScrollMargin(bodyRef, scrollElement);
+  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: props.source.total,
     getScrollElement: () => scrollElement,

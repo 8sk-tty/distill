@@ -380,8 +380,8 @@ test.describe("ref table, narrow (390px), host scrollElement attached late", () 
           let settledFrames = 0;
           const tick = () => {
             const el = document.querySelector('[data-distill-block="orders-table"]');
-            const root = document.querySelector("[data-distill-root]");
-            const tier = root?.getAttribute("data-distill-tier") ?? null;
+            const rootEl = document.querySelector("[data-distill-root]");
+            const tier = rootEl?.getAttribute("data-distill-tier") ?? null;
             const state = {
               resolved: w.__resolved ?? 0,
               tier,
@@ -398,7 +398,7 @@ test.describe("ref table, narrow (390px), host scrollElement attached late", () 
             settledFrames = waiting ? settledFrames + 1 : 0;
             if (settledFrames >= 2) {
               // two frames in a row: the data commit has happened, the loading placeholder is the waiting state
-              const ready = root?.getAttribute("data-distill-ready") ?? null;
+              const ready = rootEl?.getAttribute("data-distill-ready") ?? null;
               w.__attachScroll();
               resolve({ attached: true, ready, seen: JSON.stringify(state) });
             } else if (performance.now() > deadline)

@@ -85,7 +85,7 @@ describe("the real registry: when a table settles itself", () => {
     ({
       kind: "inline",
       status: "ready",
-      rows: new Array(rows).fill({}),
+      rows: Array.from({ length: rows }, () => ({})),
       total: rows,
     }) as unknown as DatasetState;
   const isAsync = (data: DatasetState | undefined) =>

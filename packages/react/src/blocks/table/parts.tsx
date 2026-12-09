@@ -197,6 +197,7 @@ export function PendingRow({
   return (
     <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: ROW_HEIGHT_PX }}>
       {columns.map((column) => (
+        // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell, not an interactive control
         <td key={column.key} className={cellClass(column)}>
           <span
             aria-hidden="true"
@@ -221,6 +222,7 @@ export function FailedRow({
 }) {
   return (
     <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: ROW_HEIGHT_PX }}>
+      {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell / decoration, not an interactive control */}
       <td colSpan={columnCount} className={`ds:px-3 ds:py-0 ${BORDER}`}>
         <span className="ds:inline-flex ds:items-center ds:gap-3 ds:text-negative">
           <span>{messages.error}</span>
@@ -248,6 +250,7 @@ export function Spacer({ height, columnCount }: { height: number; columnCount: n
   if (height <= 0) return null;
   return (
     <tr aria-hidden="true" data-distill-spacer="">
+      {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell / decoration, not an interactive control */}
       <td colSpan={columnCount} style={{ height, padding: 0, border: 0 }} />
     </tr>
   );

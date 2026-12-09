@@ -42,6 +42,7 @@ function fakeEnv() {
     /** Advance the clock and fire due timers. */
     advance(ms: number) {
       now += ms;
+      // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
       for (const [id, t] of [...timers]) {
         if (t.at <= now && timers.has(id)) {
           timers.delete(id);
@@ -51,6 +52,7 @@ function fakeEnv() {
     },
     /** Fire every pending "fonts + 2 frames" wait. */
     paint() {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
       for (const p of [...paints]) {
         paints.delete(p);
         p.done();
@@ -665,8 +667,8 @@ describe("callbacks are read at call time (the provider refreshes them before ch
     const calls: string[] = [];
     let latest = {
       timeout: 5_000,
-      onReady: (_: ReadyInfo) => calls.push("old-ready"),
-      onTimeout: (_: string[]) => calls.push("old-timeout"),
+      onReady: (_info: ReadyInfo) => calls.push("old-ready"),
+      onTimeout: (_pending: string[]) => calls.push("old-timeout"),
     };
     const core = new ReadinessCore({
       env: fake.env,

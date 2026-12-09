@@ -84,7 +84,7 @@ describe("resolver results are normalised once at ingestion (1, 5)", () => {
   const naivePage = () =>
     [
       ...makeRows(0, REF_PAGE_SIZE),
-      ...new Array<null>(150_000 - REF_PAGE_SIZE).fill(null),
+      ...Array.from<null>({ length: 150_000 - REF_PAGE_SIZE }).fill(null),
     ] as never[];
 
   test("a page longer than pageSize is cut to pageSize (a naive resolver returning 150k rows)", async () => {

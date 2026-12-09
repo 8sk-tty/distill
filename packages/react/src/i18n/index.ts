@@ -96,6 +96,7 @@ function canonicalLocale(value: unknown): string | undefined {
 function validTimeZone(value: unknown): string | undefined {
   if (typeof value !== "string" || value === "") return undefined;
   try {
+    // oxlint-disable-next-line eslint/no-new -- the constructor throws a RangeError for an invalid value; constructing it is the check
     new Intl.DateTimeFormat("en-US", { timeZone: value });
     return value;
   } catch {

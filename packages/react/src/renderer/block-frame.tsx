@@ -5,7 +5,7 @@
  * missing resolver) never mounts the components below it.
  */
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useDataset } from "../data/index.tsx";
 import { getMessages } from "../i18n/index.ts";
 import { ATTR, type BlockFrameProps, type SpanWidth } from "../internal/contracts.ts";
@@ -152,11 +152,12 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   });
   const locale = ctx.formatters.locale;
   const widthKey = width.kind === "grid" ? `g${width.span}` : `f${width.width}`;
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `width` is a fresh object per call; widthKey is its value
+  // oxlint-disable react/exhaustive-deps -- `width` is a fresh object per call; `widthKey` is its value
   const env = useMemo(
     () => ({ width, scrollElement: ctx.scrollElement, messages: getMessages(locale) }),
     [widthKey, ctx.scrollElement, locale],
   );
+  // oxlint-enable react/exhaustive-deps
   const children = useMemo(() => visibleNodes(node.children, ctx.mode), [node, ctx.mode]);
 
   let content;
@@ -220,7 +221,7 @@ function useSettleMirror(
   // Derived from the function `useBlockSettle` returned for THESE inputs: its identity follows
   // them, and a late report of an old render is recorded under its own (old) inputs, which the
   // mirror drops.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- inputs is a fixed-length list compared element by element
+  // oxlint-disable react/exhaustive-deps, react/use-memo -- `inputs` is a fixed-length list compared element by element, so it is spread into the dependency list
   const reportSettled = useMemo(
     () => (status: SettleStatus) => {
       rawSettle(status);
@@ -228,6 +229,7 @@ function useSettleMirror(
     },
     [rawSettle, mirror, ...inputs],
   );
+  // oxlint-enable react/exhaustive-deps, react/use-memo
   useEffect(() => {
     // After the block's own effects (children first): a status it reported for these inputs wins.
     if (isAsync) mirror.sync(inputs);

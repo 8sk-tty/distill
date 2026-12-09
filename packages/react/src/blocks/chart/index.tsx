@@ -92,6 +92,7 @@ function useReducedMotion(): boolean | undefined {
   const [reduced, setReduced] = useState<boolean | undefined>(undefined);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") {
+      // oxlint-disable-next-line react/set-state-in-effect -- `window` is never read during render (SSR), so the preference can only be set from an effect
       setReduced(true);
       return;
     }
@@ -117,10 +118,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
   const stackLine = cp.stacked && cp.chartType === "line";
+  // oxlint-disable react/exhaustive-deps, react/use-memo -- `fields.join(...)` is a stable value key for the series list (a fresh array on every render)
   const chartRows = useMemo(() => {
     const rows = toChartRows(sourceRows, cp.x, fields);
     return stackLine ? withLineStack(rows, fields) : rows;
   }, [sourceRows, cp.x, fields.join("\u0000"), stackLine]);
+  // oxlint-enable react/exhaustive-deps, react/use-memo
   // A series without any value draws no geometry (and may render no group), so only series with data are probed.
   const seriesWithPoints = fields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
 
@@ -168,6 +171,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Recharts also replays its animation on any re-render (even the one that shows
   // data-distill-settled), so an animated chart first turns the animation off, waits for quiet
   // again, and only then reports.
+  // oxlint-disable react/exhaustive-deps -- the settle effect runs once per `token` (one per set of rendering inputs); everything else is read when it runs
   useEffect(() => {
     if (decision.settle !== undefined) {
       reportRef.current(decision.settle);
@@ -234,16 +238,19 @@ export function Chart(props: BlockComponentProps<unknown>) {
       if (quietTimer !== undefined) clearTimeout(quietTimer);
     };
   }, [token]);
+  // oxlint-enable react/exhaustive-deps
 
   // Carry-over (contract: useBlockSettle compares the frame's raw inputs with Object.is). The
   // frame hands out fresh objects (width, data) on re-render; the readiness then resets this
   // block to "unsettled" although nothing visible changed (our token did not). Re-send the
   // current status for exactly those raw inputs, with the CURRENT reporter. `settled` / `token` are
   // deps so it also re-sends right after setSettled. No state is set here, so this cannot loop.
+  // oxlint-disable react/exhaustive-deps -- `decision.settle` is derived from the listed inputs
   useEffect(() => {
     if (decision.settle !== undefined) reportRef.current(decision.settle);
     else if (settled !== undefined && settled.token === token) reportRef.current(settled.status);
   }, [data, width, block.props, mode, target, tier, settled, token, reportSettled]);
+  // oxlint-enable react/exhaustive-deps
 
   const settledAttr = decision.settle ?? (settled?.token === token ? settled.status : undefined);
   const rootProps = {
@@ -495,6 +502,7 @@ function PlotArea(p: PlotAreaProps) {
     // role="img" wraps the plot only: the legend (real text) stays outside so it is not made presentational.
     <div
       ref={p.plotRef}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen: a `div` with `role="img"` wraps the SVG plot; `<img>` cannot contain it
       role="img"
       aria-label={p.label}
       data-distill-chart-plot=""

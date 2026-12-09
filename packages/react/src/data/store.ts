@@ -141,6 +141,9 @@ function normalizeResult(result: unknown): { rows: Row[]; total: number } | Erro
   return { rows: page as Row[], total: Math.floor(total) };
 }
 
+const bound = (v: number, fallback: number) =>
+  Number.isFinite(v) ? Math.min(Math.max(v, 0), Number.MAX_SAFE_INTEGER) : fallback;
+
 function pageOf(index: number): number {
   return Math.floor(index / REF_PAGE_SIZE);
 }
@@ -198,6 +201,7 @@ class Consumer implements DatasetConsumer {
   }
 
   emit(): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const token of [...this.listeners]) token.fn();
   }
 
@@ -312,9 +316,11 @@ class Store implements DataStore {
   setOptions(options: DataStoreOptions): void {
     this.options = options;
     // A resolver that was missing may exist now: restart exactly those pages. Nothing else moves.
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const g of [...this.groups.values()]) {
       if (!options.resolvers[g.sourceKey]) continue;
       let cleared = false;
+      // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
       for (const [page, e] of [...g.entries]) {
         if (e.status === "failed" && e.error instanceof MissingResolverError) {
           g.entries.delete(page);
@@ -333,6 +339,7 @@ class Store implements DataStore {
     if (locale === this.locale) return;
     this.locale = locale;
     this.inlineSorted.clear();
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const c of [...this.inlineConsumers]) c.emit();
   }
 
@@ -448,7 +455,9 @@ class Store implements DataStore {
   }
 
   private reap(): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const g of [...this.groups.values()]) {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
       for (const c of [...g.consumers]) {
         if (!c.attached) {
           g.consumers.delete(c);
@@ -560,6 +569,7 @@ class Store implements DataStore {
     if (this.groups.get(g.key) !== g) return;
     const wanted = this.wanted(g);
     const wantedSet = new Set(wanted);
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const [page, e] of [...g.entries]) {
       // A page in flight inside the kept margin of any window is not aborted by a small scroll
       // (the same margin as eviction); it is delivered and evicted later if nobody comes back.
@@ -718,11 +728,13 @@ class Store implements DataStore {
   }
 
   private notify(g: Group): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const c of [...g.consumers]) if (c.attached) c.emit();
   }
 
   private evict(g: Group): void {
     if (g.kind !== "paged") return;
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const [page, e] of [...g.entries]) {
       if (e.status === "loading") continue; // pump aborts the ones nobody keeps
       if (!this.inKeptMargin(g, page)) {
@@ -745,8 +757,6 @@ class Store implements DataStore {
   ensureRange(c: Consumer, start: number, end: number): void {
     if (c.kind !== "paged") return;
     // Public API: normalise the bounds (NaN / negative / infinite / huge) and cap the span.
-    const bound = (v: number, fallback: number) =>
-      Number.isFinite(v) ? Math.min(Math.max(v, 0), Number.MAX_SAFE_INTEGER) : fallback;
     const s = Math.floor(bound(start, 0));
     const e = Math.max(
       s + 1,

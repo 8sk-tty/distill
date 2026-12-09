@@ -83,11 +83,13 @@ export const useBlockSettle: UseBlockSettle = (key, async, inputs) => {
   const core = useContext(ReadinessContext);
   const [binding] = useState(() => new BlockBinding());
   const reportSettled = binding.reporter(key, inputs);
+  // oxlint-disable react/exhaustive-deps -- `inputs` is read once at attach; later changes are sent by the commit effect below
   useEffect(() => {
     if (!core) return;
     binding.attach(core, key, inputs);
     return () => binding.detach();
   }, [core, key, binding]);
+  // oxlint-enable react/exhaustive-deps
   useEffect(() => {
     binding.commit(inputs, async, reportSettled);
   });

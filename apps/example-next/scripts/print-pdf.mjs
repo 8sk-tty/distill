@@ -65,8 +65,8 @@ const pageCount = (pdf) =>
 
 async function checkPrintTree(page, scope, label) {
   const tree = await page.evaluate(
-    ({ scope, table }) => {
-      const root = document.querySelector(scope);
+    ({ scope: rootSelector, table }) => {
+      const root = document.querySelector(rootSelector);
       const block = root?.querySelector(table);
       return {
         found: !!root,

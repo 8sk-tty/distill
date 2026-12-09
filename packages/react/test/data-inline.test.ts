@@ -52,7 +52,7 @@ describe("inline datasets on screen", () => {
   test("setSort is stable and always calls the LATEST request.setSort", () => {
     const h = inline();
     const calls: string[] = [];
-    let current = (_: unknown) => void calls.push("old");
+    let current = (_arg: unknown) => void calls.push("old");
     const c = h.store.createConsumer(request({ datasetKey: "t", setSort: (s) => current(s) }));
     const state = c.read() as InlineDatasetState;
     current = () => void calls.push("new");

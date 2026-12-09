@@ -72,7 +72,6 @@ interface Geometry {
 const geometry = (page: Page): Promise<Geometry> =>
   page.evaluate((rootSel) => {
     const root = document.querySelector(rootSel) as HTMLElement;
-    const r = root.getBoundingClientRect();
     const box = (el: Element) => {
       const b = el.getBoundingClientRect();
       return { left: b.left, right: b.right, width: b.width };

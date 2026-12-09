@@ -189,6 +189,7 @@ export function App() {
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
+          {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element */}
           <p role="status" className="pg-status" data-ok={analysis.ok}>
             {status}
           </p>
@@ -206,12 +207,14 @@ export function App() {
               style={{ width: width ?? "100%" }}
             >
               {last === undefined ? (
+                // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
                 <p role="status" className="pg-empty">
                   Nothing to preview yet: fix the JSON syntax errors.
                 </p>
               ) : (
                 <>
                   {!analysis.ok && (
+                    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
                     <p role="status" className="pg-stale">
                       last valid
                     </p>

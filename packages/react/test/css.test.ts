@@ -396,7 +396,7 @@ function analyze(src: string): Analysis {
             n.body,
             parentSelectors,
             atDepth + (n.name === "layer" ? 0 : 1),
-            inKeyframes || /keyframes$/.test(n.name),
+            inKeyframes || n.name.endsWith("keyframes"),
             childLayer,
           );
         }

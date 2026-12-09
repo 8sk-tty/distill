@@ -518,6 +518,7 @@ function checkMetaSemantics(ctx: Ctx, meta: Meta): Meta {
   }
   if (out.timezone !== undefined) {
     try {
+      // oxlint-disable-next-line eslint/no-new -- the constructor throws a RangeError for an invalid value; constructing it is the check
       new Intl.DateTimeFormat("en-US", { timeZone: out.timezone });
     } catch {
       report(
