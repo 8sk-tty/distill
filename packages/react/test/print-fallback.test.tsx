@@ -104,9 +104,26 @@ describe("attachPrintSnapshot (Ctrl+P fallback controller)", () => {
     expect(r.calls).toEqual([]);
   });
 
-  test("a window without a window (SSR) is fine", () => {
+  test("no window (SSR) attaches nothing", () => {
     const r = recorder();
-    expect(attachPrintSnapshot(undefined, r.set, r.flush)()).toBeUndefined();
+    const detach = attachPrintSnapshot(undefined, r.set, r.flush, () => {
+      throw new Error("must not arm a return fallback without a window");
+    });
+    expect(detach()).toBeUndefined();
+    expect(r.calls).toEqual([]);
+  });
+
+  test("a fake window: beforeprint attaches work, and detach() removes every listener (count back to 0)", () => {
+    const f = fakeWindow();
+    const r = recorder();
+    const ret = returnGate(10);
+    const detach = attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
+    expect(f.count()).toBe(2); // beforeprint + afterprint
+    f.fire("beforeprint");
+    expect(ret.listening()).toBe(1);
+    detach();
+    expect(f.count()).toBe(0);
+    expect(ret.listening(), "detach disposes the armed return fallback").toBe(0);
   });
 });
 
