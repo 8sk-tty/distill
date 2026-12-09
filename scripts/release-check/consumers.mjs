@@ -48,15 +48,23 @@ function typecheckConsumer({ name, repoDir, workDir, tarballs, logFile }) {
   writeFileSync(join(dir, "tsconfig.json"), `${JSON.stringify({ compilerOptions: { ...base, ...own.compilerOptions }, include: own.include }, null, 2)}\n`);
 
   const tsc = run("node", [TSC, "-p", "tsconfig.json"], { cwd: dir, logFile });
-  const types = readJson(join(dir, "node_modules/@types/react/package.json")).version;
-  const react = readJson(join(dir, "node_modules/react/package.json")).version;
-  record(tsc.status === 0 ? "ok" : "FAIL", label, `react ${react}, @types/react ${types}, tsc exit ${tsc.status}`);
+  // The tsc result is what decides; the versions are only for the report, so a missing manifest must not hide it.
+  const versionOf = (pkg) => {
+    const manifest = join(dir, "node_modules", pkg, "package.json");
+    if (!existsSync(manifest)) return "not installed";
+    try {
+      return readJson(manifest).version ?? "?";
+    } catch {
+      return "unreadable";
+    }
+  };
+  record(tsc.status === 0 ? "ok" : "FAIL", label, `react ${versionOf("react")}, @types/react ${versionOf("@types/react")}, tsc exit ${tsc.status}`);
 }
 
 function nodeConsumer({ workDir, tarballs, logFile }) {
   const label = "consumer node ESM (packed schema tarball): import";
   const dir = join(workDir, "consumers", "node");
-  const installed = install(dir, { tarballs, logFile, dependencies: { [SCHEMA]: "TARBALL", zod: readJson(join(REPO, "packages/schema/package.json")).peerDependencies?.zod ?? "^4.6.7" } });
+  const installed = install(dir, { tarballs, logFile, ...depsOf("e2e/consumers/node") });
   if (installed.status !== 0) return record("UNVERIFIED", label, `offline install failed (log: ${logFile})`);
   cpSync(join(REPO, "e2e/consumers/node/index.mjs"), join(dir, "index.mjs"));
   const result = run("node", ["index.mjs"], { cwd: dir, logFile });
@@ -81,7 +89,7 @@ function nodeConsumer({ workDir, tarballs, logFile }) {
 async function jsonSchemaConsumer({ workDir, tarballs, logFile }) {
   const label = "consumer $schema (packed v1.json): validate with the repo's ajv";
   const dir = join(workDir, "consumers", "json-schema");
-  const installed = install(dir, { tarballs, logFile, dependencies: { [SCHEMA]: "TARBALL", zod: readJson(join(REPO, "packages/schema/package.json")).peerDependencies?.zod ?? "^4.6.7" } });
+  const installed = install(dir, { tarballs, logFile, ...depsOf("e2e/consumers/node") });
   if (installed.status !== 0) return record("UNVERIFIED", label, `offline install failed (log: ${logFile})`);
 
   const doc = {

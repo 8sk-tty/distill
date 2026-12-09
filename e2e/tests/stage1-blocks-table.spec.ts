@@ -338,11 +338,13 @@ test.describe("ref table, narrow (390px), host scrollElement attached late", () 
     // 3. the host container scrolls vertically; the table's own scroller does not (it only scrolls sideways)
     const dims = await page.evaluate(() => {
       const hostEl = document.querySelector('[data-testid="host-scroller"]') as HTMLElement;
-      const own = document.querySelector('[data-distill-block="orders-table"] [data-distill-table-scroller]') as HTMLElement;
-      return { hostSh: hostEl.scrollHeight, hostCh: hostEl.clientHeight, ownSh: own.scrollHeight, ownCh: own.clientHeight };
+      const own = document.querySelector('[data-distill-block="orders-table"] [data-distill-table-scroller]') as HTMLElement | null;
+      return { hostSh: hostEl.scrollHeight, hostCh: hostEl.clientHeight, own: own ? { sh: own.scrollHeight, ch: own.clientHeight } : null };
     });
+    // the table's own scroller carries the sideways scroll, so it must exist; a named failure instead of a TypeError in the page
+    expect(dims.own, "the table has no own scroller ([data-distill-table-scroller]) in the orders-table block").not.toBeNull();
     expect(dims.hostSh).toBeGreaterThan(dims.hostCh); // 100k virtual rows live in the host container
-    expect(dims.ownSh).toBeLessThanOrEqual(dims.ownCh); // not the fallback: no inner vertical scroller in the block
+    expect(dims.own?.sh).toBeLessThanOrEqual(dims.own?.ch ?? -1); // not the fallback: no inner vertical scroller in the block
     const bound = visibleRows(dims.hostCh) + DOM_ROW_MARGIN;
     expect(await table.locator("tbody tr[aria-rowindex]").count()).toBeLessThanOrEqual(bound);
 
