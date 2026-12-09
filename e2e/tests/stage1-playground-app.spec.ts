@@ -334,6 +334,12 @@ test.describe("desktop two-pane layout", () => {
             if (type === "change" && typeof listener === "function") captured.push(listener as (event: unknown) => void);
             add(type, listener, options);
           };
+          // Legacy MediaQueryList.addListener (Safari < 14 style) counts as a print listener too.
+          const addLegacy = (mql as unknown as { addListener(listener: (event: unknown) => void): void }).addListener.bind(mql);
+          (mql as unknown as { addListener: unknown }).addListener = (listener: (event: unknown) => void) => {
+            if (typeof listener === "function") captured.push(listener);
+            addLegacy(listener);
+          };
         }
         return mql;
       };
@@ -353,7 +359,8 @@ test.describe("desktop two-pane layout", () => {
       for (const matches of [false, true, false]) for (const listener of listeners) listener({ matches, media: "print", type: "change" });
       return listeners.length;
     });
-    console.log(`PLAYGROUND-CTRLP chrome order: ${fired} print media listener(s) captured and fired (false, true, false)`);
+    // The contract: the app registers no listener on matchMedia('print') (restoring on its change would put the screen tree back while the dialog is open).
+    expect(fired, "number of listeners the app registered on matchMedia('print') (addEventListener or addListener)").toBe(0);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await expect(root, "still the print tree after the media events").toHaveAttribute("data-distill-target", "print");
     await expect(root.getByRole("tablist"), "no tabs in the print tree").toHaveCount(0);
