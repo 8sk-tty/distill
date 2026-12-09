@@ -30,7 +30,8 @@ type SampleName = keyof typeof EXPECTED;
 
 async function open(page: Page, sample: string, options: Parameters<typeof e2eUrl>[1] = {}) {
   await page.goto(e2eUrl(sample, options));
-  // At 390 the sample's 100k-row ref table scrolls with the page (millions of px), which takes seconds.
+  // The 30 s ready timeout dates from when the narrow 100k-row ref table scrolled with the page (millions of px).
+  // That table now scrolls inside its block at every tier; the timeout is left as it was.
   await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true", { timeout: 30_000 });
 }
 
@@ -75,8 +76,8 @@ for (const sample of Object.keys(EXPECTED) as SampleName[]) {
         // No inline hex colours anywhere in the chart markup (colours are var(--ds-chart-N)).
         const html = await page.locator("[data-distill-chart]").first().evaluate((el) => el.outerHTML);
         expect(html).not.toMatch(/(?:fill|stroke|background)(?:-color)?[=:]\s*"?#[0-9a-fA-F]{3,8}/);
-        // monthly-report has a ref table (100k rows): on a narrow page it scrolls with the page, which is
-        // millions of px tall, so a full-page capture is impossible. Capture the first chart's block instead.
+        // monthly-report has a ref table (100k rows). It scrolls inside its block, so the page is short, but
+        // only kpi-dashboard is captured full-page; for the others capture the first chart's block.
         const shot = join(EVIDENCE, `chart-${sample.split("/")[1]}-${mode}-${width}.png`);
         if (sample === "clean/kpi-dashboard") await page.screenshot({ path: shot, fullPage: true });
         else await page.locator(`[data-distill-block="${charts[0]!.id}"]`).screenshot({ path: shot });
@@ -196,7 +197,7 @@ test.describe("motion", () => {
 // "narrow", and the legend moves below the plot, the x ticks are thinned and the tooltip opens on tap.
 test.describe("narrow tier", () => {
   test.use({ viewport: { width: 390, height: 900 }, hasTouch: true });
-  // These load the page twice and the narrow page is slow (see open()).
+  // These load the page twice (the 90 s timeout predates the inner scroller; see the note in open()).
   test.setTimeout(90_000);
 
   const legendAndPlot = async (page: Page) => {

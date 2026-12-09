@@ -387,7 +387,7 @@ describe("no virtual items (measured scroll size 0)", () => {
 });
 
 describe("awaitsScrollElement (host scroll container not attached yet)", () => {
-  test("narrow + null + virtual rows waits; undefined means the page", () => {
+  test("narrow + null + virtual rows waits; undefined means no host scroller (the block scrolls itself)", () => {
     expect(awaitsScrollElement("narrow", null, "ref", 10)).toBe(true);
     expect(awaitsScrollElement("narrow", null, "inline", 201)).toBe(true);
     expect(awaitsScrollElement("narrow", undefined, "ref", 10)).toBe(false);
@@ -402,15 +402,15 @@ describe("awaitsScrollElement (host scroll container not attached yet)", () => {
 
 describe("effectiveScrollElement (a scroll container that never attaches)", () => {
   const el = {} as HTMLElement;
-  test("null stays null during the grace, then falls back to the page (undefined)", () => {
+  test("null stays null during the grace, then falls back to scrolling inside the block (undefined)", () => {
     expect(effectiveScrollElement(null, false)).toBeNull();
     expect(effectiveScrollElement(null, true)).toBeUndefined();
   });
-  test("before the fallback an attached element or an explicit page is never changed", () => {
+  test("before the fallback an attached element or an explicit undefined is never changed", () => {
     expect(effectiveScrollElement(el, false)).toBe(el);
     expect(effectiveScrollElement(undefined, false)).toBeUndefined();
   });
-  test("the fallback is locked: an element that attaches after the grace keeps the page scroller (no remount, no re-judging)", () => {
+  test("the fallback is locked: an element that attaches after the grace keeps the inner scroller (no remount, no re-judging)", () => {
     expect(effectiveScrollElement(el, true)).toBeUndefined();
     expect(effectiveScrollElement(undefined, true)).toBeUndefined();
     expect(awaitsScrollElement("narrow", effectiveScrollElement(el, true), "inline", 501)).toBe(false);

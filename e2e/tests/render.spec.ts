@@ -91,8 +91,9 @@ test.describe("clean samples render", () => {
 });
 
 // Only the top region of an extremely tall page is captured. Chromium cannot capture pages taller than
-// 16 000 px. Since fix round 2 the 100k-row ref table scrolls inside its block at every tier, so no
-// clean sample is that tall any more; the guard stays for a host that passes nothing and a taller sample.
+// 16 000 px. Since fix round 2 the 100k-row ref table scrolls inside its block at every tier (also for a
+// host that passes no scrollElement), so no clean sample is that tall any more; the guard stays as a
+// safety net for a taller sample.
 // For such pages the viewport is fixed to width x CLIP_HEIGHT and only that top region (clip) is
 // compared. Pages below the limit are captured in full.
 const MAX_CAPTURE_HEIGHT = 16_000;

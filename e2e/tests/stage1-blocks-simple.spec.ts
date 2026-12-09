@@ -51,8 +51,8 @@ for (const sample of ["clean/kpi-dashboard", "clean/monthly-report"]) {
         expect(await page.evaluate(() => (window as unknown as { __distill?: { errors: number } }).__distill?.errors)).toBe(0);
         expect(pageErrors).toEqual([]);
         await noHorizontalOverflow(page);
-        // Block screenshots, never fullPage: with the real data layer the narrow reference table can make
-        // the page millions of px tall, and a fullPage capture is then impossible.
+        // Block screenshots, not fullPage: only the KPI and text blocks are the subject here (the 100k-row
+        // reference table scrolls inside its block, so the page itself is short).
         const name = `simple-${sample.split("/")[1]}-${mode}-${width}`;
         await block(page, "kpi").screenshot({ path: join(EVIDENCE, `${name}-kpi.png`) });
         const text = sample === "clean/monthly-report" ? block(page, mode === "report" ? "notes" : "summary") : page.locator('[data-distill-block="q3-note"], [data-distill-block="q4-note"]');
