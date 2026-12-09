@@ -2,6 +2,7 @@
 
 - 状態: 承認
 - 日付: 2026-12-08
+- 改訂: 2026-12-10（D 節: v0.2 の追加）
 
 ## 背景
 文書はバッチ処理（LLM の構造化出力を含む）が作り、保存され、後から別の版の Renderer で開かれる。スキーマの形を後で変えると、保存済みの文書と利用者のバッチ処理の両方が壊れる。そこで v0.1 で形（データセットの分離、コンテナ、共通フィールド）を確定し、後のフェーズではブロックの種類と省略可能なフィールドだけを足す。あわせて、新しい版で書かれた文書を古い Renderer が読んでも、文書全体を失敗させない規則を決める。
@@ -16,7 +17,7 @@
 3. **データセットの検証**: データセットも1つずつ検証する。不正なデータセットや未知の `type` のデータセットは使えないものとして扱い、それを参照するブロックだけを代替表示にする（参照しないブロックには影響させない）
 4. **未知のもの**: 未知のブロック種別・未知の列挙値（判別キーを含む）は、その値を持つ最小単位を代替表示か無効にする。未知のキーは無視する。どれも警告を出す
 5. **厳格モード**: Playground・CLI・公開する JSON Schema では、未知のキーもエラーにする。実行時の検証（Renderer、`parseDocument` の既定）だけを寛容にする
-6. **v1 の中で許す変更**: 省略可能なフィールドの追加、新しいブロック種別の追加、既存の列挙値への値の追加（chartType、データセットの type など）だけ。値の追加は、規則 2〜4 により古い Renderer ではその単位だけが代替表示になるので許す。ただし公開する TypeScript の型も広がるので、予定済みの値（下の B に書いたもの）は v0.1 の型に予約しておく。型の README には「ブロック種別と列挙値は v1 の中で増えることがある。網羅的な分岐には既定の枝を置く」と書く。既存フィールドの型・意味・既定値は変えず、必須のフィールドも増やさない。それ以外の変更は v2 とし、v1.0 で `migrate()` を出す
+6. **v1 の中で許す変更**: 省略可能なフィールドの追加、新しいブロック種別の追加、既存の列挙値への値の追加（chartType、データセットの type など）だけ。値の追加は、規則 2〜4 により古い Renderer ではその単位だけが代替表示になるので許す。ただし公開する TypeScript の型も広がるので、予定済みの値（下の B に書いたもの）は v0.1 の型に予約しておく。型の README には「ブロック種別と列挙値は v1 の中で増えることがある。網羅的な分岐には既定の枝を置く」と書く。既存フィールドの型・意味・既定値は変えず、必須のフィールドも増やさない。それ以外の変更は v2 とし、v2 と一緒に `migrate()` を出す（2026-12-10 改訂。改訂前は「v1.0 で出す」）
 7. **minRenderer**: 文書が必要とする `@8sk-tty/distill` の最低バージョン（semver）。判定は Renderer が行う（schema パッケージは Renderer の版を知らない。`safeParseDocument` には `rendererVersion` を引数で渡せる）。満たさない場合は「Distill 0.2 以上が必要」の帯を出し、分かる範囲で描画する。2パッケージの版は Changesets で揃える
 8. **検証の分担**: 読み込み時に、id の重複、`dataset` の参照先の有無、chart の `x` / `series` と table の `columns` / `defaultSort` が列にあるか、を確かめる（chart は参照エラーで代替表示、table は未知・重複のキーを取り除いて警告し、残りで描画する。厳格モードではどちらもエラー）。描画時に、ref の `sourceKey` に対応する resolver があるか、resolver の返した行の値が列の型に合うか、を確かめる。どの失敗でも文書全体は失敗させない（id の重複は該当する両方のブロック、参照エラーはそのブロックだけを代替表示にする）
 9. **x-\***: `x-` で始まるキーは、文書・ブロック・データセット・列に置けて、ライブラリは無視する（警告も出さない）。Zod では表現しきれないので、生成した JSON Schema に `patternProperties` を後から足す
@@ -25,7 +26,7 @@
 12. **前方互換のテスト**: 未知のブロック、未知のコンテナを root に持つ文書、`id` の無い子と正常な兄弟、未知の `type` のデータセットとそれを参照するブロック・参照しない兄弟、未知の chartType、中身のある `filters`（正しい形のもの）、既知ブロックの未知のキー、をそれぞれ含む JSON が、代替表示つきで描画できること。あわせて、形の不正な `filters` と `x-*` を持つ filter が、厳格モードでエラーになり、寛容な検証では無視されること
 
 ### B. 型の最終形
-表記は TypeScript。`?` は省略可能。Zod で定義し、型は `z.infer` で出す。「v0.x で反映」は、型は v0.1 から受け付け、描画に使い始めるフェーズを示す。
+表記は TypeScript。v0.2 で足す型と規則は D に書く（2026-12-10 改訂）。`?` は省略可能。Zod で定義し、型は `z.infer` で出す。「v0.x で反映」は、型は v0.1 から受け付け、描画に使い始めるフェーズを示す。
 
 #### 文書
 ```ts
@@ -281,6 +282,145 @@ type Resolver = (q: {
 
 列挙値の追加について：古い Renderer は新しい値を知らないので、その値を持つブロックやデータセットだけを代替表示か無効にする（規則 A-2〜A-4）。これを v1 の中で許す変更に含める（規則 A-6）。予定済みの値は上の表のとおり v0.1 で予約し、予定外の値を足す場合も同じ扱いにする。
 
+### D. v0.2 の追加（2026-12-10 改訂）
+v0.2 で足す型と規則。どれも規則 A-6 の範囲（省略可能なフィールドの追加、新しいブロック種別の追加、列挙値の追加）に収める。ここに書いた既定値は公開した時点で v1 の中では変えられないので、既定値は D-2 の表にまとめる。
+
+#### D-1. 型
+```ts
+// 文書（省略可能なフィールドの追加）
+type DistillDocument = { /* B のとおり */ report?: ReportOptions };
+type ReportOptions = {
+  cover?: boolean;         // 既定 false。true で印刷の先頭に表紙（meta から作る）
+  pageNumbers?: boolean;   // 既定 false。true で印刷の各ページ右下に "n / N"（表紙には出さない）
+};
+
+type Meta = {
+  /* B のとおり */
+  period?: { from: string; to: string };   // どちらも YYYY-MM-DD、from ≦ to
+  author?: string;
+  confidentiality?: string;                // 1〜100 文字。表紙と印刷の余白に出す（例「社外秘」）
+  // tags は入れない（用途が決まっていない）
+};
+
+type Filter = {
+  /* B のとおり */
+  defaultValue?: FilterValue;              // 形は type ごと（下の FilterValue）
+};
+
+// コンテナ（新しいブロック種別）
+type Stack = ContainerBlock & {
+  type: "stack";
+  props?: {
+    direction?: "vertical" | "horizontal";          // 既定 vertical
+    gap?: "none" | "sm" | "md" | "lg";              // 既定 md
+    align?: "start" | "center" | "end" | "stretch"; // 既定 stretch
+  };
+};
+// 子の colSpan は無視する。horizontal は narrow で縦並びになり、report の流し込みでは子を等分の幅で並べる
+
+type Section = ContainerBlock & {
+  type: "section";
+  props?: { numbered?: boolean };   // 既定 true
+};
+// 見出しは title。子は grid と同じ 12 列グリッドで並べる（report の流し込みの組み方も grid と同じ）
+
+// ブロック（新しいブロック種別）
+type PageBreak = BlockBase & { type: "page_break" };   // props なし
+
+// table の props（省略可能なフィールドの追加）
+type TableProps = {
+  /* B のとおり */
+  totalRow?: { label?: string; values: Record<string, string | number | null> };   // label の既定は「合計」（en は "Total"）
+  frozenColumns?: number;           // 0 以上の整数、既定 0
+  mobile?: "scroll" | "cards";      // 既定 "scroll"
+  csv?: boolean;                    // 既定 true
+};
+```
+
+Renderer 側の公開型（省略可能なフィールドの追加）:
+```ts
+type FilterValue =
+  | string                            // select・search
+  | string[]                          // multi_select
+  | { from?: string; to?: string };   // date_range（YYYY-MM-DD、片側だけも可）
+type FilterState = Record<string, FilterValue>;   // filter の id → 値
+
+interface DistillState { /* B のとおり */ filters?: FilterState }
+
+type ResolvedFilter = {
+  id: string;
+  type: Filter["type"];
+  conditions: { field: string; op: "eq" | "in" | "range" | "contains"; value: unknown }[];
+  // 1 つの filter の中の conditions は OR、filters どうしは AND
+};
+// Resolver の引数に filters?: ResolvedFilter[] を足す（その sourceKey のデータセットに結びついた、値のある filter だけ。無ければ省略）
+```
+- `op` と filter の `type` は v1 の中で値が増えることがある（規則 A-6）。resolver 側の分岐には既定の枝を置く
+- `value` の形: string 列は文字列、number 列は数値（`eq` は 1 つ、`in` は配列）。date 列は `{ gte?, lte? }`（YYYY-MM-DD、両端を含む）。datetime 列は `{ gte?, lt? }`（`meta.timezone` での日の境界を、オフセット付き ISO 8601 の時刻にしたもの）。search は `contains` と文字列
+
+#### D-2. 既定値の一覧
+| 対象 | 既定値 |
+|---|---|
+| `report.cover` / `report.pageNumbers` | false / false（v0.1 の文書は今までどおり印刷される） |
+| `stack.props` | direction vertical、gap md、align stretch |
+| `section.props.numbered` | true |
+| `table.props.totalRow.label` | 「合計」（locale に合わせる） |
+| `table.props.frozenColumns` | 0 |
+| `table.props.mobile` | "scroll" |
+| `table.props.csv` | true（画面だけ。印刷には出さない） |
+| `print.breakBefore` | トップレベルの section（D-4）で、印刷で描画される 2 つ目以降は true。それ以外のブロックは false |
+| `print.keepTogether` | false |
+
+#### D-3. root に置けるもの
+- root は今までどおり `grid` か `switch` だけ。`stack` と `section` は root に置けない。理由: 0.1 の Renderer が 0.2 の文書を開いたとき、未知の種別になるのが木の一部だけで済み、文書全体が代替表示にならない
+- `stack` / `section` を root に置いた文書: 厳格モードではエラー（`root_not_container`）。寛容な検証でも同じコードで、規則 A-2 のとおり文書全体を 1 つの代替表示にする
+- 入れ子の深さに上限は置かない（B の「3階層以上は v0.2」は撤回。v0.2 の Renderer は深さ 6 まで試験する）
+
+#### D-4. section の規則
+- **トップレベル**: 祖先に section も横並びの stack も無い section（grid・縦並びの stack・switch の候補の中は含む）
+- **番号**: section だけを数えて 1、1.1、1.1.1 …と振る。モードごとに、読み込んだ木から決める。tier（画面幅）や switch の選択では変えない。switch の候補どうしは同じ位置の番号を共有する。narrow の `hidden` では番号を詰めない。代替表示になった section も番号を持つ
+  - `numbered: false` の section は番号を持たず、数えない。その子の section は、番号を持つ最も近い祖先の下で数える
+  - `title` の無い section は見出しを出さず、番号も数えない
+- **見出しの階層**: h2 から始め、section の深さごとに 1 つ下げる。h6 で止める
+- **空の section**: 子が無い、子がすべてそのモードの `visibility` で除かれる、または子がすべて空の section だけ、のどれかに当たる section は、見出しも番号も出さず、数えない（モードで決まるので、tier に依存しない番号の規則と矛盾しない）。tier の `hidden` で子がすべて隠れた場合は、その tier で見出しを隠すが番号は詰めない。代替表示の子は中身として数える
+- **印刷**:
+  1. トップレベルの section は、印刷で描画されるもののうち先頭を除いて、前で改ページする。12 列より狭い section と、`print.breakBefore: false` を書いた section はしない
+  2. 入れ子の section は改ページせず流し込む（`print.breakBefore: true` を書けば改ページする）
+  3. 見出しをページの末尾に取り残さない（次の要素と一緒に次のページへ送る）
+  4. `keepTogether` のブロックが 1 ページより高いときは、切り取らずにページで分割する
+  5. 半分幅 2 つの組がページの境目にかかったら、組ごと次のページへ送る（1 ページより高いときは 4 に従う）
+  6. 続けて並んだ改ページ（`page_break` と暗黙の改ページを含む）は 1 つにまとめる
+  7. 印刷ボタン・`target="print"`・Ctrl+P の 3 つの経路で同じ結果にする
+- **スライド**（描画は v0.4。意味はここで決める）: トップレベルの section 1 つを 1 枚とする。入りきらない分は、ブロックの境目で続きの 1 枚（「続き 2/3」）に自動で送る。1 つのブロックだけで入りきらない場合は警告し、自動で縮小しない。表は行で分ける
+- **`page_break`**: dashboard では何も出さない。report の画面では破線を出し、印刷では改ページする。半分幅の組はここで切れる
+
+#### D-5. フィルタ
+- **一致の規則**: filters どうしは AND。select は等しい値、multi_select はどれかに一致。date_range は両端を含み、片側だけも可（date 列は暦日、datetime 列は `meta.timezone` の日の境界で比べる）。search は大文字小文字を区別しない部分一致で、結びついた string 列のどれかに一致（OR）。空の値（`""`・`[]`・`{}`）は絞り込まない
+- **結びつけられる列の型**: select / multi_select は string か number（number 列では選択肢を数値にして比べる。数値にならない選択肢は不正な結びつけ）。date_range は date か datetime。search は string
+- **絞り込みの対象**: dataset を参照するブロック（chart・table・custom）が絞り込んだ行を受け取る。KPI と insight は絞り込まない。inline のデータセットは Renderer が絞り込み（ADR 0001 で許した「filter」に当たる）、ref のデータセットは resolver に `filters` を渡す。選択肢を省いたときは、結びついた inline のデータセットの値を重複なしで並べて選択肢にする（選ぶだけで集計ではない）
+- **合計行**: 文書に書いた値をそのまま出す（ライブラリは合計しない、ADR 0001）。そのデータセットにフィルタがかかっている間は、値が合わなくなるので合計行を隠す
+- **状態の優先順位**（filter の id ごと）: 制御された `state.filters` ＞ `defaultState.filters` ＞ `filter.defaultValue`。`getState` / `onStateChange` は既定値を含めて、値のある実際の状態を返す
+- **resolver に渡す前の検査**: `state.filters` は URL などから来る信用できない値として扱い、Renderer が次を確かめる。合わない値は捨て（その filter は絞り込まない）、警告を出す
+  - 文書に無い id → `filter_state_unknown`
+  - 値の形が type に合わない、select / multi_select の値が選択肢に無い、日付が YYYY-MM-DD の正しい日付でない、from ＞ to、search が 200 文字を超える → `filter_state_invalid`
+  - これは形の検査だけで、resolver 側はこれまでどおり値をクエリに直接埋め込まない（パラメータで渡す）。README に書く
+- **読み込み時の検査**（規則 A-8 に追加。schema パッケージが行う）
+  - `filter_duplicate_id`: filter の id の重複。重複したものはどちらも使わない
+  - `filter_binding_invalid`: 結びつけ先のデータセットや列が無い、列の型が合わない、または選択肢が無く inline のデータセットからも作れない（ref だけに結びついた select / multi_select）。その結びつけを外し、残りが無ければその filter を使わない
+  - `filter_default_invalid`: `defaultValue` の形が type に合わない、または選択肢を書いたのにその中に無い。`defaultValue` を無視する
+  - 3 つとも寛容な検証では警告、厳格モードではエラー。`totalRow.values` のキーが列に無いときは、既存の `column_not_found` で同じ扱いにする
+  - 厳格モードの新しいエラーで、0.1.0 の厳格モードを通っていた文書が通らなくなる場合がある。どれも v0.1 では無視されていた中身の誤りなので、意図した変更とする
+- `filters_ignored` は 0.2 から出さないが、コードとしては型に残す（診断のコードは足すだけで、消さない）
+
+#### D-6. CSV の書き出しと `purpose: "print"`
+- ref のデータセットの CSV は、既存の `purpose: "print"` で全ページを取りにいく（上限 10,000 行。印刷の `maxRows` とは別）。`"print"` の意味を「画面の表示ではなく、まとめて行を取る用途（印刷と書き出し）」に広げる
+- 規則 A-6 の「既存フィールドの意味を変えない」の例外として扱う。理由: resolver が守る約束（ページ番号方式で行と total を返す）は変わらず、呼び出す目的が増えるだけ。新しい値（`"export"`）を足すと公開の union が広がり、既存の resolver の分岐が変わる
+- 書き出す中身: 表示している列、今の並び順とフィルタ。値は整形しない（ISO の日付、数値そのまま、欠損は空）。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。`= + - @` とタブ・CR で始まる文字列のセルには先頭に `'` を足す（数式として実行させない）
+
+#### D-7. 版の表記の扱い
+- この ADR の「v0.x で反映」「v0.x で追加」は 2026-12-08 時点の予定。いつ出すかは `docs/roadmap.md` に従い、この ADR では型の形と互換性の規則だけを決める
+- `migrate()` は v1.0 では出さない。v2 を出すときに一緒に出す（2026-12-10、ロードマップで確定）
+
 ## 理由・検討した代替案
 - 木全体に Zod の判別付き union を使う: 不採用。1ブロックの不正で文書全体が失敗する
 - 未知のキーを実行時もエラーにする: 不採用。新しい版で書いた文書を古い Renderer で開けなくなる。書き間違いは厳格モード（Playground・CLI・エディタ補完）で見つける
@@ -288,9 +428,16 @@ type Resolver = (q: {
 - TypeBox: 不採用。JSON Schema を先に設計する場合に向くが、LLM SDK との相性と利用者の Zod スキーマ（defineBlock）を受け取る点で Zod 4 が合う
 - minRenderer を schema パッケージで判定する: 不採用。schema パッケージは Renderer の版を知らない
 - 後のフェーズのフィールドをその都度足す（layout や print も含めて）: layout・print・visibility は型の形そのものが変わると互換性を壊すので、最終形を v0.1 で定義する。それ以外は省略可能フィールドの追加で済むので後から足す
+- （2026-12-10）stack / section を root に置けるようにする: 不採用。0.1 の Renderer では文書全体が代替表示になる（D-3）
+- （2026-12-10）合計行をライブラリで合計する: 不採用。集計になり（ADR 0001）、ref のデータセットでは全行が手元に無い。文書に値を書かせ、フィルタ中は隠す
+- （2026-12-10）resolver にフィルタの状態をそのまま渡す: 不採用。resolver の作者が結びつけ（どの列か）を調べ直す必要がある。列ごとの条件（`ResolvedFilter`）にして渡す
+- （2026-12-10）書き出し用に `purpose: "export"` を足す: 不採用。公開の union が広がる（D-6）
+- （2026-12-10）表紙とページ番号を既定で出す: 不採用。v0.1 の文書の印刷結果が変わる
 
 ## 影響
 - `packages/schema` はこの型を正本として実装し、テスト用 JSON（`test/fixtures/{valid,invalid}`）をすべてのブロックとフィールドについて先に書く
 - 型を変えたくなったら、この ADR を置き換える新しい ADR を出す。v1 の中で許されない変更は v2 とする
 - zod は両パッケージの peerDependencies（^4）にする。利用者の Zod スキーマを受け取るため、2重に入れない
 - 未確認: `$schema` の URL のホスト（GitHub Pages）は、非公開リポジトリのままでは公開できない。公開形態が決まるまでは、エディタ補完はパッケージ同梱のファイルを相対パスで指す運用になる
+- （2026-12-10）D の型・既定値・診断のコード（`filter_duplicate_id` / `filter_binding_invalid` / `filter_default_invalid` / `filter_state_unknown` / `filter_state_invalid`）は v0.2 の公開で v1 の中では変えられなくなる。`schema/v1.json` を作り直し、すべての新しいフィールドに正しい・不正なテスト用 JSON を先に書く。`insightSchema` は変えない
+- （2026-12-10）設計書の食い違う箇所（5章の `filters?: FilterState` など）は M2 の文書の作業で直す
