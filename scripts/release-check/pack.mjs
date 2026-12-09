@@ -42,6 +42,7 @@ export function packAll({ workDir, skipBuild }) {
 
   const tarballs = {};
   const sizes = [];
+  let schemaFiles = [];
   const dest = join(workDir, "tarballs");
   for (const pkg of PACKAGES) {
     const before = new Set(readdirSyncSafe(dest));
@@ -55,12 +56,17 @@ export function packAll({ workDir, skipBuild }) {
     tarballs[pkg.name] = tgz;
 
     const files = listTarball(tgz);
+    if (pkg.name === "@8sk-tty/distill-schema") schemaFiles = files;
     console.log(`\n${pkg.name}  ${created}  (${kb(statSync(tgz).size)} packed, ${files.length} files)`);
     for (const file of files) console.log(`  ${file}`);
 
     const missing = pkg.required.filter((entry) => !files.includes(entry));
     record(missing.length === 0 ? "ok" : "FAIL", `${pkg.name}: required files`, missing.length === 0 ? pkg.required.join(", ") : `missing: ${missing.join(", ")}`);
 
+    if (!files.includes("package.json")) {
+      record("FAIL", `${pkg.name}: packed manifest`, "package.json is not in the tarball");
+      continue;
+    }
     const manifest = JSON.parse(readFromTarball(tgz, "package.json").toString("utf8"));
     const workspaceRanges = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].flatMap((field) =>
       Object.entries(manifest[field] ?? {})
@@ -70,10 +76,11 @@ export function packAll({ workDir, skipBuild }) {
     record(workspaceRanges.length === 0 ? "ok" : "FAIL", `${pkg.name}: packed manifest has no workspace: ranges`, workspaceRanges.join(", "));
 
     if (pkg.versionConstantIn) {
-      const bundle = readFromTarball(tgz, pkg.versionConstantIn).toString("utf8");
-      const match = /\bVERSION\s*=\s*"([^"]+)"/.exec(bundle);
       const label = `${pkg.name}: VERSION in packed ${pkg.versionConstantIn} equals the packed manifest version`;
-      if (!match) record("FAIL", label, `no VERSION = "..." found in ${pkg.versionConstantIn}`);
+      const bundle = files.includes(pkg.versionConstantIn) ? readFromTarball(tgz, pkg.versionConstantIn).toString("utf8") : "";
+      const match = /\bVERSION\s*=\s*"([^"]+)"/.exec(bundle);
+      if (!files.includes(pkg.versionConstantIn)) record("FAIL", label, `${pkg.versionConstantIn} is not in the tarball`);
+      else if (!match) record("FAIL", label, `no VERSION = "..." found in ${pkg.versionConstantIn}`);
       else record(match[1] === manifest.version ? "ok" : "FAIL", label, `VERSION ${match[1]}, manifest ${manifest.version}`);
     }
 
@@ -85,16 +92,21 @@ export function packAll({ workDir, skipBuild }) {
       .filter((target) => !files.includes(target));
     record(dangling.length === 0 ? "ok" : "FAIL", `${pkg.name}: every exports target is packed`, dangling.join(", "));
 
-    for (const entry of pkg.sized) {
+    for (const entry of pkg.sized.filter((entry) => files.includes(entry))) {
       const bytes = readFromTarball(tgz, entry);
       sizes.push({ pkg: pkg.name, entry, raw: bytes.length, gzip: gzipSize(bytes) });
     }
   }
 
   // The schema package ships the same JSON Schema as the repository (a test checks the working-tree copies too).
-  const shipped = readFromTarball(tarballs["@8sk-tty/distill-schema"], "v1.json");
-  const repoCopy = readFileSync(join(REPO, "schema/v1.json"));
-  record(repoCopy.equals(shipped) ? "ok" : "FAIL", "@8sk-tty/distill-schema: packed v1.json equals schema/v1.json");
+  const jsonLabel = "@8sk-tty/distill-schema: packed v1.json equals schema/v1.json";
+  if (!schemaFiles.includes("v1.json")) {
+    record("FAIL", jsonLabel, "v1.json is not in the tarball");
+  } else {
+    const shipped = readFromTarball(tarballs["@8sk-tty/distill-schema"], "v1.json");
+    const repoCopy = readFileSync(join(REPO, "schema/v1.json"));
+    record(repoCopy.equals(shipped) ? "ok" : "FAIL", jsonLabel);
+  }
 
   console.log("\nSizes (from the tarballs)");
   console.log("package                    file              raw        gzip");

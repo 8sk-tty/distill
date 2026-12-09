@@ -7,13 +7,17 @@
 ```sh
 pnpm release:check              # ビルド → パック → 中身の検査 → 利用者側の確認（next build まで）
 pnpm release:check --skip-build # dist を作り直さない
-pnpm release:check --no-next    # next build を省く（UNVERIFIED と記録される）
+pnpm release:check --no-next    # next build を省く（UNVERIFIED と記録される。終了コードは 2 になる）
+pnpm release:check --allow-unverified  # UNVERIFIED だけなら終了コード 0 にする（要約には残る）
 pnpm release:check --keep       # 一時ディレクトリを残す（失敗したとき・`UNVERIFIED` があるときは常に残り、パスが出る）
 ```
 
 - 実装: `scripts/release-check/`（Node の ESM のみ、追加の依存なし）
 - 一時ディレクトリは OS の temp 下に作る（リポジトリの外）。ログは `logs/` に残る。`FAIL` または `UNVERIFIED` があるときは削除せず、パスを出力する
-- 失敗（`FAIL`）が 1 つでもあれば終了コード 1。`UNVERIFIED`（オフラインの install で解決できなかったなど）は終了コード 0 だが、要約に必ず出る
+- 終了コード（どの規則で決まったかは最後の行に出る）:
+  - `0`: すべて ok。または `UNVERIFIED` だけで `--allow-unverified` を付けた
+  - `1`: `FAIL` が 1 つでもある（ビルド・パック自体の失敗を含む）
+  - `2`: `FAIL` は無いが `UNVERIFIED` がある（オフラインの install で解決できなかった、`--no-next` で省いた、など）。`--allow-unverified` を付けると `0`
 
 ## 検査の中身
 
