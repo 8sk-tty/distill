@@ -210,7 +210,7 @@ button.pg-item:focus-visible {
   opacity: 0.5;
 }
 
-/* Ctrl+P: only the report prints (no header, no editor pane), back in normal flow so nothing clips the preview and the browser prints all of it. Keep this last. */
+/* Ctrl+P: only the report prints (no header, no editor pane, not narrowed by the width picker), back in normal flow so nothing clips the preview and the browser prints all of it. Keep this last. */
 @media print {
   .pg-header,
   .pg-left {
@@ -234,5 +234,11 @@ button.pg-item:focus-visible {
     overflow: visible;
     padding: 0;
     border: 0;
+  }
+  /* The width picker sets an inline width on the preview; the report prints at the page width, not at the picked one. */
+  .pg-preview {
+    width: auto !important;
+    max-width: none;
+    min-height: 0;
   }
 }
