@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ATTR } from "../src/internal/contracts.ts";
 import { attachPrintSnapshot, type PrintWindow } from "../src/print/fallback/controller.ts";
-import { armReturnFallback } from "../src/print/pipeline/return-gate.ts";
 import { useBrowserPrintSnapshot } from "../src/print/fallback/index.ts";
 
 /** A window with just the surface the controller uses: events, the <html> attribute, and a matchMedia("print") that the controller must NOT use (kept to prove it). */
@@ -106,152 +105,20 @@ describe("attachPrintSnapshot (Ctrl+P fallback controller)", () => {
 
   test("no window (SSR) attaches nothing", () => {
     const r = recorder();
-    const detach = attachPrintSnapshot(undefined, r.set, r.flush, () => {
-      throw new Error("must not arm a return fallback without a window");
-    });
+    const detach = attachPrintSnapshot(undefined, r.set, r.flush);
     expect(detach()).toBeUndefined();
     expect(r.calls).toEqual([]);
   });
 
-  test("a fake window: beforeprint attaches work, and detach() removes every listener (count back to 0)", () => {
+  test("a fake window: attach, beforeprint, then detach() removes every listener (count back to 0)", () => {
     const f = fakeWindow();
     const r = recorder();
-    const ret = returnGate(10);
-    const detach = attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
+    const detach = attachPrintSnapshot(f.win, r.set, r.flush);
     expect(f.count()).toBe(2); // beforeprint + afterprint
     f.fire("beforeprint");
-    expect(ret.listening()).toBe(1);
+    expect(r.calls).toEqual([true]);
     detach();
     expect(f.count()).toBe(0);
-    expect(ret.listening(), "detach disposes the armed return fallback").toBe(0);
-  });
-});
-
-/** The real `armReturnFallback` over a controllable "user is back" event, visibility, and a short grace. */
-function returnGate(graceMs: number) {
-  let visible = true;
-  const handlers = new Set<() => void>();
-  let armed = 0;
-  return {
-    arm: (cb: () => void) => {
-      armed++;
-      return armReturnFallback(cb, {
-        graceMs,
-        isVisible: () => visible,
-        listen: (h) => {
-          handlers.add(h);
-          return () => void handlers.delete(h);
-        },
-      });
-    },
-    back: () => [...handlers].forEach((h) => h()),
-    hide: () => (visible = false),
-    show: () => (visible = true),
-    listening: () => handlers.size,
-    armed: () => armed,
-  };
-}
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-describe("attachPrintSnapshot: the 'user is back' fallback for when afterprint never comes (iOS Safari / Android)", () => {
-  function chromeOrderThenBack(f: ReturnType<typeof fakeWindow>) {
-    f.fire("beforeprint");
-    f.mediaChange(false); // Chrome: ~50ms after beforeprint, dialog still open
-    f.mediaChange(true);
-    f.mediaChange(false);
-  }
-
-  test("(a) Chrome order, then a return event inside the grace: still active", async () => {
-    const f = fakeWindow();
-    const r = recorder();
-    const ret = returnGate(40);
-    attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
-    chromeOrderThenBack(f);
-    ret.back(); // the dialog opening / first focus: dropped
-    expect(r.calls).toEqual([true]);
-    await wait(60);
-    expect(r.calls, "the dropped in-grace event is not latched").toEqual([true]);
-  });
-
-  test("(b) no afterprint: a visible return event after the grace restores", async () => {
-    const f = fakeWindow();
-    const r = recorder();
-    const ret = returnGate(10);
-    attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
-    chromeOrderThenBack(f);
-    await wait(25);
-    ret.back();
-    expect(r.calls).toEqual([true, false]);
-    expect(r.flushed, "the restore went through flush").toEqual([0, 1]);
-    expect(ret.listening(), "firing disposes the fallback").toBe(0);
-    // a later afterprint is a no-op (already restored)
-    f.fire("afterprint");
-    expect(r.calls).toEqual([true, false]);
-  });
-
-  test("(c) a return event while hidden, after the grace, does not restore", async () => {
-    const f = fakeWindow();
-    const r = recorder();
-    const ret = returnGate(10);
-    attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
-    chromeOrderThenBack(f);
-    await wait(25);
-    ret.hide();
-    ret.back();
-    expect(r.calls).toEqual([true]);
-    ret.show();
-    ret.back();
-    expect(r.calls, "once visible again it does").toEqual([true, false]);
-  });
-
-  test("(d) afterprint restores at once and disposes the fallback: a later return event changes nothing", async () => {
-    const f = fakeWindow();
-    const r = recorder();
-    const ret = returnGate(10);
-    attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
-    f.fire("beforeprint");
-    expect(ret.listening()).toBe(1);
-    f.fire("afterprint");
-    expect(r.calls).toEqual([true, false]);
-    expect(ret.listening(), "afterprint disposes the fallback").toBe(0);
-    await wait(25);
-    ret.back();
-    expect(r.calls, "no double change").toEqual([true, false]);
-  });
-
-  test("a new beforeprint re-arms: the old fallback is disposed, only one is live", async () => {
-    const f = fakeWindow();
-    const r = recorder();
-    const ret = returnGate(10);
-    attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
-    f.fire("beforeprint");
-    f.fire("beforeprint"); // a second Ctrl+P before any afterprint
-    expect(ret.armed()).toBe(2);
-    expect(ret.listening(), "the first one was disposed").toBe(1);
-    await wait(25);
-    ret.back();
-    expect(r.calls).toEqual([true, false]);
-  });
-
-  test("a beforeprint ignored because the button print owns the page arms nothing", () => {
-    const f = fakeWindow();
-    const r = recorder();
-    const ret = returnGate(10);
-    attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
-    f.setMarker(true);
-    f.fire("beforeprint");
-    expect(ret.armed()).toBe(0);
-    expect(r.calls).toEqual([]);
-  });
-
-  test("the print media query still does not restore, with the fallback armed", () => {
-    const f = fakeWindow();
-    const r = recorder();
-    const ret = returnGate(10);
-    attachPrintSnapshot(f.win, r.set, r.flush, ret.arm);
-    chromeOrderThenBack(f);
-    expect(f.mediaListeners()).toBe(0);
-    expect(r.calls).toEqual([true]);
   });
 });
 
