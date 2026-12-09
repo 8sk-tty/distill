@@ -1,0 +1,57 @@
+# リリース前の確認（v0.1）
+
+公開（`changeset publish`）の前に、パックした tarball そのものが使える状態かを確かめる。公開はこの確認に含めない。
+
+## 実行
+
+```sh
+pnpm release:check              # ビルド → パック → 中身の検査 → 利用者側の確認（next build まで）
+pnpm release:check --skip-build # dist を作り直さない
+pnpm release:check --no-next    # next build を省く（UNVERIFIED と記録される）
+pnpm release:check --keep       # 一時ディレクトリを残す（失敗したときは常に残る）
+```
+
+- 実装: `scripts/release-check/`（Node の ESM のみ、追加の依存なし）
+- 一時ディレクトリは OS の temp 下に作る（リポジトリの外）。ログは `logs/` に残る
+- 失敗（`FAIL`）が 1 つでもあれば終了コード 1。`UNVERIFIED`（オフラインの install で解決できなかったなど）は終了コード 0 だが、要約に必ず出る
+
+## 検査の中身
+
+| 区分 | 内容 |
+|---|---|
+| パック | `pnpm build` の後、両パッケージを `pnpm pack` で一時ディレクトリに出す |
+| 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `README.md`。どれかが無ければ失敗 |
+| マニフェスト | パック後の `package.json` に `workspace:` の範囲が無い。`exports` が指すファイルがすべて tarball に入っている（`distill-source` 条件は除く） |
+| JSON Schema | tarball の `v1.json` と `schema/v1.json` がバイト単位で一致 |
+| サイズ | tarball の大きさと、メインの JS・CSS の生サイズと gzip |
+| 型 | React 18.3 / 19 の利用者（`e2e/consumers/react18`・`react19` の `src` を再利用）を、パックした tarball を入れた一時ディレクトリで `tsc` |
+| Node ESM | パックした schema を import（`e2e/consumers/node/index.mjs` を再利用） |
+| `$schema` | `"$schema": "./node_modules/@8sk-tty/distill-schema/v1.json"` が実際に解決でき、リポジトリの ajv で正しい文書は通り、`version: "2"` の文書は落ちる |
+| Vite | `@8sk-tty/distill` と `@8sk-tty/distill/styles.css` を import する最小のアプリを `vite build`。出力の CSS に `@layer distill` がある |
+| Next | `apps/example-next` の `next build`。**ワークスペースのビルドを使う**（tarball ではない） |
+
+一時ディレクトリでの install は `--offline`。`@8sk-tty/distill` の schema への依存は、`pnpm-workspace.yaml` の `overrides` で tarball に差し替える（pnpm 12 は `package.json` の `pnpm` フィールドを読まない）。
+
+## 結果（2026-12-09、v0.1 の準備ブランチ）
+
+`pnpm release:check`: 14 ok / 0 failed / 0 unverified。
+
+| パッケージ | ファイル | 生 | gzip |
+|---|---|---|---|
+| `@8sk-tty/distill` | `dist/index.js` | 199.9 kB | 58.4 kB |
+| `@8sk-tty/distill` | `dist/styles.css` | 17.2 kB | 3.7 kB |
+| `@8sk-tty/distill-schema` | `dist/index.js` | 39.5 kB | 11.7 kB |
+| tarball | `@8sk-tty/distill` | 71.7 kB | |
+| tarball | `@8sk-tty/distill-schema` | 24.5 kB | |
+
+- Vite の最小アプリ（Recharts などを含む）の JS は 1065 kB（gzip 308.5 kB）、CSS は 17.3 kB（gzip 3.7 kB）
+- React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る
+- `pnpm changeset status`: `@8sk-tty/distill` と `@8sk-tty/distill-schema` がどちらも minor（`.changeset/release-v0-1.md`）。`changeset version` は実行していない。パックした版は 0.0.0 のまま
+
+## 検査していないこと・残り
+
+- `next build` は tarball ではなくワークスペースのビルドで確認した。tarball での確認は未実施
+- 実際の npm レジストリからの install は未確認（公開していない）
+- 版を付けた `v1.0.0.json` は未対応（v1.0 で出す。ADR 0002）。公開 URL（GitHub Pages）の `$id` も未公開
+- 印刷の手動確認: [print-check.md](print-check.md)（Safari / Firefox / iOS は未確認）
+- ajv が `strict mode: use allowUnionTypes ...`（`datasets` の `rows`）の警告を出す。検証の結果には影響しないが、公開する JSON Schema を strict な ajv で読むと出る
