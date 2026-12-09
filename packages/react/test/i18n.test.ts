@@ -91,14 +91,30 @@ describe("number()", () => {
     expect(en.number(1234.5, { style: "currency", currency: "EUR" })).toBe("€1,234.50");
   });
 
-  test("ja-JP yen: the sign is whatever Intl gives in this runtime (not rewritten)", () => {
+  test("ja-JP yen: always U+00A5, whatever sign the runtime's ICU gives", () => {
+    // Bun on macOS gives U+00A5; Node, Chromium and Bun on Linux give U+FFE5. The output must not
+    // depend on the runtime (same JSON → same text, and no SSR/hydration mismatch).
     const out = ja.number(1234, { style: "currency" });
-    // The sign depends on the runtime's ICU data: Bun on macOS gives U+00A5, Bun on Linux
-    // (CI) and V8 can give U+FFE5. The code passes it through unchanged.
-    const native = new Intl.NumberFormat("ja-JP", { style: "currency", currency: "JPY" }).format(1234);
-    expect(out).toBe(native);
-    expect(["a5", "ffe5"]).toContain(codepoints(out)[0] ?? "");
-    expect(codepoints(out).slice(1)).toEqual(["31", "2c", "32", "33", "34"]);
+    expect(codepoints(out)).toEqual(["a5", "31", "2c", "32", "33", "34"]);
+    expect(out).toBe("\u00a51,234");
+  });
+
+  test("a full-width yen from Intl is rewritten to U+00A5 (any runtime)", () => {
+    const Real = Intl.NumberFormat;
+    class FullWidth extends Real {
+      override format(value: number | bigint): string {
+        return super.format(value).replace(/\u00a5/g, "\uffe5");
+      }
+    }
+    (Intl as { NumberFormat: unknown }).NumberFormat = FullWidth;
+    try {
+      const f = createFormatters({ locale: "ja-JP", meta: meta({ currency: "JPY" }) });
+      expect(f.number(1234, { style: "currency" })).toBe("\u00a51,234");
+      expect(f.number(-5, { style: "currency" })).toBe("-\u00a55");
+      expect(f.cell(1234, col("number", { style: "currency" }))).toBe("\u00a51,234");
+    } finally {
+      (Intl as { NumberFormat: unknown }).NumberFormat = Real;
+    }
   });
 
   test("a currency style with no currency anywhere is a plain decimal, never a throw", () => {
@@ -276,7 +292,7 @@ describe("cell()", () => {
   test("number columns use the column format and meta.currency", () => {
     expect(en.cell(1234.5, col("number"))).toBe("1,234.5");
     expect(en.cell(1234.5, col("number", { style: "currency" }))).toBe("$1,234.50");
-    expect(ja.cell(1234, col("number", { style: "currency" }))).toMatch(/^[\u00a5\uffe5]1,234$/);
+    expect(ja.cell(1234, col("number", { style: "currency" }))).toBe("\u00a51,234");
     expect(ja.cell(0.256, col("number", { style: "percent" }))).toBe("26%");
     expect(ja.cell(0, col("number"))).toBe("0");
   });

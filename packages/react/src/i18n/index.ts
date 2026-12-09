@@ -178,6 +178,8 @@ function parseInstant(value: unknown): number | undefined {
   return local - offsetMinutes * 60_000;
 }
 
+const FULL_WIDTH_YEN = /\uffe5/g;
+
 export const createFormatters: CreateFormatters = ({ locale, meta }) => {
   const loc = canonicalLocale(locale) ?? canonicalLocale(meta.locale) ?? DEFAULT_LOCALE;
   const timeZone = validTimeZone(meta.timezone) ?? DEFAULT_TIME_ZONE;
@@ -216,7 +218,9 @@ export const createFormatters: CreateFormatters = ({ locale, meta }) => {
 
   const number = (value: number | null, format?: Format): string => {
     if (value === null || typeof value !== "number" || !Number.isFinite(value)) return DASH;
-    return getNumberFormat(numberOptions(format, metaCurrency)).format(value);
+    // ICU data differs by runtime: Node / Chromium give a full-width yen (U+FFE5) for ja-JP, Bun / Safari
+    // give U+00A5. Always use U+00A5 so the same JSON renders the same text everywhere (and SSR matches hydration).
+    return getNumberFormat(numberOptions(format, metaCurrency)).format(value).replace(FULL_WIDTH_YEN, "\u00a5");
   };
 
   const date = (value: string, format?: Format): string => {
