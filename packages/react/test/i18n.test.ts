@@ -103,7 +103,7 @@ describe("number()", () => {
     const Real = Intl.NumberFormat;
     class FullWidth extends Real {
       override format(value: number | bigint): string {
-        return super.format(value).replace(/\u00a5/g, "\uffe5");
+        return super.format(value).replace(/\u00a5/g, "\uffe5") + (this.resolvedOptions().style === "currency" ? "" : "\uffe5");
       }
     }
     (Intl as { NumberFormat: unknown }).NumberFormat = FullWidth;
@@ -112,6 +112,8 @@ describe("number()", () => {
       expect(f.number(1234, { style: "currency" })).toBe("\u00a51,234");
       expect(f.number(-5, { style: "currency" })).toBe("-\u00a55");
       expect(f.cell(1234, col("number", { style: "currency" }))).toBe("\u00a51,234");
+      // Only currency output is normalized; other styles stay exactly as Intl gives them.
+      expect(f.number(1234)).toBe(new FullWidth("ja-JP").format(1234));
     } finally {
       (Intl as { NumberFormat: unknown }).NumberFormat = Real;
     }

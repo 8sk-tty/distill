@@ -218,9 +218,12 @@ export const createFormatters: CreateFormatters = ({ locale, meta }) => {
 
   const number = (value: number | null, format?: Format): string => {
     if (value === null || typeof value !== "number" || !Number.isFinite(value)) return DASH;
-    // ICU data differs by runtime: Node / Chromium give a full-width yen (U+FFE5) for ja-JP, Bun / Safari
-    // give U+00A5. Always use U+00A5 so the same JSON renders the same text everywhere (and SSR matches hydration).
-    return getNumberFormat(numberOptions(format, metaCurrency)).format(value).replace(FULL_WIDTH_YEN, "\u00a5");
+    const options = numberOptions(format, metaCurrency);
+    const out = getNumberFormat(options).format(value);
+    // ICU data differs by runtime: Bun on macOS (and Safari, unverified) gives U+00A5 for the ja-JP yen, while
+    // Node, Chromium and Bun on Linux give a full-width U+FFE5. Currency output always uses U+00A5 so the same
+    // JSON renders the same text everywhere (and SSR matches hydration). Other styles are left as Intl gives them.
+    return options.style === "currency" ? out.replace(FULL_WIDTH_YEN, "\u00a5") : out;
   };
 
   const date = (value: string, format?: Format): string => {
