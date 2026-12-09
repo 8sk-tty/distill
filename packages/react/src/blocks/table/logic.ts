@@ -194,12 +194,16 @@ export function settleResetKey(input: {
 }
 
 /**
- * Whether the grace timer for a not-yet-attached host scroll container (`null`) runs. Only the narrow tier
- * uses `scrollElement`; medium, wide and print ignore it, so a ref that is still `null` there must not latch
- * the fallback (a later resize to narrow would then never use the element once it attached).
+ * Whether the grace timer for a not-yet-attached host scroll container (`null`) runs. It runs only while the
+ * block would actually wait for the element (`awaitsScrollElement`): the narrow tier (medium, wide and print
+ * ignore `scrollElement`) and virtual rows on screen. A plain table, a loading one, an empty or failed one
+ * and print data never use it, so they must not latch the fallback: once they turn virtual (data arrives,
+ * more rows), an element that attached in the meantime has to be used.
  */
-export function runsScrollElementGrace(tier: string, scrollElement: unknown, fellBack: boolean): boolean {
-  return tier === "narrow" && scrollElement === null && !fellBack;
+export function runsScrollElementGrace(tier: string, scrollElement: unknown, fellBack: boolean, data: DatasetState | undefined): boolean {
+  if (fellBack || scrollElement !== null || data === undefined || data.kind === "print") return false;
+  if (displayState(data) !== "table") return false;
+  return awaitsScrollElement(tier, scrollElement, data.kind, data.kind === "ref" ? (data.total ?? 0) : data.rows.length);
 }
 
 /**
