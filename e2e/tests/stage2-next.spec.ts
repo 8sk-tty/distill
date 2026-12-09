@@ -37,10 +37,10 @@ test.describe("example-next /", () => {
     await expect(page.getByTestId("print-button")).toBeEnabled();
   });
 
-  test("Ctrl+P in Chrome's real event order: the print media query turning off right after beforeprint keeps the print tree until afterprint", async ({ page }) => {
-    // Chrome fires matchMedia('print') change(matches:false) ~50ms after beforeprint while the dialog is still open (headless page.pdf() never does).
+  test("Ctrl+P registers no print-media listener, and the print tree stays until afterprint", async ({ page }) => {
+    // Chrome fires matchMedia('print') change(matches:false) ~50ms after beforeprint while the dialog is still open, so the app must not listen to it at all: capture every print listener (addEventListener and legacy addListener).
     await page.addInitScript(() => {
-      const captured: ((event: unknown) => void)[] = [];
+      const captured = new Set<(event: unknown) => void>();
       (window as unknown as { __printMediaListeners: typeof captured }).__printMediaListeners = captured;
       const original = window.matchMedia.bind(window);
       window.matchMedia = (query: string) => {
@@ -48,13 +48,13 @@ test.describe("example-next /", () => {
         if (query.trim() === "print") {
           const add = mql.addEventListener.bind(mql) as (type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => void;
           (mql as { addEventListener: unknown }).addEventListener = (type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => {
-            if (type === "change" && typeof listener === "function") captured.push(listener as (event: unknown) => void);
+            if (type === "change" && typeof listener === "function") captured.add(listener as (event: unknown) => void);
             add(type, listener, options);
           };
           // Legacy MediaQueryList.addListener (Safari < 14 style) counts as a print listener too.
           const addLegacy = (mql as unknown as { addListener(listener: (event: unknown) => void): void }).addListener.bind(mql);
           (mql as unknown as { addListener: unknown }).addListener = (listener: (event: unknown) => void) => {
-            if (typeof listener === "function") captured.push(listener);
+            if (typeof listener === "function") captured.add(listener);
             addLegacy(listener);
           };
         }
@@ -71,15 +71,11 @@ test.describe("example-next /", () => {
 
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
     await expect(root).toHaveAttribute("data-distill-target", "print");
-    const fired = await page.evaluate(() => {
-      const listeners = (window as unknown as { __printMediaListeners: ((event: unknown) => void)[] }).__printMediaListeners;
-      for (const matches of [false, true, false]) for (const listener of listeners) listener({ matches, media: "print", type: "change" });
-      return listeners.length;
-    });
+    const registered = await page.evaluate(() => (window as unknown as { __printMediaListeners: Set<unknown> }).__printMediaListeners.size);
     // The contract: the app registers no listener on matchMedia('print') (restoring on its change would put the screen tree back while the dialog is open).
-    expect(fired, "number of listeners the app registered on matchMedia('print') (addEventListener or addListener)").toBe(0);
+    expect(registered, "number of distinct listeners the app registered on matchMedia('print') (addEventListener or addListener)").toBe(0);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    await expect(root, "still the print tree after the media events").toHaveAttribute("data-distill-target", "print");
+    await expect(root, "still the print tree after beforeprint").toHaveAttribute("data-distill-target", "print");
     await expect(root.getByRole("tablist"), "no tabs in the print tree").toHaveCount(0);
     await page.waitForFunction(() => document.querySelectorAll("[data-distill-root] svg.recharts-surface").length >= 3);
 
