@@ -224,7 +224,7 @@ type Custom = BlockBase & { type: "custom"; name: string; props?: unknown };
 ```
 callout・image・page_break・divider（v0.2）は新しいブロック種別として足す。
 
-- KPI の比較（2026-12-09 修正）: `kind: "relative"` の `value` は比率で書く（0.124 = 12.4%）。`format` が無いときは項目の format ではなく、符号付きの % 小数1桁（`{ style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" }`）で描く。項目の format（通貨や件数）で比率を描くと意味が変わるため。`kind: "absolute"` は従来どおり項目の format に符号を付けて描く
+- KPI の比較（2026-12-09 修正）: `kind: "relative"` の `value` は比率で書く（0.124 = 12.4%）。`format` が無いときは項目の format ではなく、符号付きの % 小数1桁（`{ style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" }`）で描く。項目の format（通貨や件数）で比率を描くと意味が変わるため。`kind: "absolute"` は項目の format で描き、項目の format が `signDisplay` を指定していなければ `signDisplay: "exceptZero"` を足して符号を付ける（これも修正前の「項目の format」からの変更）
 
 #### insight 用スキーマ（`insightSchema`）
 LLM の厳格な構造化出力モードで通る形で出力する。形は v0.1 で次のとおり固定し、`InsightProps` から自動では作らない（文書側に後から足す refs / claims を、生成側の必須キーにしないため）。
