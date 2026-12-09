@@ -6,8 +6,9 @@ on:
     branches: [main]
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # main の実行は取り消さない
+  # PR は新しい push で古い実行を取り消す。main への push はコミットごとに別の group にして、取り消しも待ち行列の破棄もしない
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
