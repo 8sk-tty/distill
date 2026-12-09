@@ -39,37 +39,159 @@ const INVALID: Record<string, Expectation> = {
   "fatal-root-missing": { outcome: "fatal", codes: ["root_invalid"] },
   "fatal-root-not-object": { outcome: "fatal", codes: ["root_invalid"] },
 
-  "block-unknown-type": { outcome: "fallback", codes: ["unknown_block_type"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "block-missing-id": { outcome: "fallback", codes: ["block_envelope_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "block-not-object": { outcome: "fallback", codes: ["block_envelope_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "layout-colspan-zero": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "layout-colspan-13": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "layout-colspan-float": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "layout-hidden-on-dashboard": { outcome: "ignored", codes: ["unknown_key"], ok: ["c", "sibling"] },
-  "layout-template-outside-slides": { outcome: "ignored", codes: ["unknown_key"], ok: ["c", "sibling"] },
+  "block-unknown-type": {
+    outcome: "fallback",
+    codes: ["unknown_block_type"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "block-missing-id": {
+    outcome: "fallback",
+    codes: ["block_envelope_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "block-not-object": {
+    outcome: "fallback",
+    codes: ["block_envelope_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "layout-colspan-zero": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "layout-colspan-13": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "layout-colspan-float": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "layout-hidden-on-dashboard": {
+    outcome: "ignored",
+    codes: ["unknown_key"],
+    ok: ["c", "sibling"],
+  },
+  "layout-template-outside-slides": {
+    outcome: "ignored",
+    codes: ["unknown_key"],
+    ok: ["c", "sibling"],
+  },
   "layout-x-key": { outcome: "ignored", codes: ["unknown_key"], ok: ["c", "sibling"] },
-  "visibility-bad-value": { outcome: "fallback", codes: ["unknown_value"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "print-maxrows-negative": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "kpi-sentiment-bad": { outcome: "fallback", codes: ["unknown_value"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "kpi-comparison-kind-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "kpi-value-string": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "chart-series-empty": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "chart-x-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "chart-type-unknown": { outcome: "fallback", codes: ["unknown_value"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "chart-dataset-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "table-columns-not-array": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "insight-summary-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "markdown-content-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
+  "visibility-bad-value": {
+    outcome: "fallback",
+    codes: ["unknown_value"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "print-maxrows-negative": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "kpi-sentiment-bad": {
+    outcome: "fallback",
+    codes: ["unknown_value"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "kpi-comparison-kind-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "kpi-value-string": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "chart-series-empty": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "chart-x-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "chart-type-unknown": {
+    outcome: "fallback",
+    codes: ["unknown_value"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "chart-dataset-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "table-columns-not-array": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "insight-summary-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "markdown-content-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
   "switch-control-bad": { outcome: "dropped", codes: ["field_dropped"], ok: ["s", "sibling"] },
-  "switch-children-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "custom-name-missing": { outcome: "fallback", codes: ["block_invalid"], invalid: ["root.children[0]"], ok: ["sibling"] },
+  "switch-children-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "custom-name-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
   "root-unknown-type": { outcome: "fallback", codes: ["unknown_block_type"], invalid: ["root"] },
   "root-not-container": { outcome: "fallback", codes: ["root_not_container"], invalid: ["root"] },
 
-  "dataset-unknown-type": { outcome: "fallback", codes: ["dataset_unusable", "unknown_dataset_type"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
-  "dataset-column-type-bad": { outcome: "fallback", codes: ["dataset_unusable", "unknown_value"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
+  "dataset-unknown-type": {
+    outcome: "fallback",
+    codes: ["dataset_unusable", "unknown_dataset_type"],
+    invalidDatasets: ["bad"],
+    invalid: ["root.children[0]"],
+    ok: ["uses-good"],
+  },
+  "dataset-column-type-bad": {
+    outcome: "fallback",
+    codes: ["dataset_unusable", "unknown_value"],
+    invalidDatasets: ["bad"],
+    invalid: ["root.children[0]"],
+    ok: ["uses-good"],
+  },
   "dataset-row-not-object": {
-    outcome: "dropped", codes: ["field_dropped"], ok: ["uses-bad", "uses-good"],
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["uses-bad", "uses-good"],
     check: (r) => {
       const d = r.document.datasets.bad;
       if (d?.status !== "ok" || d.dataset.type !== "inline") throw new Error("bad should be ok");
@@ -77,31 +199,70 @@ const INVALID: Record<string, Expectation> = {
     },
   },
   "dataset-cell-object": {
-    outcome: "dropped", codes: ["field_dropped"], ok: ["uses-bad", "uses-good"],
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["uses-bad", "uses-good"],
     check: (r) => {
       const d = r.document.datasets.bad;
       if (d?.status !== "ok" || d.dataset.type !== "inline") throw new Error("bad should be ok");
       expect(d.dataset.rows).toEqual([{ a: null }]);
     },
   },
-  "dataset-ref-sourcekey-missing": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["bad"], invalid: ["root.children[0]"], ok: ["uses-good"] },
+  "dataset-ref-sourcekey-missing": {
+    outcome: "fallback",
+    codes: ["dataset_invalid", "dataset_unusable"],
+    invalidDatasets: ["bad"],
+    invalid: ["root.children[0]"],
+    ok: ["uses-good"],
+  },
 
   "format-digits-21": {
-    outcome: "dropped", codes: ["field_dropped"], ok: ["t", "sibling"],
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["t", "sibling"],
     check: (r) => {
       const m = r.document.datasets.m;
       expect(m?.status).toBe("ok");
-      if (m?.status === "ok" && m.dataset.type === "inline") expect(m.dataset.columns[1]?.format).toBeUndefined();
+      if (m?.status === "ok" && m.dataset.type === "inline")
+        expect(m.dataset.columns[1]?.format).toBeUndefined();
       else throw new Error("dataset m should be an ok inline dataset");
     },
   },
-  "format-currency-lowercase": { outcome: "dropped", codes: ["field_dropped"], ok: ["k", "sibling"] },
-  "meta-title-missing": { outcome: "dropped", codes: ["field_dropped"], check: (r) => expect(r.document.meta.title).toBe("") },
-  "meta-generated-at-bad": { outcome: "dropped", codes: ["field_dropped"], check: (r) => expect(r.document.meta.generatedAt).toBeUndefined() },
-  "min-renderer-not-semver": { outcome: "dropped", codes: ["field_dropped"], check: (r) => expect(r.document.minRenderer).toBeUndefined() },
-  "filter-bindings-missing": { outcome: "dropped", codes: ["filter_invalid"], check: (r) => expect(r.document.filters).toEqual([]) },
-  "filter-type-unknown": { outcome: "dropped", codes: ["filter_invalid"], check: (r) => expect(r.document.filters).toEqual([]) },
-  "filter-x-key": { outcome: "ignored", codes: ["unknown_key"], check: (r) => expect(r.document.filters).toHaveLength(1) },
+  "format-currency-lowercase": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["k", "sibling"],
+  },
+  "meta-title-missing": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    check: (r) => expect(r.document.meta.title).toBe(""),
+  },
+  "meta-generated-at-bad": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    check: (r) => expect(r.document.meta.generatedAt).toBeUndefined(),
+  },
+  "min-renderer-not-semver": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    check: (r) => expect(r.document.minRenderer).toBeUndefined(),
+  },
+  "filter-bindings-missing": {
+    outcome: "dropped",
+    codes: ["filter_invalid"],
+    check: (r) => expect(r.document.filters).toEqual([]),
+  },
+  "filter-type-unknown": {
+    outcome: "dropped",
+    codes: ["filter_invalid"],
+    check: (r) => expect(r.document.filters).toEqual([]),
+  },
+  "filter-x-key": {
+    outcome: "ignored",
+    codes: ["unknown_key"],
+    check: (r) => expect(r.document.filters).toHaveLength(1),
+  },
 
   "block-unknown-key": { outcome: "ignored", codes: ["unknown_key"], ok: ["c", "sibling"] },
   "dataset-unknown-key": { outcome: "ignored", codes: ["unknown_key"], ok: ["t"] },
@@ -110,12 +271,34 @@ const INVALID: Record<string, Expectation> = {
 };
 
 const SEMANTIC: Record<string, Expectation> = {
-  "duplicate-id": { outcome: "fallback", codes: ["duplicate_id"], invalid: ["root.children[0]", "root.children[1]"], ok: ["other"] },
-  "dataset-missing": { outcome: "fallback", codes: ["dataset_missing"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "chart-ref-dataset": { outcome: "fallback", codes: ["chart_ref_dataset"], invalid: ["root.children[0]"], ok: ["sibling"] },
-  "chart-unknown-column": { outcome: "fallback", codes: ["column_not_found"], invalid: ["root.children[0]"], ok: ["sibling"] },
+  "duplicate-id": {
+    outcome: "fallback",
+    codes: ["duplicate_id"],
+    invalid: ["root.children[0]", "root.children[1]"],
+    ok: ["other"],
+  },
+  "dataset-missing": {
+    outcome: "fallback",
+    codes: ["dataset_missing"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "chart-ref-dataset": {
+    outcome: "fallback",
+    codes: ["chart_ref_dataset"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "chart-unknown-column": {
+    outcome: "fallback",
+    codes: ["column_not_found"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
   "table-unknown-column": {
-    outcome: "diagnostic", codes: ["table_reference_removed"], ok: ["t", "sibling"],
+    outcome: "diagnostic",
+    codes: ["table_reference_removed"],
+    ok: ["t", "sibling"],
     check: (r) => {
       const t = collect(r.document.root).find((n) => n.status === "ok" && n.block.id === "t");
       if (t?.status !== "ok" || t.block.type !== "table") throw new Error("table not ok");
@@ -127,19 +310,41 @@ const SEMANTIC: Record<string, Expectation> = {
   "format-currency-missing": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },
   "format-unit-missing": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },
   "format-timestyle-on-date": {
-    outcome: "diagnostic", codes: ["format_combination"], ok: ["t"],
+    outcome: "diagnostic",
+    codes: ["format_combination"],
+    ok: ["t"],
     check: (r) => {
       const m = r.document.datasets.m;
       if (m?.status !== "ok" || m.dataset.type !== "inline") throw new Error("m should be ok");
       expect(m.dataset.columns[0]?.format).toEqual({ dateStyle: "short" });
     },
   },
-  "switch-default-not-found": { outcome: "diagnostic", codes: ["switch_default_not_found"], ok: ["s", "a"] },
-  "timezone-invalid": { outcome: "dropped", codes: ["timezone_invalid"], check: (r) => expect(r.document.meta.timezone).toBeUndefined() },
-  "locale-invalid": { outcome: "dropped", codes: ["locale_invalid"], check: (r) => expect(r.document.meta.locale).toBeUndefined() },
-  "dataset-duplicate-column": { outcome: "fallback", codes: ["dataset_invalid", "dataset_unusable"], invalidDatasets: ["m"], invalid: ["root.children[0]"], ok: ["sibling"] },
+  "switch-default-not-found": {
+    outcome: "diagnostic",
+    codes: ["switch_default_not_found"],
+    ok: ["s", "a"],
+  },
+  "timezone-invalid": {
+    outcome: "dropped",
+    codes: ["timezone_invalid"],
+    check: (r) => expect(r.document.meta.timezone).toBeUndefined(),
+  },
+  "locale-invalid": {
+    outcome: "dropped",
+    codes: ["locale_invalid"],
+    check: (r) => expect(r.document.meta.locale).toBeUndefined(),
+  },
+  "dataset-duplicate-column": {
+    outcome: "fallback",
+    codes: ["dataset_invalid", "dataset_unusable"],
+    invalidDatasets: ["m"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
   "min-renderer": {
-    outcome: "diagnostic", codes: ["renderer_too_old"], options: { rendererVersion: "0.1.5" },
+    outcome: "diagnostic",
+    codes: ["renderer_too_old"],
+    options: { rendererVersion: "0.1.5" },
     check: (r) => expect(r.rendererSatisfied).toBe(false),
   },
 };
@@ -152,7 +357,8 @@ function assertExpectation(name: string, input: unknown, e: Expectation) {
     expect(r.diagnostics.every((d) => d.severity === "error")).toBe(true);
     return;
   }
-  if (!r.success) throw new Error(`${name}: expected success, got ${JSON.stringify(r.diagnostics)}`);
+  if (!r.success)
+    throw new Error(`${name}: expected success, got ${JSON.stringify(r.diagnostics)}`);
   const nodes = collect(r.document.root);
   for (const p of e.invalid ?? []) {
     const n = nodes.find((x) => x.path === p);
@@ -162,7 +368,8 @@ function assertExpectation(name: string, input: unknown, e: Expectation) {
     const n = nodes.find((x) => x.status === "ok" && x.block.id === id);
     expect(n, `${name}: block ${id} should be ok`).toBeDefined();
   }
-  for (const key of e.invalidDatasets ?? []) expect(r.document.datasets[key]?.status).toBe("invalid");
+  for (const key of e.invalidDatasets ?? [])
+    expect(r.document.datasets[key]?.status).toBe("invalid");
   if (e.outcome === "ignored" || e.outcome === "dropped" || e.outcome === "diagnostic") {
     expect(nodes.filter((n) => n.status === "invalid")).toEqual([]);
   }
@@ -205,23 +412,39 @@ describe("strict mode", () => {
     for (const name of listFixtures(cat)) {
       test(`${cat}/${name}: reports at least one error`, () => {
         const e = (cat === "invalid" ? INVALID : SEMANTIC)[name];
-        const r = safeParseDocument(loadFixture(cat, name), { ...opts, ...e?.options, strict: true });
+        const r = safeParseDocument(loadFixture(cat, name), {
+          ...opts,
+          ...e?.options,
+          strict: true,
+        });
         expect(r.diagnostics.some((d) => d.severity === "error")).toBe(true);
       });
     }
   }
   test("unknown keys make the unit invalid in strict mode", () => {
-    const r = safeParseDocument(loadFixture("invalid", "block-unknown-key"), { ...opts, strict: true });
+    const r = safeParseDocument(loadFixture("invalid", "block-unknown-key"), {
+      ...opts,
+      strict: true,
+    });
     if (!r.success) throw new Error("expected success");
-    expect(collect(r.document.root).find((n) => n.path === "root.children[0]")?.status).toBe("invalid");
+    expect(collect(r.document.root).find((n) => n.path === "root.children[0]")?.status).toBe(
+      "invalid",
+    );
   });
 });
 
 describe("severity", () => {
   test("forward-compatible problems are warnings in tolerant mode", () => {
-    for (const name of ["block-unknown-type", "block-unknown-key", "chart-type-unknown", "dataset-unknown-key", "filter-type-unknown"]) {
+    for (const name of [
+      "block-unknown-type",
+      "block-unknown-key",
+      "chart-type-unknown",
+      "dataset-unknown-key",
+      "filter-type-unknown",
+    ]) {
       const r = safeParseDocument(loadFixture("invalid", name), opts);
-      for (const d of r.diagnostics.filter((x) => x.code !== "dataset_unusable")) expect(d.severity, `${name}/${d.code}`).toBe("warning");
+      for (const d of r.diagnostics.filter((x) => x.code !== "dataset_unusable"))
+        expect(d.severity, `${name}/${d.code}`).toBe("warning");
     }
   });
   test("structural failures of known blocks are errors", () => {
@@ -242,7 +465,9 @@ describe("severity", () => {
 
 describe("minRenderer", () => {
   test("satisfied when the renderer is new enough", () => {
-    const r = safeParseDocument(loadFixture("semantic", "min-renderer"), { rendererVersion: "0.2.0" });
+    const r = safeParseDocument(loadFixture("semantic", "min-renderer"), {
+      rendererVersion: "0.2.0",
+    });
     expect(r.success && r.rendererSatisfied).toBe(true);
     expect(r.diagnostics).toEqual([]);
   });

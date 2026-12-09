@@ -4,7 +4,12 @@ export { Banner } from "./banner.tsx";
 export { Card } from "./card.tsx";
 export { choicePanelId, choiceTabId, nextChoiceIndex } from "./choice-keys.ts";
 export { Fallback } from "./fallback.tsx";
-export { DEFAULT_UI_MESSAGES, type UiMessages, UiMessagesProvider, useUiMessages } from "./messages.ts";
+export {
+  DEFAULT_UI_MESSAGES,
+  type UiMessages,
+  UiMessagesProvider,
+  useUiMessages,
+} from "./messages.ts";
 export { Select } from "./select.tsx";
 export { Skeleton } from "./skeleton.tsx";
 export { Tabs, type TabsProps } from "./tabs.tsx";

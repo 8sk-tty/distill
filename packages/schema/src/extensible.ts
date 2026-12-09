@@ -34,7 +34,10 @@ export function extensible<S extends z.ZodRawShape>(shape: S): z.ZodObject<S> {
 }
 
 /** `toJSONSchema` override hook: turns extensible objects into closed objects that allow `^x-`. */
-export function applyExtensionKeys(ctx: { zodSchema: unknown; jsonSchema: Record<string, unknown> }): void {
+export function applyExtensionKeys(ctx: {
+  zodSchema: unknown;
+  jsonSchema: Record<string, unknown>;
+}): void {
   if (extensibleSchemas.has(ctx.zodSchema as object)) {
     ctx.jsonSchema.additionalProperties = false;
     ctx.jsonSchema.patternProperties = { "^x-": {} };

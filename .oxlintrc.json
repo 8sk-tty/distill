@@ -1,0 +1,56 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    // New JSX transform: React does not need to be in scope.
+    "react/react-in-jsx-scope": "off",
+    // The renderer deliberately keeps the latest props/callbacks in a ref written during render
+    // ("R1: latest-ref pattern" in packages/react). Moving those writes into effects would change timing.
+    "react/refs": "off",
+    // tsconfig.base.json targets ES2022 (lib: ["ES2022"]); toSorted / toReversed are ES2023 and do not typecheck.
+    "unicorn/no-array-sort": "off",
+    "unicorn/no-array-reverse": "off",
+    // The extra effect/memo dependencies are deliberate re-run triggers (R1/R2 in packages/react),
+    // and these two rules overlap react/exhaustive-deps, which stays on as a warning.
+    "react/exhaustive-effect-dependencies": "off",
+    "react/memo-dependencies": "off"
+  },
+  "overrides": [
+    {
+      // Browser-side test hooks such as `window.__printCalls`, helpers declared next to their test, and sorts
+      // of fresh arrays are normal in tests, e2e specs and dev scripts.
+      "files": [
+        "**/test/**",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "e2e/**",
+        "apps/*/scripts/**",
+        "apps/*/src/e2e*/**",
+        "scripts/**"
+      ],
+      "rules": {
+        "eslint/no-underscore-dangle": "off",
+        "unicorn/consistent-function-scoping": "off"
+      }
+    }
+  ],
+  "ignorePatterns": [
+    ".worktrees/**",
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/coverage/**",
+    "**/playwright-report/**",
+    "**/test-results/**",
+    "schema/v1.json",
+    "packages/schema/v1.json",
+    "**/__snapshots__/**",
+    "**/*-snapshots/**"
+  ]
+}

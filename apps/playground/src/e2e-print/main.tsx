@@ -9,7 +9,11 @@ import { fixtures as pipelineFixtures } from "./fixtures.ts";
 type Fixtures = Record<string, () => ReactElement>;
 
 const cssModules = import.meta.glob<{ fixtures: Fixtures }>("./css/*.tsx", { eager: true });
-const fixtures: Fixtures = Object.assign({}, pipelineFixtures, ...Object.values(cssModules).map((m) => m.fixtures));
+const fixtures: Fixtures = Object.assign(
+  {},
+  pipelineFixtures,
+  ...Object.values(cssModules).map((m) => m.fixtures),
+);
 
 const name = new URLSearchParams(location.search).get("fixture") ?? "";
 const fixture = Object.hasOwn(fixtures, name) ? fixtures[name] : undefined;

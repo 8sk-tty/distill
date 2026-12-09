@@ -1,6 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { applySort, applySwitch, createStateStore, EMPTY_STATE, initialState, resolveControlledState, stableStringify, statesEqual } from "../src/renderer/state.ts";
-import { buildGenerationKey, nextDocumentVersion, resolverKeyString, stableArray } from "../src/renderer/stability.ts";
+import {
+  applySort,
+  applySwitch,
+  createStateStore,
+  EMPTY_STATE,
+  initialState,
+  resolveControlledState,
+  stableStringify,
+  statesEqual,
+} from "../src/renderer/state.ts";
+import {
+  buildGenerationKey,
+  nextDocumentVersion,
+  resolverKeyString,
+  stableArray,
+} from "../src/renderer/stability.ts";
 import type { DistillState } from "../src/types.ts";
 
 describe("R1 stable array", () => {
@@ -40,8 +54,18 @@ describe("generation key (seam decision 1)", () => {
     expect(k.startsWith("3|report|screen|")).toBe(true);
   });
   test("equal by value for equal state, regardless of key order or identity", () => {
-    const a = buildGenerationKey({ version: 1, mode: "dashboard", target: "screen", state: { switch: { a: "1", b: "2" }, sort: {} } });
-    const b = buildGenerationKey({ version: 1, mode: "dashboard", target: "screen", state: { sort: {}, switch: { b: "2", a: "1" } } });
+    const a = buildGenerationKey({
+      version: 1,
+      mode: "dashboard",
+      target: "screen",
+      state: { switch: { a: "1", b: "2" }, sort: {} },
+    });
+    const b = buildGenerationKey({
+      version: 1,
+      mode: "dashboard",
+      target: "screen",
+      state: { sort: {}, switch: { b: "2", a: "1" } },
+    });
     expect(a).toBe(b);
   });
   test("changes with each part", () => {
@@ -60,7 +84,10 @@ describe("generation key (seam decision 1)", () => {
   });
   test("only values that are functions count as resolvers", () => {
     const fn = async () => ({ rows: [], total: 0 });
-    const odd = { a: fn, b: undefined, c: null, d: "x", e: {} } as unknown as Record<string, typeof fn>;
+    const odd = { a: fn, b: undefined, c: null, d: "x", e: {} } as unknown as Record<
+      string,
+      typeof fn
+    >;
     expect(resolverKeyString(odd)).toBe("a");
   });
 });
@@ -79,7 +106,10 @@ describe("state helpers", () => {
   });
   test("applySort merges per block and keeps identity when nothing changes", () => {
     const s: DistillState = { switch: {}, sort: { t: [{ field: "a", dir: "asc" }] } };
-    expect(applySort(s, "u", [{ field: "b", dir: "desc" }]).sort).toEqual({ t: [{ field: "a", dir: "asc" }], u: [{ field: "b", dir: "desc" }] });
+    expect(applySort(s, "u", [{ field: "b", dir: "desc" }]).sort).toEqual({
+      t: [{ field: "a", dir: "asc" }],
+      u: [{ field: "b", dir: "desc" }],
+    });
     expect(applySort(s, "t", [{ field: "a", dir: "asc" }])).toBe(s);
     expect(applySort(s, "t", []).sort.t).toEqual([]);
   });
@@ -90,9 +120,21 @@ describe("state helpers", () => {
     expect(s).toEqual({ switch: { a: "1" }, sort: { t: [{ field: "x", dir: "asc" }] } });
   });
   test("statesEqual compares by value", () => {
-    expect(statesEqual({ switch: { a: "1", b: "2" }, sort: {} }, { sort: {}, switch: { b: "2", a: "1" } })).toBe(true);
-    expect(statesEqual({ switch: { a: "1" }, sort: {} }, { switch: { a: "2" }, sort: {} })).toBe(false);
-    expect(statesEqual({ switch: {}, sort: { t: [{ field: "a", dir: "asc" }] } }, { switch: {}, sort: { t: [{ field: "a", dir: "desc" }] } })).toBe(false);
+    expect(
+      statesEqual(
+        { switch: { a: "1", b: "2" }, sort: {} },
+        { sort: {}, switch: { b: "2", a: "1" } },
+      ),
+    ).toBe(true);
+    expect(statesEqual({ switch: { a: "1" }, sort: {} }, { switch: { a: "2" }, sort: {} })).toBe(
+      false,
+    );
+    expect(
+      statesEqual(
+        { switch: {}, sort: { t: [{ field: "a", dir: "asc" }] } },
+        { switch: {}, sort: { t: [{ field: "a", dir: "desc" }] } },
+      ),
+    ).toBe(false);
   });
   test("resolveControlledState keeps the previous identity while the value is equal", () => {
     const a: DistillState = { switch: { a: "1" }, sort: {} };
@@ -103,7 +145,9 @@ describe("state helpers", () => {
     expect(resolveControlledState(undefined, a)).toBe(a);
   });
   test("stableStringify sorts keys", () => {
-    expect(stableStringify({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(stableStringify({ a: [{ c: 2, d: 1 }], b: 1 }));
+    expect(stableStringify({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(
+      stableStringify({ a: [{ c: 2, d: 1 }], b: 1 }),
+    );
   });
 });
 
@@ -128,7 +172,10 @@ describe("state store: updates build on the last EMITTED state", () => {
     const fromParent: DistillState = { switch: { z: "9" }, sort: {} };
     store.sync(fromParent);
     expect(store.get()).toBe(fromParent);
-    expect(store.apply((s) => applySwitch(s, "b", "2"))).toEqual({ switch: { z: "9", b: "2" }, sort: {} });
+    expect(store.apply((s) => applySwitch(s, "b", "2"))).toEqual({
+      switch: { z: "9", b: "2" },
+      sort: {},
+    });
   });
   test("a change that changes nothing emits nothing and keeps the identity", () => {
     const store = createStateStore({ switch: { a: "1" }, sort: {} });
@@ -150,6 +197,8 @@ describe("state store: updates build on the last EMITTED state", () => {
     expect(store.get()).toBe(a);
   });
   test("stableStringify still sorts keys", () => {
-    expect(stableStringify({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(stableStringify({ a: [{ c: 2, d: 1 }], b: 1 }));
+    expect(stableStringify({ b: 1, a: [{ d: 1, c: 2 }] })).toBe(
+      stableStringify({ a: [{ c: 2, d: 1 }], b: 1 }),
+    );
   });
 });

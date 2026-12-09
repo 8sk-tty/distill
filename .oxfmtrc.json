@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "sortPackageJson": false,
+  "sortImports": false,
+  "sortTailwindcss": false,
+  "ignorePatterns": [
+    ".worktrees/**",
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.next/**",
+    "**/coverage/**",
+    "**/playwright-report/**",
+    "**/test-results/**",
+    "**/*-snapshots/**",
+    "**/__snapshots__/**",
+    "**/*.snap",
+    "**/*.md",
+    "**/*.mdx",
+    "**/*.html",
+    "pnpm-lock.yaml",
+    "**/CHANGELOG.md",
+    "schema/v1.json",
+    "packages/schema/v1.json",
+    "samples/**",
+    "packages/schema/test/fixtures/**"
+  ]
+}

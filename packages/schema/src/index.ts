@@ -36,7 +36,12 @@ export {
   type Row,
   type UrlDataset,
 } from "./dataset.ts";
-export { documentSchema, type DistillDocument, type DocumentSchemaOptions, type Meta } from "./document.ts";
+export {
+  documentSchema,
+  type DistillDocument,
+  type DocumentSchemaOptions,
+  type Meta,
+} from "./document.ts";
 export { type Filter } from "./filter.ts";
 export { checkFormatCombination, type Format } from "./format.ts";
 export { insightJsonSchema, SCHEMA_URL, toJSONSchema, type JSONSchema } from "./json-schema.ts";

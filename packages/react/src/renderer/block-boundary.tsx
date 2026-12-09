@@ -1,5 +1,10 @@
 import { Component, type ReactNode } from "react";
-import { deriveFromError, deriveFromProps, INITIAL_BOUNDARY, type BoundaryState } from "./boundary-state.ts";
+import {
+  deriveFromError,
+  deriveFromProps,
+  INITIAL_BOUNDARY,
+  type BoundaryState,
+} from "./boundary-state.ts";
 
 interface Props {
   /** Changes with the document: a new document gives a failed block another chance. */

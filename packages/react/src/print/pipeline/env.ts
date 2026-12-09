@@ -41,7 +41,12 @@ function domProbe(container: HTMLElement): CopyProbe {
           resolve();
         };
         const observer = new MutationObserver(done);
-        observer.observe(container, { attributes: true, attributeFilter: [ATTR.ready], subtree: true, childList: true });
+        observer.observe(container, {
+          attributes: true,
+          attributeFilter: [ATTR.ready],
+          subtree: true,
+          childList: true,
+        });
         const timer = setTimeout(done, ms);
         if (signal.aborted) done();
         else signal.addEventListener("abort", done, { once: true });
@@ -56,7 +61,11 @@ function domProbe(container: HTMLElement): CopyProbe {
 }
 
 /** The copy's own `data-distill-ready="true"`, then `document.fonts.ready` and two frames (design ch.7). */
-export function waitForCopyReady(container: HTMLElement, signal: AbortSignal, capMs: number = COPY_READY_CAP_MS): Promise<boolean> {
+export function waitForCopyReady(
+  container: HTMLElement,
+  signal: AbortSignal,
+  capMs: number = COPY_READY_CAP_MS,
+): Promise<boolean> {
   return waitForSettledCopy(domProbe(container), signal, capMs);
 }
 
@@ -64,7 +73,10 @@ export function waitForCopyReady(container: HTMLElement, signal: AbortSignal, ca
  * @param setMounted mounts / unmounts the portal (a React state setter of the pipeline hook).
  * @param canPrint whether there is a print tree to render at all (false for an unreadable document).
  */
-export function createBrowserEnv(setMounted: (on: boolean) => void, canPrint: () => boolean): PrintEnv {
+export function createBrowserEnv(
+  setMounted: (on: boolean) => void,
+  canPrint: () => boolean,
+): PrintEnv {
   return {
     canPrint,
     setMounted,

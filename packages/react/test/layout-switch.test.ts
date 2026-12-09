@@ -22,7 +22,11 @@ describe("candidateLabel / candidatesOf", () => {
     expect(candidateLabel(invalidNode("root.children[1]"))).toBe("root.children[1]");
   });
   test("candidates keep order; ids are block ids (path for an invalid node without id)", () => {
-    const list = candidatesOf([okNode("a", { title: "A" }), invalidNode("root.children[1]"), okNode("c")]);
+    const list = candidatesOf([
+      okNode("a", { title: "A" }),
+      invalidNode("root.children[1]"),
+      okNode("c"),
+    ]);
     expect(list.map((c) => [c.id, c.label, c.usable])).toEqual([
       ["a", "A", true],
       ["root.children[1]", "root.children[1]", false],
@@ -39,7 +43,9 @@ describe("candidateLabel / candidatesOf", () => {
     expect(list.map((c) => c.label)).toEqual(["dup", "x", "dup"]);
   });
   test("without duplicates every id is kept as is (state.switch values do not change)", () => {
-    expect(candidatesOf([okNode("a"), okNode("b"), invalidNode("p", { id: "c" })]).map((c) => c.id)).toEqual(["a", "b", "c"]);
+    expect(
+      candidatesOf([okNode("a"), okNode("b"), invalidNode("p", { id: "c" })]).map((c) => c.id),
+    ).toEqual(["a", "b", "c"]);
   });
   test("candidates come from the filtered children: hidden blocks never get here (R3)", () => {
     expect(candidatesOf([])).toEqual([]);
@@ -69,7 +75,11 @@ describe("selectedCandidate (state > defaultValue > first usable)", () => {
     expect(selectedCandidate([], "a", "a")).toBeUndefined();
   });
   test("invalid candidates: the fallback is the first USABLE candidate (parser: switch_default_not_found)", () => {
-    const withBad = candidatesOf([invalidNode("root.children[0]", { id: "bad" }), okNode("ok1"), okNode("ok2")]);
+    const withBad = candidatesOf([
+      invalidNode("root.children[0]", { id: "bad" }),
+      okNode("ok1"),
+      okNode("ok2"),
+    ]);
     expect(selectedCandidate(withBad, undefined, undefined)?.id).toBe("ok1");
     expect(selectedCandidate(withBad, undefined, "bad")?.id).toBe("ok1"); // defaultValue must be usable
     expect(selectedCandidate(withBad, "bad", undefined)?.id).toBe("bad"); // an explicit pick still shows its fallback

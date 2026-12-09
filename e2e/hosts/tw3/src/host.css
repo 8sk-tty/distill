@@ -9,6 +9,11 @@
   --chart-1: 12 76% 61%;
   --radius: 0.5rem;
 }
-.host-header { @apply p-4 text-lg font-bold; }
+.host-header {
+  @apply p-4 text-lg font-bold;
+}
 /* shadcn-style base: body reads the v3 HSL-number variables above through hsl(). */
-body { background-color: hsl(var(--background)); color: hsl(var(--foreground)); }
+body {
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+}

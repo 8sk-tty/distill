@@ -22,7 +22,10 @@ export function statesEqual(a: DistillState, b: DistillState): boolean {
 }
 
 /** Controlled `state` is compared by value: an equal value keeps the previous identity. */
-export function resolveControlledState(prev: DistillState | undefined, next: DistillState): DistillState {
+export function resolveControlledState(
+  prev: DistillState | undefined,
+  next: DistillState,
+): DistillState {
   return prev !== undefined && statesEqual(prev, next) ? prev : next;
 }
 
@@ -50,7 +53,11 @@ export function createStateStore(initial: DistillState) {
 }
 
 /** Returns the same object when nothing changes, so a no-op never starts a generation. */
-export function applySwitch(state: DistillState, blockId: string, candidateId: string): DistillState {
+export function applySwitch(
+  state: DistillState,
+  blockId: string,
+  candidateId: string,
+): DistillState {
   if (state.switch[blockId] === candidateId) return state;
   return { ...state, switch: { ...state.switch, [blockId]: candidateId } };
 }

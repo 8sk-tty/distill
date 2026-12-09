@@ -3,7 +3,9 @@
 import { expect, test } from "@playwright/test";
 
 for (const dir of ["ltr", "rtl"] as const) {
-  test(`button print (${dir}): the document scroll size does not grow while the copy is mounted`, async ({ page }) => {
+  test(`button print (${dir}): the document scroll size does not grow while the copy is mounted`, async ({
+    page,
+  }) => {
     await page.addInitScript(() => {
       // Records the call and returns: the run stays open until `afterprint` (never sent here).
       (window as unknown as { __printCalls: number }).__printCalls = 0;
@@ -11,14 +13,28 @@ for (const dir of ["ltr", "rtl"] as const) {
     });
     await page.goto("/e2e-print.html?fixture=pdf-button");
     await page.evaluate((d) => void (document.documentElement.dir = d), dir);
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true", { timeout: 30_000 });
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute(
+      "data-distill-ready",
+      "true",
+      { timeout: 30_000 },
+    );
     // A short screen tree, so that a copy taller than the page would show up as growth of the document.
     await page.addStyleTag({ content: "[data-distill-root]{max-height:300px;overflow:hidden}" });
-    const size = () => page.evaluate(() => ({ h: document.documentElement.scrollHeight, w: document.documentElement.scrollWidth, ch: document.documentElement.clientHeight }));
+    const size = () =>
+      page.evaluate(() => ({
+        h: document.documentElement.scrollHeight,
+        w: document.documentElement.scrollWidth,
+        ch: document.documentElement.clientHeight,
+      }));
     const before = await size();
 
     await page.locator("#print-button").click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls), { timeout: 30_000 }).toBe(1);
+    await expect
+      .poll(
+        () => page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls),
+        { timeout: 30_000 },
+      )
+      .toBe(1);
 
     const copy = await page.evaluate(() => {
       const el = document.querySelector<HTMLElement>("[data-distill-print-copy]");

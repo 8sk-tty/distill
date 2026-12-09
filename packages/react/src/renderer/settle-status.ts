@@ -17,7 +17,10 @@ export function recordStatus(inputs: readonly unknown[], status: SettleStatus): 
 }
 
 /** "pending" until the block settled for these inputs; changed inputs reset it. */
-export function entryStatus(entry: StatusEntry | undefined, inputs: readonly unknown[]): BlockStatus {
+export function entryStatus(
+  entry: StatusEntry | undefined,
+  inputs: readonly unknown[],
+): BlockStatus {
   return entry !== undefined && sameInputs(entry.inputs, inputs) ? entry.status : "pending";
 }
 

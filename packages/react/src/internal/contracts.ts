@@ -31,7 +31,15 @@
  * R5 maxRows. `print.maxRows` applies to tables only (ADR 0002). Other blocks in the print
  *    tree get every row of their dataset.
  */
-import type { BlockNode, DatasetEntry, Diagnostic, Layout, Meta, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
+import type {
+  BlockNode,
+  DatasetEntry,
+  Diagnostic,
+  Layout,
+  Meta,
+  OkBlockNode,
+  ParsedDocument,
+} from "@8sk-tty/distill-schema";
 import type { ComponentType, ReactNode, RefObject } from "react";
 import type {
   BlockComponentProps,
@@ -102,7 +110,12 @@ export interface BlockFrameProps {
 }
 
 /** Fallback reasons the frame can show (the UI part renders them). */
-export type FallbackKind = "invalid" | "unsupported" | "missing-resolver" | "data-error" | "render-error";
+export type FallbackKind =
+  | "invalid"
+  | "unsupported"
+  | "missing-resolver"
+  | "data-error"
+  | "render-error";
 
 // ---------------------------------------------------------------------------
 // Containers + layout (T1.2)
@@ -141,10 +154,16 @@ export type SpanWidth = { kind: "grid"; span: number } | { kind: "flow"; width: 
  * Precedence (ADR 0002): narrow / medium overrides > mode overrides (dashboard / report) >
  * base colSpan. In v0.1 the narrow / medium overrides are accepted but not applied.
  */
-export type ResolveSpan = (layout: Layout | undefined, mode: EffectiveMode, tier: Tier) => SpanWidth;
+export type ResolveSpan = (
+  layout: Layout | undefined,
+  mode: EffectiveMode,
+  tier: Tier,
+) => SpanWidth;
 
 /** Report flow: half-width blocks pair up front to back; an odd one stays half width, left. */
-export type PairForReport = <T>(items: readonly { item: T; width: "full" | "half" }[]) => (readonly [T] | readonly [T, T])[];
+export type PairForReport = <T>(
+  items: readonly { item: T; width: "full" | "half" }[],
+) => (readonly [T] | readonly [T, T])[];
 
 /** Thresholds of the container query (design ch.9). */
 export const TIER_BREAKPOINTS = { narrow: 640, medium: 1024 } as const;
@@ -193,7 +212,11 @@ export interface ReadinessProviderProps {
  * A ref table counts as settled when the first range it asked for is loaded or failed;
  * later scrolling never unsettles it. In the print tree it settles when the print fetch ends.
  */
-export type UseBlockSettle = (key: string, async: boolean, inputs: readonly unknown[]) => (status: SettleStatus) => void;
+export type UseBlockSettle = (
+  key: string,
+  async: boolean,
+  inputs: readonly unknown[],
+) => (status: SettleStatus) => void;
 
 // ---------------------------------------------------------------------------
 // Data (T1.4)
@@ -242,7 +265,11 @@ export type UseDataset = (request: DataRequest | undefined) => DatasetState | un
  * stateSort ?? defaultSort ?? [])`, where `displayed` = `props.columns` (non-empty) or all
  * column keys. Non-table blocks get [].
  */
-export type ResolveEffectiveSort = (block: OkBlockNode["block"], columns: readonly { key: string }[], stateSort: readonly SortSpec[] | undefined) => SortSpec[];
+export type ResolveEffectiveSort = (
+  block: OkBlockNode["block"],
+  columns: readonly { key: string }[],
+  stateSort: readonly SortSpec[] | undefined,
+) => SortSpec[];
 
 // ---------------------------------------------------------------------------
 // Print paths (T2.1, T2.2). What each path gives the blocks:

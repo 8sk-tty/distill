@@ -2,7 +2,14 @@
 import { mock } from "bun:test";
 import type { Column, DatasetEntry, Dataset } from "@8sk-tty/distill-schema";
 import type { DataRequest, DataStoreOptions } from "../src/internal/contracts.ts";
-import type { RendererDiagnostic, Resolver, ResolverQuery, ResolverResult, Row, SortSpec } from "../src/types.ts";
+import type {
+  RendererDiagnostic,
+  Resolver,
+  ResolverQuery,
+  ResolverResult,
+  Row,
+  SortSpec,
+} from "../src/types.ts";
 import { createDataStore, type DataStore, type StoreScheduler } from "../src/data/store.ts";
 
 export const ORDER_COLUMNS: Column[] = [
@@ -78,7 +85,9 @@ export interface FakeResolver {
  * (rejects with an AbortError) unless `rejectOnAbort` is false, which models a resolver that
  * ignores the signal and resolves late.
  */
-export function fakeResolver(options: { total?: number; rejectOnAbort?: boolean } = {}): FakeResolver {
+export function fakeResolver(
+  options: { total?: number; rejectOnAbort?: boolean } = {},
+): FakeResolver {
   const total = options.total ?? 1000;
   const calls: FakeCall[] = [];
   let inFlight = 0;
@@ -108,7 +117,10 @@ export function fakeResolver(options: { total?: number; rejectOnAbort?: boolean 
           done();
           const start = query.page * query.pageSize;
           const t = result?.total ?? total;
-          resolve({ rows: result?.rows ?? makeRows(start, Math.min(start + query.pageSize, t)), total: t });
+          resolve({
+            rows: result?.rows ?? makeRows(start, Math.min(start + query.pageSize, t)),
+            total: t,
+          });
         },
         reject(error = new Error("boom")) {
           done();
@@ -142,18 +154,31 @@ export interface Harness {
   fake: FakeResolver;
   scheduler: ReturnType<typeof manualScheduler>;
   report: ReturnType<typeof mock<(d: RendererDiagnostic) => void>>;
-  onResolverError: ReturnType<typeof mock<(blockId: string, sourceKey: string, error: unknown) => void>>;
+  onResolverError: ReturnType<
+    typeof mock<(blockId: string, sourceKey: string, error: unknown) => void>
+  >;
   reports(): RendererDiagnostic[];
   options(extra?: Partial<DataStoreOptions>): DataStoreOptions;
 }
 
 export function harness(
-  init: { datasets?: Record<string, DatasetEntry>; total?: number; rejectOnAbort?: boolean; locale?: string; resolvers?: Record<string, Resolver> } = {},
+  init: {
+    datasets?: Record<string, DatasetEntry>;
+    total?: number;
+    rejectOnAbort?: boolean;
+    locale?: string;
+    resolvers?: Record<string, Resolver>;
+  } = {},
 ): Harness {
-  const fake = fakeResolver({ total: init.total ?? 1000, rejectOnAbort: init.rejectOnAbort ?? true });
+  const fake = fakeResolver({
+    total: init.total ?? 1000,
+    rejectOnAbort: init.rejectOnAbort ?? true,
+  });
   const scheduler = manualScheduler();
   const report = mock<(d: RendererDiagnostic) => void>(() => {});
-  const onResolverError = mock<(blockId: string, sourceKey: string, error: unknown) => void>(() => {});
+  const onResolverError = mock<(blockId: string, sourceKey: string, error: unknown) => void>(
+    () => {},
+  );
   const datasets = init.datasets ?? { orders: refEntry() };
   const options: DataStoreOptions = {
     datasets,
@@ -161,7 +186,10 @@ export function harness(
     onResolverError,
     report,
   };
-  const store = createDataStore(options, { scheduler, ...(init.locale !== undefined ? { locale: init.locale } : {}) });
+  const store = createDataStore(options, {
+    scheduler,
+    ...(init.locale !== undefined ? { locale: init.locale } : {}),
+  });
   return {
     store,
     fake,

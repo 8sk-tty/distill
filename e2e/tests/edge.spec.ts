@@ -6,43 +6,70 @@ import { expect, test, type Page } from "@playwright/test";
 type Probe = {
   ready: boolean;
   errors: number;
-  events: { kind: string; diagnostics?: { code: string }[]; blockId?: string; sourceKey?: string }[];
+  events: {
+    kind: string;
+    diagnostics?: { code: string }[];
+    blockId?: string;
+    sourceKey?: string;
+  }[];
   resolverCalls: { sourceKey: string; page: number; aborted: boolean }[];
   readyLog: string[];
   readyAt: number | null;
   readyCount: number;
-  stateChanges: { switch: Record<string, string>; sort: Record<string, { field: string; dir: string }[]> }[];
+  stateChanges: {
+    switch: Record<string, string>;
+    sort: Record<string, { field: string; dir: string }[]>;
+  }[];
 };
 
 /** URL of a scenario on the bare page; extra parameters are plain strings. */
-export const scenarioUrl = (scenario: string, extra: Record<string, string> = {}): string => `/e2e.html?${new URLSearchParams({ scenario, ...extra })}`;
+export const scenarioUrl = (scenario: string, extra: Record<string, string> = {}): string =>
+  `/e2e.html?${new URLSearchParams({ scenario, ...extra })}`;
 
-const probe = (page: Page): Promise<Probe> => page.evaluate(() => JSON.parse(JSON.stringify((window as unknown as { __distill: unknown }).__distill)) as never);
+const probe = (page: Page): Promise<Probe> =>
+  page.evaluate(
+    () =>
+      JSON.parse(JSON.stringify((window as unknown as { __distill: unknown }).__distill)) as never,
+  );
 const root = (page: Page) => page.locator("[data-distill-root]");
 const block = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"]`);
-const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
 /** Ready, then two frames: a wrongly repeated call or a late flip would already show. */
 async function settle(page: Page): Promise<void> {
   await expect(root(page)).toHaveAttribute("data-distill-ready", "true");
   await frames(page);
 }
-const codes = (p: Probe): string[] => p.events.flatMap((e) => (e.kind === "diagnostics" ? (e.diagnostics ?? []).map((d) => d.code) : []));
+const codes = (p: Probe): string[] =>
+  p.events.flatMap((e) =>
+    e.kind === "diagnostics" ? (e.diagnostics ?? []).map((d) => d.code) : [],
+  );
 
 test.describe("page harness: resolvers keyed by sourceKey", () => {
-  test("(a) two ref datasets sharing one sourceKey both get their own columns", async ({ page }) => {
+  test("(a) two ref datasets sharing one sourceKey both get their own columns", async ({
+    page,
+  }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(scenarioUrl("shared-source"));
     await settle(page);
     // Mock cells read `<label> <n>`: a table whose columns the resolver did not know would show "—".
-    await expect(block(page, "table-a").locator("tbody td", { hasText: /^alphaId 1$/ })).toHaveCount(1);
-    await expect(block(page, "table-b").locator("tbody td", { hasText: /^betaId 1$/ })).toHaveCount(1);
+    await expect(
+      block(page, "table-a").locator("tbody td", { hasText: /^alphaId 1$/ }),
+    ).toHaveCount(1);
+    await expect(block(page, "table-b").locator("tbody td", { hasText: /^betaId 1$/ })).toHaveCount(
+      1,
+    );
     const p = await probe(page);
     expect(p.errors).toBe(0);
     expect(errors).toEqual([]);
     // one wrapper per sourceKey: every call is recorded under it, page 0 each, none aborted
     expect(p.resolverCalls.length).toBeGreaterThanOrEqual(1);
-    expect(p.resolverCalls.every((c) => c.sourceKey === "shared" && c.page === 0 && !c.aborted)).toBe(true);
+    expect(
+      p.resolverCalls.every((c) => c.sourceKey === "shared" && c.page === 0 && !c.aborted),
+    ).toBe(true);
   });
 
   for (const key of ["__proto__", "constructor", "toString"]) {
@@ -51,7 +78,9 @@ test.describe("page harness: resolvers keyed by sourceKey", () => {
       page.on("pageerror", (e) => errors.push(e.message));
       await page.goto(scenarioUrl("proto-key", { key }));
       await settle(page);
-      await expect(block(page, "table-p").locator("tbody td", { hasText: /^pId 1$/ })).toHaveCount(1);
+      await expect(block(page, "table-p").locator("tbody td", { hasText: /^pId 1$/ })).toHaveCount(
+        1,
+      );
       const p = await probe(page);
       expect(p.resolverCalls).toEqual([{ sourceKey: key, page: 0, aborted: false }]);
       expect(p.errors).toBe(0);
@@ -83,13 +112,17 @@ test.describe("R1: the parent re-renders with a new inline resolvers object (sam
     expect(after.resolverCalls).toEqual(before.resolverCalls);
     expect(after.events).toEqual(before.events);
     expect(after.errors).toBe(0);
-    expect(droppedAfterReady(after.readyLog), `ready log ${JSON.stringify(after.readyLog)}`).toBe(false);
+    expect(droppedAfterReady(after.readyLog), `ready log ${JSON.stringify(after.readyLog)}`).toBe(
+      false,
+    );
     await expect(root(page)).toHaveAttribute("data-distill-ready", "true");
   });
 });
 
 test.describe("R1 positive control", () => {
-  test("the no-flicker helper does report a drop (attribute removed, or set to false, after ready)", async ({ page }) => {
+  test("the no-flicker helper does report a drop (attribute removed, or set to false, after ready)", async ({
+    page,
+  }) => {
     await page.goto(scenarioUrl("rerender"));
     await settle(page);
     expect(droppedAfterReady((await probe(page)).readyLog)).toBe(false);
@@ -106,18 +139,24 @@ test.describe("R1 positive control", () => {
 });
 
 test.describe("custom block failures stay inside their block", () => {
-  test("a block that throws while rendering: the rest renders, the error is counted, a fallback is shown", async ({ page }) => {
+  test("a block that throws while rendering: the rest renders, the error is counted, a fallback is shown", async ({
+    page,
+  }) => {
     await page.goto(scenarioUrl("throwing-block"));
     await settle(page);
     await expect(block(page, "before")).toContainText("ブロックの前");
     await expect(block(page, "after")).toContainText("ブロックの後");
-    await expect(page.locator('[data-fallback="render-error"][data-block-id="boom"]')).toHaveCount(1);
+    await expect(page.locator('[data-fallback="render-error"][data-block-id="boom"]')).toHaveCount(
+      1,
+    );
     const p = await probe(page);
     expect(p.errors).toBeGreaterThanOrEqual(1);
     expect(JSON.stringify(p.events)).toContain("boom");
   });
 
-  test("an async block that never settles: readiness times out at 10 s and the timeout is counted", async ({ page }) => {
+  test("an async block that never settles: readiness times out at 10 s and the timeout is counted", async ({
+    page,
+  }) => {
     // A real wait (not page.clock): the clock would also fake requestAnimationFrame, which the readiness gate uses.
     test.slow();
     await page.goto(scenarioUrl("async-block"));
@@ -137,7 +176,9 @@ test.describe("custom block failures stay inside their block", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(scenarioUrl("missing-resolver"));
     await settle(page);
-    await expect(page.locator('[data-fallback="missing-resolver"][data-block-id="orders-table"]')).toHaveCount(1);
+    await expect(
+      page.locator('[data-fallback="missing-resolver"][data-block-id="orders-table"]'),
+    ).toHaveCount(1);
     await expect(block(page, "intro")).toContainText("本文は表示される");
     await expect(block(page, "outro")).toContainText("おわり");
     const p = await probe(page);
@@ -146,19 +187,25 @@ test.describe("custom block failures stay inside their block", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a plain {} resolvers map has no resolver for a sourceKey named toString (not Object.prototype.toString)", async ({ page }) => {
+  test("a plain {} resolvers map has no resolver for a sourceKey named toString (not Object.prototype.toString)", async ({
+    page,
+  }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(scenarioUrl("missing-resolver-proto"));
     await settle(page);
-    await expect(page.locator('[data-fallback="missing-resolver"][data-block-id="orders-table"]')).toHaveCount(1);
+    await expect(
+      page.locator('[data-fallback="missing-resolver"][data-block-id="orders-table"]'),
+    ).toHaveCount(1);
     expect((await probe(page)).errors).toBeGreaterThanOrEqual(1);
     expect(errors).toEqual([]);
   });
 });
 
 test.describe("hidden blocks do not hold readiness", () => {
-  test("an unselected switch candidate that would never settle is not mounted, so the page is ready", async ({ page }) => {
+  test("an unselected switch candidate that would never settle is not mounted, so the page is ready", async ({
+    page,
+  }) => {
     await page.goto(scenarioUrl("hidden-blocks"));
     await expect(root(page)).toHaveAttribute("data-distill-ready", "true", { timeout: 8_000 });
     await expect(block(page, "shown")).toContainText("最初の候補");
@@ -171,12 +218,21 @@ test.describe("hidden blocks do not hold readiness", () => {
 });
 
 /** The first-column text of every body row, in display order. */
-const firstColumn = (page: Page, id: string): Promise<string[]> => block(page, id).locator("tbody tr td:first-child").allTextContents();
+const firstColumn = (page: Page, id: string): Promise<string[]> =>
+  block(page, id).locator("tbody tr td:first-child").allTextContents();
 const setParentState = (page: Page, state: unknown): Promise<void> =>
-  page.evaluate((s) => (window as unknown as { __distillParent: { setState(x: unknown): void } }).__distillParent.setState(s), state);
+  page.evaluate(
+    (s) =>
+      (
+        window as unknown as { __distillParent: { setState(x: unknown): void } }
+      ).__distillParent.setState(s),
+    state,
+  );
 
 test.describe("controlled state (the parent owns `state`)", () => {
-  test("the parent can drive the switch and the sort, and the UI reports every change through onStateChange", async ({ page }) => {
+  test("the parent can drive the switch and the sort, and the UI reports every change through onStateChange", async ({
+    page,
+  }) => {
     await page.goto(scenarioUrl("controlled"));
     await settle(page);
     const tabs = page.getByRole("tab");
@@ -186,12 +242,18 @@ test.describe("controlled state (the parent owns `state`)", () => {
     expect(await firstColumn(page, "people-table")).toEqual(["Charlie", "Alice", "Bob"]);
 
     // parent -> UI
-    await setParentState(page, { switch: { pick: "second" }, sort: { "people-table": [{ field: "age", dir: "asc" }] } });
+    await setParentState(page, {
+      switch: { pick: "second" },
+      sort: { "people-table": [{ field: "age", dir: "asc" }] },
+    });
     await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
     await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "false");
     await expect(block(page, "second")).toBeVisible();
     await expect(block(page, "first")).toHaveCount(0);
-    await expect(block(page, "people-table").locator("th[aria-sort]").nth(1)).toHaveAttribute("aria-sort", "ascending");
+    await expect(block(page, "people-table").locator("th[aria-sort]").nth(1)).toHaveAttribute(
+      "aria-sort",
+      "ascending",
+    );
     expect(await firstColumn(page, "people-table")).toEqual(["Bob", "Charlie", "Alice"]);
 
     // UI -> parent
@@ -199,7 +261,10 @@ test.describe("controlled state (the parent owns `state`)", () => {
     await tabs.nth(0).click();
     await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
     await block(page, "people-table").locator("th[aria-sort] button").first().click();
-    await expect(block(page, "people-table").locator("th[aria-sort]").nth(0)).not.toHaveAttribute("aria-sort", "none");
+    await expect(block(page, "people-table").locator("th[aria-sort]").nth(0)).not.toHaveAttribute(
+      "aria-sort",
+      "none",
+    );
     const changes = (await probe(page)).stateChanges.slice(seen);
     expect(changes.length).toBeGreaterThanOrEqual(2);
     expect(changes.some((c) => c.switch.pick === "first")).toBe(true);
@@ -209,20 +274,29 @@ test.describe("controlled state (the parent owns `state`)", () => {
     await expect(page.getByTestId("parent-state")).toContainText("first");
   });
 
-  test("a parent that ignores onStateChange keeps the UI where it is (the props win)", async ({ page }) => {
+  test("a parent that ignores onStateChange keeps the UI where it is (the props win)", async ({
+    page,
+  }) => {
     await page.goto(scenarioUrl("controlled", { lock: "1" }));
     await settle(page);
     const tabs = page.getByRole("tab");
     await tabs.nth(1).click();
-    await expect.poll(async () => (await probe(page)).stateChanges.length).toBeGreaterThanOrEqual(1);
+    await expect
+      .poll(async () => (await probe(page)).stateChanges.length)
+      .toBeGreaterThanOrEqual(1);
     await frames(page);
     await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
     await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "false");
     await expect(block(page, "first")).toBeVisible();
     await block(page, "people-table").locator("th[aria-sort] button").first().click();
-    await expect.poll(async () => (await probe(page)).stateChanges.length).toBeGreaterThanOrEqual(2);
+    await expect
+      .poll(async () => (await probe(page)).stateChanges.length)
+      .toBeGreaterThanOrEqual(2);
     await frames(page);
-    await expect(block(page, "people-table").locator("th[aria-sort]").nth(0)).toHaveAttribute("aria-sort", "none");
+    await expect(block(page, "people-table").locator("th[aria-sort]").nth(0)).toHaveAttribute(
+      "aria-sort",
+      "none",
+    );
     expect(await firstColumn(page, "people-table")).toEqual(["Charlie", "Alice", "Bob"]);
     expect((await probe(page)).errors).toBe(0);
   });
@@ -246,7 +320,9 @@ async function timezoneColumns(page: Page): Promise<{ day: string[]; at: string[
 
 test.describe("time zone: Asia/Tokyo browser", () => {
   test.use({ timezoneId: "Asia/Tokyo", locale: "ja-JP" });
-  test("date-only and offset datetime values render on their own calendar day", async ({ page }) => {
+  test("date-only and offset datetime values render on their own calendar day", async ({
+    page,
+  }) => {
     expect(await timezoneColumns(page)).toEqual(EXPECTED_TIMEZONE_TABLE);
   });
 });
@@ -255,7 +331,9 @@ test.describe("time zone: America/Los_Angeles browser (the same document, 17 hou
   test.use({ timezoneId: "America/Los_Angeles", locale: "ja-JP" });
   test("the same calendar days as in Asia/Tokyo", async ({ page }) => {
     await page.goto(scenarioUrl("timezone"));
-    expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("America/Los_Angeles");
+    expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(
+      "America/Los_Angeles",
+    );
     expect(await timezoneColumns(page)).toEqual(EXPECTED_TIMEZONE_TABLE);
   });
 });

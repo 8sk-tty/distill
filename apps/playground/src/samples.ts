@@ -2,10 +2,16 @@
 import type { Column } from "@8sk-tty/distill-schema";
 import type { Resolver, Row } from "@8sk-tty/distill";
 
-const files = import.meta.glob("../../../samples/{clean,compat,reserved}/*.json", { eager: true, import: "default" });
+const files = import.meta.glob("../../../samples/{clean,compat,reserved}/*.json", {
+  eager: true,
+  import: "default",
+});
 
 export const samples: Record<string, unknown> = Object.fromEntries(
-  Object.entries(files).map(([path, doc]) => [path.replace(/^.*samples\//, "").replace(/\.json$/, ""), doc]),
+  Object.entries(files).map(([path, doc]) => [
+    path.replace(/^.*samples\//, "").replace(/\.json$/, ""),
+    doc,
+  ]),
 );
 
 function mockValue(column: Column, i: number): Row[string] {

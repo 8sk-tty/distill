@@ -12,7 +12,10 @@ import { expect, type Page, test } from "@playwright/test";
 import { hostPorts } from "../playwright.config.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
-test.skip(!process.env.E2E_HOSTS, "needs the host servers: run `pnpm build`, then E2E_HOSTS=1 pnpm e2e -- css-hosts");
+test.skip(
+  !process.env.E2E_HOSTS,
+  "needs the host servers: run `pnpm build`, then E2E_HOSTS=1 pnpm e2e -- css-hosts",
+);
 
 // Each test opens two pages on vite dev servers that compile on first request (and the machine may be shared).
 test.describe.configure({ timeout: 90_000 });
@@ -24,21 +27,65 @@ type Host = (typeof HOSTS)[number];
 type Order = (typeof ORDERS)[number];
 type Pg = (typeof PAGES)[number];
 
-const SAMPLE: Record<Pg, string> = { dashboard: "clean/kpi-dashboard", table: "clean/monthly-report" };
+const SAMPLE: Record<Pg, string> = {
+  dashboard: "clean/kpi-dashboard",
+  table: "clean/monthly-report",
+};
 const WRAP_WIDTH = 960;
 const REPO_ROOT = join(import.meta.dirname, "../..");
 const EVIDENCE_DIR = join(REPO_ROOT, ".devflow/evidence");
 
 /** Style properties compared. Sizes (width/height/position) are left out on purpose: a scrollbar or a taller page moves them. */
 const PROPS = [
-  "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-transform", "text-align",
-  "text-decoration-line", "text-indent", "white-space", "vertical-align", "color", "background-color", "background-image", "opacity",
-  "margin-top", "margin-right", "margin-bottom", "margin-left", "padding-top", "padding-right", "padding-bottom", "padding-left",
-  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
-  "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
-  "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
-  "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
-  "border-collapse", "box-sizing", "display", "overflow-x", "overflow-y", "cursor", "outline-style", "outline-width", "box-shadow",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "font-style",
+  "line-height",
+  "letter-spacing",
+  "text-transform",
+  "text-align",
+  "text-decoration-line",
+  "text-indent",
+  "white-space",
+  "vertical-align",
+  "color",
+  "background-color",
+  "background-image",
+  "opacity",
+  "margin-top",
+  "margin-right",
+  "margin-bottom",
+  "margin-left",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
+  "border-top-style",
+  "border-right-style",
+  "border-bottom-style",
+  "border-left-style",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "border-top-left-radius",
+  "border-top-right-radius",
+  "border-bottom-right-radius",
+  "border-bottom-left-radius",
+  "border-collapse",
+  "box-sizing",
+  "display",
+  "overflow-x",
+  "overflow-y",
+  "cursor",
+  "outline-style",
+  "outline-width",
+  "box-shadow",
 ] as const;
 
 interface Snap {
@@ -47,7 +94,10 @@ interface Snap {
 }
 
 /** Computed styles of the matched elements (and, for `tree`, their descendants except what lives inside an <svg>). */
-async function snapshot(page: Page, targets: { self?: string[]; tree?: string[] }): Promise<Snap[]> {
+async function snapshot(
+  page: Page,
+  targets: { self?: string[]; tree?: string[] },
+): Promise<Snap[]> {
   return page.evaluate(
     ({ self, tree, props }) => {
       const els: Element[] = [];
@@ -55,7 +105,8 @@ async function snapshot(page: Page, targets: { self?: string[]; tree?: string[] 
       for (const sel of tree) {
         for (const root of document.querySelectorAll(sel)) {
           els.push(root);
-          for (const el of root.querySelectorAll("*")) if (!el.parentElement?.closest("svg")) els.push(el);
+          for (const el of root.querySelectorAll("*"))
+            if (!el.parentElement?.closest("svg")) els.push(el);
         }
       }
       return els.map((el, i) => {
@@ -72,7 +123,10 @@ async function snapshot(page: Page, targets: { self?: string[]; tree?: string[] 
             styles[`border-${side}-color`] = "-";
           }
         }
-        return { key: `${i}:${el.tagName.toLowerCase()}${el.getAttribute("role") ? `[${el.getAttribute("role")}]` : ""}`, styles };
+        return {
+          key: `${i}:${el.tagName.toLowerCase()}${el.getAttribute("role") ? `[${el.getAttribute("role")}]` : ""}`,
+          styles,
+        };
       });
     },
     { self: targets.self ?? [], tree: targets.tree ?? [], props: [...PROPS] },
@@ -82,7 +136,8 @@ async function snapshot(page: Page, targets: { self?: string[]; tree?: string[] 
 /** Differing properties grouped by element kind: `<tag>  <prop>: <reference> -> <actual>  xN` (sorted, one line per kind and value pair). */
 function diff(reference: Snap[], actual: Snap[]): string[] {
   const groups = new Map<string, number>();
-  if (reference.length !== actual.length) groups.set(`element count: ${reference.length} -> ${actual.length}`, 1);
+  if (reference.length !== actual.length)
+    groups.set(`element count: ${reference.length} -> ${actual.length}`, 1);
   for (let i = 0; i < Math.min(reference.length, actual.length); i++) {
     const r = reference[i];
     const a = actual[i];
@@ -112,16 +167,23 @@ interface HostOptions {
 }
 
 async function openHost(page: Page, host: Host, o: HostOptions): Promise<void> {
-  const q = new URLSearchParams({ order: o.order ?? "before", page: o.page ?? "dashboard", distill: o.distill ? "1" : "0" });
+  const q = new URLSearchParams({
+    order: o.order ?? "before",
+    page: o.page ?? "dashboard",
+    distill: o.distill ? "1" : "0",
+  });
   if (o.layers) q.set("layers", o.layers);
   await page.goto(`http://localhost:${hostPorts[host]}/?${q}`);
   await expect(page.locator("html")).toHaveAttribute("data-host-ready", "true");
-  if (o.distill) await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
+  if (o.distill)
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
   await page.evaluate(() => document.fonts.ready);
 }
 
 async function openReference(page: Page, pg: Pg): Promise<void> {
-  await page.goto(e2eUrl(SAMPLE[pg], { width: WRAP_WIDTH, ...(pg === "table" ? { rows: 40 } : {}) }));
+  await page.goto(
+    e2eUrl(SAMPLE[pg], { width: WRAP_WIDTH, ...(pg === "table" ? { rows: 40 } : {}) }),
+  );
   await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
   await page.evaluate(() => document.fonts.ready);
 }
@@ -144,14 +206,23 @@ async function registeredProperties(page: Page): Promise<PropertyRule[]> {
     const walk = (rules: CSSRuleList, source: "distill" | "host") => {
       for (const rule of Array.from(rules)) {
         if (rule instanceof CSSPropertyRule) {
-          out.push({ name: rule.name, syntax: rule.syntax, inherits: rule.inherits, initialValue: rule.initialValue, source });
+          out.push({
+            name: rule.name,
+            syntax: rule.syntax,
+            inherits: rule.inherits,
+            initialValue: rule.initialValue,
+            source,
+          });
         } else if ("cssRules" in rule) {
           walk((rule as CSSGroupingRule).cssRules, source);
         }
       }
     };
     for (const sheet of Array.from(document.styleSheets)) {
-      const source = sheet.ownerNode instanceof HTMLElement && sheet.ownerNode.hasAttribute("data-distill-css") ? "distill" : "host";
+      const source =
+        sheet.ownerNode instanceof HTMLElement && sheet.ownerNode.hasAttribute("data-distill-css")
+          ? "distill"
+          : "host";
       walk(sheet.cssRules, source);
     }
     return out;
@@ -159,16 +230,24 @@ async function registeredProperties(page: Page): Promise<PropertyRule[]> {
 }
 
 /** Document order of the sheets: index of Distill's, of the host's own (`/host.css` link) and whether any @layer distill* exists. */
-async function sheetOrder(page: Page): Promise<{ distill: number; host: number; distillLayers: number }> {
+async function sheetOrder(
+  page: Page,
+): Promise<{ distill: number; host: number; distillLayers: number }> {
   return page.evaluate(() => {
     const sheets = Array.from(document.styleSheets);
-    const isDistill = (s: CSSStyleSheet) => s.ownerNode instanceof HTMLElement && s.ownerNode.hasAttribute("data-distill-css");
-    const isHost = (s: CSSStyleSheet) => s.ownerNode instanceof HTMLLinkElement && s.ownerNode.href.endsWith("/host.css");
+    const isDistill = (s: CSSStyleSheet) =>
+      s.ownerNode instanceof HTMLElement && s.ownerNode.hasAttribute("data-distill-css");
+    const isHost = (s: CSSStyleSheet) =>
+      s.ownerNode instanceof HTMLLinkElement && s.ownerNode.href.endsWith("/host.css");
     let distillLayers = 0;
     const walk = (rules: CSSRuleList) => {
       for (const rule of Array.from(rules)) {
         if (rule instanceof CSSLayerBlockRule && rule.name.startsWith("distill")) distillLayers++;
-        if (rule instanceof CSSLayerStatementRule && rule.nameList.some((n) => n.startsWith("distill"))) distillLayers++;
+        if (
+          rule instanceof CSSLayerStatementRule &&
+          rule.nameList.some((n) => n.startsWith("distill"))
+        )
+          distillLayers++;
         if ("cssRules" in rule) walk((rule as CSSGroupingRule).cssRules);
       }
     };
@@ -179,13 +258,20 @@ async function sheetOrder(page: Page): Promise<{ distill: number; host: number; 
 
 let builtCss: string | undefined;
 /** `@property --tw-*` declarations read from the built file itself (minified or not). Read lazily, so the spec loads (and skips) without a build. */
-function builtProperties(): Map<string, { syntax: string; inherits: string; initialValue: string | null }> {
+function builtProperties(): Map<
+  string,
+  { syntax: string; inherits: string; initialValue: string | null }
+> {
   builtCss ??= readFileSync(join(REPO_ROOT, "packages/react/dist/styles.css"), "utf8");
   const out = new Map<string, { syntax: string; inherits: string; initialValue: string | null }>();
   for (const m of builtCss.matchAll(/@property\s+(--[\w-]+)\s*\{([^}]*)\}/g)) {
     const body = m[2] ?? "";
     const get = (k: string) => new RegExp(`${k}\\s*:\\s*([^;]+)`).exec(body)?.[1]?.trim() ?? null;
-    out.set(m[1] ?? "", { syntax: (get("syntax") ?? "").replace(/^"|"$/g, ""), inherits: get("inherits") ?? "", initialValue: get("initial-value") });
+    out.set(m[1] ?? "", {
+      syntax: (get("syntax") ?? "").replace(/^"|"$/g, ""),
+      inherits: get("inherits") ?? "",
+      initialValue: get("initial-value"),
+    });
   }
   return out;
 }
@@ -240,7 +326,10 @@ for (const host of HOSTS) {
       test.setTimeout(240_000);
       const warm = await browser.newPage();
       try {
-        await warm.goto(`http://localhost:${hostPorts[host]}/?order=before&page=dashboard&distill=1`, { timeout: 200_000 });
+        await warm.goto(
+          `http://localhost:${hostPorts[host]}/?order=before&page=dashboard&distill=1`,
+          { timeout: 200_000 },
+        );
         await warm.locator("html[data-host-ready=true]").waitFor({ timeout: 30_000 });
       } finally {
         await warm.close();
@@ -278,7 +367,10 @@ for (const host of HOSTS) {
             dump(`a-${host}-${order}-${pg}${layers ? "-adr" : ""}`, lines);
             // Only the diff assertion below is expected to fail for a known product defect.
             test.fail(defect !== undefined, defect);
-            expect(lines, `Distill styles that differ from the isolated reference (${lines.length})`).toEqual([]);
+            expect(
+              lines,
+              `Distill styles that differ from the isolated reference (${lines.length})`,
+            ).toEqual([]);
           });
         }
 
@@ -293,11 +385,16 @@ for (const host of HOSTS) {
           const actual = await snapshot(page, CHROME);
           const lines = diff(baseline, actual);
           dump(`b-${host}-${order}-${pg}`, lines);
-          expect(lines, `host chrome styles that changed when Distill loads (${lines.length})`).toEqual([]);
+          expect(
+            lines,
+            `host chrome styles that changed when Distill loads (${lines.length})`,
+          ).toEqual([]);
         });
       }
 
-      test(`(c) @property --tw-* registrations do not conflict (${order})`, async ({ page }, testInfo) => {
+      test(`(c) @property --tw-* registrations do not conflict (${order})`, async ({
+        page,
+      }, testInfo) => {
         await openHost(page, host, { order, distill: true });
         const all = await registeredProperties(page);
         const distill = all.filter((r) => r.source === "distill");
@@ -315,12 +412,28 @@ for (const host of HOSTS) {
         const overlap = distill.filter((d) => hostRules.some((h) => h.name === d.name));
         const conflicts = overlap.filter((d) => {
           const h = hostRules.find((x) => x.name === d.name);
-          return !h || h.syntax !== d.syntax || h.inherits !== d.inherits || h.initialValue !== d.initialValue;
+          return (
+            !h ||
+            h.syntax !== d.syntax ||
+            h.inherits !== d.inherits ||
+            h.initialValue !== d.initialValue
+          );
         });
-        const summary = { distill, host: hostRules, overlap: overlap.map((o) => o.name), conflicts };
+        const summary = {
+          distill,
+          host: hostRules,
+          overlap: overlap.map((o) => o.name),
+          conflicts,
+        };
         dump(`c-${host}-${order}`, summary);
-        await testInfo.attach("property-rules.json", { body: JSON.stringify(summary, null, 2), contentType: "application/json" });
-        expect(conflicts, "same --tw-* name registered with a different syntax / inherits / initial-value").toEqual([]);
+        await testInfo.attach("property-rules.json", {
+          body: JSON.stringify(summary, null, 2),
+          contentType: "application/json",
+        });
+        expect(
+          conflicts,
+          "same --tw-* name registered with a different syntax / inherits / initial-value",
+        ).toEqual([]);
         // Make the check meaningful: Tailwind v4 hosts use border / leading / font-weight / outline utilities, so they share names.
         if (host === "tw4") expect(overlap.length).toBeGreaterThan(0);
         else expect(hostRules).toEqual([]);

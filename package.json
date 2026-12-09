@@ -10,11 +10,17 @@
     "e2e": "pnpm --filter distill-e2e test",
     "release:check": "node scripts/release-check/index.mjs",
     "check:consumers": "pnpm --filter \"./e2e/consumers/*\" --filter distill-example-next run --if-present check:types && pnpm --filter distill-consumer-node run check",
-    "version-packages": "changeset version && node scripts/sync-version.mjs"
+    "version-packages": "changeset version && node scripts/sync-version.mjs",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check"
   },
   "devDependencies": {
     "@changesets/cli": "^3.1.0",
     "@types/bun": "^1.4.5",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
     "typescript": "^7.0.2"
   }
 }

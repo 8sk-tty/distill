@@ -27,7 +27,12 @@ async function rootBox(page: Page) {
 const spanWidth = (w: number, span: number) => ((w - 11 * GAP) / 12) * span + (span - 1) * GAP;
 const halfWidth = (w: number) => (w - GAP) / 2;
 
-async function open(page: Page, viewportWidth: number, sample: string, options: Parameters<typeof e2eUrl>[1] = {}) {
+async function open(
+  page: Page,
+  viewportWidth: number,
+  sample: string,
+  options: Parameters<typeof e2eUrl>[1] = {},
+) {
   await page.setViewportSize({ width: viewportWidth, height: 900 });
   await page.goto(e2eUrl(sample, options));
 }
@@ -63,8 +68,16 @@ test.describe("tier: the box of the renderer, not the viewport", () => {
     });
     await open(page, 1280, "clean/kpi-dashboard", { width: 390 });
     await tierIs(page, "narrow");
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __tierSamples: string[] }).__tierSamples.length)).toBeGreaterThanOrEqual(10);
-    const samples = await page.evaluate(() => (window as unknown as { __tierSamples: string[] }).__tierSamples);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => (window as unknown as { __tierSamples: string[] }).__tierSamples.length,
+        ),
+      )
+      .toBeGreaterThanOrEqual(10);
+    const samples = await page.evaluate(
+      () => (window as unknown as { __tierSamples: string[] }).__tierSamples,
+    );
     expect(samples.every((s) => s === "narrow")).toBe(true);
   });
 
@@ -99,7 +112,9 @@ test.describe("grid on screen (dashboard)", () => {
     expect(stack.y).toBeGreaterThan(kpi.y);
   });
 
-  test("kpi-dashboard at 768 (medium): 8 -> full, 4 -> half, each on its own row", async ({ page }) => {
+  test("kpi-dashboard at 768 (medium): 8 -> full, 4 -> half, each on its own row", async ({
+    page,
+  }) => {
     await open(page, 768, "clean/kpi-dashboard");
     await tierIs(page, "medium");
     const root = await rootBox(page);
@@ -111,7 +126,9 @@ test.describe("grid on screen (dashboard)", () => {
     expect(period.y).toBeGreaterThan(stack.y + stack.height - 1);
   });
 
-  test("kpi-dashboard at 390 (narrow): one full-width column, no horizontal overflow", async ({ page }) => {
+  test("kpi-dashboard at 390 (narrow): one full-width column, no horizontal overflow", async ({
+    page,
+  }) => {
     await open(page, 390, "clean/kpi-dashboard");
     await tierIs(page, "narrow");
     const root = await rootBox(page);
@@ -123,11 +140,15 @@ test.describe("grid on screen (dashboard)", () => {
       expect(b.y).toBeGreaterThanOrEqual(previousBottom - 1);
       previousBottom = b.y + b.height;
     }
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test("monthly-report in dashboard at 1280: two colSpan-6 charts side by side; a report-only block is not mounted", async ({ page }) => {
+  test("monthly-report in dashboard at 1280: two colSpan-6 charts side by side; a report-only block is not mounted", async ({
+    page,
+  }) => {
     await open(page, 1280, "clean/monthly-report");
     await tierIs(page, "wide");
     const root = await rootBox(page);
@@ -142,7 +163,9 @@ test.describe("grid on screen (dashboard)", () => {
 
 test.describe("grid in the report flow (halves pair, a full block sits alone)", () => {
   for (const width of [1280, 768] as const) {
-    test(`monthly-report at ${width}: sales + mrr share a row (two half-width blocks)`, async ({ page }) => {
+    test(`monthly-report at ${width}: sales + mrr share a row (two half-width blocks)`, async ({
+      page,
+    }) => {
       await open(page, width, "clean/monthly-report", { mode: "report" });
       await tierIs(page, width === 1280 ? "wide" : "medium");
       const root = await rootBox(page);
@@ -169,11 +192,15 @@ test.describe("grid in the report flow (halves pair, a full block sits alone)", 
     expect(mrr.width).toBeCloseTo(root.width, 0);
     expect(mrr.x).toBeCloseTo(sales.x, 0);
     expect(mrr.y).toBeGreaterThan(sales.y + sales.height - 1);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test("an odd half stays half width on the left (kpi-dashboard report at 1280: period is colSpan 4)", async ({ page }) => {
+  test("an odd half stays half width on the left (kpi-dashboard report at 1280: period is colSpan 4)", async ({
+    page,
+  }) => {
     await open(page, 1280, "clean/kpi-dashboard", { mode: "report" });
     await tierIs(page, "wide");
     const root = await rootBox(page);
@@ -199,31 +226,70 @@ test.describe("one DOM tree across layouts (no remount when the layout values ch
   // The e2e page cannot flip screen -> print (Ctrl+P needs T2.2's beforeprint hook, mode / target are URL
   // parameters), so the flip below is the tier change; the cell elements are keyed by node path in one
   // grid container whatever the layout (the screen -> print key list equality is proven by `bun test`).
-  const markAndFlip = async (page: Page, ids: string[], sample: string, mode: "dashboard" | "report") => {
+  const markAndFlip = async (
+    page: Page,
+    ids: string[],
+    sample: string,
+    mode: "dashboard" | "report",
+  ) => {
     await open(page, 1280, sample, { mode });
     await tierIs(page, "wide");
     for (const id of ids) await block(page, id).first().waitFor({ state: "attached" });
     await page.evaluate((list) => {
-      for (const id of list) (document.querySelector(`[data-distill-block="${id}"]`) as unknown as { __mark: string }).__mark = id;
+      for (const id of list)
+        (
+          document.querySelector(`[data-distill-block="${id}"]`) as unknown as { __mark: string }
+        ).__mark = id;
     }, ids);
     await page.setViewportSize({ width: 700, height: 900 });
     await tierIs(page, "medium");
     await page.setViewportSize({ width: 390, height: 900 });
     await tierIs(page, "narrow");
-    return page.evaluate((list) => list.map((id) => (document.querySelector(`[data-distill-block="${id}"]`) as unknown as { __mark?: string } | null)?.__mark), ids);
+    return page.evaluate(
+      (list) =>
+        list.map(
+          (id) =>
+            (
+              document.querySelector(`[data-distill-block="${id}"]`) as unknown as {
+                __mark?: string;
+              } | null
+            )?.__mark,
+        ),
+      ids,
+    );
   };
 
-  test("dashboard: blocks keep their DOM node across wide -> medium -> narrow", async ({ page }) => {
-    expect(await markAndFlip(page, ["kpi", "stack", "period", "q4-note"], "clean/kpi-dashboard", "dashboard")).toEqual(["kpi", "stack", "period", "q4-note"]);
+  test("dashboard: blocks keep their DOM node across wide -> medium -> narrow", async ({
+    page,
+  }) => {
+    expect(
+      await markAndFlip(
+        page,
+        ["kpi", "stack", "period", "q4-note"],
+        "clean/kpi-dashboard",
+        "dashboard",
+      ),
+    ).toEqual(["kpi", "stack", "period", "q4-note"]);
   });
 
-  test("report flow: blocks keep their DOM node across wide -> medium -> narrow", async ({ page }) => {
-    expect(await markAndFlip(page, ["sales-chart", "mrr-chart", "tokyo", "osaka"], "clean/monthly-report", "report")).toEqual(["sales-chart", "mrr-chart", "tokyo", "osaka"]);
+  test("report flow: blocks keep their DOM node across wide -> medium -> narrow", async ({
+    page,
+  }) => {
+    expect(
+      await markAndFlip(
+        page,
+        ["sales-chart", "mrr-chart", "tokyo", "osaka"],
+        "clean/monthly-report",
+        "report",
+      ),
+    ).toEqual(["sales-chart", "mrr-chart", "tokyo", "osaka"]);
   });
 });
 
 test.describe("switch with the real Tabs / Select", () => {
-  test("ARIA: only the selected tab has aria-controls, and it points at a tabpanel labelled by that tab", async ({ page }) => {
+  test("ARIA: only the selected tab has aria-controls, and it points at a tabpanel labelled by that tab", async ({
+    page,
+  }) => {
     await open(page, 1280, "clean/monthly-report");
     await tierIs(page, "wide");
     const tabs = page.getByRole("tablist", { name: "地域" }).getByRole("tab");
@@ -248,7 +314,9 @@ test.describe("switch with the real Tabs / Select", () => {
     }
   });
 
-  test("keyboard: arrows (wrapping), Home and End move the selection and the focus", async ({ page }) => {
+  test("keyboard: arrows (wrapping), Home and End move the selection and the focus", async ({
+    page,
+  }) => {
     await open(page, 1280, "clean/monthly-report");
     await tierIs(page, "wide");
     const tabs = page.getByRole("tablist", { name: "地域" }).getByRole("tab");
@@ -295,7 +363,9 @@ test.describe("switch with the real Tabs / Select", () => {
     });
   }
 
-  test("the tab panel follows the selection when the output is the dashboard on a medium box", async ({ page }) => {
+  test("the tab panel follows the selection when the output is the dashboard on a medium box", async ({
+    page,
+  }) => {
     await open(page, 768, "clean/monthly-report");
     await tierIs(page, "medium");
     await page.getByRole("tab", { name: "大阪" }).click();
@@ -304,7 +374,9 @@ test.describe("switch with the real Tabs / Select", () => {
 });
 
 test.describe("switch", () => {
-  test("select control (kpi-dashboard `period`): defaultValue q4, only one candidate mounted, picking q3 swaps it", async ({ page }) => {
+  test("select control (kpi-dashboard `period`): defaultValue q4, only one candidate mounted, picking q3 swaps it", async ({
+    page,
+  }) => {
     await open(page, 1280, "clean/kpi-dashboard");
     await tierIs(page, "wide");
     const select = page.getByRole("combobox", { name: "期間" });
@@ -320,18 +392,26 @@ test.describe("switch", () => {
     await expect(block(page, "q4")).toHaveCount(0);
   });
 
-  test("tabs control at wide (monthly-report `region`): tablist, first candidate, picking a tab swaps the candidate", async ({ page }) => {
+  test("tabs control at wide (monthly-report `region`): tablist, first candidate, picking a tab swaps the candidate", async ({
+    page,
+  }) => {
     await open(page, 1280, "clean/monthly-report");
     await tierIs(page, "wide");
     const tablist = page.getByRole("tablist", { name: "地域" });
     await expect(tablist).toBeVisible();
     await expect(tablist.getByRole("tab")).toHaveText(["東京", "大阪"]);
-    await expect(tablist.getByRole("tab", { name: "東京" })).toHaveAttribute("aria-selected", "true");
+    await expect(tablist.getByRole("tab", { name: "東京" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.getByRole("tabpanel", { name: "東京" })).toHaveCount(1);
     await expect(block(page, "tokyo")).toHaveCount(1);
     await expect(block(page, "osaka")).toHaveCount(0);
     await tablist.getByRole("tab", { name: "大阪" }).click();
-    await expect(tablist.getByRole("tab", { name: "大阪" })).toHaveAttribute("aria-selected", "true");
+    await expect(tablist.getByRole("tab", { name: "大阪" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await expect(page.getByRole("tabpanel", { name: "大阪" })).toHaveCount(1);
     await expect(block(page, "osaka")).toHaveCount(1);
     await expect(block(page, "tokyo")).toHaveCount(0);
@@ -366,18 +446,26 @@ test.describe("switch", () => {
     await expect(page.getByRole("tablist")).toHaveCount(0);
   });
 
-  test("report mode, tabs with 5 or fewer candidates (printAs default all): every candidate, no control", async ({ page }) => {
+  test("report mode, tabs with 5 or fewer candidates (printAs default all): every candidate, no control", async ({
+    page,
+  }) => {
     await open(page, 1280, "clean/monthly-report", { mode: "report" });
     await tierIs(page, "wide");
     await expect(page.getByRole("tablist")).toHaveCount(0);
     await expect(page.getByRole("combobox")).toHaveCount(0);
     await expect(block(page, "tokyo")).toHaveCount(1);
     await expect(block(page, "osaka")).toHaveCount(1);
-    await expect(block(page, "region").getByRole("heading", { name: "東京" }).first()).toBeAttached();
-    await expect(block(page, "region").getByRole("heading", { name: "大阪" }).first()).toBeAttached();
+    await expect(
+      block(page, "region").getByRole("heading", { name: "東京" }).first(),
+    ).toBeAttached();
+    await expect(
+      block(page, "region").getByRole("heading", { name: "大阪" }).first(),
+    ).toBeAttached();
   });
 
-  test("report mode, select (printAs default current): only the selected candidate and 「表示中：…」", async ({ page }) => {
+  test("report mode, select (printAs default current): only the selected candidate and 「表示中：…」", async ({
+    page,
+  }) => {
     await open(page, 1280, "clean/kpi-dashboard", { mode: "report" });
     await tierIs(page, "wide");
     await expect(page.getByRole("combobox")).toHaveCount(0);
@@ -386,7 +474,9 @@ test.describe("switch", () => {
     await expect(block(page, "period")).toContainText("表示中：Q4");
   });
 
-  test("the print output does not change with the screen width (declared control decides printAs)", async ({ page }) => {
+  test("the print output does not change with the screen width (declared control decides printAs)", async ({
+    page,
+  }) => {
     for (const width of [390, 1280]) {
       await open(page, width, "clean/monthly-report", { mode: "report" });
       await expect(block(page, "tokyo")).toHaveCount(1);

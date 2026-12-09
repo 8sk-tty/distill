@@ -14,7 +14,8 @@ import type { BlockComponentProps, Formatters, Mode, Target, Tier } from "../src
 export const fakeFormat: Formatters = {
   locale: "en-US",
   timeZone: "UTC",
-  number: (value: number | null, format?: Format) => (value === null ? "—" : `${value}|${JSON.stringify(format ?? {})}`),
+  number: (value: number | null, format?: Format) =>
+    value === null ? "—" : `${value}|${JSON.stringify(format ?? {})}`,
   date: (v) => v,
   datetime: (v) => v,
   cell: (v) => String(v),
@@ -22,7 +23,14 @@ export const fakeFormat: Formatters = {
 
 export function makeProps<P>(
   props: P,
-  options: { mode?: Mode; target?: Target; tier?: Tier; title?: string; description?: string; reportSettled?: BlockComponentProps<P>["reportSettled"] } = {},
+  options: {
+    mode?: Mode;
+    target?: Target;
+    tier?: Tier;
+    title?: string;
+    description?: string;
+    reportSettled?: BlockComponentProps<P>["reportSettled"];
+  } = {},
 ): BlockComponentProps<P> {
   return {
     block: { id: "b", type: "test", title: options.title, description: options.description, props },
@@ -37,7 +45,9 @@ export function makeProps<P>(
 
 export function render(element: ReactElement): string {
   return renderToString(
-    <BlockEnvironmentContext.Provider value={{ width: { kind: "grid", span: 12 }, scrollElement: undefined, messages: messages.en }}>
+    <BlockEnvironmentContext.Provider
+      value={{ width: { kind: "grid", span: 12 }, scrollElement: undefined, messages: messages.en }}
+    >
       {element}
     </BlockEnvironmentContext.Provider>,
   );

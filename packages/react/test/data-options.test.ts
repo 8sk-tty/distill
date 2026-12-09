@@ -14,7 +14,12 @@ describe("options read through a latest-ref (R1, seam decisions 2 and 3)", () =>
     const state = c.read();
     const callsBefore = h.fake.calls.length;
     for (let i = 0; i < 3; i++) {
-      h.store.setOptions({ datasets: h.options().datasets, resolvers: { orders: (q) => h.fake.resolver(q) }, onResolverError: () => {}, report: () => {} });
+      h.store.setOptions({
+        datasets: h.options().datasets,
+        resolvers: { orders: (q) => h.fake.resolver(q) },
+        onResolverError: () => {},
+        report: () => {},
+      });
     }
     h.scheduler.flush();
     expect(h.fake.calls.length).toBe(callsBefore);
@@ -59,16 +64,24 @@ describe("missing resolver safety net (seam decision 4)", () => {
     expect(s.error).toBeInstanceOf(Error);
     const reports = h.reports();
     expect(reports.length).toBe(1);
-    expect(reports[0]).toMatchObject({ code: "resolver_missing", severity: "error", path: ["datasets", "orders", "sourceKey"], blockId: "tbl" });
+    expect(reports[0]).toMatchObject({
+      code: "resolver_missing",
+      severity: "error",
+      path: ["datasets", "orders", "sourceKey"],
+      blockId: "tbl",
+    });
     expect(h.onResolverError.mock.calls.length).toBe(0);
   });
 
   test("the report is deduplicated (another block, another subscription)", () => {
     const h = harness({ resolvers: {} });
-    for (const id of ["a", "b"]) h.store.createConsumer(request({ blockId: id })).subscribe(() => {});
+    for (const id of ["a", "b"])
+      h.store.createConsumer(request({ blockId: id })).subscribe(() => {});
     const again = h.store.createConsumer(request({ blockId: "c", purpose: "print" }));
     again.subscribe(() => {});
-    expect(h.reports().filter((d: RendererDiagnostic) => d.code === "resolver_missing").length).toBe(1);
+    expect(
+      h.reports().filter((d: RendererDiagnostic) => d.code === "resolver_missing").length,
+    ).toBe(1);
   });
 
   test("print purpose: an error state, not a throw", () => {
@@ -84,7 +97,12 @@ describe("missing resolver safety net (seam decision 4)", () => {
     c.subscribe(() => {});
     expect(ref(c.read()).status).toBe("error");
     expect(h.fake.calls.length).toBe(0);
-    h.store.setOptions({ datasets: h.options().datasets, resolvers: { orders: h.fake.resolver }, onResolverError: () => {}, report: () => {} });
+    h.store.setOptions({
+      datasets: h.options().datasets,
+      resolvers: { orders: h.fake.resolver },
+      onResolverError: () => {},
+      report: () => {},
+    });
     expect(h.fake.calls.length).toBe(1);
     expect(ref(c.read()).status).toBe("loading");
     h.fake.calls[0]?.resolve();

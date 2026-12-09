@@ -24,38 +24,54 @@ async function open(page: Page, sample: string, mode: (typeof MODES)[number], wi
 const block = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"]`);
 
 async function noHorizontalOverflow(page: Page) {
-  const { scrollWidth, innerWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth }));
+  const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
   expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
 }
 
 for (const sample of ["clean/kpi-dashboard", "clean/monthly-report"]) {
   for (const mode of MODES) {
     for (const width of WIDTHS) {
-      test(`${sample} ${mode} @${width}: simple blocks are visible, no errors, no page overflow`, async ({ page }) => {
+      test(`${sample} ${mode} @${width}: simple blocks are visible, no errors, no page overflow`, async ({
+        page,
+      }) => {
         const { pageErrors } = await open(page, sample, mode, width);
         await expect(block(page, "kpi")).toBeVisible();
         await expect(block(page, "kpi").locator("[data-distill-settled='success']")).toBeVisible();
         if (sample === "clean/monthly-report") {
           await expect(block(page, "summary")).toBeVisible();
-          await expect(block(page, "summary").locator("[data-distill-settled='success']")).toBeVisible();
+          await expect(
+            block(page, "summary").locator("[data-distill-settled='success']"),
+          ).toBeVisible();
           // notes: visibility ["report"]
           await expect(block(page, "notes")).toHaveCount(mode === "report" ? 1 : 0);
           if (mode === "report") await expect(block(page, "notes")).toBeVisible();
         } else {
           // q3-note / q4-note are the candidates of one switch: exactly one of them is mounted.
           // Which one depends on the switch (the stub shows the first, the real one defaultValue "q4").
-          const note = page.locator('[data-distill-block="q3-note"], [data-distill-block="q4-note"]');
+          const note = page.locator(
+            '[data-distill-block="q3-note"], [data-distill-block="q4-note"]',
+          );
           await expect(note).toHaveCount(1);
           await expect(note).toBeVisible();
         }
-        expect(await page.evaluate(() => (window as unknown as { __distill?: { errors: number } }).__distill?.errors)).toBe(0);
+        expect(
+          await page.evaluate(
+            () => (window as unknown as { __distill?: { errors: number } }).__distill?.errors,
+          ),
+        ).toBe(0);
         expect(pageErrors).toEqual([]);
         await noHorizontalOverflow(page);
         // Block screenshots, not fullPage: only the KPI and text blocks are the subject here (the 100k-row
         // reference table scrolls inside its block, so the page itself is short).
         const name = `simple-${sample.split("/")[1]}-${mode}-${width}`;
         await block(page, "kpi").screenshot({ path: join(EVIDENCE, `${name}-kpi.png`) });
-        const text = sample === "clean/monthly-report" ? block(page, mode === "report" ? "notes" : "summary") : page.locator('[data-distill-block="q3-note"], [data-distill-block="q4-note"]');
+        const text =
+          sample === "clean/monthly-report"
+            ? block(page, mode === "report" ? "notes" : "summary")
+            : page.locator('[data-distill-block="q3-note"], [data-distill-block="q4-note"]');
         await text.screenshot({ path: join(EVIDENCE, `${name}-text.png`) });
       });
     }
@@ -68,7 +84,9 @@ test.describe("kpi_grid", () => {
     const cards = block(page, "kpi").getByRole("listitem");
     await expect(cards).toHaveCount(4);
     type Box = { x: number; y: number; width: number; height: number };
-    const [b0, b1, b2, b3] = (await Promise.all([0, 1, 2, 3].map((i) => cards.nth(i).boundingBox()))) as [Box, Box, Box, Box];
+    const [b0, b1, b2, b3] = (await Promise.all(
+      [0, 1, 2, 3].map((i) => cards.nth(i).boundingBox()),
+    )) as [Box, Box, Box, Box];
     // same row, side by side
     expect(b1.y).toBeCloseTo(b0.y, 0);
     expect(b1.x).toBeGreaterThan(b0.x + b0.width - 1);
@@ -81,29 +99,50 @@ test.describe("kpi_grid", () => {
   test("wide (1280): all four cards of monthly-report sit in one row", async ({ page }) => {
     await open(page, "clean/monthly-report", "dashboard", 1280);
     const cards = block(page, "kpi").getByRole("listitem");
-    const ys = await Promise.all([0, 1, 2, 3].map(async (i) => (await cards.nth(i).boundingBox())!.y));
+    const ys = await Promise.all(
+      [0, 1, 2, 3].map(async (i) => (await cards.nth(i).boundingBox())!.y),
+    );
     expect(new Set(ys.map((y) => Math.round(y))).size).toBe(1);
   });
 
-  test("each card shows its label and a value; the first comparison carries a sentiment", async ({ page }) => {
+  test("each card shows its label and a value; the first comparison carries a sentiment", async ({
+    page,
+  }) => {
     await open(page, "clean/monthly-report", "dashboard", 1280);
     const cards = block(page, "kpi").getByRole("listitem");
     await expect(cards.nth(0)).toContainText("月間売上");
     await expect(cards.nth(3)).toContainText("CPA");
     // CPA: sentiment negative although the value rose; 解約率: positive although the value fell.
-    await expect(cards.nth(3).locator("[data-sentiment]")).toHaveAttribute("data-sentiment", "negative");
-    await expect(cards.nth(2).locator("[data-sentiment]")).toHaveAttribute("data-sentiment", "positive");
+    await expect(cards.nth(3).locator("[data-sentiment]")).toHaveAttribute(
+      "data-sentiment",
+      "negative",
+    );
+    await expect(cards.nth(2).locator("[data-sentiment]")).toHaveAttribute(
+      "data-sentiment",
+      "positive",
+    );
   });
 
-  test("no outer frame: nothing between the block root and the list has a border, background or padding; the items keep theirs; other blocks keep their card", async ({ page }) => {
+  test("no outer frame: nothing between the block root and the list has a border, background or padding; the items keep theirs; other blocks keep their card", async ({
+    page,
+  }) => {
     for (const width of [390, 1280]) {
       await open(page, "clean/monthly-report", "dashboard", width);
       const frames = await block(page, "kpi").evaluate((root) => {
         const ul = root.querySelector("ul")!;
         const out: { tag: string; border: number; padding: number; bg: string }[] = [];
-        for (let el: Element | null = ul.parentElement; el && el !== root.parentElement; el = el.parentElement) {
+        for (
+          let el: Element | null = ul.parentElement;
+          el && el !== root.parentElement;
+          el = el.parentElement
+        ) {
           const cs = getComputedStyle(el);
-          out.push({ tag: el.tagName, border: parseFloat(cs.borderTopWidth) + parseFloat(cs.borderLeftWidth), padding: parseFloat(cs.paddingTop) + parseFloat(cs.paddingLeft), bg: cs.backgroundColor });
+          out.push({
+            tag: el.tagName,
+            border: parseFloat(cs.borderTopWidth) + parseFloat(cs.borderLeftWidth),
+            padding: parseFloat(cs.paddingTop) + parseFloat(cs.paddingLeft),
+            bg: cs.backgroundColor,
+          });
         }
         return out;
       });
@@ -114,15 +153,21 @@ test.describe("kpi_grid", () => {
         expect(f.bg, `${f.tag} background @${width}`).toBe("rgba(0, 0, 0, 0)");
       }
       const item = block(page, "kpi").getByRole("listitem").first();
-      expect(await item.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBeGreaterThan(0);
+      expect(
+        await item.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth)),
+      ).toBeGreaterThan(0);
       // (the samples' kpi_grid has no title; the titled markup is covered by blocks-simple-kpi.test.tsx)
     }
     // the shared Card is unchanged for other blocks
     const summary = block(page, "summary").locator("section").first();
-    expect(await summary.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth))).toBeGreaterThan(0);
+    expect(
+      await summary.evaluate((el) => parseFloat(getComputedStyle(el).borderTopWidth)),
+    ).toBeGreaterThan(0);
   });
 
-  test("the item without a value shows the formatter's dash and keeps its card (kpi-dashboard NPS)", async ({ page }) => {
+  test("the item without a value shows the formatter's dash and keeps its card (kpi-dashboard NPS)", async ({
+    page,
+  }) => {
     await open(page, "clean/kpi-dashboard", "dashboard", 1280);
     const nps = block(page, "kpi").getByRole("listitem").filter({ hasText: "NPS" });
     await expect(nps).toHaveCount(1);
@@ -141,7 +186,10 @@ test.describe("insight", () => {
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       // the summary text is a single line
       const text = button.locator("span").first();
-      const { height, fontSize } = await text.evaluate((el) => ({ height: el.getBoundingClientRect().height, fontSize: parseFloat(getComputedStyle(el).fontSize) }));
+      const { height, fontSize } = await text.evaluate((el) => ({
+        height: el.getBoundingClientRect().height,
+        fontSize: parseFloat(getComputedStyle(el).fontSize),
+      }));
       expect(height).toBeLessThan(fontSize * 2);
       // the lists are not shown while collapsed
       await expect(summary.getByRole("list")).toHaveCount(0);
@@ -161,7 +209,9 @@ test.describe("insight", () => {
       await noHorizontalOverflow(page);
     });
 
-    test(`report @${width}: the full structure, no button, taller than the collapsed dashboard line`, async ({ page }) => {
+    test(`report @${width}: the full structure, no button, taller than the collapsed dashboard line`, async ({
+      page,
+    }) => {
       await open(page, "clean/monthly-report", "report", width);
       const summary = block(page, "summary");
       await expect(summary.getByRole("button")).toHaveCount(0);
@@ -179,7 +229,9 @@ test.describe("insight", () => {
 
 test.describe("markdown", () => {
   for (const width of WIDTHS) {
-    test(`report @${width}: heading, list, table; the link opens safely; the table scrolls inside the block`, async ({ page }) => {
+    test(`report @${width}: heading, list, table; the link opens safely; the table scrolls inside the block`, async ({
+      page,
+    }) => {
       await open(page, "clean/monthly-report", "report", width);
       const notes = block(page, "notes");
       await expect(notes.getByRole("heading", { name: "補足" })).toBeVisible();

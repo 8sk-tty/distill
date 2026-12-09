@@ -13,7 +13,11 @@ const RENDERER_CODES = [
   "cell_type_mismatch",
   "ready_timeout",
 ] as const satisfies readonly RendererDiagnosticCode[];
-const allRendererCodesListed: [Exclude<RendererDiagnosticCode, (typeof RENDERER_CODES)[number]>] extends [never] ? true : never = true;
+const allRendererCodesListed: [
+  Exclude<RendererDiagnosticCode, (typeof RENDERER_CODES)[number]>,
+] extends [never]
+  ? true
+  : never = true;
 void allRendererCodesListed;
 
 const rendererCodes: ReadonlySet<string> = new Set(RENDERER_CODES);
@@ -51,7 +55,10 @@ export function errorText(error: unknown): string {
 }
 
 /** Appends `incoming` to `prev`, keeping ids unique against `prev` and within `incoming` (ids are React keys). */
-export function mergeEntries(prev: readonly RendererEntry[], incoming: readonly RendererEntry[]): readonly RendererEntry[] {
+export function mergeEntries(
+  prev: readonly RendererEntry[],
+  incoming: readonly RendererEntry[],
+): readonly RendererEntry[] {
   const seen = new Set(prev.map((e) => e.id));
   const added = incoming.filter((e) => !seen.has(e.id) && seen.add(e.id));
   return added.length === 0 ? prev : [...prev, ...added];
@@ -63,21 +70,50 @@ export function entriesFromEvent(event: DistillErrorEvent): RendererEntry[] {
       return event.diagnostics
         .filter((d) => rendererCodes.has(d.code))
         .map((d) => {
-          const where = [d.blockId, pathToText(d.path)].filter((s) => s !== undefined && s !== "").join(" · ");
-          return { id: `diagnostics|${d.code}|${where}|${d.message}`, kind: "diagnostics", label: d.code, severity: d.severity, where, message: d.message };
+          const where = [d.blockId, pathToText(d.path)]
+            .filter((s) => s !== undefined && s !== "")
+            .join(" · ");
+          return {
+            id: `diagnostics|${d.code}|${where}|${d.message}`,
+            kind: "diagnostics",
+            label: d.code,
+            severity: d.severity,
+            where,
+            message: d.message,
+          };
         });
     case "fatal": {
       // The parser's own messages are already in the Schema group; do not repeat them.
       const message = "document unreadable (see Schema)";
-      return [{ id: "fatal", kind: "fatal", label: "fatal", severity: "error", where: "", message }];
+      return [
+        { id: "fatal", kind: "fatal", label: "fatal", severity: "error", where: "", message },
+      ];
     }
     case "render": {
       const message = errorText(event.error);
-      return [{ id: `render|${event.blockId}|${message}`, kind: "render", label: "render", severity: "error", where: event.blockId, message }];
+      return [
+        {
+          id: `render|${event.blockId}|${message}`,
+          kind: "render",
+          label: "render",
+          severity: "error",
+          where: event.blockId,
+          message,
+        },
+      ];
     }
     case "resolver": {
       const message = errorText(event.error);
-      return [{ id: `resolver|${event.blockId}|${event.sourceKey}|${message}`, kind: "resolver", label: "resolver", severity: "error", where: `${event.blockId} · ${event.sourceKey}`, message }];
+      return [
+        {
+          id: `resolver|${event.blockId}|${event.sourceKey}|${message}`,
+          kind: "resolver",
+          label: "resolver",
+          severity: "error",
+          where: `${event.blockId} · ${event.sourceKey}`,
+          message,
+        },
+      ];
     }
   }
 }

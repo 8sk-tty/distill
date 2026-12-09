@@ -7,9 +7,17 @@ type FlowWidth = Extract<SpanWidth, { kind: "flow" }>;
  * Shared, frozen `SpanWidth` objects: `resolveSpan` always returns one of these, so the same input gives
  * the same object identity (the renderer compares widths with Object.is when it carries readiness over).
  */
-const GRID_SPANS: readonly GridWidth[] = Array.from({ length: 13 }, (_, span) => Object.freeze({ kind: "grid" as const, span }));
-export const FLOW_FULL: FlowWidth = Object.freeze({ kind: "flow" as const, width: "full" as const });
-export const FLOW_HALF: FlowWidth = Object.freeze({ kind: "flow" as const, width: "half" as const });
+const GRID_SPANS: readonly GridWidth[] = Array.from({ length: 13 }, (_, span) =>
+  Object.freeze({ kind: "grid" as const, span }),
+);
+export const FLOW_FULL: FlowWidth = Object.freeze({
+  kind: "flow" as const,
+  width: "full" as const,
+});
+export const FLOW_HALF: FlowWidth = Object.freeze({
+  kind: "flow" as const,
+  width: "half" as const,
+});
 
 function gridSpan(span: number): GridWidth {
   // colSpan is 1-12 by schema; anything else (hand-built layouts) is clamped into the table.
@@ -29,7 +37,8 @@ function gridSpan(span: number): GridWidth {
  */
 export const resolveSpan: ResolveSpan = (layout, mode, tier) => {
   // print is the report row of the table (design ch.9): it uses layout.report whatever the mode prop is.
-  const override = mode === "dashboard" && tier !== "print" ? layout?.dashboard?.colSpan : layout?.report?.colSpan;
+  const override =
+    mode === "dashboard" && tier !== "print" ? layout?.dashboard?.colSpan : layout?.report?.colSpan;
   const span = override ?? layout?.colSpan ?? 12;
   const half = span <= 6;
   if (tier === "print") return half ? FLOW_HALF : FLOW_FULL;

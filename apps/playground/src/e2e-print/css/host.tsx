@@ -16,7 +16,13 @@ function HostWithDistill(): ReactElement {
       </header>
       <nav data-host="nav">host nav</nav>
       <section data-host="content">
-        <DistillRenderer document={reportDocument} mode="report" target="screen" theme={theme} onReady={onReady} />
+        <DistillRenderer
+          document={reportDocument}
+          mode="report"
+          target="screen"
+          theme={theme}
+          onReady={onReady}
+        />
       </section>
       <footer data-host="footer">host footer (Ctrl+P keeps me)</footer>
     </div>

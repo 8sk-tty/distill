@@ -2,14 +2,27 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
 import { decideSettle, requestRows } from "../src/blocks/table/logic.ts";
-import { DATE_COLUMN_WIDTH_PX, DATETIME_COLUMN_WIDTH_PX, MIN_COLUMN_WIDTH_PX } from "../src/blocks/table/constants.ts";
+import {
+  DATE_COLUMN_WIDTH_PX,
+  DATETIME_COLUMN_WIDTH_PX,
+  MIN_COLUMN_WIDTH_PX,
+} from "../src/blocks/table/constants.ts";
 import { columnWidthPx } from "../src/blocks/table/parts.tsx";
 import { ScreenTable, type RowSource } from "../src/blocks/table/screen-table.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
 import type { BlockEnvironment } from "../src/internal/contracts.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
-import type { BlockComponentProps, Column, DatasetState, PrintDatasetState, RefDatasetState, RowState, SortSpec, Tier } from "../src/types.ts";
+import type {
+  BlockComponentProps,
+  Column,
+  DatasetState,
+  PrintDatasetState,
+  RefDatasetState,
+  RowState,
+  SortSpec,
+  Tier,
+} from "../src/types.ts";
 
 const columns: Column[] = [
   { key: "id", label: "ID", type: "string" },
@@ -18,12 +31,34 @@ const columns: Column[] = [
 ];
 const format = createFormatters({ locale: "en-US", meta: {} as never });
 const messages = allMessages.en;
-const env: BlockEnvironment = { width: { kind: "grid", span: 12 }, scrollElement: undefined, messages };
+const env: BlockEnvironment = {
+  width: { kind: "grid", span: 12 },
+  scrollElement: undefined,
+  messages,
+};
 
-function render(data: DatasetState | undefined, options: { fmt?: typeof format; tier?: Tier; target?: "screen" | "print"; props?: { columns?: string[] }; title?: string | undefined; description?: string; scrollElement?: HTMLElement } = {}) {
+function render(
+  data: DatasetState | undefined,
+  options: {
+    fmt?: typeof format;
+    tier?: Tier;
+    target?: "screen" | "print";
+    props?: { columns?: string[] };
+    title?: string | undefined;
+    description?: string;
+    scrollElement?: HTMLElement;
+  } = {},
+) {
   const settled: string[] = [];
   const props: BlockComponentProps<{ columns?: string[] } | undefined> = {
-    block: { id: "t", type: "table", title: "title" in options ? options.title : "Orders", description: options.description, dataset: "ds", props: options.props },
+    block: {
+      id: "t",
+      type: "table",
+      title: "title" in options ? options.title : "Orders",
+      description: options.description,
+      dataset: "ds",
+      props: options.props,
+    },
     data,
     mode: "dashboard",
     target: options.target ?? "screen",
@@ -40,20 +75,55 @@ function render(data: DatasetState | undefined, options: { fmt?: typeof format; 
 }
 
 const count = (html: string, re: RegExp) => (html.match(re) ?? []).length;
-const makeRows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, amount: i, note: null }));
+const makeRows = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `r${i}`, amount: i, note: null }));
 
 function inline(n: number, sort: SortSpec[] = []): DatasetState {
   const rows = makeRows(n);
-  return { kind: "inline", status: n ? "ready" : "empty", columns, rows, total: n, sort, setSort() {} };
+  return {
+    kind: "inline",
+    status: n ? "ready" : "empty",
+    columns,
+    rows,
+    total: n,
+    sort,
+    setSort() {},
+  };
 }
 
 function print(over: Partial<PrintDatasetState> = {}): PrintDatasetState {
   const rows = makeRows(3);
-  return { kind: "print", status: "ready", columns, rows, total: 3, omitted: 0, complete: true, ...over };
+  return {
+    kind: "print",
+    status: "ready",
+    columns,
+    rows,
+    total: 3,
+    omitted: 0,
+    complete: true,
+    ...over,
+  };
 }
 
-function ref(over: Partial<RefDatasetState> = {}, getRow: (i: number) => RowState = (i) => ({ state: "loaded", row: { id: `r${i}`, amount: i, note: null } })): RefDatasetState {
-  return { kind: "ref", status: "ready", columns, total: 100_000, sort: [], setSort() {}, getRow, ensureRange() {}, retry() {}, ...over };
+function ref(
+  over: Partial<RefDatasetState> = {},
+  getRow: (i: number) => RowState = (i) => ({
+    state: "loaded",
+    row: { id: `r${i}`, amount: i, note: null },
+  }),
+): RefDatasetState {
+  return {
+    kind: "ref",
+    status: "ready",
+    columns,
+    total: 100_000,
+    sort: [],
+    setSort() {},
+    getRow,
+    ensureRange() {},
+    retry() {},
+    ...over,
+  };
 }
 
 describe("columns and cells", () => {
@@ -72,7 +142,9 @@ describe("columns and cells", () => {
   });
   test("numbers are right aligned with tabular-nums; every cell carries its full text in title; rows have the fixed height", () => {
     const { html } = render(inline(1));
-    expect(html).toMatch(/<td class="[^"]*ds:text-right[^"]*ds:\[font-variant-numeric:tabular-nums\][^"]*" title="0">0<\/td>/);
+    expect(html).toMatch(
+      /<td class="[^"]*ds:text-right[^"]*ds:\[font-variant-numeric:tabular-nums\][^"]*" title="0">0<\/td>/,
+    );
     expect(html).toContain(`height:${ROW_HEIGHT_PX}px`);
     expect(html).toContain("ds:truncate");
   });
@@ -123,7 +195,9 @@ describe("inline: plain or virtual rows", () => {
     // Fix round 2 (option A): narrow no longer pages with the window; it scrolls inside the block like wide.
     for (const tier of ["wide", "medium", "narrow"] as const) {
       const html = render(inline(300), { tier }).html;
-      expect(html, tier).toMatch(/<div tabindex="0" role="region" aria-label="Orders" class="[^"]*ds:overflow-auto/);
+      expect(html, tier).toMatch(
+        /<div tabindex="0" role="region" aria-label="Orders" class="[^"]*ds:overflow-auto/,
+      );
       expect(html, tier).toContain("max-height:");
       expect(html, tier).toContain("ds:sticky");
     }
@@ -156,7 +230,15 @@ describe("date columns keep room on screen (screen only)", () => {
   const data = (kind: "inline" | "print"): DatasetState =>
     kind === "inline"
       ? { kind: "inline", status: "ready", columns: dated, rows, total: 1, sort: [], setSort() {} }
-      : { kind: "print", status: "ready", columns: dated, rows, total: 1, omitted: 0, complete: true };
+      : {
+          kind: "print",
+          status: "ready",
+          columns: dated,
+          rows,
+          total: 1,
+          omitted: 0,
+          complete: true,
+        };
 
   test("columnWidthPx: a date or datetime column is wider than the minimum, the others get the minimum", () => {
     expect(columnWidthPx({ key: "a", type: "string" })).toBe(MIN_COLUMN_WIDTH_PX);
@@ -174,7 +256,9 @@ describe("date columns keep room on screen (screen only)", () => {
     expect(cols[0]).toContain(`width:${MIN_COLUMN_WIDTH_PX}px`);
     expect(cols[1]).toContain(`width:${DATE_COLUMN_WIDTH_PX}px`);
     expect(cols[2]).toContain(`width:${DATETIME_COLUMN_WIDTH_PX}px`);
-    expect(html).toContain(`min-width:${2 * MIN_COLUMN_WIDTH_PX + DATE_COLUMN_WIDTH_PX + DATETIME_COLUMN_WIDTH_PX}px`);
+    expect(html).toContain(
+      `min-width:${2 * MIN_COLUMN_WIDTH_PX + DATE_COLUMN_WIDTH_PX + DATETIME_COLUMN_WIDTH_PX}px`,
+    );
   });
 
   test("the print table is untouched: no colgroup, no min-width", () => {
@@ -197,7 +281,9 @@ describe("print variant", () => {
     expect(html).not.toContain("aria-rowcount");
   });
   test("omitted > 0 renders the 「他 N 件」 line from messages.omittedRows", () => {
-    const { html } = render(print({ rows: makeRows(2), total: 502, omitted: 500 }), { target: "print" });
+    const { html } = render(print({ rows: makeRows(2), total: 502, omitted: 500 }), {
+      target: "print",
+    });
     expect(html).toContain("500 more rows");
   });
   test("the omitted count goes through format.number: digit grouping of the document locale", () => {
@@ -216,13 +302,21 @@ describe("print variant", () => {
     expect(count(html, /<tbody>\s*<\/tbody>|<tbody><\/tbody>/g)).toBe(1);
   });
   test("complete === false adds the snapshot note", () => {
-    expect(render(print({ complete: false }), { target: "print" }).html).toContain(messages.printLoadedRowsOnly);
+    expect(render(print({ complete: false }), { target: "print" }).html).toContain(
+      messages.printLoadedRowsOnly,
+    );
     expect(render(print(), { target: "print" }).html).not.toContain(messages.printLoadedRowsOnly);
   });
   test("empty / loading / error", () => {
-    expect(render(print({ status: "empty", rows: [], total: 0 }), { target: "print" }).html).toContain(messages.empty);
-    expect(render(print({ status: "loading", rows: [], total: 0 }), { target: "print" }).html).toContain(messages.loading);
-    expect(render(print({ status: "error", rows: [], total: 0 }), { target: "print" }).html).toContain(messages.error);
+    expect(
+      render(print({ status: "empty", rows: [], total: 0 }), { target: "print" }).html,
+    ).toContain(messages.empty);
+    expect(
+      render(print({ status: "loading", rows: [], total: 0 }), { target: "print" }).html,
+    ).toContain(messages.loading);
+    expect(
+      render(print({ status: "error", rows: [], total: 0 }), { target: "print" }).html,
+    ).toContain(messages.error);
   });
 });
 
@@ -258,7 +352,13 @@ describe("ref states", () => {
     expect(render(ref({ total: 5 })).html).toContain('aria-rowcount="6"');
   });
   test("row states: loaded -> cells, pending -> skeleton cells, failed -> one error row with retry", () => {
-    const data = ref({ total: 6 }, (i) => (i < 2 ? { state: "loaded", row: { id: `r${i}`, amount: i, note: null } } : i < 4 ? { state: "pending" } : { state: "failed", error: new Error("x") }));
+    const data = ref({ total: 6 }, (i) =>
+      i < 2
+        ? { state: "loaded", row: { id: `r${i}`, amount: i, note: null } }
+        : i < 4
+          ? { state: "pending" }
+          : { state: "failed", error: new Error("x") },
+    );
     const { html } = render(data);
     expect(html).toContain(">r0<");
     expect(html).toContain(">r1<");
@@ -301,8 +401,16 @@ describe("requestRows (range handed to ensureRange)", () => {
   test("asks for [first, last + 1) of the rendered rows whenever the window moves", () => {
     const asked: [number, number][] = [];
     const ensure = (s: number, e: number) => asked.push([s, e]);
-    requestRows(ensure, Array.from({ length: 30 }, (_, i) => i), 100_000);
-    requestRows(ensure, Array.from({ length: 31 }, (_, i) => 1000 + i), 100_000);
+    requestRows(
+      ensure,
+      Array.from({ length: 30 }, (_, i) => i),
+      100_000,
+    );
+    requestRows(
+      ensure,
+      Array.from({ length: 31 }, (_, i) => 1000 + i),
+      100_000,
+    );
     requestRows(ensure, [99_990, 99_991, 99_999], 100_000);
     expect(asked).toEqual([
       [0, 30],
@@ -321,7 +429,10 @@ describe("rendered body and settle status agree (review fix 1)", () => {
   const cases: [string, DatasetState][] = [
     ["ref ready, total 0", ref({ total: 0 })],
     ["ref ready, total unknown", ref({ total: undefined })],
-    ["inline ready, no rows", { kind: "inline", status: "ready", columns, rows: [], total: 0, sort: [], setSort() {} }],
+    [
+      "inline ready, no rows",
+      { kind: "inline", status: "ready", columns, rows: [], total: 0, sort: [], setSort() {} },
+    ],
     ["print ready, no rows, total 0", print({ rows: [], total: 0, omitted: 0 })],
     ["print ready, rows missing but total > 0", print({ rows: [], total: 4, omitted: 0 })],
     ["print maxRows 0", print({ rows: [], total: 9, omitted: 9 })],
@@ -341,11 +452,27 @@ describe("rendered body and settle status agree (review fix 1)", () => {
 });
 
 describe("aria-rowindex is consistent for loaded, pending and failed rows (review fix 5)", () => {
-  const mixed = (i: number): RowState => (i === 0 ? { state: "loaded", row: { id: "a", amount: 1, note: null } } : i === 1 ? { state: "pending" } : { state: "failed", error: new Error("x") });
+  const mixed = (i: number): RowState =>
+    i === 0
+      ? { state: "loaded", row: { id: "a", amount: 1, note: null } }
+      : i === 1
+        ? { state: "pending" }
+        : { state: "failed", error: new Error("x") };
   function screen(total: number, kind: "inline" | "ref") {
     const source: RowSource = { kind, total, getRow: mixed, ensureRange() {}, retry() {} };
     return renderToString(
-      <ScreenTable source={source} columns={columns} sort={[]} setSort={() => {}} tier="wide" format={format} messages={messages} label="Orders" scrollElement={undefined} requestKey="" />,
+      <ScreenTable
+        source={source}
+        columns={columns}
+        sort={[]}
+        setSort={() => {}}
+        tier="wide"
+        format={format}
+        messages={messages}
+        label="Orders"
+        scrollElement={undefined}
+        requestKey=""
+      />,
     );
   }
   test("plain table: no row carries aria-rowindex", () => {
@@ -368,7 +495,8 @@ describe("failed-row retry and a not-yet-attached scroll container (review round
   test("the failed-row retry button is a 44px touch target without growing the 36px row", () => {
     const data = ref({ total: 3 }, () => ({ state: "failed", error: new Error("x") }));
     const html = render(data).html;
-    const button = html.match(/<button[^>]*>[^<]*<\/button>/g)?.find((b) => b.includes(messages.retry)) ?? "";
+    const button =
+      html.match(/<button[^>]*>[^<]*<\/button>/g)?.find((b) => b.includes(messages.retry)) ?? "";
     expect(button).toContain("min-height:44px");
     expect(button).toContain("min-width:44px");
     expect(button).toContain(`margin-block:${(ROW_HEIGHT_PX - 44) / 2}px`);

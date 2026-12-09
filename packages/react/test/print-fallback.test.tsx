@@ -9,8 +9,14 @@ function fakeWindow() {
   const listeners = new Map<string, Set<(event: unknown) => void>>();
   const mqlListeners = new Set<(event: { matches: boolean }) => void>();
   const html = new Set<string>();
-  const win: PrintWindow & { matchMedia(query: string): { addEventListener(type: "change", l: (event: { matches: boolean }) => void): void; removeEventListener(type: "change", l: (event: { matches: boolean }) => void): void } } = {
-    addEventListener: (type, l) => void (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(l),
+  const win: PrintWindow & {
+    matchMedia(query: string): {
+      addEventListener(type: "change", l: (event: { matches: boolean }) => void): void;
+      removeEventListener(type: "change", l: (event: { matches: boolean }) => void): void;
+    };
+  } = {
+    addEventListener: (type, l) =>
+      void (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(l),
     removeEventListener: (type, l) => void listeners.get(type)?.delete(l),
     document: { documentElement: { hasAttribute: (name: string) => html.has(name) } },
     matchMedia: () => ({
@@ -82,7 +88,10 @@ describe("attachPrintSnapshot (Ctrl+P fallback controller)", () => {
     const f = fakeWindow();
     const r = recorder();
     attachPrintSnapshot(f.win, r.set, r.flush);
-    expect(f.mediaListeners(), "the controller does not listen to the print media query at all").toBe(0);
+    expect(
+      f.mediaListeners(),
+      "the controller does not listen to the print media query at all",
+    ).toBe(0);
     f.fire("beforeprint");
     f.mediaChange(false); // Chrome: matches=false ~50ms after beforeprint, while the dialog is still open
     f.mediaChange(true);

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { BlockBinding, ReadinessCore, sameInputs, type ReadinessEnv } from "../src/ready/controller.ts";
+import {
+  BlockBinding,
+  ReadinessCore,
+  sameInputs,
+  type ReadinessEnv,
+} from "../src/ready/controller.ts";
 import type { ReadyInfo } from "../src/types.ts";
 
 /** Manual clock + paint gate: nothing happens unless the test says so. */
@@ -37,6 +42,7 @@ function fakeEnv() {
     /** Advance the clock and fire due timers. */
     advance(ms: number) {
       now += ms;
+      // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
       for (const [id, t] of [...timers]) {
         if (t.at <= now && timers.has(id)) {
           timers.delete(id);
@@ -46,6 +52,7 @@ function fakeEnv() {
     },
     /** Fire every pending "fonts + 2 frames" wait. */
     paint() {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
       for (const p of [...paints]) {
         paints.delete(p);
         p.done();
@@ -658,7 +665,11 @@ describe("callbacks are read at call time (the provider refreshes them before ch
   test("onReady / onTimeout / timeout set after construction and before start are the ones used", () => {
     const fake = fakeEnv();
     const calls: string[] = [];
-    let latest = { timeout: 5_000, onReady: (_: ReadyInfo) => calls.push("old-ready"), onTimeout: (_: string[]) => calls.push("old-timeout") };
+    let latest = {
+      timeout: 5_000,
+      onReady: (_info: ReadyInfo) => calls.push("old-ready"),
+      onTimeout: (_pending: string[]) => calls.push("old-timeout"),
+    };
     const core = new ReadinessCore({
       env: fake.env,
       timeout: () => latest.timeout,
@@ -667,7 +678,11 @@ describe("callbacks are read at call time (the provider refreshes them before ch
       onStateChange: () => {},
     });
     const a = core.register("a");
-    latest = { timeout: 100, onReady: () => calls.push("new-ready"), onTimeout: () => calls.push("new-timeout") };
+    latest = {
+      timeout: 100,
+      onReady: () => calls.push("new-ready"),
+      onTimeout: () => calls.push("new-timeout"),
+    };
     core.start("k1");
     expect(fake.delays).toEqual([100]);
     fake.advance(100);

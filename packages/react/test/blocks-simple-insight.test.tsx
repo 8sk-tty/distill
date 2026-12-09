@@ -8,7 +8,8 @@ const full = {
   concerns: [{ text: "CPA rose 15%" }],
 };
 
-const insight = (props: Record<string, unknown>, options?: Parameters<typeof makeProps>[1]) => render(<Insight {...makeProps(props as never, options)} />);
+const insight = (props: Record<string, unknown>, options?: Parameters<typeof makeProps>[1]) =>
+  render(<Insight {...makeProps(props as never, options)} />);
 const count = (haystack: string, needle: RegExp) => haystack.match(needle)?.length ?? 0;
 
 describe("insight block", () => {
@@ -46,7 +47,9 @@ describe("insight block", () => {
     expect(out).not.toContain("ds:truncate");
     expect(count(out, /<ul/g)).toBe(2);
     expect(count(out, /<li/g)).toBe(3);
-    const order = [full.summary, "MRR hit a record", "Churn improved", "CPA rose 15%"].map((t) => out.indexOf(t));
+    const order = [full.summary, "MRR hit a record", "Churn improved", "CPA rose 15%"].map((t) =>
+      out.indexOf(t),
+    );
     expect(order.every((i) => i > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -81,7 +84,10 @@ describe("insight block", () => {
       expect(out).not.toContain("<ul");
       expect(out).toContain("S");
     }
-    const onlyConcerns = insight({ summary: "S", highlights: null, concerns: [{ text: "C" }] }, { mode: "report" });
+    const onlyConcerns = insight(
+      { summary: "S", highlights: null, concerns: [{ text: "C" }] },
+      { mode: "report" },
+    );
     expect(count(onlyConcerns, /<ul/g)).toBe(1);
     expect(onlyConcerns).toContain('data-distill-insight-list="concerns"');
   });
@@ -93,7 +99,14 @@ describe("insight block", () => {
   });
 
   test("text is plain text: markup in it is escaped, never an element", () => {
-    const out = insight({ summary: "<script>alert(1)</script>", highlights: [{ text: '<img src=x onerror="a()">' }], concerns: null }, { mode: "report" });
+    const out = insight(
+      {
+        summary: "<script>alert(1)</script>",
+        highlights: [{ text: '<img src=x onerror="a()">' }],
+        concerns: null,
+      },
+      { mode: "report" },
+    );
     expect(out).not.toMatch(/<script/i);
     expect(out).not.toMatch(/<img/i);
     expect(out).toContain("&lt;script&gt;");
@@ -113,8 +126,12 @@ describe("insight block", () => {
 
   test("each list is named by messages (not by colour or marker alone)", () => {
     const out = render(<InsightView {...makeProps(full, { mode: "report" })} />);
-    expect(out).toMatch(/<ul[^>]*data-distill-insight-list="highlights"[^>]*aria-label="Highlights"|<ul[^>]*aria-label="Highlights"[^>]*data-distill-insight-list="highlights"/);
-    expect(out).toMatch(/<ul[^>]*data-distill-insight-list="concerns"[^>]*aria-label="Concerns"|<ul[^>]*aria-label="Concerns"[^>]*data-distill-insight-list="concerns"/);
+    expect(out).toMatch(
+      /<ul[^>]*data-distill-insight-list="highlights"[^>]*aria-label="Highlights"|<ul[^>]*aria-label="Highlights"[^>]*data-distill-insight-list="highlights"/,
+    );
+    expect(out).toMatch(
+      /<ul[^>]*data-distill-insight-list="concerns"[^>]*aria-label="Concerns"|<ul[^>]*aria-label="Concerns"[^>]*data-distill-insight-list="concerns"/,
+    );
   });
 
   test("the toggle keeps the summary in its name and adds a screen-reader action word from messages", () => {
@@ -136,6 +153,7 @@ describe("insight block", () => {
 
   test("handles every mode and target without throwing", () => {
     for (const mode of ["dashboard", "report"] as const)
-      for (const target of ["screen", "print"] as const) expect(() => insight(full, { mode, target })).not.toThrow();
+      for (const target of ["screen", "print"] as const)
+        expect(() => insight(full, { mode, target })).not.toThrow();
   });
 });

@@ -14,12 +14,22 @@ const orders = Array.from({ length: 70 }, (_, i) => ({
   amount: 12_000 + ((i * 7919) % 90_000),
 }));
 
-const kpi = (label: string, value: number) => ({ label, value, format: { style: "currency", notation: "compact", maximumFractionDigits: 1 } });
+const kpi = (label: string, value: number) => ({
+  label,
+  value,
+  format: { style: "currency", notation: "compact", maximumFractionDigits: 1 },
+});
 
 /** A report that needs several A4 pages: insight, KPIs, two full charts, two half charts, a long table (70 rows), markdown. */
 export const reportDocument = {
   version: "1",
-  meta: { title: "印刷 CSS 用レポート", generatedAt: "2026-12-01T00:00:00Z", locale: "ja-JP", currency: "JPY", timezone: "Asia/Tokyo" },
+  meta: {
+    title: "印刷 CSS 用レポート",
+    generatedAt: "2026-12-01T00:00:00Z",
+    locale: "ja-JP",
+    currency: "JPY",
+    timezone: "Asia/Tokyo",
+  },
   datasets: {
     monthly: {
       type: "inline",
@@ -45,14 +55,68 @@ export const reportDocument = {
     id: "root",
     type: "grid",
     children: [
-      { id: "summary", type: "insight", title: "サマリー", props: { summary: "売上は堅調に推移。", highlights: [{ text: "MRR が過去最高" }], concerns: [{ text: "CPA が上昇" }] } },
-      { id: "kpi", type: "kpi_grid", props: { items: [kpi("月間売上", 12_400_000), kpi("MRR", 4_900_000), kpi("年間売上", 118_000_000)] } },
-      { id: "sales-full", type: "chart", title: "月次売上（全幅）", dataset: "monthly", layout: { colSpan: 12 }, props: { chartType: "bar", x: "month", series: [{ field: "sales", label: "売上" }] } },
-      { id: "sales-half", type: "chart", title: "売上（半幅）", dataset: "monthly", layout: { colSpan: 6 }, props: { chartType: "bar", x: "month", series: [{ field: "sales", label: "売上" }] } },
-      { id: "mrr-half", type: "chart", title: "MRR（半幅）", dataset: "monthly", layout: { colSpan: 6 }, props: { chartType: "line", x: "month", series: [{ field: "mrr", label: "MRR" }] } },
-      { id: "mrr-full", type: "chart", title: "MRR（全幅）", dataset: "monthly", layout: { colSpan: 12 }, props: { chartType: "line", x: "month", series: [{ field: "mrr", label: "MRR" }] } },
-      { id: "orders-table", type: "table", title: "受注明細（70 行）", dataset: "orders", print: { maxRows: 100 }, props: {} },
-      { id: "notes", type: "markdown", props: { content: "## 補足\n\n- 数値はすべてサンプル\n- 印刷 CSS の確認用" } },
+      {
+        id: "summary",
+        type: "insight",
+        title: "サマリー",
+        props: {
+          summary: "売上は堅調に推移。",
+          highlights: [{ text: "MRR が過去最高" }],
+          concerns: [{ text: "CPA が上昇" }],
+        },
+      },
+      {
+        id: "kpi",
+        type: "kpi_grid",
+        props: {
+          items: [kpi("月間売上", 12_400_000), kpi("MRR", 4_900_000), kpi("年間売上", 118_000_000)],
+        },
+      },
+      {
+        id: "sales-full",
+        type: "chart",
+        title: "月次売上（全幅）",
+        dataset: "monthly",
+        layout: { colSpan: 12 },
+        props: { chartType: "bar", x: "month", series: [{ field: "sales", label: "売上" }] },
+      },
+      {
+        id: "sales-half",
+        type: "chart",
+        title: "売上（半幅）",
+        dataset: "monthly",
+        layout: { colSpan: 6 },
+        props: { chartType: "bar", x: "month", series: [{ field: "sales", label: "売上" }] },
+      },
+      {
+        id: "mrr-half",
+        type: "chart",
+        title: "MRR（半幅）",
+        dataset: "monthly",
+        layout: { colSpan: 6 },
+        props: { chartType: "line", x: "month", series: [{ field: "mrr", label: "MRR" }] },
+      },
+      {
+        id: "mrr-full",
+        type: "chart",
+        title: "MRR（全幅）",
+        dataset: "monthly",
+        layout: { colSpan: 12 },
+        props: { chartType: "line", x: "month", series: [{ field: "mrr", label: "MRR" }] },
+      },
+      {
+        id: "orders-table",
+        type: "table",
+        title: "受注明細（70 行）",
+        dataset: "orders",
+        print: { maxRows: 100 },
+        props: {},
+      },
+      {
+        id: "notes",
+        type: "markdown",
+        props: { content: "## 補足\n\n- 数値はすべてサンプル\n- 印刷 CSS の確認用" },
+      },
     ],
   },
 };

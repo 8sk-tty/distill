@@ -1,5 +1,11 @@
 // Pages of the print pipeline e2e (T2.1). Selected by `?fixture=` through ./fixtures.ts.
-import { DistillRenderer, useDistillPrint, type DistillHandle, type Resolver, type Row } from "@8sk-tty/distill";
+import {
+  DistillRenderer,
+  useDistillPrint,
+  type DistillHandle,
+  type Resolver,
+  type Row,
+} from "@8sk-tty/distill";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import doc from "./button-print.json";
 
@@ -17,7 +23,8 @@ function remoteResolver(): Resolver {
   return async ({ page, pageSize, purpose }) => {
     (window.__printProbe ??= { resolverCalls: [] }).resolverCalls.push({ purpose, page, pageSize });
     const rows: Row[] = [];
-    for (let i = page * pageSize; i < Math.min((page + 1) * pageSize, REMOTE_TOTAL); i++) rows.push({ id: `remote-${i + 1}`, value: (i + 1) * 10 });
+    for (let i = page * pageSize; i < Math.min((page + 1) * pageSize, REMOTE_TOTAL); i++)
+      rows.push({ id: `remote-${i + 1}`, value: (i + 1) * 10 });
     return { rows, total: REMOTE_TOTAL };
   };
 }
@@ -25,7 +32,16 @@ function remoteResolver(): Resolver {
 /** Host chrome that must not appear in the print: it carries `data-host-ui`. */
 function HostBar({ children }: { children?: React.ReactNode }) {
   return (
-    <header data-host-ui style={{ padding: 8, borderBottom: "1px solid #ccc", display: "flex", gap: 12, alignItems: "center" }}>
+    <header
+      data-host-ui
+      style={{
+        padding: 8,
+        borderBottom: "1px solid #ccc",
+        display: "flex",
+        gap: 12,
+        alignItems: "center",
+      }}
+    >
       <strong>Host header</strong>
       {children}
     </header>

@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import { DataProvider } from "../data/index.tsx";
-import type { DataStoreOptions, ReadinessProviderProps, RenderContextValue } from "../internal/contracts.ts";
+import type {
+  DataStoreOptions,
+  ReadinessProviderProps,
+  RenderContextValue,
+} from "../internal/contracts.ts";
 import { ReadinessProvider } from "../ready/index.tsx";
 import { RenderContext } from "./context.ts";
 import { InternalsContext, type RendererInternals } from "./internals.ts";

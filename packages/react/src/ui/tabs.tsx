@@ -41,6 +41,7 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
 
   return (
     // The keydown handler only routes keys of the focusable tabs inside; the list itself is not focusable.
+    // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the tablist container is deliberately not focusable (see the comment above); the tabs inside are
     <div
       id={choiceListId(base)}
       role="tablist"
@@ -60,7 +61,9 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
             aria-selected={selected}
             // Only the selected tab, and only when the container passed `id`: the switch renders just the
             // selected panel, so other tabs would point at an element that does not exist.
-            aria-controls={selected && given !== undefined ? choicePanelId(given, item.id) : undefined}
+            aria-controls={
+              selected && given !== undefined ? choicePanelId(given, item.id) : undefined
+            }
             tabIndex={index === tabStopIndex ? 0 : -1}
             onClick={() => {
               if (item.id !== value) onChange(item.id);

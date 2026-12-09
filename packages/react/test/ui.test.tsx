@@ -1,14 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { FallbackKind } from "../src/internal/contracts.ts";
-import { Badge, Banner, Card, Fallback, Select, Skeleton, Tabs, UiMessagesProvider } from "../src/ui/index.tsx";
+import {
+  Badge,
+  Banner,
+  Card,
+  Fallback,
+  Select,
+  Skeleton,
+  Tabs,
+  UiMessagesProvider,
+} from "../src/ui/index.tsx";
 
 const html = (node: React.ReactElement) => renderToStaticMarkup(node);
 const noop = () => {};
 
 describe("Card", () => {
   test("is a section labelled by its heading when a title is given", () => {
-    const out = html(<Card title="Revenue" description="Last 30 days" footer={<span>他 3 件</span>}>body</Card>);
+    const out = html(
+      <Card title="Revenue" description="Last 30 days" footer={<span>他 3 件</span>}>
+        body
+      </Card>,
+    );
     expect(out).toMatch(/<section [^>]*aria-labelledby="([^"]+)"/);
     const id = /aria-labelledby="([^"]+)"/.exec(out)?.[1];
     expect(out).toContain(`<h3 id="${id}"`);
@@ -27,16 +40,28 @@ describe("Card", () => {
 
 describe("Card with empty strings", () => {
   test("an empty title or description counts as absent (no empty h3 / p, no aria-labelledby)", () => {
-    const out = html(<Card title="" description="">body</Card>);
+    const out = html(
+      <Card title="" description="">
+        body
+      </Card>,
+    );
     expect(out).not.toContain("<h3");
     expect(out).not.toContain("<header");
     expect(out).not.toContain("<p");
     expect(out).not.toContain("aria-labelledby");
-    const onlyDescription = html(<Card title="" description="d">body</Card>);
+    const onlyDescription = html(
+      <Card title="" description="d">
+        body
+      </Card>,
+    );
     expect(onlyDescription).not.toContain("<h3");
     expect(onlyDescription).not.toContain("aria-labelledby");
     expect(onlyDescription).toContain(">d</p>");
-    const onlyTitle = html(<Card title="T" description="">body</Card>);
+    const onlyTitle = html(
+      <Card title="T" description="">
+        body
+      </Card>,
+    );
     expect(onlyTitle).toContain("<h3");
     expect(onlyTitle).not.toContain("<p");
   });
@@ -49,7 +74,11 @@ describe("Card with a whitespace-only title", () => {
       expect(out, JSON.stringify(title)).not.toContain("<h3");
       expect(out).not.toContain("aria-labelledby");
     }
-    const withDescription = html(<Card title="  " description="d">body</Card>);
+    const withDescription = html(
+      <Card title="  " description="d">
+        body
+      </Card>,
+    );
     expect(withDescription).not.toContain("<h3");
     expect(withDescription).toContain(">d</p>");
   });
@@ -68,7 +97,8 @@ describe("Badge", () => {
     }
   });
   test("each tone has its own glyph (not colour alone)", () => {
-    const glyph = (tone: "positive" | "negative" | "neutral") => /<svg.*<\/svg>/.exec(html(<Badge tone={tone}>x</Badge>))?.[0];
+    const glyph = (tone: "positive" | "negative" | "neutral") =>
+      /<svg.*<\/svg>/.exec(html(<Badge tone={tone}>x</Badge>))?.[0];
     expect(new Set([glyph("positive"), glyph("negative"), glyph("neutral")]).size).toBe(3);
   });
 });
@@ -96,10 +126,18 @@ describe("Skeleton", () => {
 });
 
 describe("Fallback", () => {
-  const kinds: FallbackKind[] = ["invalid", "unsupported", "missing-resolver", "data-error", "render-error"];
+  const kinds: FallbackKind[] = [
+    "invalid",
+    "unsupported",
+    "missing-resolver",
+    "data-error",
+    "render-error",
+  ];
   test("exposes the kind, message, optional title and block id", () => {
     for (const kind of kinds) {
-      const out = html(<Fallback kind={kind} title="Sales" message="Could not be shown" blockId="b1" />);
+      const out = html(
+        <Fallback kind={kind} title="Sales" message="Could not be shown" blockId="b1" />,
+      );
       expect(out).toContain(`data-fallback="${kind}"`);
       expect(out).toContain('data-block-id="b1"');
       expect(out).toContain("<strong");
@@ -118,8 +156,10 @@ describe("Fallback", () => {
     expect(out).not.toContain("data-block-id");
   });
   test("role: alert for runtime failures, note for document problems", () => {
-    for (const kind of ["data-error", "render-error"] as const) expect(html(<Fallback kind={kind} message="m" />)).toContain('role="alert"');
-    for (const kind of ["invalid", "unsupported", "missing-resolver"] as const) expect(html(<Fallback kind={kind} message="m" />)).toContain('role="note"');
+    for (const kind of ["data-error", "render-error"] as const)
+      expect(html(<Fallback kind={kind} message="m" />)).toContain('role="alert"');
+    for (const kind of ["invalid", "unsupported", "missing-resolver"] as const)
+      expect(html(<Fallback kind={kind} message="m" />)).toContain('role="note"');
   });
   test("retry button only with onRetry, and it is at least 44px", () => {
     expect(html(<Fallback kind="data-error" message="m" />)).not.toContain("<button");
@@ -138,9 +178,18 @@ describe("Fallback", () => {
     expect(out).toContain(">再試行<");
   });
   test("every kind has its own glyph and border style (not colour alone)", () => {
-    const glyphs = new Set(kinds.map((kind) => /<svg.*?<\/svg>/.exec(html(<Fallback kind={kind} message="m" />))?.[0]));
+    const glyphs = new Set(
+      kinds.map((kind) => /<svg.*?<\/svg>/.exec(html(<Fallback kind={kind} message="m" />))?.[0]),
+    );
     expect(glyphs.size).toBe(kinds.length);
-    const borders = new Set(kinds.map((kind) => /ds:border-(dashed|dotted|solid|double)/.exec(html(<Fallback kind={kind} message="m" />))?.[1]));
+    const borders = new Set(
+      kinds.map(
+        (kind) =>
+          /ds:border-(dashed|dotted|solid|double)/.exec(
+            html(<Fallback kind={kind} message="m" />),
+          )?.[1],
+      ),
+    );
     expect(borders.size).toBe(4); // missing-resolver shares dashed with invalid, but not the colour or glyph
   });
 });
@@ -193,7 +242,9 @@ describe("Tabs", () => {
     expect(o).not.toContain("aria-controls");
   });
   test("a raw block id with spaces yields whitespace-free ids; '' counts as absent", () => {
-    const o = html(<Tabs id="sales overview" label="View" items={items} value="a" onChange={noop} />);
+    const o = html(
+      <Tabs id="sales overview" label="View" items={items} value="a" onChange={noop} />,
+    );
     expect(o).toContain('id="sales%20overview"');
     expect(o).toContain('id="sales%20overview_tab_a"');
     expect(o).toContain('aria-controls="sales%20overview_panel_a"');

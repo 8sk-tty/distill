@@ -6,7 +6,17 @@
 import "@8sk-tty/distill/styles.css";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Badge, Banner, Card, Fallback, Select, Skeleton, Tabs, choicePanelId, choiceTabId } from "../../../../packages/react/src/ui/index.tsx";
+import {
+  Badge,
+  Banner,
+  Card,
+  Fallback,
+  Select,
+  Skeleton,
+  Tabs,
+  choicePanelId,
+  choiceTabId,
+} from "../../../../packages/react/src/ui/index.tsx";
 import type { FallbackKind } from "../../../../packages/react/src/internal/contracts.ts";
 
 const params = new URLSearchParams(location.search);
@@ -15,7 +25,13 @@ const scheme = params.get("scheme") === "dark" ? "dark" : "light";
 const width = params.get("width");
 document.documentElement.dataset.pageScheme = scheme;
 
-const KINDS: FallbackKind[] = ["invalid", "unsupported", "missing-resolver", "data-error", "render-error"];
+const KINDS: FallbackKind[] = [
+  "invalid",
+  "unsupported",
+  "missing-resolver",
+  "data-error",
+  "render-error",
+];
 const MESSAGES: Record<FallbackKind, string> = {
   invalid: "このブロックは表示できません",
   unsupported: "このブロックはこの版の Distill では表示できません",
@@ -101,12 +117,22 @@ function App() {
           <div style={STACK}>
             {KINDS.map((kind) => (
               <div key={kind} data-testid={`part-fallback-${kind}`}>
-                <Fallback kind={kind} title="売上の推移" message={MESSAGES[kind]} blockId={`block-${kind}`} />
+                <Fallback
+                  kind={kind}
+                  title="売上の推移"
+                  message={MESSAGES[kind]}
+                  blockId={`block-${kind}`}
+                />
               </div>
             ))}
             {KINDS.map((kind) => (
               <div key={`${kind}-retry`} data-testid={`part-fallback-${kind}-retry`}>
-                <Fallback kind={kind} message={MESSAGES[kind]} blockId={`block-${kind}-retry`} onRetry={() => retry(kind)} />
+                <Fallback
+                  kind={kind}
+                  message={MESSAGES[kind]}
+                  blockId={`block-${kind}-retry`}
+                  onRetry={() => retry(kind)}
+                />
               </div>
             ))}
           </div>
@@ -119,7 +145,10 @@ function App() {
               <Banner tone="info">この文書は Distill 0.1 で作成されました。</Banner>
             </div>
             <div data-testid="part-banner-warning">
-              <Banner tone="warning">この文書には Distill 0.2 以上が必要です。一部のブロックが表示されない場合があります。</Banner>
+              <Banner tone="warning">
+                この文書には Distill 0.2
+                以上が必要です。一部のブロックが表示されない場合があります。
+              </Banner>
             </div>
           </div>
         </Tile>
@@ -127,14 +156,33 @@ function App() {
         <Tile id="part-tabs-group" title="Tabs">
           <div style={STACK}>
             <div data-testid="part-tabs">
-              <Tabs id="parts-tabs" label="表示の切り替え" items={ITEMS} value={tab} onChange={setTab} />
-              <div role="tabpanel" id={choicePanelId("parts-tabs", tab)} aria-labelledby={choiceTabId("parts-tabs", tab)} tabIndex={0} data-testid="part-tabs-panel" style={{ padding: 12 }}>
+              <Tabs
+                id="parts-tabs"
+                label="表示の切り替え"
+                items={ITEMS}
+                value={tab}
+                onChange={setTab}
+              />
+              <div
+                role="tabpanel"
+                id={choicePanelId("parts-tabs", tab)}
+                aria-labelledby={choiceTabId("parts-tabs", tab)}
+                tabIndex={0}
+                data-testid="part-tabs-panel"
+                style={{ padding: 12 }}
+              >
                 選択中：{ITEMS.find((i) => i.id === tab)?.label}
               </div>
               <output data-testid="tabs-value">{tab}</output>
             </div>
             <div data-testid="part-tabs-few" style={{ maxWidth: 360 }}>
-              <Tabs id="parts-tabs-few" label="少数の切り替え" items={FEW_ITEMS} value={tabFew} onChange={setTabFew} />
+              <Tabs
+                id="parts-tabs-few"
+                label="少数の切り替え"
+                items={FEW_ITEMS}
+                value={tabFew}
+                onChange={setTabFew}
+              />
               <button type="button" data-testid="after-tabs" style={{ minHeight: 44 }}>
                 タブの後ろのボタン
               </button>

@@ -6,7 +6,10 @@ const dateTimeStyle = z.enum(["full", "long", "medium", "short"]);
 /** Allow-listed Intl options (ADR 0002 B "整形"). */
 export const formatSchema = z.strictObject({
   style: z.enum(["decimal", "percent", "currency", "unit"]).optional(),
-  currency: z.string().regex(/^[A-Z]{3}$/, "ISO 4217 code in upper case").optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/, "ISO 4217 code in upper case")
+    .optional(),
   unit: z.string().min(1).optional(),
   notation: z.enum(["standard", "compact"]).optional(),
   signDisplay: z.enum(["auto", "always", "exceptZero", "never"]).optional(),
@@ -51,6 +54,7 @@ export function checkFormatCombination(format: Format, ctx: FormatContext = {}):
 /** Whether the running Intl engine accepts the unit (engine-dependent, so callers only warn). */
 export function isSupportedUnit(unit: string): boolean {
   try {
+    // oxlint-disable-next-line eslint/no-new -- the constructor throws a RangeError for an invalid value; constructing it is the check
     new Intl.NumberFormat("en", { style: "unit", unit });
     return true;
   } catch {

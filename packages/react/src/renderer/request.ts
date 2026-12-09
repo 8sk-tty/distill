@@ -3,7 +3,14 @@ import type { Block, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema
 import { resolveEffectiveSort } from "../data/sort.ts";
 import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
 import type { DataRequest, EffectiveMode, SpanWidth } from "../internal/contracts.ts";
-import type { DatasetState, DistillState, RendererDiagnostic, SortSpec, Target, Tier } from "../types.ts";
+import type {
+  DatasetState,
+  DistillState,
+  RendererDiagnostic,
+  SortSpec,
+  Target,
+  Tier,
+} from "../types.ts";
 
 function datasetOf(document: ParsedDocument, key: string | undefined) {
   if (key === undefined || !Object.hasOwn(document.datasets, key)) return undefined;
@@ -30,7 +37,8 @@ export function buildDataRequest(input: {
     blockId: b.id,
     datasetKey: b.dataset,
     purpose: input.purpose,
-    maxRows: b.type === "table" ? (b.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
+    maxRows:
+      b.type === "table" ? (b.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
     sort: resolveEffectiveSort(b, columns, input.state.sort[b.id]),
     setSort: (sort) => input.setSort(b.id, sort),
   };
@@ -47,7 +55,11 @@ export function detectMissingResolver(
   return { datasetKey: block.dataset as string, sourceKey: ds.sourceKey };
 }
 
-export function missingResolverDiagnostic(block: Block, datasetKey: string, sourceKey: string): RendererDiagnostic {
+export function missingResolverDiagnostic(
+  block: Block,
+  datasetKey: string,
+  sourceKey: string,
+): RendererDiagnostic {
   return {
     code: "resolver_missing",
     severity: "error",

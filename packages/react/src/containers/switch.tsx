@@ -4,7 +4,16 @@ import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
-import { type Control, type PrintAs, currentCandidateText, isStaticOutput, offeredCandidates, planSwitch, selectedCandidate, switchLabel } from "./switch-logic.ts";
+import {
+  type Control,
+  type PrintAs,
+  currentCandidateText,
+  isStaticOutput,
+  offeredCandidates,
+  planSwitch,
+  selectedCandidate,
+  switchLabel,
+} from "./switch-logic.ts";
 
 interface SwitchProps {
   control: Control;
@@ -53,17 +62,32 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
     };
     top = plan.top === "tabs" ? <Tabs {...choice} id={choiceBase} /> : <Select {...choice} />;
   } else if (plan.top === "current") {
-    top = <p className="ds:text-sm">{currentCandidateText(env.messages.currentCandidate, selected.label)}</p>;
+    top = (
+      <p className="ds:text-sm">
+        {currentCandidateText(env.messages.currentCandidate, selected.label)}
+      </p>
+    );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: isStatic && plan.top === "none" ? PAIR_GAP_PX : 12, minWidth: 0 }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: isStatic && plan.top === "none" ? PAIR_GAP_PX : 12,
+        minWidth: 0,
+      }}
+    >
       {top}
       {plan.cells.map(({ candidate, panel, heading }) => (
         <div
           key={candidate.node.path}
           {...(panel && plan.top === "tabs"
-            ? { role: "tabpanel", id: choicePanelId(choiceBase, candidate.id), "aria-labelledby": choiceTabId(choiceBase, candidate.id) }
+            ? {
+                role: "tabpanel",
+                id: choicePanelId(choiceBase, candidate.id),
+                "aria-labelledby": choiceTabId(choiceBase, candidate.id),
+              }
             : {})}
           style={{ minWidth: 0 }}
         >

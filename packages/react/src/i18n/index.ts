@@ -15,7 +15,8 @@ export const messages: Record<"ja" | "en", Messages> = {
     error: "表示できませんでした",
     retry: "再試行",
     omittedRows: "他 {count} 件",
-    printLoadedRowsOnly: "読み込み済みの行だけを印刷しています。全件は印刷ボタンから印刷してください",
+    printLoadedRowsOnly:
+      "読み込み済みの行だけを印刷しています。全件は印刷ボタンから印刷してください",
     currentCandidate: "表示中：{label}",
     rendererTooOld: "この文書には Distill {version} 以上が必要です",
     invalidBlock: "このブロックは表示できません",
@@ -84,7 +85,8 @@ function canonicalLocale(value: unknown): string | undefined {
     const canonical = Intl.getCanonicalLocales(value)[0];
     if (canonical === undefined) return undefined;
     const supported =
-      Intl.NumberFormat.supportedLocalesOf(canonical).length > 0 && Intl.DateTimeFormat.supportedLocalesOf(canonical).length > 0;
+      Intl.NumberFormat.supportedLocalesOf(canonical).length > 0 &&
+      Intl.DateTimeFormat.supportedLocalesOf(canonical).length > 0;
     return supported ? canonical : undefined;
   } catch {
     return undefined;
@@ -94,6 +96,7 @@ function canonicalLocale(value: unknown): string | undefined {
 function validTimeZone(value: unknown): string | undefined {
   if (typeof value !== "string" || value === "") return undefined;
   try {
+    // oxlint-disable-next-line eslint/no-new -- the constructor throws a RangeError for an invalid value; constructing it is the check
     new Intl.DateTimeFormat("en-US", { timeZone: value });
     return value;
   } catch {
@@ -102,7 +105,9 @@ function validTimeZone(value: unknown): string | undefined {
 }
 
 function digits(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 20 ? value : undefined;
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 20
+    ? value
+    : undefined;
 }
 
 function pick<T extends string>(allowed: readonly string[], value: unknown): T | undefined {
@@ -110,13 +115,21 @@ function pick<T extends string>(allowed: readonly string[], value: unknown): T |
 }
 
 /** Allow-listed number options; every invalid value is dropped (never thrown). */
-function numberOptions(format: unknown, metaCurrency: string | undefined): Intl.NumberFormatOptions {
-  const f = (typeof format === "object" && format !== null ? format : {}) as Record<string, unknown>;
+function numberOptions(
+  format: unknown,
+  metaCurrency: string | undefined,
+): Intl.NumberFormatOptions {
+  const f = (typeof format === "object" && format !== null ? format : {}) as Record<
+    string,
+    unknown
+  >;
   const out: Intl.NumberFormatOptions = {};
   let style = pick<NonNullable<Intl.NumberFormatOptions["style"]>>(NUMBER_STYLES, f.style);
   if (style === "currency") {
-    const own = typeof f.currency === "string" && CURRENCY.test(f.currency) ? f.currency : undefined;
-    const currency = own ?? (metaCurrency !== undefined && CURRENCY.test(metaCurrency) ? metaCurrency : undefined);
+    const own =
+      typeof f.currency === "string" && CURRENCY.test(f.currency) ? f.currency : undefined;
+    const currency =
+      own ?? (metaCurrency !== undefined && CURRENCY.test(metaCurrency) ? metaCurrency : undefined);
     if (currency) out.currency = currency;
     else style = undefined; // no currency anywhere: plain decimal
   } else if (style === "unit") {
@@ -126,7 +139,10 @@ function numberOptions(format: unknown, metaCurrency: string | undefined): Intl.
   if (style) out.style = style;
   const notation = pick<NonNullable<Intl.NumberFormatOptions["notation"]>>(NOTATIONS, f.notation);
   if (notation) out.notation = notation;
-  const signDisplay = pick<NonNullable<Intl.NumberFormatOptions["signDisplay"]>>(SIGN_DISPLAYS, f.signDisplay);
+  const signDisplay = pick<NonNullable<Intl.NumberFormatOptions["signDisplay"]>>(
+    SIGN_DISPLAYS,
+    f.signDisplay,
+  );
   if (signDisplay) out.signDisplay = signDisplay;
   const min = digits(f.minimumFractionDigits);
   if (min !== undefined) out.minimumFractionDigits = min;
@@ -137,14 +153,16 @@ function numberOptions(format: unknown, metaCurrency: string | undefined): Intl.
 }
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})$/i;
+const DATETIME_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|[+-]\d{2}:?\d{2})$/i;
 
 /** UTC time value of a calendar day, or undefined when it does not exist (2026-02-30). */
 function utcDay(y: number, m: number, d: number, h = 0, mi = 0, s = 0, ms = 0): number | undefined {
   const t = new Date(0);
   t.setUTCFullYear(y, m - 1, d); // setUTCFullYear: years below 100 are not shifted into 19xx
   t.setUTCHours(h, mi, s, ms);
-  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return undefined;
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d)
+    return undefined;
   return t.getTime();
 }
 
@@ -202,14 +220,25 @@ export const createFormatters: CreateFormatters = ({ locale, meta }) => {
   };
 
   const dateCache = new Map<string, Intl.DateTimeFormat>();
-  const getDateFormat = (zone: string, dateStyle: DateStyle, timeStyle: DateStyle | undefined): Intl.DateTimeFormat => {
+  const getDateFormat = (
+    zone: string,
+    dateStyle: DateStyle,
+    timeStyle: DateStyle | undefined,
+  ): Intl.DateTimeFormat => {
     const key = `${zone}|${dateStyle}|${timeStyle ?? ""}`;
     let df = dateCache.get(key);
     if (!df) {
       try {
-        df = new Intl.DateTimeFormat(loc, { timeZone: zone, dateStyle, ...(timeStyle ? { timeStyle } : {}) });
+        df = new Intl.DateTimeFormat(loc, {
+          timeZone: zone,
+          dateStyle,
+          ...(timeStyle ? { timeStyle } : {}),
+        });
       } catch {
-        df = new Intl.DateTimeFormat(DEFAULT_LOCALE, { timeZone: DEFAULT_TIME_ZONE, dateStyle: "medium" });
+        df = new Intl.DateTimeFormat(DEFAULT_LOCALE, {
+          timeZone: DEFAULT_TIME_ZONE,
+          dateStyle: "medium",
+        });
       }
       dateCache.set(key, df);
     }
@@ -263,7 +292,9 @@ export const createFormatters: CreateFormatters = ({ locale, meta }) => {
         return typeof value === "string" ? value : DASH;
       default:
         // A column type from a later schema: show primitives as text.
-        return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : DASH;
+        return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+          ? String(value)
+          : DASH;
     }
   };
 

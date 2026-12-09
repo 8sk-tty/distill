@@ -59,7 +59,11 @@ interface ViewProps {
  * even if the element attaches later (no remount).
  * The grace only runs while the block really waits for the element: narrow tier, virtual rows on screen.
  */
-function useScrollElementWithGrace(tier: Tier, scrollElement: HTMLElement | null | undefined, data: DatasetState | undefined): HTMLElement | null | undefined {
+function useScrollElementWithGrace(
+  tier: Tier,
+  scrollElement: HTMLElement | null | undefined,
+  data: DatasetState | undefined,
+): HTMLElement | null | undefined {
   const [fellBack, setFellBack] = useState(false);
   const runs = runsScrollElementGrace(tier, scrollElement, fellBack, data);
   useEffect(() => {
@@ -70,17 +74,42 @@ function useScrollElementWithGrace(tier: Tier, scrollElement: HTMLElement | null
   return effectiveScrollElement(scrollElement, fellBack);
 }
 
-export function Table({ block, data, mode, target, tier, format, reportSettled }: BlockComponentProps<TableProps | undefined>) {
+export function Table({
+  block,
+  data,
+  mode,
+  target,
+  tier,
+  format,
+  reportSettled,
+}: BlockComponentProps<TableProps | undefined>) {
   const env = useBlockEnvironment();
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
-  const view: ViewProps = { block, mode, target, tier, format, messages, columns, scrollElement, width, reportSettled };
+  const view: ViewProps = {
+    block,
+    mode,
+    target,
+    tier,
+    format,
+    messages,
+    columns,
+    scrollElement,
+    width,
+    reportSettled,
+  };
   let content;
   if (data === undefined) {
     // Unusable data (the frame normally shows its own fallback): still settle.
     content = (
-      <TableRoot next={decideSettle(undefined)} resetKey="no-data" data={data} width={width} reportSettled={reportSettled}>
+      <TableRoot
+        next={decideSettle(undefined)}
+        resetKey="no-data"
+        data={data}
+        width={width}
+        reportSettled={reportSettled}
+      >
         <Message>{messages.error}</Message>
       </TableRoot>
     );
@@ -113,6 +142,7 @@ function resetKeyOf(view: ViewProps, data: DatasetState): string {
 
 function Loading({ messages }: { messages: Messages }) {
   return (
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
     <div role="status" aria-busy="true">
       <span className="ds:sr-only">{messages.loading}</span>
       <Skeleton height={SCROLLER_MAX_HEIGHT_PX} />
@@ -127,8 +157,18 @@ function Loading({ messages }: { messages: Messages }) {
 function PrintView(view: ViewProps & { data: PrintDatasetState }) {
   const { data, messages, columns, format, width, reportSettled } = view;
   return (
-    <TableRoot next={decideSettle(data)} resetKey={resetKeyOf(view, data)} data={data} width={width} reportSettled={reportSettled}>
-      {displayState(data) === "loading" ? <Loading messages={messages} /> : <PrintTable data={data} columns={columns} format={format} messages={messages} />}
+    <TableRoot
+      next={decideSettle(data)}
+      resetKey={resetKeyOf(view, data)}
+      data={data}
+      width={width}
+      reportSettled={reportSettled}
+    >
+      {displayState(data) === "loading" ? (
+        <Loading messages={messages} />
+      ) : (
+        <PrintTable data={data} columns={columns} format={format} messages={messages} />
+      )}
     </TableRoot>
   );
 }
@@ -138,7 +178,8 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
 // ---------------------------------------------------------------------------------------
 
 function InlineView(view: ViewProps & { data: InlineDatasetState }) {
-  const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } = view;
+  const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } =
+    view;
   const source: RowSource = {
     kind: "inline",
     total: data.rows.length,
@@ -150,9 +191,17 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
     retry: () => {},
   };
   // Host scroll container not attached yet: wait without settling.
-  const waiting = displayState(data) === "table" && awaitsScrollElement(tier, scrollElement, "inline", source.total);
+  const waiting =
+    displayState(data) === "table" &&
+    awaitsScrollElement(tier, scrollElement, "inline", source.total);
   return (
-    <TableRoot next={waiting ? undefined : decideSettle(data)} resetKey={resetKeyOf(view, data)} data={data} width={width} reportSettled={reportSettled}>
+    <TableRoot
+      next={waiting ? undefined : decideSettle(data)}
+      resetKey={resetKeyOf(view, data)}
+      data={data}
+      width={width}
+      reportSettled={reportSettled}
+    >
       {waiting ? (
         <Loading messages={messages} />
       ) : displayState(data) === "empty" ? (
@@ -180,7 +229,8 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
 // ---------------------------------------------------------------------------------------
 
 function RefView(view: ViewProps & { data: RefDatasetState }) {
-  const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } = view;
+  const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } =
+    view;
   const resetKey = resetKeyOf(view, data);
   // The table judges the range it renders NOW (a far scroll may evict the first rows); the latch in
   // TableRoot is final. Without a rendered range (the virtualiser measured a size of 0) the range
@@ -195,10 +245,13 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   useEffect(() => {
     latestEnsure.current = data.ensureRange;
   });
+  // oxlint-disable react/exhaustive-deps -- `data.total` only seeds the first range; asking again on every change of total would refetch
   useEffect(() => {
     // Also when ready without a rendered range: the first rows must be requested by someone.
-    if (data.status === "loading" || (data.status === "ready" && !hasRange)) latestEnsure.current(...initialRange(data.total));
+    if (data.status === "loading" || (data.status === "ready" && !hasRange))
+      latestEnsure.current(...initialRange(data.total));
   }, [data.status, resetKey, hasRange]);
+  // oxlint-enable react/exhaustive-deps
 
   const source: RowSource = {
     kind: "ref",
@@ -208,7 +261,8 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
     retry: data.retry,
   };
   const state = displayState(data);
-  const waiting = state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
+  const waiting =
+    state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   let body;
   if (state === "loading" || waiting) body = <Loading messages={messages} />;
   else if (state === "error")
@@ -233,7 +287,11 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         scrollElement={scrollElement}
         requestKey={`${data.status}|${resetKey}`}
         onRange={(next) =>
-          setShown((prev) => (prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1] ? prev : { key: resetKey, range: next }))
+          setShown((prev) =>
+            prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1]
+              ? prev
+              : { key: resetKey, range: next },
+          )
         }
       />
     );

@@ -39,10 +39,14 @@ export function escapeIdPart(raw: string): string {
   let out = "";
   for (const ch of raw) {
     if (/[A-Za-z0-9-]/.test(ch)) out += ch;
-    else for (const byte of encoder.encode(ch)) out += `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+    else
+      for (const byte of encoder.encode(ch))
+        out += `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
   }
   return out;
 }
 export const choiceListId = (base: string): string => escapeIdPart(base);
-export const choiceTabId = (base: string, itemId: string): string => `${escapeIdPart(base)}_tab_${escapeIdPart(itemId)}`;
-export const choicePanelId = (base: string, itemId: string): string => `${escapeIdPart(base)}_panel_${escapeIdPart(itemId)}`;
+export const choiceTabId = (base: string, itemId: string): string =>
+  `${escapeIdPart(base)}_tab_${escapeIdPart(itemId)}`;
+export const choicePanelId = (base: string, itemId: string): string =>
+  `${escapeIdPart(base)}_panel_${escapeIdPart(itemId)}`;

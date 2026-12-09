@@ -16,12 +16,22 @@ import { useBlockEnvironment } from "../renderer/environment.ts";
  * build emits; `ds:` classes are for cosmetics only. `minWidth: 0` on every cell keeps wide children
  * (tables, charts) from pushing the page sideways.
  */
-export function Grid({ childNodes, renderChild }: ContainerComponentProps<{ columns?: 12 } | undefined>) {
+export function Grid({
+  childNodes,
+  renderChild,
+}: ContainerComponentProps<{ columns?: 12 } | undefined>) {
   const ctx = useRenderContext();
   const env = useBlockEnvironment();
   const plan = planGrid(childNodes, ctx.mode, ctx.tier, env.width);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: `repeat(${plan.columns}, minmax(0, 1fr))`, gap: PAIR_GAP_PX, minWidth: 0 }}>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: `repeat(${plan.columns}, minmax(0, 1fr))`,
+        gap: PAIR_GAP_PX,
+        minWidth: 0,
+      }}
+    >
       {plan.cells.map(({ node, width, span }) => (
         <div key={node.path} style={{ gridColumn: `span ${span}`, minWidth: 0 }}>
           {renderChild(node, width)}

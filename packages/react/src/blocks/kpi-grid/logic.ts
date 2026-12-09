@@ -11,12 +11,20 @@ export const SENTIMENT_TEXT_CLASS: Record<Sentiment, string> = {
 };
 
 /** The comparison's own sentiment, else the item's, else neutral (ADR 0002). */
-export function sentimentOf(own: Sentiment | undefined, inherited: Sentiment | undefined): Sentiment {
+export function sentimentOf(
+  own: Sentiment | undefined,
+  inherited: Sentiment | undefined,
+): Sentiment {
   return own ?? inherited ?? "neutral";
 }
 
 /** Default for a relative comparison without its own format: 0.123 → "+12.3%", -0.04 → "-4.0%". */
-const RELATIVE_FORMAT: Format = { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" };
+const RELATIVE_FORMAT: Format = {
+  style: "percent",
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: "exceptZero",
+};
 
 export interface PickedComparison {
   comparison: Comparison;

@@ -1,5 +1,16 @@
 // Data layer entry (T1.4): thin React wrappers over the React-free store in ./store.ts.
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import type { DataStoreOptions, UseDataset } from "../internal/contracts.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import type { SortSpec } from "../types.ts";
@@ -20,11 +31,18 @@ const noState = () => undefined;
  * `onResolverError` and `report` are read through the store's latest-ref at call time: a new
  * identity of any of them causes no refetch and no new store (R1).
  */
-export function DataProvider({ options, children }: { options: DataStoreOptions; children: ReactNode }) {
+export function DataProvider({
+  options,
+  children,
+}: {
+  options: DataStoreOptions;
+  children: ReactNode;
+}) {
   // Sort strings with the renderer's effective locale (deterministic across machines). Outside a
   // renderer the store falls back to a fixed default locale.
   let locale: string | undefined;
   try {
+    // oxlint-disable-next-line react/rules-of-hooks, react/hooks -- useRenderContext calls useContext before it throws, so the hook order is the same on every render; the catch only covers "outside a renderer"
     locale = useRenderContext().formatters.locale;
   } catch {
     locale = undefined;
@@ -69,7 +87,10 @@ export const useDataset: UseDataset = (request) => {
 
   const purpose = request?.purpose ?? "screen";
   const maxRows = request?.maxRows ?? 0;
-  const subscribe = useMemo(() => (consumer ? (listener: () => void) => consumer.subscribe(listener) : noopSubscribe), [consumer]);
+  const subscribe = useMemo(
+    () => (consumer ? (listener: () => void) => consumer.subscribe(listener) : noopSubscribe),
+    [consumer],
+  );
   const getSnapshot = consumer ? () => consumer.read(purpose, maxRows) : noState;
   const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 

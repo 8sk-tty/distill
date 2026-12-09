@@ -13,9 +13,13 @@ describe("consumer keys are by VALUE (the frame builds a new request, sort array
     const base = request({ sort: [{ field: "n", dir: "asc" }] });
     expect(consumerKey(request({ blockId: "x", sort: base.sort }))).not.toBe(consumerKey(base));
     expect(consumerKey(request({ datasetKey: "x", sort: base.sort }))).not.toBe(consumerKey(base));
-    expect(consumerKey(request({ sort: [{ field: "n", dir: "desc" }] }))).not.toBe(consumerKey(base));
+    expect(consumerKey(request({ sort: [{ field: "n", dir: "desc" }] }))).not.toBe(
+      consumerKey(base),
+    );
     expect(consumerKey(request({ sort: base.sort, maxRows: 5 }))).toBe(consumerKey(base));
-    expect(consumerKey(request({ sort: base.sort, purpose: "print", maxRows: 5 }))).not.toBe(consumerKey(request({ sort: base.sort, purpose: "print", maxRows: 6 })));
+    expect(consumerKey(request({ sort: base.sort, purpose: "print", maxRows: 5 }))).not.toBe(
+      consumerKey(request({ sort: base.sort, purpose: "print", maxRows: 6 })),
+    );
   });
 
   test("screen and snapshot share one consumer (decision 8); print is another", () => {
@@ -32,7 +36,22 @@ describe("consumer keys are by VALUE (the frame builds a new request, sort array
 
   test("sortKey is order-sensitive and unambiguous", () => {
     expect(sortKey([])).toBe("");
-    expect(sortKey([{ field: "a", dir: "asc" }, { field: "b", dir: "desc" }])).not.toBe(sortKey([{ field: "b", dir: "desc" }, { field: "a", dir: "asc" }]));
-    expect(sortKey([{ field: "a,b", dir: "asc" }])).not.toBe(sortKey([{ field: "a", dir: "asc" }, { field: "b", dir: "asc" }]));
+    expect(
+      sortKey([
+        { field: "a", dir: "asc" },
+        { field: "b", dir: "desc" },
+      ]),
+    ).not.toBe(
+      sortKey([
+        { field: "b", dir: "desc" },
+        { field: "a", dir: "asc" },
+      ]),
+    );
+    expect(sortKey([{ field: "a,b", dir: "asc" }])).not.toBe(
+      sortKey([
+        { field: "a", dir: "asc" },
+        { field: "b", dir: "asc" },
+      ]),
+    );
   });
 });

@@ -15,8 +15,12 @@ interface Probe {
   events: { kind: string; blockId?: string; diagnostics?: { code: string }[] }[];
 }
 
-const probe = (page: Page) => page.evaluate(() => (window as unknown as { __distill: Probe }).__distill);
-const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+const probe = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __distill: Probe }).__distill);
+const frames = (page: Page) =>
+  page.evaluate(
+    () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+  );
 
 /** Collects console errors and uncaught page errors from before the first navigation. */
 function watchConsole(page: Page): string[] {
@@ -29,7 +33,12 @@ function watchConsole(page: Page): string[] {
 }
 
 /** Viewport AND renderer box get the same width. */
-async function open(page: Page, sample: string, width: number, options: Parameters<typeof e2eUrl>[1] = {}) {
+async function open(
+  page: Page,
+  sample: string,
+  width: number,
+  options: Parameters<typeof e2eUrl>[1] = {},
+) {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(e2eUrl(sample, { ...options, width }));
 }
@@ -58,18 +67,34 @@ const shot = async (page: Page, file: string) => {
 };
 
 const codesOf = (events: Probe["events"]) =>
-  [...new Set(events.filter((e) => e.kind === "diagnostics").flatMap((e) => (e.diagnostics ?? []).map((d) => d.code)))].sort();
-const diagnosticsEvents = (events: Probe["events"]) => events.filter((e) => e.kind === "diagnostics");
+  [
+    ...new Set(
+      events
+        .filter((e) => e.kind === "diagnostics")
+        .flatMap((e) => (e.diagnostics ?? []).map((d) => d.code)),
+    ),
+  ].sort();
+const diagnosticsEvents = (events: Probe["events"]) =>
+  events.filter((e) => e.kind === "diagnostics");
 
 /** Every block's settle status, in document order. */
 const blockStatuses = (page: Page) =>
   page.locator("[data-distill-root] [data-distill-block]").evaluateAll((els) =>
-    els.map((el) => ({ id: el.getAttribute("data-distill-block") ?? "", status: el.getAttribute("data-distill-status") ?? "" })),
+    els.map((el) => ({
+      id: el.getAttribute("data-distill-block") ?? "",
+      status: el.getAttribute("data-distill-status") ?? "",
+    })),
   );
 
 /** `kind:blockId` of every local fallback on the page, sorted. */
 const fallbacksOf = async (page: Page) =>
-  (await page.locator("[data-fallback]").evaluateAll((els) => els.map((e) => `${e.getAttribute("data-fallback")}:${e.getAttribute("data-block-id")}`))).sort();
+  (
+    await page
+      .locator("[data-fallback]")
+      .evaluateAll((els) =>
+        els.map((e) => `${e.getAttribute("data-fallback")}:${e.getAttribute("data-block-id")}`),
+      )
+  ).sort();
 
 const blockIds = async (page: Page) => (await blockStatuses(page)).map((b) => b.id);
 
@@ -86,17 +111,27 @@ test.describe("(a) clean samples settle and fit", () => {
           await waitReady(page);
           await expect(root(page)).toHaveAttribute("data-distill-errors", "0");
 
-          const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
-          expect(overflow.scroll, `page scrollWidth ${overflow.scroll} > clientWidth ${overflow.client}`).toBeLessThanOrEqual(overflow.client);
+          const overflow = await page.evaluate(() => ({
+            scroll: document.documentElement.scrollWidth,
+            client: document.documentElement.clientWidth,
+          }));
+          expect(
+            overflow.scroll,
+            `page scrollWidth ${overflow.scroll} > clientWidth ${overflow.client}`,
+          ).toBeLessThanOrEqual(overflow.client);
 
           // A clean sample emits nothing: no diagnostics event at all, and no render event.
           const events = (await probe(page)).events;
-          expect(events.filter((e) => e.kind === "diagnostics"), `events: ${JSON.stringify(events)}`).toEqual([]);
+          expect(
+            events.filter((e) => e.kind === "diagnostics"),
+            `events: ${JSON.stringify(events)}`,
+          ).toEqual([]);
           expect(events.filter((e) => e.kind === "render")).toEqual([]);
 
           const statuses = await blockStatuses(page);
           expect(statuses.length).toBeGreaterThan(0);
-          for (const s of statuses) expect(["success", "empty"], `block ${s.id} is ${s.status}`).toContain(s.status);
+          for (const s of statuses)
+            expect(["success", "empty"], `block ${s.id} is ${s.status}`).toContain(s.status);
 
           expect(consoleErrors).toEqual([]);
           await shot(page, `t113-${sample}-${mode}-${width}.png`);
@@ -236,7 +271,13 @@ test.describe("(d) A4 content width", () => {
       const describe = (el: Element) => {
         const b = el.getBoundingClientRect();
         const name = el.getAttribute("data-distill-block") ?? el.tagName.toLowerCase();
-        return { name, tag: el.tagName.toLowerCase(), left: b.left, right: b.right, width: b.width };
+        return {
+          name,
+          tag: el.tagName.toLowerCase(),
+          left: b.left,
+          right: b.right,
+          width: b.width,
+        };
       };
       const blocks = [...r.querySelectorAll("[data-distill-block]")].map(describe);
       const graphics = [...r.querySelectorAll("svg, canvas")].map((el) => ({
@@ -246,25 +287,57 @@ test.describe("(d) A4 content width", () => {
       }));
       // Card chrome: a block element or a section whose content is wider than its own box
       const chrome = [...r.querySelectorAll("[data-distill-block], [data-distill-block] > section")]
-        .map((el) => ({ ...describe(el), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }))
+        .map((el) => ({
+          ...describe(el),
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+        }))
         .filter((x) => x.scrollWidth > x.clientWidth + 0.5);
-      return { root: { left: rr.left, right: rr.right, width: rr.width }, blocks, graphics, chrome, doc: { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth } };
+      return {
+        root: { left: rr.left, right: rr.right, width: rr.width },
+        blocks,
+        graphics,
+        chrome,
+        doc: {
+          scroll: document.documentElement.scrollWidth,
+          client: document.documentElement.clientWidth,
+        },
+      };
     });
 
-    console.log(`[T1.13 d] root: left=${m.root.left} right=${m.root.right} width=${m.root.width}; viewport ${A4}; document scrollWidth=${m.doc.scroll} clientWidth=${m.doc.client}`);
-    for (const b of m.blocks) console.log(`[T1.13 d] block ${b.name}: width=${b.width.toFixed(2)} right=${b.right.toFixed(2)} (available ${m.root.width}, root right ${m.root.right})`);
+    console.log(
+      `[T1.13 d] root: left=${m.root.left} right=${m.root.right} width=${m.root.width}; viewport ${A4}; document scrollWidth=${m.doc.scroll} clientWidth=${m.doc.client}`,
+    );
+    for (const b of m.blocks)
+      console.log(
+        `[T1.13 d] block ${b.name}: width=${b.width.toFixed(2)} right=${b.right.toFixed(2)} (available ${m.root.width}, root right ${m.root.right})`,
+      );
     for (const g of m.graphics) {
-      console.log(`[T1.13 d] ${g.tag} in ${g.inBlock || "-"}: width=${g.width.toFixed(2)} right=${g.right.toFixed(2)} decorative=${g.decorative}`);
+      console.log(
+        `[T1.13 d] ${g.tag} in ${g.inBlock || "-"}: width=${g.width.toFixed(2)} right=${g.right.toFixed(2)} decorative=${g.decorative}`,
+      );
     }
-    for (const c of m.chrome) console.log(`[T1.13 d] chrome overflow: ${c.name} scrollWidth=${c.scrollWidth} clientWidth=${c.clientWidth}`);
+    for (const c of m.chrome)
+      console.log(
+        `[T1.13 d] chrome overflow: ${c.name} scrollWidth=${c.scrollWidth} clientWidth=${c.clientWidth}`,
+      );
     await shot(page, "t113-a4-702.png");
 
     const tolerance = 0.5;
-    const outside = [...m.blocks, ...m.graphics].filter((x) => x.right > m.root.right + tolerance || x.left < m.root.left - tolerance);
+    const outside = [...m.blocks, ...m.graphics].filter(
+      (x) => x.right > m.root.right + tolerance || x.left < m.root.left - tolerance,
+    );
     const problems = [
-      ...outside.map((x) => `${x.tag} ${x.name}: right ${x.right.toFixed(2)} > root right ${m.root.right.toFixed(2)} (width ${x.width.toFixed(2)}, available ${m.root.width})`),
-      ...m.chrome.map((c) => `chrome ${c.name}: scrollWidth ${c.scrollWidth} > clientWidth ${c.clientWidth}`),
-      ...(m.doc.scroll > m.doc.client ? [`document scrollWidth ${m.doc.scroll} > clientWidth ${m.doc.client}`] : []),
+      ...outside.map(
+        (x) =>
+          `${x.tag} ${x.name}: right ${x.right.toFixed(2)} > root right ${m.root.right.toFixed(2)} (width ${x.width.toFixed(2)}, available ${m.root.width})`,
+      ),
+      ...m.chrome.map(
+        (c) => `chrome ${c.name}: scrollWidth ${c.scrollWidth} > clientWidth ${c.clientWidth}`,
+      ),
+      ...(m.doc.scroll > m.doc.client
+        ? [`document scrollWidth ${m.doc.scroll} > clientWidth ${m.doc.client}`]
+        : []),
     ];
     expect(problems, problems.join("\n")).toEqual([]);
     expect(consoleErrors).toEqual([]);
@@ -287,7 +360,12 @@ test.describe.serial("(d) A4 702 target=print", () => {
   interface PrintMeasure {
     root: Box;
     doc: { scroll: number; client: number };
-    charts: { id: string; block: Box; svg: Box | undefined; card: { scrollWidth: number; clientWidth: number } | undefined }[];
+    charts: {
+      id: string;
+      block: Box;
+      svg: Box | undefined;
+      card: { scrollWidth: number; clientWidth: number } | undefined;
+    }[];
   }
   let measured: PrintMeasure | undefined;
 
@@ -302,7 +380,8 @@ test.describe.serial("(d) A4 702 target=print", () => {
     expect(events.filter((e) => e.kind === "render")).toEqual([]);
     const statuses = await blockStatuses(page);
     expect(statuses.length).toBeGreaterThan(0);
-    for (const s of statuses) expect(["success", "empty"], `block ${s.id} is ${s.status}`).toContain(s.status);
+    for (const s of statuses)
+      expect(["success", "empty"], `block ${s.id} is ${s.status}`).toContain(s.status);
     expect(consoleErrors).toEqual([]);
 
     measured = await page.evaluate((ids) => {
@@ -313,7 +392,9 @@ test.describe.serial("(d) A4 702 target=print", () => {
       const charts = ids.map((id) => {
         const block = document.querySelector(`[data-distill-block="${id}"]`) as HTMLElement;
         // the chart svg is the widest svg in the block (the legend / icons are small)
-        const svg = [...block.querySelectorAll("svg")].sort((a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width)[0];
+        const svg = [...block.querySelectorAll("svg")].sort(
+          (a, b) => b.getBoundingClientRect().width - a.getBoundingClientRect().width,
+        )[0];
         const card = block.querySelector("section") as HTMLElement | null;
         return {
           id,
@@ -324,12 +405,17 @@ test.describe.serial("(d) A4 702 target=print", () => {
       });
       return {
         root: box(document.querySelector("[data-distill-root]") as HTMLElement),
-        doc: { scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth },
+        doc: {
+          scroll: document.documentElement.scrollWidth,
+          client: document.documentElement.clientWidth,
+        },
         charts,
       };
     }, CHARTS);
 
-    console.log(`[T1.13 d-print] root left=${measured.root.left} right=${measured.root.right} width=${measured.root.width}; document scrollWidth=${measured.doc.scroll} clientWidth=${measured.doc.client} (diff ${measured.doc.scroll - measured.doc.client})`);
+    console.log(
+      `[T1.13 d-print] root left=${measured.root.left} right=${measured.root.right} width=${measured.root.width}; document scrollWidth=${measured.doc.scroll} clientWidth=${measured.doc.client} (diff ${measured.doc.scroll - measured.doc.client})`,
+    );
     for (const c of measured.charts) {
       console.log(
         `[T1.13 d-print] ${c.id}: block ${c.block.left.toFixed(2)}..${c.block.right.toFixed(2)} (width ${c.block.width.toFixed(2)}); ` +
@@ -342,16 +428,31 @@ test.describe.serial("(d) A4 702 target=print", () => {
 
   test(
     "A4 702 target=print: a full and a half chart fit inside their blocks",
-    { annotation: { type: "T2.2", description: "A4 chart overflow: Card chrome vs fixed print chart size" } },
+    {
+      annotation: {
+        type: "T2.2",
+        description: "A4 chart overflow: Card chrome vs fixed print chart size",
+      },
+    },
     () => {
       const m = measured;
       expect(m, "the readiness test above takes the measurements").toBeDefined();
       if (!m) return;
       const problems = [
-        ...(m.doc.scroll > m.doc.client ? [`document scrollWidth ${m.doc.scroll} > clientWidth ${m.doc.client}`] : []),
+        ...(m.doc.scroll > m.doc.client
+          ? [`document scrollWidth ${m.doc.scroll} > clientWidth ${m.doc.client}`]
+          : []),
         ...m.charts.flatMap((c) => [
-          ...(c.svg && c.svg.right > c.block.right + 0.5 ? [`${c.id}: svg right ${c.svg.right.toFixed(2)} > block right ${c.block.right.toFixed(2)} (svg width ${c.svg.width.toFixed(2)}, block width ${c.block.width.toFixed(2)})`] : []),
-          ...(c.card && c.card.scrollWidth > c.card.clientWidth ? [`${c.id}: Card section scrollWidth ${c.card.scrollWidth} > clientWidth ${c.card.clientWidth}`] : []),
+          ...(c.svg && c.svg.right > c.block.right + 0.5
+            ? [
+                `${c.id}: svg right ${c.svg.right.toFixed(2)} > block right ${c.block.right.toFixed(2)} (svg width ${c.svg.width.toFixed(2)}, block width ${c.block.width.toFixed(2)})`,
+              ]
+            : []),
+          ...(c.card && c.card.scrollWidth > c.card.clientWidth
+            ? [
+                `${c.id}: Card section scrollWidth ${c.card.scrollWidth} > clientWidth ${c.card.clientWidth}`,
+              ]
+            : []),
         ]),
       ];
       expect(problems, problems.join("\n")).toEqual([]);
@@ -364,7 +465,9 @@ test.describe.serial("(d) A4 702 target=print", () => {
 // ---------------------------------------------------------------------------------------------
 test.describe("interactions keep readiness", () => {
   for (const width of [1280, 390]) {
-    test(`monthly-report at ${width}: the region switch and the table sort keep ready true / errors 0`, async ({ page }) => {
+    test(`monthly-report at ${width}: the region switch and the table sort keep ready true / errors 0`, async ({
+      page,
+    }) => {
       test.setTimeout(60_000);
       const consoleErrors = watchConsole(page);
       await open(page, "clean/monthly-report", width);
@@ -388,7 +491,8 @@ test.describe("interactions keep readiness", () => {
       await expect(r).toHaveAttribute("data-distill-errors", "0");
       await frames(page);
 
-      for (const s of await blockStatuses(page)) expect(s.status, `block ${s.id} is ${s.status}`).toBe("success");
+      for (const s of await blockStatuses(page))
+        expect(s.status, `block ${s.id} is ${s.status}`).toBe("success");
       const events = (await probe(page)).events;
       expect(events.filter((e) => e.kind === "render")).toEqual([]);
       expect(consoleErrors).toEqual([]);

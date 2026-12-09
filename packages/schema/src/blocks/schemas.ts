@@ -17,11 +17,23 @@ export interface SchemaBlockDefinition<P extends z.ZodType = z.ZodType> {
   readonly props: P;
 }
 
-export function defineSchemaBlock<P extends z.ZodType>(def: { name: string; props: P }): SchemaBlockDefinition<P> {
+export function defineSchemaBlock<P extends z.ZodType>(def: {
+  name: string;
+  props: P;
+}): SchemaBlockDefinition<P> {
   return { name: def.name, props: def.props };
 }
 
-export const BLOCK_TYPES = ["grid", "switch", "kpi_grid", "chart", "table", "insight", "markdown", "custom"] as const;
+export const BLOCK_TYPES = [
+  "grid",
+  "switch",
+  "kpi_grid",
+  "chart",
+  "table",
+  "insight",
+  "markdown",
+  "custom",
+] as const;
 export const CONTAINER_TYPES = ["grid", "switch"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
@@ -44,10 +56,20 @@ function baseShape() {
 export function buildBlockSchemas<C extends z.ZodType>(children: C) {
   const base = baseShape();
   return {
-    grid: extensible({ ...base, type: z.literal("grid"), props: gridPropsSchema.optional(), children }),
+    grid: extensible({
+      ...base,
+      type: z.literal("grid"),
+      props: gridPropsSchema.optional(),
+      children,
+    }),
     switch: extensible({ ...base, type: z.literal("switch"), props: switchPropsSchema, children }),
     kpi_grid: extensible({ ...base, type: z.literal("kpi_grid"), props: kpiGridPropsSchema }),
-    chart: extensible({ ...base, type: z.literal("chart"), dataset: z.string().min(1), props: chartPropsSchema }),
+    chart: extensible({
+      ...base,
+      type: z.literal("chart"),
+      dataset: z.string().min(1),
+      props: chartPropsSchema,
+    }),
     table: extensible({
       ...base,
       type: z.literal("table"),
@@ -56,12 +78,22 @@ export function buildBlockSchemas<C extends z.ZodType>(children: C) {
     }),
     insight: extensible({ ...base, type: z.literal("insight"), props: insightPropsSchema }),
     markdown: extensible({ ...base, type: z.literal("markdown"), props: markdownPropsSchema }),
-    custom: extensible({ ...base, type: z.literal("custom"), name: z.string().min(1), props: z.unknown().optional() }),
+    custom: extensible({
+      ...base,
+      type: z.literal("custom"),
+      name: z.string().min(1),
+      props: z.unknown().optional(),
+    }),
   };
 }
 
 export function buildCustomVariant(def: SchemaBlockDefinition) {
-  return extensible({ ...baseShape(), type: z.literal("custom"), name: z.literal(def.name), props: def.props });
+  return extensible({
+    ...baseShape(),
+    type: z.literal("custom"),
+    name: z.literal(def.name),
+    props: def.props,
+  });
 }
 
 /** Per-block schemas: containers' children are validated one by one afterwards. */
@@ -92,4 +124,11 @@ export type Block =
 
 /** Authoring types: a document as written by a batch job. */
 export type ContainerBlockInput = (GridBlock | SwitchBlock) & { children: BlockInput[] };
-export type BlockInput = ContainerBlockInput | KpiGridBlock | ChartBlock | TableBlock | InsightBlock | MarkdownBlock | CustomBlock;
+export type BlockInput =
+  | ContainerBlockInput
+  | KpiGridBlock
+  | ChartBlock
+  | TableBlock
+  | InsightBlock
+  | MarkdownBlock
+  | CustomBlock;
