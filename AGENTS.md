@@ -21,6 +21,8 @@
 ## 検証コマンド（すべて実行確認済みのものだけ書く）
 - テスト: `pnpm test`（e2e を除く各パッケージで `bun test`。react パッケージは `--conditions=distill-source` でソースを参照。Playwright は起動しない）
 - 型: `pnpm typecheck`
+- lint: `pnpm lint`（Oxlint。エラーで失敗し、警告では失敗しない。自動修正は `pnpm lint:fix`。設定は `.oxlintrc.json`）
+- 書式: `pnpm format:check`（Oxfmt。整形して反映するのは `pnpm format`。設定は `.oxfmtrc.json`。整形が 1 回で収束しないファイルがあるので、`format:check` が落ちたら `pnpm format` を 2 回流す）
 - ビルド: `pnpm build`（schema → react → apps / hosts の順）、続けて `pnpm --filter @8sk-tty/distill-schema smoke`
 - 利用者側の確認: `pnpm check:consumers`（`pnpm build` の後。React 18.3 / 19 と example-next で dist の型、Node の ESM で schema を import）
 - e2e: `pnpm e2e`（Playwright。初回は `pnpm --filter distill-e2e exec playwright install chromium`。JS はソースを参照するのでビルド不要、CSS だけ自動でビルドする。worktree ごとに `PLAYGROUND_PORT` を変える。既定 5173）。単一 spec は `pnpm --filter distill-e2e exec playwright test <spec>`
