@@ -307,4 +307,49 @@ test.describe("desktop two-pane layout", () => {
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await page.emulateMedia({ media: null });
   });
+
+  test("Ctrl+P in Chrome's real event order: the print media query turning off right after beforeprint does not restore the screen tree", async ({ page }) => {
+    // Chrome fires matchMedia('print') change(matches:false) ~50ms after beforeprint while the dialog is still open (headless page.pdf() never does).
+    await page.addInitScript(() => {
+      const captured: ((event: unknown) => void)[] = [];
+      (window as unknown as { __printMediaListeners: typeof captured }).__printMediaListeners = captured;
+      const original = window.matchMedia.bind(window);
+      window.matchMedia = (query: string) => {
+        const mql = original(query);
+        if (query.trim() === "print") {
+          const add = mql.addEventListener.bind(mql) as (type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => void;
+          (mql as { addEventListener: unknown }).addEventListener = (type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => {
+            if (type === "change" && typeof listener === "function") captured.push(listener as (event: unknown) => void);
+            add(type, listener, options);
+          };
+        }
+        return mql;
+      };
+    });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/?sample=clean/monthly-report&mode=dashboard");
+    const root = page.locator("[data-distill-root]");
+    await expect(root).toHaveAttribute("data-distill-target", "screen");
+    await expect(root.getByRole("tablist").first()).toBeVisible();
+    await page.emulateMedia({ media: "print" });
+
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await expect(root).toHaveAttribute("data-distill-target", "print");
+    // Chrome's order after beforeprint: false (~50ms), true, false. The listeners are the ones the app registered on matchMedia('print').
+    const fired = await page.evaluate(() => {
+      const listeners = (window as unknown as { __printMediaListeners: ((event: unknown) => void)[] }).__printMediaListeners;
+      for (const matches of [false, true, false]) for (const listener of listeners) listener({ matches, media: "print", type: "change" });
+      return listeners.length;
+    });
+    console.log(`PLAYGROUND-CTRLP chrome order: ${fired} print media listener(s) captured and fired (false, true, false)`);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(root, "still the print tree after the media events").toHaveAttribute("data-distill-target", "print");
+    await expect(root.getByRole("tablist"), "no tabs in the print tree").toHaveCount(0);
+    await page.waitForFunction(() => document.querySelectorAll("svg.recharts-surface").length >= 3);
+
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    await expect(root, "afterprint restores the screen tree").toHaveAttribute("data-distill-target", "screen");
+    await expect(root.getByRole("tablist").first()).toBeVisible();
+    await page.emulateMedia({ media: null });
+  });
 });

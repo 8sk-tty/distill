@@ -4,24 +4,25 @@ import { ATTR } from "../src/internal/contracts.ts";
 import { attachPrintSnapshot, type PrintWindow } from "../src/print/fallback/controller.ts";
 import { useBrowserPrintSnapshot } from "../src/print/fallback/index.ts";
 
-/** A window with just the surface the controller uses: events, the <html> attribute and matchMedia("print"). */
+/** A window with just the surface the controller uses: events, the <html> attribute, and a matchMedia("print") that the controller must NOT use (kept to prove it). */
 function fakeWindow() {
   const listeners = new Map<string, Set<(event: unknown) => void>>();
   const mqlListeners = new Set<(event: { matches: boolean }) => void>();
   const html = new Set<string>();
-  const win: PrintWindow = {
+  const win: PrintWindow & { matchMedia(query: string): { addEventListener(type: "change", l: (event: { matches: boolean }) => void): void; removeEventListener(type: "change", l: (event: { matches: boolean }) => void): void } } = {
     addEventListener: (type, l) => void (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(l),
     removeEventListener: (type, l) => void listeners.get(type)?.delete(l),
     document: { documentElement: { hasAttribute: (name: string) => html.has(name) } },
     matchMedia: () => ({
-      addEventListener: (_t: "change", l: (event: { matches: boolean }) => void) => void mqlListeners.add(l),
-      removeEventListener: (_t: "change", l: (event: { matches: boolean }) => void) => void mqlListeners.delete(l),
+      addEventListener: (_t, l) => void mqlListeners.add(l),
+      removeEventListener: (_t, l) => void mqlListeners.delete(l),
     }),
   };
   return {
     win,
     fire: (type: string) => listeners.get(type)?.forEach((l) => l({ type })),
     mediaChange: (matches: boolean) => mqlListeners.forEach((l) => l({ matches })),
+    mediaListeners: () => mqlListeners.size,
     count: () => [...listeners.values()].reduce((n, s) => n + s.size, 0) + mqlListeners.size,
     setMarker: (on: boolean) => void (on ? html.add(ATTR.printing) : html.delete(ATTR.printing)),
   };
@@ -77,18 +78,17 @@ describe("attachPrintSnapshot (Ctrl+P fallback controller)", () => {
     expect(r.calls).toEqual([true, false]);
   });
 
-  test("falls back to the print media query turning off when afterprint never arrives", () => {
+  test("the print media query turning off (Chrome fires it right after beforeprint) does not restore; only afterprint does", () => {
     const f = fakeWindow();
     const r = recorder();
     attachPrintSnapshot(f.win, r.set, r.flush);
-    f.mediaChange(false); // nothing to restore yet
-    expect(r.calls).toEqual([]);
+    expect(f.mediaListeners(), "the controller does not listen to the print media query at all").toBe(0);
     f.fire("beforeprint");
-    f.mediaChange(true); // the media query turning on is not a trigger
-    expect(r.calls).toEqual([true]);
+    f.mediaChange(false); // Chrome: matches=false ~50ms after beforeprint, while the dialog is still open
+    f.mediaChange(true);
     f.mediaChange(false);
-    expect(r.calls).toEqual([true, false]);
-    f.mediaChange(false); // already restored: no second reset
+    expect(r.calls).toEqual([true]);
+    f.fire("afterprint");
     expect(r.calls).toEqual([true, false]);
   });
 
@@ -103,13 +103,8 @@ describe("attachPrintSnapshot (Ctrl+P fallback controller)", () => {
     expect(r.calls).toEqual([]);
   });
 
-  test("a window without matchMedia (or without a window) is fine", () => {
-    const f = fakeWindow();
-    const { matchMedia: _drop, ...bare } = f.win;
+  test("a window without a window (SSR) is fine", () => {
     const r = recorder();
-    const detach = attachPrintSnapshot(bare as PrintWindow, r.set, r.flush);
-    f.fire("beforeprint");
-    detach();
     expect(attachPrintSnapshot(undefined, r.set, r.flush)()).toBeUndefined();
   });
 });

@@ -5,10 +5,6 @@ export interface PrintWindow {
   addEventListener(type: "beforeprint" | "afterprint", listener: () => void): void;
   removeEventListener(type: "beforeprint" | "afterprint", listener: () => void): void;
   document: { documentElement: { hasAttribute(name: string): boolean } };
-  matchMedia?(query: string): {
-    addEventListener(type: "change", listener: (event: { matches: boolean }) => void): void;
-    removeEventListener(type: "change", listener: (event: { matches: boolean }) => void): void;
-  };
 }
 
 const noop = () => {};
@@ -20,7 +16,10 @@ const noop = () => {};
  *  - While `html[data-distill-printing]` is set, the print is the button print or a target="print"
  *    mount, which have their own print tree: `beforeprint` is ignored then, so the screen tree is
  *    not switched to a second print tree.
- *  - Where `afterprint` never arrives, the print media query turning off restores the screen tree.
+ *  - Only `afterprint` restores the screen tree. The print media query is deliberately not watched: Chrome
+ *    fires its change(matches: false) ~50ms after `beforeprint`, while the dialog is still open, so restoring
+ *    on it would put the screen tree back before the browser lays out the print. Chrome, Safari 13+ and
+ *    Firefox all fire `afterprint`.
  *
  * Returns the cleanup. Without a window (SSR) nothing is attached.
  */
@@ -37,16 +36,10 @@ export function attachPrintSnapshot(win: PrintWindow | undefined, set: (active: 
     change(true);
   };
   const onAfter = () => change(false);
-  const onMedia = (event: { matches: boolean }) => {
-    if (!event.matches) change(false);
-  };
   win.addEventListener("beforeprint", onBefore);
   win.addEventListener("afterprint", onAfter);
-  const media = win.matchMedia?.("print");
-  media?.addEventListener("change", onMedia);
   return () => {
     win.removeEventListener("beforeprint", onBefore);
     win.removeEventListener("afterprint", onAfter);
-    media?.removeEventListener("change", onMedia);
   };
 }
