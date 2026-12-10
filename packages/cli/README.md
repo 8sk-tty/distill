@@ -1,0 +1,95 @@
+# @8sk-tty/distill-cli
+
+Distill の文書（JSON）を、画面に出す前に検証する `distill` コマンド。バッチ処理や CI で、作った JSON をそのまま渡して使う。検証の中身は [`@8sk-tty/distill-schema`](../schema/README.md) の `safeParseDocument` と同じ。
+
+npm には公開していない（`"private": true`）。このリポジトリから実行する。
+
+## 実行
+
+リポジトリのルートで、先にビルドする。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @8sk-tty/distill-schema build
+pnpm --filter @8sk-tty/distill-cli build
+
+node packages/cli/dist/bin.js validate samples/clean/kpi-dashboard.json
+```
+
+## 使い方
+
+```
+distill validate [options] <file...|->
+```
+
+ファイルは複数指定できる。`-` は標準入力から読む。
+
+```sh
+distill validate report.json dashboard.json
+generate-report | distill validate -
+```
+
+| フラグ                        | 内容                                                                                               |
+| ----------------------------- | -------------------------------------------------------------------------------------------------- |
+| （なし）                      | strict。未知のキー・未知のブロックなどもエラーにする                                               |
+| `--tolerant`                  | 描画側と同じ寛容な検証。新しいスキーマで増えうるものは警告にする                                   |
+| `--json`                      | 結果を JSON で出力する                                                                             |
+| `--renderer-version <semver>` | 文書の `minRenderer` と比べる描画側のバージョン。既定はこの CLI の `package.json` の `version`     |
+
+## 終了コード
+
+| コード | 意味                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------ |
+| 0      | すべて有効。警告があっても 0                                                               |
+| 1      | 無効な文書がある。JSON として読めない内容も含む                                            |
+| 2      | 使い方の誤り（コマンドやファイルがない、未知のフラグ、semver でない値）、読めないファイル |
+
+複数のファイルは最後まで検証し、いちばん大きい終了コードを返す。
+
+## 出力
+
+```
+report.json: INVALID
+  error    root.children[2].dataset  dataset_missing  Dataset "sales" is not defined
+```
+
+`--json` の形。`file` は指定したパス（標準入力は `-`）。
+
+```json
+{
+  "results": [
+    {
+      "file": "report.json",
+      "valid": true,
+      "diagnostics": [],
+      "unchecked": [],
+      "advisories": []
+    }
+  ]
+}
+```
+
+- `diagnostics`: `safeParseDocument` の診断そのまま（`unchecked` に移したものを除く）
+- `unchecked`: 検証できなかったカスタムブロック
+- `advisories`: この CLI からの推奨。結果には影響しない
+- `error`: 検証できなかったときだけ付く。`code` は `unreadable_file` か `invalid_json`
+
+## カスタムブロック
+
+CLI にはアプリ独自のブロック（`"type": "custom"`）を登録できないので、その `props` は検証しない。`unknown_custom_block` はエラーにせず「Not checked」（`unchecked`）に出す。終了コードは変わらない。
+
+- 検証しないのは `props` だけではない。そのブロックの `dataset` の参照先や、カスタムブロックどうしの `id` の重複も確かめない
+- `switch` の `defaultValue` がカスタムブロックを指していると、`switch_default_not_found` になる
+- すべて検証するには、アプリ側で `safeParseDocument(json, { strict: true, blocks: [...] })` を呼ぶ
+
+## `minRenderer` の推奨
+
+v0.2 で増えた機能を使う文書に `minRenderer` がないと、`"minRenderer": "0.2.0"` を書くように知らせる（終了コードは変わらない）。対象:
+
+- `report`
+- `meta.period`・`meta.author`・`meta.confidentiality`
+- 空でない `filters`
+- `stack`・`section`・`page_break` ブロック
+- テーブルの `props.totalRow`・`props.frozenColumns`・`props.mobile`・`props.csv`
+
+この CLI のバージョンが `0.2.0` より前の間は、`minRenderer: "0.2.0"` を書いた文書が `renderer_too_old` になる。`--renderer-version 0.2.0` を指定する。

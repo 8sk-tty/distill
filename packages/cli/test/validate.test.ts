@@ -275,7 +275,8 @@ describe("text output", () => {
       doc({ root: { id: "root", type: "grid", children: [hostile] } }),
     );
     expect(run.stdout).toContain("unknown_block_type");
-    for (const raw of ["\u001b", "\u0007", "\u009b", "\u{202e}"]) expect(run.stdout).not.toContain(raw);
+    for (const raw of ["\u001b", "\u0007", "\u009b", "\u{202e}"])
+      expect(run.stdout).not.toContain(raw);
   });
 });
 
