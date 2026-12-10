@@ -68,9 +68,11 @@ export function computePrintBreaks(
       const b = node.block;
       if (b.type === "section" && topLevel) {
         topSections += 1;
+        // Full width by its own span, and in a full-width column: a half column never breaks.
         if (
           topSections > 1 &&
           b.print?.breakBefore !== false &&
+          width === FLOW_FULL &&
           widthFor(b.layout, mode, "print") === FLOW_FULL
         )
           pending = true;
