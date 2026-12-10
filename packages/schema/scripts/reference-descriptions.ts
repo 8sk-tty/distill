@@ -137,8 +137,7 @@ export const descriptions: Readonly<Texts> = {
     meta: "文書のタイトルなどの情報",
     datasets:
       "データセットの定義。キーは、ブロックの `dataset` やフィルタの `bindings` から参照する名前。省略時は空",
-    filters:
-      "データを絞り込むフィルタの定義。v0.1 の Renderer は受け付けて無視し、警告する",
+    filters: "データを絞り込むフィルタの定義。v0.1 の Renderer は受け付けて無視し、警告する",
     report: "帳票（印刷）の設定",
     root: "ブロックの木の根。`grid` か `switch` を置く（`stack` と `section` は置けない）",
   }),
