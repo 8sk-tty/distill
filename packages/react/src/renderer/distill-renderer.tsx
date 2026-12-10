@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -67,6 +68,8 @@ import {
 const NO_BLOCKS: readonly BlockDefinition[] = [];
 const NO_RESOLVERS: Record<string, Resolver> = {};
 const NO_DATASETS = {};
+// useLayoutEffect warns on the server in React 18; effects do not run there anyway.
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
   function DistillRenderer(props, ref) {
@@ -118,7 +121,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const [holder] = useState(() => createFilterHolder(props.defaultState?.filters));
     const [, setFilterRevision] = useState(0);
     if (props.state !== undefined) store.sync(withFilters(props.state, undefined));
-    holder.sync(doc?.filters, props.state?.filters);
+    // Written only after a commit, so a discarded render cannot change the held filters.
+    useIsomorphicLayoutEffect(() => holder.sync(doc?.filters, props.state?.filters));
     const stateRef = useRef<DistillState | undefined>(undefined);
     stateRef.current = resolveControlledState(
       stateRef.current,
@@ -297,7 +301,6 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       version,
       mode: effectiveMode,
       target: effectiveTarget,
-      tier,
       state,
     });
     const messages = getMessages(ctx?.formatters.locale ?? locale ?? "en");

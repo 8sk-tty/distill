@@ -281,8 +281,8 @@ describe("diagnostics are sent per sanitizing state change", () => {
       holder.sync(FILTERS, state);
       return ids(holder.takeDiagnostics(FILTERS, 1, state));
     };
-    const period = { from: "2026-01-01", to: "2026-02-01" };
-    expect(send({ ghost: "x", period, tags: ["a", "b"] })).toEqual(["ghost"]);
+    const range = { from: "2026-01-01", to: "2026-02-01" };
+    expect(send({ ghost: "x", period: range, tags: ["a", "b"] })).toEqual(["ghost"]);
     const reordered = { to: "2026-02-01", from: "2026-01-01" };
     expect(send({ tags: ["b", "a"], period: reordered, ghost: "x" })).toEqual([]);
   });

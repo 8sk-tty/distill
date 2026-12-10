@@ -8,6 +8,7 @@
  * value itself (options, dates, from > to, search text) are not done yet.
  */
 import type { Filter } from "@8sk-tty/distill-schema";
+import { stableStringify } from "../renderer/state.ts";
 import type { DistillState, FilterState, FilterValue, RendererDiagnostic } from "../types.ts";
 
 type Filters = readonly Filter[];
@@ -97,6 +98,11 @@ function isEmpty(type: Filter["type"], value: FilterValue | undefined): boolean 
   return value.from === undefined && value.to === undefined;
 }
 
+/** Equal values give equal strings: object keys and the items of a selection have no order. */
+function comparable(value: unknown): string {
+  return stableStringify(Array.isArray(value) ? value.map(stableStringify).sort() : value);
+}
+
 function emptyValue(type: Filter["type"]): FilterValue {
   if (type === "multi_select") return [];
   if (type === "date_range") return {};
@@ -162,12 +168,16 @@ export function withFilters<S extends Partial<DistillState>>(
  * readable document; `controlled` is `state.filters` of a controlled renderer.
  */
 export interface FilterHolder {
-  /** Call on every render. The first call with a readable document is the mount. */
+  /**
+   * Call after every commit, never during render: a discarded render must not change the held
+   * values. The first call with a readable document is the mount.
+   */
   sync(filters: Filters | undefined, controlled: unknown): void;
   /**
    * What `getState` / `onStateChange` return: filters with a value, plus an empty value for each
    * cleared filter that `defaultState` or `defaultValue` would fill again. `undefined` when the
-   * document has no filters. Without `controlled`, reads the held values.
+   * document has no filters. Without `controlled`, reads the held values, or before the mount
+   * the values it would start with. Writes nothing.
    */
   report(filters: Filters | undefined, controlled?: unknown): FilterState | undefined;
   /** Returns false when nothing changes (also: unknown id, wrong shape). */
@@ -190,6 +200,9 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
   /** Unchecked `id → value`; `undefined` before the mount. */
   let held: unknown;
   let reportedKey: string | undefined;
+
+  /** The held values; before the mount, what it would hold. */
+  const current = (filters: Filters): unknown => (held === undefined ? mount(filters) : held);
 
   function mount(filters: Filters): unknown {
     const initial = {};
@@ -221,7 +234,7 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
 
     report(filters, controlled) {
       if (filters === undefined || filters.length === 0) return undefined;
-      const { values } = checkFilterState(filters, controlled ?? held);
+      const { values } = checkFilterState(filters, controlled ?? current(filters));
       const out: FilterState = {};
       for (const filter of filters) {
         const value = own(values, filter.id);
@@ -236,10 +249,10 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
       if (!filters || !filter) return false;
       const next = shape(filter.type, plain(value)).value;
       if (next === undefined) return false;
-      const { values } = checkFilterState(filters, held);
-      const current = own(values, id);
-      if (current === undefined && isEmpty(filter.type, next)) return false;
-      if (JSON.stringify(current) === JSON.stringify(next)) return false;
+      const { values } = checkFilterState(filters, current(filters));
+      const previous = own(values, id);
+      if (previous === undefined && isEmpty(filter.type, next)) return false;
+      if (comparable(previous) === comparable(next)) return false;
       define(values, id, next);
       held = values;
       return true;
@@ -248,7 +261,9 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
     takeDiagnostics(filters, version, controlled) {
       if (filters === undefined) return [];
       const input = controlled ?? held;
-      const sorted = entries(input).sort(([a], [b]) => (a < b ? -1 : 1));
+      const sorted = entries(input)
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([id, value]) => [id, comparable(value)]);
       const key = `${version}|${JSON.stringify(sorted)}`;
       if (key === reportedKey) return [];
       reportedKey = key;

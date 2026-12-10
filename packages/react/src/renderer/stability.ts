@@ -28,12 +28,11 @@ export function buildGenerationKey(input: {
   version: number;
   mode: string;
   target: string;
-  /** The tier changes which blocks are shown (`layout.narrow.hidden`), so it re-arms readiness. */
-  tier: string;
   state: DistillState;
 }): string {
-  const { version, mode, target, tier, state } = input;
-  return `${version}|${mode}|${target}|${tier}|${stableStringify(state)}`;
+  // No tier yet: L2 adds it back when it passes the tier to `visibleNodes`.
+  const { version, mode, target, state } = input;
+  return `${version}|${mode}|${target}|${stableStringify(state)}`;
 }
 
 /** Which resolvers exist, by name (not by identity). Only values that are functions count. */

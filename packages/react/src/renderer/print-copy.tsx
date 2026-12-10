@@ -35,7 +35,6 @@ export function PrintCopy() {
     version: internals.documentVersion,
     mode: "report",
     target: "print",
-    tier: "print",
     state: ctx.state,
   });
   const onReady = useCallback(() => {}, []);
