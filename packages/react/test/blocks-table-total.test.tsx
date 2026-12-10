@@ -1,8 +1,10 @@
 // Total row and frozen columns of the table block (ADR 0002 D-1 / D-5).
 import { describe, expect, test } from "bun:test";
+import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
 import { frozenColumnCount } from "../src/blocks/table/logic.ts";
+import { ScreenTable, type ScreenTableProps } from "../src/blocks/table/screen-table.tsx";
 import { showTotalRow } from "../src/blocks/table/total.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import { VIRTUALIZE_ABOVE_ROWS } from "../src/internal/constants.ts";
@@ -275,6 +277,56 @@ describe("total row: print", () => {
   test("one cell per displayed column", () => {
     const html = printed(print(), { columns: ["id", "amount"], totalRow });
     expect(cellsOf(totalRows(html)[0]!)).toHaveLength(2);
+  });
+});
+
+// There is no DOM here, so a remount cannot be observed. React keeps a subtree (scroll position,
+// virtualiser) only while the element type at its root stays the same: compare what ScreenTable
+// returns. It is called inside a component so that its hooks are valid.
+describe("total row: adding or removing it does not remount the table", () => {
+  function returned(over: Partial<ScreenTableProps>, context = true): ReactElement {
+    let element: ReactElement | undefined;
+    function Probe() {
+      element = ScreenTable({
+        source: {
+          kind: "inline",
+          total: 1,
+          getRow: () => ({ state: "pending" }),
+          ensureRange() {},
+          retry() {},
+        },
+        columns,
+        sort: [],
+        setSort() {},
+        tier: "wide",
+        format,
+        messages: allMessages.en,
+        label: "Orders",
+        scrollElement: undefined,
+        requestKey: "",
+        dataset: "ds",
+        ...over,
+      });
+      return null;
+    }
+    const value = { document: {}, state: {} } as unknown as RenderContextValue;
+    renderToString(
+      context ? (
+        <RenderContext.Provider value={value}>
+          <Probe />
+        </RenderContext.Provider>
+      ) : (
+        <Probe />
+      ),
+    );
+    return element!;
+  }
+
+  test("the same root element type with and without it", () => {
+    expect(returned({ totalRow }).type).toBe(returned({}).type);
+  });
+  test("a table without it needs no render context", () => {
+    expect(returned({}, false).type).toBe(returned({}).type);
   });
 });
 
