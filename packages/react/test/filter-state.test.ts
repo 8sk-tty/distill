@@ -387,8 +387,11 @@ describe("value checks", () => {
     const { values, diagnostics } = checkFilterState(filters, input);
     return { values, codes: diagnostics.map((d) => d.code) };
   };
-  const kept = (values: Record<string, unknown>) => ({ values, codes: [] });
-  const dropped = { values: {}, codes: ["filter_state_invalid"] };
+  const kept = (values: NonNullable<DistillState["filters"]>) => ({
+    values,
+    codes: [] as ReturnType<typeof check>["codes"],
+  });
+  const dropped = { values: {}, codes: ["filter_state_invalid" as const] };
 
   test("a select value must be one of the options", () => {
     expect(check([region], { region: "west" })).toEqual(kept({ region: "west" }));

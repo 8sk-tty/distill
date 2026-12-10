@@ -14,7 +14,8 @@ import {
 import { createFormatters, getMessages } from "../i18n/index.ts";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
-import { createFilterHolder, withFilters } from "../internal/filter-state.ts";
+import { filtersWithOptions } from "../filters/options.ts";
+import { controlledFilters, createFilterHolder, withFilters } from "../internal/filter-state.ts";
 import { useTier } from "../layout/index.ts";
 import { useBrowserPrintSnapshot } from "../print/fallback/index.ts";
 import { usePrintingMarker, usePrintPipeline } from "../print/pipeline/seams.ts";
@@ -122,24 +123,34 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const [, setFilterRevision] = useState(0);
     if (props.state !== undefined) store.sync(withFilters(props.state, undefined));
     // Written only after a commit, so a discarded render cannot change the held filters.
-    useIsomorphicLayoutEffect(() => holder.sync(doc?.filters, props.state?.filters));
+    useIsomorphicLayoutEffect(() =>
+      holder.sync(filtersWithOptions(doc), controlledFilters(props.state)),
+    );
     const stateRef = useRef<DistillState | undefined>(undefined);
     stateRef.current = resolveControlledState(
       stateRef.current,
-      withFilters(props.state ?? inner, holder.report(doc?.filters, props.state?.filters)),
+      withFilters(
+        props.state ?? inner,
+        holder.report(filtersWithOptions(doc), controlledFilters(props.state)),
+      ),
     );
     const state = stateRef.current;
     const getState = useCallback(
       () =>
         withFilters(
           latest.current.state ?? store.get(),
-          holder.report(docRef.current?.filters, latest.current.state?.filters),
+          holder.report(
+            filtersWithOptions(docRef.current),
+            controlledFilters(latest.current.state),
+          ),
         ),
       [store, holder],
     );
     const notify = useCallback(
       (next: DistillState) =>
-        latest.current.onStateChange?.(withFilters(next, holder.report(docRef.current?.filters))),
+        latest.current.onStateChange?.(
+          withFilters(next, holder.report(filtersWithOptions(docRef.current))),
+        ),
       [holder],
     );
     const update = useCallback(
@@ -153,9 +164,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     );
     const setFilter = useCallback(
       (id: string, value: FilterValue) => {
-        if (!holder.set(docRef.current?.filters, id, value)) return;
+        if (!holder.set(filtersWithOptions(docRef.current), id, value)) return;
         // With `state.filters` the parent decides; otherwise the renderer holds the value.
-        if (latest.current.state?.filters === undefined) setFilterRevision((n) => n + 1);
+        if (controlledFilters(latest.current.state) === undefined) setFilterRevision((n) => n + 1);
         notify(store.get());
       },
       [holder, store, notify],
@@ -220,11 +231,11 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     }, [result, capability, version, effectiveMode, emit]);
 
     // Filter values that do not fit the document: one event per change that discards some.
-    const controlledFilters = props.state?.filters;
+    const controlled = controlledFilters(props.state);
     useEffect(() => {
-      const diagnostics = holder.takeDiagnostics(doc?.filters, version, controlledFilters);
+      const diagnostics = holder.takeDiagnostics(filtersWithOptions(doc), version, controlled);
       if (diagnostics.length > 0) emit({ kind: "diagnostics", diagnostics });
-    }, [holder, doc, version, controlledFilters, emit]);
+    }, [holder, doc, version, controlled, emit]);
 
     const formatters = useMemo(
       () => (doc ? createFormatters({ locale, meta: doc.meta }) : undefined),
