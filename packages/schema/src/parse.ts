@@ -733,29 +733,35 @@ function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEn
   const parsed: { filter: Filter; path: DiagnosticPath }[] = [];
   raw.forEach((f, i) => {
     const path: DiagnosticPath = ["filters", i];
-    const r = validateUnit(filterSchema, dropMalformedDefault(ctx, f, path), ctx.strict, "none");
+    const input = dropMalformedDefault(f);
+    const r = validateUnit(filterSchema, input, ctx.strict, "none");
     if (!r.ok || !r.data) {
       if (strictUnknownKeys(r.issues))
         reportUnknownKeys(ctx, path, r.issues, `Filter ${i}`, undefined);
       else report(ctx, "filter_invalid", path, `Filter dropped: ${describeIssues(r.issues)}`);
       return;
     }
+    // Only for a filter that is kept: a dropped one has no default to ignore.
+    if (input !== f)
+      report(
+        ctx,
+        "filter_default_invalid",
+        [...path, "defaultValue"],
+        "defaultValue must be a string, an array of strings or { from, to }; ignored",
+      );
     reportRepairs(ctx, path, r);
     parsed.push({ filter: r.data, path });
   });
   return checkFilters(ctx, parsed, datasets);
 }
 
-/** A default that is not a `FilterValue` costs only itself, in both modes: the filter is kept. */
-function dropMalformedDefault(ctx: Ctx, raw: unknown, path: DiagnosticPath): unknown {
+/**
+ * A default that is not a `FilterValue` costs only itself, in both modes: the filter is kept.
+ * Returns `raw` itself when there is nothing to remove.
+ */
+function dropMalformedDefault(raw: unknown): unknown {
   if (!isPlainObject(raw) || raw.defaultValue === undefined) return raw;
   if (filterValueSchema.safeParse(raw.defaultValue).success) return raw;
-  report(
-    ctx,
-    "filter_default_invalid",
-    [...path, "defaultValue"],
-    "defaultValue must be a string, an array of strings or { from, to }; ignored",
-  );
   const { defaultValue: _ignored, ...rest } = raw;
   return rest;
 }

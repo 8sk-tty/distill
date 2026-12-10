@@ -382,6 +382,11 @@ describe("filters", () => {
     }
   });
 
+  test("a filter that is dropped does not also report its default", () => {
+    const input = doc({ datasets, filters: [{ id: "f", type: "select", defaultValue: 5 }] });
+    expect(codes(input)).toEqual(["filter_invalid"]);
+  });
+
   test("a default of another type's shape is removed", () => {
     const cases: [string, FilterValue, string][] = [
       ["select", { from: "2026-01-01" }, "name"],
