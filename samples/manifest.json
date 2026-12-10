@@ -17,21 +17,15 @@
         "orders"
       ]
     },
-    "nested-layout": {
-      "pending": true
-    },
-    "report-cover": {
-      "pending": true
-    },
+    "nested-layout": {},
+    "report-cover": {},
     "table-features": {
       "pending": true,
       "resolvers": [
         "ledger"
       ]
     },
-    "narrow-overrides": {
-      "pending": true
-    },
+    "narrow-overrides": {},
     "section-print-long": {}
   },
   "compat": {
