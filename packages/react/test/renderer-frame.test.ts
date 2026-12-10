@@ -247,6 +247,47 @@ describe("missing resolver (seam decision 4)", () => {
   });
 });
 
+describe("filters in the frame builders (v0.2)", () => {
+  const doc = load("clean/monthly-report");
+  const table = find(doc.root, "orders-table");
+  const base = {
+    block: table.block,
+    datasetKey: "ds",
+    sort: [],
+    data: undefined,
+    width: { kind: "grid", span: 12 },
+    mode: "dashboard",
+    target: "screen",
+    tier: "wide",
+  } as const;
+
+  test("a data request carries filters (none until the data task resolves them)", () => {
+    const request = buildDataRequest({
+      node: table,
+      document: doc,
+      purpose: "screen",
+      state: { switch: {}, sort: {}, filters: { q: "x" } },
+      setSort: () => {},
+    });
+    expect(request?.filters).toEqual([]);
+  });
+
+  test("settleInputs changes with the filters and keeps a fixed length", () => {
+    const none = settleInputs({ ...base, sort: [] });
+    const empty = settleInputs({ ...base, sort: [], filters: [] });
+    const some = settleInputs({
+      ...base,
+      sort: [],
+      filters: [
+        { id: "q", type: "search", conditions: [{ field: "a", op: "contains", value: "x" }] },
+      ],
+    });
+    expect(sameInputs(none, empty)).toBe(true);
+    expect(sameInputs(none, some)).toBe(false);
+    expect(some).toHaveLength(none.length);
+  });
+});
+
 describe("settleInputs (seam decision 2)", () => {
   const doc = load("clean/monthly-report");
   const table = find(doc.root, "orders-table");

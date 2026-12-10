@@ -49,32 +49,48 @@ describe("R1 document version", () => {
 describe("generation key (seam decision 1)", () => {
   const state: DistillState = { switch: { s: "a" }, sort: { t: [{ field: "x", dir: "asc" }] } };
   test("is a primitive string built from version, mode, target and state", () => {
-    const k = buildGenerationKey({ version: 3, mode: "report", target: "screen", state });
+    const k = buildGenerationKey({
+      version: 3,
+      mode: "report",
+      target: "screen",
+      tier: "wide",
+      state,
+    });
     expect(typeof k).toBe("string");
-    expect(k.startsWith("3|report|screen|")).toBe(true);
+    expect(k.startsWith("3|report|screen|wide|")).toBe(true);
   });
   test("equal by value for equal state, regardless of key order or identity", () => {
     const a = buildGenerationKey({
       version: 1,
       mode: "dashboard",
       target: "screen",
+      tier: "wide",
       state: { switch: { a: "1", b: "2" }, sort: {} },
     });
     const b = buildGenerationKey({
       version: 1,
       mode: "dashboard",
       target: "screen",
+      tier: "wide",
       state: { sort: {}, switch: { b: "2", a: "1" } },
     });
     expect(a).toBe(b);
   });
   test("changes with each part", () => {
-    const base = { version: 1, mode: "dashboard", target: "screen", state } as const;
+    const base = {
+      version: 1,
+      mode: "dashboard",
+      target: "screen",
+      tier: "wide",
+      state,
+    } as const;
     const k = buildGenerationKey(base);
     expect(buildGenerationKey({ ...base, version: 2 })).not.toBe(k);
     expect(buildGenerationKey({ ...base, mode: "report" })).not.toBe(k);
     expect(buildGenerationKey({ ...base, target: "print" })).not.toBe(k);
+    expect(buildGenerationKey({ ...base, tier: "narrow" })).not.toBe(k);
     expect(buildGenerationKey({ ...base, state: { ...state, switch: { s: "b" } } })).not.toBe(k);
+    expect(buildGenerationKey({ ...base, state: { ...state, filters: { q: "a" } } })).not.toBe(k);
   });
   test("resolver identity is not an input; resolver availability is a sorted key string", () => {
     const fn = async () => ({ rows: [], total: 0 });

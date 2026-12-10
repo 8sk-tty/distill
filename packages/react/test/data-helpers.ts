@@ -208,6 +208,7 @@ export function request(extra: Partial<DataRequest> = {}): DataRequest {
     purpose: "screen",
     maxRows: 500,
     sort: [],
+    filters: [],
     setSort: () => {},
     ...extra,
   };
