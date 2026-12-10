@@ -91,6 +91,16 @@ describe("collectRows: ref dataset", () => {
     expect(h.fake.calls).toHaveLength(2);
   });
 
+  test("a page with more rows than the total allows is clipped", async () => {
+    const h = harness({ total: 5 });
+    const got = watch(h.store.collectRows("orders", { cap: CAP }));
+    await tick();
+    h.fake.calls[0]!.resolve({ rows: makeRows(0, 10) });
+    await tick();
+    expect(got.value).toEqual({ rows: makeRows(0, 5), total: 5, truncated: false });
+    expect(h.fake.calls).toHaveLength(1);
+  });
+
   test("a short page that is not the last one rejects", async () => {
     const h = harness({ total: 250 });
     const got = watch(h.store.collectRows("orders", { cap: CAP }));
