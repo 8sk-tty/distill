@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { ContainerComponentProps } from "../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../internal/geometry.ts";
+import { applyOrder } from "../layout/order.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
@@ -43,8 +44,10 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   const props = block.props;
   const isStatic = isStaticOutput(ctx.mode, ctx.target);
   // Only candidates that render something are offered (no empty tab / option, no lone heading); the same
-  // rule planGrid uses. A selection that renders nothing falls back like a stale id.
-  const candidates = offeredCandidates(childNodes, ctx.mode, isStatic);
+  // rule planGrid uses. A selection that renders nothing falls back like a stale id. They follow `order`
+  // like grid cells, so the first one in that order is the one shown by default.
+  const ordered = applyOrder(childNodes, ctx.mode, ctx.tier);
+  const candidates = offeredCandidates(ordered, ctx.mode, isStatic, ctx.tier);
   const selected = selectedCandidate(candidates, ctx.state.switch[block.id], props.defaultValue);
   if (!selected) return null;
 

@@ -1,11 +1,14 @@
-import type { ResolveSpan, SpanWidth } from "../internal/contracts.ts";
+import type { Layout } from "@8sk-tty/distill-schema";
+import type { EffectiveMode, ResolveSpan, SpanWidth } from "../internal/contracts.ts";
+import { resolveLayout } from "../internal/resolve-layout.ts";
+import type { Tier } from "../types.ts";
 
 type GridWidth = Extract<SpanWidth, { kind: "grid" }>;
 type FlowWidth = Extract<SpanWidth, { kind: "flow" }>;
 
 /**
- * Shared, frozen `SpanWidth` objects: `resolveSpan` always returns one of these, so the same input gives
- * the same object identity (the renderer compares widths with Object.is when it carries readiness over).
+ * Shared, frozen `SpanWidth` objects: `resolveSpan` and `widthFor` always return one of these, so the
+ * same input gives the same object identity.
  */
 const GRID_SPANS: readonly GridWidth[] = Array.from({ length: 13 }, (_, span) =>
   Object.freeze({ kind: "grid" as const, span }),
@@ -26,8 +29,9 @@ function gridSpan(span: number): GridWidth {
 
 /**
  * Design ch.9 table. Precedence (ADR 0002): narrow / medium overrides > mode overrides
- * (`layout.dashboard` / `layout.report`) > base `colSpan` > 12. In v0.1 `layout.narrow` /
- * `layout.medium` (colSpan, order, hidden), `layout.slides` and `order` are accepted but not applied.
+ * (`layout.dashboard` / `layout.report`) > base `colSpan` > 12. This function does not read the
+ * narrow / medium overrides: blocks get their width from `widthFor`; only the root, which has no
+ * layout of its own, comes here. `layout.slides` is accepted but not applied.
  *
  * - print tier is always a flow (the print tree and `target="print"` ignore the viewport) and always
  *   uses `layout.report` (design ch.9 lists print under the report row), even with `mode="dashboard"`
@@ -47,3 +51,13 @@ export const resolveSpan: ResolveSpan = (layout, mode, tier) => {
   if (tier === "medium") return gridSpan(half ? 6 : 12);
   return gridSpan(span);
 };
+
+/**
+ * The width of a block with the narrow / medium `colSpan` override applied (`resolveLayout` holds the
+ * precedence; print ignores the overrides). Always one of the shared objects above.
+ */
+export function widthFor(layout: Layout | undefined, mode: EffectiveMode, tier: Tier): SpanWidth {
+  const { span } = resolveLayout(layout, mode, tier);
+  if (mode === "report" || tier === "print") return span <= 6 ? FLOW_HALF : FLOW_FULL;
+  return gridSpan(span);
+}

@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import type { Layout } from "@8sk-tty/distill-schema";
 import type { EffectiveMode, SpanWidth } from "../src/internal/contracts.ts";
 import { resolveSpan } from "../src/layout/index.ts";
+import { planGrid } from "../src/layout/plan.ts";
 import type { Tier } from "../src/types.ts";
+import { okNode } from "./layout-helpers.ts";
 
 const grid = (span: number): SpanWidth => ({ kind: "grid", span });
 const flow = (width: "full" | "half"): SpanWidth => ({ kind: "flow", width });
@@ -66,7 +68,7 @@ describe("defaults", () => {
   });
 });
 
-describe("precedence (ADR 0002): mode override > base colSpan; narrow / medium not applied in v0.1", () => {
+describe("precedence (ADR 0002): mode override > base colSpan", () => {
   test("layout.dashboard.colSpan beats the base colSpan in dashboard", () => {
     expect(resolveSpan({ colSpan: 12, dashboard: { colSpan: 4 } }, "dashboard", "wide")).toEqual(
       grid(4),
@@ -96,16 +98,19 @@ describe("precedence (ADR 0002): mode override > base colSpan; narrow / medium n
       flow("half"),
     );
   });
-  test("layout.narrow / layout.medium are accepted but not applied (also hidden and order)", () => {
+  test("layout.narrow / layout.medium apply in planGrid (colSpan and hidden), not in print", () => {
     const layout: Layout = {
       colSpan: 6,
-      narrow: { colSpan: 2, hidden: true, order: 1 },
+      narrow: { colSpan: 2 },
       medium: { colSpan: 12, hidden: true },
     };
-    expect(resolveSpan(layout, "dashboard", "narrow")).toEqual(grid(12));
-    expect(resolveSpan(layout, "dashboard", "medium")).toEqual(grid(6));
-    expect(resolveSpan(layout, "dashboard", "wide")).toEqual(grid(6));
-    expect(resolveSpan(layout, "report", "medium")).toEqual(flow("half"));
+    const widths = (mode: EffectiveMode, tier: Tier) =>
+      planGrid([okNode("a", { layout })], mode, tier).cells.map((c) => c.width);
+    expect(widths("dashboard", "narrow")).toEqual([grid(2)]);
+    expect(widths("dashboard", "medium")).toEqual([]);
+    expect(widths("dashboard", "wide")).toEqual([grid(6)]);
+    expect(widths("report", "medium")).toEqual([]);
+    expect(widths("dashboard", "print")).toEqual([flow("half")]);
   });
   test("layout.slides is ignored", () => {
     expect(

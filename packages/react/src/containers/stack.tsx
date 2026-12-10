@@ -70,7 +70,7 @@ export function Stack({
   const shown = childNodes.filter(
     (node) =>
       !(direction === "horizontal" && node.status === "ok" && node.block.type === "page_break") &&
-      !rendersNothing(node, ctx.mode, isFlow),
+      !rendersNothing(node, ctx.mode, isFlow, ctx.tier),
   );
   if (shown.length === 0) return null;
 

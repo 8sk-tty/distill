@@ -29,10 +29,12 @@ export function buildGenerationKey(input: {
   mode: string;
   target: string;
   state: DistillState;
+  /** The tier decides which blocks are mounted (`hidden`), so a tier change is a new generation. */
+  tier?: string;
 }): string {
-  // No tier yet: L2 adds it back when it passes the tier to `visibleNodes`.
-  const { version, mode, target, state } = input;
-  return `${version}|${mode}|${target}|${stableStringify(state)}`;
+  const { version, mode, target, state, tier } = input;
+  const at = tier === undefined ? "" : `|${tier}`;
+  return `${version}|${mode}|${target}${at}|${stableStringify(state)}`;
 }
 
 /** Which resolvers exist, by name (not by identity). Only values that are functions count. */
