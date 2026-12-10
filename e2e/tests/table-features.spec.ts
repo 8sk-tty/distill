@@ -217,12 +217,12 @@ test.describe("table CSV export", () => {
           props: { totalRow: { label: "Grand total", values: { amount: 9999 } } },
         },
         // a title that shows nothing: a zero width space
-        { id: "invisible-title", type: "table", title: "​", dataset: "entries" },
+        { id: "invisible-title", type: "table", title: "\u200B", dataset: "entries" },
       ],
     },
   };
 
-  const HEADER = "﻿Name,Amount,Opened,Memo\r\n";
+  const HEADER = "\uFEFFName,Amount,Opened,Memo\r\n";
   const CHARLIE = "Charlie,1200.5,2026-03-01,'=1+1\r\n";
   const ALPHA = "Alpha,-5,2026-01-15,'-5 adjustment\r\n";
   const DELTA = 'Delta,,,"say ""yes"", then go"\r\n';
