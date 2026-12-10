@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { generateReference } from "../scripts/generate-reference.ts";
+import { buildReference, generateReference } from "../scripts/generate-reference.ts";
 import { descriptions } from "../scripts/reference-descriptions.ts";
 import { toJSONSchema } from "../src/index.ts";
 
@@ -14,7 +14,7 @@ type Node = Record<string, unknown>;
 const escapePointer = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1");
 
 /** Every field (a key under `properties`), by JSON pointer. */
-const fields = new Map<string, string>();
+const fields = new Set<string>();
 /** Every kind (an object whose `type` is a constant: blocks and datasets), by JSON pointer. */
 const kinds = new Map<string, string>();
 
@@ -32,7 +32,7 @@ function walk(node: unknown, pointer: string): void {
     if (typeof kind === "string") kinds.set(pointer, kind);
     for (const [name, child] of Object.entries(properties)) {
       const field = `${at}/${escapePointer(name)}`;
-      fields.set(field, name);
+      fields.add(field);
       walk(child, field);
     }
   }
@@ -84,14 +84,11 @@ describe("generated reference", () => {
     for (const kind of blockKinds) expect(pages).toContain(`blocks/${kind}.md`);
   });
 
-  test("shows every field by name with its description", () => {
-    // Table cells escape `|`.
-    const rows = Object.values(generateReference()).join("\n").replaceAll("\\|", "|").split("\n");
-    const absent = [...fields].filter(([at, name]) => {
-      const text = descriptions[at] ?? "";
-      return !rows.some((row) => row.startsWith(`| \`${name}\` |`) && row.includes(text));
-    });
-    expect(absent.map(([at]) => at)).toEqual([]);
+  // By pointer, not by text: many fields share a name and a description.
+  test("renders every field of the schema, and nothing else", () => {
+    const { rendered } = buildReference();
+    expect([...fields.keys()].filter((at) => !rendered.has(at))).toEqual([]);
+    expect([...rendered].filter((at) => !fields.has(at))).toEqual([]);
   });
 
   test("shows the description of every block and dataset kind", () => {
