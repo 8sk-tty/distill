@@ -1,11 +1,11 @@
 // The total row (ADR 0002 D-5): the values written in the document, never summed by the library.
 // Hidden while a filter changes the rows of the dataset, because the written values no longer match.
 import type { TableBlock } from "@8sk-tty/distill-schema";
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { isDatasetFiltered } from "../../data/filtered.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
-import { useRenderContext } from "../../renderer/context.ts";
+import { RenderContext } from "../../renderer/context.ts";
 import type { Column, Formatters } from "../../types.ts";
 import { presentText } from "../present-text.ts";
 import { cellClass, frozenAttrs } from "./parts.tsx";
@@ -17,9 +17,20 @@ export function showTotalRow(totalRow: TotalRowSpec | undefined, filtered: boole
 }
 
 /**
- * Hands `children` the total row to draw, or undefined while it is hidden. Reads the renderer
- * context, so it is only mounted for a table that has a total row.
+ * The total row to draw now, or undefined: the table has none, or it is hidden. Reads the context
+ * without requiring it: outside a renderer there is no filter.
  */
+export function useShownTotalRow(
+  totalRow: TotalRowSpec | undefined,
+  dataset: string | undefined,
+): TotalRowSpec | undefined {
+  const context = useContext(RenderContext);
+  if (totalRow === undefined) return undefined;
+  const filtered = context !== null && dataset !== undefined && isDatasetFiltered(dataset, context);
+  return showTotalRow(totalRow, filtered) ? totalRow : undefined;
+}
+
+/** `useShownTotalRow` as an element, for the print table (it returns early before the total). */
 export function TotalRowGate({
   totalRow,
   dataset,
@@ -29,9 +40,8 @@ export function TotalRowGate({
   dataset: string | undefined;
   children: (shown: TotalRowSpec | undefined) => ReactNode;
 }) {
-  const { document, state } = useRenderContext();
-  const filtered = dataset !== undefined && isDatasetFiltered(dataset, { document, state });
-  return children(showTotalRow(totalRow, filtered) ? totalRow : undefined);
+  const shown = useShownTotalRow(totalRow, dataset);
+  return children(shown);
 }
 
 /**

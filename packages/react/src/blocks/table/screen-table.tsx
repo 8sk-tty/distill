@@ -16,7 +16,7 @@ import {
   Spacer,
   TableElement,
 } from "./parts.tsx";
-import { TotalBody, TotalRowGate, type TotalRowSpec } from "./total.tsx";
+import { TotalBody, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
 import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtual-rows.ts";
 
 /** What the screen table reads rows from: inline rows or a ref dataset behind `getRow`. */
@@ -61,13 +61,10 @@ type LayoutProps = ScreenTableProps & {
 
 export function ScreenTable(props: ScreenTableProps) {
   const frozen = frozenOffsets(props.columns, props.frozenColumns);
-  if (props.totalRow === undefined)
-    return <TableLayout {...props} frozen={frozen} total={undefined} />;
-  return (
-    <TotalRowGate totalRow={props.totalRow} dataset={props.dataset}>
-      {(total) => <TableLayout {...props} frozen={frozen} total={total} />}
-    </TotalRowGate>
-  );
+  // A hook, not a wrapper element: a table gaining or losing its total row must not remount
+  // (the scroll position would be lost).
+  const total = useShownTotalRow(props.totalRow, props.dataset);
+  return <TableLayout {...props} frozen={frozen} total={total} />;
 }
 
 function TableLayout(props: LayoutProps) {
