@@ -5,6 +5,7 @@ import { MIN_TOUCH_TARGET_PX } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import type { BlockComponentProps, Column, DatasetState, InlineDatasetState } from "../../types.ts";
+import { presentText } from "../present-text.ts";
 import { csvFileName, toCsv } from "./csv.ts";
 
 const BUTTON =
@@ -67,10 +68,14 @@ export function TableToolbar({
   ) {
     return null;
   }
+  // The title tells the buttons of several tables apart. The visible label stays first in the name,
+  // so voice control still finds the button by what it shows.
+  const title = presentText(block.title);
   return (
     <div className="ds:flex ds:justify-end ds:pb-2">
       <button
         type="button"
+        aria-label={title === undefined ? undefined : `${messages.csvExport}: ${title}`}
         onClick={() => download(csvFile({ block, columns, data }))}
         className={BUTTON}
         style={{ minHeight: MIN_TOUCH_TARGET_PX }}
