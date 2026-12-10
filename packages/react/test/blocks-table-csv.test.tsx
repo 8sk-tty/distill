@@ -278,6 +278,14 @@ describe("csv: file name", () => {
     expect(csvFileName("\u200BQ1\u2060", "t1")).toBe("\u200BQ1\u2060.csv");
   });
 
+  test("the Braille blank U+2800 shows nothing either", () => {
+    expect(csvFileName("\u2800", "orders")).toBe("orders.csv");
+    expect(csvFileName(" .\u2800\u200B\u2800. ", "orders")).toBe("orders.csv");
+    expect(csvFileName(undefined, "\u2800")).toBe("table.csv");
+    // next to visible text it stays
+    expect(csvFileName("\u2800Q1", "t1")).toBe("\u2800Q1.csv");
+  });
+
   test("trimmed before the cut, and the end again after it", () => {
     expect(csvFileName(`   ${"a".repeat(100)}`, "t1")).toBe(`${"a".repeat(100)}.csv`);
     expect(csvFileName(`${"a".repeat(99)} b`, "t1")).toBe(`${"a".repeat(99)}.csv`);
