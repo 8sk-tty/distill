@@ -15,24 +15,25 @@ const WIDTH = 100;
 
 /**
  * JSON laid out as oxfmt leaves it: objects one key per line, and an array of strings on one line
- * when it fits.
+ * when it fits. `comma` is 1 when a comma follows the value on its last line.
  */
-function serialize(value, indent = "", lead = 0) {
+function serialize(value, indent = "", lead = 0, comma = 0) {
   if (typeof value !== "object" || value === null) return JSON.stringify(value);
   const inner = `${indent}  `;
   if (Array.isArray(value)) {
     if (value.length === 0) return "[]";
     if (value.every((v) => typeof v === "string")) {
       const line = `[${value.map((v) => JSON.stringify(v)).join(", ")}]`;
-      // `+ 1` for the comma that may follow.
-      if (indent.length + lead + line.length + 1 <= WIDTH) return line;
+      if (indent.length + lead + line.length + comma <= WIDTH) return line;
     }
-    const items = value.map((v) => `${inner}${serialize(v, inner)}`);
+    const items = value.map(
+      (v, i) => `${inner}${serialize(v, inner, 0, Number(i < value.length - 1))}`,
+    );
     return `[\n${items.join(",\n")}\n${indent}]`;
   }
-  const entries = Object.entries(value).map(([key, v]) => {
+  const entries = Object.entries(value).map(([key, v], i, all) => {
     const head = `${JSON.stringify(key)}: `;
-    return `${inner}${head}${serialize(v, inner, head.length)}`;
+    return `${inner}${head}${serialize(v, inner, head.length, Number(i < all.length - 1))}`;
   });
   return entries.length === 0 ? "{}" : `{\n${entries.join(",\n")}\n${indent}}`;
 }
