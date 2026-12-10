@@ -384,6 +384,18 @@ test.describe("the multi_select list", () => {
     await expect(ui.region).toHaveAttribute("aria-expanded", "true");
   });
 
+  test("the next press cancels a pending close after two fingers", async ({ page }) => {
+    const ui = await openListWithStoppedClock(page);
+    await ui.send("pointerdown", "touch");
+    await ui.send("pointerdown", "touch");
+    await ui.send("pointerup", "touch");
+    await ui.send("pointerup", "touch");
+    await page.clock.runFor(500);
+    await ui.send("pointerdown", "touch");
+    await page.clock.runFor(2000);
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+  });
+
   for (const pointerType of ["mouse", "pen"]) {
     test(`a ${pointerType} press outside closes it even without a click`, async ({ page }) => {
       const ui = await openList(page);
