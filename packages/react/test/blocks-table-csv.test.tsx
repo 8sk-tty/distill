@@ -18,7 +18,7 @@ import type {
   Tier,
 } from "../src/types.ts";
 
-const BOM = "﻿";
+const BOM = "\uFEFF";
 const format = createFormatters({ locale: "en-US", meta: { currency: "USD" } as never });
 
 /** The records of a CSV text whose fields hold no CRLF. */

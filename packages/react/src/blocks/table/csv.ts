@@ -2,7 +2,7 @@
 import { isCellValueValid } from "@8sk-tty/distill-schema";
 import type { Column, Row } from "../../types.ts";
 
-const BOM = "﻿";
+const BOM = "\uFEFF";
 // A spreadsheet may run a text that starts like this as a formula.
 const FORMULA_START = /^[=+\-@\t\r\n]/;
 const NEEDS_QUOTES = /[",\r\n]/;
