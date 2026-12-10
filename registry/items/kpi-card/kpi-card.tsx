@@ -22,6 +22,16 @@ export const kpiCardProps = z.object({
 
 function KpiCard({ block, format }: BlockComponentProps<z.output<typeof kpiCardProps>>) {
   const { value, unit, change, note } = block.props;
+  const changeText =
+    typeof change === "number"
+      ? format.number(change, {
+          style: "percent",
+          signDisplay: "exceptZero",
+          maximumFractionDigits: 1,
+        })
+      : null;
+  // The colour follows the text: a fall that is rounded to 0% has no minus sign and is not red.
+  const fell = changeText !== null && /[-−]/.test(changeText);
   return (
     <div className="rounded-lg border border-border bg-card p-4 text-card-foreground">
       {block.title ? <h3 className="text-sm text-muted-foreground">{block.title}</h3> : null}
@@ -29,13 +39,9 @@ function KpiCard({ block, format }: BlockComponentProps<z.output<typeof kpiCardP
         {format.number(value)}
         {unit && value !== null ? <span className="text-base font-normal">{unit}</span> : null}
       </p>
-      {typeof change === "number" ? (
-        <p className={`text-sm ${change < 0 ? "text-destructive" : "text-muted-foreground"}`}>
-          {format.number(change, {
-            style: "percent",
-            signDisplay: "exceptZero",
-            maximumFractionDigits: 1,
-          })}
+      {changeText !== null ? (
+        <p className={`text-sm ${fell ? "text-destructive" : "text-muted-foreground"}`}>
+          {changeText}
         </p>
       ) : null}
       {note ? <p className="mt-2 text-sm text-muted-foreground">{note}</p> : null}
