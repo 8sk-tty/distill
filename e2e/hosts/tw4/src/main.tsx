@@ -155,8 +155,11 @@ function App() {
 }
 
 void placeStyles().then(
-  () => {
-    createRoot(document.getElementById("root") as HTMLElement).render(<App />);
+  async () => {
+    // `?page=registry` shows the copied registry items instead; every other URL is the page above.
+    const Page =
+      params.get("page") === "registry" ? (await import("./registry-page.tsx")).RegistryPage : App;
+    createRoot(document.getElementById("root") as HTMLElement).render(<Page />);
     document.documentElement.dataset.hostReady = "true";
   },
   (error: unknown) => {
