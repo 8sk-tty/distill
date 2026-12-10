@@ -11,6 +11,7 @@ import {
   DataRow,
   FailedRow,
   frozenOffsets,
+  frozenWidthPx,
   PendingRow,
   ScrollRegion,
   Spacer,
@@ -18,6 +19,16 @@ import {
 } from "./parts.tsx";
 import { TotalBody, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
 import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtual-rows.ts";
+
+// The header never leaves the view, but it sits inside the scroll padding, so focusing one of its
+// buttons would make the browser scroll to get it out: the padding goes while such a button has the
+// focus. Not `scroll-margin` on the buttons, which would change how the page scrolls to them too.
+const NO_TOP_PADDING_FOR_HEADER_FOCUS = "ds:has-[thead_:focus]:scroll-pt-0!";
+const NO_LEFT_PADDING_FOR_FROZEN_FOCUS = "ds:has-[th[data-distill-frozen]_:focus]:scroll-pl-0!";
+
+/** A scroll region's classes: `base`, plus what frozen columns need. */
+const regionClass = (base: string, frozen: readonly number[]) =>
+  frozen.length ? `${base} ${NO_LEFT_PADDING_FOR_FROZEN_FOCUS}` : base;
 
 /** What the screen table reads rows from: inline rows or a ref dataset behind `getRow`. */
 export interface RowSource {
@@ -60,7 +71,12 @@ type LayoutProps = ScreenTableProps & {
 };
 
 export function ScreenTable(props: ScreenTableProps) {
-  const frozen = frozenOffsets(props.columns, props.frozenColumns);
+  // Nothing is frozen on the narrow tier: the frozen columns can be wider than a phone screen, and
+  // the other columns would be out of reach.
+  const frozen = frozenOffsets(
+    props.columns,
+    props.tier === "narrow" ? undefined : props.frozenColumns,
+  );
   // A hook, not a wrapper element: a table gaining or losing its total row must not remount
   // (the scroll position would be lost).
   const total = useShownTotalRow(props.totalRow, props.dataset);
@@ -156,7 +172,12 @@ function PlainTable(props: LayoutProps) {
   const rows: number[] = [];
   for (let i = 0; i < source.total; i++) rows.push(i);
   return (
-    <ScrollRegion label={label} className="ds:overflow-x-auto">
+    <ScrollRegion
+      label={label}
+      className={regionClass("ds:overflow-x-auto", frozen)}
+      // Scrolling something into view (keyboard focus) must stop right of the frozen columns.
+      style={{ scrollPaddingLeft: frozenWidthPx(columns, frozen) }}
+    >
       <TableElement
         columns={columns}
         sort={sort}
@@ -203,11 +224,17 @@ function InnerScrollTable(props: LayoutProps) {
   return (
     <ScrollRegion
       label={label}
-      className="ds:relative ds:overflow-auto"
-      // Scrolling something into view (keyboard focus) must stop above the pinned total row.
+      className={regionClass(
+        `ds:relative ds:overflow-auto ${NO_TOP_PADDING_FOR_HEADER_FOCUS}`,
+        frozen,
+      )}
+      // Scrolling something into view (keyboard focus) must stop clear of what stays put: the
+      // sticky header, the pinned total row and the frozen columns.
       style={{
         maxHeight: SCROLLER_MAX_HEIGHT_PX,
+        scrollPaddingTop: HEADER_HEIGHT_PX,
         scrollPaddingBottom: total ? ROW_HEIGHT_PX : undefined,
+        scrollPaddingLeft: frozenWidthPx(columns, frozen),
       }}
       regionRef={scrollerRef}
     >

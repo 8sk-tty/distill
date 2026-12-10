@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
+import { HEADER_HEIGHT_PX } from "../src/blocks/table/constants.ts";
 import { Table } from "../src/blocks/table/index.tsx";
 import { frozenColumnCount } from "../src/blocks/table/logic.ts";
 import { ScreenTable, type ScreenTableProps } from "../src/blocks/table/screen-table.tsx";
@@ -20,6 +21,7 @@ import type {
   Row,
   RowState,
   Target,
+  Tier,
 } from "../src/types.ts";
 
 const columns: Column[] = [
@@ -44,11 +46,17 @@ type TableProps = {
 function render(
   data: DatasetState | undefined,
   props?: TableProps,
-  options: { messages?: Messages; target?: Target; context?: boolean } = {},
+  options: {
+    messages?: Messages;
+    target?: Target;
+    context?: boolean;
+    tier?: Tier;
+    scrollElement?: HTMLElement;
+  } = {},
 ): string {
   const env: BlockEnvironment = {
     width: { kind: "grid", span: 12 },
-    scrollElement: undefined,
+    scrollElement: options.scrollElement,
     messages: options.messages ?? allMessages.en,
   };
   const blockProps: BlockComponentProps<TableProps | undefined> = {
@@ -56,7 +64,7 @@ function render(
     data,
     mode: "dashboard",
     target: options.target ?? "screen",
-    tier: "wide",
+    tier: options.tier ?? "wide",
     format,
     reportSettled: () => {},
   };
@@ -352,18 +360,77 @@ describe("total row: print page break", () => {
   });
 });
 
-describe("total row: focus is not hidden under the pinned row", () => {
-  const scroller = (html: string) => /<div[^>]*data-distill-table-scroller[^>]*>/.exec(html)![0];
+const scrollerTag = (html: string) => /<div[^>]*data-distill-table-scroller[^>]*>/.exec(html)![0];
+/** The narrow tier with a host element that scrolls: the paged table. */
+const hostPaged = { tier: "narrow", scrollElement: {} as HTMLElement } as const;
 
-  test("the inner scroller keeps one row of scroll padding at the bottom, none at the top", () => {
-    const tag = scroller(render(ref(), { totalRow }));
-    expect(tag).toContain(`scroll-padding-bottom:${ROW_HEIGHT_PX}px`);
-    expect(tag).not.toContain("scroll-padding-top");
+describe("total row: focus is not hidden under the pinned row", () => {
+  test("the inner scroller keeps one row of scroll padding at the bottom", () => {
+    expect(scrollerTag(render(ref(), { totalRow }))).toContain(
+      `scroll-padding-bottom:${ROW_HEIGHT_PX}px`,
+    );
   });
   test("only while a total row is pinned", () => {
-    expect(render(ref())).not.toContain("scroll-padding");
+    expect(render(ref())).not.toContain("scroll-padding-bottom");
     // plain table: the total row is not pinned
     expect(render(inline(3), { totalRow })).not.toContain("scroll-padding");
+  });
+});
+
+describe("focus is not hidden under the sticky header", () => {
+  const padding = `scroll-padding-top:${HEADER_HEIGHT_PX}px`;
+
+  test("the inner scroller always keeps the header's height of scroll padding at the top", () => {
+    expect(scrollerTag(render(ref()))).toContain(padding);
+    expect(scrollerTag(render(ref(), { totalRow }))).toContain(padding);
+    expect(scrollerTag(render(ref(), undefined, { tier: "narrow" }))).toContain(padding);
+  });
+  test("the other tables have no sticky header, and no top padding", () => {
+    expect(render(inline(3))).not.toContain("scroll-padding-top");
+    expect(render(ref(), undefined, hostPaged)).not.toContain("scroll-padding-top");
+  });
+});
+
+describe("focus is not hidden under the frozen columns", () => {
+  // widths: opened (datetime) 176, id 120
+  const props = { columns: ["opened", "id", "amount"], frozenColumns: 2 };
+
+  test("the plain table and the inner scroller pad their left by the frozen width", () => {
+    expect(scrollerTag(render(inline(2), props))).toContain("scroll-padding-left:296px");
+    expect(scrollerTag(render(ref(), props))).toContain("scroll-padding-left:296px");
+  });
+  test("only the columns that are in fact frozen count", () => {
+    const html = render(inline(1), { columns: ["id", "amount"], frozenColumns: 9 });
+    expect(scrollerTag(html)).toContain("scroll-padding-left:120px");
+  });
+  test("no left padding when nothing is frozen", () => {
+    for (const data of [inline(2), ref()]) {
+      expect(render(data)).not.toContain("scroll-padding-left");
+      expect(render(data, { columns: ["id"], frozenColumns: 1 })).not.toContain(
+        "scroll-padding-left",
+      );
+    }
+  });
+});
+
+describe("frozen columns are ignored on the narrow tier", () => {
+  const props = { frozenColumns: 2, totalRow };
+  const narrow = { tier: "narrow" } as const;
+
+  test.each([
+    ["plain table", inline(2), narrow],
+    ["inner scroller", ref(), narrow],
+    ["inner scroller with pending rows", ref({ total: 2 }, () => ({ state: "pending" })), narrow],
+    ["host-paged table", ref(), hostPaged],
+  ])("%s: no frozen cell, no left padding", (_, data, options) => {
+    const html = render(data, props, options);
+    expect(html).toContain("data-distill-table-scroller");
+    expect(frozenCells(html)).toHaveLength(0);
+    expect(html).not.toContain("scroll-padding-left");
+  });
+  test("the medium tier still freezes", () => {
+    const html = render(inline(2), props, { tier: "medium" });
+    expect(frozenCells(html).length).toBeGreaterThan(0);
   });
 });
 
@@ -459,7 +526,7 @@ describe("without the new props the markup is unchanged", () => {
     const html = render(virtual, undefined, { context: false });
     expect(render(virtual, { frozenColumns: 0 }, { context: false })).toBe(html);
     expect(html).toMatchInlineSnapshot(
-      `"<section aria-labelledby="_R_0_" class="ds:flex ds:min-w-0 ds:flex-col ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg) ds:in-data-[distill-target=print]:rounded-none ds:in-data-[distill-target=print]:border-x-0 ds:in-data-[distill-target=print]:px-0"><header class="ds:flex ds:flex-col ds:gap-1"><h3 id="_R_0_" class="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">Orders</h3></header><div><div tabindex="0" role="region" aria-label="Orders" class="ds:relative ds:overflow-auto ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)" style="max-height:404px" data-distill-table-scroller=""><table class="ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm" style="min-width:240px" aria-rowcount="2"><colgroup><col style="width:120px"/><col style="width:120px"/></colgroup><thead class="ds:table-header-group"><tr aria-rowindex="1" style="height:44px"><th scope="col" class="ds:font-semibold ds:border-0 ds:border-b ds:border-solid ds:border-border ds:text-left ds:sticky ds:top-0 ds:z-10 ds:bg-card ds:p-0" aria-sort="none"><button type="button" aria-label="Sort by ID" class="ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring) ds:focus-visible:-outline-offset-2 ds:justify-start" style="min-height:44px;height:44px" title="ID"><span class="ds:min-w-0 ds:truncate">ID</span><span aria-hidden="true" class="ds:inline-block ds:w-3 ds:shrink-0"></span></button></th><th scope="col" class="ds:font-semibold ds:border-0 ds:border-b ds:border-solid ds:border-border ds:text-right ds:sticky ds:top-0 ds:z-10 ds:bg-card ds:p-0" aria-sort="none"><button type="button" aria-label="Sort by Amount" class="ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring) ds:focus-visible:-outline-offset-2 ds:justify-end" style="min-height:44px;height:44px" title="Amount"><span class="ds:min-w-0 ds:truncate">Amount</span><span aria-hidden="true" class="ds:inline-block ds:w-3 ds:shrink-0"></span></button></th></tr></thead><tbody><tr aria-rowindex="2" aria-busy="true" style="height:36px"><td class="ds:truncate ds:px-3 ds:py-0 ds:border-0 ds:border-b ds:border-solid ds:border-border ds:text-left"><span aria-hidden="true" class="ds:block ds:h-3 ds:w-2/3 ds:rounded-sm ds:bg-border ds:motion-safe:animate-pulse"></span></td><td class="ds:truncate ds:px-3 ds:py-0 ds:border-0 ds:border-b ds:border-solid ds:border-border ds:text-right ds:[font-variant-numeric:tabular-nums]"><span aria-hidden="true" class="ds:block ds:h-3 ds:w-2/3 ds:rounded-sm ds:bg-border ds:motion-safe:animate-pulse"></span></td></tr></tbody></table></div></div></section>"`,
+      `"<section aria-labelledby="_R_0_" class="ds:flex ds:min-w-0 ds:flex-col ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg) ds:in-data-[distill-target=print]:rounded-none ds:in-data-[distill-target=print]:border-x-0 ds:in-data-[distill-target=print]:px-0"><header class="ds:flex ds:flex-col ds:gap-1"><h3 id="_R_0_" class="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">Orders</h3></header><div><div tabindex="0" role="region" aria-label="Orders" class="ds:relative ds:overflow-auto ds:has-[thead_:focus]:scroll-pt-0! ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)" style="max-height:404px;scroll-padding-top:44px" data-distill-table-scroller=""><table class="ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm" style="min-width:240px" aria-rowcount="2"><colgroup><col style="width:120px"/><col style="width:120px"/></colgroup><thead class="ds:table-header-group"><tr aria-rowindex="1" style="height:44px"><th scope="col" class="ds:font-semibold ds:border-0 ds:border-b ds:border-solid ds:border-border ds:text-left ds:sticky ds:top-0 ds:z-10 ds:bg-card ds:p-0" aria-sort="none"><button type="button" aria-label="Sort by ID" class="ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring) ds:focus-visible:-outline-offset-2 ds:justify-start" style="min-height:44px;height:44px" title="ID"><span class="ds:min-w-0 ds:truncate">ID</span><span aria-hidden="true" class="ds:inline-block ds:w-3 ds:shrink-0"></span></button></th><th scope="col" class="ds:font-semibold ds:border-0 ds:border-b ds:border-solid ds:border-border ds:text-right ds:sticky ds:top-0 ds:z-10 ds:bg-card ds:p-0" aria-sort="none"><button type="button" aria-label="Sort by Amount" class="ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring) ds:focus-visible:-outline-offset-2 ds:justify-end" style="min-height:44px;height:44px" title="Amount"><span class="ds:min-w-0 ds:truncate">Amount</span><span aria-hidden="true" class="ds:inline-block ds:w-3 ds:shrink-0"></span></button></th></tr></thead><tbody><tr aria-rowindex="2" aria-busy="true" style="height:36px"><td class="ds:truncate ds:px-3 ds:py-0 ds:border-0 ds:border-b ds:border-solid ds:border-border ds:text-left"><span aria-hidden="true" class="ds:block ds:h-3 ds:w-2/3 ds:rounded-sm ds:bg-border ds:motion-safe:animate-pulse"></span></td><td class="ds:truncate ds:px-3 ds:py-0 ds:border-0 ds:border-b ds:border-solid ds:border-border ds:text-right ds:[font-variant-numeric:tabular-nums]"><span aria-hidden="true" class="ds:block ds:h-3 ds:w-2/3 ds:rounded-sm ds:bg-border ds:motion-safe:animate-pulse"></span></td></tr></tbody></table></div></div></section>"`,
     );
   });
 });

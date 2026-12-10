@@ -65,10 +65,23 @@ describe("csv: layout", () => {
     expect(cellOf("string", 'say "hi"')).toBe('"say ""hi"""');
     expect(cellOf("string", "one\ntwo")).toBe('"one\ntwo"');
     expect(cellOf("string", "one\rtwo")).toBe('"one\rtwo"');
-    expect(cellOf("string", " plain; text ")).toBe(" plain; text ");
+    expect(cellOf("string", " plain text ")).toBe(" plain text ");
     expect(toCsv([{ key: "k", label: 'Size, "L"', type: "string" }], [])).toBe(
       `${BOM}"Size, ""L"""\r\n`,
     );
+  });
+
+  test("semicolons are quoted too: some spreadsheet locales split on them", () => {
+    expect(cellOf("string", "a;=1+1")).toBe('"a;=1+1"');
+    expect(toCsv([{ key: "k", label: "Size; cm", type: "string" }], [])).toBe(
+      `${BOM}"Size; cm"\r\n`,
+    );
+    // the formula guard first, then the quotes around it
+    expect(cellOf("string", "=a;b")).toBe(`"'=a;b"`);
+  });
+
+  test("tabs are quoted too: some imports split on them", () => {
+    expect(cellOf("string", "a\t=1+1")).toBe('"a\t=1+1"');
   });
 });
 
@@ -148,7 +161,7 @@ describe("csv: formula guard", () => {
     ["+81", "'+81"],
     ["-cmd", "'-cmd"],
     ["@SUM(A1)", "'@SUM(A1)"],
-    ["\tx", "'\tx"],
+    ["\tx", '"\'\tx"'],
     ["\rx", '"\'\rx"'],
     ["\nx", '"\'\nx"'],
     ['=HYPERLINK("u","t")', '"\'=HYPERLINK(""u"",""t"")"'],
@@ -241,6 +254,36 @@ describe("csv: file name", () => {
     expect(csvFileName("..", "orders")).toBe("orders.csv");
     expect(csvFileName("..", "..")).toBe("table.csv");
     expect(csvFileName("   ", " . ")).toBe("table.csv");
+  });
+
+  test("a title with no visible character falls back to the id", () => {
+    for (const unseen of ["\u200B", "\u200D", "\u2060", "\u00AD"]) {
+      expect(csvFileName(unseen, "orders")).toBe("orders.csv");
+      expect(csvFileName(` . ${unseen}${unseen} .${unseen} `, "orders")).toBe("orders.csv");
+    }
+    expect(csvFileName("\u200B\u200D\u2060\u00AD", "orders")).toBe("orders.csv");
+  });
+
+  test("an id with no visible character gives table.csv", () => {
+    expect(csvFileName(undefined, "\u200B")).toBe("table.csv");
+    expect(csvFileName("\u2060", " .\u00AD\u200D. ")).toBe("table.csv");
+  });
+
+  test("a cut that leaves no visible character counts as nothing left", () => {
+    expect(csvFileName(`${"\u200B".repeat(100)}abc`, "orders")).toBe("orders.csv");
+    expect(csvFileName(undefined, `${"\u00AD".repeat(100)}abc`)).toBe("table.csv");
+  });
+
+  test("invisible characters around visible text stay", () => {
+    expect(csvFileName("\u200BQ1\u2060", "t1")).toBe("\u200BQ1\u2060.csv");
+  });
+
+  test("the Braille blank U+2800 shows nothing either", () => {
+    expect(csvFileName("\u2800", "orders")).toBe("orders.csv");
+    expect(csvFileName(" .\u2800\u200B\u2800. ", "orders")).toBe("orders.csv");
+    expect(csvFileName(undefined, "\u2800")).toBe("table.csv");
+    // next to visible text it stays
+    expect(csvFileName("\u2800Q1", "t1")).toBe("\u2800Q1.csv");
   });
 
   test("trimmed before the cut, and the end again after it", () => {

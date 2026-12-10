@@ -5,7 +5,9 @@ import type { Column, Row } from "../../types.ts";
 const BOM = "\uFEFF";
 // A spreadsheet may run a text that starts like this as a formula.
 const FORMULA_START = /^[=+\-@\t\r\n]/;
-const NEEDS_QUOTES = /[",\r\n]/;
+// `;` and tab too: some spreadsheet locales and imports split on them, and `a;=1+1` would give a cell
+// that starts with `=`.
+const NEEDS_QUOTES = /[",;\t\r\n]/;
 // Also the bidi controls and line separators the schema keeps out of header text: with them a name
 // can read as another file type. Not all format characters: emoji and Persian text need ZWJ / ZWNJ.
 const NOT_IN_FILE_NAMES = /[\p{Cc}\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069<>:"/\\|?*]/gu;
@@ -14,6 +16,9 @@ const FILE_NAME_MAX_CODE_POINTS = 100;
 // starts; without it a long run of spaces inside a title takes quadratic time.
 const LEADING_BLANKS = /^[\s.]+/;
 const TRAILING_BLANKS = /(?<![\s.])[\s.]+$/;
+// A name of only these shows nothing: zero-width spaces and joiners, soft hyphens and the like, and
+// the Braille blank U+2800. Deliberately not every character that can look empty.
+const NOTHING_VISIBLE = /^[\p{Default_Ignorable_Code_Point}\s.⠀]*$/u;
 
 /** One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. */
 function field(value: string | number | boolean): string {
@@ -50,7 +55,9 @@ function fileNamePart(text: string): string {
   // `Array.from` splits by code point, so a surrogate pair is never cut in half.
   const cut = Array.from(trimmed).slice(0, FILE_NAME_MAX_CODE_POINTS).join("");
   // The cut can leave a space or a dot at the end.
-  return cut.replace(TRAILING_BLANKS, "");
+  const part = cut.replace(TRAILING_BLANKS, "");
+  // Tested, not removed: a name with visible text keeps its joiners.
+  return NOTHING_VISIBLE.test(part) ? "" : part;
 }
 
 export function csvFileName(title: string | undefined, id: string): string {
