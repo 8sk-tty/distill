@@ -421,8 +421,12 @@ class Store implements DataStore {
           throw new Error(
             `The resolver returned ${count} rows for page ${page}, which is not the last page of its total (${total})`,
           );
-        for (const row of result.rows) rows.push(row);
-        if (count === 0 || rows.length >= Math.min(total, cap))
+        // Each page is cut to the rows its announced size allows, as in snapshotState.
+        const allowed = Math.max(0, Math.min(REF_PAGE_SIZE, total - page * REF_PAGE_SIZE));
+        const n = Math.min(count, allowed);
+        for (let i = 0; i < n; i++) rows.push(result.rows[i] as Row);
+        // `n`, not `count`: a page past the total adds nothing and must end the loop.
+        if (n === 0 || rows.length >= Math.min(total, cap))
           return { rows: rows.slice(0, cap), total, truncated: total > cap };
       }
     } finally {
