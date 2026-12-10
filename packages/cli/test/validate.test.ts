@@ -158,6 +158,41 @@ describe("stdin", () => {
   });
 });
 
+describe("a leading UTF-8 BOM", () => {
+  const withBom = `\u{feff}${doc()}`;
+
+  test("is ignored in a file", () => {
+    const file = join(temp, "bom.json");
+    writeFileSync(file, withBom);
+    const run = validateJson([file]);
+    expect(run.first).toMatchObject({ valid: true, diagnostics: [] });
+    expect(run.exitCode).toBe(0);
+  });
+
+  test("is ignored on standard input", () => {
+    const run = validateJson(["-"], withBom);
+    expect(run.first).toMatchObject({ valid: true, diagnostics: [] });
+    expect(run.exitCode).toBe(0);
+  });
+});
+
+describe("an unexpected error", () => {
+  test("exits 2, not 1, with a short escaped message on stderr", () => {
+    // Fault injection from outside the CLI: writing the result throws.
+    const preload = join(temp, "broken-stdout.js");
+    writeFileSync(
+      preload,
+      'process.stdout.write = () => { throw new Error("boom " + String.fromCharCode(27)); };',
+    );
+    const run = Bun.spawnSync(
+      [process.execPath, "--conditions=distill-source", "--preload", preload, CLI, "validate", "-"],
+      { stdin: Buffer.from(doc()) },
+    );
+    expect(run.stderr.toString()).toBe("distill: unexpected error: boom \\u001b\n");
+    expect(run.exitCode).toBe(2);
+  });
+});
+
 describe("strict and tolerant", () => {
   test("an unknown key fails by default", () => {
     const run = validateJson(["-"], doc({ extra: 1 }));
@@ -256,6 +291,23 @@ describe("minRenderer advisory", () => {
     expect(run.exitCode).toBe(0);
   });
 
+  // Otherwise following the advice fails with `renderer_too_old`.
+  test.each([
+    ["the default version", []],
+    ["0.1.9", ["--renderer-version", "0.1.9"]],
+    ["a 0.2.0 prerelease", ["--renderer-version", "0.2.0-rc.1"]],
+  ])("with %s, it also says to pass --renderer-version 0.2.0", (_name, flags) => {
+    const run = validateJson([...flags, fixture("v02-features")]);
+    expect(run.first.advisories[0]?.message).toContain("--renderer-version 0.2.0");
+    expect(run.exitCode).toBe(0);
+  });
+
+  test.each([["0.2.0"], ["9.0.0"]])("with %s, it does not mention the flag", (version) => {
+    const run = validateJson(["--renderer-version", version, fixture("v02-features")]);
+    expect(run.first.advisories[0]?.message).toContain('"minRenderer": "0.2.0"');
+    expect(run.first.advisories[0]?.message).not.toContain("--renderer-version");
+  });
+
   test("no advisory when minRenderer is written", () => {
     const document = JSON.parse(readFileSync(fixture("v02-features"), "utf8"));
     document.minRenderer = "0.1.0";
@@ -277,6 +329,38 @@ describe("text output", () => {
     expect(run.stdout).toContain("unknown_block_type");
     for (const raw of ["\u001b", "\u0007", "\u009b", "\u{202e}"])
       expect(run.stdout).not.toContain(raw);
+  });
+});
+
+describe("--json output", () => {
+  const raw = [
+    "\u{7f}",
+    "\u{9b}",
+    "\u{61c}",
+    "\u{200f}",
+    "\u{2028}",
+    "\u{2029}",
+    "\u{202e}",
+    "\u{2066}",
+  ];
+  const hostile = { id: "a", type: `x${raw.join("")}` };
+  const input = doc({ root: { id: "root", type: "grid", children: [hostile] } });
+
+  test("escapes the characters that could drive the terminal", () => {
+    const run = distill(["validate", "--json", "-"], input);
+    for (const c of raw) expect(run.stdout).not.toContain(c);
+    expect(run.stdout).toContain("\\u202e");
+    expect(run.stdout).toContain('{\n  "results": [\n');
+  });
+
+  test("still parses to the same values as safeParseDocument", () => {
+    const { first } = validateJson(["-"], input);
+    const parsed = safeParseDocument(JSON.parse(input), {
+      strict: true,
+      rendererVersion: pkg.version,
+    });
+    expect(first.diagnostics).toEqual(JSON.parse(JSON.stringify(parsed.diagnostics)));
+    for (const c of raw) expect(first.diagnostics[0]?.message).toContain(c);
   });
 });
 

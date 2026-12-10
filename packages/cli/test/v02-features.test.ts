@@ -54,6 +54,10 @@ describe("not a v0.2 feature", () => {
   test.each([
     ["a v0.1 document", doc({}, [table({ pageSize: 10 })])],
     ["empty filters", doc({ filters: [] })],
+    // The tolerant parser drops a `report` that is not an object.
+    ["report: null", doc({ report: null })],
+    ["report that is an array", doc({ report: [] })],
+    ["report that is a string", doc({ report: "x" })],
     [
       "a table prop name on another block",
       doc({}, [{ id: "c", type: "custom", props: { csv: 1 } }]),
