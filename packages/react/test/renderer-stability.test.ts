@@ -82,12 +82,15 @@ describe("generation key (seam decision 1)", () => {
     expect(buildGenerationKey({ ...base, state: { ...state, switch: { s: "b" } } })).not.toBe(k);
     expect(buildGenerationKey({ ...base, state: { ...state, filters: { q: "a" } } })).not.toBe(k);
   });
-  test("a tier change alone does not change the key", () => {
+  test("a tier change changes the key (the mounted blocks change with the tier)", () => {
     const base = { version: 1, mode: "dashboard", target: "screen", state };
-    // through variables: `tier` is not part of the input type
-    const wide = { ...base, tier: "wide" };
-    const narrow = { ...base, tier: "narrow" };
-    expect(buildGenerationKey(narrow)).toBe(buildGenerationKey(wide));
+    const wide = buildGenerationKey({ ...base, tier: "wide" });
+    expect(buildGenerationKey({ ...base, tier: "narrow" })).not.toBe(wide);
+    expect(buildGenerationKey({ ...base, tier: "wide" })).toBe(wide);
+  });
+  test("tier is optional (the print copy passes none)", () => {
+    const base = { version: 1, mode: "report", target: "print", state: { switch: {}, sort: {} } };
+    expect(buildGenerationKey(base)).toBe('1|report|print|{"sort":{},"switch":{}}');
   });
   test("resolver identity is not an input; resolver availability is a sorted key string", () => {
     const fn = async () => ({ rows: [], total: 0 });
