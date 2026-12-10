@@ -520,3 +520,24 @@ describe("failed-row retry and a not-yet-attached scroll container (review round
     expect(html).toContain('aria-busy="true"');
   });
 });
+
+// Checked by `pnpm typecheck`, not at runtime.
+describe("Table props", () => {
+  test("block.props carries every table prop of the schema", () => {
+    type Props = NonNullable<Parameters<typeof Table>[0]["block"]["props"]>;
+    const read = (props: Props) => {
+      const totalRow: { label?: string | undefined } | undefined = props.totalRow;
+      const frozenColumns: number | undefined = props.frozenColumns;
+      const mobile: "scroll" | "cards" | undefined = props.mobile;
+      const csv: boolean | undefined = props.csv;
+      return { totalRow, frozenColumns, mobile, csv };
+    };
+    const props: Props = {
+      totalRow: { label: "Total", values: { amount: 1 } },
+      frozenColumns: 1,
+      mobile: "cards",
+      csv: true,
+    };
+    expect(read(props)).toEqual(props as ReturnType<typeof read>);
+  });
+});

@@ -1,6 +1,7 @@
 // Table block (design ch.4 / ch.5 / ch.7 / ch.9). Screen: inline and ref data, sort, virtual rows.
 // Print: native table with a repeated header. Sorting and row loading belong to the data layer:
 // this block only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows.
+import type { TableBlock } from "@8sk-tty/distill-schema";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { Messages, SpanWidth } from "../../internal/contracts.ts";
@@ -35,10 +36,7 @@ import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 
-interface TableProps {
-  columns?: string[] | undefined;
-  defaultSort?: unknown;
-}
+type TableProps = NonNullable<TableBlock["props"]>;
 
 interface ViewProps {
   block: BlockComponentProps<TableProps | undefined>["block"];
@@ -56,14 +54,18 @@ interface ViewProps {
 
 type SlotProps = ViewProps & { data: DatasetState | undefined };
 
-/** Mount point of the table toolbar (CSV export, view toggle, sort select), above the rows. */
+/**
+ * Mount point of the table toolbar (CSV export, view toggle), above the rows. The mobile sort select
+ * is not here: it renders inside `TableCardViewSlot`.
+ */
 export function TableToolbarSlot(_props: SlotProps): ReactNode {
   return null;
 }
 
 /**
- * Mount point of the card view, which replaces the rows when the view is "cards". It then also has
- * to report the settled status (`reportSettled`), as the row views do.
+ * Mount point of the card view, which replaces the rows when the view is "cards". The mobile sort
+ * select renders inside it. It also has to report the settled status (`reportSettled`), as the row
+ * views do.
  */
 export function TableCardViewSlot(_props: SlotProps): ReactNode {
   return null;

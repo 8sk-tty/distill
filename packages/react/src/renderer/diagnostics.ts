@@ -65,6 +65,7 @@ export function nodeFallback(
   if (node.status !== "ok") return undefined;
   const b = node.block;
   if (isUndrawnType(b.type)) return { kind: "unsupported" };
+  // Unreachable through DistillRenderer, which re-parses with the same `blocks`; a safe fallback.
   if (b.type === "custom" && !customNames.has(b.name)) return { kind: "unsupported" };
   if (b.type === "chart" && !SUPPORTED_CHART_TYPES.includes(b.props.chartType))
     return { kind: "unsupported" };
@@ -94,7 +95,8 @@ function firstUndrawnNodes(root: BlockNode): Map<string, { path: string; blockId
 /**
  * Capability checks: what this renderer version cannot draw (url datasets, reserved chart types,
  * `control: "segmented"`, `filters`, `mode: "slides"`). Hidden blocks (R3) are skipped.
- * `customNames`: the registered custom blocks.
+ * `_customNames` is unused: the parser already reports an unregistered name
+ * (`unknown_custom_block`). The parameter stays so that callers do not change.
  */
 export function analyzeCapabilities(
   document: ParsedDocument,
