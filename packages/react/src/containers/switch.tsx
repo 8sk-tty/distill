@@ -45,7 +45,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   const isStatic = isStaticOutput(ctx.mode, ctx.target);
   // Only candidates that render something are offered (no empty tab / option, no lone heading); the same
   // rule planGrid uses. A selection that renders nothing falls back like a stale id. They follow `order`
-  // like grid cells, so the first one in that order is the one shown by default.
+  // like grid cells; the one shown by default is the first in document order.
   const output = resolveSwitch({
     childNodes,
     mode: ctx.mode,

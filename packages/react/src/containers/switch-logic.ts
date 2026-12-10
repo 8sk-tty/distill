@@ -228,7 +228,8 @@ export function offeredCandidates(
 
 /**
  * What a switch shows: the offered candidates (they follow `order` like grid cells), the selected
- * one and the cells. Undefined when nothing is offered. The component and the page break
+ * one and the cells. The default selection ignores `order`: it is taken in document order, so it is
+ * the same at every width and in print. Undefined when nothing is offered. The component and the page break
  * calculation both use it, so they agree on what prints.
  */
 export function resolveSwitch(input: {
@@ -242,7 +243,11 @@ export function resolveSwitch(input: {
   const { childNodes, mode, tier, isStatic, props, stateId } = input;
   const ordered = applyOrder(childNodes, mode, tier);
   const candidates = offeredCandidates(ordered, mode, isStatic, tier);
-  const selected = selectedCandidate(candidates, stateId, props.defaultValue);
+  // By node, not by id: a duplicate id is replaced according to the displayed sequence.
+  const inDocumentOrder = [...candidates].sort(
+    (a, b) => childNodes.indexOf(a.node) - childNodes.indexOf(b.node),
+  );
+  const selected = selectedCandidate(inDocumentOrder, stateId, props.defaultValue);
   if (!selected) return undefined;
   return {
     candidates,
