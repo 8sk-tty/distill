@@ -23,6 +23,11 @@ export function displayedColumns(
   return out;
 }
 
+/** `props.frozenColumns` against the displayed columns: at least one column always scrolls. */
+export function frozenColumnCount(requested: number | undefined, displayed: number): number {
+  return Math.max(0, Math.min(requested ?? 0, displayed - 1));
+}
+
 // ---------------------------------------------------------------------------------------
 // Sort
 // ---------------------------------------------------------------------------------------

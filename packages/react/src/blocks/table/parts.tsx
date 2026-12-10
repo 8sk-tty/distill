@@ -10,9 +10,12 @@ import {
   HEADER_HEIGHT_PX,
   MIN_COLUMN_WIDTH_PX,
 } from "./constants.ts";
-import { ariaSortFor } from "./logic.ts";
+import { ariaSortFor, frozenColumnCount } from "./logic.ts";
 
+export const TABLE_CLASS = "ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm";
 const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
+// A frozen body cell: above the cells that scroll under it, below the pinned total row and the header.
+const FROZEN_CELL = "ds:sticky ds:z-1 ds:bg-card";
 const SKELETON_BAR = "ds:bg-border ds:motion-safe:animate-pulse";
 // outline (not ring), explicit colour
 const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
@@ -43,7 +46,26 @@ export function columnWidthPx(column: Column): number {
   return MIN_COLUMN_WIDTH_PX;
 }
 
-function cellClass(column: Column): string {
+/**
+ * Screen only: the `left` offset of each frozen column. The summed widths are exact where it matters:
+ * a cell only sticks when the table overflows, and the table is then as wide as its columns ask for.
+ */
+export function frozenOffsets(columns: readonly Column[], requested: number | undefined): number[] {
+  const offsets: number[] = [];
+  let left = 0;
+  for (const column of columns.slice(0, frozenColumnCount(requested, columns.length))) {
+    offsets.push(left);
+    left += columnWidthPx(column);
+  }
+  return offsets;
+}
+
+/** Attributes of a frozen cell; none for a cell that scrolls. */
+export function frozenAttrs(left: number | undefined) {
+  return left === undefined ? {} : { "data-distill-frozen": "", style: { left } };
+}
+
+export function cellClass(column: Column): string {
   return [
     "ds:truncate ds:px-3 ds:py-0",
     BORDER,
@@ -52,6 +74,10 @@ function cellClass(column: Column): string {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+function bodyCellClass(column: Column, left: number | undefined): string {
+  return left === undefined ? cellClass(column) : `${cellClass(column)} ${FROZEN_CELL}`;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -67,8 +93,10 @@ export interface TableElementProps {
   sortByLabel?: string;
   /** Header stays visible in the inner scroller. */
   sticky?: boolean;
-  /** Total body rows, set for virtual rows (`aria-rowcount` counts the header row too). */
+  /** Total body rows (the total row included), set for virtual rows (`aria-rowcount` counts the header row too). */
   rowCount?: number | undefined;
+  /** Screen only: `left` offsets of the frozen columns (`frozenOffsets`). */
+  frozen?: readonly number[] | undefined;
   children: ReactNode;
 }
 
@@ -79,6 +107,7 @@ export function TableElement({
   sortByLabel,
   sticky = false,
   rowCount,
+  frozen,
   children,
 }: TableElementProps) {
   const style: CSSProperties = onSort
@@ -86,7 +115,7 @@ export function TableElement({
     : {};
   return (
     <table
-      className="ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm"
+      className={TABLE_CLASS}
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}
     >
@@ -102,14 +131,19 @@ export function TableElement({
           aria-rowindex={rowCount === undefined ? undefined : 1}
           style={{ height: HEADER_HEIGHT_PX }}
         >
-          {columns.map((column) => {
+          {columns.map((column, index) => {
             const label = labelOf(column);
+            const left = frozen?.[index];
             const dir = onSort ? ariaSortFor(sort, column.key) : "none";
             const thClass = [
               "ds:font-semibold",
               BORDER,
               ALIGN_CLASS[alignOf(column)],
-              sticky ? "ds:sticky ds:top-0 ds:z-10 ds:bg-card" : "",
+              left === undefined
+                ? sticky
+                  ? "ds:sticky ds:top-0 ds:z-10 ds:bg-card"
+                  : ""
+                : `ds:sticky ds:z-20 ds:bg-card${sticky ? " ds:top-0" : ""}`,
               onSort ? "ds:p-0" : "ds:truncate ds:px-3 ds:py-0",
             ]
               .filter(Boolean)
@@ -121,6 +155,7 @@ export function TableElement({
                 className={thClass}
                 aria-sort={onSort ? dir : undefined}
                 title={onSort ? undefined : label}
+                {...frozenAttrs(left)}
               >
                 {onSort ? (
                   <button
@@ -161,6 +196,7 @@ export function DataRow({
   format,
   rowIndex,
   print = false,
+  frozen,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -168,6 +204,7 @@ export function DataRow({
   /** 1-based `aria-rowindex` (header = 1), set for virtual rows only. */
   rowIndex?: number | undefined;
   print?: boolean;
+  frozen?: readonly number[] | undefined;
 }) {
   return (
     <tr
@@ -175,10 +212,16 @@ export function DataRow({
       className={print ? "ds:break-inside-avoid" : undefined}
       style={{ height: ROW_HEIGHT_PX }}
     >
-      {columns.map((column) => {
+      {columns.map((column, index) => {
         const text = format.cell(row[column.key], column);
+        const left = frozen?.[index];
         return (
-          <td key={column.key} className={cellClass(column)} title={text}>
+          <td
+            key={column.key}
+            className={bodyCellClass(column, left)}
+            title={text}
+            {...frozenAttrs(left)}
+          >
             {text}
           </td>
         );
@@ -190,15 +233,21 @@ export function DataRow({
 export function PendingRow({
   columns,
   rowIndex,
+  frozen,
 }: {
   columns: readonly Column[];
   rowIndex?: number | undefined;
+  frozen?: readonly number[] | undefined;
 }) {
   return (
     <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: ROW_HEIGHT_PX }}>
-      {columns.map((column) => (
+      {columns.map((column, index) => (
         // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell, not an interactive control
-        <td key={column.key} className={cellClass(column)}>
+        <td
+          key={column.key}
+          className={bodyCellClass(column, frozen?.[index])}
+          {...frozenAttrs(frozen?.[index])}
+        >
           <span
             aria-hidden="true"
             className={`ds:block ds:h-3 ds:w-2/3 ds:rounded-sm ${SKELETON_BAR}`}
