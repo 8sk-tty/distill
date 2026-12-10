@@ -7,6 +7,8 @@ import {
   insightPropsSchema,
   kpiGridPropsSchema,
   markdownPropsSchema,
+  sectionPropsSchema,
+  stackPropsSchema,
   switchPropsSchema,
   tablePropsSchema,
 } from "./props.ts";
@@ -33,8 +35,14 @@ export const BLOCK_TYPES = [
   "insight",
   "markdown",
   "custom",
+  "stack",
+  "section",
+  "page_break",
 ] as const;
-export const CONTAINER_TYPES = ["grid", "switch"] as const;
+/** Blocks that hold `children`. */
+export const CONTAINER_TYPES = ["grid", "switch", "stack", "section"] as const;
+/** Containers that can be the root of a document (ADR 0002 D-3). */
+export const ROOT_TYPES = ["grid", "switch"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 function baseShape() {
@@ -84,6 +92,20 @@ export function buildBlockSchemas<C extends z.ZodType>(children: C) {
       name: z.string().min(1),
       props: z.unknown().optional(),
     }),
+    stack: extensible({
+      ...base,
+      type: z.literal("stack"),
+      props: stackPropsSchema.optional(),
+      children,
+    }),
+    section: extensible({
+      ...base,
+      type: z.literal("section"),
+      props: sectionPropsSchema.optional(),
+      children,
+    }),
+    // No props: writing them is an unknown key.
+    page_break: extensible({ ...base, type: z.literal("page_break") }),
   };
 }
 
@@ -110,6 +132,9 @@ export type TableBlock = NodeOutput<"table">;
 export type InsightBlock = NodeOutput<"insight">;
 export type MarkdownBlock = NodeOutput<"markdown">;
 export type CustomBlock = NodeOutput<"custom">;
+export type StackBlock = WithoutChildren<NodeOutput<"stack">>;
+export type SectionBlock = WithoutChildren<NodeOutput<"section">>;
+export type PageBreakBlock = NodeOutput<"page_break">;
 
 /** A validated block without its children (see `BlockNode` for the tree). */
 export type Block =
@@ -120,12 +145,17 @@ export type Block =
   | TableBlock
   | InsightBlock
   | MarkdownBlock
-  | CustomBlock;
+  | CustomBlock
+  | StackBlock
+  | SectionBlock
+  | PageBreakBlock;
 
 /** Authoring types: a document as written by a batch job. */
 export type ContainerBlockInput = (GridBlock | SwitchBlock) & { children: BlockInput[] };
 export type BlockInput =
   | ContainerBlockInput
+  | ((StackBlock | SectionBlock) & { children: BlockInput[] })
+  | PageBreakBlock
   | KpiGridBlock
   | ChartBlock
   | TableBlock

@@ -9,7 +9,11 @@ import {
 import { datasetSchema, type Dataset } from "./dataset.ts";
 import { extensible } from "./extensible.ts";
 import { filterSchema, type Filter } from "./filter.ts";
+import { headerText } from "./header-text.ts";
 import { semverSchema } from "./semver.ts";
+
+// Only the shape; whether the date exists is a semantic check (`period_invalid`).
+const periodDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
 
 export const metaSchema = z.strictObject({
   title: z.string(),
@@ -21,9 +25,21 @@ export const metaSchema = z.strictObject({
     .regex(/^[A-Z]{3}$/, "ISO 4217 code in upper case")
     .optional(),
   timezone: z.string().min(1).optional(),
+  /** The period the report covers; both ends are included. */
+  period: z.strictObject({ from: periodDate, to: periodDate }).optional(),
+  author: headerText(100).optional(),
+  confidentiality: headerText(100).optional(),
 });
 
 export type Meta = z.output<typeof metaSchema>;
+
+/** How the document is laid out as a report. Defaults are up to the renderer. No `x-*` keys. */
+export const reportSchema = z.strictObject({
+  cover: z.boolean().optional(),
+  pageNumbers: z.boolean().optional(),
+});
+
+export type ReportOptions = z.output<typeof reportSchema>;
 
 /** Top-level fields other than the tree; used by the tolerant parser for the envelope. */
 export const envelopeSchema = extensible({
@@ -33,6 +49,7 @@ export const envelopeSchema = extensible({
   meta: z.unknown(),
   datasets: z.unknown().optional(),
   filters: z.unknown().optional(),
+  report: z.unknown().optional(),
   root: z.unknown(),
 });
 
@@ -64,6 +81,9 @@ export function documentSchema(options: DocumentSchemaOptions = {}): z.ZodType<D
     s.table,
     s.insight,
     s.markdown,
+    s.stack,
+    s.section,
+    s.page_break,
     ...customs,
   ]);
 
@@ -74,6 +94,7 @@ export function documentSchema(options: DocumentSchemaOptions = {}): z.ZodType<D
     meta: metaSchema,
     datasets: z.record(z.string(), datasetSchema).optional(),
     filters: z.array(filterSchema).optional(),
+    report: reportSchema.optional(),
     root: z.union([s.grid, s.switch]),
   });
   if (blocks.length === 0) cachedDefault = schema;
@@ -88,6 +109,7 @@ export interface DistillDocument {
   meta: Meta;
   datasets?: Record<string, Dataset>;
   filters?: Filter[];
+  report?: ReportOptions;
   root: ContainerBlockInput;
 }
 

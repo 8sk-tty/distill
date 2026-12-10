@@ -1206,6 +1206,9 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                     },
                     "type": "array",
                   },
+                  "csv": {
+                    "type": "boolean",
+                  },
                   "defaultSort": {
                     "items": {
                       "additionalProperties": false,
@@ -1229,6 +1232,43 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                       "type": "object",
                     },
                     "type": "array",
+                  },
+                  "frozenColumns": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                  "mobile": {
+                    "enum": [
+                      "scroll",
+                      "cards",
+                    ],
+                    "type": "string",
+                  },
+                  "totalRow": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "label": {
+                        "type": "string",
+                      },
+                      "values": {
+                        "additionalProperties": {
+                          "type": [
+                            "string",
+                            "number",
+                            "null",
+                          ],
+                        },
+                        "propertyNames": {
+                          "type": "string",
+                        },
+                        "type": "object",
+                      },
+                    },
+                    "required": [
+                      "values",
+                    ],
+                    "type": "object",
                   },
                 },
                 "type": "object",
@@ -1656,6 +1696,549 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "id",
               "type",
               "props",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {},
+            },
+            "properties": {
+              "children": {
+                "$ref": "#/$defs/__schema1",
+              },
+              "dataset": {
+                "minLength": 1,
+                "type": "string",
+              },
+              "description": {
+                "type": "string",
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string",
+              },
+              "layout": {
+                "additionalProperties": false,
+                "properties": {
+                  "colSpan": {
+                    "maximum": 12,
+                    "minimum": 1,
+                    "type": "integer",
+                  },
+                  "dashboard": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "medium": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "hidden": {
+                        "type": "boolean",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "narrow": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "hidden": {
+                        "type": "boolean",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "report": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "slides": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                      "template": {
+                        "enum": [
+                          "cover",
+                          "hero",
+                          "two-column",
+                          "kpi-chart",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "type": "object",
+                  },
+                },
+                "type": "object",
+              },
+              "print": {
+                "additionalProperties": false,
+                "properties": {
+                  "breakBefore": {
+                    "type": "boolean",
+                  },
+                  "keepTogether": {
+                    "type": "boolean",
+                  },
+                  "maxRows": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                },
+                "type": "object",
+              },
+              "props": {
+                "additionalProperties": false,
+                "properties": {
+                  "align": {
+                    "enum": [
+                      "start",
+                      "center",
+                      "end",
+                      "stretch",
+                    ],
+                    "type": "string",
+                  },
+                  "direction": {
+                    "enum": [
+                      "vertical",
+                      "horizontal",
+                    ],
+                    "type": "string",
+                  },
+                  "gap": {
+                    "enum": [
+                      "none",
+                      "sm",
+                      "md",
+                      "lg",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "type": "object",
+              },
+              "title": {
+                "type": "string",
+              },
+              "type": {
+                "const": "stack",
+                "type": "string",
+              },
+              "visibility": {
+                "items": {
+                  "enum": [
+                    "dashboard",
+                    "report",
+                    "slides",
+                  ],
+                  "type": "string",
+                },
+                "type": "array",
+              },
+            },
+            "required": [
+              "id",
+              "type",
+              "children",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {},
+            },
+            "properties": {
+              "children": {
+                "$ref": "#/$defs/__schema1",
+              },
+              "dataset": {
+                "minLength": 1,
+                "type": "string",
+              },
+              "description": {
+                "type": "string",
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string",
+              },
+              "layout": {
+                "additionalProperties": false,
+                "properties": {
+                  "colSpan": {
+                    "maximum": 12,
+                    "minimum": 1,
+                    "type": "integer",
+                  },
+                  "dashboard": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "medium": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "hidden": {
+                        "type": "boolean",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "narrow": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "hidden": {
+                        "type": "boolean",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "report": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "slides": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                      "template": {
+                        "enum": [
+                          "cover",
+                          "hero",
+                          "two-column",
+                          "kpi-chart",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "type": "object",
+                  },
+                },
+                "type": "object",
+              },
+              "print": {
+                "additionalProperties": false,
+                "properties": {
+                  "breakBefore": {
+                    "type": "boolean",
+                  },
+                  "keepTogether": {
+                    "type": "boolean",
+                  },
+                  "maxRows": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                },
+                "type": "object",
+              },
+              "props": {
+                "additionalProperties": false,
+                "properties": {
+                  "numbered": {
+                    "type": "boolean",
+                  },
+                },
+                "type": "object",
+              },
+              "title": {
+                "type": "string",
+              },
+              "type": {
+                "const": "section",
+                "type": "string",
+              },
+              "visibility": {
+                "items": {
+                  "enum": [
+                    "dashboard",
+                    "report",
+                    "slides",
+                  ],
+                  "type": "string",
+                },
+                "type": "array",
+              },
+            },
+            "required": [
+              "id",
+              "type",
+              "children",
+            ],
+            "type": "object",
+          },
+          {
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {},
+            },
+            "properties": {
+              "dataset": {
+                "minLength": 1,
+                "type": "string",
+              },
+              "description": {
+                "type": "string",
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string",
+              },
+              "layout": {
+                "additionalProperties": false,
+                "properties": {
+                  "colSpan": {
+                    "maximum": 12,
+                    "minimum": 1,
+                    "type": "integer",
+                  },
+                  "dashboard": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "medium": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "hidden": {
+                        "type": "boolean",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "narrow": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "hidden": {
+                        "type": "boolean",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "report": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                    },
+                    "type": "object",
+                  },
+                  "slides": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colSpan": {
+                        "maximum": 12,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "order": {
+                        "maximum": 9007199254740991,
+                        "minimum": -9007199254740991,
+                        "type": "integer",
+                      },
+                      "template": {
+                        "enum": [
+                          "cover",
+                          "hero",
+                          "two-column",
+                          "kpi-chart",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "type": "object",
+                  },
+                },
+                "type": "object",
+              },
+              "print": {
+                "additionalProperties": false,
+                "properties": {
+                  "breakBefore": {
+                    "type": "boolean",
+                  },
+                  "keepTogether": {
+                    "type": "boolean",
+                  },
+                  "maxRows": {
+                    "maximum": 9007199254740991,
+                    "minimum": 0,
+                    "type": "integer",
+                  },
+                },
+                "type": "object",
+              },
+              "title": {
+                "type": "string",
+              },
+              "type": {
+                "const": "page_break",
+                "type": "string",
+              },
+              "visibility": {
+                "items": {
+                  "enum": [
+                    "dashboard",
+                    "report",
+                    "slides",
+                  ],
+                  "type": "string",
+                },
+                "type": "array",
+              },
+            },
+            "required": [
+              "id",
+              "type",
             ],
             "type": "object",
           },
@@ -2178,6 +2761,31 @@ exports[`toJSONSchema matches the snapshot 1`] = `
             },
             "type": "array",
           },
+          "defaultValue": {
+            "anyOf": [
+              {
+                "type": "string",
+              },
+              {
+                "items": {
+                  "type": "string",
+                },
+                "type": "array",
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "type": "string",
+                  },
+                  "to": {
+                    "type": "string",
+                  },
+                },
+                "type": "object",
+              },
+            ],
+          },
           "id": {
             "minLength": 1,
             "type": "string",
@@ -2213,6 +2821,18 @@ exports[`toJSONSchema matches the snapshot 1`] = `
     "meta": {
       "additionalProperties": false,
       "properties": {
+        "author": {
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+          "type": "string",
+        },
+        "confidentiality": {
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+          "type": "string",
+        },
         "currency": {
           "pattern": "^[A-Z]{3}$",
           "type": "string",
@@ -2225,6 +2845,24 @@ exports[`toJSONSchema matches the snapshot 1`] = `
         "locale": {
           "minLength": 1,
           "type": "string",
+        },
+        "period": {
+          "additionalProperties": false,
+          "properties": {
+            "from": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string",
+            },
+            "to": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string",
+            },
+          },
+          "required": [
+            "from",
+            "to",
+          ],
+          "type": "object",
         },
         "subtitle": {
           "type": "string",
@@ -2245,6 +2883,18 @@ exports[`toJSONSchema matches the snapshot 1`] = `
     "minRenderer": {
       "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
       "type": "string",
+    },
+    "report": {
+      "additionalProperties": false,
+      "properties": {
+        "cover": {
+          "type": "boolean",
+        },
+        "pageNumbers": {
+          "type": "boolean",
+        },
+      },
+      "type": "object",
     },
     "root": {
       "anyOf": [

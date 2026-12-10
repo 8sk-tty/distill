@@ -5,6 +5,7 @@ import {
   safeParseDocument,
   toJSONSchema,
   type BlockNode,
+  type Diagnostic,
   type DiagnosticCode,
   type DistillDocument,
   type FilterValue,
@@ -40,7 +41,14 @@ const okIds = (input: unknown) =>
   flatten(parse(input).document.root).flatMap((n) => (n.status === "ok" ? [n.block.id] : []));
 
 describe("v0.2 diagnostics: warning in tolerant mode, error in strict mode", () => {
-  const cases: [FixtureCategory, string, DiagnosticCode, string, (string | number)[]][] = [
+  type Case = [
+    FixtureCategory,
+    string,
+    DiagnosticCode,
+    Diagnostic["category"],
+    (string | number)[],
+  ];
+  const cases: Case[] = [
     ["semantic", "period-reversed", "period_invalid", "semantic", ["meta", "period"]],
     ["semantic", "filter-duplicate-id", "filter_duplicate_id", "semantic", ["filters", 0, "id"]],
     [
@@ -85,9 +93,10 @@ describe("v0.2 diagnostics: warning in tolerant mode, error in strict mode", () 
       for (const strict of [false, true]) {
         const { diagnostics } = parse(input, strict);
         expect(diagnostics[0]?.path).toEqual(path);
-        expect(diagnostics.map((d) => [d.code, d.severity, d.category])).toEqual(
-          diagnostics.map(() => [code, strict ? "error" : "warning", kind]),
-        );
+        const severity: Diagnostic["severity"] = strict ? "error" : "warning";
+        expect(
+          diagnostics.map((d) => ({ code: d.code, severity: d.severity, category: d.category })),
+        ).toEqual(diagnostics.map(() => ({ code, severity, category: kind })));
       }
     });
   }
@@ -276,7 +285,6 @@ describe("filters", () => {
   const datasets = {
     d: { type: "inline", columns, rows: [] },
     r: { type: "ref", sourceKey: "k", columns },
-    broken: { type: "inline", columns: "no", rows: [] },
   };
   const one = (filter: Record<string, unknown>) =>
     doc({
@@ -319,7 +327,10 @@ describe("filters", () => {
   });
 
   test("a binding to an unusable dataset is removed", () => {
-    const input = one({ type: "search", bindings: bindTo("broken", "name") });
+    const input = {
+      ...one({ type: "search", bindings: bindTo("broken", "name") }),
+      datasets: { broken: { type: "inline", columns: "no", rows: [] } },
+    };
     expect(codes(input)).toContain("filter_binding_invalid");
     expect(parse(input).document.filters).toEqual([]);
   });
