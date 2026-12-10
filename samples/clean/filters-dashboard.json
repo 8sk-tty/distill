@@ -22,7 +22,10 @@
         {
           "key": "year",
           "label": "Year",
-          "type": "number"
+          "type": "number",
+          "format": {
+            "useGrouping": false
+          }
         },
         {
           "key": "region",

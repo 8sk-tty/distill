@@ -35,7 +35,14 @@ const FILTER_TYPES = ["select", "multi_select", "date_range", "search"];
 
 /** `gte` is inclusive, `lt` exclusive. A bound with a time is an instant; a bare date compares as text. */
 function inRange(value: string, { gte, lt }: { gte?: string; lt?: string }): boolean {
-  const key = (s: string) => (s.includes("T") ? Date.parse(s) : s);
+  const timed = value.includes("T");
+  for (const bound of [gte, lt]) {
+    // A date against a datetime would compare as NaN and silently match nothing.
+    if (bound !== undefined && bound.includes("T") !== timed) {
+      throw new Error(`range bound ${bound} does not fit the value ${value}`);
+    }
+  }
+  const key = (s: string) => (timed ? Date.parse(s) : s);
   return (
     (gte === undefined || key(value) >= key(gte)) && (lt === undefined || key(value) < key(lt))
   );
@@ -67,11 +74,15 @@ function compare(a: Row[string], b: Row[string]): number {
 }
 
 /** A resolver over `rows`, plus the log of the queries it received (in call order). */
-export function recordedResolver(rows: Row[]) {
+export function recordedResolver(
+  rows: Row[],
+  /** The columns a query may name. Pass it when `rows` is empty. */
+  fields: string[] = rows.flatMap((row) => Object.keys(row)),
+) {
   const queries: RecordedQuery[] = [];
-  const fields = new Set(rows.flatMap((row) => Object.keys(row)));
+  const known = new Set(fields);
   const allowed = (field: string) => {
-    if (!fields.has(field)) throw new Error(`unknown field: ${field}`);
+    if (!known.has(field)) throw new Error(`unknown field: ${field}`);
   };
 
   const resolver = async ({ signal, ...query }: ResolverQuery) => {
@@ -82,6 +93,7 @@ export function recordedResolver(rows: Row[]) {
     for (const filter of filters) {
       if (!FILTER_TYPES.includes(filter.type))
         throw new Error(`unknown filter type: ${filter.type}`);
+      if (filter.conditions.length === 0) throw new Error(`filter ${filter.id} has no conditions`);
       for (const condition of filter.conditions) allowed(condition.field);
     }
     for (const { field } of sort) allowed(field);
