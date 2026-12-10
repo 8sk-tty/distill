@@ -23,7 +23,7 @@
 | 厳格モード（strict） | 未知のキーもエラーにする検証。Playground・CLI・公開 JSON Schema で使う | — |
 | 寛容な検証 | 実行時の既定の検証。未知のキーは無視して警告にする | ゆるいモード |
 | 印刷パイプライン | `print()` から `window.print()` までの手順（印刷用ツリーを作る → 取得 → 描画完了 → 印刷 → 破棄） | PDF 出力（PDF はその結果の一つ） |
-| 印刷用ツリー | `mode="report"`・`target="print"` で画面外に組む描画ツリー | 印刷プレビュー |
+| 印刷用ツリー | `target="print"` で画面外に組む描画ツリー。`mode` は `"report"`、スライドの印刷では `"slides"`（M4） | 印刷プレビュー |
 | 描画完了（ready） | 表示中の全ブロックが落ち着き、フォントと2フレームの待ちが終わった状態。`onReady` と `data-distill-ready` で知らせる | ロード完了 |
 | 落ち着く（settled） | ブロックが success / empty / error のどれかになること。カスタムブロックは `reportSettled` で知らせる | 完了（ready と紛らわしいため） |
 | sentiment | KPI の色を決める良し悪し（positive / negative / neutral）。値の増減の向きとは別 | トレンド、増減 |
