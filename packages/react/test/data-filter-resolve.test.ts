@@ -84,7 +84,9 @@ describe("encoding (D-1)", () => {
 describe("datetime ranges use the day bounds of meta.timezone", () => {
   const range = (from: string, to: string, timezone?: string) =>
     conditions({ times: { from, to } }, timezone);
-  const expected = (gte: string, lt: string) => [{ field: "at", op: "range", value: { gte, lt } }];
+  const expected = (gte: string, lt: string) => [
+    { field: "at", op: "range" as const, value: { gte, lt } },
+  ];
 
   test("missing or invalid time zone: UTC", () => {
     const utc = expected("2026-01-01T00:00:00+00:00", "2026-01-02T00:00:00+00:00");
@@ -118,9 +120,9 @@ describe("datetime ranges use the day bounds of meta.timezone", () => {
   });
 
   test("a day whose midnight happens twice starts at the first one", () => {
-    // Cuba moves from 01:00 back to 00:00 on 2026-11-01.
-    expect(range("2026-11-01", "2026-11-01", "America/Havana")).toEqual(
-      expected("2026-11-01T00:00:00-04:00", "2026-11-02T00:00:00-05:00"),
+    // The Azores move from 01:00 back to 00:00 on 2026-10-25.
+    expect(range("2026-10-25", "2026-10-25", "Atlantic/Azores")).toEqual(
+      expected("2026-10-25T00:00:00+00:00", "2026-10-26T00:00:00-01:00"),
     );
   });
 
@@ -133,15 +135,15 @@ describe("datetime ranges use the day bounds of meta.timezone", () => {
 
 describe("what yields no condition", () => {
   test("empty values", () => {
-    for (const filters of [
+    const empty: FilterState[] = [
       { sel: "" },
       { selN: "" },
       { multi: [] },
       { days: {} },
       { q: "" },
       { q: "  \t　 " },
-    ] satisfies FilterState[])
-      expect(resolve(filters)).toEqual([]);
+    ];
+    for (const filters of empty) expect(resolve(filters)).toEqual([]);
     expect(resolve({})).toEqual([]);
     expect(
       resolveDatasetFilters("orders", { document: filterDocument(ALL), state: state() }),
