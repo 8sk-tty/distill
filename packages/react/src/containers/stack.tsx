@@ -65,10 +65,15 @@ export function Stack({
   const ctx = useRenderContext();
   const { width } = useBlockEnvironment();
   const isFlow = ctx.mode === "report" || ctx.tier === "print";
-  const shown = childNodes.filter((node) => !rendersNothing(node, ctx.mode, isFlow));
+  const { direction = "vertical", gap = "md", align = "stretch" } = block.props ?? {};
+  // A page break means nothing in a horizontal stack, also when the narrow tier shows it as a column.
+  const shown = childNodes.filter(
+    (node) =>
+      !(direction === "horizontal" && node.status === "ok" && node.block.type === "page_break") &&
+      !rendersNothing(node, ctx.mode, isFlow),
+  );
   if (shown.length === 0) return null;
 
-  const { direction = "vertical", gap = "md", align = "stretch" } = block.props ?? {};
   const row = direction === "horizontal" && ctx.tier !== "narrow";
   const childWidth = row ? rowWidth(width, shown.length) : width;
   const fit =

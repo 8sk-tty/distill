@@ -171,22 +171,26 @@ export function planSwitch(input: {
  * The ONE recursive rule for "this node renders nothing in this output", shared by `Switch` (which
  * candidates are offered) and `planGrid` (which cells exist before pairing):
  * - a block hidden for the mode;
- * - a grid whose visible children all render nothing (or that has none);
+ * - a grid whose visible children all render nothing (or that has none), and likewise a stack or a
+ *   section; a `page_break` is not content of a section or of a horizontal stack;
  * - a switch that offers no candidate, or has `printAs: "hide"` in static output.
  * An invalid node renders its fallback, so it never counts as empty.
  */
 export function rendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: boolean): boolean {
   if (node.status !== "ok") return false;
   if (node.block.visibility && !node.block.visibility.includes(mode)) return true;
-  if (node.block.type === "grid" || node.block.type === "stack")
-    return !node.children.some((child) => !rendersNothing(child, mode, isStatic));
-  // A page break is not content of a section (ADR 0002 D-4); a fallback child is.
-  if (node.block.type === "section")
+  if (node.block.type === "grid" || node.block.type === "stack" || node.block.type === "section") {
+    // ADR 0002 D-4; a fallback child is content.
+    const skipsPageBreaks =
+      node.block.type === "section" ||
+      (node.block.type === "stack" &&
+        (node.block.props as { direction?: string } | undefined)?.direction === "horizontal");
     return !node.children.some(
       (child) =>
-        !(child.status === "ok" && child.block.type === "page_break") &&
+        !(skipsPageBreaks && child.status === "ok" && child.block.type === "page_break") &&
         !rendersNothing(child, mode, isStatic),
     );
+  }
   if (node.block.type !== "switch") return false;
   const offered = node.children.filter((child) => !rendersNothing(child, mode, isStatic));
   if (offered.length === 0) return true;
