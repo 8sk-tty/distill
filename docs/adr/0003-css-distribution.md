@@ -40,4 +40,11 @@ Distill は Next.js などのホストアプリに組み込まれる。ホスト
 - v0.1 の完了条件として、Tailwind v4 + shadcn、Tailwind v3 + shadcn、素の CSS の3種のホストで、Distill の見た目が変わらないこと、`styles.css` を読み込んでもホスト画面が変わらないことを、読み込み順の前・後の両方で確かめる
 - 部品のスタイルは `ds:` 付きのクラスと `--ds-*` 変数だけで書く。ホストのクラス名や変数を直接参照しない（`theme="shadcn"` の解決部分を除く）
 - 未確認: Tailwind v4 が全体に登録する `@property --tw-*` が、接頭辞付きのビルドでもホストの定義と衝突しないか。CSS 衝突テストで確かめ、衝突する場合はこの ADR を改訂する
-- 未確認: `@page` の余白領域（ページ番号など、v0.2）のブラウザごとの対応状況
+- 追補（2026-12-10、C5 の検証結果）: ページ番号と余白の文字（v0.2）のために、Renderer は実行時に `<style>` 要素を 1 つだけ出す。
+  - この要素は `@layer distill` の外に置く。レイヤー内に置くと、ホストのレイヤー外の `@page` の指定に負けるため。
+  - 中身は次の 2 つだけにする: インスタンスごとのページ名の `@page` 規則（`size` と `margin` も書き直す）と、`html[data-distill-printing]` を条件にしたセレクタ。
+  - 文字はすべて CSS 文字列のエスケープ関数を通す。挿入は `dangerouslySetInnerHTML` で行う（React 18.3 の SSR は子のテキストを HTML エスケープし、CSS が壊れるため）。
+  - 対応は Chromium 系（Chrome / Edge 131 以上）だけ。Safari と Firefox では番号が出ない。
+  - 既知の制限（README に書く）:
+    - ホストが自分で定義した余白ボックス（例: `@top-center`）は、Distill のページにも出る。
+    - nonce の無い `<style>` を禁じる厳格な CSP では番号が出ない（nonce の prop は必要になったら任意の prop として足す）。
