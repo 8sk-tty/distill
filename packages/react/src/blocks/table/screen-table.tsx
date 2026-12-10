@@ -1,20 +1,14 @@
 // Screen variant of the table: inline and ref data, plain rows or virtual rows, two scroll paths
 // (the block's own inner scroller, or the host's `scrollElement`).
-import { useVirtualizer, type Range } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react";
-import { OVERSCAN_ROWS, ROW_HEIGHT_PX } from "../../internal/constants.ts";
+import { useRef, type Ref } from "react";
+import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, RowState, SortSpec, Tier } from "../../types.ts";
 import { HEADER_HEIGHT_PX, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
-import {
-  extractRowIndexes,
-  nextSort,
-  requestRangeFor,
-  requestRows,
-  shouldVirtualize,
-} from "./logic.ts";
+import { nextSort, shouldVirtualize } from "./logic.ts";
 import { presentText } from "../present-text.ts";
 import { DataRow, FailedRow, PendingRow, ScrollRegion, Spacer, TableElement } from "./parts.tsx";
+import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtual-rows.ts";
 
 /** What the screen table reads rows from: inline rows or a ref dataset behind `getRow`. */
 export interface RowSource {
@@ -41,8 +35,6 @@ export interface ScreenTableProps {
   /** Called with every range handed to `ensureRange`. */
   onRange?: ((range: [number, number]) => void) | undefined;
 }
-
-const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export function ScreenTable(props: ScreenTableProps) {
   const { source, tier } = props;
@@ -114,28 +106,6 @@ function VirtualBody({
   );
 }
 
-/** Asks the data layer for the rendered rows, from an effect, whenever the range changes. */
-function useRangeRequest(
-  props: Pick<ScreenTableProps, "source" | "requestKey" | "onRange">,
-  indexes: readonly number[],
-) {
-  const latest = useRef({ props, indexes });
-  useEffect(() => {
-    latest.current = { props, indexes };
-  });
-  const range = requestRangeFor(indexes, props.source.total);
-  const start = range?.[0];
-  const end = range?.[1];
-  useEffect(() => {
-    if (start === undefined || end === undefined) return;
-    const { props: p, indexes: i } = latest.current;
-    const asked = requestRows(p.source.ensureRange, i, p.source.total);
-    if (asked) p.onRange?.(asked);
-  }, [start, end, props.requestKey]);
-}
-
-const rangeExtractor = (range: Range) => extractRowIndexes(range);
-
 // ---------------------------------------------------------------------------------------
 // Plain rows (inline, total <= VIRTUALIZE_ABOVE_ROWS). No virtualiser, no inner vertical scroll.
 // ---------------------------------------------------------------------------------------
@@ -171,18 +141,14 @@ function InnerScrollTable(props: ScreenTableProps) {
   const { source, columns, sort, setSort, messages } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
   const scrollerRef = useRef<HTMLDivElement>(null);
-  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
-  const virtualizer = useVirtualizer({
+  const indexes = useInnerScrollRows({
     count: source.total,
-    getScrollElement: () => scrollerRef.current,
-    estimateSize: () => ROW_HEIGHT_PX,
-    overscan: OVERSCAN_ROWS,
-    rangeExtractor,
+    rowHeight: ROW_HEIGHT_PX,
+    scrollerRef,
     // The sticky header sits above row 0 inside the same scroll element.
     scrollMargin: HEADER_HEIGHT_PX,
-    initialRect: { width: 0, height: SCROLLER_MAX_HEIGHT_PX },
+    initialHeight: SCROLLER_MAX_HEIGHT_PX,
   });
-  const indexes = virtualizer.getVirtualItems().map((item) => item.index);
   useRangeRequest(props, indexes);
   return (
     <ScrollRegion
@@ -210,46 +176,6 @@ function InnerScrollTable(props: ScreenTableProps) {
 // scrolls; the table scrolls horizontally inside its own wrapper.
 // ---------------------------------------------------------------------------------------
 
-/** Offset of the first body row inside the host's `scrollElement`. */
-function useScrollMargin(
-  bodyRef: { current: HTMLElement | null },
-  scrollElement: HTMLElement,
-): number {
-  const [margin, setMargin] = useState(0);
-  const measureRef = useRef<() => void>(() => {});
-  // Re-measured after every commit (cheap, guarded: state only changes with the value).
-  useIsoLayoutEffect(() => {
-    measureRef.current = () => {
-      const body = bodyRef.current;
-      if (!body) return;
-      const top = body.getBoundingClientRect().top;
-      const next =
-        top -
-        scrollElement.getBoundingClientRect().top -
-        scrollElement.clientTop +
-        scrollElement.scrollTop;
-      setMargin((prev) => (Math.abs(prev - next) < 1 ? prev : Math.round(next)));
-    };
-    measureRef.current();
-  });
-  // Window resize and layout changes around the table. A scroll element's own scroll never changes
-  // the margin (it is measured relative to its content), so there is no scroll listener.
-  useEffect(() => {
-    const measure = () => measureRef.current();
-    window.addEventListener("resize", measure);
-    const observer =
-      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
-    observer?.observe(document.body);
-    observer?.observe(scrollElement);
-    if (scrollElement.firstElementChild) observer?.observe(scrollElement.firstElementChild);
-    return () => {
-      window.removeEventListener("resize", measure);
-      observer?.disconnect();
-    };
-  }, [scrollElement]);
-  return margin;
-}
-
 function PagedTable({
   indexes,
   bodyRef,
@@ -274,18 +200,12 @@ function PagedTable({
 }
 
 function ElementPagedTable(props: ScreenTableProps & { scrollElement: HTMLElement }) {
-  const { scrollElement } = props;
   const bodyRef = useRef<HTMLTableSectionElement>(null);
-  const scrollMargin = useScrollMargin(bodyRef, scrollElement);
-  // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
-  const virtualizer = useVirtualizer({
+  const indexes = useHostScrollRows({
     count: props.source.total,
-    getScrollElement: () => scrollElement,
-    estimateSize: () => ROW_HEIGHT_PX,
-    overscan: OVERSCAN_ROWS,
-    rangeExtractor,
-    scrollMargin,
+    rowHeight: ROW_HEIGHT_PX,
+    scrollElement: props.scrollElement,
+    bodyRef,
   });
-  const indexes = virtualizer.getVirtualItems().map((item) => item.index);
   return <PagedTable {...props} indexes={indexes} bodyRef={bodyRef} />;
 }

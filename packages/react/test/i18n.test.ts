@@ -508,6 +508,68 @@ describe("getMessages()", () => {
     expect(interpolate(messages.ja.sortBy, { label: "売上" })).toContain("売上");
   });
 
+  // v0.2 (ADR 0002 D): every key and the placeholders its callers fill in.
+  const V02_STRINGS = {
+    filtersLabel: [],
+    filtersShow: [],
+    filtersHide: [],
+    filtersActiveCount: ["count"],
+    filterApply: [],
+    filterClear: [],
+    filterClearAll: [],
+    filterAll: [],
+    filterSelectPlaceholder: [],
+    filterSelectedCount: ["count"],
+    filterNoOptions: [],
+    filterDateFrom: [],
+    filterDateTo: [],
+    filterDateOrder: [],
+    filterSearchPlaceholder: [],
+    conditionsLabel: [],
+    conditionItem: ["label", "value"],
+    conditionSeparator: [],
+    conditionDateRange: ["from", "to"],
+    conditionDateFrom: ["from"],
+    conditionDateTo: ["to"],
+    conditionSearch: ["value"],
+    pageBreak: [],
+    continuedPage: ["current", "total"],
+    tableToolbar: [],
+    csvExport: [],
+    csvExporting: [],
+    csvTruncated: ["count"],
+    csvFailed: [],
+    tableView: [],
+    tableViewRows: [],
+    tableViewCards: [],
+    sortSelect: [],
+    sortDefault: [],
+    sortAscending: ["label"],
+    sortDescending: ["label"],
+    totalRow: [],
+    coverPeriod: [],
+    coverAuthor: [],
+    coverGeneratedAt: [],
+    coverConfidentiality: [],
+  } as const;
+
+  test("v0.2 strings exist in both languages with the same placeholders", () => {
+    for (const lang of [messages.ja, messages.en]) {
+      for (const [key, names] of Object.entries(V02_STRINGS)) {
+        const text = lang[key as keyof typeof V02_STRINGS];
+        expect({ key, empty: !text }).toEqual({ key, empty: false });
+        const found = [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort();
+        expect({ key, found }).toEqual({ key, found: [...names].sort() });
+      }
+    }
+  });
+
+  test("the strings the ADR spells out", () => {
+    expect(messages.ja.totalRow).toBe("合計");
+    expect(messages.en.totalRow).toBe("Total");
+    expect(interpolate(messages.ja.continuedPage, { current: 2, total: 3 })).toBe("続き 2/3");
+  });
+
   test("placeholders stay in the templates callers substitute inline", () => {
     expect(messages.ja.omittedRows).toContain("{count}");
     expect(messages.en.omittedRows).toContain("{count}");

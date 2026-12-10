@@ -236,7 +236,8 @@ export type RendererDiagnosticCode =
   | "filter_state_invalid" // a filter state value that does not fit its filter → discarded
   | "resolver_missing" // ref dataset without a resolver → blocks fall back
   | "cell_type_mismatch" // a cell does not match its column type (one per column)
-  | "ready_timeout"; // a block did not settle within readyTimeout
+  | "ready_timeout" // a block did not settle within readyTimeout
+  | "unsupported_block"; // a block type this version does not draw yet → falls back (one per type)
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
   code: RendererDiagnosticCode;

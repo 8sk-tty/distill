@@ -14,6 +14,7 @@ import {
 import { visibleNodes } from "../layout/index.ts";
 import type { EffectiveMode } from "../internal/contracts.ts";
 import type { DistillErrorEvent, Mode, RendererDiagnostic } from "../types.ts";
+import { isUndrawnType } from "./registry-pending.ts";
 
 /** Chart types drawn in v0.1; the other values of the schema enum are reserved (ADR 0002). */
 export const SUPPORTED_CHART_TYPES: readonly string[] = ["bar", "line", "area"];
@@ -63,6 +64,7 @@ export function nodeFallback(
 ): CapabilityFallback | undefined {
   if (node.status !== "ok") return undefined;
   const b = node.block;
+  if (isUndrawnType(b.type)) return { kind: "unsupported" };
   if (b.type === "custom" && !customNames.has(b.name)) return { kind: "unsupported" };
   if (b.type === "chart" && !SUPPORTED_CHART_TYPES.includes(b.props.chartType))
     return { kind: "unsupported" };
@@ -74,6 +76,19 @@ export function nodeFallback(
     if (entry.dataset.type === "url") return { kind: "unsupported" };
   }
   return undefined;
+}
+
+/** The first node of each undrawn kind in ANY mode; nothing below an undrawn node is visited. */
+function firstUndrawnNodes(root: BlockNode): Map<string, { path: string; blockId?: string }> {
+  const first = new Map<string, { path: string; blockId?: string }>();
+  const visit = (node: BlockNode): void => {
+    if (node.status !== "ok") return;
+    const { type, id } = node.block;
+    if (!isUndrawnType(type)) node.children.forEach(visit);
+    else if (!first.has(type)) first.set(type, { path: node.path, blockId: id });
+  };
+  visit(root);
+  return first;
 }
 
 /**
@@ -110,10 +125,29 @@ export function analyzeCapabilities(
     }
   }
 
+  // One per kind, reported at the same node in every mode: the screen and the print copy see
+  // different nodes first, and report() drops a repeat only when code + path match.
+  const undrawn = firstUndrawnNodes(document.root);
+  const reportedUndrawn = new Set<string>();
   const walk = (node: BlockNode): void => {
     if (node.status !== "ok") return;
     const b = node.block;
     const path = nodePathToDiagnosticPath(node.path);
+    if (isUndrawnType(b.type)) {
+      if (!reportedUndrawn.has(b.type)) {
+        reportedUndrawn.add(b.type);
+        const first = undrawn.get(b.type)!; // this visible node is one of those it saw
+        diagnostics.push(
+          warn(
+            "unsupported_block",
+            [...nodePathToDiagnosticPath(first.path), "type"],
+            `block type "${b.type}" is not drawn by this version`,
+            first.blockId,
+          ),
+        );
+      }
+      return; // nothing below it is mounted, so nothing below it is reported
+    }
     if (b.type === "chart" && RESERVED_CHART_TYPES.has(b.props.chartType)) {
       diagnostics.push(
         warn(

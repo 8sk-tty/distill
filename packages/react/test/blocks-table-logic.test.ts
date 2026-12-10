@@ -308,6 +308,7 @@ describe("settleResetKey", () => {
     tier: "wide",
     kind: "ref",
     status: "ready",
+    view: "rows" as const,
   };
   test("same value inputs give the same key, even for a new sort array", () => {
     expect(settleResetKey(base)).toBe(
@@ -324,6 +325,7 @@ describe("settleResetKey", () => {
       { tier: "narrow" },
       { kind: "print" },
       { status: "loading" },
+      { view: "cards" as const },
     ]) {
       expect(settleResetKey({ ...base, ...change })).not.toBe(k);
     }
