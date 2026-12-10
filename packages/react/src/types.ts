@@ -1,12 +1,17 @@
 /**
  * Public types of `@8sk-tty/distill` (design ch.13, ADR 0002 "Renderer 側の公開型").
- * Fixed in v0.1: later phases only add optional fields.
+ * Within schema v1 they only grow: new optional fields, and new values of
+ * `ResolverQuery.purpose`, `ResolvedCondition.op` and the filter `type` (ADR 0002 B, amended
+ * 2026-12-10). Code that switches on one of those needs a default branch that rejects values it
+ * does not know.
  */
 import type {
   Cell,
   Column,
   Diagnostic,
   DistillDocument,
+  Filter,
+  FilterValue,
   Format,
   Row,
   SchemaBlockDefinition,
@@ -14,7 +19,7 @@ import type {
 import type { ComponentType } from "react";
 import type { z } from "zod";
 
-export type { Cell, Column, Diagnostic, DistillDocument, Format, Row };
+export type { Cell, Column, Diagnostic, DistillDocument, FilterValue, Format, Row };
 
 // ---------------------------------------------------------------------------
 // Modes, targets, tiers
@@ -29,7 +34,7 @@ export type Tier = "narrow" | "medium" | "wide" | "print";
 export type Theme = "default" | "shadcn";
 
 // ---------------------------------------------------------------------------
-// State (switch selection, sort order). Shared by the screen tree and the print tree.
+// State (switch selection, sort order, filters). Shared by the screen tree and the print tree.
 // ---------------------------------------------------------------------------
 
 export interface SortSpec {
@@ -37,17 +42,51 @@ export interface SortSpec {
   dir: "asc" | "desc";
 }
 
+/**
+ * filter id → value (v0.2). An empty value (`""`, `[]`, `{}`) does not filter; the renderer
+ * reports it for a filter that was cleared and would otherwise get its default back.
+ */
+export type FilterState = Record<string, FilterValue>;
+
 export interface DistillState {
   /** switch block id → selected candidate id */
   switch: Record<string, string>;
   /** table block id → sort order (sanitized with `sanitizeTableSort` before use) */
   sort: Record<string, SortSpec[]>;
-  // filters?: FilterState  (v0.2)
+  /**
+   * Filter values (v0.2); absent when the document has no filters. In the controlled `state`,
+   * a present object is authoritative (a missing id has no value, `defaultValue` is not used);
+   * without it the renderer keeps the filters itself and reports them in `onStateChange`.
+   */
+  filters?: FilterState;
 }
 
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
+
+/**
+ * One condition on a column (v0.2). `value` is a string for a string column and a number for a
+ * number column. `range` includes `gte` and excludes `lt`, as `YYYY-MM-DD` for a date column and
+ * as ISO 8601 with an offset for a datetime column.
+ *
+ * Map `field` to a real column with an allow list per `sourceKey`, pass values as parameters, and
+ * escape `%` and `_` if you implement `contains` with LIKE. Filters are not an authorization
+ * boundary: the resolver decides what the caller may see. Reject an `op` you do not know.
+ */
+export type ResolvedCondition =
+  | { field: string; op: "eq"; value: string | number }
+  | { field: string; op: "in"; value: (string | number)[] }
+  | { field: string; op: "range"; value: { gte?: string; lt?: string } }
+  | { field: string; op: "contains"; value: string };
+
+/** A filter that has a value, bound to the requested dataset (v0.2). */
+export interface ResolvedFilter {
+  id: string;
+  type: Filter["type"];
+  /** A row passes the filter if it matches any of these. It must pass every filter. */
+  conditions: ResolvedCondition[];
+}
 
 export interface ResolverQuery {
   sourceKey: string;
@@ -55,9 +94,12 @@ export interface ResolverQuery {
   page: number;
   pageSize: number;
   sort?: SortSpec[];
-  purpose: "screen" | "print";
+  /** "export" (v0.2) is a CSV export that reads every page. Reject a value you do not know. */
+  purpose: "screen" | "print" | "export";
+  /** Filters that apply to this source (v0.2); omitted when there are none. */
+  filters?: ResolvedFilter[];
   signal: AbortSignal;
-  // cursor / filters: v0.2
+  // cursor: reserved
 }
 
 export interface ResolverResult {
@@ -190,6 +232,8 @@ export type RendererDiagnosticCode =
   | "unsupported_chart_type" // reserved chartType → block falls back
   | "unsupported_control" // control "segmented" → tabs
   | "filters_ignored" // filters before v0.2
+  | "filter_state_unknown" // a filter state value for an id the document does not have
+  | "filter_state_invalid" // a filter state value that does not fit its filter → discarded
   | "resolver_missing" // ref dataset without a resolver → blocks fall back
   | "cell_type_mismatch" // a cell does not match its column type (one per column)
   | "ready_timeout"; // a block did not settle within readyTimeout
@@ -236,6 +280,11 @@ export interface DistillRendererProps {
   scrollElement?: HTMLElement | null;
   /** Added to the root element only. */
   className?: string;
+  /**
+   * Lets users export tables as CSV (v0.2). Default false. Turning it on is an authorization
+   * decision: a resolver that ignores `purpose` answers an export like a screen request.
+   */
+  csvExport?: boolean;
 }
 
 /** Imperative handle (`ref` of `DistillRenderer`). */

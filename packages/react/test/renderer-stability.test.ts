@@ -51,7 +51,7 @@ describe("generation key (seam decision 1)", () => {
   test("is a primitive string built from version, mode, target and state", () => {
     const k = buildGenerationKey({ version: 3, mode: "report", target: "screen", state });
     expect(typeof k).toBe("string");
-    expect(k.startsWith("3|report|screen|")).toBe(true);
+    expect(k.startsWith("3|report|screen|{")).toBe(true);
   });
   test("equal by value for equal state, regardless of key order or identity", () => {
     const a = buildGenerationKey({
@@ -69,12 +69,25 @@ describe("generation key (seam decision 1)", () => {
     expect(a).toBe(b);
   });
   test("changes with each part", () => {
-    const base = { version: 1, mode: "dashboard", target: "screen", state } as const;
+    const base = {
+      version: 1,
+      mode: "dashboard",
+      target: "screen",
+      state,
+    } as const;
     const k = buildGenerationKey(base);
     expect(buildGenerationKey({ ...base, version: 2 })).not.toBe(k);
     expect(buildGenerationKey({ ...base, mode: "report" })).not.toBe(k);
     expect(buildGenerationKey({ ...base, target: "print" })).not.toBe(k);
     expect(buildGenerationKey({ ...base, state: { ...state, switch: { s: "b" } } })).not.toBe(k);
+    expect(buildGenerationKey({ ...base, state: { ...state, filters: { q: "a" } } })).not.toBe(k);
+  });
+  test("a tier change alone does not change the key", () => {
+    const base = { version: 1, mode: "dashboard", target: "screen", state };
+    // through variables: `tier` is not part of the input type
+    const wide = { ...base, tier: "wide" };
+    const narrow = { ...base, tier: "narrow" };
+    expect(buildGenerationKey(narrow)).toBe(buildGenerationKey(wide));
   });
   test("resolver identity is not an input; resolver availability is a sorted key string", () => {
     const fn = async () => ({ rows: [], total: 0 });

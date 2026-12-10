@@ -18,6 +18,7 @@ function Probe({
     purpose,
     maxRows: 2,
     sort: [{ field: "n", dir: "desc" }],
+    filters: [],
     setSort: () => {},
   });
   if (!state) return <i>none</i>;
@@ -69,6 +70,7 @@ test("useDataset without a provider or without a request is undefined, never a t
             purpose: "screen",
             maxRows: 1,
             sort: [],
+            filters: [],
             setSort: () => {},
           }),
         )}

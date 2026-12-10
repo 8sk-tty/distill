@@ -30,7 +30,9 @@ export function buildGenerationKey(input: {
   target: string;
   state: DistillState;
 }): string {
-  return `${input.version}|${input.mode}|${input.target}|${stableStringify(input.state)}`;
+  // No tier yet: L2 adds it back when it passes the tier to `visibleNodes`.
+  const { version, mode, target, state } = input;
+  return `${version}|${mode}|${target}|${stableStringify(state)}`;
 }
 
 /** Which resolvers exist, by name (not by identity). Only values that are functions count. */
