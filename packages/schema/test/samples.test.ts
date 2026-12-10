@@ -2,18 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument, type DiagnosticCode } from "../src/index.ts";
+import { isPending, withoutPending } from "../../../samples/pending.ts";
 
 // Shared samples (assumption A3): clean → no diagnostics; compat → expected parser diagnostics;
 // reserved → valid v1 with no parser diagnostics (the renderer warns, ADR 0002 C).
 const ROOT = join(import.meta.dir, "../../../samples");
-const manifest = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")) as {
-  clean: Record<string, unknown>;
+const all = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")) as {
+  clean: Record<string, { pending?: boolean }>;
   compat: Record<
     string,
     { parser: DiagnosticCode[]; rendererVersion?: string; parserWithVersion?: DiagnosticCode[] }
   >;
   reserved: Record<string, unknown>;
 };
+const manifest = withoutPending(all);
 const load = (cat: string, name: string) =>
   JSON.parse(readFileSync(join(ROOT, cat, `${name}.json`), "utf8"));
 const codes = (r: ReturnType<typeof safeParseDocument>) =>
@@ -41,6 +43,38 @@ describe("samples", () => {
   for (const name of Object.keys(manifest.reserved)) {
     test(`reserved/${name}: valid v1, no parser diagnostics`, () => {
       expect(safeParseDocument(load("reserved", name)).diagnostics).toEqual([]);
+    });
+  }
+});
+
+describe("pending samples", () => {
+  test("a pending entry is skipped in every category; the rest stay", () => {
+    const input: Record<string, Record<string, object>> = {
+      clean: { ready: { resolvers: ["orders"] }, early: { pending: true } },
+      compat: { early: { pending: true, parser: [] } },
+      props: { flagOff: { pending: false } },
+    };
+    expect(withoutPending(input)).toEqual({
+      clean: { ready: { resolvers: ["orders"] } },
+      compat: {},
+      props: { flagOff: { pending: false } },
+    });
+    expect(isPending(input, "clean/early")).toBe(true);
+    expect(isPending(input, "clean/ready")).toBe(false);
+    expect(isPending(input, "clean/not-listed")).toBe(false);
+    expect(isPending(input, "nowhere/early")).toBe(false);
+  });
+
+  const pending = Object.keys(all.clean).filter((name) => all.clean[name]?.pending);
+
+  test("the loops above see none of the pending samples", () => {
+    for (const name of pending) expect(Object.keys(manifest.clean)).not.toContain(name);
+  });
+
+  // The schema already covers them, so they must not rot while the renderer catches up.
+  for (const name of pending) {
+    test(`clean/${name} (pending): already valid in strict mode`, () => {
+      expect(safeParseDocument(load("clean", name), { strict: true }).diagnostics).toEqual([]);
     });
   }
 });

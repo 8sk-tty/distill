@@ -1,0 +1,330 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "Narrow screen overrides",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "label",
+          "label": "Period",
+          "type": "string"
+        },
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "orders",
+          "label": "Orders",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "label": "Jan 2026",
+          "revenue": 80000,
+          "cost": 52000,
+          "orders": 640
+        },
+        {
+          "month": "2026-02-01",
+          "label": "Feb 2026",
+          "revenue": 84700,
+          "cost": 54700,
+          "orders": 669
+        },
+        {
+          "month": "2026-03-01",
+          "label": "Mar 2026",
+          "revenue": 89400,
+          "cost": 57400,
+          "orders": 698
+        },
+        {
+          "month": "2026-04-01",
+          "label": "Apr 2026",
+          "revenue": 90500,
+          "cost": 60100,
+          "orders": 727
+        },
+        {
+          "month": "2026-05-01",
+          "label": "May 2026",
+          "revenue": 95200,
+          "cost": 59200,
+          "orders": 756
+        },
+        {
+          "month": "2026-06-01",
+          "label": "Jun 2026",
+          "revenue": 99900,
+          "cost": 61900,
+          "orders": 750
+        },
+        {
+          "month": "2026-07-01",
+          "label": "Jul 2026",
+          "revenue": 101000,
+          "cost": 64600,
+          "orders": 779
+        },
+        {
+          "month": "2026-08-01",
+          "label": "Aug 2026",
+          "revenue": 105700,
+          "cost": 67300,
+          "orders": 808
+        },
+        {
+          "month": "2026-09-01",
+          "label": "Sep 2026",
+          "revenue": 110400,
+          "cost": 66400,
+          "orders": 837
+        },
+        {
+          "month": "2026-10-01",
+          "label": "Oct 2026",
+          "revenue": 111500,
+          "cost": 69100,
+          "orders": 866
+        },
+        {
+          "month": "2026-11-01",
+          "label": "Nov 2026",
+          "revenue": 116200,
+          "cost": 71800,
+          "orders": 860
+        },
+        {
+          "month": "2026-12-01",
+          "label": "Dec 2026",
+          "revenue": 120900,
+          "cost": 74500,
+          "orders": 889
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "headline",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "Revenue",
+              "value": 1180000,
+              "format": {
+                "style": "currency",
+                "maximumFractionDigits": 0
+              }
+            },
+            {
+              "label": "Orders",
+              "value": 9120
+            },
+            {
+              "label": "Margin",
+              "value": 0.352,
+              "format": {
+                "style": "percent",
+                "maximumFractionDigits": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "shown-second",
+        "type": "chart",
+        "title": "Revenue (second when narrow)",
+        "dataset": "monthly",
+        "layout": {
+          "colSpan": 6,
+          "narrow": {
+            "colSpan": 12,
+            "order": 2
+          }
+        },
+        "props": {
+          "chartType": "bar",
+          "x": "label",
+          "series": [
+            {
+              "field": "revenue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "shown-first",
+        "type": "chart",
+        "title": "Orders (first when narrow)",
+        "dataset": "monthly",
+        "layout": {
+          "colSpan": 6,
+          "narrow": {
+            "colSpan": 12,
+            "order": 1
+          }
+        },
+        "props": {
+          "chartType": "line",
+          "x": "label",
+          "series": [
+            {
+              "field": "orders"
+            }
+          ]
+        }
+      },
+      {
+        "id": "wide-only",
+        "type": "markdown",
+        "title": "Wide only",
+        "layout": {
+          "colSpan": 4,
+          "narrow": {
+            "hidden": true
+          }
+        },
+        "props": {
+          "content": "This note is hidden on narrow screens."
+        }
+      },
+      {
+        "id": "monthly-table",
+        "type": "table",
+        "title": "Monthly figures",
+        "dataset": "monthly",
+        "layout": {
+          "colSpan": 8,
+          "medium": {
+            "colSpan": 12
+          },
+          "narrow": {
+            "colSpan": 12,
+            "order": 3
+          }
+        },
+        "props": {
+          "mobile": "cards"
+        }
+      },
+      {
+        "id": "side-by-side",
+        "type": "stack",
+        "props": {
+          "direction": "horizontal"
+        },
+        "children": [
+          {
+            "id": "card-a",
+            "type": "markdown",
+            "title": "Card A",
+            "props": {
+              "content": "First card."
+            }
+          },
+          {
+            "id": "card-b",
+            "type": "markdown",
+            "title": "Card B",
+            "props": {
+              "content": "Second card."
+            }
+          },
+          {
+            "id": "card-c",
+            "type": "markdown",
+            "title": "Card C",
+            "props": {
+              "content": "Third card."
+            }
+          }
+        ]
+      },
+      {
+        "id": "extras",
+        "type": "section",
+        "title": "Extras for wide screens",
+        "children": [
+          {
+            "id": "extra-a",
+            "type": "markdown",
+            "title": "Extra A",
+            "layout": {
+              "narrow": {
+                "hidden": true
+              }
+            },
+            "props": {
+              "content": "Hidden on narrow screens."
+            }
+          },
+          {
+            "id": "extra-b",
+            "type": "markdown",
+            "title": "Extra B",
+            "layout": {
+              "narrow": {
+                "hidden": true
+              }
+            },
+            "props": {
+              "content": "Also hidden on narrow screens."
+            }
+          }
+        ]
+      },
+      {
+        "id": "closing",
+        "type": "section",
+        "title": "Closing",
+        "children": [
+          {
+            "id": "closing-note",
+            "type": "markdown",
+            "props": {
+              "content": "Shown at every width."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
