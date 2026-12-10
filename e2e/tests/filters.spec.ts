@@ -256,6 +256,20 @@ test.describe("the multi_select list", () => {
     await expect.poll(() => latest(page)).toEqual({ year: "", period: {} });
     await expect(ui.region).toHaveAttribute("aria-expanded", "false");
   });
+
+  test.describe("by touch", () => {
+    test.use({ hasTouch: true });
+
+    // A tap gets its `click` after `pointerup`, in a later step than a mouse click does.
+    test("a tap on a button below the open list still lands", async ({ page }) => {
+      const ui = await open(page);
+      await ui.region.tap();
+      await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+      await ui.clearAll.tap();
+      await expect.poll(() => latest(page)).toEqual({ year: "", period: {} });
+      await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+    });
+  });
 });
 
 test("search is sent once the typing pauses", async ({ page }) => {
