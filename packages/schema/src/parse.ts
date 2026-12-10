@@ -730,7 +730,7 @@ function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEn
     report(ctx, "filter_invalid", ["filters"], "filters must be an array; ignored");
     return [];
   }
-  const parsed: { filter: Filter; path: DiagnosticPath }[] = [];
+  const parsed: ParsedFilter[] = [];
   raw.forEach((f, i) => {
     const path: DiagnosticPath = ["filters", i];
     const input = dropMalformedDefault(f);
@@ -741,18 +741,17 @@ function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEn
       else report(ctx, "filter_invalid", path, `Filter dropped: ${describeIssues(r.issues)}`);
       return;
     }
-    // Only for a filter that is kept: a dropped one has no default to ignore.
-    if (input !== f)
-      report(
-        ctx,
-        "filter_default_invalid",
-        [...path, "defaultValue"],
-        "defaultValue must be a string, an array of strings or { from, to }; ignored",
-      );
     reportRepairs(ctx, path, r);
-    parsed.push({ filter: r.data, path });
+    parsed.push({ filter: r.data, path, defaultInvalid: input !== f });
   });
   return checkFilters(ctx, parsed, datasets);
+}
+
+interface ParsedFilter {
+  filter: Filter;
+  path: DiagnosticPath;
+  /** The written default was not a `FilterValue` and is already removed. */
+  defaultInvalid: boolean;
 }
 
 /**
@@ -769,14 +768,14 @@ function dropMalformedDefault(raw: unknown): unknown {
 /** Semantic checks over the filters (ADR 0002 D-5). */
 function checkFilters(
   ctx: Ctx,
-  parsed: readonly { filter: Filter; path: DiagnosticPath }[],
+  parsed: readonly ParsedFilter[],
   datasets: Record<string, DatasetEntry>,
 ): Filter[] {
   const counts = new Map<string, number>();
   for (const { filter } of parsed) counts.set(filter.id, (counts.get(filter.id) ?? 0) + 1);
 
   const out: Filter[] = [];
-  for (const { filter, path } of parsed) {
+  for (const { filter, path, defaultInvalid } of parsed) {
     if ((counts.get(filter.id) ?? 0) > 1) {
       report(
         ctx,
@@ -790,6 +789,14 @@ function checkFilters(
     // A filter written without bindings is kept; one that lost them all has nothing to filter.
     if (bindings.length === 0 && filter.bindings.length > 0) continue;
     filter.bindings = bindings;
+    // Default problems are reported only from here on: a dropped filter has no default to ignore.
+    if (defaultInvalid)
+      report(
+        ctx,
+        "filter_default_invalid",
+        [...path, "defaultValue"],
+        "defaultValue must be a string, an array of strings or { from, to }; ignored",
+      );
     if (filter.defaultValue !== undefined) {
       const problem = defaultValueProblem(filter, filter.defaultValue);
       if (problem) {
