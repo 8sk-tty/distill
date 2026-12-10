@@ -11,7 +11,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { DataStoreOptions, UseDataset } from "../internal/contracts.ts";
+import type { CollectRows, DataStoreOptions, UseDataset } from "../internal/contracts.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import type { SortSpec } from "../types.ts";
 import { consumerKey } from "./keys.ts";
@@ -62,9 +62,17 @@ export function DataProvider({
   return <DataContext.Provider value={store}>{children}</DataContext.Provider>;
 }
 
+const noProvider: CollectRows = () =>
+  Promise.reject(new Error("useCollectRows needs a DataProvider"));
+
+/** The rows of a dataset of the surrounding provider, for an export (ADR 0002 D-6). */
+export function useCollectRows(): CollectRows {
+  return useContext(DataContext)?.collectRows ?? noProvider;
+}
+
 /**
  * Subscribes the calling block to its dataset. The consumer is keyed by VALUE (block, dataset,
- * sort, print maxRows): the frame builds a new request, `sort` array and `setSort` on every
+ * sort, filters, print maxRows): the frame builds a new request, `sort` array and `setSort` on every
  * render, none of which may restart anything. Subscribing happens in the effect phase through
  * `useSyncExternalStore`, so a discarded render fetches nothing and StrictMode's simulated
  * unmount / remount makes one resolver call per page.
