@@ -3,6 +3,7 @@ import type { ParsedDocument } from "@8sk-tty/distill-schema";
 import type { Messages } from "../internal/contracts.ts";
 import { type CheckedFilter, isEmpty } from "../internal/filter-state.ts";
 import type { DistillState, FilterValue, Formatters } from "../types.ts";
+import { filterLabel } from "./label.ts";
 import { barFilters } from "./options.ts";
 
 export interface FilterSummaryProps {
@@ -42,7 +43,7 @@ export function FilterSummary({ document, values, formatters, messages }: Filter
     const value = values && Object.hasOwn(values, filter.id) ? values[filter.id] : undefined;
     if (value === undefined || isEmpty(filter.type, value)) return [];
     return fill(messages.conditionItem, {
-      label: filter.label ?? filter.id,
+      label: filterLabel(filter),
       value: valueText(filter.type, value, formatters, messages),
     });
   });
