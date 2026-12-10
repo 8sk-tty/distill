@@ -11,7 +11,7 @@
 | `minRenderer` | string |  |  | 文書が必要とする `@8sk-tty/distill` の最低バージョン（semver、例 `0.2.0`）。満たさない Renderer は知らせたうえで、分かる範囲を描画する。v0.2 で増えた機能を使う文書には `0.2.0` を書くことを勧める |
 | `meta` | object | ✓ |  | 文書のタイトルなどの情報 |
 | `datasets` | { [キー]: object } |  |  | データセットの定義。キーは、ブロックの `dataset` やフィルタの `bindings` から参照する名前。省略時は空 |
-| `filters` | object[] |  |  | データを絞り込むフィルタの定義。絞り込みは v0.2 の機能で、v0.1 の Renderer は受け付けて無視し、警告する（v0.2 から） |
+| `filters` | object[] |  |  | データを絞り込むフィルタの定義。v0.1 の Renderer は受け付けて無視し、警告する（v0.2 から） |
 | `report` | object |  |  | 帳票（印刷）の設定（v0.2 から） |
 | `root` | [`grid`](blocks/grid.md) \| [`switch`](blocks/switch.md) | ✓ |  | ブロックの木の根。`grid` か `switch` を置く（`stack` と `section` は置けない） |
 
