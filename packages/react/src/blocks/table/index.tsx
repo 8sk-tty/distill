@@ -223,7 +223,14 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
       {displayState(data) === "loading" ? (
         <Loading messages={messages} />
       ) : (
-        <PrintTable data={data} columns={columns} format={format} messages={messages} />
+        <PrintTable
+          data={data}
+          columns={columns}
+          format={format}
+          messages={messages}
+          totalRow={view.block.props?.totalRow}
+          dataset={view.block.dataset}
+        />
       )}
     </TableRoot>
   );
@@ -274,6 +281,9 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
           label={block.title}
           scrollElement={scrollElement}
           requestKey=""
+          totalRow={block.props?.totalRow}
+          dataset={block.dataset}
+          frozenColumns={block.props?.frozenColumns}
         />
       )}
     </TableRoot>
@@ -342,6 +352,9 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         label={block.title}
         scrollElement={scrollElement}
         requestKey={`${data.status}|${resetKey}`}
+        totalRow={block.props?.totalRow}
+        dataset={block.dataset}
+        frozenColumns={block.props?.frozenColumns}
         onRange={(next) =>
           setShown((prev) =>
             prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1]
