@@ -88,6 +88,10 @@ describe("applied-filter summary", () => {
     const input = raw((doc) => {
       doc.meta.timezone = "America/Los_Angeles";
     });
+    // The zone really is in effect: a fallback to another zone would make this test prove nothing.
+    const parsed = safeParseDocument(input);
+    if (!parsed.success) throw new Error("sample does not parse");
+    expect(createFormatters({ meta: parsed.document.meta }).timeZone).toBe("America/Los_Angeles");
     expect(text(summary({ period: { from: "2025-04-01", to: "2025-12-31" } }, { input }))).toBe(
       "Filters applied Period: Apr 1, 2025 to Dec 31, 2025",
     );
