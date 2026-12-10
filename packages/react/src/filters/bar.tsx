@@ -1,6 +1,6 @@
 /** The screen filter bar (ADR 0002 D-5). It shows the values it is given and reports changes. */
 import type { ParsedDocument } from "@8sk-tty/distill-schema";
-import { useId, useRef, useState } from "react";
+import { type RefObject, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";
 import { type CheckedFilter, emptyValue, isEmpty } from "../internal/filter-state.ts";
 import type { DistillState, FilterValue, Tier } from "../types.ts";
@@ -24,6 +24,7 @@ function control(
   value: FilterValue | undefined,
   messages: Messages,
   onChange: (value: FilterValue) => void,
+  bar: RefObject<HTMLElement | null>,
 ) {
   const label = filter.label ?? filter.id;
   const text = typeof value === "string" ? value : "";
@@ -46,6 +47,7 @@ function control(
           value={Array.isArray(value) ? value : []}
           messages={messages}
           onChange={onChange}
+          bar={bar}
         />
       );
     case "date_range":
@@ -118,7 +120,7 @@ export function FilterBar({ document, values, setFilter, tier, messages }: Filte
         >
           {filters.map((f) => (
             <div key={`${f.type}:${f.id}`} className="ds:min-w-[10rem] ds:max-w-full">
-              {control(f, valueOf(f.id), messages, (value) => setFilter(f.id, value))}
+              {control(f, valueOf(f.id), messages, (value) => setFilter(f.id, value), bar)}
             </div>
           ))}
           {active.length > 0 && (

@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";
 import { IconChevronDown } from "../ui/icons.tsx";
 import { BARE_FIELDSET, BUTTON, COLUMN, FOCUS_RING, LABEL } from "./classes.ts";
@@ -9,13 +9,15 @@ export interface MultiFilterProps {
   value: readonly string[];
   messages: Messages;
   onChange(value: string[]): void;
+  /** The filter bar around the control: the one ancestor that may take the focus from it. */
+  bar: RefObject<HTMLElement | null>;
 }
 
 /** How long after a press ends its `click` may still arrive. */
 const CLICK_WAIT_MS = 350;
 
 /** A button that opens a list of checkboxes below it. */
-export function MultiFilter({ label, options, value, messages, onChange }: MultiFilterProps) {
+export function MultiFilter({ label, options, value, messages, onChange, bar }: MultiFilterProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -38,7 +40,10 @@ export function MultiFilter({ label, options, value, messages, onChange }: Multi
     let pressedOutside = false;
     let noClick: ReturnType<typeof setTimeout> | undefined;
     const listening = new AbortController();
-    const listen = (type: string, listener: (event: Event) => void) =>
+    const listen = <K extends keyof DocumentEventMap>(
+      type: K,
+      listener: (event: DocumentEventMap[K]) => void,
+    ) =>
       control.ownerDocument.addEventListener(type, listener, {
         capture: true,
         signal: listening.signal,
@@ -52,34 +57,39 @@ export function MultiFilter({ label, options, value, messages, onChange }: Multi
     });
     listen("click", closeIfPressedOutside);
     listen("pointercancel", closeIfPressedOutside); // a touch that turned into a scroll
-    // Some presses have no click (a right click, a drag out of the window). A touch sends its
-    // click after `pointerup`, so wait for it.
-    listen("pointerup", () => {
-      noClick = setTimeout(closeIfPressedOutside, CLICK_WAIT_MS);
+    // Some mouse and pen presses have no click (a right click, a drag out of the window). A
+    // touch is not timed: its click can come late, and it ends in `pointercancel` otherwise.
+    listen("pointerup", (event) => {
+      if (event.pointerType !== "touch") {
+        noClick = setTimeout(closeIfPressedOutside, CLICK_WAIT_MS);
+      }
     });
-    // a native popup can swallow the end of a press; the keyboard must still close the list
-    listen("keydown", () => {
+    // On the document: a key sent to the bar, or to nothing, never passes through the control.
+    listen("keydown", (event) => {
+      // a native popup can swallow the end of a press; the keyboard must still close the list
       pressedOutside = false;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const path = event.composedPath();
+      const ours =
+        path.includes(control) || path[0] === bar.current || path[0] === control.ownerDocument.body;
+      if (!ours) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      button.current?.focus();
     });
     listen("focusin", (event) => {
       const path = event.composedPath();
-      // A press on text that takes no focus (a choice's label) focuses an ancestor, the bar.
-      if (pressedOutside || path.includes(control) || (path[0] as Node).contains(control)) return;
+      // A press on text that takes no focus (a choice's label) focuses the bar.
+      if (pressedOutside || path.includes(control) || path[0] === bar.current) return;
       setOpen(false);
     });
     return () => {
       listening.abort();
       clearTimeout(noClick);
     };
-  }, [open]);
+  }, [open, bar]);
 
-  const closeOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !open) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setOpen(false);
-    button.current?.focus();
-  };
   const toggle = (option: string, checked: boolean) =>
     onChange(options.filter((o) => (o === option ? checked : picked.has(o))));
 
@@ -95,7 +105,6 @@ export function MultiFilter({ label, options, value, messages, onChange }: Multi
         aria-controls={listId}
         aria-labelledby={`${labelId} ${summaryId}`}
         onClick={() => setOpen(!open)}
-        onKeyDown={closeOnEscape}
         className={BUTTON}
       >
         <span id={summaryId}>
@@ -119,7 +128,6 @@ export function MultiFilter({ label, options, value, messages, onChange }: Multi
                   type="checkbox"
                   checked={picked.has(option)}
                   onChange={(e) => toggle(option, e.target.checked)}
-                  onKeyDown={closeOnEscape}
                   className={`ds:m-0 ds:size-4 ds:shrink-0 ds:accent-(--ds-primary) ${FOCUS_RING}`}
                 />
                 <span className="ds:break-all">{option}</span>
