@@ -578,11 +578,12 @@ describe("strict mode: unknown-key diagnostics for datasets and filters", () => 
   });
 
   test("a filter's unknown key is reported at the object that holds it, like tolerant mode", () => {
+    const datasets = { d: { type: "inline", columns: [col], rows: [] } };
     const filters = [{ id: "f", type: "select", bindings: [{ dataset: "d", field: "a", zzz: 1 }] }];
-    expect(strictDiags({ filters })).toEqual([
+    expect(strictDiags({ datasets, filters })).toEqual([
       ["unknown_key", "error", ["filters", 0, "bindings", 0]],
     ]);
-    expect(safeParseDocument(doc({ filters })).diagnostics.map((d) => d.path)).toEqual([
+    expect(safeParseDocument(doc({ datasets, filters })).diagnostics.map((d) => d.path)).toEqual([
       ["filters", 0, "bindings", 0],
     ]);
   });
