@@ -1,5 +1,5 @@
-// stack / section / page_break are known kinds that this version does not draw yet.
-// Each shows the unsupported fallback, asks for no data and is reported once per kind.
+// page_break is a known kind that this version does not draw yet: it shows the unsupported
+// fallback, asks for no data and is reported once per kind. stack and section are drawn.
 import { describe, expect, spyOn, test } from "bun:test";
 import { safeParseDocument, type ParsedDocument } from "@8sk-tty/distill-schema";
 import { createElement } from "react";
@@ -12,7 +12,6 @@ import {
   planStaticEmit,
 } from "../src/renderer/diagnostics.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
-import { PENDING_BLOCKS, UndrawnStub } from "../src/renderer/registry-pending.ts";
 import { VERSION } from "../src/version.ts";
 
 const table = (id: string) => ({ id, type: "table", dataset: "orders" });
@@ -80,54 +79,47 @@ function rootChildren(document: ParsedDocument) {
 }
 
 describe("nodeFallback", () => {
-  test.each(["stack-1", "section-1", "break-1"])("%s is unsupported", (id) => {
+  const fallbackOf = (id: string) => {
     const document = parse(raw);
     const node = rootChildren(document).find((n) => n.status === "ok" && n.block.id === id);
     expect(node).toBeDefined();
-    expect(nodeFallback(document, node!, new Map())).toEqual({ kind: "unsupported" });
+    return nodeFallback(document, node!, new Map());
+  };
+
+  test("page_break is unsupported", () => {
+    expect(fallbackOf("break-1")).toEqual({ kind: "unsupported" });
+  });
+
+  test.each(["stack-1", "section-1"])("%s is drawn", (id) => {
+    expect(fallbackOf(id)).toBeUndefined();
   });
 });
 
 describe("capability diagnostics", () => {
-  test("one per kind, at its first occurrence; nothing below an undrawn block is reported", () => {
-    const { diagnostics } = analyzeCapabilities(parse(raw), "dashboard", new Set());
-    expect(diagnostics.map((d) => [d.code, d.blockId])).toEqual([
-      ["unsupported_block", "stack-1"],
-      ["unsupported_block", "section-1"],
-      ["unsupported_block", "break-1"],
+  const reported = (input: unknown) =>
+    analyzeCapabilities(parse(input), "dashboard", new Set()).diagnostics.map((d) => [
+      d.code,
+      d.blockId,
     ]);
-    expect(diagnostics.every((d) => d.severity === "warning")).toBe(true);
+
+  test("no unsupported_block for stack or section; what is inside them is checked", () => {
+    expect(reported(raw)).toEqual([
+      ["unsupported_block", "break-in-section"],
+      ["unsupported_control", "switch-inside"],
+    ]);
   });
 
-  test("a kind that only appears under an undrawn block is not reported", () => {
-    const document = parse({ ...raw, root: { ...raw.root, children: [raw.root.children[0]] } });
-    const { diagnostics } = analyzeCapabilities(document, "dashboard", new Set());
-    expect(diagnostics.map((d) => d.blockId)).toEqual(["stack-1"]);
-  });
-
-  test("once a kind's stub is replaced, its children are walked like any other node", () => {
-    const stack = raw.root.children[0]!;
+  test.each(["stack", "section"])("the children of a %s get capability diagnostics", (type) => {
     const segmented = {
       id: "switch-inside",
       type: "switch",
       props: { control: "segmented" },
       children: [{ id: "md-1", type: "markdown", title: "x", props: { content: "x" } }],
     };
-    const children = [{ ...stack, children: [segmented] }];
-    const document = parse({ ...raw, root: { ...raw.root, children } });
-    const reported = () =>
-      analyzeCapabilities(document, "dashboard", new Set()).diagnostics.map((d) => [
-        d.code,
-        d.blockId,
-      ]);
-
-    expect(reported()).toEqual([["unsupported_block", "stack-1"]]);
-    PENDING_BLOCKS.stack = () => null; // what drawing the kind does
-    try {
-      expect(reported()).toEqual([["unsupported_control", "switch-inside"]]);
-    } finally {
-      PENDING_BLOCKS.stack = UndrawnStub;
-    }
+    const children = [{ id: "box", type, title: "T", children: [segmented] }];
+    expect(reported({ ...raw, root: { ...raw.root, children } })).toEqual([
+      ["unsupported_control", "switch-inside"],
+    ]);
   });
 
   test("a block hidden for the mode is not reported", () => {
@@ -138,12 +130,10 @@ describe("capability diagnostics", () => {
   });
 
   test("the screen and the print copy send one per kind, though a different node comes first", () => {
-    const stack = (id: string) => ({
-      id,
-      type: "stack",
-      children: [{ id: `${id}-md`, type: "markdown", props: { content: "x" } }],
-    });
-    const children = [{ ...stack("report-only"), visibility: ["report"] }, stack("everywhere")];
+    const children = [
+      { ...pageBreak("report-only"), visibility: ["report"] },
+      pageBreak("everywhere"),
+    ];
     const result = safeParseDocument(
       { ...raw, root: { ...raw.root, children } },
       { rendererVersion: VERSION },
@@ -169,31 +159,18 @@ describe("capability diagnostics", () => {
 });
 
 describe("rendering", () => {
-  test("a fallback per undrawn block; none reaches the data layer", () => {
+  test("a fallback per page break; stack and section draw their children", () => {
     const useDataset = spyOn(dataLayer, "useDataset");
-    let resolverCalls = 0;
-    const orders = async () => {
-      resolverCalls++;
-      return { rows: [], total: 0 };
-    };
     try {
-      const out = renderToStaticMarkup(
-        createElement(DistillRenderer, { document: raw, resolvers: { orders } }),
-      );
-      expect(out.match(/data-fallback="unsupported"/g)).toHaveLength(5);
+      const out = renderToStaticMarkup(createElement(DistillRenderer, { document: raw }));
+      expect(out.match(/data-fallback="unsupported"/g)).toHaveLength(3);
       expect(out).toContain("still here");
       for (const id of ["table-1", "table-2", "table-3", "section-in-stack", "md-1"])
-        expect(out).not.toContain(`data-distill-block="${id}"`);
-      // only the root grid and the markdown block go through the data frame
-      expect(useDataset).toHaveBeenCalledTimes(2);
-      expect(resolverCalls).toBe(0);
+        expect(out).toContain(`data-distill-block="${id}"`);
+      // every block but the 3 page breaks goes through the data frame
+      expect(useDataset).toHaveBeenCalledTimes(12);
     } finally {
       useDataset.mockRestore();
     }
-  });
-
-  test("without a resolver nothing is reported as missing one", () => {
-    const out = renderToStaticMarkup(createElement(DistillRenderer, { document: raw }));
-    expect(out).not.toContain("missing-resolver");
   });
 });
