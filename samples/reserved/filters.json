@@ -157,12 +157,8 @@
   "filters": [
     {
       "id": "plan",
-      "type": "multi_select",
+      "type": "date_range",
       "label": "プラン",
-      "options": [
-        "Starter",
-        "Pro"
-      ],
       "bindings": [
         {
           "dataset": "m",

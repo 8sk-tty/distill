@@ -18,7 +18,7 @@ export function buildBlockProps(
       title: b.title,
       description: b.description,
       dataset: b.dataset,
-      props: b.props,
+      props: "props" in b ? b.props : undefined,
     },
   } as BlockComponentProps<unknown>;
 }

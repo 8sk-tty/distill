@@ -8,7 +8,12 @@ import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useEffect, useMemo, useState } from "react";
 import { useDataset } from "../data/index.tsx";
 import { getMessages } from "../i18n/index.ts";
-import { ATTR, type BlockFrameProps, type SpanWidth } from "../internal/contracts.ts";
+import {
+  ATTR,
+  isLeafBlockType,
+  type BlockFrameProps,
+  type SpanWidth,
+} from "../internal/contracts.ts";
 import { visibleNodes } from "../layout/index.ts";
 import { useBlockSettle } from "../ready/index.tsx";
 import type { SettleStatus } from "../types.ts";
@@ -182,9 +187,19 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
         {<C {...props} />}
       </BlockEnvironmentContext.Provider>
     ) : null;
-  } else {
+  } else if (isLeafBlockType(b.type)) {
     const C = ctx.registry.leaves[b.type].component;
     content = <C {...props} />;
+  } else {
+    // In the schema but not drawn yet: stack, section, page_break.
+    content = (
+      <Fallback
+        kind="unsupported"
+        title={b.title}
+        message={getMessages(locale).unsupportedBlock}
+        blockId={b.id}
+      />
+    );
   }
   const wrapped =
     b.type === "custom" ? (

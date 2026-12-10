@@ -69,6 +69,19 @@ export type EffectiveMode = Exclude<Mode, "slides">;
 export type LeafBlockType = "kpi_grid" | "chart" | "table" | "insight" | "markdown";
 export type ContainerBlockType = "grid" | "switch";
 
+const LEAF_BLOCK_TYPES: Record<LeafBlockType, true> = {
+  kpi_grid: true,
+  chart: true,
+  table: true,
+  insight: true,
+  markdown: true,
+};
+
+/** False for containers, custom blocks and the schema's block types that are not drawn yet. */
+export function isLeafBlockType(type: string): type is LeafBlockType {
+  return Object.hasOwn(LEAF_BLOCK_TYPES, type);
+}
+
 export interface BuiltinBlock {
   component: ComponentType<BlockComponentProps<any>>;
   /** Whether the block reports settlement itself (else: settled after first commit). */
