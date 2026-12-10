@@ -1,0 +1,260 @@
+/**
+ * Filter state rule of ADR 0002 D-5 (「状態の決め方」). No React here; the renderer decides when
+ * it runs. Everything the host passes in is untrusted: it is copied to plain values and nothing
+ * throws. Keys are always written with `Object.defineProperty`, so an id like `__proto__` stays
+ * an ordinary key.
+ *
+ * Checked here: the id exists and the value has the shape of the filter's type. Checks of the
+ * value itself (options, dates, from > to, search text) are not done yet.
+ */
+import type { Filter } from "@8sk-tty/distill-schema";
+import type { DistillState, FilterState, FilterValue, RendererDiagnostic } from "../types.ts";
+
+type Filters = readonly Filter[];
+
+/** A symbol, so an unreadable value never passes for a string. */
+const UNREADABLE = Symbol("unreadable");
+
+function define(target: object, key: string, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
+/** A plain copy of an untrusted value. Filter values are at most one level deep. */
+function plain(value: unknown, depth = 0): unknown {
+  try {
+    if (typeof value === "function" || typeof value === "bigint") return UNREADABLE;
+    if (typeof value !== "object" || value === null) return value;
+    if (depth >= 2) return UNREADABLE;
+    if (Array.isArray(value)) return Array.from(value, (v: unknown) => plain(v, depth + 1));
+    const copy = {};
+    for (const key of Object.keys(value)) {
+      define(copy, key, plain((value as Record<string, unknown>)[key], depth + 1));
+    }
+    return copy;
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+/** Own entries of an untrusted `id → value` object, copied to plain values. */
+function entries(input: unknown): [string, unknown][] {
+  const read = (key: string): unknown => {
+    try {
+      return plain((input as Record<string, unknown>)[key]);
+    } catch {
+      return UNREADABLE;
+    }
+  };
+  try {
+    if (typeof input !== "object" || input === null || Array.isArray(input)) return [];
+    return Object.keys(input).map((key) => [key, read(key)]);
+  } catch {
+    return [];
+  }
+}
+
+/** The value as the filter's type, and what was wrong with it. */
+function shape(type: Filter["type"], raw: unknown): { value?: FilterValue; problem?: string } {
+  switch (type) {
+    case "select":
+    case "search":
+      return typeof raw === "string" ? { value: raw } : { problem: "expected a string" };
+    case "multi_select": {
+      if (!Array.isArray(raw)) return { problem: "expected an array of strings" };
+      const strings = raw.filter((v): v is string => typeof v === "string");
+      if (strings.length === raw.length) return { value: strings };
+      return {
+        value: strings.length > 0 ? strings : undefined,
+        problem: "elements that are not strings were dropped",
+      };
+    }
+    case "date_range": {
+      const problem = "expected { from?, to? } with strings";
+      if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { problem };
+      const range: { from?: string; to?: string } = {};
+      for (const [key, v] of Object.entries(raw)) {
+        if (v === undefined) continue;
+        if ((key !== "from" && key !== "to") || typeof v !== "string") return { problem };
+        range[key] = v;
+      }
+      return { value: range };
+    }
+    default:
+      return { problem: "unknown filter type" };
+  }
+}
+
+/** Empty values do not filter. Whitespace only counts as empty for a search. */
+function isEmpty(type: Filter["type"], value: FilterValue | undefined): boolean {
+  if (value === undefined) return true;
+  if (typeof value === "string") return type === "search" ? value.trim() === "" : value === "";
+  if (Array.isArray(value)) return value.length === 0;
+  return value.from === undefined && value.to === undefined;
+}
+
+function emptyValue(type: Filter["type"]): FilterValue {
+  if (type === "multi_select") return [];
+  if (type === "date_range") return {};
+  return "";
+}
+
+function warning(
+  code: "filter_state_unknown" | "filter_state_invalid",
+  id: string,
+  message: string,
+): RendererDiagnostic {
+  return {
+    code,
+    severity: "warning",
+    category: "semantic",
+    path: ["state", "filters", id],
+    message,
+  };
+}
+
+/** Values of the document's filters that survive the check, with one warning per dropped id. */
+export function checkFilterState(
+  filters: Filters,
+  input: unknown,
+): { values: FilterState; diagnostics: RendererDiagnostic[] } {
+  const values: FilterState = {};
+  const diagnostics: RendererDiagnostic[] = [];
+  for (const [id, raw] of entries(input)) {
+    if (raw === undefined) continue;
+    const filter = filters.find((f) => f.id === id);
+    if (!filter) {
+      diagnostics.push(
+        warning("filter_state_unknown", id, `The document has no filter "${id}"; value ignored.`),
+      );
+      continue;
+    }
+    const { value, problem } = shape(filter.type, raw);
+    if (problem !== undefined) {
+      diagnostics.push(warning("filter_state_invalid", id, `Filter "${id}": ${problem}.`));
+    }
+    if (value !== undefined) define(values, id, value);
+  }
+  return { values, diagnostics };
+}
+
+const own = (values: FilterState, id: string): FilterValue | undefined =>
+  Object.hasOwn(values, id) ? values[id] : undefined;
+
+/** `state` with these filters, or with no `filters` key; the same object if there is none to drop. */
+export function withFilters<S extends Partial<DistillState>>(
+  state: S,
+  filters: FilterState | undefined,
+): S {
+  if (filters !== undefined) return { ...state, filters };
+  if (!Object.hasOwn(state, "filters")) return state;
+  const rest = { ...state };
+  delete rest.filters;
+  return rest;
+}
+
+/**
+ * The renderer's filter values across renders. `filters` is `undefined` while there is no
+ * readable document; `controlled` is `state.filters` of a controlled renderer.
+ */
+export interface FilterHolder {
+  /** Call on every render. The first call with a readable document is the mount. */
+  sync(filters: Filters | undefined, controlled: unknown): void;
+  /**
+   * What `getState` / `onStateChange` return: filters with a value, plus an empty value for each
+   * cleared filter that `defaultState` or `defaultValue` would fill again. `undefined` when the
+   * document has no filters. Without `controlled`, reads the held values.
+   */
+  report(filters: Filters | undefined, controlled?: unknown): FilterState | undefined;
+  /** Returns false when nothing changes (also: unknown id, wrong shape). */
+  set(filters: Filters | undefined, id: string, value: FilterValue): boolean;
+  /**
+   * Warnings of the current input, once per change of the input or the document. Values the
+   * renderer holds itself are dropped as they are reported.
+   */
+  takeDiagnostics(
+    filters: Filters | undefined,
+    version: number,
+    controlled: unknown,
+  ): RendererDiagnostic[];
+}
+
+export function createFilterHolder(defaultFilters: unknown): FilterHolder {
+  const defaults: Record<string, unknown> = {};
+  for (const [id, value] of entries(defaultFilters)) define(defaults, id, value);
+
+  /** Unchecked `id → value`; `undefined` before the mount. */
+  let held: unknown;
+  let reportedKey: string | undefined;
+
+  function mount(filters: Filters): unknown {
+    const initial = {};
+    for (const [id, value] of Object.entries(defaults)) define(initial, id, value);
+    for (const f of filters) {
+      if (!Object.hasOwn(initial, f.id) && f.defaultValue !== undefined) {
+        define(initial, f.id, plain(f.defaultValue));
+      }
+    }
+    return initial;
+  }
+
+  /** Whether a source below the current value would give this filter a value. */
+  function hasDefault(filter: Filter): boolean {
+    const sources = [
+      Object.hasOwn(defaults, filter.id) ? defaults[filter.id] : undefined,
+      filter.defaultValue,
+    ];
+    return sources.some(
+      (raw) => raw !== undefined && !isEmpty(filter.type, shape(filter.type, raw).value),
+    );
+  }
+
+  return {
+    sync(filters, controlled) {
+      if (controlled !== undefined) held = controlled;
+      else if (held === undefined && filters !== undefined) held = mount(filters);
+    },
+
+    report(filters, controlled) {
+      if (filters === undefined || filters.length === 0) return undefined;
+      const { values } = checkFilterState(filters, controlled ?? held);
+      const out: FilterState = {};
+      for (const filter of filters) {
+        const value = own(values, filter.id);
+        if (value !== undefined && !isEmpty(filter.type, value)) define(out, filter.id, value);
+        else if (hasDefault(filter)) define(out, filter.id, emptyValue(filter.type));
+      }
+      return out;
+    },
+
+    set(filters, id, value) {
+      const filter = filters?.find((f) => f.id === id);
+      if (!filters || !filter) return false;
+      const next = shape(filter.type, plain(value)).value;
+      if (next === undefined) return false;
+      const { values } = checkFilterState(filters, held);
+      const current = own(values, id);
+      if (current === undefined && isEmpty(filter.type, next)) return false;
+      if (JSON.stringify(current) === JSON.stringify(next)) return false;
+      define(values, id, next);
+      held = values;
+      return true;
+    },
+
+    takeDiagnostics(filters, version, controlled) {
+      if (filters === undefined) return [];
+      const input = controlled ?? held;
+      const sorted = entries(input).sort(([a], [b]) => (a < b ? -1 : 1));
+      const key = `${version}|${JSON.stringify(sorted)}`;
+      if (key === reportedKey) return [];
+      reportedKey = key;
+      const { values, diagnostics } = checkFilterState(filters, input);
+      if (controlled === undefined && diagnostics.length > 0) held = values;
+      return diagnostics;
+    },
+  };
+}

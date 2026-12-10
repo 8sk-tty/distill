@@ -1,12 +1,19 @@
 /** Pure builders of the frame: data request, missing-resolver detection, readiness inputs. */
 import type { Block, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
+import { resolveDatasetFilters } from "../data/filtered.ts";
 import { resolveEffectiveSort } from "../data/sort.ts";
 import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
-import type { DataRequest, EffectiveMode, SpanWidth } from "../internal/contracts.ts";
+import {
+  filtersKey,
+  type DataRequest,
+  type EffectiveMode,
+  type SpanWidth,
+} from "../internal/contracts.ts";
 import type {
   DatasetState,
   DistillState,
   RendererDiagnostic,
+  ResolvedFilter,
   SortSpec,
   Target,
   Tier,
@@ -40,6 +47,7 @@ export function buildDataRequest(input: {
     maxRows:
       b.type === "table" ? (b.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
     sort: resolveEffectiveSort(b, columns, input.state.sort[b.id]),
+    filters: resolveDatasetFilters(b.dataset, { document: input.document, state: input.state }),
     setSort: (sort) => input.setSort(b.id, sort),
   };
 }
@@ -80,6 +88,7 @@ export function settleInputs(input: {
   block: Block;
   datasetKey: string | undefined;
   sort: readonly SortSpec[];
+  filters?: readonly ResolvedFilter[];
   data: DatasetState | undefined;
   width: SpanWidth;
   mode: EffectiveMode;
@@ -93,6 +102,7 @@ export function settleInputs(input: {
     d?.kind ?? "none",
     input.datasetKey ?? "",
     JSON.stringify(input.sort),
+    filtersKey(input.filters ?? []),
     // a ref table settles on its first range: its loading → ready change is not an input
     d === undefined || isRef ? "" : d.status,
     d === undefined || isRef ? -1 : d.total,

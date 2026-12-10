@@ -62,7 +62,7 @@ export interface FakeCall {
   query: ResolverQuery;
   page: number;
   sourceKey: string;
-  purpose: "screen" | "print";
+  purpose: ResolverQuery["purpose"];
   sort: SortSpec[] | undefined;
   readonly aborted: boolean;
   readonly settled: boolean;

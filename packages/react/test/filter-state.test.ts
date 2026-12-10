@@ -1,7 +1,7 @@
 /** Filter state rule of ADR 0002 D-5 (「状態の決め方」). Value checks beyond the shape are the filter task's. */
 import { describe, expect, test } from "bun:test";
 import type { Filter } from "@8sk-tty/distill-schema";
-import { checkFilterState, createFilterHolder } from "../src/internal/filter-state.ts";
+import { checkFilterState, createFilterHolder, withFilters } from "../src/internal/filter-state.ts";
 import { stableStringify } from "../src/renderer/state.ts";
 
 const bindings = [{ dataset: "d", field: "f" }];
@@ -255,5 +255,21 @@ describe("diagnostics are sent per sanitizing state change", () => {
     expect(send({ ghost: "y", q: "a" })).toEqual(["ghost"]);
     expect(send({ q: "a" })).toEqual([]);
     expect(send({ ghost: "y", q: "a" })).toEqual(["ghost"]);
+  });
+});
+
+describe("withFilters", () => {
+  const base = { switch: { s: "a" }, sort: {} };
+  test("replaces the filters", () => {
+    expect(withFilters({ ...base, filters: { q: "old" } }, { q: "new" })).toEqual({
+      ...base,
+      filters: { q: "new" },
+    });
+  });
+  test("without filters the key is removed, and nothing to remove keeps the object", () => {
+    expect(Object.hasOwn(withFilters({ ...base, filters: { q: "x" } }, undefined), "filters")).toBe(
+      false,
+    );
+    expect(withFilters(base, undefined)).toBe(base);
   });
 });

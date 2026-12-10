@@ -52,9 +52,8 @@ describe("resolveLayout", () => {
     for (let colSpan = 1; colSpan <= 12; colSpan++) {
       for (const tier of ["narrow", "medium", "wide"] as const) {
         const width = resolveSpan({ colSpan }, "dashboard", tier);
-        expect({ kind: "grid", span: resolveLayout({ colSpan }, "dashboard", tier).span }).toEqual(
-          width,
-        );
+        const { span } = resolveLayout({ colSpan }, "dashboard", tier);
+        expect(width).toEqual({ kind: "grid", span });
       }
     }
   });
