@@ -156,9 +156,9 @@
   },
   "filters": [
     {
-      "id": "plan",
+      "id": "month",
       "type": "date_range",
-      "label": "プラン",
+      "label": "月",
       "bindings": [
         {
           "dataset": "m",
