@@ -23,9 +23,9 @@ Distill の文書（JSON）に書けるブロックとフィールドの一覧�
 | [`table`](blocks/table.md) | 表のブロック。inline と ref のデータセットを使える。 |
 | [`insight`](blocks/insight.md) | 考察（まとめ・良い点・懸念点）のブロック。LLM に `props` を生成させるときは `insightSchema` を使う。 |
 | [`markdown`](blocks/markdown.md) | markdown の文章を表示するブロック。 |
-| [`stack`](blocks/stack.md) | 子のブロックを縦か横に並べるコンテナ。子の `colSpan` は無視する。root には置けない。 |
-| [`section`](blocks/section.md) | 見出しを持つ章のコンテナ。子は grid と同じ 12 列のグリッドに並べる。root には置けない。 |
-| [`page_break`](blocks/page_break.md) | 改ページのブロック。dashboard では何も出さず、report の画面では破線を出し、印刷ではそこで改ページする。grid・縦並びの stack・section の直接の子のときだけ働く。 |
+| [`stack`](blocks/stack.md) | 子のブロックを縦か横に並べるコンテナ。子の `colSpan` は無視する。root には置けない。（v0.2 から） |
+| [`section`](blocks/section.md) | 見出しを持つ章のコンテナ。子は grid と同じ 12 列のグリッドに並べる。root には置けない。（v0.2 から） |
+| [`page_break`](blocks/page_break.md) | 改ページのブロック。dashboard では何も出さず、report の画面では破線を出し、印刷ではそこで改ページする。grid・縦並びの stack・section の直接の子のときだけ働く。（v0.2 から） |
 | [`custom`](blocks/custom.md) | アプリが `defineBlock` で登録する独自のブロック。登録していない `name` は代替表示になる。 |
 
 ## 検証の規則

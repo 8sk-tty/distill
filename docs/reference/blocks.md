@@ -84,7 +84,7 @@
 - [`table`](blocks/table.md)
 - [`insight`](blocks/insight.md)
 - [`markdown`](blocks/markdown.md)
-- [`stack`](blocks/stack.md)
-- [`section`](blocks/section.md)
-- [`page_break`](blocks/page_break.md)
+- [`stack`](blocks/stack.md)（v0.2 から）
+- [`section`](blocks/section.md)（v0.2 から）
+- [`page_break`](blocks/page_break.md)（v0.2 から）
 - [`custom`](blocks/custom.md)

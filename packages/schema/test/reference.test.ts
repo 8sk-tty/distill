@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildReference, generateReference } from "../scripts/generate-reference.ts";
+import { buildReference, generateReference, V02_FEATURES } from "../scripts/generate-reference.ts";
 import { descriptions } from "../scripts/reference-descriptions.ts";
 import { toJSONSchema } from "../src/index.ts";
 
@@ -105,6 +105,57 @@ describe("constraints", () => {
     const edit = (author: Node) => (author.anyOf = [{ type: "array", items: { multipleOf: 2 } }]);
     expect(() => withAuthor(edit)).toThrow("multipleOf");
   });
+
+  /** The reference of a schema whose `meta.author` is a string with only these keywords added. */
+  function withAuthorAs(keywords: Node) {
+    return withAuthor((author) => {
+      for (const key of Object.keys(author)) delete author[key];
+      Object.assign(author, { type: "string" }, keywords);
+    });
+  }
+
+  const notShown = (keyword: string, at: string) =>
+    `does not show the constraint "${keyword}" at "${at}"`;
+  const longPattern = `^${"a".repeat(40)}$`;
+
+  // A row shows only its field's own constraints.
+  test.each<[string, Node, string, string]>([
+    ["items", { items: { minLength: 1 } }, "minLength", "/items"],
+    ["an anyOf member", { anyOf: [{ pattern: longPattern }] }, "pattern", "/anyOf/0"],
+    ["a oneOf member", { oneOf: [{ format: "date-time" }] }, "format", "/oneOf/0"],
+    [
+      "additionalProperties",
+      { additionalProperties: { minimum: 0 } },
+      "minimum",
+      "/additionalProperties",
+    ],
+    ["propertyNames", { propertyNames: { maxLength: 1 } }, "maxLength", "/propertyNames"],
+    [
+      "patternProperties",
+      { patternProperties: { "^a": { maximum: 1 } } },
+      "maximum",
+      "/patternProperties/^a",
+    ],
+    // The `$ref` is followed, and what is written next to it is lost.
+    ["a field next to $ref", { $ref: "#/$defs/__schema1", minItems: 1 }, "minItems", ""],
+  ])("fails on a constraint in %s", (_, keywords, keyword, path) => {
+    const at = `/properties/meta/properties/author${path}`;
+    expect(() => withAuthorAs(keywords)).toThrow(notShown(keyword, at));
+  });
+
+  test("fails on a constraint on a $defs root", () => {
+    const schema = structuredClone(toJSONSchema());
+    (schema.$defs as Record<string, Node>).__schema1!.minItems = 1;
+    expect(() => generateReference(schema)).toThrow(notShown("minItems", "/$defs/__schema1"));
+  });
+
+  // Left out of the constraint column on purpose; the description covers them.
+  test.each<[string, Node]>([
+    ["a pattern next to format", { format: "date-time", pattern: "^a$" }],
+    ["a pattern over 40 characters", { pattern: longPattern }],
+  ])("accepts %s on a field", (_, keywords) => {
+    expect(() => withAuthorAs(keywords)).not.toThrow();
+  });
 });
 
 describe("generated reference", () => {
@@ -118,6 +169,33 @@ describe("generated reference", () => {
     const { rendered } = buildReference();
     expect([...fields.keys()].filter((at) => !rendered.has(at))).toEqual([]);
     expect([...rendered].filter((at) => !fields.has(at))).toEqual([]);
+  });
+
+  // The pointers are the generator's own claim; this looks for each claimed row in the text.
+  test("writes the row of every field into the text of its page", () => {
+    const { files, rows } = buildReference();
+    expect([...fields].filter((at) => !rows.has(at))).toEqual([]);
+
+    // A field that is not written again (`via`) must stand on a row that is.
+    const dangling = [...rows].filter(([, { page, row, via }]) => {
+      if (via === undefined) return false;
+      const shown = rows.get(via);
+      return !shown || shown.via !== undefined || shown.page !== page || shown.row !== row;
+    });
+    expect(dangling).toEqual([]);
+
+    // Counted, because different fields can have identical rows on one page.
+    const expected = new Map<string, number>();
+    for (const { page, row, via } of rows.values()) {
+      const key = JSON.stringify([page, row]);
+      if (via === undefined) expected.set(key, (expected.get(key) ?? 0) + 1);
+    }
+    const wrong = [...expected].flatMap(([key, count]) => {
+      const [page, row] = JSON.parse(key) as [string, string];
+      const found = (files[page]?.split("\n") ?? []).filter((line) => line === row).length;
+      return found === count ? [] : [{ page, row, expected: count, found }];
+    });
+    expect(wrong).toEqual([]);
   });
 
   test("shows the description of every block and dataset kind", () => {
@@ -138,5 +216,49 @@ describe("generated reference", () => {
       .filter(([path, content]) => committed[path] !== content)
       .map(([path]) => path);
     expect(stale, REGENERATE).toEqual([]);
+  });
+});
+
+describe("v0.2 notes", () => {
+  const NOTE = "v0.2 から";
+  const listedBlocks = V02_FEATURES.filter((feature) => blockKinds.has(feature)).sort();
+
+  /** The pointer of the field an entry such as `meta.period` or `table.props.csv` names. */
+  function pointerOf(feature: string): string {
+    const names = feature.split(".");
+    const block = [...kinds].find(([at, kind]) => at.startsWith("/$defs/") && kind === names[0]);
+    if (block) names.shift();
+    return [block?.[0] ?? "", ...names].join("/properties/");
+  }
+
+  test("marks the row of every listed field, and no other row", () => {
+    const listed = V02_FEATURES.filter((feature) => !blockKinds.has(feature)).map(pointerOf);
+    const marked = [...buildReference().rows]
+      .filter(([, { row, via }]) => via === undefined && row.includes(NOTE))
+      .map(([at]) => at);
+    expect(marked.sort()).toEqual(listed.sort());
+    expect(listed.length + listedBlocks.length).toBe(12);
+  });
+
+  test("marks the listed block types at the top of their pages and in both indexes", () => {
+    const pages = generateReference();
+    const marked = (textOf: (kind: string) => string | undefined) =>
+      [...blockKinds].filter((kind) => textOf(kind)?.includes(NOTE)).sort();
+    const indexLine = (page: string) => (kind: string) =>
+      pages[page]!.split("\n").find(
+        (line) => /^(\| |- )\[/.test(line) && line.includes(`](blocks/${kind}.md)`),
+      );
+
+    expect(listedBlocks).toEqual(["page_break", "section", "stack"]);
+    expect(marked((kind) => pages[`blocks/${kind}.md`]!.split("\n## ")[0])).toEqual(listedBlocks);
+    expect(marked(indexLine("README.md"))).toEqual(listedBlocks);
+    expect(marked(indexLine("blocks.md"))).toEqual(listedBlocks);
+  });
+
+  test("fails on a listed feature that the schema does not have", () => {
+    const schema = structuredClone(toJSONSchema());
+    const { meta } = schema.properties as { meta: { properties: Record<string, unknown> } };
+    delete meta.properties.author;
+    expect(() => generateReference(schema)).toThrow('"meta.author"');
   });
 });

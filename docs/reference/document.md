@@ -11,8 +11,8 @@
 | `minRenderer` | string |  |  | 文書が必要とする `@8sk-tty/distill` の最低バージョン（semver、例 `0.2.0`）。満たさない Renderer は知らせたうえで、分かる範囲を描画する。v0.2 で増えた機能を使う文書には `0.2.0` を書くことを勧める |
 | `meta` | object | ✓ |  | 文書のタイトルなどの情報 |
 | `datasets` | { [キー]: object } |  |  | データセットの定義。キーは、ブロックの `dataset` やフィルタの `bindings` から参照する名前。省略時は空 |
-| `filters` | object[] |  |  | データを絞り込むフィルタの定義。絞り込みは v0.2 の機能で、v0.1 の Renderer は受け付けて無視し、警告する |
-| `report` | object |  |  | 帳票（印刷）の設定 |
+| `filters` | object[] |  |  | データを絞り込むフィルタの定義。絞り込みは v0.2 の機能で、v0.1 の Renderer は受け付けて無視し、警告する（v0.2 から） |
+| `report` | object |  |  | 帳票（印刷）の設定（v0.2 から） |
 | `root` | [`grid`](blocks/grid.md) \| [`switch`](blocks/switch.md) | ✓ |  | ブロックの木の根。`grid` か `switch` を置く（`stack` と `section` は置けない） |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
@@ -31,9 +31,9 @@
 | `locale` | string |  | 1 文字以上 | 表示のロケール（BCP 47、例 `ja-JP`）。Renderer の `locale` prop があればそちらを優先する |
 | `currency` | string |  | `^[A-Z]{3}$` | 既定の通貨（ISO 4217、例 `JPY`）。`format.currency` があればそちらを優先する |
 | `timezone` | string |  | 1 文字以上 | datetime の値を表示するタイムゾーン（IANA 名、例 `Asia/Tokyo`）。既定 `UTC` |
-| `period` | object |  |  | レポートの対象期間。両端を含む。暦に無い日付や、`from` が `to` より後の期間は無視して `period_invalid` を出す（厳格モードではエラー） |
-| `author` | string |  | 1〜100 文字 | 作成者。1 行で書く（制御文字・改行・双方向の制御文字は使えない） |
-| `confidentiality` | string |  | 1〜100 文字 | 機密区分（例「社外秘」）。表紙に出す。1 行で書く（制御文字・改行・双方向の制御文字は使えない） |
+| `period` | object |  |  | レポートの対象期間。両端を含む。暦に無い日付や、`from` が `to` より後の期間は無視して `period_invalid` を出す（厳格モードではエラー）（v0.2 から） |
+| `author` | string |  | 1〜100 文字 | 作成者。1 行で書く（制御文字・改行・双方向の制御文字は使えない）（v0.2 から） |
+| `confidentiality` | string |  | 1〜100 文字 | 機密区分（例「社外秘」）。表紙に出す。1 行で書く（制御文字・改行・双方向の制御文字は使えない）（v0.2 から） |
 
 ## `meta.period`
 
