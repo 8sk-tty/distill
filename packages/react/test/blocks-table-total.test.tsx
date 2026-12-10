@@ -7,7 +7,7 @@ import { frozenColumnCount } from "../src/blocks/table/logic.ts";
 import { ScreenTable, type ScreenTableProps } from "../src/blocks/table/screen-table.tsx";
 import { showTotalRow } from "../src/blocks/table/total.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
-import { VIRTUALIZE_ABOVE_ROWS } from "../src/internal/constants.ts";
+import { ROW_HEIGHT_PX, VIRTUALIZE_ABOVE_ROWS } from "../src/internal/constants.ts";
 import type { BlockEnvironment, Messages, RenderContextValue } from "../src/internal/contracts.ts";
 import { RenderContext } from "../src/renderer/context.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
@@ -327,6 +327,21 @@ describe("total row: adding or removing it does not remount the table", () => {
   });
   test("a table without it needs no render context", () => {
     expect(returned({}, false).type).toBe(returned({}).type);
+  });
+});
+
+describe("total row: focus is not hidden under the pinned row", () => {
+  const scroller = (html: string) => /<div[^>]*data-distill-table-scroller[^>]*>/.exec(html)![0];
+
+  test("the inner scroller keeps one row of scroll padding at the bottom, none at the top", () => {
+    const tag = scroller(render(ref(), { totalRow }));
+    expect(tag).toContain(`scroll-padding-bottom:${ROW_HEIGHT_PX}px`);
+    expect(tag).not.toContain("scroll-padding-top");
+  });
+  test("only while a total row is pinned", () => {
+    expect(render(ref())).not.toContain("scroll-padding");
+    // plain table: the total row is not pinned
+    expect(render(inline(3), { totalRow })).not.toContain("scroll-padding");
   });
 });
 
