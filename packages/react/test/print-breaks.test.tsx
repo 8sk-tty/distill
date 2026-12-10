@@ -370,6 +370,19 @@ describe("headings", () => {
     expect(html).toMatch(/<h4[^>]*>one<\/h4>/);
     expect(html).toMatch(/<h4[^>]*>two<\/h4>/);
   });
+
+  // A stack shows no title of its own, so the switch draws a heading above it.
+  const headed = choice("sw", [stack("one", [chart("c")]), stack("two", [md("y")])], {
+    printAs: "all",
+  });
+
+  test("a chart right after a switch candidate heading is not split from it", () => {
+    expect(hints(print([headed]))).toEqual({ c: "avoid" });
+  });
+
+  test("a switch candidate heading is marked for print.css", () => {
+    expect(print([headed])).toMatch(/<h3[^>]*\sdata-ds-candidate-heading[^>]*>one<\/h3>/);
+  });
 });
 
 describe("print.css", () => {
@@ -379,6 +392,8 @@ describe("print.css", () => {
     [/\[data-ds-break~="before"\][^{]*\{[^}]*break-before:\s*page/],
     [/\[data-ds-break~="avoid"\][^{]*\{[^}]*break-inside:\s*avoid/],
     [/\[data-ds-section-level\][^{]*\{[^}]*break-after:\s*avoid/],
+    [/\[data-ds-candidate-heading\][^{]*\{[^}]*break-after:\s*avoid/],
+    [/\[data-ds-candidate-heading\]::after[^{]*\{[^}]*height:\s*160px/],
   ])("has the rule %p", (rule) => {
     expect(css).toMatch(rule);
   });
