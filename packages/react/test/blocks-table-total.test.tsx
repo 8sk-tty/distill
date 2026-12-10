@@ -330,6 +330,28 @@ describe("total row: adding or removing it does not remount the table", () => {
   });
 });
 
+// A page break right before the total would leave it alone on a page, without rows or headers.
+describe("total row: print page break", () => {
+  const truncated = print({ total: 10, omitted: 7 });
+  const totalTable = (html: string) =>
+    /<table[^>]*>(?=<tbody><tr[^>]*data-distill-total-row)/.exec(html)![0];
+  const omittedLine = (html: string) => /<p[^>]*>(?=7 more rows)/.exec(html)![0];
+
+  test("no break before the total row", () => {
+    const html = render(print(), { totalRow }, { target: "print" });
+    expect(totalTable(html)).toContain("ds:break-before-avoid");
+  });
+  test("nor before the omitted-rows line above it, so the last rows and the header come along", () => {
+    const html = render(truncated, { totalRow }, { target: "print" });
+    expect(totalTable(html)).toContain("ds:break-before-avoid");
+    expect(omittedLine(html)).toContain("ds:break-before-avoid");
+  });
+  test("without a total row the omitted-rows line is unchanged", () => {
+    const html = render(truncated, undefined, { target: "print" });
+    expect(omittedLine(html)).toBe('<p class="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">');
+  });
+});
+
 describe("total row: focus is not hidden under the pinned row", () => {
   const scroller = (html: string) => /<div[^>]*data-distill-table-scroller[^>]*>/.exec(html)![0];
 
