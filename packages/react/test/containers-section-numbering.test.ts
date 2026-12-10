@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { safeParseDocument, type BlockNode } from "@8sk-tty/distill-schema";
 import narrowOverrides from "../../../samples/clean/narrow-overrides.json";
 import nestedLayout from "../../../samples/clean/nested-layout.json";
-import { numberSections } from "../src/containers/section-numbering.ts";
+import { numberSections, sectionNumbers } from "../src/containers/section-numbering.ts";
 import type { EffectiveMode } from "../src/internal/contracts.ts";
 import { VERSION } from "../src/version.ts";
 
@@ -164,6 +164,22 @@ describe("numbers", () => {
     expect(numbers([sw({ defaultValue: "g", printAs: "hide" }), section("after")])).toEqual(first);
     expect(first.after).toBe("3");
   });
+});
+
+// Ctrl+P keeps the tree and the mode, changes only the tier, then changes it back.
+test("the cached numbers of a tree are kept apart for screen and print", () => {
+  const root = rootOf([
+    section("a", undefined, { layout: { report: { order: 2 }, dashboard: { order: 1 } } }),
+    section("b", undefined, { layout: { report: { order: 1 }, dashboard: { order: 2 } } }),
+  ]);
+  // The numbers of `a` and `b`, in document order.
+  const of = (tier: "wide" | "print") => {
+    const numbers = sectionNumbers(root, "dashboard", tier);
+    return (root.status === "ok" ? root.children : []).map((n) => numbers.get(n.path)?.join("."));
+  };
+  expect(of("wide")).toEqual(["1", "2"]);
+  expect(of("print")).toEqual(["2", "1"]);
+  expect(of("wide")).toEqual(["1", "2"]);
 });
 
 describe("empty sections are not counted", () => {

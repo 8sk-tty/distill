@@ -105,13 +105,75 @@ describe("section numbers follow the mode's `order`", () => {
     expect(headings(document, mode)).toEqual(["1 b", "2 plain", "3 a"]);
   });
 
-  // Existing behaviour, pinned: a dashboard printed with `target="print"` is laid out with
-  // `report.order` but numbered for its mode, so with two different orders the numbers do not ascend.
-  test("a dashboard in print: report layout, dashboard numbers", () => {
+  // Print lays out with `report.order` whatever the mode is, and the numbers go with the layout.
+  test("a dashboard in print: report layout, numbered in that order", () => {
     const document = doc(
       section("a", { report: { order: 1 }, dashboard: { order: 2 } }),
       section("b", { report: { order: 2 }, dashboard: { order: 1 } }),
     );
-    expect(headings(document, "dashboard", "print")).toEqual(["2 a", "1 b"]);
+    expect(headings(document, "dashboard", "print")).toEqual(["1 a", "2 b"]);
   });
+});
+
+/**
+ * Fails unless every heading has a number and each number comes right after the one before it: the
+ * first child of that section, or the next sibling of it or of one of its ancestors.
+ */
+function expectNumberedInSequence(list: string[]) {
+  let previous: number[] = [];
+  for (const heading of list) {
+    const number = /^([\d.]+) /.exec(heading)?.[1] ?? "";
+    const allowed = [[...previous, 1], ...previous.map((n, i) => [...previous.slice(0, i), n + 1])];
+    expect(allowed.map((a) => a.join("."))).toContain(number);
+    previous = number.split(".").map(Number);
+  }
+}
+
+const ordered = (id: string, report: number, dashboard: number, extra: Raw = {}) =>
+  section(id, { report: { order: report }, dashboard: { order: dashboard } }, extra);
+const halfOrdered = (id: string, report: number, dashboard: number) =>
+  section(id, { colSpan: 6, report: { order: report }, dashboard: { order: dashboard } });
+
+describe("a printed document is numbered in the order it prints", () => {
+  const differentOrders = doc(ordered("a", 2, 1), ordered("b", 1, 2));
+  // Which sections print still follows the mode; only the order is the report's.
+  const modeOnly = doc(
+    ordered("a", 3, 1),
+    ordered("dash", 2, 3, { visibility: ["dashboard"] }),
+    ordered("rep", 1, 2, { visibility: ["report"] }),
+  );
+  const nestedPair = doc(
+    section("p", undefined, {
+      children: [halfOrdered("left", 2, 1), halfOrdered("right", 1, 2)],
+    }),
+  );
+  const pairNumbers = ["1 p", "1.1 right", "1.2 left"];
+
+  test.each([
+    ["dashboard", "different orders", differentOrders, ["1 b", "2 a"]],
+    ["report", "different orders", differentOrders, ["1 b", "2 a"]],
+    ["dashboard", "a section for one mode only", modeOnly, ["1 dash", "2 a"]],
+    ["report", "a section for one mode only", modeOnly, ["1 rep", "2 a"]],
+    ["dashboard", "a pair of halves in a section body", nestedPair, pairNumbers],
+    ["report", "a pair of halves in a section body", nestedPair, pairNumbers],
+  ] as const)("mode %s, %s", (mode, _name, document, expected) => {
+    const printed = headings(document, mode, "print");
+    expectNumberedInSequence(printed);
+    expect(printed).toEqual([...expected]);
+  });
+
+  // The switch prints nothing, so the sections in it must not use up numbers.
+  test.each(["dashboard", "report"] as const)(
+    "mode %s: a switch with printAs hide takes no number",
+    (mode) => {
+      const hidden = {
+        id: "sw",
+        type: "switch",
+        props: { control: "tabs", printAs: "hide" },
+        children: [section("x"), section("y")],
+      };
+      const printed = headings(doc(section("a"), hidden, section("b")), mode, "print");
+      expect(printed).toEqual(["1 a", "2 b"]);
+    },
+  );
 });
