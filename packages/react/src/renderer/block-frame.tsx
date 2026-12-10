@@ -50,7 +50,7 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
     );
   }
   // R3: callers filter with visibleNodes() before creating a frame; this only guards a stray call.
-  if (visibleNodes([node], ctx.mode).length === 0) return null;
+  if (visibleNodes([node], ctx.mode, ctx.tier).length === 0) return null;
   return (
     <BlockBoundary
       resetKey={internals.documentVersion}
@@ -165,7 +165,10 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     [widthKey, ctx.scrollElement, locale],
   );
   // oxlint-enable react/exhaustive-deps
-  const children = useMemo(() => visibleNodes(node.children, ctx.mode), [node, ctx.mode]);
+  const children = useMemo(
+    () => visibleNodes(node.children, ctx.mode, ctx.tier),
+    [node, ctx.mode, ctx.tier],
+  );
 
   let content;
   if (b.type === "grid" || b.type === "switch") {
@@ -175,7 +178,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
         {...props}
         childNodes={children}
         renderChild={(n: BlockNode, w: SpanWidth) =>
-          visibleNodes([n], ctx.mode).length > 0 ? (
+          visibleNodes([n], ctx.mode, ctx.tier).length > 0 ? (
             <BlockFrame key={n.path} node={n} width={w} />
           ) : null
         }
