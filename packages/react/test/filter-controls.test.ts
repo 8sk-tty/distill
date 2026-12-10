@@ -1,6 +1,6 @@
 /** The plain logic behind the filter controls (the bun tests have no DOM). */
 import { describe, expect, test } from "bun:test";
-import { rangeEdit } from "../src/filters/date-range.tsx";
+import { draftAfterLeave, rangeEdit } from "../src/filters/date-range.tsx";
 import { createDebouncer, SEARCH_DEBOUNCE_MS, searchText } from "../src/filters/search.tsx";
 
 function fakeTimers() {
@@ -99,5 +99,35 @@ describe("date range edits", () => {
   test("a year that is still being typed is not sent", () => {
     expect(rangeEdit("0202-01-01", "")).toEqual({ disordered: false });
     expect(rangeEdit("2026-01-01", "0002-01-31")).toEqual({ disordered: false });
+  });
+  // `state` and `defaultValue` may hold a year below 1000
+  test("an end that is already applied does not block the other one", () => {
+    const applied = { from: "0999-01-01", to: "" };
+    expect(rangeEdit("0999-01-01", "2025-05-01", applied)).toEqual({
+      disordered: false,
+      value: { from: "0999-01-01", to: "2025-05-01" },
+    });
+    expect(rangeEdit("2024-01-01", "0999-12-31", { from: "", to: "0999-12-31" })).toEqual({
+      disordered: true,
+    });
+  });
+  test("an end the user changed still needs a whole year", () => {
+    const applied = { from: "0999-01-01", to: "" };
+    expect(rangeEdit("0998-01-01", "", applied)).toEqual({ disordered: false });
+    expect(rangeEdit("0999-01-01", "0202-05-01", applied)).toEqual({ disordered: false });
+  });
+});
+
+describe("what the date inputs show once the focus has left", () => {
+  const applied = { from: "2025-04-01", to: "" };
+  test("a half-typed year gives way to the applied range", () => {
+    expect(draftAfterLeave({ from: "2025-04-01", to: "0202-05-01" }, applied)).toEqual(applied);
+  });
+  test("an edit that was sent but not taken over gives way too", () => {
+    expect(draftAfterLeave({ from: "2025-04-01", to: "2025-05-01" }, applied)).toEqual(applied);
+  });
+  test("a start after the end stays, next to its error", () => {
+    const draft = { from: "2025-04-01", to: "2024-01-01" };
+    expect(draftAfterLeave(draft, applied)).toEqual(draft);
   });
 });

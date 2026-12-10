@@ -182,6 +182,82 @@ test("date_range does not send a start after the end", async ({ page }) => {
   await expectNoSeriousViolations(page);
 });
 
+test("date_range drops a half-typed year when the focus leaves", async ({ page }) => {
+  const ui = await open(page);
+  await tabTo(page, ui.to);
+  await page.keyboard.type("0501202");
+  await expect(ui.to).toHaveValue("0202-05-01");
+  await tabTo(page, ui.search);
+  await expect(ui.to).toHaveValue("");
+  await expect(ui.from).toHaveValue("2025-04-01");
+  expect(await reported(page)).toEqual([]);
+  // The other end can be changed again.
+  await ui.from.focus();
+  await page.keyboard.press("ArrowUp"); // the month
+  await expect.poll(() => latest(page)).toMatchObject({ period: { from: "2025-05-01" } });
+});
+
+test.describe("the multi_select list", () => {
+  async function openList(page: Page) {
+    const ui = await open(page);
+    await ui.region.click();
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    return { ...ui, choices: ui.bar.getByRole("group", { name: "Region" }) };
+  }
+
+  test("closes when the focus tabs away", async ({ page }) => {
+    const ui = await openList(page);
+    await tabTo(page, ui.choices.getByRole("checkbox", { name: "West" }));
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(ui.channel).toBeFocused();
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("closes on a click outside, without taking the focus", async ({ page }) => {
+    const ui = await openList(page);
+    // Plain text: no focus moves to another control, so only the press can close the list.
+    await ui.bar.getByText("Period", { exact: true }).click();
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+    await expect(ui.region).not.toBeFocused();
+    await ui.region.click();
+    await ui.search.click();
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+    await expect(ui.search).toBeFocused();
+  });
+
+  test("stays open while choices are clicked, and Escape still closes it", async ({ page }) => {
+    const ui = await openList(page);
+    // The label text takes no focus itself: the press moves it to the bar around the control.
+    await ui.choices.getByText("North").click();
+    await expect(ui.choices.getByRole("checkbox", { name: "North" })).toBeChecked();
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    // Safari focuses nothing on a click, so the button can lose the focus to no element.
+    await ui.region.focus();
+    await ui.region.evaluate((el: HTMLElement) => el.blur());
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    await ui.choices.getByRole("checkbox", { name: "South" }).click();
+    await expect.poll(() => latest(page)).toMatchObject({ region: ["North", "South"] });
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+    await expect(ui.region).toBeFocused();
+  });
+
+  test("a click on a button below the open list still lands", async ({ page }) => {
+    const ui = await open(page);
+    const before = await ui.clearAll.boundingBox();
+    await ui.region.click();
+    // The list is in the page flow, so closing it moves the button.
+    await expect
+      .poll(async () => (await ui.clearAll.boundingBox())?.y)
+      .toBeGreaterThan(before?.y ?? Number.POSITIVE_INFINITY);
+    await ui.clearAll.click();
+    await expect.poll(() => latest(page)).toEqual({ year: "", period: {} });
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
 test("search is sent once the typing pauses", async ({ page }) => {
   const ui = await open(page);
   await tabTo(page, ui.search);
