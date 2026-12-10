@@ -4,7 +4,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { safeParseDocument, type Diagnostic } from "../../schema/src/index.ts";
+import { compareSemver, safeParseDocument, type Diagnostic } from "../../schema/src/index.ts";
 import manifest from "../../../samples/manifest.json";
 import pkg from "../package.json";
 
@@ -293,12 +293,22 @@ describe("minRenderer advisory", () => {
 
   // Otherwise following the advice fails with `renderer_too_old`.
   test.each([
-    ["the default version", []],
     ["0.1.9", ["--renderer-version", "0.1.9"]],
     ["a 0.2.0 prerelease", ["--renderer-version", "0.2.0-rc.1"]],
   ])("with %s, it also says to pass --renderer-version 0.2.0", (_name, flags) => {
     const run = validateJson([...flags, fixture("v02-features")]);
     expect(run.first.advisories[0]?.message).toContain("--renderer-version 0.2.0");
+    expect(run.exitCode).toBe(0);
+  });
+
+  // A release bumps the CLI, so what the default version leads to depends on `package.json`.
+  test("with the default version, it mentions the flag only while the CLI is older", () => {
+    const run = validateJson([fixture("v02-features")]);
+    const message = run.first.advisories[0]?.message;
+    expect(message).toContain('"minRenderer": "0.2.0"');
+    expect(message?.includes("--renderer-version 0.2.0")).toBe(
+      compareSemver(pkg.version, "0.2.0") < 0,
+    );
     expect(run.exitCode).toBe(0);
   });
 
