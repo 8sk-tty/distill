@@ -264,7 +264,7 @@ describe("csv: the file of a table block", () => {
   });
 
   test("the rows as the data layer gives them: no re-sorting", () => {
-    const data: InlineDatasetState = { ...inline(rows), sort: [{ field: "id", direction: "asc" }] };
+    const data: InlineDatasetState = { ...inline(rows), sort: [{ field: "id", dir: "asc" }] };
     expect(csvFile({ block: block(undefined, "Orders"), columns, data })).toEqual({
       filename: "Orders.csv",
       text: `${BOM}ID,Amount\r\nb,2\r\na,-5\r\nc,9\r\n`,
