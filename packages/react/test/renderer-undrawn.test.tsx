@@ -5,7 +5,12 @@ import { safeParseDocument, type ParsedDocument } from "@8sk-tty/distill-schema"
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as dataLayer from "../src/data/index.tsx";
-import { analyzeCapabilities, nodeFallback } from "../src/renderer/diagnostics.ts";
+import {
+  analyzeCapabilities,
+  createReporter,
+  nodeFallback,
+  planStaticEmit,
+} from "../src/renderer/diagnostics.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import { VERSION } from "../src/version.ts";
 
@@ -104,6 +109,36 @@ describe("capability diagnostics", () => {
     const document = parse({ ...raw, root: { ...raw.root, children: [hidden] } });
     expect(analyzeCapabilities(document, "dashboard", new Set()).diagnostics).toEqual([]);
     expect(analyzeCapabilities(document, "report", new Set()).diagnostics).toHaveLength(1);
+  });
+
+  test("the screen and the print copy send one per kind, though a different node comes first", () => {
+    const stack = (id: string) => ({
+      id,
+      type: "stack",
+      children: [{ id: `${id}-md`, type: "markdown", props: { content: "x" } }],
+    });
+    const children = [{ ...stack("report-only"), visibility: ["report"] }, stack("everywhere")];
+    const result = safeParseDocument(
+      { ...raw, root: { ...raw.root, children } },
+      { rendererVersion: VERSION },
+    );
+    if (!result.success) throw new Error(JSON.stringify(result.diagnostics));
+    const capability = (mode: "dashboard" | "report") =>
+      analyzeCapabilities(result.document, mode, new Set()).diagnostics;
+
+    const sent: { code: string; blockId?: string }[] = [];
+    const reporter = createReporter((d) => sent.push(d));
+    // the screen: one static event, each of its diagnostics marked as sent
+    const { event } = planStaticEmit(undefined, result, capability("dashboard"), 1, "dashboard");
+    if (event?.kind !== "diagnostics") throw new Error("no static event");
+    for (const d of event.diagnostics) {
+      sent.push(d);
+      reporter.mark(d);
+    }
+    // the print copy: the report-mode list through report()
+    for (const d of capability("report")) reporter.report(d);
+
+    expect(sent.map((d) => [d.code, d.blockId])).toEqual([["unsupported_block", "report-only"]]);
   });
 });
 
