@@ -321,6 +321,31 @@ describe("sections start a new page by default", () => {
     expect(breaks(print([first, section("s2")]))).toEqual(["s2"]);
   });
 
+  const inHalf = (block: Raw) => ({ ...block, layout: { colSpan: 6 } });
+
+  test.each([
+    ["a half-width grid", grid("g", [section("s2")])],
+    ["a vertical stack in a half cell", stack("v", [section("s2")])],
+    ["a switch in a half cell", choice("sw", [section("s2"), section("s3")], { printAs: "all" })],
+  ])("no default break for a section in %s", (_name, container) => {
+    expect(breaks(print([section("s1"), inHalf(container)]))).toEqual([]);
+  });
+
+  test("a section in a full grid inside a full grid still starts a page", () => {
+    const nested = grid("outer", [grid("inner", [section("s2")])]);
+    expect(breaks(print([section("s1"), nested]))).toEqual(["outer"]);
+  });
+
+  test("a section in a half-width column still counts as printed", () => {
+    const first = inHalf(grid("g", [section("s1")]));
+    expect(breaks(print([first, section("s2")]))).toEqual(["s2"]);
+  });
+
+  test("breakBefore: true still breaks in a half-width column", () => {
+    const forced = section("s2", undefined, { print: { breakBefore: true } });
+    expect(breaks(print([section("s1"), inHalf(grid("g", [forced]))]))).toEqual(["g"]);
+  });
+
   test("a section that prints nothing does not count", () => {
     const html = print([
       section("empty", []),
