@@ -8,7 +8,7 @@
       "type": "registry:component",
       "title": "Distill KPI Card",
       "description": "A custom Distill block that shows one number with its change from the previous period.",
-      "dependencies": ["@8sk-tty/distill", "zod"],
+      "dependencies": ["@8sk-tty/distill", "zod@^4.0.0"],
       "files": [{ "path": "items/kpi-card/kpi-card.tsx", "type": "registry:component" }]
     },
     {
@@ -16,7 +16,7 @@
       "type": "registry:component",
       "title": "Distill Insight Card",
       "description": "A custom Distill block that shows a written summary with its good and bad points as plain text.",
-      "dependencies": ["@8sk-tty/distill", "zod"],
+      "dependencies": ["@8sk-tty/distill", "zod@^4.0.0"],
       "files": [{ "path": "items/insight-card/insight-card.tsx", "type": "registry:component" }]
     }
   ]
