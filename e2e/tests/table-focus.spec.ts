@@ -15,7 +15,7 @@ interface Doc {
   root: { children: { id: string; props: Record<string, unknown> }[] };
 }
 
-/** The playground leaves pending samples out of `?sample=`, so the file is served as a document. */
+/** The file is served as a document, so that a test can `edit` it before the page loads it. */
 async function open(page: Page, width: number, edit?: (doc: Doc) => void) {
   const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8")) as Doc;
   edit?.(doc);
