@@ -209,7 +209,8 @@ describe("fallback sections", () => {
   const dup = (extra: Raw = {}) => section("dup", [md("dup-child")], extra);
 
   test("counted when the raw title is non-empty", () => {
-    expect(numbers([dup(), dup(), section("a")])).toEqual({ a: "3" });
+    // Both fallbacks use up a number (the map keeps the second under the shared id).
+    expect(numbers([dup(), dup(), section("a")])).toEqual({ dup: "2", a: "3" });
   });
 
   test("not counted without a title or with a blank one", () => {
@@ -219,7 +220,10 @@ describe("fallback sections", () => {
   });
 
   test("the empty-section rule does not apply to them", () => {
-    expect(numbers([section("dup", []), section("dup", []), section("a")])).toEqual({ a: "3" });
+    expect(numbers([section("dup", []), section("dup", []), section("a")])).toEqual({
+      dup: "2",
+      a: "3",
+    });
   });
 
   test("not counted when the raw props.numbered is false", () => {
@@ -229,7 +233,7 @@ describe("fallback sections", () => {
       const index = Number(/\[(\d+)\]$/.exec(node.path)?.[1]);
       return (raw[index] as { props?: { numbered?: boolean } }).props?.numbered;
     };
-    expect(numbersOf(rootOf(raw), "dashboard", rawNumbered)).toEqual({ a: "2" });
+    expect(numbersOf(rootOf(raw), "dashboard", rawNumbered)).toEqual({ dup: "1", a: "2" });
   });
 
   test("an invalid node of another type is not counted", () => {

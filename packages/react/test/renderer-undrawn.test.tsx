@@ -162,7 +162,10 @@ describe("rendering", () => {
   test("a fallback per page break; stack and section draw their children", () => {
     const useDataset = spyOn(dataLayer, "useDataset");
     try {
-      const out = renderToStaticMarkup(createElement(DistillRenderer, { document: raw }));
+      const orders = async () => ({ rows: [], total: 0 });
+      const out = renderToStaticMarkup(
+        createElement(DistillRenderer, { document: raw, resolvers: { orders } }),
+      );
       expect(out.match(/data-fallback="unsupported"/g)).toHaveLength(3);
       expect(out).toContain("still here");
       for (const id of ["table-1", "table-2", "table-3", "section-in-stack", "md-1"])
