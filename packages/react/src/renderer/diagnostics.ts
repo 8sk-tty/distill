@@ -5,6 +5,7 @@
  */
 import {
   CHART_TYPES,
+  type Block,
   type BlockNode,
   type Diagnostic,
   type DiagnosticPath,
@@ -56,6 +57,29 @@ function warn(
   return d;
 }
 
+/**
+ * Set when this renderer cannot draw the block at all: a kind not drawn yet, or a `custom` block
+ * whose name is not registered. One `unsupported_block` is sent per `key`.
+ */
+function undrawnBlock(
+  block: Block,
+  customNames: { has(name: string): boolean },
+): { key: string; field: "type" | "name"; message: string } | undefined {
+  if (isUndrawnType(block.type))
+    return {
+      key: block.type,
+      field: "type",
+      message: `block type "${block.type}" is not drawn by this version`,
+    };
+  if (block.type === "custom" && !customNames.has(block.name))
+    return {
+      key: `custom:${block.name}`,
+      field: "name",
+      message: `custom block "${block.name}" is not registered`,
+    };
+  return undefined;
+}
+
 /** What the frame shows instead of the block, decided per node (any mode). */
 export function nodeFallback(
   document: ParsedDocument,
@@ -64,8 +88,7 @@ export function nodeFallback(
 ): CapabilityFallback | undefined {
   if (node.status !== "ok") return undefined;
   const b = node.block;
-  if (isUndrawnType(b.type)) return { kind: "unsupported" };
-  if (b.type === "custom" && !customNames.has(b.name)) return { kind: "unsupported" };
+  if (undrawnBlock(b, customNames)) return { kind: "unsupported" };
   if (b.type === "chart" && !SUPPORTED_CHART_TYPES.includes(b.props.chartType))
     return { kind: "unsupported" };
   if (b.dataset !== undefined) {
@@ -78,14 +101,18 @@ export function nodeFallback(
   return undefined;
 }
 
-/** The first node of each undrawn kind in ANY mode; nothing below an undrawn node is visited. */
-function firstUndrawnNodes(root: BlockNode): Map<string, { path: string; blockId?: string }> {
+/** The first node of each `undrawnBlock` key in ANY mode; nothing below such a node is visited. */
+function firstUndrawnNodes(
+  root: BlockNode,
+  customNames: { has(name: string): boolean },
+): Map<string, { path: string; blockId?: string }> {
   const first = new Map<string, { path: string; blockId?: string }>();
   const visit = (node: BlockNode): void => {
     if (node.status !== "ok") return;
-    const { type, id } = node.block;
-    if (!isUndrawnType(type)) node.children.forEach(visit);
-    else if (!first.has(type)) first.set(type, { path: node.path, blockId: id });
+    const undrawn = undrawnBlock(node.block, customNames);
+    if (!undrawn) node.children.forEach(visit);
+    else if (!first.has(undrawn.key))
+      first.set(undrawn.key, { path: node.path, blockId: node.block.id });
   };
   visit(root);
   return first;
@@ -93,13 +120,13 @@ function firstUndrawnNodes(root: BlockNode): Map<string, { path: string; blockId
 
 /**
  * Capability checks: what this renderer version cannot draw (url datasets, reserved chart types,
- * `control: "segmented"`, `filters`, `mode: "slides"`). Hidden blocks (R3) are skipped.
- * `customNames`: the registered custom blocks.
+ * `control: "segmented"`, `filters`, `mode: "slides"`, block kinds not drawn yet, unregistered
+ * custom blocks). Hidden blocks (R3) are skipped. `customNames`: the registered custom blocks.
  */
 export function analyzeCapabilities(
   document: ParsedDocument,
   rawMode: Mode,
-  _customNames: { has(name: string): boolean },
+  customNames: { has(name: string): boolean },
 ): CapabilityAnalysis {
   const mode = effectiveModeOf(rawMode);
   const diagnostics: RendererDiagnostic[] = [];
@@ -125,23 +152,28 @@ export function analyzeCapabilities(
     }
   }
 
-  // One per kind, reported at the same node in every mode: the screen and the print copy see
-  // different nodes first, and report() drops a repeat only when code + path match.
-  const undrawn = firstUndrawnNodes(document.root);
+  const firstUndrawn = firstUndrawnNodes(document.root, customNames);
   const reportedUndrawn = new Set<string>();
+  /**
+   * Checks a node that is visible in this mode, then its visible children.
+   * One `unsupported_block` per `undrawnBlock` key serves every mode: the screen and the print copy
+   * see different nodes first, and report() drops a repeat only when code + path match. So its
+   * path / blockId name the first such node in the document, which may be hidden in this mode.
+   */
   const walk = (node: BlockNode): void => {
     if (node.status !== "ok") return;
     const b = node.block;
     const path = nodePathToDiagnosticPath(node.path);
-    if (isUndrawnType(b.type)) {
-      if (!reportedUndrawn.has(b.type)) {
-        reportedUndrawn.add(b.type);
-        const first = undrawn.get(b.type)!; // this visible node is one of those it saw
+    const undrawn = undrawnBlock(b, customNames);
+    if (undrawn) {
+      if (!reportedUndrawn.has(undrawn.key)) {
+        reportedUndrawn.add(undrawn.key);
+        const first = firstUndrawn.get(undrawn.key)!; // this visible node is one of those it saw
         diagnostics.push(
           warn(
             "unsupported_block",
-            [...nodePathToDiagnosticPath(first.path), "type"],
-            `block type "${b.type}" is not drawn by this version`,
+            [...nodePathToDiagnosticPath(first.path), undrawn.field],
+            undrawn.message,
             first.blockId,
           ),
         );
