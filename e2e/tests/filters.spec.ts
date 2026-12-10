@@ -302,6 +302,26 @@ test.describe("the multi_select list", () => {
     await expect(ui.region).toBeFocused();
   });
 
+  test("an Escape the host has already handled is left alone", async ({ page }) => {
+    const ui = await openList(page);
+    await ui.bar.focus();
+    await expect(ui.bar).toBeFocused();
+    // A host layer above the bar: `window` hears the key first on the way down.
+    await page.evaluate(() => {
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          if (e.key === "Escape") e.preventDefault();
+        },
+        { capture: true },
+      );
+    });
+    await page.keyboard.press("Escape");
+    // The focus first: it would move at once, the list only closes with the next render.
+    await expect(ui.bar).toBeFocused();
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+  });
+
   test("a touch press outside waits for its click, however late", async ({ page }) => {
     const ui = await openList(page);
     const outside = ui.bar.getByText("Period", { exact: true });
