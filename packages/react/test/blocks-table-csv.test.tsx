@@ -199,7 +199,7 @@ describe("csv: file name", () => {
   });
 
   test('path separators, control characters and <>:"/\\|?* are removed', () => {
-    expect(csvFileName('../a/b\\c<d>e:f"g|h?i*j', "t1")).toBe("..abcdefghij.csv");
+    expect(csvFileName('../a/b\\c<d>e:f"g|h?i*j', "t1")).toBe("abcdefghij.csv");
     expect(csvFileName("a\u0000b\tc\r\nd\u007fe\u0085f", "t1")).toBe("abcdef.csv");
   });
 
@@ -226,6 +226,33 @@ describe("csv: file name", () => {
     expect(csvFileName("///???", "t:1")).toBe("t1.csv");
     expect(csvFileName("///", "\\*")).toBe("table.csv");
     expect(csvFileName(undefined, "")).toBe("table.csv");
+  });
+
+  test("whitespace and dots are trimmed at both ends, in the title and the id", () => {
+    expect(csvFileName(" . Q1 report. . ", "t1")).toBe("Q1 report.csv");
+    expect(csvFileName("v1.2 final", "t1")).toBe("v1.2 final.csv");
+    expect(csvFileName(undefined, " .orders. ")).toBe("orders.csv");
+    // after the forbidden characters are gone, not before
+    expect(csvFileName("/ .a. /", "t1")).toBe("a.csv");
+  });
+
+  test("a blank or dot-only title falls back to the id, then to table.csv", () => {
+    expect(csvFileName("   ", "orders")).toBe("orders.csv");
+    expect(csvFileName("..", "orders")).toBe("orders.csv");
+    expect(csvFileName("..", "..")).toBe("table.csv");
+    expect(csvFileName("   ", " . ")).toBe("table.csv");
+  });
+
+  test("trimmed before the cut, and the end again after it", () => {
+    expect(csvFileName(`   ${"a".repeat(100)}`, "t1")).toBe(`${"a".repeat(100)}.csv`);
+    expect(csvFileName(`${"a".repeat(99)} b`, "t1")).toBe(`${"a".repeat(99)}.csv`);
+    expect(csvFileName(`${"a".repeat(99)}.b`, "t1")).toBe(`${"a".repeat(99)}.csv`);
+  });
+
+  test("a long run of spaces inside a title does not stall the trim", () => {
+    const started = performance.now();
+    expect(csvFileName(`a${" ".repeat(100_000)}b`, "t1")).toBe("a.csv");
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   test("cut to 100 code points, never splitting a surrogate pair", () => {
