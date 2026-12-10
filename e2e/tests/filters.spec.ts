@@ -257,6 +257,87 @@ test.describe("the multi_select list", () => {
     await expect(ui.region).toHaveAttribute("aria-expanded", "false");
   });
 
+  for (const where of ["the bar", "nothing"] as const) {
+    test(`Escape closes it while the focus is on ${where}`, async ({ page }) => {
+      const ui = await openList(page);
+      if (where === "the bar") {
+        await ui.bar.focus();
+        await expect(ui.bar).toBeFocused();
+      } else {
+        await ui.region.evaluate((el: HTMLElement) => el.blur());
+        expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+      }
+      await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+      // What the host sees of the key: `window` hears it first on the way down, last on the way up.
+      await page.evaluate(() => {
+        const seen: { event?: Event; bubbled: boolean } = { bubbled: false };
+        Object.assign(window, { __escape: seen });
+        window.addEventListener("keydown", (e) => (seen.event = e), { capture: true, once: true });
+        window.addEventListener("keydown", () => (seen.bubbled = true), { once: true });
+      });
+      await page.keyboard.press("Escape");
+      await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+      await expect(ui.region).toBeFocused();
+      expect(
+        await page.evaluate(() => {
+          const { event, bubbled } = (
+            window as unknown as { __escape: { event?: Event; bubbled: boolean } }
+          ).__escape;
+          return { prevented: event?.defaultPrevented, bubbled };
+        }),
+      ).toEqual({ prevented: true, bubbled: false });
+    });
+  }
+
+  test("Escape on another control is left to that control", async ({ page }) => {
+    const ui = await openList(page);
+    // Sent straight to the control: moving the focus there would close the list by itself.
+    const leftAlone = await ui.search.evaluate((el) =>
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      ),
+    );
+    expect(leftAlone).toBe(true);
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    await expect(ui.region).toBeFocused();
+  });
+
+  test("a touch press outside waits for its click, however late", async ({ page }) => {
+    const ui = await openList(page);
+    const outside = ui.bar.getByText("Period", { exact: true });
+    await outside.dispatchEvent("pointerdown", { pointerType: "touch" });
+    await outside.dispatchEvent("pointerup", { pointerType: "touch" });
+    await page.waitForTimeout(1000); // well past the wait for a click that never comes
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    await outside.dispatchEvent("click");
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+  });
+
+  for (const pointerType of ["mouse", "pen"]) {
+    test(`a ${pointerType} press outside closes it even without a click`, async ({ page }) => {
+      const ui = await openList(page);
+      const outside = ui.bar.getByText("Period", { exact: true });
+      await outside.dispatchEvent("pointerdown", { pointerType });
+      await outside.dispatchEvent("pointerup", { pointerType });
+      await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+    });
+  }
+
+  test("the bar may take the focus, a wrapper above it closes the list", async ({ page }) => {
+    const ui = await openList(page);
+    await ui.bar.focus();
+    await expect(ui.bar).toBeFocused();
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    const wrapperFocused = await ui.bar.evaluate((el) => {
+      const wrapper = el.parentElement as HTMLElement;
+      wrapper.tabIndex = -1;
+      wrapper.focus();
+      return document.activeElement === wrapper;
+    });
+    expect(wrapperFocused).toBe(true);
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+  });
+
   test.describe("by touch", () => {
     test.use({ hasTouch: true });
 
