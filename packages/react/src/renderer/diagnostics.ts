@@ -110,10 +110,19 @@ export function analyzeCapabilities(
     diagnostics.push(
       warn("unsupported_mode", [], 'mode "slides" is not supported yet; rendered as "report"'),
     );
-  if (document.filters.length > 0)
-    diagnostics.push(
-      warn("filters_ignored", ["filters"], "filters are not applied by this version"),
-    );
+  document.filters.forEach((filter, i) => {
+    filter.bindings.forEach(({ dataset: key }, j) => {
+      const entry = Object.hasOwn(document.datasets, key) ? document.datasets[key] : undefined;
+      if (entry?.status !== "ok" || entry.dataset.type !== "url") return;
+      diagnostics.push(
+        warn(
+          "unsupported_dataset",
+          ["filters", i, "bindings", j],
+          `filter "${filter.id}" is bound to dataset "${key}" of type "url", which this version cannot load`,
+        ),
+      );
+    });
+  });
 
   for (const [key, entry] of Object.entries(document.datasets)) {
     if (entry.status === "ok" && entry.dataset.type === "url") {

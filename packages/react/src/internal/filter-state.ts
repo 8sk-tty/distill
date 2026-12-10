@@ -1,17 +1,31 @@
 /**
- * Filter state rule of ADR 0002 D-5 (「状態の決め方」). No React here; the renderer decides when
- * it runs. Everything the host passes in is untrusted: it is copied to plain values and nothing
+ * Filter state rules of ADR 0002 D-5 (「状態の決め方」 and 「resolver に渡す前の検査」). No React
+ * here; the renderer decides when they run. Everything the host passes in is untrusted: it is copied to plain values and nothing
  * throws. Keys are always written with `Object.defineProperty`, so an id like `__proto__` stays
  * an ordinary key.
  *
- * Checked here: the id exists and the value has the shape of the filter's type. Checks of the
- * value itself (options, dates, from > to, search text) are not done yet.
+ * Checked: the id exists, the value has the shape of the filter's type, and the value itself is
+ * usable (one of the choices, a real date range, a short plain search text).
  */
-import type { Filter } from "@8sk-tty/distill-schema";
+import { type Filter, isCellValueValid } from "@8sk-tty/distill-schema";
 import { stableStringify } from "../renderer/state.ts";
 import type { DistillState, FilterState, FilterValue, RendererDiagnostic } from "../types.ts";
 
-type Filters = readonly Filter[];
+/**
+ * A filter as the checks need it: `options` already holds the choices of a select / multi_select
+ * (see `filtersWithOptions`), and `numeric` says they are compared as numbers.
+ */
+export type CheckedFilter = Filter & { numeric?: boolean };
+
+type Filters = readonly CheckedFilter[];
+
+export const SEARCH_MAX_CODE_POINTS = 200;
+/** Control characters (C0, DEL, C1) and surrogates without their other half. */
+export const UNSAFE_TEXT =
+  // oxlint-disable-next-line no-control-regex
+  /[\u0000-\u001f\u007f-\u009f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+/** The number grammar of JSON: what a choice must look like on a number column. */
+const JSON_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/;
 
 /** A symbol, so an unreadable value never passes for a string. */
 const UNREADABLE = Symbol("unreadable");
@@ -91,7 +105,7 @@ function shape(type: Filter["type"], raw: unknown): { value?: FilterValue; probl
 }
 
 /** Empty values do not filter. Whitespace only counts as empty for a search. */
-function isEmpty(type: Filter["type"], value: FilterValue | undefined): boolean {
+export function isEmpty(type: Filter["type"], value: FilterValue | undefined): boolean {
   if (value === undefined) return true;
   if (typeof value === "string") return type === "search" ? value.trim() === "" : value === "";
   if (Array.isArray(value)) return value.length === 0;
@@ -103,7 +117,7 @@ function comparable(value: unknown): string {
   return stableStringify(Array.isArray(value) ? value.map(stableStringify).sort() : value);
 }
 
-function emptyValue(type: Filter["type"]): FilterValue {
+export function emptyValue(type: Filter["type"]): FilterValue {
   if (type === "multi_select") return [];
   if (type === "date_range") return {};
   return "";
@@ -123,7 +137,78 @@ function warning(
   };
 }
 
-/** Values of the document's filters that survive the check, with one warning per dropped id. */
+/** The number a choice stands for, if it is written as one. */
+export function choiceNumber(choice: string): number | undefined {
+  const n = JSON_NUMBER.test(choice) ? Number(choice) : Number.NaN;
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/** Looks a value up among the choices and returns the choice as the document spells it. */
+function choiceFinder(filter: CheckedFilter): (value: string) => string | undefined {
+  const key = (v: string) => (filter.numeric ? (choiceNumber(v) ?? v) : v);
+  const choices = new Map<string | number, string>();
+  for (const option of filter.options ?? []) {
+    if (!choices.has(key(option))) choices.set(key(option), option);
+  }
+  return (value) => choices.get(key(value));
+}
+
+const isDate = (value: string) => isCellValueValid("date", value);
+
+/**
+ * The checks of the value itself, for a value that already has the right shape. An empty value
+ * means "cleared" and is not looked up among the choices.
+ */
+function usable(
+  filter: CheckedFilter,
+  value: FilterValue,
+): { value?: FilterValue; problem?: string } {
+  if (typeof value === "string") {
+    if (filter.type === "search") {
+      if (UNSAFE_TEXT.test(value)) return { problem: "control characters are not allowed" };
+      // Counted in code points; a string this long in UTF-16 units cannot fit, so skip the count.
+      const tooLong =
+        value.length > SEARCH_MAX_CODE_POINTS * 2 || [...value].length > SEARCH_MAX_CODE_POINTS;
+      if (tooLong) return { problem: `longer than ${SEARCH_MAX_CODE_POINTS} characters` };
+      return { value };
+    }
+    if (value === "") return { value };
+    const choice = choiceFinder(filter)(value);
+    return choice === undefined ? { problem: "not one of the options" } : { value: choice };
+  }
+  if (Array.isArray(value)) {
+    const find = choiceFinder(filter);
+    const picked = new Set<string>();
+    let unknown = false;
+    for (const item of value) {
+      const choice = find(item);
+      if (choice === undefined) unknown = true;
+      else picked.add(choice);
+    }
+    // Distinct choices only, so there are never more than there are options.
+    const kept = picked.size > 0 || value.length === 0 ? [...picked] : undefined;
+    return { value: kept, ...(unknown && { problem: "values that are not options were dropped" }) };
+  }
+  const { from, to } = value;
+  if ((from !== undefined && !isDate(from)) || (to !== undefined && !isDate(to))) {
+    return { problem: "expected dates as YYYY-MM-DD" };
+  }
+  if (from !== undefined && to !== undefined && from > to) {
+    return { problem: "`from` is after `to`" };
+  }
+  return { value };
+}
+
+/** The value the filter can use, and everything that was wrong with the input. */
+function check(filter: CheckedFilter, raw: unknown): { value?: FilterValue; problems: string[] } {
+  const shaped = shape(filter.type, raw);
+  const checked: { value?: FilterValue; problem?: string } =
+    shaped.value === undefined ? {} : usable(filter, shaped.value);
+  const problems = [shaped.problem, checked.problem].filter((p) => p !== undefined);
+  return { value: checked.value, problems };
+}
+
+/** Values of the document's filters that survive the check, with one warning per affected id. */
 export function checkFilterState(
   filters: Filters,
   input: unknown,
@@ -139,9 +224,10 @@ export function checkFilterState(
       );
       continue;
     }
-    const { value, problem } = shape(filter.type, raw);
-    if (problem !== undefined) {
-      diagnostics.push(warning("filter_state_invalid", id, `Filter "${id}": ${problem}.`));
+    const { value, problems } = check(filter, raw);
+    if (problems.length > 0) {
+      const message = `Filter "${id}": ${problems.join("; ")}.`;
+      diagnostics.push(warning("filter_state_invalid", id, message));
     }
     if (value !== undefined) define(values, id, value);
   }
@@ -161,6 +247,14 @@ export function withFilters<S extends Partial<DistillState>>(
   const rest = { ...state };
   delete rest.filters;
   return rest;
+}
+
+/**
+ * `state.filters` of a controlled renderer, or `undefined` when the renderer manages the filters.
+ * A JS host can pass `null`, which means the same as leaving the key out.
+ */
+export function controlledFilters(state: DistillState | undefined): FilterState | undefined {
+  return state?.filters ?? undefined;
 }
 
 /**
@@ -184,7 +278,7 @@ export interface FilterHolder {
    * the filters that are new to `sync`. Writes nothing.
    */
   report(filters: Filters | undefined, controlled?: unknown): FilterState | undefined;
-  /** Returns false when nothing changes (also: unknown id, wrong shape). */
+  /** Returns false when nothing changes (also: unknown id, a value that fails the checks). */
   set(filters: Filters | undefined, id: string, value: FilterValue): boolean;
   /**
    * Warnings of the current input, once per change of the input or the document. Values the
@@ -228,13 +322,13 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
   }
 
   /** Whether a source below the current value would give this filter a value. */
-  function hasDefault(filter: Filter): boolean {
+  function hasDefault(filter: CheckedFilter): boolean {
     const sources = [
       Object.hasOwn(defaults, filter.id) ? defaults[filter.id] : undefined,
       filter.defaultValue,
     ];
     return sources.some(
-      (raw) => raw !== undefined && !isEmpty(filter.type, shape(filter.type, raw).value),
+      (raw) => raw !== undefined && !isEmpty(filter.type, check(filter, raw).value),
     );
   }
 
@@ -266,7 +360,7 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
     set(filters, id, value) {
       const filter = filters?.find((f) => f.id === id);
       if (!filters || !filter) return false;
-      const next = shape(filter.type, plain(value)).value;
+      const next = check(filter, plain(value)).value;
       if (next === undefined) return false;
       const { values } = checkFilterState(filters, current(filters));
       const previous = own(values, id);

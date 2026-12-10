@@ -1,5 +1,6 @@
 import type { ParsedDocument } from "@8sk-tty/distill-schema";
 import type { ReactNode } from "react";
+import { FilterBar } from "../filters/bar.tsx";
 import { getMessages } from "../i18n/index.ts";
 import type { Messages, RenderContextValue } from "../internal/contracts.ts";
 import { visibleNodes } from "../layout/index.ts";
@@ -22,8 +23,8 @@ export interface FilterBarSlotProps {
 }
 
 /** Mount point of the filter bar: above the root, on screen, outside report mode. */
-export function FilterBarSlot(_props: FilterBarSlotProps): ReactNode {
-  return null;
+export function FilterBarSlot(props: FilterBarSlotProps): ReactNode {
+  return <FilterBar {...props} />;
 }
 
 export interface ConditionSummarySlotProps {
