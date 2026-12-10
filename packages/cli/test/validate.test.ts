@@ -395,10 +395,48 @@ describe("minRenderer advisory", () => {
     expect(run.first.advisories[0]?.message).not.toContain("--renderer-version");
   });
 
-  test("no advisory when minRenderer is written", () => {
+  const withMinRenderer = (minRenderer: unknown) => {
     const document = JSON.parse(readFileSync(fixture("v02-features"), "utf8"));
-    document.minRenderer = "0.1.0";
-    expect(validateJson(["-"], JSON.stringify(document)).first.advisories).toEqual([]);
+    return JSON.stringify({ ...document, minRenderer });
+  };
+
+  // The parser drops the value, so the renderer sees no `minRenderer` at all.
+  test.each([["0.2"], [null]])("--tolerant drops %p, so it is advised as missing", (value) => {
+    const run = validateJson(["--tolerant", "-"], withMinRenderer(value));
+    expect(run.first.diagnostics.map((d) => [d.code, d.path])).toEqual([
+      ["field_dropped", ["minRenderer"]],
+    ]);
+    expect(run.first.advisories).toMatchObject([
+      { code: "min_renderer_missing", recommended: "0.2.0", features },
+    ]);
+    expect(run.first.advisories[0]?.message).toStartWith('Add "minRenderer": "0.2.0"');
+    expect(run.exitCode).toBe(0);
+  });
+
+  test.each([["0.1.0"], ["0.2.0-rc.1"]])("%s is too low, and the message says so", (value) => {
+    const run = validateJson(["--renderer-version", "0.1.0", "-"], withMinRenderer(value));
+    expect(run.first.diagnostics.filter((d) => d.severity === "error")).toEqual(
+      value === "0.1.0" ? [] : [expect.objectContaining({ code: "renderer_too_old" })],
+    );
+    expect(run.first.advisories).toMatchObject([
+      { code: "min_renderer_missing", recommended: "0.2.0", features },
+    ]);
+    const message = run.first.advisories[0]?.message;
+    expect(message).toContain('"minRenderer": "0.2.0"');
+    expect(message).toContain(`the declared "${value}" is lower`);
+    expect(message).toContain("--renderer-version 0.2.0");
+  });
+
+  test.each([["0.2.0"], ["1.0.0"]])("no advisory when minRenderer is %s", (value) => {
+    const run = validateJson(["--renderer-version", "9.0.0", "-"], withMinRenderer(value));
+    expect(run.first.diagnostics).toEqual([]);
+    expect(run.first.advisories).toEqual([]);
+  });
+
+  test.each([["0.1.0"], [null]])("no advisory without v0.2 features (minRenderer %p)", (value) => {
+    const run = validateJson(["--tolerant", "-"], doc({ minRenderer: value }));
+    expect(run.first.valid).toBe(true);
+    expect(run.first.advisories).toEqual([]);
   });
 
   test("no advisory for a v0.1 document", () => {

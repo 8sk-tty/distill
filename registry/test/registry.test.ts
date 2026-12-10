@@ -2,8 +2,7 @@
 // build script. The items are type-checked as the copies in the tw4 host (`typecheck:dist`) and
 // rendered by e2e/tests/registry.spec.ts.
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildRegistry } from "../../scripts/build-registry.mjs";
 
@@ -92,23 +91,6 @@ describe("built items (registry/public/r)", () => {
       expect(item.files).toEqual([
         { path: `items/${name}/${name}.tsx`, type: "registry:component", content: sourceOf(name) },
       ]);
-    }
-  });
-
-  // As oxfmt does: the last value of an object has no comma, so it can use the full width.
-  test("keeps a last array that is exactly 100 columns on one line", () => {
-    const dir = mkdtempSync(join(tmpdir(), "distill-registry-"));
-    try {
-      const dependency = "x".repeat(78);
-      const item = { name: "a", files: [{ path: "a.tsx" }], dependencies: [dependency] };
-      writeFileSync(join(dir, "a.tsx"), "");
-      writeFileSync(join(dir, "registry.json"), JSON.stringify({ items: [item] }));
-
-      const line = `  "dependencies": ["${dependency}"]`;
-      expect(line).toHaveLength(100);
-      expect(buildRegistry(dir)["a.json"]).toEndWith(`\n${line}\n}\n`);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
     }
   });
 

@@ -43,6 +43,7 @@
 - AI が書いた文章を HTML として描画しない（markdown の生 HTML は無効）
 - ライブラリ内で集計・LLM 呼び出し・サーバー側 PDF 生成をしない（ADR 0001）
 - CSS のクラスは `ds:` 接頭辞、出力は `@layer distill` の中（ADR 0003）
+- 例外: `registry/` のコピー用部品は利用者のアプリでビルドするため、ホストの Tailwind クラスを使い `ds:` を付けない（`registry/test` で確認）
 - テスト用 JSON とテストを先に書いてから実装する
 
 ## レビュー規則
