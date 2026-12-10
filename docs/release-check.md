@@ -69,11 +69,11 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 - `next build` は tarball ではなくワークスペースのビルドで確認した。tarball での確認は未実施
 - 実際の npm レジストリからの install は未確認（公開していない）
-- 版を付けた `v1.0.0.json` は未対応（v1.0 で出す。ADR 0002）。公開 URL（GitHub Pages）の `$id` も未公開
+- 版を付けた `v1.0.0.json` は未対応（v1.0 で出す。ADR 0002）。`$id` の URL（GitHub Pages）には置かない（社内向けのため。2026-12-10）
 - 印刷の手動確認: [print-check.md](print-check.md)（Safari / Firefox / iOS は未確認）
 - ajv が `strict mode: use allowUnionTypes ...`（`datasets` の `rows`）の警告を出す。検証の結果には影響しないが、公開する JSON Schema を strict な ajv で読むと出る
 
-## 公開前に決めること（未決）
+## 公開前に決めること（2026-12-10 に決定）
 
-- (a) 公開形態（OSS か社内用か）は未定。OSS なら MIT で、両パッケージに `license` と LICENSE ファイルを足し、`release:check` の必須ファイルに入れる
-- (b) `.changeset/config.json` の `access` は今 `restricted`。OSS 公開なら `public`
+- (a) 公開形態は社内向けのプライベートライブラリに決定（2026-12-10）。OSS にするときは MIT で、両パッケージに `license` と LICENSE ファイルを足し、`release:check` の必須ファイルに入れる
+- (b) `.changeset/config.json` の `access` は `restricted` のまま。OSS 公開にするときに `public`

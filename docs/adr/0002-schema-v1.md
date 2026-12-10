@@ -3,6 +3,7 @@
 - 状態: 承認
 - 日付: 2026-12-08
 - 改訂: 2026-12-10（D 節: v0.2 の追加）
+- 改訂: 2026-12-10（D-8。提案、この PR で承認）
 
 ## 背景
 文書はバッチ処理（LLM の構造化出力を含む）が作り、保存され、後から別の版の Renderer で開かれる。スキーマの形を後で変えると、保存済みの文書と利用者のバッチ処理の両方が壊れる。そこで v0.1 で形（データセットの分離、コンテナ、共通フィールド）を確定し、後のフェーズではブロックの種類と省略可能なフィールドだけを足す。あわせて、新しい版で書かれた文書を古い Renderer が読んでも、文書全体を失敗させない規則を決める。
@@ -241,7 +242,7 @@ type InsightGeneration = {
 - テスト: OpenAI と Claude の構造化出力の制約（全項目 required、additionalProperties: false、対応するキーワードだけを使う）を満たすこと。生成結果を `{ id, type: "insight", props }` に包んで文書の検証に通すこと
 
 #### Renderer 側の公開型（v0.1 で固定）
-スキーマではないが、文書と一緒に利用者のコードが依存するので、ここで固定する。後のフェーズでは省略可能なフィールドだけを足す（2026-12-10 改訂: あわせて、`ResolverQuery.purpose`・`ResolvedCondition` の `op`・filter の `type` の列挙値も増えることがある。これらの分岐には既定の枝を置く。D-1 参照）。
+スキーマではないが、文書と一緒に利用者のコードが依存するので、ここで固定する。後のフェーズでは省略可能なフィールドだけを足す（2026-12-10 改訂: あわせて、`ResolverQuery.purpose`・`ResolvedCondition` の `op`・filter の `type`・Renderer の `colorScheme` prop（M3 で足す。ADR 0004 R2 の `"auto"`）の列挙値も増えることがある。これらの分岐には既定の枝を置く。D-1 参照）。
 ```ts
 interface BlockComponentProps<P> {
   block: { id: string; type: string; title?: string; description?: string; dataset?: string; props: P };
@@ -417,6 +418,7 @@ csvExport?: boolean;   // 既定 false。true で表の CSV の書き出しを�
   5. 半分幅 2 つの組がページの境目にかかったら、組ごと次のページへ送る（1 ページより高いときは 4 に従う）
   6. 続けて並んだ改ページ（`page_break` と暗黙の改ページを含む）は 1 つにまとめる
   7. 印刷ボタン・`target="print"`・Ctrl+P の 3 つの経路で同じ結果にする
+     - 追補（2026-12-10、C5 の検証結果）: ページ番号と余白の文字だけは例外とし、印刷ボタンと `target="print"` で出す。画面に描画したまま Ctrl+P で印刷する経路では出さない。この経路ではホストの画面も一緒に印刷され（ADR 0003）、`counter(page)` / `counter(pages)` は文書全体を数えるため、ホストのページを含んだ誤った番号になる。レイアウト（改ページ・見出し・分割）は 3 経路で同じにする
 - **ページ番号**（`report.pageNumbers: true`）: 総ページ数は表紙を含めて数え、表紙には番号を出さない。番号の書式と位置、`confidentiality` を余白にも出すかは Renderer の見た目として決める（文書の意味には含めない）。余白に文字を出す場合は、名前付きページで Distill の印刷だけに効かせ、文字は CSS の文字列のエスケープ（安全な印字可能文字以外を `\HH ` の形にする）を 1 か所の関数で通す。余白のボックスに対応しないブラウザではページ番号を出さない（既知の制約として README に書く）
 - **スライド**（描画は v0.4。意味はここで決める）: トップレベルの section 1 つを 1 枚とする。section の外のブロックは、続けて並んだものをまとめて 1 枚にする。入りきらない分は、ブロックの境目で続きの 1 枚（「続き 2/3」）に自動で送る。1 つのブロックだけで入りきらない場合は警告し、自動で縮小しない。表は行で分ける
 - **`page_break`**: dashboard では何も出さず、グリッドのセルも取らない。report の画面では破線を出し、印刷では改ページする。半分幅の組はここで切れる。grid・縦並びの stack・section の直接の子のときだけ意味を持ち、それ以外（横並びの stack の子、switch の候補）では何も出さない
@@ -457,6 +459,29 @@ csvExport?: boolean;   // 既定 false。true で表の CSV の書き出しを�
 - この ADR の「v0.x で反映」「v0.x で追加」は 2026-12-08 時点の予定。いつ出すかは `docs/roadmap.md` に従い、この ADR では型の形と互換性の規則だけを決める。D と食い違う B・C の記述には「2026-12-10 改訂」の印を付けた
 - `migrate()` は v1.0 では出さない。v2 を出すときに一緒に出す（2026-12-10、ロードマップで確定）
 
+#### D-8. 追補（2026-12-10、v1 の詳細設計 m4・m5 の確認。提案、この PR で承認）
+v1 の詳細設計（`docs/design/v1/`）のうち、この ADR の規則に触れるものをここで決める。m4.md・m5.md はこの節を参照し、独自に上書きしない。
+
+- **url データセットの形**（0.5 で反映。B の予約 `{ type: "url"; [k: string]: unknown }` の中身を決める）
+  ```ts
+  { type: "url"; url: string; format?: "json" | "csv"; columns: Column[]; [k: `x-${string}`]: unknown }
+  ```
+  - `url` は絶対 URL（`https:` か `http:`）で 2048 文字まで。`format` の既定は `"json"`。`columns` は inline・ref と同じ。
+  - `url` か `columns` が無い、または形が違う url データセットは、既存の `dataset_invalid`（構造）で扱う。寛容な検証では警告してそのデータセットだけを使えなくし、参照するブロックは代替表示。厳格モードではエラー。
+  - 未知のキー（`x-` 以外）は、inline・ref と同じ未知のキーの扱いにする（寛容な検証では警告して取り除き、厳格モードではエラー）。
+  - 予約していた緩い形を狭める変更なので、0.4 までの厳格モードを通っていた url データセットが 0.5 で通らなくなる場合がある。0.4 までの Renderer は url を描画できなかったので、描画できていた文書は変わらない。0.5.0 の changeset に、CI で厳格モードを使う利用者向けの破壊的な変更として書く（D-5 の 0.2.0 と同じ扱い）。
+- **url に結びついた filter**（D-5 の改訂）
+  - D-5 の「`url` のデータセットへの結びつけは、schema パッケージでは検査せずに残し、Renderer が警告して外す」を 0.5 から改める。url のデータセットは、届いた行を Renderer が inline と同じに絞り込む（ADR 0001 で許した「filter」）。`filters_ignored` と同じく、使わなくなったコードは型に残す。
+  - 読み込み時の検査は inline・ref と同じ。結びつけ先の列が url の `columns` に無い、列の型が合わない → `filter_binding_invalid`。
+  - 選択肢を省いた select / multi_select が url のデータセットにだけ結びついているときは、ref だけに結びついたときと同じに `filter_binding_invalid` とする。url の行は読み込みの後に届くので、読み込み時に選択肢を作れないため。inline にも結びついていれば、D-5 のとおり inline の値から作る。
+  - url の結びつけを schema が検査し始めるので、0.4 までの厳格モードを通っていた文書が通らなくなる場合がある。上と同じ 0.5.0 の changeset に書く。
+- **url のデータセットとグラフ**: chart は inline に加えて url のデータセットを参照できる（0.5 から）。ref のデータセットは v1 でも chart では使えない（B の「ref は読み込み時の検証で拒否」を変えない）。そのため、ref のデータセットにかかわるクロスフィルタと repeat は表だけに当てはまる（m5.md・m6.md）。
+- **slides の `page_break`**（D-4 の追加）: slides では、grid・縦並びの stack・section の直接の子のとき、その位置で次の 1 枚に送る（スライドの境目）。section の中なら、次の 1 枚はその section の「続き」になる。続けて並んだ `page_break` は 1 つにまとめ、まとまりの先頭と末尾のものは何もしない。それ以外の位置では D-4 と同じく何もしない。
+- **section の番号とフィルタの状態**（D-4 の改訂）: D-4 の「番号はモードごとに、読み込んだ木から決める」に、M5 の `when`（filter の状態でブロックを出し分ける条件）を加える。
+  - `when` で隠れた section は数えず、中身がすべて `when` で隠れた section は空の section と同じに扱う。番号は D-5 の検査後の filter の状態で決まり、filter を変えると変わる。
+  - 印刷は、印刷を始めた時点の検査後の状態で決める（`target="print"` で最初から印刷するときは最初の状態）。
+  - tier と switch の選択では番号を変えない規則はそのまま。
+
 ## 理由・検討した代替案
 - 木全体に Zod の判別付き union を使う: 不採用。1ブロックの不正で文書全体が失敗する
 - 未知のキーを実行時もエラーにする: 不採用。新しい版で書いた文書を古い Renderer で開けなくなる。書き間違いは厳格モード（Playground・CLI・エディタ補完）で見つける
@@ -476,7 +501,7 @@ csvExport?: boolean;   // 既定 false。true で表の CSV の書き出しを�
 - `packages/schema` はこの型を正本として実装し、テスト用 JSON（`test/fixtures/{valid,invalid}`）をすべてのブロックとフィールドについて先に書く
 - 型を変えたくなったら、この ADR を置き換える新しい ADR を出す。v1 の中で許されない変更は v2 とする
 - zod は両パッケージの peerDependencies（^4）にする。利用者の Zod スキーマを受け取るため、2重に入れない
-- 未確認: `$schema` の URL のホスト（GitHub Pages）は、非公開リポジトリのままでは公開できない。公開形態が決まるまでは、エディタ補完はパッケージ同梱のファイルを相対パスで指す運用になる
+- `$schema` の URL のホスト（GitHub Pages）: 社内向けのプライベートライブラリとして扱うため置かない（2026-12-10 の利用者の判断）。エディタ補完はパッケージ同梱のファイルを指す（`docs/design/v1/m10.md` の S26）。URL の値は変えず、公開するときにその URL に置く
 - （2026-12-10）D の型・既定値・診断のコード（`filter_duplicate_id` / `filter_binding_invalid` / `filter_default_invalid` / `period_invalid` / `filter_state_unknown` / `filter_state_invalid`）は v0.2 の公開で v1 の中では変えられなくなる。`schema/v1.json` を作り直し、すべての新しいフィールドに正しい・不正なテスト用 JSON を先に書く。`insightSchema` は変えない。Renderer 側の型（`FilterValue` / `FilterState` / `ResolvedFilter` / `ResolvedCondition` / `purpose: "export"` / `csvExport`）も同じく変えられなくなる
 - （2026-12-10）実装の作業で直すもの: `packages/react/src/types.ts` 冒頭の「省略可能なフィールドだけを足す」の注記（B の改訂に合わせる）、型の README の「resolver の分岐には既定の枝を置く」の注記、0.2.0 の changeset（厳格モードの新しいエラーと、網羅的な switch がコンパイルできなくなること）
 - （2026-12-10）設計書の食い違う箇所（5章の `filters?: FilterState` など）は M2 の文書の作業で直す

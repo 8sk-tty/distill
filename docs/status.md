@@ -13,7 +13,8 @@
 
 ## 決定事項
 - **パッケージ名**: `@8sk-tty/distill`（React）と `@8sk-tty/distill-schema`。どちらも個人スコープ。リポジトリは `8sk-tty/distill`。
-- **公開形態**: OSS として公開するか、社内用にとどめるかは未定。OSS にする場合のライセンスは MIT。完成までは非公開リポジトリで開発する。
+- **公開形態**: 社内向けのプライベートライブラリとして扱う。リポジトリは非公開、npm にも公開しない。公開のニーズが出たら改めて決める（2026-12-10）。OSS にする場合のライセンスは MIT。
+- **1.0.0**: 司令塔は `1.0.0-rc` まで進め、利用者が最終確認して 1.0.0 にする（2026-12-10）。
 - **React**: 18.3 以上。
 - **配布**: ESM 専用。`tailwindcss` は peerDependencies に入れず、ビルド済みのCSSを同梱する（クラス名に `ds:` 接頭辞を付け、`@layer` で包む）。
 - **peerDependencies**: `react`、`react-dom`、`zod`（^4）。
@@ -39,7 +40,9 @@
    - ランタイム依存: recharts、@tanstack/react-virtual、react-markdown、remark-gfm（@tanstack/react-table は 2026-12-09 に削除。表の並べ替えはデータ層で行い、ScreenTable の見出しボタンから操作する）
    - 開発用: tailwindcss、tsdown、typescript、@playwright/test、@changesets/cli、vite、next
    - 追加承認（2026-12-08）: ajv、@types/bun（schema の開発用）、react-is（Recharts 3 が peer 依存として要求。React と同じ版が必要なため Distill でも peerDependencies。開発用とアプリには 19.3.1、React 18 の型確認用には 18.3.1）、@types/react・@types/react-dom（18 と 19）、@tailwindcss/cli、@vitejs/plugin-react、jsonc-parser（Playground だけ）、@axe-core/playwright（e2e）、tailwindcss 3.4.19（e2e の v3 ホストだけ）
+   - 追加承認（2026-12-10、M10 のドキュメントサイト用。`apps/docs` だけの依存）: astro、@astrojs/starlight、@astrojs/react
    - 追加承認（2026-12-10）: oxlint 1.97.0、oxfmt 0.82.0（lint と整形。開発用、版は固定）
+   - 追加承認（2026-12-10）: zod ^4 を `packages/cli` の dependencies に（schema の peer と同じ範囲。CLI だけをインストールしても動くようにするため）
 2. プロジェクトの土台を作る（AGENTS.md、GLOSSARY.md、`docs/adr/`）。→ 済み（`docs/roadmap.md` は設計書からの下書き）。検証コマンドは手順4で追加する。
 3. ADR を3本起草し、承認をもらう。→ 承認済み（2026-12-08）。
    - [0001: 責任範囲](adr/0001-scope-of-responsibility.md)

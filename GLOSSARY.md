@@ -6,14 +6,15 @@
 |---|---|---|
 | 文書（document） | Distill が受け取る JSON 1つ。`version`・`meta`・`datasets`・`root` などを持つ。型は `DistillDocument` | レポートJSON、設定ファイル |
 | ブロック（block） | 文書の木を作る単位。`id` と `type` を必ず持つ。コンテナも含む | ウィジェット、パネル、コンポーネント（JSON 側の意味で） |
-| コンテナ（container） | 子のブロックを `children` に持つブロック。v0.1 は grid と switch | レイアウト、ラッパー |
+| コンテナ（container） | 子のブロックを `children` に持つブロック。v0.1 は grid と switch。M2 で stack と section を足す | レイアウト、ラッパー |
 | 候補（candidate） | switch の子のブロック。1つだけが表示される | タブ（control の見た目を指すときだけ「タブ」と言う） |
 | カスタムブロック（custom block） | `{ type: "custom", name, props }` で書き、`defineBlock` で登録する利用者定義のブロック | プラグイン |
 | データセット（dataset） | `datasets` に定義するデータ。ブロックからはキーで参照する | データソース、テーブル（table ブロックと紛らわしいため） |
-| inline / ref | データセットの種類。inline は行を JSON に直接書く。ref は `sourceKey` に対応する resolver で取得する | 埋め込み / 外部 |
+| inline / ref / url | データセットの種類。inline は行を JSON に直接書く。ref は `sourceKey` に対応する resolver で取得する。url は `url` の行をホストの `urlHandler` で取得する（M5） | 埋め込み / 外部 |
 | resolver | ref データセットの行をページ単位で返す、利用者が渡す関数 | fetcher、ローダー |
+| urlHandler | url データセットの行を取りに行く、利用者が渡す関数。ライブラリ自身は通信しない。許可リスト（既定は空）を通った URL だけで呼ぶ（M5） | fetcher、ローダー |
 | 列定義（column） | データセットの列の `key`・`label`・`type`・`format` など。ref でも JSON 側に必須 | スキーマ（Zod スキーマと紛らわしいため） |
-| モード（mode） | 描画の形。`dashboard`（12列グリッド）/ `report`（A4 縦）/ `slides`（v0.3） | 表示形式、ビュー |
+| モード（mode） | 描画の形。`dashboard`（12列グリッド）/ `report`（A4 縦）/ `slides`（16:9。v0.4・M4） | 表示形式、ビュー |
 | target | 描画先。`screen`（画面）/ `print`（印刷用ツリー。自動 PDF にも使う） | 出力先 |
 | tier | 枠の幅の段階。`narrow`（640px 未満）/ `medium`（1024px 未満）/ `wide` / `print` | ブレークポイント、デバイス |
 | 枠の幅 | Renderer が置かれた要素の幅。tier の判定に使う（画面幅ではない） | 画面幅、ビューポート |
@@ -22,7 +23,7 @@
 | 厳格モード（strict） | 未知のキーもエラーにする検証。Playground・CLI・公開 JSON Schema で使う | — |
 | 寛容な検証 | 実行時の既定の検証。未知のキーは無視して警告にする | ゆるいモード |
 | 印刷パイプライン | `print()` から `window.print()` までの手順（印刷用ツリーを作る → 取得 → 描画完了 → 印刷 → 破棄） | PDF 出力（PDF はその結果の一つ） |
-| 印刷用ツリー | `mode="report"`・`target="print"` で画面外に組む描画ツリー | 印刷プレビュー |
+| 印刷用ツリー | `target="print"` で画面外に組む描画ツリー。`mode` は `"report"`、スライドの印刷では `"slides"`（M4） | 印刷プレビュー |
 | 描画完了（ready） | 表示中の全ブロックが落ち着き、フォントと2フレームの待ちが終わった状態。`onReady` と `data-distill-ready` で知らせる | ロード完了 |
 | 落ち着く（settled） | ブロックが success / empty / error のどれかになること。カスタムブロックは `reportSettled` で知らせる | 完了（ready と紛らわしいため） |
 | sentiment | KPI の色を決める良し悪し（positive / negative / neutral）。値の増減の向きとは別 | トレンド、増減 |
