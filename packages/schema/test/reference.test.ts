@@ -120,6 +120,33 @@ describe("generated reference", () => {
     expect([...rendered].filter((at) => !fields.has(at))).toEqual([]);
   });
 
+  // The pointers are the generator's own claim; this looks for each claimed row in the text.
+  test("writes the row of every field into the text of its page", () => {
+    const { files, rows } = buildReference();
+    expect([...fields].filter((at) => !rows.has(at))).toEqual([]);
+
+    // A field that is not written again (`via`) must stand on a row that is.
+    const dangling = [...rows].filter(([, { page, row, via }]) => {
+      if (via === undefined) return false;
+      const shown = rows.get(via);
+      return !shown || shown.via !== undefined || shown.page !== page || shown.row !== row;
+    });
+    expect(dangling).toEqual([]);
+
+    // Counted, because different fields can have identical rows on one page.
+    const expected = new Map<string, number>();
+    for (const { page, row, via } of rows.values()) {
+      const key = JSON.stringify([page, row]);
+      if (via === undefined) expected.set(key, (expected.get(key) ?? 0) + 1);
+    }
+    const wrong = [...expected].flatMap(([key, count]) => {
+      const [page, row] = JSON.parse(key) as [string, string];
+      const found = (files[page]?.split("\n") ?? []).filter((line) => line === row).length;
+      return found === count ? [] : [{ page, row, expected: count, found }];
+    });
+    expect(wrong).toEqual([]);
+  });
+
   test("shows the description of every block and dataset kind", () => {
     const all = Object.values(generateReference()).join("\n");
     const absent = [...kinds.keys()].filter((at) => !all.includes(descriptions[at] ?? "\0"));
