@@ -9,7 +9,10 @@ import { buildRegistry } from "../../scripts/build-registry.mjs";
 const ROOT = join(import.meta.dirname, "../..");
 const REGISTRY = join(ROOT, "registry");
 const ITEMS = ["insight-card", "kpi-card"];
-const DEPENDENCIES = ["@8sk-tty/distill", "zod"];
+// `zod` carries the range of the library's peer dependency (packages/react/package.json).
+const DEPENDENCIES = ["@8sk-tty/distill", "zod@^4.0.0"];
+// The names alone, as an import writes them. The `@` that starts a scope is not a version.
+const PACKAGES = DEPENDENCIES.map((dependency) => dependency.replace(/(?<=.)@.*$/, ""));
 const REGENERATE = "run `node scripts/build-registry.mjs`";
 
 const read = (...parts: string[]) => readFileSync(join(...parts), "utf8");
@@ -58,7 +61,7 @@ describe.each(ITEMS)("the source of %s", (name) => {
       (match) => match[1]!,
     );
     expect(imported).toContain("@8sk-tty/distill");
-    expect(imported.filter((from) => ![...DEPENDENCIES, "react"].includes(from))).toEqual([]);
+    expect(imported.filter((from) => ![...PACKAGES, "react"].includes(from))).toEqual([]);
   });
 
   test("never writes document text as HTML", () => {
