@@ -37,6 +37,27 @@ interface Node {
 const HEADER =
   "<!-- packages/schema/scripts/generate-reference.ts が生成したファイル。直接編集しない。 -->";
 
+/**
+ * The features added in v0.2, which the reference marks. Restated from
+ * packages/cli/src/v02-features.ts, because this package must not depend on the CLI.
+ * An entry is a block type, or the path of a field from the top or from a block type.
+ */
+export const V02_FEATURES = [
+  "report",
+  "meta.period",
+  "meta.author",
+  "meta.confidentiality",
+  "filters",
+  "stack",
+  "section",
+  "page_break",
+  "table.props.totalRow",
+  "table.props.frozenColumns",
+  "table.props.mobile",
+  "table.props.csv",
+];
+const V02_NOTE = "v0.2 から";
+
 /** Where the reference shows a field. */
 export interface Shown {
   page: string;
@@ -154,6 +175,24 @@ function build(document: Schema) {
   const blockKinds = new Set(blocks.map(kindOf));
   const isBlock = (node: Node) => blockKinds.has(kindOf(node));
 
+  /** The pointer of the block or field that an entry of `V02_FEATURES` names. */
+  function featurePointer(feature: string): string {
+    const names = feature.split(".");
+    const block = blocks.find((b) => kindOf(b) === names[0]);
+    if (block) names.shift();
+    let object = block ?? root;
+    let pointer = object.at;
+    for (const name of names) {
+      if (!object.schema.properties?.[name])
+        throw new Error(`The v0.2 feature "${feature}" matches nothing in the schema`);
+      pointer = `${object.at}/properties/${name}`;
+      object = field(object, name);
+    }
+    return pointer;
+  }
+  const v02 = new Set(V02_FEATURES.map(featurePointer));
+  const v02Note = (at: string) => (v02.has(at) ? `（${V02_NOTE}）` : "");
+
   // `format` is written out in full wherever it is used; the reference shows it once.
   const inline = options(get(rootField("datasets"), "additionalProperties"))[0]!;
   const formatNode = field(get(field(inline, "columns"), "items"), "format");
@@ -210,7 +249,8 @@ function build(document: Schema) {
   function row(object: Node, name: string, base: string): string {
     const value = field(object, name);
     // The description belongs to the field, even when the field is a `$ref`.
-    const text = describe(`${object.at}/properties/${name}`);
+    const at = `${object.at}/properties/${name}`;
+    const text = describe(at) + v02Note(at);
     const required = object.schema.required?.includes(name) ? "✓" : "";
     const cells = [typeText(value, base), required, constraints(value), text];
     return `| ${code(name)} | ${cells.map(cell).join(" | ")} |`;
@@ -304,7 +344,7 @@ function build(document: Schema) {
     return page(
       `blocks/${kindOf(block)}.md`,
       `# ${code(kindOf(block))} ブロック`,
-      describe(block.at),
+      describe(block.at) + v02Note(block.at),
       "下の表のほかに、[ブロックの共通フィールド](../blocks.md) を書ける。",
       "## フィールド",
       table(block, base, own),
@@ -339,7 +379,8 @@ function build(document: Schema) {
         "| 種類 | 内容 |",
         "| --- | --- |",
         ...blocks.map(
-          (b) => `| [${code(kindOf(b))}](blocks/${kindOf(b)}.md) | ${cell(describe(b.at))} |`,
+          (b) =>
+            `| [${code(kindOf(b))}](blocks/${kindOf(b)}.md) | ${cell(describe(b.at) + v02Note(b.at))} |`,
         ),
       ].join("\n"),
       "## 検証の規則",
@@ -395,7 +436,9 @@ function build(document: Schema) {
       "`layout` は、`narrow` / `medium`、モード別（`dashboard` / `report`）、基本の `colSpan` の順に優先する。",
       ...common.flatMap((name) => sections(grid, name, name, "")),
       "## ブロックの種類",
-      blocks.map((b) => `- [${code(kindOf(b))}](blocks/${kindOf(b)}.md)`).join("\n"),
+      blocks
+        .map((b) => `- [${code(kindOf(b))}](blocks/${kindOf(b)}.md)${v02Note(b.at)}`)
+        .join("\n"),
     ),
   };
   for (const block of blocks) files[`blocks/${kindOf(block)}.md`] = blockPage(block);
