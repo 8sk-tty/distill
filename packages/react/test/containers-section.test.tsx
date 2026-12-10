@@ -300,9 +300,7 @@ describe("nesting", () => {
     ]);
   });
 
-  test("the nested-layout sample has no fallback except its page break", () => {
-    const html = render(nestedLayout);
-    expect(html.match(/data-fallback="[^"]+"/g)).toEqual(['data-fallback="unsupported"']);
-    expect(html).toContain('data-block-id="before-outlook"');
+  test.each(["dashboard", "report"])("the nested-layout sample has no fallback (%s)", (mode) => {
+    expect(render(nestedLayout, { mode })).not.toContain("data-fallback");
   });
 });

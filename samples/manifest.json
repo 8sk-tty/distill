@@ -31,7 +31,8 @@
     },
     "narrow-overrides": {
       "pending": true
-    }
+    },
+    "section-print-long": {}
   },
   "compat": {
     "unknown-block": {

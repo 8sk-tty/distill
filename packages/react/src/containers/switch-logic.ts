@@ -1,5 +1,6 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import type { EffectiveMode } from "../internal/contracts.ts";
+import { applyOrder } from "../layout/order.ts";
 import { visibleNodes } from "../layout/visible.ts";
 import type { Target, Tier } from "../types.ts";
 
@@ -168,11 +169,16 @@ export function planSwitch(input: {
   };
 }
 
+export function isPageBreak(node: BlockNode): boolean {
+  return node.status === "ok" && node.block.type === "page_break";
+}
+
 /**
  * The ONE recursive rule for "this node renders nothing in this output", shared by `Switch` (which
  * candidates are offered) and `planGrid` (which cells exist before pairing):
  * - a block hidden for the mode, or by the `hidden` override of `tier` (print ignores it). Section
  *   numbering passes no tier, because numbers never depend on it (ADR 0002 D-4);
+ * - a `page_break` on a dashboard screen (print keeps it);
  * - a grid whose visible children all render nothing (or that has none), and likewise a stack or a
  *   section; a `page_break` is not content of a section or of a horizontal stack;
  * - a switch that offers no candidate, or has `printAs: "hide"` in static output.
@@ -186,6 +192,7 @@ export function rendersNothing(
 ): boolean {
   if (node.status !== "ok") return false;
   if (visibleNodes([node], mode, tier).length === 0) return true;
+  if (node.block.type === "page_break") return mode === "dashboard" && tier !== "print";
   if (node.block.type === "grid" || node.block.type === "stack" || node.block.type === "section") {
     // ADR 0002 D-4; a fallback child is content.
     const skipsPageBreaks =
@@ -194,25 +201,59 @@ export function rendersNothing(
         (node.block.props as { direction?: string } | undefined)?.direction === "horizontal");
     return !node.children.some(
       (child) =>
-        !(skipsPageBreaks && child.status === "ok" && child.block.type === "page_break") &&
-        !rendersNothing(child, mode, isStatic, tier),
+        !(skipsPageBreaks && isPageBreak(child)) && !rendersNothing(child, mode, isStatic, tier),
     );
   }
   if (node.block.type !== "switch") return false;
-  const offered = node.children.filter((child) => !rendersNothing(child, mode, isStatic, tier));
+  const offered = offeredCandidates(node.children, mode, isStatic, tier);
   if (offered.length === 0) return true;
   const props = node.block.props as { control: Control; printAs?: PrintAs };
   return isStatic && printAsOf(props, offered.length) === "hide";
 }
 
-/** The candidates a switch offers (tabs, options, selection): the children that render something here. */
+/**
+ * The candidates a switch offers (tabs, options, selection): the children that render something here.
+ * A `page_break` is never one: it means nothing as a candidate.
+ */
 export function offeredCandidates(
   childNodes: readonly BlockNode[],
   mode: EffectiveMode,
   isStatic: boolean,
   tier?: Tier,
 ): Candidate[] {
-  return candidatesOf(childNodes.filter((node) => !rendersNothing(node, mode, isStatic, tier)));
+  return candidatesOf(
+    childNodes.filter((node) => !isPageBreak(node) && !rendersNothing(node, mode, isStatic, tier)),
+  );
+}
+
+/**
+ * What a switch shows: the offered candidates (they follow `order` like grid cells), the selected
+ * one and the cells. The default selection ignores `order`: it is taken in document order, so it is
+ * the same at every width and in print. Undefined when nothing is offered. The component and the page break
+ * calculation both use it, so they agree on what prints.
+ */
+export function resolveSwitch(input: {
+  childNodes: readonly BlockNode[];
+  mode: EffectiveMode;
+  tier: Tier;
+  isStatic: boolean;
+  props: { control: Control; printAs?: PrintAs | undefined; defaultValue?: string | undefined };
+  stateId: string | undefined;
+}): { candidates: Candidate[]; selected: Candidate; plan: SwitchPlan } | undefined {
+  const { childNodes, mode, tier, isStatic, props, stateId } = input;
+  const ordered = applyOrder(childNodes, mode, tier);
+  const candidates = offeredCandidates(ordered, mode, isStatic, tier);
+  // By node, not by id: a duplicate id is replaced according to the displayed sequence.
+  const inDocumentOrder = [...candidates].sort(
+    (a, b) => childNodes.indexOf(a.node) - childNodes.indexOf(b.node),
+  );
+  const selected = selectedCandidate(inDocumentOrder, stateId, props.defaultValue);
+  if (!selected) return undefined;
+  return {
+    candidates,
+    selected,
+    plan: planSwitch({ candidates, selected, props, isStatic, tier }),
+  };
 }
 
 /** 「表示中：{label}」 with the placeholder replaced inline (a function replacer: `$` in a label is literal). */

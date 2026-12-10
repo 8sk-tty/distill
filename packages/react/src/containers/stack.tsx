@@ -12,7 +12,7 @@ import { CONTENT_WIDTH_PX, HALF_WIDTH_PX } from "../internal/geometry.ts";
 import { FLOW_HALF, resolveSpan } from "../layout/span.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
-import { rendersNothing } from "./switch-logic.ts";
+import { isPageBreak, rendersNothing } from "./switch-logic.ts";
 
 export interface StackProps {
   direction?: "vertical" | "horizontal";
@@ -67,9 +67,10 @@ export function Stack({
   const isFlow = ctx.mode === "report" || ctx.tier === "print";
   const { direction = "vertical", gap = "md", align = "stretch" } = block.props ?? {};
   // A page break means nothing in a horizontal stack, also when the narrow tier shows it as a column.
+  // In print it lives on the block after it, so it takes no slot in any stack.
   const shown = childNodes.filter(
     (node) =>
-      !(direction === "horizontal" && node.status === "ok" && node.block.type === "page_break") &&
+      !(isPageBreak(node) && (direction === "horizontal" || ctx.target === "print")) &&
       !rendersNothing(node, ctx.mode, isFlow, ctx.tier),
   );
   if (shown.length === 0) return null;

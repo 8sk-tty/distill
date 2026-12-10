@@ -1,10 +1,10 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
-import { rendersNothing } from "../containers/switch-logic.ts";
+import { isPageBreak, rendersNothing } from "../containers/switch-logic.ts";
 import type { EffectiveMode, SpanWidth } from "../internal/contracts.ts";
 import type { Tier } from "../types.ts";
 import { applyOrder } from "./order.ts";
 import { pairForReport } from "./pair.ts";
-import { FLOW_HALF, widthFor } from "./span.ts";
+import { FLOW_FULL, FLOW_HALF, widthFor } from "./span.ts";
 
 type GridWidth = Extract<SpanWidth, { kind: "grid" }>;
 type FlowWidth = Extract<SpanWidth, { kind: "flow" }>;
@@ -37,11 +37,29 @@ export type GridPlan =
 const layoutOf = (node: BlockNode) => (node.status === "ok" ? node.block.layout : undefined);
 
 /**
+ * The children a grid or a section body shows, in the order it shows them: those that render nothing
+ * in this output at this tier (`rendersNothing`: hidden, or a container with nothing to show,
+ * recursively) are dropped, then the rest are put in `order` (`applyOrder`).
+ */
+export function shownInOrder(
+  nodes: readonly BlockNode[],
+  mode: EffectiveMode,
+  tier: Tier,
+): BlockNode[] {
+  const isFlow = mode === "report" || tier === "print";
+  return applyOrder(
+    nodes.filter((node) => !rendersNothing(node, mode, isFlow, tier)),
+    mode,
+    tier,
+  );
+}
+
+/**
  * How a grid places its children (already filtered for the mode): a 12-column grid on screen, or the
  * report flow (print, and report on screen) where halves pair up. Invalid nodes have no layout: full width.
- * A node that renders nothing in this output at this tier (`rendersNothing`: hidden, or a container
- * with nothing to show, recursively) is dropped first, so it neither leaves an empty slot nor shifts the
- * pairs. The rest are then put in `order` (`applyOrder`), before halves are paired.
+ * Only the nodes of `shownInOrder` get a cell, so a dropped one neither leaves an empty slot nor shifts
+ * the pairs; the order applies before halves are paired. A `page_break` is full width in the flow
+ * whatever its `colSpan` says, so it ends a pair.
  *
  * In the flow a container never hands out more than it has: a grid that is itself half width
  * (`ownWidth` is flow half) gives every child flow half, one per row, with no pairing. The widths are the
@@ -54,18 +72,14 @@ export function planGrid(
   ownWidth?: SpanWidth,
 ): GridPlan {
   const isFlow = mode === "report" || tier === "print";
-  const shown = applyOrder(
-    nodes.filter((node) => !rendersNothing(node, mode, isFlow, tier)),
-    mode,
-    tier,
-  );
+  const shown = shownInOrder(nodes, mode, tier);
   if (isFlow) {
     if (ownWidth?.kind === "flow" && ownWidth.width === "half") {
       const cells = shown.map((node): GridCell<FlowWidth> => ({ node, width: FLOW_HALF, span: 1 }));
       return { kind: "flow", stacked: true, columns: 1, cells, rows: cells.map((c) => [c]) };
     }
     const cells = shown.flatMap((node): GridCell<FlowWidth>[] => {
-      const width = widthFor(layoutOf(node), mode, tier);
+      const width = isPageBreak(node) ? FLOW_FULL : widthFor(layoutOf(node), mode, tier);
       return width.kind === "flow" ? [{ node, width, span: width.width === "half" ? 1 : 2 }] : [];
     });
     const rows = pairForReport(cells.map((cell) => ({ item: cell, width: cell.width.width }))).map(
