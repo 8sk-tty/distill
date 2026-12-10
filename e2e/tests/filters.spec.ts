@@ -1,5 +1,5 @@
 // The screen filter bar (ADR 0002 D-5): bar behaviour only. Which rows a filter keeps is not asserted here.
-// The sample is still `pending` in the manifest, so it is served with page.route and opened through `docUrl`.
+// The sample is served with page.route and opened through `docUrl`.
 // Everything runs in the `controlled` scenario: the parent feeds what onStateChange reports back as `state`.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

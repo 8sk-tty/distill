@@ -59,6 +59,11 @@ describe("matching", () => {
     ]);
   });
 
+  test("multi_select on a string column matches any listed value", () => {
+    const m = [f("m", "multi_select", ["name"], ["Apple", "Cherry", "date"])];
+    expect(shown(m, { m: ["Apple", "Cherry"] })).toEqual(["Apple", "Cherry"]);
+  });
+
   test("search is a case-insensitive substring of any bound column", () => {
     expect(shown([f("q", "search", ["name", "note"])], { q: "RE" })).toEqual(["Apple", "Cherry"]);
     expect(shown([f("q", "search", ["name", "note"])], { q: "an" })).toEqual(["banana"]);

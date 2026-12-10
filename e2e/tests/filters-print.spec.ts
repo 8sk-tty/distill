@@ -1,6 +1,6 @@
 // Filters in print (ADR 0002 D-5, D-4): report mode and the three print paths show the applied-filter summary where
 // the screen has the filter bar, over the same filtered data.
-// The sample is still `pending` in the manifest, so it is served with page.route.
+// The sample is served with page.route.
 //  - `target="print"`, Ctrl+P and report mode run on e2e.html (`docUrl`, controlled state).
 //  - Button print needs a host print button, which only e2e-print.html has, with a built-in document. The spec swaps
 //    that document for the sample at the network level and records the queries of the page's resolver.
