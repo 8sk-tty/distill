@@ -419,7 +419,8 @@ function CardItem({
       className="ds:m-0 ds:box-border ds:overflow-hidden ds:rounded-md ds:border ds:border-solid ds:border-border ds:px-3"
       style={{
         height: cardHeightPx(columns.length),
-        marginBottom: CARD_GAP_PX,
+        // No gap under the last card, except in a virtual list: there every card fills a whole slot.
+        marginBottom: virtual || index < source.total - 1 ? CARD_GAP_PX : undefined,
         paddingBlock: CARD_PADDING_PX,
       }}
     >
