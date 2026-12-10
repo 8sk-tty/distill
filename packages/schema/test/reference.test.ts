@@ -78,6 +78,35 @@ describe("reference descriptions", () => {
   });
 });
 
+describe("constraints", () => {
+  type Properties = Record<string, Node & { properties: Record<string, Node> }>;
+
+  /** The reference of a schema whose `meta.author` was edited. */
+  function withAuthor(edit: (author: Node) => void) {
+    const schema = structuredClone(toJSONSchema());
+    edit((schema.properties as Properties).meta!.properties.author!);
+    return generateReference(schema);
+  }
+
+  test("shows maxLength without minLength", () => {
+    const pages = withAuthor((author) => delete author.minLength);
+    const row = pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
+    expect(row).toContain("| 100 文字以下 |");
+  });
+
+  test.each(["exclusiveMinimum", "exclusiveMaximum", "maxItems"])(
+    "fails on %s instead of leaving it out",
+    (keyword) => {
+      expect(() => withAuthor((author) => (author[keyword] = 1))).toThrow(keyword);
+    },
+  );
+
+  test("fails on an unknown keyword deeper than a field", () => {
+    const edit = (author: Node) => (author.anyOf = [{ type: "array", items: { multipleOf: 2 } }]);
+    expect(() => withAuthor(edit)).toThrow("multipleOf");
+  });
+});
+
 describe("generated reference", () => {
   test("has a page for every block kind", () => {
     const pages = Object.keys(generateReference());
