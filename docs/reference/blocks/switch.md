@@ -20,5 +20,5 @@
 | --- | --- | --- | --- | --- |
 | `control` | `"tabs"` \| `"select"` \| `"segmented"` | ✓ |  | 切り替えの見た目。`segmented` は予約で、タブとして描画して警告する |
 | `label` | string |  |  | 切り替えの操作の名前。省略時は `title`（無ければ `id`） |
-| `printAs` | `"all"` \| `"current"` \| `"hide"` |  |  | 印刷の仕方。`all` はすべての候補、`current` は表示中の候補、`hide` は出さない。省略時は、`control` が `tabs` で候補が 5 個以下なら `all`、ほかは `current` |
-| `defaultValue` | string |  |  | 最初に表示する候補の `id`。省略時は先頭の候補 |
+| `printAs` | `"all"` \| `"current"` \| `"hide"` |  |  | 印刷と report モードの画面での出し方。`all` はすべての候補、`current` は表示中の候補、`hide` は出さない。省略時は、`control` が `tabs` か `segmented` で候補が 5 個以下なら `all`、ほかは `current` |
+| `defaultValue` | string |  |  | 最初に表示する候補の `id`。省略時は、代替表示にならない先頭の候補 |

@@ -104,7 +104,7 @@ function block(
 ): Texts {
   return kind(type, text, (at) => ({
     ...fields(at, {
-      id: "ブロックの id。文書内で一意にする。重複すると、重複した両方のブロックが代替表示になる",
+      id: "ブロックの id。文書内で一意にする。重複すると、同じ id のブロックはどれも代替表示になる（root だけは代替表示にせず、重複を知らせる）",
       type: "ブロックの種類",
       title: "見出し",
       description: "見出しに添える補足",
@@ -137,7 +137,8 @@ export const descriptions: Readonly<Texts> = {
     meta: "文書のタイトルなどの情報",
     datasets:
       "データセットの定義。キーは、ブロックの `dataset` やフィルタの `bindings` から参照する名前。省略時は空",
-    filters: "データを絞り込むフィルタの定義。v0.1 の Renderer は受け付けて無視する",
+    filters:
+      "データを絞り込むフィルタの定義。絞り込みは v0.2 の機能で、v0.1 の Renderer は受け付けて無視し、警告する",
     report: "帳票（印刷）の設定",
     root: "ブロックの木の根。`grid` か `switch` を置く（`stack` と `section` は置けない）",
   }),
@@ -198,9 +199,9 @@ export const descriptions: Readonly<Texts> = {
     type: "フィルタの種類。`select` は 1 つ選んで一致、`multi_select` は複数選んでどれかに一致、`date_range` は両端を含む期間、`search` は大文字と小文字を区別しない部分一致",
     label: "フィルタの表示名",
     options:
-      "`select` と `multi_select` の選択肢。省略時は、結びついた inline のデータセットの値から作る（ref だけに結びつける場合は省略できない）。number の列には数値を表す文字列を書く",
+      "`select` と `multi_select` の選択肢。省略時と空の配列は、結びついた inline のデータセットの値から作る（ref だけに結びつける場合は省略できない）。number の列には数値を表す文字列を書く",
     defaultValue:
-      "最初の値。`select` と `search` は文字列、`multi_select` は文字列の配列、`date_range` は `{ from, to }`。`type` に合わない値や選択肢に無い値は、取り除いて `filter_default_invalid` を出す",
+      "最初の値。`select` と `search` は文字列、`multi_select` は文字列の配列、`date_range` は `{ from, to }`。`type` に合わない値、`options` に無い値（`options` を書いた場合）、暦に無い日付、`from` が `to` より後の期間があると、`defaultValue` 全体を取り除いて `filter_default_invalid` を出す（厳格モードではエラー）",
     bindings:
       "絞り込むデータセットと列。そのデータセットを参照する chart・table・custom ブロックが絞り込まれる（KPI と insight は絞り込まない）",
   }),
@@ -227,8 +228,8 @@ export const descriptions: Readonly<Texts> = {
         control: "切り替えの見た目。`segmented` は予約で、タブとして描画して警告する",
         label: "切り替えの操作の名前。省略時は `title`（無ければ `id`）",
         printAs:
-          "印刷の仕方。`all` はすべての候補、`current` は表示中の候補、`hide` は出さない。省略時は、`control` が `tabs` で候補が 5 個以下なら `all`、ほかは `current`",
-        defaultValue: "最初に表示する候補の `id`。省略時は先頭の候補",
+          "印刷と report モードの画面での出し方。`all` はすべての候補、`current` は表示中の候補、`hide` は出さない。省略時は、`control` が `tabs` か `segmented` で候補が 5 個以下なら `all`、ほかは `current`",
+        defaultValue: "最初に表示する候補の `id`。省略時は、代替表示にならない先頭の候補",
       }),
       ...fields(at, { children: "候補のブロック" }),
     }),
