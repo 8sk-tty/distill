@@ -82,7 +82,8 @@
     }
 
     /* A section heading never ends a page. `break-after: avoid` alone does not hold Chromium when the
-       block below cannot split, so the heading also asks for 144px under itself that takes no room. */
+       block below cannot split, so the heading also asks for room under itself that takes no space.
+       160px covers a titled table down to its first row. */
     .ds-root [data-ds-section-level] > :is(h2, h3, h4, h5, h6) {
       break-after: avoid;
       break-inside: avoid;
@@ -91,8 +92,8 @@
     .ds-root [data-ds-section-level] > :is(h2, h3, h4, h5, h6)::after {
       content: "";
       display: block;
-      height: 144px;
-      margin-bottom: -144px;
+      height: 160px;
+      margin-bottom: -160px;
     }
 
     /* Break rules (design ch.7). kpi_grid and insight carry `break-inside: avoid` on their block root already. */
