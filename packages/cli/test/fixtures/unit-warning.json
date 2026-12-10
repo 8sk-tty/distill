@@ -1,0 +1,23 @@
+{
+  "version": "1",
+  "meta": { "title": "unsupported Intl unit" },
+  "datasets": {
+    "distances": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "distance",
+          "label": "距離",
+          "type": "number",
+          "format": { "style": "unit", "unit": "parsec" }
+        }
+      ],
+      "rows": [{ "distance": 1 }]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [{ "id": "table", "type": "table", "dataset": "distances" }]
+  }
+}

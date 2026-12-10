@@ -1,0 +1,33 @@
+{
+  "version": "1",
+  "meta": { "title": "v0.2 features", "author": "分析チーム" },
+  "report": { "cover": true },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [{ "key": "region", "label": "地域", "type": "string" }],
+      "rows": [{ "region": "東日本" }]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "overview",
+        "type": "section",
+        "title": "概要",
+        "children": [
+          {
+            "id": "column",
+            "type": "stack",
+            "children": [
+              { "id": "table", "type": "table", "dataset": "sales", "props": { "csv": false } },
+              { "id": "break", "type": "page_break" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

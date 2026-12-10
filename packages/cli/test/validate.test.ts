@@ -1,0 +1,402 @@
+// The CLI is always spawned from source with `--conditions=distill-source`: `pnpm test` runs before
+// `pnpm build`, so nothing here may load `@8sk-tty/distill-schema` by name (its dist may not exist).
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { safeParseDocument, type Diagnostic } from "../../schema/src/index.ts";
+import manifest from "../../../samples/manifest.json";
+import pkg from "../package.json";
+
+const CLI = join(import.meta.dirname, "../src/bin.ts");
+const SAMPLES = join(import.meta.dirname, "../../../samples");
+const fixture = (name: string) => join(import.meta.dirname, "fixtures", `${name}.json`);
+const sample = (id: string) => join(SAMPLES, `${id}.json`);
+
+const temp = mkdtempSync(join(tmpdir(), "distill-cli-test-"));
+afterAll(() => rmSync(temp, { recursive: true, force: true }));
+
+function distill(args: string[], stdin?: string) {
+  const run = Bun.spawnSync([process.execPath, "--conditions=distill-source", CLI, ...args], {
+    stdin: stdin === undefined ? "ignore" : Buffer.from(stdin),
+  });
+  return { exitCode: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
+}
+
+interface FileResult {
+  file: string;
+  valid: boolean;
+  diagnostics: Diagnostic[];
+  unchecked: Diagnostic[];
+  advisories: { code: string; message: string; recommended: string; features: string[] }[];
+  error?: { code: string; message: string };
+}
+
+function validateJson(args: string[], stdin?: string) {
+  const run = distill(["validate", "--json", ...args], stdin);
+  const { results } = JSON.parse(run.stdout) as { results: FileResult[] };
+  return { exitCode: run.exitCode, results, first: results[0] as FileResult };
+}
+
+const doc = (extra: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    version: "1",
+    meta: { title: "t" },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [{ id: "a", type: "markdown", props: { content: "ok" } }],
+    },
+    ...extra,
+  });
+
+describe("usage errors exit 2", () => {
+  const file = fixture("custom-block");
+  test.each([
+    ["no command", []],
+    ["unknown command", ["check", file]],
+    ["no files", ["validate"]],
+    ["unknown flag", ["validate", "--nope", file]],
+    ["--renderer-version without a value", ["validate", file, "--renderer-version"]],
+    ["--renderer-version that is not semver", ["validate", "--renderer-version", "0.2", file]],
+  ])("%s", (_name, args) => {
+    const run = distill(args);
+    expect(run.stderr).toContain("Usage: distill validate");
+    expect(run.stdout).toBe("");
+    expect(run.exitCode).toBe(2);
+  });
+});
+
+describe("clean samples", () => {
+  // Pending samples are included: `pending` only marks what the renderer cannot draw yet.
+  test.each(Object.keys(manifest.clean))("clean/%s exits 0", (name) => {
+    const run = distill(["validate", sample(`clean/${name}`)]);
+    expect(run.stdout).toContain(": OK");
+    expect(run.exitCode).toBe(0);
+  });
+});
+
+describe("invalid input", () => {
+  test("an invalid document exits 1 and prints where the problems are", () => {
+    const run = distill(["validate", fixture("invalid")]);
+    expect(run.stdout).toContain(": INVALID");
+    expect(run.stdout).toMatch(/error +root\.children\[2\]\.dataset +dataset_missing/);
+    expect(run.stdout).toMatch(/error +root\.children\[3\] +block_envelope_invalid/);
+    expect(run.exitCode).toBe(1);
+  });
+
+  test("a fatal error is reported against the whole document", () => {
+    const run = distill(["validate", "-"], "[]");
+    expect(run.stdout).toMatch(/error +\(document\) +document_not_object/);
+    expect(run.exitCode).toBe(1);
+  });
+
+  test("content that is not JSON exits 1", () => {
+    const file = join(temp, "not-json.txt");
+    writeFileSync(file, "{ not json");
+    const text = distill(["validate", file]);
+    expect(text.stdout).toContain("not valid JSON");
+    expect(text.exitCode).toBe(1);
+
+    const json = validateJson([file]);
+    expect(json.first).toMatchObject({ valid: false, error: { code: "invalid_json" } });
+    expect(json.first.diagnostics).toEqual([]);
+    expect(json.exitCode).toBe(1);
+  });
+
+  test.each([
+    ["a missing file", join(temp, "missing.json")],
+    ["a directory", temp],
+  ])("%s cannot be read and exits 2", (_name, file) => {
+    const text = distill(["validate", file]);
+    expect(text.stderr).toContain("cannot read");
+    expect(text.stderr).toContain(file);
+    expect(text.exitCode).toBe(2);
+
+    const json = validateJson([file]);
+    expect(json.first).toMatchObject({ file, valid: false, error: { code: "unreadable_file" } });
+    expect(json.exitCode).toBe(2);
+  });
+});
+
+describe("several files", () => {
+  const valid = sample("clean/kpi-dashboard");
+  const invalid = fixture("invalid");
+  const missing = join(temp, "missing.json");
+
+  test("one invalid file makes the exit code 1", () => {
+    const run = validateJson([invalid, valid]);
+    expect(run.results.map((r) => [r.file, r.valid])).toEqual([
+      [invalid, false],
+      [valid, true],
+    ]);
+    expect(run.exitCode).toBe(1);
+  });
+
+  test("all files are processed and the worst exit code wins", () => {
+    const run = validateJson([missing, invalid, valid]);
+    expect(run.results.map((r) => [r.file, r.valid])).toEqual([
+      [missing, false],
+      [invalid, false],
+      [valid, true],
+    ]);
+    expect(run.exitCode).toBe(2);
+  });
+});
+
+describe("stdin", () => {
+  test("`-` reads a valid document", () => {
+    const run = validateJson(["-"], doc());
+    expect(run.first).toMatchObject({ file: "-", valid: true });
+    expect(run.exitCode).toBe(0);
+  });
+
+  test("`-` reads an invalid document", () => {
+    const run = validateJson(["-"], doc({ version: "2" }));
+    expect(run.first.diagnostics.map((d) => d.code)).toEqual(["unsupported_version"]);
+    expect(run.exitCode).toBe(1);
+  });
+});
+
+describe("a leading UTF-8 BOM", () => {
+  const withBom = `\u{feff}${doc()}`;
+
+  test("is ignored in a file", () => {
+    const file = join(temp, "bom.json");
+    writeFileSync(file, withBom);
+    const run = validateJson([file]);
+    expect(run.first).toMatchObject({ valid: true, diagnostics: [] });
+    expect(run.exitCode).toBe(0);
+  });
+
+  test("is ignored on standard input", () => {
+    const run = validateJson(["-"], withBom);
+    expect(run.first).toMatchObject({ valid: true, diagnostics: [] });
+    expect(run.exitCode).toBe(0);
+  });
+});
+
+describe("an unexpected error", () => {
+  test("exits 2, not 1, with a short escaped message on stderr", () => {
+    // Fault injection from outside the CLI: writing the result throws.
+    const preload = join(temp, "broken-stdout.js");
+    writeFileSync(
+      preload,
+      'process.stdout.write = () => { throw new Error("boom " + String.fromCharCode(27)); };',
+    );
+    const run = Bun.spawnSync(
+      [process.execPath, "--conditions=distill-source", "--preload", preload, CLI, "validate", "-"],
+      { stdin: Buffer.from(doc()) },
+    );
+    expect(run.stderr.toString()).toBe("distill: unexpected error: boom \\u001b\n");
+    expect(run.exitCode).toBe(2);
+  });
+});
+
+describe("strict and tolerant", () => {
+  test("an unknown key fails by default", () => {
+    const run = validateJson(["-"], doc({ extra: 1 }));
+    expect(run.first.diagnostics.map((d) => [d.code, d.severity])).toEqual([
+      ["unknown_key", "error"],
+    ]);
+    expect(run.exitCode).toBe(1);
+  });
+
+  test("--tolerant turns it into a warning", () => {
+    const run = validateJson(["--tolerant", "-"], doc({ extra: 1 }));
+    expect(run.first.diagnostics.map((d) => [d.code, d.severity])).toEqual([
+      ["unknown_key", "warning"],
+    ]);
+    expect(run.first.valid).toBe(true);
+    expect(run.exitCode).toBe(0);
+  });
+
+  test("a warning does not change the exit code, even in strict mode", () => {
+    const run = distill(["validate", fixture("unit-warning")]);
+    expect(run.stdout).toMatch(
+      /warning +datasets\.distances\.columns\[0\]\.format\.unit +format_combination/,
+    );
+    expect(run.stdout).toContain(": OK");
+    expect(run.exitCode).toBe(0);
+  });
+});
+
+describe("--renderer-version", () => {
+  test("defaults to the version of the CLI itself", () => {
+    expect(validateJson(["-"], doc({ minRenderer: pkg.version })).exitCode).toBe(0);
+    const newer = validateJson(["-"], doc({ minRenderer: "999.0.0" }));
+    expect(newer.first.diagnostics.map((d) => d.code)).toEqual(["renderer_too_old"]);
+    expect(newer.first.diagnostics[0]?.message).toContain(`running ${pkg.version}`);
+    expect(newer.exitCode).toBe(1);
+  });
+
+  test("overrides the default", () => {
+    const args = ["--renderer-version", "999.0.0", "-"];
+    expect(validateJson(args, doc({ minRenderer: "999.0.0" })).exitCode).toBe(0);
+  });
+});
+
+describe("custom blocks", () => {
+  test.each([
+    ["strict", []],
+    ["tolerant", ["--tolerant"]],
+  ])("an unregistered custom block is listed as unchecked and passes (%s)", (_mode, flags) => {
+    const run = validateJson([...flags, fixture("custom-block")]);
+    expect(run.first.diagnostics).toEqual([]);
+    expect(run.first.unchecked.map((d) => [d.code, d.path])).toEqual([
+      ["unknown_custom_block", ["root", "children", 1]],
+    ]);
+    expect(run.first.valid).toBe(true);
+    expect(run.exitCode).toBe(0);
+  });
+
+  test("text output shows the notice in its own part", () => {
+    const run = distill(["validate", fixture("custom-block")]);
+    expect(run.stdout).toContain(": OK");
+    expect(run.stdout).toMatch(/Not checked[^\n]*\n +root\.children\[1\] [^\n]*sales-gauge/);
+    expect(run.stdout).not.toContain("unknown_custom_block");
+    expect(run.exitCode).toBe(0);
+  });
+
+  test("it does not hide a real error", () => {
+    const document = JSON.parse(readFileSync(fixture("custom-block"), "utf8"));
+    document.root.children.push({ id: "t", type: "table", dataset: "nope" });
+    const run = validateJson(["-"], JSON.stringify(document));
+    expect(run.first.diagnostics.map((d) => d.code)).toEqual(["dataset_missing"]);
+    expect(run.first.unchecked).toHaveLength(1);
+    expect(run.exitCode).toBe(1);
+  });
+});
+
+describe("minRenderer advisory", () => {
+  const features = ["report", "meta.author", "stack", "section", "page_break", "table.props.csv"];
+
+  test("v0.2 features without minRenderer get a warning that does not fail", () => {
+    const run = validateJson([fixture("v02-features")]);
+    expect(run.first.diagnostics).toEqual([]);
+    expect(run.first.advisories).toHaveLength(1);
+    expect(run.first.advisories[0]).toMatchObject({
+      code: "min_renderer_missing",
+      recommended: "0.2.0",
+      features,
+    });
+    expect(run.first.valid).toBe(true);
+    expect(run.exitCode).toBe(0);
+  });
+
+  test("text output shows it in its own part", () => {
+    const run = distill(["validate", fixture("v02-features")]);
+    expect(run.stdout).toMatch(/Advisory[^\n]*\n[^\n]*"minRenderer": "0\.2\.0"/);
+    expect(run.stdout).toContain("section");
+    expect(run.exitCode).toBe(0);
+  });
+
+  // Otherwise following the advice fails with `renderer_too_old`.
+  test.each([
+    ["the default version", []],
+    ["0.1.9", ["--renderer-version", "0.1.9"]],
+    ["a 0.2.0 prerelease", ["--renderer-version", "0.2.0-rc.1"]],
+  ])("with %s, it also says to pass --renderer-version 0.2.0", (_name, flags) => {
+    const run = validateJson([...flags, fixture("v02-features")]);
+    expect(run.first.advisories[0]?.message).toContain("--renderer-version 0.2.0");
+    expect(run.exitCode).toBe(0);
+  });
+
+  test.each([["0.2.0"], ["9.0.0"]])("with %s, it does not mention the flag", (version) => {
+    const run = validateJson(["--renderer-version", version, fixture("v02-features")]);
+    expect(run.first.advisories[0]?.message).toContain('"minRenderer": "0.2.0"');
+    expect(run.first.advisories[0]?.message).not.toContain("--renderer-version");
+  });
+
+  test("no advisory when minRenderer is written", () => {
+    const document = JSON.parse(readFileSync(fixture("v02-features"), "utf8"));
+    document.minRenderer = "0.1.0";
+    expect(validateJson(["-"], JSON.stringify(document)).first.advisories).toEqual([]);
+  });
+
+  test("no advisory for a v0.1 document", () => {
+    expect(validateJson([sample("clean/kpi-dashboard")]).first.advisories).toEqual([]);
+  });
+});
+
+describe("text output", () => {
+  test("control characters from the document do not reach the terminal", () => {
+    const hostile = { id: "a", type: "\u001b[31mred\u0007\u009b\u{202e}" };
+    const run = distill(
+      ["validate", "-"],
+      doc({ root: { id: "root", type: "grid", children: [hostile] } }),
+    );
+    expect(run.stdout).toContain("unknown_block_type");
+    for (const raw of ["\u001b", "\u0007", "\u009b", "\u{202e}"])
+      expect(run.stdout).not.toContain(raw);
+  });
+});
+
+describe("--json output", () => {
+  const raw = [
+    "\u{7f}",
+    "\u{9b}",
+    "\u{61c}",
+    "\u{200f}",
+    "\u{2028}",
+    "\u{2029}",
+    "\u{202e}",
+    "\u{2066}",
+  ];
+  const hostile = { id: "a", type: `x${raw.join("")}` };
+  const input = doc({ root: { id: "root", type: "grid", children: [hostile] } });
+
+  test("escapes the characters that could drive the terminal", () => {
+    const run = distill(["validate", "--json", "-"], input);
+    for (const c of raw) expect(run.stdout).not.toContain(c);
+    expect(run.stdout).toContain("\\u202e");
+    expect(run.stdout).toContain('{\n  "results": [\n');
+  });
+
+  test("still parses to the same values as safeParseDocument", () => {
+    const { first } = validateJson(["-"], input);
+    const parsed = safeParseDocument(JSON.parse(input), {
+      strict: true,
+      rendererVersion: pkg.version,
+    });
+    expect(first.diagnostics).toEqual(JSON.parse(JSON.stringify(parsed.diagnostics)));
+    for (const c of raw) expect(first.diagnostics[0]?.message).toContain(c);
+  });
+});
+
+describe("parity with safeParseDocument", () => {
+  type Entry = { sample?: string };
+  const ids = [
+    ...new Set(
+      Object.entries(manifest as Record<string, Record<string, Entry>>).flatMap(
+        ([group, entries]) =>
+          // A "props" entry has no file of its own; it names the sample it renders.
+          Object.entries(entries).map(([name, entry]) => entry.sample ?? `${group}/${name}`),
+      ),
+    ),
+  ];
+  const files = [...ids.map(sample), fixture("custom-block"), fixture("invalid")];
+
+  test.each([
+    ["strict, default version", [], true, pkg.version],
+    ["tolerant, default version", ["--tolerant"], false, pkg.version],
+    ["strict, 9.0.0", ["--renderer-version", "9.0.0"], true, "9.0.0"],
+    ["tolerant, 9.0.0", ["--tolerant", "--renderer-version", "9.0.0"], false, "9.0.0"],
+  ])("%s", (_name, flags, strict, rendererVersion) => {
+    const { results } = validateJson([...flags, ...files]);
+    expect(results.map((r) => r.file)).toEqual(files);
+    for (const result of results) {
+      const parsed = safeParseDocument(JSON.parse(readFileSync(result.file, "utf8")), {
+        strict,
+        rendererVersion,
+      });
+      const expected = JSON.parse(JSON.stringify(parsed.diagnostics)) as Diagnostic[];
+      const custom = (d: Diagnostic) => d.code === "unknown_custom_block";
+      expect(result.diagnostics).toEqual(expected.filter((d) => !custom(d)));
+      expect(result.unchecked).toEqual(expected.filter(custom));
+      expect(result.valid).toBe(
+        parsed.success && !expected.some((d) => !custom(d) && d.severity === "error"),
+      );
+    }
+  });
+});

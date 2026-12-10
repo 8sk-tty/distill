@@ -1,5 +1,5 @@
-// Builds, packs both packages into a temp dir and checks what the tarballs contain.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+// Builds, packs the packages into a temp dir and checks what the tarballs contain.
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSize, kb, listTarball, readFromTarball, record, REPO, run } from "./lib.mjs";
 
@@ -17,6 +17,12 @@ const PACKAGES = [
     sized: ["dist/index.js", "dist/styles.css"],
     // `VERSION` (src/version.ts) is a literal that `changeset version` does not touch; it must match the packed manifest.
     versionConstantIn: "dist/index.js",
+  },
+  {
+    name: "@8sk-tty/distill-cli",
+    dir: "packages/cli",
+    required: ["dist/bin.js", "README.md", "package.json"],
+    sized: ["dist/bin.js"],
   },
 ];
 
@@ -155,7 +161,43 @@ export function packAll({ workDir, skipBuild }) {
     "(dist/index.js is the main entry; the chunks it imports, if any, are listed above)\n",
   );
 
+  checkInstalledCli({ tarballs, workDir, logFile });
+
   return { tarballs, sizes };
+}
+
+/** The CLI's own dependencies must be enough: peers are not auto-installed, and zod is not listed. */
+function checkInstalledCli({ tarballs, workDir, logFile }) {
+  const label = "@8sk-tty/distill-cli: installed from the tarballs, `distill validate` runs";
+  const dir = join(workDir, "consumers", "cli");
+  mkdirSync(dir, { recursive: true });
+  const dependencies = { "@8sk-tty/distill-cli": `file:${tarballs["@8sk-tty/distill-cli"]}` };
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ private: true, dependencies }));
+  writeFileSync(
+    join(dir, "pnpm-workspace.yaml"),
+    `overrides:\n  "@8sk-tty/distill-schema": "file:${tarballs["@8sk-tty/distill-schema"]}"\n`,
+  );
+  const args = [
+    "install",
+    "--offline",
+    "--no-frozen-lockfile",
+    "--config.auto-install-peers=false",
+  ];
+  if (run("pnpm", args, { cwd: dir, logFile }).status !== 0)
+    return record("UNVERIFIED", label, `offline install failed (log: ${logFile})`);
+  if (!/autoInstallPeers: false/.test(readFileSync(join(dir, "pnpm-lock.yaml"), "utf8")))
+    return record("FAIL", label, "pnpm did not apply auto-install-peers=false");
+
+  const sample = join(REPO, "samples/clean/kpi-dashboard.json");
+  const { status } = run(join(dir, "node_modules/.bin/distill"), ["validate", sample], {
+    cwd: dir,
+    logFile,
+  });
+  record(
+    status === 0 ? "ok" : "FAIL",
+    label,
+    `exit ${status} on samples/clean/kpi-dashboard.json (autoInstallPeers: false, zod not listed)`,
+  );
 }
 
 function readdirSyncSafe(dir) {

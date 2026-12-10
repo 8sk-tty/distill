@@ -1,0 +1,91 @@
+import { describe, expect, test } from "bun:test";
+import manifest from "../../../samples/manifest.json";
+import { findV02Features, V02_MIN_RENDERER } from "../src/v02-features.ts";
+
+const doc = (extra: Record<string, unknown> = {}, children: unknown[] = []) => ({
+  version: "1",
+  meta: { title: "t" },
+  root: { id: "root", type: "grid", children },
+  ...extra,
+});
+
+/** `block` wrapped in `depth` grids, to check that the search goes all the way down. */
+const nested = (block: unknown, depth: number): unknown =>
+  depth === 0 ? block : { id: `g${depth}`, type: "grid", children: [nested(block, depth - 1)] };
+
+const table = (props: Record<string, unknown>) => ({ id: "t", type: "table", props });
+
+test("the recommended minRenderer is 0.2.0", () => {
+  expect(V02_MIN_RENDERER).toBe("0.2.0");
+});
+
+test.each([
+  ["report", doc({ report: {} })],
+  ["meta.period", doc({ meta: { title: "t", period: { from: "2026-01-01", to: "2026-01-31" } } })],
+  ["meta.author", doc({ meta: { title: "t", author: "a" } })],
+  ["meta.confidentiality", doc({ meta: { title: "t", confidentiality: "社外秘" } })],
+  ["filters", doc({ filters: [{ id: "f", type: "search", bindings: [] }] })],
+  ["stack", doc({}, [nested({ id: "s", type: "stack", children: [] }, 4)])],
+  ["section", doc({}, [nested({ id: "s", type: "section", children: [] }, 4)])],
+  ["page_break", doc({}, [nested({ id: "p", type: "page_break" }, 4)])],
+  ["table.props.totalRow", doc({}, [table({ totalRow: { values: {} } })])],
+  ["table.props.frozenColumns", doc({}, [table({ frozenColumns: 0 })])],
+  ["table.props.mobile", doc({}, [nested(table({ mobile: "scroll" }), 2)])],
+  ["table.props.csv", doc({}, [table({ csv: true })])],
+])("finds %s", (feature, document) => {
+  expect<string[]>(findV02Features(document)).toEqual([feature]);
+});
+
+test("a section at the root is found too", () => {
+  expect(findV02Features(doc({ root: { id: "r", type: "section", children: [] } }))).toEqual([
+    "section",
+  ]);
+});
+
+test("each feature is listed once", () => {
+  const sections = [
+    { id: "a", type: "section", children: [] },
+    { id: "b", type: "section", children: [] },
+  ];
+  expect(findV02Features(doc({}, sections))).toEqual(["section"]);
+});
+
+describe("not a v0.2 feature", () => {
+  test.each([
+    ["a v0.1 document", doc({}, [table({ pageSize: 10 })])],
+    ["empty filters", doc({ filters: [] })],
+    // The tolerant parser drops a `report` that is not an object.
+    ["report: null", doc({ report: null })],
+    ["report that is an array", doc({ report: [] })],
+    ["report that is a string", doc({ report: "x" })],
+    [
+      "a table prop name on another block",
+      doc({}, [{ id: "c", type: "custom", props: { csv: 1 } }]),
+    ],
+    [
+      "blocks inside custom props",
+      doc({}, [{ id: "c", type: "custom", props: [{ type: "stack" }] }]),
+    ],
+  ])("%s", (_name, document) => {
+    expect(findV02Features(document)).toEqual([]);
+  });
+
+  // Each row is wrapped: a bare `[]` row would be spread into no arguments at all.
+  test.each([[null], [1], ["x"], [[]], [{}], [{ meta: null, root: { children: "no" } }]])(
+    "malformed input %p",
+    (input) => {
+      expect(findV02Features(input)).toEqual([]);
+    },
+  );
+});
+
+test("the v0.1 samples use none of them", async () => {
+  const v01 = Object.entries(manifest.clean).filter(([, entry]) => !("pending" in entry));
+  expect(v01.length).toBeGreaterThan(0);
+  for (const [name] of v01) {
+    const sample = await Bun.file(
+      `${import.meta.dirname}/../../../samples/clean/${name}.json`,
+    ).json();
+    expect(findV02Features(sample)).toEqual([]);
+  }
+});

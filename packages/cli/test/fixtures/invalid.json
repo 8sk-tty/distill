@@ -1,0 +1,14 @@
+{
+  "version": "1",
+  "meta": { "title": "invalid" },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      { "id": "a", "type": "markdown", "props": { "content": "ok" } },
+      { "id": "b", "type": "markdown", "props": { "content": "ok" } },
+      { "id": "c", "type": "table", "dataset": "nope" },
+      { "type": "markdown", "props": { "content": "no id" } }
+    ]
+  }
+}
