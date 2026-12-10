@@ -168,14 +168,13 @@ describe("samples/clean/narrow-overrides.json", () => {
     "closing",
   ];
 
-  test("narrow: the two charts swap and the hidden note is omitted", () => {
+  test("narrow: the charts swap; the hidden note and the emptied section take no cell", () => {
     expect(idsAt("narrow")).toEqual([
       "headline",
       "shown-first",
       "shown-second",
       "monthly-table",
       "side-by-side",
-      "extras",
       "closing",
     ]);
   });

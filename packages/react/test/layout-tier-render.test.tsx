@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument } from "@8sk-tty/distill-schema";
 import { renderToStaticMarkup } from "react-dom/server";
+import { rendersNothing } from "../src/containers/switch-logic.ts";
 import { DistillRenderer } from "../src/index.ts";
 import * as tierModule from "../src/layout/tier.ts";
 import { analyzeCapabilities } from "../src/renderer/diagnostics.ts";
@@ -19,8 +20,9 @@ afterEach(() => {
   stub = undefined;
 });
 
-/** Block ids in DOM order (a drawn block or a fallback). */
-function render(document: unknown, options: { mode?: Mode; tier?: Tier } = {}): string[] {
+type Options = { mode?: Mode; tier?: Tier };
+
+function markup(document: unknown, options: Options = {}): string {
   if (options.tier && options.tier !== "print")
     stub = spyOn(tierModule, "useTier").mockImplementation(() => options.tier as Tier);
   const html = renderToStaticMarkup(
@@ -32,8 +34,14 @@ function render(document: unknown, options: { mode?: Mode; tier?: Tier } = {}): 
   );
   stub?.mockRestore();
   stub = undefined;
-  return [...html.matchAll(/data-(?:distill-block|block-id)="([^"]+)"/g)].map((m) => m[1] ?? "");
+  return html;
 }
+
+/** Block ids in DOM order (a drawn block or a fallback). */
+const render = (document: unknown, options: Options = {}): string[] =>
+  [...markup(document, options).matchAll(/data-(?:distill-block|block-id)="([^"]+)"/g)].map(
+    (m) => m[1] ?? "",
+  );
 
 const note = (id: string, layout?: Record<string, unknown>) => ({
   id,
@@ -46,6 +54,13 @@ const doc = (...children: unknown[]) => ({
   meta: { title: "t" },
   root: { id: "root", type: "grid", children },
 });
+const box = (type: string, id: string, children: unknown[], extra?: Record<string, unknown>) => ({
+  id,
+  type,
+  children,
+  ...extra,
+});
+const hiddenNarrow = (id: string) => note(id, { narrow: { hidden: true } });
 
 const sample = JSON.parse(
   readFileSync(join(import.meta.dirname, "../../../samples/clean/narrow-overrides.json"), "utf8"),
@@ -58,13 +73,21 @@ const documentOrder = [
   "wide-only",
   "monthly-table",
   "side-by-side",
+  "card-a",
+  "card-b",
+  "card-c",
   "extras",
+  "extra-a",
+  "extra-b",
   "closing",
+  "closing-note",
 ];
 
 describe("narrow-overrides sample", () => {
   test("wide: document order, every block mounted", () => {
     expect(render(sample)).toEqual(documentOrder);
+    expect(markup(sample)).toContain(">1 Extras for wide screens</h2>");
+    expect(markup(sample)).toContain(">2 Closing</h2>");
   });
 
   test("narrow: DOM order follows `order`, the hidden note is not mounted", () => {
@@ -75,9 +98,18 @@ describe("narrow-overrides sample", () => {
       "shown-second",
       "monthly-table",
       "side-by-side",
-      "extras",
+      "card-a",
+      "card-b",
+      "card-c",
       "closing",
+      "closing-note",
     ]);
+  });
+
+  test("narrow: the emptied section shows no heading and the next one keeps its number", () => {
+    const html = markup(sample, { tier: "narrow" });
+    expect(html).not.toContain("Extras for wide screens");
+    expect(html).toContain(">2 Closing</h2>");
   });
 
   test("print ignores narrow / medium", () => {
@@ -95,6 +127,76 @@ describe("tier visibility inside containers", () => {
   test("a hidden child of a nested grid is not mounted at that tier only", () => {
     expect(render(nested, { tier: "medium" })).toEqual(["root", "inner", "kept"]);
     expect(render(nested, { tier: "narrow" })).toEqual(["root", "inner", "kept", "gone"]);
+  });
+
+  test.each(["grid", "stack", "section"])(
+    "a %s whose children are all hidden at the tier is not mounted",
+    (type) => {
+      const document = doc(note("kept"), box(type, "empty", [hiddenNarrow("gone")]));
+      expect(render(document, { tier: "narrow" })).toEqual(["root", "kept"]);
+      expect(render(document)).toEqual(["root", "kept", "empty", "gone"]);
+    },
+  );
+
+  test("a stack drops a child container that is empty at the tier", () => {
+    const document = doc(
+      box("stack", "outer", [note("kept"), box("stack", "inner", [hiddenNarrow("gone")])]),
+    );
+    expect(render(document, { tier: "narrow" })).toEqual(["root", "outer", "kept"]);
+    expect(render(document)).toEqual(["root", "outer", "kept", "inner", "gone"]);
+  });
+
+  test("a section holding only containers that are empty at the tier shows no heading", () => {
+    const document = doc(
+      note("kept"),
+      box("section", "s", [box("stack", "inner", [hiddenNarrow("gone")])], { title: "Only wide" }),
+    );
+    expect(render(document, { tier: "narrow" })).toEqual(["root", "kept"]);
+    expect(markup(document, { tier: "narrow" })).not.toContain("Only wide");
+    expect(markup(document)).toContain(">1 Only wide</h2>");
+  });
+
+  test("`order` applies to the body of a section", () => {
+    const document = doc(
+      box("section", "s", [
+        note("a", { narrow: { order: 2 } }),
+        note("b", { narrow: { order: 1 } }),
+      ]),
+    );
+    expect(render(document, { tier: "narrow" })).toEqual(["root", "s", "b", "a"]);
+    expect(render(document)).toEqual(["root", "s", "a", "b"]);
+  });
+});
+
+describe("rendersNothing with a tier", () => {
+  const parse = (node: unknown) => {
+    const result = safeParseDocument(doc(node), { rendererVersion: VERSION });
+    if (!result.success || result.document.root.status !== "ok") throw new Error("did not parse");
+    return result.document.root.children[0]!;
+  };
+  const pageBreak = { id: "pb", type: "page_break" };
+  const horizontal = { props: { direction: "horizontal" } };
+
+  test("a block hidden at the tier renders nothing; print and no tier ignore it", () => {
+    const node = parse(hiddenNarrow("n"));
+    expect(rendersNothing(node, "dashboard", false, "narrow")).toBe(true);
+    expect(rendersNothing(node, "dashboard", false, "medium")).toBe(false);
+    expect(rendersNothing(node, "dashboard", true, "print")).toBe(false);
+    expect(rendersNothing(node, "dashboard", false)).toBe(false);
+  });
+
+  test.each([
+    ["section", {}],
+    ["stack", horizontal],
+  ])("a page break is still not content of a %s", (type, extra) => {
+    const node = parse(box(type, "c", [pageBreak, hiddenNarrow("n")], extra));
+    expect(rendersNothing(node, "dashboard", false, "narrow")).toBe(true);
+    expect(rendersNothing(node, "dashboard", false, "wide")).toBe(false);
+  });
+
+  test("a page break is still content of a vertical stack", () => {
+    const node = parse(box("stack", "c", [pageBreak, hiddenNarrow("n")]));
+    expect(rendersNothing(node, "dashboard", false, "narrow")).toBe(false);
   });
 });
 
@@ -123,6 +225,18 @@ describe("switch candidates", () => {
     const document = switchDoc(note("a", { narrow: { hidden: true } }), note("b"));
     expect(render(document, { tier: "narrow" })).toEqual(["root", "sw", "b"]);
     expect(render(document)).toEqual(["root", "sw", "a"]);
+  });
+
+  test("a candidate container that is empty at the tier is not offered", () => {
+    const document = switchDoc(box("grid", "g", [hiddenNarrow("gone")]), note("b"));
+    expect(render(document, { tier: "narrow" })).toEqual(["root", "sw", "b"]);
+    expect(render(document)).toEqual(["root", "sw", "g", "gone"]);
+  });
+
+  test("a switch with nothing to offer at the tier takes no cell", () => {
+    const document = doc(note("kept"), switchDoc(hiddenNarrow("gone")).root.children[0]);
+    expect(render(document, { tier: "narrow" })).toEqual(["root", "kept"]);
+    expect(render(document)).toEqual(["root", "kept", "sw", "gone"]);
   });
 });
 
