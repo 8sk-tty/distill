@@ -1,7 +1,7 @@
 // Value keys for the data layer (T1.4). The frame builds a new request object, `sort` array and
 // `setSort` function on every render, so everything is keyed by VALUE, never by identity.
 import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
-import type { DataRequest } from "../internal/contracts.ts";
+import { filtersKey, type DataRequest } from "../internal/contracts.ts";
 import type { SortSpec } from "../types.ts";
 
 export type ConsumerKind = "paged" | "print";
@@ -34,5 +34,12 @@ export function consumerKey(request: DataRequest): string {
   const kind = consumerKind(request.purpose);
   const normalized = normalizeMaxRows(request.maxRows);
   const max = kind === "print" ? (Number.isFinite(normalized) ? String(normalized) : "inf") : "";
-  return JSON.stringify([kind, request.blockId, request.datasetKey, sortKey(request.sort), max]);
+  return JSON.stringify([
+    kind,
+    request.blockId,
+    request.datasetKey,
+    sortKey(request.sort),
+    max,
+    filtersKey(request.filters),
+  ]);
 }

@@ -6,7 +6,8 @@
 //   at call time, so replacing them never refetches (R1).
 // - A CONSUMER is one mounted `useDataset` subscription of a block. Demand is tracked per
 //   consumer: its window (pages of the last `ensureRange`). Requests and cached pages are shared
-//   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort).
+//   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort, filters), so a
+//   sort or filter change is a new consumer in another group and the old requests are aborted.
 // - A request is aborted only when no consumer still needs its page. Eviction keeps the UNION of
 //   every consumer's window +- KEPT_PAGES_AROUND and runs only inside `ensureRange`.
 // - Subscribing attaches a consumer (this is what `useSyncExternalStore` calls in an effect).
@@ -22,19 +23,26 @@
 //   failing resolver is not hammered by re-renders.
 import type { Column, DatasetEntry, Row } from "@8sk-tty/distill-schema";
 import { KEPT_PAGES_AROUND, REF_PAGE_SIZE } from "../internal/constants.ts";
-import type { DataRequest, DataStoreOptions } from "../internal/contracts.ts";
+import {
+  filtersKey,
+  type CollectRows,
+  type DataRequest,
+  type DataStoreOptions,
+} from "../internal/contracts.ts";
 import type {
   DatasetState,
   InlineDatasetState,
   PrintDatasetState,
   RefDatasetState,
   RendererDiagnostic,
+  ResolvedFilter,
   ResolverQuery,
   ResolverResult,
   RowState,
   SortSpec,
 } from "../types.ts";
 import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
+import { filterRows } from "./filter-match.ts";
 import { consumerKind, normalizeMaxRows, sortKey, type ConsumerKind } from "./keys.ts";
 
 /** Concurrent page requests of one print group (maxRows Infinity can mean 1000 pages). */
@@ -77,6 +85,8 @@ export interface DataStore {
   /** Replaces resolvers / callbacks (latest wins). `datasets` of a store never change. */
   setOptions(options: DataStoreOptions): void;
   setLocale(locale: string | undefined): void;
+  /** Rows of a dataset for an export. Uses no group: the screen cache is not read or changed. */
+  collectRows: CollectRows;
   /** Test introspection: pages held in the screen cache (any status), optionally of one source. */
   residentPages(sourceKey?: string): number;
 }
@@ -106,6 +116,7 @@ interface Group {
   kind: ConsumerKind;
   sourceKey: string;
   sort: SortSpec[];
+  filters: ResolvedFilter[];
   entries: Map<number, PageEntry>;
   total: number | undefined;
   /** Bumps when what a screen consumer can see changes (page loaded / failed / restarted, total). */
@@ -152,11 +163,18 @@ function pageCount(total: number): number {
   return Math.ceil(total / REF_PAGE_SIZE);
 }
 
+/** The group a consumer shares requests and pages in. */
+function groupKey(c: Consumer, sourceKey: string): string {
+  return `${c.kind}\u0000${sourceKey}\u0000${sortKey(c.sort)}\u0000${c.filterKey}`;
+}
+
 class Consumer implements DatasetConsumer {
   readonly kind: ConsumerKind;
   readonly blockId: string;
   readonly datasetKey: string;
   readonly sort: SortSpec[];
+  readonly filters: ResolvedFilter[];
+  readonly filterKey: string;
   readonly maxRows: number;
   readonly setSortFn: (sort: SortSpec[]) => void;
   purpose: Purpose;
@@ -180,6 +198,8 @@ class Consumer implements DatasetConsumer {
     this.blockId = request.blockId;
     this.datasetKey = request.datasetKey;
     this.sort = request.sort.map((s) => ({ ...s }));
+    this.filters = structuredClone(request.filters);
+    this.filterKey = filtersKey(this.filters);
     this.maxRows = normalizeMaxRows(request.maxRows);
     this.purpose = request.purpose;
     const setSort = request.setSort;
@@ -352,6 +372,69 @@ class Store implements DataStore {
   }
 
   // -------------------------------------------------------------------------
+  // export (ADR 0002 D-6)
+  // -------------------------------------------------------------------------
+
+  readonly collectRows: CollectRows = async (datasetId, options) => {
+    const signal = options.signal ?? new AbortController().signal;
+    signal.throwIfAborted();
+    const sort = (options.sort ?? []).map((s) => ({ ...s }));
+    const filters = structuredClone(options.filters ?? []);
+    const ds = this.dataset(datasetId);
+    if (!ds) throw new Error(`Dataset "${datasetId}" has no rows to export`);
+    if (ds.type === "inline") {
+      // No cap: these rows are already in the page, so none may be missing from the file.
+      const { rows } = sortRows(filterRows(ds.rows, ds.columns, filters), ds.columns, sort, {
+        locale: this.locale,
+      });
+      return { rows, total: rows.length, truncated: false };
+    }
+    const resolver = this.options.resolvers[ds.sourceKey];
+    if (!resolver) throw new MissingResolverError(ds.sourceKey);
+    const cap = options.cap > 0 ? Math.floor(options.cap) : 0;
+
+    // A resolver may ignore its signal: an abort rejects without waiting for it.
+    const done = new AbortController(); // removes the listener below
+    const aborted = new Promise<never>((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { signal: done.signal });
+    });
+    try {
+      const rows: Row[] = [];
+      for (let page = 0; ; page++) {
+        signal.throwIfAborted();
+        const query: ResolverQuery = {
+          sourceKey: ds.sourceKey,
+          page,
+          pageSize: REF_PAGE_SIZE,
+          ...(sort.length > 0 ? { sort: sort.map((s) => ({ ...s })) } : {}),
+          purpose: "export",
+          ...(filters.length > 0 ? { filters: structuredClone(filters) } : {}),
+          signal,
+        };
+        const result = normalizeResult(
+          await Promise.race([aborted, (async () => resolver(query))()]),
+        );
+        if (result instanceof Error) throw result;
+        const { total } = result;
+        const count = result.rows.length;
+        if (count > 0 && count < REF_PAGE_SIZE && (page + 1) * REF_PAGE_SIZE < total)
+          throw new Error(
+            `The resolver returned ${count} rows for page ${page}, which is not the last page of its total (${total})`,
+          );
+        // Each page is cut to the rows its announced size allows, as in snapshotState.
+        const allowed = Math.max(0, Math.min(REF_PAGE_SIZE, total - page * REF_PAGE_SIZE));
+        const n = Math.min(count, allowed);
+        for (let i = 0; i < n; i++) rows.push(result.rows[i] as Row);
+        // `n`, not `count`: a page past the total adds nothing and must end the loop.
+        if (n === 0 || rows.length >= Math.min(total, cap))
+          return { rows: rows.slice(0, cap), total, truncated: total > cap };
+      }
+    } finally {
+      done.abort();
+    }
+  };
+
+  // -------------------------------------------------------------------------
   // dataset lookup
   // -------------------------------------------------------------------------
 
@@ -414,7 +497,7 @@ class Store implements DataStore {
   }
 
   private join(c: Consumer, sourceKey: string, columns: readonly Column[]): Group {
-    const key = `${c.kind}\u0000${sourceKey}\u0000${sortKey(c.sort)}`;
+    const key = groupKey(c, sourceKey);
     if (c.group && this.groups.get(c.group.key) === c.group) return c.group;
     let g = this.groups.get(key);
     if (!g) {
@@ -423,6 +506,7 @@ class Store implements DataStore {
         kind: c.kind,
         sourceKey,
         sort: c.sort,
+        filters: c.filters,
         entries: new Map(),
         total: undefined,
         version: 0,
@@ -623,6 +707,7 @@ class Store implements DataStore {
       pageSize: REF_PAGE_SIZE,
       ...(g.sort.length > 0 ? { sort: g.sort.map((s) => ({ ...s })) } : {}),
       purpose: g.kind === "print" ? "print" : "screen",
+      ...(g.filters.length > 0 ? { filters: structuredClone(g.filters) } : {}),
       signal: entry.controller.signal,
     };
     let promise: Promise<ResolverResult>;
@@ -823,7 +908,7 @@ class Store implements DataStore {
   private groupOf(c: Consumer): Group | undefined {
     const ds = this.dataset(c.datasetKey);
     if (ds?.type !== "ref") return undefined;
-    return this.groups.get(`${c.kind}\u0000${ds.sourceKey}\u0000${sortKey(c.sort)}`);
+    return this.groups.get(groupKey(c, ds.sourceKey));
   }
 
   // -------------------------------------------------------------------------
@@ -839,15 +924,17 @@ class Store implements DataStore {
   }
 
   private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): readonly Row[] {
-    // A sorted result lives as long as a consumer holds it (the consumer keeps a strong reference);
-    // the shared map only holds WeakRefs, so a live entry can never be evicted and a dead one is
-    // collected. Same (dataset, locale, sort) across consumers still shares one sorted array.
-    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.sort)}`;
+    // The consumer's filtered, then sorted rows. A result lives as long as a consumer holds it
+    // (the consumer keeps a strong reference); the shared map only holds WeakRefs, so a live entry
+    // can never be evicted and a dead one is collected. Same (dataset, locale, sort, filters)
+    // across consumers still shares one array.
+    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.sort)}\u0000${c.filterKey}`;
     if (c.inlineSorted?.memoKey === memoKey) return c.inlineSorted.result.rows;
     const shared = `${c.datasetKey}\u0000${memoKey}`;
     let result = this.inlineSorted.get(shared)?.deref();
     if (!result) {
-      result = sortRows(ds.rows, ds.columns, c.sort, { locale: this.locale });
+      const filtered = filterRows(ds.rows, ds.columns, c.filters);
+      result = sortRows(filtered, ds.columns, c.sort, { locale: this.locale });
       if (this.inlineSorted.size >= 32)
         for (const [k, ref] of this.inlineSorted)
           if (ref.deref() === undefined) this.inlineSorted.delete(k);
