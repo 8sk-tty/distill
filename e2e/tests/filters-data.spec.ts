@@ -263,8 +263,10 @@ test.describe("ref data: what the orders resolver is asked", () => {
   }) => {
     const ui = await open(page);
     await expect.poll(() => latestFilters(page)).toEqual([defaultPeriod]);
+    await expect(page.locator(READY)).toBeVisible();
+    const beforeSalesOnly = (await orders(page)).length;
 
-    // `channel` and `year` are bound to `sales` only.
+    // `channel` and `year` are bound to `sales` only: they ask `orders` for nothing.
     await ui.channel.selectOption("Retail");
     await ui.year.selectOption("2025");
     await expectSales(
@@ -272,6 +274,8 @@ test.describe("ref data: what the orders resolver is asked", () => {
       3,
       (s) => s.channel === "Retail" && s.year === 2025 && s.date >= "2025-04-01",
     );
+    await expect(page.locator(READY)).toBeVisible();
+    expect(await orders(page)).toHaveLength(beforeSalesOnly);
     for (const call of await orders(page)) expect(call.filters).toEqual([defaultPeriod]);
 
     await tick(page, ui.region, ["North", "South"]);
@@ -298,6 +302,8 @@ test.describe("ref data: what the orders resolver is asked", () => {
     const before = (await orders(page)).length;
     await ui.search.fill("Customer 2");
     await expect.poll(() => latestFilters(page)).toEqual([...others, search("Customer 2")]);
+    // Ready again, so a second request for the same value would have been recorded too.
+    await expect(page.locator(READY)).toBeVisible();
     const added = (await orders(page)).slice(before);
     expect(added.map((c) => [c.page, c.purpose, c.aborted])).toEqual([[0, "screen", false]]);
   });
