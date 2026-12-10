@@ -46,36 +46,44 @@ export interface Shown {
   via?: string;
 }
 
-/** The JSON Schema keywords the reference accounts for. */
-const KNOWN_KEYWORDS = new Set(
-  [
-    // Shape: what the type column, the required column and the sections are made from.
-    "type const enum required properties items anyOf oneOf $ref additionalProperties patternProperties",
-    // Constraints: `constraints()` shows these.
-    "minimum maximum minLength maxLength minItems pattern format",
-    // Nothing to show.
-    "$schema $id $defs title propertyNames",
-  ].flatMap((group) => group.split(" ")),
+/** Constraints: `constraints()` shows these, for a field's own schema only. */
+const CONSTRAINTS = new Set(
+  "minimum maximum minLength maxLength minItems pattern format".split(" "),
 );
+/** The JSON Schema keywords the reference accounts for. */
+const KNOWN_KEYWORDS = new Set([
+  ...CONSTRAINTS,
+  // Shape: what the type column, the required column and the sections are made from.
+  ..."type const enum required properties items anyOf oneOf $ref".split(" "),
+  ..."additionalProperties patternProperties".split(" "),
+  // Nothing to show.
+  ..."$schema $id $defs title propertyNames".split(" "),
+]);
 /** Keywords whose value is a map from names to schemas. */
 const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs"]);
 /** Keywords whose value is a schema, or a list of schemas. */
 const SUBSCHEMAS = new Set(["items", "additionalProperties", "propertyNames", "anyOf", "oneOf"]);
 
-/** Throws on a keyword that could be a constraint the reference would leave out. */
-function checkKeywords(schema: unknown, at = ""): void {
+/**
+ * Throws on a keyword the reference would leave out: an unknown one, or a constraint anywhere
+ * but on a field. A field with a `$ref` is not one of those places, as the `$ref` is followed.
+ */
+function checkKeywords(schema: unknown, at = "", isField = false): void {
   if (typeof schema !== "object" || schema === null) return;
   if (Array.isArray(schema)) {
     schema.forEach((item, i) => checkKeywords(item, `${at}/${i}`));
     return;
   }
+  const showsConstraints = isField && !("$ref" in schema);
   for (const [key, value] of Object.entries(schema)) {
     if (!KNOWN_KEYWORDS.has(key))
       throw new Error(`generate-reference.ts does not know the keyword "${key}" at "${at}"`);
+    if (CONSTRAINTS.has(key) && !showsConstraints)
+      throw new Error(`generate-reference.ts does not show the constraint "${key}" at "${at}"`);
     if (SUBSCHEMAS.has(key)) checkKeywords(value, `${at}/${key}`);
     if (SCHEMA_MAPS.has(key))
       for (const [name, child] of Object.entries(value as Record<string, unknown>))
-        checkKeywords(child, `${at}/${key}/${name}`);
+        checkKeywords(child, `${at}/${key}/${name}`, key === "properties");
   }
 }
 
@@ -97,7 +105,7 @@ function build(document: Schema) {
   /** Where each field is shown, by JSON pointer. */
   const rows = new Map<string, Shown>();
   /** The rows built for the page being made, until `page()` claims them. */
-  let pending: { at: string; row: string }[] = [];
+  let pending: { pointer: string; text: string }[] = [];
   /** The sections built for that page, by their text, each with the object it came from. */
   let written = new Map<string, string>();
   /** Fields that are not written again, each with the one whose row is shown in its place. */
@@ -214,7 +222,7 @@ function build(document: Schema) {
       "| --- | --- | --- | --- | --- |",
       ...names.map((name) => {
         const text = row(object, name, base);
-        pending.push({ at: `${object.at}/properties/${name}`, row: text });
+        pending.push({ pointer: `${object.at}/properties/${name}`, text });
         return text;
       }),
     ].join("\n");
@@ -257,8 +265,8 @@ function build(document: Schema) {
       const first = written.get(own);
       if (first === undefined) written.set(own, inner.at);
       else
-        for (const { at } of pending.splice(before))
-          repeats.push([at, `${first}${at.slice(inner.at.length)}`]);
+        for (const { pointer } of pending.splice(before))
+          repeats.push([pointer, `${first}${pointer.slice(inner.at.length)}`]);
       const nested = Object.keys(inner.schema.properties!).flatMap((child) =>
         sections(inner, child, `${at}.${child}`, base),
       );
@@ -268,7 +276,7 @@ function build(document: Schema) {
 
   /** A page's content. The rows built since the last call are on it. */
   function page(path: string, ...parts: string[]): string {
-    for (const { at, row } of pending) rows.set(at, { page: path, row });
+    for (const { pointer, text } of pending) rows.set(pointer, { page: path, row: text });
     pending = [];
     written = new Map();
     return `${[HEADER, ...new Set(parts)].join("\n\n")}\n`;
