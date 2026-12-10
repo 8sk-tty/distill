@@ -6,7 +6,9 @@ const BOM = "\uFEFF";
 // A spreadsheet may run a text that starts like this as a formula.
 const FORMULA_START = /^[=+\-@\t\r\n]/;
 const NEEDS_QUOTES = /[",\r\n]/;
-const NOT_IN_FILE_NAMES = /[\p{Cc}<>:"/\\|?*]/gu;
+// Also the bidi controls and line separators the schema keeps out of header text: with them a name
+// can read as another file type. Not all format characters: emoji and Persian text need ZWJ / ZWNJ.
+const NOT_IN_FILE_NAMES = /[\p{Cc}\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069<>:"/\\|?*]/gu;
 const FILE_NAME_MAX_CODE_POINTS = 100;
 
 /** One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. */
