@@ -172,9 +172,9 @@ export interface FilterHolder {
    * Call after every commit, never during render: a discarded render must not change the held
    * values. The first call with a readable document is the mount. Without `controlled`, each
    * filter id takes `defaultState.filters` > `filter.defaultValue` the first time it is in a
-   * readable document, and never again: a cleared filter stays cleared, and a filter that leaves
-   * the document and comes back keeps what is held for it (nothing, once `takeDiagnostics` has
-   * dropped it as unknown).
+   * readable document, and not again while it stays: a cleared filter stays cleared. Once
+   * `takeDiagnostics` has dropped the value of a filter that left the document, its id is new
+   * again: if the filter comes back it takes its default, and a user's clear is forgotten.
    */
   sync(filters: Filters | undefined, controlled: unknown): void;
   /**
@@ -203,7 +203,7 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
 
   /** Unchecked `id → value`; `undefined` before the mount. */
   let held: unknown;
-  /** Filter ids that have been committed once: no default is applied to them again. */
+  /** Committed filter ids, which get no default again; `takeDiagnostics` removes dropped ones. */
   const initialized = new Set<string>();
   let reportedKey: string | undefined;
 
@@ -281,7 +281,13 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
       if (key === reportedKey) return [];
       reportedKey = key;
       const { values, diagnostics } = checkFilterState(filters, input);
-      if (controlled === undefined && diagnostics.length > 0) held = values;
+      if (controlled === undefined && diagnostics.length > 0) {
+        held = values;
+        // A dropped unknown id is new again: it takes its default if its filter comes back
+        for (const [id] of entries(input)) {
+          if (!filters.some((f) => f.id === id)) initialized.delete(id);
+        }
+      }
       return diagnostics;
     },
   };
