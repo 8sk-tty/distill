@@ -65,10 +65,19 @@ describe("csv: layout", () => {
     expect(cellOf("string", 'say "hi"')).toBe('"say ""hi"""');
     expect(cellOf("string", "one\ntwo")).toBe('"one\ntwo"');
     expect(cellOf("string", "one\rtwo")).toBe('"one\rtwo"');
-    expect(cellOf("string", " plain; text ")).toBe(" plain; text ");
+    expect(cellOf("string", " plain text ")).toBe(" plain text ");
     expect(toCsv([{ key: "k", label: 'Size, "L"', type: "string" }], [])).toBe(
       `${BOM}"Size, ""L"""\r\n`,
     );
+  });
+
+  test("semicolons are quoted too: some spreadsheet locales split on them", () => {
+    expect(cellOf("string", "a;=1+1")).toBe('"a;=1+1"');
+    expect(toCsv([{ key: "k", label: "Size; cm", type: "string" }], [])).toBe(
+      `${BOM}"Size; cm"\r\n`,
+    );
+    // the formula guard first, then the quotes around it
+    expect(cellOf("string", "=a;b")).toBe(`"'=a;b"`);
   });
 });
 
