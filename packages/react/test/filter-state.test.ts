@@ -75,6 +75,16 @@ describe("uncontrolled: defaultState.filters > filter.defaultValue, on the first
     holder.sync([region, query], undefined);
     expect(holder.report([region, query])).toEqual({ region: "" });
   });
+  test("a filter that left the document is new again when it comes back", () => {
+    const holder = mounted(undefined, [region, query]);
+    holder.takeDiagnostics([region, query], 1, undefined);
+    expect(holder.set([region, query], "region", "")).toBe(true);
+    holder.sync([query], undefined);
+    holder.takeDiagnostics([query], 2, undefined);
+    expect(holder.report([region, query])).toEqual({ region: "east" }); // before the commit too
+    holder.sync([region, query], undefined);
+    expect(holder.report([region, query])).toEqual({ region: "east" });
+  });
   test("the first render with a readable document is the mount", () => {
     const holder = createFilterHolder(undefined);
     holder.sync(undefined, undefined);
@@ -297,6 +307,7 @@ describe("diagnostics are sent per sanitizing state change", () => {
   test("an unknown id after a document change is reported once, then dropped", () => {
     const holder = mounted();
     expect(holder.takeDiagnostics(FILTERS, 1, undefined)).toEqual([]);
+    holder.set(FILTERS, "region", "west");
     const next = [tags, query];
     holder.sync(next, undefined);
     const sent = holder.takeDiagnostics(next, 2, undefined);
@@ -307,7 +318,7 @@ describe("diagnostics are sent per sanitizing state change", () => {
     expect(holder.takeDiagnostics(next, 2, undefined)).toEqual([]);
     expect(holder.takeDiagnostics(next, 3, undefined)).toEqual([]);
     holder.sync(FILTERS, undefined);
-    expect(holder.report(FILTERS)?.region).toBe(""); // the old value does not come back
+    expect(holder.report(FILTERS)?.region).toBe("east"); // the old value does not come back; the default does
   });
   test("unknown ids in defaultState.filters are reported at mount", () => {
     expect(ids(mounted({ ghost: "x" }).takeDiagnostics(FILTERS, 1, undefined))).toEqual(["ghost"]);
