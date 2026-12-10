@@ -79,6 +79,10 @@ describe("csv: layout", () => {
     // the formula guard first, then the quotes around it
     expect(cellOf("string", "=a;b")).toBe(`"'=a;b"`);
   });
+
+  test("tabs are quoted too: some imports split on them", () => {
+    expect(cellOf("string", "a\t=1+1")).toBe('"a\t=1+1"');
+  });
 });
 
 describe("csv: cell values", () => {
@@ -157,7 +161,7 @@ describe("csv: formula guard", () => {
     ["+81", "'+81"],
     ["-cmd", "'-cmd"],
     ["@SUM(A1)", "'@SUM(A1)"],
-    ["\tx", "'\tx"],
+    ["\tx", '"\'\tx"'],
     ["\rx", '"\'\rx"'],
     ["\nx", '"\'\nx"'],
     ['=HYPERLINK("u","t")', '"\'=HYPERLINK(""u"",""t"")"'],
