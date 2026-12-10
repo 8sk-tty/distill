@@ -1,0 +1,975 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "Nested layout report",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "label",
+          "label": "Period",
+          "type": "string"
+        },
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "orders",
+          "label": "Orders",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "label": "Jan 2026",
+          "revenue": 80000,
+          "cost": 52000,
+          "orders": 640
+        },
+        {
+          "month": "2026-02-01",
+          "label": "Feb 2026",
+          "revenue": 84700,
+          "cost": 54700,
+          "orders": 669
+        },
+        {
+          "month": "2026-03-01",
+          "label": "Mar 2026",
+          "revenue": 89400,
+          "cost": 57400,
+          "orders": 698
+        },
+        {
+          "month": "2026-04-01",
+          "label": "Apr 2026",
+          "revenue": 90500,
+          "cost": 60100,
+          "orders": 727
+        },
+        {
+          "month": "2026-05-01",
+          "label": "May 2026",
+          "revenue": 95200,
+          "cost": 59200,
+          "orders": 756
+        },
+        {
+          "month": "2026-06-01",
+          "label": "Jun 2026",
+          "revenue": 99900,
+          "cost": 61900,
+          "orders": 750
+        },
+        {
+          "month": "2026-07-01",
+          "label": "Jul 2026",
+          "revenue": 101000,
+          "cost": 64600,
+          "orders": 779
+        },
+        {
+          "month": "2026-08-01",
+          "label": "Aug 2026",
+          "revenue": 105700,
+          "cost": 67300,
+          "orders": 808
+        },
+        {
+          "month": "2026-09-01",
+          "label": "Sep 2026",
+          "revenue": 110400,
+          "cost": 66400,
+          "orders": 837
+        },
+        {
+          "month": "2026-10-01",
+          "label": "Oct 2026",
+          "revenue": 111500,
+          "cost": 69100,
+          "orders": 866
+        },
+        {
+          "month": "2026-11-01",
+          "label": "Nov 2026",
+          "revenue": 116200,
+          "cost": 71800,
+          "orders": 860
+        },
+        {
+          "month": "2026-12-01",
+          "label": "Dec 2026",
+          "revenue": 120900,
+          "cost": 74500,
+          "orders": 889
+        }
+      ]
+    },
+    "by-region": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "orders",
+          "label": "Orders",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "region": "North",
+          "revenue": 210000,
+          "orders": 1800
+        },
+        {
+          "region": "South",
+          "revenue": 244000,
+          "orders": 2010
+        },
+        {
+          "region": "East",
+          "revenue": 278000,
+          "orders": 2220
+        },
+        {
+          "region": "West",
+          "revenue": 312000,
+          "orders": 2430
+        }
+      ]
+    },
+    "detail": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "sku",
+          "label": "SKU",
+          "type": "string"
+        },
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "channel",
+          "label": "Channel",
+          "type": "string"
+        },
+        {
+          "key": "units",
+          "label": "Units",
+          "type": "number"
+        },
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        }
+      ],
+      "rows": [
+        {
+          "sku": "SKU-0001",
+          "region": "North",
+          "channel": "Online",
+          "units": 10,
+          "revenue": 1000
+        },
+        {
+          "sku": "SKU-0002",
+          "region": "South",
+          "channel": "Retail",
+          "units": 23,
+          "revenue": 8919
+        },
+        {
+          "sku": "SKU-0003",
+          "region": "East",
+          "channel": "Partner",
+          "units": 36,
+          "revenue": 7838
+        },
+        {
+          "sku": "SKU-0004",
+          "region": "West",
+          "channel": "Online",
+          "units": 49,
+          "revenue": 6757
+        },
+        {
+          "sku": "SKU-0005",
+          "region": "North",
+          "channel": "Retail",
+          "units": 62,
+          "revenue": 5676
+        },
+        {
+          "sku": "SKU-0006",
+          "region": "South",
+          "channel": "Partner",
+          "units": 75,
+          "revenue": 4595
+        },
+        {
+          "sku": "SKU-0007",
+          "region": "East",
+          "channel": "Online",
+          "units": 88,
+          "revenue": 3514
+        },
+        {
+          "sku": "SKU-0008",
+          "region": "West",
+          "channel": "Retail",
+          "units": 101,
+          "revenue": 2433
+        },
+        {
+          "sku": "SKU-0009",
+          "region": "North",
+          "channel": "Partner",
+          "units": 114,
+          "revenue": 1352
+        },
+        {
+          "sku": "SKU-0010",
+          "region": "South",
+          "channel": "Online",
+          "units": 127,
+          "revenue": 9271
+        },
+        {
+          "sku": "SKU-0011",
+          "region": "East",
+          "channel": "Retail",
+          "units": 140,
+          "revenue": 8190
+        },
+        {
+          "sku": "SKU-0012",
+          "region": "West",
+          "channel": "Partner",
+          "units": 153,
+          "revenue": 7109
+        },
+        {
+          "sku": "SKU-0013",
+          "region": "North",
+          "channel": "Online",
+          "units": 166,
+          "revenue": 6028
+        },
+        {
+          "sku": "SKU-0014",
+          "region": "South",
+          "channel": "Retail",
+          "units": 179,
+          "revenue": 4947
+        },
+        {
+          "sku": "SKU-0015",
+          "region": "East",
+          "channel": "Partner",
+          "units": 192,
+          "revenue": 3866
+        },
+        {
+          "sku": "SKU-0016",
+          "region": "West",
+          "channel": "Online",
+          "units": 15,
+          "revenue": 2785
+        },
+        {
+          "sku": "SKU-0017",
+          "region": "North",
+          "channel": "Retail",
+          "units": 28,
+          "revenue": 1704
+        },
+        {
+          "sku": "SKU-0018",
+          "region": "South",
+          "channel": "Partner",
+          "units": 41,
+          "revenue": 9623
+        },
+        {
+          "sku": "SKU-0019",
+          "region": "East",
+          "channel": "Online",
+          "units": 54,
+          "revenue": 8542
+        },
+        {
+          "sku": "SKU-0020",
+          "region": "West",
+          "channel": "Retail",
+          "units": 67,
+          "revenue": 7461
+        },
+        {
+          "sku": "SKU-0021",
+          "region": "North",
+          "channel": "Partner",
+          "units": 80,
+          "revenue": 6380
+        },
+        {
+          "sku": "SKU-0022",
+          "region": "South",
+          "channel": "Online",
+          "units": 93,
+          "revenue": 5299
+        },
+        {
+          "sku": "SKU-0023",
+          "region": "East",
+          "channel": "Retail",
+          "units": 106,
+          "revenue": 4218
+        },
+        {
+          "sku": "SKU-0024",
+          "region": "West",
+          "channel": "Partner",
+          "units": 119,
+          "revenue": 3137
+        },
+        {
+          "sku": "SKU-0025",
+          "region": "North",
+          "channel": "Online",
+          "units": 132,
+          "revenue": 2056
+        },
+        {
+          "sku": "SKU-0026",
+          "region": "South",
+          "channel": "Retail",
+          "units": 145,
+          "revenue": 9975
+        },
+        {
+          "sku": "SKU-0027",
+          "region": "East",
+          "channel": "Partner",
+          "units": 158,
+          "revenue": 8894
+        },
+        {
+          "sku": "SKU-0028",
+          "region": "West",
+          "channel": "Online",
+          "units": 171,
+          "revenue": 7813
+        },
+        {
+          "sku": "SKU-0029",
+          "region": "North",
+          "channel": "Retail",
+          "units": 184,
+          "revenue": 6732
+        },
+        {
+          "sku": "SKU-0030",
+          "region": "South",
+          "channel": "Partner",
+          "units": 197,
+          "revenue": 5651
+        },
+        {
+          "sku": "SKU-0031",
+          "region": "East",
+          "channel": "Online",
+          "units": 20,
+          "revenue": 4570
+        },
+        {
+          "sku": "SKU-0032",
+          "region": "West",
+          "channel": "Retail",
+          "units": 33,
+          "revenue": 3489
+        },
+        {
+          "sku": "SKU-0033",
+          "region": "North",
+          "channel": "Partner",
+          "units": 46,
+          "revenue": 2408
+        },
+        {
+          "sku": "SKU-0034",
+          "region": "South",
+          "channel": "Online",
+          "units": 59,
+          "revenue": 1327
+        },
+        {
+          "sku": "SKU-0035",
+          "region": "East",
+          "channel": "Retail",
+          "units": 72,
+          "revenue": 9246
+        },
+        {
+          "sku": "SKU-0036",
+          "region": "West",
+          "channel": "Partner",
+          "units": 85,
+          "revenue": 8165
+        },
+        {
+          "sku": "SKU-0037",
+          "region": "North",
+          "channel": "Online",
+          "units": 98,
+          "revenue": 7084
+        },
+        {
+          "sku": "SKU-0038",
+          "region": "South",
+          "channel": "Retail",
+          "units": 111,
+          "revenue": 6003
+        },
+        {
+          "sku": "SKU-0039",
+          "region": "East",
+          "channel": "Partner",
+          "units": 124,
+          "revenue": 4922
+        },
+        {
+          "sku": "SKU-0040",
+          "region": "West",
+          "channel": "Online",
+          "units": 137,
+          "revenue": 3841
+        },
+        {
+          "sku": "SKU-0041",
+          "region": "North",
+          "channel": "Retail",
+          "units": 150,
+          "revenue": 2760
+        },
+        {
+          "sku": "SKU-0042",
+          "region": "South",
+          "channel": "Partner",
+          "units": 163,
+          "revenue": 1679
+        },
+        {
+          "sku": "SKU-0043",
+          "region": "East",
+          "channel": "Online",
+          "units": 176,
+          "revenue": 9598
+        },
+        {
+          "sku": "SKU-0044",
+          "region": "West",
+          "channel": "Retail",
+          "units": 189,
+          "revenue": 8517
+        },
+        {
+          "sku": "SKU-0045",
+          "region": "North",
+          "channel": "Partner",
+          "units": 12,
+          "revenue": 7436
+        },
+        {
+          "sku": "SKU-0046",
+          "region": "South",
+          "channel": "Online",
+          "units": 25,
+          "revenue": 6355
+        },
+        {
+          "sku": "SKU-0047",
+          "region": "East",
+          "channel": "Retail",
+          "units": 38,
+          "revenue": 5274
+        },
+        {
+          "sku": "SKU-0048",
+          "region": "West",
+          "channel": "Partner",
+          "units": 51,
+          "revenue": 4193
+        },
+        {
+          "sku": "SKU-0049",
+          "region": "North",
+          "channel": "Online",
+          "units": 64,
+          "revenue": 3112
+        },
+        {
+          "sku": "SKU-0050",
+          "region": "South",
+          "channel": "Retail",
+          "units": 77,
+          "revenue": 2031
+        },
+        {
+          "sku": "SKU-0051",
+          "region": "East",
+          "channel": "Partner",
+          "units": 90,
+          "revenue": 9950
+        },
+        {
+          "sku": "SKU-0052",
+          "region": "West",
+          "channel": "Online",
+          "units": 103,
+          "revenue": 8869
+        },
+        {
+          "sku": "SKU-0053",
+          "region": "North",
+          "channel": "Retail",
+          "units": 116,
+          "revenue": 7788
+        },
+        {
+          "sku": "SKU-0054",
+          "region": "South",
+          "channel": "Partner",
+          "units": 129,
+          "revenue": 6707
+        },
+        {
+          "sku": "SKU-0055",
+          "region": "East",
+          "channel": "Online",
+          "units": 142,
+          "revenue": 5626
+        },
+        {
+          "sku": "SKU-0056",
+          "region": "West",
+          "channel": "Retail",
+          "units": 155,
+          "revenue": 4545
+        },
+        {
+          "sku": "SKU-0057",
+          "region": "North",
+          "channel": "Partner",
+          "units": 168,
+          "revenue": 3464
+        },
+        {
+          "sku": "SKU-0058",
+          "region": "South",
+          "channel": "Online",
+          "units": 181,
+          "revenue": 2383
+        },
+        {
+          "sku": "SKU-0059",
+          "region": "East",
+          "channel": "Retail",
+          "units": 194,
+          "revenue": 1302
+        },
+        {
+          "sku": "SKU-0060",
+          "region": "West",
+          "channel": "Partner",
+          "units": 17,
+          "revenue": 9221
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "preface",
+        "type": "markdown",
+        "props": {
+          "content": "This report shows sections inside sections."
+        }
+      },
+      {
+        "id": "performance",
+        "type": "section",
+        "title": "Performance review",
+        "children": [
+          {
+            "id": "performance-intro",
+            "type": "markdown",
+            "props": {
+              "content": "Overall performance stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. Overall performance stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+            }
+          },
+          {
+            "id": "performance-kpis",
+            "type": "kpi_grid",
+            "props": {
+              "items": [
+                {
+                  "label": "Revenue",
+                  "value": 1180000,
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  }
+                },
+                {
+                  "label": "Orders",
+                  "value": 9120
+                },
+                {
+                  "label": "Margin",
+                  "value": 0.352,
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "revenue",
+            "type": "section",
+            "title": "Revenue",
+            "children": [
+              {
+                "id": "revenue-intro",
+                "type": "markdown",
+                "props": {
+                  "content": "Revenue stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. Revenue stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+                }
+              },
+              {
+                "id": "revenue-charts",
+                "type": "stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "md",
+                  "align": "start"
+                },
+                "children": [
+                  {
+                    "id": "revenue-by-month",
+                    "type": "chart",
+                    "title": "Revenue by month",
+                    "dataset": "monthly",
+                    "props": {
+                      "chartType": "bar",
+                      "x": "label",
+                      "series": [
+                        {
+                          "field": "revenue"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "cost-by-month",
+                    "type": "chart",
+                    "title": "Cost by month",
+                    "dataset": "monthly",
+                    "props": {
+                      "chartType": "line",
+                      "x": "label",
+                      "series": [
+                        {
+                          "field": "cost"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "regions",
+                "type": "section",
+                "title": "By region",
+                "children": [
+                  {
+                    "id": "region-stack",
+                    "type": "stack",
+                    "children": [
+                      {
+                        "id": "region-chart",
+                        "type": "chart",
+                        "title": "Revenue by region",
+                        "dataset": "by-region",
+                        "props": {
+                          "chartType": "bar",
+                          "x": "region",
+                          "series": [
+                            {
+                              "field": "revenue"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "region-table",
+                        "type": "table",
+                        "title": "Regional totals",
+                        "dataset": "by-region"
+                      },
+                      {
+                        "id": "region-note",
+                        "type": "markdown",
+                        "props": {
+                          "content": "The regional mix stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. The regional mix stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "region-insight",
+                    "type": "insight",
+                    "title": "Regional notes",
+                    "props": {
+                      "summary": "West grew fastest.",
+                      "highlights": [
+                        {
+                          "text": "West added the most orders."
+                        },
+                        {
+                          "text": "East kept its margin."
+                        }
+                      ],
+                      "concerns": [
+                        {
+                          "text": "North depends on two large accounts."
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "operations",
+            "type": "section",
+            "title": "Operations",
+            "children": [
+              {
+                "id": "operations-intro",
+                "type": "markdown",
+                "props": {
+                  "content": "Operations stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. Operations stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+                }
+              },
+              {
+                "id": "operations-grid",
+                "type": "grid",
+                "children": [
+                  {
+                    "id": "orders-by-month",
+                    "type": "chart",
+                    "title": "Orders by month",
+                    "dataset": "monthly",
+                    "layout": {
+                      "colSpan": 6
+                    },
+                    "props": {
+                      "chartType": "area",
+                      "x": "label",
+                      "series": [
+                        {
+                          "field": "orders"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "id": "margin-by-month",
+                    "type": "chart",
+                    "title": "Revenue and cost",
+                    "dataset": "monthly",
+                    "layout": {
+                      "colSpan": 6
+                    },
+                    "props": {
+                      "chartType": "line",
+                      "x": "label",
+                      "series": [
+                        {
+                          "field": "revenue"
+                        },
+                        {
+                          "field": "cost"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "details",
+                "type": "section",
+                "title": "Details",
+                "children": [
+                  {
+                    "id": "detail-table",
+                    "type": "table",
+                    "title": "Line items",
+                    "dataset": "detail"
+                  },
+                  {
+                    "id": "detail-note",
+                    "type": "markdown",
+                    "props": {
+                      "content": "The line item list stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. The line item list stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "asides",
+            "type": "section",
+            "title": "Asides",
+            "props": {
+              "numbered": false
+            },
+            "children": [
+              {
+                "id": "aside-note",
+                "type": "markdown",
+                "props": {
+                  "content": "This aside stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. This aside stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+                }
+              },
+              {
+                "id": "risks",
+                "type": "section",
+                "title": "Risks",
+                "children": [
+                  {
+                    "id": "risk-note",
+                    "type": "markdown",
+                    "props": {
+                      "content": "The risk register stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. The risk register stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "before-outlook",
+            "type": "page_break"
+          },
+          {
+            "id": "outlook",
+            "type": "section",
+            "title": "Outlook",
+            "children": [
+              {
+                "id": "outlook-switch",
+                "type": "switch",
+                "props": {
+                  "control": "tabs",
+                  "label": "Scenario",
+                  "printAs": "all"
+                },
+                "children": [
+                  {
+                    "id": "outlook-base",
+                    "type": "markdown",
+                    "title": "Base case",
+                    "props": {
+                      "content": "The base case stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. The base case stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+                    }
+                  },
+                  {
+                    "id": "outlook-upside",
+                    "type": "markdown",
+                    "title": "Upside case",
+                    "props": {
+                      "content": "The upside case stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. The upside case stayed within the plan for the year. The team reviewed the figures every month and recorded the reasons for each change, so that the next review can start from the same facts. "
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "appendix",
+        "type": "section",
+        "title": "Appendix",
+        "children": [
+          {
+            "id": "appendix-note",
+            "type": "markdown",
+            "props": {
+              "content": "All figures are sample data."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

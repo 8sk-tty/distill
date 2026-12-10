@@ -1,0 +1,232 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "Quarterly business report",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo",
+    "subtitle": "All regions",
+    "generatedAt": "2026-12-01T00:00:00Z",
+    "period": {
+      "from": "2026-07-01",
+      "to": "2026-09-30"
+    },
+    "author": "Finance Team",
+    "confidentiality": "Internal use only"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "label",
+          "label": "Period",
+          "type": "string"
+        },
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "orders",
+          "label": "Orders",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-07-01",
+          "label": "Jul 2026",
+          "revenue": 101000,
+          "cost": 64600,
+          "orders": 779
+        },
+        {
+          "month": "2026-08-01",
+          "label": "Aug 2026",
+          "revenue": 105700,
+          "cost": 67300,
+          "orders": 808
+        },
+        {
+          "month": "2026-09-01",
+          "label": "Sep 2026",
+          "revenue": 110400,
+          "cost": 66400,
+          "orders": 837
+        }
+      ]
+    }
+  },
+  "report": {
+    "cover": true,
+    "pageNumbers": true
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "summary",
+        "type": "section",
+        "title": "Summary",
+        "children": [
+          {
+            "id": "summary-kpis",
+            "type": "kpi_grid",
+            "props": {
+              "items": [
+                {
+                  "label": "Revenue",
+                  "value": 312000,
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  }
+                },
+                {
+                  "label": "Orders",
+                  "value": 2410
+                },
+                {
+                  "label": "Margin",
+                  "value": 0.341,
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "summary-insight",
+            "type": "insight",
+            "title": "Highlights",
+            "props": {
+              "summary": "The quarter ended above plan.",
+              "highlights": [
+                {
+                  "text": "Revenue rose each month."
+                }
+              ],
+              "concerns": [
+                {
+                  "text": "Costs rose in August."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "revenue",
+        "type": "section",
+        "title": "Revenue",
+        "children": [
+          {
+            "id": "revenue-chart",
+            "type": "chart",
+            "title": "Revenue by month",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "label",
+              "series": [
+                {
+                  "field": "revenue"
+                }
+              ]
+            }
+          },
+          {
+            "id": "revenue-table",
+            "type": "table",
+            "title": "Monthly figures",
+            "dataset": "monthly",
+            "props": {
+              "columns": [
+                "label",
+                "revenue",
+                "cost",
+                "orders"
+              ]
+            }
+          },
+          {
+            "id": "before-detail",
+            "type": "page_break"
+          },
+          {
+            "id": "costs",
+            "type": "section",
+            "title": "Costs",
+            "children": [
+              {
+                "id": "costs-note",
+                "type": "markdown",
+                "props": {
+                  "content": "Hosting was the largest cost in the quarter."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "outlook",
+        "type": "section",
+        "title": "Outlook",
+        "children": [
+          {
+            "id": "outlook-note",
+            "type": "markdown",
+            "props": {
+              "content": "The next quarter is expected to follow the same trend."
+            }
+          }
+        ]
+      },
+      {
+        "id": "appendix",
+        "type": "section",
+        "title": "Appendix",
+        "props": {
+          "numbered": false
+        },
+        "children": [
+          {
+            "id": "appendix-note",
+            "type": "markdown",
+            "props": {
+              "content": "All figures are sample data."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

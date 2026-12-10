@@ -1,6 +1,8 @@
 // Shared samples (samples/, assumption A3) and a mock resolver generated from columns.
 import type { Column } from "@8sk-tty/distill-schema";
 import type { Resolver, Row } from "@8sk-tty/distill";
+import manifest from "../../../samples/manifest.json";
+import { isPending } from "../../../samples/pending.ts";
 
 const files = import.meta.glob("../../../samples/{clean,compat,reserved}/*.json", {
   eager: true,
@@ -8,10 +10,9 @@ const files = import.meta.glob("../../../samples/{clean,compat,reserved}/*.json"
 });
 
 export const samples: Record<string, unknown> = Object.fromEntries(
-  Object.entries(files).map(([path, doc]) => [
-    path.replace(/^.*samples\//, "").replace(/\.json$/, ""),
-    doc,
-  ]),
+  Object.entries(files)
+    .map(([path, doc]) => [path.replace(/^.*samples\//, "").replace(/\.json$/, ""), doc] as const)
+    .filter(([name]) => !isPending(manifest, name)),
 );
 
 function mockValue(column: Column, i: number): Row[string] {

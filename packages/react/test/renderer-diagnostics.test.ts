@@ -15,9 +15,10 @@ import {
 } from "../src/renderer/diagnostics.ts";
 import type { Mode, RendererDiagnostic } from "../src/types.ts";
 import { VERSION } from "../src/version.ts";
+import { withoutPending } from "../../../samples/pending.ts";
 
 const SAMPLES = join(import.meta.dirname, "../../../samples");
-const manifest = JSON.parse(readFileSync(join(SAMPLES, "manifest.json"), "utf8")) as {
+const all = JSON.parse(readFileSync(join(SAMPLES, "manifest.json"), "utf8")) as {
   clean: Record<string, { resolvers?: string[] }>;
   compat: Record<
     string,
@@ -26,6 +27,7 @@ const manifest = JSON.parse(readFileSync(join(SAMPLES, "manifest.json"), "utf8")
   reserved: Record<string, { renderer: string[] }>;
   props: Record<string, { sample: string; mode: string; renderer: string[] }>;
 };
+const manifest = withoutPending(all);
 
 function load(name: string, rendererVersion = VERSION) {
   const input = JSON.parse(readFileSync(join(SAMPLES, `${name}.json`), "utf8"));

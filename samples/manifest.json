@@ -10,6 +10,27 @@
       "resolvers": [
         "orders"
       ]
+    },
+    "filters-dashboard": {
+      "pending": true,
+      "resolvers": [
+        "orders"
+      ]
+    },
+    "nested-layout": {
+      "pending": true
+    },
+    "report-cover": {
+      "pending": true
+    },
+    "table-features": {
+      "pending": true,
+      "resolvers": [
+        "ledger"
+      ]
+    },
+    "narrow-overrides": {
+      "pending": true
     }
   },
   "compat": {
