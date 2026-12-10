@@ -37,6 +37,15 @@ interface Node {
 const HEADER =
   "<!-- packages/schema/scripts/generate-reference.ts が生成したファイル。直接編集しない。 -->";
 
+/** Where the reference shows a field. */
+export interface Shown {
+  page: string;
+  /** The table row, as it is written on the page. */
+  row: string;
+  /** Set when the field is not written again: the pointer of the field whose row this is. */
+  via?: string;
+}
+
 /** The JSON Schema keywords the reference accounts for. */
 const KNOWN_KEYWORDS = new Set(
   [
@@ -85,8 +94,12 @@ function fieldPointers(schema: unknown, at = ""): string[] {
 function build(document: Schema) {
   checkKeywords(document);
   const root: Node = { schema: document, at: "" };
-  /** The fields that have a row on some page, by JSON pointer. */
-  const rendered = new Set<string>();
+  /** Where each field is shown, by JSON pointer. */
+  const rows = new Map<string, Shown>();
+  /** The rows built for the page being made, until `page()` claims them. */
+  let pending: { at: string; row: string }[] = [];
+  /** The sections built for that page, by their text, each with the object it came from. */
+  let written = new Map<string, string>();
   /** Fields that are not written again, each with the one whose row is shown in its place. */
   const repeats: [copy: string, shown: string][] = [];
 
@@ -200,8 +213,9 @@ function build(document: Schema) {
       "| フィールド | 型 | 必須 | 制約 | 説明 |",
       "| --- | --- | --- | --- | --- |",
       ...names.map((name) => {
-        rendered.add(`${object.at}/properties/${name}`);
-        return row(object, name, base);
+        const text = row(object, name, base);
+        pending.push({ at: `${object.at}/properties/${name}`, row: text });
+        return text;
       }),
     ].join("\n");
   }
@@ -231,12 +245,20 @@ function build(document: Schema) {
         return [];
       }
       const kind = kindOf(inner);
+      const before = pending.length;
       const own = [
         kind === undefined ? `## ${code(at)}` : `## ${code(at)}（${code(kind)}）`,
         ...(kind === undefined ? [] : [describe(inner.at)]),
         table(inner, base),
         ...notes(inner),
       ].join("\n\n");
+      // The same section can be reached twice (the columns of inline and ref datasets). `page()`
+      // writes it once, so the second one stands on the rows of the first.
+      const first = written.get(own);
+      if (first === undefined) written.set(own, inner.at);
+      else
+        for (const { at } of pending.splice(before))
+          repeats.push([at, `${first}${at.slice(inner.at.length)}`]);
       const nested = Object.keys(inner.schema.properties!).flatMap((child) =>
         sections(inner, child, `${at}.${child}`, base),
       );
@@ -244,8 +266,13 @@ function build(document: Schema) {
     });
   }
 
-  // The same section can be reached twice (the columns of inline and ref datasets).
-  const page = (...parts: string[]) => `${[HEADER, ...new Set(parts)].join("\n\n")}\n`;
+  /** A page's content. The rows built since the last call are on it. */
+  function page(path: string, ...parts: string[]): string {
+    for (const { at, row } of pending) rows.set(at, { page: path, row });
+    pending = [];
+    written = new Map();
+    return `${[HEADER, ...new Set(parts)].join("\n\n")}\n`;
+  }
 
   // Fields that every block has, with the same schema.
   const common = Object.keys(grid.schema.properties!).filter((name) => {
@@ -267,6 +294,7 @@ function build(document: Schema) {
       repeatsFields({ schema: block.schema.properties![name]!, at }, shown);
     }
     return page(
+      `blocks/${kindOf(block)}.md`,
       `# ${code(kindOf(block))} ブロック`,
       describe(block.at),
       "下の表のほかに、[ブロックの共通フィールド](../blocks.md) を書ける。",
@@ -286,6 +314,7 @@ function build(document: Schema) {
 
   const files: Record<string, string> = {
     "README.md": page(
+      "README.md",
       "# Distill スキーマ v1 リファレンス",
       "Distill の文書（JSON）に書けるブロックとフィールドの一覧。",
       [
@@ -313,6 +342,7 @@ function build(document: Schema) {
       ].join("\n"),
     ),
     "document.md": page(
+      "document.md",
       "# 文書",
       "文書の最上位のフィールド。",
       table(root, ""),
@@ -325,11 +355,13 @@ function build(document: Schema) {
         .flatMap((name) => sections(root, name, name, "")),
     ),
     "datasets.md": page(
+      "datasets.md",
       "# データセット",
       describe("/properties/datasets"),
       ...sections(root, "datasets", "datasets", ""),
     ),
     "format.md": page(
+      "format.md",
       "# 整形（format）",
       "列、KPI の値と比較、グラフの系列の `format` に書く。`Intl` のオプションのうち、下の表のキーと値だけを受け付ける。",
       [
@@ -340,12 +372,14 @@ function build(document: Schema) {
       table(formatNode, ""),
     ),
     "filters.md": page(
+      "filters.md",
       "# フィルタ",
       describe("/properties/filters"),
       "フィルタどうしは、すべてに合う行に絞り込む（AND）。空の値は絞り込まない。フィルタは認可の仕組みではない。",
       ...sections(root, "filters", "filters", ""),
     ),
     "blocks.md": page(
+      "blocks.md",
       "# ブロックの共通フィールド",
       "どのブロックにも書けるフィールド。必須かどうかがブロックで違うものは、各ブロックのページに書く。",
       table(grid, "", common),
@@ -365,13 +399,16 @@ function build(document: Schema) {
   }
   // In the order they were noted, so that a copy of a copy is reached too. A row stands for
   // another field only when it says the same thing.
-  for (const [copy, shown] of repeats)
-    if (rendered.has(shown) && descriptions[copy] === descriptions[shown]) rendered.add(copy);
+  for (const [copy, shown] of repeats) {
+    const source = rows.get(shown);
+    if (source && !rows.has(copy) && descriptions[copy] === descriptions[shown])
+      rows.set(copy, { ...source, via: source.via ?? shown });
+  }
 
-  return { files, rendered };
+  return { files, rendered: new Set(rows.keys()), rows };
 }
 
-/** The reference pages, and the JSON pointers of the fields they show. */
+/** The reference pages, the JSON pointers of the fields they show, and where each is shown. */
 export function buildReference(schema: object = toJSONSchema()) {
   return build(schema as Schema);
 }
