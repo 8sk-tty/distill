@@ -9,15 +9,25 @@ function formatPath(path: DiagnosticPath): string {
   return out === "" ? "(document)" : out;
 }
 
+const unicodeEscape = (c: string) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
+
 /**
  * File names and messages carry text from outside (ids, keys, type names). Control, line-breaking
  * and bidirectional characters are shown escaped, so a document cannot drive the terminal or fake
  * lines of output.
  */
 export function printable(text: string): string {
-  return text.replace(
-    /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  return text.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, unicodeEscape);
+}
+
+/**
+ * The same protection for `--json`. `JSON.stringify` escapes U+0000 to U+001F but leaves these raw.
+ * They only occur inside strings, so escaping them changes neither the values nor the layout.
+ */
+export function printableJson(value: unknown): string {
+  return JSON.stringify(value, null, 2).replace(
+    /[\u{7f}-\u{9f}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu,
+    unicodeEscape,
   );
 }
 

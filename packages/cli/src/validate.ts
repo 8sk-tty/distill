@@ -1,4 +1,9 @@
-import { safeParseDocument, type Diagnostic, type ParseOptions } from "@8sk-tty/distill-schema";
+import {
+  compareSemver,
+  safeParseDocument,
+  type Diagnostic,
+  type ParseOptions,
+} from "@8sk-tty/distill-schema";
 import { findV02Features, V02_MIN_RENDERER, type V02Feature } from "./v02-features.ts";
 
 export interface Advisory {
@@ -39,18 +44,15 @@ export function failure(
 
 const isCustom = (d: Diagnostic) => d.code === "unknown_custom_block";
 
-function advise(input: unknown): Advisory[] {
+function advise(input: unknown, rendererVersion: string | undefined): Advisory[] {
   if ((input as { minRenderer?: unknown }).minRenderer !== undefined) return [];
   const features = findV02Features(input);
   if (features.length === 0) return [];
-  return [
-    {
-      code: "min_renderer_missing",
-      message: `Add "minRenderer": "${V02_MIN_RENDERER}": this document uses features that older renderers cannot show (${features.join(", ")})`,
-      recommended: V02_MIN_RENDERER,
-      features,
-    },
-  ];
+  let message = `Add "minRenderer": "${V02_MIN_RENDERER}": this document uses features that older renderers cannot show (${features.join(", ")})`;
+  // Without the flag, following the advice would fail with `renderer_too_old`.
+  if (rendererVersion !== undefined && compareSemver(rendererVersion, V02_MIN_RENDERER) < 0)
+    message += `. Then also pass --renderer-version ${V02_MIN_RENDERER}, because this check compares against ${rendererVersion}`;
+  return [{ code: "min_renderer_missing", message, recommended: V02_MIN_RENDERER, features }];
 }
 
 export function validate(
@@ -60,7 +62,8 @@ export function validate(
 ): FileResult {
   let input: unknown;
   try {
-    input = JSON.parse(content);
+    // Some editors and exporters start a UTF-8 file with a byte order mark.
+    input = JSON.parse(content.replace(/^\u{feff}/u, ""));
   } catch (error) {
     return failure(file, "invalid_json", `not valid JSON: ${(error as Error).message}`);
   }
@@ -72,6 +75,6 @@ export function validate(
     valid: parsed.success && diagnostics.every((d) => d.severity !== "error"),
     diagnostics,
     unchecked: parsed.diagnostics.filter(isCustom),
-    advisories: parsed.success ? advise(input) : [],
+    advisories: parsed.success ? advise(input, options.rendererVersion) : [],
   };
 }

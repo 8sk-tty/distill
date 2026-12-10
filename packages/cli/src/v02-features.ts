@@ -28,8 +28,8 @@ export function findV02Features(document: unknown): V02Feature[] {
   if (!isObject(document)) return [];
   const used = new Set<V02Feature>();
 
-  if (Object.hasOwn(document, "report")) used.add("report");
-  const { meta, filters, root } = document;
+  const { report, meta, filters, root } = document;
+  if (isObject(report)) used.add("report");
   if (isObject(meta)) {
     for (const field of META_FIELDS) if (Object.hasOwn(meta, field)) used.add(`meta.${field}`);
   }

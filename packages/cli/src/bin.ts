@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// The `distill` command. Exit codes: 0 valid, 1 invalid, 2 usage error or unreadable file.
+// The `distill` command. Exit codes: 0 valid, 1 invalid, 2 usage error, unreadable file or crash.
 import { readFileSync } from "node:fs";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import { isSemver } from "@8sk-tty/distill-schema";
-import { formatResult, printable } from "./text.ts";
+import { formatResult, printable, printableJson } from "./text.ts";
 import { failure, validate, type FileResult } from "./validate.ts";
 
 const USAGE = `Usage: distill validate [options] <file...|->
@@ -16,7 +16,7 @@ Options:
   --json                       print the results as JSON
   --renderer-version <semver>  renderer to check "minRenderer" against (default: this CLI's version)
 
-Exit codes: 0 valid, 1 invalid, 2 usage error or unreadable file
+Exit codes: 0 valid, 1 invalid, 2 usage error, unreadable file or unexpected error
 `;
 
 class UsageError extends Error {}
@@ -90,14 +90,19 @@ async function main(args: string[]): Promise<number> {
       process.stderr.write(`${printable(`distill: ${file}: ${result.error?.message}`)}\n`);
     else process.stdout.write(formatResult(result));
   }
-  if (json) process.stdout.write(`${JSON.stringify({ results }, null, 2)}\n`);
+  if (json) process.stdout.write(`${printableJson({ results })}\n`);
   return exitCode;
 }
 
 try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (error) {
-  if (!(error instanceof UsageError)) throw error;
-  process.stderr.write(`distill: ${printable(error.message)}\n\n${USAGE}`);
+  // Exit code 1 means "invalid document", so a crash must not end with it.
   process.exitCode = 2;
+  const message = printable(error instanceof Error ? error.message : String(error));
+  process.stderr.write(
+    error instanceof UsageError
+      ? `distill: ${message}\n\n${USAGE}`
+      : `distill: unexpected error: ${message}\n`,
+  );
 }
