@@ -1,8 +1,10 @@
 import { useId } from "react";
+import { useBlockHeadingLevel } from "../containers/section-heading.ts";
 import type { CardProps } from "../internal/contracts.ts";
 
 export function Card({ title, description, children, footer }: CardProps) {
   const titleId = useId();
+  const Heading = `h${useBlockHeadingLevel()}` as const;
   // The schema allows "" for title / description: treat it as absent (no empty heading or label).
   // A title with only whitespace is absent too, the same rule as the switch's `hasText`.
   const hasTitle = title !== undefined && title.trim() !== "";
@@ -16,9 +18,9 @@ export function Card({ title, description, children, footer }: CardProps) {
       {(hasTitle || hasDescription) && (
         <header className="ds:flex ds:flex-col ds:gap-1">
           {hasTitle && (
-            <h3 id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
+            <Heading id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
               {title}
-            </h3>
+            </Heading>
           )}
           {hasDescription && (
             <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>

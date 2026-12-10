@@ -4,6 +4,8 @@
 // To draw a kind: replace its stub here AND give `DataFrame` (block-frame.tsx) a branch that renders
 // it. Replacing the stub alone still ends in the unsupported fallback.
 import type { ComponentType } from "react";
+import { Section } from "../containers/section.tsx";
+import { Stack } from "../containers/stack.tsx";
 
 export type PendingBlockType = "stack" | "section" | "page_break";
 
@@ -13,8 +15,8 @@ export function UndrawnStub(): null {
 }
 
 export const PENDING_BLOCKS: Record<PendingBlockType, ComponentType<any>> = {
-  stack: UndrawnStub,
-  section: UndrawnStub,
+  stack: Stack,
+  section: Section,
   page_break: UndrawnStub,
 };
 

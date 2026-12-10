@@ -26,6 +26,7 @@ import { BlockEnvironmentContext } from "./environment.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import { useInternals } from "./internals.ts";
 import { isAsyncBlock } from "./registry-core.ts";
+import { PENDING_BLOCKS } from "./registry-pending.ts";
 import {
   buildDataRequest,
   detectMissingResolver,
@@ -172,6 +173,20 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     content = (
       <C
         {...props}
+        childNodes={children}
+        renderChild={(n: BlockNode, w: SpanWidth) =>
+          visibleNodes([n], ctx.mode).length > 0 ? (
+            <BlockFrame key={n.path} node={n} width={w} />
+          ) : null
+        }
+      />
+    );
+  } else if (b.type === "stack" || b.type === "section") {
+    const C = PENDING_BLOCKS[b.type];
+    content = (
+      <C
+        {...props}
+        node={node}
         childNodes={children}
         renderChild={(n: BlockNode, w: SpanWidth) =>
           visibleNodes([n], ctx.mode).length > 0 ? (
