@@ -348,19 +348,22 @@ describe("csv: the export button", () => {
       props?: TableProps;
       target?: Target;
       tier?: Tier;
+      /** `null` leaves the block without a title. */
+      title?: string | null;
       /** `null` renders without a render context. */
       csvExport?: boolean | null;
     } = {},
   ): string {
     const { data = inline(rows), props, target = "screen", tier = "wide" } = options;
     const csvExport = options.csvExport === undefined ? true : options.csvExport;
+    const title = options.title === undefined ? "Orders" : (options.title ?? undefined);
     const env: BlockEnvironment = {
       width: { kind: "grid", span: 12 },
       scrollElement: undefined,
       messages: allMessages.en,
     };
     const blockProps: BlockComponentProps<TableProps | undefined> = {
-      block: { id: "t", type: "table", title: "Orders", dataset: "ds", props },
+      block: { id: "tbl-7f3", type: "table", title, dataset: "ds", props },
       data,
       mode: "dashboard",
       target,
@@ -386,6 +389,22 @@ describe("csv: the export button", () => {
     const button = buttonOf(render());
     expect(button).toContain('type="button"');
     expect(button).toContain("min-height:44px");
+  });
+
+  test("named after the block title too, so several buttons can be told apart", () => {
+    const button = buttonOf(render());
+    expect(button).toContain(`aria-label="${label}: Orders"`);
+    expect(button).toContain(`>${label}</button>`);
+    expect(button).not.toContain("tbl-7f3");
+  });
+
+  test("no title, or a blank one: no aria-label, and never the block id", () => {
+    for (const title of [null, "", "   "]) {
+      const button = buttonOf(render({ title }));
+      expect(button).toContain(`>${label}</button>`);
+      expect(button).not.toContain("aria-label");
+      expect(button).not.toContain("tbl-7f3");
+    }
   });
 
   test("csv: true is the same as absent", () => {
