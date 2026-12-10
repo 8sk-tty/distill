@@ -269,13 +269,13 @@ describe("minRenderer advisory", () => {
 
 describe("text output", () => {
   test("control characters from the document do not reach the terminal", () => {
-    const hostile = { id: "a", type: "\u001b[31mred\u0007\u009b‮" };
+    const hostile = { id: "a", type: "\u001b[31mred\u0007\u009b\u{202e}" };
     const run = distill(
       ["validate", "-"],
       doc({ root: { id: "root", type: "grid", children: [hostile] } }),
     );
     expect(run.stdout).toContain("unknown_block_type");
-    for (const raw of ["\u001b", "\u0007", "\u009b", "‮"]) expect(run.stdout).not.toContain(raw);
+    for (const raw of ["\u001b", "\u0007", "\u009b", "\u{202e}"]) expect(run.stdout).not.toContain(raw);
   });
 });
 

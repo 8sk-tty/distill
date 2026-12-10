@@ -33,7 +33,7 @@ test.each([
   ["table.props.mobile", doc({}, [nested(table({ mobile: "scroll" }), 2)])],
   ["table.props.csv", doc({}, [table({ csv: true })])],
 ])("finds %s", (feature, document) => {
-  expect(findV02Features(document)).toEqual([feature]);
+  expect<string[]>(findV02Features(document)).toEqual([feature]);
 });
 
 test("a section at the root is found too", () => {
@@ -66,7 +66,8 @@ describe("not a v0.2 feature", () => {
     expect(findV02Features(document)).toEqual([]);
   });
 
-  test.each([null, 1, "x", [], {}, { meta: null, root: { children: "no" } }])(
+  // Each row is wrapped: a bare `[]` row would be spread into no arguments at all.
+  test.each([[null], [1], ["x"], [[]], [{}], [{ meta: null, root: { children: "no" } }]])(
     "malformed input %p",
     (input) => {
       expect(findV02Features(input)).toEqual([]);
