@@ -33,12 +33,12 @@
 ## ドメイン
 - 用語: `GLOSSARY.md`
 - 決定記録: `docs/adr/`。仕様の正本は `docs/design/distill-design.html`（ADR と食い違ったら ADR を優先し、設計書を直す）
-- 境界（並列化の単位）: `packages/schema` / `packages/react` / `apps/playground` / `apps/example-next` / `e2e`
+- 境界（並列化の単位）: `packages/schema` / `packages/react` / `apps/playground` / `apps/example-next` / `e2e`（M10 から `apps/docs` も）
 
 ## プロジェクト固有の注意
 - `packages/schema` は zod 以外に依存しない（React を import しない）。サーバーで使う関数は schema パッケージからだけ出す
 - `"use client"` は react パッケージの出力にだけ付ける
-- スキーマ v1 の中で許す変更は、省略可能なフィールドの追加と新しいブロック種別の追加だけ（ADR 0002）
+- スキーマ v1 の中で許す変更は、省略可能なフィールドの追加・新しいブロック種別の追加・列挙値の追加だけ（ADR 0002 A-6）
 - 未知のブロック・不正なブロックは代替表示にして、文書全体を失敗させない
 - AI が書いた文章を HTML として描画しない（markdown の生 HTML は無効）
 - ライブラリ内で集計・LLM 呼び出し・サーバー側 PDF 生成をしない（ADR 0001）
