@@ -244,6 +244,14 @@ describe("a card", () => {
     expect(html).not.toContain("Grand total");
   });
 
+  test("the gap sits between cards: none under the last one, unless the list is virtual", () => {
+    const gaps = (data: DatasetState) =>
+      cardsOf(render(data).html).map((card) => /^<li [^>]*margin-bottom:8px/.test(card));
+    expect(gaps(inline(3))).toEqual([true, true, false]);
+    // a virtual card fills a whole slot (card plus gap), also the last one of the data
+    expect(gaps(ref({ total: 3 }))).toEqual([true, true, true]);
+  });
+
   test("no view toggle: loaded cards come with no button at all", () => {
     expect(render(inline(3)).html).not.toContain("<button");
   });
