@@ -22,7 +22,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@8sk-tty/distill-schema": "workspace:*"
+    "@8sk-tty/distill-schema": "workspace:*",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "tsdown": "0.23.8"
