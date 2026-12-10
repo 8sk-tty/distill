@@ -1,10 +1,12 @@
 // The CLI is always spawned from source with `--conditions=distill-source`: `pnpm test` runs before
 // `pnpm build`, so nothing here may load `@8sk-tty/distill-schema` by name (its dist may not exist).
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { safeParseDocument, type Diagnostic } from "../../schema/src/index.ts";
+import { compareSemver, safeParseDocument, type Diagnostic } from "../../schema/src/index.ts";
 import manifest from "../../../samples/manifest.json";
 import pkg from "../package.json";
 
@@ -193,6 +195,81 @@ describe("an unexpected error", () => {
   });
 });
 
+// `distill validate a.json b.json | head -1`: the reader leaves, which says nothing about the files.
+describe("a closed output pipe", () => {
+  /** Runs `validate - …rest` with one output pipe closed before the CLI can have written to it. */
+  async function withClosed(closed: "stdout" | "stderr", rest: string[]) {
+    const child = spawn(process.execPath, [
+      "--conditions=distill-source",
+      CLI,
+      "validate",
+      "-",
+      ...rest,
+    ]);
+    let other = "";
+    child[closed === "stdout" ? "stderr" : "stdout"].on("data", (chunk) => (other += chunk));
+    const gone = once(child[closed], "close");
+    child[closed].destroy();
+    await gone;
+    // The CLI is still waiting for this document.
+    child.stdin.end(doc());
+    const [exitCode] = await once(child, "close");
+    return { exitCode, other };
+  }
+
+  test("on stdout, a valid document still exits 0, quietly", async () => {
+    expect(await withClosed("stdout", [])).toEqual({ exitCode: 0, other: "" });
+  });
+
+  test("on stdout, the files after it are still validated", async () => {
+    expect(await withClosed("stdout", [fixture("invalid")])).toEqual({ exitCode: 1, other: "" });
+    const run = await withClosed("stdout", [fixture("invalid"), join(temp, "missing.json")]);
+    expect(run.other).toContain("cannot read");
+    expect(run.exitCode).toBe(2);
+  });
+
+  test("on stderr, the exit code and stdout are unaffected", async () => {
+    const run = await withClosed("stderr", [join(temp, "missing.json"), fixture("custom-block")]);
+    expect(run.other).toContain("custom-block.json: OK");
+    expect(run.exitCode).toBe(2);
+  });
+});
+
+// Any other write error means the results did not get out: here, a file descriptor opened read-only.
+describe("an output that cannot be written", () => {
+  function withReadOnly(broken: "stdout" | "stderr", files: string[]) {
+    const path = join(temp, "read-only.txt");
+    writeFileSync(path, "");
+    const fd = openSync(path, "r");
+    try {
+      return spawnSync(
+        process.execPath,
+        ["--conditions=distill-source", CLI, "validate", ...files],
+        {
+          input: doc(),
+          stdio: ["pipe", broken === "stdout" ? fd : "pipe", broken === "stderr" ? fd : "pipe"],
+          encoding: "utf8",
+          timeout: 10_000,
+        },
+      );
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  test("on stdout exits 2 and says so once on stderr", () => {
+    const run = withReadOnly("stdout", ["-", fixture("custom-block")]);
+    expect(run.stderr).toMatch(/^distill: cannot write to stdout: [^\n]*EBADF[^\n]*\n$/);
+    expect(run.status).toBe(2);
+  });
+
+  test("on stderr exits 2", () => {
+    const run = withReadOnly("stderr", [join(temp, "missing.json"), "-"]);
+    expect(run.stdout).toContain("-: OK");
+    expect(run.status).toBe(2);
+  });
+});
+
 describe("strict and tolerant", () => {
   test("an unknown key fails by default", () => {
     const run = validateJson(["-"], doc({ extra: 1 }));
@@ -293,12 +370,22 @@ describe("minRenderer advisory", () => {
 
   // Otherwise following the advice fails with `renderer_too_old`.
   test.each([
-    ["the default version", []],
     ["0.1.9", ["--renderer-version", "0.1.9"]],
     ["a 0.2.0 prerelease", ["--renderer-version", "0.2.0-rc.1"]],
   ])("with %s, it also says to pass --renderer-version 0.2.0", (_name, flags) => {
     const run = validateJson([...flags, fixture("v02-features")]);
     expect(run.first.advisories[0]?.message).toContain("--renderer-version 0.2.0");
+    expect(run.exitCode).toBe(0);
+  });
+
+  // A release bumps the CLI, so what the default version leads to depends on `package.json`.
+  test("with the default version, it mentions the flag only while the CLI is older", () => {
+    const run = validateJson([fixture("v02-features")]);
+    const message = run.first.advisories[0]?.message;
+    expect(message).toContain('"minRenderer": "0.2.0"');
+    expect(message?.includes("--renderer-version 0.2.0")).toBe(
+      compareSemver(pkg.version, "0.2.0") < 0,
+    );
     expect(run.exitCode).toBe(0);
   });
 

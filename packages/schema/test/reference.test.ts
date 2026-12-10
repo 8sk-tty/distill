@@ -1,0 +1,142 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildReference, generateReference } from "../scripts/generate-reference.ts";
+import { descriptions } from "../scripts/reference-descriptions.ts";
+import { toJSONSchema } from "../src/index.ts";
+
+const REFERENCE_DIR = fileURLToPath(new URL("../../../docs/reference", import.meta.url));
+const REGENERATE = "run `pnpm --filter @8sk-tty/distill-schema reference`";
+
+type Node = Record<string, unknown>;
+
+const escapePointer = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1");
+
+/** Every field (a key under `properties`), by JSON pointer. */
+const fields = new Set<string>();
+/** Every kind (an object whose `type` is a constant: blocks and datasets), by JSON pointer. */
+const kinds = new Map<string, string>();
+
+// This walk is deliberately not the generator's: a field the generator skips is still found here.
+function walk(node: unknown, pointer: string): void {
+  if (typeof node !== "object" || node === null) return;
+  for (const [key, value] of Object.entries(node)) {
+    const at = `${pointer}/${escapePointer(key)}`;
+    if (key !== "properties") {
+      walk(value, at);
+      continue;
+    }
+    const properties = value as Record<string, Node>;
+    const kind = properties.type?.const;
+    if (typeof kind === "string") kinds.set(pointer, kind);
+    for (const [name, child] of Object.entries(properties)) {
+      const field = `${at}/${escapePointer(name)}`;
+      fields.add(field);
+      walk(child, field);
+    }
+  }
+}
+walk(toJSONSchema(), "");
+
+const blockKinds = new Set(
+  [...kinds].filter(([at]) => !at.startsWith("/properties/datasets/")).map(([, kind]) => kind),
+);
+
+const undescribed = (pointers: Iterable<string>) =>
+  [...pointers].filter((pointer) => !descriptions[pointer]?.trim());
+
+function committedFiles(dir: string): Record<string, string> {
+  if (!existsSync(dir)) return {};
+  const files: Record<string, string> = {};
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) continue;
+    const path = join(entry.parentPath, entry.name);
+    files[relative(dir, path).split(sep).join("/")] = readFileSync(path, "utf8");
+  }
+  return files;
+}
+
+describe("reference descriptions", () => {
+  test("the walk over toJSONSchema() finds kinds and fields", () => {
+    expect(blockKinds).toContain("chart");
+    expect([...kinds.values()]).toContain("inline");
+    expect(fields.size).toBeGreaterThan(kinds.size);
+  });
+
+  test("every field has a description", () => {
+    expect(undescribed(fields.keys())).toEqual([]);
+  });
+
+  test("every block and dataset kind has a description", () => {
+    expect(undescribed(kinds.keys())).toEqual([]);
+  });
+
+  test("no description is left for something the schema does not have", () => {
+    const orphans = Object.keys(descriptions).filter((at) => !fields.has(at) && !kinds.has(at));
+    expect(orphans).toEqual([]);
+  });
+});
+
+describe("constraints", () => {
+  type Properties = Record<string, Node & { properties: Record<string, Node> }>;
+
+  /** The reference of a schema whose `meta.author` was edited. */
+  function withAuthor(edit: (author: Node) => void) {
+    const schema = structuredClone(toJSONSchema());
+    edit((schema.properties as Properties).meta!.properties.author!);
+    return generateReference(schema);
+  }
+
+  test("shows maxLength without minLength", () => {
+    const pages = withAuthor((author) => delete author.minLength);
+    const row = pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
+    expect(row).toContain("| 100 文字以下 |");
+  });
+
+  test.each(["exclusiveMinimum", "exclusiveMaximum", "maxItems"])(
+    "fails on %s instead of leaving it out",
+    (keyword) => {
+      expect(() => withAuthor((author) => (author[keyword] = 1))).toThrow(keyword);
+    },
+  );
+
+  test("fails on an unknown keyword deeper than a field", () => {
+    const edit = (author: Node) => (author.anyOf = [{ type: "array", items: { multipleOf: 2 } }]);
+    expect(() => withAuthor(edit)).toThrow("multipleOf");
+  });
+});
+
+describe("generated reference", () => {
+  test("has a page for every block kind", () => {
+    const pages = Object.keys(generateReference());
+    for (const kind of blockKinds) expect(pages).toContain(`blocks/${kind}.md`);
+  });
+
+  // By pointer, not by text: many fields share a name and a description.
+  test("renders every field of the schema, and nothing else", () => {
+    const { rendered } = buildReference();
+    expect([...fields.keys()].filter((at) => !rendered.has(at))).toEqual([]);
+    expect([...rendered].filter((at) => !fields.has(at))).toEqual([]);
+  });
+
+  test("shows the description of every block and dataset kind", () => {
+    const all = Object.values(generateReference()).join("\n");
+    const absent = [...kinds.keys()].filter((at) => !all.includes(descriptions[at] ?? "\0"));
+    expect(absent).toEqual([]);
+  });
+
+  test("docs/reference has no missing or extra files", () => {
+    expect(Object.keys(committedFiles(REFERENCE_DIR)).sort(), REGENERATE).toEqual(
+      Object.keys(generateReference()).sort(),
+    );
+  });
+
+  test("docs/reference is up to date", () => {
+    const committed = committedFiles(REFERENCE_DIR);
+    const stale = Object.entries(generateReference())
+      .filter(([path, content]) => committed[path] !== content)
+      .map(([path]) => path);
+    expect(stale, REGENERATE).toEqual([]);
+  });
+});
