@@ -47,7 +47,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   // rule planGrid uses. A selection that renders nothing falls back like a stale id. They follow `order`
   // like grid cells, so the first one in that order is the one shown by default.
   const ordered = applyOrder(childNodes, ctx.mode, ctx.tier);
-  const candidates = offeredCandidates(ordered, ctx.mode, isStatic);
+  const candidates = offeredCandidates(ordered, ctx.mode, isStatic, ctx.tier);
   const selected = selectedCandidate(candidates, ctx.state.switch[block.id], props.defaultValue);
   if (!selected) return null;
 

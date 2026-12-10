@@ -192,7 +192,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
         node={node}
         childNodes={children}
         renderChild={(n: BlockNode, w: SpanWidth) =>
-          visibleNodes([n], ctx.mode).length > 0 ? (
+          visibleNodes([n], ctx.mode, ctx.tier).length > 0 ? (
             <BlockFrame key={n.path} node={n} width={w} />
           ) : null
         }

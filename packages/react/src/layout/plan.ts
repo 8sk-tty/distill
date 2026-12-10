@@ -1,7 +1,6 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import { rendersNothing } from "../containers/switch-logic.ts";
 import type { EffectiveMode, SpanWidth } from "../internal/contracts.ts";
-import { resolveLayout } from "../internal/resolve-layout.ts";
 import type { Tier } from "../types.ts";
 import { applyOrder } from "./order.ts";
 import { pairForReport } from "./pair.ts";
@@ -40,9 +39,9 @@ const layoutOf = (node: BlockNode) => (node.status === "ok" ? node.block.layout 
 /**
  * How a grid places its children (already filtered for the mode): a 12-column grid on screen, or the
  * report flow (print, and report on screen) where halves pair up. Invalid nodes have no layout: full width.
- * A node hidden at this tier, or one that renders nothing in this output (`rendersNothing`: a nested
- * grid / switch with nothing to show, recursively), is dropped first, so it neither leaves an empty slot
- * nor shifts the pairs. The rest are then put in `order` (`applyOrder`), before halves are paired.
+ * A node that renders nothing in this output at this tier (`rendersNothing`: hidden, or a container
+ * with nothing to show, recursively) is dropped first, so it neither leaves an empty slot nor shifts the
+ * pairs. The rest are then put in `order` (`applyOrder`), before halves are paired.
  *
  * In the flow a container never hands out more than it has: a grid that is itself half width
  * (`ownWidth` is flow half) gives every child flow half, one per row, with no pairing. The widths are the
@@ -56,10 +55,7 @@ export function planGrid(
 ): GridPlan {
   const isFlow = mode === "report" || tier === "print";
   const shown = applyOrder(
-    nodes.filter(
-      (node) =>
-        !resolveLayout(layoutOf(node), mode, tier).hidden && !rendersNothing(node, mode, isFlow),
-    ),
+    nodes.filter((node) => !rendersNothing(node, mode, isFlow, tier)),
     mode,
     tier,
   );

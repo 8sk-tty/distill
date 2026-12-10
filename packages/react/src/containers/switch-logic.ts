@@ -1,5 +1,6 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import type { EffectiveMode } from "../internal/contracts.ts";
+import { visibleNodes } from "../layout/visible.ts";
 import type { Target, Tier } from "../types.ts";
 
 export type Control = "tabs" | "select" | "segmented";
@@ -170,15 +171,21 @@ export function planSwitch(input: {
 /**
  * The ONE recursive rule for "this node renders nothing in this output", shared by `Switch` (which
  * candidates are offered) and `planGrid` (which cells exist before pairing):
- * - a block hidden for the mode;
+ * - a block hidden for the mode, or by the `hidden` override of `tier` (print ignores it). Section
+ *   numbering passes no tier, because numbers never depend on it (ADR 0002 D-4);
  * - a grid whose visible children all render nothing (or that has none), and likewise a stack or a
  *   section; a `page_break` is not content of a section or of a horizontal stack;
  * - a switch that offers no candidate, or has `printAs: "hide"` in static output.
  * An invalid node renders its fallback, so it never counts as empty.
  */
-export function rendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: boolean): boolean {
+export function rendersNothing(
+  node: BlockNode,
+  mode: EffectiveMode,
+  isStatic: boolean,
+  tier?: Tier,
+): boolean {
   if (node.status !== "ok") return false;
-  if (node.block.visibility && !node.block.visibility.includes(mode)) return true;
+  if (visibleNodes([node], mode, tier).length === 0) return true;
   if (node.block.type === "grid" || node.block.type === "stack" || node.block.type === "section") {
     // ADR 0002 D-4; a fallback child is content.
     const skipsPageBreaks =
@@ -188,11 +195,11 @@ export function rendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: b
     return !node.children.some(
       (child) =>
         !(skipsPageBreaks && child.status === "ok" && child.block.type === "page_break") &&
-        !rendersNothing(child, mode, isStatic),
+        !rendersNothing(child, mode, isStatic, tier),
     );
   }
   if (node.block.type !== "switch") return false;
-  const offered = node.children.filter((child) => !rendersNothing(child, mode, isStatic));
+  const offered = node.children.filter((child) => !rendersNothing(child, mode, isStatic, tier));
   if (offered.length === 0) return true;
   const props = node.block.props as { control: Control; printAs?: PrintAs };
   return isStatic && printAsOf(props, offered.length) === "hide";
@@ -203,8 +210,9 @@ export function offeredCandidates(
   childNodes: readonly BlockNode[],
   mode: EffectiveMode,
   isStatic: boolean,
+  tier?: Tier,
 ): Candidate[] {
-  return candidatesOf(childNodes.filter((node) => !rendersNothing(node, mode, isStatic)));
+  return candidatesOf(childNodes.filter((node) => !rendersNothing(node, mode, isStatic, tier)));
 }
 
 /** 「表示中：{label}」 with the placeholder replaced inline (a function replacer: `$` in a label is literal). */
