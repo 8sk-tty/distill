@@ -1,0 +1,327 @@
+{
+  "version": "1",
+  "minRenderer": "0.2.0",
+  "meta": {
+    "title": "月次レポート",
+    "period": {
+      "from": "2026-01-01",
+      "to": "2026-01-31"
+    },
+    "author": "経営企画部",
+    "confidentiality": "社外秘"
+  },
+  "report": {
+    "cover": true,
+    "pageNumbers": true
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "type": "number"
+        },
+        {
+          "key": "day",
+          "type": "date"
+        },
+        {
+          "key": "at",
+          "type": "datetime"
+        },
+        {
+          "key": "active",
+          "type": "boolean"
+        }
+      ],
+      "rows": [
+        {
+          "region": "east",
+          "amount": 1,
+          "day": "2026-01-01",
+          "at": "2026-01-01T00:00:00Z",
+          "active": true
+        }
+      ]
+    },
+    "remote": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "type": "number"
+        },
+        {
+          "key": "day",
+          "type": "date"
+        },
+        {
+          "key": "at",
+          "type": "datetime"
+        },
+        {
+          "key": "active",
+          "type": "boolean"
+        }
+      ]
+    },
+    "later": {
+      "type": "url",
+      "href": "https://example.com/data"
+    }
+  },
+  "filters": [
+    {
+      "id": "region",
+      "type": "select",
+      "options": [
+        "east",
+        "west"
+      ],
+      "defaultValue": "east",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        },
+        {
+          "dataset": "remote",
+          "field": "region"
+        }
+      ]
+    },
+    {
+      "id": "amounts",
+      "type": "multi_select",
+      "defaultValue": [
+        "1"
+      ],
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "amount"
+        },
+        {
+          "dataset": "remote",
+          "field": "amount"
+        }
+      ]
+    },
+    {
+      "id": "codes",
+      "type": "select",
+      "options": [
+        "1",
+        "2.5",
+        "-3",
+        "1e3",
+        "0"
+      ],
+      "bindings": [
+        {
+          "dataset": "remote",
+          "field": "amount"
+        }
+      ]
+    },
+    {
+      "id": "days",
+      "type": "date_range",
+      "defaultValue": {
+        "from": "2026-01-01"
+      },
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "day"
+        },
+        {
+          "dataset": "remote",
+          "field": "at"
+        }
+      ]
+    },
+    {
+      "id": "until",
+      "type": "date_range",
+      "defaultValue": {
+        "to": "2026-01-31"
+      },
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "at"
+        }
+      ]
+    },
+    {
+      "id": "q",
+      "type": "search",
+      "defaultValue": "ea",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        }
+      ]
+    },
+    {
+      "id": "external",
+      "type": "select",
+      "bindings": [
+        {
+          "dataset": "later",
+          "field": "anything"
+        }
+      ]
+    },
+    {
+      "id": "cleared",
+      "type": "multi_select",
+      "options": [
+        "east"
+      ],
+      "defaultValue": [],
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        }
+      ]
+    },
+    {
+      "id": "unset",
+      "type": "select",
+      "options": [
+        "east"
+      ],
+      "defaultValue": "",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        }
+      ]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "summary",
+        "type": "section",
+        "title": "概要",
+        "props": {
+          "numbered": true
+        },
+        "print": {
+          "breakBefore": false,
+          "keepTogether": true
+        },
+        "x-note": "kept",
+        "children": [
+          {
+            "id": "side-by-side",
+            "type": "stack",
+            "props": {
+              "direction": "horizontal",
+              "gap": "sm",
+              "align": "center"
+            },
+            "children": [
+              {
+                "id": "left",
+                "type": "markdown",
+                "props": {
+                  "content": "ok"
+                }
+              },
+              {
+                "id": "right",
+                "type": "markdown",
+                "props": {
+                  "content": "ok"
+                }
+              }
+            ]
+          },
+          {
+            "id": "break",
+            "type": "page_break"
+          },
+          {
+            "id": "detail",
+            "type": "section",
+            "children": []
+          },
+          {
+            "id": "plain",
+            "type": "section",
+            "props": {
+              "numbered": false
+            },
+            "children": [
+              {
+                "id": "inner",
+                "type": "markdown",
+                "props": {
+                  "content": "ok"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "column",
+        "type": "stack",
+        "children": [
+          {
+            "id": "inline-table",
+            "type": "table",
+            "dataset": "sales",
+            "props": {
+              "totalRow": {
+                "label": "計",
+                "values": {
+                  "amount": 1,
+                  "region": null,
+                  "day": "-"
+                }
+              },
+              "frozenColumns": 1,
+              "mobile": "cards",
+              "csv": false
+            }
+          },
+          {
+            "id": "ref-table",
+            "type": "table",
+            "dataset": "remote",
+            "props": {
+              "totalRow": {
+                "values": {
+                  "amount": "n/a"
+                }
+              },
+              "frozenColumns": 0,
+              "mobile": "scroll",
+              "csv": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

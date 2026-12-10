@@ -1,0 +1,521 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "Table features",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "accounts": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "account",
+          "label": "Account",
+          "type": "string"
+        },
+        {
+          "key": "owner",
+          "label": "Owner",
+          "type": "string"
+        },
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "q1",
+          "label": "Q1",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "q2",
+          "label": "Q2",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "q3",
+          "label": "Q3",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "q4",
+          "label": "Q4",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "opened",
+          "label": "Opened",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean"
+        },
+        {
+          "key": "note",
+          "label": "Note",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "account": "ACC-001",
+          "owner": "Owner 1",
+          "region": "North",
+          "q1": 1000,
+          "q2": 1000,
+          "q3": 1000,
+          "q4": 1000,
+          "opened": "2026-01-01",
+          "active": false,
+          "note": "On track"
+        },
+        {
+          "account": "ACC-002",
+          "owner": "Owner 2",
+          "region": "South",
+          "q1": 1317,
+          "q2": 1634,
+          "q3": 1951,
+          "q4": 2268,
+          "opened": "2026-02-02",
+          "active": true,
+          "note": "=SUM(A1:A2)"
+        },
+        {
+          "account": "ACC-003",
+          "owner": "Owner 3",
+          "region": "East",
+          "q1": 1634,
+          "q2": 2268,
+          "q3": 2902,
+          "q4": 3536,
+          "opened": "2026-03-03",
+          "active": true,
+          "note": "+81 prefix"
+        },
+        {
+          "account": "ACC-004",
+          "owner": "Owner 4",
+          "region": "West",
+          "q1": 1951,
+          "q2": 2902,
+          "q3": 3853,
+          "q4": 4804,
+          "opened": "2026-04-04",
+          "active": false,
+          "note": "-5 adjustment"
+        },
+        {
+          "account": "ACC-005",
+          "owner": "Owner 5",
+          "region": "North",
+          "q1": 2268,
+          "q2": 3536,
+          "q3": 4804,
+          "q4": 2072,
+          "opened": "2026-05-05",
+          "active": true,
+          "note": "@mention"
+        },
+        {
+          "account": "ACC-006",
+          "owner": "Owner 6",
+          "region": "South",
+          "q1": 2585,
+          "q2": 4170,
+          "q3": 1755,
+          "q4": null,
+          "opened": "2026-06-06",
+          "active": true,
+          "note": "Quoted \"name\", with comma"
+        },
+        {
+          "account": "ACC-007",
+          "owner": "Owner 1",
+          "region": "East",
+          "q1": 2902,
+          "q2": 4804,
+          "q3": 2706,
+          "q4": 4608,
+          "opened": "2026-07-07",
+          "active": false,
+          "note": null
+        },
+        {
+          "account": "ACC-008",
+          "owner": "Owner 2",
+          "region": "West",
+          "q1": 3219,
+          "q2": 1438,
+          "q3": 3657,
+          "q4": 1876,
+          "opened": "2026-08-08",
+          "active": true,
+          "note": "Two\nlines"
+        },
+        {
+          "account": "ACC-009",
+          "owner": "Owner 3",
+          "region": "North",
+          "q1": 3536,
+          "q2": 2072,
+          "q3": 4608,
+          "q4": 3144,
+          "opened": "2026-09-09",
+          "active": true,
+          "note": "On track"
+        },
+        {
+          "account": "ACC-010",
+          "owner": "Owner 4",
+          "region": "South",
+          "q1": 3853,
+          "q2": 2706,
+          "q3": 1559,
+          "q4": 4412,
+          "opened": "2026-10-10",
+          "active": false,
+          "note": "=SUM(A1:A2)"
+        },
+        {
+          "account": "ACC-011",
+          "owner": "Owner 5",
+          "region": "East",
+          "q1": 4170,
+          "q2": 3340,
+          "q3": 2510,
+          "q4": 1680,
+          "opened": "2026-11-11",
+          "active": true,
+          "note": "+81 prefix"
+        },
+        {
+          "account": "ACC-012",
+          "owner": "Owner 6",
+          "region": "West",
+          "q1": 4487,
+          "q2": 3974,
+          "q3": 3461,
+          "q4": 2948,
+          "opened": "2026-12-12",
+          "active": true,
+          "note": "-5 adjustment"
+        },
+        {
+          "account": "ACC-013",
+          "owner": "Owner 1",
+          "region": "North",
+          "q1": 4804,
+          "q2": 4608,
+          "q3": 4412,
+          "q4": 4216,
+          "opened": "2026-01-13",
+          "active": false,
+          "note": "@mention"
+        },
+        {
+          "account": "ACC-014",
+          "owner": "Owner 2",
+          "region": "South",
+          "q1": 1121,
+          "q2": 1242,
+          "q3": 1363,
+          "q4": 1484,
+          "opened": "2026-02-14",
+          "active": true,
+          "note": "Quoted \"name\", with comma"
+        },
+        {
+          "account": "ACC-015",
+          "owner": "Owner 3",
+          "region": "East",
+          "q1": 1438,
+          "q2": 1876,
+          "q3": 2314,
+          "q4": 2752,
+          "opened": "2026-03-15",
+          "active": true,
+          "note": null
+        },
+        {
+          "account": "ACC-016",
+          "owner": "Owner 4",
+          "region": "West",
+          "q1": 1755,
+          "q2": 2510,
+          "q3": 3265,
+          "q4": 4020,
+          "opened": "2026-04-16",
+          "active": false,
+          "note": "Two\nlines"
+        },
+        {
+          "account": "ACC-017",
+          "owner": "Owner 5",
+          "region": "North",
+          "q1": 2072,
+          "q2": 3144,
+          "q3": 4216,
+          "q4": 1288,
+          "opened": "2026-05-17",
+          "active": true,
+          "note": "On track"
+        },
+        {
+          "account": "ACC-018",
+          "owner": "Owner 6",
+          "region": "South",
+          "q1": 2389,
+          "q2": 3778,
+          "q3": 1167,
+          "q4": 2556,
+          "opened": "2026-06-18",
+          "active": true,
+          "note": "=SUM(A1:A2)"
+        },
+        {
+          "account": "ACC-019",
+          "owner": "Owner 1",
+          "region": "East",
+          "q1": 2706,
+          "q2": 4412,
+          "q3": 2118,
+          "q4": 3824,
+          "opened": "2026-07-19",
+          "active": false,
+          "note": "+81 prefix"
+        },
+        {
+          "account": "ACC-020",
+          "owner": "Owner 2",
+          "region": "West",
+          "q1": 3023,
+          "q2": 1046,
+          "q3": 3069,
+          "q4": 1092,
+          "opened": "2026-08-20",
+          "active": true,
+          "note": "-5 adjustment"
+        },
+        {
+          "account": "ACC-021",
+          "owner": "Owner 3",
+          "region": "North",
+          "q1": 3340,
+          "q2": 1680,
+          "q3": 4020,
+          "q4": 2360,
+          "opened": "2026-09-21",
+          "active": true,
+          "note": "@mention"
+        },
+        {
+          "account": "ACC-022",
+          "owner": "Owner 4",
+          "region": "South",
+          "q1": 3657,
+          "q2": 2314,
+          "q3": 4971,
+          "q4": 3628,
+          "opened": "2026-10-22",
+          "active": false,
+          "note": "Quoted \"name\", with comma"
+        },
+        {
+          "account": "ACC-023",
+          "owner": "Owner 5",
+          "region": "East",
+          "q1": 3974,
+          "q2": 2948,
+          "q3": 1922,
+          "q4": 4896,
+          "opened": "2026-11-23",
+          "active": true,
+          "note": null
+        },
+        {
+          "account": "ACC-024",
+          "owner": "Owner 6",
+          "region": "West",
+          "q1": 4291,
+          "q2": 3582,
+          "q3": 2873,
+          "q4": 2164,
+          "opened": "2026-12-24",
+          "active": true,
+          "note": "Two\nlines"
+        }
+      ]
+    },
+    "ledger": {
+      "type": "ref",
+      "sourceKey": "ledger",
+      "columns": [
+        {
+          "key": "entry",
+          "label": "Entry",
+          "type": "string"
+        },
+        {
+          "key": "account",
+          "label": "Account",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "postedOn",
+          "label": "Posted on",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "total-labelled",
+        "type": "table",
+        "title": "Total row with a label",
+        "dataset": "accounts",
+        "props": {
+          "columns": [
+            "account",
+            "region",
+            "q1",
+            "q2",
+            "q3",
+            "q4"
+          ],
+          "totalRow": {
+            "label": "Grand total",
+            "values": {
+              "q1": 67492,
+              "q2": 66984,
+              "q3": 70476,
+              "q4": 66628
+            }
+          }
+        }
+      },
+      {
+        "id": "total-default-label",
+        "type": "table",
+        "title": "Total row with the default label",
+        "dataset": "accounts",
+        "props": {
+          "columns": [
+            "account",
+            "q1",
+            "q2"
+          ],
+          "totalRow": {
+            "values": {
+              "q1": 67492,
+              "q2": 66984
+            }
+          }
+        }
+      },
+      {
+        "id": "frozen",
+        "type": "table",
+        "title": "Two frozen columns",
+        "dataset": "accounts",
+        "props": {
+          "frozenColumns": 2
+        }
+      },
+      {
+        "id": "cards",
+        "type": "table",
+        "title": "Cards on narrow screens",
+        "dataset": "accounts",
+        "props": {
+          "columns": [
+            "account",
+            "owner",
+            "q1",
+            "active",
+            "note"
+          ],
+          "mobile": "cards"
+        }
+      },
+      {
+        "id": "no-csv",
+        "type": "table",
+        "title": "CSV export turned off",
+        "dataset": "accounts",
+        "props": {
+          "columns": [
+            "account",
+            "owner"
+          ],
+          "csv": false
+        }
+      },
+      {
+        "id": "ledger-table",
+        "type": "table",
+        "title": "Ledger",
+        "dataset": "ledger",
+        "print": {
+          "maxRows": 20
+        },
+        "props": {
+          "defaultSort": [
+            {
+              "field": "postedOn",
+              "dir": "desc"
+            }
+          ],
+          "totalRow": {
+            "label": "Ledger total",
+            "values": {
+              "amount": 1234567
+            }
+          },
+          "frozenColumns": 1
+        }
+      }
+    ]
+  }
+}

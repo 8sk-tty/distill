@@ -1,7 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument, type OkBlockNode, type ParsedDocument } from "@8sk-tty/distill-schema";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as filtered from "../src/data/filtered.ts";
 import { buildBlockProps } from "../src/renderer/block-props.ts";
 import {
   createRenderEventGuard,
@@ -11,6 +14,8 @@ import {
 } from "../src/renderer/boundary-state.ts";
 import { dataPurpose } from "../src/renderer/data-purpose.ts";
 import { createReporter } from "../src/renderer/diagnostics.ts";
+import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
+import * as requests from "../src/renderer/request.ts";
 import {
   buildDataRequest,
   detectMissingResolver,
@@ -25,7 +30,7 @@ import {
   sameInputs,
 } from "../src/renderer/settle-status.ts";
 import { DEFAULT_PRINT_MAX_ROWS } from "../src/internal/constants.ts";
-import type { DatasetState, RendererDiagnostic, Target } from "../src/types.ts";
+import type { DatasetState, RendererDiagnostic, ResolvedFilter, Target } from "../src/types.ts";
 import { VERSION } from "../src/version.ts";
 
 const SAMPLES = join(import.meta.dirname, "../../../samples");
@@ -247,6 +252,78 @@ describe("missing resolver (seam decision 4)", () => {
   });
 });
 
+describe("filters in the frame builders (v0.2)", () => {
+  const doc = load("clean/monthly-report");
+  const table = find(doc.root, "orders-table");
+  const base = {
+    block: table.block,
+    datasetKey: "ds",
+    sort: [],
+    filters: undefined,
+    data: undefined,
+    width: { kind: "grid", span: 12 },
+    mode: "dashboard",
+    target: "screen",
+    tier: "wide",
+  } as const;
+
+  test("a caller cannot leave the filters out", () => {
+    const { filters: _filters, ...rest } = base;
+    // @ts-expect-error `filters` is required, so a caller that forgets it fails the type check
+    expect(settleInputs(rest)).toHaveLength(settleInputs(base).length);
+  });
+
+  test("the frame gives the filters of its data request to settleInputs", () => {
+    const filters: ResolvedFilter[] = [
+      { id: "q", type: "search", conditions: [{ field: "a", op: "contains", value: "x" }] },
+    ];
+    const resolve = spyOn(filtered, "resolveDatasetFilters").mockReturnValue(filters);
+    const settle = spyOn(requests, "settleInputs");
+    try {
+      const document = {
+        version: "1",
+        meta: { title: "t" },
+        datasets: {
+          d: { type: "inline", columns: [{ key: "a", type: "string" }], rows: [{ a: "x" }] },
+        },
+        root: { id: "root", type: "grid", children: [{ id: "t", type: "table", dataset: "d" }] },
+      };
+      renderToStaticMarkup(createElement(DistillRenderer, { document }));
+      const call = settle.mock.calls.find(([input]) => input.datasetKey === "d");
+      expect(call?.[0].filters).toEqual(filters);
+    } finally {
+      resolve.mockRestore();
+      settle.mockRestore();
+    }
+  });
+
+  test("a data request carries filters (none until the data task resolves them)", () => {
+    const request = buildDataRequest({
+      node: table,
+      document: doc,
+      purpose: "screen",
+      state: { switch: {}, sort: {}, filters: { q: "x" } },
+      setSort: () => {},
+    });
+    expect(request?.filters).toEqual([]);
+  });
+
+  test("settleInputs changes with the filters and keeps a fixed length", () => {
+    const none = settleInputs({ ...base, sort: [] });
+    const empty = settleInputs({ ...base, sort: [], filters: [] });
+    const some = settleInputs({
+      ...base,
+      sort: [],
+      filters: [
+        { id: "q", type: "search", conditions: [{ field: "a", op: "contains", value: "x" }] },
+      ],
+    });
+    expect(sameInputs(none, empty)).toBe(true);
+    expect(sameInputs(none, some)).toBe(false);
+    expect(some).toHaveLength(none.length);
+  });
+});
+
 describe("settleInputs (seam decision 2)", () => {
   const doc = load("clean/monthly-report");
   const table = find(doc.root, "orders-table");
@@ -259,6 +336,7 @@ describe("settleInputs (seam decision 2)", () => {
       block: table.block,
       datasetKey: "ds",
       sort: [],
+      filters: undefined,
       data,
       width: { kind: "grid", span: 12 },
       mode: "dashboard",

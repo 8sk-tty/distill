@@ -1,8 +1,10 @@
 import type { z } from "zod";
+import { totalValueSchema } from "./blocks/props.ts";
 import {
   BLOCK_TYPES,
   CONTAINER_TYPES,
   nodeSchemas,
+  ROOT_TYPES,
   type Block,
   type BlockType,
   type SchemaBlockDefinition,
@@ -10,13 +12,26 @@ import {
 import {
   DATASET_TYPES,
   inlineDatasetSchema,
+  isCellValueValid,
   refDatasetSchema,
   urlDatasetSchema,
   type Dataset,
 } from "./dataset.ts";
-import { envelopeSchema, metaSchema, type Meta } from "./document.ts";
+import {
+  envelopeSchema,
+  metaSchema,
+  reportSchema,
+  type Meta,
+  type ReportOptions,
+} from "./document.ts";
 import { isExtensionKey } from "./extensible.ts";
-import { filterSchema, type Filter } from "./filter.ts";
+import {
+  bindingProblem,
+  defaultValueProblem,
+  filterSchema,
+  filterValueSchema,
+  type Filter,
+} from "./filter.ts";
 import { checkFormatCombination, isSupportedUnit, type Format } from "./format.ts";
 import { compareSemver, isSemver } from "./semver.ts";
 import { sanitizeTableSort } from "./sort.ts";
@@ -40,9 +55,14 @@ export type DiagnosticCode =
   | "unknown_key"
   | "field_dropped"
   | "filter_invalid"
+  // structural when the value has no FilterValue shape, semantic when it does not fit the filter
+  | "filter_default_invalid"
   | "dataset_invalid"
   | "unknown_dataset_type"
   // semantic
+  | "period_invalid"
+  | "filter_duplicate_id"
+  | "filter_binding_invalid"
   | "duplicate_id"
   | "dataset_missing"
   | "dataset_unusable"
@@ -109,8 +129,12 @@ export interface ParsedDocument {
   minRenderer?: string;
   meta: Meta;
   datasets: Record<string, DatasetEntry>;
-  /** Filters with a valid shape. Applied by renderers from v0.2. */
+  /**
+   * Usable filters, applied by renderers from v0.2: invalid bindings and defaults are removed, and
+   * so are filters that share an id or lost every binding.
+   */
   filters: Filter[];
+  report?: ReportOptions;
   root: BlockNode;
 }
 
@@ -172,6 +196,9 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "locale_invalid",
   "timezone_invalid",
   "renderer_too_old",
+  "period_invalid",
+  "filter_duplicate_id",
+  "filter_binding_invalid",
 ]);
 
 /** Problems that a newer document can legitimately contain: warnings, errors in strict mode. */
@@ -189,6 +216,10 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "locale_invalid",
   "timezone_invalid",
   "renderer_too_old",
+  "period_invalid",
+  "filter_duplicate_id",
+  "filter_binding_invalid",
+  "filter_default_invalid",
 ]);
 
 function report(
@@ -312,7 +343,7 @@ type Repair =
   | { path: PropertyKey[]; action: "delete" }
   | { path: PropertyKey[]; action: "set"; value: unknown };
 
-type RepairMode = "default" | "none" | "grid" | "switch";
+type RepairMode = "default" | "none" | "fields" | "grid" | "switch" | "stack" | "section" | "table";
 
 /** A container's own optional fields that can be dropped without losing the container. */
 const CONTAINER_DROPPABLE = new Set([
@@ -327,28 +358,49 @@ const CONTAINER_DROPPABLE = new Set([
 /**
  * How tolerant mode repairs an issue, if it can: an invalid `format` is dropped, an invalid cell
  * becomes `null` (missing) and a row that is not an object becomes an empty row. A container
- * (grid, switch) also drops its own invalid fields instead of falling back with all its children.
+ * (grid, switch, stack, section) also drops its own invalid fields instead of falling back with all
+ * its children. A table drops an invalid v0.2 option, which v0.1 ignored altogether.
  */
 function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
   if (mode === "none") return undefined;
+  if (mode === "fields")
+    return path.length > 0 ? { path: path.slice(0, 1), action: "delete" } : undefined;
   if (path[0] === "rows" && typeof path[1] === "number") {
     if (path.length === 2) return { path: path.slice(0, 2), action: "set", value: {} };
     return { path: path.slice(0, 3), action: "set", value: null };
   }
   const i = path.lastIndexOf("format");
   if (i >= 0) return { path: path.slice(0, i + 1), action: "delete" };
-  if (mode === "grid" || mode === "switch") {
+  if (mode === "table") return path[0] === "props" ? repairTableProp(path) : undefined;
+  if (CONTAINERS.has(mode)) {
     const top = path[0];
     if (typeof top === "string" && CONTAINER_DROPPABLE.has(top))
       return { path: [top], action: "delete" };
     if (top === "props") {
       if (mode === "grid") return { path: ["props"], action: "delete" };
-      if (path[1] === "control" || path.length === 1)
+      if (mode === "switch" && (path[1] === "control" || path.length === 1))
         return { path: ["props"], action: "set", value: { control: "tabs" } };
-      return { path: ["props", path[1] as PropertyKey], action: "delete" };
+      return { path: path.slice(0, 2), action: "delete" };
     }
   }
   return undefined;
+}
+
+/** Drops the smallest invalid part of `totalRow`, `frozenColumns`, `mobile` or `csv`. */
+function repairTableProp(path: readonly PropertyKey[]): Repair | undefined {
+  switch (path[1]) {
+    case "frozenColumns":
+    case "mobile":
+    case "csv":
+      return { path: path.slice(0, 2), action: "delete" };
+    case "totalRow":
+      if (path[2] === "label") return { path: path.slice(0, 3), action: "delete" };
+      if (path[2] === "values" && path.length > 3)
+        return { path: path.slice(0, 4), action: "delete" };
+      return { path: path.slice(0, 2), action: "delete" };
+    default:
+      return undefined;
+  }
 }
 
 function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): void {
@@ -468,13 +520,23 @@ function parseMeta(ctx: Ctx, raw: unknown): Meta {
     return { title: "" };
   }
   const current: Record<string, unknown> = { ...raw };
+  const copied = new WeakSet<object>();
   for (let attempt = 0; attempt < 8; attempt++) {
     const r = metaSchema.safeParse(current);
     if (r.success) return r.data;
     for (const i of r.error.issues) {
       if (i.code === "unrecognized_keys") {
-        for (const k of i.keys) delete current[k];
-        report(ctx, "unknown_key", path, `Unknown key(s) ignored: ${i.keys.join(", ")}`);
+        const at = i.path as DiagnosticPath;
+        for (const k of i.keys) {
+          makeWritable(current, [...at, k], copied);
+          deleteAt(current, [...at, k]);
+        }
+        report(
+          ctx,
+          "unknown_key",
+          [...path, ...at],
+          `Unknown key(s) ignored: ${i.keys.join(", ")}`,
+        );
         continue;
       }
       const key = i.path[0];
@@ -487,7 +549,8 @@ function parseMeta(ctx: Ctx, raw: unknown): Meta {
           [...path, "title"],
           `meta.title is invalid (${i.message}); using an empty title`,
         );
-      } else {
+      } else if (Object.hasOwn(current, key)) {
+        // A field with several issues is dropped, and reported, once.
         delete current[key as string];
         report(
           ctx,
@@ -530,7 +593,29 @@ function checkMetaSemantics(ctx: Ctx, meta: Meta): Meta {
       delete out.timezone;
     }
   }
+  if (out.period !== undefined) {
+    const { from, to } = out.period;
+    const bad = [from, to].find((d) => !isCellValueValid("date", d));
+    const problem =
+      bad !== undefined ? `"${bad}" is not a date` : from > to ? "from is after to" : undefined;
+    if (problem) {
+      report(ctx, "period_invalid", ["meta", "period"], `meta.period: ${problem}; ignored`);
+      delete out.period;
+    }
+  }
   return out;
+}
+
+/** Repaired in both modes, like `meta`: a bad option costs only itself. */
+function parseReport(ctx: Ctx, raw: unknown): ReportOptions | undefined {
+  if (raw === undefined) return undefined;
+  const r = validateUnit(reportSchema, raw, false, "fields");
+  if (!r.ok) {
+    report(ctx, "field_dropped", ["report"], `report dropped: ${describeIssues(r.issues)}`);
+    return undefined;
+  }
+  reportRepairs(ctx, ["report"], r);
+  return r.data;
 }
 
 const DATASET_SCHEMAS = {
@@ -639,16 +724,17 @@ function checkFormat(
   return problems.length > 0 ? undefined : f;
 }
 
-function parseFilters(ctx: Ctx, raw: unknown): Filter[] {
+function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEntry>): Filter[] {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) {
     report(ctx, "filter_invalid", ["filters"], "filters must be an array; ignored");
     return [];
   }
-  const out: Filter[] = [];
+  const parsed: ParsedFilter[] = [];
   raw.forEach((f, i) => {
     const path: DiagnosticPath = ["filters", i];
-    const r = validateUnit(filterSchema, f, ctx.strict, "none");
+    const input = dropMalformedDefault(f);
+    const r = validateUnit(filterSchema, input, ctx.strict, "none");
     if (!r.ok || !r.data) {
       if (strictUnknownKeys(r.issues))
         reportUnknownKeys(ctx, path, r.issues, `Filter ${i}`, undefined);
@@ -656,7 +742,120 @@ function parseFilters(ctx: Ctx, raw: unknown): Filter[] {
       return;
     }
     reportRepairs(ctx, path, r);
-    out.push(r.data);
+    parsed.push({ filter: r.data, path, defaultInvalid: input !== f });
+  });
+  return checkFilters(ctx, parsed, datasets);
+}
+
+interface ParsedFilter {
+  filter: Filter;
+  path: DiagnosticPath;
+  /** The written default was not a `FilterValue` and is already removed. */
+  defaultInvalid: boolean;
+}
+
+/**
+ * A default that is not a `FilterValue` costs only itself, in both modes: the filter is kept.
+ * Returns `raw` itself when there is nothing to remove.
+ */
+function dropMalformedDefault(raw: unknown): unknown {
+  if (!isPlainObject(raw) || raw.defaultValue === undefined) return raw;
+  if (filterValueSchema.safeParse(raw.defaultValue).success) return raw;
+  const { defaultValue: _ignored, ...rest } = raw;
+  return rest;
+}
+
+/** Semantic checks over the filters (ADR 0002 D-5). */
+function checkFilters(
+  ctx: Ctx,
+  parsed: readonly ParsedFilter[],
+  datasets: Record<string, DatasetEntry>,
+): Filter[] {
+  const counts = new Map<string, number>();
+  for (const { filter } of parsed) counts.set(filter.id, (counts.get(filter.id) ?? 0) + 1);
+
+  const out: Filter[] = [];
+  for (const { filter, path, defaultInvalid } of parsed) {
+    if ((counts.get(filter.id) ?? 0) > 1) {
+      report(
+        ctx,
+        "filter_duplicate_id",
+        [...path, "id"],
+        `Filter id "${filter.id}" is used more than once; the filter is ignored`,
+      );
+      continue;
+    }
+    const bindings = usableBindings(ctx, filter, path, datasets);
+    // A filter written without bindings is kept; one that lost them all has nothing to filter.
+    if (bindings.length === 0 && filter.bindings.length > 0) continue;
+    filter.bindings = bindings;
+    // Default problems are reported only from here on: a dropped filter has no default to ignore.
+    if (defaultInvalid)
+      report(
+        ctx,
+        "filter_default_invalid",
+        [...path, "defaultValue"],
+        "defaultValue must be a string, an array of strings or { from, to }; ignored",
+      );
+    if (filter.defaultValue !== undefined) {
+      const problem = defaultValueProblem(filter, filter.defaultValue);
+      if (problem) {
+        report(
+          ctx,
+          "filter_default_invalid",
+          [...path, "defaultValue"],
+          `Filter "${filter.id}": ${problem}; defaultValue ignored`,
+          { category: "semantic" },
+        );
+        delete filter.defaultValue;
+      }
+    }
+    out.push(filter);
+  }
+  return out;
+}
+
+function usableBindings(
+  ctx: Ctx,
+  filter: Filter,
+  path: DiagnosticPath,
+  datasets: Record<string, DatasetEntry>,
+): Filter["bindings"] {
+  const checked = filter.bindings.map(
+    (binding): { binding: typeof binding; source?: Dataset["type"]; problem?: string } => {
+      const name = binding.dataset;
+      const entry = Object.hasOwn(datasets, name) ? datasets[name] : undefined;
+      if (!entry) return { binding, problem: `dataset "${name}" is not defined` };
+      if (entry.status === "invalid")
+        return { binding, problem: `dataset "${name}" cannot be used` };
+      const ds = entry.dataset;
+      // A url dataset declares no columns yet, so there is nothing to check.
+      if (ds.type === "url") return { binding, source: ds.type };
+      const column = ds.columns.find((c) => c.key === binding.field);
+      if (!column)
+        return { binding, problem: `dataset "${name}" has no column "${binding.field}"` };
+      const problem = bindingProblem(filter, column);
+      return problem ? { binding, problem } : { binding, source: ds.type };
+    },
+  );
+  // Without written options the choices come from the data, which a ref dataset does not carry.
+  const needsRows =
+    (filter.type === "select" || filter.type === "multi_select") && !filter.options?.length;
+  if (needsRows && !checked.some((c) => c.source === "inline")) {
+    for (const c of checked)
+      if (c.source === "ref")
+        c.problem = "a filter without options needs a binding to an inline dataset";
+  }
+  const out: Filter["bindings"] = [];
+  checked.forEach(({ binding, problem }, i) => {
+    if (problem === undefined) out.push(binding);
+    else
+      report(
+        ctx,
+        "filter_binding_invalid",
+        [...path, "bindings", i],
+        `Filter "${filter.id}": ${problem}; the binding is ignored`,
+      );
   });
   return out;
 }
@@ -668,6 +867,48 @@ function parseFilters(ctx: Ctx, raw: unknown): Filter[] {
 const KNOWN_BLOCKS = new Set<string>(BLOCK_TYPES);
 const ENVELOPE_KEYS = new Set(Object.keys(envelopeSchema.shape));
 const CONTAINERS = new Set<string>(CONTAINER_TYPES);
+const ROOTS = new Set<string>(ROOT_TYPES);
+const REPAIR_MODES: Partial<Record<BlockType, RepairMode>> = {
+  grid: "grid",
+  switch: "switch",
+  stack: "stack",
+  section: "section",
+  table: "table",
+};
+
+/**
+ * `z.record` skips a "__proto__" key, which is a legal column key, so the total values are rebuilt
+ * from the input's own keys. Other invalid values are already gone (and reported) at this point.
+ */
+function restoreTotalValues(
+  ctx: Ctx,
+  raw: unknown,
+  data: Record<string, unknown>,
+  path: DiagnosticPath,
+): void {
+  const totalRow = getAt(data, ["props", "totalRow"]);
+  const written = getAt(raw, ["props", "totalRow", "values"]);
+  if (!isPlainObject(totalRow) || !isPlainObject(written)) return;
+  const values: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(written)) {
+    if (totalValueSchema.safeParse(value).success)
+      Object.defineProperty(values, key, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    else if (key === "__proto__")
+      report(
+        ctx,
+        "field_dropped",
+        [...path, "props", "totalRow", "values", key],
+        "Invalid field dropped: expected a string, a number or null",
+        { blockId: data.id as string },
+      );
+  }
+  totalRow.values = values;
+}
 
 function invalidNode(
   ctx: Ctx,
@@ -740,22 +981,17 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
   if (!KNOWN_BLOCKS.has(type)) {
     return invalidNode(ctx, raw, path, "unknown_block_type", `Unknown block type "${type}"`);
   }
-  if (isRoot && !CONTAINERS.has(type)) {
+  if (isRoot && !ROOTS.has(type)) {
     return invalidNode(
       ctx,
       raw,
       path,
       "root_not_container",
-      `The root must be a container (grid or switch), got "${type}"`,
+      `The root must be grid or switch, got "${type}"`,
     );
   }
   const schema = nodeSchemas[type as BlockType] as unknown as z.ZodType<Record<string, unknown>>;
-  const r = validateUnit(
-    schema,
-    raw,
-    ctx.strict,
-    type === "grid" || type === "switch" ? type : "default",
-  );
+  const r = validateUnit(schema, raw, ctx.strict, REPAIR_MODES[type as BlockType] ?? "default");
   if (!r.ok || !r.data) {
     // An enum value we do not know (a newer document) is a warning; a missing field is an error.
     const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
@@ -772,6 +1008,7 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
   }
   reportRepairs(ctx, path, r, raw.id);
   const { children: rawChildren, ...data } = r.data;
+  if (type === "table") restoreTotalValues(ctx, raw, data, path);
 
   if (type === "custom") {
     const name = data.name as string;
@@ -861,7 +1098,7 @@ function checkTree(
     const p = pathArray(n.path);
     // A container is never replaced for a semantic problem of its own: that would hide all of its
     // valid children (and, for the root, the whole document). Containers report and keep going.
-    const isContainer = b.type === "grid" || b.type === "switch";
+    const isContainer = CONTAINERS.has(b.type);
     const fail = (
       reason: DiagnosticCode,
       message: string,
@@ -997,6 +1234,18 @@ function checkTree(
             }
             b.props.defaultSort = s.sort;
           }
+          const totals = b.props.totalRow?.values ?? {};
+          for (const key of Object.keys(totals)) {
+            if (known.has(key)) continue;
+            report(
+              ctx,
+              "column_not_found",
+              [...p, "props", "totalRow", "values", key],
+              `Table "${b.id}" has a total for unknown column "${key}"; ignored`,
+              { blockId: b.id, forward: true },
+            );
+            delete totals[key];
+          }
         }
         break;
       }
@@ -1124,10 +1373,12 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
     }
   }
 
-  const filters = parseFilters(ctx, input.filters);
+  const filters = parseFilters(ctx, input.filters, datasets);
+  const reportOptions = parseReport(ctx, input.report);
   const root = checkTree(ctx, walk(ctx, input.root, ["root"]), datasets, meta);
 
   const document: ParsedDocument = { version: "1", meta, datasets, filters, root };
+  if (reportOptions !== undefined) document.report = reportOptions;
   if (typeof envelope.$schema === "string") document.$schema = envelope.$schema;
   if (typeof envelope.minRenderer === "string") document.minRenderer = envelope.minRenderer;
 

@@ -9,9 +9,12 @@ const RENDERER_CODES = [
   "unsupported_chart_type",
   "unsupported_control",
   "filters_ignored",
+  "filter_state_unknown",
+  "filter_state_invalid",
   "resolver_missing",
   "cell_type_mismatch",
   "ready_timeout",
+  "unsupported_block",
 ] as const satisfies readonly RendererDiagnosticCode[];
 const allRendererCodesListed: [
   Exclude<RendererDiagnosticCode, (typeof RENDERER_CODES)[number]>,

@@ -156,13 +156,9 @@
   },
   "filters": [
     {
-      "id": "plan",
-      "type": "multi_select",
-      "label": "プラン",
-      "options": [
-        "Starter",
-        "Pro"
-      ],
+      "id": "month",
+      "type": "date_range",
+      "label": "月",
       "bindings": [
         {
           "dataset": "m",

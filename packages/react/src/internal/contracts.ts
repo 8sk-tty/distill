@@ -47,11 +47,14 @@ import type {
   DatasetState,
   DistillErrorEvent,
   DistillState,
+  FilterValue,
   Formatters,
   Mode,
   ReadyInfo,
   RendererDiagnostic,
+  ResolvedFilter,
   Resolver,
+  Row,
   SettleStatus,
   SortSpec,
   Target,
@@ -68,6 +71,19 @@ export type EffectiveMode = Exclude<Mode, "slides">;
 
 export type LeafBlockType = "kpi_grid" | "chart" | "table" | "insight" | "markdown";
 export type ContainerBlockType = "grid" | "switch";
+
+const LEAF_BLOCK_TYPES: Record<LeafBlockType, true> = {
+  kpi_grid: true,
+  chart: true,
+  table: true,
+  insight: true,
+  markdown: true,
+};
+
+/** False for containers, custom blocks and the schema's block types that are not drawn yet. */
+export function isLeafBlockType(type: string): type is LeafBlockType {
+  return Object.hasOwn(LEAF_BLOCK_TYPES, type);
+}
 
 export interface BuiltinBlock {
   component: ComponentType<BlockComponentProps<any>>;
@@ -91,6 +107,10 @@ export interface RenderContextValue {
   state: DistillState;
   setSwitch(blockId: string, candidateId: string): void;
   setSort(blockId: string, sort: SortSpec[]): void;
+  /** Changes one filter (an empty value clears it). Unknown ids and wrong shapes are ignored. */
+  setFilter(filterId: string, value: FilterValue): void;
+  /** The `csvExport` prop (default false). */
+  csvExport: boolean;
   registry: BlockRegistry;
   /** Adds a renderer diagnostic (deduplicated by code + path) and forwards it through onError. */
   report(diagnostic: RendererDiagnostic): void;
@@ -128,8 +148,39 @@ export interface ContainerComponentProps<P = unknown> extends BlockComponentProp
   renderChild(node: BlockNode, width: SpanWidth): ReactNode;
 }
 
-/** R3: filters out blocks hidden for the mode (invalid nodes are kept: they show a fallback). */
-export type VisibleNodes = (nodes: readonly BlockNode[], mode: EffectiveMode) => BlockNode[];
+/**
+ * R3: filters out blocks hidden for the mode and, with a tier, by `layout.narrow.hidden` /
+ * `layout.medium.hidden` (invalid nodes are kept: they show a fallback).
+ */
+export type VisibleNodes = (
+  nodes: readonly BlockNode[],
+  mode: EffectiveMode,
+  tier?: Tier,
+) => BlockNode[];
+
+export interface ResolvedLayout {
+  /** Columns out of 12. */
+  span: number;
+  /** `layout.*.order`; undefined = keep the document order. */
+  order: number | undefined;
+  /** Only the narrow / medium overrides can hide. */
+  hidden: boolean;
+}
+
+/** Applies every override: narrow / medium > mode (dashboard / report) > base colSpan. */
+export type ResolveLayout = (
+  layout: Layout | undefined,
+  mode: EffectiveMode,
+  tier: Tier,
+) => ResolvedLayout;
+
+/** What a section tells the blocks inside it (ADR 0002 D-4). */
+export interface SectionContext {
+  /** Number of the nearest numbered section around the block ([1, 2] is "1.2"); [] if none. */
+  numberPath: readonly number[];
+  /** Sections with a heading around the block, 0 outside any. Its heading is h(2 + depth), max h6. */
+  depth: number;
+}
 
 /**
  * What built-in blocks may read besides `BlockComponentProps` (custom blocks get only the
@@ -152,7 +203,7 @@ export type SpanWidth = { kind: "grid"; span: number } | { kind: "flow"; width: 
 
 /**
  * Precedence (ADR 0002): narrow / medium overrides > mode overrides (dashboard / report) >
- * base colSpan. In v0.1 the narrow / medium overrides are accepted but not applied.
+ * base colSpan. This one does not apply the narrow / medium overrides; `ResolveLayout` does.
  */
 export type ResolveSpan = (
   layout: Layout | undefined,
@@ -224,12 +275,14 @@ export type UseBlockSettle = (
 
 /**
  * One store per renderer instance. It owns every resolver call, the page cache, cancellation
- * and staleness. Two blocks on the same ref dataset with the same sort share requests.
+ * and staleness. Two blocks on the same ref dataset with the same sort and filters share
+ * requests.
  *
- * Cache key of a page: (sourceKey, page, pageSize, sort, purpose). filters are always
- * undefined in v0.1. A request carries the generation of its (dataset, sort); a result whose
- * generation is not current is dropped. Changing the sort aborts in-flight requests and
- * starts again from the first page.
+ * Cache key of a page: (sourceKey, page, pageSize, sort, filters, purpose), with the filters
+ * serialized by `filtersKey`. A request carries the generation of its (dataset, sort, filters);
+ * a result whose generation is not current is dropped. Changing the sort or the filters aborts
+ * in-flight requests and starts again from the first page.
+ * (`DataRequest.filters` is always [] until the data layer resolves filters.)
  *
  * Screen window: pages within `KEPT_PAGES_AROUND` of the visible range are kept, others are
  * evicted and re-fetched on return. A failed page stays "failed" and is retried when it is
@@ -255,10 +308,50 @@ export interface DataRequest {
   maxRows: number;
   /** Effective sort: sanitizeTableSort(displayed, state.sort[id] ?? defaultSort ?? []). */
   sort: SortSpec[];
+  /** Filters bound to this dataset that have a value; [] when none. Part of the cache key. */
+  filters: ResolvedFilter[];
   setSort(sort: SortSpec[]): void;
 }
 
 export type UseDataset = (request: DataRequest | undefined) => DatasetState | undefined;
+
+/**
+ * Equal filters give an equal string, whatever their object key order and the order of `in`
+ * values; no filters give "".
+ */
+export function filtersKey(filters: readonly ResolvedFilter[]): string {
+  if (filters.length === 0) return "";
+  return JSON.stringify(
+    filters.map((f) => [
+      f.id,
+      f.type,
+      f.conditions.map((c) => [
+        c.field,
+        c.op,
+        c.op === "range"
+          ? [c.value.gte ?? null, c.value.lt ?? null]
+          : c.op === "in"
+            ? c.value.map((v) => JSON.stringify(v)).sort()
+            : c.value,
+      ]),
+    ]),
+  );
+}
+
+/**
+ * Rows of a dataset for CSV export (ADR 0002 D-6); the data layer implements it. A ref dataset is
+ * read page by page with purpose "export", up to `cap` rows, without evicting screen pages. It
+ * rejects when aborted or when a page other than the last comes back short.
+ */
+export type CollectRows = (
+  datasetId: string,
+  options: {
+    cap: number;
+    sort?: SortSpec[];
+    filters?: ResolvedFilter[];
+    signal?: AbortSignal;
+  },
+) => Promise<{ rows: readonly Row[]; total: number; truncated: boolean }>;
 
 /**
  * R4: the one place that computes a table's sort: `sanitizeTableSort(displayed,
@@ -342,6 +435,81 @@ export interface Messages {
   tableRegion: string;
   /** Name of a sort button: 「{label}で並べ替え」. */
   sortBy: string;
+
+  // Filter bar (v0.2, ADR 0002 D-5).
+  /** Name of the filter bar. */
+  filtersLabel: string;
+  /** The button that opens / closes the collapsed bar (narrow tier). */
+  filtersShow: string;
+  filtersHide: string;
+  /** How many filters are set, shown while the bar is collapsed. `{count}` */
+  filtersActiveCount: string;
+  filterApply: string;
+  /** Clears one filter / all filters. */
+  filterClear: string;
+  filterClearAll: string;
+  /** The "no restriction" choice of a select. */
+  filterAll: string;
+  filterSelectPlaceholder: string;
+  /** Summary of a multi-select. `{count}` */
+  filterSelectedCount: string;
+  filterNoOptions: string;
+  /** Labels of the two ends of a date range. */
+  filterDateFrom: string;
+  filterDateTo: string;
+  /** Shown when the start of a date range is after its end. */
+  filterDateOrder: string;
+  filterSearchPlaceholder: string;
+
+  // Applied-filter summary, in place of the bar in report mode and print (D-5).
+  conditionsLabel: string;
+  /** One filter and its value. `{label}` `{value}` */
+  conditionItem: string;
+  /** Between two items of the one-line summary, and between the values of a multi-select. */
+  conditionSeparator: string;
+  /** `{from}` `{to}` */
+  conditionDateRange: string;
+  /** A range with a start only. `{from}` */
+  conditionDateFrom: string;
+  /** A range with an end only. `{to}` */
+  conditionDateTo: string;
+  /** A search filter. `{value}` */
+  conditionSearch: string;
+
+  // Layout (D-3, D-4).
+  /** The mark of a page break on the report screen. */
+  pageBreak: string;
+  /** A block that continues over pages: 「続き 2/3」. `{current}` `{total}` */
+  continuedPage: string;
+
+  // Table (D-6).
+  /** Name of the toolbar above a table. */
+  tableToolbar: string;
+  csvExport: string;
+  csvExporting: string;
+  /** The export stopped at the row limit. `{count}` */
+  csvTruncated: string;
+  /** The export failed; no file was made. */
+  csvFailed: string;
+  /** Name of the rows / cards toggle and its two choices. */
+  tableView: string;
+  tableViewRows: string;
+  tableViewCards: string;
+  /** Name of the sort select of the card view, its unsorted choice and its other choices. */
+  sortSelect: string;
+  sortDefault: string;
+  /** `{label}` */
+  sortAscending: string;
+  /** `{label}` */
+  sortDescending: string;
+  /** Label of the total row. */
+  totalRow: string;
+
+  // Report cover (D-1).
+  coverPeriod: string;
+  coverAuthor: string;
+  coverGeneratedAt: string;
+  coverConfidentiality: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -409,6 +577,13 @@ export const ATTR = {
   blockStatus: "data-distill-status",
   /** On <html> while the print pipeline runs or a target="print" tree is mounted. */
   printing: "data-distill-printing",
+  /**
+   * Page break hints for print CSS, space separated: "before" (start a new page) and "avoid"
+   * (do not split). Select with `[data-ds-break~="before"]`.
+   */
+  break: "data-ds-break",
+  /** On a section: its nesting level, 1 = outermost (the `depth` it gives its children). */
+  sectionLevel: "data-ds-section-level",
 } as const;
 
 export type { Diagnostic };

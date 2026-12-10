@@ -8,7 +8,12 @@ import {
   type BlockComponentProps,
   type DistillHandle,
   type DistillState,
+  type FilterState,
+  type FilterValue,
+  type ResolvedCondition,
+  type ResolvedFilter,
   type Resolver,
+  type ResolverQuery,
 } from "../src/index.ts";
 
 const FunnelProps = z.strictObject({
@@ -45,6 +50,39 @@ const fetchOrders: Resolver = async ({ page, pageSize, sort, signal }) => {
   };
 };
 
+// v0.2: a resolver rejects what it does not know, so later enum additions are safe (ADR 0002 B).
+function toWhere(c: ResolvedCondition): string {
+  switch (c.op) {
+    case "eq":
+      return `${c.field} = ${c.value}`;
+    case "in":
+      return `${c.field} in ${c.value.join(",")}`;
+    case "range":
+      return `${c.value.gte ?? ""} <= ${c.field} < ${c.value.lt ?? ""}`;
+    case "contains":
+      return `${c.field} like ${c.value}`;
+    default:
+      throw new Error("unknown op");
+  }
+}
+
+export function describeQuery({ purpose, filters }: ResolverQuery): string {
+  switch (purpose) {
+    case "screen":
+    case "print":
+    case "export": {
+      const list: ResolvedFilter[] = filters ?? [];
+      return list.map((f) => f.conditions.map(toWhere).join(" or ")).join(" and ");
+    }
+    default:
+      throw new Error("unknown purpose");
+  }
+}
+
+const period: FilterValue = { from: "2026-01-01" };
+const initialFilters: FilterState = { period, region: "east", tags: ["a"] };
+export const withFilters: DistillState = { switch: {}, sort: {}, filters: initialFilters };
+
 export function Example({ doc }: { doc: unknown }) {
   const ref = useRef<DistillHandle>(null);
   const { print, status } = useDistillPrint(ref);
@@ -70,6 +108,7 @@ export function Example({ doc }: { doc: unknown }) {
         state={state}
         onStateChange={setState}
         readyTimeout={10_000}
+        csvExport
       />
     </>
   );

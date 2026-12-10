@@ -6,6 +6,14 @@ const sortItem = z.strictObject({ field: z.string().min(1), dir: z.enum(["asc", 
 
 export const gridPropsSchema = z.strictObject({ columns: z.literal(12).optional() });
 
+export const stackPropsSchema = z.strictObject({
+  direction: z.enum(["vertical", "horizontal"]).optional(),
+  gap: z.enum(["none", "sm", "md", "lg"]).optional(),
+  align: z.enum(["start", "center", "end", "stretch"]).optional(),
+});
+
+export const sectionPropsSchema = z.strictObject({ numbered: z.boolean().optional() });
+
 export const switchPropsSchema = z.strictObject({
   control: z.enum(["tabs", "select", "segmented"]),
   label: z.string().optional(),
@@ -58,9 +66,21 @@ export const chartPropsSchema = z.strictObject({
   stacked: z.boolean().optional(),
 });
 
+/** A total computed by the batch job; the renderer never adds rows up (ADR 0001). */
+export const totalValueSchema = z.union([z.string(), z.number(), z.null()]);
+
 export const tablePropsSchema = z.strictObject({
   columns: z.array(z.string()).optional(),
   defaultSort: z.array(sortItem).optional(),
+  totalRow: z
+    .strictObject({
+      label: z.string().optional(),
+      values: z.record(z.string(), totalValueSchema),
+    })
+    .optional(),
+  frozenColumns: z.number().int().nonnegative().optional(),
+  mobile: z.enum(["scroll", "cards"]).optional(),
+  csv: z.boolean().optional(),
 });
 
 const textItem = z.strictObject({ text: z.string() });

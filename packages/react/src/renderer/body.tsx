@@ -1,26 +1,85 @@
+import type { ParsedDocument } from "@8sk-tty/distill-schema";
+import type { ReactNode } from "react";
 import { getMessages } from "../i18n/index.ts";
+import type { Messages, RenderContextValue } from "../internal/contracts.ts";
 import { visibleNodes } from "../layout/index.ts";
+import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
+import type { DistillState, Formatters, Tier } from "../types.ts";
 import { Banner } from "../ui/index.tsx";
 import { BlockFrame } from "./block-frame.tsx";
 import { useRenderContext } from "./context.ts";
 import { useInternals } from "./internals.ts";
 import { rootWidth } from "./root.ts";
 
+export interface FilterBarSlotProps {
+  document: ParsedDocument;
+  /** Current filter values; absent when the document has no filters. */
+  values: DistillState["filters"];
+  setFilter: RenderContextValue["setFilter"];
+  tier: Tier;
+  formatters: Formatters;
+  messages: Messages;
+}
+
+/** Mount point of the filter bar: above the root, on screen, outside report mode. */
+export function FilterBarSlot(_props: FilterBarSlotProps): ReactNode {
+  return null;
+}
+
+export interface ConditionSummarySlotProps {
+  document: ParsedDocument;
+  values: DistillState["filters"];
+  formatters: Formatters;
+  messages: Messages;
+}
+
+/** Mount point of the applied-filter summary: takes the place of the bar in report mode and print. */
+export function ConditionSummarySlot(_props: ConditionSummarySlotProps): ReactNode {
+  return null;
+}
+
 /**
- * The document as one tree: the `minRenderer` banner, then the root frames. The screen root and
- * the print copy both render this, each under its own `RenderContext` (mode / target / tier), so
- * what `target="print"` shows is what the print pipeline shows.
+ * The document as one tree: the report cover (print only), the `minRenderer` banner, the filter bar
+ * or its summary, then the root frames. The screen root and the print copy both render this, each
+ * under its own `RenderContext` (mode / target / tier), so what `target="print"` shows is what the
+ * print pipeline shows.
  */
 export function RendererBody() {
   const ctx = useRenderContext();
   const { minRendererNeeded } = useInternals();
   const messages = getMessages(ctx.formatters.locale);
+  const summaryReplacesBar = ctx.mode === "report" || ctx.target === "print";
   return (
     <>
+      {ctx.target === "print" && (
+        <ReportCoverSlot
+          meta={ctx.document.meta}
+          report={ctx.document.report}
+          formatters={ctx.formatters}
+          messages={messages}
+        />
+      )}
       {minRendererNeeded !== undefined && (
         <Banner tone="warning">
           {messages.rendererTooOld.replace("{version}", minRendererNeeded)}
         </Banner>
+      )}
+      {summaryReplacesBar ? (
+        <ConditionSummarySlot
+          document={ctx.document}
+          values={ctx.state.filters}
+          formatters={ctx.formatters}
+          messages={messages}
+        />
+      ) : (
+        <FilterBarSlot
+          document={ctx.document}
+          values={ctx.state.filters}
+          setFilter={ctx.setFilter}
+          tier={ctx.tier}
+          formatters={ctx.formatters}
+          messages={messages}
+        />
       )}
       {/* R3: the root is filtered too, so a hidden root never mounts a frame. */}
       {visibleNodes([ctx.document.root], ctx.mode).map((n) => (

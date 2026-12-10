@@ -1,0 +1,19 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "root": {
+    "id": "root",
+    "type": "stack",
+    "children": [
+      {
+        "id": "c",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

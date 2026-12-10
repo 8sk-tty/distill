@@ -1,9 +1,10 @@
 // Server-render smoke checks of the composition root (react-dom/server: no DOM simulation, no effects).
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import * as filterState from "../src/internal/filter-state.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type { DistillRendererProps } from "../src/types.ts";
 
@@ -139,5 +140,34 @@ describe("custom blocks", () => {
       },
     });
     expect(out).toContain("data-fallback");
+  });
+});
+
+describe("filter state during render", () => {
+  // A server render never commits, like a render that React throws away.
+  test("a render that is not committed writes nothing to the filter holder", () => {
+    const create = filterState.createFilterHolder;
+    let holders = 0;
+    const writes: string[] = [];
+    const spy = spyOn(filterState, "createFilterHolder").mockImplementation((defaults) => {
+      const holder = create(defaults);
+      holders++;
+      return {
+        ...holder,
+        sync: (...args) => {
+          writes.push("sync");
+          holder.sync(...args);
+        },
+      };
+    });
+    try {
+      const document = sample("clean/kpi-dashboard");
+      html({ document });
+      html({ document, state: { switch: {}, sort: {}, filters: { q: "a" } } });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(holders).toBe(2);
+    expect(writes).toEqual([]);
   });
 });

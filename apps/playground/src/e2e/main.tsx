@@ -47,8 +47,8 @@ declare global {
       docAt: number | null;
       /** Every state the renderer reported through onStateChange (controlled scenario). */
       stateChanges: DistillState[];
-      /** Sort and purpose of every resolver call (same index as resolverCalls). */
-      resolverQueries: { sort: unknown; purpose: string }[];
+      /** Sort, purpose and filters of every resolver call (same index as resolverCalls). */
+      resolverQueries: { sort: unknown; purpose: string; filters: unknown }[];
     };
     __distillParent?: { rerender(): void; setState(state: DistillState): void; renders(): number };
   }
@@ -67,6 +67,7 @@ const noResolvers = params.get("noResolvers") === "1" || scenario === "missing-r
 // missing-resolver-proto hands the renderer a plain `{}` (what an app writes), with no resolver for "toString".
 const emptyPlainResolvers = scenario === "missing-resolver-proto";
 const lock = params.get("lock") === "1";
+const csvExport = params.get("csvExport") === "1";
 const docUrl = params.get("docUrl");
 const probe: NonNullable<Window["__distill"]> = {
   ready: false,
@@ -106,7 +107,11 @@ function instrumented(inner: Resolver, sourceKey: string): Resolver {
   return async (q) => {
     const call = { sourceKey, page: q.page, aborted: false };
     probe.resolverCalls.push(call);
-    probe.resolverQueries.push({ sort: q.sort ?? null, purpose: q.purpose });
+    probe.resolverQueries.push({
+      sort: q.sort ?? null,
+      purpose: q.purpose,
+      filters: q.filters ?? null,
+    });
     q.signal.addEventListener("abort", () => (call.aborted = true));
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
     return inner(q);
@@ -186,6 +191,7 @@ function App({ loaded }: { loaded: Loaded }) {
         target={target}
         theme={theme}
         {...(resolvers ? { resolvers } : {})}
+        {...(csvExport ? { csvExport } : {})}
         {...(loaded.blocks ? { blocks: loaded.blocks } : {})}
         {...(controlled
           ? {

@@ -1,0 +1,59 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "d1",
+        "type": "section",
+        "children": [
+          {
+            "id": "d2",
+            "type": "stack",
+            "children": [
+              {
+                "id": "d3",
+                "type": "grid",
+                "children": [
+                  {
+                    "id": "d4",
+                    "type": "switch",
+                    "props": {
+                      "control": "tabs"
+                    },
+                    "children": [
+                      {
+                        "id": "d5",
+                        "type": "section",
+                        "title": "5",
+                        "children": [
+                          {
+                            "id": "d6",
+                            "type": "stack",
+                            "children": [
+                              {
+                                "id": "leaf",
+                                "type": "markdown",
+                                "props": {
+                                  "content": "ok"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

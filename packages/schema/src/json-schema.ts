@@ -2,6 +2,7 @@ import { z } from "zod";
 import { insightSchema } from "./blocks/props.ts";
 import { documentSchema, type DocumentSchemaOptions } from "./document.ts";
 import { applyExtensionKeys } from "./extensible.ts";
+import { applyHeaderTextLimits } from "./header-text.ts";
 
 export const SCHEMA_URL = "https://8sk-tty.github.io/distill/schema/v1.json";
 
@@ -16,7 +17,10 @@ export function toJSONSchema(options: DocumentSchemaOptions = {}): JSONSchema {
     target: "draft-2020-12",
     io: "input",
     unrepresentable: "any",
-    override: (ctx) => applyExtensionKeys(ctx as never),
+    override: (ctx) => {
+      applyExtensionKeys(ctx as never);
+      applyHeaderTextLimits(ctx as never);
+    },
   }) as JSONSchema;
   // The public $id belongs to the published schema only; a schema with custom blocks is a different schema.
   const id = options.blocks && options.blocks.length > 0 ? {} : { $id: SCHEMA_URL };

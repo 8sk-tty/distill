@@ -1,0 +1,31 @@
+{
+  "name": "@8sk-tty/distill-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Command line tools for Distill documents.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/8sk-tty/distill.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/8sk-tty/distill/tree/main/packages/cli#readme",
+  "type": "module",
+  "bin": {
+    "distill": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@8sk-tty/distill-schema": "workspace:*",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "tsdown": "0.23.8"
+  }
+}

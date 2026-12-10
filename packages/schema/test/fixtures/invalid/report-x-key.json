@@ -1,0 +1,22 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "report": {
+    "x-note": "no"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,547 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "Filtered sales dashboard",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "date",
+          "label": "Date",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "year",
+          "label": "Year",
+          "type": "number",
+          "format": {
+            "useGrouping": false
+          }
+        },
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "channel",
+          "label": "Channel",
+          "type": "string"
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "string"
+        },
+        {
+          "key": "units",
+          "label": "Units",
+          "type": "number"
+        },
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        }
+      ],
+      "rows": [
+        {
+          "date": "2025-01-15",
+          "year": 2025,
+          "region": "North",
+          "channel": "Online",
+          "product": "Basic plan",
+          "units": 100,
+          "revenue": 20000
+        },
+        {
+          "date": "2025-02-15",
+          "year": 2025,
+          "region": "South",
+          "channel": "Retail",
+          "product": "Premium plan",
+          "units": 137,
+          "revenue": 27919
+        },
+        {
+          "date": "2025-03-15",
+          "year": 2025,
+          "region": "East",
+          "channel": "Partner",
+          "product": "Basic plan",
+          "units": 174,
+          "revenue": 35838
+        },
+        {
+          "date": "2025-04-15",
+          "year": 2025,
+          "region": "West",
+          "channel": "Online",
+          "product": "Premium plan",
+          "units": 121,
+          "revenue": 43757
+        },
+        {
+          "date": "2025-05-15",
+          "year": 2025,
+          "region": "North",
+          "channel": "Retail",
+          "product": "Basic plan",
+          "units": 158,
+          "revenue": 21676
+        },
+        {
+          "date": "2025-06-15",
+          "year": 2025,
+          "region": "South",
+          "channel": "Partner",
+          "product": "Premium plan",
+          "units": 105,
+          "revenue": 29595
+        },
+        {
+          "date": "2025-07-15",
+          "year": 2025,
+          "region": "East",
+          "channel": "Online",
+          "product": "Basic plan",
+          "units": 142,
+          "revenue": 37514
+        },
+        {
+          "date": "2025-08-15",
+          "year": 2025,
+          "region": "West",
+          "channel": "Retail",
+          "product": "Premium plan",
+          "units": 179,
+          "revenue": 45433
+        },
+        {
+          "date": "2025-09-15",
+          "year": 2025,
+          "region": "North",
+          "channel": "Partner",
+          "product": "Basic plan",
+          "units": 126,
+          "revenue": 23352
+        },
+        {
+          "date": "2025-10-15",
+          "year": 2025,
+          "region": "South",
+          "channel": "Online",
+          "product": "Premium plan",
+          "units": 163,
+          "revenue": 31271
+        },
+        {
+          "date": "2025-11-15",
+          "year": 2025,
+          "region": "East",
+          "channel": "Retail",
+          "product": "Basic plan",
+          "units": 110,
+          "revenue": 39190
+        },
+        {
+          "date": "2025-12-15",
+          "year": 2025,
+          "region": "West",
+          "channel": "Partner",
+          "product": "Premium plan",
+          "units": 147,
+          "revenue": 47109
+        },
+        {
+          "date": "2026-01-15",
+          "year": 2026,
+          "region": "North",
+          "channel": "Online",
+          "product": "Basic plan",
+          "units": 184,
+          "revenue": 25028
+        },
+        {
+          "date": "2026-02-15",
+          "year": 2026,
+          "region": "South",
+          "channel": "Retail",
+          "product": "Premium plan",
+          "units": 131,
+          "revenue": 32947
+        },
+        {
+          "date": "2026-03-15",
+          "year": 2026,
+          "region": "East",
+          "channel": "Partner",
+          "product": "Basic plan",
+          "units": 168,
+          "revenue": 40866
+        },
+        {
+          "date": "2026-04-15",
+          "year": 2026,
+          "region": "West",
+          "channel": "Online",
+          "product": "Premium plan",
+          "units": 115,
+          "revenue": 48785
+        },
+        {
+          "date": "2026-05-15",
+          "year": 2026,
+          "region": "North",
+          "channel": "Retail",
+          "product": "Basic plan",
+          "units": 152,
+          "revenue": 26704
+        },
+        {
+          "date": "2026-06-15",
+          "year": 2026,
+          "region": "South",
+          "channel": "Partner",
+          "product": "Premium plan",
+          "units": 189,
+          "revenue": 34623
+        },
+        {
+          "date": "2026-07-15",
+          "year": 2026,
+          "region": "East",
+          "channel": "Online",
+          "product": "Basic plan",
+          "units": 136,
+          "revenue": 42542
+        },
+        {
+          "date": "2026-08-15",
+          "year": 2026,
+          "region": "West",
+          "channel": "Retail",
+          "product": "Premium plan",
+          "units": 173,
+          "revenue": 20461
+        },
+        {
+          "date": "2026-09-15",
+          "year": 2026,
+          "region": "North",
+          "channel": "Partner",
+          "product": "Basic plan",
+          "units": 120,
+          "revenue": 28380
+        },
+        {
+          "date": "2026-10-15",
+          "year": 2026,
+          "region": "South",
+          "channel": "Online",
+          "product": "Premium plan",
+          "units": 157,
+          "revenue": 36299
+        },
+        {
+          "date": "2026-11-15",
+          "year": 2026,
+          "region": "East",
+          "channel": "Retail",
+          "product": "Basic plan",
+          "units": 104,
+          "revenue": 44218
+        },
+        {
+          "date": "2026-12-15",
+          "year": 2026,
+          "region": "West",
+          "channel": "Partner",
+          "product": "Premium plan",
+          "units": 141,
+          "revenue": 22137
+        }
+      ]
+    },
+    "orders": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [
+        {
+          "key": "orderId",
+          "label": "Order ID",
+          "type": "string"
+        },
+        {
+          "key": "customer",
+          "label": "Customer",
+          "type": "string"
+        },
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "orderedAt",
+          "label": "Ordered at",
+          "type": "datetime",
+          "format": {
+            "dateStyle": "medium"
+          }
+        }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "region",
+      "type": "multi_select",
+      "label": "Region",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        },
+        {
+          "dataset": "orders",
+          "field": "region"
+        }
+      ]
+    },
+    {
+      "id": "channel",
+      "type": "select",
+      "label": "Channel",
+      "options": [
+        "Online",
+        "Retail",
+        "Partner"
+      ],
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "channel"
+        }
+      ]
+    },
+    {
+      "id": "year",
+      "type": "select",
+      "label": "Year",
+      "options": [
+        "2025",
+        "2026"
+      ],
+      "defaultValue": "2026",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "year"
+        }
+      ]
+    },
+    {
+      "id": "status",
+      "type": "multi_select",
+      "label": "Status",
+      "options": [
+        "open",
+        "paid",
+        "refunded"
+      ],
+      "bindings": [
+        {
+          "dataset": "orders",
+          "field": "status"
+        }
+      ]
+    },
+    {
+      "id": "period",
+      "type": "date_range",
+      "label": "Period",
+      "defaultValue": {
+        "from": "2025-04-01"
+      },
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "date"
+        },
+        {
+          "dataset": "orders",
+          "field": "orderedAt"
+        }
+      ]
+    },
+    {
+      "id": "q",
+      "type": "search",
+      "label": "Search",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "product"
+        },
+        {
+          "dataset": "orders",
+          "field": "customer"
+        }
+      ]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "intro",
+        "type": "markdown",
+        "props": {
+          "content": "Use the filters to narrow the charts and tables. KPI cards and notes are not filtered."
+        }
+      },
+      {
+        "id": "headline",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "Revenue",
+              "value": 842000,
+              "format": {
+                "style": "currency",
+                "maximumFractionDigits": 0
+              }
+            },
+            {
+              "label": "Units",
+              "value": 3480
+            },
+            {
+              "label": "Win rate",
+              "value": 0.314,
+              "format": {
+                "style": "percent",
+                "maximumFractionDigits": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "revenue-chart",
+        "type": "chart",
+        "title": "Revenue by month",
+        "dataset": "sales",
+        "layout": {
+          "colSpan": 6
+        },
+        "props": {
+          "chartType": "bar",
+          "x": "date",
+          "series": [
+            {
+              "field": "revenue"
+            }
+          ]
+        }
+      },
+      {
+        "id": "units-chart",
+        "type": "chart",
+        "title": "Units by month",
+        "dataset": "sales",
+        "layout": {
+          "colSpan": 6
+        },
+        "props": {
+          "chartType": "line",
+          "x": "date",
+          "series": [
+            {
+              "field": "units"
+            }
+          ]
+        }
+      },
+      {
+        "id": "sales-table",
+        "type": "table",
+        "title": "Sales",
+        "dataset": "sales",
+        "props": {
+          "defaultSort": [
+            {
+              "field": "date",
+              "dir": "asc"
+            }
+          ]
+        }
+      },
+      {
+        "id": "orders-table",
+        "type": "table",
+        "title": "Orders",
+        "dataset": "orders",
+        "print": {
+          "maxRows": 50
+        },
+        "props": {
+          "defaultSort": [
+            {
+              "field": "orderedAt",
+              "dir": "desc"
+            }
+          ]
+        }
+      },
+      {
+        "id": "notes",
+        "type": "insight",
+        "title": "Notes",
+        "props": {
+          "summary": "Revenue grew in the second year.",
+          "highlights": [
+            {
+              "text": "Online stayed ahead."
+            }
+          ],
+          "concerns": [
+            {
+              "text": "Partner sales are uneven."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

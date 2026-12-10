@@ -1,0 +1,92 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "type": "number"
+        },
+        {
+          "key": "day",
+          "type": "date"
+        },
+        {
+          "key": "at",
+          "type": "datetime"
+        },
+        {
+          "key": "active",
+          "type": "boolean"
+        }
+      ],
+      "rows": [
+        {
+          "region": "east",
+          "amount": 1,
+          "day": "2026-01-01",
+          "at": "2026-01-01T00:00:00Z",
+          "active": true
+        }
+      ]
+    },
+    "remote": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "type": "number"
+        },
+        {
+          "key": "day",
+          "type": "date"
+        },
+        {
+          "key": "at",
+          "type": "datetime"
+        },
+        {
+          "key": "active",
+          "type": "boolean"
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "t",
+        "type": "table",
+        "dataset": "sales",
+        "props": {
+          "totalRow": {
+            "label": 1,
+            "values": {}
+          }
+        }
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

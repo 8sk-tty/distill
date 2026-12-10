@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import {
 import { createFormatters, getMessages } from "../i18n/index.ts";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
+import { createFilterHolder, withFilters } from "../internal/filter-state.ts";
 import { useTier } from "../layout/index.ts";
 import { useBrowserPrintSnapshot } from "../print/fallback/index.ts";
 import { usePrintingMarker, usePrintPipeline } from "../print/pipeline/seams.ts";
@@ -22,6 +24,7 @@ import type {
   DistillHandle,
   DistillRendererProps,
   DistillState,
+  FilterValue,
   RendererDiagnostic,
   Resolver,
   SortSpec,
@@ -65,6 +68,8 @@ import {
 const NO_BLOCKS: readonly BlockDefinition[] = [];
 const NO_RESOLVERS: Record<string, Resolver> = {};
 const NO_DATASETS = {};
+// useLayoutEffect warns on the server in React 18; effects do not run there anyway.
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
   function DistillRenderer(props, ref) {
@@ -106,21 +111,54 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     // State: controlled (compared by value) or uncontrolled. Every update builds on the last EMITTED
     // state (the store), which a controlled `state` prop resyncs on each render, so two updates
     // before the parent re-renders both survive.
-    const [store] = useState(() => createStateStore(initialState(props.defaultState)));
+    // Filters follow their own rule (ADR 0002 D-5): the holder keeps them, the store never does.
+    const [store] = useState(() =>
+      createStateStore(
+        initialState(props.defaultState && withFilters(props.defaultState, undefined)),
+      ),
+    );
     const [inner, setInner] = useState<DistillState>(() => store.get());
-    if (props.state !== undefined) store.sync(props.state);
+    const [holder] = useState(() => createFilterHolder(props.defaultState?.filters));
+    const [, setFilterRevision] = useState(0);
+    if (props.state !== undefined) store.sync(withFilters(props.state, undefined));
+    // Written only after a commit, so a discarded render cannot change the held filters.
+    useIsomorphicLayoutEffect(() => holder.sync(doc?.filters, props.state?.filters));
     const stateRef = useRef<DistillState | undefined>(undefined);
-    stateRef.current = resolveControlledState(stateRef.current, props.state ?? inner);
+    stateRef.current = resolveControlledState(
+      stateRef.current,
+      withFilters(props.state ?? inner, holder.report(doc?.filters, props.state?.filters)),
+    );
     const state = stateRef.current;
-    const getState = useCallback(() => latest.current.state ?? store.get(), [store]);
+    const getState = useCallback(
+      () =>
+        withFilters(
+          latest.current.state ?? store.get(),
+          holder.report(docRef.current?.filters, latest.current.state?.filters),
+        ),
+      [store, holder],
+    );
+    const notify = useCallback(
+      (next: DistillState) =>
+        latest.current.onStateChange?.(withFilters(next, holder.report(docRef.current?.filters))),
+      [holder],
+    );
     const update = useCallback(
       (change: (s: DistillState) => DistillState) => {
         const next = store.apply(change);
         if (next === undefined) return;
         if (latest.current.state === undefined) setInner(next);
-        latest.current.onStateChange?.(next);
+        notify(next);
       },
-      [store],
+      [store, notify],
+    );
+    const setFilter = useCallback(
+      (id: string, value: FilterValue) => {
+        if (!holder.set(docRef.current?.filters, id, value)) return;
+        // With `state.filters` the parent decides; otherwise the renderer holds the value.
+        if (latest.current.state?.filters === undefined) setFilterRevision((n) => n + 1);
+        notify(store.get());
+      },
+      [holder, store, notify],
     );
     const setSwitch = useCallback(
       (id: string, candidate: string) => update((s) => applySwitch(s, id, candidate)),
@@ -181,6 +219,13 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         for (const d of plan.event.diagnostics) reporterRef.current?.reporter.mark(d);
     }, [result, capability, version, effectiveMode, emit]);
 
+    // Filter values that do not fit the document: one event per change that discards some.
+    const controlledFilters = props.state?.filters;
+    useEffect(() => {
+      const diagnostics = holder.takeDiagnostics(doc?.filters, version, controlledFilters);
+      if (diagnostics.length > 0) emit({ kind: "diagnostics", diagnostics });
+    }, [holder, doc, version, controlledFilters, emit]);
+
     const formatters = useMemo(
       () => (doc ? createFormatters({ locale, meta: doc.meta }) : undefined),
       [doc, locale],
@@ -215,6 +260,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
               state,
               setSwitch,
               setSort,
+              setFilter,
+              // Only a real `true` turns export on: it is an authorization decision.
+              csvExport: props.csvExport === true,
               registry,
               report,
               emit,
@@ -231,6 +279,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         state,
         setSwitch,
         setSort,
+        setFilter,
+        props.csvExport,
         registry,
         report,
         emit,

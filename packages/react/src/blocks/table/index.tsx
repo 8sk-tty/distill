@@ -1,7 +1,8 @@
 // Table block (design ch.4 / ch.5 / ch.7 / ch.9). Screen: inline and ref data, sort, virtual rows.
 // Print: native table with a repeated header. Sorting and row loading belong to the data layer:
 // this block only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows.
-import { useEffect, useRef, useState } from "react";
+import type { TableBlock } from "@8sk-tty/distill-schema";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { Messages, SpanWidth } from "../../internal/contracts.ts";
 import type {
@@ -28,28 +29,51 @@ import {
   rowsToJudge,
   runsScrollElementGrace,
   settleResetKey,
+  type TableView,
 } from "./logic.ts";
 import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 
-interface TableProps {
-  columns?: string[] | undefined;
-  defaultSort?: unknown;
-}
+type TableProps = NonNullable<TableBlock["props"]>;
 
 interface ViewProps {
   block: BlockComponentProps<TableProps | undefined>["block"];
   mode: string;
   target: string;
   tier: Tier;
+  tableView: TableView;
   format: Formatters;
   messages: Messages;
   columns: Column[];
   scrollElement: HTMLElement | null | undefined;
   width: SpanWidth;
   reportSettled(status: SettleStatus): void;
+}
+
+type SlotProps = ViewProps & { data: DatasetState | undefined };
+
+/**
+ * Mount point of the table toolbar (CSV export, view toggle), above the rows. The mobile sort select
+ * is not here: it renders inside `TableCardViewSlot`.
+ */
+export function TableToolbarSlot(_props: SlotProps): ReactNode {
+  return null;
+}
+
+/**
+ * Mount point of the card view, which replaces the rows when the view is "cards". The mobile sort
+ * select renders inside it. It also has to report the settled status (`reportSettled`), as the row
+ * views do.
+ */
+export function TableCardViewSlot(_props: SlotProps): ReactNode {
+  return null;
+}
+
+/** Which view the table draws. Always rows until the card view exists. */
+function tableViewOf(): TableView {
+  return "rows";
 }
 
 /**
@@ -87,11 +111,13 @@ export function Table({
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
+  const tableView = tableViewOf();
   const view: ViewProps = {
     block,
     mode,
     target,
     tier,
+    tableView,
     format,
     messages,
     columns,
@@ -122,7 +148,8 @@ export function Table({
   }
   return (
     <Card title={block.title} description={presentText(block.description)}>
-      {content}
+      <TableToolbarSlot {...view} data={data} />
+      {tableView === "cards" ? <TableCardViewSlot {...view} data={data} /> : content}
     </Card>
   );
 }
@@ -134,6 +161,7 @@ function resetKeyOf(view: ViewProps, data: DatasetState): string {
     mode: view.mode,
     target: view.target,
     tier: view.tier,
+    view: view.tableView,
     kind: data.kind,
     // what is shown, not only the data status: ready -> empty (no rows) starts a new latch too
     status: `${data.status}|${displayState(data)}`,
