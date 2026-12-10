@@ -43,13 +43,13 @@ v0.3〜v1.0（ロードマップ M3〜M10）の設計を先にまとめて決め
 ### R2. 色の指定の名前
 - Renderer の既存の `theme`（`"default" | "shadcn"`、ホストの CSS 変数を使うかどうか）は意味を変えない。
 - 配色は Renderer の `palette` prop で指定する。値はプリセット名か、検証済みの色の配列。
-- 文書ごとの上書きは JSON のトップレベルの `theme` に置く（`theme.palette`: プリセット名か色の配列、`theme.colorScheme`: `"light" | "dark"`。`"auto"` は下の条件付き）。
+- 文書ごとの上書きは JSON のトップレベルの `theme` に置く（`theme.palette`: プリセット名か色の配列、`theme.colorScheme`: `"light" | "dark" | "auto"`）。
 - 文書による上書きを無効にするのは Renderer の `allowDocumentTheme`（既定 true）。
 - 色は `#rrggbb` か `#rgb` だけを受け付ける。それ以外は無効にして警告する（CSS 値の注入を防ぐ）。
-- ライト / ダークは Renderer の `colorScheme` prop（`"light" | "dark"`。`"auto"` は下の条件付き）で指定する。
+- ライト / ダークは Renderer の `colorScheme` prop（`"light" | "dark" | "auto"`）で指定する。
   - 省略したときは v0.1 と同じで、ホストのダーク指定（`.dark` か `data-theme="dark"`）があればダークにする。
   - `"light"` と `"dark"` はホストに関係なくその配色に固定する。
-  - `"auto"`（OS の設定 `prefers-color-scheme` に従う）は、ADR 0001 の入力の一覧の改訂を利用者が承認したときだけ足す（m3.md の 7 章の項目 3b）。承認までは prop も `theme.colorScheme` も `"light" | "dark"` だけ。後から足すのは列挙値の追加で、文書側は ADR 0002 A-6、Renderer の prop は ADR 0002 B の 2026-12-10 改訂（`colorScheme` を名前で挙げた）の範囲。
+  - `"auto"` は OS の設定（`prefers-color-scheme`）に従う。画面だけで、印刷には使わない（ADR 0001 の 2026-12-10 追補。m3.md の 7 章の項目 3b）。
   - 印刷は常にライトにする。
 
 ### R3. 凡例とクリック

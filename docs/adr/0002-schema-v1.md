@@ -501,7 +501,7 @@ v1 の詳細設計（`docs/design/v1/`）のうち、この ADR の規則に触�
 - `packages/schema` はこの型を正本として実装し、テスト用 JSON（`test/fixtures/{valid,invalid}`）をすべてのブロックとフィールドについて先に書く
 - 型を変えたくなったら、この ADR を置き換える新しい ADR を出す。v1 の中で許されない変更は v2 とする
 - zod は両パッケージの peerDependencies（^4）にする。利用者の Zod スキーマを受け取るため、2重に入れない
-- 未確認: `$schema` の URL のホスト（GitHub Pages）は、非公開リポジトリのままでは公開できない。公開形態が決まるまでは、エディタ補完はパッケージ同梱のファイルを相対パスで指す運用になる
+- `$schema` の URL のホスト（GitHub Pages）: 社内向けのプライベートライブラリとして扱うため置かない（2026-12-10 の利用者の判断）。エディタ補完はパッケージ同梱のファイルを指す（`docs/design/v1/m10.md` の S26）。URL の値は変えず、公開するときにその URL に置く
 - （2026-12-10）D の型・既定値・診断のコード（`filter_duplicate_id` / `filter_binding_invalid` / `filter_default_invalid` / `period_invalid` / `filter_state_unknown` / `filter_state_invalid`）は v0.2 の公開で v1 の中では変えられなくなる。`schema/v1.json` を作り直し、すべての新しいフィールドに正しい・不正なテスト用 JSON を先に書く。`insightSchema` は変えない。Renderer 側の型（`FilterValue` / `FilterState` / `ResolvedFilter` / `ResolvedCondition` / `purpose: "export"` / `csvExport`）も同じく変えられなくなる
 - （2026-12-10）実装の作業で直すもの: `packages/react/src/types.ts` 冒頭の「省略可能なフィールドだけを足す」の注記（B の改訂に合わせる）、型の README の「resolver の分岐には既定の枝を置く」の注記、0.2.0 の changeset（厳格モードの新しいエラーと、網羅的な switch がコンパイルできなくなること）
 - （2026-12-10）設計書の食い違う箇所（5章の `filters?: FilterState` など）は M2 の文書の作業で直す
