@@ -17,8 +17,14 @@ describe("resolveLayout", () => {
   test("narrow / medium overrides win over the mode override", () => {
     for (const mode of ["dashboard", "report"] as const) {
       expect(resolveLayout(full, mode, "narrow")).toEqual({ span: 6, order: 3, hidden: true });
-      expect(resolveLayout(full, mode, "medium")).toEqual({ span: 9, order: 4, hidden: true });
     }
+    expect(resolveLayout(full, "dashboard", "medium")).toEqual({
+      span: 9,
+      order: 4,
+      hidden: true,
+    });
+    // a report only has half and full widths
+    expect(resolveLayout(full, "report", "medium")).toEqual({ span: 12, order: 4, hidden: true });
   });
   test("wide uses the mode override and is never hidden", () => {
     expect(resolveLayout(full, "dashboard", "wide")).toEqual({
@@ -26,11 +32,11 @@ describe("resolveLayout", () => {
       order: 1,
       hidden: false,
     });
-    expect(resolveLayout(full, "report", "wide")).toEqual({ span: 8, order: 2, hidden: false });
+    expect(resolveLayout(full, "report", "wide")).toEqual({ span: 12, order: 2, hidden: false });
   });
   test("print uses layout.report whatever the mode, and is never hidden", () => {
     for (const mode of ["dashboard", "report"] as const) {
-      expect(resolveLayout(full, mode, "print")).toEqual({ span: 8, order: 2, hidden: false });
+      expect(resolveLayout(full, mode, "print")).toEqual({ span: 12, order: 2, hidden: false });
     }
   });
   test("a tier override without a field falls back to the mode override for that field", () => {
@@ -48,19 +54,36 @@ describe("resolveLayout", () => {
       hidden: false,
     });
   });
-  test("without tier overrides the dashboard span matches resolveSpan", () => {
-    for (let colSpan = 1; colSpan <= 12; colSpan++) {
-      for (const tier of ["narrow", "medium", "wide"] as const) {
-        const width = resolveSpan({ colSpan }, "dashboard", tier);
-        const { span } = resolveLayout({ colSpan }, "dashboard", tier);
-        expect(width).toEqual({ kind: "grid", span });
+  test("without tier overrides the span matches resolveSpan in every mode and tier", () => {
+    const spans = [0, 1, 2, 3, 4, 4.5, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+    for (const mode of ["dashboard", "report"] as const) {
+      for (const tier of ["narrow", "medium", "wide", "print"] as const) {
+        for (const colSpan of spans) {
+          const width = resolveSpan({ colSpan }, mode, tier);
+          const expected = width.kind === "grid" ? width.span : width.width === "half" ? 6 : 12;
+          const { span } = resolveLayout({ colSpan }, mode, tier);
+          expect({ mode, tier, colSpan, span }).toEqual({ mode, tier, colSpan, span: expected });
+        }
       }
     }
   });
-  test("report: narrow is one column, medium and wide keep the declared span", () => {
+  test("report: narrow is one column, medium and wide are half or full", () => {
     expect(resolveLayout({ colSpan: 4 }, "report", "narrow").span).toBe(12);
-    expect(resolveLayout({ colSpan: 4 }, "report", "medium").span).toBe(4);
-    expect(resolveLayout({ colSpan: 4 }, "report", "wide").span).toBe(4);
+    expect(resolveLayout({ colSpan: 4 }, "report", "medium").span).toBe(6);
+    expect(resolveLayout({ colSpan: 4 }, "report", "wide").span).toBe(6);
+    expect(resolveLayout({ colSpan: 7 }, "report", "wide").span).toBe(12);
+  });
+  test("print snaps layout.report to half or full", () => {
+    expect(resolveLayout({ report: { colSpan: 3 } }, "dashboard", "print").span).toBe(6);
+    expect(resolveLayout({ report: { colSpan: 7 } }, "dashboard", "print").span).toBe(12);
+  });
+  test("a report tier override is snapped too", () => {
+    expect(resolveLayout({ narrow: { colSpan: 3 } }, "report", "narrow").span).toBe(6);
+    expect(resolveLayout({ medium: { colSpan: 7 } }, "report", "medium").span).toBe(12);
+  });
+  test("a tier override is clamped to 1-12", () => {
+    expect(resolveLayout({ narrow: { colSpan: 20 } }, "dashboard", "narrow").span).toBe(12);
+    expect(resolveLayout({ medium: { colSpan: 0 } }, "dashboard", "medium").span).toBe(1);
   });
 });
 

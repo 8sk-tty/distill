@@ -28,6 +28,15 @@ describe("filtersKey (part of the page cache key)", () => {
     };
     expect(filtersKey([reordered])).toBe(filtersKey([filter()]));
   });
+  test("the order of `in` values does not matter, and the input is not reordered", () => {
+    const keyOf = (value: (string | number)[]) =>
+      filtersKey([filter({ conditions: [{ field: "day", op: "in", value }] })]);
+    const values = ["b", "a"];
+    expect(keyOf(values)).toBe(keyOf(["a", "b"]));
+    expect(values).toEqual(["b", "a"]);
+    expect(keyOf([1, "1"])).toBe(keyOf(["1", 1]));
+    expect(keyOf([1])).not.toBe(keyOf(["1"]));
+  });
   test("changes with the id, field, op and value", () => {
     const base = filtersKey([filter()]);
     const others: ResolvedFilter[] = [

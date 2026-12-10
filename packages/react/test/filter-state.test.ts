@@ -113,12 +113,44 @@ describe("controlled", () => {
   });
 });
 
+describe("reading never writes (a render can be discarded)", () => {
+  const defaults = { region: "east", period: { from: "2026-01-01" }, q: "abc" };
+
+  test("before the first commit, report gives the mount values without storing them", () => {
+    const holder = createFilterHolder({ q: "abc" });
+    expect(holder.report(FILTERS)).toEqual(defaults);
+    holder.report([tags]); // a discarded render of another document must not become the mount
+    expect(holder.report(FILTERS)).toEqual(defaults);
+  });
+  test("a render with another controlled state leaves the committed value", () => {
+    const holder = createFilterHolder(undefined);
+    holder.sync(FILTERS, { region: "east" });
+    expect(holder.report(FILTERS, { region: "west" })?.region).toBe("west");
+    expect(holder.report(FILTERS)?.region).toBe("east");
+  });
+  test("set before the first commit builds on the mount values", () => {
+    const holder = createFilterHolder({ q: "abc" });
+    expect(holder.set(FILTERS, "region", "west")).toBe(true);
+    expect(holder.report(FILTERS)).toEqual({ ...defaults, region: "west" });
+  });
+});
+
 describe("set", () => {
   test("returns false when nothing changes, the id is unknown or the shape is wrong", () => {
     const holder = mounted();
     expect(holder.set(FILTERS, "region", "east")).toBe(false);
     expect(holder.set(FILTERS, "ghost", "x")).toBe(false);
     expect(holder.set(FILTERS, "tags", "a")).toBe(false);
+  });
+  test("the same range in another key order is no change", () => {
+    const holder = mounted();
+    expect(holder.set(FILTERS, "period", { from: "2026-01-01", to: "2026-02-01" })).toBe(true);
+    expect(holder.set(FILTERS, "period", { to: "2026-02-01", from: "2026-01-01" })).toBe(false);
+  });
+  test("the same selection in another item order is no change", () => {
+    const holder = mounted();
+    expect(holder.set(FILTERS, "tags", ["a", "b"])).toBe(true);
+    expect(holder.set(FILTERS, "tags", ["b", "a"])).toBe(false);
   });
   test("keeps a copy, not the caller's array", () => {
     const holder = mounted();
@@ -242,6 +274,17 @@ describe("diagnostics are sent per sanitizing state change", () => {
   });
   test("unknown ids in defaultState.filters are reported at mount", () => {
     expect(ids(mounted({ ghost: "x" }).takeDiagnostics(FILTERS, 1, undefined))).toEqual(["ghost"]);
+  });
+  test("the same controlled state in another key or item order is not a change", () => {
+    const holder = createFilterHolder(undefined);
+    const send = (state: unknown) => {
+      holder.sync(FILTERS, state);
+      return ids(holder.takeDiagnostics(FILTERS, 1, state));
+    };
+    const period = { from: "2026-01-01", to: "2026-02-01" };
+    expect(send({ ghost: "x", period, tags: ["a", "b"] })).toEqual(["ghost"]);
+    const reordered = { to: "2026-02-01", from: "2026-01-01" };
+    expect(send({ tags: ["b", "a"], period: reordered, ghost: "x" })).toEqual([]);
   });
   test("a controlled state repeats the warning on each change that still discards", () => {
     const holder = createFilterHolder(undefined);
