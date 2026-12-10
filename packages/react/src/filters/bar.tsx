@@ -6,6 +6,7 @@ import { type CheckedFilter, emptyValue, isEmpty } from "../internal/filter-stat
 import type { DistillState, FilterValue, Tier } from "../types.ts";
 import { BARE_FIELDSET, BUTTON, FOCUS_RING } from "./classes.ts";
 import { DateRangeFilter } from "./date-range.tsx";
+import { filterLabel } from "./label.ts";
 import { MultiFilter } from "./multi.tsx";
 import { barFilters } from "./options.ts";
 import { SearchFilter } from "./search.tsx";
@@ -26,7 +27,7 @@ function control(
   onChange: (value: FilterValue) => void,
   bar: RefObject<HTMLElement | null>,
 ) {
-  const label = filter.label ?? filter.id;
+  const label = filterLabel(filter);
   const text = typeof value === "string" ? value : "";
   switch (filter.type) {
     case "select":

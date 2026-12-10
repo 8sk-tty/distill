@@ -126,6 +126,27 @@ describe("applied-filter summary", () => {
     expect(text(summary({ channel: "Retail" }, { input }))).toBe("Filters applied channel: Retail");
   });
 
+  for (const [name, label] of [
+    ["an empty", ""],
+    ["a whitespace-only", " \t\u3000 "],
+  ] as const) {
+    test(`a filter with ${name} label is named by its id`, () => {
+      const input = raw((doc) => {
+        doc.filters.find((f) => f.id === "channel")!.label = label;
+      });
+      expect(text(summary({ channel: "Retail" }, { input }))).toBe(
+        "Filters applied channel: Retail",
+      );
+    });
+  }
+
+  test("a label with spaces around its text is shown as written", () => {
+    const input = raw((doc) => {
+      doc.filters.find((f) => f.id === "channel")!.label = " Sales channel ";
+    });
+    expect(summary({ channel: "Retail" }, { input })).toContain(" Sales channel : Retail");
+  });
+
   test("labels and values are text, never HTML", () => {
     const input = raw((doc) => {
       doc.filters.find((f) => f.id === "channel")!.label = "<img src=x onerror=alert(1)>";

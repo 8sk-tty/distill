@@ -13,8 +13,10 @@ export interface MultiFilterProps {
   bar: RefObject<HTMLElement | null>;
 }
 
-/** How long after a press ends its `click` may still arrive. */
+/** How long after a mouse or pen press ends its `click` may still arrive. */
 const CLICK_WAIT_MS = 350;
+/** The same for a touch. */
+const TOUCH_CLICK_WAIT_MS = 1000;
 
 /** A button that opens a list of checkboxes below it. */
 export function MultiFilter({ label, options, value, messages, onChange, bar }: MultiFilterProps) {
@@ -57,12 +59,12 @@ export function MultiFilter({ label, options, value, messages, onChange, bar }: 
     });
     listen("click", closeIfPressedOutside);
     listen("pointercancel", closeIfPressedOutside); // a touch that turned into a scroll
-    // Some mouse and pen presses have no click (a right click, a drag out of the window). A
-    // touch is not timed: its click can come late, and it ends in `pointercancel` otherwise.
+    // Some presses have no click (a right click, a drag out of the window, some touches), so the
+    // wait for it ends. A touch waits longer: its click can come late.
     listen("pointerup", (event) => {
-      if (event.pointerType !== "touch") {
-        noClick = setTimeout(closeIfPressedOutside, CLICK_WAIT_MS);
-      }
+      const wait = event.pointerType === "touch" ? TOUCH_CLICK_WAIT_MS : CLICK_WAIT_MS;
+      clearTimeout(noClick); // a second finger lifting: only one close may be pending
+      noClick = setTimeout(closeIfPressedOutside, wait);
     });
     // On the document: a key sent to the bar, or to nothing, never passes through the control.
     listen("keydown", (event) => {

@@ -322,15 +322,78 @@ test.describe("the multi_select list", () => {
     await expect(ui.region).toHaveAttribute("aria-expanded", "true");
   });
 
-  test("a touch press outside waits for its click, however late", async ({ page }) => {
+  /** The list, open, with the timers of the page stopped: only `page.clock.runFor` moves them. */
+  async function openListWithStoppedClock(page: Page) {
+    // Installed before the page loads, and left running until the page is ready.
+    await page.clock.install();
     const ui = await openList(page);
+    // Far enough ahead that a slow machine cannot have passed it already.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
     const outside = ui.bar.getByText("Period", { exact: true });
-    await outside.dispatchEvent("pointerdown", { pointerType: "touch" });
-    await outside.dispatchEvent("pointerup", { pointerType: "touch" });
-    await page.waitForTimeout(1000); // well past the wait for a click that never comes
+    const send = (type: string, pointerType: string) =>
+      outside.dispatchEvent(type, { pointerType });
+    return { ...ui, send };
+  }
+
+  test("a touch press outside closes it at its click, 400 ms later", async ({ page }) => {
+    const ui = await openListWithStoppedClock(page);
+    await ui.send("pointerdown", "touch");
+    await ui.send("pointerup", "touch");
+    await page.clock.runFor(400);
     await expect(ui.region).toHaveAttribute("aria-expanded", "true");
-    await outside.dispatchEvent("click");
+    await ui.send("click", "touch");
     await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("a touch press outside without a click closes it after 1 s", async ({ page }) => {
+    const ui = await openListWithStoppedClock(page);
+    await ui.send("pointerdown", "touch");
+    await ui.send("pointerup", "touch");
+    await page.clock.runFor(900);
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    await page.clock.runFor(100);
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+  });
+
+  for (const pointerType of ["mouse", "pen"]) {
+    test(`a ${pointerType} press outside waits 350 ms for its click`, async ({ page }) => {
+      const ui = await openListWithStoppedClock(page);
+      await ui.send("pointerdown", pointerType);
+      await ui.send("pointerup", pointerType);
+      await page.clock.runFor(300);
+      await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+      await page.clock.runFor(50);
+      await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+    });
+  }
+
+  test("a cancelled touch press outside closes it at once", async ({ page }) => {
+    const ui = await openListWithStoppedClock(page);
+    await ui.send("pointerdown", "touch");
+    await ui.send("pointercancel", "touch");
+    await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("the next press cancels a pending close", async ({ page }) => {
+    const ui = await openListWithStoppedClock(page);
+    await ui.send("pointerdown", "touch");
+    await ui.send("pointerup", "touch");
+    await page.clock.runFor(500);
+    await ui.send("pointerdown", "touch");
+    await page.clock.runFor(2000);
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("the next press cancels a pending close after two fingers", async ({ page }) => {
+    const ui = await openListWithStoppedClock(page);
+    await ui.send("pointerdown", "touch");
+    await ui.send("pointerdown", "touch");
+    await ui.send("pointerup", "touch");
+    await ui.send("pointerup", "touch");
+    await page.clock.runFor(500);
+    await ui.send("pointerdown", "touch");
+    await page.clock.runFor(2000);
+    await expect(ui.region).toHaveAttribute("aria-expanded", "true");
   });
 
   for (const pointerType of ["mouse", "pen"]) {

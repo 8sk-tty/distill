@@ -55,6 +55,22 @@ describe("filter bar markup", () => {
       '<option value="Retail" selected="">Retail</option>',
     );
   });
+  for (const [name, label] of [
+    ["an empty", ""],
+    ["a whitespace-only", " \t\u3000 "],
+  ] as const) {
+    test(`a filter with ${name} label is named by its id`, () => {
+      const input = raw((filters) => {
+        for (const f of filters) if (f.id === "channel" || f.id === "region") f.label = label;
+      });
+      // The parser hands the label on as written, so the renderer has to deal with it.
+      expect(parse(input).filters?.find((f) => f.id === "channel")?.label).toBe(label);
+      const out = bar({ input });
+      expect(out).toContain('<select aria-label="channel"');
+      expect(out).toContain(">channel<");
+      expect(out).toContain(">region<");
+    });
+  }
   test("select without options offers the values of the data", () => {
     const input = raw((filters) => {
       delete filters.find((f) => f.id === "channel")?.options;
