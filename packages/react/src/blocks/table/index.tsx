@@ -35,6 +35,7 @@ import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
+import { CardView } from "./cards.tsx";
 
 type TableProps = NonNullable<TableBlock["props"]>;
 
@@ -64,16 +65,43 @@ export function TableToolbarSlot(_props: SlotProps): ReactNode {
 
 /**
  * Mount point of the card view, which replaces the rows when the view is "cards". The mobile sort
- * select renders inside it. It also has to report the settled status (`reportSettled`), as the row
- * views do.
+ * select renders inside it. It also reports the settled status (`reportSettled`), as the row views
+ * do.
  */
-export function TableCardViewSlot(_props: SlotProps): ReactNode {
-  return null;
+export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
+  // `tableViewOf` never picks cards without data or for print: `Table()` draws those itself.
+  if (data === undefined || data.kind === "print") return null;
+  return (
+    <CardView
+      data={data}
+      columns={view.columns}
+      tier={view.tier}
+      format={view.format}
+      messages={view.messages}
+      label={view.block.title}
+      scrollElement={view.scrollElement}
+      width={view.width}
+      reportSettled={view.reportSettled}
+      resetKey={resetKeyOf(view, data)}
+      loading={<Loading messages={view.messages} />}
+    />
+  );
 }
 
-/** Which view the table draws. Always rows until the card view exists. */
-function tableViewOf(): TableView {
-  return "rows";
+/** Which view the table draws: cards only on a narrow screen, for a `mobile: "cards"` table with data. */
+function tableViewOf(
+  data: DatasetState | undefined,
+  tier: Tier,
+  target: string,
+  mobile: TableProps["mobile"],
+): TableView {
+  const cards =
+    data !== undefined &&
+    data.kind !== "print" &&
+    tier === "narrow" &&
+    target === "screen" &&
+    mobile === "cards";
+  return cards ? "cards" : "rows";
 }
 
 /**
@@ -111,7 +139,7 @@ export function Table({
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
-  const tableView = tableViewOf();
+  const tableView = tableViewOf(data, tier, target, block.props?.mobile);
   const view: ViewProps = {
     block,
     mode,
