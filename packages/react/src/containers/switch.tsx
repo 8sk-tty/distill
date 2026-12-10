@@ -99,7 +99,10 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
           style={{ minWidth: 0 }}
         >
           {heading ? (
-            <Heading className="ds:break-after-avoid ds:font-semibold">{candidate.label}</Heading>
+            // `styles/print.css` keeps this heading with what follows it.
+            <Heading data-ds-candidate-heading="" className="ds:font-semibold">
+              {candidate.label}
+            </Heading>
           ) : null}
           {renderChild(candidate.node, env.width)}
         </div>

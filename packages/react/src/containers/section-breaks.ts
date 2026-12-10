@@ -107,7 +107,11 @@ export function computePrintBreaks(
         });
         for (const { candidate, heading } of output?.plan.cells ?? []) {
           const show = () => visit(candidate.node, width, topLevel);
-          if (heading) within(switchCellKey(candidate.node.path), show);
+          if (heading)
+            within(switchCellKey(candidate.node.path), () => {
+              underHeading = true;
+              show();
+            });
           else show();
         }
         return;
