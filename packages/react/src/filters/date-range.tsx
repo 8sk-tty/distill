@@ -3,18 +3,34 @@ import type { Messages } from "../internal/contracts.ts";
 import { BARE_FIELDSET, COLUMN, FIELD, LABEL } from "./classes.ts";
 
 type Range = { from?: string; to?: string };
+/** The two inputs; `""` is an empty one. */
+type Draft = { from: string; to: string };
 
 /** A four-digit year. While one is typed, a date input reports years such as 0002 and 0020. */
 const WHOLE_YEAR = /^[1-9]\d{3}-/;
 
+/** Whether the user changed this end to a date whose year is not complete. */
+const halfTyped = (date: string, applied: string) =>
+  date !== "" && date !== applied && !WHOLE_YEAR.test(date);
+
 /**
- * What to do with the two inputs (`""` is an empty one): `value` is the range to send, absent
- * while a year is still being typed or when the start is after the end.
+ * What to do with the two inputs: `value` is the range to send, absent while a year is still
+ * being typed or when the start is after the end. An end that equals the `applied` one was not
+ * typed by the user, so its year is taken as it is.
  */
-export function rangeEdit(from: string, to: string): { disordered: boolean; value?: Range } {
-  if ([from, to].some((d) => d !== "" && !WHOLE_YEAR.test(d))) return { disordered: false };
+export function rangeEdit(
+  from: string,
+  to: string,
+  applied: Draft = { from: "", to: "" },
+): { disordered: boolean; value?: Range } {
+  if (halfTyped(from, applied.from) || halfTyped(to, applied.to)) return { disordered: false };
   if (from !== "" && to !== "" && from > to) return { disordered: true };
   return { disordered: false, value: { ...(from && { from }), ...(to && { to }) } };
+}
+
+/** What the inputs show once the focus has left: only a draft with an error to show is kept. */
+export function draftAfterLeave(draft: Draft, applied: Draft): Draft {
+  return rangeEdit(draft.from, draft.to, applied).disordered ? draft : applied;
 }
 
 export interface DateRangeFilterProps {
@@ -34,22 +50,22 @@ export function DateRangeFilter({ label, value, messages, onChange }: DateRangeF
   const id = useId();
   const labelId = `${id}label`;
   const errorId = `${id}error`;
-  const { disordered } = rangeEdit(draft.from, draft.to);
+  const { disordered } = rangeEdit(draft.from, draft.to, { from, to });
 
-  // Follow the value when it changes. When the focus leaves, also drop an edit that was sent but
-  // not taken over (a controlled parent can refuse it).
+  // Follow the value when it changes. When the focus leaves, also drop an edit that is not
+  // applied: half typed, or sent but not taken over (a controlled parent can refuse it).
   useEffect(() => {
     const moved = seen.current.from !== from || seen.current.to !== to;
     const left = seen.current.leaves !== leaves;
     seen.current = { from, to, leaves };
-    if (!moved && !left) return;
-    setDraft((d) => (moved || rangeEdit(d.from, d.to).value ? { from, to } : d));
+    if (moved) setDraft({ from, to });
+    else if (left) setDraft((d) => draftAfterLeave(d, { from, to }));
   }, [from, to, leaves]);
 
   const edit = (end: "from" | "to", date: string) => {
     const next = { ...draft, [end]: date };
     setDraft(next);
-    const { value: range } = rangeEdit(next.from, next.to);
+    const { value: range } = rangeEdit(next.from, next.to, { from, to });
     if (range) onChange(range);
   };
   const input = (end: "from" | "to", name: string) => (

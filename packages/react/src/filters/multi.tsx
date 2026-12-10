@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";
 import { IconChevronDown } from "../ui/icons.tsx";
 import { BARE_FIELDSET, BUTTON, COLUMN, FOCUS_RING, LABEL } from "./classes.ts";
@@ -11,9 +11,13 @@ export interface MultiFilterProps {
   onChange(value: string[]): void;
 }
 
+/** How long after a press ends its `click` may still arrive. */
+const CLICK_WAIT_MS = 350;
+
 /** A button that opens a list of checkboxes below it. */
 export function MultiFilter({ label, options, value, messages, onChange }: MultiFilterProps) {
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
   const labelId = `${id}label`;
@@ -22,6 +26,52 @@ export function MultiFilter({ label, options, value, messages, onChange }: Multi
   const picked = new Set(value);
   // a checkbox for an empty string would have no name
   const shown = options.filter((o) => o !== "");
+
+  // Close the list once the user is elsewhere; the focus stays where they put it. `focusin`, not
+  // blur: Safari focuses nothing on a click inside, and that must not close the list.
+  useEffect(() => {
+    const control = root.current;
+    if (!open || !control) return;
+    // A press outside closes the list once its click has arrived. The list is in the page flow:
+    // closing earlier would move a button below it away from the pointer, and the click would
+    // be lost.
+    let pressedOutside = false;
+    let noClick: ReturnType<typeof setTimeout> | undefined;
+    const listening = new AbortController();
+    const listen = (type: string, listener: (event: Event) => void) =>
+      control.ownerDocument.addEventListener(type, listener, {
+        capture: true,
+        signal: listening.signal,
+      });
+    const closeIfPressedOutside = () => {
+      if (pressedOutside) setOpen(false);
+    };
+    listen("pointerdown", (event) => {
+      clearTimeout(noClick);
+      pressedOutside = !event.composedPath().includes(control);
+    });
+    listen("click", closeIfPressedOutside);
+    listen("pointercancel", closeIfPressedOutside); // a touch that turned into a scroll
+    // Some presses have no click (a right click, a drag out of the window). A touch sends its
+    // click after `pointerup`, so wait for it.
+    listen("pointerup", () => {
+      noClick = setTimeout(closeIfPressedOutside, CLICK_WAIT_MS);
+    });
+    // a native popup can swallow the end of a press; the keyboard must still close the list
+    listen("keydown", () => {
+      pressedOutside = false;
+    });
+    listen("focusin", (event) => {
+      const path = event.composedPath();
+      // A press on text that takes no focus (a choice's label) focuses an ancestor, the bar.
+      if (pressedOutside || path.includes(control) || (path[0] as Node).contains(control)) return;
+      setOpen(false);
+    });
+    return () => {
+      listening.abort();
+      clearTimeout(noClick);
+    };
+  }, [open]);
 
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || !open) return;
@@ -34,7 +84,7 @@ export function MultiFilter({ label, options, value, messages, onChange }: Multi
     onChange(options.filter((o) => (o === option ? checked : picked.has(o))));
 
   return (
-    <div className={COLUMN}>
+    <div ref={root} className={COLUMN}>
       <span id={labelId} className={LABEL}>
         {label}
       </span>
