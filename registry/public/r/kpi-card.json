@@ -4,7 +4,10 @@
   "type": "registry:component",
   "title": "Distill KPI Card",
   "description": "A custom Distill block that shows one number with its change from the previous period.",
-  "dependencies": ["@8sk-tty/distill", "zod@^4.0.0"],
+  "dependencies": [
+    "@8sk-tty/distill",
+    "zod@^4.0.0"
+  ],
   "files": [
     {
       "path": "items/kpi-card/kpi-card.tsx",

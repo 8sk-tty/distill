@@ -22,6 +22,7 @@
     "schema/v1.json",
     "packages/schema/v1.json",
     "samples/**",
-    "packages/schema/test/fixtures/**"
+    "packages/schema/test/fixtures/**",
+    "registry/public/r/**"
   ]
 }
