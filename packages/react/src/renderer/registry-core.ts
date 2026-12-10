@@ -2,7 +2,7 @@
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
 import type { ComponentType } from "react";
 import type { z } from "zod";
-import type { BlockRegistry } from "../internal/contracts.ts";
+import { isLeafBlockType, type BlockRegistry } from "../internal/contracts.ts";
 import type { BlockComponentProps, BlockDefinition, DatasetState } from "../types.ts";
 
 /**
@@ -37,6 +37,7 @@ export function isAsyncBlock(
   const b = node.block;
   if (b.type === "grid" || b.type === "switch") return false;
   if (b.type === "custom") return registry.custom.get(b.name)?.async ?? false;
+  if (!isLeafBlockType(b.type)) return false;
   const a = registry.leaves[b.type].async;
   return typeof a === "function" ? a(node, data) : a;
 }

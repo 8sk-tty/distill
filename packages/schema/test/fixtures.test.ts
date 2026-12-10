@@ -33,6 +33,85 @@ function codesOf(r: ParseResult): DiagnosticCode[] {
 
 const opts = { blocks: [funnelBlock] };
 
+type Parsed = Extract<ParseResult, { success: true }>;
+
+function blockById(r: Parsed, id: string) {
+  const n = collect(r.document.root).find((x) => x.status === "ok" && x.block.id === id);
+  if (n?.status !== "ok") throw new Error(`block ${id} not ok`);
+  return n.block;
+}
+
+/** The meta field is removed; the rest of meta is kept. */
+function metaDropped(field: string, code: DiagnosticCode = "field_dropped"): Expectation {
+  return {
+    outcome: "dropped",
+    codes: [code],
+    check: (r) => {
+      expect(r.document.meta).not.toHaveProperty(field);
+      expect(r.document.meta.subtitle).toBe("kept");
+    },
+  };
+}
+
+function reportBecomes(code: DiagnosticCode, report: object | undefined): Expectation {
+  return {
+    outcome: "dropped",
+    codes: [code],
+    ok: ["sibling"],
+    check: (r) => expect(r.document.report).toEqual(report),
+  };
+}
+
+/** The filter is kept without its `defaultValue`. */
+function defaultRemoved(): Expectation {
+  return {
+    outcome: "dropped",
+    codes: ["filter_default_invalid"],
+    check: (r) => {
+      expect(r.document.filters.map((f) => f.id)).toEqual(["f"]);
+      expect(r.document.filters[0]).not.toHaveProperty("defaultValue");
+    },
+  };
+}
+
+/** The remaining filters, as [id, bound fields]. */
+function filtersBecome(code: DiagnosticCode, expected: [string, string[]][]): Expectation {
+  return {
+    outcome: "dropped",
+    codes: [code],
+    check: (r) =>
+      expect(r.document.filters.map((f) => [f.id, f.bindings.map((b) => b.field)])).toEqual(
+        expected,
+      ),
+  };
+}
+
+/** The block is kept, with exactly these props. */
+function propsBecome(id: string, code: DiagnosticCode, props: object): Expectation {
+  return {
+    outcome: "dropped",
+    codes: [code],
+    ok: [id, "sibling"],
+    check: (r) => {
+      const b = blockById(r, id) as { props?: object };
+      expect(b.props ?? {}).toEqual(props);
+    },
+  };
+}
+
+function totalRowKeeps(keys: string[]): Expectation {
+  return {
+    outcome: "diagnostic",
+    codes: ["column_not_found"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      const b = blockById(r, "t");
+      if (b.type !== "table") throw new Error("not a table");
+      expect(Object.keys(b.props?.totalRow?.values ?? {})).toEqual(keys);
+    },
+  };
+}
+
 const INVALID: Record<string, Expectation> = {
   "fatal-not-object": { outcome: "fatal", codes: ["document_not_object"] },
   "fatal-version-2": { outcome: "fatal", codes: ["unsupported_version"] },
@@ -268,9 +347,94 @@ const INVALID: Record<string, Expectation> = {
   "dataset-unknown-key": { outcome: "ignored", codes: ["unknown_key"], ok: ["t"] },
   "column-unknown-key": { outcome: "ignored", codes: ["unknown_key"], ok: ["t"] },
   "document-unknown-key": { outcome: "ignored", codes: ["unknown_key"] },
+
+  // v0.2 (ADR 0002 D)
+  "meta-period-from-missing": metaDropped("period"),
+  "meta-period-format-bad": metaDropped("period"),
+  "meta-period-unknown-key": {
+    outcome: "ignored",
+    codes: ["unknown_key"],
+    check: (r) =>
+      expect(r.document.meta).toEqual({
+        title: "t",
+        subtitle: "kept",
+        period: { from: "2026-01-01", to: "2026-01-31" },
+      }),
+  },
+  "meta-author-empty": metaDropped("author"),
+  "meta-author-too-long": metaDropped("author"),
+  "meta-author-newline": metaDropped("author"),
+  "meta-author-bidi": metaDropped("author"),
+  "meta-confidentiality-too-long": metaDropped("confidentiality"),
+  "meta-confidentiality-c1-control": metaDropped("confidentiality"),
+  "meta-confidentiality-line-separator": metaDropped("confidentiality"),
+  "meta-confidentiality-arabic-letter-mark": metaDropped("confidentiality"),
+
+  "report-not-object": reportBecomes("field_dropped", undefined),
+  "report-cover-not-boolean": reportBecomes("field_dropped", { pageNumbers: true }),
+  "report-page-numbers-not-boolean": reportBecomes("field_dropped", { cover: true }),
+  "report-unknown-key": reportBecomes("unknown_key", { cover: true }),
+  "report-x-key": reportBecomes("unknown_key", {}),
+
+  "filter-default-number": defaultRemoved(),
+  "filter-default-number-array": defaultRemoved(),
+  "filter-default-range-unknown-key": defaultRemoved(),
+
+  "stack-direction-bad": propsBecome("st", "field_dropped", { gap: "lg" }),
+  "stack-gap-bad": propsBecome("st", "field_dropped", {}),
+  "stack-align-bad": propsBecome("st", "field_dropped", {}),
+  "stack-unknown-key": propsBecome("st", "unknown_key", {}),
+  "stack-children-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "section-numbered-not-boolean": propsBecome("se", "field_dropped", {}),
+  "section-unknown-key": propsBecome("se", "unknown_key", {}),
+  "section-children-missing": {
+    outcome: "fallback",
+    codes: ["block_invalid"],
+    invalid: ["root.children[0]"],
+    ok: ["sibling"],
+  },
+  "page-break-props": {
+    outcome: "ignored",
+    codes: ["unknown_key"],
+    ok: ["pb", "sibling"],
+    check: (r) => expect(blockById(r, "pb")).not.toHaveProperty("props"),
+  },
+  "root-stack": { outcome: "fallback", codes: ["root_not_container"], invalid: ["root"] },
+  "root-section": { outcome: "fallback", codes: ["root_not_container"], invalid: ["root"] },
+
+  "table-total-row-values-missing": propsBecome("t", "field_dropped", {}),
+  "table-total-row-value-boolean": propsBecome("t", "field_dropped", { totalRow: { values: {} } }),
+  "table-total-row-label-not-string": propsBecome("t", "field_dropped", {
+    totalRow: { values: {} },
+  }),
+  "table-total-row-unknown-key": propsBecome("t", "unknown_key", { totalRow: { values: {} } }),
+  "table-frozen-columns-negative": propsBecome("t", "field_dropped", {}),
+  "table-frozen-columns-float": propsBecome("t", "field_dropped", {}),
+  "table-mobile-unknown": propsBecome("t", "field_dropped", {}),
+  "table-csv-not-boolean": propsBecome("t", "field_dropped", {}),
 };
 
 const SEMANTIC: Record<string, Expectation> = {
+  // v0.2 (ADR 0002 D)
+  "period-impossible-date": metaDropped("period", "period_invalid"),
+  "period-reversed": metaDropped("period", "period_invalid"),
+  "filter-duplicate-id": filtersBecome("filter_duplicate_id", [["other", ["region"]]]),
+  "filter-binding-dataset-missing": filtersBecome("filter_binding_invalid", []),
+  "filter-binding-column-missing": filtersBecome("filter_binding_invalid", [["f", ["region"]]]),
+  "filter-binding-type-mismatch": filtersBecome("filter_binding_invalid", []),
+  "filter-binding-ref-without-options": filtersBecome("filter_binding_invalid", []),
+  "filter-binding-option-not-numeric": filtersBecome("filter_binding_invalid", []),
+  "filter-default-shape-mismatch": defaultRemoved(),
+  "filter-default-not-in-options": defaultRemoved(),
+  "filter-default-date-impossible": defaultRemoved(),
+  "table-total-row-unknown-column": totalRowKeeps(["amount"]),
+  "table-total-row-prototype-keys": totalRowKeeps(["amount"]),
+
   "duplicate-id": {
     outcome: "fallback",
     codes: ["duplicate_id"],

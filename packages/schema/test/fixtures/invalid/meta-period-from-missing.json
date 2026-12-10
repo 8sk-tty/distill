@@ -1,0 +1,23 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t",
+    "subtitle": "kept",
+    "period": {
+      "to": "2026-01-31"
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "se",
+        "type": "section",
+        "title": "S",
+        "props": {
+          "level": 2
+        },
+        "children": [
+          {
+            "id": "c",
+            "type": "markdown",
+            "props": {
+              "content": "ok"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

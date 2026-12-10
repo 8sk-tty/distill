@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "st",
+        "type": "stack",
+        "props": {
+          "align": "baseline"
+        },
+        "children": [
+          {
+            "id": "c",
+            "type": "markdown",
+            "props": {
+              "content": "ok"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

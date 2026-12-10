@@ -1,0 +1,21 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t",
+    "subtitle": "kept",
+    "confidentiality": "a\u2028b"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}
