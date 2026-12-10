@@ -243,6 +243,28 @@ describe("csv: file name", () => {
     expect(csvFileName("   ", " . ")).toBe("table.csv");
   });
 
+  test("a title with no visible character falls back to the id", () => {
+    for (const unseen of ["\u200B", "\u200D", "\u2060", "\u00AD"]) {
+      expect(csvFileName(unseen, "orders")).toBe("orders.csv");
+      expect(csvFileName(` . ${unseen}${unseen} .${unseen} `, "orders")).toBe("orders.csv");
+    }
+    expect(csvFileName("\u200B\u200D\u2060\u00AD", "orders")).toBe("orders.csv");
+  });
+
+  test("an id with no visible character gives table.csv", () => {
+    expect(csvFileName(undefined, "\u200B")).toBe("table.csv");
+    expect(csvFileName("\u2060", " .\u00AD\u200D. ")).toBe("table.csv");
+  });
+
+  test("a cut that leaves no visible character counts as nothing left", () => {
+    expect(csvFileName(`${"\u200B".repeat(100)}abc`, "orders")).toBe("orders.csv");
+    expect(csvFileName(undefined, `${"\u00AD".repeat(100)}abc`)).toBe("table.csv");
+  });
+
+  test("invisible characters around visible text stay", () => {
+    expect(csvFileName("\u200BQ1\u2060", "t1")).toBe("\u200BQ1\u2060.csv");
+  });
+
   test("trimmed before the cut, and the end again after it", () => {
     expect(csvFileName(`   ${"a".repeat(100)}`, "t1")).toBe(`${"a".repeat(100)}.csv`);
     expect(csvFileName(`${"a".repeat(99)} b`, "t1")).toBe(`${"a".repeat(99)}.csv`);
