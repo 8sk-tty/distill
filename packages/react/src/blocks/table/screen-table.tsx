@@ -204,7 +204,11 @@ function InnerScrollTable(props: LayoutProps) {
     <ScrollRegion
       label={label}
       className="ds:relative ds:overflow-auto"
-      style={{ maxHeight: SCROLLER_MAX_HEIGHT_PX }}
+      // Scrolling something into view (keyboard focus) must stop above the pinned total row.
+      style={{
+        maxHeight: SCROLLER_MAX_HEIGHT_PX,
+        scrollPaddingBottom: total ? ROW_HEIGHT_PX : undefined,
+      }}
       regionRef={scrollerRef}
     >
       <TableElement
