@@ -37,8 +37,30 @@ interface Node {
 const HEADER =
   "<!-- packages/schema/scripts/generate-reference.ts が生成したファイル。直接編集しない。 -->";
 
-function build(document: Schema): Record<string, string> {
+/** Every field written inside a schema, as a pointer from it. `$ref`s are not followed. */
+function fieldPointers(schema: unknown, at = ""): string[] {
+  if (typeof schema !== "object" || schema === null) return [];
+  return Object.entries(schema).flatMap(([key, value]) => {
+    if (key !== "properties") return fieldPointers(value, `${at}/${key}`);
+    return Object.entries(value as Record<string, unknown>).flatMap(([name, child]) => {
+      const pointer = `${at}/properties/${name}`;
+      return [pointer, ...fieldPointers(child, pointer)];
+    });
+  });
+}
+
+function build(document: Schema) {
   const root: Node = { schema: document, at: "" };
+  /** The fields that have a row on some page, by JSON pointer. */
+  const rendered = new Set<string>();
+  /** Fields that are not written again, each with the one whose row is shown in its place. */
+  const repeats: [copy: string, shown: string][] = [];
+
+  /** `copy` has the same schema as the one at `shown`, so its fields are not written again. */
+  function repeatsFields(copy: Node, shown: string) {
+    for (const path of fieldPointers(copy.schema))
+      repeats.push([`${copy.at}${path}`, `${shown}${path}`]);
+  }
 
   function resolve(node: Node): Node {
     const name = node.schema.$ref?.replace("#/$defs/", "");
@@ -142,7 +164,10 @@ function build(document: Schema): Record<string, string> {
     return [
       "| フィールド | 型 | 必須 | 制約 | 説明 |",
       "| --- | --- | --- | --- | --- |",
-      ...names.map((name) => row(object, name, base)),
+      ...names.map((name) => {
+        rendered.add(`${object.at}/properties/${name}`);
+        return row(object, name, base);
+      }),
     ].join("\n");
   }
 
@@ -166,7 +191,10 @@ function build(document: Schema): Record<string, string> {
   /** One section for every object reachable from a field. */
   function sections(object: Node, name: string, path: string, base: string): string[] {
     return objectsIn(field(object, name), path).flatMap(({ object: inner, path: at }) => {
-      if (isFormat(inner)) return [];
+      if (isFormat(inner)) {
+        repeatsFields(inner, formatNode.at);
+        return [];
+      }
       const kind = kindOf(inner);
       const own = [
         kind === undefined ? `## ${code(at)}` : `## ${code(at)}（${code(kind)}）`,
@@ -196,6 +224,13 @@ function build(document: Schema): Record<string, string> {
     const own = Object.keys(block.schema.properties!).filter(
       (name) => !common.includes(name) || row(block, name, base) !== row(grid, name, base),
     );
+    // The rest is on blocks.md: a common field's own row, and everything inside it.
+    for (const name of common) {
+      const at = `${block.at}/properties/${name}`;
+      const shown = `${grid.at}/properties/${name}`;
+      if (!own.includes(name)) repeats.push([at, shown]);
+      repeatsFields({ schema: block.schema.properties![name]!, at }, shown);
+    }
     return page(
       `# ${code(kindOf(block))} ブロック`,
       describe(block.at),
@@ -287,12 +322,28 @@ function build(document: Schema): Record<string, string> {
     ),
   };
   for (const block of blocks) files[`blocks/${kindOf(block)}.md`] = blockPage(block);
-  return files;
+
+  // A root can be written out again (`switch`); it is on the page of its kind.
+  for (const option of options(rootField("root"))) {
+    const block = blocks.find((b) => JSON.stringify(b.schema) === JSON.stringify(option.schema));
+    if (block) repeatsFields(option, block.at);
+  }
+  // In the order they were noted, so that a copy of a copy is reached too. A row stands for
+  // another field only when it says the same thing.
+  for (const [copy, shown] of repeats)
+    if (rendered.has(shown) && descriptions[copy] === descriptions[shown]) rendered.add(copy);
+
+  return { files, rendered };
+}
+
+/** The reference pages, and the JSON pointers of the fields they show. */
+export function buildReference() {
+  return build(toJSONSchema() as Schema);
 }
 
 /** The reference as file contents, keyed by path under docs/reference/. */
 export function generateReference(): Record<string, string> {
-  return build(toJSONSchema() as Schema);
+  return buildReference().files;
 }
 
 if (import.meta.main) {
