@@ -255,6 +255,13 @@ describe("v0.2 notes", () => {
     expect(marked(indexLine("blocks.md"))).toEqual(listedBlocks);
   });
 
+  // `filters` also has a page of its own, which carries the note the way a block page does.
+  test("marks the filters page at the top, and names v0.2 only there", () => {
+    const top = generateReference()["filters.md"]!.split("\n## ")[0]!;
+    expect(top).toContain(`（${NOTE}）`);
+    expect(top.match(/v0\.2/g)).toHaveLength(1);
+  });
+
   test("fails on a listed feature that the schema does not have", () => {
     const schema = structuredClone(toJSONSchema());
     const { meta } = schema.properties as { meta: { properties: Record<string, unknown> } };

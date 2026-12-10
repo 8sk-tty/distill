@@ -9,7 +9,7 @@ const BLOCK_TYPES = ["stack", "section", "page_break"] as const;
 const TABLE_PROPS = ["totalRow", "frozenColumns", "mobile", "csv"] as const;
 
 /** Every v0.2 feature, in the order they are reported. */
-const V02_FEATURES = [
+export const V02_FEATURES = [
   "report",
   ...META_FIELDS.map((field) => `meta.${field}` as const),
   "filters",

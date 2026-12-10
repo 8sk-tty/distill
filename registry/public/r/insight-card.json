@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "insight-card",
+  "type": "registry:component",
+  "title": "Distill Insight Card",
+  "description": "A custom Distill block that shows a written summary with its good and bad points as plain text.",
+  "dependencies": ["@8sk-tty/distill", "zod@^4.0.0"],
+  "files": [
+    {
+      "path": "items/insight-card/insight-card.tsx",
+      "type": "registry:component",
+      "content": "// A custom Distill block: a written summary with its good and bad points. Copy this file into your\n// app and edit it.\n//\n//   <DistillRenderer document={doc} blocks={[insightCard]} />\n//\n//   { \"id\": \"review\", \"type\": \"custom\", \"name\": \"insight-card\", \"title\": \"今月の考察\",\n//     \"props\": { \"summary\": \"受注は伸びた。\", \"highlights\": [{ \"text\": \"新規の受注が増えた\" }] } }\n//\n// The text is shown as plain text: HTML or markdown in it is not interpreted.\n// Styled with your Tailwind theme and shadcn variables (card, border, muted-foreground, destructive).\n// Next.js App Router: the module that passes `blocks` to DistillRenderer needs \"use client\".\nimport { type BlockComponentProps, defineBlock } from \"@8sk-tty/distill\";\nimport { z } from \"zod\";\n\nconst points = z.array(z.object({ text: z.string().min(1) })).nullish();\n\nexport const insightCardProps = z.object({\n  summary: z.string().min(1),\n  highlights: points,\n  concerns: points,\n});\n\nfunction Points(props: { label: string; items: z.output<typeof points>; tone: string }) {\n  if (!props.items?.length) return null;\n  return (\n    <div className=\"mt-3\">\n      <p className={`text-sm font-medium ${props.tone}`}>{props.label}</p>\n      <ul className=\"mt-1 list-disc pl-5 text-sm\">\n        {props.items.map((item, i) => (\n          // The list is replaced as a whole with the document, so the position identifies an item.\n          <li key={i}>{item.text}</li>\n        ))}\n      </ul>\n    </div>\n  );\n}\n\nfunction InsightCard({ block }: BlockComponentProps<z.output<typeof insightCardProps>>) {\n  const { summary, highlights, concerns } = block.props;\n  return (\n    <div className=\"rounded-lg border border-border bg-card p-4 text-card-foreground\">\n      {block.title ? <h3 className=\"font-semibold\">{block.title}</h3> : null}\n      <p className=\"mt-2 text-sm whitespace-pre-wrap\">{summary}</p>\n      <Points label=\"良い点\" items={highlights} tone=\"text-muted-foreground\" />\n      <Points label=\"気になる点\" items={concerns} tone=\"text-destructive\" />\n    </div>\n  );\n}\n\nexport const insightCard = defineBlock({\n  name: \"insight-card\",\n  props: insightCardProps,\n  component: InsightCard,\n});\n"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "kpi-card",
+  "type": "registry:component",
+  "title": "Distill KPI Card",
+  "description": "A custom Distill block that shows one number with its change from the previous period.",
+  "dependencies": ["@8sk-tty/distill", "zod@^4.0.0"],
+  "files": [
+    {
+      "path": "items/kpi-card/kpi-card.tsx",
+      "type": "registry:component",
+      "content": "// A custom Distill block: one number with its change. Copy this file into your app and edit it.\n//\n//   <DistillRenderer document={doc} blocks={[kpiCard]} />\n//\n//   { \"id\": \"orders\", \"type\": \"custom\", \"name\": \"kpi-card\", \"title\": \"受注件数\",\n//     \"props\": { \"value\": 1240, \"unit\": \"件\", \"change\": 0.12 } }\n//\n// Styled with your Tailwind theme and shadcn variables (card, border, muted-foreground, destructive).\n// Next.js App Router: the module that passes `blocks` to DistillRenderer needs \"use client\".\nimport { type BlockComponentProps, defineBlock } from \"@8sk-tty/distill\";\nimport { z } from \"zod\";\n\nexport const kpiCardProps = z.object({\n  /** The number to show. `null` means there is no value. */\n  value: z.number().nullable(),\n  /** Text after the number. */\n  unit: z.string().nullish(),\n  /** Change from the previous period as a ratio: 0.12 is +12%. */\n  change: z.number().nullish(),\n  /** A short line under the number. */\n  note: z.string().nullish(),\n});\n\nfunction KpiCard({ block, format }: BlockComponentProps<z.output<typeof kpiCardProps>>) {\n  const { value, unit, change, note } = block.props;\n  const changeText =\n    typeof change === \"number\"\n      ? format.number(change, {\n          style: \"percent\",\n          signDisplay: \"exceptZero\",\n          maximumFractionDigits: 1,\n        })\n      : null;\n  // The colour follows the text: a fall that is rounded to 0% has no minus sign and is not red.\n  const fell = changeText !== null && /[-−]/.test(changeText);\n  return (\n    <div className=\"rounded-lg border border-border bg-card p-4 text-card-foreground\">\n      {block.title ? <h3 className=\"text-sm text-muted-foreground\">{block.title}</h3> : null}\n      <p className=\"mt-1 text-3xl font-semibold tabular-nums\">\n        {format.number(value)}\n        {unit && value !== null ? <span className=\"text-base font-normal\">{unit}</span> : null}\n      </p>\n      {changeText !== null ? (\n        <p className={`text-sm ${fell ? \"text-destructive\" : \"text-muted-foreground\"}`}>\n          {changeText}\n        </p>\n      ) : null}\n      {note ? <p className=\"mt-2 text-sm text-muted-foreground\">{note}</p> : null}\n    </div>\n  );\n}\n\nexport const kpiCard = defineBlock({ name: \"kpi-card\", props: kpiCardProps, component: KpiCard });\n"
+    }
+  ]
+}

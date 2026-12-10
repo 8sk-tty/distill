@@ -423,7 +423,7 @@ function build(document: Schema) {
     "filters.md": page(
       "filters.md",
       "# フィルタ",
-      describe("/properties/filters"),
+      describe("/properties/filters") + v02Note("/properties/filters"),
       "フィルタどうしは、すべてに合う行に絞り込む（AND）。空の値は絞り込まない。フィルタは認可の仕組みではない。",
       ...sections(root, "filters", "filters", ""),
     ),
