@@ -105,6 +105,57 @@ describe("constraints", () => {
     const edit = (author: Node) => (author.anyOf = [{ type: "array", items: { multipleOf: 2 } }]);
     expect(() => withAuthor(edit)).toThrow("multipleOf");
   });
+
+  /** The reference of a schema whose `meta.author` is a string with only these keywords added. */
+  function withAuthorAs(keywords: Node) {
+    return withAuthor((author) => {
+      for (const key of Object.keys(author)) delete author[key];
+      Object.assign(author, { type: "string" }, keywords);
+    });
+  }
+
+  const notShown = (keyword: string, at: string) =>
+    `does not show the constraint "${keyword}" at "${at}"`;
+  const longPattern = `^${"a".repeat(40)}$`;
+
+  // A row shows only its field's own constraints.
+  test.each<[string, Node, string, string]>([
+    ["items", { items: { minLength: 1 } }, "minLength", "/items"],
+    ["an anyOf member", { anyOf: [{ pattern: longPattern }] }, "pattern", "/anyOf/0"],
+    ["a oneOf member", { oneOf: [{ format: "date-time" }] }, "format", "/oneOf/0"],
+    [
+      "additionalProperties",
+      { additionalProperties: { minimum: 0 } },
+      "minimum",
+      "/additionalProperties",
+    ],
+    ["propertyNames", { propertyNames: { maxLength: 1 } }, "maxLength", "/propertyNames"],
+    [
+      "patternProperties",
+      { patternProperties: { "^a": { maximum: 1 } } },
+      "maximum",
+      "/patternProperties/^a",
+    ],
+    // The `$ref` is followed, and what is written next to it is lost.
+    ["a field next to $ref", { $ref: "#/$defs/__schema1", minItems: 1 }, "minItems", ""],
+  ])("fails on a constraint in %s", (_, keywords, keyword, path) => {
+    const at = `/properties/meta/properties/author${path}`;
+    expect(() => withAuthorAs(keywords)).toThrow(notShown(keyword, at));
+  });
+
+  test("fails on a constraint on a $defs root", () => {
+    const schema = structuredClone(toJSONSchema());
+    (schema.$defs as Record<string, Node>).__schema1!.minItems = 1;
+    expect(() => generateReference(schema)).toThrow(notShown("minItems", "/$defs/__schema1"));
+  });
+
+  // Left out of the constraint column on purpose; the description covers them.
+  test.each<[string, Node]>([
+    ["a pattern next to format", { format: "date-time", pattern: "^a$" }],
+    ["a pattern over 40 characters", { pattern: longPattern }],
+  ])("accepts %s on a field", (_, keywords) => {
+    expect(() => withAuthorAs(keywords)).not.toThrow();
+  });
 });
 
 describe("generated reference", () => {
