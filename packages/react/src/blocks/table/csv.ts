@@ -10,6 +10,10 @@ const NEEDS_QUOTES = /[",\r\n]/;
 // can read as another file type. Not all format characters: emoji and Persian text need ZWJ / ZWNJ.
 const NOT_IN_FILE_NAMES = /[\p{Cc}\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069<>:"/\\|?*]/gu;
 const FILE_NAME_MAX_CODE_POINTS = 100;
+// Whitespace and dots at either end. The lookbehind lets the end match start only where such a run
+// starts; without it a long run of spaces inside a title takes quadratic time.
+const LEADING_BLANKS = /^[\s.]+/;
+const TRAILING_BLANKS = /(?<![\s.])[\s.]+$/;
 
 /** One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. */
 function field(value: string | number | boolean): string {
@@ -37,11 +41,16 @@ export function toCsv(columns: readonly Column[], rows: readonly Row[]): string 
   return BOM + records.map((record) => `${record.join(",")}\r\n`).join("");
 }
 
+/** What a title or an id gives to the file name; empty when nothing usable is left. */
 function fileNamePart(text: string): string {
+  const trimmed = text
+    .replace(NOT_IN_FILE_NAMES, "")
+    .replace(LEADING_BLANKS, "")
+    .replace(TRAILING_BLANKS, "");
   // `Array.from` splits by code point, so a surrogate pair is never cut in half.
-  return Array.from(text.replace(NOT_IN_FILE_NAMES, ""))
-    .slice(0, FILE_NAME_MAX_CODE_POINTS)
-    .join("");
+  const cut = Array.from(trimmed).slice(0, FILE_NAME_MAX_CODE_POINTS).join("");
+  // The cut can leave a space or a dot at the end.
+  return cut.replace(TRAILING_BLANKS, "");
 }
 
 export function csvFileName(title: string | undefined, id: string): string {
