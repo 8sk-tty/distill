@@ -54,7 +54,10 @@ interface ViewProps {
 
 type SlotProps = ViewProps & { data: DatasetState | undefined };
 
-/** Mount point of the table toolbar (CSV export, view toggle), above the rows. */
+/**
+ * Mount point of the table toolbar (CSV export, view toggle), above the rows. The mobile sort select
+ * is not here: it renders inside `TableCardViewSlot`.
+ */
 export function TableToolbarSlot(_props: SlotProps): ReactNode {
   return null;
 }
