@@ -60,6 +60,15 @@ export function frozenOffsets(columns: readonly Column[], requested: number | un
   return offsets;
 }
 
+/** How much of the left side the frozen columns cover; undefined when nothing is frozen. */
+export function frozenWidthPx(
+  columns: readonly Column[],
+  offsets: readonly number[],
+): number | undefined {
+  const last = offsets.length - 1;
+  return last < 0 ? undefined : offsets[last]! + columnWidthPx(columns[last]!);
+}
+
 /** Attributes of a frozen cell; none for a cell that scrolls. */
 export function frozenAttrs(left: number | undefined) {
   return left === undefined ? {} : { "data-distill-frozen": "", style: { left } };
