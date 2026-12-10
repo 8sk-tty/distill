@@ -245,6 +245,28 @@ describe("context for the children", () => {
   });
 });
 
+describe("KPI grid title", () => {
+  const kpi = {
+    id: "k",
+    type: "kpi_grid",
+    title: "KPIs",
+    props: { items: [{ label: "L", value: 1 }] },
+  };
+
+  test("h3 outside any section", () => {
+    expect(headings(render(doc([kpi])))).toEqual([["h3", "KPIs"]]);
+  });
+
+  test("one level below the section around it", () => {
+    const html = render(doc([section("A", [section("B", [kpi])])]));
+    expect(headings(html)).toEqual([
+      ["h2", "1 A"],
+      ["h3", "1.1 B"],
+      ["h4", "KPIs"],
+    ]);
+  });
+});
+
 describe("nesting", () => {
   test("6 levels of mixed containers render down to the leaf", () => {
     const stack = (id: string, children: Raw[]) => ({ id, type: "stack", children });

@@ -113,6 +113,43 @@ describe("layout", () => {
   });
 });
 
+describe("page_break in a horizontal stack renders nothing (ADR 0002 D-4)", () => {
+  const pageBreak = okNode("pb", { type: "page_break" });
+  const children = [okNode("a"), pageBreak, okNode("b")];
+
+  test.each(["wide", "narrow"] as const)("no slot at the %s tier", (tier) => {
+    const { html, widths } = render(children, { props: horizontal, tier });
+    expect(html).not.toContain(pageBreak.path);
+    expect(widths).toHaveLength(2);
+  });
+
+  test("it takes no share of the width", () => {
+    const { widths } = render(children, { props: horizontal });
+    expect(widths.map((w) => w.kind === "grid" && w.span)).toEqual([6, 6]);
+  });
+
+  test("it does not count toward print scaling", () => {
+    const chart = (id: string) => okNode(id, { type: "chart" });
+    const { html } = render([chart("a"), chart("b"), pageBreak], {
+      props: horizontal,
+      width: FLOW_FULL,
+      tier: "print",
+      target: "print",
+    });
+    expect(html).not.toContain("zoom:");
+  });
+
+  test("a stack of page breaks only renders nothing", () => {
+    expect(render([pageBreak], { props: horizontal }).html).toBe("");
+  });
+
+  test.each([undefined, { direction: "vertical" }])("a vertical stack keeps it (%p)", (props) => {
+    const { html, widths } = render(children, { props });
+    expect(html).toContain(pageBreak.path);
+    expect(widths).toHaveLength(3);
+  });
+});
+
 describe("widths handed to children (colSpan is ignored)", () => {
   test("vertical: the stack's own width", () => {
     expect(render(three, { width: GRID_6 }).widths).toEqual([GRID_6, GRID_6, GRID_6]);

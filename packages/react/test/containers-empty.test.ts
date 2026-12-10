@@ -27,6 +27,32 @@ describe("rendersNothing: stack", () => {
   });
 });
 
+describe("rendersNothing: stack with page breaks (ADR 0002 D-4)", () => {
+  const horizontal = { props: { direction: "horizontal" } };
+
+  test("horizontal: page breaks are not content", () => {
+    const only = stack("s", [pageBreak("p"), pageBreak("q")], horizontal);
+    expect(rendersNothing(only, "dashboard", false)).toBe(true);
+    expect(rendersNothing(only, "report", true)).toBe(true);
+    const mixed = stack("s", [pageBreak("p"), okNode("m")], horizontal);
+    expect(rendersNothing(mixed, "report", true)).toBe(false);
+  });
+  test("vertical: unchanged", () => {
+    expect(rendersNothing(stack("s", [pageBreak("p")]), "report", true)).toBe(false);
+    const written = stack("s", [pageBreak("p")], { props: { direction: "vertical" } });
+    expect(rendersNothing(written, "report", true)).toBe(false);
+  });
+  test("a section holding only such a stack is empty", () => {
+    const outer = section("o", [stack("s", [pageBreak("p")], horizontal)]);
+    expect(rendersNothing(outer, "report", true)).toBe(true);
+  });
+  test("it takes no grid cell", () => {
+    const only = stack("s", [pageBreak("p")], { ...horizontal, layout: { colSpan: 6 } });
+    const plan = planGrid([okNode("a"), only], "dashboard", "wide");
+    expect(JSON.stringify(plan)).not.toContain(only.path);
+  });
+});
+
 describe("rendersNothing: section", () => {
   test.each([
     ["no children", []],
