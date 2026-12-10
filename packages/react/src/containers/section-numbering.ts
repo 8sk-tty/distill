@@ -1,9 +1,11 @@
 /**
- * Section numbers (ADR 0002 D-4): 1, 1.1, 1.1.1, counted over the parsed tree for an effective mode.
+ * Section numbers (ADR 0002 D-4): 1, 1.1, 1.1.1, counted over the parsed tree for an effective mode,
+ * in the order that mode shows the sections (`layout.report.order` / `layout.dashboard.order`).
  * The tier and the selected switch candidate never change them.
  */
 import type { BlockNode, InvalidBlockNode } from "@8sk-tty/distill-schema";
 import type { EffectiveMode } from "../internal/contracts.ts";
+import { shownInOrder } from "../layout/plan.ts";
 import { rendersNothing } from "./switch-logic.ts";
 
 /** `node.path` → the section's number. Sections without a number are absent. */
@@ -32,8 +34,13 @@ export function numberSections(
     // Every candidate starts at the same position; what follows continues after the largest.
     if (b.type === "switch")
       return Math.max(count, ...node.children.map((child) => visit(child, prefix, count)));
+    // Only a grid and a section body reorder their children. `wide` is the tier without overrides.
+    const children =
+      b.type === "grid" || b.type === "section"
+        ? shownInOrder(node.children, mode, "wide")
+        : node.children;
     const walkChildren = (under: readonly number[], from: number) =>
-      node.children.reduce((used, child) => visit(child, under, used), from);
+      children.reduce((used, child) => visit(child, under, used), from);
     if (b.type !== "section" || !b.title?.trim() || b.props?.numbered === false)
       return walkChildren(prefix, count);
     const own = [...prefix, count + 1];
