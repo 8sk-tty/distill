@@ -1,0 +1,472 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "Annual operations review",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "string"
+        },
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "orders",
+          "label": "Orders",
+          "type": "number"
+        },
+        {
+          "key": "tickets",
+          "label": "Tickets",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "January",
+          "revenue": 96000,
+          "cost": 61000,
+          "orders": 720,
+          "tickets": 140
+        },
+        {
+          "month": "February",
+          "revenue": 100700,
+          "cost": 63700,
+          "orders": 738,
+          "tickets": 145
+        },
+        {
+          "month": "March",
+          "revenue": 105400,
+          "cost": 66400,
+          "orders": 756,
+          "tickets": 132
+        },
+        {
+          "month": "April",
+          "revenue": 105600,
+          "cost": 69100,
+          "orders": 774,
+          "tickets": 137
+        },
+        {
+          "month": "May",
+          "revenue": 110300,
+          "cost": 68200,
+          "orders": 792,
+          "tickets": 124
+        },
+        {
+          "month": "June",
+          "revenue": 115000,
+          "cost": 70900,
+          "orders": 810,
+          "tickets": 129
+        },
+        {
+          "month": "July",
+          "revenue": 115200,
+          "cost": 73600,
+          "orders": 828,
+          "tickets": 116
+        },
+        {
+          "month": "August",
+          "revenue": 119900,
+          "cost": 76300,
+          "orders": 846,
+          "tickets": 121
+        },
+        {
+          "month": "September",
+          "revenue": 124600,
+          "cost": 75400,
+          "orders": 864,
+          "tickets": 108
+        },
+        {
+          "month": "October",
+          "revenue": 124800,
+          "cost": 78100,
+          "orders": 882,
+          "tickets": 113
+        },
+        {
+          "month": "November",
+          "revenue": 129500,
+          "cost": 80800,
+          "orders": 900,
+          "tickets": 100
+        },
+        {
+          "month": "December",
+          "revenue": 134200,
+          "cost": 83500,
+          "orders": 918,
+          "tickets": 105
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "intro",
+        "type": "markdown",
+        "title": "About this report",
+        "props": {
+          "content": "A review of revenue, operations and the year ahead."
+        }
+      },
+      {
+        "id": "overview",
+        "type": "section",
+        "title": "Overview",
+        "children": [
+          {
+            "id": "overview-kpis",
+            "type": "kpi_grid",
+            "props": {
+              "items": [
+                {
+                  "label": "Revenue",
+                  "value": 1380000,
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  }
+                },
+                {
+                  "label": "Orders",
+                  "value": 9828
+                },
+                {
+                  "label": "Margin",
+                  "value": 0.352,
+                  "format": {
+                    "style": "percent",
+                    "maximumFractionDigits": 1
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "overview-insight",
+            "type": "insight",
+            "title": "Highlights",
+            "props": {
+              "summary": "The year ended above plan.",
+              "highlights": [
+                {
+                  "text": "Revenue rose in most months."
+                },
+                {
+                  "text": "Tickets fell."
+                }
+              ],
+              "concerns": [
+                {
+                  "text": "Costs rose faster in the second half."
+                }
+              ]
+            }
+          },
+          {
+            "id": "overview-notes",
+            "type": "markdown",
+            "title": "Scope",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+            }
+          }
+        ]
+      },
+      {
+        "id": "revenue",
+        "type": "section",
+        "title": "Revenue",
+        "children": [
+          {
+            "id": "revenue-chart",
+            "type": "chart",
+            "title": "Revenue by month",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "revenue"
+                }
+              ]
+            }
+          },
+          {
+            "id": "cost-chart",
+            "type": "chart",
+            "title": "Cost by month",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "line",
+              "x": "month",
+              "series": [
+                {
+                  "field": "cost"
+                }
+              ]
+            },
+            "layout": {
+              "colSpan": 6
+            }
+          },
+          {
+            "id": "orders-chart",
+            "type": "chart",
+            "title": "Orders by month",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "orders"
+                }
+              ]
+            },
+            "layout": {
+              "colSpan": 6
+            }
+          },
+          {
+            "id": "revenue-table",
+            "type": "table",
+            "title": "Monthly figures",
+            "dataset": "monthly",
+            "props": {
+              "columns": [
+                "month",
+                "revenue",
+                "cost",
+                "orders"
+              ]
+            }
+          },
+          {
+            "id": "revenue-notes",
+            "type": "markdown",
+            "title": "Reading the figures",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+            }
+          }
+        ]
+      },
+      {
+        "id": "operations",
+        "type": "section",
+        "title": "Operations",
+        "children": [
+          {
+            "id": "tickets-chart",
+            "type": "chart",
+            "title": "Support tickets by month",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "line",
+              "x": "month",
+              "series": [
+                {
+                  "field": "tickets"
+                }
+              ]
+            }
+          },
+          {
+            "id": "operations-notes",
+            "type": "markdown",
+            "title": "Staffing",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+            }
+          },
+          {
+            "id": "before-support",
+            "type": "page_break"
+          },
+          {
+            "id": "support",
+            "type": "section",
+            "title": "Support detail",
+            "children": [
+              {
+                "id": "support-table",
+                "type": "table",
+                "title": "Tickets by month",
+                "dataset": "monthly",
+                "props": {
+                  "columns": [
+                    "month",
+                    "tickets",
+                    "orders"
+                  ]
+                }
+              },
+              {
+                "id": "support-notes",
+                "type": "markdown",
+                "title": "Follow-up",
+                "props": {
+                  "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+                },
+                "print": {
+                  "keepTogether": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "regions",
+        "type": "section",
+        "title": "Regions",
+        "children": [
+          {
+            "id": "east",
+            "type": "markdown",
+            "title": "East",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+            },
+            "layout": {
+              "colSpan": 6
+            }
+          },
+          {
+            "id": "west",
+            "type": "markdown",
+            "title": "West",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+            },
+            "layout": {
+              "colSpan": 6
+            }
+          },
+          {
+            "id": "other-regions",
+            "type": "stack",
+            "props": {
+              "direction": "vertical"
+            },
+            "children": [
+              {
+                "id": "north",
+                "type": "markdown",
+                "title": "North",
+                "props": {
+                  "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+                }
+              },
+              {
+                "id": "south",
+                "type": "markdown",
+                "title": "South",
+                "props": {
+                  "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "outlook",
+        "type": "section",
+        "title": "Outlook",
+        "children": [
+          {
+            "id": "outlook-notes",
+            "type": "markdown",
+            "title": "Next year",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+            }
+          },
+          {
+            "id": "outlook-insight",
+            "type": "insight",
+            "title": "Risks",
+            "props": {
+              "summary": "Two risks need a plan.",
+              "concerns": [
+                {
+                  "text": "Supplier prices."
+                },
+                {
+                  "text": "Hiring."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "appendix",
+        "type": "section",
+        "title": "Appendix",
+        "children": [
+          {
+            "id": "appendix-table",
+            "type": "table",
+            "title": "All figures",
+            "dataset": "monthly",
+            "props": {
+              "columns": [
+                "month",
+                "revenue",
+                "cost",
+                "orders",
+                "tickets"
+              ]
+            }
+          }
+        ],
+        "props": {
+          "numbered": false
+        },
+        "print": {
+          "breakBefore": false
+        }
+      }
+    ]
+  }
+}

@@ -194,9 +194,11 @@ describe("rendersNothing with a tier", () => {
     expect(rendersNothing(node, "dashboard", false, "wide")).toBe(false);
   });
 
-  test("a page break is still content of a vertical stack", () => {
+  test("a page break is nothing on a dashboard screen, and content of a vertical stack elsewhere", () => {
     const node = parse(box("stack", "c", [pageBreak, hiddenNarrow("n")]));
-    expect(rendersNothing(node, "dashboard", false, "narrow")).toBe(false);
+    expect(rendersNothing(node, "dashboard", false, "narrow")).toBe(true);
+    expect(rendersNothing(node, "report", true, "narrow")).toBe(false);
+    expect(rendersNothing(node, "dashboard", true, "print")).toBe(false);
   });
 });
 

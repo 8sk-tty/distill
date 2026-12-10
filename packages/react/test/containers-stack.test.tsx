@@ -143,10 +143,22 @@ describe("page_break in a horizontal stack renders nothing (ADR 0002 D-4)", () =
     expect(render([pageBreak], { props: horizontal }).html).toBe("");
   });
 
-  test.each([undefined, { direction: "vertical" }])("a vertical stack keeps it (%p)", (props) => {
-    const { html, widths } = render(children, { props });
-    expect(html).toContain(pageBreak.path);
-    expect(widths).toHaveLength(3);
+  test.each([undefined, { direction: "vertical" }])(
+    "a vertical stack draws it on the report screen (%p)",
+    (props) => {
+      const { html, widths } = render(children, { props, mode: "report" });
+      expect(html).toContain(pageBreak.path);
+      expect(widths).toHaveLength(3);
+    },
+  );
+
+  test.each([
+    ["a dashboard", {}],
+    ["print", { mode: "report", target: "print", tier: "print" }],
+  ] as const)("a vertical stack gives it no slot on %s", (_name, options) => {
+    const { html, widths } = render(children, options);
+    expect(html).not.toContain(pageBreak.path);
+    expect(widths).toHaveLength(2);
   });
 });
 
