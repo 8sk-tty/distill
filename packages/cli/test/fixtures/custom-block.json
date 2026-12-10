@@ -1,0 +1,12 @@
+{
+  "version": "1",
+  "meta": { "title": "custom block" },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      { "id": "note", "type": "markdown", "props": { "content": "ok" } },
+      { "id": "gauge", "type": "custom", "name": "sales-gauge", "props": { "value": 0.7 } }
+    ]
+  }
+}
