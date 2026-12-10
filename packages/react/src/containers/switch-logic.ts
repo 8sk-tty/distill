@@ -109,13 +109,15 @@ const LEAF_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether a candidate renders its own title: a titled built-in leaf block does (in its Card), an invalid
- * node does (in its fallback). Containers and custom blocks do not, and an untitled candidate has none.
+ * Whether a candidate renders its own title: a titled built-in leaf block does (in its Card), a titled
+ * section does (its heading), an invalid node does (in its fallback). Other containers and custom blocks
+ * do not, and an untitled candidate has none.
  * In `printAs: "all"` the switch adds a heading only for candidates that do not.
  */
 export function candidateShowsOwnTitle(node: BlockNode): boolean {
   if (node.status === "invalid") return hasText(node.title);
-  return hasText(node.block.title) && LEAF_TYPES.has(node.block.type);
+  const { type, title } = node.block;
+  return hasText(title) && (LEAF_TYPES.has(type) || type === "section");
 }
 
 export interface SwitchCellPlan {
@@ -176,8 +178,15 @@ export function planSwitch(input: {
 export function rendersNothing(node: BlockNode, mode: EffectiveMode, isStatic: boolean): boolean {
   if (node.status !== "ok") return false;
   if (node.block.visibility && !node.block.visibility.includes(mode)) return true;
-  if (node.block.type === "grid")
+  if (node.block.type === "grid" || node.block.type === "stack")
     return !node.children.some((child) => !rendersNothing(child, mode, isStatic));
+  // A page break is not content of a section (ADR 0002 D-4); a fallback child is.
+  if (node.block.type === "section")
+    return !node.children.some(
+      (child) =>
+        !(child.status === "ok" && child.block.type === "page_break") &&
+        !rendersNothing(child, mode, isStatic),
+    );
   if (node.block.type !== "switch") return false;
   const offered = node.children.filter((child) => !rendersNothing(child, mode, isStatic));
   if (offered.length === 0) return true;
