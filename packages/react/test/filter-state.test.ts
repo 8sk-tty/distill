@@ -85,6 +85,16 @@ describe("uncontrolled: defaultState.filters > filter.defaultValue, on the first
     holder.sync([region, query], undefined);
     expect(holder.report([region, query])).toEqual({ region: "east" });
   });
+  test("so is one that left with nothing held", () => {
+    const bareRegion: Filter = { ...region, defaultValue: undefined };
+    const holder = mounted(undefined, [bareRegion]);
+    holder.takeDiagnostics([bareRegion], 1, undefined);
+    holder.sync([], undefined);
+    holder.takeDiagnostics([], 2, undefined);
+    expect(holder.report([region])).toEqual({ region: "east" }); // before the commit too
+    holder.sync([region], undefined);
+    expect(holder.report([region])).toEqual({ region: "east" });
+  });
   test("the first render with a readable document is the mount", () => {
     const holder = createFilterHolder(undefined);
     holder.sync(undefined, undefined);
