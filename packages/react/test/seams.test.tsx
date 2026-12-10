@@ -115,24 +115,27 @@ describe("table slots", () => {
     expect(renderToStaticMarkup(<TableToolbarSlot {...viewProps} columns={columns} />)).toBe("");
   });
 
-  test("card view slot renders nothing", () => {
-    expect(
+  const data: DatasetState = {
+    kind: "inline",
+    status: "ready",
+    columns,
+    rows: [{ id: "row-one" }],
+    total: 1,
+    sort: [],
+    setSort() {},
+  };
+
+  test("card view slot draws one card per row, and nothing without data", () => {
+    const slot = (given: DatasetState | undefined) =>
       renderToStaticMarkup(
-        <TableCardViewSlot {...viewProps} columns={columns} tableView="cards" />,
-      ),
-    ).toBe("");
+        <TableCardViewSlot {...viewProps} columns={columns} tableView="cards" data={given} />,
+      );
+    expect(slot(undefined)).toBe("");
+    expect(slot(data).match(/data-distill-card=""/g)).toHaveLength(1);
+    expect(slot(data)).toContain("row-one");
   });
 
-  test('until cards are drawn, a mobile: "cards" table at narrow still shows its rows', () => {
-    const data: DatasetState = {
-      kind: "inline",
-      status: "ready",
-      columns,
-      rows: [{ id: "row-one" }],
-      total: 1,
-      sort: [],
-      setSort() {},
-    };
+  test('a mobile: "cards" table at narrow shows its rows as cards', () => {
     const env: BlockEnvironment = {
       width: { kind: "grid", span: 12 },
       scrollElement: undefined,
@@ -151,6 +154,8 @@ describe("table slots", () => {
         />
       </BlockEnvironmentContext.Provider>,
     );
+    expect(out).toContain("data-distill-card");
     expect(out).toContain("row-one");
+    expect(out).not.toContain("<table");
   });
 });
