@@ -64,6 +64,12 @@ test("the items take their colours from the host's shadcn variables", async ({ p
   await expect(card(page, "churn").getByText("-3.4%")).toHaveCSS("color", "rgb(180, 35, 24)");
 });
 
+test("a change that is displayed as 0% is neutral, not red", async ({ page }) => {
+  const change = card(page, "flat").getByText("0%", { exact: true });
+  await expect(change).toBeVisible();
+  await expect(change).toHaveCSS("color", "rgb(91, 100, 117)"); // --muted-foreground
+});
+
 test("text from the document is shown as text, never as HTML", async ({ page }) => {
   const review = card(page, "review");
   await expect(review).toContainText('<img src="x" alt="injected">');

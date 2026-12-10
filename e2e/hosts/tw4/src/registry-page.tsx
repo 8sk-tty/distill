@@ -27,6 +27,14 @@ const doc = {
         props: { value: 982, unit: "件", change: -0.034 },
       },
       {
+        id: "flat",
+        type: "custom",
+        name: "kpi-card",
+        title: "解約件数",
+        // A fall too small to show: it is displayed as 0%.
+        props: { value: 31, unit: "件", change: -0.0003 },
+      },
+      {
         id: "review",
         type: "custom",
         name: "insight-card",
