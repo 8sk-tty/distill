@@ -21,6 +21,31 @@ Exit codes: 0 valid, 1 invalid, 2 usage error, unreadable file or unexpected err
 
 class UsageError extends Error {}
 
+/** Output streams that failed. Nothing more is written to them. */
+const failed = new Set<NodeJS.WriteStream>();
+
+function write(stream: NodeJS.WriteStream, content: string): void {
+  if (!failed.has(stream)) stream.write(content);
+}
+
+// A reader that leaves early (`distill validate a.json b.json | head -1`) makes writing fail with
+// EPIPE. That says nothing about the documents, so every file is still validated and the exit code
+// stays theirs. After any other write error the results did not get out: exit code 2.
+for (const [name, stream] of [
+  ["stdout", process.stdout],
+  ["stderr", process.stderr],
+] as const) {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    // Writes already queued can fail too, with other codes. Only the first error counts.
+    if (failed.has(stream)) return;
+    failed.add(stream);
+    if (error.code === "EPIPE") return;
+    process.exitCode = 2;
+    // Dropped if stderr is the stream that failed, so this cannot come back here.
+    write(process.stderr, `distill: cannot write to ${name}: ${printable(error.message)}\n`);
+  });
+}
+
 /** `../package.json` is the CLI's own from both `src/bin.ts` and `dist/bin.js`. */
 function ownVersion(): string {
   const manifest = readFileSync(new URL("../package.json", import.meta.url), "utf8");
@@ -87,20 +112,23 @@ async function main(args: string[]): Promise<number> {
     exitCode = Math.max(exitCode, unreadable ? 2 : result.valid ? 0 : 1);
     if (json) continue;
     if (unreadable)
-      process.stderr.write(`${printable(`distill: ${file}: ${result.error?.message}`)}\n`);
-    else process.stdout.write(formatResult(result));
+      write(process.stderr, `${printable(`distill: ${file}: ${result.error?.message}`)}\n`);
+    else write(process.stdout, formatResult(result));
   }
-  if (json) process.stdout.write(`${printableJson({ results })}\n`);
+  if (json) write(process.stdout, `${printableJson({ results })}\n`);
   return exitCode;
 }
 
 try {
-  process.exitCode = await main(process.argv.slice(2));
+  const exitCode = await main(process.argv.slice(2));
+  // A write error may have set 2 already.
+  process.exitCode = Math.max(Number(process.exitCode ?? 0), exitCode);
 } catch (error) {
   // Exit code 1 means "invalid document", so a crash must not end with it.
   process.exitCode = 2;
   const message = printable(error instanceof Error ? error.message : String(error));
-  process.stderr.write(
+  write(
+    process.stderr,
     error instanceof UsageError
       ? `distill: ${message}\n\n${USAGE}`
       : `distill: unexpected error: ${message}\n`,
