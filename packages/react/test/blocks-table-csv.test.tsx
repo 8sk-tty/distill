@@ -203,6 +203,25 @@ describe("csv: file name", () => {
     expect(csvFileName("a\u0000b\tc\r\nd\u007fe\u0085f", "t1")).toBe("abcdef.csv");
   });
 
+  test("bidi controls and line / paragraph separators are removed", () => {
+    expect(csvFileName("invoice\u202Efdp.csv", "t1")).toBe("invoicefdp.csv.csv");
+    const rejected = [
+      0x061c, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066,
+      0x2067, 0x2068, 0x2069,
+    ];
+    for (const code of rejected) {
+      expect(csvFileName(`a${String.fromCodePoint(code)}b`, "t1")).toBe("ab.csv");
+    }
+    expect(csvFileName(undefined, "t\u202E1")).toBe("t1.csv");
+  });
+
+  test("ZWJ and ZWNJ stay: emoji sequences and Persian text need them", () => {
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(csvFileName(family, "t1")).toBe(`${family}.csv`);
+    const persian = "می\u200Cشود";
+    expect(csvFileName(persian, "t1")).toBe(`${persian}.csv`);
+  });
+
   test("nothing left of the title: the id; nothing left of that: table.csv", () => {
     expect(csvFileName("///???", "t:1")).toBe("t1.csv");
     expect(csvFileName("///", "\\*")).toBe("table.csv");
