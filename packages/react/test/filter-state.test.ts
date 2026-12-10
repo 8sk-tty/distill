@@ -29,7 +29,7 @@ function mounted(defaults?: unknown, filters: readonly Filter[] = FILTERS) {
   return holder;
 }
 
-describe("uncontrolled: defaultState.filters > filter.defaultValue, at mount only", () => {
+describe("uncontrolled: defaultState.filters > filter.defaultValue, on the first render of each id", () => {
   test("each id takes the highest source that has it", () => {
     expect(mounted({ region: "west", q: "abc" }).report(FILTERS)).toEqual({
       region: "west",
@@ -43,10 +43,37 @@ describe("uncontrolled: defaultState.filters > filter.defaultValue, at mount onl
     holder.sync(FILTERS, undefined);
     expect(holder.report(FILTERS)?.region).toBe("west");
   });
-  test("a filter that appears after mount gets no value (reported as cleared)", () => {
+  test("a filter that appears after mount takes its default then", () => {
     const holder = mounted(undefined, [tags]);
     holder.sync(FILTERS, undefined);
-    expect(holder.report(FILTERS)).toEqual({ region: "", period: {} });
+    expect(holder.report(FILTERS)).toEqual({ region: "east", period: { from: "2026-01-01" } });
+  });
+  test("a first document without filters does not use up the defaultValue", () => {
+    const holder = mounted(undefined, []);
+    holder.takeDiagnostics([], 1, undefined);
+    // the render of the next document reports before its commit: same answer as after it
+    expect(holder.report([region])).toEqual({ region: "east" });
+    holder.sync([region], undefined);
+    expect(holder.report([region])).toEqual({ region: "east" });
+    expect(holder.set([region], "region", "east")).toBe(false); // it is the held value
+    expect(holder.takeDiagnostics([region], 2, undefined)).toEqual([]);
+  });
+  test("defaultState.filters still wins for it, after being reported as unknown", () => {
+    const holder = mounted({ region: "west" }, []);
+    expect(holder.takeDiagnostics([], 1, undefined).map((d) => d.code)).toEqual([
+      "filter_state_unknown",
+    ]);
+    expect(holder.report([region])).toEqual({ region: "west" });
+    holder.sync([region], undefined);
+    expect(holder.report([region])).toEqual({ region: "west" });
+  });
+  test("once the user clears it, later renders keep it cleared", () => {
+    const holder = mounted(undefined, []);
+    holder.sync([region], undefined);
+    expect(holder.set([region], "region", "")).toBe(true);
+    holder.sync([region], undefined);
+    holder.sync([region, query], undefined);
+    expect(holder.report([region, query])).toEqual({ region: "" });
   });
   test("the first render with a readable document is the mount", () => {
     const holder = createFilterHolder(undefined);
@@ -93,6 +120,14 @@ describe("controlled", () => {
     holder.sync(FILTERS, {});
     expect(holder.report(FILTERS, {})).toEqual({ region: "", period: {} });
   });
+  test("a filter that appears later gets no default either", () => {
+    const holder = createFilterHolder({ region: "west" });
+    holder.sync([], {});
+    expect(holder.report([region], {})).toEqual({ region: "" });
+    holder.sync([region], {});
+    expect(holder.report([region], {})).toEqual({ region: "" });
+    expect(holder.report([region])).toEqual({ region: "" });
+  });
   test("without state.filters the renderer manages them, from the mount defaults", () => {
     const holder = mounted({ region: "west" });
     expect(holder.report(FILTERS)?.region).toBe("west");
@@ -131,6 +166,8 @@ describe("reading never writes (a render can be discarded)", () => {
   test("set before the first commit builds on the mount values", () => {
     const holder = createFilterHolder({ q: "abc" });
     expect(holder.set(FILTERS, "region", "west")).toBe(true);
+    expect(holder.report(FILTERS)).toEqual({ ...defaults, region: "west" });
+    holder.sync(FILTERS, undefined); // the commit keeps what was set
     expect(holder.report(FILTERS)).toEqual({ ...defaults, region: "west" });
   });
 });
