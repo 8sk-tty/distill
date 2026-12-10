@@ -1,0 +1,52 @@
+<!-- packages/schema/scripts/generate-reference.ts が生成したファイル。直接編集しない。 -->
+
+# データセット
+
+データセットの定義。キーは、ブロックの `dataset` やフィルタの `bindings` から参照する名前。省略時は空
+
+## `datasets.<キー>`（`inline`）
+
+行を JSON に直接書くデータセット。
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `type` | `"inline"` | ✓ |  | データセットの種類 |
+| `columns` | object[] | ✓ |  | 列定義 |
+| `rows` | ({ [キー]: string \| number \| boolean \| null })[] | ✓ |  | 行。各行は列の `key` を名前にしたオブジェクトで、欠損は `null`。無いキーは欠損として扱い、列定義に無いキーは無視する。列の型に合わない値は欠損（「—」）として表示して警告する |
+
+`x-` で始まるキーも書ける（ライブラリは無視する）。
+
+## `datasets.<キー>.columns[]`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `key` | string | ✓ | 1 文字以上 | 列の名前。`rows` のキーにする。chart・table・filter はこの名前で列を指す |
+| `label` | string |  |  | 列の表示名。省略時は `key` |
+| `type` | `"string"` \| `"number"` \| `"boolean"` \| `"date"` \| `"datetime"` | ✓ |  | 値の型。date は `YYYY-MM-DD`（タイムゾーン変換しない暦日）、datetime はオフセット付き ISO 8601（`meta.timezone` で表示）、number は JSON の数値で書く |
+| `format` | [Format](format.md) |  |  | この列の値の整形。chart の `series[].format` があれば、グラフではそちらを優先する |
+| `align` | `"left"` \| `"center"` \| `"right"` |  |  | 文字の寄せ。省略時は number の列が `right`、ほかは `left` |
+| `unit` | string |  |  | 値の単位を表す文字列。整形で単位を付けるには `format` の `style: "unit"` と `unit` を使う |
+
+`x-` で始まるキーも書ける（ライブラリは無視する）。
+
+## `datasets.<キー>`（`ref`）
+
+行を resolver（利用者が渡す関数）からページ単位で取得するデータセット。chart ブロックからは参照できない。
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `type` | `"ref"` | ✓ |  | データセットの種類 |
+| `sourceKey` | string | ✓ | 1 文字以上 | 行を返す resolver の名前 |
+| `columns` | object[] | ✓ |  | 列定義。行を JSON に持たないデータセットでも必須 |
+
+`x-` で始まるキーも書ける（ライブラリは無視する）。
+
+## `datasets.<キー>`（`url`）
+
+予約の種類で、まだ使えない。このデータセットを参照するブロックは代替表示になる。
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `type` | `"url"` | ✓ |  | データセットの種類 |
+
+ほかのキーも書ける。
