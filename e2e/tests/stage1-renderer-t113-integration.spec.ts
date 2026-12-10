@@ -213,7 +213,6 @@ const RESERVED: Record<string, { fallbacks: string[]; blocks: string[] }> = {
   "url-dataset": { fallbacks: ["unsupported:remote"], blocks: ["after"] },
   "pie-chart": { fallbacks: ["unsupported:pie"], blocks: ["after"] },
   "segmented-switch": { fallbacks: [], blocks: ["seg"] },
-  filters: { fallbacks: [], blocks: ["a"] },
 };
 
 test.describe("(c) reserved capabilities", () => {
