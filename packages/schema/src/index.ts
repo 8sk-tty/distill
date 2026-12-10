@@ -2,6 +2,7 @@ export {
   BLOCK_TYPES,
   CONTAINER_TYPES,
   defineSchemaBlock,
+  ROOT_TYPES,
   type Block,
   type BlockInput,
   type BlockType,

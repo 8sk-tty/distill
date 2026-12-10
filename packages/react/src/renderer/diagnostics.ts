@@ -125,10 +125,14 @@ export function analyzeCapabilities(
     }
   }
 
-  // One per kind, reported at the same node in every mode: the screen and the print copy see
-  // different nodes first, and report() drops a repeat only when code + path match.
   const undrawn = firstUndrawnNodes(document.root);
   const reportedUndrawn = new Set<string>();
+  /**
+   * Checks a node that is visible in this mode, then its visible children.
+   * One `unsupported_block` per kind serves every mode: the screen and the print copy see different
+   * nodes first, and report() drops a repeat only when code + path match. So its path / blockId
+   * name the first such node in the document, which may be hidden in this mode.
+   */
   const walk = (node: BlockNode): void => {
     if (node.status !== "ok") return;
     const b = node.block;

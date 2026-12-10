@@ -88,7 +88,7 @@ export function settleInputs(input: {
   block: Block;
   datasetKey: string | undefined;
   sort: readonly SortSpec[];
-  filters?: readonly ResolvedFilter[];
+  filters: readonly ResolvedFilter[] | undefined;
   data: DatasetState | undefined;
   width: SpanWidth;
   mode: EffectiveMode;

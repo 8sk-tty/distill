@@ -138,6 +138,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     block: b,
     datasetKey: request?.datasetKey,
     sort: request?.sort ?? [],
+    filters: request?.filters,
     data,
     width,
     mode: ctx.mode,

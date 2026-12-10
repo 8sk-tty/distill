@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import Ajv2020 from "ajv/dist/2020.js";
 import {
+  CONTAINER_TYPES,
   documentSchema,
+  ROOT_TYPES,
   safeParseDocument,
   toJSONSchema,
   type BlockNode,
@@ -175,6 +177,11 @@ describe("meta.author and meta.confidentiality characters", () => {
 });
 
 describe("stack, section and page_break", () => {
+  test("the public entry tells the blocks that hold children from the possible roots", () => {
+    expect([...CONTAINER_TYPES]).toEqual(["grid", "switch", "stack", "section"]);
+    expect([...ROOT_TYPES]).toEqual(["grid", "switch"]);
+  });
+
   for (const type of ["stack", "section"]) {
     test(`${type} at the root is root_not_container in both modes`, () => {
       const input = doc({ root: { id: "root", type, children: [md("c")] } });
@@ -373,6 +380,11 @@ describe("filters", () => {
       expect(codes(input)).toEqual([]);
       expect(defaultOf(input)).toEqual(defaultValue);
     }
+  });
+
+  test("a filter that is dropped does not also report its default", () => {
+    const input = doc({ datasets, filters: [{ id: "f", type: "select", defaultValue: 5 }] });
+    expect(codes(input)).toEqual(["filter_invalid"]);
   });
 
   test("a default of another type's shape is removed", () => {

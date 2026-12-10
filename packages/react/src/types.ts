@@ -237,7 +237,11 @@ export type RendererDiagnosticCode =
   | "resolver_missing" // ref dataset without a resolver → blocks fall back
   | "cell_type_mismatch" // a cell does not match its column type (one per column)
   | "ready_timeout" // a block did not settle within readyTimeout
-  | "unsupported_block"; // a block type this version does not draw yet → falls back (one per type)
+  // A block kind whose stub is still in `PENDING_BLOCKS` (not drawn yet) → falls back. One per kind
+  // for every mode, so its path and blockId name the first such node in the document, which may be
+  // hidden in the current mode. Unregistered `custom` names arrive from the parser as
+  // `unknown_custom_block` instead.
+  | "unsupported_block";
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
   code: RendererDiagnosticCode;
