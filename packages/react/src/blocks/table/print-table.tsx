@@ -34,17 +34,20 @@ export function PrintTable({
         </tbody>
       </TableElement>
       {data.omitted > 0 && (
-        <p className="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">
+        <p
+          className={`ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg${totalRow ? " ds:break-before-avoid" : ""}`}
+        >
           {interpolate(messages.omittedRows, { count: format.number(data.omitted) })}
         </p>
       )}
       {/* After the omitted line, because it covers every row. A table of its own: without a
-          <colgroup> both tables split the width equally, so the columns line up. */}
+          <colgroup> both tables split the width equally, so the columns line up. No page break
+          before it (nor before the omitted line), so it never starts a page without rows. */}
       {totalRow !== undefined && (
         <TotalRowGate totalRow={totalRow} dataset={dataset}>
           {(total) =>
             total && (
-              <table className={TABLE_CLASS}>
+              <table className={`${TABLE_CLASS} ds:break-before-avoid`}>
                 <TotalBody totalRow={total} columns={columns} format={format} messages={messages} />
               </table>
             )
