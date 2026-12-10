@@ -387,6 +387,26 @@ describe("filters", () => {
     expect(codes(input)).toEqual(["filter_invalid"]);
   });
 
+  test("a filter dropped for a duplicate id does not report its default", () => {
+    const filter = { id: "f", type: "select", bindings: bindTo("d", "name") };
+    const input = doc({ datasets, filters: [{ ...filter, defaultValue: 5 }, filter] });
+    expect(codes(input)).toEqual(["filter_duplicate_id", "filter_duplicate_id"]);
+    expect(parse(input).document.filters).toEqual([]);
+  });
+
+  test("a filter dropped for losing every binding does not report its default", () => {
+    const input = one({ defaultValue: 5, bindings: bindTo("missing", "name") });
+    expect(codes(input)).toEqual(["filter_binding_invalid"]);
+    expect(parse(input).document.filters).toEqual([]);
+  });
+
+  test("a filter that is kept reports its malformed default once", () => {
+    const input = one({ defaultValue: 5 });
+    expect(codes(input)).toEqual(["filter_default_invalid"]);
+    expect(parse(input).document.filters).toHaveLength(1);
+    expect(defaultOf(input)).toBeUndefined();
+  });
+
   test("a default of another type's shape is removed", () => {
     const cases: [string, FilterValue, string][] = [
       ["select", { from: "2026-01-01" }, "name"],
