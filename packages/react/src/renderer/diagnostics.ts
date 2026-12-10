@@ -78,6 +78,19 @@ export function nodeFallback(
   return undefined;
 }
 
+/** The first node of each undrawn kind in ANY mode; nothing below an undrawn node is visited. */
+function firstUndrawnNodes(root: BlockNode): Map<string, { path: string; blockId?: string }> {
+  const first = new Map<string, { path: string; blockId?: string }>();
+  const visit = (node: BlockNode): void => {
+    if (node.status !== "ok") return;
+    const { type, id } = node.block;
+    if (!isUndrawnType(type)) node.children.forEach(visit);
+    else if (!first.has(type)) first.set(type, { path: node.path, blockId: id });
+  };
+  visit(root);
+  return first;
+}
+
 /**
  * Capability checks: what this renderer version cannot draw (url datasets, reserved chart types,
  * `control: "segmented"`, `filters`, `mode: "slides"`). Hidden blocks (R3) are skipped.
@@ -112,6 +125,9 @@ export function analyzeCapabilities(
     }
   }
 
+  // One per kind, reported at the same node in every mode: the screen and the print copy see
+  // different nodes first, and report() drops a repeat only when code + path match.
+  const undrawn = firstUndrawnNodes(document.root);
   const reportedUndrawn = new Set<string>();
   const walk = (node: BlockNode): void => {
     if (node.status !== "ok") return;
@@ -120,12 +136,13 @@ export function analyzeCapabilities(
     if (isUndrawnType(b.type)) {
       if (!reportedUndrawn.has(b.type)) {
         reportedUndrawn.add(b.type);
+        const first = undrawn.get(b.type)!; // this visible node is one of those it saw
         diagnostics.push(
           warn(
             "unsupported_block",
-            [...path, "type"],
+            [...nodePathToDiagnosticPath(first.path), "type"],
             `block type "${b.type}" is not drawn by this version`,
-            b.id,
+            first.blockId,
           ),
         );
       }
