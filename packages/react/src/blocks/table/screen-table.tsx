@@ -278,12 +278,7 @@ function PagedTable({
   const label = presentText(props.label) ?? messages.tableRegion;
   useRangeRequest(props, indexes);
   return (
-    <ScrollRegion
-      label={label}
-      className={regionClass("ds:overflow-x-auto", frozen)}
-      // As in the plain table. Only this wrapper: the host's scroll element is not ours to style.
-      style={{ scrollPaddingLeft: frozenWidthPx(columns, frozen) }}
-    >
+    <ScrollRegion label={label} className="ds:overflow-x-auto">
       <TableElement
         columns={columns}
         sort={sort}
