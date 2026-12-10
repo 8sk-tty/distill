@@ -30,7 +30,7 @@ export function Section(
   const ctx = useRenderContext();
   const outer = useContext(SectionReactContext);
   const headingId = useId();
-  const number = sectionNumbers(ctx.document.root, ctx.mode).get(node.path);
+  const number = sectionNumbers(ctx.document.root, ctx.mode, ctx.tier).get(node.path);
   const title = block.title?.trim() ? block.title : undefined;
   const depth = outer.depth + (title === undefined ? 0 : 1);
   const numberPath = number ?? outer.numberPath;

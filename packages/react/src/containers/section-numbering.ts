@@ -1,11 +1,13 @@
 /**
  * Section numbers (ADR 0002 D-4): 1, 1.1, 1.1.1, counted over the parsed tree for an effective mode,
- * in the order that mode shows the sections (`layout.report.order` / `layout.dashboard.order`).
- * The tier and the selected switch candidate never change them.
+ * in the order the sections are shown: `layout.report.order` / `layout.dashboard.order` on screen,
+ * and always `layout.report.order` in print, because print is laid out with it. Which sections show
+ * still follows the mode. The screen tiers and the selected switch candidate never change the numbers.
  */
 import type { BlockNode, InvalidBlockNode } from "@8sk-tty/distill-schema";
 import type { EffectiveMode } from "../internal/contracts.ts";
 import { shownInOrder } from "../layout/plan.ts";
+import type { Tier } from "../types.ts";
 import { rendersNothing } from "./switch-logic.ts";
 
 /** `node.path` → the section's number. Sections without a number are absent. */
@@ -19,8 +21,12 @@ export function numberSections(
   root: BlockNode,
   mode: EffectiveMode,
   rawNumbered?: (node: InvalidBlockNode) => unknown,
+  tier?: Tier,
 ): SectionNumbers {
   const numbers = new Map<string, readonly number[]>();
+  // Print is the only tier that changes the numbers. It is static output in both modes.
+  const printTier = tier === "print" ? tier : undefined;
+  const isStatic = mode === "report" || printTier !== undefined;
   // `count` is how many numbers are used under `prefix` before this node; returns the count after it.
   const visit = (node: BlockNode, prefix: readonly number[], count: number): number => {
     if (node.status !== "ok") {
@@ -29,15 +35,16 @@ export function numberSections(
       if (counted) numbers.set(node.path, [...prefix, count + 1]);
       return counted ? count + 1 : count;
     }
-    if (rendersNothing(node, mode, mode === "report")) return count;
+    if (rendersNothing(node, mode, isStatic, printTier)) return count;
     const b = node.block;
     // Every candidate starts at the same position; what follows continues after the largest.
     if (b.type === "switch")
       return Math.max(count, ...node.children.map((child) => visit(child, prefix, count)));
-    // Only a grid and a section body reorder their children. `wide` is the tier without overrides.
+    // Only a grid and a section body reorder their children. In print this is the call the layout
+    // makes (`planGrid`); on screen `wide` stands for every width, as the tier without overrides.
     const children =
       b.type === "grid" || b.type === "section"
-        ? shownInOrder(node.children, mode, "wide")
+        ? shownInOrder(node.children, mode, printTier ?? "wide")
         : node.children;
     const walkChildren = (under: readonly number[], from: number) =>
       children.reduce((used, child) => visit(child, under, used), from);
@@ -52,11 +59,14 @@ export function numberSections(
   return numbers;
 }
 
-const cache = new WeakMap<BlockNode, Partial<Record<EffectiveMode, SectionNumbers>>>();
+type CacheKey = `${EffectiveMode} ${"screen" | "print"}`;
 
-/** `numberSections`, computed once per parsed tree and mode. */
-export function sectionNumbers(root: BlockNode, mode: EffectiveMode): SectionNumbers {
-  let byMode = cache.get(root);
-  if (!byMode) cache.set(root, (byMode = {}));
-  return (byMode[mode] ??= numberSections(root, mode));
+const cache = new WeakMap<BlockNode, Partial<Record<CacheKey, SectionNumbers>>>();
+
+/** `numberSections`, computed once per parsed tree, mode, and screen or print. */
+export function sectionNumbers(root: BlockNode, mode: EffectiveMode, tier: Tier): SectionNumbers {
+  let byKey = cache.get(root);
+  if (!byKey) cache.set(root, (byKey = {}));
+  const key: CacheKey = `${mode} ${tier === "print" ? "print" : "screen"}`;
+  return (byKey[key] ??= numberSections(root, mode, undefined, tier));
 }
