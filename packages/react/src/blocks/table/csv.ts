@@ -14,6 +14,8 @@ const FILE_NAME_MAX_CODE_POINTS = 100;
 // starts; without it a long run of spaces inside a title takes quadratic time.
 const LEADING_BLANKS = /^[\s.]+/;
 const TRAILING_BLANKS = /(?<![\s.])[\s.]+$/;
+// A name of only these shows nothing: zero-width spaces and joiners, soft hyphens and the like.
+const NOTHING_VISIBLE = /^[\p{Default_Ignorable_Code_Point}\s.]*$/u;
 
 /** One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. */
 function field(value: string | number | boolean): string {
@@ -50,7 +52,9 @@ function fileNamePart(text: string): string {
   // `Array.from` splits by code point, so a surrogate pair is never cut in half.
   const cut = Array.from(trimmed).slice(0, FILE_NAME_MAX_CODE_POINTS).join("");
   // The cut can leave a space or a dot at the end.
-  return cut.replace(TRAILING_BLANKS, "");
+  const part = cut.replace(TRAILING_BLANKS, "");
+  // Tested, not removed: a name with visible text keeps its joiners.
+  return NOTHING_VISIBLE.test(part) ? "" : part;
 }
 
 export function csvFileName(title: string | undefined, id: string): string {
