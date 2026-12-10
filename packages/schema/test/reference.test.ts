@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildReference, generateReference } from "../scripts/generate-reference.ts";
+import { buildReference, generateReference, V02_FEATURES } from "../scripts/generate-reference.ts";
 import { descriptions } from "../scripts/reference-descriptions.ts";
 import { toJSONSchema } from "../src/index.ts";
 
@@ -216,5 +216,49 @@ describe("generated reference", () => {
       .filter(([path, content]) => committed[path] !== content)
       .map(([path]) => path);
     expect(stale, REGENERATE).toEqual([]);
+  });
+});
+
+describe("v0.2 notes", () => {
+  const NOTE = "v0.2 から";
+  const listedBlocks = V02_FEATURES.filter((feature) => blockKinds.has(feature)).sort();
+
+  /** The pointer of the field an entry such as `meta.period` or `table.props.csv` names. */
+  function pointerOf(feature: string): string {
+    const names = feature.split(".");
+    const block = [...kinds].find(([at, kind]) => at.startsWith("/$defs/") && kind === names[0]);
+    if (block) names.shift();
+    return [block?.[0] ?? "", ...names].join("/properties/");
+  }
+
+  test("marks the row of every listed field, and no other row", () => {
+    const listed = V02_FEATURES.filter((feature) => !blockKinds.has(feature)).map(pointerOf);
+    const marked = [...buildReference().rows]
+      .filter(([, { row, via }]) => via === undefined && row.includes(NOTE))
+      .map(([at]) => at);
+    expect(marked.sort()).toEqual(listed.sort());
+    expect(listed.length + listedBlocks.length).toBe(12);
+  });
+
+  test("marks the listed block types at the top of their pages and in both indexes", () => {
+    const pages = generateReference();
+    const marked = (textOf: (kind: string) => string | undefined) =>
+      [...blockKinds].filter((kind) => textOf(kind)?.includes(NOTE)).sort();
+    const indexLine = (page: string) => (kind: string) =>
+      pages[page]!.split("\n").find(
+        (line) => /^(\| |- )\[/.test(line) && line.includes(`](blocks/${kind}.md)`),
+      );
+
+    expect(listedBlocks).toEqual(["page_break", "section", "stack"]);
+    expect(marked((kind) => pages[`blocks/${kind}.md`]!.split("\n## ")[0])).toEqual(listedBlocks);
+    expect(marked(indexLine("README.md"))).toEqual(listedBlocks);
+    expect(marked(indexLine("blocks.md"))).toEqual(listedBlocks);
+  });
+
+  test("fails on a listed feature that the schema does not have", () => {
+    const schema = structuredClone(toJSONSchema());
+    const { meta } = schema.properties as { meta: { properties: Record<string, unknown> } };
+    delete meta.properties.author;
+    expect(() => generateReference(schema)).toThrow('"meta.author"');
   });
 });
