@@ -6,6 +6,7 @@
 //     "props": { "value": 1240, "unit": "件", "change": 0.12 } }
 //
 // Styled with your Tailwind theme and shadcn variables (card, border, muted-foreground, destructive).
+// Next.js App Router: the module that passes `blocks` to DistillRenderer needs "use client".
 import { type BlockComponentProps, defineBlock } from "@8sk-tty/distill";
 import { z } from "zod";
 
