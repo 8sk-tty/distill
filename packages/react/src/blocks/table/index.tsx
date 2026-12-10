@@ -36,6 +36,7 @@ import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 import { CardView } from "./cards.tsx";
+import { TableToolbar } from "./toolbar.tsx";
 
 type TableProps = NonNullable<TableBlock["props"]>;
 
@@ -59,8 +60,8 @@ type SlotProps = ViewProps & { data: DatasetState | undefined };
  * Mount point of the table toolbar (CSV export, view toggle), above the rows. The mobile sort select
  * is not here: it renders inside `TableCardViewSlot`.
  */
-export function TableToolbarSlot(_props: SlotProps): ReactNode {
-  return null;
+export function TableToolbarSlot(props: SlotProps): ReactNode {
+  return <TableToolbar {...props} />;
 }
 
 /**
