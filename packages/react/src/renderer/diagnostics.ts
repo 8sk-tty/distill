@@ -14,6 +14,7 @@ import {
 import { visibleNodes } from "../layout/index.ts";
 import type { EffectiveMode } from "../internal/contracts.ts";
 import type { DistillErrorEvent, Mode, RendererDiagnostic } from "../types.ts";
+import { isUndrawnType } from "./registry-pending.ts";
 
 /** Chart types drawn in v0.1; the other values of the schema enum are reserved (ADR 0002). */
 export const SUPPORTED_CHART_TYPES: readonly string[] = ["bar", "line", "area"];
@@ -63,6 +64,7 @@ export function nodeFallback(
 ): CapabilityFallback | undefined {
   if (node.status !== "ok") return undefined;
   const b = node.block;
+  if (isUndrawnType(b.type)) return { kind: "unsupported" };
   if (b.type === "custom" && !customNames.has(b.name)) return { kind: "unsupported" };
   if (b.type === "chart" && !SUPPORTED_CHART_TYPES.includes(b.props.chartType))
     return { kind: "unsupported" };
@@ -110,10 +112,25 @@ export function analyzeCapabilities(
     }
   }
 
+  const reportedUndrawn = new Set<string>();
   const walk = (node: BlockNode): void => {
     if (node.status !== "ok") return;
     const b = node.block;
     const path = nodePathToDiagnosticPath(node.path);
+    if (isUndrawnType(b.type)) {
+      if (!reportedUndrawn.has(b.type)) {
+        reportedUndrawn.add(b.type);
+        diagnostics.push(
+          warn(
+            "unsupported_block",
+            [...path, "type"],
+            `block type "${b.type}" is not drawn by this version`,
+            b.id,
+          ),
+        );
+      }
+      return; // nothing below it is mounted, so nothing below it is reported
+    }
     if (b.type === "chart" && RESERVED_CHART_TYPES.has(b.props.chartType)) {
       diagnostics.push(
         warn(

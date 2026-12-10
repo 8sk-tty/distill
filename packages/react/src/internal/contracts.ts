@@ -435,6 +435,81 @@ export interface Messages {
   tableRegion: string;
   /** Name of a sort button: 「{label}で並べ替え」. */
   sortBy: string;
+
+  // Filter bar (v0.2, ADR 0002 D-5).
+  /** Name of the filter bar. */
+  filtersLabel: string;
+  /** The button that opens / closes the collapsed bar (narrow tier). */
+  filtersShow: string;
+  filtersHide: string;
+  /** How many filters are set, shown while the bar is collapsed. `{count}` */
+  filtersActiveCount: string;
+  filterApply: string;
+  /** Clears one filter / all filters. */
+  filterClear: string;
+  filterClearAll: string;
+  /** The "no restriction" choice of a select. */
+  filterAll: string;
+  filterSelectPlaceholder: string;
+  /** Summary of a multi-select. `{count}` */
+  filterSelectedCount: string;
+  filterNoOptions: string;
+  /** Labels of the two ends of a date range. */
+  filterDateFrom: string;
+  filterDateTo: string;
+  /** Shown when the start of a date range is after its end. */
+  filterDateOrder: string;
+  filterSearchPlaceholder: string;
+
+  // Applied-filter summary, in place of the bar in report mode and print (D-5).
+  conditionsLabel: string;
+  /** One filter and its value. `{label}` `{value}` */
+  conditionItem: string;
+  /** Between two items of the one-line summary, and between the values of a multi-select. */
+  conditionSeparator: string;
+  /** `{from}` `{to}` */
+  conditionDateRange: string;
+  /** A range with a start only. `{from}` */
+  conditionDateFrom: string;
+  /** A range with an end only. `{to}` */
+  conditionDateTo: string;
+  /** A search filter. `{value}` */
+  conditionSearch: string;
+
+  // Layout (D-3, D-4).
+  /** The mark of a page break on the report screen. */
+  pageBreak: string;
+  /** A block that continues over pages: 「続き 2/3」. `{current}` `{total}` */
+  continuedPage: string;
+
+  // Table (D-6).
+  /** Name of the toolbar above a table. */
+  tableToolbar: string;
+  csvExport: string;
+  csvExporting: string;
+  /** The export stopped at the row limit. `{count}` */
+  csvTruncated: string;
+  /** The export failed; no file was made. */
+  csvFailed: string;
+  /** Name of the rows / cards toggle and its two choices. */
+  tableView: string;
+  tableViewRows: string;
+  tableViewCards: string;
+  /** Name of the sort select of the card view, its unsorted choice and its other choices. */
+  sortSelect: string;
+  sortDefault: string;
+  /** `{label}` */
+  sortAscending: string;
+  /** `{label}` */
+  sortDescending: string;
+  /** Label of the total row. */
+  totalRow: string;
+
+  // Report cover (D-1).
+  coverPeriod: string;
+  coverAuthor: string;
+  coverGeneratedAt: string;
+  coverConfidentiality: string;
 }
 
 // ---------------------------------------------------------------------------

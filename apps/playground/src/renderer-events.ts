@@ -14,6 +14,7 @@ const RENDERER_CODES = [
   "resolver_missing",
   "cell_type_mismatch",
   "ready_timeout",
+  "unsupported_block",
 ] as const satisfies readonly RendererDiagnosticCode[];
 const allRendererCodesListed: [
   Exclude<RendererDiagnosticCode, (typeof RENDERER_CODES)[number]>,

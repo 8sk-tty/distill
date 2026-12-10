@@ -228,6 +228,9 @@ export function awaitsScrollElement(
   return tier === "narrow" && scrollElement === null && shouldVirtualize(kind, total);
 }
 
+/** How the screen table draws its rows: as table rows, or one card per row (`mobile: "cards"`). */
+export type TableView = "rows" | "cards";
+
 /**
  * The latch of the reported status resets when this key changes. It uses values, never the `data`
  * object identity (the real data layer may hand out a new object on every page load).
@@ -238,6 +241,8 @@ export function settleResetKey(input: {
   mode: string;
   target: string;
   tier: string;
+  /** Switching between rows and cards mounts other content, which has to settle again. */
+  view: TableView;
   kind: string;
   /** The data status: a table going back to "loading" (or ready -> empty) starts a new latch. */
   status: string;
@@ -248,6 +253,7 @@ export function settleResetKey(input: {
     input.mode,
     input.target,
     input.tier,
+    input.view,
     input.kind,
     input.status,
   ]);

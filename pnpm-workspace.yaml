@@ -4,5 +4,6 @@ packages:
   - e2e
   - e2e/hosts/*
   - e2e/consumers/*
+  - registry
 allowBuilds:
   "@parcel/watcher": false
