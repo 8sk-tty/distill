@@ -37,6 +37,39 @@ interface Node {
 const HEADER =
   "<!-- packages/schema/scripts/generate-reference.ts が生成したファイル。直接編集しない。 -->";
 
+/** The JSON Schema keywords the reference accounts for. */
+const KNOWN_KEYWORDS = new Set(
+  [
+    // Shape: what the type column, the required column and the sections are made from.
+    "type const enum required properties items anyOf oneOf $ref additionalProperties patternProperties",
+    // Constraints: `constraints()` shows these.
+    "minimum maximum minLength maxLength minItems pattern format",
+    // Nothing to show.
+    "$schema $id $defs title propertyNames",
+  ].flatMap((group) => group.split(" ")),
+);
+/** Keywords whose value is a map from names to schemas. */
+const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs"]);
+/** Keywords whose value is a schema, or a list of schemas. */
+const SUBSCHEMAS = new Set(["items", "additionalProperties", "propertyNames", "anyOf", "oneOf"]);
+
+/** Throws on a keyword that could be a constraint the reference would leave out. */
+function checkKeywords(schema: unknown, at = ""): void {
+  if (typeof schema !== "object" || schema === null) return;
+  if (Array.isArray(schema)) {
+    schema.forEach((item, i) => checkKeywords(item, `${at}/${i}`));
+    return;
+  }
+  for (const [key, value] of Object.entries(schema)) {
+    if (!KNOWN_KEYWORDS.has(key))
+      throw new Error(`generate-reference.ts does not know the keyword "${key}" at "${at}"`);
+    if (SUBSCHEMAS.has(key)) checkKeywords(value, `${at}/${key}`);
+    if (SCHEMA_MAPS.has(key))
+      for (const [name, child] of Object.entries(value as Record<string, unknown>))
+        checkKeywords(child, `${at}/${key}/${name}`);
+  }
+}
+
 /** Every field written inside a schema, as a pointer from it. `$ref`s are not followed. */
 function fieldPointers(schema: unknown, at = ""): string[] {
   if (typeof schema !== "object" || schema === null) return [];
@@ -50,6 +83,7 @@ function fieldPointers(schema: unknown, at = ""): string[] {
 }
 
 function build(document: Schema) {
+  checkKeywords(document);
   const root: Node = { schema: document, at: "" };
   /** The fields that have a row on some page, by JSON pointer. */
   const rendered = new Set<string>();
@@ -144,6 +178,7 @@ function build(document: Schema) {
     if (minLength !== undefined && maxLength !== undefined)
       parts.push(`${minLength}〜${maxLength} 文字`);
     else if (minLength !== undefined) parts.push(`${minLength} 文字以上`);
+    else if (maxLength !== undefined) parts.push(`${maxLength} 文字以下`);
     if (schema.minItems !== undefined) parts.push(`${schema.minItems} 件以上`);
     // Long patterns (date-time, semver, one-line text) are explained by the description.
     if (schema.format) parts.push(`${schema.format} 形式`);
@@ -337,13 +372,13 @@ function build(document: Schema) {
 }
 
 /** The reference pages, and the JSON pointers of the fields they show. */
-export function buildReference() {
-  return build(toJSONSchema() as Schema);
+export function buildReference(schema: object = toJSONSchema()) {
+  return build(schema as Schema);
 }
 
 /** The reference as file contents, keyed by path under docs/reference/. */
-export function generateReference(): Record<string, string> {
-  return buildReference().files;
+export function generateReference(schema?: object): Record<string, string> {
+  return buildReference(schema).files;
 }
 
 if (import.meta.main) {
