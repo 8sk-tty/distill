@@ -215,12 +215,27 @@ describe("switch candidates", () => {
     expect(render(document, { mode: "report" })).toEqual(["root", "sw", "c", "b", "a"]);
   });
 
-  test("on screen the first candidate in `order` is the one shown", () => {
-    const document = switchDoc(
-      note("a", { dashboard: { order: 2 } }),
-      note("b", { dashboard: { order: 1 } }),
-    );
-    expect(render(document)).toEqual(["root", "sw", "b"]);
+  // `order` arranges the tabs / options only. If the default followed it, a resize could change the
+  // shown panel, and `printAs: "current"` could print another candidate than the screen shows.
+  const reordered = (key: "narrow" | "dashboard") =>
+    doc({
+      id: "sw",
+      type: "switch",
+      props: { control: "tabs", printAs: "current" },
+      children: [note("x", { [key]: { order: 2 } }), note("y", { [key]: { order: 1 } })],
+    });
+
+  for (const key of ["narrow", "dashboard"] as const)
+    test(`the default is the first candidate in the document, not in \`layout.${key}.order\``, () => {
+      const document = reordered(key);
+      expect(render(document, { tier: "wide" })).toEqual(["root", "sw", "x"]);
+      expect(render(document, { tier: "narrow" })).toEqual(["root", "sw", "x"]);
+      expect(render(document, { mode: "report", tier: "print" })).toEqual(["root", "sw", "x"]);
+    });
+
+  test("the tabs still follow `order`", () => {
+    const html = markup(reordered("dashboard"), { tier: "wide" });
+    expect([...html.matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(["y", "x"]);
   });
 
   test("a candidate hidden at the tier is not offered", () => {
