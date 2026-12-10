@@ -33,19 +33,23 @@ export type RecordedQuery = Omit<ResolverQuery, "signal">;
 const PURPOSES = ["screen", "print", "export"];
 const FILTER_TYPES = ["select", "multi_select", "date_range", "search"];
 
-/** `gte` is inclusive, `lt` exclusive. A bound with a time is an instant; a bare date compares as text. */
+/** `Date.parse` that throws: a NaN would compare false and silently match nothing. */
+function instant(s: string): number {
+  const time = Date.parse(s);
+  if (Number.isNaN(time)) throw new Error(`not a date: ${s}`);
+  return time;
+}
+
+/** `gte` is inclusive, `lt` exclusive. A bare date is its UTC midnight. */
 function inRange(value: string, { gte, lt }: { gte?: string; lt?: string }): boolean {
-  const timed = value.includes("T");
+  const at = instant(value);
   for (const bound of [gte, lt]) {
-    // A date against a datetime would compare as NaN and silently match nothing.
-    if (bound !== undefined && bound.includes("T") !== timed) {
+    // A date against a datetime would silently shift the boundary.
+    if (bound !== undefined && bound.includes("T") !== value.includes("T")) {
       throw new Error(`range bound ${bound} does not fit the value ${value}`);
     }
   }
-  const key = (s: string) => (timed ? Date.parse(s) : s);
-  return (
-    (gte === undefined || key(value) >= key(gte)) && (lt === undefined || key(value) < key(lt))
-  );
+  return (gte === undefined || at >= instant(gte)) && (lt === undefined || at < instant(lt));
 }
 
 function matches(row: Row, condition: ResolvedCondition): boolean {
@@ -66,11 +70,21 @@ function matches(row: Row, condition: ResolvedCondition): boolean {
   }
 }
 
-function compare(a: Row[string], b: Row[string]): number {
-  if (a === b) return 0;
-  if (a === null) return 1;
-  if (b === null) return -1;
-  return a < b ? -1 : 1;
+/** The Renderer's default sort locale. */
+const collator = new Intl.Collator("en-US");
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}($|T)/;
+
+/** Orders two cells as the Renderer sorts inline rows (packages/react/src/data/compare.ts). */
+function compare(a: Row[string], b: Row[string], dir: "asc" | "desc"): number {
+  // A missing cell goes last in both directions.
+  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
+  if (typeof a !== typeof b) throw new Error(`cannot sort ${typeof a} against ${typeof b}`);
+  let order: number;
+  if (typeof a !== "string") order = Number(a) - Number(b);
+  else if (ISO_DATE.test(a) && ISO_DATE.test(b as string))
+    order = instant(a) - instant(b as string);
+  else order = collator.compare(a, b as string);
+  return dir === "asc" ? order : -order;
 }
 
 /** A resolver over `rows`, plus the log of the queries it received (in call order). */
@@ -84,6 +98,25 @@ export function recordedResolver(
   const allowed = (field: string) => {
     if (!known.has(field)) throw new Error(`unknown field: ${field}`);
   };
+  // Checked once per query, so a bad value throws even when no row gets compared with it.
+  const comparable = (condition: ResolvedCondition) => {
+    if (condition.op === "range") {
+      const { gte, lt } = condition.value;
+      for (const bound of [gte, lt]) if (bound !== undefined) instant(bound);
+    } else if (condition.op === "eq" || condition.op === "in") {
+      const types = new Set(
+        rows.map((row) => row[condition.field]).flatMap((v) => (v == null ? [] : [typeof v])),
+      );
+      for (const value of [condition.value].flat()) {
+        // A column without values has no type, and no row to miss.
+        if (types.size > 0 && !types.has(typeof value)) {
+          throw new Error(
+            `type of ${JSON.stringify(value)} does not fit column ${condition.field}`,
+          );
+        }
+      }
+    }
+  };
 
   const resolver = async ({ signal, ...query }: ResolverQuery) => {
     if (signal.aborted) throw new DOMException("aborted", "AbortError");
@@ -94,7 +127,10 @@ export function recordedResolver(
       if (!FILTER_TYPES.includes(filter.type))
         throw new Error(`unknown filter type: ${filter.type}`);
       if (filter.conditions.length === 0) throw new Error(`filter ${filter.id} has no conditions`);
-      for (const condition of filter.conditions) allowed(condition.field);
+      for (const condition of filter.conditions) {
+        allowed(condition.field);
+        comparable(condition);
+      }
     }
     for (const { field } of sort) allowed(field);
 
@@ -103,8 +139,8 @@ export function recordedResolver(
     );
     matched.sort((a, b) => {
       for (const { field, dir } of sort) {
-        const order = compare(a[field] ?? null, b[field] ?? null);
-        if (order !== 0) return dir === "asc" ? order : -order;
+        const order = compare(a[field] ?? null, b[field] ?? null, dir);
+        if (order !== 0) return order;
       }
       return 0;
     });
