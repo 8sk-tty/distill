@@ -63,6 +63,7 @@ export function MultiFilter({ label, options, value, messages, onChange, bar }: 
     // wait for it ends. A touch waits longer: its click can come late.
     listen("pointerup", (event) => {
       const wait = event.pointerType === "touch" ? TOUCH_CLICK_WAIT_MS : CLICK_WAIT_MS;
+      clearTimeout(noClick); // a second finger lifting: only one close may be pending
       noClick = setTimeout(closeIfPressedOutside, wait);
     });
     // On the document: a key sent to the bar, or to nothing, never passes through the control.
