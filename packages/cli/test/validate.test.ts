@@ -1,7 +1,9 @@
 // The CLI is always spawned from source with `--conditions=distill-source`: `pnpm test` runs before
 // `pnpm build`, so nothing here may load `@8sk-tty/distill-schema` by name (its dist may not exist).
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compareSemver, safeParseDocument, type Diagnostic } from "../../schema/src/index.ts";
@@ -190,6 +192,81 @@ describe("an unexpected error", () => {
     );
     expect(run.stderr.toString()).toBe("distill: unexpected error: boom \\u001b\n");
     expect(run.exitCode).toBe(2);
+  });
+});
+
+// `distill validate a.json b.json | head -1`: the reader leaves, which says nothing about the files.
+describe("a closed output pipe", () => {
+  /** Runs `validate - …rest` with one output pipe closed before the CLI can have written to it. */
+  async function withClosed(closed: "stdout" | "stderr", rest: string[]) {
+    const child = spawn(process.execPath, [
+      "--conditions=distill-source",
+      CLI,
+      "validate",
+      "-",
+      ...rest,
+    ]);
+    let other = "";
+    child[closed === "stdout" ? "stderr" : "stdout"].on("data", (chunk) => (other += chunk));
+    const gone = once(child[closed], "close");
+    child[closed].destroy();
+    await gone;
+    // The CLI is still waiting for this document.
+    child.stdin.end(doc());
+    const [exitCode] = await once(child, "close");
+    return { exitCode, other };
+  }
+
+  test("on stdout, a valid document still exits 0, quietly", async () => {
+    expect(await withClosed("stdout", [])).toEqual({ exitCode: 0, other: "" });
+  });
+
+  test("on stdout, the files after it are still validated", async () => {
+    expect(await withClosed("stdout", [fixture("invalid")])).toEqual({ exitCode: 1, other: "" });
+    const run = await withClosed("stdout", [fixture("invalid"), join(temp, "missing.json")]);
+    expect(run.other).toContain("cannot read");
+    expect(run.exitCode).toBe(2);
+  });
+
+  test("on stderr, the exit code and stdout are unaffected", async () => {
+    const run = await withClosed("stderr", [join(temp, "missing.json"), fixture("custom-block")]);
+    expect(run.other).toContain("custom-block.json: OK");
+    expect(run.exitCode).toBe(2);
+  });
+});
+
+// Any other write error means the results did not get out: here, a file descriptor opened read-only.
+describe("an output that cannot be written", () => {
+  function withReadOnly(broken: "stdout" | "stderr", files: string[]) {
+    const path = join(temp, "read-only.txt");
+    writeFileSync(path, "");
+    const fd = openSync(path, "r");
+    try {
+      return spawnSync(
+        process.execPath,
+        ["--conditions=distill-source", CLI, "validate", ...files],
+        {
+          input: doc(),
+          stdio: ["pipe", broken === "stdout" ? fd : "pipe", broken === "stderr" ? fd : "pipe"],
+          encoding: "utf8",
+          timeout: 10_000,
+        },
+      );
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  test("on stdout exits 2 and says so once on stderr", () => {
+    const run = withReadOnly("stdout", ["-", fixture("custom-block")]);
+    expect(run.stderr).toMatch(/^distill: cannot write to stdout: [^\n]*EBADF[^\n]*\n$/);
+    expect(run.status).toBe(2);
+  });
+
+  test("on stderr exits 2", () => {
+    const run = withReadOnly("stderr", [join(temp, "missing.json"), "-"]);
+    expect(run.stdout).toContain("-: OK");
+    expect(run.status).toBe(2);
   });
 });
 
