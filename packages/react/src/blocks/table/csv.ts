@@ -5,8 +5,9 @@ import type { Column, Row } from "../../types.ts";
 const BOM = "\uFEFF";
 // A spreadsheet may run a text that starts like this as a formula.
 const FORMULA_START = /^[=+\-@\t\r\n]/;
-// `;` too: some spreadsheet locales split on it, and `a;=1+1` would give a cell that starts with `=`.
-const NEEDS_QUOTES = /[",;\r\n]/;
+// `;` and tab too: some spreadsheet locales and imports split on them, and `a;=1+1` would give a cell
+// that starts with `=`.
+const NEEDS_QUOTES = /[",;\t\r\n]/;
 // Also the bidi controls and line separators the schema keeps out of header text: with them a name
 // can read as another file type. Not all format characters: emoji and Persian text need ZWJ / ZWNJ.
 const NOT_IN_FILE_NAMES = /[\p{Cc}\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069<>:"/\\|?*]/gu;
