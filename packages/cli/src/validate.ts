@@ -44,11 +44,20 @@ export function failure(
 
 const isCustom = (d: Diagnostic) => d.code === "unknown_custom_block";
 
-function advise(input: unknown, rendererVersion: string | undefined): Advisory[] {
-  if ((input as { minRenderer?: unknown }).minRenderer !== undefined) return [];
+// `declared` comes from the parsed document: the parser drops a `minRenderer` it cannot read.
+function advise(
+  input: unknown,
+  declared: string | undefined,
+  rendererVersion: string | undefined,
+): Advisory[] {
+  if (declared !== undefined && compareSemver(declared, V02_MIN_RENDERER) >= 0) return [];
   const features = findV02Features(input);
   if (features.length === 0) return [];
-  let message = `Add "minRenderer": "${V02_MIN_RENDERER}": this document uses features that older renderers cannot show (${features.join(", ")})`;
+  const action =
+    declared === undefined
+      ? `Add "minRenderer": "${V02_MIN_RENDERER}"`
+      : `Set "minRenderer": "${V02_MIN_RENDERER}" (the declared "${declared}" is lower)`;
+  let message = `${action}: this document uses features that older renderers cannot show (${features.join(", ")})`;
   // Without the flag, following the advice would fail with `renderer_too_old`.
   if (rendererVersion !== undefined && compareSemver(rendererVersion, V02_MIN_RENDERER) < 0)
     message += `. Then also pass --renderer-version ${V02_MIN_RENDERER}, because this check compares against ${rendererVersion}`;
@@ -75,6 +84,8 @@ export function validate(
     valid: parsed.success && diagnostics.every((d) => d.severity !== "error"),
     diagnostics,
     unchecked: parsed.diagnostics.filter(isCustom),
-    advisories: parsed.success ? advise(input, options.rendererVersion) : [],
+    advisories: parsed.success
+      ? advise(input, parsed.document.minRenderer, options.rendererVersion)
+      : [],
   };
 }

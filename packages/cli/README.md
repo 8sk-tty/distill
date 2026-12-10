@@ -86,7 +86,7 @@ CLI にはアプリ独自のブロック（`"type": "custom"`）を登録でき�
 
 ## `minRenderer` の推奨
 
-v0.2 で増えた機能を使う文書に `minRenderer` がないと、`"minRenderer": "0.2.0"` を書くように知らせる（終了コードは変わらない）。対象:
+v0.2 で増えた機能を使う文書に `minRenderer` がない（`--tolerant` で読み捨てられた場合を含む）か `0.2.0` より前だと、`"minRenderer": "0.2.0"` を書くように知らせる（終了コードは変わらない）。対象:
 
 - `report`
 - `meta.period`・`meta.author`・`meta.confidentiality`
