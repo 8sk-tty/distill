@@ -68,7 +68,7 @@ export function MultiFilter({ label, options, value, messages, onChange, bar }: 
     listen("keydown", (event) => {
       // a native popup can swallow the end of a press; the keyboard must still close the list
       pressedOutside = false;
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       const path = event.composedPath();
       const ours =
         path.includes(control) || path[0] === bar.current || path[0] === control.ownerDocument.body;
