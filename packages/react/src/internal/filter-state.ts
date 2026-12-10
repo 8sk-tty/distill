@@ -170,14 +170,18 @@ export function withFilters<S extends Partial<DistillState>>(
 export interface FilterHolder {
   /**
    * Call after every commit, never during render: a discarded render must not change the held
-   * values. The first call with a readable document is the mount.
+   * values. The first call with a readable document is the mount. Without `controlled`, each
+   * filter id takes `defaultState.filters` > `filter.defaultValue` when it enters a readable
+   * document, and not again while it stays: a cleared filter stays cleared. An id that is
+   * missing from a readable document is new again: if the filter comes back it takes its
+   * default, and a user's clear is forgotten.
    */
   sync(filters: Filters | undefined, controlled: unknown): void;
   /**
    * What `getState` / `onStateChange` return: filters with a value, plus an empty value for each
    * cleared filter that `defaultState` or `defaultValue` would fill again. `undefined` when the
-   * document has no filters. Without `controlled`, reads the held values, or before the mount
-   * the values it would start with. Writes nothing.
+   * document has no filters. Without `controlled`, reads the held values, with the defaults of
+   * the filters that are new to `sync`. Writes nothing.
    */
   report(filters: Filters | undefined, controlled?: unknown): FilterState | undefined;
   /** Returns false when nothing changes (also: unknown id, wrong shape). */
@@ -199,20 +203,28 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
 
   /** Unchecked `id → value`; `undefined` before the mount. */
   let held: unknown;
+  /** Committed filter ids, which get no default again; `sync` removes those that left. */
+  const initialized = new Set<string>();
   let reportedKey: string | undefined;
 
-  /** The held values; before the mount, what it would hold. */
-  const current = (filters: Filters): unknown => (held === undefined ? mount(filters) : held);
-
-  function mount(filters: Filters): unknown {
-    const initial = {};
-    for (const [id, value] of Object.entries(defaults)) define(initial, id, value);
-    for (const f of filters) {
-      if (!Object.hasOwn(initial, f.id) && f.defaultValue !== undefined) {
-        define(initial, f.id, plain(f.defaultValue));
-      }
+  /**
+   * The held values (before the mount: all of `defaultState.filters`), plus the default of each
+   * filter that is not initialized yet. Writes nothing, so a render gets the same answer before
+   * its commit as after it.
+   */
+  function current(filters: Filters): unknown {
+    const added = filters.filter((f) => !initialized.has(f.id));
+    if (held !== undefined && added.length === 0) return held;
+    const values = {};
+    const base = held === undefined ? Object.entries(defaults) : entries(held);
+    for (const [id, value] of base) define(values, id, value);
+    for (const f of added) {
+      if (Object.hasOwn(values, f.id)) continue;
+      // `defaults` again: `takeDiagnostics` drops the entry of a filter that is not there yet
+      const value = Object.hasOwn(defaults, f.id) ? defaults[f.id] : plain(f.defaultValue);
+      if (value !== undefined) define(values, f.id, value);
     }
-    return initial;
+    return values;
   }
 
   /** Whether a source below the current value would give this filter a value. */
@@ -229,7 +241,14 @@ export function createFilterHolder(defaultFilters: unknown): FilterHolder {
   return {
     sync(filters, controlled) {
       if (controlled !== undefined) held = controlled;
-      else if (held === undefined && filters !== undefined) held = mount(filters);
+      else if (filters !== undefined) {
+        held = current(filters);
+        // An id that left the document is new again. Its held value stays for `takeDiagnostics`
+        for (const id of initialized) {
+          if (!filters.some((f) => f.id === id)) initialized.delete(id);
+        }
+      }
+      for (const f of filters ?? []) initialized.add(f.id);
     },
 
     report(filters, controlled) {
