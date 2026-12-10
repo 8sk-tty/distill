@@ -14,6 +14,7 @@ import {
 } from "../src/renderer/diagnostics.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import { defineBlock } from "../src/renderer/registry-core.ts";
+import { PENDING_BLOCKS, UndrawnStub } from "../src/renderer/registry-pending.ts";
 import type { BlockDefinition } from "../src/types.ts";
 import { VERSION } from "../src/version.ts";
 
@@ -105,6 +106,31 @@ describe("capability diagnostics", () => {
     const document = parse({ ...raw, root: { ...raw.root, children: [raw.root.children[0]] } });
     const { diagnostics } = analyzeCapabilities(document, "dashboard", new Set());
     expect(diagnostics.map((d) => d.blockId)).toEqual(["stack-1"]);
+  });
+
+  test("once a kind's stub is replaced, its children are walked like any other node", () => {
+    const stack = raw.root.children[0]!;
+    const segmented = {
+      id: "switch-inside",
+      type: "switch",
+      props: { control: "segmented" },
+      children: [{ id: "md-1", type: "markdown", title: "x", props: { content: "x" } }],
+    };
+    const children = [{ ...stack, children: [segmented] }];
+    const document = parse({ ...raw, root: { ...raw.root, children } });
+    const reported = () =>
+      analyzeCapabilities(document, "dashboard", new Set()).diagnostics.map((d) => [
+        d.code,
+        d.blockId,
+      ]);
+
+    expect(reported()).toEqual([["unsupported_block", "stack-1"]]);
+    PENDING_BLOCKS.stack = () => null; // what drawing the kind does
+    try {
+      expect(reported()).toEqual([["unsupported_control", "switch-inside"]]);
+    } finally {
+      PENDING_BLOCKS.stack = UndrawnStub;
+    }
   });
 
   test("a block hidden for the mode is not reported", () => {
