@@ -101,7 +101,7 @@ describe("capability fallbacks (per node path)", () => {
     expect(fallbackAt(url, "root.children[1]")).toBeUndefined();
   });
   test("filters and segmented do not make a block fall back", () => {
-    expect(fallbackAt(load("reserved/filters").document, "root.children[0]")).toBeUndefined();
+    expect(fallbackAt(load("clean/filters").document, "root.children[0]")).toBeUndefined();
     expect(
       fallbackAt(load("reserved/segmented-switch").document, "root.children[0]"),
     ).toBeUndefined();
@@ -124,8 +124,32 @@ describe("capability fallbacks (per node path)", () => {
       .diagnostics[0]!;
     expect(u.path).toEqual(["datasets", "remote"]);
   });
+  test("each filter binding to a url dataset is reported at the binding", () => {
+    const parsed = load("clean/filters").document;
+    const month = { dataset: "m", field: "month" };
+    const remote = { dataset: "remote", field: "x" };
+    const doc = {
+      ...parsed,
+      datasets: {
+        ...parsed.datasets,
+        remote: { status: "ok", dataset: { type: "url", url: "https://example.com/x.json" } },
+      },
+      filters: [
+        { id: "a", type: "search", bindings: [month] },
+        { id: "b", type: "search", bindings: [remote, month, remote] },
+      ],
+    } as unknown as ParsedDocument;
+    const { diagnostics } = analyzeCapabilities(doc, "dashboard", new Set());
+    expect(diagnostics.filter((d) => d.path[0] === "filters").map((d) => [d.code, d.path])).toEqual(
+      [
+        ["unsupported_dataset", ["filters", 1, "bindings", 0]],
+        ["unsupported_dataset", ["filters", 1, "bindings", 2]],
+      ],
+    );
+    expect(diagnostics.map((d) => d.code)).not.toContain("filters_ignored");
+  });
   test("an unregistered custom block falls back as unsupported; a registered one does not", () => {
-    const parsed = load("reserved/filters");
+    const parsed = load("clean/filters");
     const fake: ParsedDocument = {
       ...parsed.document,
       root: {
@@ -146,7 +170,7 @@ describe("capability fallbacks (per node path)", () => {
     expect(fallbackAt(fake, "root.children[0]", ["funnel"])).toBeUndefined();
   });
   test("an ok block whose dataset entry is missing or invalid falls back as data-error", () => {
-    const parsed = load("reserved/filters");
+    const parsed = load("clean/filters");
     const fake: ParsedDocument = {
       ...parsed.document,
       datasets: { bad: { status: "invalid", reason: "dataset_invalid", message: "x" } },
