@@ -13,7 +13,6 @@
     },
     "filters": {},
     "filters-dashboard": {
-      "pending": true,
       "resolvers": [
         "orders"
       ]
