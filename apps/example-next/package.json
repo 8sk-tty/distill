@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "pdf": "node scripts/print-pdf.mjs",
-    "check:types": "next typegen && tsc -p tsconfig.json --noEmit"
+    "check:types": "next typegen && tsc -p tsconfig.json --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@8sk-tty/distill": "workspace:*",

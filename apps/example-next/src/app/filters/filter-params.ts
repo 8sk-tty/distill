@@ -8,15 +8,19 @@ import type { FilterState, FilterValue } from "@8sk-tty/distill";
 
 const PREFIX = "f.";
 
-/** Reads the values of the document's filters from Next's `searchParams`. */
+/**
+ * The values of the document's filters for a URL. A filter without a parameter gets the document's
+ * `defaultValue`: the renderer does not add defaults to a `state` you pass it, it takes the object
+ * as it is.
+ */
 export function filtersFromParams(
-  filters: readonly { id: string; type: string }[],
-  params: Record<string, string | string[] | undefined>,
+  filters: readonly { id: string; type: string; defaultValue?: unknown }[],
+  params: URLSearchParams,
 ): FilterState {
   return Object.fromEntries(
-    filters.flatMap(({ id, type }) => {
-      const raw = params[PREFIX + id];
-      return raw === undefined ? [] : [[id, decode(type, [raw].flat())]];
+    filters.flatMap(({ id, type, defaultValue }) => {
+      if (params.has(PREFIX + id)) return [[id, decode(type, params.getAll(PREFIX + id))]];
+      return defaultValue === undefined ? [] : [[id, defaultValue as FilterValue]];
     }),
   );
 }

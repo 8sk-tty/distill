@@ -1,26 +1,11 @@
 // example-next: the filters of /filters live in the URL, and /print has a cover and page numbers.
-// Needs the opt-in Next server: E2E_NEXT=1 (see playwright.config.ts).
+// Needs the opt-in Next server: E2E_NEXT=1 (see playwright.config.ts). The URL helpers and the
+// resolver have their own browser-free tests: apps/example-next/src/app/filters/filters.test.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { join } from "node:path";
 import { parsePdf } from "../fixtures/pdf.ts";
 import { nextPort } from "../playwright.config.ts";
 
 const base = `http://localhost:${nextPort}`;
-
-// The example's own helpers, loaded by path at run time. A static import would make this tsconfig
-// type-check the library sources they pull in, and it has no `jsx` setting for them.
-const FILTERS_DIR = join(import.meta.dirname, "../../apps/example-next/src/app/filters");
-const loadFilters = <T>(file: string): Promise<T> => import(join(FILTERS_DIR, file));
-type Params = {
-  filtersFromParams(
-    filters: { id: string; type: string }[],
-    params: Record<string, string | string[] | undefined>,
-  ): Record<string, unknown>;
-  writeFilterParams(params: URLSearchParams, ids: string[], filters: Record<string, unknown>): void;
-};
-type Orders = {
-  orders(query: object): Promise<{ rows: Record<string, unknown>[]; total: number }>;
-};
 
 test.skip(!process.env.E2E_NEXT, "set E2E_NEXT=1 to run against apps/example-next");
 // The first request compiles the route (next dev), so allow a generous timeout.
@@ -28,10 +13,28 @@ test.setTimeout(180_000);
 
 async function openReady(page: Page, path: string) {
   await page.goto(`${base}${path}`, { waitUntil: "domcontentloaded" });
+  await expectReady(page);
+}
+
+async function expectReady(page: Page) {
   const root = page.locator("[data-distill-root]");
   await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 120_000 });
   await expect(root).toHaveAttribute("data-distill-errors", "0");
 }
+
+/** What a <Link> or `router.refresh()` does: Next's router, as the page sees it. */
+type NextRouter = { push(href: string): void; refresh(): void };
+const router = (page: Page) => ({
+  push: (href: string) =>
+    page.evaluate(
+      (to) => (window as unknown as { next: { router: NextRouter } }).next.router.push(to),
+      href,
+    ),
+  refresh: () =>
+    page.evaluate(() =>
+      (window as unknown as { next: { router: NextRouter } }).next.router.refresh(),
+    ),
+});
 
 /** The controls of samples/clean/filters-dashboard.json, and its two tables. */
 function dashboard(page: Page) {
@@ -54,6 +57,8 @@ const markRoot = (page: Page) =>
   page.evaluate(() =>
     document.querySelector("[data-distill-root]")?.setAttribute("data-test-mark", "1"),
   );
+const expectMarked = (page: Page) =>
+  expect(page.locator("[data-distill-root]")).toHaveAttribute("data-test-mark", "1");
 
 /** The values of one query parameter of the address bar. */
 const param = (page: Page, name: string) => () => new URL(page.url()).searchParams.getAll(name);
@@ -85,6 +90,16 @@ test.describe("example-next /filters", () => {
     await expect(ui.orders).not.toContainText("West");
   });
 
+  test("a bare /filters shows the document's defaults", async ({ page }) => {
+    await openReady(page, "/filters");
+    const ui = dashboard(page);
+    await expect(ui.year).toHaveValue("2026");
+    await expect(ui.from).toHaveValue("2025-04-01");
+    await expect(ui.to).toHaveValue("");
+    await expect(ui.channel).toHaveValue("");
+    await expect(ui.region).not.toContainText("selected");
+  });
+
   test("changing a filter updates the URL, and a reload keeps it", async ({ page }) => {
     await openReady(page, "/filters?ref=mail");
     const ui = dashboard(page);
@@ -110,13 +125,7 @@ test.describe("example-next /filters", () => {
     expect(param(page, "ref")()).toEqual(["mail"]);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute(
-      "data-distill-ready",
-      "true",
-      {
-        timeout: 120_000,
-      },
-    );
+    await expectReady(page);
     await expect(ui.channel).toHaveValue("Online");
     await expect(ui.region).toContainText("2 selected");
     await expect(ui.year).toHaveValue("");
@@ -131,36 +140,95 @@ test.describe("example-next /filters", () => {
     await expect(ui.orders).toContainText("North");
     await expect(ui.orders).not.toContainText("East");
 
-    await markRoot(page);
-    // What a <Link> or router.push does: the server renders the page again with the new parameters.
-    await page.evaluate(() => {
-      (window as unknown as { next: { router: { push(href: string): void } } }).next.router.push(
-        "/filters?f.region=East",
-      );
-    });
+    await router(page).push("/filters?f.region=East");
     await expect(ui.orders).toContainText("East");
     await expect(ui.orders).not.toContainText("North");
     await expect(ui.region).toContainText("1 selected");
-    // The renderer mounted again (the mark is gone).
-    await expect(page.locator("[data-distill-root]")).not.toHaveAttribute("data-test-mark", "1");
   });
 
-  test("a change the user makes keeps the renderer mounted and the focus in place", async ({
+  test("a link back to the URL the page was opened with applies that URL's filters", async ({
+    page,
+  }) => {
+    await openReady(page, "/filters?f.region=North");
+    const ui = dashboard(page);
+    await ui.region.click();
+    await page.getByRole("checkbox", { name: "North", exact: true }).click();
+    await page.getByRole("checkbox", { name: "East", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect.poll(param(page, "f.region")).toEqual(["East"]);
+    await expect(ui.orders).toContainText("East");
+    await expect(ui.orders).not.toContainText("North");
+
+    await router(page).push("/filters?f.region=North");
+    await expect(ui.orders).toContainText("North");
+    await expect(ui.orders).not.toContainText("East");
+    await expect(ui.region).toContainText("1 selected");
+    expect(param(page, "f.region")()).toEqual(["North"]);
+  });
+
+  test("a change the user makes keeps the renderer mounted, and typing keeps every character", async ({
     page,
   }) => {
     await openReady(page, "/filters");
     const ui = dashboard(page);
     await markRoot(page);
     await ui.search.click();
-    await ui.search.pressSequentially("Cust");
-    // The URL follows (`writeUrl` ran), and still the same renderer, with the cursor in the box.
-    await expect.poll(param(page, "f.q")).toEqual(["Cust"]);
+    // One key at a time, without a pause: the URL is written while the user is still typing.
+    await ui.search.pressSequentially("Customer 12", { delay: 0 });
+    await expect.poll(param(page, "f.q")).toEqual(["Customer 12"]);
     await expect(ui.search).toBeFocused();
-    await expect(ui.search).toHaveValue("Cust");
-    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-test-mark", "1");
+    await expect(ui.search).toHaveValue("Customer 12");
+    await expectMarked(page);
+    // The ref table follows the typed text, not a part of it.
+    await expect(ui.orders).toContainText("Customer 12");
+    await expect(ui.orders).not.toContainText("Customer 11");
   });
 
-  test("sorting a column of the ref table sorts the rows the resolver returns", async ({
+  test("router.refresh() after typing keeps the renderer, the focus and the typed text", async ({
+    page,
+  }) => {
+    await openReady(page, "/filters");
+    const ui = dashboard(page);
+    await markRoot(page);
+    await ui.search.click();
+    await ui.search.pressSequentially("Customer 12", { delay: 0 });
+    await expect.poll(param(page, "f.q")).toEqual(["Customer 12"]);
+
+    // The server renders the page again with the URL's parameters (the typed text among them).
+    const served = page.waitForResponse(
+      (response) => response.url().includes("/filters") && response.request().headers().rsc === "1",
+    );
+    await router(page).refresh();
+    await served;
+
+    await expect(ui.search).toBeFocused();
+    await expect(ui.search).toHaveValue("Customer 12");
+    await expectMarked(page);
+    await expect(ui.orders).toContainText("Customer 12");
+    expect(param(page, "f.q")()).toEqual(["Customer 12"]);
+  });
+
+  test("Back from another page shows the filters of the URL", async ({ page }) => {
+    await openReady(page, "/filters");
+    const ui = dashboard(page);
+    await ui.region.click();
+    await page.getByRole("checkbox", { name: "North", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect.poll(param(page, "f.region")).toEqual(["North"]);
+    await expect(ui.orders).not.toContainText("East");
+
+    await router(page).push("/print");
+    await expect(page).toHaveURL(/\/print$/);
+    await expectReady(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/filters\?f\.region=North/);
+    await expectReady(page);
+    await expect(ui.region).toContainText("1 selected");
+    await expect(ui.orders).toContainText("North");
+    await expect(ui.orders).not.toContainText("East");
+  });
+
+  test("sorting a column of the ref table sorts all the rows, not only the first page", async ({
     page,
   }) => {
     await openReady(page, "/filters");
@@ -173,6 +241,15 @@ test.describe("example-next /filters", () => {
     await ui.orders.locator("th", { hasText: "Customer" }).getByRole("button").click();
     await expect(firstRow()).toContainText("Customer 1");
     await expect(firstRow()).not.toContainText("Customer 240");
+
+    // Largest amount of all 240 orders (the resolver's formula): it is not on the first page of
+    // the unsorted rows, so it shows first only if the resolver sorts before it slices.
+    const amounts = Array.from({ length: 240 }, (_, i) => ((i * 7919) % 9000) + 100);
+    const largest = `$${Math.max(...amounts).toLocaleString("en-US")}`;
+    const amountHeader = ui.orders.locator("th", { hasText: "Amount" }).getByRole("button");
+    await amountHeader.click();
+    await amountHeader.click();
+    await expect(firstRow()).toContainText(largest);
   });
 
   test("a parameter that is not a filter of the document survives a change", async ({ page }) => {
@@ -182,67 +259,6 @@ test.describe("example-next /filters", () => {
     await expect.poll(param(page, "f.channel")).toEqual(["Online"]);
     expect(param(page, "f.tab")()).toEqual(["2"]);
     expect(param(page, "f.region")()).toEqual(["North"]);
-  });
-});
-
-// The helpers and the resolver of the example, without a browser.
-test.describe("example-next filter parameters and resolver", () => {
-  const ids = ["region", "year"];
-  let filtersFromParams: Params["filtersFromParams"];
-  let writeFilterParams: Params["writeFilterParams"];
-  let orders: Orders["orders"];
-  test.beforeAll(async () => {
-    ({ filtersFromParams, writeFilterParams } = await loadFilters<Params>("filter-params.ts"));
-    ({ orders } = await loadFilters<Orders>("orders.ts"));
-  });
-
-  test("writeFilterParams replaces the parameters of the given filters only", () => {
-    const params = new URLSearchParams(
-      "f.tab=2&ref=mail&f.region=North&f.region=South&f.year=2025",
-    );
-    writeFilterParams(params, ids, { region: ["East"], year: "" });
-    expect(params.getAll("f.region")).toEqual(["East"]);
-    expect(params.getAll("f.year")).toEqual([""]);
-    expect(params.getAll("f.tab")).toEqual(["2"]);
-    expect(params.getAll("ref")).toEqual(["mail"]);
-  });
-
-  test("filtersFromParams reads only the filters of the document", () => {
-    const filters = [
-      { id: "region", type: "multi_select" },
-      { id: "year", type: "select" },
-    ];
-    expect(filtersFromParams(filters, { "f.region": ["North", "East"], "f.tab": "2" })).toEqual({
-      region: ["North", "East"],
-    });
-  });
-
-  const query = (extra: object = {}) => ({
-    sourceKey: "orders",
-    page: 0,
-    pageSize: 5,
-    purpose: "screen" as const,
-    signal: new AbortController().signal,
-    ...extra,
-  });
-
-  test("the resolver sorts by an allowed column, and ignores an unknown one", async () => {
-    const byAmount = await orders(query({ sort: [{ field: "amount", dir: "desc" }] }));
-    const amounts = byAmount.rows.map((row) => Number(row.amount));
-    expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
-    expect(byAmount.total).toBe(240);
-
-    const unsorted = await orders(query());
-    for (const field of ["nope", "__proto__", "toString"]) {
-      expect(await orders(query({ sort: [{ field, dir: "asc" }] }))).toEqual(unsorted);
-    }
-  });
-
-  test("the resolver refuses a purpose it does not know", async () => {
-    for (const purpose of ["screen", "print", "export"]) {
-      await expect(orders(query({ purpose }))).resolves.toMatchObject({ total: 240 });
-    }
-    await expect(orders(query({ purpose: "audit" }))).rejects.toThrow();
   });
 });
 

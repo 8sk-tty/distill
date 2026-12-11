@@ -1,44 +1,57 @@
 "use client";
-import { useCallback } from "react";
-import { DistillRenderer, type DistillState, type FilterState } from "@8sk-tty/distill";
-import { writeFilterParams } from "./filter-params";
+import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { DistillRenderer, type DistillState } from "@8sk-tty/distill";
+import { filtersFromParams, writeFilterParams } from "./filter-params";
 import { orders } from "./orders";
 
 const resolvers = { orders };
 
 export function FiltersView({
   document,
-  filterIds,
   filters,
 }: {
   document: unknown;
-  /** The ids of the document's filters: only their parameters are written to the URL. */
-  filterIds: string[];
-  /** The filters of the URL the page was opened with; they win over the document's defaults. */
-  filters: FilterState;
+  /** The document's filters: only their parameters are read from and written to the URL. */
+  filters: { id: string; type: string; defaultValue?: unknown }[];
 }) {
+  // The address bar is the single source of the filter values. The renderer gets them as a
+  // controlled `state`, so a <Link>, `router.refresh()` and Back/Forward show the filters of the URL
+  // with no remount (a `key`, or `defaultState`, would be read once and go stale, or reset the page).
+  // `useSearchParams` follows `replaceState`, which `writeUrl` uses for the user's own changes.
+  const search = useSearchParams().toString();
+  const urlFilters = useMemo(
+    () => filtersFromParams(filters, new URLSearchParams(search)),
+    [filters, search],
+  );
+  // Switch and sort are not in the URL: the page keeps them.
+  const [local, setLocal] = useState<Pick<DistillState, "switch" | "sort">>({
+    switch: {},
+    sort: {},
+  });
+  const state = useMemo<DistillState>(
+    () => ({ ...local, filters: urlFilters }),
+    [local, urlFilters],
+  );
+
+  const ids = useMemo(() => filters.map(({ id }) => id), [filters]);
   // `replaceState` changes the address bar without a navigation or a new history entry.
-  const writeUrl = useCallback(
-    (state: DistillState) => {
+  const onStateChange = useCallback(
+    (next: DistillState) => {
+      setLocal({ switch: next.switch, sort: next.sort });
       const url = new URL(window.location.href);
-      writeFilterParams(url.searchParams, filterIds, state.filters ?? {});
+      writeFilterParams(url.searchParams, ids, next.filters ?? {});
       window.history.replaceState(null, "", url);
     },
-    [filterIds],
+    [ids],
   );
 
   return (
     <DistillRenderer
-      // `defaultState` is read only when the renderer mounts. A navigation to another
-      // `/filters?f.…` (a <Link>, `router.push`) gives this page new `filters`; the key mounts the
-      // renderer again, so they apply. The key is made of the filters the server gave, not of the
-      // live ones: `replaceState` above does not make the server render again, so a change the user
-      // makes never changes the key (no remount, no lost focus).
-      key={JSON.stringify(filters)}
       document={document}
       resolvers={resolvers}
-      defaultState={{ filters }}
-      onStateChange={writeUrl}
+      state={state}
+      onStateChange={onStateChange}
     />
   );
 }
