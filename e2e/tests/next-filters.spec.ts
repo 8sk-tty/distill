@@ -1,10 +1,19 @@
 // example-next: the filters of /filters live in the URL, and /print has a cover and page numbers.
 // Needs the opt-in Next server: E2E_NEXT=1 (see playwright.config.ts).
 import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
 import { parsePdf } from "../fixtures/pdf.ts";
 import { nextPort } from "../playwright.config.ts";
 
 const base = `http://localhost:${nextPort}`;
+
+// The example's own helpers, loaded by path at run time. A static import would make this tsconfig
+// type-check the library sources they pull in, and it has no `jsx` setting for them.
+const FILTERS_DIR = join(import.meta.dirname, "../../apps/example-next/src/app/filters");
+const loadFilters = <T>(file: string): Promise<T> => import(join(FILTERS_DIR, file));
+type Orders = {
+  orders(query: object): Promise<{ rows: Record<string, unknown>[]; total: number }>;
+};
 
 test.skip(!process.env.E2E_NEXT, "set E2E_NEXT=1 to run against apps/example-next");
 // The first request compiles the route (next dev), so allow a generous timeout.
@@ -100,6 +109,57 @@ test.describe("example-next /filters", () => {
     await expect(ui.year).toHaveValue("");
     await expect(ui.from).toHaveValue("2025-04-01");
     await expect(ui.search).toHaveValue("Customer 1");
+  });
+
+  test("sorting a column of the ref table sorts the rows the resolver returns", async ({
+    page,
+  }) => {
+    await openReady(page, "/filters");
+    const ui = dashboard(page);
+    const firstRow = () => ui.orders.getByRole("row").nth(1);
+    // The document's default sort is newest first.
+    await expect(firstRow()).toContainText("Customer 240");
+
+    // The accessible name of the header button is "Sort by Customer"; find it by its column.
+    await ui.orders.locator("th", { hasText: "Customer" }).getByRole("button").click();
+    await expect(firstRow()).toContainText("Customer 1");
+    await expect(firstRow()).not.toContainText("Customer 240");
+  });
+});
+
+// The helpers and the resolver of the example, without a browser.
+test.describe("example-next filter parameters and resolver", () => {
+  let orders: Orders["orders"];
+  test.beforeAll(async () => {
+    ({ orders } = await loadFilters<Orders>("orders.ts"));
+  });
+
+  const query = (extra: object = {}) => ({
+    sourceKey: "orders",
+    page: 0,
+    pageSize: 5,
+    purpose: "screen" as const,
+    signal: new AbortController().signal,
+    ...extra,
+  });
+
+  test("the resolver sorts by an allowed column, and ignores an unknown one", async () => {
+    const byAmount = await orders(query({ sort: [{ field: "amount", dir: "desc" }] }));
+    const amounts = byAmount.rows.map((row) => Number(row.amount));
+    expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
+    expect(byAmount.total).toBe(240);
+
+    const unsorted = await orders(query());
+    for (const field of ["nope", "__proto__", "toString"]) {
+      expect(await orders(query({ sort: [{ field, dir: "asc" }] }))).toEqual(unsorted);
+    }
+  });
+
+  test("the resolver refuses a purpose it does not know", async () => {
+    for (const purpose of ["screen", "print", "export"]) {
+      await expect(orders(query({ purpose }))).resolves.toMatchObject({ total: 240 });
+    }
+    await expect(orders(query({ purpose: "audit" }))).rejects.toThrow();
   });
 });
 

@@ -54,10 +54,33 @@ function matches(order: Order, condition: ResolvedCondition): boolean {
   }
 }
 
-export const orders: Resolver = async ({ page, pageSize, filters = [] }) => {
+/** The columns a header click may sort by. Another `field` is ignored. */
+const SORTABLE: Record<string, (order: Order) => string | number> = {
+  ...FILTERABLE,
+  orderId: (order) => order.orderId,
+  amount: (order) => order.amount,
+};
+
+export const orders: Resolver = async ({ page, pageSize, filters = [], sort = [], purpose }) => {
+  // The values of `purpose` can grow in later versions: refuse the ones you do not know.
+  if (purpose !== "screen" && purpose !== "print" && purpose !== "export") {
+    throw new Error("unknown purpose");
+  }
   // A row must pass every filter, and passes a filter if it matches any of its conditions.
   const rows = ORDERS.filter((order) =>
     filters.every((filter) => filter.conditions.some((condition) => matches(order, condition))),
   );
+  // Sort before slicing, so the order holds across pages. `sort` is stable: ties keep their order.
+  const keys = sort.flatMap(({ field, dir }) => {
+    const get = Object.hasOwn(SORTABLE, field) ? SORTABLE[field] : undefined;
+    return get ? [{ get, sign: dir === "desc" ? -1 : 1 }] : [];
+  });
+  rows.sort((a, b) => {
+    for (const { get, sign } of keys) {
+      const [x, y] = [get(a), get(b)];
+      if (x !== y) return x < y ? -sign : sign;
+    }
+    return 0;
+  });
   return { rows: rows.slice(page * pageSize, (page + 1) * pageSize), total: rows.length };
 };
