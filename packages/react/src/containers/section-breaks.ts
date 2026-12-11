@@ -2,8 +2,9 @@
  * Where a print tree breaks pages (ADR 0002 D-4). It is computed over the whole parsed tree, in the
  * order the document prints, because CSS alone cannot do three of the rules: breaks that meet must
  * become one (no blank page), a break before a container's first block must move the container (its
- * heading goes with it), and only the 2nd and later top-level sections break by default. A break on
- * a child of a horizontal stack moves the whole row, as the browser prints it.
+ * heading goes with it), and only the 2nd and later top-level sections break by default. A
+ * horizontal stack prints as one row, so a break asked for anywhere under it, at any depth, is lifted
+ * to one break before the outermost row.
  *
  * The result is `data-ds-break` per element; `styles/print.css` turns it into CSS.
  */

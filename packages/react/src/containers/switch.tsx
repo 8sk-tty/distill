@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { ContainerComponentProps } from "../internal/contracts.ts";
+import { ATTR, type ContainerComponentProps } from "../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
@@ -100,7 +100,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
         >
           {heading ? (
             // `styles/print.css` keeps this heading with what follows it.
-            <Heading data-ds-candidate-heading="" className="ds:font-semibold">
+            <Heading {...{ [ATTR.candidateHeading]: "" }} className="ds:font-semibold">
               {candidate.label}
             </Heading>
           ) : null}

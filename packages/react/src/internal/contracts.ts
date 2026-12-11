@@ -583,6 +583,8 @@ export const ATTR = {
   break: "data-ds-break",
   /** On a section: its nesting level, 1 = outermost (the `depth` it gives its children). */
   sectionLevel: "data-ds-section-level",
+  /** On the heading print puts above a switch candidate. */
+  candidateHeading: "data-ds-candidate-heading",
 } as const;
 
 export type { Diagnostic };
