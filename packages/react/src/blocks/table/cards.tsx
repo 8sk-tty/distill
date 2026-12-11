@@ -453,8 +453,12 @@ function TotalCard({
   columns,
   format,
   messages,
+  scrollElement,
   source,
-}: Pick<CardViewProps, "totalRow" | "dataset" | "columns" | "format" | "messages"> & {
+}: Pick<
+  CardViewProps,
+  "totalRow" | "dataset" | "columns" | "format" | "messages" | "scrollElement"
+> & {
   source: RowSource;
 }) {
   const total = useShownTotalRow(totalRow, dataset);
@@ -465,8 +469,10 @@ function TotalCard({
     const text = totalValue(total, column, format);
     return text === undefined ? [] : [{ column, text }];
   });
-  // As far from the last card as the cards are apart. A virtual list already ends with that gap.
-  const marginTop = shouldVirtualize(source.kind, source.total) ? 0 : CARD_GAP_PX;
+  // As far from the last card as the cards are apart. A virtual list the host scrolls already ends
+  // with that gap; one with its own scroller keeps the gap inside that box.
+  const endsWithGap = shouldVirtualize(source.kind, source.total) && Boolean(scrollElement);
+  const marginTop = endsWithGap ? 0 : CARD_GAP_PX;
   return (
     <div
       data-distill-total-card=""

@@ -331,14 +331,20 @@ describe("the total card", () => {
     return open.at(-1);
   };
 
-  // A short list ends with its last card, a virtual one with the gap of its last slot.
+  // The gap of a virtual list's last slot is seen only when the host scrolls: a list with a scroller
+  // of its own keeps it inside that box, where it is not seen until the end is reached.
   test.each([
-    ["short", 5, 0],
-    ["virtual", 201, CARD_GAP_PX],
-  ])("under a %s list it is as far from the last card as the cards are apart", (_, rows, end) => {
-    const { html } = render(inline(rows), { props });
+    ["a short list", 5, undefined, CARD_GAP_PX],
+    ["a virtual list with its own scroller", 201, undefined, CARD_GAP_PX],
+    // here the list's own end is the gap
+    ["a virtual list the host scrolls", 201, {} as HTMLElement, 0],
+  ])("the space above it under %s", (_, rows, scrollElement, space) => {
+    const { html } = render(inline(rows), {
+      props,
+      ...(scrollElement ? { scrollElement } : {}),
+    });
     const above = /<div data-distill-total-card="" [^>]*style="[^"]*margin-top:(\d+)/.exec(html);
-    expect(end + Number(above?.[1])).toBe(CARD_GAP_PX);
+    expect(Number(above?.[1])).toBe(space);
     // Nothing else between them: the list and the card share a wrapper without a flex gap.
     expect(parentOfTotal(html)).toBe("<div>");
   });
