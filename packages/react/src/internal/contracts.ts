@@ -493,6 +493,8 @@ export interface Messages {
   csvTruncated: string;
   /** The export failed; no file was made. */
   csvFailed: string;
+  /** The export finished and the file was made. */
+  csvExported: string;
   /** Accessible name of the export button of a titled table. `{title}` */
   csvExportNamed: string;
   /** Name of the rows / cards toggle and its two choices. */

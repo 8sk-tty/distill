@@ -54,6 +54,9 @@ const block = (page: Page, id: string) => page.locator(`[data-distill-block="${i
 const exportButton = (scope: Locator) =>
   scope.getByRole("button", { name: /Export CSV|CSV を書き出す/ });
 
+/** The live region next to the button of a ref table. */
+const exportNote = (scope: Locator) => exportButton(scope).locator("..").locator("[aria-live]");
+
 /** Every resolver call so far, in order: the dataset and page asked for, and the query. */
 const resolverLog = (page: Page) =>
   page.evaluate(() => {
@@ -96,6 +99,15 @@ test("downloads every row of a ref table, asked for page by page", async ({ page
 
   const exported = (await resolverLog(page)).filter((call) => call.purpose === "export");
   expect(exported.map((call) => call.page)).toEqual([0, 1, 2]);
+});
+
+test("announces that a ref export is done", async ({ page }) => {
+  await open(page, unfiltered(), { csvExport: "1", rows: "150" });
+  const table = block(page, "orders-table");
+  await expect(exportNote(table)).toHaveText("");
+
+  await download(page, () => exportButton(table).click());
+  await expect(exportNote(table)).toHaveText("CSV exported");
 });
 
 test("the export button looks disabled while a ref export runs", async ({ page }) => {

@@ -101,7 +101,9 @@ function RefExport({
   data: RefDatasetState;
 }) {
   const collectRows = useCollectRows();
-  const [status, setStatus] = useState<"idle" | "exporting" | "truncated" | "failed">("idle");
+  const [status, setStatus] = useState<"idle" | "exporting" | "done" | "truncated" | "failed">(
+    "idle",
+  );
   const running = useRef<AbortController | null>(null);
   // The table left the screen: the export stops and makes no file.
   useEffect(() => () => running.current?.abort(), []);
@@ -122,12 +124,13 @@ function RefExport({
       save: download,
     });
     running.current = null;
-    if (outcome !== "aborted") setStatus(outcome === "done" ? "idle" : outcome);
+    if (outcome !== "aborted") setStatus(outcome);
   }
 
   const note = {
     idle: "",
     exporting: messages.csvExporting,
+    done: messages.csvExported,
     truncated: interpolate(messages.csvTruncated, { count: format.number(CSV_REF_MAX_ROWS) }),
     failed: messages.csvFailed,
   }[status];
