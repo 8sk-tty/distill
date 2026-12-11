@@ -1,6 +1,7 @@
 // Table toolbar, above the rows or cards: the CSV export button of an inline dataset (ADR 0002 D-6).
 import type { TableBlock } from "@8sk-tty/distill-schema";
 import { useContext } from "react";
+import { interpolate } from "../../i18n/index.ts";
 import { MIN_TOUCH_TARGET_PX } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import { RenderContext } from "../../renderer/context.ts";
@@ -75,7 +76,9 @@ export function TableToolbar({
     <div className="ds:flex ds:justify-end ds:pb-2">
       <button
         type="button"
-        aria-label={title === undefined ? undefined : `${messages.csvExport}: ${title}`}
+        aria-label={
+          title === undefined ? undefined : interpolate(messages.csvExportNamed, { title })
+        }
         onClick={() => download(csvFile({ block, columns, data }))}
         className={BUTTON}
         style={{ minHeight: MIN_TOUCH_TARGET_PX }}

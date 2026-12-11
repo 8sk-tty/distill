@@ -419,6 +419,7 @@ describe("csv: the export button", () => {
       title?: string | null;
       /** `null` renders without a render context. */
       csvExport?: boolean | null;
+      messages?: typeof allMessages.en;
     } = {},
   ): string {
     const { data = inline(rows), props, target = "screen", tier = "wide" } = options;
@@ -427,7 +428,7 @@ describe("csv: the export button", () => {
     const env: BlockEnvironment = {
       width: { kind: "grid", span: 12 },
       scrollElement: undefined,
-      messages: allMessages.en,
+      messages: options.messages ?? allMessages.en,
     };
     const blockProps: BlockComponentProps<TableProps | undefined> = {
       block: { id: "tbl-7f3", type: "table", title, dataset: "ds", props },
@@ -468,6 +469,19 @@ describe("csv: the export button", () => {
     expect(button).toContain(`aria-label="${label}: Orders"`);
     expect(button).toContain(`>${label}</button>`);
     expect(button).not.toContain("tbl-7f3");
+  });
+
+  test("the name comes from the csvExportNamed message, with the title as written", () => {
+    const messages = { ...allMessages.en, csvExportNamed: "Export CSV of {title}" };
+    const button = buttonOf(render({ messages, title: "$& and {title}" }));
+    expect(button).toContain('aria-label="Export CSV of $&amp; and {title}"');
+  });
+
+  // Voice control users say what they see, so the name has to start with it.
+  test.each(["ja", "en"] as const)("%s: the name starts with the visible label", (language) => {
+    const { csvExport, csvExportNamed } = allMessages[language];
+    expect(csvExportNamed.startsWith(csvExport)).toBe(true);
+    expect(csvExportNamed).toContain("{title}");
   });
 
   test("no title, or a blank one: no aria-label, and never the block id", () => {
