@@ -22,6 +22,7 @@ import { SCROLL_ELEMENT_GRACE_MS, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts"
 import {
   awaitsScrollElement,
   cardListFits,
+  knownRowCount,
   decideSettle,
   displayedColumns,
   displayState,
@@ -94,7 +95,8 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
 
 /**
  * Which view the table draws: cards only on a narrow screen, for a `mobile: "cards"` table with data
- * whose cards can all be scrolled to.
+ * whose cards can all be scrolled to. While the row count is unknown (a first load), rows: the table
+ * may turn out too long for cards.
  */
 function tableViewOf(
   data: DatasetState | undefined,
@@ -110,21 +112,23 @@ function tableViewOf(
     tier === "narrow" &&
     target === "screen" &&
     mobile === "cards" &&
+    rowCount !== undefined &&
     cardListFits(rowCount, columnCount);
   return cards ? "cards" : "rows";
 }
 
-/**
- * Rows of the dataset, as far as known. A ref dataset has no total while a new sort loads; the last
- * one stands in then, so a table that shows rows because of its size does not turn into cards and back.
- */
-function useKnownRowCount(data: DatasetState | undefined): number | undefined {
+/** Rows of the dataset, as far as known (`knownRowCount`). */
+function useKnownRowCount(
+  dataset: string | undefined,
+  data: DatasetState | undefined,
+): number | undefined {
   let current: number | undefined;
   if (data?.kind === "inline") current = data.rows.length;
   else if (data?.kind === "ref") current = data.total;
-  const [last, setLast] = useState(current);
-  if (current !== undefined && current !== last) setLast(current);
-  return current ?? last;
+  const [last, setLast] = useState(() => knownRowCount(undefined, dataset, current));
+  const next = knownRowCount(last, dataset, current);
+  if (next.dataset !== last.dataset || next.count !== last.count) setLast(next);
+  return next.count;
 }
 
 /**
@@ -162,7 +166,7 @@ export function Table({
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
-  const rowCount = useKnownRowCount(data);
+  const rowCount = useKnownRowCount(block.dataset, data);
   const tableView = tableViewOf(data, tier, target, block.props?.mobile, rowCount, columns.length);
   const view: ViewProps = {
     block,

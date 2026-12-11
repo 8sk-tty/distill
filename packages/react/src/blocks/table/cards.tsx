@@ -94,10 +94,10 @@ function InlineCards(view: Omit<CardViewProps, "data"> & { data: InlineDatasetSt
       ) : state === "empty" ? (
         <Message>{messages.empty}</Message>
       ) : (
-        <>
+        <div>
           <CardList {...view} source={source} requestKey="" resetKey={resetKey} />
-          <TotalCard {...view} />
-        </>
+          <TotalCard {...view} source={source} />
+        </div>
       )}
     </CardRoot>
   );
@@ -145,7 +145,7 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
   else if (state === "empty") body = <Message>{messages.empty}</Message>;
   else
     body = (
-      <>
+      <div>
         <CardList
           {...view}
           source={source}
@@ -161,8 +161,8 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
             )
           }
         />
-        <TotalCard {...view} />
-      </>
+        <TotalCard {...view} source={source} />
+      </div>
     );
   return (
     <CardRoot {...view} next={waiting ? undefined : decideSettle(data, visibleRows)}>
@@ -453,7 +453,10 @@ function TotalCard({
   columns,
   format,
   messages,
-}: Pick<CardViewProps, "totalRow" | "dataset" | "columns" | "format" | "messages">) {
+  source,
+}: Pick<CardViewProps, "totalRow" | "dataset" | "columns" | "format" | "messages"> & {
+  source: RowSource;
+}) {
   const total = useShownTotalRow(totalRow, dataset);
   if (total === undefined) return null;
   const label = totalLabel(total, messages);
@@ -462,15 +465,18 @@ function TotalCard({
     const text = totalValue(total, column, format);
     return text === undefined ? [] : [{ column, text }];
   });
+  // As far from the last card as the cards are apart. A virtual list already ends with that gap.
+  const marginTop = shouldVirtualize(source.kind, source.total) ? 0 : CARD_GAP_PX;
   return (
     <div
       data-distill-total-card=""
       className="ds:box-border ds:rounded-md ds:border-2 ds:border-solid ds:border-border ds:px-3 ds:text-sm ds:font-semibold"
-      style={{ paddingBlock: CARD_PADDING_PX }}
+      style={{ paddingBlock: CARD_PADDING_PX, marginTop }}
     >
-      <h4 className="ds:m-0 ds:truncate ds:text-sm ds:font-semibold" title={label} style={LINE}>
+      {/* Not a heading: its level would depend on the headings around the table. */}
+      <div className="ds:m-0 ds:truncate ds:text-sm ds:font-semibold" title={label} style={LINE}>
         {label}
-      </h4>
+      </div>
       {lines.length > 0 && (
         <dl className="ds:m-0 ds:p-0">
           {lines.map(({ column, text }) => (

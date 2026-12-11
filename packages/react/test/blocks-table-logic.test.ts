@@ -14,6 +14,7 @@ import {
   nextSort,
   requestRangeFor,
   initialRange,
+  knownRowCount,
   rowsToJudge,
   settleResetKey,
   shouldVirtualize,
@@ -656,5 +657,27 @@ describe("the height limit of the card list", () => {
   test("no rows, or a total that is not known yet, fit", () => {
     expect(cardListFits(0, 5)).toBe(true);
     expect(cardListFits(undefined, 5)).toBe(true);
+  });
+});
+
+describe("knownRowCount", () => {
+  const loaded = knownRowCount(undefined, "orders", 100_000);
+
+  test("while a new sort loads, the last count of the same dataset stands in", () => {
+    expect(knownRowCount(loaded, "orders", undefined)).toEqual({
+      dataset: "orders",
+      count: 100_000,
+    });
+  });
+
+  test("a new dataset does not take over the count of the previous one", () => {
+    expect(knownRowCount(loaded, "returns", undefined)).toEqual({
+      dataset: "returns",
+      count: undefined,
+    });
+  });
+
+  test("a count that has arrived replaces the last one", () => {
+    expect(knownRowCount(loaded, "orders", 3)).toEqual({ dataset: "orders", count: 3 });
   });
 });
