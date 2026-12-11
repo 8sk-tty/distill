@@ -19,7 +19,7 @@ const LEADING_BLANKS = /^[\s.]+/;
 const TRAILING_BLANKS = /(?<![\s.])[\s.]+$/;
 // A name of only these shows nothing: zero-width spaces and joiners, soft hyphens and the like, and
 // the Braille blank U+2800. Deliberately not every character that can look empty.
-const NOTHING_VISIBLE = /^[\p{Default_Ignorable_Code_Point}\s.⠀]*$/u;
+const NOTHING_VISIBLE = /^[\p{Default_Ignorable_Code_Point}\s.\u2800]*$/u;
 
 /** One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. */
 function field(value: string | number | boolean): string {
