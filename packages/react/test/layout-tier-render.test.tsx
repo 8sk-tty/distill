@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument } from "@8sk-tty/distill-schema";
 import { renderToStaticMarkup } from "react-dom/server";
-import { rendersNothing } from "../src/containers/switch-logic.ts";
+import { holdsPageBreak, rendersNothing } from "../src/containers/switch-logic.ts";
 import { DistillRenderer } from "../src/index.ts";
 import * as tierModule from "../src/layout/tier.ts";
 import { analyzeCapabilities } from "../src/renderer/diagnostics.ts";
@@ -255,6 +255,53 @@ describe("switch candidates", () => {
     const document = doc(note("kept"), switchDoc(hiddenNarrow("gone")).root.children[0]);
     expect(render(document, { tier: "narrow" })).toEqual(["root", "kept"]);
     expect(render(document)).toEqual(["root", "kept", "sw", "gone"]);
+  });
+});
+
+// Tabs print `all` up to 5 candidates and `current` from 6. A tier's `hidden` does not change the count.
+describe("the default printAs does not depend on the tier", () => {
+  const ids = (count: number) => Array.from({ length: count }, (_, i) => `c${i + 1}`);
+  const tabs = (children: unknown[]) =>
+    doc({ id: "sw", type: "switch", props: { control: "tabs" }, children });
+  /** `c2` is hidden at narrow. */
+  const notes = (count: number) =>
+    tabs(ids(count).map((id) => (id === "c2" ? hiddenNarrow(id) : note(id))));
+
+  const outputs = [
+    ["the wide report screen", { mode: "report", tier: "wide" }],
+    ["the narrow report screen", { mode: "report", tier: "narrow" }],
+    ["print", { mode: "report", tier: "print" }],
+    ["a printed dashboard", { mode: "dashboard", tier: "print" }],
+  ] as const;
+
+  test.each(outputs)("6 candidates print the current one on %s", (_, options) => {
+    expect(markup(notes(6), options)).toContain("Showing: c1");
+    expect(render(notes(6), options)).toEqual(["root", "sw", "c1"]);
+  });
+
+  test.each(outputs)("5 candidates print all on %s", (_, options) => {
+    const shown = options.tier === "narrow" ? ["c1", "c3", "c4", "c5"] : ids(5);
+    expect(markup(notes(5), options)).not.toContain("Showing:");
+    expect(render(notes(5), options)).toEqual(["root", "sw", ...shown]);
+  });
+
+  test("a page break in a candidate counts only when the candidates all print", () => {
+    const holds = (count: number, tier: Tier) => {
+      const children = ids(count).map((id) => {
+        if (id === "c2") return hiddenNarrow(id);
+        if (id === "c3") return box("stack", id, [note("t"), { id: "pb", type: "page_break" }]);
+        return note(id);
+      });
+      const result = safeParseDocument(tabs(children), { rendererVersion: VERSION });
+      if (!result.success) throw new Error("did not parse");
+      const root = result.document.root;
+      if (root.status !== "ok") throw new Error("invalid root");
+      return holdsPageBreak(root.children[0]!, "report", tier);
+    };
+    for (const tier of ["wide", "narrow", "print"] as const) {
+      expect([tier, holds(6, tier)]).toEqual([tier, false]);
+      expect([tier, holds(5, tier)]).toEqual([tier, true]);
+    }
   });
 });
 

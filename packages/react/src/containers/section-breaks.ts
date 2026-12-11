@@ -19,13 +19,7 @@ import { applyOrder } from "../layout/order.ts";
 import { orderWithBreaks, planGrid } from "../layout/plan.ts";
 import { FLOW_FULL, FLOW_HALF, widthFor } from "../layout/span.ts";
 import { visibleNodes } from "../layout/visible.ts";
-import {
-  holdsPageBreak,
-  isPageBreak,
-  printAsOf,
-  rendersNothing,
-  resolveSwitch,
-} from "./switch-logic.ts";
+import { holdsPageBreak, isPageBreak, rendersNothing, resolveSwitch } from "./switch-logic.ts";
 
 type Selection = Readonly<Record<string, string>>;
 
@@ -118,6 +112,7 @@ export function computePrintBreaks(
         const childNodes = visibleNodes(node.children, mode, "print");
         const output = resolveSwitch({
           childNodes,
+          allChildren: node.children,
           mode,
           tier: "print",
           isStatic: true,
@@ -125,7 +120,7 @@ export function computePrintBreaks(
           stateId: selection[b.id],
         });
         if (!output) return;
-        const all = printAsOf(b.props, output.candidates.length) === "all";
+        const all = output.printAs === "all";
         for (const child of applyOrder(childNodes, mode, "print")) {
           const cell = output.plan.cells.find(({ candidate }) => candidate.node === child);
           if (!cell) {

@@ -10,6 +10,7 @@ import {
   type Control,
   type PrintAs,
   currentCandidateText,
+  declaredChildren,
   isStaticOutput,
   resolveSwitch,
   switchLabel,
@@ -48,6 +49,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   // like grid cells; the one shown by default is the first in document order.
   const output = resolveSwitch({
     childNodes,
+    allChildren: declaredChildren(ctx.document.root, block.id) ?? childNodes,
     mode: ctx.mode,
     tier: ctx.tier,
     isStatic,
