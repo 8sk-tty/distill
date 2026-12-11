@@ -417,7 +417,11 @@ class Store implements DataStore {
         if (result instanceof Error) throw result;
         const { total } = result;
         const count = result.rows.length;
-        if (count > 0 && count < REF_PAGE_SIZE && (page + 1) * REF_PAGE_SIZE < total)
+        // An empty page is short as soon as the total reaches into it, even if it is the last one.
+        if (
+          (count === 0 && page * REF_PAGE_SIZE < total) ||
+          (count < REF_PAGE_SIZE && (page + 1) * REF_PAGE_SIZE < total)
+        )
           throw new Error(
             `The resolver returned ${count} rows for page ${page}, which is not the last page of its total (${total})`,
           );
