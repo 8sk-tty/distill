@@ -29,6 +29,12 @@ export function FiltersView({
 
   return (
     <DistillRenderer
+      // `defaultState` is read only when the renderer mounts. A navigation to another
+      // `/filters?f.…` (a <Link>, `router.push`) gives this page new `filters`; the key mounts the
+      // renderer again, so they apply. The key is made of the filters the server gave, not of the
+      // live ones: `replaceState` above does not make the server render again, so a change the user
+      // makes never changes the key (no remount, no lost focus).
+      key={JSON.stringify(filters)}
       document={document}
       resolvers={resolvers}
       defaultState={{ filters }}

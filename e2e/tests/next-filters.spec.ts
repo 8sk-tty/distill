@@ -118,6 +118,24 @@ test.describe("example-next /filters", () => {
     await expect(ui.search).toHaveValue("Customer 1");
   });
 
+  test("a client navigation to other filters applies them", async ({ page }) => {
+    await openReady(page, "/filters?f.region=North");
+    const ui = dashboard(page);
+    await expect(ui.region).toContainText("1 selected");
+    await expect(ui.orders).toContainText("North");
+    await expect(ui.orders).not.toContainText("East");
+
+    // What a <Link> or router.push does: the server renders the page again with the new parameters.
+    await page.evaluate(() => {
+      (window as unknown as { next: { router: { push(href: string): void } } }).next.router.push(
+        "/filters?f.region=East",
+      );
+    });
+    await expect(ui.orders).toContainText("East");
+    await expect(ui.orders).not.toContainText("North");
+    await expect(ui.region).toContainText("1 selected");
+  });
+
   test("sorting a column of the ref table sorts the rows the resolver returns", async ({
     page,
   }) => {
