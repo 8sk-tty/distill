@@ -301,12 +301,24 @@ test.describe("cover and page numbers", () => {
     await expect(page.locator("[data-distill-cover]")).toHaveCount(0);
     expect(pages.flatMap(pageNumbersOf)).toEqual([]);
 
-    // A y-axis tick label of the sample: printed normally, gone once the charts are blank.
-    const tick = "¥600万";
-    expect(squeezedText(pages)).toContain(tick);
+    // Y-axis tick labels: printed normally, gone once the charts are blank. Which ones exist depends on
+    // the fonts, so they are read from the page. Those the document also says outside charts prove nothing.
+    const reference = squeezedFile("./pages.monthly-report.base.nocharts.txt");
+    const ticks = (
+      await page
+        .locator("[data-distill-chart-plot] .recharts-yAxis-tick-labels text")
+        .allTextContents()
+    )
+      .map(squeeze)
+      .filter((tick) => tick !== "" && !reference.includes(tick));
+    const full = squeezedText(pages);
+    expect(
+      ticks.filter((tick) => full.includes(tick)),
+      `printed tick labels among ${ticks.join(" ")}`,
+    ).not.toEqual([]);
     const text = squeezedText(await printWithoutCharts(page));
-    expect(text).not.toContain(tick);
-    expect(text).toBe(squeezedFile("./pages.monthly-report.base.nocharts.txt"));
+    for (const tick of ticks) expect(text).not.toContain(tick);
+    expect(text).toBe(reference);
   });
 
   test("without `report`, the whole printed text is the base branch's (darwin)", async ({
