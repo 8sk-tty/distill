@@ -63,13 +63,15 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
           ctx.emit({ kind: "render", blockId: node.block.id, error });
       }}
       fallback={
-        <SettlingFallback
-          settleKey={node.path}
-          kind="render-error"
-          title={node.block.title}
-          message={messages.error}
-          blockId={node.block.id}
-        />
+        <BreakTarget path={node.path}>
+          <SettlingFallback
+            settleKey={node.path}
+            kind="render-error"
+            title={node.block.title}
+            message={messages.error}
+            blockId={node.block.id}
+          />
+        </BreakTarget>
       }
     >
       <CheckedFrame node={node} width={width} />

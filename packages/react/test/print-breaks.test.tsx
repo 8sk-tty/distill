@@ -1,13 +1,14 @@
 // Page breaks in print (ADR 0002 D-2 / D-4): the `page_break` block, `print.breakBefore` /
 // `keepTogether`, the default break before sections, and the rules that keep headings and pairs
 // together. The printed result in Chromium is checked by hand (PDF); here the tree is checked.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { safeParseDocument } from "@8sk-tty/distill-schema";
-import { createElement } from "react";
+import { safeParseDocument, type OkBlockNode } from "@8sk-tty/distill-schema";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import longSample from "../../../samples/clean/section-print-long.json";
 import { messages } from "../src/i18n/index.ts";
+import { BlockBoundary } from "../src/renderer/block-boundary.tsx";
 import { analyzeCapabilities } from "../src/renderer/diagnostics.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import { VERSION } from "../src/version.ts";
@@ -175,19 +176,19 @@ describe("page_break block", () => {
   });
 
   test("it does nothing in a horizontal stack", () => {
-    const children = [md("a"), stack("h", [md("b"), pageBreak("pb"), md("c")], "horizontal")];
-    expect(breaks(print(children))).toEqual([]);
-    expect(drawn(reportScreen(children), "pb")).toBe(false);
+    const withRow = [md("a"), stack("h", [md("b"), pageBreak("pb"), md("c")], "horizontal")];
+    expect(breaks(print(withRow))).toEqual([]);
+    expect(drawn(reportScreen(withRow), "pb")).toBe(false);
   });
 
   test.each(["all", "current"])("it does nothing as a switch candidate (printAs %s)", (printAs) => {
-    const children = [md("a"), choice("sw", [pageBreak("pb"), md("x"), md("y")], { printAs })];
-    const html = print(children);
+    const withSwitch = [md("a"), choice("sw", [pageBreak("pb"), md("x"), md("y")], { printAs })];
+    const html = print(withSwitch);
     expect(breaks(html)).toEqual([]);
     expect(drawn(html, "pb")).toBe(false);
     expect(drawn(html, "x")).toBe(true);
-    expect(drawn(reportScreen(children), "pb")).toBe(false);
-    expect(render(children)).not.toContain(">pb<");
+    expect(drawn(reportScreen(withSwitch), "pb")).toBe(false);
+    expect(render(withSwitch)).not.toContain(">pb<");
   });
 
   test.each(["dashboard", "report"] as const)(
@@ -253,6 +254,63 @@ describe("print.breakBefore / keepTogether", () => {
   test("a broken block still gets the break that falls on it", () => {
     const html = print([md("a"), pageBreak("pb"), { id: "bad", type: "nope" }]);
     expect(html).toContain("data-fallback");
+    expect(Object.values(hints(html))).toEqual(["before"]);
+  });
+
+  // A row does not wrap, so a break on one of its blocks moves all of it.
+  describe("in a horizontal stack", () => {
+    const row = (...children: Raw[]) => stack("h", children, "horizontal");
+    const breaking = md("b", { print: { breakBefore: true } });
+
+    test("the break goes on the stack, not on the child", () => {
+      expect(hints(print([md("x"), row(md("a"), breaking)]))).toEqual({ h: "before" });
+    });
+
+    test("a section that begins with the row moves with it", () => {
+      const html = print([md("x"), section("s", [row(md("a"), breaking)])]);
+      expect(hints(html)).toEqual({ s: "before" });
+    });
+
+    test("a row that begins the document has nothing to break from", () => {
+      expect(hints(print([row(md("a"), breaking)]))).toEqual({});
+    });
+
+    test("every child of the row sits under the heading", () => {
+      const html = print([section("s", [row(md("a"), chart("c"))])]);
+      expect(hints(html)).toEqual({ c: "avoid" });
+    });
+
+    test.each([
+      ["a block", [md("a"), md("b")]],
+      ["a block, then one that prints nothing", [md("a"), stack("v", [pageBreak("pb")])]],
+    ])("what follows the row is not under the heading (%s)", (_name, children) => {
+      const html = print([section("s", [row(...children), chart("c")])]);
+      expect(hints(html).c ?? "").not.toContain("avoid");
+    });
+  });
+
+  /** A server render runs no error boundaries, so the boundary of `id` starts out failed. */
+  function printWithFailing(id: string, children: Raw[]) {
+    const original = BlockBoundary.getDerivedStateFromProps;
+    const stub = spyOn(BlockBoundary, "getDerivedStateFromProps").mockImplementation(
+      (props, state) => {
+        const { node } = (props.children as ReactElement<{ node: OkBlockNode }>).props;
+        return node.block.id === id ? { ...state, failed: true } : original(props, state);
+      },
+    );
+    try {
+      return print(children);
+    } finally {
+      stub.mockRestore();
+    }
+  }
+
+  test.each([
+    ["breakBefore: true", [md("a"), md("b", { print: { breakBefore: true } })], "b"],
+    ["the default section break", [section("s1"), section("s2")], "s2"],
+  ])("a block that throws while rendering keeps its break (%s)", (_name, children, id) => {
+    const html = printWithFailing(id, children);
+    expect(html).toContain('data-fallback="render-error"');
     expect(Object.values(hints(html))).toEqual(["before"]);
   });
 
@@ -407,6 +465,13 @@ describe("headings", () => {
 
   test("a switch candidate heading is marked for print.css", () => {
     expect(print([headed])).toMatch(/<h3[^>]*\sdata-ds-candidate-heading[^>]*>one<\/h3>/);
+  });
+
+  test("a candidate that prints nothing does not put what follows the switch under its heading", () => {
+    const sw = choice("sw", [stack("one", [md("x")]), stack("two", [pageBreak("pb")])], {
+      printAs: "all",
+    });
+    expect(hints(print([sw, chart("c")]))).toEqual({ c: "before" });
   });
 });
 

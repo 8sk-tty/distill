@@ -174,8 +174,8 @@ test("the cached numbers of a tree are kept apart for screen and print", () => {
   ]);
   // The numbers of `a` and `b`, in document order.
   const of = (tier: "wide" | "print") => {
-    const numbers = sectionNumbers(root, "dashboard", tier);
-    return (root.status === "ok" ? root.children : []).map((n) => numbers.get(n.path)?.join("."));
+    const cached = sectionNumbers(root, "dashboard", tier);
+    return (root.status === "ok" ? root.children : []).map((n) => cached.get(n.path)?.join("."));
   };
   expect(of("wide")).toEqual(["1", "2"]);
   expect(of("print")).toEqual(["2", "1"]);

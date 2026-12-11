@@ -1,8 +1,9 @@
-// Block kinds of the schema that this version knows but does not draw yet. For them the frame shows
-// the unsupported fallback before any data request (`nodeFallback`), nothing below them is mounted,
-// and `analyzeCapabilities` reports each kind once.
-// To draw a kind: replace its stub here AND give `DataFrame` (block-frame.tsx) a branch that renders
-// it. Replacing the stub alone still ends in the unsupported fallback.
+// The components of `stack`, `section` and `page_break`. All three are drawn.
+// A kind of the schema that is not drawn yet gets `UndrawnStub` here. For it the frame shows the
+// unsupported fallback before any data request (`nodeFallback`), nothing below it is mounted, and
+// `analyzeCapabilities` reports the kind once. To draw it: replace the stub here AND give
+// `DataFrame` (block-frame.tsx) a branch that renders it. Replacing the stub alone still ends in the
+// unsupported fallback.
 import type { ComponentType } from "react";
 import { PageBreak } from "../blocks/page-break/index.tsx";
 import { Section } from "../containers/section.tsx";
