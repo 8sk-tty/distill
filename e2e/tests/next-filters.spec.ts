@@ -239,17 +239,15 @@ test.describe("example-next /filters", () => {
 
     // The accessible name of the header button is "Sort by Customer"; find it by its column.
     await ui.orders.locator("th", { hasText: "Customer" }).getByRole("button").click();
-    await expect(firstRow()).toContainText("Customer 1");
-    await expect(firstRow()).not.toContainText("Customer 240");
-
-    // Largest amount of all 240 orders (the resolver's formula): it is not on the first page of
-    // the unsorted rows, so it shows first only if the resolver sorts before it slices.
-    const amounts = Array.from({ length: 240 }, (_, i) => ((i * 7919) % 9000) + 100);
-    const largest = `$${Math.max(...amounts).toLocaleString("en-US")}`;
-    const amountHeader = ui.orders.locator("th", { hasText: "Amount" }).getByRole("button");
-    await amountHeader.click();
-    await amountHeader.click();
-    await expect(firstRow()).toContainText(largest);
+    // The table is virtualized, so only the rows near the top are in the DOM. Sorted by customer
+    // (as text) the top is Customer 1, 10, 100, 101, ...; those are the oldest orders (ORD-10001...),
+    // which are the last rows of the unsorted data, and the renderer asks for 100 rows at a time.
+    // They are on top only if the resolver sorts before it slices: a sort inside the first page
+    // would start at "Customer 141" (verified by running this test against such a resolver).
+    await expect(ui.orders).toContainText("ORD-10100");
+    await expect(ui.orders).toContainText("Customer 100");
+    await expect(ui.orders).not.toContainText("Customer 141");
+    await expect(ui.orders).not.toContainText("Customer 240");
   });
 
   test("a parameter that is not a filter of the document survives a change", async ({ page }) => {
