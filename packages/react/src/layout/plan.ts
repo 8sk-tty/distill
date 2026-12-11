@@ -47,14 +47,17 @@ export function shownInOrder(
   tier: Tier,
 ): BlockNode[] {
   const isFlow = mode === "report" || tier === "print";
-  return orderWithBreaks(nodes, mode, tier).filter(
-    (node) => !rendersNothing(node, mode, isFlow, tier),
+  return applyOrder(
+    nodes.filter((node) => !rendersNothing(node, mode, isFlow, tier)),
+    mode,
+    tier,
   );
 }
 
 /**
- * `shownInOrder` plus, in the flow, the containers that show nothing but hold a page break, each
- * where it sits. The page break calculation walks this list.
+ * `shownInOrder` plus, in the flow, the containers that show nothing but hold a page break. The page
+ * break calculation walks this list. Such a container moves nothing: its own `order` is ignored, and
+ * it comes after as many shown blocks as are written before it.
  */
 export function orderWithBreaks(
   nodes: readonly BlockNode[],
@@ -62,14 +65,13 @@ export function orderWithBreaks(
   tier: Tier,
 ): BlockNode[] {
   const isFlow = mode === "report" || tier === "print";
-  return applyOrder(
-    nodes.filter(
-      (node) =>
-        !rendersNothing(node, mode, isFlow, tier) || (isFlow && holdsPageBreak(node, mode, tier)),
-    ),
-    mode,
-    tier,
-  );
+  const shown = shownInOrder(nodes, mode, tier);
+  if (!isFlow) return shown;
+  let next = 0;
+  return nodes.flatMap((node) => {
+    if (!rendersNothing(node, mode, isFlow, tier)) return [shown[next++]!];
+    return holdsPageBreak(node, mode, tier) ? [node] : [];
+  });
 }
 
 /**

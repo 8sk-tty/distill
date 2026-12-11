@@ -81,6 +81,21 @@ describe("section numbers follow the mode's `order`", () => {
     expect(numbers("report", parent)).toEqual({ p: "1", right: "1.1", left: "1.2" });
   });
 
+  // `holder` draws nothing and only breaks the page. Sorting it with the sections would put `x` first.
+  test("a container that holds only a page break takes no `order` slot", () => {
+    const holder = {
+      id: "holder",
+      type: "stack",
+      layout: { report: { order: 1 } },
+      children: [{ id: "pb", type: "page_break" }],
+    };
+    const children = [section("a", { report: { order: 5 } }), section("x"), holder];
+    expect(numbers("report", ...children)).toEqual({ a: "1", x: "2" });
+    expect(headings(doc(...children), "report")).toEqual(["1 a", "2 x"]);
+    expect(headings(doc(...children), "report", "print")).toEqual(["1 a", "2 x"]);
+    expect(headings(doc(...children), "dashboard", "print")).toEqual(["1 a", "2 x"]);
+  });
+
   test("stack children keep document order", () => {
     const stack = {
       id: "s",

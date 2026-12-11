@@ -553,6 +553,21 @@ describe("a grid or vertical stack that holds only page breaks", () => {
     expect(breaks(print(children))).toEqual(["b"]);
   });
 
+  // It breaks after as many drawn siblings as are written before it; `order` moves only those.
+  test.each([
+    ["its own `order`", { layout: { report: { order: 0 } } }],
+    ["no `order`", {}],
+  ])("between reordered blocks, with %s, it breaks where it is written", (_name, extra) => {
+    const later = md("a", { layout: { report: { order: 2 } } });
+    const sooner = md("b", { layout: { report: { order: 1 } } });
+    const children = [later, { ...empty, ...extra }, sooner];
+    for (const output of [print, printDashboard]) {
+      const html = output(children);
+      expect(html.indexOf("b body")).toBeLessThan(html.indexOf("a body"));
+      expect(breaks(html)).toEqual(["a"]);
+    }
+  });
+
   const dropped = stack("two", [pageBreak("pb")]);
 
   test("as a switch candidate it is dropped with its heading, and breaks there", () => {
