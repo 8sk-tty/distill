@@ -464,8 +464,10 @@ export interface Messages {
   conditionsLabel: string;
   /** One filter and its value. `{label}` `{value}` */
   conditionItem: string;
-  /** Between two items of the one-line summary, and between the values of a multi-select. */
+  /** Between two items of the one-line summary. */
   conditionSeparator: string;
+  /** Between the values of a multi-select, inside one item. */
+  conditionValueSeparator: string;
   /** `{from}` `{to}` */
   conditionDateRange: string;
   /** A range with a start only. `{from}` */

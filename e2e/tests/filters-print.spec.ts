@@ -43,7 +43,7 @@ const sample = () => readFileSync(join(SAMPLES_DIR, "clean/filters-dashboard.jso
 // A choice with a small, known result: two of the 24 inline rows.
 const CHOSEN = { region: ["North", "South"], channel: "Retail", year: "2026", status: ["paid"] };
 const CHOSEN_SUMMARY =
-  "Filters applied Region: North, South, Channel: Retail, Year: 2026, Status: paid";
+  "Filters applied Region: North / South, Channel: Retail, Year: 2026, Status: paid";
 const CHOSEN_DAYS = ["Feb 15, 2026", "May 15, 2026"];
 /** What the `orders` resolver gets for CHOSEN: only the filters bound to that dataset, grouped by filter. */
 const CHOSEN_ORDERS_FILTERS = [
