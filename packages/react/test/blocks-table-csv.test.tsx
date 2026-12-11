@@ -193,10 +193,23 @@ describe("csv: formula guard", () => {
 
   // W2: every leader, in cells and in headers. TAB, CR and LF also force quotes.
   const leaders = [
-    ...["=", "+", "-", "@"],
-    ...["＝", "＋", "－", "＠"], // full-width ＝ ＋ － ＠
-    ...["﹦", "﹢", "﹣", "﹫"], // small-form ﹦ ﹢ ﹣ ﹫
-    "−", // minus sign −
+    // ASCII
+    "=",
+    "+",
+    "-",
+    "@",
+    // full-width
+    "＝",
+    "＋",
+    "－",
+    "＠",
+    // small-form
+    "﹦",
+    "﹢",
+    "﹣",
+    "﹫",
+    // minus sign
+    "−",
   ].map((leader) => [leader, `'${leader}1`] as const);
   const quotedLeaders = ["\t", "\r", "\n"].map((leader) => [leader, `"'${leader}1"`] as const);
 
@@ -497,7 +510,7 @@ describe("csv: the export button", () => {
     expect(buttonOf(render({ props: { csv: true } }))).toBeDefined();
   });
 
-  test("hidden for ref data", () => {
+  test("shown for ref data, with a place to announce how the export went", () => {
     const data: DatasetState = {
       kind: "ref",
       status: "ready",
@@ -509,7 +522,13 @@ describe("csv: the export button", () => {
       ensureRange() {},
       retry() {},
     };
-    expect(render({ data })).not.toContain(label);
+    const html = render({ data });
+    expect(buttonOf(html)).toContain('type="button"');
+    expect(buttonOf(html)).toContain('aria-label="Export CSV: Orders"');
+    // There before there is anything to say, or the first message is not announced.
+    expect(html).toContain('aria-live="polite"');
+    expect(render({ data, csvExport: false })).not.toContain(label);
+    expect(render({ data, props: { csv: false } })).not.toContain(label);
   });
 
   test("hidden when csvExport is false", () => {

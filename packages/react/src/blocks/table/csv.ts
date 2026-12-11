@@ -22,6 +22,11 @@ const TRAILING_BLANKS = /(?<![\s.])[\s.]+$/;
 // the Braille blank U+2800. Deliberately not every character that can look empty.
 const NOTHING_VISIBLE = /^[\p{Default_Ignorable_Code_Point}\s.\u2800]*$/u;
 
+export interface CsvFile {
+  filename: string;
+  text: string;
+}
+
 /** One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. */
 function field(value: string | number | boolean): string {
   const text = typeof value === "string" && FORMULA_START.test(value) ? `'${value}` : String(value);
