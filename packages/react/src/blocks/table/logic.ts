@@ -168,6 +168,25 @@ export function cardSlotHeightPx(columnCount: number): number {
   return cardHeightPx(columnCount) + CARD_GAP_PX;
 }
 
+/** The row count of a dataset, as last known. */
+export interface RowCount {
+  dataset: string | undefined;
+  count: number | undefined;
+}
+
+/**
+ * The row count to choose the view by. A ref dataset has no total while a new sort loads; the last
+ * one of the same dataset stands in then, so the view does not change and change back.
+ */
+export function knownRowCount(
+  last: RowCount | undefined,
+  dataset: string | undefined,
+  current: number | undefined,
+): RowCount {
+  if (current === undefined && last !== undefined && last.dataset === dataset) return last;
+  return { dataset, count: current };
+}
+
 /** Whether every card of the table can be scrolled to (`CARD_LIST_MAX_HEIGHT_PX`). */
 export function cardListFits(rowCount: number | undefined, columnCount: number): boolean {
   return (rowCount ?? 0) * cardSlotHeightPx(columnCount) <= CARD_LIST_MAX_HEIGHT_PX;

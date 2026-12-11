@@ -540,6 +540,7 @@ describe("getMessages()", () => {
     csvExporting: [],
     csvTruncated: ["count"],
     csvFailed: [],
+    csvExported: [],
     tableView: [],
     tableViewRows: [],
     tableViewCards: [],
