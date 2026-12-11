@@ -11,6 +11,13 @@ const base = `http://localhost:${nextPort}`;
 // type-check the library sources they pull in, and it has no `jsx` setting for them.
 const FILTERS_DIR = join(import.meta.dirname, "../../apps/example-next/src/app/filters");
 const loadFilters = <T>(file: string): Promise<T> => import(join(FILTERS_DIR, file));
+type Params = {
+  filtersFromParams(
+    filters: { id: string; type: string }[],
+    params: Record<string, string | string[] | undefined>,
+  ): Record<string, unknown>;
+  writeFilterParams(params: URLSearchParams, ids: string[], filters: Record<string, unknown>): void;
+};
 type Orders = {
   orders(query: object): Promise<{ rows: Record<string, unknown>[]; total: number }>;
 };
@@ -125,13 +132,47 @@ test.describe("example-next /filters", () => {
     await expect(firstRow()).toContainText("Customer 1");
     await expect(firstRow()).not.toContainText("Customer 240");
   });
+
+  test("a parameter that is not a filter of the document survives a change", async ({ page }) => {
+    await openReady(page, "/filters?f.tab=2&f.region=North");
+    const ui = dashboard(page);
+    await ui.channel.selectOption("Online");
+    await expect.poll(param(page, "f.channel")).toEqual(["Online"]);
+    expect(param(page, "f.tab")()).toEqual(["2"]);
+    expect(param(page, "f.region")()).toEqual(["North"]);
+  });
 });
 
 // The helpers and the resolver of the example, without a browser.
 test.describe("example-next filter parameters and resolver", () => {
+  const ids = ["region", "year"];
+  let filtersFromParams: Params["filtersFromParams"];
+  let writeFilterParams: Params["writeFilterParams"];
   let orders: Orders["orders"];
   test.beforeAll(async () => {
+    ({ filtersFromParams, writeFilterParams } = await loadFilters<Params>("filter-params.ts"));
     ({ orders } = await loadFilters<Orders>("orders.ts"));
+  });
+
+  test("writeFilterParams replaces the parameters of the given filters only", () => {
+    const params = new URLSearchParams(
+      "f.tab=2&ref=mail&f.region=North&f.region=South&f.year=2025",
+    );
+    writeFilterParams(params, ids, { region: ["East"], year: "" });
+    expect(params.getAll("f.region")).toEqual(["East"]);
+    expect(params.getAll("f.year")).toEqual([""]);
+    expect(params.getAll("f.tab")).toEqual(["2"]);
+    expect(params.getAll("ref")).toEqual(["mail"]);
+  });
+
+  test("filtersFromParams reads only the filters of the document", () => {
+    const filters = [
+      { id: "region", type: "multi_select" },
+      { id: "year", type: "select" },
+    ];
+    expect(filtersFromParams(filters, { "f.region": ["North", "East"], "f.tab": "2" })).toEqual({
+      region: ["North", "East"],
+    });
   });
 
   const query = (extra: object = {}) => ({

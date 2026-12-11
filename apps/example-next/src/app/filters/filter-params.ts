@@ -29,11 +29,16 @@ function decode(type: string, values: string[]): FilterValue {
   return { ...(from && { from }), ...(to && { to }) };
 }
 
-/** Replaces the filter parameters of `params` with these values; other parameters stay. */
-export function writeFilterParams(params: URLSearchParams, filters: FilterState): void {
-  // A copy of the names: deleting while iterating `params` itself would skip some.
-  const names = Array.from(params.keys());
-  for (const name of names) if (name.startsWith(PREFIX)) params.delete(name);
+/**
+ * Replaces the parameters of the document's filters (`ids`) with these values. Every other
+ * parameter stays, even one that starts with "f." (a `?f.tab=2` of the host app).
+ */
+export function writeFilterParams(
+  params: URLSearchParams,
+  ids: readonly string[],
+  filters: FilterState,
+): void {
+  for (const id of ids) params.delete(PREFIX + id);
   for (const [id, value] of Object.entries(filters)) {
     for (const text of encode(value)) params.append(PREFIX + id, text);
   }
