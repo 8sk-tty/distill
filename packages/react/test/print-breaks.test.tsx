@@ -1,13 +1,14 @@
 // Page breaks in print (ADR 0002 D-2 / D-4): the `page_break` block, `print.breakBefore` /
 // `keepTogether`, the default break before sections, and the rules that keep headings and pairs
 // together. The printed result in Chromium is checked by hand (PDF); here the tree is checked.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { safeParseDocument } from "@8sk-tty/distill-schema";
-import { createElement } from "react";
+import { safeParseDocument, type OkBlockNode } from "@8sk-tty/distill-schema";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import longSample from "../../../samples/clean/section-print-long.json";
 import { messages } from "../src/i18n/index.ts";
+import { BlockBoundary } from "../src/renderer/block-boundary.tsx";
 import { analyzeCapabilities } from "../src/renderer/diagnostics.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import { VERSION } from "../src/version.ts";
@@ -253,6 +254,31 @@ describe("print.breakBefore / keepTogether", () => {
   test("a broken block still gets the break that falls on it", () => {
     const html = print([md("a"), pageBreak("pb"), { id: "bad", type: "nope" }]);
     expect(html).toContain("data-fallback");
+    expect(Object.values(hints(html))).toEqual(["before"]);
+  });
+
+  /** A server render runs no error boundaries, so the boundary of `id` starts out failed. */
+  function printWithFailing(id: string, children: Raw[]) {
+    const original = BlockBoundary.getDerivedStateFromProps;
+    const stub = spyOn(BlockBoundary, "getDerivedStateFromProps").mockImplementation(
+      (props, state) => {
+        const { node } = (props.children as ReactElement<{ node: OkBlockNode }>).props;
+        return node.block.id === id ? { ...state, failed: true } : original(props, state);
+      },
+    );
+    try {
+      return print(children);
+    } finally {
+      stub.mockRestore();
+    }
+  }
+
+  test.each([
+    ["breakBefore: true", [md("a"), md("b", { print: { breakBefore: true } })], "b"],
+    ["the default section break", [section("s1"), section("s2")], "s2"],
+  ])("a block that throws while rendering keeps its break (%s)", (_name, children, id) => {
+    const html = printWithFailing(id, children);
+    expect(html).toContain('data-fallback="render-error"');
     expect(Object.values(hints(html))).toEqual(["before"]);
   });
 
