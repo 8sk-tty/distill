@@ -339,8 +339,11 @@ export function filtersKey(filters: readonly ResolvedFilter[]): string {
 
 /**
  * Rows of a dataset for CSV export (ADR 0002 D-6); the data layer implements it. A ref dataset is
- * read page by page with purpose "export", up to `cap` rows, without evicting screen pages. It
- * rejects when aborted or when a page other than the last comes back short.
+ * read page by page from 0 with purpose "export", without evicting screen pages, until the rows
+ * reach min(latest `total`, `cap`). It rejects when aborted, or when any page (the last one
+ * included, an empty one too) has fewer rows than min(page size, that page's `total` - rows so far,
+ * `cap` - rows so far). A total that shrinks cuts the rows to the new total. An inline dataset
+ * gives every row, whatever `cap` is.
  */
 export type CollectRows = (
   datasetId: string,

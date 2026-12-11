@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import { DataProvider, useCollectRows } from "../src/data/index.tsx";
 import type { CollectRows } from "../src/internal/contracts.ts";
 import { REF_PAGE_SIZE } from "../src/internal/constants.ts";
-import type { RefDatasetState } from "../src/types.ts";
+import type { RefDatasetState, Row } from "../src/types.ts";
 import { COLUMNS, nameContains } from "./data-filter-helpers.ts";
 import { harness, inlineEntry, makeRows, refEntry, request, tick } from "./data-helpers.ts";
 
@@ -105,6 +105,74 @@ describe("collectRows: ref dataset", () => {
     await tick();
     expect(got.value).toEqual({ rows: makeRows(0, 100), total: 100, truncated: false });
     expect(h.fake.calls).toHaveLength(2);
+  });
+
+  /** Answers the pages in order with the given responses, then returns the watched export. */
+  async function collectPages(
+    total: number,
+    pages: ({ rows: Row[]; total?: number } | undefined)[],
+    cap = CAP,
+  ) {
+    const h = harness({ total });
+    const got = watch(h.store.collectRows("orders", { cap }));
+    for (const [page, response] of pages.entries()) {
+      await tick();
+      h.fake.calls[page]!.resolve(response);
+    }
+    await tick();
+    return { got, calls: h.fake.calls.length };
+  }
+
+  // W1: any page, the last one included, must hold min(pageSize, total - collected, cap - collected).
+  test.each([
+    ["short", makeRows(200, 210)],
+    ["one row short", makeRows(200, 249)],
+    ["empty", []],
+  ])("a last page that is %s rejects", async (_, rows) => {
+    const { got, calls } = await collectPages(250, [undefined, undefined, { rows }]);
+    expect(got.error).toBeInstanceOf(Error);
+    expect(got.value).toBeUndefined();
+    expect(calls).toBe(3);
+  });
+
+  test("a total that shrinks below the collected rows cuts them to the new total", async () => {
+    const { got, calls } = await collectPages(250, [undefined, { rows: [], total: 50 }]);
+    expect(got.value).toEqual({ rows: makeRows(0, 50), total: 50, truncated: false });
+    expect(calls).toBe(2);
+  });
+
+  test("a shrunk total is what the page is measured against", async () => {
+    // 20 rows are short of the old total (250) and exactly what the new one (120) leaves.
+    const enough = await collectPages(250, [undefined, { rows: makeRows(100, 120), total: 120 }]);
+    expect(enough.got.value).toEqual({ rows: makeRows(0, 120), total: 120, truncated: false });
+
+    const short = await collectPages(250, [undefined, { rows: makeRows(100, 105), total: 180 }]);
+    expect(short.got.error).toBeInstanceOf(Error);
+    expect(short.calls).toBe(2);
+  });
+
+  test("a total that grows past the cap is cut at the cap and says so", async () => {
+    const { got, calls } = await collectPages(
+      150,
+      [undefined, { rows: makeRows(100, 200), total: 500 }],
+      200,
+    );
+    expect(got.value).toEqual({ rows: makeRows(0, 200), total: 500, truncated: true });
+    expect(calls).toBe(2);
+  });
+
+  test("a page that was the last one is short once the total has grown", async () => {
+    const { got } = await collectPages(150, [undefined, { rows: makeRows(100, 150), total: 300 }]);
+    expect(got.error).toBeInstanceOf(Error);
+  });
+
+  test("the last page before the cap only has to reach the cap", async () => {
+    const { got, calls } = await collectPages(500, [undefined, { rows: makeRows(100, 150) }], 150);
+    expect(got.value).toEqual({ rows: makeRows(0, 150), total: 500, truncated: true });
+    expect(calls).toBe(2);
+
+    const short = await collectPages(500, [undefined, { rows: makeRows(100, 149) }], 150);
+    expect(short.got.error).toBeInstanceOf(Error);
   });
 
   test("a page with more rows than the total allows is clipped", async () => {
