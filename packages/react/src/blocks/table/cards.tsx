@@ -1,7 +1,8 @@
 // Card view of the table block (`mobile: "cards"`, narrow tier on screen): one card per row. A card
 // has a fixed height (one line per column), so virtual cards use the same fixed-size windowing and the
 // same two scroll paths as virtual rows. Like the row views it only calls `setSort`, `ensureRange`
-// and `retry`, and never sorts or slices rows.
+// and `retry`, and never sorts or slices rows. A table with too many cards to scroll through shows
+// its rows instead (`cardListFits`). The total row is one more card, after the list.
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
@@ -17,8 +18,11 @@ import type {
 } from "../../types.ts";
 import { Select } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
+import { CARD_GAP_PX, CARD_PADDING_PX } from "./constants.ts";
 import {
   awaitsScrollElement,
+  cardHeightPx,
+  cardSlotHeightPx,
   decideSettle,
   displayState,
   initialRange,
@@ -28,18 +32,11 @@ import {
 import { labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
 import type { RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
+import { totalLabel, totalValue, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
 import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtual-rows.ts";
 
-const CARD_PADDING_PX = 8;
-const CARD_BORDER_PX = 1;
-const CARD_GAP_PX = 8;
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
 const CARD_SCROLLER_MAX_HEIGHT_PX = 480;
-
-/** One line per column (the first one is the title), plus padding and border. */
-function cardHeightPx(columnCount: number): number {
-  return Math.max(1, columnCount) * ROW_HEIGHT_PX + 2 * (CARD_PADDING_PX + CARD_BORDER_PX);
-}
 
 export interface CardViewProps {
   data: InlineDatasetState | RefDatasetState;
@@ -56,6 +53,10 @@ export interface CardViewProps {
   resetKey: string;
   /** The table's loading placeholder. */
   loading: ReactNode;
+  /** `block.props.totalRow` as written. */
+  totalRow?: TotalRowSpec | undefined;
+  /** The block's dataset id: the total is hidden while a filter changes its rows. */
+  dataset?: string | undefined;
 }
 
 export function CardView({ data, ...props }: CardViewProps) {
@@ -93,7 +94,10 @@ function InlineCards(view: Omit<CardViewProps, "data"> & { data: InlineDatasetSt
       ) : state === "empty" ? (
         <Message>{messages.empty}</Message>
       ) : (
-        <CardList {...view} source={source} requestKey="" resetKey={resetKey} />
+        <>
+          <CardList {...view} source={source} requestKey="" resetKey={resetKey} />
+          <TotalCard {...view} />
+        </>
       )}
     </CardRoot>
   );
@@ -141,18 +145,24 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
   else if (state === "empty") body = <Message>{messages.empty}</Message>;
   else
     body = (
-      <CardList
-        {...view}
-        source={source}
-        requestKey={`${data.status}|${resetKey}`}
-        onRange={(next) =>
-          setShown((prev) =>
-            prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1]
-              ? prev
-              : { key: resetKey, range: next },
-          )
-        }
-      />
+      <>
+        <CardList
+          {...view}
+          source={source}
+          requestKey={`${data.status}|${resetKey}`}
+          onRange={(next) =>
+            setShown((prev) =>
+              prev &&
+              prev.key === resetKey &&
+              prev.range[0] === next[0] &&
+              prev.range[1] === next[1]
+                ? prev
+                : { key: resetKey, range: next },
+            )
+          }
+        />
+        <TotalCard {...view} />
+      </>
     );
   return (
     <CardRoot {...view} next={waiting ? undefined : decideSettle(data, visibleRows)}>
@@ -266,17 +276,12 @@ function CardList(props: ListProps) {
   );
 }
 
-/** Height a virtual card takes in the list: the card and the gap under it. */
-function slotHeightPx(columnCount: number): number {
-  return cardHeightPx(columnCount) + CARD_GAP_PX;
-}
-
 function InnerScrollCards(props: ListProps) {
   const { source, columns, messages } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const indexes = useInnerScrollRows({
     count: source.total,
-    rowHeight: slotHeightPx(columns.length),
+    rowHeight: cardSlotHeightPx(columns.length),
     scrollerRef,
     scrollMargin: 0, // no header inside the scroller
     initialHeight: CARD_SCROLLER_MAX_HEIGHT_PX,
@@ -298,7 +303,7 @@ function HostScrollCards(props: ListProps & { scrollElement: HTMLElement }) {
   const listRef = useRef<HTMLUListElement>(null);
   const indexes = useHostScrollRows({
     count: props.source.total,
-    rowHeight: slotHeightPx(props.columns.length),
+    rowHeight: cardSlotHeightPx(props.columns.length),
     scrollElement: props.scrollElement,
     bodyRef: listRef,
   });
@@ -314,7 +319,7 @@ function Cards({
   ...props
 }: ListProps & { indexes: readonly number[]; listRef?: Ref<HTMLUListElement>; virtual?: boolean }) {
   const { source, columns } = props;
-  const slot = slotHeightPx(columns.length);
+  const slot = cardSlotHeightPx(columns.length);
   const first = indexes[0] ?? 0;
   const last = indexes.at(-1) ?? -1;
   return (
@@ -343,6 +348,24 @@ function Cards({
 
 const LINE = { height: ROW_HEIGHT_PX, lineHeight: `${ROW_HEIGHT_PX}px` };
 
+/** One label / value pair of a card's `<dl>`. */
+function CardLine({ column, text }: { column: Column; text: string }) {
+  const label = labelOf(column);
+  return (
+    <div className="ds:flex ds:justify-between ds:gap-3" style={LINE}>
+      <dt className="ds:max-w-1/2 ds:shrink-0 ds:truncate ds:text-muted-fg" title={label}>
+        {label}
+      </dt>
+      <dd
+        className={`ds:m-0 ds:min-w-0 ds:truncate ds:p-0${column.type === "number" ? " ds:[font-variant-numeric:tabular-nums]" : ""}`}
+        title={text}
+      >
+        {text}
+      </dd>
+    </div>
+  );
+}
+
 function CardItem({
   source,
   index,
@@ -366,26 +389,13 @@ function CardItem({
         </div>
         {otherColumns.length > 0 && (
           <dl className="ds:m-0 ds:p-0">
-            {otherColumns.map((column) => {
-              const label = labelOf(column);
-              const text = format.cell(state.row[column.key], column);
-              return (
-                <div key={column.key} className="ds:flex ds:justify-between ds:gap-3" style={LINE}>
-                  <dt
-                    className="ds:max-w-1/2 ds:shrink-0 ds:truncate ds:text-muted-fg"
-                    title={label}
-                  >
-                    {label}
-                  </dt>
-                  <dd
-                    className={`ds:m-0 ds:min-w-0 ds:truncate ds:p-0${column.type === "number" ? " ds:[font-variant-numeric:tabular-nums]" : ""}`}
-                    title={text}
-                  >
-                    {text}
-                  </dd>
-                </div>
-              );
-            })}
+            {otherColumns.map((column) => (
+              <CardLine
+                key={column.key}
+                column={column}
+                text={format.cell(state.row[column.key], column)}
+              />
+            ))}
           </dl>
         )}
       </>
@@ -426,5 +436,48 @@ function CardItem({
     >
       {content}
     </li>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// The total
+// ---------------------------------------------------------------------------------------
+
+/**
+ * The total row as a card headed by its label, shown when the row view would show it. It stands
+ * outside the list (and its scroller): it is not a row, and stays in place while the cards scroll.
+ */
+function TotalCard({
+  totalRow,
+  dataset,
+  columns,
+  format,
+  messages,
+}: Pick<CardViewProps, "totalRow" | "dataset" | "columns" | "format" | "messages">) {
+  const total = useShownTotalRow(totalRow, dataset);
+  if (total === undefined) return null;
+  const label = totalLabel(total, messages);
+  // As in the row view, the first column's place holds the label.
+  const lines = columns.slice(1).flatMap((column) => {
+    const text = totalValue(total, column, format);
+    return text === undefined ? [] : [{ column, text }];
+  });
+  return (
+    <div
+      data-distill-total-card=""
+      className="ds:box-border ds:rounded-md ds:border-2 ds:border-solid ds:border-border ds:px-3 ds:text-sm ds:font-semibold"
+      style={{ paddingBlock: CARD_PADDING_PX }}
+    >
+      <h4 className="ds:m-0 ds:truncate ds:text-sm ds:font-semibold" title={label} style={LINE}>
+        {label}
+      </h4>
+      {lines.length > 0 && (
+        <dl className="ds:m-0 ds:p-0">
+          {lines.map(({ column, text }) => (
+            <CardLine key={column.key} column={column} text={text} />
+          ))}
+        </dl>
+      )}
+    </div>
   );
 }

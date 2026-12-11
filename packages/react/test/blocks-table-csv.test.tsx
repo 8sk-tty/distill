@@ -165,6 +165,11 @@ describe("csv: formula guard", () => {
     ["\rx", '"\'\rx"'],
     ["\nx", '"\'\nx"'],
     ['=HYPERLINK("u","t")', '"\'=HYPERLINK(""u"",""t"")"'],
+    // full-width forms: ＝ U+FF1D, ＋ U+FF0B, － U+FF0D, ＠ U+FF20
+    ["＝1+1", "'＝1+1"],
+    ["＋81", "'＋81"],
+    ["－cmd", "'－cmd"],
+    ["＠SUM(A1)", "'＠SUM(A1)"],
   ])("string cell %p is guarded, then quoted if needed", (value, expected) => {
     expect(cellOf("string", value)).toBe(expected);
   });

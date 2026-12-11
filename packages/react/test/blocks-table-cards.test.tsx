@@ -4,9 +4,11 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
 import * as settle from "../src/blocks/table/settle.tsx";
+import * as filtered from "../src/data/filtered.ts";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
-import type { BlockEnvironment } from "../src/internal/contracts.ts";
+import type { BlockEnvironment, RenderContextValue } from "../src/internal/contracts.ts";
+import { RenderContext } from "../src/renderer/context.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
 import type {
   BlockComponentProps,
@@ -36,6 +38,8 @@ interface Options {
   target?: "screen" | "print";
   props?: Props | undefined;
   scrollElement?: HTMLElement | null;
+  /** Inside a renderer, where the table can ask whether its dataset is filtered. */
+  inRenderer?: boolean;
 }
 
 /** Renders a narrow `mobile: "cards"` table and records what it gave to `TableRoot`. */
@@ -60,12 +64,20 @@ function render(data: DatasetState | undefined, options: Options = {}) {
     format,
     reportSettled: () => {},
   };
+  const table = (
+    <BlockEnvironmentContext.Provider value={env}>
+      <Table {...props} />
+    </BlockEnvironmentContext.Provider>
+  );
+  const context = { document: {}, state: {} } as unknown as RenderContextValue;
   const root = spyOn(settle, "TableRoot");
   try {
     const html = renderToString(
-      <BlockEnvironmentContext.Provider value={env}>
-        <Table {...props} />
-      </BlockEnvironmentContext.Provider>,
+      options.inRenderer ? (
+        <RenderContext.Provider value={context}>{table}</RenderContext.Provider>
+      ) : (
+        table
+      ),
     );
     const calls = root.mock.calls.map((call) => call[0]);
     return {
@@ -119,7 +131,7 @@ function ref(
     kind: "ref",
     status: "ready",
     columns,
-    total: 100_000,
+    total: 50_000,
     sort: [],
     setSort() {},
     getRow,
@@ -174,6 +186,23 @@ describe("when the table draws cards", () => {
     expect(cardCount(html)).toBe(0);
     expect(html).not.toContain("<select");
     expect({ next, resetKey, roots }).toEqual({ next: "error", resetKey: "no-data", roots: 1 });
+  });
+
+  test("a card list too tall to scroll keeps the rows", () => {
+    // 3 columns make a card slot of 134px: 59 701 cards stay under 8 000 000px, 59 702 do not.
+    const under = render(ref({ total: 59_701 }));
+    expect(cardCount(under.html)).toBeGreaterThan(0);
+    expect(under.html).not.toContain("<table");
+    const over = render(ref({ total: 59_702 }));
+    expect(over.html).toContain("<table");
+    expect(cardCount(over.html)).toBe(0);
+    expect(over.resetKey).toContain('"rows"');
+  });
+
+  test("the height counts the displayed columns, not every column of the data", () => {
+    const one: Props = { mobile: "cards", columns: ["id"] };
+    expect(cardCount(render(ref({ total: 100_000 }), { props: one }).html)).toBeGreaterThan(0);
+    expect(cardCount(render(ref({ total: 100_000 })).html)).toBe(0);
   });
 
   test("the settle latch is keyed by the card view", () => {
@@ -231,17 +260,10 @@ describe("a card", () => {
     expect(count(card, new RegExp(`class="[^"]*ds:truncate[^"]*" title="${value}"`, "g"))).toBe(2);
   });
 
-  test("frozenColumns has no effect and there is no total row", () => {
+  test("frozenColumns has no effect", () => {
     const plain = render(inline(2)).html;
-    const { html } = render(inline(2), {
-      props: {
-        mobile: "cards",
-        frozenColumns: 2,
-        totalRow: { label: "Grand total", values: { amount: 999_999 } },
-      },
-    });
+    const { html } = render(inline(2), { props: { mobile: "cards", frozenColumns: 2 } });
     expect(html).toBe(plain);
-    expect(html).not.toContain("Grand total");
   });
 
   test("the gap sits between cards: none under the last one, unless the list is virtual", () => {
@@ -254,6 +276,76 @@ describe("a card", () => {
 
   test("no view toggle: loaded cards come with no button at all", () => {
     expect(render(inline(3)).html).not.toContain("<button");
+  });
+});
+
+describe("the total card", () => {
+  // `id` is the first column: its place holds the label, whatever `values` says for it.
+  const totalRow = { label: "Grand total", values: { id: "ignored", amount: 999_999 } };
+  const props: Props = { mobile: "cards", totalRow };
+  /** The total card and the closing tags after it, or "" without one. */
+  const totalOf = (html: string) => {
+    const start = html.indexOf("<div data-distill-total-card");
+    return start < 0 ? "" : html.slice(start);
+  };
+
+  test("its label is the heading; values are formatted like cells; columns without one are left out", () => {
+    const total = totalOf(render(inline(2), { props }).html);
+    expect(total).toMatch(/<h4 [^>]*>Grand total<\/h4>/);
+    expect(textOf(total)).toEqual(["Grand total", "Amount", "999,999"]);
+  });
+
+  test("without a label of its own, the default one", () => {
+    const { html } = render(inline(2), {
+      props: { mobile: "cards", totalRow: { values: { amount: 1 } } },
+    });
+    expect(textOf(totalOf(html))).toEqual([messages.totalRow, "Amount", "1"]);
+  });
+
+  test("one card after the list, not one of its items", () => {
+    const { html } = render(inline(2), { props });
+    expect(cardCount(html)).toBe(2);
+    expect(count(html, /data-distill-total-card=""/g)).toBe(1);
+    expect(html).toContain("</ul><div data-distill-total-card");
+  });
+
+  test.each([
+    ["inline", inline(201)],
+    ["ref", ref()],
+  ])("a virtual list (%s): after the scroller, so it never scrolls away", (_, data) => {
+    const { html } = render(data, { props });
+    expect(html).toContain("</ul></div><div data-distill-total-card");
+    expect(count(html, /data-distill-total-card=""/g)).toBe(1);
+  });
+
+  test("a host scrollElement: after the list", () => {
+    const { html } = render(ref(), { props, scrollElement: {} as HTMLElement });
+    expect(html).toContain("</ul><div data-distill-total-card");
+  });
+
+  test("none without totalRow", () => {
+    expect(totalOf(render(inline(2)).html)).toBe("");
+  });
+
+  test("shown inside a renderer, hidden while a filter changes the rows", () => {
+    expect(totalOf(render(inline(2), { props, inRenderer: true }).html)).not.toBe("");
+    const spy = spyOn(filtered, "isDatasetFiltered").mockReturnValue(true);
+    try {
+      expect(totalOf(render(inline(2), { props, inRenderer: true }).html)).toBe("");
+      expect(spy).toHaveBeenCalledWith("ds", expect.anything());
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test.each([
+    ["empty", inline(0)],
+    ["loading", ref({ status: "loading", total: undefined })],
+    ["error", ref({ status: "error", total: undefined })],
+  ])("none while the table is %s, as in the row view", (_, data) => {
+    const { html } = render(data, { props });
+    expect(totalOf(html)).toBe("");
+    expect(html).not.toContain("Grand total");
   });
 });
 
@@ -348,7 +440,7 @@ describe("virtual cards", () => {
 
   for (const [name, data, total] of [
     ["201 inline rows", inline(201), 201],
-    ["a 100 000-row ref dataset", ref(), 100_000],
+    ["a 50 000-row ref dataset", ref(), 50_000],
     ["a 3-row ref dataset", ref({ total: 3 }), 3],
   ] as const) {
     test(`${name}: an inner scroller that renders a bounded window of equal slots`, () => {

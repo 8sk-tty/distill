@@ -3,8 +3,9 @@ import { isCellValueValid } from "@8sk-tty/distill-schema";
 import type { Column, Row } from "../../types.ts";
 
 const BOM = "\uFEFF";
-// A spreadsheet may run a text that starts like this as a formula.
-const FORMULA_START = /^[=+\-@\t\r\n]/;
+// A spreadsheet may run a text that starts like this as a formula. The full-width forms ＝ ＋ － ＠
+// (U+FF1D, U+FF0B, U+FF0D, U+FF20) count too: Japanese spreadsheet input can treat them as formulas.
+const FORMULA_START = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/;
 // `;` and tab too: some spreadsheet locales and imports split on them, and `a;=1+1` would give a cell
 // that starts with `=`.
 const NEEDS_QUOTES = /[",;\t\r\n]/;
@@ -18,7 +19,7 @@ const LEADING_BLANKS = /^[\s.]+/;
 const TRAILING_BLANKS = /(?<![\s.])[\s.]+$/;
 // A name of only these shows nothing: zero-width spaces and joiners, soft hyphens and the like, and
 // the Braille blank U+2800. Deliberately not every character that can look empty.
-const NOTHING_VISIBLE = /^[\p{Default_Ignorable_Code_Point}\s.⠀]*$/u;
+const NOTHING_VISIBLE = /^[\p{Default_Ignorable_Code_Point}\s.\u2800]*$/u;
 
 /** One field: strings (never numbers) get the formula guard, then RFC 4180 quoting. */
 function field(value: string | number | boolean): string {
