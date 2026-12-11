@@ -83,9 +83,22 @@ CLI にはアプリ独自のブロック（`"type": "custom"`）を登録でき�
 - 検証しないのは `props` だけではない。そのブロックの `dataset` の参照先や、カスタムブロックどうしの `id` の重複も確かめない
 - すべて検証するには、アプリ側で `safeParseDocument(json, { strict: true, blocks: [...] })` を呼ぶ
 
-## v0.2 の機能に必要な `minRenderer`
+## v0.2 で増えた診断
 
-v0.2 で増えた機能を使う文書には `"minRenderer": "0.2.0"` が必須。満たしていないと `advisories` で知らせる（終了コードは変わらない）。
+`diagnostics` には、`safeParseDocument` の診断がそのまま入る。v0.2 で増えたコードは、strict（既定）ではエラー、`--tolerant` では警告になる。
+
+| コード                   | 出るとき                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| `period_invalid`         | `meta.period` が暦に無い日付、または `from` が `to` より後                       |
+| `filter_duplicate_id`    | `filters` の `id` が重複している                                                 |
+| `filter_binding_invalid` | `bindings` の参照先のデータセットや列が無い、列の型がフィルタに合わない、など    |
+| `filter_default_invalid` | `defaultValue` がフィルタの型や `options` に合わない                             |
+
+0.1.0 の strict を通っていた文書でも、`filters` に重複した `id` や不備のある `bindings`・`defaultValue` があれば、新しく strict で終了コード 1 になる。詳しくは [`@8sk-tty/distill-schema` の README](../schema/README.md#v02-で増えた診断)。
+
+## v0.2 の機能と `minRenderer`
+
+v0.2 で増えた機能を使う文書には `"minRenderer": "0.2.0"` を書くことを勧める（ADR 0002 の推奨。必須ではない）。書いていないか低いと `advisories` で知らせる（終了コードは変わらない）。
 
 - `min_renderer_missing`: `minRenderer` がない
 - `min_renderer_too_low`: `minRenderer` が `0.2.0` より前か、値を読み取れない
