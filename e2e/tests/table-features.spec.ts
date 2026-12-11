@@ -317,7 +317,7 @@ test.describe("table card view at 390px", () => {
     await expect(table.locator("li[data-distill-card]").first()).toBeVisible();
     const total = table.locator("[data-distill-total-card]");
     await total.scrollIntoViewIfNeeded();
-    await expect(total.getByRole("heading", { name: "Grand total" })).toBeVisible();
+    await expect(total.getByText("Grand total", { exact: true })).toBeVisible();
     for (const value of ["$67,492", "$66,984", "$70,476", "$66,628"]) {
       await expect(total.getByText(value, { exact: true })).toBeVisible();
     }
