@@ -121,7 +121,7 @@ table.t td.ph{white-space:nowrap;width:1%}
 .v1{background:var(--cobalt);color:#fff;border:1.5px solid var(--cobalt)}
 .v2{border:1.5px solid var(--cobalt);color:var(--cobalt)}
 .v3{border:1.5px solid var(--mute);color:var(--mute)}
-.v4{border:1.5px dashed var(--mute);color:var(--mute)}
+.v4,.v5,.v6,.v7,.v8,.v9,.v10{border:1.5px dashed var(--mute);color:var(--mute)}
 .g2{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.g2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .verdict{border-left:3px solid var(--cobalt);padding:4px 0 4px 14px;margin:0 0 14px}
@@ -159,12 +159,12 @@ table.t td.ph{white-space:nowrap;width:1%}
  <div class="wrap top">
   <div>
    <h1>Distill 設計書</h1>
-   <p class="lead">集計済みデータとAIの考察テキストを1つのJSONで受け取り、ダッシュボード画面とA4レポート（v0.3 からは16:9スライドも）を毎回同じ結果で描画するReactライブラリ。完成形の仕様を示し、そのうち v0.1 で作る範囲をバッジで示す。</p>
+   <p class="lead">集計済みデータとAIの考察テキストを1つのJSONで受け取り、ダッシュボード画面とA4レポート（v0.4 からは16:9スライドも）を毎回同じ結果で描画するReactライブラリ。完成形の仕様を示し、そのうち v0.1 で作る範囲をバッジで示す。</p>
   </div>
   <div class="figs">
    <div><b>15</b><span>ブロック・コンテナ（完成形）</span></div>
    <div><b>8</b><span>うち v0.1 で実装</span></div>
-   <div><b>4</b><span>フェーズ（v0.1 → v1.0）</span></div>
+   <div><b>10</b><span>フェーズ（v0.1 → v1.0）</span></div>
    <div><b>0</b><span>ライブラリ内のAI呼び出し・集計</span></div>
   </div>
  </div>
@@ -173,7 +173,7 @@ table.t td.ph{white-space:nowrap;width:1%}
 <section class="band zone">
  <div class="wrap">
   <h2>同じJSONから、画面・A4レポート・スライドを描画する</h2>
-  <p>完成イメージ。左のJSONを <code>mode</code> を変えて渡すだけで、中央（dashboard）、右（report、A4で複数ページ）、下（slides、v0.3）の描画になる。KPIの色は値の増減ではなく <code>sentiment</code> で決まる（解約率は下がったので緑、CPAは上がったので赤）。</p>
+  <p>完成イメージ。左のJSONを <code>mode</code> を変えて渡すだけで、中央（dashboard）、右（report、A4で複数ページ）、下（slides、v0.4）の描画になる。KPIの色は値の増減ではなく <code>sentiment</code> で決まる（解約率は下がったので緑、CPAは上がったので赤）。</p>
   <div class="pic">
    <div class="json">
     <p class="cap"><b>入力：distill.json</b><span>バッチ処理で生成</span></p>
@@ -230,7 +230,7 @@ table.t td.ph{white-space:nowrap;width:1%}
     </div>
    </div>
    <div class="sl">
-    <p class="cap"><b>mode="slides" <i class="v v3" style="margin-left:4px">v0.3</i></b><span>16:9横・section 1つ＝スライド1枚</span></p>
+    <p class="cap"><b>mode="slides" <i class="v v4" style="margin-left:4px">v0.4</i></b><span>16:9横・section 1つ＝スライド1枚</span></p>
     <div class="slides">
      <div class="slide cover"><div class="sn">1</div><h6>2026年11月<br>月次ビジネスレポート</h6><span class="sm">生成日 2026-12-01</span></div>
      <div class="slide"><div class="sn">2</div><h6>売上は前月比 +12.4%</h6><div class="sg"><div class="sk"><div class="kpi"><small>月間売上</small><b>¥12.4M</b> <em class="pos">+12.4%</em></div><div class="kpi"><small>CPA</small><b>¥4,830</b> <em class="neg">+15.0%</em></div></div><div class="bars" id="barsSlide"></div></div><span class="sm">発表者メモ：insight の highlights / concerns</span></div>
@@ -258,19 +258,31 @@ table.t td.ph{white-space:nowrap;width:1%}
 
 <section class="band zone">
  <div class="wrap">
-  <h2>ロードマップ：v0.1 で形を固定し、中身を4段階で足す</h2>
+  <h2>ロードマップ：v0.1 で形を固定し、中身をマイルストーンごとに足す</h2>
   <p>スキーマの形（データセットの分離、コンテナ、共通フィールド）は v0.1 で確定させる。後のフェーズで足すのはブロックの種類と機能だけにして、破壊的変更を避ける。</p>
   <div class="legend">
    <span><i class="v v1">v0.1</i> 形を固定する</span>
    <span><i class="v v2">v0.2</i> 操作と帳票</span>
-   <span><i class="v v3">v0.3</i> 表現力</span>
-   <span><i class="v v4">v1.0</i> 安定化・高度な機能</span>
+   <span><i class="v v3">v0.3</i> 土台と部品</span>
+   <span><i class="v v4">v0.4</i> スライド</span>
+   <span><i class="v v5">v0.5</i> 操作とデータ</span>
+   <span><i class="v v6">v0.6</i> 拡張</span>
+   <span><i class="v v7">v0.7</i> 見た目の拡張</span>
+   <span><i class="v v8">v0.8</i> 使う人への配慮</span>
+   <span><i class="v v9">v0.9</i> 開発者の安全</span>
+   <span><i class="v v10">v1.0</i> 安定版</span>
   </div>
   <div class="road">
    <div class="now"><i class="v v1">v0.1</i><h4>形を固定する</h4><ul><li>スキーマ v1 と JSON Schema の出力</li><li>grid・switch と5種のブロック（kpi_grid・chart・table・insight・markdown）、カスタムブロック</li><li>互換性の規則（未知のブロック・キーは警告して無視）</li><li>スマホ表示の基本（枠の幅に応じて1列化）</li><li>Playground（検証とプレビュー）</li><li>inline / ref のデータ取得</li><li>2モードと印刷パイプライン</li><li>ビルド済みCSSとテーマ変数</li></ul></div>
    <div><i class="v v2">v0.2</i><h4>操作と帳票</h4><ul><li>フィルタとデータセットの連動</li><li>stack / section、3階層以上の入れ子</li><li>表紙・ページ番号・改ページ指定</li><li>テーブルの合計行・列固定・CSV出力</li><li>スマホ向けの詳細（テーブルのカード表示、layout.narrow / medium）</li><li>レジストリ配布、CLI、スキーマリファレンス</li></ul></div>
-   <div><i class="v v3">v0.3</i><h4>表現力</h4><ul><li>スライドモード（16:9）</li><li>画面上でのA4ページ区切りプレビュー</li><li>scatter / heatmap / funnel / waterfall</li><li>チャートクリックによるクロスフィルタ</li><li>目次、条件付き表示</li><li>RSC で先読みしたデータの受け渡し</li></ul></div>
-   <div><i class="v v4">v1.0</i><h4>安定化・高度な機能</h4><ul><li>スキーマ v1 の凍結と <code>migrate()</code></li><li>insight の数値照合</li><li>チャートアダプター（ECharts など）</li><li>repeat（小さなグラフの繰り返し）、RTL</li><li>ドラッグ&amp;ドロップのビルダー（別アプリ）</li></ul></div>
+   <div><i class="v v3">v0.3</i><h4>土台と部品</h4><ul><li>色の決まりごと、messages、表示密度、RTL</li><li>callout・image・divider・出典・注記、KPI の拡張</li><li>チャート：pie / donut、複合、二軸、参照線、注釈</li><li>テーブル：グループ化、条件付き書式、行の展開</li><li>section の折りたたみ</li><li>insight の refs、rowSpan / minHeight、再試行とカーソル型ページング、transform</li><li>考察とコールアウトの編集</li></ul></div>
+   <div><i class="v v4">v0.4</i><h4>スライド</h4><ul><li>スライドモード（16:9）と印刷・PDF</li><li>画面上でのA4ページ区切りプレビュー</li><li>目次</li><li>scatter / heatmap / funnel / waterfall、テーブルのセル内スパークライン</li></ul></div>
+   <div><i class="v v5">v0.5</i><h4>操作とデータ</h4><ul><li>チャートクリックによるクロスフィルタ、条件付き表示（when）</li><li>slots、onBlockClick</li><li>RSC で先読みしたデータの受け渡し、url データセット</li><li>Playground で CSV を差し込める</li></ul></div>
+   <div><i class="v v6">v0.6</i><h4>拡張</h4><ul><li>チャートアダプター（ECharts など）</li><li>repeat（小さなグラフの繰り返し）</li><li>insight の数値照合</li></ul></div>
+   <div><i class="v v7">v0.7</i><h4>見た目の拡張</h4><ul><li>配色プリセット</li><li>チャートの装飾、余白と文字組みの調整</li></ul></div>
+   <div><i class="v v8">v0.8</i><h4>使う人への配慮</h4><ul><li>空・読み込み中・エラーの表示</li><li>万・億の表記、等幅数字</li><li>キーボード操作、コントラスト、動きを減らす設定、タップしやすさ</li></ul></div>
+   <div><i class="v v9">v0.9</i><h4>開発者の安全</h4><ul><li>セキュリティ対策の総点検と攻撃用データでの検証</li></ul></div>
+   <div><i class="v v10">v1.0</i><h4>安定版</h4><ul><li>スキーマ v1 の凍結</li><li>全機能の総点検と手動の印刷確認</li><li>ドキュメントサイト、バッチ側のサンプル</li><li>ドラッグ&amp;ドロップのビルダーは本体に入れず、別アプリとして並行して進める</li></ul></div>
   </div>
   <p class="out"><b style="color:var(--ink)">どのフェーズでも持たないもの：</b>SQL・集計・式言語／LLMの呼び出し・APIキーの管理／サーバー側でのPDF生成／PowerPoint（.pptx）出力。ビルダーなどの作成キットは本体に入れず、別アプリとして提供する（12章）</p>
  </div>
@@ -307,7 +319,7 @@ table.t td.ph{white-space:nowrap;width:1%}
   <p>行を塗ったものが推奨。「選ぶケース」に当てはまるなら、推奨以外を選んでもよい。</p>
 
   <h3>A. チャートライブラリ</h3>
-  <p class="verdict">推奨：<b>Recharts</b>。スキーマ側のチャート定義（<code>x</code> / <code>series</code>）は特定ライブラリに依存しない形にしておき、v1.0 でアダプターを追加できる余地を残す。</p>
+  <p class="verdict">推奨：<b>Recharts</b>。スキーマ側のチャート定義（<code>x</code> / <code>series</code>）は特定ライブラリに依存しない形にしておき、v0.6 でアダプターを追加できる余地を残す。</p>
   <div class="scroll"><table class="t stack">
    <thead><tr><th>候補</th><th>強み</th><th>弱み</th><th>選ぶケース</th></tr></thead>
    <tbody>
@@ -407,7 +419,7 @@ table.t td.ph{white-space:nowrap;width:1%}
      <tr data-v="1"><td data-l="フィールド"><code>datasets</code></td><td data-l="仕様">データの定義。ブロックからはキーで参照する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="フィールド"><code>root</code></td><td data-l="仕様">ルートのコンテナブロック。子は <code>children</code></td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="2"><td data-l="フィールド"><code>filters</code></td><td data-l="仕様">フィルタの定義（6章）。v0.1 では中身があっても受け付けて無視し、警告を出す（0章）</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-     <tr data-v="2"><td data-l="フィールド"><code>theme</code></td><td data-l="仕様">ドキュメント単位でブランド色や表示密度を上書き（Renderer の <code>theme</code> prop＝shadcn の変数を読むかどうか、とは別物）</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
+     <tr data-v="3"><td data-l="フィールド"><code>theme</code></td><td data-l="仕様">ドキュメント単位でブランド色や表示密度を上書き（Renderer の <code>theme</code> prop＝shadcn の変数を読むかどうか、とは別物）</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
      <tr data-v="1"><td data-l="フィールド"><code>x-*</code></td><td data-l="仕様">利用者が自由に使える拡張フィールド。文書・ブロック・データセット・列に置ける。ライブラリは無視する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     </tbody>
    </table></div>
@@ -460,10 +472,10 @@ table.t td.ph{white-space:nowrap;width:1%}
     <tr data-v="1"><td data-l="フィールド"><code>layout</code> 基本</td><td data-l="仕様">型は v0.1 で最終形に固定：<code>{ colSpan, narrow?, medium?, dashboard?, report?, slides? }</code>。各上書きは colSpan・order を持つ（hidden は narrow / medium だけ。モードごとの表示切替は visibility を使う）。v0.1 で描画に使うのは colSpan・dashboard・report の colSpan（order は v0.2 から）。優先順位は narrow / medium ＞ モード別（dashboard / report）＞ 基本の colSpan。report の流し込みでは、半分幅のブロックを前から2つずつ組にし、余った1つは半分幅のまま左に寄せる</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="2"><td data-l="フィールド"><code>layout</code> 拡張</td><td data-l="仕様"><code>rowSpan</code>, <code>minHeight</code>。narrow / medium の上書きを描画に反映する</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
     <tr data-v="1"><td data-l="フィールド"><code>visibility</code></td><td data-l="仕様">表示するモード（dashboard / report / slides）。省略時はすべてに表示。<code>"slides"</code> の値は v0.1 で予約</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-    <tr data-v="1"><td data-l="フィールド"><code>layout.slides</code></td><td data-l="仕様">スライド用のレイアウト上書き。v0.3 の最終形の型（すべて省略可）で v0.1 から定義し、v0.1 では無視する。型は共通の上書きに template を足したもの（8章）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
+    <tr data-v="1"><td data-l="フィールド"><code>layout.slides</code></td><td data-l="仕様">スライド用のレイアウト上書き。v0.4 の最終形の型（すべて省略可）で v0.1 から定義し、v0.1 では無視する。型は共通の上書きに template を足したもの（8章）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="フィールド"><code>print</code></td><td data-l="仕様">共通の print オブジェクトを v0.1 で定義する。<code>maxRows</code>（table のみ、v0.1 で反映）、<code>breakBefore</code>（直前で改ページ）・<code>keepTogether</code>（ページをまたがせない）（全ブロック、v0.2 で反映）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-    <tr data-v="2"><td data-l="フィールド"><code>source</code> / <code>footnote</code></td><td data-l="仕様">データの出典と注記をブロックの下に表示する</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-    <tr data-v="3"><td data-l="フィールド"><code>when</code></td><td data-l="仕様">フィルタの値に応じて表示を切り替える（宣言的な条件のみ）</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+    <tr data-v="3"><td data-l="フィールド"><code>source</code> / <code>footnote</code></td><td data-l="仕様">データの出典と注記をブロックの下に表示する</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+    <tr data-v="5"><td data-l="フィールド"><code>when</code></td><td data-l="仕様">フィルタの値に応じて表示を切り替える（宣言的な条件のみ）</td><td data-l="フェーズ" class="ph"><i class="v v5">v0.5</i></td></tr>
     <tr data-v="1"><td data-l="フィールド"><code>props</code></td><td data-l="仕様">ブロックの種類ごとの設定（3・4章）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
    </tbody>
   </table></div>
@@ -473,8 +485,8 @@ table.t td.ph{white-space:nowrap;width:1%}
    <div class="blk" data-v="1"><h4>grid <i class="v v1">v0.1</i></h4><p>12列のグリッド。実際の幅は、モード・枠の幅・colSpan の対応表（9章）で決める。</p><ul><li data-v="1"><span>1階層・モード別の colSpan</span><i class="v v1">v0.1</i></li><li data-v="1"><span>入れ子はスキーマ上 v0.1 から許可（再帰定義）</span><i class="v v1">v0.1</i></li><li data-v="1"><span>grid の中や switch の候補の中に grid を入れて描画する（2階層まで）</span><i class="v v1">v0.1</i></li><li data-v="2"><span>3階層以上の入れ子</span><i class="v v2">v0.2</i></li></ul></div>
    <div class="blk" data-v="2"><h4>stack <i class="v v2">v0.2</i></h4><p>縦か横に並べるだけの軽いコンテナ。</p><ul><li data-v="2"><span>direction, gap, align</span><i class="v v2">v0.2</i></li></ul></div>
    <div class="blk" data-v="1"><h4>switch <i class="v v1">v0.1</i></h4><p>子要素を候補として持ち、1つだけ表示する。タブとセレクタを1つの仕組みで扱う。主にWebで見る用途向け。</p><ul><li data-v="1"><span>control: tabs / select（segmented は名前だけ予約。受け取ったら tabs として描画し警告）</span><i class="v v1">v0.1</i></li><li data-v="1"><span>printAs: all / current / hide（下表）</span><i class="v v1">v0.1</i></li><li data-v="1"><span>子の title を候補名に使う（無ければ id）、子の colSpan は無視、初期選択 defaultValue</span><i class="v v1">v0.1</i></li><li data-v="3"><span>選択状態をURLに同期</span><i class="v v3">v0.3</i></li></ul></div>
-   <div class="blk" data-v="2"><h4>section <i class="v v2">v0.2</i></h4><p>見出し付きのまとまり。レポートの章にあたる。</p><ul><li data-v="2"><span>番号付きの見出し、章の頭で改ページ</span><i class="v v2">v0.2</i></li><li data-v="3"><span>画面で折りたたむ、目次に載せる</span><i class="v v3">v0.3</i></li></ul></div>
-   <div class="blk" data-v="4"><h4>repeat <i class="v v4">v1.0</i></h4><p>データの値ごとに子のブロックを複製する（地域別の小さなグラフを並べる、など）。</p><ul><li data-v="4"><span>by: field, template: Block</span><i class="v v4">v1.0</i></li></ul></div>
+   <div class="blk" data-v="2"><h4>section <i class="v v2">v0.2</i></h4><p>見出し付きのまとまり。レポートの章にあたる。</p><ul><li data-v="2"><span>番号付きの見出し、章の頭で改ページ</span><i class="v v2">v0.2</i></li><li data-v="4"><span>画面で折りたたむ、目次に載せる</span><i class="v v4">v0.4</i></li></ul></div>
+   <div class="blk" data-v="6"><h4>repeat <i class="v v6">v0.6</i></h4><p>データの値ごとに子のブロックを複製する（地域別の小さなグラフを並べる、など）。</p><ul><li data-v="6"><span>by: field, template: Block</span><i class="v v6">v0.6</i></li></ul></div>
   </div>
   <div class="g2" style="margin-top:16px">
    <div>
@@ -500,30 +512,30 @@ table.t td.ph{white-space:nowrap;width:1%}
   <div class="blocks">
    <div class="blk" data-v="1"><h4>kpi_grid <i class="v v1">v0.1</i></h4><p>KPIカードを並べる。色は増減の向きではなく <code>sentiment</code> で決める。</p><ul>
     <li data-v="1"><span>label, value, format, sentiment, comparisons[]（v0.1 は先頭の1件だけ表示）。各比較は sentiment と format を任意で持てる（sentiment は無ければ項目の値。format は無ければ、relative は比率として符号付き % 小数1桁、absolute は項目の format に符号を付けたもの（signDisplay 未指定なら exceptZero）。ADR 0002）</span><i class="v v1">v0.1</i></li>
-    <li data-v="2"><span>スパークライン</span><i class="v v2">v0.2</i></li>
-    <li data-v="2"><span>目標値と達成率のバー</span><i class="v v2">v0.2</i></li>
-    <li data-v="2"><span>comparisons の2件目以降（前年比など）も表示</span><i class="v v2">v0.2</i></li></ul></div>
+    <li data-v="3"><span>スパークライン</span><i class="v v3">v0.3</i></li>
+    <li data-v="3"><span>目標値と達成率のバー</span><i class="v v3">v0.3</i></li>
+    <li data-v="3"><span>comparisons の2件目以降（前年比など）も表示</span><i class="v v3">v0.3</i></li></ul></div>
    <div class="blk" data-v="1"><h4>chart <i class="v v1">v0.1</i></h4><p>軸と系列に使う列は明示させ、データからは推測しない。</p><ul>
     <li data-v="1"><span>bar / line / area、積み上げ</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>軸のフォーマット、凡例、ツールチップ</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>データは inline のみ（ref は読み込み時の検証で拒否）</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>report と印刷ではアニメーションを常に切る。幅と高さを固定値で描くのは印刷（target="print"）のときだけで、画面上の report は枠の幅に追従する</span><i class="v v1">v0.1</i></li>
-    <li data-v="2"><span>複合グラフ（棒＋線）、二軸</span><i class="v v2">v0.2</i></li>
-    <li data-v="2"><span>pie / donut</span><i class="v v2">v0.2</i></li>
-    <li data-v="2"><span>参照線（目標値など）、注釈</span><i class="v v2">v0.2</i></li>
-    <li data-v="3"><span>scatter / heatmap / funnel / waterfall</span><i class="v v3">v0.3</i></li></ul></div>
+    <li data-v="3"><span>複合グラフ（棒＋線）、二軸</span><i class="v v3">v0.3</i></li>
+    <li data-v="3"><span>pie / donut</span><i class="v v3">v0.3</i></li>
+    <li data-v="3"><span>参照線（目標値など）、注釈</span><i class="v v3">v0.3</i></li>
+    <li data-v="4"><span>scatter / heatmap / funnel / waterfall</span><i class="v v4">v0.4</i></li></ul></div>
    <div class="blk" data-v="1"><h4>table <i class="v v1">v0.1</i></h4><p>ソートは inline ならブラウザ側、ref なら resolver に任せる。</p><ul>
     <li data-v="1"><span>ソート、列フォーマット、200行超で仮想スクロール</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>ref はスクロールに合わせて追加取得し、離れたページは破棄</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>行の高さは固定（セル内で折り返さない）。印刷上限 print.maxRows はこのブロックに置く</span><i class="v v1">v0.1</i></li>
     <li data-v="2"><span>列の固定、合計行、行のグループ化</span><i class="v v2">v0.2</i></li>
-    <li data-v="2"><span>条件付き書式（しきい値で色を変える）</span><i class="v v2">v0.2</i></li>
+    <li data-v="3"><span>条件付き書式（しきい値で色を変える）</span><i class="v v3">v0.3</i></li>
     <li data-v="2"><span>CSV出力</span><i class="v v2">v0.2</i></li>
-    <li data-v="3"><span>セル内のスパークライン・バー</span><i class="v v3">v0.3</i></li></ul></div>
+    <li data-v="4"><span>セル内のスパークライン・バー</span><i class="v v4">v0.4</i></li></ul></div>
    <div class="blk" data-v="1"><h4>insight <i class="v v1">v0.1</i></h4><p>AIの考察。dashboard モードでは1行の要約に折りたたむ。</p><ul>
     <li data-v="1"><span>summary, highlights[{text}], concerns[{text}]（プレーンテキスト）</span><i class="v v1">v0.1</i></li>
-    <li data-v="2"><span>refs で根拠のブロックへリンク</span><i class="v v2">v0.2</i></li>
-    <li data-v="4"><span>claims による数値照合（データと食い違えば警告）</span><i class="v v4">v1.0</i></li></ul></div>
+    <li data-v="3"><span>refs で根拠のブロックへリンク</span><i class="v v3">v0.3</i></li>
+    <li data-v="6"><span>claims による数値照合（データと食い違えば警告）</span><i class="v v6">v0.6</i></li></ul></div>
    <div class="blk" data-v="1"><h4>markdown <i class="v v1">v0.1</i></h4><p>自由記述の文章。生のHTMLは無効。</p><ul>
     <li data-v="1"><span>見出し・リスト・強調・リンク・表（remark-gfm）。画像は不可、リンクは http / https / mailto のみ</span><i class="v v1">v0.1</i></li>
     <li data-v="2"><span>リンク先URLの許可リスト</span><i class="v v2">v0.2</i></li></ul></div>
@@ -532,10 +544,10 @@ table.t td.ph{white-space:nowrap;width:1%}
     <li data-v="1"><span>名前の重複は登録時にエラー</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>既定では初回描画で完了扱い。非同期で読み込むものは defineBlock({ async: true }) にして reportSettled を呼ぶ</span><i class="v v1">v0.1</i></li>
     <li data-v="2"><span>コアのブロックの差し替え（Renderer の設定で行い、スキーマは変えない）</span><i class="v v2">v0.2</i></li></ul></div>
-   <div class="blk" data-v="2"><h4>callout <i class="v v2">v0.2</i></h4><p>注意書きや補足。info / warning / success の3種類。</p><ul><li data-v="2"><span>tone, title, body</span><i class="v v2">v0.2</i></li></ul></div>
-   <div class="blk" data-v="2"><h4>image <i class="v v2">v0.2</i></h4><p>ロゴや図を表示する。data URI か、許可したURLだけを受け付ける。</p><ul><li data-v="2"><span>src, alt, width, caption</span><i class="v v2">v0.2</i></li></ul></div>
+   <div class="blk" data-v="3"><h4>callout <i class="v v3">v0.3</i></h4><p>注意書きや補足。info / warning / success の3種類。</p><ul><li data-v="3"><span>tone, title, body</span><i class="v v3">v0.3</i></li></ul></div>
+   <div class="blk" data-v="3"><h4>image <i class="v v3">v0.3</i></h4><p>ロゴや図を表示する。data URI か、許可したURLだけを受け付ける。</p><ul><li data-v="3"><span>src, alt, width, caption</span><i class="v v3">v0.3</i></li></ul></div>
    <div class="blk" data-v="2"><h4>page_break <i class="v v2">v0.2</i></h4><p>report では改ページ、slides では次の1枚への区切り。dashboard では何も表示しない。</p><ul><li data-v="2"><span>props なし</span><i class="v v2">v0.2</i></li></ul></div>
-   <div class="blk" data-v="2"><h4>divider <i class="v v2">v0.2</i></h4><p>区切り線。すべてのモードで表示する。</p><ul><li data-v="2"><span>label（任意）</span><i class="v v2">v0.2</i></li></ul></div>
+   <div class="blk" data-v="3"><h4>divider <i class="v v3">v0.3</i></h4><p>区切り線。すべてのモードで表示する。</p><ul><li data-v="3"><span>label（任意）</span><i class="v v3">v0.3</i></li></ul></div>
   </div>
 
   <h3>5. データの取得</h3>
@@ -550,17 +562,17 @@ table.t td.ph{white-space:nowrap;width:1%}
      <tr data-v="1"><td data-l="機能">取得のまとめ・キャッシュ</td><td data-l="仕様">同じ条件の取得は1回にまとめる。条件のキーは sourceKey・page・pageSize・sort・filters・purpose の組</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="機能">スクロール型ページング</td><td data-l="仕様">テーブルはスクロール位置に合わせてページ単位で追加取得する。保持するのは表示位置の前後数ページだけで、離れたページは破棄し、戻ったときに取り直す。数万行でもメモリと描画の負荷が一定になる。条件：total は必須（スクロール領域の高さに使う）、行の高さは固定。取得に失敗したページは、そこへ戻ったときに取り直す。並び替えを変えたら進行中の取得を中断し、保持するページを最初からやり直す。縦スクロールはどの幅でもブロックの内側で行う。例外は狭い幅（コンテナ幅 640px 未満）でホストが <code>scrollElement</code> を渡したときだけで、その場合はその要素のスクロールに合わせ、ブロック内に縦スクロールを作らない。中・広い幅では <code>scrollElement</code> を渡しても無視し、常にブロック内でスクロールする</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="機能">読み込み中・空・エラーの表示</td><td data-l="仕様">スケルトン表示と、ブロック単位のエラー表示</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-     <tr data-v="2"><td data-l="機能">再試行・カーソル型ページング</td><td data-l="仕様">エラー時の再試行ボタン。page 番号の代わりに cursor も使える</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-     <tr data-v="2"><td data-l="機能"><code>transform</code></td><td data-l="仕様">filter / sort / limit / pick だけを許可する（集計は持たない）</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-     <tr data-v="3"><td data-l="機能"><code>initialData</code></td><td data-l="仕様">Server Component で先に取得したデータを渡し、最初の表示を速くする</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-     <tr data-v="3"><td data-l="機能">url データセット</td><td data-l="仕様">JSON / CSV のURLを指定して取得する（許可したURLのみ）</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+     <tr data-v="3"><td data-l="機能">再試行・カーソル型ページング</td><td data-l="仕様">エラー時の再試行ボタン。page 番号の代わりに cursor も使える</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+     <tr data-v="3"><td data-l="機能"><code>transform</code></td><td data-l="仕様">filter / sort / limit / pick だけを許可する（集計は持たない）</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+     <tr data-v="5"><td data-l="機能"><code>initialData</code></td><td data-l="仕様">Server Component で先に取得したデータを渡し、最初の表示を速くする</td><td data-l="フェーズ" class="ph"><i class="v v5">v0.5</i></td></tr>
+     <tr data-v="5"><td data-l="機能">url データセット</td><td data-l="仕様">JSON / CSV のURLを指定して取得する（許可したURLのみ）</td><td data-l="フェーズ" class="ph"><i class="v v5">v0.5</i></td></tr>
     </tbody>
    </table></div>
 <pre>type Resolver = (q: {
   sourceKey: string;
   page: number;                  <span class="cm">// v0.1</span>
   pageSize: number;
-  cursor?: string;               <span class="cm">// v0.2</span>
+  cursor?: string;               <span class="cm">// v0.3</span>
   sort?: { field: string; dir: "asc" | "desc" }[];
   filters?: ResolvedFilter[];    <span class="cm">// v0.2。取りにいくデータセットに結びついた、値のある有効なフィルタだけ。無ければ省略（v0.1 は常に undefined）</span>
   purpose: "screen" | "print" | "export";  <span class="cm">// "export" は v0.2（CSV の書き出し）。分岐には既定の枝を置く</span>
@@ -568,7 +580,7 @@ table.t td.ph{white-space:nowrap;width:1%}
 }) =&gt; Promise&lt;{
   rows: Row[];                   <span class="cm">// 列の key を名前にしたオブジェクト</span>
   total: number;                 <span class="cm">// ページ番号方式では必須</span>
-  nextCursor?: string;           <span class="cm">// v0.2</span>
+  nextCursor?: string;           <span class="cm">// v0.3</span>
 }&gt;;
 
 <span class="cm">// v0.2。filters の中身。1 つのフィルタの conditions は OR、フィルタどうしは AND</span>
@@ -590,8 +602,8 @@ type ResolvedCondition =
     <tr data-v="2"><td data-l="機能">適用</td><td data-l="仕様">inline はブラウザ側で絞り込み、ref は resolver に <code>filters</code> を渡す</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
     <tr data-v="2"><td data-l="機能">状態の管理</td><td data-l="仕様">v0.1 で入れる Renderer 共通の <code>state</code> / <code>onStateChange</code> に filters を加える。外から制御も、内部任せも可能。URLとの同期は利用者側で行う</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
     <tr data-v="2"><td data-l="機能">印刷時の表示</td><td data-l="仕様">report モードでは、適用中のフィルタ条件を見出しの下に文字で表示する</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-    <tr data-v="3"><td data-l="機能">クロスフィルタ</td><td data-l="仕様">チャートの棒や凡例をクリックすると、その値でフィルタがかかる</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="4"><td data-l="機能">ドリルダウン</td><td data-l="仕様">行やグラフ要素から詳細データセットを開く（実装するかは利用状況を見て判断）</td><td data-l="フェーズ" class="ph"><i class="v v4">v1.0</i></td></tr>
+    <tr data-v="5"><td data-l="機能">クロスフィルタ</td><td data-l="仕様">チャートの棒や凡例をクリックすると、その値でフィルタがかかる</td><td data-l="フェーズ" class="ph"><i class="v v5">v0.5</i></td></tr>
+    <tr data-v="10"><td data-l="機能">ドリルダウン</td><td data-l="仕様">行やグラフ要素から詳細データセットを開く（実装するかは利用状況を見て判断）</td><td data-l="フェーズ" class="ph"><i class="v v10">v1.0</i></td></tr>
    </tbody>
   </table></div>
 
@@ -600,7 +612,7 @@ type ResolvedCondition =
    <div class="scroll"><table class="t stack">
     <thead><tr><th>機能</th><th>仕様</th><th>フェーズ</th></tr></thead>
     <tbody>
-     <tr data-v="1"><td data-l="機能">2モード</td><td data-l="仕様">dashboard（12列グリッド）と report（A4縦、1〜2列）。slides は8章（v0.3）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
+     <tr data-v="1"><td data-l="機能">2モード</td><td data-l="仕様">dashboard（12列グリッド）と report（A4縦、1〜2列）。slides は8章（v0.4）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="機能">複数ページ</td><td data-l="仕様">report は縦に流し込み、ページへの分割はブラウザの印刷エンジンが行う。高さに上限はなく、A4で何ページにもまたがる。ライブラリは改ページの規則（右下の表）だけを制御する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="機能">印刷パイプライン</td><td data-l="仕様">右の手順。table はネイティブの table にして各ページに見出しを繰り返し、chart は幅を固定する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="機能">件数上限</td><td data-l="仕様">table ブロックの <code>print.maxRows</code>（既定 500）で打ち切り、「他 N 件」と表示する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
@@ -612,8 +624,8 @@ type ResolvedCondition =
      <tr data-v="2"><td data-l="機能">表紙ページ</td><td data-l="仕様">meta の title / period / author / confidentiality から自動で作る</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
      <tr data-v="2"><td data-l="機能">ページ番号・ヘッダー・フッター</td><td data-l="仕様"><code>@page</code> の余白領域で表示する。ブラウザの対応状況は要確認</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
      <tr data-v="1"><td data-l="機能">自動PDF生成の手順書</td><td data-l="仕様">example-next に <code>/print</code> ルート（<code>mode="report" target="print"</code> で描画）と、それを Playwright で開いて <code>data-distill-ready</code> を待ち <code>page.pdf()</code> を呼ぶスクリプトを同梱する（ライブラリには含めない）。<code>target="print"</code> でマウント中は <code>data-distill-printing</code> が付き、ホスト画面は写らない。自動生成の対応ブラウザは Chromium</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-     <tr data-v="3"><td data-l="機能">目次</td><td data-l="仕様">section から目次を自動で作る（ページ番号付きは難しいので、見出しの一覧のみ）</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-     <tr data-v="3"><td data-l="機能">ページ区切りプレビュー</td><td data-l="仕様">画面上でも report をA4の紙として区切って見せる（Paged.js などを使う。依存の追加は要判断）</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+     <tr data-v="4"><td data-l="機能">目次</td><td data-l="仕様">section から目次を自動で作る（ページ番号付きは難しいので、見出しの一覧のみ）</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
+     <tr data-v="4"><td data-l="機能">ページ区切りプレビュー</td><td data-l="仕様">画面上でも report をA4の紙として区切って見せる（Paged.js などを使う。依存の追加は要判断）</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
     </tbody>
    </table></div>
    <div>
@@ -638,19 +650,19 @@ type ResolvedCondition =
    </div>
   </div>
 
-  <h3>8. スライド <i class="v v3" style="vertical-align:3px">v0.3</i></h3>
+  <h3>8. スライド <i class="v v4" style="vertical-align:3px">v0.4</i></h3>
   <p>レポートとの違いは、1枚の大きさが固定で、はみ出せないこと。チャートは途中で切れないので、どのブロックをどの1枚に載せるかはJSONの構造（section と page_break）で決める。1枚に入りきらない分だけ、ブロックの境目で続きの1枚（「続き 2/3」）に自動で送る。</p>
   <div class="scroll"><table class="t stack">
    <thead><tr><th>機能</th><th>仕様</th><th>フェーズ</th></tr></thead>
    <tbody>
     <tr data-v="1"><td data-l="機能">予約</td><td data-l="仕様"><code>mode</code> と <code>visibility</code> の値 <code>"slides"</code>、キー名 <code>layout.slides</code>。後から足しても破壊的変更にならないよう先に確保する。v0.1 で mode="slides" を指定された場合は、警告を出して report で描画する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-    <tr data-v="3"><td data-l="機能">区切り方</td><td data-l="仕様">トップレベルの section 1つで1枚、または page_break で区切った範囲で1枚。section に入っていないブロックは、続けて並んだものをまとめて1枚。入りきらない分は、ブロックの境目で続きの1枚（「続き 2/3」）に送る</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="3"><td data-l="機能">定型レイアウト</td><td data-l="仕様"><code>layout.slides.template</code>：cover（表紙）/ hero（大きなチャート1枚）/ two-column（左右2分割）/ kpi-chart（KPI＋チャート）</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="3"><td data-l="機能">固定サイズの画面</td><td data-l="仕様">1280×720 の画面として描き、表示する画面に合わせて全体を拡大・縮小する。チャートは固定幅で描ける</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="3"><td data-l="機能">はみ出し</td><td data-l="仕様">table は1枚あたりの行数で区切り、続きを次の1枚へ送る（「続き 2 / 3」）。1つのブロックだけで入りきらない場合は警告を出し、画面にも印を付ける。文字が読めなくなるので自動では縮小しない</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="3"><td data-l="機能">発表者メモ</td><td data-l="仕様">本文には insight の summary だけを載せ、highlights / concerns を発表者用のメモとして表示する</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="3"><td data-l="機能">操作</td><td data-l="仕様">キーボードでページ送り、全画面表示、サムネイル一覧</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="3"><td data-l="機能">PDF出力</td><td data-l="仕様">横向きで1枚＝1ページ（名前付きページ <code>distill-slide</code>）。印刷パイプライン（7章）をそのまま使う</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+    <tr data-v="4"><td data-l="機能">区切り方</td><td data-l="仕様">トップレベルの section 1つで1枚、または page_break で区切った範囲で1枚。section に入っていないブロックは、続けて並んだものをまとめて1枚。入りきらない分は、ブロックの境目で続きの1枚（「続き 2/3」）に送る</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
+    <tr data-v="4"><td data-l="機能">定型レイアウト</td><td data-l="仕様"><code>layout.slides.template</code>：cover（表紙）/ hero（大きなチャート1枚）/ two-column（左右2分割）/ kpi-chart（KPI＋チャート）</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
+    <tr data-v="4"><td data-l="機能">固定サイズの画面</td><td data-l="仕様">1280×720 の画面として描き、表示する画面に合わせて全体を拡大・縮小する。チャートは固定幅で描ける</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
+    <tr data-v="4"><td data-l="機能">はみ出し</td><td data-l="仕様">table は1枚あたりの行数で区切り、続きを次の1枚へ送る（「続き 2 / 3」）。1つのブロックだけで入りきらない場合は警告を出し、画面にも印を付ける。文字が読めなくなるので自動では縮小しない</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
+    <tr data-v="4"><td data-l="機能">発表者メモ</td><td data-l="仕様">本文には insight の summary だけを載せ、highlights / concerns を発表者用のメモとして表示する</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
+    <tr data-v="4"><td data-l="機能">操作</td><td data-l="仕様">キーボードでページ送り、全画面表示、サムネイル一覧</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
+    <tr data-v="4"><td data-l="機能">PDF出力</td><td data-l="仕様">横向きで1枚＝1ページ（名前付きページ <code>distill-slide</code>）。印刷パイプライン（7章）をそのまま使う</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
    </tbody>
   </table></div>
   <p class="note">PowerPoint（.pptx）での出力は範囲外。大きな依存が増え、チャートを .pptx 側で描き直す二重実装になるため。</p>
@@ -670,7 +682,7 @@ type ResolvedCondition =
     <tr data-v="1"><td data-l="対象">report の画面表示</td><td data-l="仕様">狭いときは1列、中・広いときは下の対応表どおり（印刷の結果は変わらない）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="2"><td data-l="対象"><code>layout.narrow</code> / <code>medium</code></td><td data-l="仕様">並び順・非表示・colSpan を幅ごとに上書きする（型は v0.1 で定義済み）</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
     <tr data-v="2"><td data-l="対象">テーブルのカード表示</td><td data-l="仕様"><code>mobile: "cards"</code> で1行を1枚のカードにする。先頭列の固定も選べる</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-    <tr data-v="3"><td data-l="対象">slides</td><td data-l="仕様">縦持ちでは1枚を幅いっぱいに縮小し、スワイプでページ送り</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+    <tr data-v="4"><td data-l="対象">slides</td><td data-l="仕様">縦持ちでは1枚を幅いっぱいに縮小し、スワイプでページ送り</td><td data-l="フェーズ" class="ph"><i class="v v4">v0.4</i></td></tr>
    </tbody>
   </table></div>
   <p><b>実際の幅の対応表</b> <i class="v v1">v0.1</i>　<code>layout</code> の上書き（dashboard / report / narrow / medium）があれば、そちらを優先する。</p>
@@ -693,14 +705,14 @@ type ResolvedCondition =
      <tr data-v="1"><td data-l="機能">CSS変数の二段構え</td><td data-l="仕様"><code>--distill-*</code> → shadcn の変数 → 既定値の順に読む。shadcn の変数を読むのは <code>theme="shadcn"</code> を指定したときだけ（v4 の完全な色値が前提）。既定では <code>--distill-*</code> → 既定値の順なので、v3 の HSL 数値形式のアプリでも色が壊れない</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="機能">layer の順番</td><td data-l="仕様">利用者のCSSに <code>@layer theme, base, components, distill, utilities;</code> の宣言を推奨し、styles.css の読み込み順（前・後）の両方をテストする。Tailwind v4 が全体に登録する <code>@property --tw-*</code> が接頭辞付きのビルドでもホストと衝突しないかを、CSS 衝突テストで確認する（未確認）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="機能">ダークモード・チャートの配色</td><td data-l="仕様"><code>.dark</code> と <code>[data-theme]</code> の両方に対応。配色は <code>--chart-1..5</code></td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-     <tr data-v="2"><td data-l="機能">表示密度</td><td data-l="仕様">compact / comfortable</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
+     <tr data-v="3"><td data-l="機能">表示密度</td><td data-l="仕様">compact / comfortable</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
      <tr data-v="2"><td data-l="機能">shadcn レジストリ</td><td data-l="仕様">ブロックの見た目をコピーして作り込める配布経路</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
      <tr data-v="1"><td data-l="機能">数値・日付の整形</td><td data-l="仕様">Intl に渡す。format は許可したキーと値の範囲だけを受け付ける（不正な値で描画が落ちないように）。優先順位は locale prop ＞ meta.locale、format.currency ＞ meta.currency</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="機能">UI文言</td><td data-l="仕様">「読み込み中」「他 N 件」などを日本語・英語で同梱</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-     <tr data-v="2"><td data-l="機能">文言の上書き</td><td data-l="仕様"><code>messages</code> prop で任意の言語に差し替える</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
+     <tr data-v="3"><td data-l="機能">文言の上書き</td><td data-l="仕様"><code>messages</code> prop で任意の言語に差し替える</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
      <tr data-v="1"><td data-l="機能">基本のアクセシビリティ</td><td data-l="仕様">表の意味付け、キーボード操作、アニメーション削減の設定に従う</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-     <tr data-v="2"><td data-l="機能">チャートの代替テキスト</td><td data-l="仕様">データから要約文を自動で作り、スクリーンリーダーに渡す</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-     <tr data-v="4"><td data-l="機能">右から左に書く言語（RTL）</td><td data-l="仕様">アラビア語などのレイアウト反転</td><td data-l="フェーズ" class="ph"><i class="v v4">v1.0</i></td></tr>
+     <tr data-v="3"><td data-l="機能">チャートの代替テキスト</td><td data-l="仕様">データから要約文を自動で作り、スクリーンリーダーに渡す</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+     <tr data-v="3"><td data-l="機能">右から左に書く言語（RTL）</td><td data-l="仕様">アラビア語などのレイアウト反転</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
     </tbody>
    </table></div>
 <pre>/* @8sk-tty/distill/styles.css（抜粋） v0.1 */
@@ -732,10 +744,10 @@ type ResolvedCondition =
     <tr data-v="1"><td data-l="機能">insight 用スキーマの単体出力</td><td data-l="仕様">insight の props だけのスキーマ。LLM の厳格な構造化出力モードで通る形（全項目必須、省略は null、追加プロパティ禁止）で出力し、テストで確認する。バッチ側で <code>{ id, type: "insight", props }</code> に包む。文書側の insight も同じ null を受け付ける（一致をテストで確認）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="機能">ブロック単位のエラー隔離</td><td data-l="仕様">不正なブロックや未知のブロックだけを代替表示にし、ページ全体は壊さない</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="機能">生HTMLの無効化</td><td data-l="仕様">AIが書いた文章をHTMLとして描画しない</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-    <tr data-v="3"><td data-l="機能">slots</td><td data-l="仕様">ブロックの見出しや空状態など、一部の見た目だけを差し替える</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="3"><td data-l="機能">イベント</td><td data-l="仕様"><code>onBlockClick</code> など、利用者のアプリ側で操作に反応するための通知</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="4"><td data-l="機能">チャートアダプター</td><td data-l="仕様">Recharts 以外（ECharts など）に描画を切り替える</td><td data-l="フェーズ" class="ph"><i class="v v4">v1.0</i></td></tr>
-    <tr data-v="4"><td data-l="機能"><code>migrate()</code></td><td data-l="仕様">スキーマ v2 を出す時点で、v1 の JSON を変換する関数を提供する</td><td data-l="フェーズ" class="ph"><i class="v v4">v1.0</i></td></tr>
+    <tr data-v="5"><td data-l="機能">slots</td><td data-l="仕様">ブロックの見出しや空状態など、一部の見た目だけを差し替える</td><td data-l="フェーズ" class="ph"><i class="v v5">v0.5</i></td></tr>
+    <tr data-v="5"><td data-l="機能">イベント</td><td data-l="仕様"><code>onBlockClick</code> など、利用者のアプリ側で操作に反応するための通知</td><td data-l="フェーズ" class="ph"><i class="v v5">v0.5</i></td></tr>
+    <tr data-v="6"><td data-l="機能">チャートアダプター</td><td data-l="仕様">Recharts 以外（ECharts など）に描画を切り替える</td><td data-l="フェーズ" class="ph"><i class="v v6">v0.6</i></td></tr>
+    <tr data-v="10"><td data-l="機能"><code>migrate()</code></td><td data-l="仕様">スキーマ v2 を出す時点で、v1 の JSON を変換する関数を提供する</td><td data-l="フェーズ" class="ph"><i class="v v10">v1.0</i></td></tr>
    </tbody>
   </table></div>
 
@@ -750,9 +762,9 @@ type ResolvedCondition =
     <tr data-v="1"><td data-l="道具">README のフィールド解説</td><td data-l="仕様">補完だけでは意味が分からないので、主要フィールドの説明を README に書く（自動生成のリファレンスは v0.2）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="2"><td data-l="道具">CLI</td><td data-l="仕様"><code>distill validate</code> でバッチ処理の出力を検証する（CIでも使える）</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
     <tr data-v="2"><td data-l="道具">スキーマリファレンス</td><td data-l="仕様">JSON Schema からブロックごとの説明ページを自動生成する</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-    <tr data-v="2"><td data-l="道具">バッチ側の例</td><td data-l="仕様">集計結果からJSONを組み立て、LLMに insight を書かせるサンプルスクリプト（Node / Python）。ライブラリには含めない</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
-    <tr data-v="3"><td data-l="道具">Playground のデータ差し込み</td><td data-l="仕様">CSV を読み込んで ref データの代わりに使い、resolver を書かずに見た目を確認する</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="4"><td data-l="道具">ビルダー</td><td data-l="仕様">ドラッグ&amp;ドロップでブロックを配置し、データセットを割り当て、JSONを書き出す。別アプリ <code>apps/studio</code>（<code>@8sk-tty/distill-studio</code>）として作り、DnD用の依存（dnd-kit など）はこのアプリだけに入れる</td><td data-l="フェーズ" class="ph"><i class="v v4">v1.0</i></td></tr>
+    <tr data-v="10"><td data-l="道具">バッチ側の例</td><td data-l="仕様">集計結果からJSONを組み立て、LLMに insight を書かせるサンプルスクリプト（Node / Python）。ライブラリには含めない</td><td data-l="フェーズ" class="ph"><i class="v v10">v1.0</i></td></tr>
+    <tr data-v="5"><td data-l="道具">Playground のデータ差し込み</td><td data-l="仕様">CSV を読み込んで ref データの代わりに使い、resolver を書かずに見た目を確認する</td><td data-l="フェーズ" class="ph"><i class="v v5">v0.5</i></td></tr>
+    <tr data-v="10"><td data-l="道具">ビルダー</td><td data-l="仕様">ドラッグ&amp;ドロップでブロックを配置し、データセットを割り当て、JSONを書き出す。別アプリ <code>apps/studio</code>（<code>@8sk-tty/distill-studio</code>）として作り、DnD用の依存（dnd-kit など）はこのアプリだけに入れる</td><td data-l="フェーズ" class="ph"><i class="v v10">v1.0</i></td></tr>
    </tbody>
   </table></div>
 
@@ -793,7 +805,7 @@ const { print, status } = useDistillPrint(ref);  <span class="cm">// status: "id
 &lt;DistillRenderer
   ref={ref}
   document={doc}                 <span class="cm">// v0.1 内部で検証。不正なブロックだけ代替表示</span>
-  mode="dashboard"               <span class="cm">// v0.1 "dashboard" | "report" | "slides"（slides は v0.3 まで report で描画）</span>
+  mode="dashboard"               <span class="cm">// v0.1 "dashboard" | "report" | "slides"（slides は v0.4 まで report で描画）</span>
   target="screen"                <span class="cm">// v0.1 "screen" | "print"。print は印刷パイプラインと同じツリー（自動PDF用）</span>
   theme="shadcn"                 <span class="cm">// v0.1 省略時は Distill の既定色。"shadcn" でホストの shadcn 変数を読む</span>
   resolvers={{ orders: fetchOrders }}  <span class="cm">// v0.1</span>
@@ -803,9 +815,9 @@ const { print, status } = useDistillPrint(ref);  <span class="cm">// status: "id
   onError={(e) =&gt; report(e)}     <span class="cm">// v0.1</span>
   state={state}                  <span class="cm">// v0.1 switch の選択・並び順（v0.2 で filters も）</span>
   onStateChange={setState}       <span class="cm">// v0.1</span>
-  messages={{ loading: "…" }}    <span class="cm">// v0.2</span>
-  slots={{ blockHeader: MyHeader }}  <span class="cm">// v0.3</span>
-  onBlockClick={(e) =&gt; {}}       <span class="cm">// v0.3</span>
+  messages={{ loading: "…" }}    <span class="cm">// v0.3</span>
+  slots={{ blockHeader: MyHeader }}  <span class="cm">// v0.5</span>
+  onBlockClick={(e) =&gt; {}}       <span class="cm">// v0.5</span>
 /&gt;</pre>
  </div>
 </section>
@@ -820,14 +832,14 @@ const { print, status } = useDistillPrint(ref);  <span class="cm">// status: "id
 │  │  ├─ src/document.ts  dataset.ts  format.ts  layout.ts  filter.ts
 │  │  ├─ src/<span class="d">blocks/</span>       <span class="c"># ブロックとコンテナごとに1ファイル</span>
 │  │  ├─ src/json-schema.ts   <span class="c"># toJSONSchema()</span>
-│  │  ├─ src/<span class="d">migrate/</span>      <span class="c"># v1 → v2</span>                         <i class="v v4">v1.0</i>
+│  │  ├─ src/<span class="d">migrate/</span>      <span class="c"># v1 → v2</span>                         <i class="v v10">v1.0</i>
 │  │  └─ test/<span class="d">fixtures/</span>{valid,invalid}/*.json
 │  ├─ <span class="d">react/</span>             <span class="c"># @8sk-tty/distill</span>                     <i class="v v1">v0.1</i>
 │  │  ├─ src/<span class="d">renderer/</span>     <span class="c"># DistillRenderer BlockBoundary registry</span>
 │  │  ├─ src/<span class="d">blocks/</span>       <span class="c"># 各ブロックの描画</span>
 │  │  ├─ src/<span class="d">ui/</span>           <span class="c"># 自前の部品 Card Table Badge Skeleton</span>
 │  │  ├─ src/<span class="d">containers/</span>   <span class="c"># grid switch（v0.1）stack section</span>
-│  │  ├─ src/<span class="d">slides/</span>       <span class="c"># スライド表示・ページ送り</span>            <i class="v v3">v0.3</i>
+│  │  ├─ src/<span class="d">slides/</span>       <span class="c"># スライド表示・ページ送り</span>            <i class="v v4">v0.4</i>
 │  │  ├─ src/<span class="d">data/</span>         <span class="c"># useDataset 取得キャッシュ</span>
 │  │  ├─ src/<span class="d">filters/</span>      <span class="c"># フィルタバーと状態管理</span>            <i class="v v2">v0.2</i>
 │  │  ├─ src/<span class="d">print/</span>        <span class="c"># useDistillPrint PrintRoot 描画完了の判定</span>
@@ -838,8 +850,8 @@ const { print, status } = useDistillPrint(ref);  <span class="cm">// status: "id
 ├─ <span class="d">apps/</span>
 │  ├─ <span class="d">playground/</span>        <span class="c"># Vite：JSON編集 ↔ プレビュー</span>          <i class="v v1">v0.1</i>
 │  ├─ <span class="d">example-next/</span>      <span class="c"># App Router + resolver + PDF生成</span>      <i class="v v1">v0.1</i>
-│  ├─ <span class="d">studio/</span>            <span class="c"># DnD ビルダー</span>                         <i class="v v4">v1.0</i>
-│  └─ <span class="d">docs/</span>              <span class="c"># ドキュメントサイト</span>                   <i class="v v2">v0.2</i>
+│  ├─ <span class="d">studio/</span>            <span class="c"># DnD ビルダー</span>                         <i class="v v10">v1.0</i>
+│  └─ <span class="d">docs/</span>              <span class="c"># ドキュメントサイト</span>                   <i class="v v10">v1.0</i>
 ├─ <span class="d">e2e/</span>                  <span class="c"># Playwright：スクリーンショットとPDF</span>
 ├─ <span class="d">schema/</span>v1.json        <span class="c"># 生成物。$schema の URL で公開</span>
 ├─ <span class="d">docs/adr/</span>             <span class="c"># 001 責任範囲 / 002 スキーマv1 / 003 CSS配布</span>
@@ -902,7 +914,7 @@ const { print, status } = useDistillPrint(ref);  <span class="cm">// status: "id
    </tbody>
   </table></div>
   <p class="note">社内用にとどめる場合は、GitHub Packages の npm レジストリに同じ <code>@8sk-tty</code> スコープで非公開公開できる見込み（GitHub のユーザー名とスコープが一致する必要あり。要確認）。スコープを後で変える場合は、利用者側の import の書き換えが必要になる。</p>
-  <p class="note">決定済み：switch は v0.1、スライドは v0.3、PowerPoint 出力は範囲外、部品は自前で作る。未確認：<code>@page</code> の余白領域のブラウザ対応状況、Recharts 3 が react-is を peer 依存として要求するか（依存追加の時点で確認）。確認済み：Tailwind v4 の <code>prefix()</code> 記法、tsdown の <code>banner</code> 設定と tsup からの移行手順（Context7 で照合）。</p>
+  <p class="note">決定済み：switch は v0.1、スライドは v0.4、PowerPoint 出力は範囲外、部品は自前で作る。未確認：<code>@page</code> の余白領域のブラウザ対応状況、Recharts 3 が react-is を peer 依存として要求するか（依存追加の時点で確認）。確認済み：Tailwind v4 の <code>prefix()</code> 記法、tsdown の <code>banner</code> 設定と tsup からの移行手順（Context7 で照合）。</p>
  </div>
 </section>
 
@@ -931,8 +943,8 @@ document.getElementById('tblSlide').innerHTML=head+body(3);
 document.getElementById('barsSlide').innerHTML=bars;
 const spec=document.getElementById('spec');
 const items=[...spec.querySelectorAll('tr[data-v], li[data-v]')];
-const names={1:['v1','v0.1'],2:['v2','v0.2'],3:['v3','v0.3'],4:['v4','v1.0']};
-const cnt={1:0,2:0,3:0,4:0};
+const names={1:['v1','v0.1'],2:['v2','v0.2'],3:['v3','v0.3'],4:['v4','v0.4'],5:['v5','v0.5'],6:['v6','v0.6'],7:['v7','v0.7'],8:['v8','v0.8'],9:['v9','v0.9'],10:['v10','v1.0']};
+const cnt={1:0,2:0,3:0,4:0,5:0,6:0,7:0,8:0,9:0,10:0};
 items.forEach(el=>cnt[el.dataset.v]++);
 document.getElementById('counts').innerHTML=Object.keys(names).map(k=>`<span><i class="v ${names[k][0]}">${names[k][1]}</i> ${cnt[k]} 項目</span>`).join('')+`<span>計 ${items.length} 項目</span>`;
 const bAll=document.getElementById('fAll'),b01=document.getElementById('f01');
