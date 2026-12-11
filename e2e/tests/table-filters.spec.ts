@@ -131,6 +131,40 @@ test("drops the note of a ref export when the filters or the sort change", async
   await expect(note).toHaveText("");
 });
 
+const CHANGES: [string, (page: Page, table: Locator) => Promise<void>][] = [
+  ["sort", (_, table) => table.locator("thead th button").first().click()],
+  ["filters", (page) => toggleRegion(page, "East")],
+];
+for (const [what, change] of CHANGES) {
+  test(`says nothing when a ref export ends after the ${what} changed`, async ({ page }) => {
+    await open(page, unfiltered(), { csvExport: "1", rows: "150", delay: "1500" });
+    const table = block(page, "orders-table");
+    const button = exportButton(table);
+    const note = exportNote(table);
+
+    const file = download(page, () => button.click());
+    await expect(button).toHaveAttribute("aria-disabled", "true");
+    // Every text the live region gets from here on.
+    const said = await note.evaluateHandle((el) => {
+      const texts: string[] = [];
+      new MutationObserver(() => texts.push(el.textContent ?? "")).observe(el, {
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+      return texts;
+    });
+    await change(page, table);
+    await expect(button).toHaveAttribute("aria-disabled", "true"); // the change came first
+
+    await file;
+    // The outcome is set after the file is made.
+    await expect(button).not.toHaveAttribute("aria-disabled", "true");
+    await expect(note).toHaveText("");
+    expect((await said.jsonValue()).filter((text) => text !== "")).toEqual([]);
+  });
+}
+
 test("the export button looks disabled while a ref export runs", async ({ page }) => {
   await open(page, readSample("clean/ref-table"), { csvExport: "1", rows: "150", delay: "1500" });
   const button = exportButton(block(page, "orders-table"));

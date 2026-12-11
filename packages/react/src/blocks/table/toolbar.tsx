@@ -116,6 +116,11 @@ function RefExport({
     setNoteQuery(query);
     if (status !== "exporting") setStatus("idle");
   }
+  // The query on screen when an export ends, which may not be the one it started with.
+  const latestQuery = useRef(query);
+  useEffect(() => {
+    latestQuery.current = query;
+  });
 
   async function start() {
     if (running.current !== null) return;
@@ -123,6 +128,7 @@ function RefExport({
     running.current = controller;
     setStatus("exporting");
     // The sort and the filters on screen at the time of the click.
+    const started = query;
     const outcome = await exportRefCsv({
       collectRows,
       block: { id: block.id, title: block.title, dataset: datasetId },
@@ -133,7 +139,8 @@ function RefExport({
       save: download,
     });
     running.current = null;
-    if (outcome !== "aborted") setStatus(outcome);
+    // After another sort or other filters the note would be about rows no longer on screen.
+    if (outcome !== "aborted") setStatus(latestQuery.current === started ? outcome : "idle");
   }
 
   const note = {
