@@ -14,10 +14,17 @@ import {
   type RenderContextValue,
   type SpanWidth,
 } from "../internal/contracts.ts";
-import { planGrid } from "../layout/plan.ts";
+import { applyOrder } from "../layout/order.ts";
+import { orderWithBreaks, planGrid } from "../layout/plan.ts";
 import { FLOW_FULL, FLOW_HALF, widthFor } from "../layout/span.ts";
 import { visibleNodes } from "../layout/visible.ts";
-import { isPageBreak, rendersNothing, resolveSwitch } from "./switch-logic.ts";
+import {
+  holdsPageBreak,
+  isPageBreak,
+  printAsOf,
+  rendersNothing,
+  resolveSwitch,
+} from "./switch-logic.ts";
 
 type Selection = Readonly<Record<string, string>>;
 
@@ -37,22 +44,31 @@ export function computePrintBreaks(
   const avoid = new Set<string>();
   /** Elements entered that have printed nothing yet, outermost first. */
   let unstarted: string[] = [];
-  let printed = false;
+  /** How many blocks have printed content. */
+  let printed = 0;
   /** A break was asked for since the last content. Asking twice is still one break. */
   let pending = false;
+  /** Set inside a horizontal stack, where a break is not taken but handed to the outermost row. */
+  let inRow = false;
+  let rowAsked = false;
   let underHeading = false;
   let topSections = 0;
 
   const printContent = (node: BlockNode) => {
     // The outermost element that begins here takes the break, so no heading stays behind. Before the
     // first content there is nothing to break from.
-    if (pending && printed) before.add(unstarted[0]!);
+    if (pending && printed > 0) before.add(unstarted[0]!);
     if (underHeading && node.status === "ok" && KEPT_WITH_HEADING.has(node.block.type))
       avoid.add(node.path);
     pending = false;
     underHeading = false;
-    printed = true;
+    printed += 1;
     unstarted = [];
+  };
+
+  const askForBreak = () => {
+    if (inRow) rowAsked = true;
+    else pending = true;
   };
 
   /** Runs `body` with `key` as the innermost element that a break can go on. */
@@ -63,11 +79,15 @@ export function computePrintBreaks(
     if (unstarted.length > depth) unstarted.length = depth;
   };
 
-  /** `inRow`: a child of a horizontal stack, whose own `breakBefore` the row has already taken. */
-  const visit = (node: BlockNode, width: SpanWidth, topLevel: boolean, inRow = false): void =>
+  const visit = (node: BlockNode, width: SpanWidth, topLevel: boolean): void =>
     within(node.path, () => {
       if (node.status !== "ok") return printContent(node);
       const b = node.block;
+      if (b.type === "page_break") return askForBreak();
+      if (rendersNothing(node, mode, true, "print")) {
+        if (holdsPageBreak(node, mode, "print")) askForBreak();
+        return;
+      }
       if (b.type === "section" && topLevel) {
         topSections += 1;
         // Full width by its own span, and in a full-width column: a half column never breaks.
@@ -79,7 +99,7 @@ export function computePrintBreaks(
         )
           pending = true;
       }
-      if (b.print?.breakBefore && !inRow) pending = true;
+      if (b.print?.breakBefore) askForBreak();
       if (b.print?.keepTogether) avoid.add(node.path);
 
       if (b.type === "grid") return cells(node, width, topLevel);
@@ -88,34 +108,35 @@ export function computePrintBreaks(
         return cells(node, width, false);
       }
       if (b.type === "stack") {
-        const horizontal = b.props?.direction === "horizontal";
-        const shown = visibleNodes(node.children, mode, "print").filter(
-          (child) =>
-            !(horizontal && isPageBreak(child)) && !rendersNothing(child, mode, true, "print"),
-        );
-        if (horizontal) return row(shown, shown.length > 1 ? FLOW_HALF : width);
-        for (const child of shown) {
-          if (isPageBreak(child)) pending = true;
-          else visit(child, width, topLevel);
-        }
+        const children = visibleNodes(node.children, mode, "print");
+        if (b.props?.direction === "horizontal") return row(children, width);
+        for (const child of children) visit(child, width, topLevel);
         return;
       }
       if (b.type === "switch") {
+        const childNodes = visibleNodes(node.children, mode, "print");
         const output = resolveSwitch({
-          childNodes: visibleNodes(node.children, mode, "print"),
+          childNodes,
           mode,
           tier: "print",
           isStatic: true,
           props: b.props,
           stateId: selection[b.id],
         });
-        for (const { candidate, heading } of output?.plan.cells ?? []) {
-          const show = () => visit(candidate.node, width, topLevel);
-          if (heading)
-            within(switchCellKey(candidate.node.path), () => {
+        if (!output) return;
+        const all = printAsOf(b.props, output.candidates.length) === "all";
+        for (const child of applyOrder(childNodes, mode, "print")) {
+          const cell = output.plan.cells.find(({ candidate }) => candidate.node === child);
+          if (!cell) {
+            // A dropped candidate leaves no heading, but its page break stays where it was.
+            if (all && !isPageBreak(child) && holdsPageBreak(child, mode, "print")) askForBreak();
+            continue;
+          }
+          const show = () => visit(child, width, topLevel);
+          if (cell.heading)
+            within(switchCellKey(child.path), () => {
               underHeading = true;
               show();
-              // A candidate that printed nothing leaves no heading for what follows.
               underHeading = false;
             });
           else show();
@@ -125,33 +146,48 @@ export function computePrintBreaks(
       printContent(node);
     });
 
-  /** A horizontal stack. It does not wrap: its children break, and sit under a heading, as one. */
+  /**
+   * A horizontal stack. It does not wrap: its children sit under a heading as one, and a break asked
+   * for anywhere inside goes before the whole row.
+   */
   const row = (children: readonly BlockNode[], width: SpanWidth) => {
-    if (children.some((child) => child.status === "ok" && child.block.print?.breakBefore))
-      pending = true;
+    const columns = children.filter(
+      (child) => !isPageBreak(child) && !rendersNothing(child, mode, true, "print"),
+    );
+    const childWidth = columns.length > 1 ? FLOW_HALF : width;
+    const outermost = !inRow;
+    const rowKey = unstarted[0]!;
+    const printedBefore = printed;
     const heading = underHeading;
-    let nothingPrinted = true;
+    if (outermost) rowAsked = false;
+    inRow = true;
     for (const child of children) {
       underHeading = heading;
-      visit(child, width, false, true);
-      nothingPrinted &&= underHeading;
+      visit(child, childWidth, false);
     }
-    underHeading = heading && nothingPrinted;
+    underHeading = heading && printed === printedBefore;
+    if (!outermost) return;
+    inRow = false;
+    // The row has content (an empty one is never visited), so the break has an element to go on.
+    if (rowAsked && printedBefore > 0) before.add(rowKey);
   };
 
   /** A grid or a section body: the cells of the report flow, where two halves share a row. */
   const cells = (node: OkBlockNode, width: SpanWidth, topLevel: boolean) => {
-    const plan = planGrid(visibleNodes(node.children, mode, "print"), mode, "print", width);
+    const children = visibleNodes(node.children, mode, "print");
+    const plan = planGrid(children, mode, "print", width);
     if (plan.kind !== "flow") return;
     /** A half-width cell whose row still has room. */
     let open: string | undefined;
-    for (const cell of plan.cells) {
-      if (isPageBreak(cell.node)) {
-        pending = true;
-        open = undefined;
+    for (const child of orderWithBreaks(children, mode, "print")) {
+      const cell = plan.cells.find((c) => c.node === child);
+      // No cell: a container that holds only page breaks.
+      if (!cell || isPageBreak(child)) {
+        visit(child, width, topLevel);
+        if (cell) open = undefined;
         continue;
       }
-      visit(cell.node, cell.width, topLevel);
+      visit(child, cell.width, topLevel);
       const { path } = cell.node;
       if (plan.stacked || cell.width.width === "full") open = undefined;
       else if (open === undefined || before.has(path)) open = path;

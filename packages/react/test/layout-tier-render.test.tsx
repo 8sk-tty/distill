@@ -194,10 +194,11 @@ describe("rendersNothing with a tier", () => {
     expect(rendersNothing(node, "dashboard", false, "wide")).toBe(false);
   });
 
-  test("a page break is nothing on a dashboard screen, and content of a vertical stack elsewhere", () => {
+  test("a page break is not content of a vertical stack in report or print either", () => {
     const node = parse(box("stack", "c", [pageBreak, hiddenNarrow("n")]));
     expect(rendersNothing(node, "dashboard", false, "narrow")).toBe(true);
-    expect(rendersNothing(node, "report", true, "narrow")).toBe(false);
+    expect(rendersNothing(node, "report", true, "narrow")).toBe(true);
+    // Print ignores `hidden`, so the block counts there.
     expect(rendersNothing(node, "dashboard", true, "print")).toBe(false);
   });
 });

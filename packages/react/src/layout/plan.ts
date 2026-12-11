@@ -1,5 +1,5 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
-import { isPageBreak, rendersNothing } from "../containers/switch-logic.ts";
+import { holdsPageBreak, isPageBreak, rendersNothing } from "../containers/switch-logic.ts";
 import type { EffectiveMode, SpanWidth } from "../internal/contracts.ts";
 import type { Tier } from "../types.ts";
 import { applyOrder } from "./order.ts";
@@ -47,8 +47,26 @@ export function shownInOrder(
   tier: Tier,
 ): BlockNode[] {
   const isFlow = mode === "report" || tier === "print";
+  return orderWithBreaks(nodes, mode, tier).filter(
+    (node) => !rendersNothing(node, mode, isFlow, tier),
+  );
+}
+
+/**
+ * `shownInOrder` plus, in the flow, the containers that show nothing but hold a page break, each
+ * where it sits. The page break calculation walks this list.
+ */
+export function orderWithBreaks(
+  nodes: readonly BlockNode[],
+  mode: EffectiveMode,
+  tier: Tier,
+): BlockNode[] {
+  const isFlow = mode === "report" || tier === "print";
   return applyOrder(
-    nodes.filter((node) => !rendersNothing(node, mode, isFlow, tier)),
+    nodes.filter(
+      (node) =>
+        !rendersNothing(node, mode, isFlow, tier) || (isFlow && holdsPageBreak(node, mode, tier)),
+    ),
     mode,
     tier,
   );

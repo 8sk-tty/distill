@@ -168,20 +168,18 @@ describe("empty sections render nothing", () => {
     expect(headings(html)[0]).toEqual(["h2", "1 B"]);
   });
 
-  // The numbers and the layout count it (a page break is content of a vertical stack in print), so
-  // the section must show its heading too: otherwise a number is skipped.
-  test("dashboard print: a stack of only page breaks counts the same for the heading and the numbers", () => {
+  // The heading and the numbers must agree, otherwise a number is skipped.
+  test("dashboard print: a section holding only a stack of page breaks gets no heading and no number", () => {
     const stack = { id: "v", type: "stack", children: [{ id: "p", type: "page_break" }] };
     const document = doc([section("A", [md("a")]), section("B", [stack]), section("C", [md("c")])]);
     const result = safeParseDocument(document, { rendererVersion: VERSION });
     if (!result.success) throw new Error("did not parse");
     const numbers = numberSections(result.document.root, "dashboard", undefined, "print");
-    expect([...numbers.values()].map((n) => n.join("."))).toEqual(["1", "2", "3"]);
+    expect([...numbers.values()].map((n) => n.join("."))).toEqual(["1", "2"]);
     const html = render(document, { mode: "dashboard", target: "print" });
     expect(headings(html).filter(([tag]) => tag === "h2")).toEqual([
       ["h2", "1 A"],
-      ["h2", "2 B"],
-      ["h2", "3 C"],
+      ["h2", "2 C"],
     ]);
   });
 

@@ -175,9 +175,9 @@ describe("page_break block", () => {
     expect(count(html, "flex:1 1 0")).toBe(1);
   });
 
-  test("it does nothing in a horizontal stack", () => {
+  test("in a horizontal stack it breaks before the row, and the screen draws nothing", () => {
     const withRow = [md("a"), stack("h", [md("b"), pageBreak("pb"), md("c")], "horizontal")];
-    expect(breaks(print(withRow))).toEqual([]);
+    expect(breaks(print(withRow))).toEqual(["h"]);
     expect(drawn(reportScreen(withRow), "pb")).toBe(false);
   });
 
@@ -502,5 +502,127 @@ describe("samples/clean/section-print-long.json", () => {
 
   test("starts a page at these blocks", () => {
     expect(breaks(html)).toEqual(["revenue", "operations", "support", "regions", "outlook"]);
+  });
+});
+
+describe("a grid or vertical stack that holds only page breaks", () => {
+  const outputs = [
+    ["dashboard", render],
+    ["report screen", reportScreen],
+    ["print", print],
+    ["printed dashboard", printDashboard],
+  ] as const;
+  const empty = stack("e", [pageBreak("pb")]);
+
+  describe.each([
+    ["a vertical stack", empty],
+    ["a grid", grid("e", [pageBreak("pb")])],
+    ["nested", grid("e", [stack("inner", [grid("deepest", [pageBreak("pb")])])])],
+  ])("%s", (_name, container) => {
+    test.each(outputs)("draws nothing (%s)", (_output, output) => {
+      const html = output([md("a"), container, md("b")]);
+      expect(drawn(html, "e")).toBe(false);
+      expect(drawn(html, "pb")).toBe(false);
+    });
+
+    test("breaks the page where it is", () => {
+      expect(breaks(print([md("a"), container, md("b")]))).toEqual(["b"]);
+      expect(breaks(printDashboard([md("a"), container, md("b")]))).toEqual(["b"]);
+    });
+  });
+
+  test("takes no slot in a row, so it does not narrow or zoom its neighbours", () => {
+    const html = print([stack("h", [chart("c1"), chart("c2"), empty], "horizontal")]);
+    expect(count(html, "flex:1 1 0")).toBe(2);
+    expect(html).not.toContain("zoom:");
+  });
+
+  test("takes no grid cell, and its break still ends the half-width row", () => {
+    const between = grid("e", [pageBreak("pb")], { layout: { colSpan: 6 } });
+    const html = print([half("a"), between, half("b")]);
+    expect(count(html, "grid-column:")).toBe(2);
+    expect(hints(html)).toEqual({ b: "before" });
+  });
+
+  test.each([
+    ["such a stack", [empty]],
+    ["a page_break", [pageBreak("pb")]],
+  ])("a section holding only %s is empty, and the break still happens", (_name, inside) => {
+    const children = [md("a"), section("s", inside), md("b")];
+    for (const [, output] of outputs) expect(drawn(output(children), "s")).toBe(false);
+    expect(breaks(print(children))).toEqual(["b"]);
+  });
+
+  const dropped = stack("two", [pageBreak("pb")]);
+
+  test("as a switch candidate it is dropped with its heading, and breaks there", () => {
+    const candidates = [stack("one", [md("x")]), dropped, stack("three", [md("z")])];
+    const html = print([choice("sw", candidates, { printAs: "all" })]);
+    expect(html).not.toMatch(/>two<\/h\d>/);
+    expect(count(html, 'data-ds-break="before')).toBe(1);
+    const at = html.indexOf('data-ds-break="before');
+    expect(at).toBeGreaterThan(html.indexOf("x body"));
+    expect(at).toBeLessThan(html.search(/>three<\/h\d>/));
+  });
+
+  test("a switch with nothing but such candidates prints only the break", () => {
+    const html = print([md("a"), choice("sw", [dropped], { printAs: "all" }), md("b")]);
+    expect(drawn(html, "sw")).toBe(false);
+    expect(breaks(html)).toEqual(["b"]);
+  });
+
+  test.each(["current", "hide"])("with printAs %s a dropped candidate asks nothing", (printAs) => {
+    const sw = choice("sw", [stack("one", [md("x")]), dropped], { printAs });
+    expect(breaks(print([md("a"), sw, md("b")]))).toEqual([]);
+  });
+});
+
+describe("a forced break anywhere under a horizontal stack goes before the row", () => {
+  const row = (...children: Raw[]) => stack("h", children, "horizontal");
+  const forced = md("f", { print: { breakBefore: true } });
+  const around = () => [md("b"), pageBreak("pb"), md("c")];
+
+  test.each([
+    ["a page_break of its own", [md("a"), pageBreak("pb")]],
+    ["a page_break alone in a vertical stack", [md("a"), stack("v", [pageBreak("pb")])]],
+    ["a page_break between blocks of a stack", [stack("v", around()), md("a")]],
+    ["breakBefore in a vertical stack", [md("a"), stack("v", [md("b"), forced])]],
+    ["a page_break in a section", [md("a"), section("s", around())]],
+    ["a page_break in a grid", [md("a"), grid("g", around())]],
+    ["breakBefore in a nested row", [md("a"), stack("h2", [md("b"), forced], "horizontal")]],
+    [
+      "a page_break in the printed switch candidate",
+      [md("a"), choice("sw", [stack("one", around()), md("d")], { printAs: "current" })],
+    ],
+    [
+      "a page_break in a dropped switch candidate",
+      [md("a"), choice("sw", [md("b"), stack("two", [pageBreak("pb")])], { printAs: "all" })],
+    ],
+  ])("%s", (_name, children) => {
+    const html = print([md("x"), row(...children), md("z")]);
+    expect(Object.entries(hints(html)).filter(([, hint]) => hint.includes("before"))).toEqual([
+      ["h", "before"],
+    ]);
+  });
+
+  test("a row that begins the document does not pass the break on", () => {
+    const html = print([row(md("a"), stack("v", [pageBreak("pb")])), md("z")]);
+    expect(breaks(html)).toEqual([]);
+  });
+
+  test("a row of page breaks only draws nothing and breaks where it is", () => {
+    const html = print([md("a"), row(pageBreak("pb")), md("b")]);
+    expect(drawn(html, "h")).toBe(false);
+    expect(breaks(html)).toEqual(["b"]);
+  });
+
+  test("the report screen still draws the rule of a stack inside the row", () => {
+    const html = reportScreen([row(md("a"), stack("v", [md("b"), pageBreak("pb")]))]);
+    expect(drawn(html, "pb")).toBe(true);
+  });
+
+  test("a row that prints nothing leaves what follows under the heading", () => {
+    const sw = choice("sw", [stack("two", [pageBreak("pb")])], { printAs: "all" });
+    expect(hints(print([section("s", [row(sw), chart("c")])]))).toEqual({ c: "avoid" });
   });
 });

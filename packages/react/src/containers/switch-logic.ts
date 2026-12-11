@@ -179,8 +179,8 @@ export function isPageBreak(node: BlockNode): boolean {
  * - a block hidden for the mode, or by the `hidden` override of `tier` (print ignores it). Section
  *   numbering passes no tier, because numbers never depend on it (ADR 0002 D-4);
  * - a `page_break` on a dashboard screen (print keeps it);
- * - a grid whose visible children all render nothing (or that has none), and likewise a stack or a
- *   section; a `page_break` is not content of a section or of a horizontal stack;
+ * - a grid, a stack or a section whose visible children are all page breaks or render nothing (or
+ *   that has none): a `page_break` is not content. Print still honours it (`holdsPageBreak`);
  * - a switch that offers no candidate, or has `printAs: "hide"` in static output.
  * An invalid node renders its fallback, so it never counts as empty.
  */
@@ -195,13 +195,8 @@ export function rendersNothing(
   if (node.block.type === "page_break") return mode === "dashboard" && tier !== "print";
   if (node.block.type === "grid" || node.block.type === "stack" || node.block.type === "section") {
     // ADR 0002 D-4; a fallback child is content.
-    const skipsPageBreaks =
-      node.block.type === "section" ||
-      (node.block.type === "stack" &&
-        (node.block.props as { direction?: string } | undefined)?.direction === "horizontal");
     return !node.children.some(
-      (child) =>
-        !(skipsPageBreaks && isPageBreak(child)) && !rendersNothing(child, mode, isStatic, tier),
+      (child) => !isPageBreak(child) && !rendersNothing(child, mode, isStatic, tier),
     );
   }
   if (node.block.type !== "switch") return false;
@@ -209,6 +204,26 @@ export function rendersNothing(
   if (offered.length === 0) return true;
   const props = node.block.props as { control: Control; printAs?: PrintAs };
   return isStatic && printAsOf(props, offered.length) === "hide";
+}
+
+/**
+ * Whether a node that renders nothing still asks print for a page break where it sits: it is, or
+ * holds, a `page_break` that would print. A `page_break` is nothing as a switch candidate, and of the
+ * other candidates only `printAs: "all"` prints more than the selected one.
+ */
+export function holdsPageBreak(node: BlockNode, mode: EffectiveMode, tier?: Tier): boolean {
+  if (node.status !== "ok" || visibleNodes([node], mode, tier).length === 0) return false;
+  const { type } = node.block;
+  if (type === "page_break") return true;
+  if (type === "grid" || type === "stack" || type === "section")
+    return node.children.some((child) => holdsPageBreak(child, mode, tier));
+  if (type !== "switch") return false;
+  const props = node.block.props as { control: Control; printAs?: PrintAs };
+  const offered = offeredCandidates(node.children, mode, true, tier);
+  return (
+    printAsOf(props, offered.length) === "all" &&
+    node.children.some((child) => !isPageBreak(child) && holdsPageBreak(child, mode, tier))
+  );
 }
 
 /**

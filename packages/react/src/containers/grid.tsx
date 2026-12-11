@@ -25,6 +25,8 @@ export function Grid({
   const ctx = useRenderContext();
   const env = useBlockEnvironment();
   const plan = planGrid(childNodes, ctx.mode, ctx.tier, env.width);
+  // Page breaks alone are not content (`rendersNothing`).
+  if (plan.cells.every(({ node }) => isPageBreak(node))) return null;
   return (
     <div
       style={{
