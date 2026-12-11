@@ -459,8 +459,8 @@ const THREE_CHARTS = doc(
   },
 );
 
-// Known defect, to be fixed in the chart block in stage 2 (orchestrator decision 2026-12-10). Remove fixme there.
-test.fixme("three charts in a printed row show their whole y-axis labels", async ({ page }) => {
+// A column narrower than a half-width chart is zoomed down in print; the axis must still fit its labels.
+test("three charts in a printed row show their whole y-axis labels", async ({ page }) => {
   await openDoc(page, THREE_CHARTS, { mode: "report", target: "print" });
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".recharts-yAxis-tick-labels text").first()).toBeAttached();

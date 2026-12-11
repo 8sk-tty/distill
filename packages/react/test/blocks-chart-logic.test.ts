@@ -21,6 +21,7 @@ import {
   uniqueTickValues,
   withLineStack,
   xFormatterKind,
+  zoomedAxisWidth,
 } from "../src/blocks/chart/logic.ts";
 import { PRINT_CHART } from "../src/internal/geometry.ts";
 import type { DatasetState } from "../src/types.ts";
@@ -455,5 +456,22 @@ describe("withLineStack (stacked line charts)", () => {
   test("no series / no rows", () => {
     expect(withLineStack([], ["s1"])).toEqual([]);
     expect(withLineStack([{ __x: "a" }], [])).toEqual([{ __x: "a" }]);
+  });
+});
+
+describe("zoomedAxisWidth: the y axis of a chart inside a CSS zoom", () => {
+  // `layout` is the label in SVG units (getBBox), `painted` on screen (getBoundingClientRect).
+  const tick = (layout: number, zoom: number) => ({ layout, painted: layout * zoom });
+  test("zoomed out: the widest label in SVG units plus the tick gap, rounded up", () => {
+    expect(zoomedAxisWidth([tick(20, 0.65), tick(49.2, 0.65), tick(35, 0.65)])).toBe(58);
+  });
+  test("not zoomed (or zoomed in): the automatic width is right", () => {
+    expect(zoomedAxisWidth([tick(49.2, 1)])).toBeUndefined();
+    expect(zoomedAxisWidth([tick(49.2, 0.995)])).toBeUndefined();
+    expect(zoomedAxisWidth([tick(49.2, 1.5)])).toBeUndefined();
+  });
+  test("no labels, or labels that take no room: nothing to correct", () => {
+    expect(zoomedAxisWidth([])).toBeUndefined();
+    expect(zoomedAxisWidth([{ layout: 0, painted: 0 }])).toBeUndefined();
   });
 });
