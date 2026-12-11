@@ -257,6 +257,38 @@ describe("print.breakBefore / keepTogether", () => {
     expect(Object.values(hints(html))).toEqual(["before"]);
   });
 
+  // A row does not wrap, so a break on one of its blocks moves all of it.
+  describe("in a horizontal stack", () => {
+    const row = (...children: Raw[]) => stack("h", children, "horizontal");
+    const breaking = md("b", { print: { breakBefore: true } });
+
+    test("the break goes on the stack, not on the child", () => {
+      expect(hints(print([md("x"), row(md("a"), breaking)]))).toEqual({ h: "before" });
+    });
+
+    test("a section that begins with the row moves with it", () => {
+      const html = print([md("x"), section("s", [row(md("a"), breaking)])]);
+      expect(hints(html)).toEqual({ s: "before" });
+    });
+
+    test("a row that begins the document has nothing to break from", () => {
+      expect(hints(print([row(md("a"), breaking)]))).toEqual({});
+    });
+
+    test("every child of the row sits under the heading", () => {
+      const html = print([section("s", [row(md("a"), chart("c"))])]);
+      expect(hints(html)).toEqual({ c: "avoid" });
+    });
+
+    test.each([
+      ["a block", [md("a"), md("b")]],
+      ["a block, then one that prints nothing", [md("a"), stack("v", [pageBreak("pb")])]],
+    ])("what follows the row is not under the heading (%s)", (_name, children) => {
+      const html = print([section("s", [row(...children), chart("c")])]);
+      expect(hints(html).c ?? "").not.toContain("avoid");
+    });
+  });
+
   /** A server render runs no error boundaries, so the boundary of `id` starts out failed. */
   function printWithFailing(id: string, children: Raw[]) {
     const original = BlockBoundary.getDerivedStateFromProps;

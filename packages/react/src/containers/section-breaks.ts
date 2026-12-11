@@ -2,7 +2,8 @@
  * Where a print tree breaks pages (ADR 0002 D-4). It is computed over the whole parsed tree, in the
  * order the document prints, because CSS alone cannot do three of the rules: breaks that meet must
  * become one (no blank page), a break before a container's first block must move the container (its
- * heading goes with it), and only the 2nd and later top-level sections break by default.
+ * heading goes with it), and only the 2nd and later top-level sections break by default. A break on
+ * a child of a horizontal stack moves the whole row, as the browser prints it.
  *
  * The result is `data-ds-break` per element; `styles/print.css` turns it into CSS.
  */
@@ -62,7 +63,8 @@ export function computePrintBreaks(
     if (unstarted.length > depth) unstarted.length = depth;
   };
 
-  const visit = (node: BlockNode, width: SpanWidth, topLevel: boolean): void =>
+  /** `inRow`: a child of a horizontal stack, whose own `breakBefore` the row has already taken. */
+  const visit = (node: BlockNode, width: SpanWidth, topLevel: boolean, inRow = false): void =>
     within(node.path, () => {
       if (node.status !== "ok") return printContent(node);
       const b = node.block;
@@ -77,7 +79,7 @@ export function computePrintBreaks(
         )
           pending = true;
       }
-      if (b.print?.breakBefore) pending = true;
+      if (b.print?.breakBefore && !inRow) pending = true;
       if (b.print?.keepTogether) avoid.add(node.path);
 
       if (b.type === "grid") return cells(node, width, topLevel);
@@ -91,10 +93,10 @@ export function computePrintBreaks(
           (child) =>
             !(horizontal && isPageBreak(child)) && !rendersNothing(child, mode, true, "print"),
         );
-        const childWidth = horizontal && shown.length > 1 ? FLOW_HALF : width;
+        if (horizontal) return row(shown, shown.length > 1 ? FLOW_HALF : width);
         for (const child of shown) {
           if (isPageBreak(child)) pending = true;
-          else visit(child, childWidth, topLevel && !horizontal);
+          else visit(child, width, topLevel);
         }
         return;
       }
@@ -120,6 +122,20 @@ export function computePrintBreaks(
       }
       printContent(node);
     });
+
+  /** A horizontal stack. It does not wrap: its children break, and sit under a heading, as one. */
+  const row = (children: readonly BlockNode[], width: SpanWidth) => {
+    if (children.some((child) => child.status === "ok" && child.block.print?.breakBefore))
+      pending = true;
+    const heading = underHeading;
+    let nothingPrinted = true;
+    for (const child of children) {
+      underHeading = heading;
+      visit(child, width, false, true);
+      nothingPrinted &&= underHeading;
+    }
+    underHeading = heading && nothingPrinted;
+  };
 
   /** A grid or a section body: the cells of the report flow, where two halves share a row. */
   const cells = (node: OkBlockNode, width: SpanWidth, topLevel: boolean) => {
