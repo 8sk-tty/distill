@@ -146,6 +146,29 @@ describe("a filter change", () => {
   });
 });
 
+describe("which blocks are filtered (ADR 0002 D-5)", () => {
+  const table = (document.root as OkBlockNode).children[1] as OkBlockNode;
+  const filtersOf = (type: string) =>
+    buildDataRequest({
+      node: { ...table, block: { ...table.block, type } } as OkBlockNode,
+      document,
+      purpose: "screen",
+      state: state({ q: "a" }),
+      setSort: () => {},
+    })!.filters;
+
+  for (const type of ["table", "chart", "custom"])
+    test(`${type} gets the filters of its dataset`, () => {
+      expect(filtersOf(type)).toEqual(resolved({ q: "a" }));
+      expect(filtersOf(type)).toHaveLength(1);
+    });
+
+  for (const type of ["kpi_grid", "insight"])
+    test(`${type} is never filtered`, () => {
+      expect(filtersOf(type)).toEqual([]);
+    });
+});
+
 describe("readiness", () => {
   test("a filter change re-arms: ready waits for the report of the new rows", () => {
     const paints: (() => void)[] = [];
