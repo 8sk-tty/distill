@@ -57,7 +57,7 @@ export function MultiFilter({ label, options, value, messages, onChange, bar }: 
     listen("pointerdown", (event) => {
       clearTimeout(noClick);
       const outside = !event.composedPath().includes(control);
-      presses.down(event.pointerId, outside, event.isPrimary);
+      presses.down(event.pointerId, outside, event.isPrimary, event.pointerType);
     });
     // Not matched by pointer: not every browser gives a `click` a `pointerId`.
     listen("click", closeIfPressedOutside);

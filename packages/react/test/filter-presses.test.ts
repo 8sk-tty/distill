@@ -1,5 +1,5 @@
-// The rules that close the multi_select list on a press outside, with two fingers down at once.
-// A single pointer is covered in a browser by e2e/tests/filters.spec.ts.
+// The rules that close the multi_select list on a press outside, with two pointers down at once.
+// e2e/tests/filters.spec.ts checks them in a browser.
 import { describe, expect, test } from "bun:test";
 import { createPressTracker } from "../src/filters/presses.ts";
 
@@ -8,7 +8,7 @@ const OUTSIDE = true;
 
 /** Pointer 1 is the first finger down (the primary one), pointer 2 a second one. */
 const down = (presses: ReturnType<typeof createPressTracker>, id: 1 | 2, outside: boolean) =>
-  presses.down(id, outside, id === 1);
+  presses.down(id, outside, id === 1, "touch");
 
 describe("one pointer", () => {
   test("a press outside closes once it has ended", () => {
@@ -73,13 +73,22 @@ describe("two pointers", () => {
     down(presses, 2, OUTSIDE);
     expect(presses.pressingOutside()).toBe(true);
   });
+
+  test("a mouse press outside does not drop a finger still on the control", () => {
+    const presses = createPressTracker();
+    presses.down(2, INSIDE, true, "touch");
+    // Primary too: each pointer type has its own primary pointer.
+    presses.down(1, OUTSIDE, true, "mouse");
+    presses.end(1);
+    expect(presses.shouldClose()).toBe(false);
+  });
 });
 
 describe("a press that never ends", () => {
-  test("is forgotten when a new primary pointer lands", () => {
+  test("is forgotten when a new primary pointer of its type lands", () => {
     const presses = createPressTracker();
-    presses.down(7, INSIDE, true);
-    presses.down(8, OUTSIDE, true);
+    presses.down(7, INSIDE, true, "touch");
+    presses.down(8, OUTSIDE, true, "touch");
     presses.end(8);
     expect(presses.shouldClose()).toBe(true);
   });

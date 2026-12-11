@@ -3,25 +3,28 @@
  * down, one on the list and one outside it, neither may decide for the other.
  */
 export function createPressTracker() {
-  /** The pointers that are down now: did each one land outside? */
-  const held = new Map<number, boolean>();
+  /** The pointers that are down now: its type, and did it land outside? */
+  const held = new Map<number, { outside: boolean; pointerType: string }>();
   /** Did the press that ended last land outside? A new press withdraws it. */
   let endedOutside = false;
-  const holds = (outside: boolean) => [...held.values()].includes(outside);
+  const holds = (outside: boolean) => [...held.values()].some((p) => p.outside === outside);
 
   return {
-    down(pointerId: number, outside: boolean, isPrimary: boolean) {
-      // A primary pointer is the first one down, so anything still listed has lost its end.
-      if (isPrimary) held.clear();
-      held.set(pointerId, outside);
+    down(pointerId: number, outside: boolean, isPrimary: boolean, pointerType: string) {
+      // A primary pointer is the first one down of its type (touch, pen and mouse each have one),
+      // so anything of that type still listed has lost its end.
+      if (isPrimary) {
+        for (const [id, press] of held) if (press.pointerType === pointerType) held.delete(id);
+      }
+      held.set(pointerId, { outside, pointerType });
       endedOutside = false;
     },
     /** `pointerup` or `pointercancel`. */
     end(pointerId: number) {
-      const outside = held.get(pointerId);
-      if (outside === undefined) return;
+      const press = held.get(pointerId);
+      if (press === undefined) return;
       held.delete(pointerId);
-      endedOutside = outside;
+      endedOutside = press.outside;
     },
     /** A press outside is over, and no other pointer is still on the control. */
     shouldClose: () => endedOutside && !holds(false),
