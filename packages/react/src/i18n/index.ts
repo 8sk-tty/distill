@@ -48,7 +48,7 @@ export const messages: Record<"ja" | "en", Messages> = {
     conditionsLabel: "絞り込み条件",
     conditionItem: "{label}：{value}",
     conditionSeparator: "、",
-    conditionValueSeparator: "・",
+    conditionValueSeparator: "／",
     conditionDateRange: "{from}〜{to}",
     conditionDateFrom: "{from}以降",
     conditionDateTo: "{to}まで",
