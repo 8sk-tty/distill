@@ -1,5 +1,5 @@
 import type { Column, Format } from "@8sk-tty/distill-schema";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { flushSync } from "react-dom";
 import {
   Area,
@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus, Tier } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
@@ -118,7 +119,7 @@ function useZoomedAxisWidth(
   enabled: boolean,
 ): number | undefined {
   const [axis, setAxis] = useState<{ token: object; width: number } | undefined>(undefined);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const plot = plotRef.current;
     if (!enabled || !plot) return;
     let applied: number | undefined;
