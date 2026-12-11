@@ -5,9 +5,9 @@
 //     page error, `window.__distill` agrees with samples/manifest.json (no renderer diagnostics, no
 //     failed resolver, only the resolvers the manifest lists) and, at 390 px, the PAGE does not scroll
 //     sideways.
-//  2. "visual" tests (toHaveScreenshot) run ONLY when E2E_BASELINES=1. Print, example-next and polish
-//     change the visuals in parallel, so no baseline is committed in this phase (assumption A7: the user
-//     reviews baselines on the PR). Without the flag these tests are skipped.
+//  2. "visual" tests (toHaveScreenshot) run ONLY when E2E_BASELINES=1. The baselines are committed
+//     (darwin only, `-chromium-darwin`); the user reviews changes to them on the PR. Without the flag
+//     these tests are skipped.
 //
 // Generate (or refresh) the baselines locally, from the worktree root:
 //   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test tests/render.spec.ts --update-snapshots

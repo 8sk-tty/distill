@@ -865,9 +865,9 @@ test.describe("print palette (decision 2)", () => {
   });
 });
 
-// Gated by E2E_BASELINES=1, like render.spec.ts. No baseline is committed in this phase (the user reviews them on the
+// Gated by E2E_BASELINES=1, like render.spec.ts. The baselines are committed (the user reviews changes to them on the
 // PR); they are darwin-only (`-chromium-darwin`), generated with
-// `E2E_BASELINES=1 ... playwright test tests/print.spec.ts --update-snapshots`.
+// `E2E_BASELINES=1 ... playwright test tests/print.spec.ts --update-snapshots=missing`.
 test.describe("print screenshots", () => {
   test.skip(
     !process.env.E2E_BASELINES,
