@@ -81,12 +81,16 @@ report.json: INVALID
 CLI にはアプリ独自のブロック（`"type": "custom"`）を登録できないので、その `props` は検証しない。`unknown_custom_block` はエラーにせず「Not checked」（`unchecked`）に出す。終了コードは変わらない。
 
 - 検証しないのは `props` だけではない。そのブロックの `dataset` の参照先や、カスタムブロックどうしの `id` の重複も確かめない
-- `switch` の `defaultValue` がカスタムブロックを指していると、`switch_default_not_found` になる
 - すべて検証するには、アプリ側で `safeParseDocument(json, { strict: true, blocks: [...] })` を呼ぶ
 
-## `minRenderer` の推奨
+## v0.2 の機能に必要な `minRenderer`
 
-v0.2 で増えた機能を使う文書に `minRenderer` がない（`--tolerant` で読み捨てられた場合を含む）か `0.2.0` より前だと、`"minRenderer": "0.2.0"` を書くように知らせる（終了コードは変わらない）。対象:
+v0.2 で増えた機能を使う文書には `"minRenderer": "0.2.0"` が必須。満たしていないと `advisories` で知らせる（終了コードは変わらない）。
+
+- `min_renderer_missing`: `minRenderer` がない
+- `min_renderer_too_low`: `minRenderer` が `0.2.0` より前か、値を読み取れない
+
+v0.2 で増えた機能:
 
 - `report`
 - `meta.period`・`meta.author`・`meta.confidentiality`

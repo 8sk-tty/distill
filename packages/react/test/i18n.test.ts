@@ -528,6 +528,7 @@ describe("getMessages()", () => {
     conditionsLabel: [],
     conditionItem: ["label", "value"],
     conditionSeparator: [],
+    conditionValueSeparator: [],
     conditionDateRange: ["from", "to"],
     conditionDateFrom: ["from"],
     conditionDateTo: ["to"],

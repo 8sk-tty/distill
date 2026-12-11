@@ -109,6 +109,8 @@ export interface RenderContextValue {
   setSort(blockId: string, sort: SortSpec[]): void;
   /** Changes one filter (an empty value clears it). Unknown ids and wrong shapes are ignored. */
   setFilter(filterId: string, value: FilterValue): void;
+  /** Like `setFilter` for several filters at once: `onStateChange` is called once. */
+  setFilters?(changes: readonly (readonly [filterId: string, value: FilterValue])[]): void;
   /** The `csvExport` prop (default false). */
   csvExport: boolean;
   registry: BlockRegistry;
@@ -464,8 +466,10 @@ export interface Messages {
   conditionsLabel: string;
   /** One filter and its value. `{label}` `{value}` */
   conditionItem: string;
-  /** Between two items of the one-line summary, and between the values of a multi-select. */
+  /** Between two items of the one-line summary. */
   conditionSeparator: string;
+  /** Between the values of a multi-select, inside one item. */
+  conditionValueSeparator: string;
   /** `{from}` `{to}` */
   conditionDateRange: string;
   /** A range with a start only. `{from}` */

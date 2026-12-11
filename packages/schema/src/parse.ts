@@ -1281,9 +1281,11 @@ function checkTree(
       case "switch": {
         const dv = b.props.defaultValue;
         if (dv !== undefined) {
-          const usable = n.children
-            .filter((c) => c.status === "ok")
-            .map((c) => (c as OkBlockNode).block.id);
+          // An unregistered custom block counts: the app that renders the document registers it.
+          const usable = n.children.map((c) => {
+            if (c.status === "ok") return c.block.id;
+            return c.reason === "unknown_custom_block" ? c.id : undefined;
+          });
           if (!usable.includes(dv)) {
             report(
               ctx,

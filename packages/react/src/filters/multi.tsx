@@ -2,6 +2,7 @@ import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";
 import { IconChevronDown } from "../ui/icons.tsx";
 import { BARE_FIELDSET, BUTTON, COLUMN, FOCUS_RING, LABEL } from "./classes.ts";
+import { createPressTracker } from "./presses.ts";
 
 export interface MultiFilterProps {
   label: string;
@@ -39,7 +40,7 @@ export function MultiFilter({ label, options, value, messages, onChange, bar }: 
     // A press outside closes the list once its click has arrived. The list is in the page flow:
     // closing earlier would move a button below it away from the pointer, and the click would
     // be lost.
-    let pressedOutside = false;
+    const presses = createPressTracker();
     let noClick: ReturnType<typeof setTimeout> | undefined;
     const listening = new AbortController();
     const listen = <K extends keyof DocumentEventMap>(
@@ -51,17 +52,24 @@ export function MultiFilter({ label, options, value, messages, onChange, bar }: 
         signal: listening.signal,
       });
     const closeIfPressedOutside = () => {
-      if (pressedOutside) setOpen(false);
+      if (presses.shouldClose()) setOpen(false);
     };
     listen("pointerdown", (event) => {
       clearTimeout(noClick);
-      pressedOutside = !event.composedPath().includes(control);
+      const outside = !event.composedPath().includes(control);
+      presses.down(event.pointerId, outside, event.isPrimary, event.pointerType);
     });
+    // Not matched by pointer: not every browser gives a `click` a `pointerId`.
     listen("click", closeIfPressedOutside);
-    listen("pointercancel", closeIfPressedOutside); // a touch that turned into a scroll
+    // a touch that turned into a scroll
+    listen("pointercancel", (event) => {
+      presses.end(event.pointerId);
+      closeIfPressedOutside();
+    });
     // Some presses have no click (a right click, a drag out of the window, some touches), so the
     // wait for it ends. A touch waits longer: its click can come late.
     listen("pointerup", (event) => {
+      presses.end(event.pointerId);
       const wait = event.pointerType === "touch" ? TOUCH_CLICK_WAIT_MS : CLICK_WAIT_MS;
       clearTimeout(noClick); // a second finger lifting: only one close may be pending
       noClick = setTimeout(closeIfPressedOutside, wait);
@@ -69,7 +77,7 @@ export function MultiFilter({ label, options, value, messages, onChange, bar }: 
     // On the document: a key sent to the bar, or to nothing, never passes through the control.
     listen("keydown", (event) => {
       // a native popup can swallow the end of a press; the keyboard must still close the list
-      pressedOutside = false;
+      presses.reset();
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const path = event.composedPath();
       const ours =
@@ -83,7 +91,7 @@ export function MultiFilter({ label, options, value, messages, onChange, bar }: 
     listen("focusin", (event) => {
       const path = event.composedPath();
       // A press on text that takes no focus (a choice's label) focuses the bar.
-      if (pressedOutside || path.includes(control) || path[0] === bar.current) return;
+      if (presses.pressingOutside() || path.includes(control) || path[0] === bar.current) return;
       setOpen(false);
     });
     return () => {

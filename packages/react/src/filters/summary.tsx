@@ -26,7 +26,7 @@ function valueText(
   formatters: Formatters,
   messages: Messages,
 ): string {
-  if (Array.isArray(value)) return value.join(messages.conditionSeparator);
+  if (Array.isArray(value)) return value.join(messages.conditionValueSeparator);
   if (typeof value === "string") {
     return type === "search" ? fill(messages.conditionSearch, { value }) : value;
   }

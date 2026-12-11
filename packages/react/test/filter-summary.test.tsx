@@ -63,13 +63,18 @@ describe("applied-filter summary", () => {
       region: ["North", "South"],
     });
     expect(text(out)).toBe(
-      "Filters applied Region: North, South, Channel: Retail, Year: 2026, Status: paid, Search: contains “Premium”",
+      "Filters applied Region: North / South, Channel: Retail, Year: 2026, Status: paid, Search: contains “Premium”",
     );
   });
 
   test("Japanese messages", () => {
     const out = summary({ region: ["North", "South"], q: "Premium" }, { lang: "ja" });
-    expect(text(out)).toBe("絞り込み条件 Region：North、South、Search：「Premium」を含む");
+    expect(text(out)).toBe("絞り込み条件 Region：North／South、Search：「Premium」を含む");
+  });
+
+  test("Japanese: a value containing ・ still reads as one value", () => {
+    const out = summary({ region: ["東京・大阪", "名古屋"] }, { lang: "ja" });
+    expect(text(out)).toBe("絞り込み条件 Region：東京・大阪／名古屋");
   });
 
   test("date_range: both ends, from only, to only", () => {
