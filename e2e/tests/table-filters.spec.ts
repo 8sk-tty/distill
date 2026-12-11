@@ -127,7 +127,7 @@ test("exports the rows an active filter leaves", async ({ page }) => {
   // The table's own order: by date, rows of one date as written.
   const left = sales
     .filter((row) => row.region === region)
-    .toSorted((a, b) => String(a.date).localeCompare(String(b.date)));
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   expect(left.length).toBeGreaterThan(0);
   expect(left.length).toBeLessThan(sales.length);
   await open(page, doc, { csvExport: "1" });
