@@ -94,7 +94,8 @@ function firstUndrawnNodes(root: BlockNode): Map<string, { path: string; blockId
 
 /**
  * Capability checks: what this renderer version cannot draw (url datasets, reserved chart types,
- * `control: "segmented"`, `filters`, `mode: "slides"`). Hidden blocks (R3) are skipped.
+ * `control: "segmented"`, filters bound to url datasets, `mode: "slides"`). Hidden blocks (R3) are
+ * skipped.
  * `_customNames` is unused: the parser already reports an unregistered name
  * (`unknown_custom_block`). The parameter stays so that callers do not change.
  */
