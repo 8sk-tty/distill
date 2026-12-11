@@ -36,6 +36,8 @@ const columns: Column[] = [
   { key: "note", label: "Note", type: "string" },
 ];
 const format = createFormatters({ locale: "en-US", meta: { currency: "USD" } as never });
+// What a parsed document always has and the filter lookup reads.
+const fakeDocument = { datasets: {}, filters: [] };
 
 type TableProps = {
   columns?: string[];
@@ -75,7 +77,7 @@ function render(
   );
   if (options.context === false) return renderToString(table);
   // The total row only reads `document` and `state` (to ask whether the dataset is filtered).
-  const context = { document: {}, state: {} } as unknown as RenderContextValue;
+  const context = { document: fakeDocument, state: {} } as unknown as RenderContextValue;
   return renderToString(<RenderContext.Provider value={context}>{table}</RenderContext.Provider>);
 }
 
@@ -317,7 +319,7 @@ describe("total row: adding or removing it does not remount the table", () => {
       });
       return null;
     }
-    const value = { document: {}, state: {} } as unknown as RenderContextValue;
+    const value = { document: fakeDocument, state: {} } as unknown as RenderContextValue;
     renderToString(
       context ? (
         <RenderContext.Provider value={value}>

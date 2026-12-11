@@ -425,7 +425,12 @@ describe("csv: the export button", () => {
       </BlockEnvironmentContext.Provider>
     );
     if (csvExport === null) return renderToString(table);
-    const context = { csvExport, document: {}, state: {} } as unknown as RenderContextValue;
+    const fakeDocument = { datasets: {}, filters: [] };
+    const context = {
+      csvExport,
+      document: fakeDocument,
+      state: {},
+    } as unknown as RenderContextValue;
     return renderToString(<RenderContext.Provider value={context}>{table}</RenderContext.Provider>);
   }
 
