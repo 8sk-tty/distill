@@ -5,7 +5,7 @@ import { resolveDatasetFilters } from "../../data/filtered.ts";
 import { useCollectRows } from "../../data/index.tsx";
 import { interpolate } from "../../i18n/index.ts";
 import { MIN_TOUCH_TARGET_PX } from "../../internal/constants.ts";
-import type { Messages, RenderContextValue } from "../../internal/contracts.ts";
+import { filtersKey, type Messages, type RenderContextValue } from "../../internal/contracts.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import type {
   BlockComponentProps,
@@ -107,6 +107,15 @@ function RefExport({
   const running = useRef<AbortController | null>(null);
   // The table left the screen: the export stops and makes no file.
   useEffect(() => () => running.current?.abort(), []);
+  // A note is about the rows of one query: another sort or other filters clear it. A running export
+  // goes on. Set while rendering, so the old note is never drawn beside the new rows.
+  const filters = resolveDatasetFilters(datasetId, context);
+  const query = JSON.stringify([data.sort, filtersKey(filters)]);
+  const [noteQuery, setNoteQuery] = useState(query);
+  if (noteQuery !== query) {
+    setNoteQuery(query);
+    if (status !== "exporting") setStatus("idle");
+  }
 
   async function start() {
     if (running.current !== null) return;
@@ -119,7 +128,7 @@ function RefExport({
       block: { id: block.id, title: block.title, dataset: datasetId },
       columns,
       sort: data.sort,
-      filters: resolveDatasetFilters(datasetId, context),
+      filters,
       signal: controller.signal,
       save: download,
     });

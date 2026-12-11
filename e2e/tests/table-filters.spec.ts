@@ -110,6 +110,27 @@ test("announces that a ref export is done", async ({ page }) => {
   await expect(exportNote(table)).toHaveText("CSV exported");
 });
 
+test("drops the note of a ref export when the filters or the sort change", async ({ page }) => {
+  await open(page, unfiltered(), { csvExport: "1", rows: "10100" });
+  const table = block(page, "orders-table");
+  const note = exportNote(table);
+  const exportTooMany = async () => {
+    await download(page, () => exportButton(table).click());
+    await expect(note).toHaveText("Only the first 10,000 rows were exported");
+  };
+
+  await exportTooMany();
+  await toggleRegion(page, "East");
+  await expect(note).toHaveText("");
+  // Back on the query of that export, the note stays away.
+  await toggleRegion(page, "East");
+  await expect(note).toHaveText("");
+
+  await exportTooMany();
+  await table.locator("thead th button").first().click();
+  await expect(note).toHaveText("");
+});
+
 test("the export button looks disabled while a ref export runs", async ({ page }) => {
   await open(page, readSample("clean/ref-table"), { csvExport: "1", rows: "150", delay: "1500" });
   const button = exportButton(block(page, "orders-table"));
