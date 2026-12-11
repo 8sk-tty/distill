@@ -98,6 +98,24 @@ test("downloads every row of a ref table, asked for page by page", async ({ page
   expect(exported.map((call) => call.page)).toEqual([0, 1, 2]);
 });
 
+test("the export button looks disabled while a ref export runs", async ({ page }) => {
+  await open(page, readSample("clean/ref-table"), { csvExport: "1", rows: "150", delay: "1500" });
+  const button = exportButton(block(page, "orders-table"));
+  const look = () =>
+    button.evaluate((el) => {
+      const { opacity, cursor, backgroundColor } = getComputedStyle(el);
+      return { opacity, cursor, backgroundColor };
+    });
+  const idle = await look();
+  expect(idle).toMatchObject({ opacity: "1", cursor: "pointer" });
+
+  const file = download(page, () => button.click());
+  await expect(button).toHaveAttribute("aria-disabled", "true");
+  await button.hover();
+  expect(await look()).toEqual({ ...idle, opacity: "0.5", cursor: "not-allowed" });
+  await file;
+});
+
 // ---------------------------------------------------------------------------------------
 // The filters-dashboard sample
 // ---------------------------------------------------------------------------------------
