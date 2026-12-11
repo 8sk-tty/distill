@@ -452,13 +452,12 @@ test.describe("readiness and hidden blocks", () => {
 
   test("a block that appears on a tier change is waited for", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 900 });
-    await openDoc(page, HIDDEN_REF, { delay: "500" });
+    // Slow enough that the single read below cannot arrive after the data of a too-early "ready".
+    await openDoc(page, HIDDEN_REF, { delay: "2000" });
     await resizeToTier(page, 1280, "wide");
-    // Ready again means the table that just appeared has its data.
-    await expect(page.locator('[data-distill-block="wide-table"]')).toHaveAttribute(
-      "data-distill-status",
-      "success",
-      { timeout: 0 },
-    );
+    // Ready again means the table that just appeared has its data. Read once: a retrying assertion would
+    // wait for the data and pass even if readiness had come back too early.
+    const table = page.locator('[data-distill-block="wide-table"]');
+    expect(await table.getAttribute("data-distill-status")).toBe("success");
   });
 });

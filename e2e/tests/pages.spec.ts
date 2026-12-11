@@ -36,14 +36,12 @@
 // Headings are found by their title, never by their section number.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { occurrences, parsePdf, type PdfPage } from "../fixtures/pdf.ts";
+import { occurrences, PAGE_STRIDE, parsePdf, type PdfPage } from "../fixtures/pdf.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 const ROOT = "[data-distill-root]";
 const DOC_PATH = "/__pages-doc.json";
 const PDF_OPTIONS = { format: "A4", preferCSSPageSize: true, printBackground: true } as const;
-/** Height of the content box of an A4 page, in CSS px. */
-const CONTENT_HEIGHT = 1032;
 const PAGE_NUMBER = /\d+ \/ \d+/g;
 
 test.use({ viewport: { width: 1000, height: 1200 } });
@@ -361,7 +359,7 @@ test.describe("page breaks", () => {
       const below = pages[heading.page]!.lines.filter(
         (l) =>
           l.y > heading.y + 1 &&
-          l.y <= CONTENT_HEIGHT &&
+          l.y <= PAGE_STRIDE &&
           !headings.some((h) => h.page === heading.page && Math.abs(h.y - l.y) < 1),
       );
       expect(below.length, `text under "${heading.title}" on its page`).toBeGreaterThan(0);
