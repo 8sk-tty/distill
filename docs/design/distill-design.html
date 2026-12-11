@@ -562,14 +562,23 @@ table.t td.ph{white-space:nowrap;width:1%}
   pageSize: number;
   cursor?: string;               <span class="cm">// v0.2</span>
   sort?: { field: string; dir: "asc" | "desc" }[];
-  filters?: FilterState;         <span class="cm">// v0.2（v0.1 は常に undefined）</span>
-  purpose: "screen" | "print";
+  filters?: ResolvedFilter[];    <span class="cm">// v0.2。取りにいくデータセットに結びついた、値のある有効なフィルタだけ。無ければ省略（v0.1 は常に undefined）</span>
+  purpose: "screen" | "print" | "export";  <span class="cm">// "export" は v0.2（CSV の書き出し）。分岐には既定の枝を置く</span>
   signal: AbortSignal;
 }) =&gt; Promise&lt;{
   rows: Row[];                   <span class="cm">// 列の key を名前にしたオブジェクト</span>
   total: number;                 <span class="cm">// ページ番号方式では必須</span>
   nextCursor?: string;           <span class="cm">// v0.2</span>
-}&gt;;</pre>
+}&gt;;
+
+<span class="cm">// v0.2。filters の中身。1 つのフィルタの conditions は OR、フィルタどうしは AND</span>
+type ResolvedFilter = { id: string; type: Filter["type"]; conditions: ResolvedCondition[] };
+type ResolvedCondition =
+  | { field: string; op: "eq"; value: string | number }
+  | { field: string; op: "in"; value: (string | number)[] }
+  | { field: string; op: "range"; value: { gte?: string; lt?: string } }  <span class="cm">// 下端を含み上端を含まない</span>
+  | { field: string; op: "contains"; value: string };                     <span class="cm">// 大文字小文字を区別しない</span></pre>
+  <p><code>field</code> は文書が書いた列のキー。resolver は <code>sourceKey</code> ごとの許可リストで実際の列に対応づけ、SQL などに直接埋め込まない（<code>sort[].field</code> も同じ）。<code>purpose: "export"</code> は CSV の書き出しで、全ページを順に取りにいく（上限 10,000 行）。<code>purpose</code> を見ない resolver は書き出しにも画面と同じデータを返すので、<code>csvExport</code> を有効にすることが開発者の認可の判断になる（ADR 0002 D-6）。</p>
   </div>
 
   <h3>6. フィルタと連動</h3>
@@ -630,15 +639,15 @@ table.t td.ph{white-space:nowrap;width:1%}
   </div>
 
   <h3>8. スライド <i class="v v3" style="vertical-align:3px">v0.3</i></h3>
-  <p>レポートとの違いは、1枚の大きさが固定で、はみ出せないこと。チャートは途中で切れないので、どのブロックをどの1枚に載せるかはJSONの構造（section と page_break）で決める。自動では分割しない。</p>
+  <p>レポートとの違いは、1枚の大きさが固定で、はみ出せないこと。チャートは途中で切れないので、どのブロックをどの1枚に載せるかはJSONの構造（section と page_break）で決める。1枚に入りきらない分だけ、ブロックの境目で続きの1枚（「続き 2/3」）に自動で送る。</p>
   <div class="scroll"><table class="t stack">
    <thead><tr><th>機能</th><th>仕様</th><th>フェーズ</th></tr></thead>
    <tbody>
     <tr data-v="1"><td data-l="機能">予約</td><td data-l="仕様"><code>mode</code> と <code>visibility</code> の値 <code>"slides"</code>、キー名 <code>layout.slides</code>。後から足しても破壊的変更にならないよう先に確保する。v0.1 で mode="slides" を指定された場合は、警告を出して report で描画する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-    <tr data-v="3"><td data-l="機能">区切り方</td><td data-l="仕様">section 1つで1枚、または page_break で区切った範囲で1枚。section に入っていないブロックは1つで1枚</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+    <tr data-v="3"><td data-l="機能">区切り方</td><td data-l="仕様">トップレベルの section 1つで1枚、または page_break で区切った範囲で1枚。section に入っていないブロックは、続けて並んだものをまとめて1枚。入りきらない分は、ブロックの境目で続きの1枚（「続き 2/3」）に送る</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
     <tr data-v="3"><td data-l="機能">定型レイアウト</td><td data-l="仕様"><code>layout.slides.template</code>：cover（表紙）/ hero（大きなチャート1枚）/ two-column（左右2分割）/ kpi-chart（KPI＋チャート）</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
     <tr data-v="3"><td data-l="機能">固定サイズの画面</td><td data-l="仕様">1280×720 の画面として描き、表示する画面に合わせて全体を拡大・縮小する。チャートは固定幅で描ける</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
-    <tr data-v="3"><td data-l="機能">はみ出し</td><td data-l="仕様">table は1枚あたりの行数で区切り、続きを次の1枚へ送る（「続き 2 / 3」）。ほかのブロックがはみ出した場合は警告を出し、画面にも印を付ける。文字が読めなくなるので自動では縮小しない</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
+    <tr data-v="3"><td data-l="機能">はみ出し</td><td data-l="仕様">table は1枚あたりの行数で区切り、続きを次の1枚へ送る（「続き 2 / 3」）。1つのブロックだけで入りきらない場合は警告を出し、画面にも印を付ける。文字が読めなくなるので自動では縮小しない</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
     <tr data-v="3"><td data-l="機能">発表者メモ</td><td data-l="仕様">本文には insight の summary だけを載せ、highlights / concerns を発表者用のメモとして表示する</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
     <tr data-v="3"><td data-l="機能">操作</td><td data-l="仕様">キーボードでページ送り、全画面表示、サムネイル一覧</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
     <tr data-v="3"><td data-l="機能">PDF出力</td><td data-l="仕様">横向きで1枚＝1ページ（名前付きページ <code>distill-slide</code>）。印刷パイプライン（7章）をそのまま使う</td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
