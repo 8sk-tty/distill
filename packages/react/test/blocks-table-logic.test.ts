@@ -3,6 +3,7 @@ import { defaultRangeExtractor } from "@tanstack/react-virtual";
 import {
   ariaSortFor,
   awaitsScrollElement,
+  cardListFits,
   decideSettle,
   displayedColumns,
   displayState,
@@ -638,5 +639,22 @@ describe("effectiveScrollElement (a scroll container that never attaches)", () =
     expect(awaitsScrollElement("narrow", effectiveScrollElement(null, false), "inline", 501)).toBe(
       true,
     );
+  });
+});
+
+describe("the height limit of the card list", () => {
+  // A card slot is `columns × 36 + 26` px (one line per column, padding, border, gap).
+  test.each([
+    [1, 129_032], // 62px a card: 7,999,984px; one more row is 8,000,046px
+    [5, 38_834], // 206px: 7,999,804px; 8,000,010px
+    [20, 10_723], // 746px: 7,999,358px; 8,000,104px
+  ])("%p columns: cards up to %p rows, the row view above", (columns, rows) => {
+    expect(cardListFits(rows, columns)).toBe(true);
+    expect(cardListFits(rows + 1, columns)).toBe(false);
+  });
+
+  test("no rows, or a total that is not known yet, fit", () => {
+    expect(cardListFits(0, 5)).toBe(true);
+    expect(cardListFits(undefined, 5)).toBe(true);
   });
 });

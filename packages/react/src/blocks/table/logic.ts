@@ -1,5 +1,11 @@
 // Pure helpers of the table block (tested in test/blocks-table-logic.test.ts).
-import { INITIAL_REQUEST_END } from "./constants.ts";
+import {
+  CARD_BORDER_PX,
+  CARD_GAP_PX,
+  CARD_LIST_MAX_HEIGHT_PX,
+  CARD_PADDING_PX,
+  INITIAL_REQUEST_END,
+} from "./constants.ts";
 import {
   DOM_ROW_MARGIN,
   OVERSCAN_ROWS,
@@ -21,6 +27,11 @@ export function displayedColumns(
     if (column) out.push(column);
   }
   return out;
+}
+
+/** `props.frozenColumns` against the displayed columns: at least one column always scrolls. */
+export function frozenColumnCount(requested: number | undefined, displayed: number): number {
+  return Math.max(0, Math.min(requested ?? 0, displayed - 1));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -141,6 +152,25 @@ export function requestRows(
   const range = requestRangeFor(indexes, total);
   if (range) ensureRange(range[0], range[1]);
   return range;
+}
+
+// ---------------------------------------------------------------------------------------
+// Cards
+// ---------------------------------------------------------------------------------------
+
+/** One line per column (the first one is the title), plus padding and border. */
+export function cardHeightPx(columnCount: number): number {
+  return Math.max(1, columnCount) * ROW_HEIGHT_PX + 2 * (CARD_PADDING_PX + CARD_BORDER_PX);
+}
+
+/** Height a virtual card takes in the list: the card and the gap under it. */
+export function cardSlotHeightPx(columnCount: number): number {
+  return cardHeightPx(columnCount) + CARD_GAP_PX;
+}
+
+/** Whether every card of the table can be scrolled to (`CARD_LIST_MAX_HEIGHT_PX`). */
+export function cardListFits(rowCount: number | undefined, columnCount: number): boolean {
+  return (rowCount ?? 0) * cardSlotHeightPx(columnCount) <= CARD_LIST_MAX_HEIGHT_PX;
 }
 
 // ---------------------------------------------------------------------------------------

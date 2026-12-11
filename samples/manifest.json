@@ -24,7 +24,6 @@
       "pending": true
     },
     "table-features": {
-      "pending": true,
       "resolvers": [
         "ledger"
       ]

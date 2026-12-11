@@ -21,6 +21,7 @@ import { presentText } from "../present-text.ts";
 import { SCROLL_ELEMENT_GRACE_MS, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
 import {
   awaitsScrollElement,
+  cardListFits,
   decideSettle,
   displayedColumns,
   displayState,
@@ -35,6 +36,8 @@ import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
+import { CardView } from "./cards.tsx";
+import { TableToolbar } from "./toolbar.tsx";
 
 type TableProps = NonNullable<TableBlock["props"]>;
 
@@ -58,22 +61,70 @@ type SlotProps = ViewProps & { data: DatasetState | undefined };
  * Mount point of the table toolbar (CSV export, view toggle), above the rows. The mobile sort select
  * is not here: it renders inside `TableCardViewSlot`.
  */
-export function TableToolbarSlot(_props: SlotProps): ReactNode {
-  return null;
+export function TableToolbarSlot(props: SlotProps): ReactNode {
+  return <TableToolbar {...props} />;
 }
 
 /**
  * Mount point of the card view, which replaces the rows when the view is "cards". The mobile sort
- * select renders inside it. It also has to report the settled status (`reportSettled`), as the row
- * views do.
+ * select renders inside it. It also reports the settled status (`reportSettled`), as the row views
+ * do.
  */
-export function TableCardViewSlot(_props: SlotProps): ReactNode {
-  return null;
+export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
+  // `tableViewOf` never picks cards without data or for print: `Table()` draws those itself.
+  if (data === undefined || data.kind === "print") return null;
+  return (
+    <CardView
+      data={data}
+      columns={view.columns}
+      tier={view.tier}
+      format={view.format}
+      messages={view.messages}
+      label={view.block.title}
+      scrollElement={view.scrollElement}
+      width={view.width}
+      reportSettled={view.reportSettled}
+      resetKey={resetKeyOf(view, data)}
+      loading={<Loading messages={view.messages} />}
+      totalRow={view.block.props?.totalRow}
+      dataset={view.block.dataset}
+    />
+  );
 }
 
-/** Which view the table draws. Always rows until the card view exists. */
-function tableViewOf(): TableView {
-  return "rows";
+/**
+ * Which view the table draws: cards only on a narrow screen, for a `mobile: "cards"` table with data
+ * whose cards can all be scrolled to.
+ */
+function tableViewOf(
+  data: DatasetState | undefined,
+  tier: Tier,
+  target: string,
+  mobile: TableProps["mobile"],
+  rowCount: number | undefined,
+  columnCount: number,
+): TableView {
+  const cards =
+    data !== undefined &&
+    data.kind !== "print" &&
+    tier === "narrow" &&
+    target === "screen" &&
+    mobile === "cards" &&
+    cardListFits(rowCount, columnCount);
+  return cards ? "cards" : "rows";
+}
+
+/**
+ * Rows of the dataset, as far as known. A ref dataset has no total while a new sort loads; the last
+ * one stands in then, so a table that shows rows because of its size does not turn into cards and back.
+ */
+function useKnownRowCount(data: DatasetState | undefined): number | undefined {
+  let current: number | undefined;
+  if (data?.kind === "inline") current = data.rows.length;
+  else if (data?.kind === "ref") current = data.total;
+  const [last, setLast] = useState(current);
+  if (current !== undefined && current !== last) setLast(current);
+  return current ?? last;
 }
 
 /**
@@ -111,7 +162,8 @@ export function Table({
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
-  const tableView = tableViewOf();
+  const rowCount = useKnownRowCount(data);
+  const tableView = tableViewOf(data, tier, target, block.props?.mobile, rowCount, columns.length);
   const view: ViewProps = {
     block,
     mode,
@@ -195,7 +247,14 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
       {displayState(data) === "loading" ? (
         <Loading messages={messages} />
       ) : (
-        <PrintTable data={data} columns={columns} format={format} messages={messages} />
+        <PrintTable
+          data={data}
+          columns={columns}
+          format={format}
+          messages={messages}
+          totalRow={view.block.props?.totalRow}
+          dataset={view.block.dataset}
+        />
       )}
     </TableRoot>
   );
@@ -246,6 +305,9 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
           label={block.title}
           scrollElement={scrollElement}
           requestKey=""
+          totalRow={block.props?.totalRow}
+          dataset={block.dataset}
+          frozenColumns={block.props?.frozenColumns}
         />
       )}
     </TableRoot>
@@ -314,6 +376,9 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         label={block.title}
         scrollElement={scrollElement}
         requestKey={`${data.status}|${resetKey}`}
+        totalRow={block.props?.totalRow}
+        dataset={block.dataset}
+        frozenColumns={block.props?.frozenColumns}
         onRange={(next) =>
           setShown((prev) =>
             prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1]

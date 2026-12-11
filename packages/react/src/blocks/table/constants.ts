@@ -17,3 +17,13 @@ export const INITIAL_REQUEST_END = SCROLLER_MAX_ROWS + OVERSCAN_ROWS;
 export const SETTLED_ATTR = "data-distill-settled";
 /** How long a virtual table waits for a host scroll container that is still `null`, before it scrolls inside its own block. */
 export const SCROLL_ELEMENT_GRACE_MS = 1000;
+/** A card of the card view: padding above and below its lines, its border, and the gap to the next one. */
+export const CARD_PADDING_PX = 8;
+export const CARD_BORDER_PX = 1;
+export const CARD_GAP_PX = 8;
+/**
+ * Tallest card list the card view draws. Browsers cap the height of an element (about 17.9M px in
+ * Firefox, 33.5M px in Chromium) and the cards past the cap cannot be reached, so a table whose cards
+ * would be taller than this shows its rows instead, as it does without `mobile: "cards"`.
+ */
+export const CARD_LIST_MAX_HEIGHT_PX = 8_000_000;
