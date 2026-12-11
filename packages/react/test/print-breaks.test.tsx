@@ -466,6 +466,13 @@ describe("headings", () => {
   test("a switch candidate heading is marked for print.css", () => {
     expect(print([headed])).toMatch(/<h3[^>]*\sdata-ds-candidate-heading[^>]*>one<\/h3>/);
   });
+
+  test("a candidate that prints nothing does not put what follows the switch under its heading", () => {
+    const sw = choice("sw", [stack("one", [md("x")]), stack("two", [pageBreak("pb")])], {
+      printAs: "all",
+    });
+    expect(hints(print([sw, chart("c")]))).toEqual({ c: "before" });
+  });
 });
 
 describe("print.css", () => {

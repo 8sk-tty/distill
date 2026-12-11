@@ -115,6 +115,8 @@ export function computePrintBreaks(
             within(switchCellKey(candidate.node.path), () => {
               underHeading = true;
               show();
+              // A candidate that printed nothing leaves no heading for what follows.
+              underHeading = false;
             });
           else show();
         }
