@@ -282,7 +282,6 @@ export type UseBlockSettle = (
  * serialized by `filtersKey`. A request carries the generation of its (dataset, sort, filters);
  * a result whose generation is not current is dropped. Changing the sort or the filters aborts
  * in-flight requests and starts again from the first page.
- * (`DataRequest.filters` is always [] until the data layer resolves filters.)
  *
  * Screen window: pages within `KEPT_PAGES_AROUND` of the visible range are kept, others are
  * evicted and re-fetched on return. A failed page stays "failed" and is retried when it is

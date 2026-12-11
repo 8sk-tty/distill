@@ -79,15 +79,31 @@ describe("collectRows: ref dataset", () => {
     expect(got.value).toEqual({ rows: [], total: 0, truncated: false });
   });
 
-  test("an empty page ends the export", async () => {
+  test("an empty page that is not the last one rejects", async () => {
+    const h = harness({ total: 350 });
+    const got = watch(h.store.collectRows("orders", { cap: CAP }));
+    for (let page = 0; page < 2; page++) {
+      await tick();
+      h.fake.calls[page]!.resolve();
+    }
+    await tick();
+    h.fake.calls[2]!.resolve({ rows: [] });
+    await tick();
+    expect(got.error).toBeInstanceOf(Error);
+    expect(got.value).toBeUndefined();
+    expect(h.fake.calls).toHaveLength(3);
+  });
+
+  test("a page past the total ends the export", async () => {
+    // The total shrinks between two pages, so page 1 is past it.
     const h = harness({ total: 250 });
     const got = watch(h.store.collectRows("orders", { cap: CAP }));
     await tick();
     h.fake.calls[0]!.resolve();
     await tick();
-    h.fake.calls[1]!.resolve({ rows: [] });
+    h.fake.calls[1]!.resolve({ rows: [], total: 100 });
     await tick();
-    expect(got.value?.rows).toHaveLength(100);
+    expect(got.value).toEqual({ rows: makeRows(0, 100), total: 100, truncated: false });
     expect(h.fake.calls).toHaveLength(2);
   });
 
