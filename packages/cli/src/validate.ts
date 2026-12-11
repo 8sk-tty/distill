@@ -7,7 +7,8 @@ import {
 import { findV02Features, V02_MIN_RENDERER, type V02Feature } from "./v02-features.ts";
 
 export interface Advisory {
-  code: "min_renderer_missing";
+  /** `missing`: no `minRenderer` key. `too_low`: there is one, but it is too old or unreadable. */
+  code: "min_renderer_missing" | "min_renderer_too_low";
   message: string;
   recommended: string;
   features: V02Feature[];
@@ -53,15 +54,17 @@ function advise(
   if (declared !== undefined && compareSemver(declared, V02_MIN_RENDERER) >= 0) return [];
   const features = findV02Features(input);
   if (features.length === 0) return [];
-  const action =
-    declared === undefined
-      ? `Add "minRenderer": "${V02_MIN_RENDERER}"`
-      : `Set "minRenderer": "${V02_MIN_RENDERER}" (the declared "${declared}" is lower)`;
-  let message = `${action}: this document uses features that older renderers cannot show (${features.join(", ")})`;
+  // Only an object can use v0.2 features.
+  const present = Object.hasOwn(input as object, "minRenderer");
+  let problem = "";
+  if (declared !== undefined) problem = ` (the declared "${declared}" is lower)`;
+  else if (present) problem = " (the declared value cannot be read)";
+  let message = `"minRenderer": "${V02_MIN_RENDERER}" is required for v0.2 features${problem}: this document uses features that older renderers cannot show (${features.join(", ")})`;
   // Without the flag, following the advice would fail with `renderer_too_old`.
   if (rendererVersion !== undefined && compareSemver(rendererVersion, V02_MIN_RENDERER) < 0)
     message += `. Then also pass --renderer-version ${V02_MIN_RENDERER}, because this check compares against ${rendererVersion}`;
-  return [{ code: "min_renderer_missing", message, recommended: V02_MIN_RENDERER, features }];
+  const code = present ? "min_renderer_too_low" : "min_renderer_missing";
+  return [{ code, message, recommended: V02_MIN_RENDERER, features }];
 }
 
 export function validate(
