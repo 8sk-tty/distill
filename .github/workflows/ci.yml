@@ -42,6 +42,17 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      # registry/public/r は生成物をコミットする。作り直して差分や未追跡のファイルが出たら失敗する
+      - name: registry JSON is up to date
+        run: |
+          node scripts/build-registry.mjs
+          changed="$(git status --porcelain -- registry)"
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            exit 1
+          fi
+      # レジストリの部品の型は、tw4 ホストに置いた写しを、ビルドした型に対して確かめる
+      - run: pnpm --filter distill-host-tw4 typecheck:dist
       - run: pnpm --filter @8sk-tty/distill-schema smoke
       - run: pnpm check:consumers
 

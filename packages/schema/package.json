@@ -28,7 +28,8 @@
     "test": "bun test",
     "typecheck": "tsc -p tsconfig.json",
     "smoke": "node scripts/smoke-node.mjs",
-    "generate:json-schema": "bun scripts/generate-json-schema.ts"
+    "generate:json-schema": "bun scripts/generate-json-schema.ts",
+    "reference": "bun scripts/generate-reference.ts"
   },
   "peerDependencies": {
     "zod": "^4.0.0"

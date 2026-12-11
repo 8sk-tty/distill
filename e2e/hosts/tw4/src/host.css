@@ -8,6 +8,25 @@
   --chart-1: oklch(0.646 0.222 41.116);
   --radius: 0.625rem;
 }
+/*
+ * The shadcn variables the registry items use, and their Tailwind names (as in a shadcn app's CSS).
+ * Scoped to the registry page: Distill reads these variables too, so on :root they would change how
+ * it looks on the pages css-hosts compares.
+ */
+@theme inline {
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+}
+[data-host="registry"] {
+  --card: #f4f7ff;
+  --card-foreground: #14213d;
+  --muted-foreground: #5b6475;
+  --border: #b7c3e0;
+  --destructive: #b42318;
+}
 .host-header {
   @apply p-4 text-lg font-bold;
 }

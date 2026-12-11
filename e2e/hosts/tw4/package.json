@@ -5,7 +5,8 @@
   "scripts": {
     "build:css": "tailwindcss -i src/host.css -o public/host.css",
     "dev": "vite",
-    "build": "pnpm run build:css && vite build"
+    "build": "pnpm run build:css && vite build",
+    "typecheck:dist": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@8sk-tty/distill": "workspace:*",
