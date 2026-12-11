@@ -7,6 +7,7 @@ import {
   isSupportedChartType,
   legendPlacement,
   maxVisibleTicks,
+  measureZoomedAxisWidth,
   printChartSize,
   printSizeKey,
   screenChartHeight,
@@ -473,5 +474,25 @@ describe("zoomedAxisWidth: the y axis of a chart inside a CSS zoom", () => {
   test("no labels, or labels that take no room: nothing to correct", () => {
     expect(zoomedAxisWidth([])).toBeUndefined();
     expect(zoomedAxisWidth([{ layout: 0, painted: 0 }])).toBeUndefined();
+  });
+});
+
+describe("measureZoomedAxisWidth: reading the rendered tick labels", () => {
+  const tick = (layout: number, zoom: number) => ({
+    getBBox: () => ({ width: layout }),
+    getBoundingClientRect: () => ({ width: layout * zoom }),
+  });
+  test("measures the labels", () => {
+    expect(measureZoomedAxisWidth([tick(20, 0.65), tick(49.2, 0.65)])).toBe(58);
+  });
+  // Some browsers (older Firefox) throw from getBBox() on SVG text that is not rendered.
+  test("getBBox throws on any label: the width stays automatic", () => {
+    const hidden = {
+      getBBox: (): { width: number } => {
+        throw new Error("NS_ERROR_FAILURE");
+      },
+      getBoundingClientRect: () => ({ width: 0 }),
+    };
+    expect(measureZoomedAxisWidth([tick(20, 0.65), hidden])).toBeUndefined();
   });
 });

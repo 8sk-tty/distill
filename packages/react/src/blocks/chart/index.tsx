@@ -39,7 +39,7 @@ import {
   withLineStack,
   X_KEY,
   xFormatterKind,
-  zoomedAxisWidth,
+  measureZoomedAxisWidth,
   type ChartRow,
   type SupportedChartType,
 } from "./logic.ts";
@@ -125,12 +125,7 @@ function useZoomedAxisWidth(
     let applied: number | undefined;
     const correct = (apply: (change: () => void) => void) => {
       const ticks = plot.querySelectorAll<SVGTextElement>(".recharts-yAxis-tick-labels text");
-      const width = zoomedAxisWidth(
-        Array.from(ticks, (tick) => ({
-          layout: tick.getBBox?.().width ?? 0,
-          painted: tick.getBoundingClientRect().width,
-        })),
-      );
+      const width = measureZoomedAxisWidth(ticks);
       if (width === undefined || width === applied) return;
       applied = width;
       apply(() => setAxis({ token, width }));

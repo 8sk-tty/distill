@@ -101,6 +101,29 @@ export function zoomedAxisWidth(
   return Math.ceil(widest.layout + Y_TICK_GAP);
 }
 
+/** What is read from a y tick label's SVG `<text>`. */
+type TickText = {
+  getBBox?: () => { width: number };
+  getBoundingClientRect: () => { width: number };
+};
+
+/**
+ * `zoomedAxisWidth` of the rendered tick labels, or undefined (the automatic width) when they cannot
+ * be measured: some browsers (older Firefox) throw from `getBBox()` on SVG text that is not rendered.
+ */
+export function measureZoomedAxisWidth(ticks: ArrayLike<TickText>): number | undefined {
+  try {
+    return zoomedAxisWidth(
+      Array.from(ticks, (tick) => ({
+        layout: tick.getBBox?.().width ?? 0,
+        painted: tick.getBoundingClientRect().width,
+      })),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 /** Height of the chart on screen (its width follows the frame). Fixed so it never collapses to 0. */
 export function screenChartHeight(tier: Tier): number {
   switch (tier) {
