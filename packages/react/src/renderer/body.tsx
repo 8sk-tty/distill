@@ -18,6 +18,8 @@ export interface FilterBarSlotProps {
   /** Current filter values; absent when the document has no filters. */
   values: DistillState["filters"];
   setFilter: RenderContextValue["setFilter"];
+  /** Used by "Clear all"; without it the bar calls `setFilter` once per filter. */
+  setFilters?: RenderContextValue["setFilters"];
   tier: Tier;
   formatters: Formatters;
   messages: Messages;
@@ -78,6 +80,7 @@ export function RendererBody() {
           document={ctx.document}
           values={ctx.state.filters}
           setFilter={ctx.setFilter}
+          setFilters={ctx.setFilters}
           tier={ctx.tier}
           formatters={ctx.formatters}
           messages={messages}

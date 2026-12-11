@@ -109,6 +109,8 @@ export interface RenderContextValue {
   setSort(blockId: string, sort: SortSpec[]): void;
   /** Changes one filter (an empty value clears it). Unknown ids and wrong shapes are ignored. */
   setFilter(filterId: string, value: FilterValue): void;
+  /** Like `setFilter` for several filters at once: `onStateChange` is called once. */
+  setFilters?(changes: readonly (readonly [filterId: string, value: FilterValue])[]): void;
   /** The `csvExport` prop (default false). */
   csvExport: boolean;
   registry: BlockRegistry;
