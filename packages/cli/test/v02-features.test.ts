@@ -79,10 +79,12 @@ describe("not a v0.2 feature", () => {
   );
 });
 
+// Listed by name, not by `pending`: v0.2 samples drop that flag once they are implemented.
+const V01_SAMPLES = ["kpi-dashboard", "monthly-report", "ref-table"];
+
 test("the v0.1 samples use none of them", async () => {
-  const v01 = Object.entries(manifest.clean).filter(([, entry]) => !("pending" in entry));
-  expect(v01.length).toBeGreaterThan(0);
-  for (const [name] of v01) {
+  for (const name of V01_SAMPLES) {
+    expect(Object.keys(manifest.clean)).toContain(name);
     const sample = await Bun.file(
       `${import.meta.dirname}/../../../samples/clean/${name}.json`,
     ).json();
