@@ -175,19 +175,19 @@ describe("page_break block", () => {
   });
 
   test("it does nothing in a horizontal stack", () => {
-    const children = [md("a"), stack("h", [md("b"), pageBreak("pb"), md("c")], "horizontal")];
-    expect(breaks(print(children))).toEqual([]);
-    expect(drawn(reportScreen(children), "pb")).toBe(false);
+    const withRow = [md("a"), stack("h", [md("b"), pageBreak("pb"), md("c")], "horizontal")];
+    expect(breaks(print(withRow))).toEqual([]);
+    expect(drawn(reportScreen(withRow), "pb")).toBe(false);
   });
 
   test.each(["all", "current"])("it does nothing as a switch candidate (printAs %s)", (printAs) => {
-    const children = [md("a"), choice("sw", [pageBreak("pb"), md("x"), md("y")], { printAs })];
-    const html = print(children);
+    const withSwitch = [md("a"), choice("sw", [pageBreak("pb"), md("x"), md("y")], { printAs })];
+    const html = print(withSwitch);
     expect(breaks(html)).toEqual([]);
     expect(drawn(html, "pb")).toBe(false);
     expect(drawn(html, "x")).toBe(true);
-    expect(drawn(reportScreen(children), "pb")).toBe(false);
-    expect(render(children)).not.toContain(">pb<");
+    expect(drawn(reportScreen(withSwitch), "pb")).toBe(false);
+    expect(render(withSwitch)).not.toContain(">pb<");
   });
 
   test.each(["dashboard", "report"] as const)(
