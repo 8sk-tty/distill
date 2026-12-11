@@ -113,6 +113,8 @@ export interface InvalidBlockNode {
   id?: string;
   type?: string;
   title?: string;
+  /** raw `props.numbered`, kept only when it is a boolean */
+  numbered?: boolean;
   reason: DiagnosticCode;
   message: string;
 }
@@ -924,6 +926,8 @@ function invalidNode(
     if (typeof raw.id === "string" && raw.id !== "") node.id = blockId = raw.id;
     if (typeof raw.type === "string") node.type = raw.type;
     if (typeof raw.title === "string") node.title = raw.title;
+    if (isPlainObject(raw.props) && typeof raw.props.numbered === "boolean")
+      node.numbered = raw.props.numbered;
   }
   if (diagPath !== null) report(ctx, reason, diagPath, message, { blockId });
   return node;
@@ -1089,6 +1093,8 @@ function checkTree(
       message,
     };
     if (n.block.title !== undefined) out.title = n.block.title;
+    const numbered = (n.block as { props?: { numbered?: unknown } }).props?.numbered;
+    if (typeof numbered === "boolean") out.numbered = numbered;
     return out;
   };
 

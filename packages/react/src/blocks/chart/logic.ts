@@ -83,6 +83,47 @@ export function printChartSize(width: SpanWidth): { width: number; height: numbe
   return PRINT_CHART[printSizeKey(width)];
 }
 
+/** Distance from a y tick label to the plot: Recharts' default `tickSize` + `tickMargin`. */
+const Y_TICK_GAP = 8;
+
+/**
+ * The y-axis width of a chart that is painted smaller than it is laid out (a CSS `zoom` above it),
+ * or undefined when the automatic width is right. Recharts' `width="auto"` measures the labels on
+ * screen but applies the result in SVG units, so a zoomed-out chart cuts them off. `layout` is a
+ * label's width in SVG units, `painted` its width on screen.
+ */
+export function zoomedAxisWidth(
+  labels: readonly { layout: number; painted: number }[],
+): number | undefined {
+  let widest = { layout: 0, painted: 0 };
+  for (const label of labels) if (label.layout > widest.layout) widest = label;
+  if (widest.layout === 0 || widest.painted / widest.layout >= 0.99) return undefined;
+  return Math.ceil(widest.layout + Y_TICK_GAP);
+}
+
+/** What is read from a y tick label's SVG `<text>`. */
+type TickText = {
+  getBBox?: () => { width: number };
+  getBoundingClientRect: () => { width: number };
+};
+
+/**
+ * `zoomedAxisWidth` of the rendered tick labels, or undefined (the automatic width) when they cannot
+ * be measured: some browsers (older Firefox) throw from `getBBox()` on SVG text that is not rendered.
+ */
+export function measureZoomedAxisWidth(ticks: ArrayLike<TickText>): number | undefined {
+  try {
+    return zoomedAxisWidth(
+      Array.from(ticks, (tick) => ({
+        layout: tick.getBBox?.().width ?? 0,
+        painted: tick.getBoundingClientRect().width,
+      })),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 /** Height of the chart on screen (its width follows the frame). Fixed so it never collapses to 0. */
 export function screenChartHeight(tier: Tier): number {
   switch (tier) {

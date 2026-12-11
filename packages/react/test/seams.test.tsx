@@ -70,7 +70,7 @@ describe("renderer slots", () => {
     expect(out).toBe("");
   });
 
-  test("report cover slot renders nothing", () => {
+  test("report cover slot draws nothing outside a renderer", () => {
     const out = renderToStaticMarkup(
       <cover.ReportCoverSlot
         meta={document.meta}

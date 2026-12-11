@@ -58,6 +58,7 @@ describe("print CSS attributes", () => {
   test("names", () => {
     expect(ATTR.break).toBe("data-ds-break");
     expect(ATTR.sectionLevel).toBe("data-ds-section-level");
+    expect(ATTR.candidateHeading).toBe("data-ds-candidate-heading");
   });
 });
 

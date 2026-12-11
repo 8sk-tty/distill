@@ -1,5 +1,24 @@
 // Cover, page numbers and page breaks (ADR 0002 section D), observed in real Chromium PDFs.
 //
+// A document without `report` must print the text it printed before the cover, the page numbers and the
+// section breaks existed. Two references hold that text, both compared with all whitespace removed (where a
+// line wraps depends on the fonts):
+//
+// - pages.monthly-report.base.nocharts.txt: only the text outside the chart regions (the chart plots are
+//   hidden before printing). Compared on every run, CI included. Which tick labels a chart prints, and the
+//   order they are extracted in, depends on the fonts of the machine, and that was the whole difference
+//   between Linux CI and macOS. Hiding the plots is used instead of a regex because tick labels look like
+//   the amounts and dates of the document.
+// - pages.monthly-report.base.txt: the whole text, tick labels included. Compared ONLY with
+//   E2E_DARWIN_TEXT=1, and it only passes on macOS (darwin). Without the flag that test shows as skipped.
+//
+// To regenerate the first one: run the E2E_DARWIN_TEXT=1 test and see it pass (so the text still is the
+// base branch's), then temporarily end the always-on test with
+//   writeFileSync(
+//     new URL("./pages.monthly-report.base.nocharts.txt", import.meta.url),
+//     `${(await printWithoutCharts(page)).map((p) => p.text).join("\n\f\n")}\n`,
+//   );
+//
 // pages.monthly-report.base.txt is the PDF text of samples/clean/monthly-report.json as printed by the
 // BASE branch `feat/report-controls-contracts` (commit 571fc6f, before the cover, the page numbers and
 // the section breaks existed). The sample, the e2e page and ../fixtures/pdf.ts were identical on both
@@ -78,6 +97,21 @@ async function printSample(page: Page, name: string): Promise<PdfPage[]> {
   await expectReady(page);
   return pdf(page);
 }
+
+/** The open page, printed with the inside of every chart left blank. The layout does not change. */
+async function printWithoutCharts(page: Page): Promise<PdfPage[]> {
+  await page.addStyleTag({
+    content:
+      "[data-distill-chart-plot], [data-distill-chart-plot] * { visibility: hidden !important; }",
+  });
+  return pdf(page);
+}
+
+/** All the text of a PDF without whitespace, which depends on where lines and pages end. */
+const squeeze = (text: string) => text.replace(/\s+/g, "");
+const squeezedText = (pages: PdfPage[]) => squeeze(pages.map((p) => p.text).join("\n"));
+const squeezedFile = (name: string) =>
+  squeeze(readFileSync(new URL(name, import.meta.url), "utf8"));
 
 /** `target="print"` of an inline document. */
 async function printDoc(page: Page, doc: unknown): Promise<PdfPage[]> {
@@ -260,21 +294,42 @@ test.describe("cover and page numbers", () => {
     expect(pages.flatMap(pageNumbersOf)).toEqual([]);
   });
 
-  test("without `report`, the printed text is the base branch's", async ({ page }) => {
+  test("without `report`, the printed text outside charts is the base branch's", async ({
+    page,
+  }) => {
     const pages = await printSample(page, "monthly-report");
     await expect(page.locator("[data-distill-cover]")).toHaveCount(0);
     expect(pages.flatMap(pageNumbersOf)).toEqual([]);
 
-    // Only with E2E_BASELINES=1: the reference was produced on darwin, and chart tick labels depend on fonts.
-    if (process.env.E2E_BASELINES) {
-      // Whitespace is dropped: where a line wraps or a page ends depends on the fonts of the machine.
-      const squeeze = (text: string) => text.replace(/\s+/g, "");
-      const reference = readFileSync(
-        new URL("./pages.monthly-report.base.txt", import.meta.url),
-        "utf8",
-      );
-      expect(squeeze(pages.map((p) => p.text).join("\n"))).toBe(squeeze(reference));
-    }
+    // Y-axis tick labels: printed normally, gone once the charts are blank. Which ones exist depends on
+    // the fonts, so they are read from the page. Those the document also says outside charts prove nothing.
+    const reference = squeezedFile("./pages.monthly-report.base.nocharts.txt");
+    const ticks = (
+      await page
+        .locator("[data-distill-chart-plot] .recharts-yAxis-tick-labels text")
+        .allTextContents()
+    )
+      .map(squeeze)
+      .filter((tick) => tick !== "" && !reference.includes(tick));
+    const full = squeezedText(pages);
+    expect(
+      ticks.filter((tick) => full.includes(tick)),
+      `printed tick labels among ${ticks.join(" ")}`,
+    ).not.toEqual([]);
+    const text = squeezedText(await printWithoutCharts(page));
+    for (const tick of ticks) expect(text).not.toContain(tick);
+    expect(text).toBe(reference);
+  });
+
+  test("without `report`, the whole printed text is the base branch's (darwin)", async ({
+    page,
+  }) => {
+    test.skip(
+      process.env.E2E_DARWIN_TEXT !== "1",
+      "chart tick labels depend on fonts: set E2E_DARWIN_TEXT=1 on macOS",
+    );
+    const pages = await printSample(page, "monthly-report");
+    expect(squeezedText(pages)).toBe(squeezedFile("./pages.monthly-report.base.txt"));
   });
 });
 
@@ -420,7 +475,7 @@ test.describe("page breaks", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Known defect
+// Narrow chart columns
 // ---------------------------------------------------------------------------------------------------------------
 
 const THREE_CHARTS = doc(
@@ -459,8 +514,8 @@ const THREE_CHARTS = doc(
   },
 );
 
-// Known defect, to be fixed in the chart block in stage 2 (orchestrator decision 2026-12-10). Remove fixme there.
-test.fixme("three charts in a printed row show their whole y-axis labels", async ({ page }) => {
+// A column narrower than a half-width chart is zoomed down in print; the axis must still fit its labels.
+test("three charts in a printed row show their whole y-axis labels", async ({ page }) => {
   await openDoc(page, THREE_CHARTS, { mode: "report", target: "print" });
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".recharts-yAxis-tick-labels text").first()).toBeAttached();
