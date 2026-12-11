@@ -265,13 +265,16 @@ test.describe("cover and page numbers", () => {
     await expect(page.locator("[data-distill-cover]")).toHaveCount(0);
     expect(pages.flatMap(pageNumbersOf)).toEqual([]);
 
-    // Whitespace is dropped: where a line wraps or a page ends depends on the fonts of the machine.
-    const squeeze = (text: string) => text.replace(/\s+/g, "");
-    const reference = readFileSync(
-      new URL("./pages.monthly-report.base.txt", import.meta.url),
-      "utf8",
-    );
-    expect(squeeze(pages.map((p) => p.text).join("\n"))).toBe(squeeze(reference));
+    // Only with E2E_BASELINES=1: the reference was produced on darwin, and chart tick labels depend on fonts.
+    if (process.env.E2E_BASELINES) {
+      // Whitespace is dropped: where a line wraps or a page ends depends on the fonts of the machine.
+      const squeeze = (text: string) => text.replace(/\s+/g, "");
+      const reference = readFileSync(
+        new URL("./pages.monthly-report.base.txt", import.meta.url),
+        "utf8",
+      );
+      expect(squeeze(pages.map((p) => p.text).join("\n"))).toBe(squeeze(reference));
+    }
   });
 });
 
