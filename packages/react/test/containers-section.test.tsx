@@ -174,7 +174,7 @@ describe("empty sections render nothing", () => {
     const document = doc([section("A", [md("a")]), section("B", [stack]), section("C", [md("c")])]);
     const result = safeParseDocument(document, { rendererVersion: VERSION });
     if (!result.success) throw new Error("did not parse");
-    const numbers = numberSections(result.document.root, "dashboard", undefined, "print");
+    const numbers = numberSections(result.document.root, "dashboard", "print");
     expect([...numbers.values()].map((n) => n.join("."))).toEqual(["1", "2"]);
     const html = render(document, { mode: "dashboard", target: "print" });
     expect(headings(html).filter(([tag]) => tag === "h2")).toEqual([

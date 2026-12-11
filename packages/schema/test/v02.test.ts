@@ -480,3 +480,40 @@ describe("report", () => {
     expect(parse(doc({ report }), true).document.report).toEqual(report);
   });
 });
+
+describe("fallback nodes keep the raw `props.numbered`", () => {
+  const section = (extra: Record<string, unknown>) => ({
+    id: "s",
+    type: "section",
+    title: "S",
+    children: [],
+    ...extra,
+  });
+  const fallbacks = (...children: unknown[]) =>
+    flatten(parse(doc({ root: { id: "root", type: "grid", children } })).document.root).flatMap(
+      (n) => (n.status === "invalid" ? [n] : []),
+    );
+
+  // A non-array `children` fails the block itself; a repeated id replaces a block that parsed.
+  const broken = (props: unknown) => fallbacks(section({ props, children: 5 }));
+  const duplicated = (props: unknown) => fallbacks(section({ props }), section({ props }));
+
+  test.each([
+    ["a block that fails to parse", broken, 1],
+    ["a duplicate id", duplicated, 2],
+  ])("%s keeps a boolean", (_name, nodes, count) => {
+    for (const numbered of [false, true])
+      expect(nodes({ numbered }).map((n) => n.numbered)).toEqual(Array(count).fill(numbered));
+  });
+
+  test.each([
+    ['the string "false"', { numbered: "false" }],
+    ["no `numbered`", {}],
+    ["no props", undefined],
+    ["props that are not an object", "numbered"],
+  ])("nothing is kept for %s", (_name, props) => {
+    const [node] = broken(props);
+    expect(node).toBeDefined();
+    expect(node).not.toHaveProperty("numbered");
+  });
+});
