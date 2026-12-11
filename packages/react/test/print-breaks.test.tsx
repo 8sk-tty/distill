@@ -1,0 +1,506 @@
+// Page breaks in print (ADR 0002 D-2 / D-4): the `page_break` block, `print.breakBefore` /
+// `keepTogether`, the default break before sections, and the rules that keep headings and pairs
+// together. The printed result in Chromium is checked by hand (PDF); here the tree is checked.
+import { describe, expect, spyOn, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { safeParseDocument, type OkBlockNode } from "@8sk-tty/distill-schema";
+import { createElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import longSample from "../../../samples/clean/section-print-long.json";
+import { messages } from "../src/i18n/index.ts";
+import { BlockBoundary } from "../src/renderer/block-boundary.tsx";
+import { analyzeCapabilities } from "../src/renderer/diagnostics.ts";
+import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
+import { VERSION } from "../src/version.ts";
+
+type Raw = Record<string, unknown>;
+
+const md = (id: string, extra: Raw = {}) => ({
+  id,
+  type: "markdown",
+  title: `${id} title`,
+  props: { content: `${id} body` },
+  ...extra,
+});
+const half = (id: string, extra: Raw = {}) => md(id, { layout: { colSpan: 6 }, ...extra });
+const section = (id: string, children: Raw[] = [md(`${id}-body`)], extra: Raw = {}) => ({
+  id,
+  type: "section",
+  title: id,
+  children,
+  ...extra,
+});
+const grid = (id: string, children: Raw[], extra: Raw = {}) => ({
+  id,
+  type: "grid",
+  children,
+  ...extra,
+});
+const stack = (id: string, children: Raw[], direction = "vertical") => ({
+  id,
+  type: "stack",
+  props: { direction },
+  children,
+});
+const choice = (id: string, children: Raw[], props: Raw = {}) => ({
+  id,
+  type: "switch",
+  props: { control: "tabs", ...props },
+  children,
+});
+const pageBreak = (id: string, extra: Raw = {}) => ({ id, type: "page_break", ...extra });
+const chart = (id: string) => ({
+  id,
+  type: "chart",
+  title: `${id} title`,
+  dataset: "d",
+  props: { chartType: "bar", x: "k", series: [{ field: "v" }] },
+});
+
+const doc = (children: Raw[]) => ({
+  version: "1",
+  meta: { title: "t", locale: "en-US" },
+  datasets: {
+    d: {
+      type: "inline",
+      columns: [
+        { key: "k", type: "string" },
+        { key: "v", type: "number" },
+      ],
+      rows: [{ k: "a", v: 1 }],
+    },
+    r: { type: "ref", sourceKey: "x", columns: [{ key: "k", type: "string" }] },
+  },
+  root: grid("root", children),
+});
+
+const render = (children: Raw[], props: Raw = {}) =>
+  renderToStaticMarkup(createElement(DistillRenderer, { document: doc(children), ...props }));
+const reportScreen = (children: Raw[]) => render(children, { mode: "report" });
+const print = (children: Raw[]) => render(children, { mode: "report", target: "print" });
+/** What Ctrl+P on a dashboard renders: the print tree with the screen's mode. */
+const printDashboard = (children: Raw[]) =>
+  render(children, { mode: "dashboard", target: "print" });
+
+/** Block id -> its break hints, for every element that has any, in document order. */
+function hints(html: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [tag] of html.matchAll(/<[a-z][^>]*>/g)) {
+    const hint = /\sdata-ds-break="([^"]*)"/.exec(tag)?.[1];
+    if (hint === undefined) continue;
+    out[/\sdata-distill-block="([^"]*)"/.exec(tag)?.[1] ?? "?"] = hint;
+  }
+  return out;
+}
+
+/** Ids of the blocks that start a new page, in document order. */
+const breaks = (html: string) =>
+  Object.entries(hints(html))
+    .filter(([, hint]) => hint.split(" ").includes("before"))
+    .map(([id]) => id);
+
+const count = (html: string, needle: string) => html.split(needle).length - 1;
+const drawn = (html: string, id: string) => html.includes(`data-distill-block="${id}"`);
+
+describe("page_break block", () => {
+  const children = [md("a"), pageBreak("pb"), md("b")];
+
+  test("a dashboard shows nothing for it and gives it no cell", () => {
+    const html = render(children);
+    expect(drawn(html, "pb")).toBe(false);
+    expect(html).not.toContain("data-fallback");
+    expect(html).not.toContain(messages.en.pageBreak);
+    expect(count(html, "grid-column:")).toBe(2);
+  });
+
+  test("on the report screen it is a labelled dashed rule", () => {
+    const html = reportScreen(children);
+    expect(drawn(html, "pb")).toBe(true);
+    expect(html).toContain('role="separator"');
+    expect(html).toContain(messages.en.pageBreak);
+    expect(html).toContain("ds:border-dashed");
+    expect(html).not.toContain("data-fallback");
+  });
+
+  test.each([
+    ["report", print],
+    ["dashboard", printDashboard],
+  ])("print (%s mode) draws no rule and starts a new page at the next block", (_mode, output) => {
+    const html = output(children);
+    expect(drawn(html, "pb")).toBe(false);
+    expect(html).not.toContain(messages.en.pageBreak);
+    expect(count(html, "grid-column:")).toBe(2);
+    expect(breaks(html)).toEqual(["b"]);
+  });
+
+  test("breaks next to each other collapse; a leading or trailing one does nothing", () => {
+    const html = print([
+      pageBreak("p0"),
+      md("a"),
+      pageBreak("p1"),
+      pageBreak("p2"),
+      md("b", { print: { breakBefore: true } }),
+      pageBreak("p3"),
+    ]);
+    expect(breaks(html)).toEqual(["b"]);
+  });
+
+  test.each([
+    ["a page_break", [pageBreak("pb"), md("b"), md("c")]],
+    ["breakBefore", [md("b", { print: { breakBefore: true } }), md("c")]],
+  ])("%s before a section's first block moves the section, with its heading", (_name, inside) => {
+    expect(breaks(print([md("a"), section("s", inside)]))).toEqual(["s"]);
+  });
+
+  test("inside a section and inside a vertical stack it breaks where it is", () => {
+    expect(breaks(print([section("s", [md("a"), pageBreak("pb"), md("b")])]))).toEqual(["b"]);
+    expect(breaks(print([stack("v", [md("a"), pageBreak("pb"), md("b")])]))).toEqual(["b"]);
+  });
+
+  test("as the last child it breaks before what follows the container", () => {
+    const html = print([stack("v", [md("a"), pageBreak("pb")]), md("b")]);
+    expect(breaks(html)).toEqual(["b"]);
+  });
+
+  test.each([
+    ["dashboard", render],
+    ["print", print],
+  ])("a vertical stack gets no empty wrapper for it (%s)", (_name, output) => {
+    const html = output([stack("v", [md("a"), pageBreak("pb"), md("b")])]);
+    expect(count(html, "min-width:0;max-width:100%")).toBe(2);
+  });
+
+  test("a dashboard container holding only page breaks takes no cell", () => {
+    const html = render([stack("h", [chart("c"), stack("v", [pageBreak("pb")])], "horizontal")]);
+    expect(count(html, "flex:1 1 0")).toBe(1);
+  });
+
+  test("it does nothing in a horizontal stack", () => {
+    const withRow = [md("a"), stack("h", [md("b"), pageBreak("pb"), md("c")], "horizontal")];
+    expect(breaks(print(withRow))).toEqual([]);
+    expect(drawn(reportScreen(withRow), "pb")).toBe(false);
+  });
+
+  test.each(["all", "current"])("it does nothing as a switch candidate (printAs %s)", (printAs) => {
+    const withSwitch = [md("a"), choice("sw", [pageBreak("pb"), md("x"), md("y")], { printAs })];
+    const html = print(withSwitch);
+    expect(breaks(html)).toEqual([]);
+    expect(drawn(html, "pb")).toBe(false);
+    expect(drawn(html, "x")).toBe(true);
+    expect(drawn(reportScreen(withSwitch), "pb")).toBe(false);
+    expect(render(withSwitch)).not.toContain(">pb<");
+  });
+
+  test.each(["dashboard", "report"] as const)(
+    "no unsupported_block diagnostic anywhere (%s)",
+    (mode) => {
+      const result = safeParseDocument(
+        doc([
+          pageBreak("top"),
+          stack("h", [md("a"), pageBreak("in-row")], "horizontal"),
+          choice("sw", [pageBreak("candidate"), md("x")]),
+        ]),
+        { rendererVersion: VERSION },
+      );
+      if (!result.success) throw new Error(JSON.stringify(result.diagnostics));
+      const { diagnostics } = analyzeCapabilities(result.document, mode, new Set());
+      expect(diagnostics.filter((d) => d.code === "unsupported_block")).toEqual([]);
+    },
+  );
+});
+
+describe("half-width blocks and page breaks", () => {
+  test("a pair is kept together", () => {
+    expect(hints(print([half("a"), half("b")]))).toEqual({ a: "avoid", b: "avoid" });
+  });
+
+  test("a page_break ends the pairing: the next half starts a new row on a new page", () => {
+    const html = print([half("a"), pageBreak("pb"), half("b")]);
+    expect(hints(html)).toEqual({ b: "before" });
+    expect(html).toContain("grid-column:1 / span 1");
+  });
+
+  test("so does breakBefore on the second half", () => {
+    const html = print([half("a"), half("b", { print: { breakBefore: true } })]);
+    expect(hints(html)).toEqual({ b: "before" });
+    expect(html).toContain("grid-column:1 / span 1");
+  });
+
+  test("a half-width page_break still ends the row", () => {
+    const html = print([half("a"), pageBreak("pb", { layout: { colSpan: 6 } }), half("b")]);
+    expect(hints(html)).toEqual({ b: "before" });
+  });
+});
+
+describe("print.breakBefore / keepTogether", () => {
+  test("each becomes a hint on the block", () => {
+    const html = print([
+      md("a"),
+      md("k", { print: { keepTogether: true } }),
+      md("b", { print: { breakBefore: true } }),
+      md("both", { print: { breakBefore: true, keepTogether: true } }),
+    ]);
+    expect(hints(html)).toEqual({ k: "avoid", b: "before", both: "before avoid" });
+  });
+
+  test("a block shown as a fallback can start a page too", () => {
+    // a valid block whose resolver is not registered
+    const unresolved = { id: "t", type: "table", dataset: "r", print: { breakBefore: true } };
+    const html = print([md("a"), unresolved]);
+    expect(html).toContain('data-fallback="missing-resolver"');
+    expect(Object.values(hints(html))).toEqual(["before"]);
+  });
+
+  test("a broken block still gets the break that falls on it", () => {
+    const html = print([md("a"), pageBreak("pb"), { id: "bad", type: "nope" }]);
+    expect(html).toContain("data-fallback");
+    expect(Object.values(hints(html))).toEqual(["before"]);
+  });
+
+  // A row does not wrap, so a break on one of its blocks moves all of it.
+  describe("in a horizontal stack", () => {
+    const row = (...children: Raw[]) => stack("h", children, "horizontal");
+    const breaking = md("b", { print: { breakBefore: true } });
+
+    test("the break goes on the stack, not on the child", () => {
+      expect(hints(print([md("x"), row(md("a"), breaking)]))).toEqual({ h: "before" });
+    });
+
+    test("a section that begins with the row moves with it", () => {
+      const html = print([md("x"), section("s", [row(md("a"), breaking)])]);
+      expect(hints(html)).toEqual({ s: "before" });
+    });
+
+    test("a row that begins the document has nothing to break from", () => {
+      expect(hints(print([row(md("a"), breaking)]))).toEqual({});
+    });
+
+    test("every child of the row sits under the heading", () => {
+      const html = print([section("s", [row(md("a"), chart("c"))])]);
+      expect(hints(html)).toEqual({ c: "avoid" });
+    });
+
+    test.each([
+      ["a block", [md("a"), md("b")]],
+      ["a block, then one that prints nothing", [md("a"), stack("v", [pageBreak("pb")])]],
+    ])("what follows the row is not under the heading (%s)", (_name, children) => {
+      const html = print([section("s", [row(...children), chart("c")])]);
+      expect(hints(html).c ?? "").not.toContain("avoid");
+    });
+  });
+
+  /** A server render runs no error boundaries, so the boundary of `id` starts out failed. */
+  function printWithFailing(id: string, children: Raw[]) {
+    const original = BlockBoundary.getDerivedStateFromProps;
+    const stub = spyOn(BlockBoundary, "getDerivedStateFromProps").mockImplementation(
+      (props, state) => {
+        const { node } = (props.children as ReactElement<{ node: OkBlockNode }>).props;
+        return node.block.id === id ? { ...state, failed: true } : original(props, state);
+      },
+    );
+    try {
+      return print(children);
+    } finally {
+      stub.mockRestore();
+    }
+  }
+
+  test.each([
+    ["breakBefore: true", [md("a"), md("b", { print: { breakBefore: true } })], "b"],
+    ["the default section break", [section("s1"), section("s2")], "s2"],
+  ])("a block that throws while rendering keeps its break (%s)", (_name, children, id) => {
+    const html = printWithFailing(id, children);
+    expect(html).toContain('data-fallback="render-error"');
+    expect(Object.values(hints(html))).toEqual(["before"]);
+  });
+
+  test.each([
+    ["dashboard", render],
+    ["report", reportScreen],
+  ])("the %s screen has no hints", (_name, output) => {
+    const html = output([
+      md("a"),
+      md("b", { print: { breakBefore: true, keepTogether: true } }),
+      section("s"),
+      section("t"),
+    ]);
+    expect(html).not.toContain("data-ds-break");
+  });
+});
+
+describe("sections start a new page by default", () => {
+  test("the second and later top-level sections; never the first one", () => {
+    const html = print([md("intro"), section("s1"), section("s2"), section("s3")]);
+    expect(breaks(html)).toEqual(["s2", "s3"]);
+  });
+
+  test("breakBefore: false suppresses it; true forces it on the first section", () => {
+    const off = print([section("s1"), section("s2", undefined, { print: { breakBefore: false } })]);
+    expect(breaks(off)).toEqual([]);
+    const on = print([md("intro"), section("s1", undefined, { print: { breakBefore: true } })]);
+    expect(breaks(on)).toEqual(["s1"]);
+  });
+
+  test("a nested section flows on, unless breakBefore is true", () => {
+    expect(breaks(print([section("s1", [md("a"), section("inner")]), section("s2")]))).toEqual([
+      "s2",
+    ]);
+    const forced = section("inner", undefined, { print: { breakBefore: true } });
+    expect(breaks(print([section("s1", [md("a"), forced])]))).toEqual(["inner"]);
+  });
+
+  test("inside a grid or a vertical stack a section is still top level", () => {
+    const html = print([section("s1"), stack("v", [section("s2")]), grid("g", [section("s3")])]);
+    // the break moves the outermost block that begins there
+    expect(breaks(html)).toEqual(["v", "g"]);
+  });
+
+  test("a section in a horizontal stack neither breaks nor counts", () => {
+    const row = stack("h", [section("a"), section("b")], "horizontal");
+    expect(breaks(print([row, section("s1"), section("s2")]))).toEqual(["s2"]);
+  });
+
+  test.each([
+    ["colSpan 6", { layout: { colSpan: 6 } }, false],
+    ["colSpan 8 (printed full width)", { layout: { colSpan: 8 } }, true],
+    ["report.colSpan 12 over colSpan 6", { layout: { colSpan: 6, report: { colSpan: 12 } } }, true],
+    [
+      "report.colSpan 6 over colSpan 12",
+      { layout: { colSpan: 12, report: { colSpan: 6 } } },
+      false,
+    ],
+  ])("only a full-width section: %s", (_name, extra, expected) => {
+    const html = print([section("s1"), section("s2", undefined, extra)]);
+    expect(breaks(html)).toEqual(expected ? ["s2"] : []);
+  });
+
+  test("a half-width section still counts as printed", () => {
+    const first = section("s1", undefined, { layout: { colSpan: 6 } });
+    expect(breaks(print([first, section("s2")]))).toEqual(["s2"]);
+  });
+
+  const inHalf = (block: Raw) => ({ ...block, layout: { colSpan: 6 } });
+
+  test.each([
+    ["a half-width grid", grid("g", [section("s2")])],
+    ["a vertical stack in a half cell", stack("v", [section("s2")])],
+    ["a switch in a half cell", choice("sw", [section("s2"), section("s3")], { printAs: "all" })],
+  ])("no default break for a section in %s", (_name, container) => {
+    expect(breaks(print([section("s1"), inHalf(container)]))).toEqual([]);
+  });
+
+  test("a section in a full grid inside a full grid still starts a page", () => {
+    const nested = grid("outer", [grid("inner", [section("s2")])]);
+    expect(breaks(print([section("s1"), nested]))).toEqual(["outer"]);
+  });
+
+  test("a section in a half-width column still counts as printed", () => {
+    const first = inHalf(grid("g", [section("s1")]));
+    expect(breaks(print([first, section("s2")]))).toEqual(["s2"]);
+  });
+
+  test("breakBefore: true still breaks in a half-width column", () => {
+    const forced = section("s2", undefined, { print: { breakBefore: true } });
+    expect(breaks(print([section("s1"), inHalf(grid("g", [forced]))]))).toEqual(["g"]);
+  });
+
+  test("a section that prints nothing does not count", () => {
+    const html = print([
+      section("empty", []),
+      section("only-break", [pageBreak("pb")]),
+      section("excluded", undefined, { visibility: ["dashboard"] }),
+      section("s1"),
+      section("s2"),
+    ]);
+    expect(breaks(html)).toEqual(["s2"]);
+  });
+
+  test("counted in printed order: layout.report.order moves the break", () => {
+    const html = print([
+      section("first-written", undefined, { layout: { report: { order: 2 } } }),
+      section("second-written", undefined, { layout: { report: { order: 1 } } }),
+    ]);
+    expect(html.indexOf('"second-written"')).toBeLessThan(html.indexOf('"first-written"'));
+    expect(breaks(html)).toEqual(["first-written"]);
+  });
+
+  test("only the candidate a switch prints counts", () => {
+    const sw = choice("sw", [section("a"), section("b")], { printAs: "current" });
+    expect(breaks(print([section("s1"), sw]))).toEqual(["sw"]);
+    const hidden = choice("sw", [section("a"), section("b")], { printAs: "hide" });
+    expect(breaks(print([section("s1"), hidden, section("s2")]))).toEqual(["s2"]);
+  });
+
+  test("with printAs all, every candidate section counts", () => {
+    const sw = choice("sw", [section("a"), section("b")], { printAs: "all" });
+    expect(breaks(print([sw]))).toEqual(["b"]);
+  });
+});
+
+describe("headings", () => {
+  test.each([
+    ["directly", [chart("c")]],
+    ["through a nested section", [section("inner", [chart("c")])]],
+  ])("a chart right after a section heading is not split from it (%s)", (_name, inside) => {
+    expect(hints(print([section("s", inside)]))).toEqual({ c: "avoid" });
+  });
+
+  test("a switch candidate heading is one level below its section", () => {
+    const sw = choice("sw", [stack("one", [md("x")]), stack("two", [md("y")])], {
+      printAs: "all",
+    });
+    const html = print([section("outer", [section("inner", [sw])])]);
+    expect(html).toMatch(/<h4[^>]*>one<\/h4>/);
+    expect(html).toMatch(/<h4[^>]*>two<\/h4>/);
+  });
+
+  // A stack shows no title of its own, so the switch draws a heading above it.
+  const headed = choice("sw", [stack("one", [chart("c")]), stack("two", [md("y")])], {
+    printAs: "all",
+  });
+
+  test("a chart right after a switch candidate heading is not split from it", () => {
+    expect(hints(print([headed]))).toEqual({ c: "avoid" });
+  });
+
+  test("a switch candidate heading is marked for print.css", () => {
+    expect(print([headed])).toMatch(/<h3[^>]*\sdata-ds-candidate-heading[^>]*>one<\/h3>/);
+  });
+
+  test("a candidate that prints nothing does not put what follows the switch under its heading", () => {
+    const sw = choice("sw", [stack("one", [md("x")]), stack("two", [pageBreak("pb")])], {
+      printAs: "all",
+    });
+    expect(hints(print([sw, chart("c")]))).toEqual({ c: "before" });
+  });
+});
+
+describe("print.css", () => {
+  const css = readFileSync(new URL("../src/styles/print.css", import.meta.url), "utf8");
+
+  test.each([
+    [/\[data-ds-break~="before"\][^{]*\{[^}]*break-before:\s*page/],
+    [/\[data-ds-break~="avoid"\][^{]*\{[^}]*break-inside:\s*avoid/],
+    [/\[data-ds-section-level\][^{]*\{[^}]*break-after:\s*avoid/],
+    [/\[data-ds-candidate-heading\][^{]*\{[^}]*break-after:\s*avoid/],
+    [/\[data-ds-candidate-heading\]::after[^{]*\{[^}]*height:\s*160px/],
+  ])("has the rule %p", (rule) => {
+    expect(css).toMatch(rule);
+  });
+});
+
+describe("samples/clean/section-print-long.json", () => {
+  const html = renderToStaticMarkup(
+    createElement(DistillRenderer, { document: longSample, mode: "report", target: "print" }),
+  );
+
+  test("parses without diagnostics and shows no fallback", () => {
+    const result = safeParseDocument(longSample, { rendererVersion: VERSION });
+    expect(result.success && result.diagnostics).toEqual([]);
+    expect(html).not.toContain("data-fallback");
+  });
+
+  test("starts a page at these blocks", () => {
+    expect(breaks(html)).toEqual(["revenue", "operations", "support", "regions", "outlook"]);
+  });
+});

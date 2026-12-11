@@ -3,6 +3,8 @@ import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { planGrid } from "../layout/plan.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
+import { startsPage } from "./section-breaks.ts";
+import { isPageBreak } from "./switch-logic.ts";
 
 /**
  * Grid container (design ch.3). ONE element tree in every layout: a single grid container with one keyed
@@ -32,11 +34,21 @@ export function Grid({
         minWidth: 0,
       }}
     >
-      {plan.cells.map(({ node, width, span }) => (
-        <div key={node.path} style={{ gridColumn: `span ${span}`, minWidth: 0 }}>
-          {renderChild(node, width)}
-        </div>
-      ))}
+      {plan.cells.map(({ node, width, span }) =>
+        // In print a page break lives on the block after it; a cell of its own would only add a gap.
+        ctx.target === "print" && isPageBreak(node) ? null : (
+          <div
+            key={node.path}
+            style={{
+              // A block that starts a page starts a row too, never the second half of the one before.
+              gridColumn: startsPage(ctx, node.path) ? `1 / span ${span}` : `span ${span}`,
+              minWidth: 0,
+            }}
+          >
+            {renderChild(node, width)}
+          </div>
+        ),
+      )}
     </div>
   );
 }

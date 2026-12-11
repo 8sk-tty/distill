@@ -211,8 +211,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
 
     // R2: parser + capability diagnostics, emitted once per (document, effective mode), in one effect.
     const capability = useMemo(
-      () => (doc ? analyzeCapabilities(doc, mode, registry.custom) : undefined),
-      [doc, mode, registry],
+      () => (doc ? analyzeCapabilities(doc, mode, registry.custom, tier) : undefined),
+      [doc, mode, registry, tier],
     );
     const emittedRef = useRef<StaticEmitState | undefined>(undefined);
     useEffect(() => {
@@ -313,6 +313,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       mode: effectiveMode,
       target: effectiveTarget,
       state,
+      tier,
     });
     const messages = getMessages(ctx?.formatters.locale ?? locale ?? "en");
     // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.

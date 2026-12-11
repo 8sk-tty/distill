@@ -4,14 +4,14 @@ import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
+import { breakAttributes, switchCellKey } from "./section-breaks.ts";
+import { useBlockHeadingLevel } from "./section-heading.ts";
 import {
   type Control,
   type PrintAs,
   currentCandidateText,
   isStaticOutput,
-  offeredCandidates,
-  planSwitch,
-  selectedCandidate,
+  resolveSwitch,
   switchLabel,
 } from "./switch-logic.ts";
 
@@ -40,16 +40,22 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
   const env = useBlockEnvironment();
   // Unique per renderer instance (the offscreen print tree can mount the same block ids): useId + block id.
   const choiceBase = `${useId()}-${block.id}`;
+  const Heading = `h${useBlockHeadingLevel()}` as const;
   const props = block.props;
   const isStatic = isStaticOutput(ctx.mode, ctx.target);
   // Only candidates that render something are offered (no empty tab / option, no lone heading); the same
-  // rule planGrid uses. A selection that renders nothing falls back like a stale id.
-  const candidates = offeredCandidates(childNodes, ctx.mode, isStatic);
-  const selected = selectedCandidate(candidates, ctx.state.switch[block.id], props.defaultValue);
-  if (!selected) return null;
-
-  const plan = planSwitch({ candidates, selected, props, isStatic, tier: ctx.tier });
-  if (plan.cells.length === 0) return null;
+  // rule planGrid uses. A selection that renders nothing falls back like a stale id. They follow `order`
+  // like grid cells; the one shown by default is the first in document order.
+  const output = resolveSwitch({
+    childNodes,
+    mode: ctx.mode,
+    tier: ctx.tier,
+    isStatic,
+    props,
+    stateId: ctx.state.switch[block.id],
+  });
+  if (!output || output.plan.cells.length === 0) return null;
+  const { candidates, selected, plan } = output;
 
   const label = switchLabel(props.label, block.title, block.id);
   let top = null;
@@ -89,9 +95,15 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
                 "aria-labelledby": choiceTabId(choiceBase, candidate.id),
               }
             : {})}
+          {...breakAttributes(ctx, switchCellKey(candidate.node.path))}
           style={{ minWidth: 0 }}
         >
-          {heading ? <h3 className="ds:font-semibold">{candidate.label}</h3> : null}
+          {heading ? (
+            // `styles/print.css` keeps this heading with what follows it.
+            <Heading data-ds-candidate-heading="" className="ds:font-semibold">
+              {candidate.label}
+            </Heading>
+          ) : null}
           {renderChild(candidate.node, env.width)}
         </div>
       ))}

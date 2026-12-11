@@ -1,5 +1,6 @@
 import type { KpiItem } from "@8sk-tty/distill-schema";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus } from "../../types.ts";
@@ -76,6 +77,7 @@ function Frameless({
   children: ReactNode;
 }) {
   const titleId = useId();
+  const Heading = `h${useBlockHeadingLevel()}` as const;
   const hasTitle = title !== undefined && title.trim() !== "";
   const hasDescription = description !== undefined && description !== "";
   return (
@@ -86,9 +88,9 @@ function Frameless({
       {(hasTitle || hasDescription) && (
         <header className="ds:flex ds:flex-col ds:gap-1">
           {hasTitle && (
-            <h3 id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
+            <Heading id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
               {title}
-            </h3>
+            </Heading>
           )}
           {hasDescription && (
             <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>

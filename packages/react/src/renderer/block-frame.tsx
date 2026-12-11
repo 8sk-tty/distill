@@ -5,7 +5,8 @@
  * missing resolver) never mounts the components below it.
  */
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { breakAttributes } from "../containers/section-breaks.ts";
 import { useDataset } from "../data/index.tsx";
 import { getMessages } from "../i18n/index.ts";
 import {
@@ -26,6 +27,7 @@ import { BlockEnvironmentContext } from "./environment.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import { useInternals } from "./internals.ts";
 import { isAsyncBlock } from "./registry-core.ts";
+import { PENDING_BLOCKS } from "./registry-pending.ts";
 import {
   buildDataRequest,
   detectMissingResolver,
@@ -40,16 +42,18 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
   const messages = getMessages(ctx.formatters.locale);
   if (node.status === "invalid") {
     return (
-      <Fallback
-        kind="invalid"
-        title={node.title}
-        message={messages.invalidBlock}
-        blockId={node.id}
-      />
+      <BreakTarget path={node.path}>
+        <Fallback
+          kind="invalid"
+          title={node.title}
+          message={messages.invalidBlock}
+          blockId={node.id}
+        />
+      </BreakTarget>
     );
   }
   // R3: callers filter with visibleNodes() before creating a frame; this only guards a stray call.
-  if (visibleNodes([node], ctx.mode).length === 0) return null;
+  if (visibleNodes([node], ctx.mode, ctx.tier).length === 0) return null;
   return (
     <BlockBoundary
       resetKey={internals.documentVersion}
@@ -59,18 +63,25 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
           ctx.emit({ kind: "render", blockId: node.block.id, error });
       }}
       fallback={
-        <SettlingFallback
-          settleKey={node.path}
-          kind="render-error"
-          title={node.block.title}
-          message={messages.error}
-          blockId={node.block.id}
-        />
+        <BreakTarget path={node.path}>
+          <SettlingFallback
+            settleKey={node.path}
+            kind="render-error"
+            title={node.block.title}
+            message={messages.error}
+            blockId={node.block.id}
+          />
+        </BreakTarget>
       }
     >
       <CheckedFrame node={node} width={width} />
     </BlockBoundary>
   );
+}
+
+/** Carries the break hints of a node that shows a fallback instead of its block element. */
+function BreakTarget({ path, children }: { path: string; children: ReactNode }) {
+  return <div {...breakAttributes(useRenderContext(), path)}>{children}</div>;
 }
 
 function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
@@ -81,39 +92,45 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const fb = nodeFallback(ctx.document, node, ctx.registry.custom);
   if (fb?.kind === "unsupported")
     return (
-      <Fallback
-        kind="unsupported"
-        title={b.title}
-        message={messages.unsupportedBlock}
-        blockId={b.id}
-      />
+      <BreakTarget path={node.path}>
+        <Fallback
+          kind="unsupported"
+          title={b.title}
+          message={messages.unsupportedBlock}
+          blockId={b.id}
+        />
+      </BreakTarget>
     );
   if (fb?.kind === "data-error") {
     return (
-      <SettlingFallback
-        settleKey={node.path}
-        kind="data-error"
-        title={b.title}
-        message={messages.error}
-        blockId={b.id}
-      />
+      <BreakTarget path={node.path}>
+        <SettlingFallback
+          settleKey={node.path}
+          kind="data-error"
+          title={b.title}
+          message={messages.error}
+          blockId={b.id}
+        />
+      </BreakTarget>
     );
   }
   // Seam decision 4: static detection, no store call; it follows the CURRENT resolvers.
   const missing = detectMissingResolver(ctx.document, b, internals.resolverKeys);
   if (missing) {
     return (
-      <SettlingFallback
-        settleKey={node.path}
-        kind="missing-resolver"
-        title={b.title}
-        message={messages.missingResolver}
-        blockId={b.id}
-        shownKey={internals.documentVersion}
-        onShown={() =>
-          ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))
-        }
-      />
+      <BreakTarget path={node.path}>
+        <SettlingFallback
+          settleKey={node.path}
+          kind="missing-resolver"
+          title={b.title}
+          message={messages.missingResolver}
+          blockId={b.id}
+          shownKey={internals.documentVersion}
+          onShown={() =>
+            ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))
+          }
+        />
+      </BreakTarget>
     );
   }
   return <DataFrame node={node} width={width} />;
@@ -164,7 +181,10 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     [widthKey, ctx.scrollElement, locale],
   );
   // oxlint-enable react/exhaustive-deps
-  const children = useMemo(() => visibleNodes(node.children, ctx.mode), [node, ctx.mode]);
+  const children = useMemo(
+    () => visibleNodes(node.children, ctx.mode, ctx.tier),
+    [node, ctx.mode, ctx.tier],
+  );
 
   let content;
   if (b.type === "grid" || b.type === "switch") {
@@ -174,12 +194,29 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
         {...props}
         childNodes={children}
         renderChild={(n: BlockNode, w: SpanWidth) =>
-          visibleNodes([n], ctx.mode).length > 0 ? (
+          visibleNodes([n], ctx.mode, ctx.tier).length > 0 ? (
             <BlockFrame key={n.path} node={n} width={w} />
           ) : null
         }
       />
     );
+  } else if (b.type === "stack" || b.type === "section") {
+    const C = PENDING_BLOCKS[b.type];
+    content = (
+      <C
+        {...props}
+        node={node}
+        childNodes={children}
+        renderChild={(n: BlockNode, w: SpanWidth) =>
+          visibleNodes([n], ctx.mode, ctx.tier).length > 0 ? (
+            <BlockFrame key={n.path} node={n} width={w} />
+          ) : null
+        }
+      />
+    );
+  } else if (b.type === "page_break") {
+    const C = PENDING_BLOCKS[b.type];
+    content = <C />;
   } else if (b.type === "custom") {
     // Custom blocks get only the public props and no built-in environment.
     const C = ctx.registry.custom.get(b.name)?.component;
@@ -192,7 +229,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     const C = ctx.registry.leaves[b.type].component;
     content = <C {...props} />;
   } else {
-    // In the schema but not drawn yet: stack, section, page_break.
+    // A kind without a branch above. Every kind of schema v1 has one.
     content = (
       <Fallback
         kind="unsupported"
@@ -210,7 +247,11 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     );
   // The status attribute is a constant "pending" here: React never rewrites it, the mirror owns it.
   return (
-    <div ref={attach} {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}>
+    <div
+      ref={attach}
+      {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}
+      {...breakAttributes(ctx, node.path)}
+    >
       {wrapped}
     </div>
   );

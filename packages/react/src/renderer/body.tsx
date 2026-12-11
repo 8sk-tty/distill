@@ -84,7 +84,7 @@ export function RendererBody() {
         />
       )}
       {/* R3: the root is filtered too, so a hidden root never mounts a frame. */}
-      {visibleNodes([ctx.document.root], ctx.mode).map((n) => (
+      {visibleNodes([ctx.document.root], ctx.mode, ctx.tier).map((n) => (
         <BlockFrame key={n.path} node={n} width={rootWidth(ctx.mode, ctx.tier)} />
       ))}
     </>

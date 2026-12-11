@@ -13,7 +13,7 @@ import {
 } from "@8sk-tty/distill-schema";
 import { visibleNodes } from "../layout/index.ts";
 import type { EffectiveMode } from "../internal/contracts.ts";
-import type { DistillErrorEvent, Mode, RendererDiagnostic } from "../types.ts";
+import type { DistillErrorEvent, Mode, RendererDiagnostic, Tier } from "../types.ts";
 import { isUndrawnType } from "./registry-pending.ts";
 
 /** Chart types drawn in v0.1; the other values of the schema enum are reserved (ADR 0002). */
@@ -103,6 +103,7 @@ export function analyzeCapabilities(
   document: ParsedDocument,
   rawMode: Mode,
   _customNames: { has(name: string): boolean },
+  tier?: Tier,
 ): CapabilityAnalysis {
   const mode = effectiveModeOf(rawMode);
   const diagnostics: RendererDiagnostic[] = [];
@@ -184,9 +185,9 @@ export function analyzeCapabilities(
         ),
       );
     }
-    for (const child of visibleNodes(node.children, mode)) walk(child);
+    for (const child of visibleNodes(node.children, mode, tier)) walk(child);
   };
-  for (const root of visibleNodes([document.root], mode)) walk(root);
+  for (const root of visibleNodes([document.root], mode, tier)) walk(root);
 
   return { diagnostics };
 }
