@@ -54,17 +54,19 @@ describe("csv: the file of a ref dataset", () => {
     expect(save.mock.calls[0]![0].text).toBe(toCsv(columns, makeRows(0, 10_000)));
   });
 
-  test("a page that fails: no file", async () => {
+  test("a page that fails: no file, and the developer gets the cause", async () => {
     const h = harness({ total: 250 });
     const { save, outcome } = start(h.store.collectRows);
     await answer(h, 1);
     await tick();
-    h.fake.calls[1]!.reject(new Error("down"));
+    const cause = new Error("down");
+    h.fake.calls[1]!.reject(cause);
     expect(await outcome).toBe("failed");
     expect(save).not.toHaveBeenCalled();
+    expect(h.onResolverError.mock.calls).toEqual([["tbl", "orders", cause]]);
   });
 
-  test("a short last page: no file", async () => {
+  test("a short last page: no file, and the developer gets the cause", async () => {
     const h = harness({ total: 150 });
     const { save, outcome } = start(h.store.collectRows);
     await answer(h, 1);
@@ -72,6 +74,17 @@ describe("csv: the file of a ref dataset", () => {
     h.fake.calls[1]!.resolve({ rows: makeRows(100, 149) });
     expect(await outcome).toBe("failed");
     expect(save).not.toHaveBeenCalled();
+    expect(h.onResolverError.mock.calls).toEqual([["tbl", "orders", expect.any(Error)]]);
+    expect(String(h.onResolverError.mock.calls[0]![2])).toContain("returned 49 rows for page 1");
+  });
+
+  test("no resolver: no file, reported as a missing resolver like on screen", async () => {
+    const h = harness({ resolvers: {} });
+    const { save, outcome } = start(h.store.collectRows);
+    expect(await outcome).toBe("failed");
+    expect(save).not.toHaveBeenCalled();
+    expect(h.reports()).toMatchObject([{ code: "resolver_missing", blockId: "tbl" }]);
+    expect(h.onResolverError).not.toHaveBeenCalled();
   });
 
   test("aborted while a page is on its way: no file", async () => {
@@ -84,6 +97,8 @@ describe("csv: the file of a ref dataset", () => {
     expect(await outcome).toBe("aborted");
     expect(h.fake.calls[1]!.aborted).toBe(true);
     expect(save).not.toHaveBeenCalled();
+    // An abort is not a failure.
+    expect(h.onResolverError).not.toHaveBeenCalled();
   });
 
   test("aborted after the last page has arrived: no file either", async () => {

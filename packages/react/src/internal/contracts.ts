@@ -344,11 +344,15 @@ export function filtersKey(filters: readonly ResolvedFilter[]): string {
  * included, an empty one too) has fewer rows than min(page size, that page's `total` - rows so far,
  * `cap` - rows so far). A total that shrinks cuts the rows to the new total. An inline dataset
  * gives every row, whatever `cap` is.
+ * A failure (not an abort) is also reported like a failed page on screen: `onResolverError`, or
+ * the diagnostic `resolver_missing`, both naming `blockId`.
  */
 export type CollectRows = (
   datasetId: string,
   options: {
     cap: number;
+    /** The block that asks. */
+    blockId?: string;
     sort?: SortSpec[];
     filters?: ResolvedFilter[];
     signal?: AbortSignal;

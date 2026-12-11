@@ -29,6 +29,7 @@ export async function exportRefCsv({
   try {
     const { rows, truncated } = await collectRows(block.dataset, {
       cap: CSV_REF_MAX_ROWS,
+      blockId: block.id,
       sort,
       filters,
       signal,
@@ -38,6 +39,7 @@ export async function exportRefCsv({
     save({ filename: csvFileName(block.title, block.id), text: toCsv(columns, rows) });
     return truncated ? "truncated" : "done";
   } catch {
+    // `collectRows` has told the developer why.
     return signal.aborted ? "aborted" : "failed";
   }
 }

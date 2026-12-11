@@ -390,7 +390,11 @@ class Store implements DataStore {
       return { rows, total: rows.length, truncated: false };
     }
     const resolver = this.options.resolvers[ds.sourceKey];
-    if (!resolver) throw new MissingResolverError(ds.sourceKey);
+    const blockId = options.blockId ?? "";
+    if (!resolver) {
+      this.reportMissingResolver(datasetId, ds.sourceKey, blockId);
+      throw new MissingResolverError(ds.sourceKey);
+    }
     const cap = options.cap > 0 ? Math.floor(options.cap) : 0;
 
     // A resolver may ignore its signal: an abort rejects without waiting for it.
@@ -435,6 +439,16 @@ class Store implements DataStore {
         if (rows.length >= wanted)
           return { rows: rows.slice(0, wanted), total, truncated: total > cap };
       }
+    } catch (error) {
+      // The developer gets the cause, as for a page on screen. An abort is not a failure.
+      if (!signal.aborted) {
+        try {
+          this.options.onResolverError(blockId, ds.sourceKey, error);
+        } catch {
+          // a throwing callback must not replace the cause
+        }
+      }
+      throw error;
     } finally {
       done.abort();
     }
