@@ -3,8 +3,9 @@ import { isCellValueValid } from "@8sk-tty/distill-schema";
 import type { Column, Row } from "../../types.ts";
 
 const BOM = "\uFEFF";
-// A spreadsheet may run a text that starts like this as a formula.
-const FORMULA_START = /^[=+\-@\t\r\n]/;
+// A spreadsheet may run a text that starts like this as a formula. The full-width forms ＝ ＋ － ＠
+// (U+FF1D, U+FF0B, U+FF0D, U+FF20) count too: Japanese spreadsheet input can treat them as formulas.
+const FORMULA_START = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/;
 // `;` and tab too: some spreadsheet locales and imports split on them, and `a;=1+1` would give a cell
 // that starts with `=`.
 const NEEDS_QUOTES = /[",;\t\r\n]/;
