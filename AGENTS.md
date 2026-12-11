@@ -24,6 +24,8 @@
 - lint: `pnpm lint`（Oxlint。エラーで失敗し、警告では失敗しない。自動修正は `pnpm lint:fix`。設定は `.oxlintrc.json`）
 - 書式: `pnpm format:check`（Oxfmt。整形して反映するのは `pnpm format`。設定は `.oxfmtrc.json`。整形が 1 回で収束しないファイルがあるので、`format:check` が落ちたら `pnpm format` を 2 回流す）
 - ビルド: `pnpm build`（schema → react → apps / hosts の順）、続けて `pnpm --filter @8sk-tty/distill-schema smoke`
+- CLI: `pnpm --filter @8sk-tty/distill-schema build` と `pnpm --filter @8sk-tty/distill-cli build` の後に `node packages/cli/dist/bin.js validate samples/clean/kpi-dashboard.json`（有効なら `OK` で終了コード 0、無効な文書があれば 1）。テストは `pnpm --filter @8sk-tty/distill-cli test`（`pnpm test` にも入る）
+- registry: `pnpm --filter distill-registry test`（コピー用部品の `registry/test`。`pnpm test` にも入る）
 - 利用者側の確認: `pnpm check:consumers`（`pnpm build` の後。React 18.3 / 19 と example-next で dist の型、Node の ESM で schema を import）
 - e2e: `pnpm e2e`（Playwright。初回は `pnpm --filter distill-e2e exec playwright install chromium`。JS はソースを参照するのでビルド不要、CSS だけ自動でビルドする。worktree ごとに `PLAYGROUND_PORT` を変える。既定 5173）。単一 spec は `pnpm --filter distill-e2e exec playwright test <spec>`
 - スキーマを変えたら `pnpm --filter @8sk-tty/distill-schema generate:json-schema` で `schema/v1.json` を作り直す（テストで差分を検出）。JSON Schema のスナップショットは `bun test -u` で更新し、差分をレビューする
@@ -33,11 +35,11 @@
 ## ドメイン
 - 用語: `GLOSSARY.md`
 - 決定記録: `docs/adr/`。仕様の正本は `docs/design/distill-design.html`（ADR と食い違ったら ADR を優先し、設計書を直す）
-- 境界（並列化の単位）: `packages/schema` / `packages/react` / `apps/playground` / `apps/example-next` / `e2e`（M10 から `apps/docs` も）
+- 境界（並列化の単位）: `packages/schema` / `packages/react` / `packages/cli` / `registry` / `apps/playground` / `apps/example-next` / `e2e`（M10 から `apps/docs` も）
 
 ## プロジェクト固有の注意
 - `packages/schema` は zod 以外に依存しない（React を import しない）。サーバーで使う関数は schema パッケージからだけ出す
-- `"use client"` は react パッケージの出力にだけ付ける
+- `"use client"` はライブラリのパッケージのうち react パッケージの出力にだけ付ける（`packages/schema` と `packages/cli` には付けない）。利用者のアプリ（`apps/example-next` など）は、自分の client コンポーネントに自分で付ける
 - スキーマ v1 の中で許す変更は、省略可能なフィールドの追加・新しいブロック種別の追加・列挙値の追加だけ（ADR 0002 A-6）
 - 未知のブロック・不正なブロックは代替表示にして、文書全体を失敗させない
 - AI が書いた文章を HTML として描画しない（markdown の生 HTML は無効）
