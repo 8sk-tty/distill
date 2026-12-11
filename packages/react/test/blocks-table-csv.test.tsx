@@ -191,6 +191,25 @@ describe("csv: formula guard", () => {
     ).toBe(`${BOM}'=SUM(A1),'-delta\r\n`);
   });
 
+  // W2: every leader, in cells and in headers. TAB, CR and LF also force quotes.
+  const leaders = [
+    ...["=", "+", "-", "@"],
+    ...["＝", "＋", "－", "＠"], // full-width ＝ ＋ － ＠
+    ...["﹦", "﹢", "﹣", "﹫"], // small-form ﹦ ﹢ ﹣ ﹫
+    "−", // minus sign −
+  ].map((leader) => [leader, `'${leader}1`] as const);
+  const quotedLeaders = ["\t", "\r", "\n"].map((leader) => [leader, `"'${leader}1"`] as const);
+
+  test.each([...leaders, ...quotedLeaders])(
+    "a leading %j is guarded in a cell and in a header",
+    (leader, written) => {
+      expect(cellOf("string", `${leader}1`)).toBe(written);
+      expect(toCsv([{ key: "v", label: `${leader}1`, type: "string" }], [])).toBe(
+        `${BOM}${written}\r\n`,
+      );
+    },
+  );
+
   test("numbers are never guarded", () => {
     expect(cellOf("number", -5)).toBe("-5");
     expect(cellOf("later-type", -5)).toBe("-5");
