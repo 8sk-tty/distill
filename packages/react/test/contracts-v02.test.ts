@@ -80,13 +80,13 @@ describe("types stage 1 implements", () => {
   });
 });
 
-describe("data/filtered.ts stubs (the data task implements them)", () => {
+describe("data/filtered.ts: a document without filters", () => {
   const source = {
     document: { datasets: {}, filters: [] },
     state: { switch: {}, sort: {}, filters: { q: "x" } },
   } as unknown as Parameters<typeof isDatasetFiltered>[1];
 
-  test("nothing is filtered yet", () => {
+  test("nothing is filtered, whatever the state holds", () => {
     expect(isDatasetFiltered("orders", source)).toBe(false);
     expect(resolveDatasetFilters("orders", source)).toEqual([]);
   });

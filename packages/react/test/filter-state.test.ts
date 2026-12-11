@@ -1,8 +1,15 @@
-/** Filter state rule of ADR 0002 D-5 (「状態の決め方」). Value checks beyond the shape are the filter task's. */
+/** Filter state rules of ADR 0002 D-5: 「状態の決め方」 and 「resolver に渡す前の検査」. */
 import { describe, expect, test } from "bun:test";
 import type { Filter } from "@8sk-tty/distill-schema";
-import { checkFilterState, createFilterHolder, withFilters } from "../src/internal/filter-state.ts";
+import {
+  type CheckedFilter,
+  checkFilterState,
+  controlledFilters,
+  createFilterHolder,
+  withFilters,
+} from "../src/internal/filter-state.ts";
 import { stableStringify } from "../src/renderer/state.ts";
+import type { DistillState } from "../src/types.ts";
 
 const bindings = [{ dataset: "d", field: "f" }];
 const region: Filter = {
@@ -372,5 +379,144 @@ describe("withFilters", () => {
       false,
     );
     expect(withFilters(base, undefined)).toBe(base);
+  });
+});
+
+describe("value checks", () => {
+  const check = (filters: readonly CheckedFilter[], input: unknown) => {
+    const { values, diagnostics } = checkFilterState(filters, input);
+    return { values, codes: diagnostics.map((d) => d.code) };
+  };
+  const kept = (values: NonNullable<DistillState["filters"]>) => ({
+    values,
+    codes: [] as ReturnType<typeof check>["codes"],
+  });
+  const dropped = { values: {}, codes: ["filter_state_invalid" as const] };
+
+  test("a select value must be one of the options", () => {
+    expect(check([region], { region: "west" })).toEqual(kept({ region: "west" }));
+    expect(check([region], { region: "north" })).toEqual(dropped);
+    expect(check([region], { region: "East" })).toEqual(dropped);
+  });
+  test("without options, or with `options: []`, there are no choices", () => {
+    const bare: Filter = { id: "s", type: "select", bindings };
+    for (const filter of [bare, { ...bare, options: [] }]) {
+      expect(check([filter], { s: "x" })).toEqual(dropped);
+      expect(check([filter], { s: "" })).toEqual(kept({ s: "" }));
+    }
+  });
+  test("empty values are cleared values and skip the option check", () => {
+    const cleared = { region: "", tags: [], period: {}, q: "" };
+    expect(check(FILTERS, cleared)).toEqual(kept(cleared));
+  });
+  test("number columns compare options as numbers and keep the option's spelling", () => {
+    const year: CheckedFilter = {
+      id: "y",
+      type: "select",
+      options: ["1", "2.5"],
+      numeric: true,
+      bindings,
+    };
+    expect(check([year], { y: "1.0" })).toEqual(kept({ y: "1" }));
+    expect(check([year], { y: "25e-1" })).toEqual(kept({ y: "2.5" }));
+    for (const y of ["0x1", " 1", "+1", "01", "NaN"]) {
+      expect(check([year], { y })).toEqual(dropped);
+    }
+    expect(check([{ ...year, numeric: false }], { y: "1.0" })).toEqual(dropped);
+  });
+  test("multi_select drops only the elements that are not options, with one warning", () => {
+    expect(check([tags], { tags: ["b", "x", 1, "a", "y"] })).toEqual({
+      values: { tags: ["b", "a"] },
+      codes: ["filter_state_invalid"],
+    });
+  });
+  test("multi_select removes duplicates without a warning, so it stays within the options", () => {
+    expect(check([tags], { tags: ["a", "a", "b", "a", "b"] })).toEqual(kept({ tags: ["a", "b"] }));
+    const numbers: CheckedFilter = {
+      id: "n",
+      type: "multi_select",
+      options: ["1", "2"],
+      numeric: true,
+      bindings,
+    };
+    expect(check([numbers], { n: ["1.0", "1", "2"] })).toEqual(kept({ n: ["1", "2"] }));
+  });
+  test("multi_select with nothing left has no value", () => {
+    expect(check([tags], { tags: ["x", "y"] })).toEqual(dropped);
+  });
+  test("a date must be a real YYYY-MM-DD date", () => {
+    for (const bad of ["2026-02-30", "2026-13-01", "2026-1-5", "20260105", "today", ""]) {
+      expect(check([period], { period: { from: bad } })).toEqual(dropped);
+      expect(check([period], { period: { to: bad } })).toEqual(dropped);
+    }
+    expect(check([period], { period: { from: "2026-01-05T00:00:00Z" } })).toEqual(dropped);
+    expect(check([period], { period: { from: "2028-02-29" } })).toEqual(
+      kept({ period: { from: "2028-02-29" } }),
+    );
+  });
+  test("from after to is invalid, the same day is not", () => {
+    expect(check([period], { period: { from: "2026-02-02", to: "2026-02-01" } })).toEqual(dropped);
+    const day = { from: "2026-02-01", to: "2026-02-01" };
+    expect(check([period], { period: day })).toEqual(kept({ period: day }));
+  });
+  test("search takes at most 200 code points, spaces included", () => {
+    const longest = "𠮷".repeat(200);
+    expect(check([query], { q: longest })).toEqual(kept({ q: longest }));
+    expect(check([query], { q: `${longest}a` })).toEqual(dropped);
+    expect(check([query], { q: " ".repeat(201) })).toEqual(dropped);
+  });
+  test("search takes no control characters and no unpaired surrogates", () => {
+    for (const q of ["a\u0000b", "a\nb", "\t", "a\u007f", "a\u0085", "a\ud800", "\udc00a"]) {
+      expect(check([query], { q })).toEqual(dropped);
+    }
+    for (const q of ["a b", "  ", "　", "😀", "<b>x</b>"]) {
+      expect(check([query], { q })).toEqual(kept({ q }));
+    }
+  });
+  test("never throws on hostile values", () => {
+    const throwing = {
+      get from(): string {
+        throw new Error("boom");
+      },
+    };
+    const huge = Array.from({ length: 10_000 }, (_, i) => String(i));
+    expect(() => check(FILTERS, { period: throwing, tags: huge, q: Symbol("q") })).not.toThrow();
+  });
+});
+
+describe("the holder only takes values that pass the checks", () => {
+  test("set ignores a value that fails them", () => {
+    const holder = mounted();
+    expect(holder.set(FILTERS, "region", "north")).toBe(false);
+    expect(holder.set(FILTERS, "tags", ["x"])).toBe(false);
+    expect(holder.set(FILTERS, "period", { from: "2026-02-01", to: "2026-01-01" })).toBe(false);
+    expect(holder.set(FILTERS, "q", "a".repeat(201))).toBe(false);
+    expect(holder.report(FILTERS)).toEqual({ region: "east", period: { from: "2026-01-01" } });
+  });
+  test("a bad default is reported once and does not restrict", () => {
+    const holder = mounted({ region: "north" });
+    expect(holder.report(FILTERS)?.region).toBe("");
+    const sent = holder.takeDiagnostics(FILTERS, 1, undefined);
+    expect(sent.map((d) => [d.code, d.path[2]])).toEqual([["filter_state_invalid", "region"]]);
+    expect(holder.takeDiagnostics(FILTERS, 1, undefined)).toEqual([]);
+  });
+});
+
+describe("`state.filters: null` from a JS host is the same as no `state.filters`", () => {
+  const nullState = () => ({ switch: {}, sort: {}, filters: null }) as unknown as DistillState;
+
+  test("controlledFilters", () => {
+    expect(controlledFilters(undefined)).toBeUndefined();
+    expect(controlledFilters({ switch: {}, sort: {} })).toBeUndefined();
+    expect(controlledFilters(nullState())).toBeUndefined();
+    const filters = { q: "x" };
+    expect(controlledFilters({ switch: {}, sort: {}, filters })).toBe(filters);
+  });
+  test("the user's choice survives the next parent render", () => {
+    const holder = createFilterHolder(undefined);
+    holder.sync(FILTERS, controlledFilters(nullState()));
+    expect(holder.set(FILTERS, "region", "west")).toBe(true);
+    holder.sync(FILTERS, controlledFilters(nullState()));
+    expect(holder.report(FILTERS, controlledFilters(nullState()))?.region).toBe("west");
   });
 });

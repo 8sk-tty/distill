@@ -153,8 +153,8 @@ test.describe("fallbacks and the version banner", () => {
   });
 
   test("filters and segmented are warnings only: nothing falls back", async ({ page }) => {
-    for (const name of ["filters", "segmented-switch"]) {
-      await page.goto(e2eUrl(`reserved/${name}`));
+    for (const name of ["clean/filters", "reserved/segmented-switch"]) {
+      await page.goto(e2eUrl(name));
       await mounted(page);
       await expect(page.locator("[data-fallback]")).toHaveCount(0);
     }

@@ -137,7 +137,6 @@ const RESERVED: Record<string, { fallbacks: string[]; survivors: string[] }> = {
   "url-dataset": { fallbacks: ["unsupported:remote"], survivors: ["after"] },
   "pie-chart": { fallbacks: ["unsupported:pie"], survivors: ["after"] },
   "segmented-switch": { fallbacks: [], survivors: ["seg"] },
-  filters: { fallbacks: [], survivors: ["a"] },
 };
 
 test.describe("reserved samples", () => {

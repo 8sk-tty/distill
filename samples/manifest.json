@@ -11,8 +11,8 @@
         "orders"
       ]
     },
+    "filters": {},
     "filters-dashboard": {
-      "pending": true,
       "resolvers": [
         "orders"
       ]
@@ -81,11 +81,6 @@
     "segmented-switch": {
       "renderer": [
         "unsupported_control"
-      ]
-    },
-    "filters": {
-      "renderer": [
-        "filters_ignored"
       ]
     }
   },
