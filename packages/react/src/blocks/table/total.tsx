@@ -30,6 +30,21 @@ export function useShownTotalRow(
   return showTotalRow(totalRow, filtered) ? totalRow : undefined;
 }
 
+/** What the total row is called: its own label, or the default one. */
+export function totalLabel(totalRow: TotalRowSpec, messages: Messages): string {
+  return presentText(totalRow.label) ?? messages.totalRow;
+}
+
+/** The text of the total under a column, or undefined when the document gives no value for it. */
+export function totalValue(
+  totalRow: TotalRowSpec,
+  column: Column,
+  format: Formatters,
+): string | undefined {
+  if (!Object.hasOwn(totalRow.values, column.key)) return undefined;
+  return format.cell(totalRow.values[column.key], column);
+}
+
 /** `useShownTotalRow` as an element, for the print table (it returns early before the total). */
 export function TotalRowGate({
   totalRow,
@@ -78,10 +93,9 @@ export function TotalBody({
           const left = frozen?.[index];
           // The first displayed column holds the label, whatever `values` says for it.
           const isLabel = index === 0;
-          let text = "";
-          if (isLabel) text = presentText(totalRow.label) ?? messages.totalRow;
-          else if (Object.hasOwn(totalRow.values, column.key))
-            text = format.cell(totalRow.values[column.key], column);
+          const text = isLabel
+            ? totalLabel(totalRow, messages)
+            : (totalValue(totalRow, column, format) ?? "");
           // z-order: pinned cells cover the frozen body cells (z-1); the header (z-10 / z-20) covers them.
           let position = "";
           if (pinned)

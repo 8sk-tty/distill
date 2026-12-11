@@ -307,6 +307,26 @@ test.describe("table card view at 390px", () => {
     expect(await sidewaysOverflow(table.locator("ul")), "the list").toBeLessThanOrEqual(0);
   });
 
+  test("shows the total row as a card after the list", async ({ page }) => {
+    const doc = readSample("clean/table-features");
+    blockProps(doc, "total-labelled").mobile = "cards";
+    await openDoc(page, doc);
+    await ready(page);
+
+    const table = block(page, "total-labelled");
+    await expect(table.locator("li[data-distill-card]").first()).toBeVisible();
+    const total = table.locator("[data-distill-total-card]");
+    await total.scrollIntoViewIfNeeded();
+    await expect(total.getByRole("heading", { name: "Grand total" })).toBeVisible();
+    for (const value of ["$67,492", "$66,984", "$70,476", "$66,628"]) {
+      await expect(total.getByText(value, { exact: true })).toBeVisible();
+    }
+    const list = await table.locator("ul").boundingBox();
+    const card = await total.boundingBox();
+    expect(card?.y, "under the list").toBeGreaterThan((list?.y ?? 0) + (list?.height ?? 0));
+    expect(await sidewaysOverflow(page.locator("html")), "the page").toBeLessThanOrEqual(0);
+  });
+
   test("keeps only the cards around the scroll position of a 30000-row ref table", async ({
     page,
   }) => {

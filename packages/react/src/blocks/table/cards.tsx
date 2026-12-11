@@ -2,7 +2,7 @@
 // has a fixed height (one line per column), so virtual cards use the same fixed-size windowing and the
 // same two scroll paths as virtual rows. Like the row views it only calls `setSort`, `ensureRange`
 // and `retry`, and never sorts or slices rows. A table with too many cards to scroll through shows
-// its rows instead (`cardListFits`).
+// its rows instead (`cardListFits`). The total row is one more card, after the list.
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
@@ -32,6 +32,7 @@ import {
 import { labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
 import type { RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
+import { totalLabel, totalValue, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
 import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtual-rows.ts";
 
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
@@ -52,6 +53,10 @@ export interface CardViewProps {
   resetKey: string;
   /** The table's loading placeholder. */
   loading: ReactNode;
+  /** `block.props.totalRow` as written. */
+  totalRow?: TotalRowSpec | undefined;
+  /** The block's dataset id: the total is hidden while a filter changes its rows. */
+  dataset?: string | undefined;
 }
 
 export function CardView({ data, ...props }: CardViewProps) {
@@ -89,7 +94,10 @@ function InlineCards(view: Omit<CardViewProps, "data"> & { data: InlineDatasetSt
       ) : state === "empty" ? (
         <Message>{messages.empty}</Message>
       ) : (
-        <CardList {...view} source={source} requestKey="" resetKey={resetKey} />
+        <>
+          <CardList {...view} source={source} requestKey="" resetKey={resetKey} />
+          <TotalCard {...view} />
+        </>
       )}
     </CardRoot>
   );
@@ -137,18 +145,24 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
   else if (state === "empty") body = <Message>{messages.empty}</Message>;
   else
     body = (
-      <CardList
-        {...view}
-        source={source}
-        requestKey={`${data.status}|${resetKey}`}
-        onRange={(next) =>
-          setShown((prev) =>
-            prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1]
-              ? prev
-              : { key: resetKey, range: next },
-          )
-        }
-      />
+      <>
+        <CardList
+          {...view}
+          source={source}
+          requestKey={`${data.status}|${resetKey}`}
+          onRange={(next) =>
+            setShown((prev) =>
+              prev &&
+              prev.key === resetKey &&
+              prev.range[0] === next[0] &&
+              prev.range[1] === next[1]
+                ? prev
+                : { key: resetKey, range: next },
+            )
+          }
+        />
+        <TotalCard {...view} />
+      </>
     );
   return (
     <CardRoot {...view} next={waiting ? undefined : decideSettle(data, visibleRows)}>
@@ -334,6 +348,24 @@ function Cards({
 
 const LINE = { height: ROW_HEIGHT_PX, lineHeight: `${ROW_HEIGHT_PX}px` };
 
+/** One label / value pair of a card's `<dl>`. */
+function CardLine({ column, text }: { column: Column; text: string }) {
+  const label = labelOf(column);
+  return (
+    <div className="ds:flex ds:justify-between ds:gap-3" style={LINE}>
+      <dt className="ds:max-w-1/2 ds:shrink-0 ds:truncate ds:text-muted-fg" title={label}>
+        {label}
+      </dt>
+      <dd
+        className={`ds:m-0 ds:min-w-0 ds:truncate ds:p-0${column.type === "number" ? " ds:[font-variant-numeric:tabular-nums]" : ""}`}
+        title={text}
+      >
+        {text}
+      </dd>
+    </div>
+  );
+}
+
 function CardItem({
   source,
   index,
@@ -357,26 +389,13 @@ function CardItem({
         </div>
         {otherColumns.length > 0 && (
           <dl className="ds:m-0 ds:p-0">
-            {otherColumns.map((column) => {
-              const label = labelOf(column);
-              const text = format.cell(state.row[column.key], column);
-              return (
-                <div key={column.key} className="ds:flex ds:justify-between ds:gap-3" style={LINE}>
-                  <dt
-                    className="ds:max-w-1/2 ds:shrink-0 ds:truncate ds:text-muted-fg"
-                    title={label}
-                  >
-                    {label}
-                  </dt>
-                  <dd
-                    className={`ds:m-0 ds:min-w-0 ds:truncate ds:p-0${column.type === "number" ? " ds:[font-variant-numeric:tabular-nums]" : ""}`}
-                    title={text}
-                  >
-                    {text}
-                  </dd>
-                </div>
-              );
-            })}
+            {otherColumns.map((column) => (
+              <CardLine
+                key={column.key}
+                column={column}
+                text={format.cell(state.row[column.key], column)}
+              />
+            ))}
           </dl>
         )}
       </>
@@ -417,5 +436,48 @@ function CardItem({
     >
       {content}
     </li>
+  );
+}
+
+// ---------------------------------------------------------------------------------------
+// The total
+// ---------------------------------------------------------------------------------------
+
+/**
+ * The total row as a card headed by its label, shown when the row view would show it. It stands
+ * outside the list (and its scroller): it is not a row, and stays in place while the cards scroll.
+ */
+function TotalCard({
+  totalRow,
+  dataset,
+  columns,
+  format,
+  messages,
+}: Pick<CardViewProps, "totalRow" | "dataset" | "columns" | "format" | "messages">) {
+  const total = useShownTotalRow(totalRow, dataset);
+  if (total === undefined) return null;
+  const label = totalLabel(total, messages);
+  // As in the row view, the first column's place holds the label.
+  const lines = columns.slice(1).flatMap((column) => {
+    const text = totalValue(total, column, format);
+    return text === undefined ? [] : [{ column, text }];
+  });
+  return (
+    <div
+      data-distill-total-card=""
+      className="ds:box-border ds:rounded-md ds:border-2 ds:border-solid ds:border-border ds:px-3 ds:text-sm ds:font-semibold"
+      style={{ paddingBlock: CARD_PADDING_PX }}
+    >
+      <h4 className="ds:m-0 ds:truncate ds:text-sm ds:font-semibold" title={label} style={LINE}>
+        {label}
+      </h4>
+      {lines.length > 0 && (
+        <dl className="ds:m-0 ds:p-0">
+          {lines.map(({ column, text }) => (
+            <CardLine key={column.key} column={column} text={text} />
+          ))}
+        </dl>
+      )}
+    </div>
   );
 }

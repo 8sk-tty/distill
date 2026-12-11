@@ -86,6 +86,8 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
       reportSettled={view.reportSettled}
       resetKey={resetKeyOf(view, data)}
       loading={<Loading messages={view.messages} />}
+      totalRow={view.block.props?.totalRow}
+      dataset={view.block.dataset}
     />
   );
 }
