@@ -81,7 +81,6 @@ report.json: INVALID
 CLI にはアプリ独自のブロック（`"type": "custom"`）を登録できないので、その `props` は検証しない。`unknown_custom_block` はエラーにせず「Not checked」（`unchecked`）に出す。終了コードは変わらない。
 
 - 検証しないのは `props` だけではない。そのブロックの `dataset` の参照先や、カスタムブロックどうしの `id` の重複も確かめない
-- `switch` の `defaultValue` がカスタムブロックを指していると、`switch_default_not_found` になる
 - すべて検証するには、アプリ側で `safeParseDocument(json, { strict: true, blocks: [...] })` を呼ぶ
 
 ## `minRenderer` の推奨
