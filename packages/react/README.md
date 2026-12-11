@@ -260,7 +260,7 @@ type ResolvedCondition =
 - `section`: `title` を見出しにしたまとまり。`numbered`（既定 `true`）のとき、section だけを数えて `1`、`1.1`、`1.1.1` と番号を振る。LLM に書かせる `title` には番号を書かせない（番号が重なる）。見出しは h2 から始まり、入れ子ごとに 1 段下がって h6 で止まる。`title` の無い section と `numbered: false` の section は番号を持たず、数えない
 - 何も描画しないブロック（そのモードの `visibility` で除かれたもの、描画する子が無いコンテナなど）は、枠も番号も取らない
 - `root` には置けない（`grid` か `switch` だけ）。入れ子の深さは 32 まで
-- `page_break`: dashboard の画面では何も描画しない。report の画面では破線を出し、印刷ではその位置で改ページする（dashboard モードの印刷でも）
+- `page_break`: dashboard の画面では何も描画しない。report の画面では破線を出し、印刷ではその位置で改ページする（dashboard モードの印刷でも）。横並びの `stack` の下では、画面でも何も描画しない（印刷では行の前の 1 つの改ページになる。下の「印刷の規則」を参照）
 ## 表紙とページ番号
 
 文書の `report` で、印刷にだけ効く。どちらも既定は `false`（v0.1 の文書は今までどおり印刷される）。
