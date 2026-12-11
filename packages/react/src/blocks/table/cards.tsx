@@ -1,7 +1,8 @@
 // Card view of the table block (`mobile: "cards"`, narrow tier on screen): one card per row. A card
 // has a fixed height (one line per column), so virtual cards use the same fixed-size windowing and the
 // same two scroll paths as virtual rows. Like the row views it only calls `setSort`, `ensureRange`
-// and `retry`, and never sorts or slices rows.
+// and `retry`, and never sorts or slices rows. A table with too many cards to scroll through shows
+// its rows instead (`cardListFits`).
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
@@ -17,8 +18,11 @@ import type {
 } from "../../types.ts";
 import { Select } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
+import { CARD_GAP_PX, CARD_PADDING_PX } from "./constants.ts";
 import {
   awaitsScrollElement,
+  cardHeightPx,
+  cardSlotHeightPx,
   decideSettle,
   displayState,
   initialRange,
@@ -30,16 +34,8 @@ import type { RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtual-rows.ts";
 
-const CARD_PADDING_PX = 8;
-const CARD_BORDER_PX = 1;
-const CARD_GAP_PX = 8;
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
 const CARD_SCROLLER_MAX_HEIGHT_PX = 480;
-
-/** One line per column (the first one is the title), plus padding and border. */
-function cardHeightPx(columnCount: number): number {
-  return Math.max(1, columnCount) * ROW_HEIGHT_PX + 2 * (CARD_PADDING_PX + CARD_BORDER_PX);
-}
 
 export interface CardViewProps {
   data: InlineDatasetState | RefDatasetState;
@@ -266,17 +262,12 @@ function CardList(props: ListProps) {
   );
 }
 
-/** Height a virtual card takes in the list: the card and the gap under it. */
-function slotHeightPx(columnCount: number): number {
-  return cardHeightPx(columnCount) + CARD_GAP_PX;
-}
-
 function InnerScrollCards(props: ListProps) {
   const { source, columns, messages } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const indexes = useInnerScrollRows({
     count: source.total,
-    rowHeight: slotHeightPx(columns.length),
+    rowHeight: cardSlotHeightPx(columns.length),
     scrollerRef,
     scrollMargin: 0, // no header inside the scroller
     initialHeight: CARD_SCROLLER_MAX_HEIGHT_PX,
@@ -298,7 +289,7 @@ function HostScrollCards(props: ListProps & { scrollElement: HTMLElement }) {
   const listRef = useRef<HTMLUListElement>(null);
   const indexes = useHostScrollRows({
     count: props.source.total,
-    rowHeight: slotHeightPx(props.columns.length),
+    rowHeight: cardSlotHeightPx(props.columns.length),
     scrollElement: props.scrollElement,
     bodyRef: listRef,
   });
@@ -314,7 +305,7 @@ function Cards({
   ...props
 }: ListProps & { indexes: readonly number[]; listRef?: Ref<HTMLUListElement>; virtual?: boolean }) {
   const { source, columns } = props;
-  const slot = slotHeightPx(columns.length);
+  const slot = cardSlotHeightPx(columns.length);
   const first = indexes[0] ?? 0;
   const last = indexes.at(-1) ?? -1;
   return (

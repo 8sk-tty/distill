@@ -21,6 +21,7 @@ import { presentText } from "../present-text.ts";
 import { SCROLL_ELEMENT_GRACE_MS, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
 import {
   awaitsScrollElement,
+  cardListFits,
   decideSettle,
   displayedColumns,
   displayState,
@@ -89,20 +90,39 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
   );
 }
 
-/** Which view the table draws: cards only on a narrow screen, for a `mobile: "cards"` table with data. */
+/**
+ * Which view the table draws: cards only on a narrow screen, for a `mobile: "cards"` table with data
+ * whose cards can all be scrolled to.
+ */
 function tableViewOf(
   data: DatasetState | undefined,
   tier: Tier,
   target: string,
   mobile: TableProps["mobile"],
+  rowCount: number | undefined,
+  columnCount: number,
 ): TableView {
   const cards =
     data !== undefined &&
     data.kind !== "print" &&
     tier === "narrow" &&
     target === "screen" &&
-    mobile === "cards";
+    mobile === "cards" &&
+    cardListFits(rowCount, columnCount);
   return cards ? "cards" : "rows";
+}
+
+/**
+ * Rows of the dataset, as far as known. A ref dataset has no total while a new sort loads; the last
+ * one stands in then, so a table that shows rows because of its size does not turn into cards and back.
+ */
+function useKnownRowCount(data: DatasetState | undefined): number | undefined {
+  let current: number | undefined;
+  if (data?.kind === "inline") current = data.rows.length;
+  else if (data?.kind === "ref") current = data.total;
+  const [last, setLast] = useState(current);
+  if (current !== undefined && current !== last) setLast(current);
+  return current ?? last;
 }
 
 /**
@@ -140,7 +160,8 @@ export function Table({
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
   const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
-  const tableView = tableViewOf(data, tier, target, block.props?.mobile);
+  const rowCount = useKnownRowCount(data);
+  const tableView = tableViewOf(data, tier, target, block.props?.mobile, rowCount, columns.length);
   const view: ViewProps = {
     block,
     mode,

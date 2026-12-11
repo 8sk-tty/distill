@@ -307,12 +307,13 @@ test.describe("table card view at 390px", () => {
     expect(await sidewaysOverflow(table.locator("ul")), "the list").toBeLessThanOrEqual(0);
   });
 
-  test("keeps only the cards around the scroll position of a 100000-row ref table", async ({
+  test("keeps only the cards around the scroll position of a 30000-row ref table", async ({
     page,
   }) => {
     const doc = readSample("clean/ref-table");
     blockProps(doc, "orders-table").mobile = "cards";
-    await openDoc(page, doc);
+    // 30000 cards of 5 columns are 6.18M px, under the limit above which the table shows rows
+    await openDoc(page, doc, { rows: "30000" });
     await ready(page);
 
     // The numbers of blocks/table/cards.tsx: a card has one 36px line (ROW_HEIGHT_PX) per column
@@ -334,8 +335,8 @@ test.describe("table card view at 390px", () => {
 
     for (const { fraction, position } of [
       { fraction: 0, position: 1 },
-      { fraction: 0.5, position: 50_000 },
-      { fraction: 1, position: 100_000 },
+      { fraction: 0.5, position: 15_000 },
+      { fraction: 1, position: 30_000 },
     ]) {
       await scroller.evaluate((el, f) => {
         el.scrollTop = (el.scrollHeight - el.clientHeight) * f;
@@ -343,10 +344,45 @@ test.describe("table card view at 390px", () => {
       const card = scroller.locator(`li[data-distill-card][aria-posinset="${position}"]`);
       await expect(card).toBeInViewport();
       await expect(card).toContainText(`受注ID ${position}`);
-      await expect(card).toHaveAttribute("aria-setsize", "100000");
+      await expect(card).toHaveAttribute("aria-setsize", "30000");
       expect(await cards.count(), `cards in the DOM at ${fraction}`).toBeLessThanOrEqual(bound);
       expect(await sidewaysOverflow(scroller), "the card scroller").toBeLessThanOrEqual(0);
       expect(await sidewaysOverflow(page.locator("html")), "the page").toBeLessThanOrEqual(0);
     }
+  });
+
+  test("shows rows when the cards of a 100000-row table would be too tall to scroll", async ({
+    page,
+  }) => {
+    // 100000 cards of 5 columns would be 20.6M px, past what some browsers can scroll.
+    const doc = readSample("clean/ref-table");
+    blockProps(doc, "orders-table").mobile = "cards";
+    // slow enough to look at the table while a new sort loads
+    await openDoc(page, doc, { delay: "2000" });
+    await ready(page);
+
+    const table = block(page, "orders-table");
+    const scroller = table.locator("[data-distill-table-scroller]");
+    await expect(scroller.locator("tbody tr").first()).toBeVisible();
+    await expect(table.locator("li[data-distill-card]")).toHaveCount(0);
+
+    await scroller.scrollIntoViewIfNeeded();
+    await scroller.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    // the header is row 1
+    const last = scroller.locator('tbody tr[aria-rowindex="100001"]');
+    await expect(last).toBeInViewport();
+    await expect(last).toContainText("受注ID 100000");
+    expect(await sidewaysOverflow(page.locator("html")), "the page").toBeLessThanOrEqual(0);
+
+    // A new sort loads from scratch, without a total. The card view (its sort select) must not
+    // come back meanwhile.
+    await scroller.locator("thead th").first().getByRole("button").click();
+    await expect(table.getByRole("status")).toBeVisible();
+    // counted once, now: a retrying assertion would wait until the rows are back
+    expect(await table.locator("select").count(), "the sort select of the card view").toBe(0);
+    await expect(scroller.locator("thead th").first()).toHaveAttribute("aria-sort", "ascending");
+    await expect(table.locator("li[data-distill-card]")).toHaveCount(0);
   });
 });

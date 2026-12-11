@@ -119,7 +119,7 @@ function ref(
     kind: "ref",
     status: "ready",
     columns,
-    total: 100_000,
+    total: 50_000,
     sort: [],
     setSort() {},
     getRow,
@@ -174,6 +174,23 @@ describe("when the table draws cards", () => {
     expect(cardCount(html)).toBe(0);
     expect(html).not.toContain("<select");
     expect({ next, resetKey, roots }).toEqual({ next: "error", resetKey: "no-data", roots: 1 });
+  });
+
+  test("a card list too tall to scroll keeps the rows", () => {
+    // 3 columns make a card slot of 134px: 59 701 cards stay under 8 000 000px, 59 702 do not.
+    const under = render(ref({ total: 59_701 }));
+    expect(cardCount(under.html)).toBeGreaterThan(0);
+    expect(under.html).not.toContain("<table");
+    const over = render(ref({ total: 59_702 }));
+    expect(over.html).toContain("<table");
+    expect(cardCount(over.html)).toBe(0);
+    expect(over.resetKey).toContain('"rows"');
+  });
+
+  test("the height counts the displayed columns, not every column of the data", () => {
+    const one: Props = { mobile: "cards", columns: ["id"] };
+    expect(cardCount(render(ref({ total: 100_000 }), { props: one }).html)).toBeGreaterThan(0);
+    expect(cardCount(render(ref({ total: 100_000 })).html)).toBe(0);
   });
 
   test("the settle latch is keyed by the card view", () => {
@@ -348,7 +365,7 @@ describe("virtual cards", () => {
 
   for (const [name, data, total] of [
     ["201 inline rows", inline(201), 201],
-    ["a 100 000-row ref dataset", ref(), 100_000],
+    ["a 50 000-row ref dataset", ref(), 50_000],
     ["a 3-row ref dataset", ref({ total: 3 }), 3],
   ] as const) {
     test(`${name}: an inner scroller that renders a bounded window of equal slots`, () => {
