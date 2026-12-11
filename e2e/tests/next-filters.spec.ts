@@ -49,6 +49,12 @@ function dashboard(page: Page) {
   };
 }
 
+/** Puts a mark on the renderer's root element; a renderer that mounts again has no mark. */
+const markRoot = (page: Page) =>
+  page.evaluate(() =>
+    document.querySelector("[data-distill-root]")?.setAttribute("data-test-mark", "1"),
+  );
+
 /** The values of one query parameter of the address bar. */
 const param = (page: Page, name: string) => () => new URL(page.url()).searchParams.getAll(name);
 
@@ -125,6 +131,7 @@ test.describe("example-next /filters", () => {
     await expect(ui.orders).toContainText("North");
     await expect(ui.orders).not.toContainText("East");
 
+    await markRoot(page);
     // What a <Link> or router.push does: the server renders the page again with the new parameters.
     await page.evaluate(() => {
       (window as unknown as { next: { router: { push(href: string): void } } }).next.router.push(
@@ -134,6 +141,23 @@ test.describe("example-next /filters", () => {
     await expect(ui.orders).toContainText("East");
     await expect(ui.orders).not.toContainText("North");
     await expect(ui.region).toContainText("1 selected");
+    // The renderer mounted again (the mark is gone).
+    await expect(page.locator("[data-distill-root]")).not.toHaveAttribute("data-test-mark", "1");
+  });
+
+  test("a change the user makes keeps the renderer mounted and the focus in place", async ({
+    page,
+  }) => {
+    await openReady(page, "/filters");
+    const ui = dashboard(page);
+    await markRoot(page);
+    await ui.search.click();
+    await ui.search.pressSequentially("Cust");
+    // The URL follows (`writeUrl` ran), and still the same renderer, with the cursor in the box.
+    await expect.poll(param(page, "f.q")).toEqual(["Cust"]);
+    await expect(ui.search).toBeFocused();
+    await expect(ui.search).toHaveValue("Cust");
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-test-mark", "1");
   });
 
   test("sorting a column of the ref table sorts the rows the resolver returns", async ({
