@@ -7,6 +7,7 @@ import { z } from "zod";
 import narrowOverrides from "../../../samples/clean/narrow-overrides.json";
 import nestedLayout from "../../../samples/clean/nested-layout.json";
 import { blockHeadingLevel, sectionHeadingLevel } from "../src/containers/section-heading.ts";
+import { numberSections } from "../src/containers/section-numbering.ts";
 import { Section } from "../src/containers/section.tsx";
 import { messages } from "../src/i18n/index.ts";
 import type { RenderContextValue, SectionContext } from "../src/internal/contracts.ts";
@@ -167,9 +168,31 @@ describe("empty sections render nothing", () => {
     expect(headings(html)[0]).toEqual(["h2", "1 B"]);
   });
 
+  // The numbers and the layout count it (a page break is content of a vertical stack in print), so
+  // the section must show its heading too: otherwise a number is skipped.
+  test("dashboard print: a stack of only page breaks counts the same for the heading and the numbers", () => {
+    const stack = { id: "v", type: "stack", children: [{ id: "p", type: "page_break" }] };
+    const document = doc([section("A", [md("a")]), section("B", [stack]), section("C", [md("c")])]);
+    const result = safeParseDocument(document, { rendererVersion: VERSION });
+    if (!result.success) throw new Error("did not parse");
+    const numbers = numberSections(result.document.root, "dashboard", undefined, "print");
+    expect([...numbers.values()].map((n) => n.join("."))).toEqual(["1", "2", "3"]);
+    const html = render(document, { mode: "dashboard", target: "print" });
+    expect(headings(html).filter(([tag]) => tag === "h2")).toEqual([
+      ["h2", "1 A"],
+      ["h2", "2 B"],
+      ["h2", "3 C"],
+    ]);
+  });
+
   /** Renders one section of a document as the frame would, with the given `childNodes`. */
-  function renderSection(id: string, childNodes: (node: OkBlockNode) => OkBlockNode["children"]) {
-    const result = safeParseDocument(narrowOverrides, { rendererVersion: VERSION });
+  function renderSection(
+    id: string,
+    childNodes: (node: OkBlockNode) => OkBlockNode["children"],
+    document: unknown = narrowOverrides,
+    tier: "wide" | "narrow" = "narrow",
+  ) {
+    const result = safeParseDocument(document, { rendererVersion: VERSION });
     if (!result.success || result.document.root.status !== "ok") throw new Error("no root");
     const node = result.document.root.children.find(
       (n) => n.status === "ok" && n.block.id === id,
@@ -177,7 +200,7 @@ describe("empty sections render nothing", () => {
     const context = {
       document: result.document,
       mode: "dashboard",
-      tier: "narrow",
+      tier,
       target: "screen",
     } as RenderContextValue;
     return renderToStaticMarkup(
@@ -191,7 +214,7 @@ describe("empty sections render nothing", () => {
             data={undefined}
             mode="dashboard"
             target="screen"
-            tier="narrow"
+            tier={tier}
             format={undefined as never}
             reportSettled={() => {}}
             childNodes={childNodes(node)}
@@ -204,14 +227,23 @@ describe("empty sections render nothing", () => {
 
   test("no heading when the childNodes it receives are all gone (tier-hidden)", () => {
     expect(renderSection("extras", () => [])).toBe("");
-    expect(headings(renderSection("extras", (n) => n.children))[0]).toEqual([
-      "h2",
-      "1 Extras for wide screens",
-    ]);
+    const wide = renderSection("extras", (n) => n.children, narrowOverrides, "wide");
+    expect(headings(wide)[0]).toEqual(["h2", "1 Extras for wide screens"]);
   });
 
   test("the next section keeps its number", () => {
     expect(headings(renderSection("closing", (n) => n.children))[0]).toEqual(["h2", "2 Closing"]);
+  });
+
+  // The children themselves stay; only what is inside them is hidden at the tier.
+  test("no heading when everything inside its children is tier-hidden, and no number moves", () => {
+    const hidden = md("x", { layout: { narrow: { hidden: true } } });
+    const document = doc([
+      section("A", [{ id: "g", type: "grid", children: [hidden] }]),
+      section("B", [md("b")]),
+    ]);
+    expect(renderSection("A", (n) => n.children, document)).toBe("");
+    expect(headings(renderSection("B", (n) => n.children, document))[0]).toEqual(["h2", "2 B"]);
   });
 });
 

@@ -36,7 +36,8 @@ export function Section(
   const numberPath = number ?? outer.numberPath;
   const inner = useMemo(() => ({ numberPath, depth }), [numberPath, depth]);
   const isFlow = ctx.mode === "report" || ctx.tier === "print";
-  if (rendersNothing({ ...node, children: [...childNodes] }, ctx.mode, isFlow)) return null;
+  if (rendersNothing({ ...node, children: [...childNodes] }, ctx.mode, isFlow, ctx.tier))
+    return null;
 
   const level = sectionHeadingLevel(outer.depth);
   const Heading = `h${level}` as const;
