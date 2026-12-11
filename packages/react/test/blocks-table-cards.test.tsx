@@ -69,7 +69,10 @@ function render(data: DatasetState | undefined, options: Options = {}) {
       <Table {...props} />
     </BlockEnvironmentContext.Provider>
   );
-  const context = { document: {}, state: {} } as unknown as RenderContextValue;
+  const context = {
+    document: { datasets: {}, filters: [] },
+    state: {},
+  } as unknown as RenderContextValue;
   const root = spyOn(settle, "TableRoot");
   try {
     const html = renderToString(
