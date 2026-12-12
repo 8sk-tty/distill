@@ -347,7 +347,7 @@ describe("custom blocks", () => {
 
 describe("minRenderer advisory", () => {
   const features = ["report", "meta.author", "stack", "section", "page_break", "table.props.csv"];
-  const required = '"minRenderer": "0.2.0" is required for v0.2 features';
+  const required = '"minRenderer": "0.2.0" is recommended for v0.2 features';
 
   test("v0.2 features without minRenderer get a warning that does not fail", () => {
     const run = validateJson([fixture("v02-features")]);

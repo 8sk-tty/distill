@@ -1,0 +1,89 @@
+// Saving the CSV file and reporting a failure (ADR 0002 D-6). The DOM is passed in, so none of this
+// needs a browser to be tested.
+import type { DistillErrorEvent } from "../../types.ts";
+import type { CsvFile } from "./csv.ts";
+
+/** What `onError` gets when building or saving the CSV file fails (the table stays). */
+export function csvExportErrorEvent(blockId: string, error: unknown): DistillErrorEvent {
+  return { kind: "export", blockId, error };
+}
+
+/**
+ * Reports a failed export to the host as kind "export". The host's `onError` may throw: that must
+ * neither replace the cause nor escape into a click handler or an async export.
+ */
+export function csvExportReporter(
+  emit: (event: DistillErrorEvent) => void,
+  blockId: string,
+): (error: unknown) => void {
+  return (error) => {
+    try {
+      emit(csvExportErrorEvent(blockId, error));
+    } catch {
+      // a throwing callback must not replace the cause
+    }
+  };
+}
+
+/**
+ * The table with inline data: builds and saves the file. A failure goes to `onError` and comes back
+ * as "failed", so the toolbar can say so on screen whether or not the host listens.
+ */
+export function exportInlineCsv({
+  build,
+  save,
+  onError,
+}: {
+  build: () => CsvFile;
+  save: (file: CsvFile) => void;
+  onError: (error: unknown) => void;
+}): "done" | "failed" {
+  try {
+    save(build());
+  } catch (error) {
+    onError(error);
+    return "failed";
+  }
+  return "done";
+}
+
+interface LinkLike {
+  href: string;
+  download: string;
+  click(): void;
+  remove(): void;
+}
+
+/** The browser parts `downloadCsv` needs. */
+export interface DownloadEnv {
+  createObjectURL(blob: Blob): string;
+  revokeObjectURL(url: string): void;
+  createLink(): LinkLike;
+  append(link: LinkLike): void;
+  /** Runs `fn` after the current task. */
+  defer(fn: () => void): void;
+}
+
+export function downloadCsv({ filename, text }: CsvFile, env: DownloadEnv): void {
+  const url = env.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  let link: LinkLike | undefined;
+  try {
+    link = env.createLink();
+    link.href = url;
+    link.download = filename;
+    env.append(link);
+    link.click();
+    link.remove();
+  } catch (error) {
+    // Nothing will read the URL now: give the memory back before the error goes on.
+    try {
+      link?.remove();
+    } catch {
+      // not made, or not in the document yet
+    }
+    env.revokeObjectURL(url);
+    throw error;
+  }
+  // Not at once: a browser may read the URL only after the click has returned.
+  env.defer(() => env.revokeObjectURL(url));
+}

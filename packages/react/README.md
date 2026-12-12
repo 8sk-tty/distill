@@ -54,9 +54,9 @@ export function Report({ document }: { document: unknown }) {
 | `resolvers` | `Record<string, Resolver>` | 省略可 | `ref` データセットの取得関数（`sourceKey` で引く） |
 | `blocks` | `BlockDefinition[]` | 省略可 | カスタムブロック |
 | `locale` | `string` | 省略可 | `meta.locale` より優先 |
-| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）。`state` を渡すと制御された状態になる |
+| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される |
 | `csvExport` | `boolean` | 省略可 | `true` で表に CSV の書き出しボタンを出す。既定は `false`（[CSV の書き出し](#csv-の書き出し)） |
-| `onReady` / `onError` | 関数 | 省略可 | 描画完了（`{ errors }`）と診断・エラーの通知 |
+| `onReady` / `onError` | 関数 | 省略可 | 描画完了（`{ errors }`）と診断・エラーの通知。`DistillErrorEvent.kind` の値は後の版で増えうるので、`kind` で分岐する `switch` には既定の枝を置く |
 | `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000 |
 | `scrollElement` | `HTMLElement \| null` | 省略可 | 狭い画面の仮想化テーブルが使う、ホスト側のスクロール要素。`null` は「まだ付いていない」（最大 1 秒待つ）。渡さなければブロック内でスクロールする |
 | `className` | `string` | 省略可 | ルート要素にだけ付く |
@@ -228,7 +228,7 @@ type ResolvedCondition =
 `<DistillRenderer csvExport />` のときだけ、表の上に書き出しのボタンが出る（既定は出ない）。文書の表の `props.csv: false` はその表だけ止める。文書だけで書き出しを有効にすることはできない。ボタンは画面だけで、印刷には出ない。
 
 - **inline のデータセット**: 文書にある全行を書き出す（上限なし）
-- **`ref` のデータセット**: resolver を `purpose: "export"` で呼び、全ページを 0 ページ目から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。resolver の失敗の原因は `kind: "resolver"` で `onError` に届く。行を集めた後にファイルの組み立てや保存（ダウンロードの開始）が失敗したとき（例: sandbox 付きの iframe がダウンロードを止める）も、表は残り、画面には「失敗した」と出て、原因は `kind: "render"` で `onError` に届く（`blockId` は表のブロック）
+- **`ref` のデータセット**: resolver を `purpose: "export"` で呼び、全ページを 0 ページ目から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。resolver の失敗の原因は `kind: "resolver"` で `onError` に届く。行を集めた後にファイルの組み立てや保存（ダウンロードの開始）が失敗したとき（例: sandbox 付きの iframe がダウンロードを止める）も、表は残り、画面には「失敗した」と出て、原因は `kind: "export"` で `onError` に届く（`blockId` は表のブロック。`kind: "render"` はブロックの描画の失敗だけ）。inline の表も同じ: ファイルの組み立てや保存が失敗したら、表は残り、画面には「失敗した」と出て（`onError` を渡していなくても出る）、原因は `kind: "export"` で届く
 - **中身**: 表示している列を、今の並び順とフィルタで書き出す。値は整形しない（日付は ISO、数値はそのまま、欠損と列の型に合わない値は空）。合計行は含めない。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。ファイル名はブロックの `title`（無ければ `id`）＋ `.csv`
 - **数式の無効化**: 見出しとセルのどちらも、`=` `+` `-` `@`（全角・小字形を含む）、`−`（U+2212）、タブ・CR・LF のどれかで始まる文字列には、先頭に `'` を足す（数値には足さない）
 

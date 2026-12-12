@@ -1,4 +1,4 @@
-# リリース前の確認（v0.1）
+# リリース前の確認
 
 公開（`changeset publish`）の前に、パックした tarball そのものが使える状態かを確かめる。公開はこの確認に含めない。
 
@@ -23,8 +23,8 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 | 区分 | 内容 |
 |---|---|
-| パック | `pnpm build` の後、両パッケージを `pnpm pack` で一時ディレクトリに出す |
-| 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `README.md`。どれかが無ければ失敗 |
+| パック | `pnpm build` の後、react・schema・CLI の 3 パッケージを `pnpm pack` で一時ディレクトリに出す |
+| 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `README.md`。CLI: `dist/bin.js` `README.md`。どれかが無ければ失敗（どのパッケージも `package.json` も要る） |
 | マニフェスト | パック後の `package.json` に `workspace:` の範囲が無い。`exports` が指すファイルがすべて tarball に入っている（`distill-source` 条件は除く） |
 | 版 | パックした `@8sk-tty/distill` の `dist/index.js` の `VERSION`（`src/version.ts`）が、パックした `package.json` の `version` と同じ。違えば失敗 |
 | JSON Schema | tarball の `v1.json` と `schema/v1.json` がバイト単位で一致 |
@@ -54,6 +54,26 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 - `pnpm changeset status`: `@8sk-tty/distill` と `@8sk-tty/distill-schema` がどちらも minor。その後 2026-12-09 に `pnpm version-packages` を実行し、両パッケージと `VERSION` は 0.1.0（changeset は消費され、各パッケージに CHANGELOG.md ができた）
 - 版上げの前の changeset は `.changeset/release-v0-1.md` の 1 つだった（両パッケージ minor）。`changeset version` で消費され、各パッケージの CHANGELOG.md の 0.1.0 の項になった（各 CHANGELOG はそのパッケージの記述だけを残すよう手で整理）
 - 版上げの後（0.1.0）にも `pnpm build` → `pnpm release:check --skip-build` を実行し、15 ok / 0 failed / 0 unverified（VERSION と manifest の一致を含む）。上のサイズは 0.0.0 で梱包したときの値
+
+## 結果（2026-12-12、v0.2.0）
+
+`pnpm release:check`: 20 ok / 0 failed / 0 unverified（終了コード 0）。private の `@8sk-tty/distill-cli` も、パックして一時ディレクトリに入れた `distill validate` が `samples/clean/kpi-dashboard.json` で終了コード 0。公開・タグ付けはしていない。
+
+| パッケージ | ファイル | 生 | gzip |
+|---|---|---|---|
+| `@8sk-tty/distill` | `dist/index.js` | 311.1 kB | 89.8 kB |
+| `@8sk-tty/distill` | `dist/styles.css` | 19.9 kB | 4.3 kB |
+| `@8sk-tty/distill-schema` | `dist/index.js` | 52.4 kB | 15.0 kB |
+| `@8sk-tty/distill-cli` | `dist/bin.js` | 8.8 kB | 3.4 kB |
+| tarball | `@8sk-tty/distill` | 111.5 kB | |
+| tarball | `@8sk-tty/distill-schema` | 30.8 kB | |
+| tarball | `@8sk-tty/distill-cli` | 6.3 kB | |
+
+- Vite の最小アプリ（Recharts などを含む）の JS は 1124.8 kB（gzip 327.1 kB）、CSS は 20.1 kB（gzip 4.3 kB）。0.1.0 から JS は約 59 kB（gzip 約 18.5 kB）増えた
+- 3 パッケージとも 0.2.0。`pnpm changeset status --verbose` は 3 つとも minor（`.changeset/config.json` に `privatePackages: { version: true, tag: false }` を足したため。足さないと private の CLI は固定グループに入っても版が上がらない）。`pnpm version-packages` で changeset は消費され、`VERSION` も 0.2.0
+- `pnpm build`、`pnpm --filter @8sk-tty/distill-schema smoke`、`pnpm check:consumers` はいずれも終了コード 0
+- React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る
+- `next build` は tarball ではなくワークスペースのビルドで確認した（0.1.0 と同じ）
 
 ## 版を上げるときの手順
 

@@ -18,6 +18,7 @@ import type {
 import { presentText } from "../present-text.ts";
 import { CSV_REF_MAX_ROWS } from "./constants.ts";
 import { exportRefCsv } from "./csv-ref.ts";
+import { csvExportReporter, downloadCsv, exportInlineCsv, type DownloadEnv } from "./csv-export.ts";
 import { csvFileName, toCsv, type CsvFile } from "./csv.ts";
 
 const BUTTON =
@@ -41,16 +42,16 @@ export function csvFile({
   return { filename: csvFileName(block.title, block.id), text: toCsv(columns, data.rows) };
 }
 
-function download({ filename, text }: CsvFile): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Not at once: a browser may read the URL only after the click has returned.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+const browser: DownloadEnv = {
+  createObjectURL: (blob) => URL.createObjectURL(blob),
+  revokeObjectURL: (url) => URL.revokeObjectURL(url),
+  createLink: () => document.createElement("a"),
+  append: (link) => document.body.append(link as HTMLAnchorElement),
+  defer: (fn) => void setTimeout(fn, 0),
+};
+
+function download(file: CsvFile): void {
+  downloadCsv(file, browser);
 }
 
 function ExportButton({
@@ -79,6 +80,70 @@ function ExportButton({
     >
       {messages.csvExport}
     </button>
+  );
+}
+
+/**
+ * The button with a place for what became of the last export (inline and ref tables alike). The
+ * place is on screen before there is anything to say, or the first message is not announced.
+ */
+function ExportBar({
+  block,
+  messages,
+  note,
+  busy,
+  onClick,
+}: {
+  block: TableBlockOf;
+  messages: Messages;
+  note: string;
+  busy?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <div className="ds:flex ds:flex-wrap ds:items-center ds:justify-end ds:gap-2 ds:pb-2">
+      <span aria-live="polite" className="ds:text-sm ds:text-muted-fg">
+        {note}
+      </span>
+      <ExportButton block={block} messages={messages} busy={busy} onClick={onClick} />
+    </div>
+  );
+}
+
+/**
+ * The button of an inline table. A failed export (building or saving the file) says so next to the
+ * button even when the host passes no `onError`; the cause goes to `onError` as kind "export".
+ */
+function InlineExport({
+  context,
+  block,
+  columns,
+  messages,
+  data,
+}: {
+  context: RenderContextValue;
+  block: TableBlockOf;
+  columns: readonly Column[];
+  messages: Messages;
+  data: InlineDatasetState;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <ExportBar
+      block={block}
+      messages={messages}
+      note={failed ? messages.csvFailed : ""}
+      onClick={() => {
+        // The next click starts over: the note is about the last one.
+        setFailed(
+          exportInlineCsv({
+            build: () => csvFile({ block, columns, data }),
+            save: download,
+            onError: csvExportReporter(context.emit, block.id),
+          }) === "failed",
+        );
+      }}
+    />
   );
 }
 
@@ -137,9 +202,9 @@ function RefExport({
       filters,
       signal: controller.signal,
       save: download,
-      // Building or saving the file failed: reported as kind "render" (see DistillErrorEvent);
+      // Building or saving the file failed: reported as kind "export" (see DistillErrorEvent);
       // the table stays and the note says the export failed.
-      onError: (error) => context.emit({ kind: "render", blockId: block.id, error }),
+      onError: csvExportReporter(context.emit, block.id),
     });
     running.current = null;
     // After another sort or other filters the note would be about rows no longer on screen.
@@ -155,17 +220,13 @@ function RefExport({
   }[status];
 
   return (
-    <div className="ds:flex ds:flex-wrap ds:items-center ds:justify-end ds:gap-2 ds:pb-2">
-      <span aria-live="polite" className="ds:text-sm ds:text-muted-fg">
-        {note}
-      </span>
-      <ExportButton
-        block={block}
-        messages={messages}
-        busy={status === "exporting"}
-        onClick={() => void start()}
-      />
-    </div>
+    <ExportBar
+      block={block}
+      messages={messages}
+      note={note}
+      busy={status === "exporting"}
+      onClick={() => void start()}
+    />
   );
 }
 
@@ -192,13 +253,13 @@ export function TableToolbar({
   }
   if (data?.kind === "inline") {
     return (
-      <div className="ds:flex ds:justify-end ds:pb-2">
-        <ExportButton
-          block={block}
-          messages={messages}
-          onClick={() => download(csvFile({ block, columns, data }))}
-        />
-      </div>
+      <InlineExport
+        context={context}
+        block={block}
+        columns={columns}
+        messages={messages}
+        data={data}
+      />
     );
   }
   if (data?.kind !== "ref" || block.dataset === undefined) return null;

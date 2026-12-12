@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { csvFileName, toCsv } from "../src/blocks/table/csv.ts";
 import { Table } from "../src/blocks/table/index.tsx";
+import { csvExportErrorEvent } from "../src/blocks/table/csv-export.ts";
 import { csvFile } from "../src/blocks/table/toolbar.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import type { BlockEnvironment, RenderContextValue } from "../src/internal/contracts.ts";
@@ -510,6 +511,15 @@ describe("csv: the export button", () => {
     expect(buttonOf(render({ props: { csv: true } }))).toBeDefined();
   });
 
+  test("shown for inline data too, with a place to announce how the export went", () => {
+    // There before there is anything to say, or the first message is not announced; empty until a
+    // click fails (a failure must show even when the host passes no onError).
+    const html = render();
+    expect(buttonOf(html)).toContain('type="button"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).not.toContain(allMessages.en.csvFailed);
+  });
+
   test("shown for ref data, with a place to announce how the export went", () => {
     const data: DatasetState = {
       kind: "ref",
@@ -551,5 +561,16 @@ describe("csv: the export button", () => {
     const html = render({ tier: "narrow", props: { mobile: "cards" } });
     expect(html).not.toContain("<table");
     expect(buttonOf(html)).toBeDefined();
+  });
+});
+
+describe("csv: a failed export reaches onError", () => {
+  test('as kind "export" (not "render"), with the table block and the cause', () => {
+    const cause = new Error("createObjectURL is blocked");
+    expect(csvExportErrorEvent("orders", cause)).toEqual({
+      kind: "export",
+      blockId: "orders",
+      error: cause,
+    });
   });
 });

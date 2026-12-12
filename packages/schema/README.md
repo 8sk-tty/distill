@@ -31,7 +31,7 @@ const parsed = parseDocument(json);
 - **既定は寛容な検証**。文書全体が失敗するのは、文書がオブジェクトでない・`version` が `"1"` でない・`root` が無い、の 3 つだけ。それ以外は、不正なブロック・データセット・フィールドだけを無効にして診断を返す（[ADR 0002](../../docs/adr/0002-schema-v1.md) A）
 - **厳格モード**（`{ strict: true }`）: 未知のキーや前方互換のための許容もエラーにする。Playground・CLI・公開する JSON Schema と同じ基準
 - `{ rendererVersion: "0.2.0" }` を渡すと、文書の `minRenderer` と比べた結果が `rendererSatisfied` に入る（満たさないときは `renderer_too_old`）。`minRenderer` は、v0.2 の機能を使う文書に `"0.2.0"` を書くことを勧める（必須ではない。[互換性](#互換性)）
-- カスタムブロックは `{ blocks: [defineSchemaBlock({ name, props })] }` で渡す。登録されていない名前の `custom` ブロックは代替表示になる
+- カスタムブロックは `{ blocks: [defineSchemaBlock({ name, props })] }` で渡す。登録されていない名前の `custom` ブロックは、`blocks` を渡しても省略しても代替表示になり、`unknown_custom_block` が出る。違いは switch の `defaultValue` の検査だけ。`blocks` を省略すると、登録されていないカスタムブロックを指していても通る（描画するアプリが登録するものとして扱う。CLI と同じ）。`blocks: []` を含め `blocks` を渡すと、登録されていないカスタムブロックを指す `defaultValue` は `switch_default_not_found` になる
 - LLM に `insight` ブロックを書かせるときは `insightSchema`（全キー必須、無いものは `null`）と `insightJsonSchema()` を使う
 
 ## JSON Schema
