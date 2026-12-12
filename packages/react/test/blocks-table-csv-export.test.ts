@@ -14,7 +14,7 @@ import type { DistillErrorEvent } from "../src/types.ts";
 
 const file: CsvFile = { filename: "orders.csv", text: "a,b\r\n1,2\r\n" };
 
-function env(overrides: { click?: () => void; append?: () => void } = {}) {
+function env(overrides: { click?: () => void; append?: () => void; createLink?: () => void } = {}) {
   const calls: string[] = [];
   const deferred: Array<() => void> = [];
   const link = {
@@ -32,7 +32,11 @@ function env(overrides: { click?: () => void; append?: () => void } = {}) {
       return "blob:1";
     },
     revokeObjectURL: (url) => calls.push(`revoke ${url}`),
-    createLink: () => link,
+    createLink: () => {
+      calls.push("createLink");
+      overrides.createLink?.();
+      return link;
+    },
     append: () => {
       calls.push("append");
       overrides.append?.();
@@ -48,7 +52,7 @@ describe("csv: downloadCsv", () => {
     downloadCsv(file, e.value);
     expect(e.link.href).toBe("blob:1");
     expect(e.link.download).toBe("orders.csv");
-    expect(e.calls).toEqual(["create", "append", "click", "remove"]);
+    expect(e.calls).toEqual(["create", "createLink", "append", "click", "remove"]);
     e.deferred.forEach((fn) => fn());
     expect(e.calls.at(-1)).toBe("revoke blob:1");
   });
@@ -61,8 +65,38 @@ describe("csv: downloadCsv", () => {
       },
     });
     expect(() => downloadCsv(file, e.value)).toThrow(cause);
-    expect(e.calls).toEqual(["create", "append", "click", "remove", "revoke blob:1"]);
+    expect(e.calls).toEqual(["create", "createLink", "append", "click", "remove", "revoke blob:1"]);
     expect(e.deferred).toHaveLength(0);
+  });
+
+  // The URL exists before the link does, so a link that cannot be made must not leak it.
+  test("a link that cannot be created revokes the URL and rethrows the cause", () => {
+    const cause = new Error("no document");
+    const e = env({
+      createLink: () => {
+        throw cause;
+      },
+    });
+    expect(() => downloadCsv(file, e.value)).toThrow(cause);
+    expect(e.calls).toEqual(["create", "createLink", "revoke blob:1"]);
+    expect(e.deferred).toHaveLength(0);
+  });
+
+  test("a link that cannot be created reaches onError as kind export", () => {
+    const cause = new Error("no document");
+    const emit = mock<(event: DistillErrorEvent) => void>(() => {});
+    const e = env({
+      createLink: () => {
+        throw cause;
+      },
+    });
+    const outcome = exportInlineCsv({
+      build: () => file,
+      save: (f) => downloadCsv(f, e.value),
+      onError: csvExportReporter(emit, "orders"),
+    });
+    expect(outcome).toBe("failed");
+    expect(emit.mock.calls).toEqual([[{ kind: "export", blockId: "orders", error: cause }]]);
   });
 
   test("an append that throws revokes the URL too", () => {
@@ -137,29 +171,6 @@ describe("csv: exportInlineCsv (the table with inline data)", () => {
     expect(save.mock.calls).toEqual([[file]]);
     expect(emit).not.toHaveBeenCalled();
   });
-});
-
-describe("csv: a ref dataset's save failure arrives as kind export", () => {
-  test("through exportRefCsv with the reporter the toolbar uses", async () => {
-    const cause = new Error("download blocked");
-    const emit = mock<(event: DistillErrorEvent) => void>(() => {});
-    const collectRows: CollectRows = async () => ({ rows: [{ n: 1 }], total: 1, truncated: false });
-    const outcome = await exportRefCsv({
-      collectRows,
-      block: { id: "tbl", title: "Orders", dataset: "orders" },
-      columns: [{ key: "n", label: "N", type: "number" }],
-      sort: [],
-      filters: [],
-      signal: new AbortController().signal,
-      save: () => {
-        throw cause;
-      },
-      onError: csvExportReporter(emit, "tbl"),
-    });
-    expect(outcome).toBe("failed");
-    expect(emit.mock.calls).toEqual([[{ kind: "export", blockId: "tbl", error: cause }]]);
-  });
-});
 
   // The toolbar shows the failed note from this outcome, so it must not depend on the host's onError.
   test("a failure comes back as the outcome, whatever the host's onError does", () => {
@@ -187,3 +198,26 @@ describe("csv: a ref dataset's save failure arrives as kind export", () => {
       ).toBe("failed");
     }
   });
+});
+
+describe("csv: a ref dataset's save failure arrives as kind export", () => {
+  test("through exportRefCsv with the reporter the toolbar uses", async () => {
+    const cause = new Error("download blocked");
+    const emit = mock<(event: DistillErrorEvent) => void>(() => {});
+    const collectRows: CollectRows = async () => ({ rows: [{ n: 1 }], total: 1, truncated: false });
+    const outcome = await exportRefCsv({
+      collectRows,
+      block: { id: "tbl", title: "Orders", dataset: "orders" },
+      columns: [{ key: "n", label: "N", type: "number" }],
+      sort: [],
+      filters: [],
+      signal: new AbortController().signal,
+      save: () => {
+        throw cause;
+      },
+      onError: csvExportReporter(emit, "tbl"),
+    });
+    expect(outcome).toBe("failed");
+    expect(emit.mock.calls).toEqual([[{ kind: "export", blockId: "tbl", error: cause }]]);
+  });
+});

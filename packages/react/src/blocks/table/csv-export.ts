@@ -66,8 +66,9 @@ export interface DownloadEnv {
 
 export function downloadCsv({ filename, text }: CsvFile, env: DownloadEnv): void {
   const url = env.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const link = env.createLink();
+  let link: LinkLike | undefined;
   try {
+    link = env.createLink();
     link.href = url;
     link.download = filename;
     env.append(link);
@@ -76,9 +77,9 @@ export function downloadCsv({ filename, text }: CsvFile, env: DownloadEnv): void
   } catch (error) {
     // Nothing will read the URL now: give the memory back before the error goes on.
     try {
-      link.remove();
+      link?.remove();
     } catch {
-      // not in the document yet
+      // not made, or not in the document yet
     }
     env.revokeObjectURL(url);
     throw error;
