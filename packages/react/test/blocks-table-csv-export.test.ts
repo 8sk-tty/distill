@@ -5,6 +5,8 @@ import {
   csvExportReporter,
   downloadCsv,
   exportInlineCsv,
+  inlineFailureOn,
+  nextInlineFailure,
   type DownloadEnv,
 } from "../src/blocks/table/csv-export.ts";
 import { exportRefCsv } from "../src/blocks/table/csv-ref.ts";
@@ -197,6 +199,46 @@ describe("csv: exportInlineCsv (the table with inline data)", () => {
         }),
       ).toBe("failed");
     }
+  });
+});
+
+// The inline table's failed note is about the rows of the click. The note is drawn in a keyed child
+// of the live region, and a new attempt is a new key: the text is inserted again, so a second
+// failure is announced although the text is the same. (Only a DOM can show the announcement.)
+describe("csv: the failed note of an inline table", () => {
+  const rowsA = [{ n: 1 }];
+  const rowsB = [{ n: 2 }];
+
+  test("a failure is about the rows it happened on, and the first attempt is 1", () => {
+    const failure = nextInlineFailure(null, rowsA, "failed");
+    expect(failure).toEqual({ rows: rowsA, attempt: 1 });
+    expect(inlineFailureOn(failure, rowsA)).toBe(failure);
+  });
+
+  test("other rows (data, sort or filters changed): the note is gone", () => {
+    const failure = nextInlineFailure(null, rowsA, "failed");
+    expect(inlineFailureOn(failure, rowsB)).toBeNull();
+    expect(inlineFailureOn(null, rowsA)).toBeNull();
+  });
+
+  test("a second failed click is a new attempt, so the live region changes again", () => {
+    const first = nextInlineFailure(null, rowsA, "failed");
+    const second = nextInlineFailure(first, rowsA, "failed");
+    expect(second?.attempt).toBe(2);
+    expect(second?.attempt).not.toBe(first?.attempt);
+  });
+
+  test("a click that works clears the note", () => {
+    const first = nextInlineFailure(null, rowsA, "failed");
+    expect(nextInlineFailure(first, rowsA, "done")).toBeNull();
+  });
+
+  test("a failure on other rows starts over at 1", () => {
+    const first = nextInlineFailure(null, rowsA, "failed");
+    expect(nextInlineFailure(inlineFailureOn(first, rowsB), rowsB, "failed")).toEqual({
+      rows: rowsB,
+      attempt: 1,
+    });
   });
 });
 

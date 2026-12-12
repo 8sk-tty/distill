@@ -1,6 +1,6 @@
 // Table toolbar, above the rows or cards: the CSV export button (ADR 0002 D-6).
 import type { TableBlock } from "@8sk-tty/distill-schema";
-import { useContext, useEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { resolveDatasetFilters } from "../../data/filtered.ts";
 import { useCollectRows } from "../../data/index.tsx";
 import { interpolate } from "../../i18n/index.ts";
@@ -18,7 +18,15 @@ import type {
 import { presentText } from "../present-text.ts";
 import { CSV_REF_MAX_ROWS } from "./constants.ts";
 import { exportRefCsv } from "./csv-ref.ts";
-import { csvExportReporter, downloadCsv, exportInlineCsv, type DownloadEnv } from "./csv-export.ts";
+import {
+  csvExportReporter,
+  downloadCsv,
+  exportInlineCsv,
+  inlineFailureOn,
+  nextInlineFailure,
+  type DownloadEnv,
+  type InlineFailure,
+} from "./csv-export.ts";
 import { csvFileName, toCsv, type CsvFile } from "./csv.ts";
 
 const BUTTON =
@@ -91,19 +99,22 @@ function ExportBar({
   block,
   messages,
   note,
+  noteKey,
   busy,
   onClick,
 }: {
   block: TableBlockOf;
   messages: Messages;
   note: string;
+  /** A new key inserts the note again, so the live region announces a repeat of the same text. */
+  noteKey?: number;
   busy?: boolean;
   onClick: () => void;
 }) {
   return (
     <div className="ds:flex ds:flex-wrap ds:items-center ds:justify-end ds:gap-2 ds:pb-2">
       <span aria-live="polite" className="ds:text-sm ds:text-muted-fg">
-        {note}
+        <Fragment key={noteKey}>{note}</Fragment>
       </span>
       <ExportButton block={block} messages={messages} busy={busy} onClick={onClick} />
     </div>
@@ -127,20 +138,27 @@ function InlineExport({
   messages: Messages;
   data: InlineDatasetState;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [held, setHeld] = useState<InlineFailure | null>(null);
+  // A note is about the rows of one click: other data, sort or filters (so other rows) clear it.
+  // Set while rendering, so the old note is never drawn beside the new rows.
+  const failure = inlineFailureOn(held, data.rows);
+  if (failure !== held) setHeld(failure);
   return (
     <ExportBar
       block={block}
       messages={messages}
-      note={failed ? messages.csvFailed : ""}
+      note={failure ? messages.csvFailed : ""}
+      {...(failure ? { noteKey: failure.attempt } : {})}
       onClick={() => {
-        // The next click starts over: the note is about the last one.
-        setFailed(
-          exportInlineCsv({
-            build: () => csvFile({ block, columns, data }),
-            save: download,
-            onError: csvExportReporter(context.emit, block.id),
-          }) === "failed",
+        // The next click starts over: the note is about the last one. A failure is a new attempt,
+        // which the live region announces again even though the text is the same.
+        const outcome = exportInlineCsv({
+          build: () => csvFile({ block, columns, data }),
+          save: download,
+          onError: csvExportReporter(context.emit, block.id),
+        });
+        setHeld((previous) =>
+          nextInlineFailure(inlineFailureOn(previous, data.rows), data.rows, outcome),
         );
       }}
     />
