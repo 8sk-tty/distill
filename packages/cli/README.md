@@ -111,4 +111,4 @@ v0.2 で増えた機能:
 - `stack`・`section`・`page_break` ブロック
 - テーブルの `props.totalRow`・`props.frozenColumns`・`props.mobile`・`props.csv`
 
-この CLI のバージョンは `0.1.0` で、非公開パッケージなので Distill をリリースしても上がらない。そのため `minRenderer: "0.2.0"` を書いた文書は、そのままでは `renderer_too_old` になる。`--renderer-version 0.2.0` を指定する（比較するバージョンが `0.2.0` より前のときは、推奨のメッセージにもこの指定が出る）。
+この CLI の版は `@8sk-tty/distill` と同じ固定グループで上がる（0.2.0 以降）。既定の比較先はこの CLI の版なので、`minRenderer: "0.2.0"` を書いた文書は `--renderer-version` なしで通る。古い描画側を想定して `--renderer-version` に 0.2.0 より前を指定したときは、その文書は `renderer_too_old` になる（推奨のメッセージにも、そのときは `--renderer-version 0.2.0` を指定するよう出る）。
