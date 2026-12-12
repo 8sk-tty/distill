@@ -6,6 +6,7 @@
 - 改訂: 2026-12-10（D-8。提案、この PR で承認）
 - 改訂: 2026-12-12（A-8・D-2・D-4・D-6・D-8。提案、この PR で承認）
 - 改訂: 2026-12-12（フェーズ表記を docs/roadmap.md に合わせて訂正。型と規則は変えない）
+- 改訂: 2026-12-12（B: `DistillErrorEvent` の `kind` を増えうる列挙値に加える。利用者の判断）
 
 ## 背景
 文書はバッチ処理（LLM の構造化出力を含む）が作り、保存され、後から別の版の Renderer で開かれる。スキーマの形を後で変えると、保存済みの文書と利用者のバッチ処理の両方が壊れる。そこで v0.1 で形（データセットの分離、コンテナ、共通フィールド）を確定し、後のフェーズではブロックの種類と省略可能なフィールドだけを足す。あわせて、新しい版で書かれた文書を古い Renderer が読んでも、文書全体を失敗させない規則を決める。
@@ -245,7 +246,7 @@ type InsightGeneration = {
 - テスト: OpenAI と Claude の構造化出力の制約（全項目 required、additionalProperties: false、対応するキーワードだけを使う）を満たすこと。生成結果を `{ id, type: "insight", props }` に包んで文書の検証に通すこと
 
 #### Renderer 側の公開型（v0.1 で固定）
-スキーマではないが、文書と一緒に利用者のコードが依存するので、ここで固定する。後のフェーズでは省略可能なフィールドだけを足す（2026-12-10 改訂: あわせて、`ResolverQuery.purpose`・`ResolvedCondition` の `op`・filter の `type`・Renderer の `colorScheme` prop（M3 で足す。ADR 0004 R2 の `"auto"`）の列挙値も増えることがある。これらの分岐には既定の枝を置く。D-1 参照）。
+スキーマではないが、文書と一緒に利用者のコードが依存するので、ここで固定する。後のフェーズでは省略可能なフィールドだけを足す（2026-12-10 改訂: あわせて、`ResolverQuery.purpose`・`ResolvedCondition` の `op`・filter の `type`・Renderer の `colorScheme` prop（M3 で足す。ADR 0004 R2 の `"auto"`）の列挙値も増えることがある。これらの分岐には既定の枝を置く。D-1 参照）。（2026-12-12 改訂: `onError` に届く `DistillErrorEvent` の `kind` も増えることがある。v0.2 で CSV 書き出しの失敗を `"export"` として足した。ホストの `kind` の分岐には既定の枝を置く）。
 ```ts
 interface BlockComponentProps<P> {
   block: { id: string; type: string; title?: string; description?: string; dataset?: string; props: P };
@@ -542,4 +543,5 @@ v1 の詳細設計（`docs/design/v1/`）のうち、この ADR の規則に触�
 - （2026-12-10）D の型・既定値・診断のコード（`filter_duplicate_id` / `filter_binding_invalid` / `filter_default_invalid` / `period_invalid` / `filter_state_unknown` / `filter_state_invalid`）は v0.2 の公開で v1 の中では変えられなくなる。`schema/v1.json` を作り直し、すべての新しいフィールドに正しい・不正なテスト用 JSON を先に書く。`insightSchema` は変えない。Renderer 側の型（`FilterValue` / `FilterState` / `ResolvedFilter` / `ResolvedCondition` / `purpose: "export"` / `csvExport`）も同じく変えられなくなる
 - （2026-12-10）実装の作業で直すもの: `packages/react/src/types.ts` 冒頭の「省略可能なフィールドだけを足す」の注記（B の改訂に合わせる）、型の README の「resolver の分岐には既定の枝を置く」の注記、0.2.0 の changeset（厳格モードの新しいエラーと、網羅的な switch がコンパイルできなくなること）
 - （2026-12-10）設計書の食い違う箇所（5章の `filters?: FilterState` など）は M2 の文書の作業で直す
+- （2026-12-12）`DistillErrorEvent` の `kind` に `"export"`（CSV の作成・保存の失敗）を足した。`"render"` のままにすると、`render` を「壊れたブロック」と数えるホストが、正常に表示されている表を壊れたと誤認する。0.1.0 は未公開のため、既存の利用者への影響は無い
 - （2026-12-12）「v0.x で反映」「v0.x で追加」などの版の表記を、docs/roadmap.md の版（M2 = v0.2、M3 = v0.3 …）に合わせて訂正した。直したのは版の表記だけで、型・規則・意味は変えていない。版の正本はロードマップ
