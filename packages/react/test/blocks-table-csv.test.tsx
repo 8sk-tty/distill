@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { csvFileName, toCsv } from "../src/blocks/table/csv.ts";
 import { Table } from "../src/blocks/table/index.tsx";
-import { csvFile } from "../src/blocks/table/toolbar.tsx";
+import { csvExportErrorEvent, csvFile } from "../src/blocks/table/toolbar.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import type { BlockEnvironment, RenderContextValue } from "../src/internal/contracts.ts";
 import { RenderContext } from "../src/renderer/context.ts";
@@ -551,5 +551,16 @@ describe("csv: the export button", () => {
     const html = render({ tier: "narrow", props: { mobile: "cards" } });
     expect(html).not.toContain("<table");
     expect(buttonOf(html)).toBeDefined();
+  });
+});
+
+describe("csv: a failed export reaches onError", () => {
+  test('as kind "export" (not "render"), with the table block and the cause', () => {
+    const cause = new Error("createObjectURL is blocked");
+    expect(csvExportErrorEvent("orders", cause)).toEqual({
+      kind: "export",
+      blockId: "orders",
+      error: cause,
+    });
   });
 });

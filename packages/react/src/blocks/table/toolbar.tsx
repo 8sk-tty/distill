@@ -11,6 +11,7 @@ import type {
   BlockComponentProps,
   Column,
   DatasetState,
+  DistillErrorEvent,
   Formatters,
   InlineDatasetState,
   RefDatasetState,
@@ -24,6 +25,11 @@ const BUTTON =
   "ds:inline-flex ds:min-w-[44px] ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:py-0 ds:text-sm ds:text-(color:--ds-fg) ds:[font-family:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:aria-disabled:cursor-not-allowed ds:aria-disabled:opacity-50 ds:aria-disabled:hover:bg-(--ds-card)";
 
 type TableBlockOf = BlockComponentProps<TableBlock["props"]>["block"];
+
+/** What `onError` gets when building or saving the CSV file fails (the table stays). */
+export function csvExportErrorEvent(blockId: string, error: unknown): DistillErrorEvent {
+  return { kind: "export", blockId, error };
+}
 
 /**
  * The file of a table with inline data: the displayed columns and the rows exactly as the row view
@@ -137,9 +143,9 @@ function RefExport({
       filters,
       signal: controller.signal,
       save: download,
-      // Building or saving the file failed: reported as kind "render" (see DistillErrorEvent);
+      // Building or saving the file failed: reported as kind "export" (see DistillErrorEvent);
       // the table stays and the note says the export failed.
-      onError: (error) => context.emit({ kind: "render", blockId: block.id, error }),
+      onError: (error) => context.emit(csvExportErrorEvent(block.id, error)),
     });
     running.current = null;
     // After another sort or other filters the note would be about rows no longer on screen.
@@ -196,7 +202,14 @@ export function TableToolbar({
         <ExportButton
           block={block}
           messages={messages}
-          onClick={() => download(csvFile({ block, columns, data }))}
+          onClick={() => {
+            // Reported as kind "export"; the table stays. There is no note on screen for inline tables.
+            try {
+              download(csvFile({ block, columns, data }));
+            } catch (error) {
+              context.emit(csvExportErrorEvent(block.id, error));
+            }
+          }}
         />
       </div>
     );
