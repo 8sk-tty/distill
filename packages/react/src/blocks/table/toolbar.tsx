@@ -11,7 +11,6 @@ import type {
   BlockComponentProps,
   Column,
   DatasetState,
-  DistillErrorEvent,
   Formatters,
   InlineDatasetState,
   RefDatasetState,
@@ -19,17 +18,13 @@ import type {
 import { presentText } from "../present-text.ts";
 import { CSV_REF_MAX_ROWS } from "./constants.ts";
 import { exportRefCsv } from "./csv-ref.ts";
+import { csvExportReporter, downloadCsv, exportInlineCsv, type DownloadEnv } from "./csv-export.ts";
 import { csvFileName, toCsv, type CsvFile } from "./csv.ts";
 
 const BUTTON =
   "ds:inline-flex ds:min-w-[44px] ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:py-0 ds:text-sm ds:text-(color:--ds-fg) ds:[font-family:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:aria-disabled:cursor-not-allowed ds:aria-disabled:opacity-50 ds:aria-disabled:hover:bg-(--ds-card)";
 
 type TableBlockOf = BlockComponentProps<TableBlock["props"]>["block"];
-
-/** What `onError` gets when building or saving the CSV file fails (the table stays). */
-export function csvExportErrorEvent(blockId: string, error: unknown): DistillErrorEvent {
-  return { kind: "export", blockId, error };
-}
 
 /**
  * The file of a table with inline data: the displayed columns and the rows exactly as the row view
@@ -47,16 +42,16 @@ export function csvFile({
   return { filename: csvFileName(block.title, block.id), text: toCsv(columns, data.rows) };
 }
 
-function download({ filename, text }: CsvFile): void {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Not at once: a browser may read the URL only after the click has returned.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+const browser: DownloadEnv = {
+  createObjectURL: (blob) => URL.createObjectURL(blob),
+  revokeObjectURL: (url) => URL.revokeObjectURL(url),
+  createLink: () => document.createElement("a"),
+  append: (link) => document.body.append(link as HTMLAnchorElement),
+  defer: (fn) => void setTimeout(fn, 0),
+};
+
+function download(file: CsvFile): void {
+  downloadCsv(file, browser);
 }
 
 function ExportButton({
@@ -145,7 +140,7 @@ function RefExport({
       save: download,
       // Building or saving the file failed: reported as kind "export" (see DistillErrorEvent);
       // the table stays and the note says the export failed.
-      onError: (error) => context.emit(csvExportErrorEvent(block.id, error)),
+      onError: csvExportReporter(context.emit, block.id),
     });
     running.current = null;
     // After another sort or other filters the note would be about rows no longer on screen.
@@ -204,11 +199,11 @@ export function TableToolbar({
           messages={messages}
           onClick={() => {
             // Reported as kind "export"; the table stays. There is no note on screen for inline tables.
-            try {
-              download(csvFile({ block, columns, data }));
-            } catch (error) {
-              context.emit(csvExportErrorEvent(block.id, error));
-            }
+            exportInlineCsv({
+              build: () => csvFile({ block, columns, data }),
+              save: download,
+              onError: csvExportReporter(context.emit, block.id),
+            });
           }}
         />
       </div>
