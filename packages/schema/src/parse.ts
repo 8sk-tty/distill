@@ -163,7 +163,12 @@ export interface ParseOptions {
   strict?: boolean;
   /** Version of `@8sk-tty/distill` doing the rendering (semver), checked against `minRenderer`. */
   rendererVersion?: string;
-  /** Registered custom blocks. Custom blocks whose name is not registered fall back. */
+  /**
+   * Registered custom blocks. Custom blocks whose name is not registered fall back.
+   * Leaving `blocks` out means custom blocks are not checked at all (as the CLI does); `blocks: []`
+   * means none are registered, so a switch `defaultValue` that names an unregistered custom block
+   * reports `switch_default_not_found`.
+   */
   blocks?: readonly SchemaBlockDefinition[];
 }
 
