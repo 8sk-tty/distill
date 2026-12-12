@@ -137,6 +137,8 @@ function RefExport({
       filters,
       signal: controller.signal,
       save: download,
+      // The same channel as a block that throws while rendering.
+      onError: (error) => context.emit({ kind: "render", blockId: block.id, error }),
     });
     running.current = null;
     // After another sort or other filters the note would be about rows no longer on screen.
