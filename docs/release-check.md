@@ -1,4 +1,4 @@
-# リリース前の確認（v0.1）
+# リリース前の確認
 
 公開（`changeset publish`）の前に、パックした tarball そのものが使える状態かを確かめる。公開はこの確認に含めない。
 
@@ -23,7 +23,7 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 | 区分 | 内容 |
 |---|---|
-| パック | `pnpm build` の後、両パッケージを `pnpm pack` で一時ディレクトリに出す |
+| パック | `pnpm build` の後、react・schema・CLI の 3 パッケージを `pnpm pack` で一時ディレクトリに出す |
 | 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `README.md`。どれかが無ければ失敗 |
 | マニフェスト | パック後の `package.json` に `workspace:` の範囲が無い。`exports` が指すファイルがすべて tarball に入っている（`distill-source` 条件は除く） |
 | 版 | パックした `@8sk-tty/distill` の `dist/index.js` の `VERSION`（`src/version.ts`）が、パックした `package.json` の `version` と同じ。違えば失敗 |
