@@ -112,6 +112,24 @@ describe("csv: the file of a ref dataset", () => {
     expect(onError.mock.calls).toEqual([[cause]]);
   });
 
+  test("an onError that throws does not turn the failure into a rejection", async () => {
+    const outcome = await exportRefCsv({
+      collectRows: async () => ({ rows: makeRows(0, 3), total: 3, truncated: false }),
+      block,
+      columns,
+      sort,
+      filters,
+      signal: new AbortController().signal,
+      save: () => {
+        throw new Error("createObjectURL is blocked");
+      },
+      onError: () => {
+        throw new Error("the host's onError broke");
+      },
+    });
+    expect(outcome).toBe("failed");
+  });
+
   test("a page that fails is not reported twice: collectRows already told the developer", async () => {
     const onError = mock<(error: unknown) => void>(() => {});
     const outcome = await exportRefCsv({

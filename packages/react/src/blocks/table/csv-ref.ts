@@ -48,7 +48,11 @@ export async function exportRefCsv({
     save({ filename: csvFileName(block.title, block.id), text: toCsv(columns, collected.rows) });
   } catch (error) {
     // Nobody else knows: e.g. a sandboxed iframe that blocks the download.
-    onError?.(error);
+    try {
+      onError?.(error);
+    } catch {
+      // a throwing callback must not replace the cause: the function still returns
+    }
     return "failed";
   }
   return collected.truncated ? "truncated" : "done";
