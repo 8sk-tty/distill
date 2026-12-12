@@ -415,7 +415,7 @@ table.t td.ph{white-space:nowrap;width:1%}
      <tr data-v="1"><td data-l="フィールド"><code>$schema</code> / <code>version</code></td><td data-l="仕様">エディタでの補完と、スキーマのバージョン判定</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="フィールド"><code>minRenderer</code></td><td data-l="仕様">文書が必要とする Distill の最低バージョン（0章）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="フィールド"><code>meta</code> 基本</td><td data-l="仕様">title, subtitle, generatedAt, locale, currency, timezone（既定 UTC。日付が閲覧場所でずれないよう v0.1 に前倒し）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-     <tr data-v="2"><td data-l="フィールド"><code>meta</code> 拡張</td><td data-l="仕様">period（対象期間）, author, tags, confidentiality（表紙とフッターに表示）</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
+     <tr data-v="2"><td data-l="フィールド"><code>meta</code> 拡張</td><td data-l="仕様">period（対象期間）, author, confidentiality（表紙とフッターに表示）。tags は入れない（ADR 0002）</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
      <tr data-v="1"><td data-l="フィールド"><code>datasets</code></td><td data-l="仕様">データの定義。ブロックからはキーで参照する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="1"><td data-l="フィールド"><code>root</code></td><td data-l="仕様">ルートのコンテナブロック。子は <code>children</code></td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
      <tr data-v="2"><td data-l="フィールド"><code>filters</code></td><td data-l="仕様">フィルタの定義（6章）。v0.1 では中身があっても受け付けて無視し、警告を出す（0章）</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
@@ -470,7 +470,8 @@ table.t td.ph{white-space:nowrap;width:1%}
     <tr data-v="1"><td data-l="フィールド"><code>title</code> / <code>description</code></td><td data-l="仕様">見出しと補足</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="フィールド"><code>dataset</code></td><td data-l="仕様"><code>datasets</code> のキーを指す</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="フィールド"><code>layout</code> 基本</td><td data-l="仕様">型は v0.1 で最終形に固定：<code>{ colSpan, narrow?, medium?, dashboard?, report?, slides? }</code>。各上書きは colSpan・order を持つ（hidden は narrow / medium だけ。モードごとの表示切替は visibility を使う）。v0.1 で描画に使うのは colSpan・dashboard・report の colSpan（order は v0.2 から）。優先順位は narrow / medium ＞ モード別（dashboard / report）＞ 基本の colSpan。report の流し込みでは、半分幅のブロックを前から2つずつ組にし、余った1つは半分幅のまま左に寄せる</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-    <tr data-v="2"><td data-l="フィールド"><code>layout</code> 拡張</td><td data-l="仕様"><code>rowSpan</code>, <code>minHeight</code>。narrow / medium の上書きを描画に反映する</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
+    <tr data-v="2"><td data-l="フィールド"><code>layout</code> 拡張</td><td data-l="仕様">narrow / medium の上書きを描画に反映する</td><td data-l="フェーズ" class="ph"><i class="v v2">v0.2</i></td></tr>
+    <tr data-v="3"><td data-l="フィールド"><code>layout</code> 高さ</td><td data-l="仕様"><code>rowSpan</code>, <code>minHeight</code></td><td data-l="フェーズ" class="ph"><i class="v v3">v0.3</i></td></tr>
     <tr data-v="1"><td data-l="フィールド"><code>visibility</code></td><td data-l="仕様">表示するモード（dashboard / report / slides）。省略時はすべてに表示。<code>"slides"</code> の値は v0.1 で予約</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="フィールド"><code>layout.slides</code></td><td data-l="仕様">スライド用のレイアウト上書き。v0.4 の最終形の型（すべて省略可）で v0.1 から定義し、v0.1 では無視する。型は共通の上書きに template を足したもの（8章）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="フィールド"><code>print</code></td><td data-l="仕様">共通の print オブジェクトを v0.1 で定義する。<code>maxRows</code>（table のみ、v0.1 で反映）、<code>breakBefore</code>（直前で改ページ）・<code>keepTogether</code>（ページをまたがせない）（全ブロック、v0.2 で反映）</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
@@ -528,7 +529,8 @@ table.t td.ph{white-space:nowrap;width:1%}
     <li data-v="1"><span>ソート、列フォーマット、200行超で仮想スクロール</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>ref はスクロールに合わせて追加取得し、離れたページは破棄</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>行の高さは固定（セル内で折り返さない）。印刷上限 print.maxRows はこのブロックに置く</span><i class="v v1">v0.1</i></li>
-    <li data-v="2"><span>列の固定、合計行、行のグループ化</span><i class="v v2">v0.2</i></li>
+    <li data-v="2"><span>列の固定、合計行</span><i class="v v2">v0.2</i></li>
+    <li data-v="3"><span>行のグループ化</span><i class="v v3">v0.3</i></li>
     <li data-v="3"><span>条件付き書式（しきい値で色を変える）</span><i class="v v3">v0.3</i></li>
     <li data-v="2"><span>CSV出力</span><i class="v v2">v0.2</i></li>
     <li data-v="4"><span>セル内のスパークライン・バー</span><i class="v v4">v0.4</i></li></ul></div>
@@ -538,7 +540,7 @@ table.t td.ph{white-space:nowrap;width:1%}
     <li data-v="6"><span>claims による数値照合（データと食い違えば警告）</span><i class="v v6">v0.6</i></li></ul></div>
    <div class="blk" data-v="1"><h4>markdown <i class="v v1">v0.1</i></h4><p>自由記述の文章。生のHTMLは無効。</p><ul>
     <li data-v="1"><span>見出し・リスト・強調・リンク・表（remark-gfm）。画像は不可、リンクは http / https / mailto のみ</span><i class="v v1">v0.1</i></li>
-    <li data-v="2"><span>リンク先URLの許可リスト</span><i class="v v2">v0.2</i></li></ul></div>
+    <li data-v="9"><span>リンク先URLの許可リスト</span><i class="v v9">v0.9</i></li></ul></div>
    <div class="blk" data-v="1"><h4>custom <i class="v v1">v0.1</i></h4><p><code>{ type: "custom", name, props }</code> の形で書く。登録時に渡したZodスキーマで props を検証する。</p><ul>
     <li data-v="1"><span>defineBlock で登録。受け取る値は BlockComponentProps（13章）で固定</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>名前の重複は登録時にエラー</span><i class="v v1">v0.1</i></li>
