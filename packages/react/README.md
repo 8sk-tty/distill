@@ -2,8 +2,8 @@
 
 集計済みデータと AI の考察テキストを 1 つの JSON で受け取り、ダッシュボードと A4 レポートを毎回同じ結果で描画する React ライブラリ。集計・LLM の呼び出し・サーバー側の PDF 生成はしない（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）。
 
-- バージョンは v0.1。スライド（`mode="slides"`）は未対応で、`report` として描画して警告を出す
-- ESM 専用。`"use client"` はこのパッケージの出力にだけ付く
+- v0.2 の内容を書く。スライド（`mode="slides"`）は未対応で、`report` として描画して警告を出す
+- ESM 専用。`"use client"` はこのパッケージの出力に付く（`@8sk-tty/distill-schema` と CLI には付かない）
 - サーバー側で使う関数（`parseDocument` など）は [`@8sk-tty/distill-schema`](../schema/README.md) から import する
 
 ## インストール
@@ -54,7 +54,8 @@ export function Report({ document }: { document: unknown }) {
 | `resolvers` | `Record<string, Resolver>` | 省略可 | `ref` データセットの取得関数（`sourceKey` で引く） |
 | `blocks` | `BlockDefinition[]` | 省略可 | カスタムブロック |
 | `locale` | `string` | 省略可 | `meta.locale` より優先 |
-| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択と表の並び順。`state` を渡すと制御された状態になる |
+| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）。`state` を渡すと制御された状態になる |
+| `csvExport` | `boolean` | 省略可 | `true` で表に CSV の書き出しボタンを出す。既定は `false`（[CSV の書き出し](#csv-の書き出し)） |
 | `onReady` / `onError` | 関数 | 省略可 | 描画完了（`{ errors }`）と診断・エラーの通知 |
 | `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000 |
 | `scrollElement` | `HTMLElement \| null` | 省略可 | 狭い画面の仮想化テーブルが使う、ホスト側のスクロール要素。`null` は「まだ付いていない」（最大 1 秒待つ）。渡さなければブロック内でスクロールする |
@@ -87,11 +88,12 @@ import "@8sk-tty/distill/styles.css";
 | フィールド | 必須 | 内容 |
 |---|---|---|
 | `version` | 必須 | `"1"` |
-| `meta` | 必須 | `title`（必須）、`subtitle`、`generatedAt`（ISO 8601、オフセット付き）、`locale`、`currency`（ISO 4217 の大文字 3 文字）、`timezone` |
-| `root` | 必須 | `grid` または `switch` のブロック |
+| `meta` | 必須 | `title`（必須）、`subtitle`、`generatedAt`（ISO 8601、オフセット付き）、`locale`、`currency`（ISO 4217 の大文字 3 文字）、`timezone`、`period`（`{ from, to }`、どちらも `YYYY-MM-DD` で両端を含む）、`author`、`confidentiality`（どちらも 1〜100 文字）。`period`・`author`・`confidentiality` は表紙に出る |
+| `root` | 必須 | `grid` または `switch` のブロック。`stack` と `section` は置けない |
 | `datasets` | 省略可 | データセット名 → データセット |
-| `filters` | 省略可 | v0.1 では受け付けるが適用しない（警告）。v0.2 で反映 |
-| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver） |
+| `filters` | 省略可 | 絞り込み（[フィルタ](#フィルタ)） |
+| `report` | 省略可 | 印刷の表紙とページ番号: `cover`、`pageNumbers`（どちらも既定 `false`）。[表紙とページ番号](#表紙とページ番号) |
+| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.2 の機能を使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
 | `$schema` | 省略可 | JSON Schema の場所 |
 | `x-*` | 省略可 | 文書・ブロック・データセット・列に置ける拡張キー。無視される |
 
@@ -102,15 +104,18 @@ import "@8sk-tty/distill/styles.css";
 | `type` | 役割 | `props` |
 |---|---|---|
 | `grid` | 12 列のグリッド（コンテナ） | `columns`（`12` のみ、省略可）。`children` が必須 |
-| `switch` | 切り替え（コンテナ） | `control`（必須: `tabs` / `select` / `segmented`。v0.1 の `segmented` は警告つきで `tabs` として描く）、`label`、`printAs`（`all` / `current` / `hide`）、`defaultValue`。`children` が必須 |
+| `stack` | 縦または横に並べる（コンテナ） | `direction`（`vertical` / `horizontal`、既定 `vertical`）、`gap`（`none` / `sm` / `md` / `lg`、既定 `md`）、`align`（`start` / `center` / `end` / `stretch`、既定 `stretch`）。`children` が必須。子の `colSpan` は無視する |
+| `section` | 見出し付きのまとまり（コンテナ） | `numbered`（既定 `true`）。見出しは `title`。子は `grid` と同じ 12 列で並ぶ。`children` が必須 |
+| `page_break` | 印刷の改ページ | `props` は無い |
+| `switch` | 切り替え（コンテナ） | `control`（必須: `tabs` / `select` / `segmented`。`segmented` は警告つきで `tabs` として描く）、`label`、`printAs`（`all` / `current` / `hide`）、`defaultValue`。`children` が必須 |
 | `kpi_grid` | KPI タイル | `items`（必須）: `label`、`value`（数値または `null`）、`format`、`sentiment`、`comparisons` |
 | `chart` | チャート | `chartType`、`x`、`series`（1 件以上: `field`、`label`、`format`）、`stacked`。`dataset` が必須 |
-| `table` | 表 | `columns`（表示する列のキー）、`defaultSort`（`field`、`dir`）。`dataset` が必須 |
+| `table` | 表 | `columns`（表示する列のキー）、`defaultSort`（`field`、`dir`）、`totalRow`、`frozenColumns`、`mobile`、`csv`（[表の機能](#表の機能)）。`dataset` が必須 |
 | `insight` | AI の考察 | `summary`（必須）、`highlights`、`concerns`（各 `{ text }` の配列、省略または `null`） |
 | `markdown` | Markdown | `content`（必須）。生の HTML は無効 |
 | `custom` | 利用者定義 | `name`（必須）と、`defineBlock` で決めた `props` |
 
-- `layout`: `colSpan`（1〜12）と、モード別の上書き `layout.dashboard.colSpan` / `layout.report.colSpan` が v0.1 で反映される。`layout.narrow` / `layout.medium` / `layout.slides` と `order` は受け付けるが反映しない
+- `layout`: `colSpan`（1〜12）、モード別の上書き（`layout.dashboard` / `layout.report` の `colSpan` と `order`）、画面幅別の上書き（`layout.narrow` / `layout.medium` の `colSpan`・`order`・`hidden`）が反映される。`layout.slides` は受け付けるが反映しない
 - `chartType` の値: `bar` / `line` / `area` / `pie` / `donut` / `scatter` / `heatmap` / `funnel` / `waterfall`。v0.1 で描けるのは `bar` / `line` / `area` だけで、残りは予約値（代替表示と警告）
 - `insight` を LLM に書かせるときは `@8sk-tty/distill-schema` の `insightSchema`（全キー必須、無いものは `null`）を厳格な構造化出力に使う。`{ id, type: "insight", props }` で包んで文書に入れる
 
@@ -130,14 +135,24 @@ import "@8sk-tty/distill/styles.css";
 
 ```ts
 const resolvers = {
-  orders: async ({ page, pageSize, sort, purpose, signal }) => ({
-    rows, // この 1 ページ分の行
-    total, // 全体の行数（必須）
-  }),
+  orders: async ({ page, pageSize, sort, filters, purpose, signal }) => {
+    // purpose は v1 の中で値が増えることがある。知らない値は断る
+    if (purpose !== "screen" && purpose !== "print" && purpose !== "export") {
+      throw new Error(`unsupported purpose: ${String(purpose)}`);
+    }
+    return {
+      rows, // この 1 ページ分の行
+      total, // 全体の行数（必須）
+    };
+  },
 };
 ```
 
-`page` は 0 始まり。`purpose` は `"screen"` または `"print"`。`sort` は表示中の列だけに整えられて渡る。`signal` は並び替えやスクロールで不要になった取得の中断に使う。
+- `page` は 0 始まり
+- `sort` は表示中の列だけに整えられて渡る
+- `filters` は、取りにいくデータセットに結びついた、値のある有効なフィルタだけ（無ければ省略）。形は[フィルタ](#フィルタ)
+- `purpose` は `"screen"`（画面）・`"print"`（印刷）・`"export"`（CSV の書き出し）。**`"export"` は v0.2 で足された値**で、`never` の検査をする網羅的な `switch` は v0.2 でコンパイルできなくなる。既定の枝を置いて、知らない値は断る。断ったときは resolver の失敗と同じ代替表示になる
+- `signal` は並び替えやスクロールで不要になった取得の中断に使う
 
 ### 整形（`format`）
 
@@ -149,11 +164,126 @@ const resolvers = {
 
 ### 印刷のオプション（`print`）
 
-表ブロックの `print.maxRows`（印刷する最大行数。超えた分は「他 N 件」の注記）だけが v0.1 で効く（表以外のブロックでは無視される）。`breakBefore` / `keepTogether` は型だけ定義済みで、反映は後の版。
+- `maxRows`: 表ブロックの印刷する最大行数。超えた分は「他 N 件」の注記になる（表以外のブロックでは無視される）。CSV の書き出しの上限とは別
+- `breakBefore`: `true` でそのブロックの前で改ページする。トップレベルの section（祖先に section も横並びの stack も無いもの）の 2 つ目以降のうち、全幅の列にあるものは、書かなくても前で改ページする。その section に `false` を書くと、この既定の改ページが止まる
+- `keepTogether`: `true` でそのブロックを 1 ページの中に収める。1 ページより高いときは切らずにページで分けて描く
+
+## フィルタ
+
+文書の `filters` に書いた絞り込みは、dashboard モードの画面ではブロックの上のフィルタバーになる。report モードと印刷では、バーの代わりに、かかっているフィルタの一覧が先頭に出る。
+
+```json
+{
+  "filters": [
+    {
+      "id": "region",
+      "type": "select",
+      "label": "地域",
+      "options": ["東京", "大阪"],
+      "defaultValue": "東京",
+      "bindings": [{ "dataset": "orders", "field": "region" }]
+    }
+  ]
+}
+```
+
+| `type` | 値 | 結びつけられる列 | 一致の規則 |
+|---|---|---|---|
+| `select` | 文字列 | string / number | 等しい値 |
+| `multi_select` | 文字列の配列 | string / number | どれかに一致 |
+| `date_range` | `{ from?, to? }`（`YYYY-MM-DD`。片側だけも可） | date / datetime | 両端を含む。datetime 列は `meta.timezone` での日の境界で比べる |
+| `search` | 文字列 | string | 大文字小文字を区別しない部分一致。結びついた列のどれかに一致 |
+
+- フィルタどうしは AND。空の値（`""`・`[]`・`{}`・空白だけの search）は絞り込まない
+- 絞り込まれるのは `dataset` を持つブロック（chart・table・custom）。KPI と insight は絞り込まない
+- `options` を省くと、結びついた inline のデータセットの値から作る。`ref` だけに結びついた `select` / `multi_select` は選択肢が要る
+- inline のデータセットは Renderer が絞り込む。`ref` は resolver に `filters` を渡す
+- 値の決まり方: 制御しない場合は、最初の描画で `defaultState.filters` ＞ `filter.defaultValue`。`state` を渡す場合は `state.filters` が正本で、そこに無い id は値なし（`defaultValue` も使わない）。`onStateChange` と `getState()` は検査の後の値を返す
+- `state.filters` は URL などから来る信用できない値として検査される。文書に無い id（`filter_state_unknown`）や、type に合わない値・選択肢に無い値・正しくない日付・200 文字を超える search（`filter_state_invalid`）は捨てられ、診断として通知される
+- 印刷（`purpose: "print"`）も、検査の後の同じフィルタで絞り込む。かかっているフィルタは印刷の先頭に一覧で出る
+- 表の合計行は、そのデータセットにフィルタがかかっている間は隠れる（[表の機能](#表の機能)）
+
+### resolver に渡る `filters`
+
+```ts
+type ResolvedFilter = {
+  id: string;
+  type: "select" | "multi_select" | "date_range" | "search";
+  conditions: ResolvedCondition[]; // 1 つの filter の中は OR、filters どうしは AND
+};
+type ResolvedCondition =
+  | { field: string; op: "eq"; value: string | number }
+  | { field: string; op: "in"; value: (string | number)[] }
+  | { field: string; op: "range"; value: { gte?: string; lt?: string } } // 下端を含み上端を含まない
+  | { field: string; op: "contains"; value: string }; // 大文字小文字を区別しない
+```
+
+- `value` は string 列なら文字列、number 列なら数値。`range` は date 列でも datetime 列でも `{ gte?, lt? }`。date 列は `YYYY-MM-DD` で、`lt` は選んだ終わりの日の翌日。datetime 列は `meta.timezone` での日の境界を、オフセット付き ISO 8601 の時刻にしたもの
+- `op` と `type` は v1 の中で値が増えることがある。分岐には既定の枝を置き、知らない値は断る
+- `field` は文書が書いた列のキー。**SQL などに直接埋め込まない**。`sourceKey` ごとの許可リストで実際の列に対応づけ（`sort[].field` も同じ）、値はパラメータで渡す。`contains` を `LIKE` で実装するときは `%`・`_` とエスケープ文字をエスケープする
+- フィルタは認可の境界ではない。何を見せてよいかは resolver が決める（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）
+
+## CSV の書き出し
+
+`<DistillRenderer csvExport />` のときだけ、表の上に書き出しのボタンが出る（既定は出ない）。文書の表の `props.csv: false` はその表だけ止める。文書だけで書き出しを有効にすることはできない。ボタンは画面だけで、印刷には出ない。
+
+- **inline のデータセット**: 文書にある全行を書き出す（上限なし）
+- **`ref` のデータセット**: resolver を `purpose: "export"` で呼び、全ページを 0 ページ目から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。失敗の原因は `onError` に届く
+- **中身**: 表示している列を、今の並び順とフィルタで書き出す。値は整形しない（日付は ISO、数値はそのまま、欠損と列の型に合わない値は空）。合計行は含めない。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。ファイル名はブロックの `title`（無ければ `id`）＋ `.csv`
+- **数式の無効化**: 見出しとセルのどちらも、`=` `+` `-` `@`（全角・小字形を含む）、`−`（U+2212）、タブ・CR・LF のどれかで始まる文字列には、先頭に `'` を足す（数値には足さない）
+
+### resolver を書く人へ
+
+- **認可の判断は開発者のもの**: `purpose` を見ない resolver は、書き出しに画面と同じデータを返す。`csvExport` を有効にすることは、その表のデータを全ページ書き出させてよいという判断になる。書き出しを記録・禁止したい resolver は `purpose === "export"` を見る
+- **ページの取り方**: `pageSize` は Renderer が決め、約束しない（どの `pageSize` にも応える）。`pageSize` より多い行を返したページは先頭の `pageSize` 行に切る。集めた行が `min(total, 10,000)` に達したら止める
+- **行が足りないと失敗**: どのページも（最後のページを含む）、返った行が `min(pageSize, total − それまでに集めた行数, 10,000 − それまでに集めた行数)` より少ないと、書き出しは失敗してファイルを作らない。終わる前に空のページを返した場合も同じ。書き出し中に `total` が減ったら、新しい `total` で同じ規則を当てる
+- **書き出し中のデータの変化**: ページ番号で取るので、書き出し中にデータが変わると、行が重なったり抜けたりする
+
+## 表の機能
+
+`table` の `props`:
+
+| フィールド | 内容 |
+|---|---|
+| `totalRow` | `{ label?, values }`。合計行。`label` の既定は「合計」（`en` は `Total`）。`values` は列のキー → 値（文字列・数値・`null`） |
+| `frozenColumns` | 左から固定する列の数（0 以上の整数、既定 0） |
+| `mobile` | `"scroll"`（既定）または `"cards"`。`"cards"` は狭い画面で行をカードで並べる |
+| `csv` | `false` でこの表だけ CSV の書き出しを止める（既定 `true`。`csvExport` が有効なときだけ意味を持つ） |
+
+- **合計行**: 文書に書いた値をそのまま出す（ライブラリは合計しない）。`label` は表示している最初の列に出る（`values` にその列のキーがあっても使わない）。値には列の `format` が当たり、列の型に合わない値は欠損として出る。そのデータセットにフィルタがかかっている間は隠れる（書いた合計と行が合わなくなるため）。CSV には含まれない。印刷で `maxRows` により行を打ち切っても出る
+- **固定列**: 表示している列の数より 1 少ない数までに丸められる（少なくとも 1 列は動く）。**狭い画面（narrow）では `frozenColumns` を無視する**（固定列が画面より広いと、ほかの列に届かないため）
+- **カード表示**: `mobile: "cards"` は狭い画面の画面表示だけが対象。カード一覧の高さが 8,000,000 px を超える（ブラウザが 1 つの要素に許す高さを超えて、末尾のカードに届かなくなる）行数・列数のときは、`"cards"` でも行の表示にする。行の数が分かるまで（最初の読み込み中）も行の表示
+
+## stack と section
+
+- `stack`: 子を縦（既定）または横に並べる。横は子を等分の幅で 1 行に並べ（折り返さない）、狭い画面では縦に並ぶ。子の `colSpan` は無視する
+- `section`: `title` を見出しにしたまとまり。`numbered`（既定 `true`）のとき、section だけを数えて `1`、`1.1`、`1.1.1` と番号を振る。LLM に書かせる `title` には番号を書かせない（番号が重なる）。見出しは h2 から始まり、入れ子ごとに 1 段下がって h6 で止まる。`title` の無い section と `numbered: false` の section は番号を持たず、数えない
+- 何も描画しないブロック（そのモードの `visibility` で除かれたもの、描画する子が無いコンテナなど）は、枠も番号も取らない
+- `root` には置けない（`grid` か `switch` だけ）。入れ子の深さは 32 まで
+- `page_break`: dashboard の画面では何も描画しない。report の画面では破線を出し、印刷ではその位置で改ページする（dashboard モードの印刷でも）。横並びの `stack` の下では、画面でも何も描画しない（印刷では行の前の 1 つの改ページになる。下の「印刷の規則」を参照）
+## 表紙とページ番号
+
+文書の `report` で、印刷にだけ効く。どちらも既定は `false`（v0.1 の文書は今までどおり印刷される）。
+
+- `report.cover: true`: 印刷の先頭に表紙を付ける。`meta.title` を見出しにして、`period`・`author`・`generatedAt`・`confidentiality` のうち書いてあるものを並べる（`subtitle` は出ない）。表紙の後は必ず改ページする
+- `report.pageNumbers: true`: 印刷の各ページの右下に `n / N` を出す。総ページ数は表紙を含めて数え、表紙には番号を出さない。`meta.confidentiality` があれば左下にも出る
+- 表紙とページ番号は、印刷ボタンと `target="print"` の経路だけに出る。Ctrl+P では出ない（[印刷](#印刷)）。ページの余白に文字を出せないブラウザでは、ページ番号は出ない（[既知の制約](#既知の制約)）
+
+## `minRenderer`
+
+v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・表の追加フィールドなど）を使う文書には、`"minRenderer": "0.2.0"` を書くことを勧める（必須ではない）。書いておくと、`minRenderer` を判定する古い Renderer が開いたときに「Distill 0.2 以上が必要」の案内が出る（描けるものは描く）。書かないと、0.1 の Renderer では `section` が中身ごと 1 つの代替表示になり、`page_break` は未知のブロックとして見える。CLI（[`@8sk-tty/distill-cli`](../cli/README.md)）は、v0.2 の機能を使っていて `minRenderer` が無い文書に警告を出す。
 
 ## 印刷
 
-3 通りで印刷できる。どれも A4 の同じ木を描く。
+3 通りで印刷できる。A4 のレイアウトの規則（改ページ・見出し・分割）は 3 経路で同じ。違うのは、描画するモードと、表紙・ページ番号・余白の文字が出るかどうか。
+
+| 経路 | 描画するモード | 表紙・ページ番号・余白の文字 |
+|---|---|---|
+| 印刷ボタン | 常に report | 出る |
+| `target="print"` | `DistillRenderer` の `mode` | 出る |
+| Ctrl+P | `DistillRenderer` の `mode` | 出ない |
+
+`visibility` は、その経路のモードで判定される。そのため `mode="dashboard"` の Renderer で `visibility` を使う文書は、印刷ボタンとほかの 2 経路とで、印刷されるブロックが違うことがある（そこから決まる section の番号や既定の改ページの数も変わる）。
 
 1. **印刷ボタン**: `useDistillPrint` で、ボタンから `print()` を呼ぶ。ホストの画面は印刷中だけ隠れ、Distill の無いページの印刷には影響しない
 
@@ -176,15 +306,25 @@ const resolvers = {
    ```
 
 2. **`target="print"`**: 印刷用の木をそのまま画面に出す。サーバー側で Playwright などの `page.pdf()` に渡す用途（`data-distill-ready="true"` を待ってから PDF にする）
-3. **Ctrl+P（ブラウザ標準の印刷）**: ホストの画面は隠さず、Distill の部分だけが `beforeprint` で印刷向けに描き直され、`afterprint` で元に戻る
+3. **Ctrl+P（ブラウザ標準の印刷）**: ホストの画面は隠さず、Distill の部分だけが `beforeprint` で印刷向けに描き直され、`afterprint` で元に戻る。ホストのページも一緒に印刷されて総ページ数が合わなくなるため、表紙とページ番号は出さない
+
+印刷の規則:
+
+- フィルタがかかっているときは、印刷の先頭に、かかっているフィルタの一覧が出る。印刷ボタンと `target="print"` では、`ref` のデータセットを `purpose: "print"` で、画面と同じフィルタをかけて取り直す。Ctrl+P では resolver を呼び直さない。印刷されるのは、画面に読み込み済みの `ref` の行（先頭から切れ目なく続く分、`print.maxRows` まで）だけで、スクロールしていない分は含まれない
+- トップレベルの section は、2 つ目以降のうち全幅の列にあるものが前で改ページする（`print.breakBefore` で変えられる）。入れ子の section は改ページせず流し込む
+- 見出しをページの末尾に取り残さない。半分幅 2 つの組がページの境目にかかったら、組ごと次のページへ送る。続けて並んだ改ページは 1 つにまとめる
+- **横並びの `stack` の下の改ページ**: 横並びの `stack` の下にある `page_break`（`print.breakBefore: true` も同じ。深さは問わない）は、その位置では改ページせず、最も外側の横並びの `stack` の前の 1 つの改ページになる。行の中にも後にも改ページは入らない。行の末尾に `page_break` を置くと、その行が次のページへ移るだけで、行の後ろのブロックは移らない
+- **検証した規模**: 1 つの文書に section 7 つ・ブロック 30（入れ物と `page_break` を含み、チャート 4・表 3 もある）を置き、印刷で 3 ページ以上になるサンプル（`samples/clean/section-print-long.json`）で、空白のページが出ないこと、見出しがページの末尾に残らないことを `target="print"` の経路で確かめている（`e2e/tests/pages.spec.ts`）。これより大きい文書の確認と、ほかの 2 経路・1 ページより高いブロックでの確認は別に取っていない
 
 ## 既知の制約
 
-1. **Ctrl+P（ブラウザ標準の印刷。印刷ボタンではない）**: チャートがページの幅から約 15px はみ出すことがある（v0.2 で直す。印刷ボタンには影響しない）
-2. **`afterprint` が届かないブラウザでの Ctrl+P**（iOS Safari / Android は未確認）: ダイアログを閉じても、再読み込みするまで印刷用の表示が画面に残る
-3. **React の描画中・コミット中（`useLayoutEffect` やクラスのライフサイクルなど）に `window.print()` を呼ぶ**: 印刷用の木ではなく画面の木が印刷される。イベントハンドラの中か、コミットの後に呼ぶ
-4. **印刷ボタンの準備中（実測で約 0.3 秒）に Ctrl+P を押す**: 中途半端な状態のページが印刷される
-5. **手動の印刷確認の状況**: [docs/print-check.md](../../docs/print-check.md)（Chrome は確認済み。Safari / Firefox / iOS は未確認）
+1. **`afterprint` が届かないブラウザでの Ctrl+P**（iOS Safari / Android は未確認）: ダイアログを閉じても、再読み込みするまで印刷用の表示が画面に残る
+2. **React の描画中・コミット中（`useLayoutEffect` やクラスのライフサイクルなど）に `window.print()` を呼ぶ**: 印刷用の木ではなく画面の木が印刷される。イベントハンドラの中か、コミットの後に呼ぶ
+3. **印刷ボタンの準備中（実測で約 0.3 秒）に Ctrl+P を押す**: 中途半端な状態のページが印刷される
+4. **手動の印刷確認の状況**: [docs/print-check.md](../../docs/print-check.md)（Chrome は確認済み。Safari / Firefox / iOS は未確認）
+5. **ページ番号と余白の文字**: ページの余白のボックス（`@bottom-right` など）に対応しないブラウザでは出ない
+6. **複数選択のフィルタ**: 開いた一覧の中でタッチ・ペンの `pointerup` が失われると（ブラウザが `pointerup` を届けない場合）、その後に一覧の外をマウスで押しても一覧が開いたままになることがある。Esc か、もう一度選択のボタンを押して閉じる
+7. **CSV の書き出し**: 書き出し中に並び順やフィルタを変えると、終わりの通知（書き出した・上限で切った・失敗した）は出ない。書き出しは続き、成功すれば、始めたときの並び順とフィルタでファイルが保存される。通知を出したいときは、書き出しが終わるまで並び順とフィルタを変えない
 
 ## 関連
 

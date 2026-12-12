@@ -30,7 +30,7 @@ const parsed = parseDocument(json);
 
 - **既定は寛容な検証**。文書全体が失敗するのは、文書がオブジェクトでない・`version` が `"1"` でない・`root` が無い、の 3 つだけ。それ以外は、不正なブロック・データセット・フィールドだけを無効にして診断を返す（[ADR 0002](../../docs/adr/0002-schema-v1.md) A）
 - **厳格モード**（`{ strict: true }`）: 未知のキーや前方互換のための許容もエラーにする。Playground・CLI・公開する JSON Schema と同じ基準
-- `{ rendererVersion: "0.1.0" }` を渡すと、文書の `minRenderer` と比べた結果が `rendererSatisfied` に入る
+- `{ rendererVersion: "0.2.0" }` を渡すと、文書の `minRenderer` と比べた結果が `rendererSatisfied` に入る（満たさないときは `renderer_too_old`）。`minRenderer` は、v0.2 の機能を使う文書に `"0.2.0"` を書くことを勧める（必須ではない。[互換性](#互換性)）
 - カスタムブロックは `{ blocks: [defineSchemaBlock({ name, props })] }` で渡す。登録されていない名前の `custom` ブロックは代替表示になる
 - LLM に `insight` ブロックを書かせるときは `insightSchema`（全キー必須、無いものは `null`）と `insightJsonSchema()` を使う
 
@@ -51,11 +51,28 @@ const parsed = parseDocument(json);
 - `$id` は `https://8sk-tty.github.io/distill/schema/v1.json`（まだ公開していない）。版ごとに固定した `v1.0.0.json` は v1.0 で出す
 - リポジトリの `schema/v1.json` と同じ内容。スキーマを変えたら `pnpm --filter @8sk-tty/distill-schema generate:json-schema` で作り直す
 
+## v0.2 で増えた診断
+
+次のコードは寛容な検証では警告、厳格モードではエラーになる（前方互換のための許容と同じ扱い）。どれも該当する部分だけを捨てて、文書全体は失敗しない。
+
+| コード | 出るとき | 捨てるもの |
+| --- | --- | --- |
+| `period_invalid` | `meta.period` が暦に無い日付、または `from` が `to` より後 | `meta.period` |
+| `filter_duplicate_id` | `filters` の `id` が重複している | 重複したフィルタすべて |
+| `filter_binding_invalid` | `bindings` の `dataset` が無い・使えない、列が無い、列の型がフィルタに合わない、number 列に結びつけた `options` が数値でない、`options` を省いた select 系が inline のデータセットに結びついていない | その結びつき（1 つも残らなければフィルタごと） |
+| `filter_default_invalid` | `defaultValue` が型に合わない、`options` に無い、暦に無い日付、`from` が `to` より後 | `defaultValue` |
+
+- 描画側が `state.filters` を検査して出す `filter_state_unknown`・`filter_state_invalid` は、スキーマの検証ではなく Renderer の診断（[`@8sk-tty/distill` の README](../react/README.md#フィルタ)）
+- 0.1.0 の厳格モードを通っていた文書でも、`filters` に重複した `id` や不備のある `bindings`・`defaultValue` があれば、新しく厳格モードで落ちる（寛容な検証では警告で、そのフィルタか値だけが無効になる）
+- ブロックの入れ子は 32 段まで。超えた部分は `block_invalid`。`root` は `grid` か `switch` だけ（`root_not_container`）
+
 ## 互換性
 
 **ブロック種別と列挙値は v1 の中で増えることがある。網羅的な分岐には既定の枝を置く。**
 
 v1 の中で許す変更は、省略可能なフィールドの追加、新しいブロック種別の追加、既存の列挙値への値の追加だけ。古い Renderer は知らない種別・値を持つ最小の単位だけを代替表示にする。
+
+v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・表の追加フィールドなど）を使う文書には、`"minRenderer": "0.2.0"` を書くことを勧める。書いておくと、0.1 の Renderer が開いたときに「Distill 0.2 以上が必要」と案内できる。書かなくても検証は通る。
 
 ## 関連
 
