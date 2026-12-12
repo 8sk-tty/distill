@@ -59,7 +59,7 @@ function advise(
   let problem = "";
   if (declared !== undefined) problem = ` (the declared "${declared}" is lower)`;
   else if (present) problem = " (the declared value cannot be read)";
-  let message = `"minRenderer": "${V02_MIN_RENDERER}" is required for v0.2 features${problem}: this document uses features that older renderers cannot show (${features.join(", ")})`;
+  let message = `"minRenderer": "${V02_MIN_RENDERER}" is recommended for v0.2 features${problem}: this document uses features that older renderers cannot show (${features.join(", ")})`;
   // Without the flag, following the advice would fail with `renderer_too_old`.
   if (rendererVersion !== undefined && compareSemver(rendererVersion, V02_MIN_RENDERER) < 0)
     message += `. Then also pass --renderer-version ${V02_MIN_RENDERER}, because this check compares against ${rendererVersion}`;
