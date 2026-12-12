@@ -544,8 +544,7 @@ table.t td.ph{white-space:nowrap;width:1%}
    <div class="blk" data-v="1"><h4>custom <i class="v v1">v0.1</i></h4><p><code>{ type: "custom", name, props }</code> の形で書く。登録時に渡したZodスキーマで props を検証する。</p><ul>
     <li data-v="1"><span>defineBlock で登録。受け取る値は BlockComponentProps（13章）で固定</span><i class="v v1">v0.1</i></li>
     <li data-v="1"><span>名前の重複は登録時にエラー</span><i class="v v1">v0.1</i></li>
-    <li data-v="1"><span>既定では初回描画で完了扱い。非同期で読み込むものは defineBlock({ async: true }) にして reportSettled を呼ぶ</span><i class="v v1">v0.1</i></li>
-    <li data-v="2"><span>コアのブロックの差し替え（Renderer の設定で行い、スキーマは変えない）</span><i class="v v2">v0.2</i></li></ul></div>
+    <li data-v="1"><span>既定では初回描画で完了扱い。非同期で読み込むものは defineBlock({ async: true }) にして reportSettled を呼ぶ</span><i class="v v1">v0.1</i></li></ul></div>
    <div class="blk" data-v="3"><h4>callout <i class="v v3">v0.3</i></h4><p>注意書きや補足。info / warning / success の3種類。</p><ul><li data-v="3"><span>tone, title, body</span><i class="v v3">v0.3</i></li></ul></div>
    <div class="blk" data-v="3"><h4>image <i class="v v3">v0.3</i></h4><p>ロゴや図を表示する。data URI か、許可したURLだけを受け付ける。</p><ul><li data-v="3"><span>src, alt, width, caption</span><i class="v v3">v0.3</i></li></ul></div>
    <div class="blk" data-v="2"><h4>page_break <i class="v v2">v0.2</i></h4><p>report では改ページ、slides では次の1枚への区切り。dashboard では何も表示しない。</p><ul><li data-v="2"><span>props なし</span><i class="v v2">v0.2</i></li></ul></div>
