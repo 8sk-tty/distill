@@ -15,6 +15,7 @@ import {
   type RenderContextValue,
   type SpanWidth,
 } from "../internal/contracts.ts";
+import { applyOrder } from "../layout/order.ts";
 import { orderWithBreaks, planGrid } from "../layout/plan.ts";
 import { FLOW_FULL, FLOW_HALF, widthFor } from "../layout/span.ts";
 import { visibleNodes } from "../layout/visible.ts";
@@ -120,8 +121,7 @@ export function computePrintBreaks(
         });
         if (!output) return;
         const all = output.printAs === "all";
-        // As in a grid: `order` moves the candidates that are drawn, a page-break-only one stays put.
-        for (const child of orderWithBreaks(childNodes, mode, "print")) {
+        for (const child of applyOrder(childNodes, mode, "print")) {
           const cell = output.plan.cells.find(({ candidate }) => candidate.node === child);
           if (!cell) {
             // A dropped candidate leaves no heading, but its page break stays where it was.

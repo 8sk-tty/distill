@@ -56,8 +56,7 @@ export function shownInOrder(
 
 /**
  * `shownInOrder` plus, in the flow, the containers that show nothing but hold a page break. The page
- * break calculation walks this list, for a grid, a section and the candidates of a switch that
- * prints them all. Such a container moves nothing: its own `order` is ignored, and
+ * break calculation walks this list. Such a container moves nothing: its own `order` is ignored, and
  * it comes after as many shown blocks as are written before it.
  */
 export function orderWithBreaks(
