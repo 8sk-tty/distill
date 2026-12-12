@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/v1.json",
   "version": "1",
+  "minRenderer": "0.2.0",
   "meta": {
     "title": "filters（v0.2 予約）",
     "locale": "ja-JP",
