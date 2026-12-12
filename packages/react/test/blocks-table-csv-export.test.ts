@@ -128,7 +128,12 @@ describe("csv: exportInlineCsv (the table with inline data)", () => {
   test("a save that works emits nothing", () => {
     const emit = events();
     const save = mock<(f: CsvFile) => void>(() => {});
-    exportInlineCsv({ build: () => file, save, onError: csvExportReporter(emit, "orders") });
+    const outcome = exportInlineCsv({
+      build: () => file,
+      save,
+      onError: csvExportReporter(emit, "orders"),
+    });
+    expect(outcome).toBe("done");
     expect(save.mock.calls).toEqual([[file]]);
     expect(emit).not.toHaveBeenCalled();
   });
@@ -155,3 +160,30 @@ describe("csv: a ref dataset's save failure arrives as kind export", () => {
     expect(emit.mock.calls).toEqual([[{ kind: "export", blockId: "tbl", error: cause }]]);
   });
 });
+
+  // The toolbar shows the failed note from this outcome, so it must not depend on the host's onError.
+  test("a failure comes back as the outcome, whatever the host's onError does", () => {
+    const fail = (): never => {
+      throw new Error("download blocked");
+    };
+    const throwingEmit = () => {
+      throw new Error("the host's onError broke");
+    };
+    const noEmit = () => {};
+    for (const emit of [noEmit, throwingEmit]) {
+      expect(
+        exportInlineCsv({
+          build: () => file,
+          save: fail,
+          onError: csvExportReporter(emit, "orders"),
+        }),
+      ).toBe("failed");
+      expect(
+        exportInlineCsv({
+          build: fail,
+          save: () => {},
+          onError: csvExportReporter(emit, "orders"),
+        }),
+      ).toBe("failed");
+    }
+  });

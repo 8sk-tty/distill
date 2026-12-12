@@ -511,6 +511,15 @@ describe("csv: the export button", () => {
     expect(buttonOf(render({ props: { csv: true } }))).toBeDefined();
   });
 
+  test("shown for inline data too, with a place to announce how the export went", () => {
+    // There before there is anything to say, or the first message is not announced; empty until a
+    // click fails (a failure must show even when the host passes no onError).
+    const html = render();
+    expect(buttonOf(html)).toContain('type="button"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).not.toContain(allMessages.en.csvFailed);
+  });
+
   test("shown for ref data, with a place to announce how the export went", () => {
     const data: DatasetState = {
       kind: "ref",

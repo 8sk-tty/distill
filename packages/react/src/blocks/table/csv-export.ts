@@ -25,7 +25,10 @@ export function csvExportReporter(
   };
 }
 
-/** The table with inline data: builds and saves the file; a failure goes to `onError`. */
+/**
+ * The table with inline data: builds and saves the file. A failure goes to `onError` and comes back
+ * as "failed", so the toolbar can say so on screen whether or not the host listens.
+ */
 export function exportInlineCsv({
   build,
   save,
@@ -34,12 +37,14 @@ export function exportInlineCsv({
   build: () => CsvFile;
   save: (file: CsvFile) => void;
   onError: (error: unknown) => void;
-}): void {
+}): "done" | "failed" {
   try {
     save(build());
   } catch (error) {
     onError(error);
+    return "failed";
   }
+  return "done";
 }
 
 interface LinkLike {

@@ -256,7 +256,8 @@ export type DistillErrorEvent =
   | { kind: "render"; blockId: string; error: unknown }
   /**
    * A CSV export failed while building or saving the file (a failing resolver is `resolver`).
-   * The table block is still shown; a `ref` table also says on screen that the export failed.
+   * The table block is still shown, and says on screen that the export failed (inline and `ref`
+   * tables alike, whether or not `onError` is set).
    */
   | { kind: "export"; blockId: string; error: unknown }
   /** A resolver call failed. */

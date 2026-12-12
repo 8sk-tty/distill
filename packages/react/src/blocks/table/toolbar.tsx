@@ -83,6 +83,70 @@ function ExportButton({
   );
 }
 
+/**
+ * The button with a place for what became of the last export (inline and ref tables alike). The
+ * place is on screen before there is anything to say, or the first message is not announced.
+ */
+function ExportBar({
+  block,
+  messages,
+  note,
+  busy,
+  onClick,
+}: {
+  block: TableBlockOf;
+  messages: Messages;
+  note: string;
+  busy?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <div className="ds:flex ds:flex-wrap ds:items-center ds:justify-end ds:gap-2 ds:pb-2">
+      <span aria-live="polite" className="ds:text-sm ds:text-muted-fg">
+        {note}
+      </span>
+      <ExportButton block={block} messages={messages} busy={busy} onClick={onClick} />
+    </div>
+  );
+}
+
+/**
+ * The button of an inline table. A failed export (building or saving the file) says so next to the
+ * button even when the host passes no `onError`; the cause goes to `onError` as kind "export".
+ */
+function InlineExport({
+  context,
+  block,
+  columns,
+  messages,
+  data,
+}: {
+  context: RenderContextValue;
+  block: TableBlockOf;
+  columns: readonly Column[];
+  messages: Messages;
+  data: InlineDatasetState;
+}) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <ExportBar
+      block={block}
+      messages={messages}
+      note={failed ? messages.csvFailed : ""}
+      onClick={() => {
+        // The next click starts over: the note is about the last one.
+        setFailed(
+          exportInlineCsv({
+            build: () => csvFile({ block, columns, data }),
+            save: download,
+            onError: csvExportReporter(context.emit, block.id),
+          }) === "failed",
+        );
+      }}
+    />
+  );
+}
+
 /** The button of a ref table, with what became of the last export next to it. */
 function RefExport({
   context,
@@ -156,17 +220,13 @@ function RefExport({
   }[status];
 
   return (
-    <div className="ds:flex ds:flex-wrap ds:items-center ds:justify-end ds:gap-2 ds:pb-2">
-      <span aria-live="polite" className="ds:text-sm ds:text-muted-fg">
-        {note}
-      </span>
-      <ExportButton
-        block={block}
-        messages={messages}
-        busy={status === "exporting"}
-        onClick={() => void start()}
-      />
-    </div>
+    <ExportBar
+      block={block}
+      messages={messages}
+      note={note}
+      busy={status === "exporting"}
+      onClick={() => void start()}
+    />
   );
 }
 
@@ -193,20 +253,13 @@ export function TableToolbar({
   }
   if (data?.kind === "inline") {
     return (
-      <div className="ds:flex ds:justify-end ds:pb-2">
-        <ExportButton
-          block={block}
-          messages={messages}
-          onClick={() => {
-            // Reported as kind "export"; the table stays. There is no note on screen for inline tables.
-            exportInlineCsv({
-              build: () => csvFile({ block, columns, data }),
-              save: download,
-              onError: csvExportReporter(context.emit, block.id),
-            });
-          }}
-        />
-      </div>
+      <InlineExport
+        context={context}
+        block={block}
+        columns={columns}
+        messages={messages}
+        data={data}
+      />
     );
   }
   if (data?.kind !== "ref" || block.dataset === undefined) return null;
