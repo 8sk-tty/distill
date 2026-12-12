@@ -5,6 +5,7 @@
 - 改訂: 2026-12-10（D 節: v0.2 の追加）
 - 改訂: 2026-12-10（D-8。提案、この PR で承認）
 - 改訂: 2026-12-12（A-8・D-2・D-4・D-6・D-8。提案、この PR で承認）
+- 改訂: 2026-12-12（フェーズ表記を docs/roadmap.md に合わせて訂正。型と規則は変えない）
 
 ## 背景
 文書はバッチ処理（LLM の構造化出力を含む）が作り、保存され、後から別の版の Renderer で開かれる。スキーマの形を後で変えると、保存済みの文書と利用者のバッチ処理の両方が壊れる。そこで v0.1 で形（データセットの分離、コンテナ、共通フィールド）を確定し、後のフェーズではブロックの種類と省略可能なフィールドだけを足す。あわせて、新しい版で書かれた文書を古い Renderer が読んでも、文書全体を失敗させない規則を決める。
@@ -70,7 +71,7 @@ type Filter = {
 type Dataset =
   | { type: "inline"; columns: Column[]; rows: Row[]; [k: `x-${string}`]: unknown }
   | { type: "ref"; sourceKey: string; columns: Column[]; [k: `x-${string}`]: unknown }    // 列定義は ref でも必須
-  | { type: "url"; [k: string]: unknown };   // v0.3 の予約。v0.1 は使えないデータセットとして扱い、参照するブロックを代替表示
+  | { type: "url"; [k: string]: unknown };   // v0.5 の予約。v0.1 は使えないデータセットとして扱い、参照するブロックを代替表示（2026-12-12 訂正: 版はロードマップに合わせる）
 
 type Column = {
   key: string;
@@ -86,7 +87,7 @@ type Row = Record<string, string | number | boolean | null>;   // 列の key を
 ```
 - 値の表現: date は `YYYY-MM-DD`（タイムゾーン変換しない暦日）、datetime はオフセット付き ISO 8601（`meta.timezone` で表示）、number は JSON の数値、欠損は `null`
 - 行の扱い（本 ADR で確定。inline と resolver の行で同じ）: 列のキーが無いセルは `null` と同じ欠損として扱う。列定義に無いキーは無視する（警告なし）。値が列の型に合わないセル（number 列の文字列、不正な日付など）は欠損として表示し、警告を出す。セルの型はスキーマの構造の検証では見ない（5万行規模の文書を読み込み時に全件検査しないため）。表示は列の型ごとの整形で行い、欠損は「—」
-- transform（v0.2）は後から足す。url データセットは v0.1 で type を予約し、中身の型は v0.3 で定義する（2026-12-10 改訂: D 参照）
+- transform（v0.3）は後から足す。url データセットは v0.1 で type を予約し、中身の型は v0.5 で定義する（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-10 改訂: D 参照）
 
 #### 整形（format）
 Intl に渡すオプションのうち、許可したキーと値の範囲だけを受け付ける。範囲外は警告して既定値で描く（描画を落とさない）。本 ADR で確定:
@@ -119,7 +120,7 @@ type BlockBase = {
   visibility?: ("dashboard" | "report" | "slides")[];   // 省略時はすべて。"slides" は v0.1 で予約
   print?: PrintOptions;
   props?: unknown;                      // 種類ごとに定義
-  // source / footnote は v0.2、when は v0.3 で追加
+  // source / footnote は v0.3、when は v0.5 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
   [k: `x-${string}`]: unknown;
 };
 
@@ -131,8 +132,8 @@ type Layout = {
   medium?: LayoutOverride & { hidden?: boolean };   // v0.2 で反映
   dashboard?: LayoutOverride;
   report?: LayoutOverride;
-  slides?: LayoutOverride & { template?: "cover" | "hero" | "two-column" | "kpi-chart" };  // v0.3 で反映
-  // rowSpan / minHeight は v0.2 で追加
+  slides?: LayoutOverride & { template?: "cover" | "hero" | "two-column" | "kpi-chart" };  // v0.4 で反映（2026-12-12 訂正: 版はロードマップに合わせる）
+  // rowSpan / minHeight は v0.3 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
 };
 type LayoutOverride = { colSpan?: number; order?: number };   // order は v0.2 で反映
 
@@ -162,7 +163,7 @@ type Switch = ContainerBlock & {
 };
 // 候補名は子の title（無ければ id）。子の colSpan は無視する
 ```
-stack・section（v0.2）、repeat（v1.0）は新しいブロック種別として足す。
+stack・section（v0.2）、repeat（v0.6）は新しいブロック種別として足す。（2026-12-12 訂正: 版はロードマップに合わせる）
 
 #### v0.1 のブロック
 ```ts
@@ -173,7 +174,7 @@ type KpiItem = {
   format?: Format;
   sentiment?: "positive" | "negative" | "neutral";   // 本 ADR で確定。省略時は neutral
   comparisons?: Comparison[];                         // v0.1 は先頭の1件だけ表示
-  // sparkline / target は v0.2 で追加
+  // sparkline / target は v0.3 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
 };
 type Comparison = {
   label?: string;
@@ -188,13 +189,13 @@ type Chart = BlockBase & {
   dataset: string;                          // v0.1 は inline だけ（ref は読み込み時の検証で拒否）
   props: {
     chartType: "bar" | "line" | "area"
-      | "pie" | "donut"                                  // v0.2 で反映（予約）
-      | "scatter" | "heatmap" | "funnel" | "waterfall";  // v0.3 で反映（予約）
+      | "pie" | "donut"                                  // v0.3 で反映（予約）（2026-12-12 訂正: 版はロードマップに合わせる）
+      | "scatter" | "heatmap" | "funnel" | "waterfall";  // v0.4 で反映（予約）（2026-12-12 訂正: 版はロードマップに合わせる）
     // 予約の値は、反映前の Renderer では代替表示にして警告する
     x: string;                              // 列の key。データから推測しない
     series: { field: string; label?: string; format?: Format }[];   // 1件以上
     stacked?: boolean;                      // 本 ADR で確定。既定 false
-    // 複合グラフ・二軸・参照線・注釈は v0.2 で追加
+    // 複合グラフ・二軸・参照線・注釈は v0.3 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
   };
 };
 
@@ -204,7 +205,7 @@ type Table = BlockBase & {
   props?: {
     columns?: string[];                     // 本 ADR で確定。表示する列の key と順番。省略時・空配列は全列
     defaultSort?: { field: string; dir: "asc" | "desc" }[];   // 本 ADR で確定。表示する列だけを指せる
-    // 列固定・合計行・グループ化・条件付き書式・mobile は v0.2 で追加
+    // 列固定・合計行・mobile は v0.2、グループ化・条件付き書式は v0.3 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
   };
 };
 
@@ -217,7 +218,7 @@ type InsightProps = {
   summary: string;
   highlights?: { text: string }[] | null;   // 文書側は省略も null も受け付ける
   concerns?: { text: string }[] | null;
-  // refs は v0.2、claims は v1.0 で追加
+  // refs は v0.3、claims は v0.6 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
 };
 
 type Markdown = BlockBase & { type: "markdown"; props: { content: string } };   // content の名前は本 ADR で確定
@@ -226,7 +227,7 @@ type Markdown = BlockBase & { type: "markdown"; props: { content: string } };   
 type Custom = BlockBase & { type: "custom"; name: string; props?: unknown };
 // props は defineBlock で登録した Zod スキーマで検証する。未登録の name は代替表示
 ```
-callout・image・page_break・divider（v0.2）は新しいブロック種別として足す。（2026-12-10 改訂: D 参照）
+page_break（v0.2）、callout・image・divider（v0.3）は新しいブロック種別として足す。（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-10 改訂: D 参照）
 
 - KPI の比較（2026-12-09 修正）: `kind: "relative"` の `value` は比率で書く（0.124 = 12.4%）。`format` が無いときは項目の format ではなく、符号付きの % 小数1桁（`{ style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" }`）で描く。項目の format（通貨や件数）で比率を描くと意味が変わるため。`kind: "absolute"` は項目の format で描き、項目の format が `signDisplay` を指定していなければ `signDisplay: "exceptZero"` を足して符号を付ける（これも修正前の「項目の format」からの変更）
 
@@ -269,7 +270,7 @@ type Resolver = (q: {
   // filters は v0.2 で省略可能フィールドとして追加
 }) => Promise<{ rows: Row[]; total: number }>;
 ```
-- ページ番号方式の要求と応答（`total` 必須）は変えない。v0.2 のカーソル方式（`cursor` / `nextCursor`）は、ページ番号方式とは別の分岐（またはデータセット側で選ぶ別の取得方式）として足し、既存の型の意味を変えない（2026-12-10 改訂: D 参照）
+- ページ番号方式の要求と応答（`total` 必須）は変えない。v0.3 のカーソル方式（`cursor` / `nextCursor`）は、ページ番号方式とは別の分岐（またはデータセット側で選ぶ別の取得方式）として足し、既存の型の意味を変えない（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-10 改訂: D 参照）
 
 ### C. フェーズごとの扱いのまとめ
 | 区分 | 対象 |
@@ -278,8 +279,8 @@ type Resolver = (q: {
 | v0.1 で型を定義し、後で反映 | layout.narrow / medium / slides、order、print.breakBefore / keepTogether、visibility の "slides"、control の "segmented" |
 | v0.1 で型を定義し、受け付けて無視（警告）。v0.2 で反映 | filters |
 | 後のフェーズで省略可能フィールドとして追加 | meta の period / author / tags / confidentiality、theme、source / footnote、when、layout の rowSpan / minHeight、KPI の sparkline / target、chart の拡張、table の拡張、insight の refs / claims、transform（2026-12-10 改訂: D 参照） |
-| 後のフェーズで新しいブロック種別として追加 | stack、section、callout、image、page_break、divider（v0.2）、repeat（v1.0）（2026-12-10 改訂: D 参照） |
-| v0.1 で列挙値を予約し、後で反映 | chartType（pie / donut は v0.2、scatter / heatmap / funnel / waterfall は v0.3）、データセットの type（url、v0.3） |
+| 後のフェーズで新しいブロック種別として追加 | stack、section、page_break（v0.2）、callout、image、divider（v0.3）、repeat（v0.6）（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-10 改訂: D 参照） |
+| v0.1 で列挙値を予約し、後で反映 | chartType（pie / donut は v0.3、scatter / heatmap / funnel / waterfall は v0.4）、データセットの type（url、v0.5）（2026-12-12 訂正: 版はロードマップに合わせる） |
 
 未対応の機能の扱い（2026-12-08 追記）：v1 として正しいが、その版の Renderer がまだ描けないもの（予約した chartType の値、`url` データセット、v0.2 より前の `filters`、`control: "segmented"`、`mode: "slides"`）は、schema パッケージでは診断を出さない。代替表示や警告は Renderer が出す。schema パッケージは v1 の形の検証に徹し、Renderer の版ごとの対応状況を持たない。
 
@@ -511,7 +512,7 @@ v1 の詳細設計（`docs/design/v1/`）のうち、この ADR の規則に触�
   - 選択肢を省いた select / multi_select が url のデータセットにだけ結びついているときは、ref だけに結びついたときと同じに `filter_binding_invalid` とする。url の行は読み込みの後に届くので、読み込み時に選択肢を作れないため。inline にも結びついていれば、D-5 のとおり inline の値から作る。
   - url の結びつけを schema が検査し始めるので、0.4 までの厳格モードを通っていた文書が通らなくなる場合がある。上と同じ 0.5.0 の changeset に書く。
 - **url のデータセットとグラフ**: chart は inline に加えて url のデータセットを参照できる（0.5 から）。ref のデータセットは v1 でも chart では使えない（B の「ref は読み込み時の検証で拒否」を変えない）。そのため、ref のデータセットにかかわるクロスフィルタと repeat は表だけに当てはまる（m5.md・m6.md）。
-- **slides の `page_break`**（D-4 の追加）: slides では、grid・縦並びの stack・section の直接の子のとき、その位置で次の 1 枚に送る（スライドの境目）。section の中なら、次の 1 枚はその section の「続き」になる。続けて並んだ `page_break` は 1 つにまとめ、まとまりの先頭と末尾のものは何もしない。switch の候補では何もしない。何も描画しないコンテナの中のものと、横並びの stack の下の扱いは M3 で決める（2026-12-12 改訂、W3 (a)(b)）。
+- **slides の `page_break`**（D-4 の追加）: slides では、grid・縦並びの stack・section の直接の子のとき、その位置で次の 1 枚に送る（スライドの境目）。section の中なら、次の 1 枚はその section の「続き」になる。続けて並んだ `page_break` は 1 つにまとめ、まとまりの先頭と末尾のものは何もしない。switch の候補では何もしない。何も描画しないコンテナの中のものと、横並びの stack の下の扱いは M4 で決める（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-12 改訂、W3 (a)(b)）。
 - **section の番号とフィルタの状態**（D-4 の改訂）: D-4 の「番号はモードと、画面か印刷かごとに、読み込んだ木から決める」に、M5 の `when`（filter の状態でブロックを出し分ける条件）を加える。
   - `when` で隠れた section は数えず、中身がすべて `when` で隠れた section は空の section と同じに扱う。番号は D-5 の検査後の filter の状態で決まり、filter を変えると変わる。
   - 印刷は、印刷を始めた時点の検査後の状態で決める（`target="print"` で最初から印刷するときは最初の状態）。
@@ -541,3 +542,4 @@ v1 の詳細設計（`docs/design/v1/`）のうち、この ADR の規則に触�
 - （2026-12-10）D の型・既定値・診断のコード（`filter_duplicate_id` / `filter_binding_invalid` / `filter_default_invalid` / `period_invalid` / `filter_state_unknown` / `filter_state_invalid`）は v0.2 の公開で v1 の中では変えられなくなる。`schema/v1.json` を作り直し、すべての新しいフィールドに正しい・不正なテスト用 JSON を先に書く。`insightSchema` は変えない。Renderer 側の型（`FilterValue` / `FilterState` / `ResolvedFilter` / `ResolvedCondition` / `purpose: "export"` / `csvExport`）も同じく変えられなくなる
 - （2026-12-10）実装の作業で直すもの: `packages/react/src/types.ts` 冒頭の「省略可能なフィールドだけを足す」の注記（B の改訂に合わせる）、型の README の「resolver の分岐には既定の枝を置く」の注記、0.2.0 の changeset（厳格モードの新しいエラーと、網羅的な switch がコンパイルできなくなること）
 - （2026-12-10）設計書の食い違う箇所（5章の `filters?: FilterState` など）は M2 の文書の作業で直す
+- （2026-12-12）「v0.x で反映」「v0.x で追加」などの版の表記を、docs/roadmap.md の版（M2 = v0.2、M3 = v0.3 …）に合わせて訂正した。直したのは版の表記だけで、型・規則・意味は変えていない。版の正本はロードマップ
