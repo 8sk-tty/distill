@@ -137,7 +137,8 @@ function RefExport({
       filters,
       signal: controller.signal,
       save: download,
-      // The same channel as a block that throws while rendering.
+      // Building or saving the file failed: reported as kind "render" (see DistillErrorEvent);
+      // the table stays and the note says the export failed.
       onError: (error) => context.emit({ kind: "render", blockId: block.id, error }),
     });
     running.current = null;
