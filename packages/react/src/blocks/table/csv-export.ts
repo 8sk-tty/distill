@@ -1,5 +1,6 @@
-// Saving the CSV file and reporting a failure (ADR 0002 D-6). The DOM is passed in, so none of this
-// needs a browser to be tested.
+// Saving the CSV file, reporting a failure, and the "failed" note of a table with inline data: which
+// rows it belongs to and when it is announced again (ADR 0002 D-6). The DOM is passed in, so none of
+// this needs a browser to be tested.
 import type { DistillErrorEvent } from "../../types.ts";
 import type { CsvFile } from "./csv.ts";
 
