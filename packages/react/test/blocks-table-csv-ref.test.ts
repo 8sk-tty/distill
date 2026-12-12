@@ -87,6 +87,67 @@ describe("csv: the file of a ref dataset", () => {
     expect(h.onResolverError).not.toHaveBeenCalled();
   });
 
+  test("a save that throws after the rows arrived: failed, and onError gets the cause", async () => {
+    const cause = new Error("createObjectURL is blocked");
+    const collectRows: CollectRows = async () => ({
+      rows: makeRows(0, 3),
+      total: 3,
+      truncated: false,
+    });
+    const save = mock<(file: CsvFile) => void>(() => {
+      throw cause;
+    });
+    const onError = mock<(error: unknown) => void>(() => {});
+    const outcome = await exportRefCsv({
+      collectRows,
+      block,
+      columns,
+      sort,
+      filters,
+      signal: new AbortController().signal,
+      save,
+      onError,
+    });
+    expect(outcome).toBe("failed");
+    expect(onError.mock.calls).toEqual([[cause]]);
+  });
+
+  test("an onError that throws does not turn the failure into a rejection", async () => {
+    const outcome = await exportRefCsv({
+      collectRows: async () => ({ rows: makeRows(0, 3), total: 3, truncated: false }),
+      block,
+      columns,
+      sort,
+      filters,
+      signal: new AbortController().signal,
+      save: () => {
+        throw new Error("createObjectURL is blocked");
+      },
+      onError: () => {
+        throw new Error("the host's onError broke");
+      },
+    });
+    expect(outcome).toBe("failed");
+  });
+
+  test("a page that fails is not reported twice: collectRows already told the developer", async () => {
+    const onError = mock<(error: unknown) => void>(() => {});
+    const outcome = await exportRefCsv({
+      collectRows: async () => {
+        throw new Error("down");
+      },
+      block,
+      columns,
+      sort,
+      filters,
+      signal: new AbortController().signal,
+      save: () => {},
+      onError,
+    });
+    expect(outcome).toBe("failed");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   test("aborted while a page is on its way: no file", async () => {
     const h = harness({ total: 250 });
     const controller = new AbortController();

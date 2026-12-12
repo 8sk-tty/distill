@@ -17,6 +17,7 @@ export async function exportRefCsv({
   filters,
   signal,
   save,
+  onError,
 }: {
   collectRows: CollectRows;
   block: { id: string; title?: string | undefined; dataset: string };
@@ -25,21 +26,34 @@ export async function exportRefCsv({
   filters: ResolvedFilter[];
   signal: AbortSignal;
   save: (file: CsvFile) => void;
+  /** Gets what `toCsv` or `save` threw. `collectRows` reports its own failures. */
+  onError?: ((error: unknown) => void) | undefined;
 }): Promise<RefExportOutcome> {
+  let collected: Awaited<ReturnType<CollectRows>>;
   try {
-    const { rows, truncated } = await collectRows(block.dataset, {
+    collected = await collectRows(block.dataset, {
       cap: CSV_REF_MAX_ROWS,
       blockId: block.id,
       sort,
       filters,
       signal,
     });
-    // The abort can come after the last page has arrived.
-    if (signal.aborted) return "aborted";
-    save({ filename: csvFileName(block.title, block.id), text: toCsv(columns, rows) });
-    return truncated ? "truncated" : "done";
   } catch {
     // `collectRows` has told the developer why.
     return signal.aborted ? "aborted" : "failed";
   }
+  // The abort can come after the last page has arrived.
+  if (signal.aborted) return "aborted";
+  try {
+    save({ filename: csvFileName(block.title, block.id), text: toCsv(columns, collected.rows) });
+  } catch (error) {
+    // Nobody else knows: e.g. a sandboxed iframe that blocks the download.
+    try {
+      onError?.(error);
+    } catch {
+      // a throwing callback must not replace the cause: the function still returns
+    }
+    return "failed";
+  }
+  return collected.truncated ? "truncated" : "done";
 }

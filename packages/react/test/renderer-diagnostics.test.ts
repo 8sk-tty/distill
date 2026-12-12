@@ -327,6 +327,35 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
     expect(plan.event?.kind).toBe("diagnostics");
     expect(sent(plan.event)).toEqual(["unsupported_chart_type"]);
   });
+  test("a switch default naming an unregistered custom block reaches the event (the renderer always parses with a registry)", () => {
+    const r = safeParseDocument(
+      {
+        version: "1",
+        meta: { title: "t" },
+        root: {
+          id: "root",
+          type: "grid",
+          children: [
+            {
+              id: "s",
+              type: "switch",
+              props: { control: "tabs", defaultValue: "c" },
+              children: [
+                { id: "a", type: "markdown", props: { content: "a" } },
+                { id: "c", type: "custom", name: "unregistered", props: {} },
+              ],
+            },
+          ],
+        },
+      },
+      { rendererVersion: VERSION, blocks: [] },
+    );
+    if (!r.success) throw new Error("did not parse");
+    expect(sent(planStaticEmit(undefined, r, [], 1, "dashboard").event)).toEqual([
+      "switch_default_not_found",
+      "unknown_custom_block",
+    ]);
+  });
   test("no event when the combined list is empty", () => {
     expect(
       planStaticEmit(undefined, load("clean/kpi-dashboard"), [], 1, "dashboard").event,

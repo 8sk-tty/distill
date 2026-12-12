@@ -198,7 +198,7 @@ const resolvers = {
 - 絞り込まれるのは `dataset` を持つブロック（chart・table・custom）。KPI と insight は絞り込まない
 - `options` を省くと、結びついた inline のデータセットの値から作る。`ref` だけに結びついた `select` / `multi_select` は選択肢が要る
 - inline のデータセットは Renderer が絞り込む。`ref` は resolver に `filters` を渡す
-- 値の決まり方: 制御しない場合は、最初の描画で `defaultState.filters` ＞ `filter.defaultValue`。`state` を渡す場合は `state.filters` が正本で、そこに無い id は値なし（`defaultValue` も使わない）。`onStateChange` と `getState()` は検査の後の値を返す
+- 値の決まり方: 制御しない場合は、最初の描画で `defaultState.filters` ＞ `filter.defaultValue`。`state.filters` を渡す場合は `state.filters` が正本で、そこに無い id は値なし（`defaultValue` も使わない）。フィルタが制御されるのは `state.filters` を渡したときだけで、`state` だけを渡して `filters` が無い（または `filters: null` の）ときは制御されず、制御しない場合と同じく `defaultState.filters` ＞ `filter.defaultValue` になる。`onStateChange` と `getState()` は検査の後の値を返す
 - `state.filters` は URL などから来る信用できない値として検査される。文書に無い id（`filter_state_unknown`）や、type に合わない値・選択肢に無い値・正しくない日付・200 文字を超える search（`filter_state_invalid`）は捨てられ、診断として通知される
 - 印刷（`purpose: "print"`）も、検査の後の同じフィルタで絞り込む。かかっているフィルタは印刷の先頭に一覧で出る
 - 表の合計行は、そのデータセットにフィルタがかかっている間は隠れる（[表の機能](#表の機能)）
@@ -228,7 +228,7 @@ type ResolvedCondition =
 `<DistillRenderer csvExport />` のときだけ、表の上に書き出しのボタンが出る（既定は出ない）。文書の表の `props.csv: false` はその表だけ止める。文書だけで書き出しを有効にすることはできない。ボタンは画面だけで、印刷には出ない。
 
 - **inline のデータセット**: 文書にある全行を書き出す（上限なし）
-- **`ref` のデータセット**: resolver を `purpose: "export"` で呼び、全ページを 0 ページ目から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。失敗の原因は `onError` に届く
+- **`ref` のデータセット**: resolver を `purpose: "export"` で呼び、全ページを 0 ページ目から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。resolver の失敗の原因は `kind: "resolver"` で `onError` に届く。行を集めた後にファイルの組み立てや保存（ダウンロードの開始）が失敗したとき（例: sandbox 付きの iframe がダウンロードを止める）も、表は残り、画面には「失敗した」と出て、原因は `kind: "render"` で `onError` に届く（`blockId` は表のブロック）
 - **中身**: 表示している列を、今の並び順とフィルタで書き出す。値は整形しない（日付は ISO、数値はそのまま、欠損と列の型に合わない値は空）。合計行は含めない。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。ファイル名はブロックの `title`（無ければ `id`）＋ `.csv`
 - **数式の無効化**: 見出しとセルのどちらも、`=` `+` `-` `@`（全角・小字形を含む）、`−`（U+2212）、タブ・CR・LF のどれかで始まる文字列には、先頭に `'` を足す（数値には足さない）
 
@@ -260,7 +260,8 @@ type ResolvedCondition =
 - `section`: `title` を見出しにしたまとまり。`numbered`（既定 `true`）のとき、section だけを数えて `1`、`1.1`、`1.1.1` と番号を振る。LLM に書かせる `title` には番号を書かせない（番号が重なる）。見出しは h2 から始まり、入れ子ごとに 1 段下がって h6 で止まる。`title` の無い section と `numbered: false` の section は番号を持たず、数えない
 - 何も描画しないブロック（そのモードの `visibility` で除かれたもの、描画する子が無いコンテナなど）は、枠も番号も取らない
 - `root` には置けない（`grid` か `switch` だけ）。入れ子の深さは 32 まで
-- `page_break`: dashboard の画面では何も描画しない。report の画面では破線を出し、印刷ではその位置で改ページする（dashboard モードの印刷でも）。横並びの `stack` の下では、画面でも何も描画しない（印刷では行の前の 1 つの改ページになる。下の「印刷の規則」を参照）
+- `page_break`: dashboard の画面では何も描画しない。report の画面では破線を出し、印刷ではその位置で改ページする（dashboard モードの印刷でも）。横並びの `stack` の下では、画面でも何も描画しない（印刷では行の前の 1 つの改ページになる。下の「印刷の規則」を参照）。縦並びの `stack` や `grid` の子が `page_break` だけ（入れ子の中も含めて）のときも、その入れ物は画面で何も描画せず、report の破線も出さない。印刷での改ページは残る
+
 ## 表紙とページ番号
 
 文書の `report` で、印刷にだけ効く。どちらも既定は `false`（v0.1 の文書は今までどおり印刷される）。

@@ -252,7 +252,10 @@ export type DistillErrorEvent =
   | { kind: "fatal"; diagnostics: Diagnostic[] }
   /** Parser and renderer diagnostics, once per document / mode change. */
   | { kind: "diagnostics"; diagnostics: (Diagnostic | RendererDiagnostic)[] }
-  /** A block threw while rendering; it shows a fallback. */
+  /**
+   * A block threw while rendering; it shows a fallback. Also a CSV export that failed while
+   * building or saving the file: the table stays and its export note says it failed.
+   */
   | { kind: "render"; blockId: string; error: unknown }
   /** A resolver call failed. */
   | { kind: "resolver"; blockId: string; sourceKey: string; error: unknown };
