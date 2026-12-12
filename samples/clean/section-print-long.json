@@ -1,6 +1,7 @@
 {
   "$schema": "../../schema/v1.json",
   "version": "1",
+  "minRenderer": "0.2.0",
   "meta": {
     "title": "Annual operations review",
     "locale": "en-US",

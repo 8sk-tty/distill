@@ -82,12 +82,21 @@ describe("not a v0.2 feature", () => {
 // Listed by name, not by `pending`: v0.2 samples drop that flag once they are implemented.
 const V01_SAMPLES = ["kpi-dashboard", "monthly-report", "ref-table"];
 
-test("the v0.1 samples use none of them", async () => {
-  for (const name of V01_SAMPLES) {
-    expect(Object.keys(manifest.clean)).toContain(name);
-    const sample = await Bun.file(
-      `${import.meta.dirname}/../../../samples/clean/${name}.json`,
-    ).json();
-    expect(findV02Features(sample)).toEqual([]);
+const sampleFeatures = async (name: string) =>
+  findV02Features(
+    await Bun.file(`${import.meta.dirname}/../../../samples/clean/${name}.json`).json(),
+  );
+
+test.each(V01_SAMPLES)("the v0.1 sample %s uses none of them", async (name) => {
+  expect(Object.keys(manifest.clean)).toContain(name);
+  expect(await sampleFeatures(name)).toEqual([]);
+});
+
+test("every sample that uses none of them is listed as a v0.1 sample", async () => {
+  const unlisted: string[] = [];
+  for (const name of Object.keys(manifest.clean)) {
+    if (!V01_SAMPLES.includes(name) && (await sampleFeatures(name)).length === 0)
+      unlisted.push(name);
   }
+  expect(unlisted).toEqual([]);
 });

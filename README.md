@@ -8,6 +8,7 @@
 |---|---|---|
 | `@8sk-tty/distill` | React のレンダラー（ダッシュボード・A4 レポート・印刷） | [packages/react/README.md](packages/react/README.md) |
 | `@8sk-tty/distill-schema` | 文書の型・検証・JSON Schema（React に依存しない） | [packages/schema/README.md](packages/schema/README.md) |
+| `@8sk-tty/distill-cli` | 文書を検証する `distill` コマンド（非公開。このリポジトリから実行する） | [packages/cli/README.md](packages/cli/README.md) |
 
 ## 文書
 

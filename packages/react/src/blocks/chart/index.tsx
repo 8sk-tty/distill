@@ -1,5 +1,6 @@
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { flushSync } from "react-dom";
 import {
   Area,
   AreaChart,
@@ -13,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus, Tier } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
@@ -37,6 +39,7 @@ import {
   withLineStack,
   X_KEY,
   xFormatterKind,
+  measureZoomedAxisWidth,
   type ChartRow,
   type SupportedChartType,
 } from "./logic.ts";
@@ -105,6 +108,36 @@ function useReducedMotion(): boolean | undefined {
   return reduced;
 }
 
+/**
+ * An explicit y-axis width for a printed chart that is zoomed out; undefined leaves it automatic.
+ * It is applied as soon as the tick labels appear (a mutation observer, so before the browser lays
+ * out a Ctrl+P page), and the change restarts the settle timer, so readiness waits for it.
+ */
+function useZoomedAxisWidth(
+  plotRef: React.RefObject<HTMLDivElement | null>,
+  token: object,
+  enabled: boolean,
+): number | undefined {
+  const [axis, setAxis] = useState<{ token: object; width: number } | undefined>(undefined);
+  useIsomorphicLayoutEffect(() => {
+    const plot = plotRef.current;
+    if (!enabled || !plot) return;
+    let applied: number | undefined;
+    const correct = (apply: (change: () => void) => void) => {
+      const ticks = plot.querySelectorAll<SVGTextElement>(".recharts-yAxis-tick-labels text");
+      const width = measureZoomedAxisWidth(ticks);
+      if (width === undefined || width === applied) return;
+      applied = width;
+      apply(() => setAxis({ token, width }));
+    };
+    const observer = new MutationObserver(() => correct(flushSync));
+    observer.observe(plot, { subtree: true, childList: true, characterData: true });
+    correct((change) => change());
+    return () => observer.disconnect();
+  }, [plotRef, token, enabled]);
+  return axis?.token === token ? axis.width : undefined;
+}
+
 type Settled = { token: object; status: SettleStatus };
 
 export function Chart(props: BlockComponentProps<unknown>) {
@@ -158,6 +191,11 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const [settled, setSettled] = useState<Settled | undefined>(undefined);
   const [animationOffFor, setAnimationOff] = useState<object | undefined>(undefined);
   const plotRef = useRef<HTMLDivElement>(null);
+  const yAxisWidth = useZoomedAxisWidth(
+    plotRef,
+    token,
+    target === "print" && decision.view === "chart" && !waitingForMotion,
+  );
   // reportSettled is a fresh closure on most renders: read it through a ref, never as a dependency.
   const reportRef = useRef(reportSettled);
   useEffect(() => {
@@ -315,6 +353,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         screenHeight={screenChartHeight(tier)}
         label={presentText(block.title) ?? presentText(block.description) ?? labels.join(", ")}
         plotRef={plotRef}
+        yAxisWidth={yAxisWidth}
       />
     );
     body = (
@@ -351,6 +390,7 @@ interface PlotAreaProps {
   screenHeight: number;
   label: string;
   plotRef: React.RefObject<HTMLDivElement | null>;
+  yAxisWidth: number | undefined;
 }
 
 function PlotArea(p: PlotAreaProps) {
@@ -410,7 +450,7 @@ function PlotArea(p: PlotAreaProps) {
     />,
     <YAxis
       key="y"
-      width="auto"
+      width={p.yAxisWidth ?? "auto"}
       tick={TICK}
       tickLine={false}
       axisLine={false}

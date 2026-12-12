@@ -396,6 +396,76 @@ test.describe("the multi_select list", () => {
     await expect(ui.region).toHaveAttribute("aria-expanded", "true");
   });
 
+  test.describe("with two pointers down", () => {
+    /** As above, with a sender that says which pointer it is and where it presses. */
+    async function openForTwoPointers(page: Page) {
+      const ui = await openListWithStoppedClock(page);
+      const targets = {
+        inside: ui.choices.getByText("West", { exact: true }),
+        outside: ui.bar.getByText("Period", { exact: true }),
+      };
+      // By default a finger; the first one down (pointer 1) is the primary one.
+      const send = (
+        type: string,
+        where: keyof typeof targets,
+        pointerId: number,
+        { pointerType = "touch", isPrimary = pointerId === 1 } = {},
+      ) => targets[where].dispatchEvent(type, { pointerType, pointerId, isPrimary });
+      return { ...ui, send };
+    }
+
+    test("lifting the outside finger leaves it open while the other holds a choice", async ({
+      page,
+    }) => {
+      const ui = await openForTwoPointers(page);
+      await ui.send("pointerdown", "inside", 1);
+      await ui.send("pointerdown", "outside", 2);
+      await ui.send("pointerup", "outside", 2);
+      await page.clock.runFor(2000);
+      await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    });
+
+    test("a cancelled inside finger does not close it", async ({ page }) => {
+      const ui = await openForTwoPointers(page);
+      await ui.send("pointerdown", "inside", 1);
+      await ui.send("pointerdown", "outside", 2);
+      await ui.send("pointercancel", "inside", 1);
+      await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    });
+
+    test("a cancelled outside finger does not close it under another finger", async ({ page }) => {
+      const ui = await openForTwoPointers(page);
+      await ui.send("pointerdown", "inside", 1);
+      await ui.send("pointerdown", "outside", 2);
+      await ui.send("pointercancel", "outside", 2);
+      await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    });
+
+    test("the outside finger still closes it when it lifts after the inside one", async ({
+      page,
+    }) => {
+      const ui = await openForTwoPointers(page);
+      await ui.send("pointerdown", "outside", 1);
+      await ui.send("pointerdown", "inside", 2);
+      await ui.send("pointerup", "inside", 2);
+      await ui.send("pointerup", "outside", 1);
+      await page.clock.runFor(2000);
+      await expect(ui.region).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("a mouse click outside leaves it open while a finger holds a choice", async ({ page }) => {
+      const ui = await openForTwoPointers(page);
+      // A mouse is the primary pointer of its own type, even with a finger already down.
+      const mouse = { pointerType: "mouse", isPrimary: true };
+      await ui.send("pointerdown", "inside", 1);
+      await ui.send("pointerdown", "outside", 2, mouse);
+      await ui.send("pointerup", "outside", 2, mouse);
+      await ui.send("click", "outside", 2, mouse);
+      await page.clock.runFor(2000);
+      await expect(ui.region).toHaveAttribute("aria-expanded", "true");
+    });
+  });
+
   for (const pointerType of ["mouse", "pen"]) {
     test(`a ${pointerType} press outside closes it even without a click`, async ({ page }) => {
       const ui = await openList(page);

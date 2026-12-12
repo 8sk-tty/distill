@@ -40,12 +40,8 @@ const rootOf = (children: Raw[]) =>
   parseRoot({ version: "1", meta: { title: "t" }, root: container("grid", "root", children) });
 
 /** block id → "1.2", for the sections that have a number. */
-function numbersOf(
-  root: BlockNode,
-  mode: EffectiveMode = "dashboard",
-  rawNumbered?: Parameters<typeof numberSections>[2],
-): Record<string, string> {
-  const byPath = numberSections(root, mode, rawNumbered);
+function numbersOf(root: BlockNode, mode: EffectiveMode = "dashboard"): Record<string, string> {
+  const byPath = numberSections(root, mode);
   const out: Record<string, string> = {};
   const visit = (node: BlockNode) => {
     const number = byPath.get(node.path);
@@ -244,12 +240,12 @@ describe("fallback sections", () => {
 
   test("not counted when the raw props.numbered is false", () => {
     const raw = [dup({ props: { numbered: false } }), dup(), section("a")];
-    // The parsed node does not keep props, so the caller supplies the raw value.
-    const rawNumbered = (node: { path: string }) => {
-      const index = Number(/\[(\d+)\]$/.exec(node.path)?.[1]);
-      return (raw[index] as { props?: { numbered?: boolean } }).props?.numbered;
-    };
-    expect(numbersOf(rootOf(raw), "dashboard", rawNumbered)).toEqual({ dup: "1", a: "2" });
+    expect(numbers(raw)).toEqual({ dup: "1", a: "2" });
+  });
+
+  test('the string "false" is not a boolean: the section is counted', () => {
+    const bad = section("bad", [md("x")], { props: { numbered: "false" } });
+    expect(numbers([bad, section("a")])).toEqual({ bad: "1", a: "2" });
   });
 
   test("an invalid node of another type is not counted", () => {

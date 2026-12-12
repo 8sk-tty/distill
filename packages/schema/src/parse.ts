@@ -113,6 +113,8 @@ export interface InvalidBlockNode {
   id?: string;
   type?: string;
   title?: string;
+  /** raw `props.numbered`, kept only when it is a boolean */
+  numbered?: boolean;
   reason: DiagnosticCode;
   message: string;
 }
@@ -161,7 +163,13 @@ export interface ParseOptions {
   strict?: boolean;
   /** Version of `@8sk-tty/distill` doing the rendering (semver), checked against `minRenderer`. */
   rendererVersion?: string;
-  /** Registered custom blocks. Custom blocks whose name is not registered fall back. */
+  /**
+   * Registered custom blocks. A custom block whose name is not registered falls back and reports
+   * `unknown_custom_block`, whether or not `blocks` is passed. The only difference is the switch
+   * `defaultValue` check: with `blocks` left out, a `defaultValue` that names an unregistered custom
+   * block is accepted (the app that renders the document registers it, as with the CLI); with
+   * `blocks: []` or any list, it reports `switch_default_not_found`.
+   */
   blocks?: readonly SchemaBlockDefinition[];
 }
 
@@ -182,6 +190,8 @@ interface Ctx {
   strict: boolean;
   diagnostics: Diagnostic[];
   registry: Map<string, SchemaBlockDefinition>;
+  /** False when the caller gave no `blocks` at all (e.g. the CLI), so custom blocks cannot be checked. */
+  hasRegistry: boolean;
 }
 
 const SEMANTIC_CODES = new Set<DiagnosticCode>([
@@ -924,6 +934,8 @@ function invalidNode(
     if (typeof raw.id === "string" && raw.id !== "") node.id = blockId = raw.id;
     if (typeof raw.type === "string") node.type = raw.type;
     if (typeof raw.title === "string") node.title = raw.title;
+    if (isPlainObject(raw.props) && typeof raw.props.numbered === "boolean")
+      node.numbered = raw.props.numbered;
   }
   if (diagPath !== null) report(ctx, reason, diagPath, message, { blockId });
   return node;
@@ -1089,6 +1101,8 @@ function checkTree(
       message,
     };
     if (n.block.title !== undefined) out.title = n.block.title;
+    const numbered = (n.block as { props?: { numbered?: unknown } }).props?.numbered;
+    if (typeof numbered === "boolean") out.numbered = numbered;
     return out;
   };
 
@@ -1281,9 +1295,12 @@ function checkTree(
       case "switch": {
         const dv = b.props.defaultValue;
         if (dv !== undefined) {
-          const usable = n.children
-            .filter((c) => c.status === "ok")
-            .map((c) => (c as OkBlockNode).block.id);
+          // Without a registry (the CLI) an unknown custom block counts: the app that renders the
+          // document registers it. With one, "unknown" means the app did not, so it falls back.
+          const usable = n.children.map((c) => {
+            if (c.status === "ok") return c.block.id;
+            return !ctx.hasRegistry && c.reason === "unknown_custom_block" ? c.id : undefined;
+          });
           if (!usable.includes(dv)) {
             report(
               ctx,
@@ -1315,6 +1332,7 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
     strict: options.strict ?? false,
     diagnostics: [],
     registry: new Map((options.blocks ?? []).map((b) => [b.name, b])),
+    hasRegistry: options.blocks !== undefined,
   };
 
   if (!isPlainObject(input)) {

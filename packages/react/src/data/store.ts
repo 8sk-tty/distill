@@ -390,7 +390,20 @@ class Store implements DataStore {
       return { rows, total: rows.length, truncated: false };
     }
     const resolver = this.options.resolvers[ds.sourceKey];
-    if (!resolver) throw new MissingResolverError(ds.sourceKey);
+    const blockId = options.blockId ?? "";
+    // The caller reports what this did not (an unknown dataset, a request that cannot be built).
+    const reported = () => {
+      try {
+        options.onReported?.();
+      } catch {
+        // a throwing callback must not replace the cause
+      }
+    };
+    if (!resolver) {
+      this.reportMissingResolver(datasetId, ds.sourceKey, blockId);
+      reported();
+      throw new MissingResolverError(ds.sourceKey);
+    }
     const cap = options.cap > 0 ? Math.floor(options.cap) : 0;
 
     // A resolver may ignore its signal: an abort rejects without waiting for it.
@@ -417,22 +430,35 @@ class Store implements DataStore {
         if (result instanceof Error) throw result;
         const { total } = result;
         const count = result.rows.length;
-        // An empty page is short as soon as the total reaches into it, even if it is the last one.
-        if (
-          (count === 0 && page * REF_PAGE_SIZE < total) ||
-          (count < REF_PAGE_SIZE && (page + 1) * REF_PAGE_SIZE < total)
-        )
+        // Any page, the last one included, must hold what the total and the cap still leave room for.
+        const required = Math.max(
+          0,
+          Math.min(REF_PAGE_SIZE, total - rows.length, cap - rows.length),
+        );
+        if (count < required)
           throw new Error(
-            `The resolver returned ${count} rows for page ${page}, which is not the last page of its total (${total})`,
+            `The resolver returned ${count} rows for page ${page}, but its total (${total}) requires ${required}`,
           );
-        // Each page is cut to the rows its announced size allows, as in snapshotState.
-        const allowed = Math.max(0, Math.min(REF_PAGE_SIZE, total - page * REF_PAGE_SIZE));
-        const n = Math.min(count, allowed);
+        // Rows past the total are dropped.
+        const n = Math.max(0, Math.min(count, REF_PAGE_SIZE, total - rows.length));
         for (let i = 0; i < n; i++) rows.push(result.rows[i] as Row);
-        // `n`, not `count`: a page past the total adds nothing and must end the loop.
-        if (n === 0 || rows.length >= Math.min(total, cap))
-          return { rows: rows.slice(0, cap), total, truncated: total > cap };
+        // A passing page adds at least `required` rows, so this is reached. The total may have
+        // shrunk below what is already collected.
+        const wanted = Math.min(total, cap);
+        if (rows.length >= wanted)
+          return { rows: rows.slice(0, wanted), total, truncated: total > cap };
       }
+    } catch (error) {
+      // The developer gets the cause, as for a page on screen. An abort is not a failure.
+      if (!signal.aborted) {
+        try {
+          this.options.onResolverError(blockId, ds.sourceKey, error);
+        } catch {
+          // a throwing callback must not replace the cause
+        }
+        reported();
+      }
+      throw error;
     } finally {
       done.abort();
     }

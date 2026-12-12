@@ -17,6 +17,8 @@ export const INITIAL_REQUEST_END = SCROLLER_MAX_ROWS + OVERSCAN_ROWS;
 export const SETTLED_ATTR = "data-distill-settled";
 /** How long a virtual table waits for a host scroll container that is still `null`, before it scrolls inside its own block. */
 export const SCROLL_ELEMENT_GRACE_MS = 1000;
+/** Most rows a CSV export takes from a ref dataset (ADR 0002 D-6). Inline datasets have no limit. */
+export const CSV_REF_MAX_ROWS = 10_000;
 /** A card of the card view: padding above and below its lines, its border, and the gap to the next one. */
 export const CARD_PADDING_PX = 8;
 export const CARD_BORDER_PX = 1;

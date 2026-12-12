@@ -2,7 +2,8 @@
 // `renderToString`, so the settle status is read from what the table hands to `TableRoot`.
 import { describe, expect, spyOn, test } from "bun:test";
 import { renderToString } from "react-dom/server";
-import { Table } from "../src/blocks/table/index.tsx";
+import { CARD_GAP_PX } from "../src/blocks/table/constants.ts";
+import { Table, TableCardViewSlot } from "../src/blocks/table/index.tsx";
 import * as settle from "../src/blocks/table/settle.tsx";
 import * as filtered from "../src/data/filtered.ts";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
@@ -40,6 +41,8 @@ interface Options {
   scrollElement?: HTMLElement | null;
   /** Inside a renderer, where the table can ask whether its dataset is filtered. */
   inRenderer?: boolean;
+  /** Mounts the card view itself, without `Table` choosing the view. */
+  cardView?: boolean;
 }
 
 /** Renders a narrow `mobile: "cards"` table and records what it gave to `TableRoot`. */
@@ -66,7 +69,19 @@ function render(data: DatasetState | undefined, options: Options = {}) {
   };
   const table = (
     <BlockEnvironmentContext.Provider value={env}>
-      <Table {...props} />
+      {options.cardView ? (
+        <TableCardViewSlot
+          {...props}
+          data={data}
+          tableView="cards"
+          messages={messages}
+          columns={data?.columns ?? []}
+          scrollElement={options.scrollElement}
+          width={env.width}
+        />
+      ) : (
+        <Table {...props} />
+      )}
     </BlockEnvironmentContext.Provider>
   );
   const context = {
@@ -292,10 +307,46 @@ describe("the total card", () => {
     return start < 0 ? "" : html.slice(start);
   };
 
-  test("its label is the heading; values are formatted like cells; columns without one are left out", () => {
+  test("its label looks like a title; values are formatted like cells; columns without one are left out", () => {
     const total = totalOf(render(inline(2), { props }).html);
-    expect(total).toMatch(/<h4 [^>]*>Grand total<\/h4>/);
+    expect(total).toMatch(
+      /<div class="ds:m-0 ds:truncate ds:text-sm ds:font-semibold" title="Grand total"[^>]*>Grand total<\/div>/,
+    );
     expect(textOf(total)).toEqual(["Grand total", "Amount", "999,999"]);
+  });
+
+  // The level would depend on the headings around the table.
+  test("its label is not a heading", () => {
+    expect(totalOf(render(inline(2), { props }).html)).not.toMatch(/<h[1-6]/);
+  });
+
+  /** The start tag of the element the total card is in. */
+  const parentOfTotal = (html: string) => {
+    const open: string[] = [];
+    for (const [tag, closing] of html.matchAll(/<(\/?)[a-z][^>]*>/g)) {
+      if (tag.startsWith("<div data-distill-total-card")) break;
+      if (closing) open.pop();
+      else if (!tag.endsWith("/>")) open.push(tag);
+    }
+    return open.at(-1);
+  };
+
+  // The gap of a virtual list's last slot is seen only when the host scrolls: a list with a scroller
+  // of its own keeps it inside that box, where it is not seen until the end is reached.
+  test.each([
+    ["a short list", 5, undefined, CARD_GAP_PX],
+    ["a virtual list with its own scroller", 201, undefined, CARD_GAP_PX],
+    // here the list's own end is the gap
+    ["a virtual list the host scrolls", 201, {} as HTMLElement, 0],
+  ])("the space above it under %s", (_, rows, scrollElement, space) => {
+    const { html } = render(inline(rows), {
+      props,
+      ...(scrollElement ? { scrollElement } : {}),
+    });
+    const above = /<div data-distill-total-card="" [^>]*style="[^"]*margin-top:(\d+)/.exec(html);
+    expect(Number(above?.[1])).toBe(space);
+    // Nothing else between them: the list and the card share a wrapper without a flex gap.
+    expect(parentOfTotal(html)).toBe("<div>");
   });
 
   test("without a label of its own, the default one", () => {
@@ -507,8 +558,17 @@ describe("states and settle status", () => {
     }
   });
 
+  test("a first load shows rows, not cards: the row count is not known yet", () => {
+    const { html } = render(ref({ status: "loading", total: undefined }));
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain("<select");
+  });
+
+  // Without a total, `Table` only draws cards while a new sort loads, so the view is mounted itself.
   test("ref loading: skeleton, not settled", () => {
-    const { html, next, roots } = render(ref({ status: "loading", total: undefined }));
+    const { html, next, roots } = render(ref({ status: "loading", total: undefined }), {
+      cardView: true,
+    });
     expect(html).toContain('role="status"');
     expect(html).toContain(messages.loading);
     expect(cardCount(html)).toBe(0);
@@ -516,7 +576,7 @@ describe("states and settle status", () => {
   });
 
   test("ref error: message and retry, settled as an error", () => {
-    const { html, next } = render(ref({ status: "error", total: undefined }));
+    const { html, next } = render(ref({ status: "error", total: undefined }), { cardView: true });
     expect(html).toContain(messages.error);
     expect(html).toMatch(new RegExp(`<button [^>]*>${messages.retry}</button>`));
     expect(next).toBe("error");

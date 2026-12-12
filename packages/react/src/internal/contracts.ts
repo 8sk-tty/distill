@@ -109,6 +109,8 @@ export interface RenderContextValue {
   setSort(blockId: string, sort: SortSpec[]): void;
   /** Changes one filter (an empty value clears it). Unknown ids and wrong shapes are ignored. */
   setFilter(filterId: string, value: FilterValue): void;
+  /** Like `setFilter` for several filters at once: `onStateChange` is called once. */
+  setFilters?(changes: readonly (readonly [filterId: string, value: FilterValue])[]): void;
   /** The `csvExport` prop (default false). */
   csvExport: boolean;
   registry: BlockRegistry;
@@ -339,16 +341,27 @@ export function filtersKey(filters: readonly ResolvedFilter[]): string {
 
 /**
  * Rows of a dataset for CSV export (ADR 0002 D-6); the data layer implements it. A ref dataset is
- * read page by page with purpose "export", up to `cap` rows, without evicting screen pages. It
- * rejects when aborted or when a page other than the last comes back short.
+ * read page by page from 0 with purpose "export", without evicting screen pages, until the rows
+ * reach min(latest `total`, `cap`). It rejects when aborted, or when any page (the last one
+ * included, an empty one too) has fewer rows than min(page size, that page's `total` - rows so far,
+ * `cap` - rows so far). A total that shrinks cuts the rows to the new total. An inline dataset
+ * gives every row, whatever `cap` is.
+ * A failure of the resolver (not an abort) is also reported like a failed page on screen:
+ * `onResolverError`, or the diagnostic `resolver_missing`, both naming `blockId`; `onReported` is
+ * then called once, after it. Any other rejection (an unknown dataset, a request that cannot be
+ * built, no provider) has told nobody, and `onReported` is not called: the caller reports it.
  */
 export type CollectRows = (
   datasetId: string,
   options: {
     cap: number;
+    /** The block that asks. */
+    blockId?: string;
     sort?: SortSpec[];
     filters?: ResolvedFilter[];
     signal?: AbortSignal;
+    /** Called when the failure that is about to reject has just been reported (see above). */
+    onReported?: () => void;
   },
 ) => Promise<{ rows: readonly Row[]; total: number; truncated: boolean }>;
 
@@ -464,8 +477,10 @@ export interface Messages {
   conditionsLabel: string;
   /** One filter and its value. `{label}` `{value}` */
   conditionItem: string;
-  /** Between two items of the one-line summary, and between the values of a multi-select. */
+  /** Between two items of the one-line summary. */
   conditionSeparator: string;
+  /** Between the values of a multi-select, inside one item. */
+  conditionValueSeparator: string;
   /** `{from}` `{to}` */
   conditionDateRange: string;
   /** A range with a start only. `{from}` */
@@ -490,6 +505,10 @@ export interface Messages {
   csvTruncated: string;
   /** The export failed; no file was made. */
   csvFailed: string;
+  /** The export finished and the file was made. */
+  csvExported: string;
+  /** Accessible name of the export button of a titled table. `{title}` */
+  csvExportNamed: string;
   /** Name of the rows / cards toggle and its two choices. */
   tableView: string;
   tableViewRows: string;
@@ -583,6 +602,8 @@ export const ATTR = {
   break: "data-ds-break",
   /** On a section: its nesting level, 1 = outermost (the `depth` it gives its children). */
   sectionLevel: "data-ds-section-level",
+  /** On the heading print puts above a switch candidate. */
+  candidateHeading: "data-ds-candidate-heading",
 } as const;
 
 export type { Diagnostic };

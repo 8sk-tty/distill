@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { csvFileName, toCsv } from "../src/blocks/table/csv.ts";
 import { Table } from "../src/blocks/table/index.tsx";
+import { csvExportErrorEvent } from "../src/blocks/table/csv-export.ts";
 import { csvFile } from "../src/blocks/table/toolbar.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import type { BlockEnvironment, RenderContextValue } from "../src/internal/contracts.ts";
@@ -190,6 +191,38 @@ describe("csv: formula guard", () => {
       ),
     ).toBe(`${BOM}'=SUM(A1),'-delta\r\n`);
   });
+
+  // W2: every leader, in cells and in headers. TAB, CR and LF also force quotes.
+  const leaders = [
+    // ASCII
+    "=",
+    "+",
+    "-",
+    "@",
+    // full-width
+    "＝",
+    "＋",
+    "－",
+    "＠",
+    // small-form
+    "﹦",
+    "﹢",
+    "﹣",
+    "﹫",
+    // minus sign
+    "−",
+  ].map((leader) => [leader, `'${leader}1`] as const);
+  const quotedLeaders = ["\t", "\r", "\n"].map((leader) => [leader, `"'${leader}1"`] as const);
+
+  test.each([...leaders, ...quotedLeaders])(
+    "a leading %j is guarded in a cell and in a header",
+    (leader, written) => {
+      expect(cellOf("string", `${leader}1`)).toBe(written);
+      expect(toCsv([{ key: "v", label: `${leader}1`, type: "string" }], [])).toBe(
+        `${BOM}${written}\r\n`,
+      );
+    },
+  );
 
   test("numbers are never guarded", () => {
     expect(cellOf("number", -5)).toBe("-5");
@@ -400,6 +433,7 @@ describe("csv: the export button", () => {
       title?: string | null;
       /** `null` renders without a render context. */
       csvExport?: boolean | null;
+      messages?: typeof allMessages.en;
     } = {},
   ): string {
     const { data = inline(rows), props, target = "screen", tier = "wide" } = options;
@@ -408,7 +442,7 @@ describe("csv: the export button", () => {
     const env: BlockEnvironment = {
       width: { kind: "grid", span: 12 },
       scrollElement: undefined,
-      messages: allMessages.en,
+      messages: options.messages ?? allMessages.en,
     };
     const blockProps: BlockComponentProps<TableProps | undefined> = {
       block: { id: "tbl-7f3", type: "table", title, dataset: "ds", props },
@@ -451,6 +485,19 @@ describe("csv: the export button", () => {
     expect(button).not.toContain("tbl-7f3");
   });
 
+  test("the name comes from the csvExportNamed message, with the title as written", () => {
+    const messages = { ...allMessages.en, csvExportNamed: "Export CSV of {title}" };
+    const button = buttonOf(render({ messages, title: "$& and {title}" }));
+    expect(button).toContain('aria-label="Export CSV of $&amp; and {title}"');
+  });
+
+  // Voice control users say what they see, so the name has to start with it.
+  test.each(["ja", "en"] as const)("%s: the name starts with the visible label", (language) => {
+    const { csvExport, csvExportNamed } = allMessages[language];
+    expect(csvExportNamed.startsWith(csvExport)).toBe(true);
+    expect(csvExportNamed).toContain("{title}");
+  });
+
   test("no title, or a blank one: no aria-label, and never the block id", () => {
     for (const title of [null, "", "   "]) {
       const button = buttonOf(render({ title }));
@@ -464,7 +511,16 @@ describe("csv: the export button", () => {
     expect(buttonOf(render({ props: { csv: true } }))).toBeDefined();
   });
 
-  test("hidden for ref data", () => {
+  test("shown for inline data too, with a place to announce how the export went", () => {
+    // There before there is anything to say, or the first message is not announced; empty until a
+    // click fails (a failure must show even when the host passes no onError).
+    const html = render();
+    expect(buttonOf(html)).toContain('type="button"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).not.toContain(allMessages.en.csvFailed);
+  });
+
+  test("shown for ref data, with a place to announce how the export went", () => {
     const data: DatasetState = {
       kind: "ref",
       status: "ready",
@@ -476,7 +532,13 @@ describe("csv: the export button", () => {
       ensureRange() {},
       retry() {},
     };
-    expect(render({ data })).not.toContain(label);
+    const html = render({ data });
+    expect(buttonOf(html)).toContain('type="button"');
+    expect(buttonOf(html)).toContain('aria-label="Export CSV: Orders"');
+    // There before there is anything to say, or the first message is not announced.
+    expect(html).toContain('aria-live="polite"');
+    expect(render({ data, csvExport: false })).not.toContain(label);
+    expect(render({ data, props: { csv: false } })).not.toContain(label);
   });
 
   test("hidden when csvExport is false", () => {
@@ -499,5 +561,16 @@ describe("csv: the export button", () => {
     const html = render({ tier: "narrow", props: { mobile: "cards" } });
     expect(html).not.toContain("<table");
     expect(buttonOf(html)).toBeDefined();
+  });
+});
+
+describe("csv: a failed export reaches onError", () => {
+  test('as kind "export" (not "render"), with the table block and the cause', () => {
+    const cause = new Error("createObjectURL is blocked");
+    expect(csvExportErrorEvent("orders", cause)).toEqual({
+      kind: "export",
+      blockId: "orders",
+      error: cause,
+    });
   });
 });

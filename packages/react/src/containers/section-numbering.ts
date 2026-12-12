@@ -4,7 +4,7 @@
  * and always `layout.report.order` in print, because print is laid out with it. Which sections show
  * still follows the mode. The screen tiers and the selected switch candidate never change the numbers.
  */
-import type { BlockNode, InvalidBlockNode } from "@8sk-tty/distill-schema";
+import type { BlockNode } from "@8sk-tty/distill-schema";
 import type { EffectiveMode } from "../internal/contracts.ts";
 import { shownInOrder } from "../layout/plan.ts";
 import type { Tier } from "../types.ts";
@@ -13,16 +13,7 @@ import { rendersNothing } from "./switch-logic.ts";
 /** `node.path` → the section's number. Sections without a number are absent. */
 export type SectionNumbers = ReadonlyMap<string, readonly number[]>;
 
-/**
- * `rawNumbered` reads the raw `props.numbered` of a fallback section. The parsed node does not keep
- * props, so the renderer has no way to pass it today: a titled fallback section is always counted.
- */
-export function numberSections(
-  root: BlockNode,
-  mode: EffectiveMode,
-  rawNumbered?: (node: InvalidBlockNode) => unknown,
-  tier?: Tier,
-): SectionNumbers {
+export function numberSections(root: BlockNode, mode: EffectiveMode, tier?: Tier): SectionNumbers {
   const numbers = new Map<string, readonly number[]>();
   // Print is the only tier that changes the numbers. It is static output in both modes.
   const printTier = tier === "print" ? tier : undefined;
@@ -30,8 +21,7 @@ export function numberSections(
   // `count` is how many numbers are used under `prefix` before this node; returns the count after it.
   const visit = (node: BlockNode, prefix: readonly number[], count: number): number => {
     if (node.status !== "ok") {
-      const counted =
-        node.type === "section" && !!node.title?.trim() && rawNumbered?.(node) !== false;
+      const counted = node.type === "section" && !!node.title?.trim() && node.numbered !== false;
       if (counted) numbers.set(node.path, [...prefix, count + 1]);
       return counted ? count + 1 : count;
     }
@@ -68,5 +58,5 @@ export function sectionNumbers(root: BlockNode, mode: EffectiveMode, tier: Tier)
   let byKey = cache.get(root);
   if (!byKey) cache.set(root, (byKey = {}));
   const key: CacheKey = `${mode} ${tier === "print" ? "print" : "screen"}`;
-  return (byKey[key] ??= numberSections(root, mode, undefined, tier));
+  return (byKey[key] ??= numberSections(root, mode, tier));
 }

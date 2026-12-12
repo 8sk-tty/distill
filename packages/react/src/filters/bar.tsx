@@ -16,6 +16,7 @@ export interface FilterBarProps {
   document: ParsedDocument;
   values: DistillState["filters"];
   setFilter(id: string, value: FilterValue): void;
+  setFilters?(changes: readonly (readonly [id: string, value: FilterValue])[]): void;
   tier: Tier;
   messages: Messages;
 }
@@ -75,7 +76,8 @@ function control(
 }
 
 /** One control per filter; at the narrow tier they are collapsed behind a button. */
-export function FilterBar({ document, values, setFilter, tier, messages }: FilterBarProps) {
+export function FilterBar(props: FilterBarProps) {
+  const { document, values, setFilter, setFilters, tier, messages } = props;
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLFieldSetElement>(null);
   const controlsId = useId();
@@ -86,7 +88,9 @@ export function FilterBar({ document, values, setFilter, tier, messages }: Filte
   const active = filters.filter((f) => !isEmpty(f.type, valueOf(f.id)));
   const narrow = tier === "narrow";
   const clearAll = () => {
-    for (const f of active) setFilter(f.id, emptyValue(f.type));
+    const cleared = active.map((f) => [f.id, emptyValue(f.type)] as const);
+    if (setFilters) setFilters(cleared);
+    else for (const [id, value] of cleared) setFilter(id, value);
     // The button disappears with the last restriction; keep the focus in the bar.
     bar.current?.focus();
   };

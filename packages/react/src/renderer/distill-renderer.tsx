@@ -162,14 +162,21 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       },
       [store, notify],
     );
-    const setFilter = useCallback(
-      (id: string, value: FilterValue) => {
-        if (!holder.set(filtersWithOptions(docRef.current), id, value)) return;
+    const setFilters = useCallback(
+      (changes: readonly (readonly [string, FilterValue])[]) => {
+        const filters = filtersWithOptions(docRef.current);
+        let changed = false;
+        for (const [id, value] of changes) changed = holder.set(filters, id, value) || changed;
+        if (!changed) return;
         // With `state.filters` the parent decides; otherwise the renderer holds the value.
         if (controlledFilters(latest.current.state) === undefined) setFilterRevision((n) => n + 1);
         notify(store.get());
       },
       [holder, store, notify],
+    );
+    const setFilter = useCallback(
+      (id: string, value: FilterValue) => setFilters([[id, value]]),
+      [setFilters],
     );
     const setSwitch = useCallback(
       (id: string, candidate: string) => update((s) => applySwitch(s, id, candidate)),
@@ -272,6 +279,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
               setSwitch,
               setSort,
               setFilter,
+              setFilters,
               // Only a real `true` turns export on: it is an authorization decision.
               csvExport: props.csvExport === true,
               registry,
@@ -291,6 +299,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         setSwitch,
         setSort,
         setFilter,
+        setFilters,
         props.csvExport,
         registry,
         report,

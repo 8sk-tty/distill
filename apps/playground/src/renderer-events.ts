@@ -105,6 +105,19 @@ export function entriesFromEvent(event: DistillErrorEvent): RendererEntry[] {
         },
       ];
     }
+    case "export": {
+      const message = errorText(event.error);
+      return [
+        {
+          id: `export|${event.blockId}|${message}`,
+          kind: "export",
+          label: "export",
+          severity: "error",
+          where: event.blockId,
+          message,
+        },
+      ];
+    }
     case "resolver": {
       const message = errorText(event.error);
       return [

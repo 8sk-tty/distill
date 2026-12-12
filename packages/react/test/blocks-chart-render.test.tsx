@@ -1,7 +1,7 @@
 // Markup-level checks of the chart block with react-dom/server (A2: no DOM library).
 // Effects do not run on the server, so nothing here can be "settled"; the asserted
 // contract is: no throw, no `window` in render, the right markup per state and size.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Chart } from "../src/blocks/chart/index.tsx";
 import { getMessages } from "../src/i18n/index.ts";
@@ -83,6 +83,17 @@ function render(opts: {
 }
 
 describe("chart block markup (server render)", () => {
+  // React 18 logs this for `useLayoutEffect` in a server render; React 19, used here, no longer does.
+  test("logs no useLayoutEffect warning", () => {
+    const error = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render({ target: "print", mode: "report" });
+      render({ target: "screen" });
+      expect(error.mock.calls.flat().join("\n")).not.toContain("useLayoutEffect");
+    } finally {
+      error.mockRestore();
+    }
+  });
   test("bar / line / area render without throwing, role=img named by the title", () => {
     for (const chartType of ["bar", "line", "area"]) {
       const html = render({

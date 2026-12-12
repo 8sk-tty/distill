@@ -78,7 +78,8 @@ export function selectedCandidate(
 /**
  * Default `printAs` (design ch.9): `all` for tabs with 5 or fewer candidates, `current` for a select
  * or for tabs with 6 or more. Uses the DECLARED control (segmented counts as tabs), never the
- * narrow-screen downgrade, so a printed result does not change with the screen width.
+ * narrow-screen downgrade, and a count that ignores the tier (`effectivePrintAs`), so a printed
+ * result does not change with the screen width.
  */
 export function defaultPrintAs(control: Control, count: number): "all" | "current" {
   return control === "select" || count >= 6 ? "current" : "all";
@@ -89,6 +90,41 @@ export function printAsOf(
   count: number,
 ): PrintAs {
   return props.printAs ?? defaultPrintAs(props.control, count);
+}
+
+/**
+ * The `printAs` in effect for a switch. The default counts the candidates that render something
+ * with no tier, so `layout.*.hidden` does not change it: `children` are all the declared ones, not
+ * those already filtered for a tier.
+ */
+function effectivePrintAs(
+  props: { control: Control; printAs?: PrintAs | undefined },
+  children: readonly BlockNode[],
+  mode: EffectiveMode,
+  isStatic: boolean,
+): PrintAs {
+  return printAsOf(props, offeredCandidates(children, mode, isStatic).length);
+}
+
+const switchChildren = new WeakMap<BlockNode, Map<string, readonly BlockNode[]>>();
+
+/**
+ * All the declared children of the switch `id` (a container component only gets the ones visible at
+ * its tier). The parser keeps the ids of valid blocks unique.
+ */
+export function declaredChildren(root: BlockNode, id: string): readonly BlockNode[] | undefined {
+  let byId = switchChildren.get(root);
+  if (!byId) {
+    const found = new Map<string, readonly BlockNode[]>();
+    const walk = (node: BlockNode) => {
+      if (node.status !== "ok") return;
+      if (node.block.type === "switch") found.set(node.block.id, node.children);
+      node.children.forEach(walk);
+    };
+    walk(root);
+    switchChildren.set(root, (byId = found));
+  }
+  return byId.get(id);
 }
 
 /** The control shown on screen: narrow is always a select; `segmented` (reserved) is rendered as tabs. */
@@ -147,6 +183,8 @@ export function planSwitch(input: {
   props: { control: Control; printAs?: PrintAs | undefined };
   isStatic: boolean;
   tier: Tier;
+  /** `effectivePrintAs`; without it the default counts `candidates`. */
+  printAs?: PrintAs;
 }): SwitchPlan {
   const { candidates, selected, props, isStatic, tier } = input;
   if (candidates.length === 0) return { top: "none", cells: [] };
@@ -155,7 +193,7 @@ export function planSwitch(input: {
       top: chooseControl(props.control, tier),
       cells: [{ candidate: selected, panel: true, heading: false }],
     };
-  const printAs = printAsOf(props, candidates.length);
+  const printAs = input.printAs ?? printAsOf(props, candidates.length);
   if (printAs === "hide") return { top: "none", cells: [] };
   if (printAs === "current")
     return { top: "current", cells: [{ candidate: selected, panel: false, heading: false }] };
@@ -179,8 +217,8 @@ export function isPageBreak(node: BlockNode): boolean {
  * - a block hidden for the mode, or by the `hidden` override of `tier` (print ignores it). Section
  *   numbering passes no tier, because numbers never depend on it (ADR 0002 D-4);
  * - a `page_break` on a dashboard screen (print keeps it);
- * - a grid whose visible children all render nothing (or that has none), and likewise a stack or a
- *   section; a `page_break` is not content of a section or of a horizontal stack;
+ * - a grid, a stack or a section whose visible children are all page breaks or render nothing (or
+ *   that has none): a `page_break` is not content. Print still honours it (`holdsPageBreak`);
  * - a switch that offers no candidate, or has `printAs: "hide"` in static output.
  * An invalid node renders its fallback, so it never counts as empty.
  */
@@ -195,20 +233,33 @@ export function rendersNothing(
   if (node.block.type === "page_break") return mode === "dashboard" && tier !== "print";
   if (node.block.type === "grid" || node.block.type === "stack" || node.block.type === "section") {
     // ADR 0002 D-4; a fallback child is content.
-    const skipsPageBreaks =
-      node.block.type === "section" ||
-      (node.block.type === "stack" &&
-        (node.block.props as { direction?: string } | undefined)?.direction === "horizontal");
     return !node.children.some(
-      (child) =>
-        !(skipsPageBreaks && isPageBreak(child)) && !rendersNothing(child, mode, isStatic, tier),
+      (child) => !isPageBreak(child) && !rendersNothing(child, mode, isStatic, tier),
     );
   }
   if (node.block.type !== "switch") return false;
-  const offered = offeredCandidates(node.children, mode, isStatic, tier);
-  if (offered.length === 0) return true;
+  if (offeredCandidates(node.children, mode, isStatic, tier).length === 0) return true;
+  // The default is never "hide".
+  return isStatic && (node.block.props as { printAs?: PrintAs }).printAs === "hide";
+}
+
+/**
+ * Whether a node that renders nothing still asks print for a page break where it sits: it is, or
+ * holds, a `page_break` that would print. A `page_break` is nothing as a switch candidate, and of the
+ * other candidates only `printAs: "all"` prints more than the selected one.
+ */
+export function holdsPageBreak(node: BlockNode, mode: EffectiveMode, tier?: Tier): boolean {
+  if (node.status !== "ok" || visibleNodes([node], mode, tier).length === 0) return false;
+  const { type } = node.block;
+  if (type === "page_break") return true;
+  if (type === "grid" || type === "stack" || type === "section")
+    return node.children.some((child) => holdsPageBreak(child, mode, tier));
+  if (type !== "switch") return false;
   const props = node.block.props as { control: Control; printAs?: PrintAs };
-  return isStatic && printAsOf(props, offered.length) === "hide";
+  return (
+    effectivePrintAs(props, node.children, mode, true) === "all" &&
+    node.children.some((child) => !isPageBreak(child) && holdsPageBreak(child, mode, tier))
+  );
 }
 
 /**
@@ -230,17 +281,21 @@ export function offeredCandidates(
  * What a switch shows: the offered candidates (they follow `order` like grid cells), the selected
  * one and the cells. The default selection ignores `order`: it is taken in document order, so it is
  * the same at every width and in print. Undefined when nothing is offered. The component and the page break
- * calculation both use it, so they agree on what prints.
+ * calculation both use it, so they agree on what prints. `childNodes` are the ones visible at the
+ * tier; `allChildren` are the declared ones, for `printAs`.
  */
 export function resolveSwitch(input: {
   childNodes: readonly BlockNode[];
+  allChildren: readonly BlockNode[];
   mode: EffectiveMode;
   tier: Tier;
   isStatic: boolean;
   props: { control: Control; printAs?: PrintAs | undefined; defaultValue?: string | undefined };
   stateId: string | undefined;
-}): { candidates: Candidate[]; selected: Candidate; plan: SwitchPlan } | undefined {
-  const { childNodes, mode, tier, isStatic, props, stateId } = input;
+}):
+  | { candidates: Candidate[]; selected: Candidate; plan: SwitchPlan; printAs: PrintAs }
+  | undefined {
+  const { childNodes, allChildren, mode, tier, isStatic, props, stateId } = input;
   const ordered = applyOrder(childNodes, mode, tier);
   const candidates = offeredCandidates(ordered, mode, isStatic, tier);
   // By node, not by id: a duplicate id is replaced according to the displayed sequence.
@@ -249,10 +304,12 @@ export function resolveSwitch(input: {
   );
   const selected = selectedCandidate(inDocumentOrder, stateId, props.defaultValue);
   if (!selected) return undefined;
+  const printAs = effectivePrintAs(props, allChildren, mode, isStatic);
   return {
     candidates,
     selected,
-    plan: planSwitch({ candidates, selected, props, isStatic, tier }),
+    plan: planSwitch({ candidates, selected, props, isStatic, tier, printAs }),
+    printAs,
   };
 }
 

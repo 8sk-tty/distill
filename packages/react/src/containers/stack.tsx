@@ -66,14 +66,15 @@ export function Stack({
   const { width } = useBlockEnvironment();
   const isFlow = ctx.mode === "report" || ctx.tier === "print";
   const { direction = "vertical", gap = "md", align = "stretch" } = block.props ?? {};
-  // A page break means nothing in a horizontal stack, also when the narrow tier shows it as a column.
-  // In print it lives on the block after it, so it takes no slot in any stack.
+  // A horizontal stack draws no page break, also when the narrow tier shows it as a column: print
+  // breaks before the whole row. In print a break lives on a block, so it takes no slot in any stack.
   const shown = childNodes.filter(
     (node) =>
       !(isPageBreak(node) && (direction === "horizontal" || ctx.target === "print")) &&
       !rendersNothing(node, ctx.mode, isFlow, ctx.tier),
   );
-  if (shown.length === 0) return null;
+  // Page breaks alone are not content (`rendersNothing`).
+  if (shown.every(isPageBreak)) return null;
 
   const row = direction === "horizontal" && ctx.tier !== "narrow";
   const childWidth = row ? rowWidth(width, shown.length) : width;

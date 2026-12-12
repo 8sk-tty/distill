@@ -305,6 +305,66 @@ describe("review regressions (round 3)", () => {
     expect(typo.document.root.status).toBe("ok");
   });
 
+  test.each([false, true])(
+    "switch defaultValue naming an unregistered custom block is not reported (strict: %p)",
+    (strict) => {
+      const codes = (defaultValue: string) =>
+        safeParseDocument(
+          {
+            version: "1",
+            meta: { title: "t" },
+            root: {
+              id: "root",
+              type: "grid",
+              children: [
+                {
+                  id: "s",
+                  type: "switch",
+                  props: { control: "tabs", defaultValue },
+                  children: [md("a"), { id: "c", type: "custom", name: "unregistered", props: {} }],
+                },
+              ],
+            },
+          },
+          { strict },
+        )
+          .diagnostics.map((d) => d.code)
+          .sort();
+      expect(codes("c")).toEqual(["unknown_custom_block"]);
+      // A default that names no candidate is still reported.
+      expect(codes("typo")).toEqual(["switch_default_not_found", "unknown_custom_block"]);
+    },
+  );
+
+  test.each([
+    ["an empty registry", []],
+    ["a registry without that name", [funnelBlock]],
+  ])(
+    "switch defaultValue naming a custom block the app did not register is reported (%s)",
+    (_label, blocks) => {
+      const doc = {
+        version: "1",
+        meta: { title: "t" },
+        root: {
+          id: "root",
+          type: "grid",
+          children: [
+            {
+              id: "s",
+              type: "switch",
+              props: { control: "tabs", defaultValue: "c" },
+              children: [md("a"), { id: "c", type: "custom", name: "unregistered", props: {} }],
+            },
+          ],
+        },
+      };
+      const codes = safeParseDocument(doc, { blocks })
+        .diagnostics.map((d) => d.code)
+        .sort();
+      expect(codes).toEqual(["switch_default_not_found", "unknown_custom_block"]);
+    },
+  );
+
   test("switch defaultValue pointing at a candidate that falls back is reported", () => {
     const r = safeParseDocument({
       version: "1",

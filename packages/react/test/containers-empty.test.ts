@@ -37,10 +37,10 @@ describe("rendersNothing: stack with page breaks (ADR 0002 D-4)", () => {
     const mixed = stack("s", [pageBreak("p"), okNode("m")], horizontal);
     expect(rendersNothing(mixed, "report", true)).toBe(false);
   });
-  test("vertical: unchanged", () => {
-    expect(rendersNothing(stack("s", [pageBreak("p")]), "report", true)).toBe(false);
+  test("vertical: page breaks are not content either", () => {
+    expect(rendersNothing(stack("s", [pageBreak("p")]), "report", true)).toBe(true);
     const written = stack("s", [pageBreak("p")], { props: { direction: "vertical" } });
-    expect(rendersNothing(written, "report", true)).toBe(false);
+    expect(rendersNothing(written, "report", true)).toBe(true);
   });
   test("a section holding only such a stack is empty", () => {
     const outer = section("o", [stack("s", [pageBreak("p")], horizontal)]);

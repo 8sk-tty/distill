@@ -347,6 +347,7 @@ describe("custom blocks", () => {
 
 describe("minRenderer advisory", () => {
   const features = ["report", "meta.author", "stack", "section", "page_break", "table.props.csv"];
+  const required = '"minRenderer": "0.2.0" is recommended for v0.2 features';
 
   test("v0.2 features without minRenderer get a warning that does not fail", () => {
     const run = validateJson([fixture("v02-features")]);
@@ -357,6 +358,7 @@ describe("minRenderer advisory", () => {
       recommended: "0.2.0",
       features,
     });
+    expect(run.first.advisories[0]?.message).toStartWith(`${required}:`);
     expect(run.first.valid).toBe(true);
     expect(run.exitCode).toBe(0);
   });
@@ -400,17 +402,24 @@ describe("minRenderer advisory", () => {
     return JSON.stringify({ ...document, minRenderer });
   };
 
-  // The parser drops the value, so the renderer sees no `minRenderer` at all.
-  test.each([["0.2"], [null]])("--tolerant drops %p, so it is advised as missing", (value) => {
-    const run = validateJson(["--tolerant", "-"], withMinRenderer(value));
+  // The parser drops the value in both modes, but the key is there: "add it" would be wrong.
+  test.each([
+    ["by default", "0.2", [], 1],
+    ["by default", null, [], 1],
+    ["with --tolerant", "0.2", ["--tolerant"], 0],
+    ["with --tolerant", null, ["--tolerant"], 0],
+  ])("%s, an unreadable minRenderer (%p) is not reported as missing", (_, value, flags, exit) => {
+    const run = validateJson([...flags, "-"], withMinRenderer(value));
     expect(run.first.diagnostics.map((d) => [d.code, d.path])).toEqual([
       ["field_dropped", ["minRenderer"]],
     ]);
     expect(run.first.advisories).toMatchObject([
-      { code: "min_renderer_missing", recommended: "0.2.0", features },
+      { code: "min_renderer_too_low", recommended: "0.2.0", features },
     ]);
-    expect(run.first.advisories[0]?.message).toStartWith('Add "minRenderer": "0.2.0"');
-    expect(run.exitCode).toBe(0);
+    expect(run.first.advisories[0]?.message).toStartWith(
+      `${required} (the declared value cannot be read):`,
+    );
+    expect(run.exitCode).toBe(exit);
   });
 
   test.each([["0.1.0"], ["0.2.0-rc.1"]])("%s is too low, and the message says so", (value) => {
@@ -419,11 +428,10 @@ describe("minRenderer advisory", () => {
       value === "0.1.0" ? [] : [expect.objectContaining({ code: "renderer_too_old" })],
     );
     expect(run.first.advisories).toMatchObject([
-      { code: "min_renderer_missing", recommended: "0.2.0", features },
+      { code: "min_renderer_too_low", recommended: "0.2.0", features },
     ]);
     const message = run.first.advisories[0]?.message;
-    expect(message).toContain('"minRenderer": "0.2.0"');
-    expect(message).toContain(`the declared "${value}" is lower`);
+    expect(message).toStartWith(`${required} (the declared "${value}" is lower):`);
     expect(message).toContain("--renderer-version 0.2.0");
   });
 

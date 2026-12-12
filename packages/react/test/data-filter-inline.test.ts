@@ -24,10 +24,10 @@ const inline = (s: DatasetState | undefined) => s as InlineDatasetState;
 const names = (rows: readonly Row[]) => rows.map((r) => r.name);
 
 /** state values -> resolveDatasetFilters -> the rows the store shows. */
-function shown(filters: unknown[], values: FilterState, timezone?: string) {
-  const document = filterDocument(filters, { timezone, rows: ROWS });
+function shown(filters: unknown[], values: FilterState, timezone?: string, rows = ROWS) {
+  const document = filterDocument(filters, { timezone, rows });
   const resolved = resolveDatasetFilters("inl", { document, state: state(values) });
-  const h = harness({ datasets: { inl: inlineEntry(ROWS, COLUMNS) } });
+  const h = harness({ datasets: { inl: inlineEntry(rows, COLUMNS) } });
   const consumer = h.store.createConsumer(request({ datasetKey: "inl", filters: resolved }));
   return names(inline(consumer.read()).rows);
 }
@@ -59,9 +59,11 @@ describe("matching", () => {
     ]);
   });
 
-  test("multi_select on a string column matches any listed value", () => {
+  test("multi_select on a string column matches any listed value, and only exactly", () => {
+    // A substring match would also keep "Apple pie", a case-insensitive one "apple".
+    const rows = ["Apple", "Apple pie", "apple", "Cherry", "date"].map((name) => ({ name }));
     const m = [f("m", "multi_select", ["name"], ["Apple", "Cherry", "date"])];
-    expect(shown(m, { m: ["Apple", "Cherry"] })).toEqual(["Apple", "Cherry"]);
+    expect(shown(m, { m: ["Apple", "Cherry"] }, undefined, rows)).toEqual(["Apple", "Cherry"]);
   });
 
   test("search is a case-insensitive substring of any bound column", () => {

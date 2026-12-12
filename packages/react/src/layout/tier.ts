@@ -11,7 +11,8 @@ export function tierFromWidth(width: number): Exclude<Tier, "print"> {
 }
 
 /** Layout effect on the client (measure before paint); a plain effect on the server (no React 18 warning). */
-const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+export const useIsomorphicLayoutEffect =
+  typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const px = (v: string) => Number.parseFloat(v) || 0;
 
