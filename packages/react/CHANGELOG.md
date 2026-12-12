@@ -15,7 +15,7 @@
   動かすときに気をつけること。
   
   - `Renderer` の `purpose` に `"export"` が加わった。`never` で網羅する `switch` は、既定の枝が要る
-  - `DistillErrorEvent` に `kind: "export"` が加わった（CSV の組み立て・保存の失敗。`render` はブロックの描画の失敗だけ）。失敗すると、表の横に「失敗した」と出る（inline・`ref` のどちらも。`onError` が無くても出る）。`kind` を `never` で網羅するホストは、枝が要る
+  - `DistillErrorEvent` に `kind: "export"` が加わった（CSV の組み立て・保存の失敗と、行を頼めなかった失敗。resolver の失敗は `resolver` のまま。`render` はブロックの描画の失敗だけ）。失敗すると、表の横に「失敗した」と出る（inline・`ref` のどちらも。`onError` が無くても出る）。`kind` を `never` で網羅するホストは、枝が要る
   - CSV 書き出しは、どのページでも期待した行数より少なく返ると失敗してファイルを作らない
   - 横並びの `stack` の下の `page_break` は、行の前の 1 つの改ページになる
   - `state` を渡しても、フィルタは `state.filters` を渡したときだけ制御される

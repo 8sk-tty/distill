@@ -202,8 +202,10 @@ function RefExport({
       filters,
       signal: controller.signal,
       save: download,
-      // Building or saving the file failed: reported as kind "export" (see DistillErrorEvent);
-      // the table stays and the note says the export failed.
+      // Building or saving the file failed, or collectRows rejected without reporting (unknown
+      // dataset, no provider): reported as kind "export" (see DistillErrorEvent). A resolver
+      // failure is not: collectRows has sent it to onResolverError. The table stays and the note
+      // says the export failed.
       onError: csvExportReporter(context.emit, block.id),
     });
     running.current = null;

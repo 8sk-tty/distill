@@ -26,10 +26,15 @@ export async function exportRefCsv({
   filters: ResolvedFilter[];
   signal: AbortSignal;
   save: (file: CsvFile) => void;
-  /** Gets what `toCsv` or `save` threw. `collectRows` reports its own failures. */
+  /**
+   * Gets every failure nobody else reported: what `toCsv` or `save` threw, and a rejection of
+   * `collectRows` that it did not report itself (an unknown dataset, no provider). A failure of the
+   * resolver is not passed on: `collectRows` has sent it to `onResolverError` or the diagnostics.
+   */
   onError?: ((error: unknown) => void) | undefined;
 }): Promise<RefExportOutcome> {
   let collected: Awaited<ReturnType<CollectRows>>;
+  let reported = false;
   try {
     collected = await collectRows(block.dataset, {
       cap: CSV_REF_MAX_ROWS,
@@ -37,10 +42,14 @@ export async function exportRefCsv({
       sort,
       filters,
       signal,
+      onReported: () => {
+        reported = true;
+      },
     });
-  } catch {
-    // `collectRows` has told the developer why.
-    return signal.aborted ? "aborted" : "failed";
+  } catch (error) {
+    if (signal.aborted) return "aborted";
+    if (!reported) report(onError, error);
+    return "failed";
   }
   // The abort can come after the last page has arrived.
   if (signal.aborted) return "aborted";
@@ -48,12 +57,16 @@ export async function exportRefCsv({
     save({ filename: csvFileName(block.title, block.id), text: toCsv(columns, collected.rows) });
   } catch (error) {
     // Nobody else knows: e.g. a sandboxed iframe that blocks the download.
-    try {
-      onError?.(error);
-    } catch {
-      // a throwing callback must not replace the cause: the function still returns
-    }
+    report(onError, error);
     return "failed";
   }
   return collected.truncated ? "truncated" : "done";
+}
+
+function report(onError: ((error: unknown) => void) | undefined, error: unknown): void {
+  try {
+    onError?.(error);
+  } catch {
+    // a throwing callback must not replace the cause: the function still returns
+  }
 }

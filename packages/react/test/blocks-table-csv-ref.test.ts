@@ -130,22 +130,89 @@ describe("csv: the file of a ref dataset", () => {
     expect(outcome).toBe("failed");
   });
 
-  test("a page that fails is not reported twice: collectRows already told the developer", async () => {
+  /** exportRefCsv with its own onError, to see which failures it passes on. */
+  function failing(collectRows: CollectRows, signal = new AbortController().signal) {
     const onError = mock<(error: unknown) => void>(() => {});
+    const outcome = exportRefCsv({
+      collectRows,
+      block,
+      columns,
+      sort,
+      filters,
+      signal,
+      save: () => {},
+      onError,
+    });
+    return { onError, outcome };
+  }
+
+  test("a failure collectRows reported is not reported twice", async () => {
+    const { onError, outcome } = failing(async (_id, options) => {
+      options.onReported?.();
+      throw new Error("down");
+    });
+    expect(await outcome).toBe("failed");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  test("a failure collectRows did not report goes to onError, once", async () => {
+    const cause = new Error("useCollectRows needs a DataProvider");
+    const { onError, outcome } = failing(() => Promise.reject(cause));
+    expect(await outcome).toBe("failed");
+    expect(onError.mock.calls).toEqual([[cause]]);
+  });
+
+  test("an unknown dataset reaches onError (collectRows throws before it reports anything)", async () => {
+    const h = harness({ total: 250 });
+    const { onError, outcome } = failing((_id, options) => h.store.collectRows("nope", options));
+    expect(await outcome).toBe("failed");
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(String(onError.mock.calls[0]![0])).toContain("nope");
+    expect(h.onResolverError).not.toHaveBeenCalled();
+  });
+
+  test("a resolver failure reaches onResolverError only, whatever it threw", async () => {
+    const h = harness({ total: 250 });
+    const { onError, outcome } = failing(h.store.collectRows);
+    await tick();
+    h.fake.calls[0]!.reject("down"); // a string cannot be marked, so it must not need to be
+    expect(await outcome).toBe("failed");
+    expect(h.onResolverError.mock.calls).toEqual([["tbl", "orders", "down"]]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  test("a missing resolver is the diagnostic only", async () => {
+    const h = harness({ resolvers: {} });
+    const { onError, outcome } = failing(h.store.collectRows);
+    expect(await outcome).toBe("failed");
+    expect(h.reports()).toMatchObject([{ code: "resolver_missing", blockId: "tbl" }]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  test("an abort is silent even when collectRows reported nothing", async () => {
+    const controller = new AbortController();
+    const { onError, outcome } = failing(async () => {
+      controller.abort();
+      throw controller.signal.reason;
+    }, controller.signal);
+    expect(await outcome).toBe("aborted");
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  test("an onError that throws on an unreported failure does not reject", async () => {
     const outcome = await exportRefCsv({
-      collectRows: async () => {
-        throw new Error("down");
-      },
+      collectRows: () => Promise.reject(new Error("no provider")),
       block,
       columns,
       sort,
       filters,
       signal: new AbortController().signal,
       save: () => {},
-      onError,
+      onError: () => {
+        throw new Error("the host's onError broke");
+      },
     });
     expect(outcome).toBe("failed");
-    expect(onError).not.toHaveBeenCalled();
   });
 
   test("aborted while a page is on its way: no file", async () => {

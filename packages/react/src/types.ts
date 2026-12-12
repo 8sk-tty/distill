@@ -255,7 +255,9 @@ export type DistillErrorEvent =
   /** A block threw while rendering; it shows a fallback. */
   | { kind: "render"; blockId: string; error: unknown }
   /**
-   * A CSV export failed while building or saving the file (a failing resolver is `resolver`).
+   * A CSV export failed for a reason nobody else reports: building or saving the file, or the rows
+   * could not be asked for at all (e.g. the dataset has no rows to export). A failing resolver is
+   * `resolver` (or the `resolver_missing` diagnostic), never both. An abort is not a failure.
    * The table block is still shown, and says on screen that the export failed (inline and `ref`
    * tables alike, whether or not `onError` is set).
    */

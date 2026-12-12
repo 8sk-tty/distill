@@ -1,5 +1,5 @@
 // CollectRows: the rows of a dataset for CSV export (ADR 0002 D-6).
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { DataProvider, useCollectRows } from "../src/data/index.tsx";
 import type { CollectRows } from "../src/internal/contracts.ts";
@@ -274,6 +274,71 @@ describe("collectRows: ref dataset", () => {
     await expect(h.store.collectRows("orders", { cap: CAP })).rejects.toThrow("orders");
     await expect(h.store.collectRows("nope", { cap: CAP })).rejects.toThrow("nope");
     await expect(h.store.collectRows("toString", { cap: CAP })).rejects.toThrow("toString");
+  });
+});
+
+// `onReported` tells the caller that the developer has been told, so it does not tell them twice.
+describe("collectRows: onReported", () => {
+  test("a failed page: called once, after onResolverError", async () => {
+    const h = harness({ total: 250 });
+    const order: string[] = [];
+    h.onResolverError.mockImplementation(() => void order.push("resolver"));
+    const got = watch(
+      h.store.collectRows("orders", { cap: CAP, onReported: () => order.push("reported") }),
+    );
+    await tick();
+    h.fake.calls[0]!.reject(new Error("down"));
+    await tick();
+    expect(got.done).toBe(true);
+    expect(order).toEqual(["resolver", "reported"]);
+  });
+
+  test("a resolver that throws a non-object is reported once too", async () => {
+    const h = harness({ total: 250 });
+    const onReported = mock(() => {});
+    const got = watch(h.store.collectRows("orders", { cap: CAP, onReported }));
+    await tick();
+    h.fake.calls[0]!.reject("down");
+    await tick();
+    expect(got.error).toBe("down");
+    expect(onReported).toHaveBeenCalledTimes(1);
+  });
+
+  test("no resolver: the diagnostic is the report", async () => {
+    const h = harness({ resolvers: {} });
+    const onReported = mock(() => {});
+    await expect(h.store.collectRows("orders", { cap: CAP, onReported })).rejects.toThrow();
+    expect(h.reports()).toMatchObject([{ code: "resolver_missing" }]);
+    expect(onReported).toHaveBeenCalledTimes(1);
+  });
+
+  test("an unknown dataset and an abort tell nobody, so it is not called", async () => {
+    const h = harness({ total: 250 });
+    const onReported = mock(() => {});
+    await expect(h.store.collectRows("nope", { cap: CAP, onReported })).rejects.toThrow("nope");
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      h.store.collectRows("orders", { cap: CAP, signal: controller.signal, onReported }),
+    ).rejects.toBeDefined();
+    expect(onReported).not.toHaveBeenCalled();
+  });
+
+  test("a callback that throws does not replace the cause", async () => {
+    const h = harness({ total: 250 });
+    const got = watch(
+      h.store.collectRows("orders", {
+        cap: CAP,
+        onReported: () => {
+          throw new Error("the callback broke");
+        },
+      }),
+    );
+    await tick();
+    const cause = new Error("down");
+    h.fake.calls[0]!.reject(cause);
+    await tick();
+    expect(got.error).toBe(cause);
   });
 });
 

@@ -3,7 +3,7 @@
 import type { DistillErrorEvent } from "../../types.ts";
 import type { CsvFile } from "./csv.ts";
 
-/** What `onError` gets when building or saving the CSV file fails (the table stays). */
+/** What `onError` gets when an export fails and nobody else reports it (the table stays). */
 export function csvExportErrorEvent(blockId: string, error: unknown): DistillErrorEvent {
   return { kind: "export", blockId, error };
 }

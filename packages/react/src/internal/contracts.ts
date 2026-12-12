@@ -346,8 +346,10 @@ export function filtersKey(filters: readonly ResolvedFilter[]): string {
  * included, an empty one too) has fewer rows than min(page size, that page's `total` - rows so far,
  * `cap` - rows so far). A total that shrinks cuts the rows to the new total. An inline dataset
  * gives every row, whatever `cap` is.
- * A failure (not an abort) is also reported like a failed page on screen: `onResolverError`, or
- * the diagnostic `resolver_missing`, both naming `blockId`.
+ * A failure of the resolver (not an abort) is also reported like a failed page on screen:
+ * `onResolverError`, or the diagnostic `resolver_missing`, both naming `blockId`; `onReported` is
+ * then called once, after it. Any other rejection (an unknown dataset, a request that cannot be
+ * built, no provider) has told nobody, and `onReported` is not called: the caller reports it.
  */
 export type CollectRows = (
   datasetId: string,
@@ -358,6 +360,8 @@ export type CollectRows = (
     sort?: SortSpec[];
     filters?: ResolvedFilter[];
     signal?: AbortSignal;
+    /** Called when the failure that is about to reject has just been reported (see above). */
+    onReported?: () => void;
   },
 ) => Promise<{ rows: readonly Row[]; total: number; truncated: boolean }>;
 

@@ -391,8 +391,17 @@ class Store implements DataStore {
     }
     const resolver = this.options.resolvers[ds.sourceKey];
     const blockId = options.blockId ?? "";
+    // The caller reports what this did not (an unknown dataset, a request that cannot be built).
+    const reported = () => {
+      try {
+        options.onReported?.();
+      } catch {
+        // a throwing callback must not replace the cause
+      }
+    };
     if (!resolver) {
       this.reportMissingResolver(datasetId, ds.sourceKey, blockId);
+      reported();
       throw new MissingResolverError(ds.sourceKey);
     }
     const cap = options.cap > 0 ? Math.floor(options.cap) : 0;
@@ -447,6 +456,7 @@ class Store implements DataStore {
         } catch {
           // a throwing callback must not replace the cause
         }
+        reported();
       }
       throw error;
     } finally {
