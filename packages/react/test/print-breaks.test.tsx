@@ -36,11 +36,12 @@ const grid = (id: string, children: Raw[], extra: Raw = {}) => ({
   children,
   ...extra,
 });
-const stack = (id: string, children: Raw[], direction = "vertical") => ({
+const stack = (id: string, children: Raw[], direction = "vertical", extra: Raw = {}) => ({
   id,
   type: "stack",
   props: { direction },
   children,
+  ...extra,
 });
 const choice = (id: string, children: Raw[], props: Raw = {}) => ({
   id,
@@ -578,6 +579,18 @@ describe("a grid or vertical stack that holds only page breaks", () => {
     const at = html.indexOf('data-ds-break="before');
     expect(at).toBeGreaterThan(html.indexOf("x body"));
     expect(at).toBeLessThan(html.search(/>three<\/h\d>/));
+  });
+
+  // The same rule as in a grid or a section: `order` moves only the candidates that are drawn.
+  test("with printAs all it breaks where it is written, whatever its own `order` says", () => {
+    const candidates = [
+      md("a", { layout: { report: { order: 1 } } }),
+      stack("two", [pageBreak("pb")], "vertical", { layout: { report: { order: 0 } } }),
+      md("b", { layout: { report: { order: 2 } } }),
+    ];
+    for (const output of [print, printDashboard]) {
+      expect(breaks(output([choice("sw", candidates, { printAs: "all" })]))).toEqual(["b"]);
+    }
   });
 
   test("a switch with nothing but such candidates prints only the break", () => {
