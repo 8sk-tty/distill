@@ -388,7 +388,7 @@ table.t td.ph{white-space:nowrap;width:1%}
     <tr data-v="1"><td data-l="規則">v1 の中で許す変更</td><td data-l="仕様">省略可能なフィールドの追加と、新しいブロック種別の追加だけ。既存フィールドの型は変えない</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="規則"><code>minRenderer</code></td><td data-l="仕様">文書が必要とする Distill の最低バージョン（<code>@8sk-tty/distill</code> の semver）。判定は Renderer が行う（schema パッケージは Renderer の版を知らないため。safeParseDocument には rendererVersion を引数で渡せる）。満たさない場合は「Distill 0.2 以上が必要」の帯を出したうえで、分かる範囲で描画する。2パッケージの版は Changesets で揃える</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="規則">スキーマファイル</td><td data-l="仕様">最新の <code>v1.json</code> と、版ごとに固定した <code>v1.0.0.json</code> などを公開する</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
-    <tr data-v="1"><td data-l="規則">検証の分担</td><td data-l="仕様">読み込み時：id の重複、dataset の参照先があるか、chart の x / series が列にあるか。描画時：ref に対応する resolver が登録されているか。どちらの失敗でも文書全体は失敗させない：id の重複は該当する両方のブロック、参照エラーはそのブロックだけを代替表示にする</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
+    <tr data-v="1"><td data-l="規則">検証の分担</td><td data-l="仕様">読み込み時：id の重複、dataset の参照先があるか、chart の x / series が列にあるか。描画時：ref に対応する resolver が登録されているか。どちらの失敗でも文書全体は失敗させない：id の重複は該当する両方のブロック（root は例外で代替表示にせず、同じ id のほかのブロックを代替表示にする）、参照エラーはそのブロックだけを代替表示にする</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="規則"><code>x-*</code> の扱い</td><td data-l="仕様">Zod では表現しきれないので、生成した JSON Schema に <code>patternProperties</code> を後から足す。すべてのテスト用JSONで Zod と Ajv の判定が一致することをテストする。比較は厳格モードの Zod と、公開する JSON Schema（エディタ向けに厳格）で行い、実行時の検証だけを寛容にする</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="規則">前方互換のテスト</td><td data-l="仕様">未知のブロック、中身のある filters、既知ブロックの未知のキーを含むJSONが、代替表示つきで描画できること</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
     <tr data-v="1"><td data-l="規則">「毎回同じ結果」の範囲</td><td data-l="仕様">同じ文書・同じ Distill のバージョン・同じブラウザで同じ描画になる。Intl の出力はブラウザ間で差があるため、それ以上は保証しない</td><td data-l="フェーズ" class="ph"><i class="v v1">v0.1</i></td></tr>
@@ -534,7 +534,7 @@ table.t td.ph{white-space:nowrap;width:1%}
     <li data-v="2"><span>コアのブロックの差し替え（Renderer の設定で行い、スキーマは変えない）</span><i class="v v2">v0.2</i></li></ul></div>
    <div class="blk" data-v="2"><h4>callout <i class="v v2">v0.2</i></h4><p>注意書きや補足。info / warning / success の3種類。</p><ul><li data-v="2"><span>tone, title, body</span><i class="v v2">v0.2</i></li></ul></div>
    <div class="blk" data-v="2"><h4>image <i class="v v2">v0.2</i></h4><p>ロゴや図を表示する。data URI か、許可したURLだけを受け付ける。</p><ul><li data-v="2"><span>src, alt, width, caption</span><i class="v v2">v0.2</i></li></ul></div>
-   <div class="blk" data-v="2"><h4>page_break <i class="v v2">v0.2</i></h4><p>report では改ページ、slides では次の1枚への区切り。dashboard では何も表示しない。</p><ul><li data-v="2"><span>props なし</span><i class="v v2">v0.2</i></li></ul></div>
+   <div class="blk" data-v="2"><h4>page_break <i class="v v2">v0.2</i></h4><p>印刷では改ページ（dashboard の印刷を含む）、slides では次の1枚への区切り。dashboard の画面では何も表示しない。</p><ul><li data-v="2"><span>props なし</span><i class="v v2">v0.2</i></li></ul></div>
    <div class="blk" data-v="2"><h4>divider <i class="v v2">v0.2</i></h4><p>区切り線。すべてのモードで表示する。</p><ul><li data-v="2"><span>label（任意）</span><i class="v v2">v0.2</i></li></ul></div>
   </div>
 
@@ -785,7 +785,7 @@ const { print, status } = useDistillPrint(ref);  <span class="cm">// status: "id
   ref={ref}
   document={doc}                 <span class="cm">// v0.1 内部で検証。不正なブロックだけ代替表示</span>
   mode="dashboard"               <span class="cm">// v0.1 "dashboard" | "report" | "slides"（slides は v0.3 まで report で描画）</span>
-  target="screen"                <span class="cm">// v0.1 "screen" | "print"。print は印刷パイプラインと同じツリー（自動PDF用）</span>
+  target="screen"                <span class="cm">// v0.1 "screen" | "print"。print は印刷用のツリー（自動PDF用）。モードは mode のまま（印刷ボタンは常に report）</span>
   theme="shadcn"                 <span class="cm">// v0.1 省略時は Distill の既定色。"shadcn" でホストの shadcn 変数を読む</span>
   resolvers={{ orders: fetchOrders }}  <span class="cm">// v0.1</span>
   blocks={[funnel]}              <span class="cm">// v0.1</span>

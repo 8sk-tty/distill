@@ -4,6 +4,8 @@
 - 日付: 2026-12-08
 - 改訂: 2026-12-10（D 節: v0.2 の追加）
 - 改訂: 2026-12-10（D-8。提案、この PR で承認）
+- 改訂: 2026-12-12（A-8・D-2・D-4・D-6・D-8。提案、この PR で承認）
+- 改訂: 2026-12-12（フェーズ表記を docs/roadmap.md に合わせて訂正。型と規則は変えない）
 
 ## 背景
 文書はバッチ処理（LLM の構造化出力を含む）が作り、保存され、後から別の版の Renderer で開かれる。スキーマの形を後で変えると、保存済みの文書と利用者のバッチ処理の両方が壊れる。そこで v0.1 で形（データセットの分離、コンテナ、共通フィールド）を確定し、後のフェーズではブロックの種類と省略可能なフィールドだけを足す。あわせて、新しい版で書かれた文書を古い Renderer が読んでも、文書全体を失敗させない規則を決める。
@@ -21,6 +23,7 @@
 6. **v1 の中で許す変更**: 省略可能なフィールドの追加、新しいブロック種別の追加、既存の列挙値への値の追加（chartType、データセットの type など）だけ。値の追加は、規則 2〜4 により古い Renderer ではその単位だけが代替表示になるので許す。ただし公開する TypeScript の型も広がるので、予定済みの値（下の B に書いたもの）は v0.1 の型に予約しておく。型の README には「ブロック種別と列挙値は v1 の中で増えることがある。網羅的な分岐には既定の枝を置く」と書く。既存フィールドの型・意味・既定値は変えず、必須のフィールドも増やさない。それ以外の変更は v2 とし、v2 と一緒に `migrate()` を出す（2026-12-10 改訂。改訂前は「v1.0 で出す」）
 7. **minRenderer**: 文書が必要とする `@8sk-tty/distill` の最低バージョン（semver）。判定は Renderer が行う（schema パッケージは Renderer の版を知らない。`safeParseDocument` には `rendererVersion` を引数で渡せる）。満たさない場合は「Distill 0.2 以上が必要」の帯を出し、分かる範囲で描画する。2パッケージの版は Changesets で揃える
 8. **検証の分担**: 読み込み時に、id の重複、`dataset` の参照先の有無、chart の `x` / `series` と table の `columns` / `defaultSort` が列にあるか、を確かめる（chart は参照エラーで代替表示、table は未知・重複のキーを取り除いて警告し、残りで描画する。厳格モードではどちらもエラー）。描画時に、ref の `sourceKey` に対応する resolver があるか、resolver の返した行の値が列の型に合うか、を確かめる。どの失敗でも文書全体は失敗させない（id の重複は該当する両方のブロック、参照エラーはそのブロックだけを代替表示にする）
+   - id の重複の root の例外（2026-12-12 追記。2026-12-11 の確認事項で、実装の挙動を書き足すもの）: root の id がほかのブロックと重複しても、root は代替表示にしない。`duplicate_id` の診断を出して子ごと残し、同じ id を持つ root 以外のブロックを代替表示にする（root を代替表示にすると文書全体が見えなくなるため）。root 以外のブロックは、コンテナでも子ごと代替表示にする（D-3 の「自身の意味の誤りで子ごと代替表示にしない」の例外）。重複の判定は意味の検証の前の木で行う。構造の誤りで代替表示になった要素はその id だけを数え（中のブロックは数えない）、重複で代替表示になるコンテナの子孫の id は数える。すでに代替表示の要素には `duplicate_id` を出さない
 9. **x-\***: `x-` で始まるキーは、文書・ブロック・データセット・列に置けて、ライブラリは無視する（警告も出さない）。Zod では表現しきれないので、生成した JSON Schema に `patternProperties` を後から足す
 10. **Zod と Ajv の一致**: 比べるのは構造の検証（型・必須・未知のキー・`x-*` の置き場所・null 許容）だけ。すべてのテスト用 JSON で、厳格モードの Zod と公開する JSON Schema（Ajv）の判定が一致することをテストする。JSON Schema で表せない検証（id の重複、列の参照、セルの型）は意味の検証として別にテストする。カスタムブロックの props は `z.toJSONSchema` で表せる範囲だけを出力し、refine などの表せない制約は実行時の Zod の検証だけで行う
 11. **スキーマファイル**: 最新の `v1.json` と、版ごとに固定した `v1.0.0.json` などを公開する。`$schema` の URL は `https://8sk-tty.github.io/distill/schema/v1.json`
@@ -68,7 +71,7 @@ type Filter = {
 type Dataset =
   | { type: "inline"; columns: Column[]; rows: Row[]; [k: `x-${string}`]: unknown }
   | { type: "ref"; sourceKey: string; columns: Column[]; [k: `x-${string}`]: unknown }    // 列定義は ref でも必須
-  | { type: "url"; [k: string]: unknown };   // v0.3 の予約。v0.1 は使えないデータセットとして扱い、参照するブロックを代替表示
+  | { type: "url"; [k: string]: unknown };   // v0.5 の予約。v0.1 は使えないデータセットとして扱い、参照するブロックを代替表示（2026-12-12 訂正: 版はロードマップに合わせる）
 
 type Column = {
   key: string;
@@ -84,7 +87,7 @@ type Row = Record<string, string | number | boolean | null>;   // 列の key を
 ```
 - 値の表現: date は `YYYY-MM-DD`（タイムゾーン変換しない暦日）、datetime はオフセット付き ISO 8601（`meta.timezone` で表示）、number は JSON の数値、欠損は `null`
 - 行の扱い（本 ADR で確定。inline と resolver の行で同じ）: 列のキーが無いセルは `null` と同じ欠損として扱う。列定義に無いキーは無視する（警告なし）。値が列の型に合わないセル（number 列の文字列、不正な日付など）は欠損として表示し、警告を出す。セルの型はスキーマの構造の検証では見ない（5万行規模の文書を読み込み時に全件検査しないため）。表示は列の型ごとの整形で行い、欠損は「—」
-- transform（v0.2）は後から足す。url データセットは v0.1 で type を予約し、中身の型は v0.3 で定義する（2026-12-10 改訂: D 参照）
+- transform（v0.3）は後から足す。url データセットは v0.1 で type を予約し、中身の型は v0.5 で定義する（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-10 改訂: D 参照）
 
 #### 整形（format）
 Intl に渡すオプションのうち、許可したキーと値の範囲だけを受け付ける。範囲外は警告して既定値で描く（描画を落とさない）。本 ADR で確定:
@@ -117,7 +120,7 @@ type BlockBase = {
   visibility?: ("dashboard" | "report" | "slides")[];   // 省略時はすべて。"slides" は v0.1 で予約
   print?: PrintOptions;
   props?: unknown;                      // 種類ごとに定義
-  // source / footnote は v0.2、when は v0.3 で追加
+  // source / footnote は v0.3、when は v0.5 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
   [k: `x-${string}`]: unknown;
 };
 
@@ -129,8 +132,8 @@ type Layout = {
   medium?: LayoutOverride & { hidden?: boolean };   // v0.2 で反映
   dashboard?: LayoutOverride;
   report?: LayoutOverride;
-  slides?: LayoutOverride & { template?: "cover" | "hero" | "two-column" | "kpi-chart" };  // v0.3 で反映
-  // rowSpan / minHeight は v0.2 で追加
+  slides?: LayoutOverride & { template?: "cover" | "hero" | "two-column" | "kpi-chart" };  // v0.4 で反映（2026-12-12 訂正: 版はロードマップに合わせる）
+  // rowSpan / minHeight は v0.3 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
 };
 type LayoutOverride = { colSpan?: number; order?: number };   // order は v0.2 で反映
 
@@ -160,7 +163,7 @@ type Switch = ContainerBlock & {
 };
 // 候補名は子の title（無ければ id）。子の colSpan は無視する
 ```
-stack・section（v0.2）、repeat（v1.0）は新しいブロック種別として足す。
+stack・section（v0.2）、repeat（v0.6）は新しいブロック種別として足す。（2026-12-12 訂正: 版はロードマップに合わせる）
 
 #### v0.1 のブロック
 ```ts
@@ -171,7 +174,7 @@ type KpiItem = {
   format?: Format;
   sentiment?: "positive" | "negative" | "neutral";   // 本 ADR で確定。省略時は neutral
   comparisons?: Comparison[];                         // v0.1 は先頭の1件だけ表示
-  // sparkline / target は v0.2 で追加
+  // sparkline / target は v0.3 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
 };
 type Comparison = {
   label?: string;
@@ -186,13 +189,13 @@ type Chart = BlockBase & {
   dataset: string;                          // v0.1 は inline だけ（ref は読み込み時の検証で拒否）
   props: {
     chartType: "bar" | "line" | "area"
-      | "pie" | "donut"                                  // v0.2 で反映（予約）
-      | "scatter" | "heatmap" | "funnel" | "waterfall";  // v0.3 で反映（予約）
+      | "pie" | "donut"                                  // v0.3 で反映（予約）（2026-12-12 訂正: 版はロードマップに合わせる）
+      | "scatter" | "heatmap" | "funnel" | "waterfall";  // v0.4 で反映（予約）（2026-12-12 訂正: 版はロードマップに合わせる）
     // 予約の値は、反映前の Renderer では代替表示にして警告する
     x: string;                              // 列の key。データから推測しない
     series: { field: string; label?: string; format?: Format }[];   // 1件以上
     stacked?: boolean;                      // 本 ADR で確定。既定 false
-    // 複合グラフ・二軸・参照線・注釈は v0.2 で追加
+    // 複合グラフ・二軸・参照線・注釈は v0.3 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
   };
 };
 
@@ -202,7 +205,7 @@ type Table = BlockBase & {
   props?: {
     columns?: string[];                     // 本 ADR で確定。表示する列の key と順番。省略時・空配列は全列
     defaultSort?: { field: string; dir: "asc" | "desc" }[];   // 本 ADR で確定。表示する列だけを指せる
-    // 列固定・合計行・グループ化・条件付き書式・mobile は v0.2 で追加
+    // 列固定・合計行・mobile は v0.2、グループ化・条件付き書式は v0.3 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
   };
 };
 
@@ -215,7 +218,7 @@ type InsightProps = {
   summary: string;
   highlights?: { text: string }[] | null;   // 文書側は省略も null も受け付ける
   concerns?: { text: string }[] | null;
-  // refs は v0.2、claims は v1.0 で追加
+  // refs は v0.3、claims は v0.6 で追加（2026-12-12 訂正: 版はロードマップに合わせる）
 };
 
 type Markdown = BlockBase & { type: "markdown"; props: { content: string } };   // content の名前は本 ADR で確定
@@ -224,7 +227,7 @@ type Markdown = BlockBase & { type: "markdown"; props: { content: string } };   
 type Custom = BlockBase & { type: "custom"; name: string; props?: unknown };
 // props は defineBlock で登録した Zod スキーマで検証する。未登録の name は代替表示
 ```
-callout・image・page_break・divider（v0.2）は新しいブロック種別として足す。（2026-12-10 改訂: D 参照）
+page_break（v0.2）、callout・image・divider（v0.3）は新しいブロック種別として足す。（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-10 改訂: D 参照）
 
 - KPI の比較（2026-12-09 修正）: `kind: "relative"` の `value` は比率で書く（0.124 = 12.4%）。`format` が無いときは項目の format ではなく、符号付きの % 小数1桁（`{ style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: "exceptZero" }`）で描く。項目の format（通貨や件数）で比率を描くと意味が変わるため。`kind: "absolute"` は項目の format で描き、項目の format が `signDisplay` を指定していなければ `signDisplay: "exceptZero"` を足して符号を付ける（これも修正前の「項目の format」からの変更）
 
@@ -267,7 +270,7 @@ type Resolver = (q: {
   // filters は v0.2 で省略可能フィールドとして追加
 }) => Promise<{ rows: Row[]; total: number }>;
 ```
-- ページ番号方式の要求と応答（`total` 必須）は変えない。v0.2 のカーソル方式（`cursor` / `nextCursor`）は、ページ番号方式とは別の分岐（またはデータセット側で選ぶ別の取得方式）として足し、既存の型の意味を変えない（2026-12-10 改訂: D 参照）
+- ページ番号方式の要求と応答（`total` 必須）は変えない。v0.3 のカーソル方式（`cursor` / `nextCursor`）は、ページ番号方式とは別の分岐（またはデータセット側で選ぶ別の取得方式）として足し、既存の型の意味を変えない（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-10 改訂: D 参照）
 
 ### C. フェーズごとの扱いのまとめ
 | 区分 | 対象 |
@@ -276,8 +279,8 @@ type Resolver = (q: {
 | v0.1 で型を定義し、後で反映 | layout.narrow / medium / slides、order、print.breakBefore / keepTogether、visibility の "slides"、control の "segmented" |
 | v0.1 で型を定義し、受け付けて無視（警告）。v0.2 で反映 | filters |
 | 後のフェーズで省略可能フィールドとして追加 | meta の period / author / tags / confidentiality、theme、source / footnote、when、layout の rowSpan / minHeight、KPI の sparkline / target、chart の拡張、table の拡張、insight の refs / claims、transform（2026-12-10 改訂: D 参照） |
-| 後のフェーズで新しいブロック種別として追加 | stack、section、callout、image、page_break、divider（v0.2）、repeat（v1.0）（2026-12-10 改訂: D 参照） |
-| v0.1 で列挙値を予約し、後で反映 | chartType（pie / donut は v0.2、scatter / heatmap / funnel / waterfall は v0.3）、データセットの type（url、v0.3） |
+| 後のフェーズで新しいブロック種別として追加 | stack、section、page_break（v0.2）、callout、image、divider（v0.3）、repeat（v0.6）（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-10 改訂: D 参照） |
+| v0.1 で列挙値を予約し、後で反映 | chartType（pie / donut は v0.3、scatter / heatmap / funnel / waterfall は v0.4）、データセットの type（url、v0.5）（2026-12-12 訂正: 版はロードマップに合わせる） |
 
 未対応の機能の扱い（2026-12-08 追記）：v1 として正しいが、その版の Renderer がまだ描けないもの（予約した chartType の値、`url` データセット、v0.2 より前の `filters`、`control: "segmented"`、`mode: "slides"`）は、schema パッケージでは診断を出さない。代替表示や警告は Renderer が出す。schema パッケージは v1 の形の検証に徹し、Renderer の版ごとの対応状況を持たない。
 
@@ -285,6 +288,8 @@ type Resolver = (q: {
 
 ### D. v0.2 の追加（2026-12-10 改訂）
 v0.2 で足す型と規則。スキーマの変更はどれも規則 A-6 の範囲（省略可能なフィールドの追加、新しいブロック種別の追加、列挙値の追加）に収める。Renderer 側の型の変更は、B の「Renderer 側の公開型」の 2026-12-10 改訂の範囲（省略可能なフィールドの追加と、名前を挙げた列挙値の追加）に収める。ここに書いた既定値は公開した時点で v1 の中では変えられないので、既定値は D-2 の表にまとめる。真偽値のフィールド（`cover` / `pageNumbers` / `csv` / `numbered`、Renderer の `csvExport`）に後から選択肢を足すときは、型を変えずに隣に別のフィールドを足す（例 `pageNumberPosition`）。D の機能を使う文書は `minRenderer: "0.2.0"` を書くことを勧める（0.1 の Renderer では section が中身ごと 1 つの代替表示になり、`page_break` も「未知のブロック」として見える）。CLI と Playground は、D の機能を使っていて `minRenderer` が無い文書に警告を出す。
+
+「2026-12-12 改訂」の印を付けた D の規則は、0.2 の公開前に変える。0.2 は未公開で、これらの規則に依存する保存済みの文書・Renderer はまだ無い（既定値が固定されるのは公開した時点。D-2）。スキーマの形は変えない（A-6 の範囲）。印の「W1」〜「W3」は M2 の第 2 段階の計画の項目（2026-12-12 に利用者が承認）、「指摘 n」はレイアウト実装のコードレビューの指摘の番号、「決定 n」はその実装中に決めた事項の番号で、どれもリポジトリに含めない作業記録にある。
 
 文字数はすべてコードポイントで数える（Zod は `[...s].length` の refine で実装し、JSON Schema の `maxLength` と一致させる。サロゲートペアの文字を含むテスト用 JSON で一致を確かめる）。
 
@@ -390,8 +395,14 @@ csvExport?: boolean;   // 既定 false。true で表の CSV の書き出しを�
 | `table.props.frozenColumns` | 0 |
 | `table.props.mobile` | "scroll" |
 | `table.props.csv` | true（ただし Renderer の `csvExport` の既定が false なので、何もしなければ書き出しは出ない。画面だけで、印刷には出さない） |
-| `print.breakBefore` | トップレベルの section（D-4）のうち、印刷で描画される 2 つ目以降で、印刷での幅が 12 列のもの（report の上書き、無ければ基本の `colSpan`）は true。それ以外は false |
+| `print.breakBefore` | 一部のトップレベルの section は true、それ以外は false（表の下の「`print.breakBefore` の既定」） |
 | `print.keepTogether` | false |
+
+`print.breakBefore` の既定（2026-12-12 改訂、W3 (c)、決定 9・12）:
+- トップレベルの section（D-4）を、印刷で描画されるものだけ印刷の順に数える（半分幅のものも数える）。代替表示になった section は数えず、既定の改ページもしない
+- 2 つ目以降のうち、宣言した幅（report の上書き、無ければ基本の `colSpan`）が全幅（7 以上か指定なし）で、かつ全幅の列にあるものは true。それ以外は false
+- 半分幅の `colSpan` を持つ switch の候補や縦並びの stack の子は、印刷で全幅になっても既定では改ページしない。半分幅の列の中の section も同じ
+- 既定が false の section も、`print.breakBefore: true` を書けば改ページする
 
 `print.breakBefore` は B にある既存のフィールドで、既定値を書いていなかった。0.1 の Renderer はこのフィールドを使っておらず、section も新しい種別なので、この既定値を決めても v0.1 の文書の印刷結果は変わらない（規則 A-6 の範囲）。
 
@@ -403,25 +414,42 @@ csvExport?: boolean;   // 既定 false。true で表の CSV の書き出しを�
 
 #### D-4. section の規則
 - **トップレベル**: 祖先に section も横並びの stack（書かれた `direction` で判断し、tier では変えない）も無い section。grid・縦並びの stack・switch の候補の中は含む
-- **番号**: section だけを数えて 1、1.1、1.1.1 …と振る。モードごとに、読み込んだ木から決める。tier（画面幅）や switch の選択では変えない
-  - そのモードの `visibility` で除かれた section と空の section（下）は数えない。narrow の `hidden` では番号を詰めない
+- **番号**: section だけを数えて 1、1.1、1.1.1 …と振る。モードと、画面か印刷かごとに、読み込んだ木から決める。tier（画面幅）や switch の選択では変えない
+  - 数える順は、そのモードが表示する順にする: report モードは `layout.report.order`、dashboard モードは `layout.dashboard.order` で番号を振り直す。`narrow` / `medium` の `order` と `hidden` では番号を変えない。印刷は例外で、dashboard モードで描画した文書でも、どの経路でも、そのモードの `order` ではなく `layout.report.order` の順で振る（2026-12-12 改訂、W3 (d)、決定 5・8）
+  - 何も描画しないブロック（下）は、それが section なら数えず、中の section も数えない（`visibility` で除かれた section、空の section、実際に使う `printAs` が `"hide"` の switch の中の section など）。narrow の `hidden` では番号を詰めない（2026-12-12 改訂、W3 (a)）
   - `numbered: false` の section と `title` の無い section は番号を持たず、数えない。その子の section は、番号を持つ最も近い祖先の下で数える
   - switch の候補どうしは同じ位置から番号を振り、switch の次の兄弟は、候補の中で一番多く数えた分の次から振る。`printAs: "all"` で印刷すると同じ番号が並ぶが、そのまま出す
-  - 代替表示になった section は、生の `title` が空でない文字列で、生の `props.numbered` が false でなければ数える。空の section の規則は当てはめない
+  - 代替表示になった section は、生の `title` が空でない文字列で、生の `props.numbered` が false でなければ数える。空の section の規則は当てはめない。ただし祖先が何も描画しない場合は数えない
 - **見出しの階層**: 見出しを出す section の深さで決める。h2 から始め、1 段ごとに 1 つ下げ、h6 で止める。section の中のブロックの見出しは、その section の見出しの 1 つ下
-- **空の section**: 子が無い、子がすべてそのモードの `visibility` で除かれる、子がすべて `page_break` か空の section、のどれかに当たる section は、見出しも番号も出さず、数えない（モードで決まるので、tier に依存しない番号の規則と矛盾しない）。tier の `hidden` で子がすべて隠れた場合は、その tier で見出しを隠すが番号は詰めない。代替表示の子は中身として数える
+- **何も描画しない**: 次のどれかに当たるブロック。入れ子は内側から順に判定する。代替表示になったブロックは、どれにも当たらない。これとは別に、画面では、その tier の `hidden` で除かれるもの（それで中身が無くなったコンテナを含む）も、その tier では要素・枠・候補を取らない（番号には使わない）（2026-12-12 改訂、W3 (a)、指摘 2・3・4）
+  - そのモードの `visibility` で除かれる
+  - grid・stack（縦並びも横並びも）・section で、`page_break` でも何も描画しないものでもない子が 1 つも無い（子が無い場合を含む）
+  - switch で、出せる候補（`page_break` でも何も描画しないものでもない子）が 1 つも無い
+  - report モードの画面とすべての印刷で、実際に使う `printAs`（指定、無ければ既定）が `"hide"` の switch
+  - dashboard モードの画面の `page_break`
+- **`printAs` の既定の候補数**: B の `printAs` の既定で数える候補は、`page_break` と何も描画しない子を除いたもの。tier の `hidden` では数を変えない（2026-12-12 改訂、W3 (a)）
+- **空の section**: 何も描画しない section は、見出しも番号も出さず、数えない（モードと、画面か印刷かで決まり、画面幅には依存しない）。tier の `hidden` で子がすべて隠れた場合は、その tier で見出しを隠すが番号は詰めない。中の `page_break` は次の項に従う
+- **何も描画しないものの扱い**: 要素を作らず、横並びの枠もグリッドのセルも取らず、report の画面にも破線を出さない。何も描画しないブロックに書いた `print.breakBefore` は効かない（中の `page_break` は次の項のとおり）（2026-12-12 改訂、W3 (a)、指摘 4）
+  - 印刷では、何も描画しない grid・stack・section・switch が `page_break` を含むとき、その位置で改ページを 1 つ求める。直接の子でも、入れ子の grid・stack・section や、実際に使う `printAs` が `"all"` の switch の候補の中にあっても同じ。`visibility` で除かれたブロックの中のもの、実際に使う `printAs` が `"current"` か `"hide"` の switch の中のもの、switch の候補そのものである `page_break` は数えない（2026-12-12 改訂、W3 (a)、指摘 2・4）
+    - このコンテナが grid・縦並びの stack・section の直接の子のとき、「その位置」は書いた位置で決め、コンテナ自身の `order` は無視する。何も描画しないものを除いた兄弟を印刷する順に並べ、このコンテナより前に書かれたその兄弟が n 個なら、並べた順の n 個目の後（0 個なら先頭の前）になる。このコンテナは `order` の枠を取らないので、描画するブロックの並びを動かさない（2026-12-12 改訂）
+  - 何も描画しない switch の候補は出さない（見出しだけを残さない）。実際に使う `printAs` が `"all"` の印刷では、その候補を見出しごと落とすが、中の `page_break` はその位置で改ページを求める。実際に使う `printAs` が `"current"` の印刷では、選ばれていない候補は何の効果も持たない（2026-12-12 改訂、W3 (a)、指摘 3）
 - **印刷**:
-  1. 前で改ページするのは D-2 の `print.breakBefore` の既定に当たる section と、`print.breakBefore: true` を書いたブロック。先頭の section は、その前に section 以外のブロックがあっても改ページしない。表紙（`report.cover`）の後は必ず改ページする
+  1. 前で改ページするのは D-2 の `print.breakBefore` の既定に当たる section と、`print.breakBefore: true` を書いたブロック（何も描画しないブロックを除く）。先頭の section は、その前に section 以外のブロックがあっても改ページしない。表紙（`report.cover`）の後は必ず改ページする。横並びの stack の下にある改ページは、最も外側の横並びの stack の前に繰り上げる（下の「横並びの stack の下の改ページ」。2026-12-12 改訂、W3 (b)、指摘 1）
   2. 入れ子の section は改ページせず流し込む（`print.breakBefore: true` を書けば改ページする）
   3. 見出しをページの末尾に取り残さない（次の要素と一緒に次のページへ送る）
   4. `keepTogether` のブロックが 1 ページより高いときは、切り取らずにページで分割する
   5. 半分幅 2 つの組がページの境目にかかったら、組ごと次のページへ送る（1 ページより高いときは 4 に従う）
-  6. 続けて並んだ改ページ（`page_break` と暗黙の改ページを含む）は 1 つにまとめる
-  7. 印刷ボタン・`target="print"`・Ctrl+P の 3 つの経路で同じ結果にする
-     - 追補（2026-12-10、C5 の検証結果）: ページ番号と余白の文字だけは例外とし、印刷ボタンと `target="print"` で出す。画面に描画したまま Ctrl+P で印刷する経路では出さない。この経路ではホストの画面も一緒に印刷され（ADR 0003）、`counter(page)` / `counter(pages)` は文書全体を数えるため、ホストのページを含んだ誤った番号になる。レイアウト（改ページ・見出し・分割）は 3 経路で同じにする
+  6. 続けて並んだ改ページ（`page_break` と暗黙の改ページを含む）は 1 つにまとめる。最初のブロックの内容より前と、最後のブロックの内容より後の改ページは何もしない（繰り上げる改ページは、繰り上げた先の位置で判断する。規則 1 の表紙の後の改ページは、これとは別に必ず行う）（2026-12-12 改訂）
+  7. 印刷ボタン・`target="print"`・Ctrl+P の 3 つの経路で、レイアウトの規則を同じにする。ただし描画するモードは経路で違い、印刷されるブロックが変わることがある（下の「経路ごとのモード」）（2026-12-12 改訂。改訂前は「印刷ボタン・`target="print"`・Ctrl+P の 3 つの経路で同じ結果にする」）
+     - 追補（2026-12-10、C5 の検証結果）: ページ番号と余白の文字だけは例外とし、印刷ボタンと `target="print"` で出す。画面に描画したまま Ctrl+P で印刷する経路では出さない。この経路ではホストの画面も一緒に印刷され（ADR 0003）、`counter(page)` / `counter(pages)` は文書全体を数えるため、ホストのページを含んだ誤った番号になる。表紙（`report.cover`）も同じ理由で、印刷ボタンと `target="print"` でだけ出し、Ctrl+P の経路では出さない（ホストの画面の途中に表紙のページが挟まり、表紙を含めて数える総ページ数とも合わなくなるため。2026-12-12 改訂）。レイアウト（改ページ・見出し・分割）の規則は 3 経路で同じにする（2026-12-12 改訂。改訂前は「レイアウト（改ページ・見出し・分割）は 3 経路で同じにする」）
+     - 経路ごとのモード（2026-12-12 改訂）: 印刷ボタンは常に report モードで描画し、`target="print"` と Ctrl+P は Renderer のモードで描画する。`visibility` はその経路のモードで判定するので、`mode="dashboard"` の Renderer で `visibility` を使う文書は、印刷ボタンとほかの 2 経路とで印刷されるブロックが違うことがあり、そこから決まる結果（section の番号、`printAs` の既定の候補数、既定の改ページの数など）も違うことがある。レイアウトの規則のほかの部分は 3 経路で同じ
 - **ページ番号**（`report.pageNumbers: true`）: 総ページ数は表紙を含めて数え、表紙には番号を出さない。番号の書式と位置、`confidentiality` を余白にも出すかは Renderer の見た目として決める（文書の意味には含めない）。余白に文字を出す場合は、名前付きページで Distill の印刷だけに効かせ、文字は CSS の文字列のエスケープ（安全な印字可能文字以外を `\HH ` の形にする）を 1 か所の関数で通す。余白のボックスに対応しないブラウザではページ番号を出さない（既知の制約として README に書く）
 - **スライド**（描画は v0.4。意味はここで決める）: トップレベルの section 1 つを 1 枚とする。section の外のブロックは、続けて並んだものをまとめて 1 枚にする。入りきらない分は、ブロックの境目で続きの 1 枚（「続き 2/3」）に自動で送る。1 つのブロックだけで入りきらない場合は警告し、自動で縮小しない。表は行で分ける
-- **`page_break`**: dashboard では何も出さず、グリッドのセルも取らない。report の画面では破線を出し、印刷では改ページする。半分幅の組はここで切れる。grid・縦並びの stack・section の直接の子のときだけ意味を持ち、それ以外（横並びの stack の子、switch の候補）では何も出さない
+- **`page_break`**: dashboard の画面では何も描画せず、グリッドのセルも取らない。report の画面では破線を出す（出す位置は下の「report の画面の破線」）。印刷では、dashboard の印刷（`target="print"` を含む）でも、どの経路でもその位置で改ページする。半分幅の組はここで切れる（2026-12-12 改訂、W3 (e)、決定 13）。ここまでは grid・縦並びの stack・section の直接の子の場合で（何も描画しないコンテナの中では、上の「何も描画しないものの扱い」に、横並びの stack の下では、下の「横並びの stack の下の改ページ」に従う）、ほかの位置では次のとおり
+  - 横並びの stack（書かれた `direction` で判断）の直接の子: 画面では何も描画しない（枠も破線も取らない）。印刷では、下の「横並びの stack の下の改ページ」のとおり繰り上げる（2026-12-12 改訂、W3 (b)、指摘 1）
+  - switch の候補そのもの: 何もしない。一方、候補の中の `page_break` は、その候補が印刷の対象（実際に使う `printAs` が `"all"` ならすべての候補、`"current"` なら選ばれた 1 つ）なら改ページを求める。この非対称は意図したもの（2026-12-12 改訂、W3 (a)）
+  - **横並びの stack の下の改ページ**: 横並びの stack（書かれた `direction` で判断）の下で、この節のほかの規則によって改ページを求めるもの（`page_break`、`print.breakBefore: true`、何も描画しないコンテナの中の `page_break`。直接の子を含め、深さは問わない）は、その位置ではなく、最も外側の横並びの stack の前の 1 つの改ページに繰り上げる。行の中や行の後では改ページしない。ほかの規則で効かないもの（switch の候補そのもの、実際に使う `printAs` が `"current"` の switch の選ばれていない候補の中、`"hide"` の switch の中、`visibility` で除かれたブロックの中、何も描画しないブロックに書いた `print.breakBefore`）は繰り上げない（2026-12-12 改訂、W3 (b)、指摘 1）
+- **report の画面の破線**: 描画される grid・縦並びの stack・section の直接の子の `page_break` だけに、書いた位置に出す。横並びの stack の直接の子、switch の候補そのもの、何も描画しないコンテナの中のもの、`print.breakBefore` には出さない。画面は印刷の改ページ位置を示さない（横並びの stack の下にある縦並びの stack では、破線は列の中に出るが、印刷は行の前で改ページする）（2026-12-12 改訂、W3 (a)(b)）
 
 #### D-5. フィルタ
 - **一致の規則**: filters どうしは AND。select は等しい値、multi_select はどれかに一致。date_range は両端を含み、片側だけも可（date 列は暦日、datetime 列は `meta.timezone` の日の境界で比べる）。search は大文字小文字を区別しない部分一致（`toLowerCase()` で比べ、locale に依存させない。Unicode の正規化はしない）で、結びついた string 列のどれかに一致（OR）。空の値（`""`・`[]`・`{}`、空白だけの search）は絞り込まない
@@ -450,9 +478,17 @@ csvExport?: boolean;   // 既定 false。true で表の CSV の書き出しを�
 #### D-6. CSV の書き出し
 - 有効にするのは開発者。Renderer の `csvExport`（既定 false）が true のときだけ、表に書き出しのボタンを出す。文書の `table.props.csv: false` はその表だけ止める。文書（バッチや LLM が書いたもの）だけで書き出しを有効にはできない
 - ref のデータセットは、`purpose: "export"` で全ページを取りにいく（上限 10,000 行。印刷の `maxRows` とは別）。`"export"` は列挙値の追加（B の「Renderer 側の公開型」の 2026-12-10 改訂）で、`"print"` の意味は変えない。`purpose` を見ていない resolver は書き出しを画面と同じに返すので、`csvExport` を有効にすることが開発者の認可の判断になる。書き出しを記録・禁止したい resolver は `purpose === "export"` を見る（ADR 0001 の認可）
-- 取り方: ページを 0 から順に 1 つずつ取る（並行しない）。`pageSize` は Renderer が決め、v0.1 と同じく約束しない（resolver はどの `pageSize` にも応える）。空のページが返るか、行の数が `min(total, 10000)` に達したら止める。最後でないページの行が要求した `pageSize` より少ないときは失敗としてファイルを作らない。中断（`signal` の abort、アンマウント）してもファイルを作らない。inline のデータセットは上限を当てず、文書にある全行を書き出す（すでに画面に読み込んだデータなので、画面にある行が CSV で欠けないようにする）。ページ番号方式なので、書き出し中にデータが変わると行が重なったり抜けたりする（README に書く）
+- 取り方（2026-12-12 改訂、W1。改訂前は「空のページが返るか、行の数が `min(total, 10000)` に達したら止める。最後でないページの行が要求した `pageSize` より少ないときは失敗としてファイルを作らない。」）:
+  - ページを 0 から順に 1 つずつ取る（並行しない）。`pageSize` は Renderer が決め、v0.1 と同じく約束しない（resolver はどの `pageSize` にも応える）
+  - `pageSize` より多い行が返ったページは、まず先頭の `pageSize` 行に切る。下の判定と収集には切った後の行を使う
+  - 集めた行の数が、`total`（最後に返ったページの値）と上限（10,000）の小さい方 `min(total, 上限)` に達したら止める。集めた行は常に `min(total, 上限)` までに切る
+  - どのページでも（最後のページを含む）、返った行が `min(pageSize, そのページの total − それまでに集めた行数, 上限 − それまでに集めた行数)` より少ないときは、失敗としてファイルを作らない（止まる前に空のページが返った場合も失敗になる）
+  - 書き出し中に `total` が減った場合も、新しい `total` で同じ規則を当てる
+  - 中断（`signal` の abort、アンマウント）してもファイルを作らない
+  - inline のデータセットは上限を当てず、文書にある全行を書き出す（すでに画面に読み込んだデータなので、画面にある行が CSV で欠けないようにする）
+  - ページ番号方式なので、書き出し中にデータが変わると行が重なったり抜けたりする（README に書く）
 - ファイル名: ブロックの `title`（無ければ id）から、パスの区切り・制御文字・`<>:"/\|?*` を除き 100 文字までに切ったもの ＋ `.csv`。ref の上限 10,000 行は既定値で、後の版で広げることはある（狭めない）
-- 書き出す中身: 表示している列、今の並び順とフィルタ。値は整形しない（ISO の日付、数値そのまま、欠損と列の型に合わない値は空）。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。見出しとセルのどちらも、`= + - @` とタブ・CR・LF で始まる文字列には先頭に `'` を足す（数式として実行させない）
+- 書き出す中身: 表示している列、今の並び順とフィルタ。値は整形しない（ISO の日付、数値そのまま、欠損と列の型に合わない値は空）。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。見出しとセルのどちらも、次のどれかの文字で始まる文字列には先頭に `'` を足す（数式として実行させない）: ASCII の `=` `+` `-` `@`、全角の `＝`（U+FF1D）`＋`（U+FF0B）`－`（U+FF0D）`＠`（U+FF20）、小字形の `﹦`（U+FE66）`﹢`（U+FE62）`﹣`（U+FE63）`﹫`（U+FE6B）、マイナス記号 `−`（U+2212）、タブ（U+0009）・CR（U+000D）・LF（U+000A）（2026-12-12 改訂、W2）
 - 上限で打ち切ったときは画面に知らせる。resolver が途中で失敗したときはファイルを作らない
 
 #### D-7. 版の表記の扱い
@@ -476,11 +512,11 @@ v1 の詳細設計（`docs/design/v1/`）のうち、この ADR の規則に触�
   - 選択肢を省いた select / multi_select が url のデータセットにだけ結びついているときは、ref だけに結びついたときと同じに `filter_binding_invalid` とする。url の行は読み込みの後に届くので、読み込み時に選択肢を作れないため。inline にも結びついていれば、D-5 のとおり inline の値から作る。
   - url の結びつけを schema が検査し始めるので、0.4 までの厳格モードを通っていた文書が通らなくなる場合がある。上と同じ 0.5.0 の changeset に書く。
 - **url のデータセットとグラフ**: chart は inline に加えて url のデータセットを参照できる（0.5 から）。ref のデータセットは v1 でも chart では使えない（B の「ref は読み込み時の検証で拒否」を変えない）。そのため、ref のデータセットにかかわるクロスフィルタと repeat は表だけに当てはまる（m5.md・m6.md）。
-- **slides の `page_break`**（D-4 の追加）: slides では、grid・縦並びの stack・section の直接の子のとき、その位置で次の 1 枚に送る（スライドの境目）。section の中なら、次の 1 枚はその section の「続き」になる。続けて並んだ `page_break` は 1 つにまとめ、まとまりの先頭と末尾のものは何もしない。それ以外の位置では D-4 と同じく何もしない。
-- **section の番号とフィルタの状態**（D-4 の改訂）: D-4 の「番号はモードごとに、読み込んだ木から決める」に、M5 の `when`（filter の状態でブロックを出し分ける条件）を加える。
+- **slides の `page_break`**（D-4 の追加）: slides では、grid・縦並びの stack・section の直接の子のとき、その位置で次の 1 枚に送る（スライドの境目）。section の中なら、次の 1 枚はその section の「続き」になる。続けて並んだ `page_break` は 1 つにまとめ、まとまりの先頭と末尾のものは何もしない。switch の候補では何もしない。何も描画しないコンテナの中のものと、横並びの stack の下の扱いは M4 で決める（2026-12-12 訂正: 版はロードマップに合わせる）（2026-12-12 改訂、W3 (a)(b)）。
+- **section の番号とフィルタの状態**（D-4 の改訂）: D-4 の「番号はモードと、画面か印刷かごとに、読み込んだ木から決める」に、M5 の `when`（filter の状態でブロックを出し分ける条件）を加える。
   - `when` で隠れた section は数えず、中身がすべて `when` で隠れた section は空の section と同じに扱う。番号は D-5 の検査後の filter の状態で決まり、filter を変えると変わる。
   - 印刷は、印刷を始めた時点の検査後の状態で決める（`target="print"` で最初から印刷するときは最初の状態）。
-  - tier と switch の選択では番号を変えない規則はそのまま。
+  - tier と switch の選択では番号を変えない規則はそのまま。印刷の順の例外は、D-4 の「番号」に従う（2026-12-12 改訂、W3 (d)）。
 
 ## 理由・検討した代替案
 - 木全体に Zod の判別付き union を使う: 不採用。1ブロックの不正で文書全体が失敗する
@@ -496,6 +532,7 @@ v1 の詳細設計（`docs/design/v1/`）のうち、この ADR の規則に触�
 - （2026-12-10）CSV の書き出しを文書の既定で有効にする: 不採用。v0.1 の文書の画面が変わり、まとめて取り出せるかをバッチや LLM が決めることになる。開発者が Renderer で有効にする（D-6）
 - （2026-12-10）入れ子の深さに上限を置かない: 不採用。0.1 から上限 32 を実装済みで、後から上限を置くと正しかった文書が壊れる（D-3）
 - （2026-12-10）表紙とページ番号を既定で出す: 不採用。v0.1 の文書の印刷結果が変わる
+- （2026-12-12）横並びの stack の下の改ページを何もしないものにする: 不採用。書き手が指定した改ページが黙って消える。行全体の前に繰り上げれば行を割らずに反映でき、直接の子の `print.breakBefore` と同じ扱いになる（D-4、W3 (b)）
 
 ## 影響
 - `packages/schema` はこの型を正本として実装し、テスト用 JSON（`test/fixtures/{valid,invalid}`）をすべてのブロックとフィールドについて先に書く
@@ -505,3 +542,4 @@ v1 の詳細設計（`docs/design/v1/`）のうち、この ADR の規則に触�
 - （2026-12-10）D の型・既定値・診断のコード（`filter_duplicate_id` / `filter_binding_invalid` / `filter_default_invalid` / `period_invalid` / `filter_state_unknown` / `filter_state_invalid`）は v0.2 の公開で v1 の中では変えられなくなる。`schema/v1.json` を作り直し、すべての新しいフィールドに正しい・不正なテスト用 JSON を先に書く。`insightSchema` は変えない。Renderer 側の型（`FilterValue` / `FilterState` / `ResolvedFilter` / `ResolvedCondition` / `purpose: "export"` / `csvExport`）も同じく変えられなくなる
 - （2026-12-10）実装の作業で直すもの: `packages/react/src/types.ts` 冒頭の「省略可能なフィールドだけを足す」の注記（B の改訂に合わせる）、型の README の「resolver の分岐には既定の枝を置く」の注記、0.2.0 の changeset（厳格モードの新しいエラーと、網羅的な switch がコンパイルできなくなること）
 - （2026-12-10）設計書の食い違う箇所（5章の `filters?: FilterState` など）は M2 の文書の作業で直す
+- （2026-12-12）「v0.x で反映」「v0.x で追加」などの版の表記を、docs/roadmap.md の版（M2 = v0.2、M3 = v0.3 …）に合わせて訂正した。直したのは版の表記だけで、型・規則・意味は変えていない。版の正本はロードマップ
