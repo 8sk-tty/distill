@@ -54,7 +54,7 @@ export function Report({ document }: { document: unknown }) {
 | `resolvers` | `Record<string, Resolver>` | 省略可 | `ref` データセットの取得関数（`sourceKey` で引く） |
 | `blocks` | `BlockDefinition[]` | 省略可 | カスタムブロック |
 | `locale` | `string` | 省略可 | `meta.locale` より優先 |
-| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）。`state` を渡すと制御された状態になる |
+| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される |
 | `csvExport` | `boolean` | 省略可 | `true` で表に CSV の書き出しボタンを出す。既定は `false`（[CSV の書き出し](#csv-の書き出し)） |
 | `onReady` / `onError` | 関数 | 省略可 | 描画完了（`{ errors }`）と診断・エラーの通知 |
 | `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000 |
