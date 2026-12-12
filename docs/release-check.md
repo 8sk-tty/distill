@@ -61,15 +61,15 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 | パッケージ | ファイル | 生 | gzip |
 |---|---|---|---|
-| `@8sk-tty/distill` | `dist/index.js` | 310.1 kB | 89.5 kB |
+| `@8sk-tty/distill` | `dist/index.js` | 311.1 kB | 89.8 kB |
 | `@8sk-tty/distill` | `dist/styles.css` | 19.9 kB | 4.3 kB |
 | `@8sk-tty/distill-schema` | `dist/index.js` | 52.4 kB | 15.0 kB |
 | `@8sk-tty/distill-cli` | `dist/bin.js` | 8.8 kB | 3.4 kB |
-| tarball | `@8sk-tty/distill` | 111.2 kB | |
-| tarball | `@8sk-tty/distill-schema` | 30.6 kB | |
+| tarball | `@8sk-tty/distill` | 111.5 kB | |
+| tarball | `@8sk-tty/distill-schema` | 30.8 kB | |
 | tarball | `@8sk-tty/distill-cli` | 6.3 kB | |
 
-- Vite の最小アプリ（Recharts などを含む）の JS は 1124.5 kB（gzip 327.0 kB）、CSS は 20.1 kB（gzip 4.3 kB）。0.1.0 から JS は約 59 kB（gzip 約 18.5 kB）増えた
+- Vite の最小アプリ（Recharts などを含む）の JS は 1124.8 kB（gzip 327.1 kB）、CSS は 20.1 kB（gzip 4.3 kB）。0.1.0 から JS は約 59 kB（gzip 約 18.5 kB）増えた
 - 3 パッケージとも 0.2.0。`pnpm changeset status --verbose` は 3 つとも minor（`.changeset/config.json` に `privatePackages: { version: true, tag: false }` を足したため。足さないと private の CLI は固定グループに入っても版が上がらない）。`pnpm version-packages` で changeset は消費され、`VERSION` も 0.2.0
 - `pnpm build`、`pnpm --filter @8sk-tty/distill-schema smoke`、`pnpm check:consumers` はいずれも終了コード 0
 - React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る
