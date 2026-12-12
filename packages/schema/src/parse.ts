@@ -184,6 +184,8 @@ interface Ctx {
   strict: boolean;
   diagnostics: Diagnostic[];
   registry: Map<string, SchemaBlockDefinition>;
+  /** False when the caller gave no `blocks` at all (e.g. the CLI), so custom blocks cannot be checked. */
+  hasRegistry: boolean;
 }
 
 const SEMANTIC_CODES = new Set<DiagnosticCode>([
@@ -1287,10 +1289,11 @@ function checkTree(
       case "switch": {
         const dv = b.props.defaultValue;
         if (dv !== undefined) {
-          // An unregistered custom block counts: the app that renders the document registers it.
+          // Without a registry (the CLI) an unknown custom block counts: the app that renders the
+          // document registers it. With one, "unknown" means the app did not, so it falls back.
           const usable = n.children.map((c) => {
             if (c.status === "ok") return c.block.id;
-            return c.reason === "unknown_custom_block" ? c.id : undefined;
+            return !ctx.hasRegistry && c.reason === "unknown_custom_block" ? c.id : undefined;
           });
           if (!usable.includes(dv)) {
             report(
@@ -1323,6 +1326,7 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
     strict: options.strict ?? false,
     diagnostics: [],
     registry: new Map((options.blocks ?? []).map((b) => [b.name, b])),
+    hasRegistry: options.blocks !== undefined,
   };
 
   if (!isPlainObject(input)) {
