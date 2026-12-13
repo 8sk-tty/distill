@@ -34,25 +34,24 @@ function decode(type: string, values: string[]): FilterValue {
 }
 
 /**
- * Writes what the user changed into `params`: the parameters of the document's filters (`ids`)
- * whose value in `after` differs from `before`, nothing else. `before` is what `after` was made
- * from (the filters the page showed). A filter that did not change keeps what the URL has now,
- * which can be newer than `before`: Next shows a URL a little after it was written, so a change
- * made in between would otherwise write the old values of the other filters back. Every other
- * parameter stays too, even one that starts with "f." (a `?f.tab=2` of the host app).
+ * Sets the parameters of the document's filters in `params` to `values`: the URL is a function of
+ * the filters alone, whatever it held before. A filter whose value says what a missing parameter
+ * says (nothing, or its default) gets no parameter. A cleared filter that has a default (an empty
+ * value, or no value at all: the renderer drops the key when the last value goes) gets an empty
+ * one, or a reload would bring the default back. Every other parameter stays, even one that
+ * starts with "f." (a `?f.tab=2` of the host app).
  */
 export function writeFilterParams(
   params: URLSearchParams,
-  ids: readonly string[],
-  before: FilterState,
-  after: FilterState,
+  filters: readonly { id: string; defaultValue?: unknown }[],
+  values: FilterState,
 ): void {
-  for (const id of ids) {
-    const was = own(before, id);
-    const now = own(after, id);
-    if (JSON.stringify(said(was)) === JSON.stringify(said(now))) continue;
+  for (const { id, defaultValue } of filters) {
     params.delete(PREFIX + id);
-    if (now !== undefined) for (const text of encode(now)) params.append(PREFIX + id, text);
+    const value = own(values, id);
+    const missing = defaultValue === undefined ? [] : said(defaultValue as FilterValue);
+    if (JSON.stringify(said(value)) === JSON.stringify(missing)) continue;
+    for (const text of encode(value ?? "")) params.append(PREFIX + id, text);
   }
 }
 

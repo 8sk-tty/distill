@@ -12,45 +12,62 @@ const FILTERS = [
 ];
 
 describe("writeFilterParams", () => {
-  test("replaces the parameters of the filters that changed, and no other parameter", () => {
+  test("sets the parameter of every filter from the values, and touches no other parameter", () => {
     const params = new URLSearchParams(
       "f.tab=2&ref=mail&f.region=North&f.region=South&f.year=2025",
     );
-    const before = { region: ["North", "South"], year: "2025" };
-    writeFilterParams(params, ["region", "year"], before, { region: ["East"], year: "" });
+    writeFilterParams(params, FILTERS, {
+      region: ["East"],
+      year: "",
+      period: { from: "2025-04-01" },
+    });
     expect(params.getAll("f.region")).toEqual(["East"]);
     expect(params.getAll("f.year")).toEqual([""]);
     expect(params.getAll("f.tab")).toEqual(["2"]);
     expect(params.getAll("ref")).toEqual(["mail"]);
   });
 
-  test("a filter that did not change keeps what the URL has now, even if that is newer", () => {
-    // The page still showed year 2026 and North when the user picked East; the URL already holds
-    // a year of "" and a channel that were written after the page's last update.
-    const params = new URLSearchParams("f.region=North&f.year=&f.channel=Online");
-    const shown = { region: ["North"], year: "2026" };
-    writeFilterParams(params, ["region", "year", "channel"], shown, {
-      region: ["North", "East"],
-      year: "2026",
-    });
-    expect(params.getAll("f.region")).toEqual(["North", "East"]);
-    expect(params.getAll("f.year")).toEqual([""]);
-    expect(params.getAll("f.channel")).toEqual(["Online"]);
+  test("the result depends on the values only, not on what the URL held before", () => {
+    // Whatever an older write or Next's history update left in the address bar.
+    const values = { region: ["North", "East"], year: "2025", period: { from: "2025-04-01" } };
+    const written = (search: string) => {
+      const params = new URLSearchParams(search);
+      writeFilterParams(params, FILTERS, values);
+      return [...params].map(([name, value]) => `${name}=${value}`).sort();
+    };
+    const expected = ["f.region=East", "f.region=North", "f.year=2025", "ref=mail"];
+    expect(written("ref=mail")).toEqual(expected);
+    expect(written("ref=mail&f.region=South&f.year=")).toEqual(expected);
+    expect(written("f.region=North&f.region=East&f.year=2025&ref=mail&f.period=")).toEqual(
+      expected,
+    );
   });
 
-  test("a filter that was never touched is not added, and a cleared one stays, empty", () => {
-    const params = new URLSearchParams("f.region=North");
-    const before = { region: ["North"], year: "2026", period: { from: "2025-04-01" } };
-    writeFilterParams(params, ["region", "year", "period"], before, { ...before, year: "" });
-    expect(params.getAll("f.year")).toEqual([""]);
+  test("a filter that has no value, or its default, gets no parameter", () => {
+    const params = new URLSearchParams("f.region=North&f.year=2025&f.period=2025-06-01..");
+    const values = { year: "2026", period: { from: "2025-04-01" } };
+    writeFilterParams(params, FILTERS, values);
+    expect(params.has("f.region")).toBe(false);
+    expect(params.has("f.year")).toBe(false);
     expect(params.has("f.period")).toBe(false);
   });
 
-  test("a value that is gone from `after` is removed from the URL", () => {
-    const params = new URLSearchParams("f.channel=Online&f.q=abc");
-    writeFilterParams(params, ["channel", "q"], { channel: "Online", q: "abc" }, { q: "abc" });
-    expect(params.has("f.channel")).toBe(false);
-    expect(params.getAll("f.q")).toEqual(["abc"]);
+  test("a cleared filter that has a default stays in the URL, empty", () => {
+    const params = new URLSearchParams();
+    writeFilterParams(params, FILTERS, { year: "", period: {} });
+    expect(params.getAll("f.year")).toEqual([""]);
+    expect(params.getAll("f.period")).toEqual([""]);
+    expect(params.has("f.region")).toBe(false);
+  });
+
+  test("a multi_select is written in the order of its values", () => {
+    const params = new URLSearchParams();
+    writeFilterParams(params, FILTERS, {
+      region: ["South", "North"],
+      year: "2026",
+      period: { from: "2025-04-01" },
+    });
+    expect(params.getAll("f.region")).toEqual(["South", "North"]);
   });
 });
 
@@ -76,9 +93,20 @@ describe("filtersFromParams", () => {
       period: { from: "2025-06-01", to: "2025-12-31" },
     };
     const params = new URLSearchParams();
-    const opened = filtersFromParams(FILTERS, params);
-    writeFilterParams(params, ["region", "year", "period"], opened, filters);
+    writeFilterParams(params, FILTERS, filters);
     expect(filtersFromParams(FILTERS, params)).toEqual(filters);
+  });
+
+  test("a cleared multi_select that has a default reads back as an empty selection", () => {
+    // Without a default a cleared multi_select has no parameter, and a missing parameter reads back
+    // as a missing key: only a filter with a default needs the empty `f.region=`.
+    const withDefault = [{ id: "region", type: "multi_select", defaultValue: ["North"] }];
+    for (const cleared of [{ region: [] }, {}]) {
+      const params = new URLSearchParams();
+      writeFilterParams(params, withDefault, cleared);
+      expect(params.getAll("f.region")).toEqual([""]);
+      expect(filtersFromParams(withDefault, params)).toEqual({ region: [] });
+    }
   });
 });
 
