@@ -45,6 +45,8 @@ export function FiltersView({
   // nothing here compares URLs to tell the page's own writes from a new address bar. The one
   // thing the user's newest change cannot survive is a newer navigation: Next's router drops a
   // <Link> that is still loading when the page writes the URL, so the user's change wins over it.
+  // `useOptimistic` needs React 19 (this app's version). The library supports React 18.3, so a
+  // React 18 host app that copies this page needs another way to keep the change on top.
   const [shown, change] = useOptimistic(fromUrl, (_fromUrl, next: FilterState) => next);
   // Switch and sort are not in the URL: the page keeps them next to the filters.
   const [rest, setRest] = useState<Pick<DistillState, "switch" | "sort">>({ switch: {}, sort: {} });
