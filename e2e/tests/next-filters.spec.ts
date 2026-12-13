@@ -103,8 +103,10 @@ const changeInOneTask = (page: Page, changes: [label: string, value?: string][])
 /**
  * Holds back what Next does after a `history.replaceState` of the page: the address bar changes at
  * once (as it does), but Next's router is told only when `release` is called, the way a router that
- * is slow to commit tells `useSearchParams` late. `release(n)` hands the n oldest held writes to
- * Next, in order; the address bar is then put back to the newest write, and Next's own history
+ * is slow to commit tells `useSearchParams` late. `release(n, skip)` hands the n oldest held writes
+ * to Next, in order, except the first `skip` of them (Next never hears of those, which is what a
+ * router that shows only the last of several quick writes does); the address bar is then put back
+ * to the newest write, and Next's own history
  * update on commit moves it to what it committed (see `HistoryUpdater` in next's app-router.js).
  */
 const holdNextCatchUp = (page: Page) =>
@@ -126,15 +128,20 @@ const holdNextCatchUp = (page: Page) =>
         ?.__PRIVATE_NEXTJS_INTERNALS_TREE;
       native.call(history, { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: tree }, unused, href);
     };
-    (window as unknown as { releaseNext: (n: number) => void }).releaseNext = (n) => {
-      for (const href of held.splice(0, n)) nextPatched.call(history, null, "", href);
+    type Release = (n: number, skip: number) => void;
+    (window as unknown as { releaseNext: Release }).releaseNext = (n, skip) => {
+      for (const href of held.splice(0, n).slice(skip)) nextPatched.call(history, null, "", href);
       native.call(history, history.state, "", newest);
     };
   });
-const releaseNext = (page: Page, n: number) =>
+const releaseNext = (page: Page, n: number, skip = 0) =>
   page.evaluate(
-    (count) => (window as unknown as { releaseNext(n: number): void }).releaseNext(count),
-    n,
+    ([count, left]) =>
+      (window as unknown as { releaseNext(n: number, skip: number): void }).releaseNext(
+        count,
+        left,
+      ),
+    [n, skip] as const,
   );
 
 test.describe("example-next /filters", () => {
@@ -285,6 +292,48 @@ test.describe("example-next /filters", () => {
       .toEqual(["f.channel=Online", "f.region=East", "f.region=North", "ref=mail"]);
     await expect(ui.region).toContainText("2 selected");
     await expect(ui.channel).toHaveValue("Online");
+  });
+
+  test("a URL the page wrote and Next never showed does not make a later link to it be ignored", async ({
+    page,
+  }) => {
+    await openReady(page, "/filters?ref=mail");
+    const ui = dashboard(page);
+    await ui.region.click();
+    await holdNextCatchUp(page);
+
+    // North on, East on, East off: three writes, the last one the same URL as the first. Next is
+    // told only of the last, so the one in between (North and East) is never shown.
+    await changeInOneTask(page, [["North"], ["East"], ["East"]]);
+    await expect(ui.region).toContainText("1 selected");
+    await releaseNext(page, 3, 2);
+    await expect.poll(param(page, "f.region")).toEqual(["North"]);
+    await expect(ui.region).toContainText("1 selected");
+
+    // A link to that in-between URL is a new address bar, not the page's own write arriving.
+    await router(page).push("/filters?ref=mail&f.region=North&f.region=East");
+    await expect.poll(param(page, "f.region")).toEqual(["North", "East"]);
+    await expect(ui.region).toContainText("2 selected");
+  });
+
+  test("a write that goes back to the URL on screen does not make a later link be ignored", async ({
+    page,
+  }) => {
+    await openReady(page, "/filters?ref=mail");
+    const ui = dashboard(page);
+    await ui.region.click();
+    await holdNextCatchUp(page);
+
+    // North on, then off: the second write is the URL already on screen, so `useSearchParams`
+    // does not change and the first write is never shown.
+    await changeInOneTask(page, [["North"], ["North"]]);
+    await releaseNext(page, 2, 1);
+    await expect.poll(param(page, "f.region")).toEqual([]);
+    await expect(ui.region).not.toContainText("selected");
+
+    await router(page).push("/filters?ref=mail&f.region=North");
+    await expect.poll(param(page, "f.region")).toEqual(["North"]);
+    await expect(ui.region).toContainText("1 selected");
   });
 
   test("a client navigation to other filters applies them", async ({ page }) => {

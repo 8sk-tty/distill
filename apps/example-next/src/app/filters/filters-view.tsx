@@ -37,8 +37,13 @@ export function FiltersView({
   // The searches this page wrote that `useSearchParams` has not shown yet, oldest first. Next shows
   // them late, and an older one can arrive after a newer change: it is the page's own write, not a
   // new address bar, so it must not replace the filters (that would untick what the user just
-  // ticked, and drop text typed in the search box). Only the layout effect below changes the list.
+  // ticked, and drop text typed in the search box). `onStateChange` appends each write; the layout
+  // effect below drops what Next has shown. Next may never show some of them (it can skip the ones
+  // in between, or the page can write the search that is already on screen), so both places also
+  // drop what can no longer arrive: a stale entry would make a later <Link> to that URL be ignored.
   const written = useRef<string[]>([]);
+  // The `search` on screen (the last committed one), for `onStateChange`.
+  const shown = useRef(search);
   // The address bar is not the one this state was made for (a <Link>, Back/Forward): show its
   // filters. This is set during render, so the renderer never gets the old filters with the new
   // URL. `router.refresh()` does not change `search`, so it keeps what the user typed.
@@ -50,9 +55,11 @@ export function FiltersView({
     }
   }
   useLayoutEffect(() => {
-    // Everything up to `search` has been shown. A `search` that is not in the list is a new address
-    // bar: whatever the page had written is out of date.
-    const at = written.current.indexOf(search);
+    shown.current = search;
+    // Everything up to the last `search` in the list has been shown or skipped (the page can write
+    // the same search twice, and Next shows only the last). A `search` that is not in the list is a
+    // new address bar: whatever the page had written is out of date.
+    const at = written.current.lastIndexOf(search);
     written.current = at === -1 ? [] : written.current.slice(at + 1);
   }, [search]);
 
@@ -80,7 +87,10 @@ export function FiltersView({
       // Switch and sort are not in the URL: nothing to write when no filter changed.
       const after = url.searchParams.toString();
       if (after === before) return;
-      written.current.push(after);
+      // A write back to the search on screen: `search` will not change, so nothing is left to wait
+      // for and an older entry would never be dropped.
+      if (after === shown.current) written.current = [];
+      else written.current.push(after);
       window.history.replaceState(null, "", url);
     },
     [ids],
