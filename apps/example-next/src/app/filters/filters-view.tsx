@@ -38,9 +38,11 @@ export function FiltersView({
   // them late, and an older one can arrive after a newer change: it is the page's own write, not a
   // new address bar, so it must not replace the filters (that would untick what the user just
   // ticked, and drop text typed in the search box). `onStateChange` appends each write; the layout
-  // effect below drops what Next has shown. Next may never show some of them (it can skip the ones
-  // in between, or the page can write the search that is already on screen), so both places also
-  // drop what can no longer arrive: a stale entry would make a later <Link> to that URL be ignored.
+  // effect below drops what Next has shown, and what it skipped (it can show only the last of
+  // several writes). A write back to the search already on screen makes `search` not change at all,
+  // so `onStateChange` empties the list then: a stale entry would make a later <Link> to that URL
+  // be ignored. The price: an older write that Next still commits after that is taken for a new
+  // address bar, and the filters show it until Next commits the newer one.
   const written = useRef<string[]>([]);
   // The `search` on screen (the last committed one), for `onStateChange`.
   const shown = useRef(search);
