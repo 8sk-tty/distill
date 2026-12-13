@@ -70,18 +70,21 @@ const allParams = (page: Page) =>
 /**
  * Changes controls one after the other inside one browser task, so that Next has no time to bring
  * `useSearchParams` up to date between two changes: what a very fast user (or a slow CI machine)
- * does. A control is found by its label; a select takes an option value, an input a text.
+ * does. A control is found by its label; a select takes an option value, an input a text, and a
+ * checkbox is clicked (no value).
  */
-const changeInOneTask = (page: Page, changes: [label: string, value: string][]) =>
+const changeInOneTask = (page: Page, changes: [label: string, value?: string][]) =>
   page.evaluate((list) => {
-    for (const [label, value] of list) {
+    for (const [label, value = ""] of list) {
       const control = Array.from(document.querySelectorAll("select, input")).find(
         (el) =>
           (el.getAttribute("aria-label") ?? (el as HTMLInputElement).labels?.[0]?.textContent) ===
           label,
       ) as HTMLSelectElement | HTMLInputElement | undefined;
       if (!control) throw new Error(`no control labelled "${label}"`);
-      if (control instanceof HTMLSelectElement) {
+      if (control instanceof HTMLInputElement && control.type === "checkbox") {
+        control.click();
+      } else if (control instanceof HTMLSelectElement) {
         control.value = value;
         control.dispatchEvent(new Event("change", { bubbles: true }));
       } else {
@@ -179,26 +182,29 @@ test.describe("example-next /filters", () => {
     await openReady(page, "/filters?ref=mail");
     const ui = dashboard(page);
     await ui.region.click();
-    await page.getByRole("checkbox", { name: "North", exact: true }).click();
-    await page.getByRole("checkbox", { name: "East", exact: true }).click();
-    await page.keyboard.press("Escape");
-    await expect.poll(param(page, "f.region")).toEqual(["North", "East"]);
 
-    // Three changes in one task: the second and the third are made while the page still shows the
-    // URL from before the first (Next brings `useSearchParams` up to date after `replaceState`).
+    // Six changes in one task, two of them to the same filter: all but the first are made while the
+    // page still shows the URL from before it (Next brings `useSearchParams` up to date after
+    // `replaceState`).
     await changeInOneTask(page, [
+      ["North"],
+      ["East"],
       ["Year", ""],
       ["Channel", "Online"],
       ["From", "2025-06-01"],
+      ["Search", "Customer 1"],
     ]);
+    await expect.poll(param(page, "f.q")).toEqual(["Customer 1"]);
     // The page has caught up with the URL; whatever the last write was, it is what is shown.
     await expect(ui.from).toHaveValue("2025-06-01");
     await expect(ui.year).toHaveValue("");
     await expect(ui.channel).toHaveValue("Online");
     await expect(ui.region).toContainText("2 selected");
+    await expect(ui.search).toHaveValue("Customer 1");
     expect(allParams(page)).toEqual([
       "f.channel=Online",
       "f.period=2025-06-01..",
+      "f.q=Customer 1",
       "f.region=East",
       "f.region=North",
       "f.year=",
