@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DistillRenderer, type DistillState } from "@8sk-tty/distill";
 import { filtersFromParams, writeFilterParams } from "./filter-params";
@@ -34,28 +34,56 @@ export function FiltersView({
     sort: {},
     filters: urlFilters,
   }));
-  // The address bar is not the one this state was made for (a <Link>, Back/Forward, or the page's
-  // own write arriving): show its filters. This is set during render, so the renderer never gets the
-  // old filters with the new URL. `router.refresh()` does not change `search`, so it keeps what the
-  // user typed.
+  // The searches this page wrote that `useSearchParams` has not shown yet, oldest first. Next shows
+  // them late, and an older one can arrive after a newer change: it is the page's own write, not a
+  // new address bar, so it must not replace the filters (that would untick what the user just
+  // ticked, and drop text typed in the search box). Only the layout effect below changes the list.
+  const written = useRef<string[]>([]);
+  // The address bar is not the one this state was made for (a <Link>, Back/Forward): show its
+  // filters. This is set during render, so the renderer never gets the old filters with the new
+  // URL. `router.refresh()` does not change `search`, so it keeps what the user typed.
   const [shownSearch, setShownSearch] = useState(search);
   if (search !== shownSearch) {
     setShownSearch(search);
-    setState((current) => ({ ...current, filters: urlFilters }));
+    if (!written.current.includes(search)) {
+      setState((current) => ({ ...current, filters: urlFilters }));
+    }
   }
+  useLayoutEffect(() => {
+    // Everything up to `search` has been shown. A `search` that is not in the list is a new address
+    // bar: whatever the page had written is out of date.
+    const at = written.current.indexOf(search);
+    written.current = at === -1 ? [] : written.current.slice(at + 1);
+  }, [search]);
+
+  // The filters the renderer builds its next change from, which is what a change is compared with.
+  // The renderer takes them from the last committed `state` (and its own earlier change), not from
+  // the last render, which React may have discarded: so this is set when a state is committed.
+  const basis = useRef(state.filters ?? {});
+  useLayoutEffect(() => {
+    basis.current = state.filters ?? {};
+  }, [state]);
 
   const ids = useMemo(() => filters.map(({ id }) => id), [filters]);
   // `replaceState` changes the address bar without a navigation or a new history entry. Only the
-  // filters this change altered are written, on top of the URL as it is now: that URL can be newer
-  // than `state` when the page has not caught up with an earlier write yet.
+  // filters this change altered are written, on top of the newest URL the page has written: the
+  // address bar itself can still show an older one while Next catches up.
   const onStateChange = useCallback(
     (next: DistillState) => {
       const url = new URL(window.location.href);
-      writeFilterParams(url.searchParams, ids, state.filters ?? {}, next.filters ?? {});
-      window.history.replaceState(null, "", url);
+      const newest = written.current.at(-1);
+      if (newest !== undefined) url.search = newest;
+      const before = url.searchParams.toString();
+      writeFilterParams(url.searchParams, ids, basis.current, next.filters ?? {});
+      basis.current = next.filters ?? {};
       setState(next);
+      // Switch and sort are not in the URL: nothing to write when no filter changed.
+      const after = url.searchParams.toString();
+      if (after === before) return;
+      written.current.push(after);
+      window.history.replaceState(null, "", url);
     },
-    [ids, state],
+    [ids],
   );
 
   return (

@@ -70,8 +70,9 @@ const allParams = (page: Page) =>
 /**
  * Changes controls one after the other inside one browser task, so that Next has no time to bring
  * `useSearchParams` up to date between two changes: what a very fast user (or a slow CI machine)
- * does. A control is found by its label; a select takes an option value, an input a text, and a
- * checkbox is clicked (no value).
+ * does. A control is found by its label; a select takes an option value, an input a text (a search
+ * box sends it at once, as Enter does, instead of after its 300 ms pause), and a checkbox is
+ * clicked (no value).
  */
 const changeInOneTask = (page: Page, changes: [label: string, value?: string][]) =>
   page.evaluate((list) => {
@@ -92,9 +93,49 @@ const changeInOneTask = (page: Page, changes: [label: string, value?: string][])
         const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
         set?.call(control, value);
         control.dispatchEvent(new Event("input", { bubbles: true }));
+        if (control.type === "search") {
+          control.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        }
       }
     }
   }, changes);
+
+/**
+ * Holds back what Next does after a `history.replaceState` of the page: the address bar changes at
+ * once (as it does), but Next's router is told only when `release` is called, the way a router that
+ * is slow to commit tells `useSearchParams` late. `release(n)` hands the n oldest held writes to
+ * Next, in order; the address bar is then put back to the newest write, and Next's own history
+ * update on commit moves it to what it committed (see `HistoryUpdater` in next's app-router.js).
+ */
+const holdNextCatchUp = (page: Page) =>
+  page.evaluate(() => {
+    const nextPatched = window.history.replaceState;
+    const native = History.prototype.replaceState;
+    const held: string[] = [];
+    let newest = location.href;
+    window.history.replaceState = function (data: unknown, unused: string, url?: string | URL) {
+      const own = data as { __NA?: boolean; _N?: boolean } | null;
+      // The router's own writes (and the ones this function makes) go through as they are.
+      if (own?.__NA || own?._N || url === undefined) {
+        return nextPatched.call(history, data, unused, url);
+      }
+      const href = new URL(url, location.href).href;
+      held.push(href);
+      newest = href;
+      const tree = (history.state as Record<string, unknown> | null)
+        ?.__PRIVATE_NEXTJS_INTERNALS_TREE;
+      native.call(history, { __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: tree }, unused, href);
+    };
+    (window as unknown as { releaseNext: (n: number) => void }).releaseNext = (n) => {
+      for (const href of held.splice(0, n)) nextPatched.call(history, null, "", href);
+      native.call(history, history.state, "", newest);
+    };
+  });
+const releaseNext = (page: Page, n: number) =>
+  page.evaluate(
+    (count) => (window as unknown as { releaseNext(n: number): void }).releaseNext(count),
+    n,
+  );
 
 test.describe("example-next /filters", () => {
   test.use({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
@@ -185,7 +226,7 @@ test.describe("example-next /filters", () => {
 
     // Six changes in one task, two of them to the same filter: all but the first are made while the
     // page still shows the URL from before it (Next brings `useSearchParams` up to date after
-    // `replaceState`).
+    // `replaceState`). The search box sends its text at once (Enter), so it is inside the race too.
     await changeInOneTask(page, [
       ["North"],
       ["East"],
@@ -194,22 +235,53 @@ test.describe("example-next /filters", () => {
       ["From", "2025-06-01"],
       ["Search", "Customer 1"],
     ]);
-    await expect.poll(param(page, "f.q")).toEqual(["Customer 1"]);
+    await expect
+      .poll(() => allParams(page))
+      .toEqual([
+        "f.channel=Online",
+        "f.period=2025-06-01..",
+        "f.q=Customer 1",
+        "f.region=East",
+        "f.region=North",
+        "f.year=",
+        "ref=mail",
+      ]);
     // The page has caught up with the URL; whatever the last write was, it is what is shown.
     await expect(ui.from).toHaveValue("2025-06-01");
     await expect(ui.year).toHaveValue("");
     await expect(ui.channel).toHaveValue("Online");
     await expect(ui.region).toContainText("2 selected");
     await expect(ui.search).toHaveValue("Customer 1");
-    expect(allParams(page)).toEqual([
-      "f.channel=Online",
-      "f.period=2025-06-01..",
-      "f.q=Customer 1",
-      "f.region=East",
-      "f.region=North",
-      "f.year=",
-      "ref=mail",
-    ]);
+  });
+
+  test("an older address bar update that arrives late does not undo a newer change", async ({
+    page,
+  }) => {
+    await openReady(page, "/filters?ref=mail");
+    const ui = dashboard(page);
+    await ui.region.click();
+    await holdNextCatchUp(page);
+
+    // Two changes the page has written, and Next has been told of neither yet.
+    await changeInOneTask(page, [["North"]]);
+    await changeInOneTask(page, [["East"]]);
+    await expect(ui.region).toContainText("2 selected");
+
+    // Next catches up with the first write only. Its own history update puts the address bar back
+    // to that older URL; the page must keep the newer change it made (East), not take the old one.
+    await releaseNext(page, 1);
+    await expect.poll(param(page, "f.region")).toEqual(["North"]);
+    await expect(ui.region).toContainText("2 selected");
+    // A change made in that gap is written on top of the newest write, not on the older bar.
+    await changeInOneTask(page, [["Channel", "Online"]]);
+    await expect(ui.channel).toHaveValue("Online");
+
+    await releaseNext(page, 2);
+    await expect
+      .poll(() => allParams(page))
+      .toEqual(["f.channel=Online", "f.region=East", "f.region=North", "ref=mail"]);
+    await expect(ui.region).toContainText("2 selected");
+    await expect(ui.channel).toHaveValue("Online");
   });
 
   test("a client navigation to other filters applies them", async ({ page }) => {
