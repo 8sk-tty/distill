@@ -1,4 +1,5 @@
-// Bare page for the print e2e specs. URL parameter: ?fixture=<name> (optional theme=default|shadcn).
+// Bare page for the print e2e specs. URL parameters: ?fixture=<name> (optional theme=default|shadcn), and
+// sample=clean/<name> for the "sample-button" fixture (the sample of samples/ it prints, inline data only).
 // Fixtures: ./fixtures.ts (print pipeline) merged with every ./css/*.tsx module (print CSS),
 // each of which exports `fixtures: Record<string, () => ReactElement>`.
 import "@8sk-tty/distill/styles.css";

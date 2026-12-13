@@ -53,7 +53,7 @@
 //      `git worktree remove ../tmp-layout-base`.
 //
 // The last describe ("one long section on the 3 print paths") prints samples/clean/section-print-many.json, one
-// chapter of 16 blocks on 8 pages, through all 3 print paths (target="print", the print button, Ctrl+P) and
+// chapter of 16 blocks on several pages, through all 3 print paths (target="print", the print button, Ctrl+P) and
 // compares their text page by page. A sweep over filler lines moves the pair and the nested heading across the
 // bottom of page 1.
 //
@@ -575,24 +575,74 @@ function lineOf(pages: PdfPage[], text: string): { page: number; y: number } {
   throw new Error(`"${text}" is not printed`);
 }
 
-/** No heading in `titles` is the last text of its page: a line that is not a heading follows it there. */
-function expectHeadingsHaveTextBelow(pages: PdfPage[], titles: string[]) {
-  const headings = titles.map((title) => {
+/** Every section and block title of the sample. A line that is one of them is not text of a block's body. */
+function sampleTitles(): Set<string> {
+  const titles = new Set<string>();
+  const walk = (nodes: unknown[]) => {
+    for (const node of nodes) {
+      const { title, children } = node as { title?: string; children?: unknown[] };
+      if (title) titles.add(title);
+      walk(children ?? []);
+    }
+  };
+  walk(manySample().root.children);
+  return titles;
+}
+
+/**
+ * No heading in `headingTitles` is left at a page bottom: a line of body text of what follows it is on the same
+ * page. A block title (such as "East region" under "Regional detail") does not count, so a heading with only the
+ * title of the next block under it fails.
+ */
+function expectHeadingsHaveTextBelow(pages: PdfPage[], headingTitles: string[]) {
+  const titles = sampleTitles();
+  const headings = headingTitles.map((title) => {
     const found = headingLines(pages, title);
     expect(found, `lines that are the heading "${title}"`).toHaveLength(1);
     return { title, ...found[0]! };
   });
   for (const heading of headings) {
-    const below = textLines(pages[heading.page]!).filter(
-      (l) =>
-        l.y > heading.y + 1 &&
-        !headings.some((h) => h.page === heading.page && Math.abs(h.y - l.y) < 1),
+    const body = textLines(pages[heading.page]!).filter(
+      (l) => l.y > heading.y + 1 && !titles.has(l.text.trim().replace(/^\d+(?:\.\d+)* +/, "")),
     );
-    expect(below.length, `text under "${heading.title}" on its page`).toBeGreaterThan(0);
+    expect(body.length, `body text under "${heading.title}" on its page`).toBeGreaterThan(0);
   }
 }
 
-/** The rules of one long section that hold at any page count of 3 or more. */
+/** Both halves of the pair are printed once, side by side: one page, one baseline. Returns that page. */
+function expectPairTogether(pages: PdfPage[], label: string): number {
+  expect(
+    PAIR.map((title) => occurrences(pages, title)),
+    `each half of the pair is printed once (${label})`,
+  ).toEqual([[expect.any(Number)], [expect.any(Number)]]);
+  const [left, right] = PAIR.map((title) => lineOf(pages, title)) as [
+    { page: number; y: number },
+    { page: number; y: number },
+  ];
+  expect(right.page, `both halves on one page (${label})`).toBe(left.page);
+  expect(Math.abs(right.y - left.y), `both titles on one line (${label})`).toBeLessThan(1);
+  return left.page;
+}
+
+/**
+ * Where the nested section lands in this sample as it is today: its heading is on the page of the end of the block
+ * before it (it flows on, no page break) and is not the first line of its page. This is NOT a rule: when the
+ * heading and the start of the nested section do not fit under that block, the product moves the heading to the
+ * next page on purpose (the sweep below shows it). A change of fonts, margins or text length can move it; then
+ * adjust the sample, not the renderer.
+ */
+function expectNestedPlacementOfTheSample(pages: PdfPage[]) {
+  const nested = headingPage(pages, NESTED);
+  expect(nested, "the nested heading is on the page of the end of the block before it").toBe(
+    lineOf(pages, "ENDTRENDS").page,
+  );
+  expect(
+    textLines(pages[nested]!)[0]!.text,
+    "the page of the nested heading does not start with it",
+  ).not.toContain(NESTED);
+}
+
+/** The rules of one long section that hold wherever the page breaks fall (3 pages or more, no sample layout). */
 function expectChapterLayout(pages: PdfPage[]) {
   expect(pages.length, "pages").toBeGreaterThanOrEqual(3);
   pages.forEach((p, i) => expect(textLines(p).length, `page ${i + 1} has text`).toBeGreaterThan(0));
@@ -600,22 +650,8 @@ function expectChapterLayout(pages: PdfPage[]) {
   // No section heading ends a page.
   expectHeadingsHaveTextBelow(pages, [CHAPTER, NESTED]);
 
-  // The pair: both titles share one line, once, so both halves start on one page.
-  expect(
-    PAIR.map((title) => occurrences(pages, title)),
-    "each half of the pair is printed once, on one page",
-  ).toEqual([[expect.any(Number)], [expect.any(Number)]]);
-  expect(occurrences(pages, PAIR[0])).toEqual(occurrences(pages, PAIR[1]));
-
-  // The nested section: its heading is on the page of the end of the block before it, and does not open a page.
-  const nested = headingPage(pages, NESTED);
-  expect(nested, "the nested heading is with the end of the block before it").toBe(
-    lineOf(pages, "ENDTRENDS").page,
-  );
-  expect(
-    textLines(pages[nested]!)[0]!.text,
-    "the page does not start with the heading",
-  ).not.toContain(NESTED);
+  // The pair: both halves are printed once, side by side.
+  expectPairTogether(pages, "the sample");
 
   // The empty section prints nothing, not even its heading.
   expect(occurrences(pages, EMPTY), "the empty section's title").toEqual([]);
@@ -637,11 +673,12 @@ function expectChapterLayout(pages: PdfPage[]) {
     rows.map((r) => r.pageIndex).filter((index, i, all) => all.indexOf(index) === i),
   );
   for (const pageIndex of rowPages) {
-    const header = textLines(pages[pageIndex]!).find((l) => l.text === LEDGER_HEADER)!;
-    const first = rows.find((r) => r.pageIndex === pageIndex)!;
-    expect(header.y, `page ${pageIndex + 1}: the header is above the first row`).toBeLessThan(
-      first.y,
-    );
+    const lines = textLines(pages[pageIndex]!);
+    const first = lines.findIndex((l) => LEDGER_ROW.test(l.text));
+    expect(
+      lines[first - 1]?.text,
+      `page ${pageIndex + 1}: the header is the line right above the first row`,
+    ).toBe(LEDGER_HEADER);
   }
 
   // The tall markdown: every paragraph once and in order, on 2+ pages.
@@ -705,16 +742,32 @@ const PRINT_PATHS: Record<PrintPath, (page: Page) => Promise<PdfPage[]>> = {
   },
 };
 
+// Reads the JSON only, so it sits outside the describe below (whose `beforeAll` prints three PDFs).
+test(`${MANY} is one top-level section of 15 or more content blocks`, () => {
+  const { root } = manySample();
+  expect(root.children, "one section under the root").toHaveLength(1);
+  const CONTAINERS = ["section", "grid", "stack", "switch", "page_break"];
+  const count = (nodes: unknown[]): number =>
+    nodes.reduce<number>((sum, node) => {
+      const { type, children } = node as { type: string; children?: unknown[] };
+      return sum + (CONTAINERS.includes(type) ? 0 : 1) + count(children ?? []);
+    }, 0);
+  expect(count(root.children[0]!.children)).toBeGreaterThanOrEqual(15);
+});
+
 test.describe("one long section on the 3 print paths", () => {
   test.describe.configure({ mode: "serial", timeout: 120_000 });
   let context: BrowserContext;
   const printed = {} as Record<PrintPath, PdfPage[]>;
 
-  test.beforeAll(async ({ browser, baseURL }) => {
+  // A context of its own (the 3 prints are taken once for all tests below) with the options of
+  // playwright.config.ts; the runner records its trace and keeps it when something fails, as for the other tests.
+  test.beforeAll(async ({ browser, baseURL, locale, timezoneId, reducedMotion }) => {
     context = await browser.newContext({
       baseURL,
-      locale: "ja-JP",
-      timezoneId: "Asia/Tokyo",
+      locale,
+      timezoneId,
+      reducedMotion,
       viewport: { width: 1000, height: 1200 },
     });
     for (const [path, print] of Object.entries(PRINT_PATHS) as [PrintPath, never][]) {
@@ -727,21 +780,12 @@ test.describe("one long section on the 3 print paths", () => {
     await context?.close();
   });
 
-  test(`${MANY} is one top-level section of 15 or more content blocks`, () => {
-    const { root } = manySample();
-    expect(root.children, "one section under the root").toHaveLength(1);
-    const CONTAINERS = ["section", "grid", "stack", "switch", "page_break"];
-    const count = (nodes: unknown[]): number =>
-      nodes.reduce<number>((sum, node) => {
-        const { type, children } = node as { type: string; children?: unknown[] };
-        return sum + (CONTAINERS.includes(type) ? 0 : 1) + count(children ?? []);
-      }, 0);
-    expect(count(root.children[0]!.children)).toBeGreaterThanOrEqual(15);
-  });
-
   for (const path of Object.keys(PRINT_PATHS) as PrintPath[]) {
     test(`${path}: pages are filled, nothing is split or lost`, () => {
       expectChapterLayout(printed[path]);
+    });
+    test(`${path}: the nested heading lands where this sample puts it`, () => {
+      expectNestedPlacementOfTheSample(printed[path]);
     });
   }
 
@@ -770,21 +814,16 @@ test.describe("one long section moves its pair and its nested heading across a p
       const pages = await printDoc(page, sample);
 
       expectHeadingsHaveTextBelow(pages, [CHAPTER, NESTED]);
-      const pair = PAIR.map((title) => occurrences(pages, title));
-      expect(pair, `the pair after ${fill} filler lines`).toEqual([
-        [expect.any(Number)],
-        [expect.any(Number)],
-      ]);
-      expect(pair[0], `both halves on one page after ${fill} filler lines`).toEqual(pair[1]);
+      const pair = expectPairTogether(pages, `after ${fill} filler lines`);
 
       const intro = lineOf(pages, "ENDSUMMARY");
       const trends = lineOf(pages, "ENDTRENDS");
       seen.push({
         fill,
-        pair: pair[0]![0]!,
+        pair,
         nested: headingPage(pages, NESTED),
         // Room left under the block before the moved element.
-        introGap: pair[0]![0]! > intro.page ? PAGE_STRIDE - intro.y : 0,
+        introGap: pair > intro.page ? PAGE_STRIDE - intro.y : 0,
         trendsGap: headingPage(pages, NESTED) > trends.page ? PAGE_STRIDE - trends.y : 0,
       });
     }
