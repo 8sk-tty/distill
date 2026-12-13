@@ -1,8 +1,10 @@
-// Filter values in the URL, one parameter per filter, named "f.<filter id>":
+// Filter values in the URL, named "f.<filter id>":
 //   select, search   f.year=2025
 //   multi_select     f.region=North&f.region=South
 //   date_range       f.period=2025-04-01..2025-12-31   (either end may be left out)
-// An empty parameter is a cleared filter: without it, a reload would bring the default back.
+// A filter at its default value has no parameter. A cleared filter that has a default gets an
+// empty parameter (without it, a reload would bring the default back); one without a default gets
+// none.
 // Anyone can edit a URL; the renderer checks the values and drops the ones a filter cannot take.
 import type { FilterState, FilterValue } from "@8sk-tty/distill";
 

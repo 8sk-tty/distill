@@ -843,7 +843,9 @@ test.describe("one long section moves its pair and its nested heading across a p
     for (let fill = 0; fill <= 24; fill++) {
       const sample = manySample();
       if (fill > 0) sample.root.children[0]!.children.unshift(filler(fill));
-      const pages = await printDoc(page, sample);
+      // Chart axis labels are left out, so they never count as body text under a heading.
+      await openDoc(page, sample, { mode: "report", target: "print" });
+      const pages = await printWithoutCharts(page);
 
       expectHeadingsHaveTextBelow(pages, [CHAPTER, NESTED]);
       const pair = expectPairTogether(pages, `after ${fill} filler lines`);

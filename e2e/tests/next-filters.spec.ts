@@ -381,7 +381,8 @@ test.describe("example-next /filters", () => {
     const last = await page.evaluate(
       () => (window as unknown as { __expected: string }).__expected,
     );
-    await expect.poll(param(page, "f.region")).toEqual(last === "" ? [] : last.split(","));
+    // `last` is sorted; the URL lists the values in option order.
+    await expect.poll(() => [...param(page, "f.region")()].sort().join(",")).toBe(last);
     await page.waitForTimeout(600);
     expect(await page.evaluate(() => (window as unknown as { __wrong: string[] }).__wrong)).toEqual(
       [],
