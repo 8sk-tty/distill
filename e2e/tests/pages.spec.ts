@@ -52,11 +52,17 @@
 //   5. Copy base.txt to e2e/tests/pages.monthly-report.base.txt, delete zz-extract.spec.ts, and run
 //      `git worktree remove ../tmp-layout-base`.
 //
+// The last describe ("one long section on the 3 print paths") prints samples/clean/section-print-many.json, one
+// chapter of 16 blocks on 8 pages, through all 3 print paths (target="print", the print button, Ctrl+P) and
+// compares their text page by page. A sweep over filler lines moves the pair and the nested heading across the
+// bottom of page 1.
+//
 // Headings are found by their title, never by their section number.
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { occurrences, PAGE_STRIDE, parsePdf, type PdfPage } from "../fixtures/pdf.ts";
-import { e2eUrl } from "../fixtures/samples.ts";
+import { e2eUrl, SAMPLES_DIR } from "../fixtures/samples.ts";
 
 const ROOT = "[data-distill-root]";
 const DOC_PATH = "/__pages-doc.json";
@@ -532,4 +538,269 @@ test("three charts in a printed row show their whole y-axis labels", async ({ pa
   );
   expect(labels.length).toBeGreaterThanOrEqual(3);
   expect(labels.filter((label) => label.cut > 0.5)).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// One long section on the 3 print paths
+// ---------------------------------------------------------------------------------------------------------------
+
+const MANY = "section-print-many";
+const BUTTON_URL = `/e2e-print.html?${new URLSearchParams({ fixture: "sample-button", sample: `clean/${MANY}` })}`;
+
+interface ManySample {
+  root: { children: { children: unknown[] }[] };
+}
+const manySample = () =>
+  JSON.parse(readFileSync(join(SAMPLES_DIR, "clean", `${MANY}.json`), "utf8")) as ManySample;
+
+const CHAPTER = "Deep dive chapter";
+const NESTED = "Regional detail";
+const EMPTY = "Empty placeholder chapter";
+const PAIR = ["Pair left cost trend", "Pair right orders trend"] as const;
+const LEDGER_ROW = /^Ledger entry (\d{3})(Platform|Support|Billing|Growth)\$[\d,]+$/;
+const LEDGER_HEADER = "EntryTeamAmount";
+const LEDGER_ROWS = 48;
+const NOTE_LINE = /^Review note (\d{2}):/;
+const NOTES = 22;
+
+/** The lines of a page that are inside its content box (the chart plots are hidden or ignored, the rest is text). */
+const textLines = (p: PdfPage) => p.lines.filter((l) => l.y > 0 && l.y <= PAGE_STRIDE);
+
+/** Page index and baseline of the first line that contains `text`. */
+function lineOf(pages: PdfPage[], text: string): { page: number; y: number } {
+  for (const [page, p] of pages.entries()) {
+    const line = textLines(p).find((l) => l.text.includes(text));
+    if (line) return { page, y: line.y };
+  }
+  throw new Error(`"${text}" is not printed`);
+}
+
+/** No heading in `titles` is the last text of its page: a line that is not a heading follows it there. */
+function expectHeadingsHaveTextBelow(pages: PdfPage[], titles: string[]) {
+  const headings = titles.map((title) => {
+    const found = headingLines(pages, title);
+    expect(found, `lines that are the heading "${title}"`).toHaveLength(1);
+    return { title, ...found[0]! };
+  });
+  for (const heading of headings) {
+    const below = textLines(pages[heading.page]!).filter(
+      (l) =>
+        l.y > heading.y + 1 &&
+        !headings.some((h) => h.page === heading.page && Math.abs(h.y - l.y) < 1),
+    );
+    expect(below.length, `text under "${heading.title}" on its page`).toBeGreaterThan(0);
+  }
+}
+
+/** The rules of one long section that hold at any page count of 3 or more. */
+function expectChapterLayout(pages: PdfPage[]) {
+  expect(pages.length, "pages").toBeGreaterThanOrEqual(3);
+  pages.forEach((p, i) => expect(textLines(p).length, `page ${i + 1} has text`).toBeGreaterThan(0));
+
+  // No section heading ends a page.
+  expectHeadingsHaveTextBelow(pages, [CHAPTER, NESTED]);
+
+  // The pair: both titles share one line, once, so both halves start on one page.
+  expect(
+    PAIR.map((title) => occurrences(pages, title)),
+    "each half of the pair is printed once, on one page",
+  ).toEqual([[expect.any(Number)], [expect.any(Number)]]);
+  expect(occurrences(pages, PAIR[0])).toEqual(occurrences(pages, PAIR[1]));
+
+  // The nested section: its heading is on the page of the end of the block before it, and does not open a page.
+  const nested = headingPage(pages, NESTED);
+  expect(nested, "the nested heading is with the end of the block before it").toBe(
+    lineOf(pages, "ENDTRENDS").page,
+  );
+  expect(
+    textLines(pages[nested]!)[0]!.text,
+    "the page does not start with the heading",
+  ).not.toContain(NESTED);
+
+  // The empty section prints nothing, not even its heading.
+  expect(occurrences(pages, EMPTY), "the empty section's title").toEqual([]);
+
+  // The tall table: every row once and in order, on 2+ pages, with its header on each of them.
+  const rows = pages.flatMap((p, pageIndex) =>
+    textLines(p).flatMap((l) => {
+      const match = LEDGER_ROW.exec(l.text);
+      return match ? [{ pageIndex, y: l.y, no: Number(match[1]) }] : [];
+    }),
+  );
+  expect(
+    rows.map((r) => r.no),
+    "ledger rows",
+  ).toEqual(Array.from({ length: LEDGER_ROWS }, (_, i) => i + 1));
+  const rowPages = [...new Set(rows.map((r) => r.pageIndex))];
+  expect(rowPages.length, "the ledger table spans several pages").toBeGreaterThanOrEqual(2);
+  expect(occurrences(pages, LEDGER_HEADER), "one header on each page of rows").toEqual(
+    rows.map((r) => r.pageIndex).filter((index, i, all) => all.indexOf(index) === i),
+  );
+  for (const pageIndex of rowPages) {
+    const header = textLines(pages[pageIndex]!).find((l) => l.text === LEDGER_HEADER)!;
+    const first = rows.find((r) => r.pageIndex === pageIndex)!;
+    expect(header.y, `page ${pageIndex + 1}: the header is above the first row`).toBeLessThan(
+      first.y,
+    );
+  }
+
+  // The tall markdown: every paragraph once and in order, on 2+ pages.
+  const notes = pages.flatMap((p, pageIndex) =>
+    textLines(p).flatMap((l) => {
+      const match = NOTE_LINE.exec(l.text);
+      return match ? [{ pageIndex, no: Number(match[1]) }] : [];
+    }),
+  );
+  expect(
+    notes.map((n) => n.no),
+    "review notes",
+  ).toEqual(Array.from({ length: NOTES }, (_, i) => i + 1));
+  expect(
+    new Set(notes.map((n) => n.pageIndex)).size,
+    "the notes span pages",
+  ).toBeGreaterThanOrEqual(2);
+}
+
+type PrintCounter = { __printCalls: number };
+type PrintPath = "direct" | "button" | "ctrl-p";
+
+/** The three ways the sample reaches the printer, each with the inside of the charts left blank. */
+const PRINT_PATHS: Record<PrintPath, (page: Page) => Promise<PdfPage[]>> = {
+  /** `target="print"`: the print tree on screen (what a server hands to `page.pdf()`). */
+  direct: async (page) => {
+    await page.goto(e2eUrl(`clean/${MANY}`, { mode: "report", target: "print" }));
+    await expectReady(page);
+    return printWithoutCharts(page);
+  },
+  /** The host's button (`useDistillPrint`): `window.print` is a stub, the PDF is taken while the print copy is up. */
+  button: async (page) => {
+    await page.addInitScript(() => {
+      (window as unknown as PrintCounter).__printCalls = 0;
+      window.print = () => {
+        (window as unknown as PrintCounter).__printCalls++;
+      };
+    });
+    await page.goto(BUTTON_URL);
+    await expectReady(page);
+    await page.locator("#print-button").click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as PrintCounter).__printCalls), {
+        timeout: 30_000,
+      })
+      .toBe(1);
+    return printWithoutCharts(page);
+  },
+  /**
+   * Ctrl+P from the screen view: `page.pdf()` fires `beforeprint`, which redraws the print tree.
+   * Ctrl+P prints the host's own page (ADR 0003: no named `@page`; the paper and margins are the host's or the
+   * browser's), so this host declares the same A4 / 12mm page as `distill-a4`, as an unnamed `@page`. Passing the
+   * margins to `page.pdf()` instead gives a content box about 2px taller per page, so the lines break elsewhere and
+   * no page-by-page comparison with the other two paths is possible (a difference of the harness, not of the product).
+   */
+  "ctrl-p": async (page) => {
+    await page.goto(e2eUrl(`clean/${MANY}`, { mode: "report" }));
+    await expectReady(page);
+    await page.addStyleTag({ content: "@page { size: 210mm 297mm; margin: 12mm; }" });
+    return printWithoutCharts(page);
+  },
+};
+
+test.describe("one long section on the 3 print paths", () => {
+  test.describe.configure({ mode: "serial", timeout: 120_000 });
+  let context: BrowserContext;
+  const printed = {} as Record<PrintPath, PdfPage[]>;
+
+  test.beforeAll(async ({ browser, baseURL }) => {
+    context = await browser.newContext({
+      baseURL,
+      locale: "ja-JP",
+      timezoneId: "Asia/Tokyo",
+      viewport: { width: 1000, height: 1200 },
+    });
+    for (const [path, print] of Object.entries(PRINT_PATHS) as [PrintPath, never][]) {
+      const page = await context.newPage();
+      printed[path] = await (print as (p: Page) => Promise<PdfPage[]>)(page);
+      await page.close();
+    }
+  });
+  test.afterAll(async () => {
+    await context?.close();
+  });
+
+  test(`${MANY} is one top-level section of 15 or more content blocks`, () => {
+    const { root } = manySample();
+    expect(root.children, "one section under the root").toHaveLength(1);
+    const CONTAINERS = ["section", "grid", "stack", "switch", "page_break"];
+    const count = (nodes: unknown[]): number =>
+      nodes.reduce<number>((sum, node) => {
+        const { type, children } = node as { type: string; children?: unknown[] };
+        return sum + (CONTAINERS.includes(type) ? 0 : 1) + count(children ?? []);
+      }, 0);
+    expect(count(root.children[0]!.children)).toBeGreaterThanOrEqual(15);
+  });
+
+  for (const path of Object.keys(PRINT_PATHS) as PrintPath[]) {
+    test(`${path}: pages are filled, nothing is split or lost`, () => {
+      expectChapterLayout(printed[path]);
+    });
+  }
+
+  test("each page has the same text on the 3 paths", () => {
+    const squeezedPages = (pages: PdfPage[]) => pages.map((p) => squeeze(p.text));
+    expect(squeezedPages(printed.button), "button").toEqual(squeezedPages(printed.direct));
+    expect(squeezedPages(printed["ctrl-p"]), "ctrl-p").toEqual(squeezedPages(printed.direct));
+  });
+});
+
+test.describe("one long section moves its pair and its nested heading across a page bottom", () => {
+  test("the pair stays whole and no heading ends a page at any position", async ({ page }) => {
+    test.slow();
+    test.setTimeout(240_000);
+    const seen: {
+      fill: number;
+      pair: number;
+      nested: number;
+      introGap: number;
+      trendsGap: number;
+    }[] = [];
+    // About one text line per step, from the sample as it is to past the first page bottom.
+    for (let fill = 0; fill <= 24; fill++) {
+      const sample = manySample();
+      if (fill > 0) sample.root.children[0]!.children.unshift(filler(fill));
+      const pages = await printDoc(page, sample);
+
+      expectHeadingsHaveTextBelow(pages, [CHAPTER, NESTED]);
+      const pair = PAIR.map((title) => occurrences(pages, title));
+      expect(pair, `the pair after ${fill} filler lines`).toEqual([
+        [expect.any(Number)],
+        [expect.any(Number)],
+      ]);
+      expect(pair[0], `both halves on one page after ${fill} filler lines`).toEqual(pair[1]);
+
+      const intro = lineOf(pages, "ENDSUMMARY");
+      const trends = lineOf(pages, "ENDTRENDS");
+      seen.push({
+        fill,
+        pair: pair[0]![0]!,
+        nested: headingPage(pages, NESTED),
+        // Room left under the block before the moved element.
+        introGap: pair[0]![0]! > intro.page ? PAGE_STRIDE - intro.y : 0,
+        trendsGap: headingPage(pages, NESTED) > trends.page ? PAGE_STRIDE - trends.y : 0,
+      });
+    }
+
+    // Not vacuous: the fillers push the pair, and then the nested heading, over the page-1 bottom. A gap above 0
+    // means the element went to the next page although the block before it ended on the page before.
+    const pairMoved = seen.filter((s) => s.introGap > 0).map((s) => s.fill);
+    const headingMoved = seen.filter((s) => s.trendsGap > 0).map((s) => s.fill);
+    expect(pairMoved.length, "some fill moved the pair to the next page").toBeGreaterThan(0);
+    expect(
+      headingMoved.length,
+      "some fill moved the nested heading to the next page",
+    ).toBeGreaterThan(0);
+    expect(
+      seen.filter((s) => s.introGap === 0 && s.trendsGap === 0).length,
+      "some fill left both where the sample puts them",
+    ).toBeGreaterThan(0);
+  });
 });

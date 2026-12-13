@@ -7,6 +7,7 @@ import {
   type Row,
 } from "@8sk-tty/distill";
 import { useLayoutEffect, useMemo, useRef } from "react";
+import { samples } from "../samples.ts";
 import doc from "./button-print.json";
 
 declare global {
@@ -91,6 +92,23 @@ export function DirectPrintPage() {
     <div>
       <HostBar />
       <DistillRenderer document={doc} mode="report" target="print" resolvers={resolvers} />
+    </div>
+  );
+}
+
+/**
+ * A Playground sample (`?sample=clean/<name>`) in report mode with a button print and no host text or padding, so the
+ * print copy can be compared with `target="print"` and Ctrl+P. The button has no visible text.
+ */
+export function SampleButtonPage() {
+  const ref = useRef<DistillHandle>(null);
+  const { print } = useDistillPrint(ref);
+  const name = new URLSearchParams(location.search).get("sample") ?? "";
+  const sample = Object.hasOwn(samples, name) ? samples[name] : undefined;
+  return (
+    <div>
+      <button id="print-button" type="button" aria-label="Print" onClick={() => void print()} />
+      <DistillRenderer ref={ref} document={sample} mode="report" />
     </div>
   );
 }
