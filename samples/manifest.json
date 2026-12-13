@@ -25,7 +25,8 @@
       ]
     },
     "narrow-overrides": {},
-    "section-print-long": {}
+    "section-print-long": {},
+    "section-print-many": {}
   },
   "compat": {
     "unknown-block": {

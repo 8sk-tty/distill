@@ -1,0 +1,644 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.2.0",
+  "meta": {
+    "title": "Operations deep dive",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "string"
+        },
+        {
+          "key": "revenue",
+          "label": "Revenue",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "orders",
+          "label": "Orders",
+          "type": "number"
+        },
+        {
+          "key": "tickets",
+          "label": "Tickets",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "January",
+          "revenue": 96000,
+          "cost": 61000,
+          "orders": 720,
+          "tickets": 140
+        },
+        {
+          "month": "February",
+          "revenue": 100700,
+          "cost": 63700,
+          "orders": 738,
+          "tickets": 145
+        },
+        {
+          "month": "March",
+          "revenue": 105400,
+          "cost": 66400,
+          "orders": 756,
+          "tickets": 132
+        },
+        {
+          "month": "April",
+          "revenue": 105600,
+          "cost": 69100,
+          "orders": 774,
+          "tickets": 137
+        },
+        {
+          "month": "May",
+          "revenue": 110300,
+          "cost": 68200,
+          "orders": 792,
+          "tickets": 124
+        },
+        {
+          "month": "June",
+          "revenue": 115000,
+          "cost": 70900,
+          "orders": 810,
+          "tickets": 129
+        },
+        {
+          "month": "July",
+          "revenue": 115200,
+          "cost": 73600,
+          "orders": 828,
+          "tickets": 116
+        },
+        {
+          "month": "August",
+          "revenue": 119900,
+          "cost": 76300,
+          "orders": 846,
+          "tickets": 121
+        },
+        {
+          "month": "September",
+          "revenue": 124600,
+          "cost": 75400,
+          "orders": 864,
+          "tickets": 108
+        },
+        {
+          "month": "October",
+          "revenue": 124800,
+          "cost": 78100,
+          "orders": 882,
+          "tickets": 113
+        },
+        {
+          "month": "November",
+          "revenue": 129500,
+          "cost": 80800,
+          "orders": 900,
+          "tickets": 100
+        },
+        {
+          "month": "December",
+          "revenue": 134200,
+          "cost": 83500,
+          "orders": 918,
+          "tickets": 105
+        }
+      ]
+    },
+    "ledger": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "entry",
+          "label": "Entry",
+          "type": "string"
+        },
+        {
+          "key": "team",
+          "label": "Team",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        }
+      ],
+      "rows": [
+        {
+          "entry": "Ledger entry 001",
+          "team": "Platform",
+          "amount": 1200
+        },
+        {
+          "entry": "Ledger entry 002",
+          "team": "Support",
+          "amount": 9119
+        },
+        {
+          "entry": "Ledger entry 003",
+          "team": "Billing",
+          "amount": 8038
+        },
+        {
+          "entry": "Ledger entry 004",
+          "team": "Growth",
+          "amount": 6957
+        },
+        {
+          "entry": "Ledger entry 005",
+          "team": "Platform",
+          "amount": 5876
+        },
+        {
+          "entry": "Ledger entry 006",
+          "team": "Support",
+          "amount": 4795
+        },
+        {
+          "entry": "Ledger entry 007",
+          "team": "Billing",
+          "amount": 3714
+        },
+        {
+          "entry": "Ledger entry 008",
+          "team": "Growth",
+          "amount": 2633
+        },
+        {
+          "entry": "Ledger entry 009",
+          "team": "Platform",
+          "amount": 1552
+        },
+        {
+          "entry": "Ledger entry 010",
+          "team": "Support",
+          "amount": 9471
+        },
+        {
+          "entry": "Ledger entry 011",
+          "team": "Billing",
+          "amount": 8390
+        },
+        {
+          "entry": "Ledger entry 012",
+          "team": "Growth",
+          "amount": 7309
+        },
+        {
+          "entry": "Ledger entry 013",
+          "team": "Platform",
+          "amount": 6228
+        },
+        {
+          "entry": "Ledger entry 014",
+          "team": "Support",
+          "amount": 5147
+        },
+        {
+          "entry": "Ledger entry 015",
+          "team": "Billing",
+          "amount": 4066
+        },
+        {
+          "entry": "Ledger entry 016",
+          "team": "Growth",
+          "amount": 2985
+        },
+        {
+          "entry": "Ledger entry 017",
+          "team": "Platform",
+          "amount": 1904
+        },
+        {
+          "entry": "Ledger entry 018",
+          "team": "Support",
+          "amount": 9823
+        },
+        {
+          "entry": "Ledger entry 019",
+          "team": "Billing",
+          "amount": 8742
+        },
+        {
+          "entry": "Ledger entry 020",
+          "team": "Growth",
+          "amount": 7661
+        },
+        {
+          "entry": "Ledger entry 021",
+          "team": "Platform",
+          "amount": 6580
+        },
+        {
+          "entry": "Ledger entry 022",
+          "team": "Support",
+          "amount": 5499
+        },
+        {
+          "entry": "Ledger entry 023",
+          "team": "Billing",
+          "amount": 4418
+        },
+        {
+          "entry": "Ledger entry 024",
+          "team": "Growth",
+          "amount": 3337
+        },
+        {
+          "entry": "Ledger entry 025",
+          "team": "Platform",
+          "amount": 2256
+        },
+        {
+          "entry": "Ledger entry 026",
+          "team": "Support",
+          "amount": 10175
+        },
+        {
+          "entry": "Ledger entry 027",
+          "team": "Billing",
+          "amount": 9094
+        },
+        {
+          "entry": "Ledger entry 028",
+          "team": "Growth",
+          "amount": 8013
+        },
+        {
+          "entry": "Ledger entry 029",
+          "team": "Platform",
+          "amount": 6932
+        },
+        {
+          "entry": "Ledger entry 030",
+          "team": "Support",
+          "amount": 5851
+        },
+        {
+          "entry": "Ledger entry 031",
+          "team": "Billing",
+          "amount": 4770
+        },
+        {
+          "entry": "Ledger entry 032",
+          "team": "Growth",
+          "amount": 3689
+        },
+        {
+          "entry": "Ledger entry 033",
+          "team": "Platform",
+          "amount": 2608
+        },
+        {
+          "entry": "Ledger entry 034",
+          "team": "Support",
+          "amount": 1527
+        },
+        {
+          "entry": "Ledger entry 035",
+          "team": "Billing",
+          "amount": 9446
+        },
+        {
+          "entry": "Ledger entry 036",
+          "team": "Growth",
+          "amount": 8365
+        },
+        {
+          "entry": "Ledger entry 037",
+          "team": "Platform",
+          "amount": 7284
+        },
+        {
+          "entry": "Ledger entry 038",
+          "team": "Support",
+          "amount": 6203
+        },
+        {
+          "entry": "Ledger entry 039",
+          "team": "Billing",
+          "amount": 5122
+        },
+        {
+          "entry": "Ledger entry 040",
+          "team": "Growth",
+          "amount": 4041
+        },
+        {
+          "entry": "Ledger entry 041",
+          "team": "Platform",
+          "amount": 2960
+        },
+        {
+          "entry": "Ledger entry 042",
+          "team": "Support",
+          "amount": 1879
+        },
+        {
+          "entry": "Ledger entry 043",
+          "team": "Billing",
+          "amount": 9798
+        },
+        {
+          "entry": "Ledger entry 044",
+          "team": "Growth",
+          "amount": 8717
+        },
+        {
+          "entry": "Ledger entry 045",
+          "team": "Platform",
+          "amount": 7636
+        },
+        {
+          "entry": "Ledger entry 046",
+          "team": "Support",
+          "amount": 6555
+        },
+        {
+          "entry": "Ledger entry 047",
+          "team": "Billing",
+          "amount": 5474
+        },
+        {
+          "entry": "Ledger entry 048",
+          "team": "Growth",
+          "amount": 4393
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "deep-dive",
+        "type": "section",
+        "title": "Deep dive chapter",
+        "children": [
+          {
+            "id": "deep-kpis",
+            "type": "kpi_grid",
+            "props": {
+              "items": [
+                {
+                  "label": "Revenue",
+                  "value": 1380000,
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  }
+                },
+                {
+                  "label": "Orders",
+                  "value": 9828
+                },
+                {
+                  "label": "Tickets",
+                  "value": 1540
+                }
+              ]
+            }
+          },
+          {
+            "id": "deep-intro",
+            "type": "markdown",
+            "title": "Chapter summary",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter. ENDSUMMARY"
+            }
+          },
+          {
+            "id": "pair-left",
+            "type": "chart",
+            "title": "Pair left cost trend",
+            "dataset": "monthly",
+            "layout": {
+              "colSpan": 6
+            },
+            "props": {
+              "chartType": "line",
+              "x": "month",
+              "series": [
+                {
+                  "field": "cost"
+                }
+              ]
+            }
+          },
+          {
+            "id": "pair-right",
+            "type": "chart",
+            "title": "Pair right orders trend",
+            "dataset": "monthly",
+            "layout": {
+              "colSpan": 6
+            },
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "orders"
+                }
+              ]
+            }
+          },
+          {
+            "id": "deep-notes",
+            "type": "markdown",
+            "title": "Reading the trends",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter. ENDTRENDS"
+            }
+          },
+          {
+            "id": "regional",
+            "type": "section",
+            "title": "Regional detail",
+            "children": [
+              {
+                "id": "regional-east",
+                "type": "markdown",
+                "title": "East region",
+                "props": {
+                  "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+                }
+              },
+              {
+                "id": "regional-west",
+                "type": "markdown",
+                "title": "West region",
+                "props": {
+                  "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+                }
+              },
+              {
+                "id": "regional-table",
+                "type": "table",
+                "title": "Regional figures",
+                "dataset": "monthly",
+                "props": {
+                  "columns": [
+                    "month",
+                    "revenue",
+                    "orders"
+                  ]
+                }
+              },
+              {
+                "id": "regional-chart",
+                "type": "chart",
+                "title": "Regional tickets",
+                "dataset": "monthly",
+                "props": {
+                  "chartType": "line",
+                  "x": "month",
+                  "series": [
+                    {
+                      "field": "tickets"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "empty-chapter",
+            "type": "section",
+            "title": "Empty placeholder chapter",
+            "children": []
+          },
+          {
+            "id": "deep-insight",
+            "type": "insight",
+            "title": "Chapter findings",
+            "props": {
+              "summary": "The year ended above plan.",
+              "highlights": [
+                {
+                  "text": "Revenue rose in most months."
+                },
+                {
+                  "text": "Tickets fell."
+                }
+              ],
+              "concerns": [
+                {
+                  "text": "Costs rose faster in the second half."
+                }
+              ]
+            }
+          },
+          {
+            "id": "deep-revenue",
+            "type": "chart",
+            "title": "Revenue trend by month",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "revenue"
+                }
+              ]
+            }
+          },
+          {
+            "id": "ledger-table",
+            "type": "table",
+            "title": "Ledger of entries",
+            "dataset": "ledger",
+            "props": {
+              "columns": [
+                "entry",
+                "team",
+                "amount"
+              ]
+            }
+          },
+          {
+            "id": "long-notes",
+            "type": "markdown",
+            "title": "Review notes",
+            "props": {
+              "content": "Review note 01: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 02: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 03: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 04: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 05: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 06: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 07: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 08: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 09: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 10: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 11: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 12: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 13: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 14: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 15: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 16: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 17: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 18: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 19: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 20: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 21: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter.\n\nReview note 22: Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+            }
+          },
+          {
+            "id": "deep-tickets",
+            "type": "chart",
+            "title": "Ticket trend by month",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "line",
+              "x": "month",
+              "series": [
+                {
+                  "field": "tickets"
+                }
+              ]
+            }
+          },
+          {
+            "id": "deep-table",
+            "type": "table",
+            "title": "Closing figures",
+            "dataset": "monthly",
+            "props": {
+              "columns": [
+                "month",
+                "revenue",
+                "cost",
+                "orders",
+                "tickets"
+              ]
+            }
+          },
+          {
+            "id": "deep-outlook",
+            "type": "markdown",
+            "title": "Outlook",
+            "props": {
+              "content": "Demand stayed steady through the year. The team kept response times inside the agreed limits and reduced the backlog in every quarter."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
