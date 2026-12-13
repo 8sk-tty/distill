@@ -60,7 +60,7 @@
 // Headings are found by their title, never by their section number.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { devices, expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { occurrences, PAGE_STRIDE, parsePdf, type PdfPage } from "../fixtures/pdf.ts";
 import { e2eUrl, SAMPLES_DIR } from "../fixtures/samples.ts";
 
@@ -669,6 +669,14 @@ function expectChapterLayout(pages: PdfPage[]) {
   ).toEqual(Array.from({ length: LEDGER_ROWS }, (_, i) => i + 1));
   const rowPages = [...new Set(rows.map((r) => r.pageIndex))];
   expect(rowPages.length, "the ledger table spans several pages").toBeGreaterThanOrEqual(2);
+  // Taller than one page: the pieces of the table (header to last row, on each page) add up to more than a page, so
+  // it could not have fitted on one, rather than a short table that happens to cross a page break.
+  const tableHeight = rowPages.reduce((sum, pageIndex) => {
+    const header = textLines(pages[pageIndex]!).find((l) => l.text === LEDGER_HEADER);
+    const last = rows.filter((r) => r.pageIndex === pageIndex).at(-1);
+    return sum + (header && last ? last.y - header.y : 0);
+  }, 0);
+  expect(tableHeight, "the ledger table is taller than one page").toBeGreaterThan(PAGE_STRIDE);
   expect(occurrences(pages, LEDGER_HEADER), "one header on each page of rows").toEqual(
     rows.map((r) => r.pageIndex).filter((index, i, all) => all.indexOf(index) === i),
   );
@@ -698,7 +706,11 @@ function expectChapterLayout(pages: PdfPage[]) {
   ).toBeGreaterThanOrEqual(2);
 }
 
-type PrintCounter = { __printCalls: number };
+const COPY = "[data-distill-print-copy]";
+type PrintCounter = {
+  __printCalls: number;
+  __printState: { marker: boolean; copies: number }[];
+};
 type PrintPath = "direct" | "button" | "ctrl-p";
 
 /** The three ways the sample reaches the printer, each with the inside of the charts left blank. */
@@ -711,12 +723,18 @@ const PRINT_PATHS: Record<PrintPath, (page: Page) => Promise<PdfPage[]>> = {
   },
   /** The host's button (`useDistillPrint`): `window.print` is a stub, the PDF is taken while the print copy is up. */
   button: async (page) => {
-    await page.addInitScript(() => {
-      (window as unknown as PrintCounter).__printCalls = 0;
+    await page.addInitScript((copy) => {
+      const w = window as unknown as PrintCounter;
+      w.__printCalls = 0;
+      w.__printState = [];
       window.print = () => {
-        (window as unknown as PrintCounter).__printCalls++;
+        w.__printCalls++;
+        w.__printState.push({
+          marker: document.documentElement.hasAttribute("data-distill-printing"),
+          copies: document.querySelectorAll(copy).length,
+        });
       };
-    });
+    }, COPY);
     await page.goto(BUTTON_URL);
     await expectReady(page);
     await page.locator("#print-button").click();
@@ -725,6 +743,18 @@ const PRINT_PATHS: Record<PrintPath, (page: Page) => Promise<PdfPage[]>> = {
         timeout: 30_000,
       })
       .toBe(1);
+    // `page.pdf()` fires `beforeprint`, whose fallback redraws the print tree from the screen renderer, so the text
+    // alone would match `direct` even if the print copy were missing. Check that the copy is what gets printed: it
+    // was in the DOM under the marker when `window.print` ran, and is still there now (the dialog is "open").
+    expect(
+      await page.evaluate(() => (window as unknown as PrintCounter).__printState),
+      "window.print ran with the marker set and one print copy",
+    ).toEqual([{ marker: true, copies: 1 }]);
+    await expect(page.locator(COPY), "the print copy is still mounted").toHaveCount(1);
+    await expect(
+      page.locator("html[data-distill-printing]"),
+      "the marker is still set",
+    ).toHaveCount(1);
     return printWithoutCharts(page);
   },
   /**
@@ -760,10 +790,12 @@ test.describe("one long section on the 3 print paths", () => {
   let context: BrowserContext;
   const printed = {} as Record<PrintPath, PdfPage[]>;
 
-  // A context of its own (the 3 prints are taken once for all tests below) with the options of
-  // playwright.config.ts; the runner records its trace and keeps it when something fails, as for the other tests.
+  // A context of its own (the 3 prints are taken once for all tests below) with the project's device
+  // (`devices["Desktop Chrome"]`, as in playwright.config.ts) and the `use` options the fixtures expose; only the
+  // viewport is taller. The runner records its trace and keeps it when something fails, as for the other tests.
   test.beforeAll(async ({ browser, baseURL, locale, timezoneId, reducedMotion }) => {
     context = await browser.newContext({
+      ...devices["Desktop Chrome"],
       baseURL,
       locale,
       timezoneId,
@@ -798,7 +830,7 @@ test.describe("one long section on the 3 print paths", () => {
 
 test.describe("one long section moves its pair and its nested heading across a page bottom", () => {
   test("the pair stays whole and no heading ends a page at any position", async ({ page }) => {
-    test.slow();
+    // 25 sequential prints take ~45s: one explicit budget (not `test.slow()`, which `setTimeout` would override).
     test.setTimeout(240_000);
     const seen: {
       fill: number;

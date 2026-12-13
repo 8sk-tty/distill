@@ -98,13 +98,15 @@ export function DirectPrintPage() {
 
 /**
  * A Playground sample (`?sample=clean/<name>`) in report mode with a button print and no host text or padding, so the
- * print copy can be compared with `target="print"` and Ctrl+P. The button has no visible text.
+ * print copy can be compared with `target="print"` and Ctrl+P. The button has no visible text. A `sample` that is not
+ * in the Playground samples renders "unknown sample: <name>" (as main.tsx does for an unknown fixture).
  */
 export function SampleButtonPage() {
   const ref = useRef<DistillHandle>(null);
   const { print } = useDistillPrint(ref);
   const name = new URLSearchParams(location.search).get("sample") ?? "";
   const sample = Object.hasOwn(samples, name) ? samples[name] : undefined;
+  if (!sample) return <p>unknown sample: {name}</p>;
   return (
     <div>
       <button id="print-button" type="button" aria-label="Print" onClick={() => void print()} />
