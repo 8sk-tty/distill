@@ -63,6 +63,36 @@ const expectMarked = (page: Page) =>
 /** The values of one query parameter of the address bar. */
 const param = (page: Page, name: string) => () => new URL(page.url()).searchParams.getAll(name);
 
+/** Every parameter of the address bar as sorted `name=value` lines (the order of writes is not a contract). */
+const allParams = (page: Page) =>
+  [...new URL(page.url()).searchParams].map(([name, value]) => `${name}=${value}`).sort();
+
+/**
+ * Changes controls one after the other inside one browser task, so that Next has no time to bring
+ * `useSearchParams` up to date between two changes: what a very fast user (or a slow CI machine)
+ * does. A control is found by its label; a select takes an option value, an input a text.
+ */
+const changeInOneTask = (page: Page, changes: [label: string, value: string][]) =>
+  page.evaluate((list) => {
+    for (const [label, value] of list) {
+      const control = Array.from(document.querySelectorAll("select, input")).find(
+        (el) =>
+          (el.getAttribute("aria-label") ?? (el as HTMLInputElement).labels?.[0]?.textContent) ===
+          label,
+      ) as HTMLSelectElement | HTMLInputElement | undefined;
+      if (!control) throw new Error(`no control labelled "${label}"`);
+      if (control instanceof HTMLSelectElement) {
+        control.value = value;
+        control.dispatchEvent(new Event("change", { bubbles: true }));
+      } else {
+        // React reads the value through its own tracker: set it with the native setter.
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        set?.call(control, value);
+        control.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+  }, changes);
+
 test.describe("example-next /filters", () => {
   test.use({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
 
@@ -123,6 +153,16 @@ test.describe("example-next /filters", () => {
     await expect.poll(param(page, "f.q")).toEqual(["Customer 1"]);
     // Parameters that are not filters are left alone.
     expect(param(page, "ref")()).toEqual(["mail"]);
+    // Every step above kept the values of the steps before it. This is the whole address bar a
+    // reload will start from: the filters the user changed, and no default the user never touched.
+    expect(allParams(page)).toEqual([
+      "f.channel=Online",
+      "f.q=Customer 1",
+      "f.region=East",
+      "f.region=North",
+      "f.year=",
+      "ref=mail",
+    ]);
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expectReady(page);
@@ -131,6 +171,39 @@ test.describe("example-next /filters", () => {
     await expect(ui.year).toHaveValue("");
     await expect(ui.from).toHaveValue("2025-04-01");
     await expect(ui.search).toHaveValue("Customer 1");
+  });
+
+  test("changes made before the address bar has caught up all stay in the URL", async ({
+    page,
+  }) => {
+    await openReady(page, "/filters?ref=mail");
+    const ui = dashboard(page);
+    await ui.region.click();
+    await page.getByRole("checkbox", { name: "North", exact: true }).click();
+    await page.getByRole("checkbox", { name: "East", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await expect.poll(param(page, "f.region")).toEqual(["North", "East"]);
+
+    // Three changes in one task: the second and the third are made while the page still shows the
+    // URL from before the first (Next brings `useSearchParams` up to date after `replaceState`).
+    await changeInOneTask(page, [
+      ["Year", ""],
+      ["Channel", "Online"],
+      ["From", "2025-06-01"],
+    ]);
+    // The page has caught up with the URL; whatever the last write was, it is what is shown.
+    await expect(ui.from).toHaveValue("2025-06-01");
+    await expect(ui.year).toHaveValue("");
+    await expect(ui.channel).toHaveValue("Online");
+    await expect(ui.region).toContainText("2 selected");
+    expect(allParams(page)).toEqual([
+      "f.channel=Online",
+      "f.period=2025-06-01..",
+      "f.region=East",
+      "f.region=North",
+      "f.year=",
+      "ref=mail",
+    ]);
   });
 
   test("a client navigation to other filters applies them", async ({ page }) => {

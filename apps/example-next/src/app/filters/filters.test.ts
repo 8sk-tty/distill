@@ -12,15 +12,45 @@ const FILTERS = [
 ];
 
 describe("writeFilterParams", () => {
-  test("replaces the parameters of the given filters only", () => {
+  test("replaces the parameters of the filters that changed, and no other parameter", () => {
     const params = new URLSearchParams(
       "f.tab=2&ref=mail&f.region=North&f.region=South&f.year=2025",
     );
-    writeFilterParams(params, ["region", "year"], { region: ["East"], year: "" });
+    const before = { region: ["North", "South"], year: "2025" };
+    writeFilterParams(params, ["region", "year"], before, { region: ["East"], year: "" });
     expect(params.getAll("f.region")).toEqual(["East"]);
     expect(params.getAll("f.year")).toEqual([""]);
     expect(params.getAll("f.tab")).toEqual(["2"]);
     expect(params.getAll("ref")).toEqual(["mail"]);
+  });
+
+  test("a filter that did not change keeps what the URL has now, even if that is newer", () => {
+    // The page still showed year 2026 and North when the user picked East; the URL already holds
+    // a year of "" and a channel that were written after the page's last update.
+    const params = new URLSearchParams("f.region=North&f.year=&f.channel=Online");
+    const shown = { region: ["North"], year: "2026" };
+    writeFilterParams(params, ["region", "year", "channel"], shown, {
+      region: ["North", "East"],
+      year: "2026",
+    });
+    expect(params.getAll("f.region")).toEqual(["North", "East"]);
+    expect(params.getAll("f.year")).toEqual([""]);
+    expect(params.getAll("f.channel")).toEqual(["Online"]);
+  });
+
+  test("a filter that was never touched is not added, and a cleared one stays, empty", () => {
+    const params = new URLSearchParams("f.region=North");
+    const before = { region: ["North"], year: "2026", period: { from: "2025-04-01" } };
+    writeFilterParams(params, ["region", "year", "period"], before, { ...before, year: "" });
+    expect(params.getAll("f.year")).toEqual([""]);
+    expect(params.has("f.period")).toBe(false);
+  });
+
+  test("a value that is gone from `after` is removed from the URL", () => {
+    const params = new URLSearchParams("f.channel=Online&f.q=abc");
+    writeFilterParams(params, ["channel", "q"], { channel: "Online", q: "abc" }, { q: "abc" });
+    expect(params.has("f.channel")).toBe(false);
+    expect(params.getAll("f.q")).toEqual(["abc"]);
   });
 });
 
@@ -40,9 +70,14 @@ describe("filtersFromParams", () => {
   });
 
   test("a URL written by writeFilterParams reads back as the same filters", () => {
-    const filters = { region: [], year: "", period: { from: "2025-06-01", to: "2025-12-31" } };
+    const filters = {
+      region: ["East"],
+      year: "",
+      period: { from: "2025-06-01", to: "2025-12-31" },
+    };
     const params = new URLSearchParams();
-    writeFilterParams(params, ["region", "year", "period"], filters);
+    const opened = filtersFromParams(FILTERS, params);
+    writeFilterParams(params, ["region", "year", "period"], opened, filters);
     expect(filtersFromParams(FILTERS, params)).toEqual(filters);
   });
 });

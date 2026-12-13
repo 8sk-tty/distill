@@ -34,19 +34,34 @@ function decode(type: string, values: string[]): FilterValue {
 }
 
 /**
- * Replaces the parameters of the document's filters (`ids`) with these values. Every other
- * parameter stays, even one that starts with "f." (a `?f.tab=2` of the host app).
+ * Writes what the user changed into `params`: the parameters of the document's filters (`ids`)
+ * whose value in `after` differs from `before`, nothing else. `before` is what `after` was made
+ * from (the filters the page showed). A filter that did not change keeps what the URL has now,
+ * which can be newer than `before`: Next shows a URL a little after it was written, so a change
+ * made in between would otherwise write the old values of the other filters back. Every other
+ * parameter stays too, even one that starts with "f." (a `?f.tab=2` of the host app).
  */
 export function writeFilterParams(
   params: URLSearchParams,
   ids: readonly string[],
-  filters: FilterState,
+  before: FilterState,
+  after: FilterState,
 ): void {
-  for (const id of ids) params.delete(PREFIX + id);
-  for (const [id, value] of Object.entries(filters)) {
-    for (const text of encode(value)) params.append(PREFIX + id, text);
+  for (const id of ids) {
+    const was = own(before, id);
+    const now = own(after, id);
+    if (JSON.stringify(said(was)) === JSON.stringify(said(now))) continue;
+    params.delete(PREFIX + id);
+    if (now !== undefined) for (const text of encode(now)) params.append(PREFIX + id, text);
   }
 }
+
+const own = (filters: FilterState, id: string): FilterValue | undefined =>
+  Object.hasOwn(filters, id) ? filters[id] : undefined;
+
+/** What a value says: no value, "" and an empty selection or range all say nothing. */
+const said = (value: FilterValue | undefined): string[] =>
+  value === undefined ? [] : encode(value).filter((text) => text !== "");
 
 function encode(value: FilterValue): string[] {
   if (typeof value === "string") return [value];
