@@ -235,6 +235,9 @@ test.describe("example-next /filters", () => {
       ["From", "2025-06-01"],
       ["Search", "Customer 1"],
     ]);
+    // Enter reached the search box in the same task: its text is in the address bar already, with
+    // no wait (the 300 ms pause would have put it there after Next had caught up).
+    expect(param(page, "f.q")()).toEqual(["Customer 1"]);
     await expect
       .poll(() => allParams(page))
       .toEqual([
