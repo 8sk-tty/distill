@@ -203,6 +203,11 @@ interface Ctx {
   registry: Map<string, SchemaBlockDefinition>;
   /** False when the caller gave no `blocks` at all (e.g. the CLI), so custom blocks cannot be checked. */
   hasRegistry: boolean;
+  /**
+   * A table's conditional format -> its index in the written `conditionalFormats` (repair removes
+   * the invalid ones, so the semantic check cannot count). Keyed by the parsed rule object.
+   */
+  ruleIndex: WeakMap<object, number>;
 }
 
 const SEMANTIC_CODES = new Set<DiagnosticCode>([
@@ -302,8 +307,34 @@ interface UnitResult<T> {
   issues: Issue[];
   /** Unknown keys stripped in tolerant mode. */
   ignored: Issue[];
-  /** Fields removed in tolerant mode (e.g. an invalid `format`). */
+  /**
+   * Fields removed in tolerant mode (e.g. an invalid `format`). Every path (here and in `ignored`)
+   * names its elements by their index in the input, not in the array after earlier repairs.
+   */
   dropped: { path: DiagnosticPath; issues: Issue[]; unknown: boolean }[];
+  /** The input indexes of the array elements that repair removed, per array (see `inputIndex`). */
+  removed: RemovedElements;
+}
+
+/** Input indexes (ascending) of the elements repair removed from an array, keyed by the array's input path. */
+type RemovedElements = Map<string, number[]>;
+
+/** The index in the input of the element now at `index`, when the `gone` input indexes are removed. */
+function inputIndex(gone: readonly number[] | undefined, index: number): number {
+  let out = index;
+  for (const g of gone ?? []) {
+    if (g > out) break;
+    out++;
+  }
+  return out;
+}
+
+/** `path` (into the repaired value) as a path into the input: every array index is its input index. */
+function inputPath(removed: RemovedElements, path: readonly PropertyKey[]): PropertyKey[] {
+  const out: PropertyKey[] = [];
+  for (const key of path)
+    out.push(typeof key === "number" ? inputIndex(removed.get(JSON.stringify(out)), key) : key);
+  return out;
 }
 
 function shallowCopy(v: unknown): unknown {
@@ -545,7 +576,13 @@ function validateUnit<T>(
   strict: boolean,
   mode: RepairMode = "default",
 ): UnitResult<T> {
-  const result: UnitResult<T> = { ok: false, issues: [], ignored: [], dropped: [] };
+  const result: UnitResult<T> = {
+    ok: false,
+    issues: [],
+    ignored: [],
+    dropped: [],
+    removed: new Map(),
+  };
   let current = input;
   let cloned = false;
   const copied = new WeakSet<object>();
@@ -580,7 +617,7 @@ function validateUnit<T>(
         makeWritable(current, [...i.path, key], copied);
         deleteAt(current, [...i.path, key]);
       }
-      result.ignored.push(i);
+      result.ignored.push({ ...i, path: inputPath(result.removed, i.path) });
     }
     const byPath = new Map<string, { repair: Repair; issues: Issue[] }>();
     others.forEach((issue, n) => {
@@ -591,21 +628,34 @@ function validateUnit<T>(
       byPath.set(k, e);
     });
     // The issues come in document order. Repair last-first, so that removing an array element does
-    // not move the next one to remove; report first-first.
+    // not move the next one to remove. Each path is reported as written in the input (an element
+    // removed in this or an earlier pass does not shift the index of the ones after it).
     const entries = [...byPath.values()];
     const batch = entries.map(({ repair, issues: its }) => ({
-      path: repair.path as DiagnosticPath,
+      path: inputPath(result.removed, repair.path) as DiagnosticPath,
       issues: its,
       // Read before any repair. A plain enum field is dropped as `field_dropped` (as it always was);
       // a value inside a union (a newer `when.op`) is `unknown_value`: its entry is the smallest part.
       unknown: its.every((i) => i.code === "invalid_union" && isUnknownEnumValue(current, i)),
     }));
-    for (const { repair } of entries.reverse()) {
-      makeWritable(current, repair.path, copied);
-      if (repair.action === "delete") deleteAt(current, repair.path);
-      else setAt(current, repair.path, repair.value);
-    }
     result.dropped.push(...batch);
+    for (const [n, { repair }] of [...entries.entries()].reverse()) {
+      makeWritable(current, repair.path, copied);
+      if (repair.action !== "delete") setAt(current, repair.path, repair.value);
+      else {
+        deleteAt(current, repair.path);
+        // `batch` holds the input path, taken before any repair of this pass.
+        const at = (batch[n] as { path: DiagnosticPath }).path;
+        const last = at[at.length - 1];
+        if (typeof last === "number") {
+          const key = JSON.stringify(at.slice(0, -1));
+          result.removed.set(
+            key,
+            [...(result.removed.get(key) ?? []), last].sort((a, b) => a - b),
+          );
+        }
+      }
+    }
   }
   result.issues = [];
   return result;
@@ -1223,7 +1273,16 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
   }
   reportRepairs(ctx, path, r, raw.id);
   const { children: rawChildren, ...data } = r.data;
-  if (type === "table") restoreTotalValues(ctx, raw, data, path);
+  if (type === "table") {
+    restoreTotalValues(ctx, raw, data, path);
+    const rules = getAt(data, ["props", "conditionalFormats"]);
+    if (Array.isArray(rules)) {
+      const gone = r.removed.get(JSON.stringify(["props", "conditionalFormats"]));
+      rules.forEach((rule, i) => {
+        if (typeof rule === "object" && rule !== null) ctx.ruleIndex.set(rule, inputIndex(gone, i));
+      });
+    }
+  }
 
   if (type === "custom") {
     const name = data.name as string;
@@ -1349,6 +1408,7 @@ function conditionalFormatProblem(rule: ConditionalFormat, type: ColumnType): st
  * Conditional formats, `rowDetail` and `groupBy` against the table's columns (m3.md 3.11): each
  * rule or column that cannot apply is dropped on its own (a rule is dropped whole). A subtotal's
  * `values` are checked like `totalRow.values`: an unknown column is dropped, the subtotal stays.
+ * A rule is reported at its index in the written JSON (`ctx.ruleIndex`), not in the repaired array.
  */
 function checkTableOptions(
   ctx: Ctx,
@@ -1372,7 +1432,7 @@ function checkTableOptions(
   if (props.conditionalFormats !== undefined) {
     const kept: ConditionalFormat[] = [];
     props.conditionalFormats.forEach((rule, i) => {
-      const at = ["conditionalFormats", i];
+      const at = ["conditionalFormats", ctx.ruleIndex.get(rule) ?? i];
       const type = typeOf.get(rule.column);
       if (type === undefined)
         return missing([...at, "column"], rule.column, "a conditional format");
@@ -1644,7 +1704,10 @@ function checkTree(
         if (columns && b.props) {
           const keys = columns.map((c) => c.key);
           const known = new Set(keys);
-          let displayed = keys;
+          // With no `columns`, a transform's `pick` is the displayed columns (m3.md 3.14); the
+          // transform was checked above, so `pick` only names columns of the dataset.
+          let displayed =
+            b.props.columns === undefined && b.transform?.pick ? b.transform.pick : keys;
           if (b.props.columns !== undefined) {
             const seen = new Set<string>();
             const kept: string[] = [];
@@ -1767,6 +1830,7 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
     diagnostics: [],
     registry: new Map((options.blocks ?? []).map((b) => [b.name, b])),
     hasRegistry: options.blocks !== undefined,
+    ruleIndex: new WeakMap(),
   };
 
   if (!isPlainObject(input)) {
