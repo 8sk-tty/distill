@@ -125,7 +125,12 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
     );
   }
   // Seam decision 4: static detection, no store call; it follows the CURRENT resolvers.
-  const missing = detectMissingResolver(ctx.document, b, internals.resolverKeys);
+  const missing = detectMissingResolver(
+    ctx.document,
+    b,
+    internals.resolverKeys,
+    internals.cursorResolverKeys,
+  );
   if (missing) {
     return (
       <BreakTarget path={node.path}>

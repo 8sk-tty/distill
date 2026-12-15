@@ -164,13 +164,20 @@ function createComponents(print: boolean): Components {
  * - `headingsAsParagraph`: `#`..`######` become ordinary paragraphs, so text inside another
  *   block (a callout, a note) cannot add headings to the document outline;
  * - `inlineOnly`: only inline elements (emphasis, code, links); a block-level element is
- *   unwrapped to its text and paragraphs are separated by a space. For a single line such as a
- *   caption, source or footnote.
+ *   unwrapped to its text, paragraphs are separated by a space, an image shows its alt text, and
+ *   the GFM footnote section (label, bodies) and its references are removed. For a single line
+ *   such as a caption, source or footnote.
  * None of them renders raw HTML (AGENTS.md).
  */
 export type MarkdownVariant = "block" | "headingsAsParagraph" | "inlineOnly";
 
-const INLINE_ELEMENTS = ["a", "strong", "em", "del", "code", "br"] as const;
+/**
+ * What `inlineOnly` lets react-markdown keep; any other element is unwrapped to its text.
+ * `p` and `img` are listed so their components run (the space after a paragraph, the alt text);
+ * `section` is listed only so its component can drop the footnote section whole, since unwrapping
+ * it would leave the label and the footnote bodies in the text.
+ */
+const INLINE_ELEMENTS = ["a", "strong", "em", "del", "code", "br", "p", "img", "section"] as const;
 
 function createVariantComponents(print: boolean, variant: MarkdownVariant): Components {
   const base = createComponents(print);
@@ -182,11 +189,16 @@ function createVariantComponents(print: boolean, variant: MarkdownVariant): Comp
     return { ...base, h1: p, h2, h3: p, h4: p, h5: p, h6: p };
   }
   if (variant === "inlineOnly") {
+    const { a } = base as { a: (props: Tag<"a">) => JSX.Element | null };
     return {
-      a: base.a,
+      // A footnote reference points at a body that is removed below: dropped too, so no stray number.
+      a: (props: Tag<"a"> & { "data-footnote-ref"?: unknown }) =>
+        props["data-footnote-ref"] !== undefined ? null : a(props),
       code: base.code,
       img: base.img,
       p: ({ node: _node, children }: Tag<"p">) => <>{children} </>,
+      // In GFM markdown (no raw HTML) a `section` is only the footnote section.
+      section: () => null,
     };
   }
   return base;

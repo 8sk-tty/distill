@@ -451,7 +451,9 @@ export interface DataRequest {
   /**
    * The group prefix (`groupBy.field`, checked against the dataset's columns). It is sorted
    * before `sort` and goes to a ref resolver's `sort` ahead of it, but is not part of `data.sort`.
-   * The store applies it; absent / [] = no grouping.
+   * Its direction is the user's when the user's first sort field is the group field. Whoever
+   * applies it (the store) joins the two with `joinEffectiveSort()`, which drops the duplicate
+   * field; absent / [] = no grouping. The store does not do this yet.
    */
   sortPrefix?: SortSpec[];
   /** `paging: "cursor"` ref dataset: read with `cursorResolvers[sourceKey]`, not page numbers. */
@@ -516,7 +518,10 @@ export type CollectRows = (
 
 /** The two parts of a table's sort. The rows are ordered by `prefix` first, then `user`. */
 export interface EffectiveSort {
-  /** `groupBy.field` + `dir` (default asc), only when the field is a column of the dataset. */
+  /**
+   * `groupBy.field` + `dir` (default asc), only when the field is a column of the dataset. When
+   * the first field of `user` is the group field, the direction is that of `user`.
+   */
   prefix: SortSpec[];
   /** `sanitizeTableSort(displayed, stateSort ?? defaultSort ?? transform.sort ?? [])`. */
   user: SortSpec[];
@@ -525,8 +530,9 @@ export interface EffectiveSort {
 /**
  * R4: the one place that computes a table's sort, from the block alone (+ its dataset's columns
  * and kind). `displayed` = `props.columns` (non-empty), else `transform.pick` (non-empty), else
- * all column keys. The user part is sanitized against it; the transform's sort is the last
- * fallback and only for an inline dataset (ref / url blocks ignore `transform`). The group
+ * all column keys. The user part is sanitized against it; the transform's `pick` and `sort` count
+ * for an inline dataset only (ref / url blocks ignore `transform`; the sort is the last
+ * fallback). The group
  * prefix is checked against the dataset's columns (the group column may be hidden). A non-table
  * block gets an empty result. `datasetType` omitted is treated like "inline".
  */

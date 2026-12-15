@@ -1,7 +1,8 @@
 /** R4 (rev 3 M1): the one owner of a table's effective sort, including the group prefix. */
 import { describe, expect, test } from "bun:test";
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
-import { resolveEffectiveSort } from "../src/data/sort.ts";
+import { joinEffectiveSort, resolveEffectiveSort } from "../src/data/sort.ts";
+import { nextSort } from "../src/blocks/table/logic.ts";
 import type { SortSpec } from "../src/types.ts";
 
 type AnyBlock = OkBlockNode["block"];
@@ -66,6 +67,20 @@ describe("resolveEffectiveSort: user part", () => {
   });
 });
 
+describe("resolveEffectiveSort: ref / url blocks ignore transform.pick", () => {
+  test("a ref table with pick still sorts by any column it shows", () => {
+    // `pick` is ignored by a ref dataset: every column is shown, so a click on `month` counts
+    const block = table({}, { transform: { pick: ["region"] } });
+    expect(resolveEffectiveSort(block, cols, [asc("month")], "ref").user).toEqual([asc("month")]);
+    expect(resolveEffectiveSort(block, cols, [asc("month")], "url").user).toEqual([asc("month")]);
+  });
+
+  test("an inline table with pick limits the sort to the picked columns", () => {
+    const block = table({}, { transform: { pick: ["region"] } });
+    expect(resolveEffectiveSort(block, cols, [asc("month")], "inline").user).toEqual([]);
+  });
+});
+
 describe("resolveEffectiveSort: group prefix", () => {
   test("groupBy gives the prefix; dir defaults to asc", () => {
     const g = resolveEffectiveSort(
@@ -104,6 +119,67 @@ describe("resolveEffectiveSort: group prefix", () => {
       prefix: [asc("region")],
       user: [desc("amount")],
     });
+  });
+});
+
+describe("resolveEffectiveSort: sorting by the group column", () => {
+  const grouped = table({ groupBy: { field: "region" } });
+
+  test("the user's direction on the group field wins for the prefix", () => {
+    const r = resolveEffectiveSort(grouped, cols, [desc("region")], "inline");
+    expect(r.prefix).toEqual([desc("region")]);
+    // the user part keeps the click: the header arrow and the next click read it
+    expect(r.user).toEqual([desc("region")]);
+  });
+
+  test("the user's direction wins over groupBy.dir", () => {
+    const block = table({ groupBy: { field: "region", dir: "desc" } });
+    expect(resolveEffectiveSort(block, cols, [asc("region")], "inline").prefix).toEqual([
+      asc("region"),
+    ]);
+  });
+
+  test("a sort by another field leaves the prefix alone", () => {
+    const block = table({ groupBy: { field: "region", dir: "desc" } });
+    expect(resolveEffectiveSort(block, cols, [asc("month")], "inline").prefix).toEqual([
+      desc("region"),
+    ]);
+  });
+
+  test("only the first sort field counts: a later group field does not change the prefix", () => {
+    const r = resolveEffectiveSort(grouped, cols, [asc("month"), desc("region")], "inline");
+    expect(r.prefix).toEqual([asc("region")]);
+  });
+
+  test("clicks on the group header go asc, desc, none, and the rows follow", () => {
+    let state: SortSpec[] | undefined = undefined;
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const before = resolveEffectiveSort(grouped, cols, state, "inline");
+      state = nextSort(before.user, "region");
+      const after = resolveEffectiveSort(grouped, cols, state, "inline");
+      seen.push(`${after.prefix[0]?.dir}|${after.user[0]?.dir ?? "none"}`);
+    }
+    // click 3 clears the user sort: the group falls back to groupBy.dir (asc)
+    expect(seen).toEqual(["asc|asc", "desc|desc", "asc|none"]);
+  });
+});
+
+describe("joinEffectiveSort", () => {
+  test("prefix first, then the user part without a field the prefix already has", () => {
+    expect(joinEffectiveSort([desc("region")], [desc("region"), asc("month")])).toEqual([
+      desc("region"),
+      asc("month"),
+    ]);
+    expect(joinEffectiveSort([asc("region")], [asc("month")])).toEqual([
+      asc("region"),
+      asc("month"),
+    ]);
+  });
+
+  test("with no prefix the user part is returned as it is", () => {
+    expect(joinEffectiveSort([], [asc("month")])).toEqual([asc("month")]);
+    expect(joinEffectiveSort(undefined, [])).toEqual([]);
   });
 });
 

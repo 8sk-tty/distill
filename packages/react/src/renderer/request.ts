@@ -64,14 +64,22 @@ export function buildDataRequest(input: {
   return request;
 }
 
-/** Seam decision 4: a ref dataset whose `sourceKey` has no resolver. Static, no store call. */
+/**
+ * Seam decision 4: a ref dataset whose `sourceKey` has no resolver. Static, no store call.
+ * A `paging: "cursor"` dataset is read with `cursorResolvers[sourceKey]`, so a cursor resolver
+ * counts for it as well as a plain one (the store does not read `cursor` yet, and a plain
+ * resolver serves it until it does).
+ */
 export function detectMissingResolver(
   document: ParsedDocument,
   block: Block,
   resolverKeys: ReadonlySet<string>,
+  cursorResolverKeys: ReadonlySet<string>,
 ): { datasetKey: string; sourceKey: string } | undefined {
   const ds = datasetOf(document, block.dataset);
-  if (ds?.type !== "ref" || resolverKeys.has(ds.sourceKey)) return undefined;
+  if (ds?.type !== "ref") return undefined;
+  if (resolverKeys.has(ds.sourceKey)) return undefined;
+  if (ds.paging === "cursor" && cursorResolverKeys.has(ds.sourceKey)) return undefined;
   return { datasetKey: block.dataset as string, sourceKey: ds.sourceKey };
 }
 

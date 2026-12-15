@@ -297,8 +297,31 @@ describe("markdown variants", () => {
     expect(out).toContain("quote");
   });
 
-  test("inlineOnly keeps paragraphs apart", () => {
-    expect(md("a\n\nb", "inlineOnly").replace(/<[^>]+>/g, "")).toMatch(/a\s+b/);
+  test("inlineOnly separates paragraphs with a space (the p component ran)", () => {
+    // the space comes from the custom `p`; the newline between two blocks alone would not give it
+    expect(md("First line.\n\nSecond line.", "inlineOnly")).toBe("First line. \nSecond line. ");
+  });
+
+  test("inlineOnly shows an image as its alt text, with no img element", () => {
+    const out = md("See ![sales chart](https://x/y.png)", "inlineOnly");
+    expect(out).not.toContain("<img");
+    expect(out).toContain("See sales chart");
+  });
+
+  test("inlineOnly drops the footnote section, its label and the reference", () => {
+    const out = md("Revenue[^1] grew.\n\n[^1]: Source: ERP", "inlineOnly");
+    expect(out).not.toContain("Footnotes");
+    expect(out).not.toContain("Source: ERP");
+    expect(out).not.toContain("<sup");
+    expect(out.replace(/<[^>]+>/g, "").trim()).toBe("Revenue grew.");
+  });
+
+  test("the block variants keep the footnote reference text but never the English label", () => {
+    for (const variant of ["block", "headingsAsParagraph"] as const) {
+      const out = md("Revenue[^1] grew.\n\n[^1]: Source: ERP", variant);
+      expect(out).not.toContain("Footnotes");
+      expect(out).toContain("Source: ERP");
+    }
   });
 
   test("no variant renders raw HTML or an unsafe link", () => {
