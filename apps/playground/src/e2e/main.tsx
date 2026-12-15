@@ -11,9 +11,17 @@
 //   noResolvers=1     register no resolver at all (implied by missing-resolver; missing-resolver-proto passes a plain {})
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
+// M3 (v0.3) additions, parsed by url-props.ts (the unit test lists every value):
+//   palette= colorScheme= dir= density= editable=1 reviewBadge=1   passed to DistillRenderer as they are
+//   hiddenSeries=<json> openSections=<json>                         the initial `defaultState` (same shapes as manifest `props` state)
+//   cursor=1|no-total   serve `paging: "cursor"` datasets from e2e/fixtures/resolver.ts (window.__distill.cursorQueries logs each query)
+//   editable=1          also passes an `onBlockEdit` host that applies the edit with applyBlockEdit (window.__distill.edits logs each one);
+//                       editFail=1 makes it reject, editDelayMs=<ms> makes it answer late
 // The parent exposes `window.__distillParent` (rerender / setState / renders) and, for scenarios, a toolbar
 // with data-testid parent-rerender / parent-renders / parent-state.
 import {
+  type BlockEdit,
+  type CursorResolver,
   DistillRenderer,
   type DistillState,
   type Mode,
@@ -22,11 +30,16 @@ import {
   type Theme,
 } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
-import type { Column } from "@8sk-tty/distill-schema";
+import { applyBlockEdit, type Column } from "@8sk-tty/distill-schema";
 import { StrictMode, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { mockResolver, samples } from "../samples.ts";
+import {
+  type RecordedCursorQuery,
+  recordedCursorResolver,
+} from "../../../../e2e/fixtures/resolver.ts";
+import { mockResolver, mockRows, samples } from "../samples.ts";
 import type { e2eBlocks as E2eBlocks } from "./blocks.tsx";
+import { type CursorFixture, readUrlProps } from "./url-props.ts";
 
 declare global {
   interface Window {
@@ -49,6 +62,11 @@ declare global {
       stateChanges: DistillState[];
       /** Sort, purpose and filters of every resolver call (same index as resolverCalls). */
       resolverQueries: { sort: unknown; purpose: string; filters: unknown }[];
+      // Additive (M3)
+      /** Every query of the cursor resolver (cursor=1), by sourceKey, in call order. */
+      cursorQueries: Record<string, RecordedCursorQuery[]>;
+      /** Every edit the onBlockEdit host (editable=1) received; `ok` is false when it rejected. */
+      edits: { edit: BlockEdit; ok: boolean; reason?: string }[];
     };
     __distillParent?: { rerender(): void; setState(state: DistillState): void; renders(): number };
   }
@@ -68,6 +86,7 @@ const noResolvers = params.get("noResolvers") === "1" || scenario === "missing-r
 const emptyPlainResolvers = scenario === "missing-resolver-proto";
 const lock = params.get("lock") === "1";
 const csvExport = params.get("csvExport") === "1";
+const urlProps = readUrlProps(location.search);
 const docUrl = params.get("docUrl");
 const probe: NonNullable<Window["__distill"]> = {
   ready: false,
@@ -81,6 +100,8 @@ const probe: NonNullable<Window["__distill"]> = {
   docAt: null,
   stateChanges: [],
   resolverQueries: [],
+  cursorQueries: {},
+  edits: [],
 };
 window.__distill = probe;
 // Only scenarios and docUrl pages record the readiness history; the plain page installs nothing extra.
@@ -118,26 +139,68 @@ function instrumented(inner: Resolver, sourceKey: string): Resolver {
   };
 }
 
-type RefDataset = { type?: string; sourceKey?: string; columns?: Column[] };
+type RefDataset = { type?: string; sourceKey?: string; columns?: Column[]; paging?: string };
 
 /**
- * One resolver per sourceKey. Datasets that share a sourceKey share the resolver (resolvers are keyed by
- * sourceKey in the API), so it serves the union of their columns (the first definition of a key wins) and is
- * wrapped once. The map has no prototype: a sourceKey such as `__proto__` or `toString` is a plain key.
+ * The union of the columns of the ref datasets (`paging` of "cursor" or not, as asked) per sourceKey. Datasets that
+ * share a sourceKey share the resolver (resolvers are keyed by sourceKey in the API), so it serves the union of their
+ * columns; the first definition of a column wins.
  */
-function buildResolvers(doc: unknown): Record<string, Resolver> {
+function refColumns(doc: unknown, cursor: boolean): Map<string, Column[]> {
   const columnsByKey = new Map<string, Map<string, Column>>();
   const datasets = (doc as { datasets?: Record<string, RefDataset> } | undefined)?.datasets ?? {};
   for (const ds of Object.values(datasets)) {
-    if (ds.type !== "ref" || !ds.sourceKey) continue;
+    if (ds.type !== "ref" || !ds.sourceKey || (ds.paging === "cursor") !== cursor) continue;
     const columns = columnsByKey.get(ds.sourceKey) ?? new Map<string, Column>();
     for (const c of ds.columns ?? []) if (!columns.has(c.key)) columns.set(c.key, c);
     columnsByKey.set(ds.sourceKey, columns);
   }
+  return new Map([...columnsByKey].map(([key, columns]) => [key, [...columns.values()]]));
+}
+
+/**
+ * One page resolver per sourceKey, wrapped once. The map has no prototype: a sourceKey such as `__proto__` or
+ * `toString` is a plain key.
+ */
+function buildResolvers(doc: unknown): Record<string, Resolver> {
   const out = Object.create(null) as Record<string, Resolver>;
-  for (const [sourceKey, columns] of columnsByKey)
-    out[sourceKey] = instrumented(mockResolver([...columns.values()], rows), sourceKey);
+  for (const [sourceKey, columns] of refColumns(doc, false))
+    out[sourceKey] = instrumented(mockResolver(columns, rows), sourceKey);
   return out;
+}
+
+/** The `cursor=` fixture of e2e/fixtures/resolver.ts for every `paging: "cursor"` dataset; each logs into `probe.cursorQueries`. */
+function buildCursorResolvers(doc: unknown, fixture: CursorFixture) {
+  const resolvers = Object.create(null) as Record<string, CursorResolver>;
+  for (const [sourceKey, columns] of refColumns(doc, true)) {
+    const { resolver, queries } = recordedCursorResolver(
+      mockRows(columns, rows),
+      columns.map((c) => c.key),
+      { withTotal: fixture === "paged" },
+    );
+    resolvers[sourceKey] = async (q) => {
+      // Registered when called, so a resolver React discarded (StrictMode builds the memo twice) leaves no empty log.
+      probe.cursorQueries[sourceKey] = queries;
+      if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+      return resolver(q);
+    };
+  }
+  return resolvers;
+}
+
+/** The onBlockEdit host (editable=1): applies the edit to the document the page shows, or fails on purpose. */
+function makeEditHost(current: () => unknown, apply: (doc: unknown) => void) {
+  return async (edit: BlockEdit) => {
+    if (urlProps.editDelayMs > 0) await new Promise((r) => setTimeout(r, urlProps.editDelayMs));
+    if (urlProps.editFail) {
+      probe.edits.push({ edit, ok: false, reason: "editFail" });
+      throw new Error("e2e: the edit host failed on purpose (editFail=1)");
+    }
+    const result = applyBlockEdit(current(), edit);
+    probe.edits.push({ edit, ok: result.ok, ...(result.ok ? {} : { reason: result.reason }) });
+    if (!result.ok) throw new Error(`e2e: applyBlockEdit refused the edit: ${result.reason}`);
+    apply(result.document);
+  };
 }
 
 const NO_STATE: DistillState = { switch: {}, sort: {} };
@@ -146,13 +209,23 @@ const NO_STATE: DistillState = { switch: {}, sort: {} };
 type Loaded = { doc?: unknown; blocks?: typeof E2eBlocks };
 
 function App({ loaded }: { loaded: Loaded }) {
-  const doc =
+  const baseDoc =
     loaded.doc ??
     (scenario === "rerender" ? samples["clean/monthly-report"] : undefined) ??
     samples[name];
+  // An applied edit replaces the shown document; the resolvers only depend on the datasets, which an edit leaves alone.
+  const [edited, setEdited] = useState<unknown>(undefined);
+  const doc = edited ?? baseDoc;
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const onBlockEdit = useMemo(() => makeEditHost(() => docRef.current, setEdited), []);
   const memoResolvers = useMemo(
-    () => (emptyPlainResolvers ? {} : noResolvers ? undefined : buildResolvers(doc)),
-    [doc],
+    () => (emptyPlainResolvers ? {} : noResolvers ? undefined : buildResolvers(baseDoc)),
+    [baseDoc],
+  );
+  const cursorResolvers = useMemo(
+    () => (urlProps.cursor ? buildCursorResolvers(baseDoc, urlProps.cursor) : undefined),
+    [baseDoc],
   );
   // R1: with `rerender` the parent hands the renderer a NEW `resolvers` object (same functions) on every render.
   const resolvers = scenario === "rerender" && memoResolvers ? { ...memoResolvers } : memoResolvers;
@@ -192,6 +265,9 @@ function App({ loaded }: { loaded: Loaded }) {
         theme={theme}
         {...(resolvers ? { resolvers } : {})}
         {...(csvExport ? { csvExport } : {})}
+        {...urlProps.props}
+        {...(cursorResolvers ? { cursorResolvers } : {})}
+        {...(urlProps.props.editable ? { onBlockEdit } : {})}
         {...(loaded.blocks ? { blocks: loaded.blocks } : {})}
         {...(controlled
           ? {
