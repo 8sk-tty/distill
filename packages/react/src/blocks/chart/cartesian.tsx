@@ -40,6 +40,10 @@ export interface CartesianPlotProps {
   /** stacked line: the lines are drawn from the cumulative values (own values stay in the rows). */
   stackLine: boolean;
   labels: string[];
+  /** Series fields switched off in the legend: not drawn, but their colour index and place stay. */
+  hidden: readonly string[];
+  /** Colours the series cycle over (the document palette's length, else 8). */
+  colorCount: number;
   format: Formatters;
   tier: Tier;
   animate: boolean;
@@ -117,7 +121,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
     // No hover/focus tooltip in print.
     ...(printSize === undefined ? [chartTooltip({ tier, formatX, formatValue })] : []),
     ...cp.series.map((s, i) => {
-      const color = seriesColor(i);
+      if (p.hidden.includes(s.field)) return null;
+      const color = seriesColor(i, p.colorCount);
       const name = p.labels[i];
       const key = `${s.field}:${i}`;
       if (p.chartType === "bar")

@@ -1,29 +1,83 @@
-// The HTML legend above / below the figure. Split out of `index.tsx` (M3 T3a).
+// The HTML legend above / below the figure (m3.md 3.10). On screen every entry is a toggle button that
+// switches its series (or pie slice) off and on; in print it is plain text and a switched-off entry carries
+// the hidden mark. Split out of `index.tsx` (M3 T3a).
 import type { ReactElement } from "react";
+import { interpolate } from "../../i18n/index.ts";
+import type { Messages } from "../../i18n/messages-type.ts";
 
 export interface LegendItem {
+  /** React key. */
   key: string;
+  /** The name stored in `hiddenSeries`: a series field, or a category as a string for pie / donut. */
+  name: string;
   label: string;
   /** CSS colour of the swatch. */
   color: string;
+  hidden: boolean;
 }
 
-/** One swatch and name per series (static: no toggling yet). */
-export function ChartLegend({ items }: { items: readonly LegendItem[] }): ReactElement {
+const ITEM = "ds:inline-flex ds:items-center ds:gap-1.5";
+const BUTTON =
+  "ds:m-0 ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:cursor-pointer ds:items-center ds:gap-1.5 ds:rounded-(--ds-radius) ds:border-0 ds:bg-transparent ds:px-2 ds:text-sm ds:text-muted-fg ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
+
+function Swatch({ color, hidden }: { color: string; hidden: boolean }): ReactElement {
+  // A switched-off entry shows a hollow swatch, so the state is not carried by colour alone.
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        width: 10,
+        height: 10,
+        borderRadius: 2,
+        flex: "none",
+        background: hidden ? "transparent" : color,
+        boxShadow: hidden ? `inset 0 0 0 1.5px ${color}` : undefined,
+      }}
+    />
+  );
+}
+
+const hiddenText = { textDecoration: "line-through", opacity: 0.65 } as const;
+
+/**
+ * `onToggle` set: one toggle button per entry (`aria-pressed` is true while the entry is shown).
+ * `onToggle` absent (print): plain text; a hidden entry is faded and followed by `seriesHidden` in its own element.
+ */
+export function ChartLegend(props: {
+  items: readonly LegendItem[];
+  messages: Messages;
+  onToggle?: ((name: string) => void) | undefined;
+}): ReactElement {
+  const { items, messages, onToggle } = props;
   return (
     <ul
+      aria-label={messages.legendLabel}
       data-distill-chart-legend=""
-      className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-4 ds:gap-y-1 ds:p-0 ds:text-sm ds:text-muted-fg"
+      className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-2 ds:gap-y-1 ds:p-0 ds:text-sm ds:text-muted-fg"
     >
-      {items.map((item) => (
-        <li key={item.key} className="ds:inline-flex ds:items-center ds:gap-1.5">
-          <span
-            aria-hidden="true"
-            style={{ width: 10, height: 10, borderRadius: 2, background: item.color }}
-          />
-          {item.label}
-        </li>
-      ))}
+      {items.map((item) =>
+        onToggle === undefined ? (
+          <li key={item.key} className={ITEM} data-distill-legend-entry="">
+            <Swatch color={item.color} hidden={item.hidden} />
+            <span style={item.hidden ? hiddenText : undefined}>{item.label}</span>
+            {item.hidden && <span data-distill-legend-hidden="">{messages.seriesHidden}</span>}
+          </li>
+        ) : (
+          <li key={item.key} className="ds:inline-flex">
+            <button
+              type="button"
+              data-distill-legend-item=""
+              aria-pressed={!item.hidden}
+              aria-label={interpolate(messages.legendToggle, { name: item.label })}
+              className={BUTTON}
+              onClick={() => onToggle(item.name)}
+            >
+              <Swatch color={item.color} hidden={item.hidden} />
+              <span style={item.hidden ? hiddenText : undefined}>{item.label}</span>
+            </button>
+          </li>
+        ),
+      )}
     </ul>
   );
 }

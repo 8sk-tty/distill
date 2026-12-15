@@ -1,0 +1,277 @@
+// Pie / donut (m3.md 3.10): the slices, the percent (only from `percentField`, never computed), the centre value,
+// and the markup of the chart block for them. Pure parts are tested directly, the rest with react-dom/server.
+import { describe, expect, test } from "bun:test";
+import { buildPieSlices } from "../src/blocks/chart/pie-logic.ts";
+import { decideChartView, isSupportedChartType, seriesColor } from "../src/blocks/chart/logic.ts";
+import { createFormatters, getMessages } from "../src/i18n/index.ts";
+import { legendButtons, regionColumns, regionRows, renderChart } from "./chart-render-helper.tsx";
+
+const format = createFormatters({ locale: "ja-JP", meta: { title: "t" } as never });
+const base = {
+  columns: regionColumns,
+  x: "region",
+  field: "sales",
+  percentField: "share" as string | undefined,
+  hidden: [] as string[],
+  format,
+};
+const pieProps = {
+  chartType: "pie",
+  x: "region",
+  series: [{ field: "sales" }],
+  percentField: "share",
+};
+const donutProps = {
+  ...pieProps,
+  chartType: "donut",
+  centerValue: { value: 1000, label: "合計", format: { style: "currency", currency: "JPY" } },
+};
+
+describe("pie / donut are supported chart types", () => {
+  test("isSupportedChartType and decideChartView accept them", () => {
+    expect(isSupportedChartType("pie")).toBe(true);
+    expect(isSupportedChartType("donut")).toBe(true);
+    expect(isSupportedChartType("scatter")).toBe(false);
+    const data = {
+      kind: "inline",
+      status: "ready",
+      columns: regionColumns,
+      rows: regionRows,
+    } as never;
+    expect(decideChartView({ chartType: "pie", data }).view).toBe("chart");
+    expect(decideChartView({ chartType: "donut", data }).view).toBe("chart");
+  });
+});
+
+describe("buildPieSlices", () => {
+  test("one slice per row in row order, with the category as its key", () => {
+    const { slices } = buildPieSlices({ ...base, rows: regionRows });
+    expect(slices.map((s) => s.key)).toEqual(["東", "西", "北", "南"]);
+    expect(slices.map((s) => s.value)).toEqual([400, 300, 180, 120]);
+    expect(slices.map((s) => s.index)).toEqual([0, 1, 2, 3]);
+  });
+
+  test("percent text comes only from percentField, formatted with that column's format", () => {
+    const { slices } = buildPieSlices({ ...base, rows: regionRows });
+    expect(slices.map((s) => s.percentText)).toEqual(["40%", "30%", "18%", "12%"]);
+  });
+
+  test("the percent is NOT computed from the values: a percentField that disagrees is shown as written (R1)", () => {
+    const rows = [
+      { region: "東", sales: 50, share: 0.9 },
+      { region: "西", sales: 50, share: 0.1 },
+    ];
+    const { slices } = buildPieSlices({ ...base, rows });
+    expect(slices.map((s) => s.percentText)).toEqual(["90%", "10%"]);
+  });
+
+  test("without percentField there is no percent at all", () => {
+    const { slices } = buildPieSlices({ ...base, percentField: undefined, rows: regionRows });
+    expect(slices.every((s) => s.percentText === undefined)).toBe(true);
+  });
+
+  test("a percent cell that is not a finite number has no percent text", () => {
+    const rows = [
+      { region: "東", sales: 5, share: null },
+      { region: "西", sales: 5, share: "x" },
+      { region: "北", sales: 5, share: 0.5 },
+    ];
+    const { slices } = buildPieSlices({ ...base, rows });
+    expect(slices.map((s) => s.percentText)).toEqual([undefined, undefined, "50%"]);
+  });
+
+  test("null, 0, negative and non-numeric values are not drawn, and are counted", () => {
+    const rows = [
+      { region: "a", sales: 10, share: 0.5 },
+      { region: "b", sales: null, share: 0 },
+      { region: "c", sales: 0, share: 0 },
+      { region: "d", sales: -5, share: 0 },
+      { region: "e", sales: "7", share: 0 },
+      { region: "f", sales: 10, share: 0.5 },
+    ];
+    const { slices, skipped } = buildPieSlices({ ...base, rows });
+    expect(slices.map((s) => s.key)).toEqual(["a", "f"]);
+    expect(skipped).toBe(4);
+  });
+
+  test("colours are by position among the drawn slices and do not move when a slice is hidden", () => {
+    const rows = [
+      { region: "a", sales: 10, share: 0.2 },
+      { region: "z", sales: 0, share: 0 },
+      { region: "b", sales: 20, share: 0.4 },
+      { region: "c", sales: 20, share: 0.4 },
+    ];
+    const open = buildPieSlices({ ...base, rows });
+    const hidden = buildPieSlices({ ...base, rows, hidden: ["a"] });
+    expect(open.slices.map((s) => s.index)).toEqual([0, 1, 2]);
+    expect(hidden.slices.map((s) => s.index)).toEqual([0, 1, 2]);
+  });
+
+  test("hiding a category marks it hidden and leaves the percent text untouched", () => {
+    const { slices } = buildPieSlices({ ...base, rows: regionRows, hidden: ["西"] });
+    expect(slices.map((s) => s.hidden)).toEqual([false, true, false, false]);
+    expect(slices.map((s) => s.percentText)).toEqual(["40%", "30%", "18%", "12%"]);
+  });
+
+  test("a hidden name that is not a category is ignored", () => {
+    const { slices } = buildPieSlices({ ...base, rows: regionRows, hidden: ["ghost", "sales"] });
+    expect(slices.some((s) => s.hidden)).toBe(false);
+  });
+
+  test("a category is matched as a string, so a number category can be hidden by its text", () => {
+    const rows = [
+      { region: 2024, sales: 5, share: 0.5 },
+      { region: 2025, sales: 5, share: 0.5 },
+    ];
+    const { slices } = buildPieSlices({
+      ...base,
+      columns: [{ key: "region", label: "年", type: "number" }, ...regionColumns.slice(1)],
+      rows,
+      hidden: ["2025"],
+    });
+    expect(slices.map((s) => s.hidden)).toEqual([false, true]);
+  });
+
+  test("tooltip texts: category, value (series format > column format) and percent", () => {
+    const { slices } = buildPieSlices({
+      ...base,
+      rows: regionRows,
+      valueFormat: { style: "currency", currency: "JPY" },
+    });
+    expect(slices[0]?.label).toBe("東");
+    expect(slices[0]?.valueText).toBe(format.number(400, { style: "currency", currency: "JPY" }));
+    expect(slices[0]?.percentText).toBe("40%");
+  });
+
+  test("the category is formatted with the x column format (a date column)", () => {
+    const { slices } = buildPieSlices({
+      ...base,
+      columns: [{ key: "region", label: "日", type: "date" }, ...regionColumns.slice(1)],
+      rows: [{ region: "2026-01-05", sales: 3, share: 1 }],
+    });
+    expect(slices[0]?.key).toBe("2026-01-05");
+    expect(slices[0]?.label).toBe(format.date("2026-01-05"));
+  });
+});
+
+describe("pie / donut markup", () => {
+  test("pie: figure with role=img, data-distill-chart=pie, legend with one button per slice", () => {
+    const html = renderChart({
+      props: pieProps,
+      columns: regionColumns,
+      rows: regionRows,
+      title: "地域別",
+    });
+    expect(html).toContain('data-distill-chart="pie"');
+    expect(html).toContain('role="img"');
+    expect(legendButtons(html).map((b) => b.pressed)).toEqual(["true", "true", "true", "true"]);
+  });
+
+  test("a single-series pie still gets a legend (the categories); a single-series bar does not", () => {
+    const pie = renderChart({ props: pieProps, columns: regionColumns, rows: regionRows });
+    expect(legendButtons(pie).length).toBe(4);
+    const bar = renderChart({
+      props: { chartType: "bar", x: "region", series: [{ field: "sales" }] },
+      columns: regionColumns,
+      rows: regionRows,
+    });
+    expect(legendButtons(bar).length).toBe(0);
+    expect(bar).not.toContain("data-distill-chart-legend");
+  });
+
+  test("legend swatches use --ds-series-N by slice index (no hex, no --ds-chart-N)", () => {
+    const html = renderChart({ props: pieProps, columns: regionColumns, rows: regionRows });
+    expect(html).toContain("var(--ds-series-1)");
+    expect(html).toContain("var(--ds-series-4)");
+    expect(html).not.toContain("var(--ds-chart-");
+    expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  test("the colours cycle over the palette length when the document brings its own palette", () => {
+    expect(seriesColor(0, 3)).toBe("var(--ds-series-1)");
+    expect(seriesColor(3, 3)).toBe("var(--ds-series-1)");
+    expect(seriesColor(8)).toBe("var(--ds-series-1)");
+    expect(seriesColor(7)).toBe("var(--ds-series-8)");
+    const html = renderChart({
+      props: pieProps,
+      columns: regionColumns,
+      rows: regionRows,
+      palette: ["#111111", "#222222"],
+    });
+    expect(html).toContain("var(--ds-series-2)");
+    expect(html).not.toContain("var(--ds-series-3)");
+  });
+
+  test("donut: the centre value and its label are text outside the role=img figure", () => {
+    const html = renderChart({ props: donutProps, columns: regionColumns, rows: regionRows });
+    const centre = /<div[^>]*data-distill-chart-center[^>]*>(.*?)<\/div>/.exec(html);
+    expect(centre).not.toBeNull();
+    expect(centre?.[1]).toContain(format.number(1000, { style: "currency", currency: "JPY" }));
+    expect(centre?.[1]).toContain("合計");
+    // not inside the role=img element (it would be flattened into the figure's name)
+    const start = html.search(/<div[^>]*role="img"/);
+    expect(start).toBeGreaterThanOrEqual(0);
+    let depth = 0;
+    let end = -1;
+    for (const m of html.slice(start).matchAll(/<div\b|<\/div>/g)) {
+      depth += m[0] === "</div>" ? -1 : 1;
+      if (depth === 0) {
+        end = start + m.index + m[0].length;
+        break;
+      }
+    }
+    expect(end).toBeGreaterThan(start);
+    expect(html.indexOf("data-distill-chart-center")).toBeGreaterThanOrEqual(end);
+  });
+
+  test("pie never shows a centre value, even if the props carry one", () => {
+    const html = renderChart({
+      props: { ...donutProps, chartType: "pie" },
+      columns: regionColumns,
+      rows: regionRows,
+    });
+    expect(html).not.toContain("data-distill-chart-center");
+  });
+
+  test("the centre value stays when a slice is hidden (it is the document's number, not a sum)", () => {
+    const html = renderChart({
+      props: donutProps,
+      columns: regionColumns,
+      rows: regionRows,
+      hiddenSeries: ["東"],
+    });
+    expect(html).toContain(format.number(1000, { style: "currency", currency: "JPY" }));
+  });
+
+  test("a donut without centerValue has no centre element", () => {
+    const html = renderChart({
+      props: { ...donutProps, centerValue: undefined },
+      columns: regionColumns,
+      rows: regionRows,
+    });
+    expect(html).not.toContain("data-distill-chart-center");
+  });
+
+  test("rows that are all 0 / null leave nothing to draw: the 'nothing to show' message, no legend entries", () => {
+    const html = renderChart({
+      props: pieProps,
+      columns: regionColumns,
+      rows: [
+        { region: "a", sales: 0, share: 0 },
+        { region: "b", sales: null, share: 0 },
+      ],
+    });
+    // the same message as the all-hidden case; slices that are not drawn get no legend entry
+    expect(html).toContain(getMessages("ja-JP").allSeriesHidden);
+    expect(legendButtons(html).length).toBe(0);
+  });
+
+  test("unsupported types stay unsupported (scatter)", () => {
+    const html = renderChart({
+      props: { chartType: "scatter", x: "region", series: [{ field: "sales" }] },
+      columns: regionColumns,
+      rows: regionRows,
+    });
+    expect(html).toContain('data-distill-settled="error"');
+  });
+});

@@ -7,7 +7,11 @@ import type { BlockComponentProps, SettleStatus } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
 import { CartesianPlot } from "./cartesian.tsx";
-import { ChartLegend } from "./legend.tsx";
+import { chartAltText } from "./alt.ts";
+import { ChartLegend, type LegendItem } from "./legend.tsx";
+import { isAllHidden, toggleHidden } from "./legend-logic.ts";
+import { PiePlot } from "./pie.tsx";
+import { buildPieSlices } from "./pie-logic.ts";
 import {
   decideChartView,
   isInteractionMutation,
@@ -18,6 +22,7 @@ import {
   readChartProps,
   screenChartHeight,
   seriesColor,
+  seriesColorCount,
   seriesLabel,
   shouldAnimate,
   toChartRows,
@@ -97,23 +102,51 @@ type Settled = { token: object; status: SettleStatus };
 
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
-  const { width, messages } = useBlockEnvironment();
+  const { width, messages, hiddenSeries, setHiddenSeries, palette } = useBlockEnvironment();
   const cp = readChartProps(block.props);
-  const decision = decideChartView({ chartType: cp.chartType, data });
   const chartType = cp.chartType as SupportedChartType;
+  const isPie = cp.chartType === "pie" || cp.chartType === "donut";
+  const colorCount = seriesColorCount(palette);
 
   const columns = useStableArray<Column>(data?.columns ?? []);
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
+  // Switched-off names (`hiddenSeries[blockId]`): series fields, or category values for pie / donut. A name
+  // that matches nothing is ignored here and never written back (the state layer owns it).
+  const hidden = useStableArray<string>(hiddenSeries);
+  const visibleFields = fields.filter((f) => !hidden.includes(f));
   const stackLine = cp.stacked && cp.chartType === "line";
   // oxlint-disable react/exhaustive-deps, react/use-memo -- `fields.join(...)` is a stable value key for the series list (a fresh array on every render)
   const chartRows = useMemo(() => {
     const rows = toChartRows(sourceRows, cp.x, fields);
-    return stackLine ? withLineStack(rows, fields) : rows;
-  }, [sourceRows, cp.x, fields.join("\u0000"), stackLine]);
+    // A stacked line adds up the series that are drawn, so switching one off re-stacks the rest.
+    return stackLine ? withLineStack(rows, visibleFields) : rows;
+  }, [sourceRows, cp.x, fields.join("\u0000"), visibleFields.join("\u0000"), stackLine]);
   // oxlint-enable react/exhaustive-deps, react/use-memo
   // A series without any value draws no geometry (and may render no group), so only series with data are probed.
-  const seriesWithPoints = fields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
+  const seriesWithPoints = visibleFields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
+
+  // pie / donut: one slice per row with a value above 0 (the rest is not drawn); the legend lists these.
+  const pieSeries = cp.series[0];
+  const pie =
+    isPie && pieSeries !== undefined
+      ? buildPieSlices({
+          columns,
+          rows: sourceRows,
+          x: cp.x,
+          field: pieSeries.field,
+          percentField: cp.percentField,
+          hidden,
+          format,
+          valueFormat: pieSeries.format,
+        })
+      : { slices: [], skipped: 0 };
+  const drawnSlices = pie.slices.filter((sl) => !sl.hidden);
+  // Everything is switched off (or, for pie / donut, nothing can be drawn): the figure gives way to a message.
+  const allHidden = isPie ? drawnSlices.length === 0 : isAllHidden(fields, hidden);
+  const decision = decideChartView({ chartType: cp.chartType, data, allHidden });
+  // What the settle check waits for: one Recharts group per drawn series (pie / donut: the one pie group).
+  const paintedGroups = isPie ? (drawnSlices.length > 0 ? 1 : 0) : seriesWithPoints;
 
   // Motion: only a dashboard on screen can animate, and only once the preference is known.
   const reducedMotion = useReducedMotion();
@@ -133,6 +166,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
       decision.view,
       waitingForMotion,
       propsKey,
+      hidden,
+      colorCount,
       widthKey,
       mode,
       target,
@@ -188,7 +223,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     };
     const check = () => {
       if (cancelled || done) return;
-      if (!isPainted(plot, chartType, seriesWithPoints, seriesWithPoints > 0)) return schedule(); // not in the DOM yet
+      if (!isPainted(plot, chartType, paintedGroups, paintedGroups > 0)) return schedule(); // not in the DOM yet
       if (!animationOff) {
         animationOff = true;
         setAnimationOff(token);
@@ -254,6 +289,50 @@ export function Chart(props: BlockComponentProps<unknown>) {
     style: { contain: "inline-size" } as const,
   };
 
+  const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));
+  // On screen the figure's name is the automatic alt text (or `props.alt`); in print it stays the title /
+  // description / series names the printed figure always had (a PDF has no alt text, and the label is unchanged).
+  const figureName = (names: string[]): string =>
+    target === "print"
+      ? (presentText(block.title) ?? presentText(block.description) ?? names.join(", "))
+      : chartAltText({
+          messages,
+          chartType: cp.chartType,
+          title: presentText(block.title),
+          seriesNames: names,
+          rowCount: sourceRows.length,
+          alt: cp.alt,
+        });
+  // One entry per series; pie / donut: one per drawn slice (never the skipped rows). A single-series
+  // cartesian chart has nothing to switch, so it has no legend.
+  const legendFor = (): ReactElement | null => {
+    const items: LegendItem[] = isPie
+      ? pie.slices.map((sl, i) => ({
+          key: `${sl.key}:${i}`,
+          name: sl.key,
+          label: sl.label,
+          color: seriesColor(sl.index, colorCount),
+          hidden: sl.hidden,
+        }))
+      : cp.series.map((s, i) => ({
+          key: `${s.field}:${i}`,
+          name: s.field,
+          label: seriesLabels[i] ?? s.field,
+          color: seriesColor(i, colorCount),
+          hidden: hidden.includes(s.field),
+        }));
+    if (!isPie && cp.series.length < 2) return null;
+    return (
+      <ChartLegend
+        items={items}
+        messages={messages}
+        onToggle={
+          target === "print" ? undefined : (name) => setHiddenSeries(toggleHidden(hidden, name))
+        }
+      />
+    );
+  };
+
   let body: ReactElement;
   if (decision.view === "error") {
     body = (
@@ -266,6 +345,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
     );
   } else if (decision.view === "empty") {
     body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>;
+  } else if (decision.view === "all-hidden") {
+    body = (
+      <div className="ds:flex ds:flex-col ds:gap-2">
+        {legendPlacement(tier) === "top" && legendFor()}
+        <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.allSeriesHidden}</p>
+        {legendPlacement(tier) === "bottom" && legendFor()}
+      </div>
+    );
   } else if (decision.view === "loading" || waitingForMotion) {
     body = (
       <Skeleton
@@ -273,42 +360,49 @@ export function Chart(props: BlockComponentProps<unknown>) {
       />
     );
   } else {
-    const labels = cp.series.map((s) => seriesLabel(s, columns));
-    const legend = (
-      <ChartLegend
-        items={cp.series.map((s, i) => ({
-          key: `${s.field}:${i}`,
-          label: labels[i] ?? s.field,
-          color: seriesColor(i),
-        }))}
-      />
-    );
+    const common = {
+      cp,
+      format,
+      tier,
+      // Recharts replays its animation whenever the chart re-renders for any reason, so the animation
+      // is only on for the first paint of each input set (see the settle effect).
+      animate: animate && animationOffFor !== token,
+      printSize: target === "print" ? printChartSize(width) : undefined,
+      screenHeight: screenChartHeight(tier),
+      plotRef,
+      colorCount,
+    };
     const placement = legendPlacement(tier);
-    const plot = (
-      <CartesianPlot
-        chartType={chartType}
-        cp={cp}
-        columns={columns}
-        rows={chartRows}
-        stackLine={stackLine}
-        labels={labels}
-        format={format}
-        tier={tier}
-        // Recharts replays its animation whenever the chart re-renders for any reason, so the animation
-        // is only on for the first paint of each input set (see the settle effect).
-        animate={animate && animationOffFor !== token}
-        printSize={target === "print" ? printChartSize(width) : undefined}
-        screenHeight={screenChartHeight(tier)}
-        label={presentText(block.title) ?? presentText(block.description) ?? labels.join(", ")}
-        plotRef={plotRef}
-        yAxisWidth={yAxisWidth}
-      />
-    );
+    let plot: ReactElement;
+    if (isPie) {
+      plot = (
+        <PiePlot
+          {...common}
+          chartType={chartType as "pie" | "donut"}
+          drawn={drawnSlices}
+          label={figureName(seriesLabels.slice(0, 1))}
+        />
+      );
+    } else {
+      plot = (
+        <CartesianPlot
+          {...common}
+          chartType={chartType}
+          columns={columns}
+          rows={chartRows}
+          stackLine={stackLine}
+          labels={seriesLabels}
+          hidden={hidden}
+          label={figureName(seriesLabels)}
+          yAxisWidth={yAxisWidth}
+        />
+      );
+    }
     body = (
       <div className="ds:flex ds:flex-col ds:gap-2">
-        {placement === "top" && legend}
+        {placement === "top" && legendFor()}
         {plot}
-        {placement === "bottom" && legend}
+        {placement === "bottom" && legendFor()}
       </div>
     );
   }
