@@ -102,6 +102,22 @@ test("print: the state carries over, the hidden entry carries the 非表示 text
   await expect(page.locator(SECTORS)).toHaveCount(SLICES - 1);
 });
 
+test("under an rtl root the figure stays left-to-right while the legend follows the root (Recharts does not mirror)", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(chart(page)).toHaveAttribute("data-distill-settled", "success");
+  await page.locator("[data-distill-root]").evaluate((el) => el.setAttribute("dir", "rtl"));
+  const directionOf = (selector: string) =>
+    page
+      .locator(`${BLOCK} ${selector}`)
+      .first()
+      .evaluate((el) => getComputedStyle(el).direction);
+  expect(await directionOf("[data-distill-chart-plot]")).toBe("ltr");
+  expect(await directionOf("[data-distill-chart-legend]")).toBe("rtl");
+  await expect(page.locator(`${BLOCK} [data-distill-chart-plot]`)).toHaveAttribute("dir", "ltr");
+});
+
 test("axe: the legend and the figure have no violations", async ({ page }) => {
   await open(page);
   await expect(chart(page)).toHaveAttribute("data-distill-settled", "success");

@@ -177,8 +177,11 @@ export function CartesianPlot(p: CartesianPlotProps) {
 
   return (
     // role="img" wraps the plot only: the legend (real text) stays outside so it is not made presentational.
+    // dir="ltr": Recharts does not mirror under an rtl page (S1 probe), so the interior is pinned left-to-right
+    // (m3.md 7-2a fallback); the title, the legend and the notes keep the root direction.
     <div
       ref={p.plotRef}
+      dir="ltr"
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen: a `div` with `role="img"` wraps the SVG plot; `<img>` cannot contain it
       role="img"
       aria-label={p.label}
