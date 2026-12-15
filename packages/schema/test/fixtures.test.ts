@@ -521,6 +521,27 @@ const INVALID: Record<string, Expectation> = {
       ]);
     },
   },
+  // Rules 0 and 2 are removed when parsing (their tone is not a tone); the semantic diagnostics of
+  // the later rules still name the index in the written JSON (rule 1 has an unknown column, rule 3 a reversed
+  // range; rules 0 and 2 are removed in one pass), not the index in the array after the removal.
+  "conditional-format-unknown-column-after-invalid": {
+    outcome: "diagnostic",
+    codes: ["column_not_found", "conditional_format_invalid", "field_dropped"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(propsOfBlock(r, "t").conditionalFormats).toBeUndefined();
+      expect(diagnosticsOf(r, "column_not_found")).toEqual([
+        ["warning", [...FORMAT_PATH, 1, "column"]],
+      ]);
+      expect(diagnosticsOf(r, "conditional_format_invalid")).toEqual([
+        ["warning", [...FORMAT_PATH, 3]],
+      ]);
+      expect(diagnosticsOf(r, "field_dropped")).toEqual([
+        ["warning", [...FORMAT_PATH, 0]],
+        ["warning", [...FORMAT_PATH, 2]],
+      ]);
+    },
+  },
   "table-conditional-format-entry-invalid": {
     outcome: "dropped",
     codes: ["field_dropped"],
@@ -637,6 +658,31 @@ const SEMANTIC: Record<string, Expectation> = {
       if (t?.status !== "ok" || t.block.type !== "table") throw new Error("table not ok");
       expect(t.block.props?.columns).toEqual(["month"]);
       expect(t.block.props?.defaultSort).toEqual([]);
+    },
+  },
+  // With no `props.columns`, a transform's `pick` is the displayed columns (m3.md 3.14).
+  "table-sort-hidden-by-pick": {
+    outcome: "diagnostic",
+    codes: ["table_reference_removed"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      const t = collect(r.document.root).find((n) => n.status === "ok" && n.block.id === "t");
+      if (t?.status !== "ok" || t.block.type !== "table") throw new Error("table not ok");
+      expect(t.block.props?.defaultSort).toEqual([]);
+    },
+  },
+  // The base column set is the transform's non-empty `pick` (an empty `pick` is no pick; see
+  // valid/table-sort-empty-pick). `props.columns` is checked against it, and when nothing of
+  // `props.columns` is left the base set is displayed, not every dataset column.
+  "table-columns-unknown-with-pick": {
+    outcome: "diagnostic",
+    codes: ["table_reference_removed"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      const t = blockById(r, "t");
+      if (t.type !== "table") throw new Error("table expected");
+      expect(t.props?.columns).toEqual([]);
+      expect(t.props?.defaultSort).toEqual([]);
     },
   },
   "format-min-gt-max": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },
