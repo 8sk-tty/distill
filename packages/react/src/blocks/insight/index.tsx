@@ -38,7 +38,7 @@ function List({
       role="list"
       aria-label={label}
       data-distill-insight-list={kind}
-      className={`ds:m-0 ds:grid ds:list-none ds:gap-1 ds:border-0 ds:border-l-2 ds:border-solid ds:pl-3 ${accent}`}
+      className={`ds:m-0 ds:grid ds:list-none ds:gap-1 ds:border-0 ds:border-s-2 ds:border-solid ds:ps-3 ${accent}`}
     >
       {items.map((item, i) => (
         <li key={i} className="ds:flex ds:gap-2 ds:text-fg">
@@ -113,7 +113,7 @@ export function InsightView({ block, mode, target, expanded = false, onToggle }:
         aria-expanded={expanded}
         aria-controls={contentId}
         onClick={onToggle}
-        className="ds:flex ds:min-h-11 ds:w-full ds:cursor-pointer ds:items-center ds:gap-2 ds:border-0 ds:bg-transparent ds:p-0 ds:text-left ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
+        className="ds:flex ds:min-h-11 ds:w-full ds:cursor-pointer ds:items-center ds:gap-2 ds:border-0 ds:bg-transparent ds:p-0 ds:text-start ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
       >
         {/* Named by the summary text itself, plus an action word that follows the state. */}
         <span
