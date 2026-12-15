@@ -47,6 +47,10 @@
  * default theme : --ds-X = --distill-X -> default
  * shadcn theme  : --ds-X = --distill-X -> shadcn variable (full colour values, Tailwind v4 / shadcn v4) -> default
  * positive / warning / info / font-sans have no shadcn source: default only.
+ * The shadcn chain applies ONLY while the root has no data-ds-scheme (the renderer writes it for an explicit
+ * `colorScheme` light / dark / auto, from the prop or the document; the print copy always has "light").
+ * Trade-off: with theme="shadcn", an explicit colorScheme uses Distill's own light or dark palette instead of the
+ * host's shadcn tokens, because the host's tokens follow the host's scheme, which the prop may contradict.
  */
 @layer distill.theme {
   .ds-root {
@@ -65,11 +69,6 @@
     --ds-negative: var(--distill-negative, oklch(0.5 0.19 27));
     --ds-warning: var(--distill-warning, oklch(0.5 0.12 70));
     --ds-info: var(--distill-info, oklch(0.5 0.15 250));
-    --ds-chart-1: var(--distill-chart-1, oklch(0.55 0.17 255));
-    --ds-chart-2: var(--distill-chart-2, oklch(0.7 0.15 55));
-    --ds-chart-3: var(--distill-chart-3, oklch(0.6 0.13 165));
-    --ds-chart-4: var(--distill-chart-4, oklch(0.6 0.2 330));
-    --ds-chart-5: var(--distill-chart-5, oklch(0.75 0.14 95));
     --ds-radius: var(--distill-radius, 0.5rem);
     --ds-font-sans: var(
       --distill-font-sans,
@@ -80,30 +79,52 @@
       "Segoe UI Emoji"
     );
 
-    /* ---- M3 tokens (assumption A-1, design v1/m7.md 3.3). The NAMES are frozen; the values are placeholders that
-       task T1 finalises. Every value keeps the shape `--ds-X: var(--distill-X, default)`; Distill never declares
-       `--distill-*` itself. ---- */
+    /* ---- M3 tokens (assumption A-1, design v1/m7.md 3.3). The NAMES are frozen. The series and tone values are final
+       (test/css.test.ts measures their contrast); the density values are final too. Every value
+       keeps the shape `--ds-X: var(--distill-X, default)`, except the preset (`--ds-preset-N`, not host-overridable);
+       Distill never declares `--distill-*` itself. ---- */
 
-    /* Series colours 1..12. 1-5 follow the v0.1 chain through --ds-chart-N (`--distill-chart-N` -> shadcn
-       `--chart-N` -> default), so nothing changes today. 6-8 have no shadcn source (design 3.1: a host rarely has
-       --chart-6+): `--distill-chart-N` -> the default preset only. 9-12 repeat 1-4 (host hook `--distill-chart-N`, default = series N-8). T1 flips the direction
-       (--ds-chart-N becomes the alias of --ds-series-N) when the renderer writes --ds-series-N on .ds-root. */
-    --ds-series-1: var(--ds-chart-1);
-    --ds-series-2: var(--ds-chart-2);
-    --ds-series-3: var(--ds-chart-3);
-    --ds-series-4: var(--ds-chart-4);
-    --ds-series-5: var(--ds-chart-5);
-    --ds-series-6: var(--distill-chart-6, oklch(0.6 0.13 215));
-    --ds-series-7: var(--distill-chart-7, oklch(0.55 0.17 295));
-    --ds-series-8: var(--distill-chart-8, oklch(0.55 0.12 25));
+    /* The default preset (design 3.1): 8 colours for the light scheme; the dark scheme re-declares the same eight
+       names. 1-5 are the v0.1 chart colours, except that light 2 and 5 are a little darker than in v0.1: series
+       colours must keep 3:1 against the page and the card, which the old values (2.8:1 and 2.2:1) did not. The
+       test in test/css.test.ts ("default preset: 8 colours per scheme keep 3:1") measures every value in this file. Not host-overridable: an explicit
+       `palette: "default"` makes the renderer write `--ds-series-N: var(--ds-preset-N)` inline, which ignores
+       `--distill-chart-N` on purpose. */
+    --ds-preset-1: oklch(0.55 0.17 255);
+    --ds-preset-2: oklch(0.67 0.15 55);
+    --ds-preset-3: oklch(0.6 0.13 165);
+    --ds-preset-4: oklch(0.6 0.2 330);
+    --ds-preset-5: oklch(0.65 0.12 95);
+    --ds-preset-6: oklch(0.6 0.13 215);
+    --ds-preset-7: oklch(0.55 0.17 295);
+    --ds-preset-8: oklch(0.55 0.12 25);
+
+    /* Series colours 1..12 = step 3 of the resolution order (design 3.1): `--distill-chart-N` -> (theme="shadcn":
+       the host's `--chart-N`, in the shadcn block below) -> the preset. A palette (document or prop) overwrites
+       them inline on `.ds-root`; the renderer then writes all twelve, cycling the colours. 9-12 repeat 1-4 because
+       the preset has 8. These lines need no dark copy: they read `--ds-preset-N`, which the dark scheme
+       re-declares. `--ds-chart-N` (v0.1, Tailwind `fill-chart-N`) is only the alias of `--ds-series-N` (A-1). */
+    --ds-series-1: var(--distill-chart-1, var(--ds-preset-1));
+    --ds-series-2: var(--distill-chart-2, var(--ds-preset-2));
+    --ds-series-3: var(--distill-chart-3, var(--ds-preset-3));
+    --ds-series-4: var(--distill-chart-4, var(--ds-preset-4));
+    --ds-series-5: var(--distill-chart-5, var(--ds-preset-5));
+    --ds-series-6: var(--distill-chart-6, var(--ds-preset-6));
+    --ds-series-7: var(--distill-chart-7, var(--ds-preset-7));
+    --ds-series-8: var(--distill-chart-8, var(--ds-preset-8));
     --ds-series-9: var(--distill-chart-9, var(--ds-series-1));
     --ds-series-10: var(--distill-chart-10, var(--ds-series-2));
     --ds-series-11: var(--distill-chart-11, var(--ds-series-3));
     --ds-series-12: var(--distill-chart-12, var(--ds-series-4));
+    --ds-chart-1: var(--ds-series-1);
+    --ds-chart-2: var(--ds-series-2);
+    --ds-chart-3: var(--ds-series-3);
+    --ds-chart-4: var(--ds-series-4);
+    --ds-chart-5: var(--ds-series-5);
 
     /* Tones: a background and a text colour per tone (plain colours: no color-mix, so no @supports fallback is generated). Used by callout (info / warning / success), the conditional
        formats of a table (positive = success, negative = danger, warning, neutral, emphasis) and the reference
-       lines of a chart. Text on background must stay at 4.5:1 or more (T1 checks it). */
+       lines of a chart. Text on background must stay at 4.5:1 or more (test/css.test.ts checks it in both schemes). */
     --ds-tone-info-bg: var(--distill-tone-info-bg, oklch(0.95 0.03 250));
     --ds-tone-info-fg: var(--distill-tone-info-fg, var(--ds-fg));
     --ds-tone-success-bg: var(--distill-tone-success-bg, oklch(0.95 0.04 150));
@@ -138,7 +159,14 @@
     --ds-row-height: var(--distill-row-height, 29px);
   }
 
-  .ds-root[data-ds-theme="shadcn"] {
+  /* An explicit `colorScheme` (the renderer writes data-ds-scheme) means Distill's own light or dark palette, not
+     the host's shadcn variables: the host's variables follow the host's scheme, which the prop may contradict
+     (colorScheme="light" inside a dark host). So the shadcn blocks only apply while there is no data-ds-scheme: with
+     theme="shadcn", an explicit colorScheme (light, dark or auto; prop or document) gives Distill's own palette, not
+     the host's tokens. The print copy (target="print") always carries data-ds-scheme="light" (design m3.md 3.2), so it
+     never reads the host's variables, on screen or in print media: it is Distill's light palette everywhere
+     (print/base.css pins the same values under @media print). */
+  .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]) {
     --ds-bg: var(--distill-bg, var(--background, oklch(1 0 0)));
     --ds-fg: var(--distill-fg, var(--foreground, oklch(0.145 0 0)));
     --ds-card: var(--distill-card, var(--card, oklch(1 0 0)));
@@ -150,25 +178,30 @@
     --ds-primary-fg: var(--distill-primary-fg, var(--primary-foreground, oklch(0.985 0 0)));
     --ds-ring: var(--distill-ring, var(--ring, oklch(0.55 0.19 260)));
     --ds-negative: var(--distill-negative, var(--destructive, oklch(0.5 0.19 27)));
-    --ds-chart-1: var(--distill-chart-1, var(--chart-1, oklch(0.55 0.17 255)));
-    --ds-chart-2: var(--distill-chart-2, var(--chart-2, oklch(0.7 0.15 55)));
-    --ds-chart-3: var(--distill-chart-3, var(--chart-3, oklch(0.6 0.13 165)));
-    --ds-chart-4: var(--distill-chart-4, var(--chart-4, oklch(0.6 0.2 330)));
-    --ds-chart-5: var(--distill-chart-5, var(--chart-5, oklch(0.75 0.14 95)));
+    /* Series 1-5 read the host's `--chart-N` (full colour values, shadcn v4); 6-12 have no shadcn source. The
+       fallback is the preset of the active scheme, so a host without `--chart-N` still gets the defaults. */
+    --ds-series-1: var(--distill-chart-1, var(--chart-1, var(--ds-preset-1)));
+    --ds-series-2: var(--distill-chart-2, var(--chart-2, var(--ds-preset-2)));
+    --ds-series-3: var(--distill-chart-3, var(--chart-3, var(--ds-preset-3)));
+    --ds-series-4: var(--distill-chart-4, var(--chart-4, var(--ds-preset-4)));
+    --ds-series-5: var(--distill-chart-5, var(--chart-5, var(--ds-preset-5)));
     --ds-radius: var(--distill-radius, var(--radius, 0.5rem));
   }
 
   /*
    * Dark: the same variable set, re-declared. Four selectors for "the host is dark":
-   * `.dark .ds-root`, `.ds-root.dark`, `[data-theme="dark"] .ds-root`, `.ds-root[data-theme="dark"]`.
+   * `.dark .ds-root`, `.ds-root.dark`, `[data-theme="dark"] .ds-root`, `.ds-root[data-theme="dark"]`,
+   * each only while the root has no data-ds-scheme (an explicit `colorScheme` beats the host), plus
+   * `.ds-root[data-ds-scheme="dark"]` for the prop / document `colorScheme` (and for "auto" when the OS is dark).
    * Dark defaults only replace the default values; with data-ds-theme="shadcn" the host's own dark
    * values flow in through the shadcn variables (the [data-ds-theme="shadcn"] block below is more
    * specific, so it wins over the plain dark block).
    */
-  .dark .ds-root,
-  .ds-root.dark,
-  [data-theme="dark"] .ds-root,
-  .ds-root[data-theme="dark"] {
+  .dark .ds-root:not([data-ds-scheme]),
+  .ds-root.dark:not([data-ds-scheme]),
+  [data-theme="dark"] .ds-root:not([data-ds-scheme]),
+  .ds-root[data-theme="dark"]:not([data-ds-scheme]),
+  .ds-root[data-ds-scheme="dark"] {
     color-scheme: dark;
     --ds-bg: var(--distill-bg, oklch(0.145 0 0));
     --ds-fg: var(--distill-fg, oklch(0.985 0 0));
@@ -184,14 +217,15 @@
     --ds-negative: var(--distill-negative, oklch(0.72 0.17 25));
     --ds-warning: var(--distill-warning, oklch(0.8 0.14 80));
     --ds-info: var(--distill-info, oklch(0.75 0.12 250));
-    --ds-chart-1: var(--distill-chart-1, oklch(0.65 0.17 255));
-    --ds-chart-2: var(--distill-chart-2, oklch(0.75 0.15 55));
-    --ds-chart-3: var(--distill-chart-3, oklch(0.7 0.13 165));
-    --ds-chart-4: var(--distill-chart-4, oklch(0.7 0.2 330));
-    --ds-chart-5: var(--distill-chart-5, oklch(0.8 0.14 95));
-    --ds-series-6: var(--distill-chart-6, oklch(0.7 0.13 215));
-    --ds-series-7: var(--distill-chart-7, oklch(0.68 0.17 295));
-    --ds-series-8: var(--distill-chart-8, oklch(0.7 0.12 25));
+    /* The dark preset (the series chain in the light block reads these). */
+    --ds-preset-1: oklch(0.65 0.17 255);
+    --ds-preset-2: oklch(0.75 0.15 55);
+    --ds-preset-3: oklch(0.7 0.13 165);
+    --ds-preset-4: oklch(0.7 0.2 330);
+    --ds-preset-5: oklch(0.8 0.14 95);
+    --ds-preset-6: oklch(0.7 0.13 215);
+    --ds-preset-7: oklch(0.68 0.17 295);
+    --ds-preset-8: oklch(0.7 0.12 25);
     --ds-tone-info-bg: var(--distill-tone-info-bg, oklch(0.3 0.05 250));
     --ds-tone-info-fg: var(--distill-tone-info-fg, var(--ds-fg));
     --ds-tone-success-bg: var(--distill-tone-success-bg, oklch(0.3 0.05 150));
@@ -215,10 +249,10 @@
     );
   }
 
-  .dark .ds-root[data-ds-theme="shadcn"],
-  .ds-root.dark[data-ds-theme="shadcn"],
-  [data-theme="dark"] .ds-root[data-ds-theme="shadcn"],
-  .ds-root[data-theme="dark"][data-ds-theme="shadcn"] {
+  .dark .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]),
+  .ds-root.dark[data-ds-theme="shadcn"]:not([data-ds-scheme]),
+  [data-theme="dark"] .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]),
+  .ds-root[data-theme="dark"][data-ds-theme="shadcn"]:not([data-ds-scheme]) {
     --ds-bg: var(--distill-bg, var(--background, oklch(0.145 0 0)));
     --ds-fg: var(--distill-fg, var(--foreground, oklch(0.985 0 0)));
     --ds-card: var(--distill-card, var(--card, oklch(0.205 0 0)));
@@ -230,11 +264,6 @@
     --ds-primary-fg: var(--distill-primary-fg, var(--primary-foreground, oklch(0.205 0 0)));
     --ds-ring: var(--distill-ring, var(--ring, oklch(0.65 0.17 260)));
     --ds-negative: var(--distill-negative, var(--destructive, oklch(0.72 0.17 25)));
-    --ds-chart-1: var(--distill-chart-1, var(--chart-1, oklch(0.65 0.17 255)));
-    --ds-chart-2: var(--distill-chart-2, var(--chart-2, oklch(0.75 0.15 55)));
-    --ds-chart-3: var(--distill-chart-3, var(--chart-3, oklch(0.7 0.13 165)));
-    --ds-chart-4: var(--distill-chart-4, var(--chart-4, oklch(0.7 0.2 330)));
-    --ds-chart-5: var(--distill-chart-5, var(--chart-5, oklch(0.8 0.14 95)));
     --ds-radius: var(--distill-radius, var(--radius, 0.5rem));
   }
 }
