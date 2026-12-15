@@ -492,6 +492,58 @@ const INVALID: Record<string, Expectation> = {
     check: (r) => expect(blockById(r, "g")).not.toHaveProperty("transform"),
   },
   "transform-invalid-on-table": fieldRemoved("t", "field_dropped", "transform"),
+  // A bad entry of `transform.filter` / `transform.sort` costs only that entry (the other filters,
+  // `sort`, `limit` and `pick` stay). A string a newer document may use for an enum (a filter `op`,
+  // a sort `dir`) is `unknown_value`; any other bad part of the entry is `field_dropped`.
+  "transform-filter-op-unknown": {
+    outcome: "dropped",
+    codes: ["unknown_value"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(blockById(r, "t").transform).toEqual({
+        filter: [
+          { field: "sales", op: "gt", value: 1 },
+          { field: "cost", op: "lt", value: 55 },
+        ],
+        sort: [{ field: "sales", dir: "desc" }],
+        limit: 2,
+        pick: ["month", "sales"],
+      });
+      // The path is the index of the document as written.
+      expect(diagnosticsOf(r, "unknown_value")).toEqual([
+        ["warning", ["root", "children", 0, "transform", "filter", 1]],
+      ]);
+    },
+  },
+  "transform-filter-entry-invalid": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(blockById(r, "t").transform).toEqual({
+        filter: [{ field: "sales", op: "gt", value: 1 }],
+        limit: 2,
+      });
+      expect(diagnosticsOf(r, "field_dropped")).toEqual([
+        ["warning", ["root", "children", 0, "transform", "filter", 1]],
+      ]);
+    },
+  },
+  "transform-sort-dir-unknown": {
+    outcome: "dropped",
+    codes: ["unknown_value"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(blockById(r, "t").transform).toEqual({
+        filter: [{ field: "sales", op: "gt", value: 1 }],
+        sort: [{ field: "sales", dir: "desc" }],
+        limit: 2,
+      });
+      expect(diagnosticsOf(r, "unknown_value")).toEqual([
+        ["warning", ["root", "children", 0, "transform", "sort", 0]],
+      ]);
+    },
+  },
   "layout-rowspan-7": {
     outcome: "dropped",
     codes: ["field_dropped"],
@@ -794,6 +846,31 @@ const SEMANTIC: Record<string, Expectation> = {
         ["warning", [...t, "sort", 0, "field"]],
         ["warning", [...t, "pick", 1]],
       ]);
+    },
+  },
+  // A chart reads only the columns of a non-empty `pick`, so a `pick` that leaves out its `x`, a
+  // series field or `percentField` is dropped (alone: the filters, `sort` and `limit` stay) and
+  // reported as `transform_invalid`. A `pick` that covers them stays. A transform that was only a
+  // `pick` goes altogether.
+  "transform-pick-omits-chart-column": {
+    outcome: "diagnostic",
+    codes: ["transform_invalid"],
+    ok: ["c1", "c2", "c3", "c4", "c5", "sibling"],
+    check: (r) => {
+      expect(blockById(r, "c1").transform).toEqual({
+        filter: [{ field: "sales", op: "gt", value: 1 }],
+        limit: 2,
+      });
+      expect(blockById(r, "c2").transform).toEqual({ sort: [{ field: "sales", dir: "desc" }] });
+      expect(blockById(r, "c3").transform).toEqual({ limit: 5 });
+      expect(blockById(r, "c4").transform).toEqual({
+        limit: 5,
+        pick: ["month", "sales", "cost"],
+      });
+      expect(blockById(r, "c5")).not.toHaveProperty("transform");
+      expect(diagnosticsOf(r, "transform_invalid")).toEqual(
+        [0, 1, 2, 4].map((i) => ["warning", ["root", "children", i, "transform", "pick"]]),
+      );
     },
   },
   "conditional-format-bar-no-max": formatsBecome(

@@ -372,6 +372,16 @@ function makeWritable(root: unknown, path: readonly PropertyKey[], copied: WeakS
   }
 }
 
+/** The `op` of a `transform.filter` entry or the `dir` of a `transform.sort` entry: an enum whose entry is repaired alone. */
+function isTransformEntryEnum(path: readonly PropertyKey[]): boolean {
+  return (
+    path[0] === "transform" &&
+    path.length === 4 &&
+    typeof path[2] === "number" &&
+    ((path[1] === "filter" && path[3] === "op") || (path[1] === "sort" && path[3] === "dir"))
+  );
+}
+
 /**
  * An `invalid_value` issue on a string for an enum with several members: a value a newer document
  * may use. Inside a union (`when` is one of two shapes) the issue comes wrapped in an
@@ -450,7 +460,8 @@ const CONTAINER_DROPPABLE = new Set([
  * becomes `null` (missing) and a row that is not an object becomes an empty row. A container
  * (grid, switch, stack, section) also drops its own invalid fields instead of falling back with all
  * its children. A table drops an invalid v0.2 option, which v0.1 ignored altogether. Any block
- * drops an invalid `source`, `footnote`, `transform`, `layout.rowSpan` or `layout.minHeight` (v0.3).
+ * drops an invalid `source`, `footnote`, `transform`, `layout.rowSpan` or `layout.minHeight` (v0.3);
+ * a transform costs only the bad entry of its `filter` or `sort` when the bad part is one.
  * A v0.3 display option costs only itself (a table's `groupBy`, `rowDetail`, one conditional
  * format; a chart's `axes`, `referenceLines`, `annotations`, `percentField`, `centerValue`, `alt`,
  * a series' `type` and `axis`; a KPI item's `target` and `sparkline`). The options that already
@@ -471,6 +482,14 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
       return { path: path.slice(0, i + 1), action: "delete" };
   // Every block: a bad caption line (v0.3 `source`, `footnote`), a bad `transform` or a bad v0.3
   // grid hint costs only itself (a container keeps its children).
+  // A bad entry of `transform.filter` / `transform.sort` costs only that entry; any other bad part
+  // of a transform (`limit`, `pick`, the arrays themselves) costs the whole transform.
+  if (
+    path[0] === "transform" &&
+    (path[1] === "filter" || path[1] === "sort") &&
+    typeof path[2] === "number"
+  )
+    return { path: path.slice(0, 3), action: "delete" };
   if (path[0] === "source" || path[0] === "footnote" || path[0] === "transform")
     return { path: [path[0]], action: "delete" };
   if (path[0] === "layout" && (path[1] === "rowSpan" || path[1] === "minHeight"))
@@ -635,8 +654,13 @@ function validateUnit<T>(
       path: inputPath(result.removed, repair.path) as DiagnosticPath,
       issues: its,
       // Read before any repair. A plain enum field is dropped as `field_dropped` (as it always was);
-      // a value inside a union (a newer `when.op`) is `unknown_value`: its entry is the smallest part.
-      unknown: its.every((i) => i.code === "invalid_union" && isUnknownEnumValue(current, i)),
+      // a value inside a union (a newer `when.op`) or the `op` / `dir` of a transform entry (a newer
+      // filter op) is `unknown_value`: its entry is the smallest part.
+      unknown: its.every(
+        (i) =>
+          (i.code === "invalid_union" || isTransformEntryEnum(i.path)) &&
+          isUnknownEnumValue(current, i),
+      ),
     }));
     result.dropped.push(...batch);
     for (const [n, { repair }] of [...entries.entries()].reverse()) {
@@ -1683,6 +1707,32 @@ function checkTree(
               `Chart "${b.id}" refers to unknown column(s): ${missing.join(", ")}`,
               [...p, "props"],
             );
+          }
+        }
+        // A chart reads only the columns of a non-empty `pick` (m3.md 3.14), so a `pick` without its
+        // `x`, a series field or `percentField` would leave it without data. The `pick` alone is
+        // dropped (the filters, `sort` and `limit` stay): a chart ignores the columns it does not
+        // use, so dropping it costs nothing, where falling back (as for an unknown column) would
+        // cost the chart.
+        if (b.transform?.pick && b.transform.pick.length > 0) {
+          const picked = new Set(b.transform.pick);
+          const needed = [
+            b.props.x,
+            ...b.props.series.map((s) => s.field),
+            ...(b.props.percentField === undefined ? [] : [b.props.percentField]),
+          ];
+          const left = [...new Set(needed.filter((f) => !picked.has(f)))];
+          if (left.length > 0) {
+            report(
+              ctx,
+              "transform_invalid",
+              [...p, "transform", "pick"],
+              `Block "${b.id}": transform pick leaves out column(s) the chart needs (${left.join(", ")}); dropped`,
+              { blockId: b.id },
+            );
+            const { pick: _pick, ...rest } = b.transform;
+            if (Object.keys(rest).length > 0) b.transform = rest;
+            else delete b.transform;
           }
         }
         b.props.series.forEach((s, i) => {
