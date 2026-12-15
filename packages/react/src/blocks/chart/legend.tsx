@@ -37,7 +37,10 @@ function Swatch({ color, hidden }: { color: string; hidden: boolean }): ReactEle
   );
 }
 
-const hiddenText = { textDecoration: "line-through", opacity: 0.65 } as const;
+// A switched-off name is struck through. Only the print legend is also faded: on screen the text must keep its
+// contrast (WCAG 1.4.3), the strike-through, the hollow swatch and aria-pressed carry the state there.
+const hiddenOnScreen = { textDecoration: "line-through" } as const;
+const hiddenInPrint = { textDecoration: "line-through", opacity: 0.65 } as const;
 
 /**
  * `onToggle` set: one toggle button per entry (`aria-pressed` is true while the entry is shown).
@@ -59,7 +62,7 @@ export function ChartLegend(props: {
         onToggle === undefined ? (
           <li key={item.key} className={ITEM} data-distill-legend-entry="">
             <Swatch color={item.color} hidden={item.hidden} />
-            <span style={item.hidden ? hiddenText : undefined}>{item.label}</span>
+            <span style={item.hidden ? hiddenInPrint : undefined}>{item.label}</span>
             {item.hidden && <span data-distill-legend-hidden="">{messages.seriesHidden}</span>}
           </li>
         ) : (
@@ -73,7 +76,7 @@ export function ChartLegend(props: {
               onClick={() => onToggle(item.name)}
             >
               <Swatch color={item.color} hidden={item.hidden} />
-              <span style={item.hidden ? hiddenText : undefined}>{item.label}</span>
+              <span style={item.hidden ? hiddenOnScreen : undefined}>{item.label}</span>
             </button>
           </li>
         ),
