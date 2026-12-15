@@ -21,9 +21,9 @@ const SKELETON_BAR = "ds:bg-border ds:motion-safe:animate-pulse";
 const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 const ALIGN_CLASS = {
-  left: "ds:text-left",
+  left: "ds:text-start",
   center: "ds:text-center",
-  right: "ds:text-right",
+  right: "ds:text-end",
 } as const;
 const JUSTIFY_CLASS = {
   left: "ds:justify-start",

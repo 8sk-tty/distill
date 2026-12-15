@@ -112,4 +112,101 @@ export interface Messages {
   coverAuthor: string;
   coverGeneratedAt: string;
   coverConfidentiality: string;
+
+  // M3 (design v1/m3.md 3.2; the extra strings follow assumption A-10). Wording is a placeholder: T1-T7 refine it in place.
+  // Source and footnote (3.8).
+  /** Label before the source line of a block / document. */
+  sourceLabel: string;
+  /** Label before the footnote of a block. */
+  footnoteLabel: string;
+  // KPI (3.9).
+  /** Label of the target value. */
+  kpiTarget: string;
+  /** Label of the achievement rate (value / target). */
+  kpiAchievement: string;
+  // Chart (3.10, 3.15).
+  /** Name of the legend group (the buttons above / below the figure). */
+  legendLabel: string;
+  /** Accessible name of a legend button: 「{name} の表示を切り替え」. `{name}` */
+  legendToggle: string;
+  /** Suffix / note for a series that is switched off in the legend (also in print). */
+  seriesHidden: string;
+  /** Shown in place of the figure when every series is hidden. */
+  allSeriesHidden: string;
+  /** Accessible name of the value in the centre of a donut. */
+  centerValueLabel: string;
+  /** Name of the list of chart annotations. */
+  annotationsLabel: string;
+  /** Names of the chart types, for the automatic alt text (one per schema chartType). */
+  chartTypeBar: string;
+  chartTypeLine: string;
+  chartTypeArea: string;
+  chartTypePie: string;
+  chartTypeDonut: string;
+  chartTypeScatter: string;
+  chartTypeHeatmap: string;
+  chartTypeFunnel: string;
+  chartTypeWaterfall: string;
+  /** Automatic alt text with a block title: 「{type}: {title}。系列: {series}。{count} 行」. `{type}` `{title}` `{series}` `{count}` */
+  chartAltWithTitle: string;
+  /** The same without a title. `{type}` `{series}` `{count}` */
+  chartAltNoTitle: string;
+  /** Joins the series names inside the alt text. */
+  chartAltSeriesSeparator: string;
+  // Table row detail and sections (3.11, 3.12, 3.13).
+  /** Button names of a row that can be expanded / collapsed. */
+  expandRow: string;
+  collapseRow: string;
+  /** Name of the region that holds the detail of an expanded row. */
+  rowDetailLabel: string;
+  /** Name of the detail toggle inside a card of the cards view. */
+  cardDetail: string;
+  /** Screen-reader words for opening / closing a collapsible section. */
+  sectionExpand: string;
+  sectionCollapse: string;
+  /** Label of the list of evidence (refs) of an insight. */
+  refsLabel: string;
+  // Image (3.6).
+  imageLoadFailed: string;
+  imageBlocked: string;
+  // Paging and print of a block that is not fully loaded (3.19, 3.12).
+  loadMore: string;
+  /** Print note: the rows of this block were never loaded; print with the print button. */
+  printNotLoaded: string;
+  /** Print note when rows are omitted and the total is unknown (a cursor-paged table). */
+  rowsOmittedUnknown: string;
+  // Editing (3.17).
+  edit: string;
+  save: string;
+  cancel: string;
+  saving: string;
+  saveFailed: string;
+  /** aria-live message after a successful save. */
+  saved: string;
+  editPreview: string;
+  editSource: string;
+  /** Accessible name of the menu next to the edit button (mark reviewed / restore). */
+  editMenu: string;
+  /** Labels of the edit fields: the insight summary, and the callout body. The two lists reuse highlightsLabel / concernsLabel. */
+  summaryLabel: string;
+  bodyLabel: string;
+  /** Hint under a list field: one item per line. */
+  editListHint: string;
+  markReviewed: string;
+  restoreOriginal: string;
+  /** The review badge texts (not colour only). */
+  reviewAi: string;
+  reviewReviewed: string;
+  reviewEdited: string;
+  /** Characters left / over in an edit field that has a limit. `{count}` */
+  charsRemaining: string;
+  charsOver: string;
+  /** Confirmation when cancelling an edit that has changes, and its two buttons. */
+  discardChanges: string;
+  discardConfirm: string;
+  continueEditing: string;
+  // Callout tones (3.5): screen-reader words for the tone icon.
+  toneInfo: string;
+  toneWarning: string;
+  toneSuccess: string;
 }

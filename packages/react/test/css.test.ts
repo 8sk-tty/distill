@@ -934,3 +934,156 @@ describe("print stylesheet (T2.2)", () => {
     ).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Print partials (M3 C2b): print.css only imports styles/print/*.css, in cascade order
+// ---------------------------------------------------------------------------
+
+describe("print partials (styles/print/*.css)", () => {
+  const PARTIALS = ["base", "parts", "chart", "table", "section", "edit"] as const;
+  const read = (rel: string) => readFileSync(join(PKG_DIR, "src/styles", rel), "utf8");
+
+  test("print.css imports exactly the six partials, in cascade order, and holds no rule of its own", () => {
+    const src = stripComments(read("print.css"));
+    expect([...src.matchAll(/@import\s+"([^"]+)";/g)].map((m) => m[1])).toEqual(
+      PARTIALS.map((p) => `./print/${p}.css`),
+    );
+    expect(src.replace(/@import\s+"[^"]+";/g, "").trim()).toBe("");
+  });
+
+  test.each(PARTIALS)(
+    "print/%s.css: nothing outside `@layer distill.base { ... }` (an empty partial is only a comment)",
+    (name) => {
+      const nodes = parse(read(`print/${name}.css`));
+      for (const n of nodes) {
+        expect(
+          n.kind === "at" && n.name === "layer" && n.prelude === "distill.base" && !!n.body,
+        ).toBe(true);
+      }
+    },
+  );
+
+  test("the rules that moved into the chart and table partials are in the built CSS, in @layer distill and @media print", () => {
+    const print = flatRules(parse(css));
+    const hit = (selector: string) =>
+      print.find((r) => r.selectors.includes(selector) && r.context.includes("media:print"));
+    for (const s of [
+      `${PRINT_ROOT}thead`,
+      `${PRINT_ROOT}tfoot`,
+      `${PRINT_ROOT}tr`,
+      `${PRINT_ROOT}[data-distill-chart]`,
+      `${PRINT_ROOT}[data-distill-chart-plot]`,
+    ]) {
+      const rule = hit(s);
+      expect(rule, s).toBeDefined();
+      expect(
+        rule!.context.some((c) => c.startsWith("layer:distill")),
+        `${s} is inside @layer distill`,
+      ).toBe(true);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// M3 token names (assumption A-1, design v1/m7.md 3.3): names are frozen, values are placeholders
+// ---------------------------------------------------------------------------
+
+describe("M3 tokens (series, tone, density, block min-height)", () => {
+  const all = () => flatRules(parse(css));
+  const decl = (selector: string, prop: string, print = false) =>
+    all()
+      .filter(
+        (r) =>
+          r.selectors.includes(selector) &&
+          r.context.includes("media:print") === print &&
+          r.decls.has(prop),
+      )
+      .map((r) => r.decls.get(prop));
+  const TONES = ["info", "success", "warning", "danger", "neutral", "emphasis"];
+
+  test("--ds-series-1..12 exist on .ds-root and 1-5 resolve through --ds-chart-N (the aliases stay)", () => {
+    for (let n = 1; n <= 12; n++)
+      expect(decl(".ds-root", `--ds-series-${n}`).length, `series-${n}`).toBe(1);
+    for (let n = 1; n <= 5; n++) {
+      expect(decl(".ds-root", `--ds-series-${n}`)).toEqual([`var(--ds-chart-${n})`]);
+      expect(decl(".ds-root", `--ds-chart-${n}`)[0]).toContain(`var(--distill-chart-${n},`);
+    }
+    // 6-12: the host override is --distill-chart-N, never a shadcn --chart-N (a host rarely has --chart-6+)
+    for (let n = 6; n <= 12; n++) {
+      const v = decl(".ds-root", `--ds-series-${n}`)[0]!;
+      expect(v).toContain(`var(--distill-chart-${n},`);
+      expect(v).not.toMatch(/var\(--chart-/);
+    }
+  });
+
+  test("--ds-tone-<tone>-{bg,fg} exist for every tone, each overridable with --distill-tone-*", () => {
+    for (const t of TONES)
+      for (const part of ["bg", "fg"]) {
+        const v = decl(".ds-root", `--ds-tone-${t}-${part}`);
+        expect(v.length, `${t}-${part}`).toBe(1);
+        expect(v[0]).toContain(`var(--distill-tone-${t}-${part},`);
+      }
+  });
+
+  test("density: comfortable defaults on .ds-root, compact (0.8x, whole px) only for padding / gap / row height", () => {
+    expect(decl(".ds-root", "--ds-space-unit")).toEqual(["var(--distill-space-unit,4px)"]);
+    expect(decl(".ds-root", "--ds-card-padding")).toEqual(["var(--distill-card-padding,16px)"]);
+    expect(decl(".ds-root", "--ds-grid-gap")).toEqual(["var(--distill-grid-gap,16px)"]);
+    expect(decl(".ds-root", "--ds-row-height")).toEqual(["var(--distill-row-height,36px)"]);
+    const compact = ".ds-root[data-ds-density=compact]";
+    expect(decl(compact, "--ds-card-padding")).toEqual(["var(--distill-card-padding,12px)"]);
+    expect(decl(compact, "--ds-grid-gap")).toEqual(["var(--distill-grid-gap,12px)"]);
+    expect(decl(compact, "--ds-row-height")).toEqual(["var(--distill-row-height,29px)"]);
+  });
+
+  test("print: fixed density values on the print tree only, with no --distill-* in them", () => {
+    expect(decl(PRINT_ROOT, "--ds-space-unit", true)).toEqual(["1mm"]);
+    expect(decl(PRINT_ROOT, "--ds-card-padding", true)).toEqual(["3mm"]);
+    expect(decl(PRINT_ROOT, "--ds-grid-gap", true)).toEqual(["4mm"]);
+    expect(decl(PRINT_ROOT, "--ds-row-height", true)).toEqual(["36px"]);
+  });
+
+  test("print: no density token is declared for a screen root (Ctrl+P prints a normal .ds-root as it is, ADR 0003)", () => {
+    const density = ["--ds-space-unit", "--ds-card-padding", "--ds-grid-gap", "--ds-row-height"];
+    const offenders = all()
+      .filter((r) => r.context.includes("media:print") && density.some((p) => r.decls.has(p)))
+      .flatMap((r) => r.selectors)
+      .filter((sel) => !sel.startsWith(PRINT_ROOT));
+    expect(offenders).toEqual([]);
+  });
+
+  test("print forces the LIGHT value of every colour token the dark block overrides (series 6-8, tones), like VARS", () => {
+    const rules = all();
+    const light = rules.find(
+      (r) =>
+        r.selectors.length === 1 &&
+        r.selectors[0] === ".ds-root" &&
+        r.decls.has("--ds-bg") &&
+        !r.context.includes("media:print"),
+    )!;
+    const dark = rules.find(
+      (r) => r.selectors.some((x) => x.includes("dark")) && r.decls.has("--ds-tone-info-bg"),
+    )!;
+    const print = rules.filter(
+      (r) =>
+        r.context.includes("media:print") &&
+        r.selectors.includes(PRINT_ROOT) &&
+        r.decls.has("--ds-bg"),
+    );
+    expect(print.length).toBe(1);
+    const names = [...dark.decls.keys()].filter((k) => /^--ds-(series-|tone-)/.test(k));
+    expect(names.length).toBeGreaterThanOrEqual(15); // 3 series + 12 tone values
+    for (const name of names) {
+      expect(important(print[0]!.decls.get(name)), `${name} is !important in the print root`).toBe(
+        true,
+      );
+      expect(bare(print[0]!.decls.get(name)), `${name} equals the light value`).toBe(
+        light.decls.get(name)!,
+      );
+    }
+  });
+
+  test("--ds-block-min-height defaults to 0px on .ds-root", () => {
+    expect(decl(".ds-root", "--ds-block-min-height")).toEqual(["0px"]);
+  });
+});

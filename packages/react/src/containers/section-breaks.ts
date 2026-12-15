@@ -6,7 +6,7 @@
  * horizontal stack prints as one row, so a break asked for anywhere under it, at any depth, is lifted
  * to one break before the outermost row.
  *
- * The result is `data-ds-break` per element; `styles/print.css` turns it into CSS.
+ * The result is `data-ds-break` per element; `styles/print/base.css` turns it into CSS.
  */
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import {

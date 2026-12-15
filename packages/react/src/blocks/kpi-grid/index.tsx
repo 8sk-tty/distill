@@ -42,7 +42,7 @@ function KpiCard({
             {/* The arrow shows the direction of the change; the colour shows the sentiment. The number carries its own sign. */}
             {direction !== "flat" && (
               <>
-                <span aria-hidden="true" className="ds:mr-0.5 ds:text-[0.8em]">
+                <span aria-hidden="true" className="ds:me-0.5 ds:text-[0.8em]">
                   {ARROW[direction]}
                 </span>
                 <span className="ds:sr-only">

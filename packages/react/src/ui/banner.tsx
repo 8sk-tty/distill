@@ -18,7 +18,7 @@ export function Banner({ tone, children }: BannerProps) {
     <div
       role={role}
       data-tone={tone}
-      className={`ds:flex ds:items-start ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-l-4 ds:border-solid ds:bg-(--ds-muted) ds:px-4 ds:py-3 ds:text-sm ds:text-(color:--ds-fg) ${box}`}
+      className={`ds:flex ds:items-start ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-s-4 ds:border-solid ds:bg-(--ds-muted) ds:px-4 ds:py-3 ds:text-sm ds:text-(color:--ds-fg) ${box}`}
     >
       <Icon />
       <div className="ds:min-w-0 ds:flex-1">{children}</div>
