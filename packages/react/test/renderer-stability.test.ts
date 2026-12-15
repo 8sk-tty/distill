@@ -115,9 +115,8 @@ describe("M3 inline props start no new generation (rev 3 M5)", () => {
     expect(stableValue(first, [{ color: "#fff", name: "a" }])).toBe(first);
     const messages = { empty: "none", retry: "again" };
     expect(stableValue(messages, { retry: "again", empty: "none" })).toBe(messages);
-    expect(stableValue(["https://a.example"], ["https://a.example"])).toEqual([
-      "https://a.example",
-    ]);
+    const origins = ["https://a.example"];
+    expect(stableValue(origins, ["https://a.example"])).toBe(origins);
   });
 
   test("stableValue takes the new value when it differs, and when there was none", () => {
@@ -129,12 +128,20 @@ describe("M3 inline props start no new generation (rev 3 M5)", () => {
     expect(stableValue(first, empty)).toBe(empty);
   });
 
-  test("the generation key reads only version, mode, target, tier and state", () => {
+  test("the generation key input has no palette / imageOrigins / messages (compile-time guard)", () => {
     const state: DistillState = { switch: {}, sort: {} };
     const key = buildGenerationKey({ version: 1, mode: "report", target: "screen", state });
-    // palette, imageOrigins, messages, cursorResolvers, onBlockEdit and the root props
-    // are not inputs, so changing them cannot change the key
-    expect(buildGenerationKey({ version: 1, mode: "report", target: "screen", state })).toBe(key);
+    // Widening the input type with any of these would make the directives below fail to compile
+    // (`tsc` checks this directory), so a later task cannot start a generation from them.
+    // (one excess property is reported per literal, hence one call each)
+    const base = { version: 1, mode: "report", target: "screen", state } as const;
+    // @ts-expect-error palette is not a generation input
+    const withPalette = buildGenerationKey({ ...base, palette: ["#fff"] });
+    // @ts-expect-error imageOrigins is not a generation input
+    const withOrigins = buildGenerationKey({ ...base, imageOrigins: ["https://a.example"] });
+    // @ts-expect-error messages is not a generation input
+    const withMessages = buildGenerationKey({ ...base, messages: { empty: "none" } });
+    expect([withPalette, withOrigins, withMessages]).toEqual([key, key, key]);
   });
 
   test("hidden series and open sections are state, so a change to them is a new generation", () => {
