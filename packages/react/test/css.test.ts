@@ -1008,8 +1008,8 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
       expect(decl(".ds-root", `--ds-series-${n}`)).toEqual([`var(--ds-chart-${n})`]);
       expect(decl(".ds-root", `--ds-chart-${n}`)[0]).toContain(`var(--distill-chart-${n},`);
     }
-    // 6-8: the host override is --distill-chart-N, never a shadcn --chart-N (a host rarely has --chart-6+)
-    for (let n = 6; n <= 8; n++) {
+    // 6-12: the host override is --distill-chart-N, never a shadcn --chart-N (a host rarely has --chart-6+)
+    for (let n = 6; n <= 12; n++) {
       const v = decl(".ds-root", `--ds-series-${n}`)[0]!;
       expect(v).toContain(`var(--distill-chart-${n},`);
       expect(v).not.toMatch(/var\(--chart-/);
@@ -1042,6 +1042,37 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
     expect(decl(sel, "--ds-card-padding", true)).toEqual(["3mm"]);
     expect(decl(sel, "--ds-grid-gap", true)).toEqual(["4mm"]);
     expect(decl(sel, "--ds-row-height", true)).toEqual(["36px"]);
+  });
+
+  test("print forces the LIGHT value of every colour token the dark block overrides (series 6-8, tones), like VARS", () => {
+    const rules = all();
+    const light = rules.find(
+      (r) =>
+        r.selectors.length === 1 &&
+        r.selectors[0] === ".ds-root" &&
+        r.decls.has("--ds-bg") &&
+        !r.context.includes("media:print"),
+    )!;
+    const dark = rules.find(
+      (r) => r.selectors.some((x) => x.includes("dark")) && r.decls.has("--ds-tone-info-bg"),
+    )!;
+    const print = rules.filter(
+      (r) =>
+        r.context.includes("media:print") &&
+        r.selectors.includes(PRINT_ROOT) &&
+        r.decls.has("--ds-bg"),
+    );
+    expect(print.length).toBe(1);
+    const names = [...dark.decls.keys()].filter((k) => /^--ds-(series-|tone-)/.test(k));
+    expect(names.length).toBeGreaterThanOrEqual(15); // 3 series + 12 tone values
+    for (const name of names) {
+      expect(important(print[0]!.decls.get(name)), `${name} is !important in the print root`).toBe(
+        true,
+      );
+      expect(bare(print[0]!.decls.get(name)), `${name} equals the light value`).toBe(
+        light.decls.get(name)!,
+      );
+    }
   });
 
   test("--ds-block-min-height defaults to 0px on .ds-root", () => {

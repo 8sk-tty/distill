@@ -86,7 +86,7 @@
 
     /* Series colours 1..12. 1-5 follow the v0.1 chain through --ds-chart-N (`--distill-chart-N` -> shadcn
        `--chart-N` -> default), so nothing changes today. 6-8 have no shadcn source (design 3.1: a host rarely has
-       --chart-6+): `--distill-chart-N` -> the default preset only. 9-12 repeat 1-4. T1 flips the direction
+       --chart-6+): `--distill-chart-N` -> the default preset only. 9-12 repeat 1-4 (host hook `--distill-chart-N`, default = series N-8). T1 flips the direction
        (--ds-chart-N becomes the alias of --ds-series-N) when the renderer writes --ds-series-N on .ds-root. */
     --ds-series-1: var(--ds-chart-1);
     --ds-series-2: var(--ds-chart-2);
@@ -96,10 +96,10 @@
     --ds-series-6: var(--distill-chart-6, oklch(0.6 0.13 215));
     --ds-series-7: var(--distill-chart-7, oklch(0.55 0.17 295));
     --ds-series-8: var(--distill-chart-8, oklch(0.55 0.12 25));
-    --ds-series-9: var(--ds-series-1);
-    --ds-series-10: var(--ds-series-2);
-    --ds-series-11: var(--ds-series-3);
-    --ds-series-12: var(--ds-series-4);
+    --ds-series-9: var(--distill-chart-9, var(--ds-series-1));
+    --ds-series-10: var(--distill-chart-10, var(--ds-series-2));
+    --ds-series-11: var(--distill-chart-11, var(--ds-series-3));
+    --ds-series-12: var(--distill-chart-12, var(--ds-series-4));
 
     /* Tones: a background and a text colour per tone (plain colours: no color-mix, so no @supports fallback is generated). Used by callout (info / warning / success), the conditional
        formats of a table (positive = success, negative = danger, warning, neutral, emphasis) and the reference

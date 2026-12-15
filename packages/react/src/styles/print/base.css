@@ -63,6 +63,21 @@
       --ds-chart-3: var(--distill-chart-3, oklch(0.6 0.13 165)) !important;
       --ds-chart-4: var(--distill-chart-4, oklch(0.6 0.2 330)) !important;
       --ds-chart-5: var(--distill-chart-5, oklch(0.75 0.14 95)) !important;
+      --ds-series-6: var(--distill-chart-6, oklch(0.6 0.13 215)) !important;
+      --ds-series-7: var(--distill-chart-7, oklch(0.55 0.17 295)) !important;
+      --ds-series-8: var(--distill-chart-8, oklch(0.55 0.12 25)) !important;
+      --ds-tone-info-bg: var(--distill-tone-info-bg, oklch(0.95 0.03 250)) !important;
+      --ds-tone-info-fg: var(--distill-tone-info-fg, var(--ds-fg)) !important;
+      --ds-tone-success-bg: var(--distill-tone-success-bg, oklch(0.95 0.04 150)) !important;
+      --ds-tone-success-fg: var(--distill-tone-success-fg, var(--ds-fg)) !important;
+      --ds-tone-warning-bg: var(--distill-tone-warning-bg, oklch(0.96 0.05 80)) !important;
+      --ds-tone-warning-fg: var(--distill-tone-warning-fg, var(--ds-fg)) !important;
+      --ds-tone-danger-bg: var(--distill-tone-danger-bg, oklch(0.95 0.03 25)) !important;
+      --ds-tone-danger-fg: var(--distill-tone-danger-fg, var(--ds-fg)) !important;
+      --ds-tone-neutral-bg: var(--distill-tone-neutral-bg, var(--ds-muted)) !important;
+      --ds-tone-neutral-fg: var(--distill-tone-neutral-fg, var(--ds-fg)) !important;
+      --ds-tone-emphasis-bg: var(--distill-tone-emphasis-bg, oklch(0.94 0.01 260)) !important;
+      --ds-tone-emphasis-fg: var(--distill-tone-emphasis-fg, var(--ds-fg)) !important;
       --ds-radius: var(--distill-radius, 0.5rem) !important;
       --ds-font-sans: var(
         --distill-font-sans,
