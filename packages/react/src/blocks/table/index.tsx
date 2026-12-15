@@ -18,7 +18,7 @@ import type {
 } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
-import { SCROLL_ELEMENT_GRACE_MS, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
+import { SCROLL_ELEMENT_GRACE_MS, scrollerMaxHeightPx } from "./constants.ts";
 import {
   awaitsScrollElement,
   cardListFits,
@@ -104,7 +104,7 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
       width={view.width}
       reportSettled={view.reportSettled}
       resetKey={resetKeyOf(view, data)}
-      loading={<Loading messages={view.messages} />}
+      loading={<Loading messages={view.messages} density={view.density} />}
       totalRow={view.block.props?.totalRow}
       dataset={view.block.dataset}
       {...rowFeatures(view)}
@@ -246,12 +246,19 @@ function resetKeyOf(view: ViewProps, data: DatasetState): string {
   });
 }
 
-function Loading({ messages }: { messages: Messages }) {
+/** The skeleton stands in for the scroller, so it is as tall as the scroller is at the block's density (print: comfortable). */
+function Loading({
+  messages,
+  density = "comfortable",
+}: {
+  messages: Messages;
+  density?: "comfortable" | "compact" | undefined;
+}) {
   return (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
     <div role="status" aria-busy="true">
       <span className="ds:sr-only">{messages.loading}</span>
-      <Skeleton height={SCROLLER_MAX_HEIGHT_PX} />
+      <Skeleton height={scrollerMaxHeightPx(density)} />
     </div>
   );
 }
@@ -321,7 +328,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       reportSettled={reportSettled}
     >
       {waiting ? (
-        <Loading messages={messages} />
+        <Loading messages={messages} density={view.density} />
       ) : displayState(data) === "empty" ? (
         <Message>{messages.empty}</Message>
       ) : (
@@ -388,7 +395,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   let body;
-  if (state === "loading" || waiting) body = <Loading messages={messages} />;
+  if (state === "loading" || waiting) body = <Loading messages={messages} density={view.density} />;
   else if (state === "error")
     body = (
       <>

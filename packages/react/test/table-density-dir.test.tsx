@@ -1,5 +1,6 @@
 // Density (row height), RTL (logical frozen offsets, <bdi> numbers) of the table block (m3.md 3.3, 3.4).
 import { describe, expect, test } from "bun:test";
+import { scrollerMaxHeightPx } from "../src/blocks/table/constants.ts";
 import { ROW_HEIGHT_COMPACT_PX, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
 import { count, inline, ledger, print, ref, render } from "./table-harness.tsx";
 
@@ -32,6 +33,15 @@ describe("density: the row height", () => {
     // The bottom spacer covers every row that is not drawn: a multiple of the compact height.
     const spacer = /data-distill-spacer[^>]*><td[^>]*style="height:(\d+)px/.exec(html);
     expect(Number(spacer?.[1]) % ROW_HEIGHT_COMPACT_PX).toBe(0);
+  });
+
+  test("the loading skeleton is as tall as the scroller it stands in for, at the density's height", () => {
+    const loading = ref([], { status: "loading", total: undefined });
+    const comfortable = render(loading);
+    const compact = render(loading, undefined, { density: "compact" });
+    expect(comfortable).toContain(`height:${scrollerMaxHeightPx("comfortable")}px`);
+    expect(compact).toContain(`height:${scrollerMaxHeightPx("compact")}px`);
+    expect(compact).not.toContain(`height:${scrollerMaxHeightPx("comfortable")}px`);
   });
 
   test("print ignores the density", () => {
