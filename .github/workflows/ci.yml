@@ -4,6 +4,8 @@ name: CI
 # （paths-ignore は変更ファイルがすべて一致したときだけ実行を飛ばす）。
 # 注意: ブランチ保護で必須チェックにすると、飛ばした PR がマージできなくなる
 on:
+  # 手動実行。PR のベースが main でない積み上げブランチで、実際の CI を回すために使う
+  workflow_dispatch:
   pull_request:
     paths-ignore:
       - "docs/**"
@@ -77,7 +79,7 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter distill-e2e exec playwright install --with-deps chromium
       # 基準画像（E2E_BASELINES）は darwin 用しか無いので CI では回さない。性能（E2E_PERF）も回さない
-      - run: pnpm --filter distill-e2e exec playwright test --shard=${{ matrix.shard }}/4
+      - run: pnpm --filter distill-e2e exec playwright test --project=chromium --shard=${{ matrix.shard }}/4
         env:
           E2E_HOSTS: "1"
           E2E_NEXT: "1"

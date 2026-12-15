@@ -59,7 +59,7 @@ async function waitSettled(page: Page) {
 
 const samples = Object.keys(manifest.clean);
 
-test.describe("clean samples render", () => {
+test.describe("clean samples render", { tag: "@cross-browser" }, () => {
   for (const sample of samples) {
     for (const mode of MODES) {
       for (const width of WIDTHS) {
