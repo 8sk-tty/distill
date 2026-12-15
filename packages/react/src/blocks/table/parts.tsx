@@ -113,7 +113,7 @@ export interface TableElementProps {
   sortByLabel?: string;
   /** Header stays visible in the inner scroller. */
   sticky?: boolean;
-  /** Total body rows (the total row included), set for virtual rows (`aria-rowcount` counts the header row too). */
+  /** Total body rows, set for virtual rows: the entries of the list (data rows, group headings, an open row's detail) and the total row (`aria-rowcount` counts the header row too). */
   rowCount?: number | undefined;
   /** Screen only: inline-start offsets of the frozen columns (`frozenOffsets`). */
   frozen?: readonly number[] | undefined;

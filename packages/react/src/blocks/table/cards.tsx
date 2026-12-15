@@ -1,10 +1,11 @@
-// Card view of the table block (`mobile: "cards"`, narrow tier on screen): one card per row. A card
-// has a fixed height (one line per column), so virtual cards use the same fixed-size windowing and the
-// same two scroll paths as virtual rows. Like the row views it only calls `setSort`, `ensureRange`
-// and `retry`, and never sorts or slices rows. A table with too many cards to scroll through shows
-// its rows instead (`cardListFits`). The total row is one more card, after the list. The list is an
-// entry list like the row view's (`model.ts`): a group of an inline dataset gets a heading, and the
-// open row's detail is one more list item, under its card.
+// Card view of the table block (`mobile: "cards"`, narrow tier on screen): one card per row. The list is
+// the entry list of the row view (`model.ts`, `display-rows.ts`): the cards, the group headings of an
+// inline dataset (a group heading is one line) and the detail of the one open row (one more list item,
+// under its card). A card has a fixed height (one line per column) and so has a heading, so virtual cards
+// use the same windowing as virtual rows, and the open detail is measured, as it is there. Like the row
+// views it only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows. A table with
+// too many cards to scroll through shows its rows instead (`cardListFits`). The total row is one more
+// card, after the list.
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";

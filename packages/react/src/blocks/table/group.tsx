@@ -1,5 +1,7 @@
 // Group heading rows of the table (m3.md 3.11): one `<th scope="rowgroup">` per group of an inline
-// dataset, with the subtotals the document wrote for it. Fixed height, so it is a plain virtual row.
+// dataset, with the subtotals the document wrote for it (the first cell names the group and, when the
+// subtotal has a value for the first column, shows it after the name). Fixed height, so it is a plain
+// virtual row.
 import { useContext } from "react";
 import { isDatasetFiltered } from "../../data/filtered.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";

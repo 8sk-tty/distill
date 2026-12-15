@@ -165,8 +165,8 @@ export function refList(total: number, openDetail: number | null): EntryList {
 
 /**
  * Ref data: the group value shows on the first row of a group only. A row is blank when it and the row
- * before it are loaded and share the value; with a neighbour that is not loaded the value shows (what
- * cannot be compared is not hidden).
+ * before it are loaded and are in one group (`sameGroup`, by the group column's `type`); with a neighbour
+ * that is not loaded the value shows (what cannot be compared is not hidden).
  */
 export function groupCellBlank(
   field: string,
