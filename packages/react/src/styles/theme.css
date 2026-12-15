@@ -76,7 +76,7 @@
     );
 
     /* ---- M3 tokens (assumption A-1, design v1/m7.md 3.3). The NAMES are frozen. The series and tone values are final
-       (test/css.test.ts measures their contrast); density values are finalised with the density change. Every value
+       (test/css.test.ts measures their contrast); the density values are final too. Every value
        keeps the shape `--ds-X: var(--distill-X, default)`, except the preset (`--ds-preset-N`, not host-overridable);
        Distill never declares `--distill-*` itself. ---- */
 

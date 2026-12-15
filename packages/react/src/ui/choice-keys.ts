@@ -1,14 +1,23 @@
 /**
  * Pure keyboard logic of the tab list (ARIA tabs pattern, horizontal, automatic activation).
  * Returns the index to move to, or `null` when the key is not handled (the caller must then
- * leave the event alone: Tab, typing, shortcuts...). ArrowLeft / ArrowRight wrap around.
+ * leave the event alone: Tab, typing, shortcuts...). ArrowLeft / ArrowRight wrap around. They are VISUAL
+ * directions: in a right-to-left list (`dir` "rtl") the first tab is on the right, so ArrowLeft is "next" and
+ * ArrowRight is "previous". Home / End do not depend on the direction.
  */
-export function nextChoiceIndex(key: string, current: number, count: number): number | null {
+export function nextChoiceIndex(
+  key: string,
+  current: number,
+  count: number,
+  dir: "ltr" | "rtl" = "ltr",
+): number | null {
   if (count <= 0) return null;
+  const forward = dir === "rtl" ? "ArrowLeft" : "ArrowRight";
+  const backward = dir === "rtl" ? "ArrowRight" : "ArrowLeft";
   switch (key) {
-    case "ArrowRight":
+    case forward:
       return (current + 1) % count;
-    case "ArrowLeft":
+    case backward:
       return (current - 1 + count) % count;
     case "Home":
       return 0;
