@@ -106,6 +106,25 @@ test.describe("tables as cards at 390 px", () => {
     await expect(detail).toHaveCount(0);
   });
 
+  test("the detail of the last card leaves no gap under it, as the last card does not", async ({
+    page,
+  }) => {
+    const buttons = toggles(block(page, "detailed"));
+    const last = buttons.last();
+    const gapOf = (selector: string) =>
+      last.evaluate((button, sel) => {
+        const el = sel === "card" ? button.closest("[data-distill-card]") : null;
+        const target = el ?? document.getElementById(button.getAttribute("aria-controls") ?? "");
+        return target ? getComputedStyle(target).marginBottom : "missing";
+      }, selector);
+    // Closed: the last card has no gap (the baseline the open detail must match).
+    expect(await gapOf("card")).toBe("0px");
+    await last.click();
+    await expect(last).toHaveAttribute("aria-expanded", "true");
+    // Open: the card's gap moved under its detail, which is now the last entry, so there is none.
+    expect(await gapOf("detail")).toBe("0px");
+  });
+
   test("axe finds nothing on the cards, closed and with a detail open", async ({ page }) => {
     for (const id of ["grouped", "formatted", "detailed"]) {
       const scope = block(page, id);

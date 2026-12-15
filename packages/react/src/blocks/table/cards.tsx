@@ -520,7 +520,7 @@ function CardItem({
         data-distill-row-detail=""
         {...position}
         className="ds:m-0 ds:box-border ds:rounded-md ds:border ds:border-solid ds:border-border ds:bg-muted ds:px-3 ds:py-2"
-        style={{ marginBottom: CARD_GAP_PX }}
+        style={{ marginBottom: virtual || entryIndex < list.count - 1 ? CARD_GAP_PX : undefined }}
       >
         <DetailList
           items={detailItems(state.row, detail.keys, allColumns ?? columns, format)}
