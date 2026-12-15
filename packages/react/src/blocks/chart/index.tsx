@@ -304,8 +304,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
           alt: cp.alt,
         });
   // One entry per series; pie / donut: one per drawn slice (never the skipped rows). A single-series
-  // cartesian chart has nothing to switch, so it has no legend.
-  const legendFor = (): ReactElement | null => {
+  // cartesian chart has nothing to switch, so it has no legend, except in the all-hidden view: restored
+  // state can switch its only series off, and the legend is then the only way back.
+  const legendFor = (inAllHiddenView = false): ReactElement | null => {
     const items: LegendItem[] = isPie
       ? pie.slices.map((sl, i) => ({
           key: `${sl.key}:${i}`,
@@ -321,7 +322,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           color: seriesColor(i, colorCount),
           hidden: hidden.includes(s.field),
         }));
-    if (!isPie && cp.series.length < 2) return null;
+    if (!isPie && cp.series.length < 2 && !inAllHiddenView) return null;
     return (
       <ChartLegend
         items={items}
@@ -348,9 +349,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "all-hidden") {
     body = (
       <div className="ds:flex ds:flex-col ds:gap-2">
-        {legendPlacement(tier) === "top" && legendFor()}
+        {legendPlacement(tier) === "top" && legendFor(true)}
         <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.allSeriesHidden}</p>
-        {legendPlacement(tier) === "bottom" && legendFor()}
+        {legendPlacement(tier) === "bottom" && legendFor(true)}
       </div>
     );
   } else if (decision.view === "loading" || waitingForMotion) {

@@ -147,6 +147,22 @@ describe("all series hidden", () => {
     expect(legendButtons(html).map((b) => b.pressed)).toEqual(["false", "false"]);
     expect(html).toContain('data-distill-settled="success"');
   });
+  test("a single series switched off (restored state) keeps its legend, so the user can switch it back on", () => {
+    const html = renderChart({
+      props: { chartType: "bar", x: "month", series: [{ field: "sales" }] },
+      hiddenSeries: ["sales"],
+    });
+    expect(html).toContain(messages.allSeriesHidden);
+    expect(legendButtons(html)).toEqual([{ name: "売上 の表示を切り替え", pressed: "false" }]);
+    expect(html).toContain('data-distill-settled="success"');
+  });
+  test("a single series that is shown has no legend again (nothing to switch)", () => {
+    const html = renderChart({
+      props: { chartType: "bar", x: "month", series: [{ field: "sales" }] },
+      hiddenSeries: ["ghost"],
+    });
+    expect(legendButtons(html).length).toBe(0);
+  });
   test("pie: all categories hidden", () => {
     const html = renderChart({
       props: { chartType: "donut", x: "region", series: [{ field: "sales" }] },
