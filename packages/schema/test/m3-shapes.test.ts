@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import Ajv2020 from "ajv/dist/2020.js";
 import {
   documentSchema,
+  safeParseDocument,
   toJSONSchema,
+  type BlockNode,
   type ApplyBlockEditResult,
   type BlockEdit,
   type DiagnosticCode,
@@ -193,6 +195,45 @@ describe("text limits counted as code points", () => {
     expect(verdict(callout({ body: "" }))).toBe(false);
     expect(verdict(callout({ body: "🌏".repeat(10_000) }))).toBe(true);
     expect(verdict(callout({ body: "🌏".repeat(10_001) }))).toBe(false);
+  });
+});
+
+describe("a shape-invalid transform drops only the transform", () => {
+  const badTransform = { limit: 0 };
+  const leaf = { id: "leaf", type: "markdown", props: { content: "x" } };
+  const containers: Record<string, object> = {
+    grid: { id: "c", type: "grid", transform: badTransform, children: [leaf] },
+    stack: { id: "c", type: "stack", transform: badTransform, children: [leaf] },
+    section: { id: "c", type: "section", transform: badTransform, children: [leaf] },
+    switch: {
+      id: "c",
+      type: "switch",
+      props: { control: "tabs" },
+      transform: badTransform,
+      children: [{ ...leaf, title: "tab" }],
+    },
+  };
+  const ids = (node: BlockNode, out: string[] = []): string[] => {
+    if (node.status === "ok") {
+      out.push(node.block.id);
+      for (const c of node.children) ids(c, out);
+    }
+    return out;
+  };
+  for (const [name, container] of Object.entries(containers)) {
+    test(`${name}: the container and its children are kept`, () => {
+      const r = safeParseDocument(doc({}, container));
+      if (!r.success) throw new Error("document failed");
+      expect(ids(r.document.root)).toEqual(["root", "c", "leaf"]);
+      expect(r.diagnostics.map((d) => [d.code, d.severity, d.path])).toEqual([
+        ["field_dropped", "warning", ["root", "children", 0, "transform"]],
+      ]);
+    });
+  }
+  test("strict mode does not repair: the container is invalid", () => {
+    const r = safeParseDocument(doc({}, containers.grid), { strict: true });
+    if (!r.success) throw new Error("document failed");
+    expect(r.diagnostics.map((d) => [d.code, d.severity])).toEqual([["block_invalid", "error"]]);
   });
 });
 

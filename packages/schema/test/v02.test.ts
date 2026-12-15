@@ -471,6 +471,61 @@ describe("table totalRow", () => {
       expect(Object.getPrototypeOf(values)).toBe(Object.prototype);
     }
   });
+
+  test("a column called __proto__ keeps its groupBy subtotal", () => {
+    const input = JSON.parse(`{
+      "version": "1",
+      "meta": { "title": "t" },
+      "datasets": { "d": { "type": "inline", "rows": [],
+        "columns": [{ "key": "region", "type": "string" }, { "key": "__proto__", "type": "number" }] } },
+      "root": { "id": "root", "type": "grid", "children": [
+        { "id": "t", "type": "table", "dataset": "d",
+          "props": { "groupBy": { "field": "region", "subtotals": [
+            { "group": "east", "values": { "__proto__": 5 } },
+            { "group": "west", "values": { "__proto__": 7, "other": 1 } } ] } } } ] }
+    }`) as unknown;
+    for (const strict of [false, true]) {
+      const r = parse(input, strict);
+      const t = flatten(r.document.root)[1];
+      if (t?.status !== "ok" || t.block.type !== "table") throw new Error("table not ok");
+      const subtotals = t.block.props?.groupBy?.subtotals ?? [];
+      expect(subtotals.map((s) => Object.keys(s.values))).toEqual([
+        ["__proto__"],
+        ["__proto__", "other"],
+      ]);
+      expect(
+        subtotals.map((s) => Object.getOwnPropertyDescriptor(s.values, "__proto__")?.value),
+      ).toEqual([5, 7]);
+      expect(subtotals.map((s) => Object.getPrototypeOf(s.values))).toEqual([
+        Object.prototype,
+        Object.prototype,
+      ]);
+      expect(r.diagnostics.map((d) => d.code)).not.toContain("field_dropped");
+    }
+  });
+
+  test("an invalid __proto__ subtotal value is dropped and reported", () => {
+    const input = JSON.parse(`{
+      "version": "1",
+      "meta": { "title": "t" },
+      "datasets": { "d": { "type": "inline", "rows": [],
+        "columns": [{ "key": "region", "type": "string" }] } },
+      "root": { "id": "root", "type": "grid", "children": [
+        { "id": "t", "type": "table", "dataset": "d",
+          "props": { "groupBy": { "field": "region", "subtotals": [
+            { "group": "east", "values": { "__proto__": true } } ] } } } ] }
+    }`) as unknown;
+    const r = parse(input);
+    const t = flatten(r.document.root)[1];
+    if (t?.status !== "ok" || t.block.type !== "table") throw new Error("table not ok");
+    expect(t.block.props?.groupBy?.subtotals?.[0]?.values).toEqual({});
+    expect(r.diagnostics.map((d) => [d.code, d.path])).toEqual([
+      [
+        "field_dropped",
+        ["root", "children", 0, "props", "groupBy", "subtotals", 0, "values", "__proto__"],
+      ],
+    ]);
+  });
 });
 
 describe("report", () => {

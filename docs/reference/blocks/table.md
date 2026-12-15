@@ -69,19 +69,19 @@
 | `max` | number |  |  | `style` が `bar` のときの、バーが満杯になる値。`bar` では必須 |
 | `min` | number |  |  | `style` が `bar` のときの、バーが空になる値。省略時は 0 |
 
-## `props.conditionalFormats[].when`
+## `props.conditionalFormats[].when`（`op` が `eq`・`ne`・`gt`・`gte`・`lt`・`lte`）
 
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
 | `op` | `"eq"` \| `"ne"` \| `"gt"` \| `"gte"` \| `"lt"` \| `"lte"` | ✓ |  | 比べ方。`eq` 等しい、`ne` 等しくない、`gt` より大きい、`gte` 以上、`lt` より小さい、`lte` 以下 |
 | `value` | string \| number | ✓ |  | 比べる値（文字列か数値） |
 
-## `props.conditionalFormats[].when`
+## `props.conditionalFormats[].when`（`op` が `between`）
 
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
 | `op` | `"between"` | ✓ |  | `between`（下限以上、上限以下） |
-| `value` | number[] | ✓ | 2〜2 件 | [下限, 上限]。2 つの数値 |
+| `value` | number[] | ✓ | 2 件 | [下限, 上限]。2 つの数値 |
 
 ## `props.rowDetail`
 

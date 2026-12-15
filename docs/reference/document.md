@@ -54,5 +54,5 @@
 
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
-| `palette` | `"default"` \| string[] |  |  | 系列の色。プリセットの名前（`default` だけ）か、`#rgb` / `#rrggbb` の色を 1〜12 個。知らないプリセットは `unknown_value` を出す。色は 16 進だけで、CSS の関数や名前は使えない |
+| `palette` | `"default"` \| string[] |  | 1〜12 件 | 系列の色。プリセットの名前（`default` だけ）か、`#rgb` / `#rrggbb` の色を 1〜12 個。知らないプリセットは `unknown_value` を出す。色は 16 進だけで、CSS の関数や名前は使えない |
 | `colorScheme` | `"light"` \| `"dark"` \| `"auto"` |  |  | 配色。`light`・`dark`・`auto`（利用者の設定に従う）。省略時は Renderer の設定 |

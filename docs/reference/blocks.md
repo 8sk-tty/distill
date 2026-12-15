@@ -95,7 +95,7 @@
 | --- | --- | --- | --- | --- |
 | `field` | string | ✓ | 1 文字以上 | 条件にする列の `key` |
 | `op` | `"eq"` \| `"ne"` \| `"in"` \| `"gt"` \| `"gte"` \| `"lt"` \| `"lte"` \| `"contains"` | ✓ |  | 比べ方。`in` は値の配列のどれかに一致、`contains` は大文字と小文字を区別しない部分一致 |
-| `value` | string \| number \| boolean \| null \| (string \| number)[] | ✓ |  | 比べる値。`in` では 1〜100 件の配列で書く。列の型に合わない値は `transform_invalid` を出す |
+| `value` | string \| number \| boolean \| null \| (string \| number)[] | ✓ | 1〜100 件 | 比べる値。`in` では 1〜100 件の配列で書く。列の型に合わない値は `transform_invalid` を出す |
 
 ## `transform.sort[]`
 

@@ -386,7 +386,7 @@ const CONTAINER_DROPPABLE = new Set([
  * becomes `null` (missing) and a row that is not an object becomes an empty row. A container
  * (grid, switch, stack, section) also drops its own invalid fields instead of falling back with all
  * its children. A table drops an invalid v0.2 option, which v0.1 ignored altogether. Any block
- * drops an invalid `source`, `footnote`, `layout.rowSpan` or `layout.minHeight` (v0.3).
+ * drops an invalid `source`, `footnote`, `transform`, `layout.rowSpan` or `layout.minHeight` (v0.3).
  */
 function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
   if (mode === "none") return undefined;
@@ -398,8 +398,10 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
   }
   const i = path.lastIndexOf("format");
   if (i >= 0) return { path: path.slice(0, i + 1), action: "delete" };
-  // Every block: a bad caption line (v0.3 `source`, `footnote`) or a bad v0.3 grid hint costs only itself.
-  if (path[0] === "source" || path[0] === "footnote") return { path: [path[0]], action: "delete" };
+  // Every block: a bad caption line (v0.3 `source`, `footnote`), a bad `transform` or a bad v0.3
+  // grid hint costs only itself (a container keeps its children).
+  if (path[0] === "source" || path[0] === "footnote" || path[0] === "transform")
+    return { path: [path[0]], action: "delete" };
   if (path[0] === "layout" && (path[1] === "rowSpan" || path[1] === "minHeight"))
     return { path: path.slice(0, 2), action: "delete" };
   if (mode === "table") return path[0] === "props" ? repairTableProp(path) : undefined;
@@ -953,15 +955,12 @@ const REPAIR_MODES: Partial<Record<BlockType, RepairMode>> = {
  * `z.record` skips a "__proto__" key, which is a legal column key, so the total values are rebuilt
  * from the input's own keys. Other invalid values are already gone (and reported) at this point.
  */
-function restoreTotalValues(
+function rebuildValues(
   ctx: Ctx,
-  raw: unknown,
-  data: Record<string, unknown>,
+  written: Record<string, unknown>,
   path: DiagnosticPath,
-): void {
-  const totalRow = getAt(data, ["props", "totalRow"]);
-  const written = getAt(raw, ["props", "totalRow", "values"]);
-  if (!isPlainObject(totalRow) || !isPlainObject(written)) return;
+  blockId: string,
+): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(written)) {
     if (totalValueSchema.safeParse(value).success)
@@ -975,12 +974,47 @@ function restoreTotalValues(
       report(
         ctx,
         "field_dropped",
-        [...path, "props", "totalRow", "values", key],
+        [...path, key],
         "Invalid field dropped: expected a string, a number or null",
-        { blockId: data.id as string },
+        { blockId },
       );
   }
-  totalRow.values = values;
+  return values;
+}
+
+/** Restores the `__proto__` column in `totalRow.values` and in every `groupBy.subtotals[].values`. */
+function restoreTotalValues(
+  ctx: Ctx,
+  raw: unknown,
+  data: Record<string, unknown>,
+  path: DiagnosticPath,
+): void {
+  const blockId = data.id as string;
+  const totalRow = getAt(data, ["props", "totalRow"]);
+  const written = getAt(raw, ["props", "totalRow", "values"]);
+  if (isPlainObject(totalRow) && isPlainObject(written))
+    totalRow.values = rebuildValues(
+      ctx,
+      written,
+      [...path, "props", "totalRow", "values"],
+      blockId,
+    );
+
+  // A subtotal is never repaired on its own (an invalid one falls the whole table back), so the
+  // parsed and the written lists line up by index.
+  const subtotals = getAt(data, ["props", "groupBy", "subtotals"]);
+  const writtenSubtotals = getAt(raw, ["props", "groupBy", "subtotals"]);
+  if (!Array.isArray(subtotals) || !Array.isArray(writtenSubtotals)) return;
+  subtotals.forEach((subtotal, i) => {
+    const values = getAt(writtenSubtotals, [i, "values"]);
+    if (isPlainObject(subtotal) && isPlainObject(values))
+      subtotal.values = rebuildValues(
+        ctx,
+        values,
+        [...path, "props", "groupBy", "subtotals", i, "values"],
+        blockId,
+      );
+  });
 }
 
 function invalidNode(

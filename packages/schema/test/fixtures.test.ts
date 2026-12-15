@@ -455,6 +455,14 @@ const INVALID: Record<string, Expectation> = {
   "callout-body-missing": blockFallsBack,
   "source-newline": fieldRemoved("a", "field_dropped", "source"),
   "source-bidi-control": fieldRemoved("a", "field_dropped", "source"),
+  // A shape-invalid transform costs only the transform: a container keeps its children, a leaf its data.
+  "transform-invalid-on-container": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["g", "a", "sibling"],
+    check: (r) => expect(blockById(r, "g")).not.toHaveProperty("transform"),
+  },
+  "transform-invalid-on-table": fieldRemoved("t", "field_dropped", "transform"),
   "layout-rowspan-7": {
     outcome: "dropped",
     codes: ["field_dropped"],
