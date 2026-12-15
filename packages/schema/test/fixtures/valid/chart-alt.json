@@ -1,0 +1,70 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        },
+        {
+          "key": "cost",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "region": "east",
+          "sales": 100,
+          "cost": 40
+        },
+        {
+          "month": "2026-11-01",
+          "region": "east",
+          "sales": 120,
+          "cost": 50
+        },
+        {
+          "month": "2026-10-01",
+          "region": "west",
+          "sales": 80,
+          "cost": 30
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "c",
+        "type": "chart",
+        "dataset": "m",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "sales"
+            }
+          ],
+          "alt": "Sales rose from 100 to 120 between October and November."
+        }
+      }
+    ]
+  }
+}

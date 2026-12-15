@@ -94,12 +94,22 @@ describe("constraints", () => {
     expect(row).toContain("| 100 文字以下 |");
   });
 
-  test.each(["exclusiveMinimum", "exclusiveMaximum", "maxItems"])(
+  test.each(["exclusiveMinimum", "exclusiveMaximum"])(
     "fails on %s instead of leaving it out",
     (keyword) => {
       expect(() => withAuthor((author) => (author[keyword] = 1))).toThrow(keyword);
     },
   );
+
+  test("shows the item count limits of an array", () => {
+    const row = (keywords: Node) => {
+      const pages = withAuthorAs({ type: "array", items: { type: "string" }, ...keywords });
+      return pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
+    };
+    expect(row({ maxItems: 10 })).toContain("| 10 件以下 |");
+    expect(row({ minItems: 1, maxItems: 10 })).toContain("| 1〜10 件 |");
+    expect(row({ minItems: 2 })).toContain("| 2 件以上 |");
+  });
 
   test("fails on an unknown keyword deeper than a field", () => {
     const edit = (author: Node) => (author.anyOf = [{ type: "array", items: { multipleOf: 2 } }]);
@@ -121,8 +131,6 @@ describe("constraints", () => {
   // A row shows only its field's own constraints.
   test.each<[string, Node, string, string]>([
     ["items", { items: { minLength: 1 } }, "minLength", "/items"],
-    ["an anyOf member", { anyOf: [{ pattern: longPattern }] }, "pattern", "/anyOf/0"],
-    ["a oneOf member", { oneOf: [{ format: "date-time" }] }, "format", "/oneOf/0"],
     [
       "additionalProperties",
       { additionalProperties: { minimum: 0 } },
@@ -147,6 +155,23 @@ describe("constraints", () => {
     const schema = structuredClone(toJSONSchema());
     (schema.$defs as Record<string, Node>).__schema1!.minItems = 1;
     expect(() => generateReference(schema)).toThrow(notShown("minItems", "/$defs/__schema1"));
+  });
+
+  // A union has no column for the constraints of its members; the description states them.
+  test.each<[string, Node]>([
+    [
+      "an anyOf member",
+      {
+        anyOf: [
+          { type: "array", items: { type: "string" }, minItems: 1, maxItems: 12 },
+          { const: "a" },
+        ],
+      },
+    ],
+    ["a oneOf member", { oneOf: [{ format: "date-time" }, { pattern: longPattern }] }],
+    ["the items of a member", { anyOf: [{ type: "array", items: { pattern: "^a$" } }] }],
+  ])("accepts a constraint in %s of a union", (_, keywords) => {
+    expect(() => withAuthorAs(keywords)).not.toThrow();
   });
 
   // Left out of the constraint column on purpose; the description covers them.

@@ -11,6 +11,7 @@ import { extensible } from "./extensible.ts";
 import { filterSchema, type Filter } from "./filter.ts";
 import { headerText } from "./header-text.ts";
 import { semverSchema } from "./semver.ts";
+import { documentThemeSchema, type DocumentTheme } from "./theme.ts";
 
 // Only the shape; whether the date exists is a semantic check (`period_invalid`).
 const periodDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
@@ -50,6 +51,7 @@ export const envelopeSchema = extensible({
   datasets: z.unknown().optional(),
   filters: z.unknown().optional(),
   report: z.unknown().optional(),
+  theme: z.unknown().optional(),
   root: z.unknown(),
 });
 
@@ -84,6 +86,9 @@ export function documentSchema(options: DocumentSchemaOptions = {}): z.ZodType<D
     s.stack,
     s.section,
     s.page_break,
+    s.callout,
+    s.image,
+    s.divider,
     ...customs,
   ]);
 
@@ -95,6 +100,7 @@ export function documentSchema(options: DocumentSchemaOptions = {}): z.ZodType<D
     datasets: z.record(z.string(), datasetSchema).optional(),
     filters: z.array(filterSchema).optional(),
     report: reportSchema.optional(),
+    theme: documentThemeSchema.optional(),
     root: z.union([s.grid, s.switch]),
   });
   if (blocks.length === 0) cachedDefault = schema;
@@ -110,6 +116,7 @@ export interface DistillDocument {
   datasets?: Record<string, Dataset>;
   filters?: Filter[];
   report?: ReportOptions;
+  theme?: DocumentTheme;
   root: ContainerBlockInput;
 }
 

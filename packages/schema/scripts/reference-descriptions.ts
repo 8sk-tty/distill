@@ -69,6 +69,10 @@ const layout = (at: string): Texts => {
   return {
     ...fields(at, {
       colSpan: "幅（12 列のうちの列数）。省略時は 12",
+      rowSpan:
+        "高さ（行の数、1〜6）。省略時は 1。範囲外の値は取り除いて警告する（厳格モードではエラー）",
+      minHeight:
+        "ブロックの最小の高さ（px、0〜1200）。省略時は中身の高さ。範囲外の値は取り除いて警告する（厳格モードではエラー）",
       narrow: "枠の幅が狭いとき（640px 未満）の上書き",
       medium: "枠の幅が中くらいのとき（640px 以上 1024px 未満）の上書き",
       dashboard: "dashboard モードでの上書き",
@@ -95,6 +99,25 @@ const print = (at: string): Texts =>
       "ブロックをページの境目で分けない。1 ページより高いブロックは分ける。既定 `false`",
   });
 
+const transform = (at: string): Texts => ({
+  ...fields(at, {
+    filter: "行の絞り込み。すべての条件に合う行だけを使う（10 件まで）",
+    sort: "並び替え（5 件まで）。先に書いたものが優先",
+    limit: "使う行数の上限（1〜10000）。並び替えのあとに切る",
+    pick: "使う列の `key`。省略時は全列",
+  }),
+  ...fields(`${at}/properties/filter/items`, {
+    field: "条件にする列の `key`",
+    op: "比べ方。`in` は値の配列のどれかに一致、`contains` は大文字と小文字を区別しない部分一致",
+    value:
+      "比べる値。`in` では 1〜100 件の配列で書く。列の型に合わない値は `transform_invalid` を出す",
+  }),
+  ...fields(`${at}/properties/sort/items`, {
+    field: "並び替える列の `key`",
+    dir: "`asc` は昇順、`desc` は降順",
+  }),
+});
+
 /** A block kind: the fields every block has, then its own. `common` replaces a shared text. */
 function block(
   type: string,
@@ -112,8 +135,15 @@ function block(
       layout: "幅と並び順の指定",
       visibility: "表示するモード。省略時はすべてのモードで表示する。`slides` は予約",
       print: "印刷の指定",
+      source:
+        "データの出どころ（例「基幹システム 2026-01 締め」）。ブロックの下に 1 行で出す。制御文字・改行・双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）",
+      footnote:
+        "ブロックの下に出す注記。改行（LF）は使えるが、ほかの制御文字と双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）",
+      transform:
+        "inline のデータセットから、このブロックが使う行を選ぶ指定（絞り込み・並び替え・件数・列）。集計はしない（ADR 0001）。chart と table が使う",
       ...common,
     }),
+    ...transform(`${at}/properties/transform`),
     ...layout(`${at}/properties/layout`),
     ...print(`${at}/properties/print`),
     ...own(at),
@@ -139,6 +169,8 @@ export const descriptions: Readonly<Texts> = {
       "データセットの定義。キーは、ブロックの `dataset` やフィルタの `bindings` から参照する名前。省略時は空",
     filters: "データを絞り込むフィルタの定義。v0.1 の Renderer は受け付けて無視し、警告する",
     report: "帳票（印刷）の設定",
+    theme:
+      "文書の色の指定。不正なフィールドは取り除いて警告する（厳格モードではエラー）。ライブラリの CSS は、ここで受け付けた値だけを使う",
     root: "ブロックの木の根。`grid` か `switch` を置く（`stack` と `section` は置けない）",
   }),
 
@@ -159,6 +191,12 @@ export const descriptions: Readonly<Texts> = {
   ...fields(`${meta}/properties/period`, {
     from: "期間の初日（`YYYY-MM-DD`）",
     to: "期間の末日（`YYYY-MM-DD`）",
+  }),
+
+  ...fields("/properties/theme", {
+    palette:
+      "系列の色。プリセットの名前（`default` だけ）か、`#rgb` / `#rrggbb` の色を 1〜12 個。知らないプリセットは `unknown_value` を出す。色は 16 進だけで、CSS の関数や名前は使えない",
+    colorScheme: "配色。`light`・`dark`・`auto`（利用者の設定に従う）。省略時は Renderer の設定",
   }),
 
   ...fields("/properties/report", {
@@ -183,6 +221,8 @@ export const descriptions: Readonly<Texts> = {
         type: "データセットの種類",
         sourceKey: "行を返す resolver の名前",
         columns: "列定義。行を JSON に持たないデータセットでも必須",
+        paging:
+          "ページの送り方。`page` はページ番号、`cursor` はカーソル。省略時は `page`。resolver がどちらで受けるかを決める",
       }),
       ...column(`${at}/properties/columns/items`),
     }),
@@ -245,6 +285,18 @@ export const descriptions: Readonly<Texts> = {
         format: "値の整形",
         sentiment: "値の良し悪し。色を決める（増減の向きではない）。省略時は `neutral`",
         comparisons: "前月比などの比較。表示するのは先頭の 1 件",
+        target: "目標。達成率はバッチ処理で計算して `achievement` に書く（ライブラリは計算しない）",
+        sparkline: "カードに添える小さな推移の線。値はバッチ処理で用意する",
+      }),
+      ...fields(`${item}/properties/target`, {
+        value: "目標の値",
+        label: "目標の名前（例「月次目標」）。省略時は「目標」",
+        format: "目標の値の整形。省略時は項目の `format`",
+        achievement: "達成率。比率で書く（0.92 は 92%）。省略時は達成率を出さない",
+      }),
+      ...format(`${item}/properties/target/properties/format`),
+      ...fields(`${item}/properties/sparkline`, {
+        values: "推移の値を古い順に 2〜366 個。欠損は `null`（線を途切れさせる）",
       }),
       ...format(`${item}/properties/format`),
       ...fields(comparison, {
@@ -263,7 +315,8 @@ export const descriptions: Readonly<Texts> = {
     "chart",
     "グラフのブロック。`x` や `series` が指す列がデータセットに無いと、代替表示になる。",
     (at) => {
-      const series = `${at}/properties/props/properties/series/items`;
+      const chartProps = `${at}/properties/props`;
+      const series = `${chartProps}/properties/series/items`;
       return {
         ...props(at, {
           chartType:
@@ -271,8 +324,52 @@ export const descriptions: Readonly<Texts> = {
           x: "横軸にする列の `key`。データからは推測しない",
           series: "系列。縦軸の整形は先頭の系列で決まる",
           stacked: "系列を積み上げる。既定 `false`",
+          axes: "2 つの軸の設定。`secondary` を使うには、系列の `axis` に `secondary` を書く",
+          referenceLines: "基準線（10 本まで）",
+          annotations: "グラフ上の注釈（20 件まで）",
+          percentField:
+            "`pie` と `donut` の割合の列の `key`。割合はバッチ処理で計算して書く（ライブラリは計算しない）",
+          centerValue: "`donut` だけが使う、中央に出す値",
+          alt: "グラフが見えない読み手のための説明文（1〜1000 文字）",
+        }),
+        ...fields(`${chartProps}/properties/centerValue`, {
+          value: "中央の値。欠損は `null`",
+          label: "中央の値の名前",
+          format: "中央の値の整形",
+        }),
+        ...format(`${chartProps}/properties/centerValue/properties/format`),
+        ...Object.assign(
+          {},
+          ...["primary", "secondary"].map((name) => ({
+            ...fields(`${chartProps}/properties/axes`, {
+              [name]:
+                name === "primary"
+                  ? "左（縦）の軸"
+                  : "右の軸。系列の `axis` が `secondary` のとき使う",
+            }),
+            ...fields(`${chartProps}/properties/axes/properties/${name}`, {
+              label: "軸の名前（1〜50 文字）",
+              format: "軸の目盛りの整形。省略時は、その軸を使う先頭の系列の `format`",
+              min: "軸の最小値。省略時は自動",
+              max: "軸の最大値。省略時は自動",
+            }),
+            ...format(`${chartProps}/properties/axes/properties/${name}/properties/format`),
+          })),
+        ),
+        ...fields(`${chartProps}/properties/referenceLines/items`, {
+          axis: "どの軸の値か。`x` は横軸、省略時は `primary`",
+          value: "線を引く位置。縦軸は数値、横軸は `x` の列の値",
+          label: "線の名前（1〜50 文字）",
+          tone: "線の色の意味。省略時は `neutral`",
+        }),
+        ...fields(`${chartProps}/properties/annotations/items`, {
+          x: "注釈を付ける横軸の値",
+          series: "注釈を付ける系列の `field`。省略時は先頭の系列",
+          text: "注釈の文章（1〜100 文字）",
         }),
         ...fields(series, {
+          type: "組み合わせグラフでの、この系列の種類。省略時は `chartType`",
+          axis: "この系列を読む軸。省略時は `primary`",
           field: "値の列の `key`",
           label: "系列の名前。省略時は列の `label`（無ければ `key`）",
           format: "系列の値の整形。省略時は列の `format`",
@@ -299,6 +396,44 @@ export const descriptions: Readonly<Texts> = {
           mobile:
             "狭い幅での表示。`scroll` は表の中で横にスクロールし、`cards` は 1 行を 1 枚のカードにする。既定 `scroll`",
           csv: "`false` にすると、この表は CSV を書き出せない。既定 `true`。書き出しのボタンは、Renderer の `csvExport` が `true` のときだけ出る",
+          groupBy:
+            "行を列の値でまとめて見出しを付ける。並びは `field` の列で並べ替えたあと、`defaultSort` を各グループの中に使う",
+          conditionalFormats:
+            "セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。条件に合わない型の値は色付けせず、`conditional_format_invalid` を出す",
+          rowDetail:
+            "行を開くと出す詳細。`columns` の列を縦に並べる。ref のデータセットでは使えない",
+        }),
+        ...fields(`${table}/properties/groupBy`, {
+          field: "まとめる列の `key`",
+          dir: "グループの並び順。`asc` は昇順、`desc` は降順。省略時は `asc`",
+          subtotals:
+            "グループごとの小計（1000 件まで）。バッチ処理で計算して書く（ライブラリは合計しない）",
+        }),
+        ...fields(`${table}/properties/groupBy/properties/subtotals/items`, {
+          group: "小計を付けるグループの値。`field` の列の値と同じ値で書く",
+          values: "列の `key` ごとの小計の値。列の `format` で整形する",
+        }),
+        ...fields(`${table}/properties/conditionalFormats/items`, {
+          column: "条件を見る列の `key`",
+          when: "条件。`op` が `between` のときは `value` に [下限, 上限] の 2 つの数値を書く（両端を含む）。`gt` `gte` `lt` `lte` は数値の列だけで使える",
+          style: "色付けの方法。`tone` は色、`bar` はセルにデータバーを出す。省略時は `tone`",
+          tone: "`style` が `tone` のときの色の意味。省略時は `emphasis`",
+          target: "色を付ける範囲。`cell` はその列のセル、`row` は行全体。省略時は `cell`",
+          max: "`style` が `bar` のときの、バーが満杯になる値。`bar` では必須",
+          min: "`style` が `bar` のときの、バーが空になる値。省略時は 0",
+        }),
+        ...fields(`${table}/properties/conditionalFormats/items/properties/when/anyOf/0`, {
+          op: "比べ方。`eq` 等しい、`ne` 等しくない、`gt` より大きい、`gte` 以上、`lt` より小さい、`lte` 以下",
+          value: "比べる値（文字列か数値）",
+        }),
+        ...fields(`${table}/properties/conditionalFormats/items/properties/when/anyOf/1`, {
+          op: "`between`（下限以上、上限以下）",
+          value: "[下限, 上限]。2 つの数値",
+        }),
+        ...fields(`${table}/properties/rowDetail`, {
+          columns: "詳細に出す列の `key`（1〜20 件）。列に無いキーは警告する",
+          print:
+            "印刷での扱い。`hide` は出さない、`expanded` はすべての行を開いて出す。省略時は `hide`",
         }),
         ...fields(`${table}/properties/defaultSort/items`, {
           field: "並び替える列の `key`",
@@ -324,6 +459,32 @@ export const descriptions: Readonly<Texts> = {
           summary: "まとめの文章",
           highlights: "良い点の一覧。省略か `null` でもよい",
           concerns: "懸念点の一覧。省略か `null` でもよい",
+          format:
+            "文章の形式。`text` は文字のまま、`markdown` は markdown として表示する（生の HTML は無効）。省略時は `text`",
+          refs: "この考察の根拠にしたブロック（10 件まで）。文書に無い `blockId` は、取り除いて警告する（厳格モードではエラー）",
+          reviewStatus:
+            "文章の出どころ。`ai` は AI が書いたまま、`reviewed` は人が確認した、`edited` は人が直した。省略時は `ai`",
+          original:
+            "人が直す前の AI の文章。`reviewStatus` が `edited` のときの記録で、画面には出さない",
+        }),
+        ...fields(`${at}/properties/props/properties/refs/items`, {
+          blockId: "根拠にしたブロックの `id`",
+          label: "リンクの表示名（1〜100 文字）。省略時はそのブロックの `title`",
+        }),
+        ...fields(`${at}/properties/props/properties/original`, {
+          summary: "直す前のまとめ",
+          highlights: "直す前の良い点",
+          concerns: "直す前の懸念点",
+          format: "直す前の文章の形式",
+        }),
+        ...fields(
+          `${at}/properties/props/properties/original/properties/highlights/anyOf/0/items`,
+          {
+            text: "直す前の良い点の文章",
+          },
+        ),
+        ...fields(`${at}/properties/props/properties/original/properties/concerns/anyOf/0/items`, {
+          text: "直す前の懸念点の文章",
         }),
         ...fields(list("highlights"), { text: "良い点の文章" }),
         ...fields(list("concerns"), { text: "懸念点の文章" }),
@@ -358,6 +519,10 @@ export const descriptions: Readonly<Texts> = {
     (at) => ({
       ...props(at, {
         numbered: "見出しに番号（1、1.1 …）を付ける。既定 `true`",
+        collapsible: "章を開け閉めできるようにする（画面だけ。印刷では常に開く）。既定 `false`",
+        defaultOpen: "`collapsible` のときの最初の状態。既定 `true`（開く）",
+        accordionGroup:
+          "同じ名前の章は、同時に 1 つだけ開く（1〜50 文字）。`collapsible` のときだけ働く",
       }),
       ...fields(at, { children: "章の中のブロック" }),
     }),
@@ -369,6 +534,38 @@ export const descriptions: Readonly<Texts> = {
   ...block(
     "page_break",
     "改ページのブロック。dashboard では何も出さず、report の画面では破線を出し、印刷ではそこで改ページする。grid・縦並びの stack・section の直接の子のときだけ働く。",
+  ),
+
+  ...block("callout", "注意書きや補足を目立たせるブロック。文章は `body` に書く。", (at) => {
+    const original = `${at}/properties/props/properties/original`;
+    return {
+      ...props(at, {
+        tone: "意味に合わせた色。`info`・`warning`・`success`。既定 `info`",
+        body: "本文（1〜10000 文字）。`format` が `markdown` のときは markdown（生の HTML は無効）",
+        format: "本文の形式。`text` か `markdown`。省略時は `text`",
+        reviewStatus:
+          "文章の出どころ。`ai` は AI が書いたまま、`reviewed` は人が確認した、`edited` は人が直した。省略時は `ai`",
+        original: "人が直す前の AI の文章。画面には出さない",
+      }),
+      ...fields(original, { body: "直す前の本文", format: "直す前の本文の形式" }),
+    };
+  }),
+
+  ...block(
+    "image",
+    "画像のブロック。`src` は `data:image/(png|jpeg|webp|gif);base64,…` か `https://…` だけ。SVG・http・相対パスは使えない。",
+    (at) =>
+      props(at, {
+        src: "画像の場所。base64 の data URI か https の URL（3000000 文字まで）",
+        alt: "画像の説明文（0〜500 文字）。飾りの画像は空の文字列にする",
+        caption: "画像の下に出す説明（1〜500 文字）",
+        width: "表示する幅（px、1〜10000）。省略時は画像の幅",
+        height: "表示する高さ（px、1〜10000）。省略時は画像の高さ",
+      }),
+  ),
+
+  ...block("divider", "区切り線のブロック。`label` を書くと、線の中に文字を出す。", (at) =>
+    props(at, { label: "線の中に出す文字（1〜100 文字）" }),
   ),
 
   ...block(

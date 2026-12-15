@@ -6,10 +6,13 @@ export {
   type Block,
   type BlockInput,
   type BlockType,
+  type CalloutBlock,
   type ChartBlock,
   type ContainerBlockInput,
   type CustomBlock,
+  type DividerBlock,
   type GridBlock,
+  type ImageBlock,
   type InsightBlock,
   type KpiGridBlock,
   type MarkdownBlock,
@@ -27,8 +30,10 @@ export {
   type Comparison,
   type InsightGeneration,
   type KpiItem,
+  type ReviewStatus,
   type Sentiment,
 } from "./blocks/props.ts";
+export { type ApplyBlockEditResult, type BlockEdit } from "./block-edit.ts";
 export {
   isCellValueValid,
   type Cell,
@@ -71,3 +76,5 @@ export {
 } from "./parse.ts";
 export { compareSemver, isSemver } from "./semver.ts";
 export { sanitizeTableSort, type SortSpec } from "./sort.ts";
+export { type DocumentTheme, type PalettePreset } from "./theme.ts";
+export { type Transform } from "./transform.ts";

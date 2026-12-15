@@ -20,3 +20,6 @@
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
 | `numbered` | boolean |  |  | 見出しに番号（1、1.1 …）を付ける。既定 `true` |
+| `collapsible` | boolean |  |  | 章を開け閉めできるようにする（画面だけ。印刷では常に開く）。既定 `false` |
+| `defaultOpen` | boolean |  |  | `collapsible` のときの最初の状態。既定 `true`（開く） |
+| `accordionGroup` | string |  | 1〜50 文字 | 同じ名前の章は、同時に 1 つだけ開く（1〜50 文字）。`collapsible` のときだけ働く |

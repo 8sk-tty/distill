@@ -38,6 +38,7 @@
 | `type` | `"ref"` | ✓ |  | データセットの種類 |
 | `sourceKey` | string | ✓ | 1 文字以上 | 行を返す resolver の名前 |
 | `columns` | object[] | ✓ |  | 列定義。行を JSON に持たないデータセットでも必須 |
+| `paging` | `"page"` \| `"cursor"` |  |  | ページの送り方。`page` はページ番号、`cursor` はカーソル。省略時は `page`。resolver がどちらで受けるかを決める |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
 

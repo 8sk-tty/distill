@@ -24,6 +24,7 @@ interface Schema {
   minLength?: number;
   maxLength?: number;
   minItems?: number;
+  maxItems?: number;
   pattern?: string;
   format?: string;
 }
@@ -69,7 +70,7 @@ export interface Shown {
 
 /** Constraints: `constraints()` shows these, for a field's own schema only. */
 const CONSTRAINTS = new Set(
-  "minimum maximum minLength maxLength minItems pattern format".split(" "),
+  "minimum maximum minLength maxLength minItems maxItems pattern format".split(" "),
 );
 /** The JSON Schema keywords the reference accounts for. */
 const KNOWN_KEYWORDS = new Set([
@@ -89,19 +90,21 @@ const SUBSCHEMAS = new Set(["items", "additionalProperties", "propertyNames", "a
  * Throws on a keyword the reference would leave out: an unknown one, or a constraint anywhere
  * but on a field. A field with a `$ref` is not one of those places, as the `$ref` is followed.
  */
-function checkKeywords(schema: unknown, at = "", isField = false): void {
+function checkKeywords(schema: unknown, at = "", isField = false, inUnion = false): void {
   if (typeof schema !== "object" || schema === null) return;
   if (Array.isArray(schema)) {
-    schema.forEach((item, i) => checkKeywords(item, `${at}/${i}`));
+    schema.forEach((item, i) => checkKeywords(item, `${at}/${i}`, false, inUnion));
     return;
   }
   const showsConstraints = isField && !("$ref" in schema);
   for (const [key, value] of Object.entries(schema)) {
     if (!KNOWN_KEYWORDS.has(key))
       throw new Error(`generate-reference.ts does not know the keyword "${key}" at "${at}"`);
-    if (CONSTRAINTS.has(key) && !showsConstraints)
+    // A constraint inside a union has no column of its own; the field's description states it.
+    if (CONSTRAINTS.has(key) && !showsConstraints && !inUnion)
       throw new Error(`generate-reference.ts does not show the constraint "${key}" at "${at}"`);
-    if (SUBSCHEMAS.has(key)) checkKeywords(value, `${at}/${key}`);
+    if (SUBSCHEMAS.has(key))
+      checkKeywords(value, `${at}/${key}`, false, inUnion || key === "anyOf" || key === "oneOf");
     if (SCHEMA_MAPS.has(key))
       for (const [name, child] of Object.entries(value as Record<string, unknown>))
         checkKeywords(child, `${at}/${key}/${name}`, key === "properties");
@@ -226,6 +229,7 @@ function build(document: Schema) {
     return schema.type ?? "任意の値";
   }
 
+  /** The constraints of a field; a union shows those of its options (e.g. a preset or 1 to 12 colours). */
   function constraints({ schema }: Node): string {
     const parts: string[] = [];
     // Zod writes the safe integer range on every integer; that is not worth showing.
@@ -239,7 +243,10 @@ function build(document: Schema) {
       parts.push(`${minLength}〜${maxLength} 文字`);
     else if (minLength !== undefined) parts.push(`${minLength} 文字以上`);
     else if (maxLength !== undefined) parts.push(`${maxLength} 文字以下`);
-    if (schema.minItems !== undefined) parts.push(`${schema.minItems} 件以上`);
+    const { minItems, maxItems } = schema;
+    if (minItems !== undefined && maxItems !== undefined) parts.push(`${minItems}〜${maxItems} 件`);
+    else if (minItems !== undefined) parts.push(`${minItems} 件以上`);
+    else if (maxItems !== undefined) parts.push(`${maxItems} 件以下`);
     // Long patterns (date-time, semver, one-line text) are explained by the description.
     if (schema.format) parts.push(`${schema.format} 形式`);
     else if (schema.pattern && schema.pattern.length <= 40) parts.push(code(schema.pattern));
