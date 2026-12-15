@@ -1,5 +1,6 @@
-// `messages` prop merge (design m3.md 3.2, T1): string values overlay the locale's messages; anything else is
-// ignored with `message_invalid`; unknown keys never get in; the result is text, never HTML.
+// `messages` prop merge (design m3.md 3.2, T1): non-empty string values overlay the locale's messages; anything
+// else (not a string, or the empty string) is ignored with `message_invalid`; unknown keys never get in; the result
+// is text, never HTML.
 import { describe, expect, test } from "bun:test";
 import { getMessages } from "../src/i18n/index.ts";
 import { mergeMessages } from "../src/i18n/merge.ts";
@@ -57,6 +58,21 @@ describe("mergeMessages", () => {
     expect(r.messages.retry).toBe(en.retry);
     expect(r.messages.loading).toBe(en.loading);
     expect(r.diagnostics.map((d) => d.path[2])).toEqual(["retry", "loading"]);
+  });
+
+  test("an empty string override is invalid like any other bad value: the base message stays, message_invalid", () => {
+    const r = mergeMessages(en, { retry: "", empty: "None" });
+    expect(r.messages.retry).toBe(en.retry);
+    expect(r.messages.empty).toBe("None");
+    expect(r.diagnostics).toHaveLength(1);
+    expect(r.diagnostics[0]!.code).toBe("message_invalid");
+    expect(r.diagnostics[0]!.path).toEqual(["props", "messages", "retry"]);
+  });
+
+  test("an empty string alone changes nothing: the base object comes back", () => {
+    const r = mergeMessages(en, { retry: "" });
+    expect(r.messages).toBe(en);
+    expect(r.diagnostics.map((d) => d.code)).toEqual(["message_invalid"]);
   });
 
   test("keys that are not messages are dropped, including prototype keys", () => {
