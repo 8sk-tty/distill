@@ -52,7 +52,7 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
   const messages = ctx.messages;
   if (node.status === "invalid") {
     return (
-      <BreakTarget path={node.path}>
+      <BreakTarget path={node.path} blockId={node.id}>
         <Fallback
           kind="invalid"
           title={node.title}
@@ -73,7 +73,7 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
           ctx.emit({ kind: "render", blockId: node.block.id, error });
       }}
       fallback={
-        <BreakTarget path={node.path}>
+        <BreakTarget path={node.path} blockId={node.block.id}>
           <SettlingFallback
             settleKey={node.path}
             kind="render-error"
@@ -89,9 +89,28 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
   );
 }
 
-/** Carries the break hints of a node that shows a fallback instead of its block element. */
-function BreakTarget({ path, children }: { path: string; children: ReactNode }) {
-  return <div {...breakAttributes(useRenderContext(), path)}>{children}</div>;
+/**
+ * Carries the break hints of a node that shows a fallback instead of its block element, and the
+ * block's DOM id on screen (A-7: an insight ref may point at a block that fell back; the link
+ * goes to the fallback display).
+ */
+function BreakTarget({
+  path,
+  blockId,
+  children,
+}: {
+  path: string;
+  /** An invalid node may have no usable id: then it has no DOM id either. */
+  blockId: string | undefined;
+  children: ReactNode;
+}) {
+  const ctx = useRenderContext();
+  const id = ctx.target === "screen" && blockId !== undefined ? ctx.blockDomId(blockId) : undefined;
+  return (
+    <div id={id} {...breakAttributes(ctx, path)}>
+      {children}
+    </div>
+  );
 }
 
 function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
@@ -102,7 +121,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const fb = nodeFallback(ctx.document, node, ctx.registry.custom);
   if (fb?.kind === "unsupported")
     return (
-      <BreakTarget path={node.path}>
+      <BreakTarget path={node.path} blockId={b.id}>
         <Fallback
           kind="unsupported"
           title={b.title}
@@ -113,7 +132,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
     );
   if (fb?.kind === "data-error") {
     return (
-      <BreakTarget path={node.path}>
+      <BreakTarget path={node.path} blockId={b.id}>
         <SettlingFallback
           settleKey={node.path}
           kind="data-error"
@@ -128,7 +147,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const missing = detectMissingResolver(ctx.document, b, internals.resolverKeys);
   if (missing) {
     return (
-      <BreakTarget path={node.path}>
+      <BreakTarget path={node.path} blockId={b.id}>
         <SettlingFallback
           settleKey={node.path}
           kind="missing-resolver"

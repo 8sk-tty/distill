@@ -7,7 +7,7 @@
 //   - a throwing / async custom block (error boundary recovery, async registration)
 //   - a document with hidden blocks (R3), a missing resolver, counting `onReady` calls
 import { expect, test, type Page } from "@playwright/test";
-import { e2eUrl, manifest, MODES } from "../fixtures/samples.ts";
+import { e2eUrl, manifest, MODES, type PageOptions } from "../fixtures/samples.ts";
 
 interface Probe {
   ready: boolean;
@@ -67,7 +67,15 @@ test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)
   }
   for (const [name, entry] of Object.entries(manifest.props)) {
     test(`props/${name}`, async ({ page }) => {
-      await page.goto(e2eUrl(entry.sample, { mode: entry.mode }));
+      // the entry's start state goes in as the URL params url-props.ts reads
+      const state = entry.state as Pick<PageOptions, "hiddenSeries" | "openSections"> | undefined;
+      await page.goto(
+        e2eUrl(entry.sample, {
+          mode: entry.mode,
+          hiddenSeries: state?.hiddenSeries,
+          openSections: state?.openSections,
+        }),
+      );
       const events = await eventsSettledAt(page, 1);
       expect(codes(events[0])).toEqual([...entry.renderer].sort());
     });

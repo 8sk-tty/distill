@@ -13,7 +13,8 @@ import {
   SUPPORTED_CHART_TYPES,
   timeoutDiagnostics,
 } from "../src/renderer/diagnostics.ts";
-import type { Mode, RendererDiagnostic } from "../src/types.ts";
+import { EMPTY_STATE, sanitizeStateExtras } from "../src/renderer/state.ts";
+import type { DistillState, Mode, RendererDiagnostic } from "../src/types.ts";
 import { VERSION } from "../src/version.ts";
 import { withoutPending } from "../../../samples/pending.ts";
 
@@ -25,7 +26,10 @@ const all = JSON.parse(readFileSync(join(SAMPLES, "manifest.json"), "utf8")) as 
     { parser: string[]; rendererVersion?: string; parserWithVersion?: string[] }
   >;
   reserved: Record<string, { renderer: string[] }>;
-  props: Record<string, { sample: string; mode: string; renderer: string[] }>;
+  props: Record<
+    string,
+    { sample: string; mode: string; renderer: string[]; state?: Record<string, unknown> }
+  >;
 };
 const manifest = withoutPending(all);
 
@@ -67,7 +71,14 @@ describe("capability diagnostics (every manifest entry)", () => {
     test(`props/${name}`, () => {
       const r = load(entry.sample);
       const { diagnostics } = analyzeCapabilities(r.document, entry.mode as Mode, new Set());
-      expect(codes(diagnostics)).toEqual([...entry.renderer].sort());
+      // the entry's start state goes through the same check the Renderer runs on `state`
+      const stateCheck = sanitizeStateExtras(
+        { ...EMPTY_STATE, ...entry.state } as DistillState,
+        r.document.root,
+      );
+      expect(codes([...diagnostics, ...stateCheck.diagnostics])).toEqual(
+        [...entry.renderer].sort(),
+      );
     });
   }
   for (const [name, entry] of Object.entries(manifest.compat)) {

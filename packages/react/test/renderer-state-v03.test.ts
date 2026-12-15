@@ -34,6 +34,7 @@ function parseRoot(): BlockNode {
           id: "sec",
           type: "section",
           title: "S",
+          props: { collapsible: true },
           children: [
             {
               id: "ch",
@@ -46,6 +47,27 @@ function parseRoot(): BlockNode {
         { id: "note", type: "markdown", props: { content: "x" } },
       ],
     },
+  });
+  if (!parsed.success) throw new Error(JSON.stringify(parsed.diagnostics));
+  return parsed.document.root;
+}
+
+/** A root grid with the given children, over the same dataset as `parseRoot()`. */
+function parseFlat(children: unknown[]): BlockNode {
+  const parsed = safeParseDocument({
+    version: "1",
+    meta: { title: "t" },
+    datasets: {
+      d: {
+        type: "inline",
+        columns: [
+          { key: "x", type: "string" },
+          { key: "n", type: "number" },
+        ],
+        rows: [],
+      },
+    },
+    root: { id: "root", type: "grid", children },
   });
   if (!parsed.success) throw new Error(JSON.stringify(parsed.diagnostics));
   return parsed.document.root;
@@ -93,7 +115,7 @@ describe("sanitizeStateExtras", () => {
   });
 
   test("a valid state is the same object", () => {
-    const state = withExtras({ hiddenSeries: { ch: ["a"] }, openSections: { sec: false } });
+    const state = withExtras({ hiddenSeries: { ch: ["n"] }, openSections: { sec: false } });
     const result = sanitizeStateExtras(state, root);
     expect(result.state).toBe(state);
     expect(result.diagnostics).toEqual([]);
@@ -101,10 +123,10 @@ describe("sanitizeStateExtras", () => {
 
   test("series_state_invalid: an unknown id, a block that is not a chart, a malformed list", () => {
     const state = withExtras({
-      hiddenSeries: { ch: ["a"], ghost: ["a"], note: ["a"], bad: [1, 2] },
+      hiddenSeries: { ch: ["n"], ghost: ["n"], note: ["n"], bad: [1, 2] },
     });
     const { state: clean, diagnostics } = sanitizeStateExtras(state, root);
-    expect(clean.hiddenSeries).toEqual({ ch: ["a"] });
+    expect(clean.hiddenSeries).toEqual({ ch: ["n"] });
     expect(diagnostics.map((d) => [d.code, d.path])).toEqual([
       ["series_state_invalid", ["state", "hiddenSeries", "ghost"]],
       ["series_state_invalid", ["state", "hiddenSeries", "note"]],
@@ -123,6 +145,75 @@ describe("sanitizeStateExtras", () => {
       ["section_state_invalid", ["state", "openSections", "ch"]],
       ["section_state_invalid", ["state", "openSections", "bad"]],
     ]);
+  });
+
+  test("series_state_invalid: a name that is not a series field of the chart is dropped", () => {
+    const state = withExtras({ hiddenSeries: { ch: ["n", "costt"] } });
+    const { state: clean, diagnostics } = sanitizeStateExtras(state, root);
+    expect(clean.hiddenSeries).toEqual({ ch: ["n"] });
+    expect(diagnostics.map((d) => [d.code, d.path])).toEqual([
+      ["series_state_invalid", ["state", "hiddenSeries", "ch"]],
+    ]);
+    expect(diagnostics[0]?.message).toContain("costt");
+    // every name unknown: the entry goes away
+    const all = sanitizeStateExtras(withExtras({ hiddenSeries: { ch: ["x"] } }), root);
+    expect(all.state.hiddenSeries).toEqual({});
+    expect(all.diagnostics).toHaveLength(1);
+  });
+
+  test("series names of a pie / donut are categories: they are not checked", () => {
+    const pie = parseFlat([
+      {
+        id: "p",
+        type: "chart",
+        dataset: "d",
+        props: { chartType: "pie", x: "x", series: [{ field: "n" }] },
+      },
+    ]);
+    const state = withExtras({ hiddenSeries: { p: ["North", "anything"] } });
+    const result = sanitizeStateExtras(state, pie);
+    expect(result.state).toBe(state);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  test("section_state_invalid: a section that is not collapsible is dropped", () => {
+    const flat = parseFlat([
+      { id: "plain", type: "section", title: "P", children: [] },
+      { id: "fold", type: "section", title: "F", props: { collapsible: true }, children: [] },
+      { id: "off", type: "section", title: "O", props: { collapsible: false }, children: [] },
+    ]);
+    const { state: clean, diagnostics } = sanitizeStateExtras(
+      withExtras({ openSections: { plain: false, fold: false, off: true } }),
+      flat,
+    );
+    expect(clean.openSections).toEqual({ fold: false });
+    expect(diagnostics.map((d) => [d.code, d.path])).toEqual([
+      ["section_state_invalid", ["state", "openSections", "plain"]],
+      ["section_state_invalid", ["state", "openSections", "off"]],
+    ]);
+  });
+
+  test("an accordionGroup keeps the first true entry in document order, and reports the rest", () => {
+    const group = (id: string, accordionGroup: string) => ({
+      id,
+      type: "section",
+      title: id,
+      props: { collapsible: true, accordionGroup },
+      children: [],
+    });
+    const flat = parseFlat([group("a", "g"), group("b", "g"), group("c", "g"), group("z", "h")]);
+    // the state lists them in another order: the document order decides
+    const { state: clean, diagnostics } = sanitizeStateExtras(
+      withExtras({ openSections: { c: true, b: true, a: false, z: true } }),
+      flat,
+    );
+    expect(clean.openSections).toEqual({ a: false, b: true, z: true });
+    expect(diagnostics.map((d) => [d.code, d.path])).toEqual([
+      ["section_state_invalid", ["state", "openSections", "c"]],
+    ]);
+    // one true per group is fine, false entries are never a conflict
+    const ok = withExtras({ openSections: { a: true, b: false, c: false, z: true } });
+    expect(sanitizeStateExtras(ok, flat).state).toBe(ok);
   });
 
   test("a value that is not an object is dropped whole, path without an id", () => {
