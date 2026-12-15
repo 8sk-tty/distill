@@ -293,7 +293,7 @@ function builtProperties(): Map<
  *       in either order.
  *
  * Repro (needs `pnpm build` first), for example D1:
- *   PLAYGROUND_PORT=5189 HOST_PORT_BASE=5389 E2E_HOSTS=1 pnpm --filter distill-e2e exec playwright test "css-hosts.*tw4.*\\(a\\).*before, dashboard\\)"
+ *   PLAYGROUND_PORT=5189 HOST_PORT_BASE=5389 E2E_HOSTS=1 pnpm --filter distill-e2e exec playwright test --project=chromium "css-hosts.*tw4.*\\(a\\).*before, dashboard\\)"
  * Per-element values (selector, property, reference value, actual value) are written as JSON by `CSS_DUMP=1` (add it to the
  * command above) to `.devflow/evidence/a-<host>-<order>-<page>[-adr].json`, one entry per differing computed style.
  */

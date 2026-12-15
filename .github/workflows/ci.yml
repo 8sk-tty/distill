@@ -91,3 +91,29 @@ jobs:
             e2e/test-results
             e2e/playwright-report
           retention-days: 7
+
+  e2e-xb:
+    # Firefox / WebKit で `@cross-browser` を付けた spec だけを回す（M3 SP-0）。必須チェックには入れない。
+    # Firefox はローカルの sandbox で起動できず未検証なので、最初の本番の実行は L0 の PR になる
+    name: e2e-xb
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # playground は dev サーバーの predev が CSS を作り、JS はソースを読むので、pnpm build は要らない
+      - run: pnpm --filter distill-e2e exec playwright install --with-deps firefox webkit
+      - run: pnpm --filter distill-e2e test:xb
+      - if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-report-xb
+          path: |
+            e2e/test-results
+            e2e/playwright-report
+          retention-days: 7
