@@ -45,6 +45,23 @@ export function outcomeToReport(
   return kept !== undefined && kept.src === src ? kept.status : undefined;
 }
 
+/**
+ * The failed `src` to keep for the `src` now shown. A failure belongs to the `src` that failed: once
+ * another one is shown it is forgotten, so a return to the first (A -> B -> A) mounts the `<img>` and
+ * tries it again, instead of showing a failure that nothing would ever settle.
+ */
+export function forgetFailure(failedSrc: string | undefined, src: string): string | undefined {
+  return failedSrc === src ? failedSrc : undefined;
+}
+
+/**
+ * How a block that knows its picture is broken settles. In print the block waited for the picture, so
+ * it is an error; on screen the block settled `success` at mount and settling again is the same.
+ */
+export function statusOnFailure(target: Target): SettleStatus {
+  return target === "print" ? "error" : "success";
+}
+
 /** What the box shows: the picture, or (instead of it) why there is none. */
 export type ImageState = "ok" | "blocked" | "failed";
 
@@ -129,7 +146,9 @@ export function ImageView({
  * the block settles with its `load` (after `decode()`, so a snapshot is taken from a decoded bitmap)
  * or `error`. The element may have finished loading before this effect attached its listeners (a
  * data URI, the cache, hydration), so `complete` is read first. The result is kept with its `src` and
- * sent again when the frame resets the block, never for a different `src` (`outcomeToReport`).
+ * sent again when the frame resets the block, never for a different `src` (`outcomeToReport`). A
+ * failure is remembered only while its `src` is shown (`forgetFailure`), so A -> B -> A tries A again;
+ * and a block whose picture is known to be broken still settles (`statusOnFailure`).
  */
 export function Image({ block, target, reportSettled }: BlockComponentProps<ImageProps>) {
   const { src } = block.props;
@@ -140,8 +159,11 @@ export function Image({ block, target, reportSettled }: BlockComponentProps<Imag
   const kind = useMemo(() => checkImageSrc(src, parsed.origins), [src, parsed]);
   useEffect(() => warnInvalidImageOrigins(parsed.invalid), [parsed]);
 
-  // The `src` that failed to load: a new `src` starts again without a reset effect.
-  const [failedSrc, setFailedSrc] = useState<string | undefined>(undefined);
+  // The `src` that failed to load. It is forgotten as soon as another `src` is shown (`forgetFailure`;
+  // state set during render, which React re-renders at once), so coming back to it tries it again.
+  const [failed, setFailedSrc] = useState<string | undefined>(undefined);
+  const failedSrc = forgetFailure(failed, src);
+  if (failedSrc !== failed) setFailedSrc(failedSrc);
   const blocked = kind === "blocked";
   const state: ImageState = blocked ? "blocked" : failedSrc === src ? "failed" : "ok";
 
@@ -182,19 +204,24 @@ export function Image({ block, target, reportSettled }: BlockComponentProps<Imag
   }, [state, diagnose, block.id]);
 
   const imgRef = useRef<HTMLImageElement>(null);
+  const isFailed = state === "failed";
   useEffect(() => {
     if (blocked) {
       settle("error");
       return;
     }
     const img = imgRef.current;
-    if (img === null) return;
+    if (img === null) {
+      // No <img> because this src is known to be broken: the block still settles (never left pending).
+      if (isFailed) settle(statusOnFailure(target));
+      return;
+    }
     let alive = true;
     const inPrint = target === "print";
     const fail = () => {
       if (!alive) return;
       setFailedSrc(src);
-      if (inPrint) settle("error");
+      settle(statusOnFailure(target));
     };
     const loaded = () => {
       // `decode()` rejects for a broken image too.
@@ -216,7 +243,7 @@ export function Image({ block, target, reportSettled }: BlockComponentProps<Imag
       if (inPrint) img.removeEventListener("load", loaded);
       img.removeEventListener("error", fail);
     };
-  }, [blocked, src, target, settle]);
+  }, [blocked, isFailed, src, target, settle]);
 
   return (
     <ImageView

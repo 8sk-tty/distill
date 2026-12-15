@@ -5,7 +5,13 @@ import type { BlockNode } from "@8sk-tty/distill-schema";
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { blockFieldPath } from "../src/blocks/diagnostic-path.ts";
-import { Image, ImageView, outcomeToReport } from "../src/blocks/image/index.tsx";
+import {
+  forgetFailure,
+  Image,
+  ImageView,
+  outcomeToReport,
+  statusOnFailure,
+} from "../src/blocks/image/index.tsx";
 import { messages } from "../src/i18n/index.ts";
 import type { RenderContextValue } from "../src/internal/contracts.ts";
 import { RenderContext } from "../src/renderer/context.ts";
@@ -252,5 +258,27 @@ describe("outcomeToReport: a kept result is re-sent only for the src it belongs 
 
   test("nothing kept, nothing to send", () => {
     expect(outcomeToReport(undefined, PNG)).toBe(undefined);
+  });
+});
+
+describe("forgetFailure: a failure belongs to the src that failed", () => {
+  test("it stays while the same src is shown", () => {
+    expect(forgetFailure("a", "a")).toBe("a");
+    expect(forgetFailure(undefined, "a")).toBe(undefined);
+  });
+
+  test("a different src forgets it, so A -> B -> A tries A again", () => {
+    let failed: string | undefined = "a"; // A failed
+    failed = forgetFailure(failed, "b"); // the render for B
+    expect(failed).toBe(undefined);
+    failed = forgetFailure(failed, "a"); // back to A: not failed any more, the <img> mounts and loads
+    expect(failed).toBe(undefined);
+  });
+});
+
+describe("statusOnFailure: a block settles also when its picture is already known to be broken", () => {
+  test("print settles as an error, screen as success (the screen block settled at mount)", () => {
+    expect(statusOnFailure("print")).toBe("error");
+    expect(statusOnFailure("screen")).toBe("success");
   });
 });
