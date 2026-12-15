@@ -1,8 +1,14 @@
 // Print-structure helpers: what a print of the Distill report must look like, read from the DOM under print
-// emulation (`printGeometry`) and from the text extracted from a Chromium PDF (`expect*`, see ./pdf.ts for the reader).
-// Used by tests/print.spec.ts. `page.pdf()` is Chromium-only, so every caller stays on the chromium project.
+// emulation (`printGeometry`) and from the text extracted from a Chromium PDF (`expect*`; the reader is
+// ../../fixtures/pdf.ts). Used by tests/print.spec.ts. `page.pdf()` is Chromium-only, so every caller stays on the
+// chromium project.
+//
+// Fixture ties: `expectReportPdf` and `expectChartsInsideContentBox` are written for the orders / Next sample
+// fixtures only: the 70-row orders table (ORD-xxxx rows, 40 printed, 30 omitted, the amount formula, at least 3
+// pages) and at least 3 charts (bar, line and the selected area chart). They fail on any other fixture. Making them
+// take the fixture values as parameters is left to the M3 print-structure task (docs/design/v1/m3.md, S4).
 import { expect, type Page } from "@playwright/test";
-import { occurrences, PAGE_STRIDE, type PdfPage } from "./pdf.ts";
+import { occurrences, PAGE_STRIDE, type PdfPage } from "../../fixtures/pdf.ts";
 
 const MM = 96 / 25.4;
 /** A4 content width: 210mm - 2 x 12mm margins, in CSS px. */

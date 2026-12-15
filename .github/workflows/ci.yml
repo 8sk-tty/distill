@@ -2,6 +2,7 @@ name: CI
 
 # 文書だけの変更（docs/ 配下と Markdown）では回さない。コードと混ざった PR は従来どおり回る
 # （paths-ignore は変更ファイルがすべて一致したときだけ実行を飛ばす）。
+# 手動実行（workflow_dispatch）には paths-ignore が効かず、文書だけのブランチでも必ず回る。
 # 注意: ブランチ保護で必須チェックにすると、飛ばした PR がマージできなくなる
 on:
   # 手動実行。PR のベースが main でない積み上げブランチで、実際の CI を回すために使う
@@ -17,9 +18,10 @@ on:
       - "**/*.md"
 
 concurrency:
-  # PR は新しい push で古い実行を取り消す。main への push はコミットごとに別の group にして、取り消しも待ち行列の破棄もしない
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # PR と手動実行は新しい実行で古い実行を取り消す（手動実行は ref ごとの group なので、積み上げブランチで再実行すると前の実行を置き換える）。
+  # main への push はコミットごとに別の group にして、取り消しも待ち行列の破棄もしない
+  group: ci-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref) || github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
 
 permissions:
   contents: read

@@ -22,7 +22,7 @@ import {
   expectChartsInsideContentBox,
   expectReportPdf,
   printGeometry,
-} from "../fixtures/print-structure.ts";
+} from "./support/pdf.ts";
 import { nextPort } from "../playwright.config.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
