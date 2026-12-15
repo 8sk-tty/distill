@@ -1,7 +1,9 @@
 /*
  * Print stylesheet, base part (T2.2, ADR 0003, design ch.7). Owner: T1. Imported through print.css, which
  * imports the six partials in this order: base, parts (T2), chart (T3a/T3b), table (T4), section (T5), edit (T7).
- * Everything is inside @layer distill.base. (Split out of the former single print.css, M3 C2b; rules unchanged.)
+ * Everything is inside @layer distill.base. (Split out of the former single print.css in M3 C2b. M3 T1 then
+ * changed two things here: the light colour reset now pins the default preset for the series, and the density
+ * tokens have their final values. The other rules are as they were.)
  *
  * Four print paths (contracts.ts): the button print and `target="print"` set html[data-distill-printing];
  * the browser's own Ctrl+P does not. So:

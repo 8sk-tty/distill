@@ -1,7 +1,9 @@
 /**
  * Root theme (design m3.md 3.1; T1). `resolveRootTheme` is pure and runs for BOTH roots (the print copy passes
- * `target: "print"`); `useColorScheme` runs for both too: the screen root passes the `colorScheme` prop, the
- * print root always passes "light". The signatures are frozen in `internal/contracts.ts`.
+ * `target: "print"`); `useColorScheme` runs for both too. The renderer does not pass the prop to it directly: it
+ * passes `rootTheme.colorScheme`, which `resolveRootTheme` has already settled (the document's `theme.colorScheme`
+ * first, when `allowDocumentTheme` is true and the value is usable, then the `colorScheme` prop; always "light"
+ * for `target: "print"`). The signatures are frozen in `internal/contracts.ts`.
  *
  * Palette order: (1) the document `theme.palette`, when `allowDocumentTheme` is true and the value is usable;
  * (2) the `palette` prop (an invalid prop is ignored with `palette_invalid`); (3) the CSS variables of v0.1
