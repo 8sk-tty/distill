@@ -87,13 +87,15 @@ function compare(a: Row[string], b: Row[string], dir: "asc" | "desc"): number {
   return dir === "asc" ? order : -order;
 }
 
-/** A resolver over `rows`, plus the log of the queries it received (in call order). */
-export function recordedResolver(
+/**
+ * The part both resolvers share: validate a query the way ADR 0002 D-1 / D-5 asks, then return the matching rows
+ * in sort order (unpaged). Throws on an unknown field, filter type or purpose, and on a value that cannot match.
+ */
+function selector(
   rows: Row[],
   /** The columns a query may name. Pass it when `rows` is empty. */
-  fields: string[] = rows.flatMap((row) => Object.keys(row)),
+  fields: string[],
 ) {
-  const queries: RecordedQuery[] = [];
   const known = new Set(fields);
   const allowed = (field: string) => {
     if (!known.has(field)) throw new Error(`unknown field: ${field}`);
@@ -118,10 +120,11 @@ export function recordedResolver(
     }
   };
 
-  const resolver = async ({ signal, ...query }: ResolverQuery) => {
-    if (signal.aborted) throw new DOMException("aborted", "AbortError");
-    queries.push(structuredClone(query));
-    const { page, pageSize, sort = [], purpose, filters = [] } = query;
+  return ({
+    purpose,
+    sort = [],
+    filters = [],
+  }: Pick<ResolverQuery, "purpose" | "sort" | "filters">): Row[] => {
     if (!PURPOSES.includes(purpose)) throw new Error(`unknown purpose: ${purpose}`);
     for (const filter of filters) {
       if (!FILTER_TYPES.includes(filter.type))
@@ -144,7 +147,86 @@ export function recordedResolver(
       }
       return 0;
     });
+    return matched;
+  };
+}
+
+/** A resolver over `rows`, plus the log of the queries it received (in call order). */
+export function recordedResolver(
+  rows: Row[],
+  /** The columns a query may name. Pass it when `rows` is empty. */
+  fields: string[] = rows.flatMap((row) => Object.keys(row)),
+) {
+  const queries: RecordedQuery[] = [];
+  const select = selector(rows, fields);
+
+  const resolver = async ({ signal, ...query }: ResolverQuery) => {
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    queries.push(structuredClone(query));
+    const { page, pageSize } = query;
+    const matched = select(query);
     return { rows: matched.slice(page * pageSize, (page + 1) * pageSize), total: matched.length };
+  };
+
+  return { resolver, queries };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cursor paging (m3.md 3.19). The query has no page number: it carries the `nextCursor` of the previous answer,
+// and the first page has none. The types are copied until @8sk-tty/distill exports CursorResolverQuery / Result.
+
+export interface CursorResolverQuery extends Omit<ResolverQuery, "page"> {
+  /** Absent on the first page; otherwise exactly the `nextCursor` the resolver returned. */
+  cursor?: string;
+}
+
+export interface CursorResolverResult {
+  rows: Row[];
+  /** `null` on the last page. */
+  nextCursor: string | null;
+  total?: number;
+}
+
+/** The whole query as received, minus the signal. Anything else the Renderer sends (a `transform`, say) is kept. */
+export type RecordedCursorQuery = Omit<CursorResolverQuery, "signal">;
+
+const CURSOR_PREFIX = "c:";
+
+/**
+ * A cursor resolver over `rows`, plus the log of its queries (cursor included, in call order).
+ * The cursor is opaque to the Renderer; here it is `c:<offset>` into the filtered, sorted rows, and a cursor
+ * that is not one this resolver handed out throws. `withTotal: false` leaves `total` out of the answer.
+ */
+export function recordedCursorResolver(
+  rows: Row[],
+  /** The columns a query may name. Pass it when `rows` is empty. */
+  fields: string[] = rows.flatMap((row) => Object.keys(row)),
+  { withTotal = true }: { withTotal?: boolean } = {},
+) {
+  const queries: RecordedCursorQuery[] = [];
+  const select = selector(rows, fields);
+
+  const resolver = async ({
+    signal,
+    ...query
+  }: CursorResolverQuery): Promise<CursorResolverResult> => {
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    queries.push(structuredClone(query));
+    const { cursor, pageSize } = query;
+    const matched = select(query);
+    let offset = 0;
+    if (cursor !== undefined) {
+      const digits = cursor.startsWith(CURSOR_PREFIX) ? cursor.slice(CURSOR_PREFIX.length) : "";
+      offset = /^[0-9]+$/.test(digits) ? Number(digits) : Number.NaN;
+      if (Number.isNaN(offset) || offset > matched.length)
+        throw new Error(`unknown cursor: ${cursor}`);
+    }
+    const end = offset + pageSize;
+    return {
+      rows: matched.slice(offset, end),
+      nextCursor: end < matched.length ? `${CURSOR_PREFIX}${end}` : null,
+      ...(withTotal ? { total: matched.length } : {}),
+    };
   };
 
   return { resolver, queries };

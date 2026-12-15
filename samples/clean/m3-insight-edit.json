@@ -1,0 +1,225 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.3.0",
+  "meta": {
+    "title": "M3 insight and review",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo",
+    "period": {
+      "from": "2026-01-01",
+      "to": "2026-06-30"
+    },
+    "author": "Analytics team"
+  },
+  "report": {
+    "cover": false,
+    "pageNumbers": true
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "rate",
+          "label": "Conversion rate",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "sales": 120,
+          "cost": 80,
+          "rate": 2.1
+        },
+        {
+          "month": "2026-02-01",
+          "sales": 135,
+          "cost": 85,
+          "rate": 2.4
+        },
+        {
+          "month": "2026-03-01",
+          "sales": 150,
+          "cost": 90,
+          "rate": 2.2
+        },
+        {
+          "month": "2026-04-01",
+          "sales": 142,
+          "cost": 92,
+          "rate": 2.8
+        },
+        {
+          "month": "2026-05-01",
+          "sales": 168,
+          "cost": 95,
+          "rate": 3.1
+        },
+        {
+          "month": "2026-06-01",
+          "sales": 181,
+          "cost": 99,
+          "rate": 3
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "evidence",
+        "type": "section",
+        "title": "Evidence",
+        "children": [
+          {
+            "id": "sales-chart",
+            "type": "chart",
+            "title": "Sales trend",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "line",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ]
+            }
+          },
+          {
+            "id": "cost-table",
+            "type": "table",
+            "title": "Cost table",
+            "dataset": "monthly",
+            "props": {
+              "columns": [
+                "month",
+                "cost"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "reading",
+        "type": "section",
+        "title": "Reading",
+        "props": {
+          "collapsible": true,
+          "defaultOpen": false
+        },
+        "children": [
+          {
+            "id": "insight-ai",
+            "type": "insight",
+            "title": "AI reading",
+            "props": {
+              "summary": "# Summary\n\nSales **rose** in every month; cost rose more slowly.",
+              "format": "markdown",
+              "highlights": [
+                {
+                  "text": "Sales up *51 percent* since January."
+                }
+              ],
+              "concerns": [
+                {
+                  "text": "Cost growth is close to sales growth in April."
+                }
+              ],
+              "refs": [
+                {
+                  "blockId": "sales-chart",
+                  "label": "Sales trend"
+                },
+                {
+                  "blockId": "cost-table",
+                  "label": "Cost table"
+                }
+              ],
+              "reviewStatus": "ai"
+            }
+          },
+          {
+            "id": "insight-reviewed",
+            "type": "insight",
+            "title": "Reviewed reading",
+            "props": {
+              "summary": "Sales and cost both rose; margin held.",
+              "highlights": [
+                {
+                  "text": "Margin stayed above 40 percent."
+                }
+              ],
+              "reviewStatus": "reviewed"
+            }
+          },
+          {
+            "id": "insight-edited",
+            "type": "insight",
+            "title": "Edited reading",
+            "props": {
+              "summary": "Sales rose; cost followed. (edited)",
+              "highlights": [
+                {
+                  "text": "Edited highlight."
+                }
+              ],
+              "concerns": null,
+              "reviewStatus": "edited",
+              "original": {
+                "summary": "Sales rose; cost followed.",
+                "highlights": [
+                  {
+                    "text": "Original highlight."
+                  }
+                ],
+                "concerns": null,
+                "format": "text"
+              }
+            }
+          },
+          {
+            "id": "callout-ai",
+            "type": "callout",
+            "props": {
+              "tone": "info",
+              "body": "AI callout waiting for review.",
+              "reviewStatus": "ai"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

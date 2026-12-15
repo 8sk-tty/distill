@@ -26,7 +26,28 @@
     },
     "narrow-overrides": {},
     "section-print-long": {},
-    "section-print-many": {}
+    "section-print-many": {},
+    "m3-parts": {
+      "pending": true
+    },
+    "m3-charts": {
+      "pending": true
+    },
+    "m3-tables": {
+      "pending": true,
+      "resolvers": [
+        "audit-log"
+      ]
+    },
+    "m3-collapse-report": {
+      "pending": true
+    },
+    "m3-rtl-ar": {
+      "pending": true
+    },
+    "m3-insight-edit": {
+      "pending": true
+    }
   },
   "compat": {
     "unknown-block": {
@@ -87,6 +108,25 @@
       "renderer": [
         "unsupported_mode"
       ]
+    },
+    "m3-charts-hidden-series": {
+      "sample": "clean/m3-charts",
+      "mode": "report",
+      "renderer": [],
+      "state": {
+        "hiddenSeries": {
+          "combo": [
+            "cost"
+          ]
+        }
+      },
+      "pending": true
+    },
+    "m3-tables-row-detail": {
+      "sample": "clean/m3-tables",
+      "mode": "report",
+      "renderer": [],
+      "pending": true
     }
   }
 }

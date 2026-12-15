@@ -12,7 +12,17 @@ export interface Manifest {
     { parser: string[]; rendererVersion?: string; parserWithVersion?: string[] }
   >;
   reserved: Record<string, { renderer: string[] }>;
-  props: Record<string, { sample: string; mode: string; renderer: string[] }>;
+  props: Record<
+    string,
+    {
+      sample: string;
+      mode: string;
+      renderer: string[];
+      /** A DistillState to start from (M3: `hiddenSeries`, `openSections`). */
+      state?: Record<string, unknown>;
+      pending?: boolean;
+    }
+  >;
 }
 
 /** The manifest without pending samples, so no spec enumerates a sample whose feature has not landed. */
