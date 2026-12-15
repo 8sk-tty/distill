@@ -393,6 +393,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           chartType={chartType as "pie" | "donut"}
           drawn={drawnSlices}
           label={figureName(seriesLabels.slice(0, 1))}
+          centerValueName={messages.centerValueLabel}
         />
       );
     } else {

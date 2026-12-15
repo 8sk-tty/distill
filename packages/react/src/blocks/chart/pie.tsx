@@ -2,6 +2,7 @@
 // the value and the percent, and the donut's centre value. The percent is only what `percentField` holds (R1).
 import { Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { Formatters, Tier } from "../../types.ts";
+import { useId } from "react";
 import { ANIMATION_MS, GRID, seriesColor, type ChartProps } from "./logic.ts";
 import { pieTooltipLines, type PieSlice } from "./pie-logic.ts";
 
@@ -19,6 +20,8 @@ export interface PiePlotProps {
   screenHeight: number;
   /** The name of the figure (`aria-label`). */
   label: string;
+  /** What a screen reader hears for a centre value that has no label of its own (`messages.centerValueLabel`). */
+  centerValueName: string;
   plotRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -56,6 +59,7 @@ function PieTooltipContent(props: {
 
 export function PiePlot(p: PiePlotProps) {
   const { printSize, animate, tier } = p;
+  const centreId = useId();
   const data = p.drawn.map((s) => ({ ...s, fill: seriesColor(s.colorIndex, p.colorCount) }));
   const chart = (size?: { width: number; height: number }) => (
     <PieChart
@@ -100,6 +104,8 @@ export function PiePlot(p: PiePlotProps) {
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen: a `div` with `role="img"` wraps the SVG plot; `<img>` cannot contain it
         role="img"
         aria-label={p.label}
+        // The centre sits outside the figure (see above); the description links it back, so it is read with the figure.
+        aria-describedby={centre !== undefined ? centreId : undefined}
         data-distill-chart-plot=""
         style={
           printSize
@@ -117,9 +123,12 @@ export function PiePlot(p: PiePlotProps) {
       </div>
       {centre !== undefined && (
         <div
+          id={centreId}
           data-distill-chart-center=""
           className="ds:pointer-events-none ds:absolute ds:inset-0 ds:flex ds:flex-col ds:items-center ds:justify-center ds:text-center"
         >
+          {/* With a label, the label says what the number is; without one, the number is named for a screen reader. */}
+          {centre.label === undefined && <span className="ds:sr-only">{p.centerValueName}</span>}
           <span className="ds:text-xl ds:font-semibold ds:text-(color:--ds-card-fg)">
             {centre.value}
           </span>

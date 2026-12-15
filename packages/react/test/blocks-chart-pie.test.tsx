@@ -384,6 +384,26 @@ describe("pie / donut markup", () => {
     }
   });
 
+  test("the centre value is named for a screen reader: label, else the centreValueLabel message", () => {
+    const msg = getMessages("ja-JP").centerValueLabel;
+    const noLabel = renderChart({
+      props: { ...donutProps, centerValue: { value: 1000 } },
+      columns: regionColumns,
+      rows: regionRows,
+    });
+    const centre = /<div[^>]*data-distill-chart-center[^>]*>(.*?)<\/div>/.exec(noLabel);
+    expect(centre?.[1]).toMatch(new RegExp('<span class="ds:sr-only">' + msg + "</span>"));
+    // the figure is linked to it, so its description is read with the figure
+    const id = /<div[^>]*\bid="([^"]+)"[^>]*data-distill-chart-center/.exec(noLabel)?.[1];
+    expect(id).toBeDefined();
+    expect(/<div[^>]*role="img"[^>]*>/.exec(noLabel)?.[0]).toContain(
+      'aria-describedby="' + id + '"',
+    );
+    // with a label, the label already says what the number is
+    const labelled = renderChart({ props: donutProps, columns: regionColumns, rows: regionRows });
+    expect(labelled).not.toContain(msg);
+  });
+
   test("a donut without centerValue has no centre element", () => {
     const html = renderChart({
       props: { ...donutProps, centerValue: undefined },
