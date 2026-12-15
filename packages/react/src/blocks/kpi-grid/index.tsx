@@ -4,14 +4,51 @@ import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, Formatters, SettleStatus } from "../../types.ts";
+import { Bdi } from "../../ui/bdi.tsx";
+import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import { presentText } from "../present-text.ts";
-import { comparisonDirection, pickComparison, SENTIMENT_TEXT_CLASS } from "./logic.ts";
+import {
+  ACHIEVEMENT_FORMAT,
+  achievementFill,
+  comparisonDirection,
+  hasTruncatedComparisons,
+  MAX_COMPARISONS,
+  pickComparisons,
+  SENTIMENT_TEXT_CLASS,
+  SPARKLINE_HEIGHT,
+  SPARKLINE_WIDTH,
+  sparklinePath,
+} from "./logic.ts";
 
 interface KpiGridProps {
   items: KpiItem[];
 }
 
 const ARROW = { up: "▲", down: "▼" } as const;
+
+/** The trend line: a polyline of the series in the first series colour; no numbers, no axes. */
+function Sparkline({ values }: { values: readonly (number | null)[] }) {
+  const d = sparklinePath(values);
+  if (d === "") return null;
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      data-distill-sparkline
+      viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}
+      preserveAspectRatio="none"
+      className="ds:mt-1.5 ds:block ds:h-6 ds:w-full ds:fill-none ds:stroke-(color:--ds-series-1)"
+    >
+      <path
+        d={d}
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
 
 function KpiCard({
   item,
@@ -22,38 +59,72 @@ function KpiCard({
   format: Formatters;
   messages: Messages;
 }) {
-  const picked = pickComparison(item);
-  const direction = picked === undefined ? "flat" : comparisonDirection(picked.comparison.value);
+  const comparisons = pickComparisons(item);
+  const target = item.target;
   return (
     <li className="ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-3 ds:py-2.5">
       <span className="ds:block ds:text-xs ds:text-muted-fg ds:wrap-anywhere">{item.label}</span>
       <span className="ds:block ds:text-xl ds:leading-tight ds:font-semibold ds:[font-variant-numeric:tabular-nums] ds:wrap-anywhere">
-        {format.number(item.value, item.format)}
+        <Bdi>{format.number(item.value, item.format)}</Bdi>
       </span>
-      {picked !== undefined && (
-        <span
-          data-sentiment={picked.sentiment}
-          className={`ds:mt-0.5 ds:flex ds:flex-wrap ds:items-baseline ds:gap-x-1.5 ds:text-xs ds:font-semibold ds:[font-variant-numeric:tabular-nums] ${SENTIMENT_TEXT_CLASS[picked.sentiment]}`}
-        >
-          {picked.comparison.label !== undefined && (
-            <span className="ds:font-normal ds:text-muted-fg">{picked.comparison.label}</span>
-          )}
-          <span>
-            {/* The arrow shows the direction of the change; the colour shows the sentiment. The number carries its own sign. */}
-            {direction !== "flat" && (
-              <>
-                <span aria-hidden="true" className="ds:me-0.5 ds:text-[0.8em]">
-                  {ARROW[direction]}
-                </span>
-                <span className="ds:sr-only">
-                  {direction === "up" ? messages.kpiIncrease : messages.kpiDecrease}
-                </span>
-              </>
+      {comparisons.map((picked, i) => {
+        const direction = comparisonDirection(picked.comparison.value);
+        return (
+          <span
+            key={i}
+            data-sentiment={picked.sentiment}
+            className={`ds:mt-0.5 ds:flex ds:flex-wrap ds:items-baseline ds:gap-x-1.5 ds:text-xs ds:font-semibold ds:[font-variant-numeric:tabular-nums] ${SENTIMENT_TEXT_CLASS[picked.sentiment]}`}
+          >
+            {picked.comparison.label !== undefined && (
+              <span dir="auto" className="ds:font-normal ds:text-muted-fg">
+                {picked.comparison.label}
+              </span>
             )}
-            {format.number(picked.comparison.value, picked.format)}
+            <span>
+              {/* The arrow shows the direction of the change; the colour shows the sentiment. The number carries its own sign. */}
+              {direction !== "flat" && (
+                <>
+                  <span aria-hidden="true" className="ds:me-0.5 ds:text-[0.8em]">
+                    {ARROW[direction]}
+                  </span>
+                  <span className="ds:sr-only">
+                    {direction === "up" ? messages.kpiIncrease : messages.kpiDecrease}
+                  </span>
+                </>
+              )}
+              <Bdi>{format.number(picked.comparison.value, picked.format)}</Bdi>
+            </span>
           </span>
+        );
+      })}
+      {target !== undefined && (
+        <span className="ds:mt-1 ds:flex ds:flex-wrap ds:items-baseline ds:gap-x-1.5 ds:text-xs ds:text-muted-fg ds:[font-variant-numeric:tabular-nums]">
+          <span dir="auto">{target.label ?? messages.kpiTarget}</span>
+          <Bdi>{format.number(target.value, target.format ?? item.format)}</Bdi>
+          {target.achievement !== undefined && (
+            <span className="ds:ms-auto">
+              {messages.kpiAchievement}{" "}
+              <Bdi>{format.number(target.achievement, ACHIEVEMENT_FORMAT)}</Bdi>
+            </span>
+          )}
         </span>
       )}
+      {target?.achievement !== undefined && (
+        <span
+          aria-hidden="true"
+          className="ds:mt-1 ds:block ds:h-1.5 ds:overflow-hidden ds:rounded-full ds:bg-(--ds-muted)"
+        >
+          <span
+            data-distill-achievement-bar
+            aria-hidden="true"
+            style={{
+              inlineSize: `${Math.round(achievementFill(target.achievement) * 1000) / 10}%`,
+            }}
+            className="ds:block ds:h-full ds:rounded-full ds:bg-(--ds-series-1)"
+          />
+        </span>
+      )}
+      {item.sparkline !== undefined && <Sparkline values={item.sparkline.values} />}
     </li>
   );
 }
@@ -123,6 +194,19 @@ export function KpiGrid({
   useEffect(() => {
     latest.current(status);
   }, [status, items, mode, target, tier, wKey]);
+
+  // One diagnostic per item whose comparisons were cut (reported after commit, never while rendering).
+  const diagnose = useBlockDiagnostic(block.id);
+  useEffect(() => {
+    items.forEach((item, index) => {
+      if (!hasTruncatedComparisons(item)) return;
+      diagnose({
+        code: "kpi_comparisons_truncated",
+        field: ["props", "items", index, "comparisons"],
+        message: `kpi_grid "${block.id}": item ${index} has ${item.comparisons?.length} comparisons; only the first ${MAX_COMPARISONS} are shown`,
+      });
+    });
+  }, [items, diagnose, block.id]);
 
   // Narrow box → 2 columns; otherwise as many columns as fit. Classes are literal for the scanner.
   const columns =

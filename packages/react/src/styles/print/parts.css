@@ -1,1 +1,28 @@
-/* Print rules for shared parts (the frame, source / footnote, callout, image). Owner: T2. Inside @layer distill.base like the rest of the print stylesheet (ADR 0003). */
+/*
+ * Print rules for shared parts: the source / footnote lines, the callout, the image, the divider
+ * (m3.md §3.5-3.8). Owner: T2. Inside @layer distill.base like the rest of the print stylesheet (ADR 0003).
+ * The rules touch only the Distill print tree, so they apply under every print path.
+ */
+@layer distill.base {
+  @media print {
+    /* The source / footnote lines belong to the block above them: never start a page with them when the
+       block they describe fits on the previous one. `break-before: avoid` asks for that; the block itself
+       is `break-inside: avoid` where it is a figure, a callout or a KPI grid. */
+    .ds-root[data-distill-target="print"] [data-distill-notes] {
+      break-before: avoid;
+      break-inside: avoid;
+    }
+
+    /* A picture never splits across pages and never grows past the column. */
+    .ds-root[data-distill-target="print"] [data-distill-block] img {
+      max-inline-size: 100%;
+      break-inside: avoid;
+    }
+
+    /* Tone background and the inline-start line are the callout's meaning: keep them on paper. */
+    .ds-root[data-distill-target="print"] aside[role="note"] {
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+  }
+}
