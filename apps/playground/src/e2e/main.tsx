@@ -14,7 +14,7 @@
 // M3 (v0.3) additions, parsed by url-props.ts (the unit test lists every value):
 //   palette= colorScheme= dir= density= editable=1 reviewBadge=1   passed to DistillRenderer as they are
 //   hiddenSeries=<json> openSections=<json>                         the initial `defaultState` (same shapes as manifest `props` state)
-//   cursor=1|no-total   serve `paging: "cursor"` datasets from e2e/fixtures/resolver.ts (window.__distill.cursorQueries logs each query)
+//   cursor=paged|no-total   (1 = paged) serve `paging: "cursor"` datasets from e2e/fixtures/resolver.ts (window.__distill.cursorQueries logs each query)
 //   editable=1          also passes an `onBlockEdit` host that applies the edit with applyBlockEdit (window.__distill.edits logs each one);
 //                       editFail=1 makes it reject, editDelayMs=<ms> makes it answer late
 // The parent exposes `window.__distillParent` (rerender / setState / renders) and, for scenarios, a toolbar
@@ -63,7 +63,7 @@ declare global {
       /** Sort, purpose and filters of every resolver call (same index as resolverCalls). */
       resolverQueries: { sort: unknown; purpose: string; filters: unknown }[];
       // Additive (M3)
-      /** Every query of the cursor resolver (cursor=1), by sourceKey, in call order. */
+      /** Every query of the cursor resolver (cursor=paged), by sourceKey, in call order. */
       cursorQueries: Record<string, RecordedCursorQuery[]>;
       /** Every edit the onBlockEdit host (editable=1) received; `ok` is false when it rejected. */
       edits: { edit: BlockEdit; ok: boolean; reason?: string }[];

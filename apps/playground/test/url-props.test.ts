@@ -88,12 +88,13 @@ describe("readUrlProps: host flags (edit and cursor)", () => {
     expect(readUrlProps("?editFail=true").editFail).toBe(false);
   });
 
-  test("cursor=1 turns the paged cursor resolver on, cursor=no-total leaves out total", () => {
+  test("cursor=paged (or 1) turns the paged cursor resolver on, cursor=no-total leaves out total", () => {
+    expect(readUrlProps("?cursor=paged").cursor).toBe("paged");
     expect(readUrlProps("?cursor=1").cursor).toBe("paged");
     expect(readUrlProps("?cursor=no-total").cursor).toBe("no-total");
   });
 
-  test.each(["0", "", "on", "paged", "NO-TOTAL"])("cursor=%p is off", (v) => {
+  test.each(["0", "", "on", "Paged", "NO-TOTAL"])("cursor=%p is off", (v) => {
     expect(readUrlProps(`?cursor=${v}`).cursor).toBeNull();
   });
 });

@@ -173,8 +173,8 @@ export function recordedResolver(
 
 // ---------------------------------------------------------------------------------------------------------------
 // Cursor paging (m3.md 3.19). The query has no page number: it carries the `nextCursor` of the previous answer,
-// and the first page has none. Copied like the types above; the playground e2e page (cursor=1) hands this resolver to the
-// Renderer as a CursorResolver, so `pnpm typecheck` fails when they drift from CursorResolverQuery / Result of @8sk-tty/distill.
+// and the first page has none. Copied like the types above; the playground e2e page (cursor=paged) hands this resolver to the
+// Renderer as a CursorResolver, so `pnpm typecheck` catches most drift from CursorResolverQuery / Result of @8sk-tty/distill.
 
 export interface CursorResolverQuery extends Omit<ResolverQuery, "page"> {
   /** Absent on the first page; otherwise exactly the `nextCursor` the resolver returned. */

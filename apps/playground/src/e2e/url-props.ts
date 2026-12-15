@@ -7,7 +7,7 @@
 //   openSections=<json>        {"<section id>":true|false}         -> defaultState.openSections
 //                              (the same shapes as `state` in samples/manifest.json `props`)
 // Host behaviour that is not a Renderer prop (the page acts on it):
-//   cursor=1|no-total          serve `paging: "cursor"` datasets from e2e/fixtures/resolver.ts (no-total: no `total`)
+//   cursor=paged|no-total      serve `paging: "cursor"` datasets from e2e/fixtures/resolver.ts (no-total: no `total`; 1 = paged)
 //   editFail=1                 the onBlockEdit host rejects instead of applying the edit
 //   editDelayMs=<0..60000>     the onBlockEdit host answers after this long
 import type { DistillRendererProps, DistillState, PalettePreset } from "@8sk-tty/distill";
@@ -102,7 +102,8 @@ export function readUrlProps(search: string): UrlProps {
   const editDelayMs = /^[0-9]+$/.test(delay) ? Number(delay) : 0;
   return {
     props,
-    cursor: cursor === "1" ? "paged" : cursor === "no-total" ? "no-total" : null,
+    cursor:
+      cursor === "1" || cursor === "paged" ? "paged" : cursor === "no-total" ? "no-total" : null,
     editFail: p.get("editFail") === "1",
     editDelayMs: editDelayMs <= MAX_EDIT_DELAY_MS ? editDelayMs : 0,
   };
