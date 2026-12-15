@@ -52,7 +52,7 @@ Distill は、集計済みデータと AI の考察テキストを 1 つの JSON
 - 自動 PDF の対応ブラウザは Chromium とし、`apps/example-next` の `/print` ルートと Playwright のスクリプトで確認する（v0.1 の完了条件）
 - データの正しさ（集計値、考察と数値の一致）は利用者の責任。v0.6 の insight の数値照合（claims）は、食い違いを警告するだけで、データは直さない（2026-12-12 訂正: 版はロードマップに合わせる）
 
-## 追補（2026-12-10、状態: 提案。v1.0 までの設計の PR のマージで承認）
+## 追補（2026-12-10、状態: 承認（2026-12-14、ユーザーが一括で承認））
 「毎回同じ結果」の範囲の「前提として固定するもの」を次のとおり改める（`docs/design/v1/m3.md` の 7 章の項目 3a・3b）。
 - Renderer の設定は「Renderer の props のすべて」と読む。M3 で足す `palette`・`colorScheme`・`allowDocumentTheme`・`density`・`dir`・`messages`・`imageOrigins`・`editable`・`reviewBadge` も含む。
 - 閲覧環境のうち次の 2 つを、描画を変えてよい入力に加える。どちらも印刷 3 経路（印刷ボタン・`target="print"`・Ctrl+P）の結果を変えない。
