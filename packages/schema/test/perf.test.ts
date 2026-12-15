@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { IMAGE_SRC_MAX } from "../src/blocks/props.ts";
 import { safeParseDocument } from "../src/index.ts";
 
 // Provisional budget (docs/status.md): a 50k-row inline document. The number is logged for the record.
@@ -34,6 +35,32 @@ test("parses a 50,000-row inline dataset", () => {
   const r = safeParseDocument(doc);
   const ms = performance.now() - t0;
   console.log(`safeParseDocument 50k rows: ${ms.toFixed(0)} ms`);
+  expect(r.diagnostics).toEqual([]);
+  expect(ms).toBeLessThan(3000);
+});
+
+// Several images at the longest allowed `src` (3,000,000 characters each): the regex on a long
+// base64 string must not be slow, and the block stays valid with no diagnostics.
+test("parses a document with large data-URI images", () => {
+  const prefix = "data:image/png;base64,";
+  const src = prefix + "A".repeat(IMAGE_SRC_MAX - prefix.length);
+  const doc = {
+    version: "1",
+    meta: { title: "perf" },
+    root: {
+      id: "root",
+      type: "grid",
+      children: Array.from({ length: 4 }, (_, i) => ({
+        id: `img${i}`,
+        type: "image",
+        props: { src, alt: "" },
+      })),
+    },
+  };
+  const t0 = performance.now();
+  const r = safeParseDocument(doc);
+  const ms = performance.now() - t0;
+  console.log(`safeParseDocument 4 images of ${IMAGE_SRC_MAX} chars: ${ms.toFixed(0)} ms`);
   expect(r.diagnostics).toEqual([]);
   expect(ms).toBeLessThan(3000);
 });

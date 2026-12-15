@@ -14,6 +14,7 @@ import {
   inlineDatasetSchema,
   isCellValueValid,
   refDatasetSchema,
+  type ColumnType,
   urlDatasetSchema,
   type Dataset,
 } from "./dataset.ts";
@@ -36,6 +37,8 @@ import { checkFormatCombination, isSupportedUnit, type Format } from "./format.t
 import { compareSemver, isSemver } from "./semver.ts";
 import { colorSchemeSchema, paletteSchema, type DocumentTheme } from "./theme.ts";
 import { sanitizeTableSort } from "./sort.ts";
+import { opValueProblem } from "./compare.ts";
+import { checkTransform } from "./transform.ts";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -75,7 +78,7 @@ export type DiagnosticCode =
   | "locale_invalid"
   | "timezone_invalid"
   | "renderer_too_old"
-  // semantic (M3): declared here, reported by the semantic pass of the next task
+  // semantic (M3): reported by the semantic pass (`checkTree`); tolerant mode drops the part, strict mode fails
   | "insight_ref_not_found"
   | "transform_invalid"
   | "conditional_format_invalid"
@@ -300,7 +303,7 @@ interface UnitResult<T> {
   /** Unknown keys stripped in tolerant mode. */
   ignored: Issue[];
   /** Fields removed in tolerant mode (e.g. an invalid `format`). */
-  dropped: { path: DiagnosticPath; issues: Issue[] }[];
+  dropped: { path: DiagnosticPath; issues: Issue[]; unknown: boolean }[];
 }
 
 function shallowCopy(v: unknown): unknown {
@@ -338,22 +341,42 @@ function makeWritable(root: unknown, path: readonly PropertyKey[], copied: WeakS
   }
 }
 
-/** An `invalid_value` issue on a string for an enum with several members: a value a newer document may use. */
+/**
+ * An `invalid_value` issue on a string for an enum with several members: a value a newer document
+ * may use. Inside a union (`when` is one of two shapes) the issue comes wrapped in an
+ * `invalid_union`: the value is unknown when every branch rejects the same string field for its
+ * own list of values (a `between` with a bad `value` is not: that branch accepts the `op`).
+ */
 function isUnknownEnumValue(raw: unknown, issue: Issue): boolean {
-  return (
-    issue.code === "invalid_value" &&
-    issue.values.length > 1 &&
-    typeof getAt(raw, issue.path) === "string"
-  );
+  if (issue.code === "invalid_value")
+    return issue.values.length > 1 && typeof getAt(raw, issue.path) === "string";
+  if (issue.code !== "invalid_union") return false;
+  const branches = issue.errors as Issue[][];
+  const [first, ...rest] = branches;
+  if (first === undefined || rest.length === 0) return false;
+  return first.some((candidate) => {
+    if (candidate.code !== "invalid_value") return false;
+    const at = JSON.stringify(candidate.path);
+    const values = new Set<unknown>(candidate.values);
+    for (const branch of rest) {
+      const match = branch.find((i) => i.code === "invalid_value" && JSON.stringify(i.path) === at);
+      if (match?.code !== "invalid_value") return false;
+      for (const v of match.values) values.add(v);
+    }
+    return values.size > 1 && typeof getAt(raw, [...issue.path, ...candidate.path]) === "string";
+  });
 }
 
+/** Deletes a key of an object, or an element of an array (the later elements move up). */
 function deleteAt(root: unknown, path: readonly PropertyKey[]): void {
   let cur: unknown = root;
   for (let i = 0; i < path.length - 1; i++) {
     if (!isPlainObject(cur) && !Array.isArray(cur)) return;
     cur = (cur as Record<PropertyKey, unknown>)[path[i] as PropertyKey];
   }
-  if (isPlainObject(cur)) delete cur[path[path.length - 1] as string];
+  const last = path[path.length - 1];
+  if (isPlainObject(cur)) delete cur[last as string];
+  else if (Array.isArray(cur) && typeof last === "number") cur.splice(last, 1);
 }
 
 function getAt(root: unknown, path: readonly PropertyKey[]): unknown {
@@ -369,7 +392,17 @@ type Repair =
   | { path: PropertyKey[]; action: "delete" }
   | { path: PropertyKey[]; action: "set"; value: unknown };
 
-type RepairMode = "default" | "none" | "fields" | "grid" | "switch" | "stack" | "section" | "table";
+type RepairMode =
+  | "default"
+  | "none"
+  | "fields"
+  | "grid"
+  | "switch"
+  | "stack"
+  | "section"
+  | "table"
+  | "chart"
+  | "kpi";
 
 /** A container's own optional fields that can be dropped without losing the container. */
 const CONTAINER_DROPPABLE = new Set([
@@ -387,6 +420,10 @@ const CONTAINER_DROPPABLE = new Set([
  * (grid, switch, stack, section) also drops its own invalid fields instead of falling back with all
  * its children. A table drops an invalid v0.2 option, which v0.1 ignored altogether. Any block
  * drops an invalid `source`, `footnote`, `transform`, `layout.rowSpan` or `layout.minHeight` (v0.3).
+ * A v0.3 display option costs only itself (a table's `groupBy`, `rowDetail`, one conditional
+ * format; a chart's `axes`, `referenceLines`, `annotations`, `percentField`, `centerValue`, `alt`,
+ * a series' `type` and `axis`; a KPI item's `target` and `sparkline`). The options that already
+ * existed in v0.2 keep falling back.
  */
 function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
   if (mode === "none") return undefined;
@@ -396,8 +433,11 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
     if (path.length === 2) return { path: path.slice(0, 2), action: "set", value: {} };
     return { path: path.slice(0, 3), action: "set", value: null };
   }
-  const i = path.lastIndexOf("format");
-  if (i >= 0) return { path: path.slice(0, i + 1), action: "delete" };
+  // A `format` field, not a record key that happens to be called "format" (a column of that name in
+  // `totalRow.values` or in a subtotal's `values`).
+  for (let i = path.length - 1; i >= 0; i--)
+    if (path[i] === "format" && path[i - 1] !== "values")
+      return { path: path.slice(0, i + 1), action: "delete" };
   // Every block: a bad caption line (v0.3 `source`, `footnote`), a bad `transform` or a bad v0.3
   // grid hint costs only itself (a container keeps its children).
   if (path[0] === "source" || path[0] === "footnote" || path[0] === "transform")
@@ -405,6 +445,8 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
   if (path[0] === "layout" && (path[1] === "rowSpan" || path[1] === "minHeight"))
     return { path: path.slice(0, 2), action: "delete" };
   if (mode === "table") return path[0] === "props" ? repairTableProp(path) : undefined;
+  if (mode === "chart") return path[0] === "props" ? repairChartProp(path) : undefined;
+  if (mode === "kpi") return path[0] === "props" ? repairKpiProp(path) : undefined;
   if (CONTAINERS.has(mode)) {
     const top = path[0];
     if (typeof top === "string" && CONTAINER_DROPPABLE.has(top))
@@ -419,12 +461,28 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
   return undefined;
 }
 
-/** Drops the smallest invalid part of `totalRow`, `frozenColumns`, `mobile` or `csv`. */
+/**
+ * Drops the smallest invalid part of a table option: `totalRow`, `frozenColumns`, `mobile`, `csv`,
+ * `groupBy`, `conditionalFormats` or `rowDetail`. A conditional format costs only its own entry;
+ * a subtotal value only itself (so the subtotals keep their positions).
+ */
 function repairTableProp(path: readonly PropertyKey[]): Repair | undefined {
   switch (path[1]) {
     case "frozenColumns":
     case "mobile":
     case "csv":
+    case "rowDetail":
+      return { path: path.slice(0, 2), action: "delete" };
+    case "conditionalFormats":
+      return {
+        path: path.slice(0, typeof path[2] === "number" ? 3 : 2),
+        action: "delete",
+      };
+    case "groupBy":
+      if (path[2] === "subtotals" && typeof path[3] === "number" && path[4] === "values")
+        return path.length > 5
+          ? { path: path.slice(0, 6), action: "delete" }
+          : { path: path.slice(0, 2), action: "delete" };
       return { path: path.slice(0, 2), action: "delete" };
     case "totalRow":
       if (path[2] === "label") return { path: path.slice(0, 3), action: "delete" };
@@ -434,6 +492,40 @@ function repairTableProp(path: readonly PropertyKey[]): Repair | undefined {
     default:
       return undefined;
   }
+}
+
+const CHART_OPTIONS = new Set([
+  "axes",
+  "referenceLines",
+  "annotations",
+  "percentField",
+  "centerValue",
+  "alt",
+]);
+
+/** Drops an invalid chart display option (v0.3), or a series' own `type` / `axis`; not `chartType`, `x` or `series`. */
+function repairChartProp(path: readonly PropertyKey[]): Repair | undefined {
+  const option = path[1];
+  if (typeof option === "string" && CHART_OPTIONS.has(option))
+    return { path: path.slice(0, 2), action: "delete" };
+  if (
+    option === "series" &&
+    typeof path[2] === "number" &&
+    (path[3] === "type" || path[3] === "axis")
+  )
+    return { path: path.slice(0, 4), action: "delete" };
+  return undefined;
+}
+
+/** Drops an invalid KPI `target` or `sparkline` (v0.3); the item keeps its value. */
+function repairKpiProp(path: readonly PropertyKey[]): Repair | undefined {
+  if (
+    path[1] === "items" &&
+    typeof path[2] === "number" &&
+    (path[3] === "target" || path[3] === "sparkline")
+  )
+    return { path: path.slice(0, 4), action: "delete" };
+  return undefined;
 }
 
 function setAt(root: unknown, path: readonly PropertyKey[], value: unknown): void {
@@ -498,12 +590,22 @@ function validateUnit<T>(
       e.issues.push(issue);
       byPath.set(k, e);
     });
-    for (const { repair, issues: its } of byPath.values()) {
+    // The issues come in document order. Repair last-first, so that removing an array element does
+    // not move the next one to remove; report first-first.
+    const entries = [...byPath.values()];
+    const batch = entries.map(({ repair, issues: its }) => ({
+      path: repair.path as DiagnosticPath,
+      issues: its,
+      // Read before any repair. A plain enum field is dropped as `field_dropped` (as it always was);
+      // a value inside a union (a newer `when.op`) is `unknown_value`: its entry is the smallest part.
+      unknown: its.every((i) => i.code === "invalid_union" && isUnknownEnumValue(current, i)),
+    }));
+    for (const { repair } of entries.reverse()) {
       makeWritable(current, repair.path, copied);
       if (repair.action === "delete") deleteAt(current, repair.path);
       else setAt(current, repair.path, repair.value);
-      result.dropped.push({ path: repair.path as DiagnosticPath, issues: its });
     }
+    result.dropped.push(...batch);
   }
   result.issues = [];
   return result;
@@ -532,9 +634,9 @@ function reportRepairs(
           ? "Invalid row treated as empty"
           : "Invalid cell treated as missing"
         : "Invalid field dropped";
-    report(ctx, "field_dropped", [...base, ...d.path], `${what}: ${describeIssues(d.issues)}`, {
-      blockId,
-    });
+    // A value a newer document may use inside a union (an unknown `when.op`) is `unknown_value`.
+    const code = d.unknown ? "unknown_value" : "field_dropped";
+    report(ctx, code, [...base, ...d.path], `${what}: ${describeIssues(d.issues)}`, { blockId });
   }
 }
 
@@ -949,12 +1051,14 @@ const REPAIR_MODES: Partial<Record<BlockType, RepairMode>> = {
   stack: "stack",
   section: "section",
   table: "table",
+  chart: "chart",
+  kpi_grid: "kpi",
 };
 
 /**
  * `z.record` skips a "__proto__" key, which is a legal column key, so the values are rebuilt from
- * the input's own keys. In `totalRow`, other invalid values are already gone (and reported) at this
- * point; in a subtotal, any other invalid value has already made the table fall back.
+ * the input's own keys. In `totalRow` and in a subtotal, other invalid values are already gone (and
+ * reported) at this point.
  */
 function rebuildValues(
   ctx: Ctx,
@@ -1001,8 +1105,9 @@ function restoreTotalValues(
       blockId,
     );
 
-  // A subtotal is never repaired on its own (an invalid one falls the whole table back), so the
-  // parsed and the written lists line up by index.
+  // An invalid subtotal value is dropped on its own, like one in `totalRow`: the subtotal keeps its
+  // place in the list, so the parsed and the written lists line up by index. (When the whole
+  // `groupBy` is dropped, `getAt` finds nothing and there is nothing to rebuild.)
   const subtotals = getAt(data, ["props", "groupBy", "subtotals"]);
   const writtenSubtotals = getAt(raw, ["props", "groupBy", "subtotals"]);
   if (!Array.isArray(subtotals) || !Array.isArray(writtenSubtotals)) return;
@@ -1163,6 +1268,142 @@ function pathArray(nodePath: string): DiagnosticPath {
   return out;
 }
 
+/** The most characters a saved `original` may hold in total (m3.md 3.17); the same limit as `applyBlockEdit`. */
+const ORIGINAL_MAX = 20_000;
+
+/** Code points of `text`, counting no further than `limit + 1`. */
+function codePointCount(text: string, limit: number): number {
+  // A UTF-16 length is at least the code point count: a short string cannot be over the limit.
+  if (text.length <= limit) return text.length;
+  let n = 0;
+  for (const _ of text) if (++n > limit) break;
+  return n;
+}
+
+type ChartBlock = Extract<Block, { type: "chart" }>;
+type TableBlock = Extract<Block, { type: "table" }>;
+type ConditionalFormat = NonNullable<
+  NonNullable<TableBlock["props"]>["conditionalFormats"]
+>[number];
+
+/** Options that do not fit the chartType: ignored (dropped) with `chart_option_ignored` (m3.md 3.10). */
+function ignoreChartOptions(ctx: Ctx, b: ChartBlock, p: DiagnosticPath): void {
+  const props = b.props;
+  const base = [...p, "props"];
+  const round = props.chartType === "pie" || props.chartType === "donut";
+  const ignore = (path: DiagnosticPath, what: string) =>
+    report(
+      ctx,
+      "chart_option_ignored",
+      [...base, ...path],
+      `Chart "${b.id}": ${what} does not apply to a ${props.chartType} chart; ignored`,
+      { blockId: b.id },
+    );
+  if (round && props.series.length > 1) {
+    for (let i = 1; i < props.series.length; i++)
+      ignore(["series", i], `series ${i + 1} (a ${props.chartType} chart shows one series)`);
+    props.series = props.series.slice(0, 1);
+  }
+  const combo =
+    props.chartType === "bar" || props.chartType === "line" || props.chartType === "area";
+  props.series.forEach((series, i) => {
+    if (series.type !== undefined && !combo) {
+      ignore(["series", i, "type"], `"type" of series ${i + 1}`);
+      delete series.type;
+    }
+    if (series.axis !== undefined && round) {
+      ignore(["series", i, "axis"], `"axis" of series ${i + 1}`);
+      delete series.axis;
+    }
+  });
+  if (round && props.referenceLines !== undefined) {
+    ignore(["referenceLines"], "referenceLines");
+    delete props.referenceLines;
+  }
+  if (round && props.annotations !== undefined) {
+    ignore(["annotations"], "annotations");
+    delete props.annotations;
+  }
+  if (props.chartType === "pie" && props.centerValue !== undefined) {
+    ignore(["centerValue"], "centerValue");
+    delete props.centerValue;
+  }
+}
+
+/** Why a conditional format cannot apply to a column of `type`, or undefined when it can (m3.md 3.11). */
+function conditionalFormatProblem(rule: ConditionalFormat, type: ColumnType): string | undefined {
+  const problem = opValueProblem(rule.when.op, type, rule.when.value);
+  if (problem !== undefined) return problem;
+  if ((rule.style ?? "tone") === "tone")
+    return rule.tone === undefined ? 'style "tone" needs a tone' : undefined;
+  if (rule.max === undefined) return 'style "bar" needs a max';
+  const min = rule.min ?? 0;
+  return min < rule.max
+    ? undefined
+    : `style "bar" needs min < max (got min ${min}, max ${rule.max})`;
+}
+
+/**
+ * Conditional formats, `rowDetail` and `groupBy` against the table's columns (m3.md 3.11): each
+ * rule or column that cannot apply is dropped on its own (a rule is dropped whole).
+ */
+function checkTableOptions(
+  ctx: Ctx,
+  b: TableBlock,
+  p: DiagnosticPath,
+  columns: readonly { key: string; type: ColumnType }[],
+): void {
+  const props = b.props;
+  if (!props) return;
+  const base = [...p, "props"];
+  const typeOf = new Map(columns.map((c) => [c.key, c.type] as const));
+  const missing = (path: DiagnosticPath, key: string, what: string) =>
+    report(
+      ctx,
+      "column_not_found",
+      [...base, ...path],
+      `Table "${b.id}": ${what} refers to unknown column "${key}"; dropped`,
+      { blockId: b.id, forward: true },
+    );
+
+  if (props.conditionalFormats !== undefined) {
+    const kept: ConditionalFormat[] = [];
+    props.conditionalFormats.forEach((rule, i) => {
+      const at = ["conditionalFormats", i];
+      const type = typeOf.get(rule.column);
+      if (type === undefined)
+        return missing([...at, "column"], rule.column, "a conditional format");
+      const problem = conditionalFormatProblem(rule, type);
+      if (problem !== undefined)
+        return report(
+          ctx,
+          "conditional_format_invalid",
+          [...base, ...at],
+          `Table "${b.id}": conditional format dropped: ${problem}`,
+          { blockId: b.id },
+        );
+      kept.push(rule);
+    });
+    if (kept.length === 0) delete props.conditionalFormats;
+    else if (kept.length < props.conditionalFormats.length) props.conditionalFormats = kept;
+  }
+
+  if (props.rowDetail !== undefined) {
+    const kept: string[] = [];
+    props.rowDetail.columns.forEach((key, i) => {
+      if (typeOf.has(key)) kept.push(key);
+      else missing(["rowDetail", "columns", i], key, "the row detail");
+    });
+    if (kept.length === 0) delete props.rowDetail;
+    else if (kept.length < props.rowDetail.columns.length) props.rowDetail.columns = kept;
+  }
+
+  if (props.groupBy !== undefined && !typeOf.has(props.groupBy.field)) {
+    missing(["groupBy", "field"], props.groupBy.field, "the grouping");
+    delete props.groupBy;
+  }
+}
+
 /** Semantic checks over the validated tree. Returns the (possibly replaced) node. */
 function checkTree(
   ctx: Ctx,
@@ -1266,7 +1507,88 @@ function checkTree(
     const columns = ds && (ds.type === "inline" || ds.type === "ref") ? ds.columns : undefined;
     const columnType = (key: string) => columns?.find((c) => c.key === key)?.type;
 
+    // transform (m3.md 3.14): only on a block that reads an inline dataset. Without a dataset it is
+    // ignored without a word; on a ref or url dataset it is dropped. A part that cannot apply is
+    // dropped on its own.
+    if (b.transform !== undefined && ds !== undefined) {
+      if (ds.type !== "inline") {
+        report(
+          ctx,
+          "transform_invalid",
+          [...p, "transform"],
+          `Block "${b.id}": transform needs an inline dataset; "${b.dataset}" is a ${ds.type} dataset. The transform is ignored`,
+          { blockId: b.id },
+        );
+        delete b.transform;
+      } else {
+        const checked = checkTransform(ds.columns, b.transform);
+        for (const problem of checked.problems)
+          report(
+            ctx,
+            problem.code,
+            [...p, "transform", ...problem.path],
+            `Block "${b.id}": transform ${problem.message}; dropped`,
+            {
+              blockId: b.id,
+              ...(problem.code === "column_not_found" ? { forward: true } : {}),
+            },
+          );
+        if (checked.problems.length > 0) {
+          if (checked.transform === undefined) delete b.transform;
+          else b.transform = checked.transform;
+        }
+      }
+    }
+
     switch (b.type) {
+      case "insight":
+      case "callout": {
+        if (b.type === "insight" && b.props.refs !== undefined) {
+          // A ref to a block that is not in the document is dropped. A block that fell back still
+          // has its id (the link goes to the fallback display).
+          const refs = b.props.refs;
+          const kept = refs.filter((ref, i) => {
+            if (counts.has(ref.blockId)) return true;
+            report(
+              ctx,
+              "insight_ref_not_found",
+              [...p, "props", "refs", i, "blockId"],
+              `Insight "${b.id}" refers to block "${ref.blockId}", which is not in the document; the ref is dropped`,
+              { blockId: b.id },
+            );
+            return false;
+          });
+          if (kept.length === 0) delete b.props.refs;
+          else if (kept.length < refs.length) b.props.refs = kept;
+        }
+        const original = b.props.original;
+        if (original !== undefined) {
+          const texts =
+            "summary" in original
+              ? [
+                  original.summary,
+                  ...(original.highlights ?? []).map((h) => h.text),
+                  ...(original.concerns ?? []).map((c) => c.text),
+                ]
+              : [original.body];
+          let size = 0;
+          for (const t of texts) {
+            size += codePointCount(t, ORIGINAL_MAX - size);
+            if (size > ORIGINAL_MAX) break;
+          }
+          if (size > ORIGINAL_MAX) {
+            report(
+              ctx,
+              "field_dropped",
+              [...p, "props", "original"],
+              `Block "${b.id}": original is over ${ORIGINAL_MAX} characters in total; dropped`,
+              { blockId: b.id },
+            );
+            delete b.props.original;
+          }
+        }
+        break;
+      }
       case "chart": {
         if (ds?.type === "ref") {
           return toInvalid(
@@ -1276,6 +1598,8 @@ function checkTree(
             [...p, "dataset"],
           );
         }
+        // Before the column check, so that a series that is ignored does not need a column.
+        ignoreChartOptions(ctx, b, p);
         if (columns) {
           const keys = new Set(columns.map((c) => c.key));
           const missing = [b.props.x, ...b.props.series.map((s) => s.field)].filter(
@@ -1358,6 +1682,7 @@ function checkTree(
             );
             delete totals[key];
           }
+          checkTableOptions(ctx, b, p, columns);
         }
         break;
       }

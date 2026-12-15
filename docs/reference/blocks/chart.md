@@ -20,13 +20,13 @@
 | --- | --- | --- | --- | --- |
 | `chartType` | `"bar"` \| `"line"` \| `"area"` \| `"pie"` \| `"donut"` \| `"scatter"` \| `"heatmap"` \| `"funnel"` \| `"waterfall"` | ✓ |  | グラフの種類。`bar`・`line`・`area` のほかは後の版のための予約を含み、対応していない Renderer では代替表示にして警告する |
 | `x` | string | ✓ | 1 文字以上 | 横軸にする列の `key`。データからは推測しない |
-| `series` | object[] | ✓ | 1 件以上 | 系列。縦軸の整形は先頭の系列で決まる |
+| `series` | object[] | ✓ | 1 件以上 | 系列。縦軸の整形は先頭の系列で決まる。`pie` と `donut` は先頭の 1 系列だけを使い、あとの系列は無視して `chart_option_ignored` を出す |
 | `stacked` | boolean |  |  | 系列を積み上げる。既定 `false` |
 | `axes` | object |  |  | 2 つの軸の設定。`secondary` を使うには、系列の `axis` に `secondary` を書く |
-| `referenceLines` | object[] |  | 10 件以下 | 基準線（10 本まで） |
-| `annotations` | object[] |  | 20 件以下 | グラフ上の注釈（20 件まで） |
+| `referenceLines` | object[] |  | 10 件以下 | 基準線（10 本まで）。`pie` と `donut` では無視して `chart_option_ignored` を出す |
+| `annotations` | object[] |  | 20 件以下 | グラフ上の注釈（20 件まで）。`pie` と `donut` では無視して `chart_option_ignored` を出す |
 | `percentField` | string |  | 1 文字以上 | `pie` と `donut` の割合の列の `key`。割合はバッチ処理で計算して書く（ライブラリは計算しない） |
-| `centerValue` | object |  |  | `donut` だけが使う、中央に出す値 |
+| `centerValue` | object |  |  | `donut` だけが使う、中央に出す値。`pie` では無視して `chart_option_ignored` を出す |
 | `alt` | string |  | 1〜1000 文字 | グラフが見えない読み手のための説明文（1〜1000 文字） |
 
 ## `props.series[]`
@@ -36,8 +36,8 @@
 | `field` | string | ✓ | 1 文字以上 | 値の列の `key` |
 | `label` | string |  |  | 系列の名前。省略時は列の `label`（無ければ `key`） |
 | `format` | [Format](../format.md) |  |  | 系列の値の整形。省略時は列の `format` |
-| `type` | `"bar"` \| `"line"` \| `"area"` |  |  | 組み合わせグラフでの、この系列の種類。省略時は `chartType` |
-| `axis` | `"primary"` \| `"secondary"` |  |  | この系列を読む軸。省略時は `primary` |
+| `type` | `"bar"` \| `"line"` \| `"area"` |  |  | 組み合わせグラフでの、この系列の種類。省略時は `chartType`。`chartType` が `bar`・`line`・`area` のときだけ使い、ほかでは無視して `chart_option_ignored` を出す |
+| `axis` | `"primary"` \| `"secondary"` |  |  | この系列を読む軸。省略時は `primary`。`pie` と `donut` では無視して `chart_option_ignored` を出す |
 
 ## `props.axes`
 

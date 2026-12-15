@@ -129,7 +129,16 @@ describe("constraints", () => {
       ],
     });
     const row = pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
-    expect(row).toContain("| 1〜12 件、`^a$` |");
+    // Each constraint says which form of the union it belongs to.
+    expect(row).toContain("| 配列は 1〜12 件、各要素は `^a$` |");
+  });
+
+  test("does not label the constraints of a nullable field", () => {
+    const pages = withAuthorAs({
+      anyOf: [{ type: "string", minLength: 1, maxLength: 5 }, { type: "null" }],
+    });
+    const row = pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
+    expect(row).toContain("| 1〜5 文字 |");
   });
 
   test("fails on an unknown keyword deeper than a field", () => {

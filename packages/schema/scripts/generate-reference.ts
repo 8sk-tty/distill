@@ -244,6 +244,16 @@ function build(document: Schema) {
     return schema.type ?? "任意の値";
   }
 
+  /** How a union member's form is named in front of its constraints. */
+  const FORMS: Record<string, string> = {
+    string: "文字列",
+    number: "数値",
+    integer: "整数",
+    boolean: "真偽値",
+    array: "配列",
+    object: "オブジェクト",
+  };
+
   /** The constraints of one schema, without those of its union members. */
   function ownConstraints(schema: Schema): string[] {
     const parts: string[] = [];
@@ -277,8 +287,21 @@ function build(document: Schema) {
    * array member, as `checkKeywords()` lets them be (e.g. 1 to 12 colours, each a `#rgb` colour).
    */
   function constraints(node: Node): string {
-    const members = options(node).flatMap((o) => [o, ...(o.schema.items ? [get(o, "items")] : [])]);
-    const parts = [node, ...members].flatMap((n) => ownConstraints(n.schema));
+    const members = options(node);
+    const real = members.filter((o) => o.schema.type !== "null");
+    // A real union (more than one form besides null) names the form each constraint belongs to:
+    // "配列は 1〜100 件" and not a bare "1〜100 件" next to a string or a number.
+    const labelled = real.length > 1;
+    const parts = ownConstraints(node.schema);
+    for (const member of members) {
+      const own = ownConstraints(member.schema);
+      const items = member.schema.items ? ownConstraints(get(member, "items").schema) : [];
+      if (labelled && member.schema.type !== "null") {
+        const form = typeof member.schema.type === "string" ? FORMS[member.schema.type] : undefined;
+        if (own.length > 0) parts.push(...own.map((c) => (form ? `${form}は ${c}` : c)));
+        if (items.length > 0) parts.push(...items.map((c) => `各要素は ${c}`));
+      } else parts.push(...own, ...items);
+    }
     return [...new Set(parts)].join("、");
   }
 
