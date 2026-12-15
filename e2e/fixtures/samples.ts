@@ -12,7 +12,17 @@ export interface Manifest {
     { parser: string[]; rendererVersion?: string; parserWithVersion?: string[] }
   >;
   reserved: Record<string, { renderer: string[] }>;
-  props: Record<string, { sample: string; mode: string; renderer: string[] }>;
+  props: Record<
+    string,
+    {
+      sample: string;
+      mode: string;
+      renderer: string[];
+      /** A DistillState to start from (M3: `hiddenSeries`, `openSections`). */
+      state?: Record<string, unknown>;
+      pending?: boolean;
+    }
+  >;
 }
 
 /** The manifest without pending samples, so no spec enumerates a sample whose feature has not landed. */
@@ -33,11 +43,16 @@ export interface PageOptions {
   /** Resolver delay in ms. */
   delay?: number;
   theme?: "default" | "shadcn";
+  /** Start state (url-props.ts): chart block id to hidden series names. Sent as JSON. */
+  hiddenSeries?: Record<string, string[]>;
+  /** Start state (url-props.ts): section id to open. Sent as JSON. */
+  openSections?: Record<string, boolean>;
 }
 
 /** URL of the bare e2e page (apps/playground/e2e.html, src/e2e/main.tsx). */
 export function e2eUrl(sample: string, options: PageOptions = {}): string {
   const p = new URLSearchParams({ sample });
-  for (const [k, v] of Object.entries(options)) if (v !== undefined) p.set(k, String(v));
+  for (const [k, v] of Object.entries(options))
+    if (v !== undefined) p.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
   return `/e2e.html?${p}`;
 }

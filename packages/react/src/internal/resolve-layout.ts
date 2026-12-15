@@ -23,5 +23,7 @@ export const resolveLayout: ResolveLayout = (layout, mode, tier) => {
     span: Math.min(12, Math.max(1, Math.trunc(span))),
     order: byTier?.order ?? byMode?.order,
     hidden: byTier?.hidden === true,
+    rowSpan: layout?.rowSpan,
+    minHeight: layout?.minHeight,
   };
 };

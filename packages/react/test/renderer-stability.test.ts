@@ -14,6 +14,7 @@ import {
   nextDocumentVersion,
   resolverKeyString,
   stableArray,
+  stableValue,
 } from "../src/renderer/stability.ts";
 import type { DistillState } from "../src/types.ts";
 
@@ -105,6 +106,63 @@ describe("generation key (seam decision 1)", () => {
       typeof fn
     >;
     expect(resolverKeyString(odd)).toBe("a");
+  });
+});
+
+describe("M3 inline props start no new generation (rev 3 M5)", () => {
+  test("stableValue keeps the previous identity for an equal value, whatever the key order", () => {
+    const first = [{ name: "a", color: "#fff" }];
+    expect(stableValue(first, [{ color: "#fff", name: "a" }])).toBe(first);
+    const messages = { empty: "none", retry: "again" };
+    expect(stableValue(messages, { retry: "again", empty: "none" })).toBe(messages);
+    const origins = ["https://a.example"];
+    expect(stableValue(origins, ["https://a.example"])).toBe(origins);
+  });
+
+  test("stableValue takes the new value when it differs, and when there was none", () => {
+    const first = ["#111"];
+    const next = ["#222"];
+    expect(stableValue(first, next)).toBe(next);
+    expect(stableValue(undefined, first)).toBe(first);
+    const empty: string[] = [];
+    expect(stableValue(first, empty)).toBe(empty);
+  });
+
+  test("the generation key input has no palette / imageOrigins / messages (compile-time guard)", () => {
+    const state: DistillState = { switch: {}, sort: {} };
+    const key = buildGenerationKey({ version: 1, mode: "report", target: "screen", state });
+    // Widening the input type with any of these would make the directives below fail to compile
+    // (`tsc` checks this directory), so a later task cannot start a generation from them.
+    // (one excess property is reported per literal, hence one call each)
+    const base = { version: 1, mode: "report", target: "screen", state } as const;
+    // @ts-expect-error palette is not a generation input
+    const withPalette = buildGenerationKey({ ...base, palette: ["#fff"] });
+    // @ts-expect-error imageOrigins is not a generation input
+    const withOrigins = buildGenerationKey({ ...base, imageOrigins: ["https://a.example"] });
+    // @ts-expect-error messages is not a generation input
+    const withMessages = buildGenerationKey({ ...base, messages: { empty: "none" } });
+    expect([withPalette, withOrigins, withMessages]).toEqual([key, key, key]);
+  });
+
+  test("hidden series and open sections are state, so a change to them is a new generation", () => {
+    const base: DistillState = { switch: {}, sort: {} };
+    const hidden: DistillState = { ...base, hiddenSeries: { chart: ["a"] } };
+    const open: DistillState = { ...base, openSections: { sec: false } };
+    const keys = [base, hidden, open].map((state) =>
+      buildGenerationKey({ version: 1, mode: "report", target: "screen", state }),
+    );
+    expect(new Set(keys).size).toBe(3);
+    // the same content in another key order is the same generation
+    const reordered: DistillState = { sort: {}, hiddenSeries: { chart: ["a"] }, switch: {} };
+    expect(
+      buildGenerationKey({ version: 1, mode: "report", target: "screen", state: reordered }),
+    ).toBe(keys[1]!);
+  });
+
+  test("cursor resolvers count by name only, like resolvers", () => {
+    const one = async () => ({ rows: [], total: 0 });
+    const other = async () => ({ rows: [], total: 0 });
+    expect(resolverKeyString({ b: one, a: one })).toBe(resolverKeyString({ a: other, b: other }));
   });
 });
 

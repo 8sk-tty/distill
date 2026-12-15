@@ -1,0 +1,185 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        },
+        {
+          "key": "cost",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "region": "east",
+          "sales": 100,
+          "cost": 40
+        },
+        {
+          "month": "2026-11-01",
+          "region": "east",
+          "sales": 120,
+          "cost": 50
+        },
+        {
+          "month": "2026-12-01",
+          "region": "west",
+          "sales": 90,
+          "cost": 60
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "c1",
+        "type": "chart",
+        "dataset": "m",
+        "props": {
+          "chartType": "line",
+          "x": "month",
+          "series": [
+            {
+              "field": "sales"
+            },
+            {
+              "field": "cost"
+            }
+          ]
+        },
+        "transform": {
+          "filter": [
+            {
+              "field": "sales",
+              "op": "gt",
+              "value": 1
+            }
+          ],
+          "limit": 2,
+          "pick": [
+            "sales",
+            "cost"
+          ]
+        }
+      },
+      {
+        "id": "c2",
+        "type": "chart",
+        "dataset": "m",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "sales"
+            },
+            {
+              "field": "cost"
+            }
+          ]
+        },
+        "transform": {
+          "sort": [
+            {
+              "field": "sales",
+              "dir": "desc"
+            }
+          ],
+          "pick": [
+            "month",
+            "sales"
+          ]
+        }
+      },
+      {
+        "id": "c3",
+        "type": "chart",
+        "dataset": "m",
+        "props": {
+          "chartType": "pie",
+          "x": "region",
+          "series": [
+            {
+              "field": "sales"
+            }
+          ],
+          "percentField": "cost"
+        },
+        "transform": {
+          "limit": 5,
+          "pick": [
+            "region",
+            "sales"
+          ]
+        }
+      },
+      {
+        "id": "c4",
+        "type": "chart",
+        "dataset": "m",
+        "props": {
+          "chartType": "line",
+          "x": "month",
+          "series": [
+            {
+              "field": "sales"
+            }
+          ]
+        },
+        "transform": {
+          "limit": 5,
+          "pick": [
+            "month",
+            "sales",
+            "cost"
+          ]
+        }
+      },
+      {
+        "id": "c5",
+        "type": "chart",
+        "dataset": "m",
+        "props": {
+          "chartType": "line",
+          "x": "month",
+          "series": [
+            {
+              "field": "sales"
+            }
+          ]
+        },
+        "transform": {
+          "pick": [
+            "sales"
+          ]
+        }
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

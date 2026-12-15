@@ -1,9 +1,14 @@
 import { z } from "zod";
 import { extensible } from "../extensible.ts";
+import { headerText, multiLineText } from "../header-text.ts";
 import { layoutSchema, printSchema, visibilitySchema } from "../layout.ts";
+import { transformSchema } from "../transform.ts";
 import {
+  calloutPropsSchema,
   chartPropsSchema,
+  dividerPropsSchema,
   gridPropsSchema,
+  imagePropsSchema,
   insightPropsSchema,
   kpiGridPropsSchema,
   markdownPropsSchema,
@@ -38,6 +43,9 @@ export const BLOCK_TYPES = [
   "stack",
   "section",
   "page_break",
+  "callout",
+  "image",
+  "divider",
 ] as const;
 /** Blocks that hold `children`. */
 export const CONTAINER_TYPES = ["grid", "switch", "stack", "section"] as const;
@@ -54,6 +62,12 @@ function baseShape() {
     layout: layoutSchema.optional(),
     visibility: visibilitySchema.optional(),
     print: printSchema.optional(),
+    /** Where the data comes from: one line, shown under the block (m3.md §3.8). */
+    source: headerText(300).optional(),
+    /** A note of several lines, shown under the block. */
+    footnote: multiLineText(1000).optional(),
+    /** Rows a chart or table takes from an inline dataset (m3.md §3.14). */
+    transform: transformSchema.optional(),
   };
 }
 
@@ -106,6 +120,13 @@ export function buildBlockSchemas<C extends z.ZodType>(children: C) {
     }),
     // No props: writing them is an unknown key.
     page_break: extensible({ ...base, type: z.literal("page_break") }),
+    callout: extensible({ ...base, type: z.literal("callout"), props: calloutPropsSchema }),
+    image: extensible({ ...base, type: z.literal("image"), props: imagePropsSchema }),
+    divider: extensible({
+      ...base,
+      type: z.literal("divider"),
+      props: dividerPropsSchema.optional(),
+    }),
   };
 }
 
@@ -135,6 +156,9 @@ export type CustomBlock = NodeOutput<"custom">;
 export type StackBlock = WithoutChildren<NodeOutput<"stack">>;
 export type SectionBlock = WithoutChildren<NodeOutput<"section">>;
 export type PageBreakBlock = NodeOutput<"page_break">;
+export type CalloutBlock = NodeOutput<"callout">;
+export type ImageBlock = NodeOutput<"image">;
+export type DividerBlock = NodeOutput<"divider">;
 
 /** A validated block without its children (see `BlockNode` for the tree). */
 export type Block =
@@ -148,7 +172,10 @@ export type Block =
   | CustomBlock
   | StackBlock
   | SectionBlock
-  | PageBreakBlock;
+  | PageBreakBlock
+  | CalloutBlock
+  | ImageBlock
+  | DividerBlock;
 
 /** Authoring types: a document as written by a batch job. */
 export type ContainerBlockInput = (GridBlock | SwitchBlock) & { children: BlockInput[] };
@@ -156,6 +183,9 @@ export type BlockInput =
   | ContainerBlockInput
   | ((StackBlock | SectionBlock) & { children: BlockInput[] })
   | PageBreakBlock
+  | CalloutBlock
+  | ImageBlock
+  | DividerBlock
   | KpiGridBlock
   | ChartBlock
   | TableBlock

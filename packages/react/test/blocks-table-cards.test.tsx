@@ -11,6 +11,7 @@ import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
 import type { BlockEnvironment, RenderContextValue } from "../src/internal/contracts.ts";
 import { RenderContext } from "../src/renderer/context.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 import type {
   BlockComponentProps,
   Column,
@@ -51,6 +52,7 @@ function render(data: DatasetState | undefined, options: Options = {}) {
     width: { kind: "grid", span: 12 },
     scrollElement: options.scrollElement,
     messages,
+    ...ENV_V03_DEFAULTS,
   };
   const props: BlockComponentProps<Props | undefined> = {
     block: {

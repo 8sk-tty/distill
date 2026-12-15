@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test",
+    "test": "playwright test --project=chromium",
+    "test:xb": "playwright test --project=firefox --project=webkit",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {

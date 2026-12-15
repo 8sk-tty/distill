@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        },
+        {
+          "key": "cost",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "region": "east",
+          "sales": 100,
+          "cost": 40
+        },
+        {
+          "month": "2026-11-01",
+          "region": "east",
+          "sales": 120,
+          "cost": 50
+        },
+        {
+          "month": "2026-10-01",
+          "region": "west",
+          "sales": 80,
+          "cost": 30
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "c1",
+        "type": "callout",
+        "title": "Heads up",
+        "props": {
+          "body": "Plain text body."
+        }
+      },
+      {
+        "id": "c2",
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "body": "Check **this**.",
+          "format": "markdown"
+        }
+      },
+      {
+        "id": "c3",
+        "type": "callout",
+        "props": {
+          "tone": "success",
+          "body": "Done."
+        }
+      },
+      {
+        "id": "c4",
+        "type": "callout",
+        "props": {
+          "tone": "info",
+          "body": "Edited",
+          "reviewStatus": "edited",
+          "original": {
+            "body": "AI text",
+            "format": "text"
+          }
+        }
+      }
+    ]
+  }
+}

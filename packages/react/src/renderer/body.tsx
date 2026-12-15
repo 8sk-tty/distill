@@ -2,7 +2,6 @@ import type { ParsedDocument } from "@8sk-tty/distill-schema";
 import type { ReactNode } from "react";
 import { FilterBar } from "../filters/bar.tsx";
 import { FilterSummary } from "../filters/summary.tsx";
-import { getMessages } from "../i18n/index.ts";
 import type { Messages, RenderContextValue } from "../internal/contracts.ts";
 import { visibleNodes } from "../layout/index.ts";
 import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
@@ -51,7 +50,7 @@ export function ConditionSummarySlot(props: ConditionSummarySlotProps): ReactNod
 export function RendererBody() {
   const ctx = useRenderContext();
   const { minRendererNeeded } = useInternals();
-  const messages = getMessages(ctx.formatters.locale);
+  const messages = ctx.messages;
   const summaryReplacesBar = ctx.mode === "report" || ctx.target === "print";
   return (
     <>

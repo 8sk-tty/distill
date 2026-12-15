@@ -1,0 +1,222 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.3.0",
+  "meta": {
+    "title": "M3 collapsible report",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo",
+    "subtitle": "Sections that open and close",
+    "period": {
+      "from": "2026-01-01",
+      "to": "2026-06-30"
+    },
+    "author": "Analytics team",
+    "confidentiality": "Internal"
+  },
+  "report": {
+    "cover": true,
+    "pageNumbers": true
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "rate",
+          "label": "Conversion rate",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "sales": 120,
+          "cost": 80,
+          "rate": 2.1
+        },
+        {
+          "month": "2026-02-01",
+          "sales": 135,
+          "cost": 85,
+          "rate": 2.4
+        },
+        {
+          "month": "2026-03-01",
+          "sales": 150,
+          "cost": 90,
+          "rate": 2.2
+        },
+        {
+          "month": "2026-04-01",
+          "sales": 142,
+          "cost": 92,
+          "rate": 2.8
+        },
+        {
+          "month": "2026-05-01",
+          "sales": 168,
+          "cost": 95,
+          "rate": 3.1
+        },
+        {
+          "month": "2026-06-01",
+          "sales": 181,
+          "cost": 99,
+          "rate": 3
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "summary",
+        "type": "section",
+        "title": "Summary",
+        "props": {
+          "numbered": true
+        },
+        "children": [
+          {
+            "id": "summary-text",
+            "type": "markdown",
+            "props": {
+              "content": "Demand stayed steady through the half. The team kept response times inside the agreed limits and cleared the backlog in every quarter."
+            }
+          }
+        ]
+      },
+      {
+        "id": "faq-open",
+        "type": "section",
+        "title": "Open by default",
+        "props": {
+          "numbered": true,
+          "collapsible": true,
+          "defaultOpen": true,
+          "accordionGroup": "details"
+        },
+        "children": [
+          {
+            "id": "faq-open-chart",
+            "type": "chart",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "faq-closed-a",
+        "type": "section",
+        "title": "Closed by default (A)",
+        "props": {
+          "numbered": true,
+          "collapsible": true,
+          "defaultOpen": false,
+          "accordionGroup": "details"
+        },
+        "children": [
+          {
+            "id": "closed-a-text",
+            "type": "markdown",
+            "props": {
+              "content": "CLOSED-A-MARKER Demand stayed steady through the half. The team kept response times inside the agreed limits and cleared the backlog in every quarter."
+            }
+          },
+          {
+            "id": "closed-a-table",
+            "type": "table",
+            "dataset": "monthly",
+            "props": {
+              "columns": [
+                "month",
+                "sales",
+                "cost"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "before-appendix",
+        "type": "page_break"
+      },
+      {
+        "id": "faq-closed-b",
+        "type": "section",
+        "title": "Closed by default (B)",
+        "props": {
+          "numbered": true,
+          "collapsible": true,
+          "defaultOpen": false,
+          "accordionGroup": "details"
+        },
+        "children": [
+          {
+            "id": "closed-b-text",
+            "type": "markdown",
+            "props": {
+              "content": "CLOSED-B-MARKER Demand stayed steady through the half. The team kept response times inside the agreed limits and cleared the backlog in every quarter."
+            }
+          }
+        ]
+      },
+      {
+        "id": "solo-closed",
+        "type": "section",
+        "title": "Closed on its own",
+        "props": {
+          "collapsible": true,
+          "defaultOpen": false
+        },
+        "children": [
+          {
+            "id": "solo-text",
+            "type": "markdown",
+            "props": {
+              "content": "SOLO-MARKER Demand stayed steady through the half. The team kept response times inside the agreed limits and cleared the backlog in every quarter."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

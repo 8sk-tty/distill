@@ -7,7 +7,7 @@
 //  2. Opt-in with E2E_PERF=1: the provisional 3 s budget on the median of 3 runs after one uncounted warm-up
 //     (docs/roadmap.md and the design doc call the 3 s target provisional). It is sensitive to machine load and to the
 //     other specs' workers, so it must be run as its own invocation:
-//       E2E_PERF=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test tests/perf.spec.ts --workers=1
+//       E2E_PERF=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test --project=chromium tests/perf.spec.ts --workers=1
 //
 // Fixture: perfDocument(50_000) from e2e/fixtures/data.ts, one inline dataset `big` (7 columns) shown by one table.
 // "A 5 MB document" and "a 50 000-row inline table" are the same document, so there is one fixture here.

@@ -33,6 +33,13 @@ describe("insightSchema (LLM strict structured output)", () => {
     expect(js).toMatchSnapshot();
   });
 
+  // M3 adds fields to the document-side insight props only; the generator-side schema stays frozen.
+  test("is byte-identical to the v0.2 output (M3 does not touch it)", () => {
+    expect(JSON.stringify(js)).toBe(
+      '{"type":"object","properties":{"summary":{"type":"string"},"highlights":{"anyOf":[{"type":"array","items":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}},{"type":"null"}]},"concerns":{"anyOf":[{"type":"array","items":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}},{"type":"null"}]}},"required":["summary","highlights","concerns"],"additionalProperties":false}',
+    );
+  });
+
   test("every object is closed and requires all of its properties", () => {
     let objects = 0;
     walk(js, (n) => {

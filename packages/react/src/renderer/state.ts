@@ -1,5 +1,6 @@
 /** Pure state helpers of the renderer (React-free, bun-tested). */
-import type { DistillState, SortSpec } from "../types.ts";
+import type { BlockNode } from "@8sk-tty/distill-schema";
+import type { BlockEdit, DistillState, RendererDiagnostic, SortSpec } from "../types.ts";
 
 export const EMPTY_STATE: DistillState = { switch: {}, sort: {} };
 
@@ -70,4 +71,252 @@ export function applySort(state: DistillState, blockId: string, sort: SortSpec[]
   const prev = state.sort[blockId];
   if (prev !== undefined && stableStringify(prev) === stableStringify(sort)) return state;
   return { ...state, sort: { ...state.sort, [blockId]: sort } };
+}
+
+/** Replaces the hidden series of a chart; an empty list removes the entry. Same object if unchanged. */
+export function applyHiddenSeries(
+  state: DistillState,
+  blockId: string,
+  names: readonly string[],
+): DistillState {
+  const prev = state.hiddenSeries?.[blockId];
+  if (names.length === 0) {
+    if (prev === undefined) return state;
+    const { [blockId]: _gone, ...rest } = state.hiddenSeries ?? {};
+    return { ...state, hiddenSeries: rest };
+  }
+  if (prev !== undefined && stableStringify(prev) === stableStringify(names)) return state;
+  return { ...state, hiddenSeries: { ...state.hiddenSeries, [blockId]: [...names] } };
+}
+
+const NO_NAMES: readonly string[] = [];
+
+/** The hidden series of a chart as the chart reads them (a malformed entry is none). */
+export function hiddenSeriesOf(state: DistillState, blockId: string): readonly string[] {
+  const v: unknown = state.hiddenSeries?.[blockId];
+  return Array.isArray(v) && v.every((n) => typeof n === "string") ? (v as string[]) : NO_NAMES;
+}
+
+/** Whether a section is open: state `openSections` first, else the block's `defaultOpen`. */
+export function openSectionOf(
+  state: DistillState,
+  sectionId: string,
+  defaultOpen: boolean,
+): boolean {
+  const v: unknown = state.openSections?.[sectionId];
+  return typeof v === "boolean" ? v : defaultOpen;
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function stateDiagnostic(
+  code: "series_state_invalid" | "section_state_invalid",
+  key: "hiddenSeries" | "openSections",
+  id: string | undefined,
+  message: string,
+): RendererDiagnostic {
+  return {
+    code,
+    severity: "warning",
+    category: "semantic",
+    path: id === undefined ? ["state", key] : ["state", key, id],
+    message,
+  };
+}
+
+/**
+ * Checks `state.hiddenSeries` and `state.openSections` against the document: the shape, and that
+ * every id names a block of the document (a chart for `hiddenSeries`, a `collapsible` section for
+ * `openSections`). For a chart other than pie / donut every name must be one of its
+ * `series[].field`; pie / donut names are categories and are not checked. Of the `true` entries
+ * of one `accordionGroup` only the first in document order stays. What does not fit is dropped
+ * and reported (`series_state_invalid`, `section_state_invalid`). Returns the SAME state object
+ * when nothing had to be dropped.
+ */
+export function sanitizeStateExtras(
+  state: DistillState,
+  root: BlockNode,
+): { state: DistillState; diagnostics: RendererDiagnostic[] } {
+  const hasSeries = state.hiddenSeries !== undefined;
+  const hasSections = state.openSections !== undefined;
+  if (!hasSeries && !hasSections) return { state, diagnostics: [] };
+
+  // chart id -> its `series[].field` names; undefined for a pie / donut (see below).
+  const charts = new Map<string, ReadonlySet<string> | undefined>();
+  // collapsible section id -> its accordionGroup (undefined when it has none), in document order.
+  const sections = new Map<string, string | undefined>();
+  const visit = (node: BlockNode): void => {
+    if (node.status !== "ok") return;
+    const { block } = node;
+    if (block.type === "chart") {
+      const props = (block.props ?? {}) as { chartType?: unknown; series?: unknown };
+      // A pie / donut hides categories (the values of the x column), which only the data knows:
+      // those names are left unchecked here and the chart ignores the ones it does not have.
+      const byCategory = props.chartType === "pie" || props.chartType === "donut";
+      const fields = Array.isArray(props.series)
+        ? (props.series as { field?: unknown }[]).flatMap((s) =>
+            typeof s?.field === "string" ? [s.field] : [],
+          )
+        : [];
+      charts.set(block.id, byCategory ? undefined : new Set(fields));
+    }
+    if (block.type === "section") {
+      const props = (block.props ?? {}) as { collapsible?: unknown; accordionGroup?: unknown };
+      // Only a collapsible section has an open / closed state (m3.md 3.12).
+      if (props.collapsible === true)
+        sections.set(
+          block.id,
+          typeof props.accordionGroup === "string" ? props.accordionGroup : undefined,
+        );
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(root);
+
+  const diagnostics: RendererDiagnostic[] = [];
+  let next = state;
+
+  if (hasSeries) {
+    const raw: unknown = state.hiddenSeries;
+    if (!isPlainObject(raw)) {
+      diagnostics.push(
+        stateDiagnostic(
+          "series_state_invalid",
+          "hiddenSeries",
+          undefined,
+          "`state.hiddenSeries` is not an object; it is ignored.",
+        ),
+      );
+      const { hiddenSeries: _gone, ...rest } = next;
+      next = rest;
+    } else {
+      const kept: Record<string, string[]> = {};
+      let changed = false;
+      for (const [id, names] of Object.entries(raw)) {
+        const fits = Array.isArray(names) && names.every((n) => typeof n === "string");
+        if (fits && charts.has(id)) {
+          const fields = charts.get(id);
+          const known =
+            fields === undefined
+              ? (names as string[])
+              : (names as string[]).filter((n) => fields.has(n));
+          if (known.length === (names as string[]).length) kept[id] = names as string[];
+          else {
+            changed = true;
+            const unknown = (names as string[]).filter((n) => !known.includes(n));
+            diagnostics.push(
+              stateDiagnostic(
+                "series_state_invalid",
+                "hiddenSeries",
+                id,
+                `\`state.hiddenSeries.${id}\` names ${unknown.map((n) => `"${n}"`).join(", ")}, which ${unknown.length === 1 ? "is not a series" : "are not series"} of the chart; dropped.`,
+              ),
+            );
+            if (known.length > 0) kept[id] = known;
+          }
+        } else {
+          changed = true;
+          diagnostics.push(
+            stateDiagnostic(
+              "series_state_invalid",
+              "hiddenSeries",
+              id,
+              fits
+                ? `\`state.hiddenSeries\` names "${id}", which is not a chart of the document; it is dropped.`
+                : `\`state.hiddenSeries.${id}\` is not a list of series names; it is dropped.`,
+            ),
+          );
+        }
+      }
+      if (changed) next = { ...next, hiddenSeries: kept };
+    }
+  }
+
+  if (hasSections) {
+    const raw: unknown = state.openSections;
+    if (!isPlainObject(raw)) {
+      diagnostics.push(
+        stateDiagnostic(
+          "section_state_invalid",
+          "openSections",
+          undefined,
+          "`state.openSections` is not an object; it is ignored.",
+        ),
+      );
+      const { openSections: _gone, ...rest } = next;
+      next = rest;
+    } else {
+      const kept: Record<string, boolean> = {};
+      for (const [id, open] of Object.entries(raw)) {
+        if (typeof open === "boolean" && sections.has(id)) kept[id] = open;
+        else
+          diagnostics.push(
+            stateDiagnostic(
+              "section_state_invalid",
+              "openSections",
+              id,
+              typeof open === "boolean"
+                ? `\`state.openSections\` names "${id}", which is not a collapsible section of the document; it is dropped.`
+                : `\`state.openSections.${id}\` is not true or false; it is dropped.`,
+            ),
+          );
+      }
+      // One open section per accordionGroup: the first `true` in document order stays (`sections`
+      // iterates in document order), the other `true` entries of that group are dropped.
+      const openGroups = new Set<string>();
+      for (const [id, group] of sections) {
+        if (group === undefined || kept[id] !== true) continue;
+        if (!openGroups.has(group)) {
+          openGroups.add(group);
+          continue;
+        }
+        delete kept[id];
+        diagnostics.push(
+          stateDiagnostic(
+            "section_state_invalid",
+            "openSections",
+            id,
+            `\`state.openSections\` opens "${id}" but another section of the accordion group "${group}" is open before it; it is dropped.`,
+          ),
+        );
+      }
+      if (Object.keys(kept).length !== Object.keys(raw).length)
+        next = { ...next, openSections: kept };
+    }
+  }
+
+  return { state: next, diagnostics };
+}
+
+/** Edits waiting for the host's answer, tagged with the document version they belong to. */
+export interface ProvisionalEdits {
+  version: number;
+  edits: ReadonlyMap<string, BlockEdit>;
+}
+
+const NO_EDITS: ReadonlyMap<string, BlockEdit> = new Map();
+
+export function emptyProvisionalEdits(version: number): ProvisionalEdits {
+  return { version, edits: NO_EDITS };
+}
+
+/** A new document version clears every provisional edit; otherwise sets or clears one block's. */
+export function applyProvisionalEdit(
+  prev: ProvisionalEdits,
+  version: number,
+  blockId: string,
+  edit: BlockEdit | undefined,
+): ProvisionalEdits {
+  const base = prev.version === version ? prev.edits : NO_EDITS;
+  if (edit === undefined) {
+    if (!base.has(blockId)) return prev.version === version ? prev : emptyProvisionalEdits(version);
+    const next = new Map(base);
+    next.delete(blockId);
+    return { version, edits: next };
+  }
+  const next = new Map(base);
+  next.set(blockId, edit);
+  return { version, edits: next };
 }

@@ -9,6 +9,10 @@ const overrideShape = {
 /** Final v1 shape of `layout` (ADR 0002 B). */
 export const layoutSchema = z.strictObject({
   colSpan: colSpan.optional(),
+  /** Rows the block spans on a dashboard (m3.md §3.16). */
+  rowSpan: z.int().min(1).max(6).optional(),
+  /** Minimum height of the block's frame, in px. */
+  minHeight: z.int().min(0).max(1200).optional(),
   narrow: z.strictObject({ ...overrideShape, hidden: z.boolean().optional() }).optional(),
   medium: z.strictObject({ ...overrideShape, hidden: z.boolean().optional() }).optional(),
   dashboard: z.strictObject(overrideShape).optional(),

@@ -1,0 +1,23 @@
+/* Print rules for charts. Owner: T3a/T3b. Inside @layer distill.base like the rest of the print stylesheet (ADR 0003). */
+@layer distill.base {
+  @media print {
+    /* Print charts have fixed A4 sizes. On a user's Ctrl+P the host page can be narrower (its own
+       margins or padding), so a chart scales down to its box there. With room, nothing changes.
+       The children are the chart library's: its wrapper, then the SVG inside it. */
+    .ds-root[data-distill-target="print"] [data-distill-chart-plot],
+    .ds-root[data-distill-target="print"] [data-distill-chart-plot] > div {
+      max-width: 100%;
+      height: auto !important;
+    }
+
+    .ds-root[data-distill-target="print"] [data-distill-chart-plot] > div > svg {
+      display: block;
+      max-width: 100%;
+      height: auto !important;
+    }
+
+    .ds-root[data-distill-target="print"] [data-distill-chart] {
+      break-inside: avoid;
+    }
+  }
+}

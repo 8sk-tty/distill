@@ -13,6 +13,7 @@ import { createFormatters, messages as allMessages } from "../src/i18n/index.ts"
 import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
 import type { BlockEnvironment } from "../src/internal/contracts.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 import type {
   BlockComponentProps,
   Column,
@@ -35,6 +36,7 @@ const env: BlockEnvironment = {
   width: { kind: "grid", span: 12 },
   scrollElement: undefined,
   messages,
+  ...ENV_V03_DEFAULTS,
 };
 
 function render(
@@ -140,10 +142,10 @@ describe("columns and cells", () => {
     const { html } = render(inline(1));
     expect(count(html, /<th /g)).toBe(3);
   });
-  test("numbers are right aligned with tabular-nums; every cell carries its full text in title; rows have the fixed height", () => {
+  test("numbers are end aligned with tabular-nums; every cell carries its full text in title; rows have the fixed height", () => {
     const { html } = render(inline(1));
     expect(html).toMatch(
-      /<td class="[^"]*ds:text-right[^"]*ds:\[font-variant-numeric:tabular-nums\][^"]*" title="0">0<\/td>/,
+      /<td class="[^"]*ds:text-end[^"]*ds:\[font-variant-numeric:tabular-nums\][^"]*" title="0">0<\/td>/,
     );
     expect(html).toContain(`height:${ROW_HEIGHT_PX}px`);
     expect(html).toContain("ds:truncate");

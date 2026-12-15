@@ -94,12 +94,52 @@ describe("constraints", () => {
     expect(row).toContain("| 100 文字以下 |");
   });
 
-  test.each(["exclusiveMinimum", "exclusiveMaximum", "maxItems"])(
+  test.each(["exclusiveMinimum", "exclusiveMaximum"])(
     "fails on %s instead of leaving it out",
     (keyword) => {
       expect(() => withAuthor((author) => (author[keyword] = 1))).toThrow(keyword);
     },
   );
+
+  test("shows the item count limits of an array", () => {
+    const row = (keywords: Node) => {
+      const pages = withAuthorAs({ type: "array", items: { type: "string" }, ...keywords });
+      return pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
+    };
+    expect(row({ maxItems: 10 })).toContain("| 10 件以下 |");
+    expect(row({ minItems: 1, maxItems: 10 })).toContain("| 1〜10 件 |");
+    expect(row({ minItems: 2 })).toContain("| 2 件以上 |");
+  });
+
+  test("shows one count when the minimum and the maximum are equal", () => {
+    const row = (keywords: Node, type: string, items?: Node) => {
+      const pages = withAuthorAs({ type, ...(items ? { items } : {}), ...keywords });
+      return pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
+    };
+    expect(row({ minItems: 2, maxItems: 2 }, "array", { type: "number" })).toContain("| 2 件 |");
+    expect(row({ minLength: 3, maxLength: 3 }, "string")).toContain("| 3 文字 |");
+    expect(row({ minimum: 4, maximum: 4 }, "number")).toContain("| 4 |");
+  });
+
+  test("shows the constraints of a union's members in the field's column", () => {
+    const pages = withAuthorAs({
+      anyOf: [
+        { type: "array", items: { type: "string", pattern: "^a$" }, minItems: 1, maxItems: 12 },
+        { const: "a" },
+      ],
+    });
+    const row = pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
+    // Each constraint says which form of the union it belongs to.
+    expect(row).toContain("| 配列は 1〜12 件、各要素は `^a$` |");
+  });
+
+  test("does not label the constraints of a nullable field", () => {
+    const pages = withAuthorAs({
+      anyOf: [{ type: "string", minLength: 1, maxLength: 5 }, { type: "null" }],
+    });
+    const row = pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
+    expect(row).toContain("| 1〜5 文字 |");
+  });
 
   test("fails on an unknown keyword deeper than a field", () => {
     const edit = (author: Node) => (author.anyOf = [{ type: "array", items: { multipleOf: 2 } }]);
@@ -121,8 +161,6 @@ describe("constraints", () => {
   // A row shows only its field's own constraints.
   test.each<[string, Node, string, string]>([
     ["items", { items: { minLength: 1 } }, "minLength", "/items"],
-    ["an anyOf member", { anyOf: [{ pattern: longPattern }] }, "pattern", "/anyOf/0"],
-    ["a oneOf member", { oneOf: [{ format: "date-time" }] }, "format", "/oneOf/0"],
     [
       "additionalProperties",
       { additionalProperties: { minimum: 0 } },
@@ -147,6 +185,55 @@ describe("constraints", () => {
     const schema = structuredClone(toJSONSchema());
     (schema.$defs as Record<string, Node>).__schema1!.minItems = 1;
     expect(() => generateReference(schema)).toThrow(notShown("minItems", "/$defs/__schema1"));
+  });
+
+  // Only the direct members of a field's union, and the items of an array member, count as the
+  // field: `constraints()` shows them in its column.
+  test.each<[string, Node]>([
+    [
+      "an anyOf member",
+      {
+        anyOf: [
+          { type: "array", items: { type: "string" }, minItems: 1, maxItems: 12 },
+          { const: "a" },
+        ],
+      },
+    ],
+    ["a oneOf member", { oneOf: [{ format: "date-time" }, { pattern: longPattern }] }],
+    ["the items of a member", { anyOf: [{ type: "array", items: { pattern: "^a$" } }] }],
+  ])("accepts a constraint in %s of a union", (_, keywords) => {
+    expect(() => withAuthorAs(keywords)).not.toThrow();
+  });
+
+  // Deeper than that, a constraint would be left out without a word.
+  test.each<[string, Node, string, string]>([
+    [
+      "a union inside a member",
+      { anyOf: [{ anyOf: [{ minLength: 1 }] }] },
+      "minLength",
+      "/anyOf/0/anyOf/0",
+    ],
+    [
+      "the additionalProperties of a member",
+      { anyOf: [{ type: "object", additionalProperties: { minimum: 0 } }] },
+      "minimum",
+      "/anyOf/0/additionalProperties",
+    ],
+    [
+      "the items of the items of a member",
+      { anyOf: [{ type: "array", items: { type: "array", items: { minLength: 1 } } }] },
+      "minLength",
+      "/anyOf/0/items/items",
+    ],
+    [
+      "the items of a union inside a member",
+      { oneOf: [{ anyOf: [{ type: "array", items: { pattern: "^a$" } }] }] },
+      "pattern",
+      "/oneOf/0/anyOf/0/items",
+    ],
+  ])("fails on a constraint in %s of a union", (_, keywords, keyword, path) => {
+    const at = `/properties/meta/properties/author${path}`;
+    expect(() => withAuthorAs(keywords)).toThrow(notShown(keyword, at));
   });
 
   // Left out of the constraint column on purpose; the description covers them.

@@ -4,15 +4,18 @@
 //  1. "renders" tests always run: the page loads, the root becomes ready, there is no console error or
 //     page error, `window.__distill` agrees with samples/manifest.json (no renderer diagnostics, no
 //     failed resolver, only the resolvers the manifest lists) and, at 390 px, the PAGE does not scroll
-//     sideways.
+//     sideways. They carry `@cross-browser`, so `pnpm --filter distill-e2e test:xb` also runs them in
+//     firefox and webkit.
 //  2. "visual" tests (toHaveScreenshot) run ONLY when E2E_BASELINES=1. The baselines are committed
 //     (darwin only, `-chromium-darwin`); the user reviews changes to them on the PR. Without the flag
 //     these tests are skipped.
 //
 // Generate (or refresh) the baselines locally, from the worktree root:
-//   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test tests/render.spec.ts --update-snapshots
+//   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test --project=chromium tests/render.spec.ts --update-snapshots
 // Compare against existing baselines (no --update-snapshots):
-//   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test tests/render.spec.ts
+//   E2E_BASELINES=1 PLAYGROUND_PORT=<port> pnpm --filter distill-e2e exec playwright test --project=chromium tests/render.spec.ts
+// Always pass --project=chromium: a bare `playwright test` also starts the firefox and webkit projects, which run the
+// `@cross-browser` tests and fail on a machine where only chromium is installed.
 // (`pnpm e2e -- <file>` does not forward the file filter; it runs the whole suite, so never combine it
 // with --update-snapshots.)
 // Snapshots land in e2e/tests/render.spec.ts-snapshots/ (not committed). Locale ja-JP, time zone
@@ -59,7 +62,7 @@ async function waitSettled(page: Page) {
 
 const samples = Object.keys(manifest.clean);
 
-test.describe("clean samples render", () => {
+test.describe("clean samples render", { tag: "@cross-browser" }, () => {
   for (const sample of samples) {
     for (const mode of MODES) {
       for (const width of WIDTHS) {

@@ -227,6 +227,49 @@ describe("missing resolver (seam decision 4)", () => {
     for (const n of collect(inline.root))
       expect(detectMissingResolver(inline, n.block, new Set())).toBeUndefined();
   });
+  test("a paging: cursor dataset is still missing while only cursorResolvers has it", () => {
+    // The store reads options.resolvers[sourceKey] only (cursor loading is a later task), so a
+    // cursor-only dataset would mount and fail with MissingResolverError. Report it as missing.
+    const raw = JSON.parse(readFileSync(join(SAMPLES, "clean/ref-table.json"), "utf8"));
+    const copy = structuredClone(raw);
+    for (const entry of Object.values(copy.datasets) as { type: string; paging?: string }[])
+      if (entry.type === "ref") entry.paging = "cursor";
+    const r = safeParseDocument(copy, { rendererVersion: VERSION });
+    if (!r.success) throw new Error("fixture");
+    const cursorDoc = r.document;
+    const cursorTable = [...collect(cursorDoc.root)].find((n) => n.block.type === "table")!.block;
+    // detectMissingResolver has no cursor-resolver input at all: only the plain set counts
+    expect(detectMissingResolver(cursorDoc, cursorTable, new Set())?.sourceKey).toBe("orders");
+    expect(detectMissingResolver(cursorDoc, cursorTable, new Set(["orders"]))).toBeUndefined();
+  });
+  test("a cursor-only dataset renders the missing-resolver fallback, not a table that fails", () => {
+    const document = {
+      version: "1",
+      meta: { title: "t" },
+      datasets: {
+        d: {
+          type: "ref",
+          sourceKey: "orders",
+          paging: "cursor",
+          columns: [{ key: "a", type: "string" }],
+        },
+      },
+      root: { id: "root", type: "grid", children: [{ id: "t", type: "table", dataset: "d" }] },
+    };
+    const cursorResolvers = { orders: async () => ({ rows: [], nextCursor: null }) };
+    const html = renderToStaticMarkup(
+      createElement(DistillRenderer, { document, cursorResolvers }),
+    );
+    expect(html).toContain("No resolver is registered for this data");
+    const served = renderToStaticMarkup(
+      createElement(DistillRenderer, {
+        document,
+        cursorResolvers,
+        resolvers: { orders: async () => ({ rows: [], total: 0 }) },
+      }),
+    );
+    expect(served).not.toContain("No resolver is registered for this data");
+  });
   test("the diagnostic is a resolver_missing warning at the dataset path with the block id", () => {
     const d = missingResolverDiagnostic(table.block, "ds", "orders");
     // the data layer's path: same code + path, so report() collapses both reports into one

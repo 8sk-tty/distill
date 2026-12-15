@@ -1,0 +1,104 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        },
+        {
+          "key": "cost",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "region": "east",
+          "sales": 100,
+          "cost": 40
+        },
+        {
+          "month": "2026-11-01",
+          "region": "east",
+          "sales": 120,
+          "cost": 50
+        },
+        {
+          "month": "2026-10-01",
+          "region": "west",
+          "sales": 80,
+          "cost": 30
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "t",
+        "type": "table",
+        "dataset": "m",
+        "props": {
+          "conditionalFormats": [
+            {
+              "column": "sales",
+              "when": {
+                "op": "gt",
+                "value": 100
+              },
+              "tone": "positive"
+            },
+            {
+              "column": "cost",
+              "when": {
+                "op": "between",
+                "value": [
+                  30,
+                  50
+                ]
+              },
+              "style": "bar",
+              "max": 100,
+              "min": 0
+            },
+            {
+              "column": "region",
+              "when": {
+                "op": "eq",
+                "value": "east"
+              },
+              "tone": "emphasis",
+              "target": "row"
+            },
+            {
+              "column": "month",
+              "when": {
+                "op": "lte",
+                "value": "2026-10-01"
+              },
+              "style": "tone",
+              "tone": "neutral",
+              "target": "cell"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

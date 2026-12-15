@@ -101,7 +101,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
           style={{ minWidth: 0 }}
         >
           {heading ? (
-            // `styles/print.css` keeps this heading with what follows it.
+            // `styles/print/base.css` keeps this heading with what follows it.
             <Heading {...{ [ATTR.candidateHeading]: "" }} className="ds:font-semibold">
               {candidate.label}
             </Heading>

@@ -1,0 +1,157 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.3.0",
+  "meta": {
+    "title": "تقرير المبيعات الشهري",
+    "subtitle": "الأداء في النصف الأول",
+    "locale": "ar-SA",
+    "currency": "SAR",
+    "timezone": "Asia/Riyadh"
+  },
+  "report": {
+    "cover": false,
+    "pageNumbers": true
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "الشهر",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "المبيعات",
+          "type": "number"
+        },
+        {
+          "key": "cost",
+          "label": "التكلفة",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "sales": 120,
+          "cost": 80
+        },
+        {
+          "month": "2026-02-01",
+          "sales": 135,
+          "cost": 85
+        },
+        {
+          "month": "2026-03-01",
+          "sales": 150,
+          "cost": 90
+        },
+        {
+          "month": "2026-04-01",
+          "sales": 142,
+          "cost": 92
+        },
+        {
+          "month": "2026-05-01",
+          "sales": 168,
+          "cost": 95
+        },
+        {
+          "month": "2026-06-01",
+          "sales": 181,
+          "cost": 99
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "page-ar",
+        "type": "section",
+        "title": "الملخص (PAGE-AR)",
+        "children": [
+          {
+            "id": "ar-text",
+            "type": "markdown",
+            "props": {
+              "content": "ارتفعت المبيعات في كل شهر من النصف الأول. بقيت التكلفة تحت السيطرة."
+            }
+          },
+          {
+            "id": "ar-callout",
+            "type": "callout",
+            "props": {
+              "tone": "success",
+              "body": "تم تحقيق الهدف في شهر يونيو."
+            }
+          },
+          {
+            "id": "ar-chart",
+            "type": "chart",
+            "title": "المبيعات حسب الشهر",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                },
+                {
+                  "field": "cost"
+                }
+              ]
+            }
+          },
+          {
+            "id": "ar-table",
+            "type": "table",
+            "title": "الأرقام الشهرية",
+            "dataset": "monthly",
+            "props": {
+              "columns": [
+                "month",
+                "sales",
+                "cost"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-ja",
+        "type": "section",
+        "title": "月次レポート (PAGE-JA)",
+        "print": {
+          "breakBefore": true
+        },
+        "children": [
+          {
+            "id": "ja-text",
+            "type": "markdown",
+            "props": {
+              "content": "上半期は毎月、売上が伸びました。費用は想定の範囲に収まっています。"
+            }
+          },
+          {
+            "id": "ja-callout",
+            "type": "callout",
+            "props": {
+              "tone": "info",
+              "body": "六月は目標を達成しました。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

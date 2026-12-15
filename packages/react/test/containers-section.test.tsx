@@ -19,6 +19,7 @@ import { defineBlock } from "../src/renderer/registry-core.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
 import { Card } from "../src/ui/index.tsx";
 import { VERSION } from "../src/version.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 
 type Raw = Record<string, unknown>;
 
@@ -204,7 +205,12 @@ describe("empty sections render nothing", () => {
     return renderToStaticMarkup(
       <RenderContext.Provider value={context}>
         <BlockEnvironmentContext.Provider
-          value={{ width: FLOW_FULL, scrollElement: undefined, messages: messages.en }}
+          value={{
+            width: FLOW_FULL,
+            scrollElement: undefined,
+            messages: messages.en,
+            ...ENV_V03_DEFAULTS,
+          }}
         >
           <Section
             node={node}

@@ -463,7 +463,7 @@ describe("headings", () => {
     expect(hints(print([headed]))).toEqual({ c: "avoid" });
   });
 
-  test("a switch candidate heading is marked for print.css", () => {
+  test("a switch candidate heading is marked for the print stylesheet", () => {
     expect(print([headed])).toMatch(/<h3[^>]*\sdata-ds-candidate-heading[^>]*>one<\/h3>/);
   });
 
@@ -475,8 +475,8 @@ describe("headings", () => {
   });
 });
 
-describe("print.css", () => {
-  const css = readFileSync(new URL("../src/styles/print.css", import.meta.url), "utf8");
+describe("styles/print/base.css (the break rules)", () => {
+  const css = readFileSync(new URL("../src/styles/print/base.css", import.meta.url), "utf8");
 
   test.each([
     [/\[data-ds-break~="before"\][^{]*\{[^}]*break-before:\s*page/],

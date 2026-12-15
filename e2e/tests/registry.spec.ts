@@ -23,7 +23,9 @@ interface Diagnostic {
 }
 
 /** The card an item draws: the first element inside the block's frame. */
-const card = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"] > div`);
+// The frame wraps every block in a content area (`FrameShell` in block-frame.tsx), so the item's own
+// element is the frame's grandchild.
+const card = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"] > div > div`);
 
 test.beforeEach(async ({ page }) => {
   await page.goto(`http://localhost:${hostPorts.tw4}/?page=registry`);

@@ -185,7 +185,7 @@ test.describe("nested layout", () => {
         all.map((section) => {
           const heading = section.firstElementChild!;
           return [
-            section.parentElement!.getAttribute("data-distill-block"),
+            section.closest("[data-distill-block]")!.getAttribute("data-distill-block"),
             heading.tagName.toLowerCase(),
             heading.textContent,
           ];

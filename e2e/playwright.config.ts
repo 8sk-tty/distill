@@ -49,7 +49,13 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   expect: { toHaveScreenshot: { animations: "disabled", maxDiffPixelRatio: 0.002 } },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // chromium runs everything. firefox / webkit run only the specs tagged `@cross-browser` (M3 SP-0); `page.pdf()` is
+  // Chromium-only, so no PDF check carries the tag.
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", grep: /@cross-browser/, use: { ...devices["Desktop Firefox"] } },
+    { name: "webkit", grep: /@cross-browser/, use: { ...devices["Desktop Safari"] } },
+  ],
   webServer: [
     {
       command: "pnpm --filter distill-playground run dev",

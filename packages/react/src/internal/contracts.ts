@@ -27,7 +27,8 @@
  *    paired in the report flow, is not a switch candidate and never registers for readiness.
  *    Everyone uses `visibleNodes()` from layout (T1.2) for this.
  * R4 Sort. The effective sort of a table has one owner: `resolveEffectiveSort()` in data (T1.4).
- *    The frame calls it; nobody else sanitizes or merges `state.sort` and `defaultSort`.
+ *    The frame calls it; nobody else sanitizes or merges `state.sort`, `defaultSort`,
+ *    `transform.sort` and the `groupBy` prefix.
  * R5 maxRows. `print.maxRows` applies to tables only (ADR 0002). Other blocks in the print
  *    tree get every row of their dataset.
  */
@@ -39,17 +40,21 @@ import type {
   Meta,
   OkBlockNode,
   ParsedDocument,
+  Transform,
 } from "@8sk-tty/distill-schema";
 import type { ComponentType, ReactNode, RefObject } from "react";
 import type {
   BlockComponentProps,
   BlockDefinition,
+  BlockEdit,
+  CursorResolver,
   DatasetState,
   DistillErrorEvent,
   DistillState,
   FilterValue,
   Formatters,
   Mode,
+  PalettePreset,
   ReadyInfo,
   RendererDiagnostic,
   ResolvedFilter,
@@ -61,6 +66,7 @@ import type {
   Theme,
   Tier,
 } from "../types.ts";
+import type { Messages } from "../i18n/messages-type.ts";
 
 // ---------------------------------------------------------------------------
 // Renderer context (T1.1)
@@ -69,18 +75,34 @@ import type {
 /** Mode after capability fallback: "slides" is rendered as "report" in v0.1. */
 export type EffectiveMode = Exclude<Mode, "slides">;
 
-export type LeafBlockType = "kpi_grid" | "chart" | "table" | "insight" | "markdown";
+export type LeafBlockType =
+  | "kpi_grid"
+  | "chart"
+  | "table"
+  | "insight"
+  | "markdown"
+  // v0.3: registered with placeholder components until their owners fill them in
+  | "callout"
+  | "image"
+  | "divider";
 export type ContainerBlockType = "grid" | "switch";
 
-const LEAF_BLOCK_TYPES: Record<LeafBlockType, true> = {
+export const LEAF_BLOCK_TYPES: Record<LeafBlockType, true> = {
   kpi_grid: true,
   chart: true,
   table: true,
   insight: true,
   markdown: true,
+  callout: true,
+  image: true,
+  divider: true,
 };
 
-/** False for containers, custom blocks and the schema's block types that are not drawn yet. */
+/**
+ * True for the built-in leaf blocks above, including the callout / image / divider placeholders.
+ * False for containers (grid, switch), custom blocks, `page_break` (a pending block of its own)
+ * and any block kind a newer schema adds.
+ */
 export function isLeafBlockType(type: string): type is LeafBlockType {
   return Object.hasOwn(LEAF_BLOCK_TYPES, type);
 }
@@ -118,6 +140,45 @@ export interface RenderContextValue {
   report(diagnostic: RendererDiagnostic): void;
   emit(event: DistillErrorEvent): void;
   scrollElement: HTMLElement | null | undefined;
+
+  // ----- v0.3 (M3 C2a). Every field has a value; defaults are noted. -----
+
+  /**
+   * Validated series colours (`#rrggbb`), already resolved (document theme > prop). `undefined`
+   * means the v0.1 CSS-variable resolution. The root writes them as `--ds-series-N`.
+   */
+  palette: readonly string[] | undefined;
+  /** The `dir` prop resolved against the locale: "auto" is rtl for ar / he / fa / ur. Default "ltr". */
+  dir: "ltr" | "rtl";
+  /** Default "comfortable". The print tree always has "comfortable" (print ignores density). */
+  density: "comfortable" | "compact";
+  /** Internal; always false in M3 (M4 connects it). The edit UI is hidden while it is true. */
+  presenting: boolean;
+  /** The `imageOrigins` prop (default []), compared by value. */
+  imageOrigins: readonly string[];
+  /** The `editable` prop (default false). The print tree always has false. */
+  editable: boolean;
+  /** The `onBlockEdit` prop, read through the renderer's `latest` ref (a new function is no change). */
+  onBlockEdit: ((edit: BlockEdit) => void | Promise<void>) | undefined;
+  /** The `reviewBadge` prop (default false). Print follows it too. */
+  reviewBadge: boolean;
+  /** Replaces the hidden series of a chart (state `hiddenSeries`; an empty list clears it). */
+  setHiddenSeries(blockId: string, names: readonly string[]): void;
+  /**
+   * Opens or closes a collapsible section (state `openSections`). Containers/section-open.ts
+   * decides what else changes (an `accordionGroup` closes its siblings).
+   */
+  setOpenSection(sectionId: string, open: boolean): void;
+  /** Whether the section is open: state `openSections` first, else `defaultOpen`. */
+  openSectionFor(sectionId: string, defaultOpen: boolean): boolean;
+  /**
+   * The DOM id of a block (A-7), or undefined for an unknown id and always in the print tree
+   * (the print copy lives in the same document, so it must not repeat an id). Pass the asking
+   * node's `path`: a repeated block id (duplicate_id) belongs to the first node only.
+   */
+  blockDomId(blockId: string, path?: string): string | undefined;
+  /** The locale's messages with the `messages` prop merged over them. Use this, never `getMessages`. */
+  messages: Messages;
 }
 
 /**
@@ -167,6 +228,10 @@ export interface ResolvedLayout {
   order: number | undefined;
   /** Only the narrow / medium overrides can hide. */
   hidden: boolean;
+  /** `layout.rowSpan` (1–6), whatever the mode and tier; undefined = one row. */
+  rowSpan?: number | undefined;
+  /** `layout.minHeight` in px (0–1200); undefined = no minimum. */
+  minHeight?: number | undefined;
 }
 
 /** Applies every override: narrow / medium > mode (dashboard / report) > base colSpan. */
@@ -192,8 +257,82 @@ export interface BlockEnvironment {
   /** Width given by the container; the chart picks `PRINT_CHART.full / half` from it. */
   width: SpanWidth;
   scrollElement: HTMLElement | null | undefined;
+  /** Merged messages (locale + the `messages` prop). */
   messages: Messages;
+  // ----- v0.3 -----
+  /** Resolved `dir` of the root. */
+  dir: "ltr" | "rtl";
+  density: "comfortable" | "compact";
+  /** The block's DOM id (A-7); undefined in the print tree. */
+  domId: string | undefined;
+  /** See `RenderContextValue.palette`. */
+  palette: readonly string[] | undefined;
+  imageOrigins: readonly string[];
+  reviewBadge: boolean;
+  /** Series this chart has hidden through the legend (state `hiddenSeries[block.id]`). */
+  hiddenSeries: readonly string[];
+  /** Sets the hidden series of this block. */
+  setHiddenSeries(names: readonly string[]): void;
 }
+
+/**
+ * What the frame asks the overlay (notes, edit UI) about one block before it builds the block's
+ * props. `useBlockOverlay(node)` = compose(useBlockNotes, useEditSlot): each part adds its piece.
+ * Everything is optional so a stub can return `{ notes: null }`.
+ */
+export interface BlockOverlay {
+  /** Merged over the block's `props` (a provisional edit shows its saved text this way). */
+  propsOverride?: Readonly<Record<string, unknown>>;
+  /** Replaces the block's content (the edit form). */
+  replaceContent?: ReactNode;
+  /** Source and footnote lines, below the content. Shown in print too. */
+  notes: ReactNode;
+  /** The edit button and menu. Omitted in the print tree. */
+  actions?: ReactNode;
+}
+
+export type UseBlockOverlay = (node: OkBlockNode) => BlockOverlay;
+
+/**
+ * Root theme (theme/index.ts, owned by T1). `resolveRootTheme` is pure and runs for both roots;
+ * the print copy passes `target: "print"`, which forces the scheme to "light" and ignores "auto".
+ * Resolution order: document `theme` (when `allowDocumentTheme`) > prop > v0.1 CSS variables.
+ */
+export type ColorSchemeSetting = "light" | "dark" | "auto";
+
+export interface ResolveRootThemeInput {
+  /** The parsed document's usable `theme`. */
+  documentTheme: ParsedDocument["theme"];
+  palette: PalettePreset | readonly string[] | undefined;
+  colorScheme: ColorSchemeSetting | undefined;
+  /** Default true. */
+  allowDocumentTheme: boolean;
+  target: Target;
+}
+
+export interface RootTheme {
+  /** Validated `#rrggbb` colours; undefined = the v0.1 CSS-variable resolution. */
+  palette: readonly string[] | undefined;
+  /** "auto" is still "auto" here; `useColorScheme` turns it into light / dark on screen. */
+  colorScheme: ColorSchemeSetting | undefined;
+  /** `--ds-series-N` custom properties for the root `style`; only validated strings. */
+  style: Readonly<Record<string, string>>;
+  /** Invalid prop input (`palette_invalid`); the renderer reports them in an effect. */
+  diagnostics: readonly RendererDiagnostic[];
+}
+
+export type ResolveRootTheme = (input: ResolveRootThemeInput) => RootTheme;
+
+/** The scheme to write as `data-ds-scheme`: "auto" follows the OS; undefined = omit the attribute. */
+export type UseColorScheme = (
+  setting: ColorSchemeSetting | undefined,
+) => "light" | "dark" | undefined;
+
+/** `mergeMessages` (i18n/merge.ts, owned by T1): the locale's messages with the prop over them. */
+export type MergeMessages = (
+  base: Messages,
+  overrides: Partial<Messages> | undefined,
+) => { messages: Messages; diagnostics: readonly RendererDiagnostic[] };
 
 export type UseBlockEnvironment = () => BlockEnvironment;
 
@@ -294,6 +433,8 @@ export interface DataStoreOptions {
   resolvers: Record<string, Resolver>;
   onResolverError(blockId: string, sourceKey: string, error: unknown): void;
   report(diagnostic: RendererDiagnostic): void;
+  /** Resolvers of `paging: "cursor"` datasets (v0.3), read through the renderer's `latest` ref. */
+  cursorResolvers?: Record<string, CursorResolver>;
 }
 
 export interface DataRequest {
@@ -307,8 +448,23 @@ export interface DataRequest {
   purpose: "screen" | "print" | "snapshot";
   /** print.maxRows (default 500; 0 = no rows, only the count). */
   maxRows: number;
-  /** Effective sort: sanitizeTableSort(displayed, state.sort[id] ?? defaultSort ?? []). */
+  /**
+   * The user part of the effective sort (what the table shows and `data.sort` reports):
+   * sanitized `state.sort[id] ?? defaultSort ?? transform.sort`. See `ResolveEffectiveSort`.
+   */
   sort: SortSpec[];
+  /**
+   * The group prefix (`groupBy.field`, checked against the dataset's columns). It is sorted
+   * before `sort` and goes to a ref resolver's `sort` ahead of it, but is not part of `data.sort`.
+   * Its direction is the user's when the user's first sort field is the group field. Whoever
+   * applies it (the store) joins the two with `joinEffectiveSort()`, which drops the duplicate
+   * field; absent / [] = no grouping. The store does not do this yet.
+   */
+  sortPrefix?: SortSpec[];
+  /** `paging: "cursor"` ref dataset: read with `cursorResolvers[sourceKey]`, not page numbers. */
+  cursor?: boolean;
+  /** The block's `transform` (inline datasets only; a ref / url block ignores it). */
+  transform?: Transform;
   /** Filters bound to this dataset that have a value; [] when none. Part of the cache key. */
   filters: ResolvedFilter[];
   setSort(sort: SortSpec[]): void;
@@ -365,16 +521,35 @@ export type CollectRows = (
   },
 ) => Promise<{ rows: readonly Row[]; total: number; truncated: boolean }>;
 
+/** The two parts of a table's sort. The rows are ordered by `prefix` first, then `user`. */
+export interface EffectiveSort {
+  /**
+   * `groupBy.field` + `dir` (default asc), only when the field is a column of the dataset. When
+   * the first field of `user` is the group field, the direction is that of `user`.
+   */
+  prefix: SortSpec[];
+  /** `sanitizeTableSort(displayed, stateSort ?? defaultSort ?? transform.sort ?? [])`. */
+  user: SortSpec[];
+}
+
 /**
- * R4: the one place that computes a table's sort: `sanitizeTableSort(displayed,
- * stateSort ?? defaultSort ?? [])`, where `displayed` = `props.columns` (non-empty) or all
- * column keys. Non-table blocks get [].
+ * R4: the one place that computes a table's sort, from the block alone (+ its dataset's columns
+ * and kind). `displayed` follows the schema parser's rule for a table's columns: the base is a
+ * non-empty `transform.pick`, else all column keys; `props.columns` keys outside the base are
+ * dropped; if nothing is left of `props.columns`, `displayed` is the base. The user part is
+ * sanitized against it, so a sort on a column that `pick` hides is dropped (state, `defaultSort`
+ * and `transform.sort` alike). The transform's `pick` and `sort` count for an inline dataset only
+ * (ref / url blocks ignore `transform`; the sort is the last fallback). A url dataset declares no
+ * columns, so its `props.columns` is taken as given. The group
+ * prefix is checked against the dataset's columns (the group column may be hidden). A non-table
+ * block gets an empty result. `datasetType` omitted is treated like "inline".
  */
 export type ResolveEffectiveSort = (
   block: OkBlockNode["block"],
   columns: readonly { key: string }[],
   stateSort: readonly SortSpec[] | undefined,
-) => SortSpec[];
+  datasetType?: "inline" | "ref" | "url",
+) => EffectiveSort;
 
 // ---------------------------------------------------------------------------
 // Print paths (T2.1, T2.2). What each path gives the blocks:
@@ -417,118 +592,8 @@ export type UsePrintingMarker = (active: boolean) => void;
 
 export type CreateFormatters = (options: { locale?: string | undefined; meta: Meta }) => Formatters;
 
-/** UI strings shipped in ja and en (design ch.10). Overridable from v0.2 (`messages` prop). */
-export interface Messages {
-  loading: string;
-  empty: string;
-  error: string;
-  retry: string;
-  /** 「他 {count} 件」 */
-  omittedRows: string;
-  /** Ctrl+P note for ref tables: only loaded rows are printed. */
-  printLoadedRowsOnly: string;
-  /** 「表示中：{label}」 */
-  currentCandidate: string;
-  /** Banner when minRenderer is not met: 「Distill {version} 以上が必要です」 */
-  rendererTooOld: string;
-  invalidBlock: string;
-  unsupportedBlock: string;
-  missingResolver: string;
-  /** Insight toggle, screen-reader action word while collapsed / expanded (the summary stays the name). */
-  insightExpand: string;
-  insightCollapse: string;
-  /** Names of the two insight lists. */
-  highlightsLabel: string;
-  concernsLabel: string;
-  /** Screen-reader words for the ▲ / ▼ of a KPI comparison. */
-  kpiIncrease: string;
-  kpiDecrease: string;
-  /** Name of a table scroll region that has no block title. */
-  tableRegion: string;
-  /** Name of a sort button: 「{label}で並べ替え」. */
-  sortBy: string;
-
-  // Filter bar (v0.2, ADR 0002 D-5).
-  /** Name of the filter bar. */
-  filtersLabel: string;
-  /** The button that opens / closes the collapsed bar (narrow tier). */
-  filtersShow: string;
-  filtersHide: string;
-  /** How many filters are set, shown while the bar is collapsed. `{count}` */
-  filtersActiveCount: string;
-  filterApply: string;
-  /** Clears one filter / all filters. */
-  filterClear: string;
-  filterClearAll: string;
-  /** The "no restriction" choice of a select. */
-  filterAll: string;
-  filterSelectPlaceholder: string;
-  /** Summary of a multi-select. `{count}` */
-  filterSelectedCount: string;
-  filterNoOptions: string;
-  /** Labels of the two ends of a date range. */
-  filterDateFrom: string;
-  filterDateTo: string;
-  /** Shown when the start of a date range is after its end. */
-  filterDateOrder: string;
-  filterSearchPlaceholder: string;
-
-  // Applied-filter summary, in place of the bar in report mode and print (D-5).
-  conditionsLabel: string;
-  /** One filter and its value. `{label}` `{value}` */
-  conditionItem: string;
-  /** Between two items of the one-line summary. */
-  conditionSeparator: string;
-  /** Between the values of a multi-select, inside one item. */
-  conditionValueSeparator: string;
-  /** `{from}` `{to}` */
-  conditionDateRange: string;
-  /** A range with a start only. `{from}` */
-  conditionDateFrom: string;
-  /** A range with an end only. `{to}` */
-  conditionDateTo: string;
-  /** A search filter. `{value}` */
-  conditionSearch: string;
-
-  // Layout (D-3, D-4).
-  /** The mark of a page break on the report screen. */
-  pageBreak: string;
-  /** A block that continues over pages: 「続き 2/3」. `{current}` `{total}` */
-  continuedPage: string;
-
-  // Table (D-6).
-  /** Name of the toolbar above a table. */
-  tableToolbar: string;
-  csvExport: string;
-  csvExporting: string;
-  /** The export stopped at the row limit. `{count}` */
-  csvTruncated: string;
-  /** The export failed; no file was made. */
-  csvFailed: string;
-  /** The export finished and the file was made. */
-  csvExported: string;
-  /** Accessible name of the export button of a titled table. `{title}` */
-  csvExportNamed: string;
-  /** Name of the rows / cards toggle and its two choices. */
-  tableView: string;
-  tableViewRows: string;
-  tableViewCards: string;
-  /** Name of the sort select of the card view, its unsorted choice and its other choices. */
-  sortSelect: string;
-  sortDefault: string;
-  /** `{label}` */
-  sortAscending: string;
-  /** `{label}` */
-  sortDescending: string;
-  /** Label of the total row. */
-  totalRow: string;
-
-  // Report cover (D-1).
-  coverPeriod: string;
-  coverAuthor: string;
-  coverGeneratedAt: string;
-  coverConfidentiality: string;
-}
+/** UI strings shipped in ja and en (design ch.10). Defined in `i18n/messages-type.ts`. */
+export type { Messages } from "../i18n/messages-type.ts";
 
 // ---------------------------------------------------------------------------
 // UI parts (T1.11). Every part takes className-free props: styling stays inside Distill.
@@ -591,6 +656,10 @@ export const ATTR = {
   target: "data-distill-target",
   tier: "data-distill-tier",
   theme: "data-ds-theme",
+  /** On the root: "light" | "dark" when the colour scheme is set (omitted = the host decides). Print is always "light". */
+  scheme: "data-ds-scheme",
+  /** On the root: "comfortable" | "compact". Print is always "comfortable". */
+  density: "data-ds-density",
   block: "data-distill-block",
   blockStatus: "data-distill-status",
   /** On <html> while the print pipeline runs or a target="print" tree is mounted. */

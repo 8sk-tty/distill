@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
 import { ReadinessProvider } from "../ready/index.tsx";
+import { resolveRootTheme, useColorScheme } from "../theme/index.ts";
+import { rootAttributes } from "./root.ts";
 import { RendererBody } from "./body.tsx";
 import {
   InternalsContext,
@@ -11,6 +13,8 @@ import {
 import { RenderContext, useRenderContext } from "./context.ts";
 import { analyzeCapabilities, timeoutDiagnostics } from "./diagnostics.ts";
 import { buildGenerationKey } from "./stability.ts";
+
+const NO_DOM_ID = (): undefined => undefined;
 
 /**
  * The document as the print pipeline renders it (seam decision 6): mode report, target print,
@@ -23,9 +27,28 @@ export function PrintCopy() {
   const ctx = useRenderContext();
   const internals = useInternals();
   const rootRef = useRef<HTMLDivElement>(null);
+  // The print tree has its own theme (always light), never shows the edit UI or presenting state,
+  // ignores density and writes no DOM ids (the screen tree already did). Spelled out one by one so
+  // a new context field is a deliberate decision here, not an accident of the spread.
+  const printTheme = useMemo(
+    () => resolveRootTheme({ ...internals.themeInput, target: "print" }),
+    [internals.themeInput],
+  );
+  const scheme = useColorScheme(printTheme.colorScheme);
   const copyCtx = useMemo<RenderContextValue>(
-    () => ({ ...ctx, mode: "report", target: "print", tier: "print" }),
-    [ctx],
+    () => ({
+      ...ctx,
+      mode: "report",
+      target: "print",
+      tier: "print",
+      palette: printTheme.palette,
+      density: "comfortable",
+      presenting: false,
+      editable: false,
+      onBlockEdit: undefined,
+      blockDomId: NO_DOM_ID,
+    }),
+    [ctx, printTheme],
   );
   const copyInternals = useMemo<RendererInternals>(
     () => ({ ...internals, dataPurpose: "print" }),
@@ -56,12 +79,14 @@ export function PrintCopy() {
     <div
       ref={rootRef}
       className="ds-root"
+      style={printTheme.style as CSSProperties}
       {...{
         [PRINT_COPY_ATTR]: "",
         [ATTR.mode]: "report",
         [ATTR.target]: "print",
         [ATTR.tier]: "print",
         [ATTR.theme]: ctx.theme,
+        ...rootAttributes({ dir: ctx.dir, density: "comfortable", scheme }),
       }}
     >
       <RenderContext.Provider value={copyCtx}>

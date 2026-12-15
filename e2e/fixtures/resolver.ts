@@ -1,6 +1,6 @@
 // A filter-aware ref resolver for e2e: it serves fixed rows the way ADR 0002 D-1 / D-5 asks a resolver to, and
 // records every query so a spec can assert what the Renderer asked for. No node imports, so it also runs in the page.
-// The types are copied from the ADR until @8sk-tty/distill exports them.
+// The types are copied (the e2e package does not depend on @8sk-tty/distill).
 
 export type Row = Record<string, string | number | boolean | null>;
 
@@ -74,27 +74,65 @@ function matches(row: Row, condition: ResolvedCondition): boolean {
 const collator = new Intl.Collator("en-US");
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}($|T)/;
 
+/** A cell prepared for sorting: its value, and its instant when it is an ISO date (parsed once, not per comparison). */
+interface SortKey {
+  value: Row[string];
+  time?: number;
+}
+
+function sortKey(value: Row[string]): SortKey {
+  return typeof value === "string" && ISO_DATE.test(value)
+    ? { value, time: instant(value) }
+    : { value };
+}
+
 /** Orders two cells as the Renderer sorts inline rows (packages/react/src/data/compare.ts). */
-function compare(a: Row[string], b: Row[string], dir: "asc" | "desc"): number {
+function compare(a: SortKey, b: SortKey, dir: "asc" | "desc"): number {
   // A missing cell goes last in both directions.
-  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
-  if (typeof a !== typeof b) throw new Error(`cannot sort ${typeof a} against ${typeof b}`);
+  if (a.value === null || b.value === null)
+    return a.value === b.value ? 0 : a.value === null ? 1 : -1;
+  if (typeof a.value !== typeof b.value)
+    throw new Error(`cannot sort ${typeof a.value} against ${typeof b.value}`);
   let order: number;
-  if (typeof a !== "string") order = Number(a) - Number(b);
-  else if (ISO_DATE.test(a) && ISO_DATE.test(b as string))
-    order = instant(a) - instant(b as string);
-  else order = collator.compare(a, b as string);
+  if (typeof a.value !== "string") order = Number(a.value) - Number(b.value);
+  else if (a.time !== undefined && b.time !== undefined) order = a.time - b.time;
+  else order = collator.compare(a.value, b.value as string);
   return dir === "asc" ? order : -order;
 }
 
-/** A resolver over `rows`, plus the log of the queries it received (in call order). */
-export function recordedResolver(
+/** `rows` in the order of `sort`, as a new array. Each cell's key is built once per row, not once per comparison. */
+function sorted(rows: Row[], sort: { field: string; dir: "asc" | "desc" }[]): Row[] {
+  if (sort.length === 0) return [...rows];
+  const keyed = rows.map((row) => ({
+    row,
+    keys: sort.map(({ field }) => sortKey(row[field] ?? null)),
+  }));
+  keyed.sort((a, b) => {
+    for (const [i, { dir }] of sort.entries()) {
+      const order = compare(a.keys[i] as SortKey, b.keys[i] as SortKey, dir);
+      if (order !== 0) return order;
+    }
+    return 0;
+  });
+  return keyed.map(({ row }) => row);
+}
+
+/** Query shapes kept per resolver. A page-through repeats one shape; a few filter edits in a row need a few more. */
+const MAX_CACHED_SHAPES = 8;
+
+/**
+ * The part both resolvers share: validate a query the way ADR 0002 D-1 / D-5 asks, then return the matching rows
+ * in sort order (unpaged). Throws on an unknown field, filter type or purpose, and on a value that cannot match.
+ * The result is kept per query shape (sort and filters; the page, cursor and purpose do not change it), so paging
+ * through a long list does not filter and sort every row again on every page. A query that throws is not kept.
+ */
+function selector(
   rows: Row[],
   /** The columns a query may name. Pass it when `rows` is empty. */
-  fields: string[] = rows.flatMap((row) => Object.keys(row)),
+  fields: string[],
 ) {
-  const queries: RecordedQuery[] = [];
   const known = new Set(fields);
+  const cache = new Map<string, Row[]>();
   const allowed = (field: string) => {
     if (!known.has(field)) throw new Error(`unknown field: ${field}`);
   };
@@ -118,11 +156,20 @@ export function recordedResolver(
     }
   };
 
-  const resolver = async ({ signal, ...query }: ResolverQuery) => {
-    if (signal.aborted) throw new DOMException("aborted", "AbortError");
-    queries.push(structuredClone(query));
-    const { page, pageSize, sort = [], purpose, filters = [] } = query;
+  return ({
+    purpose,
+    sort = [],
+    filters = [],
+  }: Pick<ResolverQuery, "purpose" | "sort" | "filters">): Row[] => {
     if (!PURPOSES.includes(purpose)) throw new Error(`unknown purpose: ${purpose}`);
+    const shape = JSON.stringify([filters, sort]);
+    const kept = cache.get(shape);
+    if (kept) {
+      // least recently used first
+      cache.delete(shape);
+      cache.set(shape, kept);
+      return kept;
+    }
     for (const filter of filters) {
       if (!FILTER_TYPES.includes(filter.type))
         throw new Error(`unknown filter type: ${filter.type}`);
@@ -134,17 +181,95 @@ export function recordedResolver(
     }
     for (const { field } of sort) allowed(field);
 
-    const matched = rows.filter((row) =>
-      filters.every((filter) => filter.conditions.some((condition) => matches(row, condition))),
+    const matched = sorted(
+      rows.filter((row) =>
+        filters.every((filter) => filter.conditions.some((condition) => matches(row, condition))),
+      ),
+      sort,
     );
-    matched.sort((a, b) => {
-      for (const { field, dir } of sort) {
-        const order = compare(a[field] ?? null, b[field] ?? null, dir);
-        if (order !== 0) return order;
-      }
-      return 0;
-    });
+    cache.set(shape, matched);
+    if (cache.size > MAX_CACHED_SHAPES) cache.delete(cache.keys().next().value as string);
+    return matched;
+  };
+}
+
+/** A resolver over `rows`, plus the log of the queries it received (in call order). */
+export function recordedResolver(
+  rows: Row[],
+  /** The columns a query may name. Pass it when `rows` is empty. */
+  fields: string[] = rows.flatMap((row) => Object.keys(row)),
+) {
+  const queries: RecordedQuery[] = [];
+  const select = selector(rows, fields);
+
+  const resolver = async ({ signal, ...query }: ResolverQuery) => {
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    queries.push(structuredClone(query));
+    const { page, pageSize } = query;
+    const matched = select(query);
     return { rows: matched.slice(page * pageSize, (page + 1) * pageSize), total: matched.length };
+  };
+
+  return { resolver, queries };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Cursor paging (m3.md 3.19). The query has no page number: it carries the `nextCursor` of the previous answer,
+// and the first page has none. Copied like the types above; the playground e2e page (cursor=paged) hands this resolver to the
+// Renderer as a CursorResolver, so `pnpm typecheck` catches most drift from CursorResolverQuery / Result of @8sk-tty/distill.
+
+export interface CursorResolverQuery extends Omit<ResolverQuery, "page"> {
+  /** Absent on the first page; otherwise exactly the `nextCursor` the resolver returned. */
+  cursor?: string;
+}
+
+export interface CursorResolverResult {
+  rows: Row[];
+  /** `null` on the last page. */
+  nextCursor: string | null;
+  total?: number;
+}
+
+/** The whole query as received, minus the signal. Anything else the Renderer sends (a `transform`, say) is kept. */
+export type RecordedCursorQuery = Omit<CursorResolverQuery, "signal">;
+
+const CURSOR_PREFIX = "c:";
+
+/**
+ * A cursor resolver over `rows`, plus the log of its queries (cursor included, in call order).
+ * The cursor is opaque to the Renderer; here it is `c:<offset>` into the filtered, sorted rows, and a cursor
+ * that is not one this resolver handed out throws. `withTotal: false` leaves `total` out of the answer.
+ */
+export function recordedCursorResolver(
+  rows: Row[],
+  /** The columns a query may name. Pass it when `rows` is empty. */
+  fields: string[] = rows.flatMap((row) => Object.keys(row)),
+  { withTotal = true }: { withTotal?: boolean } = {},
+) {
+  const queries: RecordedCursorQuery[] = [];
+  const select = selector(rows, fields);
+
+  const resolver = async ({
+    signal,
+    ...query
+  }: CursorResolverQuery): Promise<CursorResolverResult> => {
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    queries.push(structuredClone(query));
+    const { cursor, pageSize } = query;
+    const matched = select(query);
+    let offset = 0;
+    if (cursor !== undefined) {
+      const digits = cursor.startsWith(CURSOR_PREFIX) ? cursor.slice(CURSOR_PREFIX.length) : "";
+      offset = /^[0-9]+$/.test(digits) ? Number(digits) : Number.NaN;
+      if (Number.isNaN(offset) || offset > matched.length)
+        throw new Error(`unknown cursor: ${cursor}`);
+    }
+    const end = offset + pageSize;
+    return {
+      rows: matched.slice(offset, end),
+      nextCursor: end < matched.length ? `${CURSOR_PREFIX}${end}` : null,
+      ...(withTotal ? { total: matched.length } : {}),
+    };
   };
 
   return { resolver, queries };
