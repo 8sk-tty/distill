@@ -356,7 +356,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const blockDomId = useMemo(
       () =>
         effectiveTarget === "screen" && domIds
-          ? (blockId: string) => domIds.get(blockId)
+          ? (blockId: string, path?: string) => domIds.get(blockId, path)
           : NO_DOM_ID,
       [effectiveTarget, domIds],
     );

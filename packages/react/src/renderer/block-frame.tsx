@@ -105,7 +105,8 @@ function BreakTarget({
   children: ReactNode;
 }) {
   const ctx = useRenderContext();
-  const id = ctx.target === "screen" && blockId !== undefined ? ctx.blockDomId(blockId) : undefined;
+  const id =
+    ctx.target === "screen" && blockId !== undefined ? ctx.blockDomId(blockId, path) : undefined;
   return (
     <div id={id} {...breakAttributes(ctx, path)}>
       {children}
@@ -211,7 +212,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   );
   const widthKey = width.kind === "grid" ? `g${width.span}` : `f${width.width}`;
   // A-7: only the screen tree writes DOM ids (the print copy lives in the same document).
-  const domId = ctx.target === "screen" ? ctx.blockDomId(b.id) : undefined;
+  const domId = ctx.target === "screen" ? ctx.blockDomId(b.id, node.path) : undefined;
   const hiddenSeries = hiddenSeriesOf(ctx.state, b.id);
   const { setHiddenSeries: setHiddenSeriesOf } = ctx;
   const setHiddenSeries = useCallback(

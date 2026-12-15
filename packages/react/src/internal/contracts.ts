@@ -173,9 +173,10 @@ export interface RenderContextValue {
   openSectionFor(sectionId: string, defaultOpen: boolean): boolean;
   /**
    * The DOM id of a block (A-7), or undefined for an unknown id and always in the print tree
-   * (the print copy lives in the same document, so it must not repeat an id).
+   * (the print copy lives in the same document, so it must not repeat an id). Pass the asking
+   * node's `path`: a repeated block id (duplicate_id) belongs to the first node only.
    */
-  blockDomId(blockId: string): string | undefined;
+  blockDomId(blockId: string, path?: string): string | undefined;
   /** The locale's messages with the `messages` prop merged over them. Use this, never `getMessages`. */
   messages: Messages;
 }

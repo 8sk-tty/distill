@@ -108,6 +108,56 @@ describe("block DOM ids (A-7)", () => {
     expect(ids.get("missing")).toBeUndefined();
   });
 
+  test("a repeated block id (both fall back as duplicate_id) gives only one element the DOM id", () => {
+    const document = {
+      version: "1",
+      meta: { title: "t" },
+      datasets: {},
+      root: {
+        id: "root",
+        type: "grid",
+        children: [
+          { id: "dup", type: "markdown", props: { content: "x" } },
+          { id: "dup", type: "markdown", props: { content: "y" } },
+          { id: "ghost", type: "no-such-block-type", props: {} },
+        ],
+      },
+    };
+    const parsed = safeParseDocument(document);
+    if (!parsed.success) throw new Error(JSON.stringify(parsed.diagnostics));
+    const page = html(createElement(DistillRenderer, { document }));
+    const found = [...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+    const blockIds = found.filter((id) => /-b\d+$/.test(id));
+    // Every id in the tree is unique, and a block that fell back for another reason keeps its own.
+    expect(new Set(found).size).toBe(found.length);
+    const prefix = blockIds[0]!.replace(/-b\d+$/, "");
+    const ids = createBlockDomIds(parsed.document.root, prefix);
+    expect(blockIds).toContain(ids.get("root")!);
+    expect(blockIds).toContain(ids.get("ghost")!);
+    expect(blockIds.filter((id) => id === ids.get("dup"))).toHaveLength(1);
+  });
+
+  test("only the node that owns a repeated id may write its DOM id", () => {
+    const parsed = safeParseDocument({
+      version: "1",
+      meta: { title: "t" },
+      datasets: {},
+      root: {
+        id: "root",
+        type: "grid",
+        children: [
+          { id: "dup", type: "markdown", props: { content: "x" } },
+          { id: "dup", type: "markdown", props: { content: "y" } },
+        ],
+      },
+    });
+    if (!parsed.success) throw new Error(JSON.stringify(parsed.diagnostics));
+    const ids = createBlockDomIds(parsed.document.root, "r0");
+    const [first, second] = (parsed.document.root as { children: { path: string }[] }).children;
+    expect(ids.get("dup", first!.path)).toBe("r0-b1");
+    expect(ids.get("dup", second!.path)).toBeUndefined();
+  });
+
   test("two renderers on one page never share a DOM id", () => {
     const document = {
       version: "1",
