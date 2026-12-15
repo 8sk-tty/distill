@@ -44,6 +44,7 @@ import type {
 import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
 import { filterRows } from "./filter-match.ts";
 import { consumerKind, normalizeMaxRows, sortKey, type ConsumerKind } from "./keys.ts";
+import { joinEffectiveSort } from "./sort.ts";
 
 /** Concurrent page requests of one print group (maxRows Infinity can mean 1000 pages). */
 export const PRINT_FETCH_CONCURRENCY = 4;
@@ -115,6 +116,7 @@ interface Group {
   key: string;
   kind: ConsumerKind;
   sourceKey: string;
+  /** The effective order (the consumers' `orderBy`: group prefix, then the user sort). */
   sort: SortSpec[];
   filters: ResolvedFilter[];
   entries: Map<number, PageEntry>;
@@ -165,14 +167,20 @@ function pageCount(total: number): number {
 
 /** The group a consumer shares requests and pages in. */
 function groupKey(c: Consumer, sourceKey: string): string {
-  return `${c.kind}\u0000${sourceKey}\u0000${sortKey(c.sort)}\u0000${c.filterKey}`;
+  return `${c.kind}\u0000${sourceKey}\u0000${sortKey(c.orderBy)}\u0000${c.filterKey}`;
 }
 
 class Consumer implements DatasetConsumer {
   readonly kind: ConsumerKind;
   readonly blockId: string;
   readonly datasetKey: string;
+  /** The user part of the sort: what `data.sort` reports (the header arrow, the next click). */
   readonly sort: SortSpec[];
+  /**
+   * The order rows are sorted in and the resolver is asked for: `request.sortPrefix` (the group
+   * key) first, then `sort` without a field the prefix has. Equal to `sort` without a prefix.
+   */
+  readonly orderBy: SortSpec[];
   readonly filters: ResolvedFilter[];
   readonly filterKey: string;
   readonly maxRows: number;
@@ -198,6 +206,7 @@ class Consumer implements DatasetConsumer {
     this.blockId = request.blockId;
     this.datasetKey = request.datasetKey;
     this.sort = request.sort.map((s) => ({ ...s }));
+    this.orderBy = joinEffectiveSort(request.sortPrefix, this.sort);
     this.filters = structuredClone(request.filters);
     this.filterKey = filtersKey(this.filters);
     this.maxRows = normalizeMaxRows(request.maxRows);
@@ -535,7 +544,7 @@ class Store implements DataStore {
         key,
         kind: c.kind,
         sourceKey,
-        sort: c.sort,
+        sort: c.orderBy,
         filters: c.filters,
         entries: new Map(),
         total: undefined,
@@ -958,13 +967,13 @@ class Store implements DataStore {
     // (the consumer keeps a strong reference); the shared map only holds WeakRefs, so a live entry
     // can never be evicted and a dead one is collected. Same (dataset, locale, sort, filters)
     // across consumers still shares one array.
-    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.sort)}\u0000${c.filterKey}`;
+    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.orderBy)}\u0000${c.filterKey}`;
     if (c.inlineSorted?.memoKey === memoKey) return c.inlineSorted.result.rows;
     const shared = `${c.datasetKey}\u0000${memoKey}`;
     let result = this.inlineSorted.get(shared)?.deref();
     if (!result) {
       const filtered = filterRows(ds.rows, ds.columns, c.filters);
-      result = sortRows(filtered, ds.columns, c.sort, { locale: this.locale });
+      result = sortRows(filtered, ds.columns, c.orderBy, { locale: this.locale });
       if (this.inlineSorted.size >= 32)
         for (const [k, ref] of this.inlineSorted)
           if (ref.deref() === undefined) this.inlineSorted.delete(k);

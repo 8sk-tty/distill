@@ -1,7 +1,9 @@
 /*
  * Print stylesheet, base part (T2.2, ADR 0003, design ch.7). Owner: T1. Imported through print.css, which
  * imports the six partials in this order: base, parts (T2), chart (T3a/T3b), table (T4), section (T5), edit (T7).
- * Everything is inside @layer distill.base. (Split out of the former single print.css, M3 C2b; rules unchanged.)
+ * Everything is inside @layer distill.base. (Split out of the former single print.css in M3 C2b. M3 T1 then
+ * changed two things here: the light colour reset now pins the default preset for the series, and the density
+ * tokens have their final values. The other rules are as they were.)
  *
  * Four print paths (contracts.ts): the button print and `target="print"` set html[data-distill-printing];
  * the browser's own Ctrl+P does not. So:
@@ -42,7 +44,8 @@
 
       /* Light theme under print, whatever the screen theme is: the default light palette (ds theme chain,
          theme.css). The host's dark class and the shadcn variables (they may be dark) are ignored; only
-         the explicit --distill-* overrides still apply. */
+         the explicit --distill-* overrides still apply, and so does a palette (document or prop), which is written inline
+         on this root as --ds-series-N and is not forced here (see the series note below). */
       color-scheme: light !important;
       --ds-bg: var(--distill-bg, oklch(1 0 0)) !important;
       --ds-fg: var(--distill-fg, oklch(0.145 0 0)) !important;
@@ -58,14 +61,28 @@
       --ds-negative: var(--distill-negative, oklch(0.5 0.19 27)) !important;
       --ds-warning: var(--distill-warning, oklch(0.5 0.12 70)) !important;
       --ds-info: var(--distill-info, oklch(0.5 0.15 250)) !important;
-      --ds-chart-1: var(--distill-chart-1, oklch(0.55 0.17 255)) !important;
-      --ds-chart-2: var(--distill-chart-2, oklch(0.7 0.15 55)) !important;
-      --ds-chart-3: var(--distill-chart-3, oklch(0.6 0.13 165)) !important;
-      --ds-chart-4: var(--distill-chart-4, oklch(0.6 0.2 330)) !important;
-      --ds-chart-5: var(--distill-chart-5, oklch(0.75 0.14 95)) !important;
-      --ds-series-6: var(--distill-chart-6, oklch(0.6 0.13 215)) !important;
-      --ds-series-7: var(--distill-chart-7, oklch(0.55 0.17 295)) !important;
-      --ds-series-8: var(--distill-chart-8, oklch(0.55 0.12 25)) !important;
+      /* The light preset, whatever the screen scheme. `!important` is safe here: nothing a user writes goes through
+         `--ds-preset-N` (an explicit `palette: "default"` only points `--ds-series-N` at it). */
+      --ds-preset-1: oklch(0.55 0.17 255) !important;
+      --ds-preset-2: oklch(0.67 0.15 55) !important;
+      --ds-preset-3: oklch(0.6 0.13 165) !important;
+      --ds-preset-4: oklch(0.6 0.2 330) !important;
+      --ds-preset-5: oklch(0.65 0.12 95) !important;
+      --ds-preset-6: oklch(0.6 0.13 215) !important;
+      --ds-preset-7: oklch(0.55 0.17 295) !important;
+      --ds-preset-8: oklch(0.55 0.12 25) !important;
+      /* Series 1-8 skip the host's shadcn `--chart-N` (it may be dark), like the other colours here. They are
+         NOT `!important`: a palette (document or prop) is written inline on this root as `--ds-series-N`, and an
+         `!important` stylesheet value would beat it and drop the user's colours from the PDF. This layer comes
+         after the theme layer, so these still win over the theme layer's shadcn and dark rules. */
+      --ds-series-1: var(--distill-chart-1, var(--ds-preset-1));
+      --ds-series-2: var(--distill-chart-2, var(--ds-preset-2));
+      --ds-series-3: var(--distill-chart-3, var(--ds-preset-3));
+      --ds-series-4: var(--distill-chart-4, var(--ds-preset-4));
+      --ds-series-5: var(--distill-chart-5, var(--ds-preset-5));
+      --ds-series-6: var(--distill-chart-6, var(--ds-preset-6));
+      --ds-series-7: var(--distill-chart-7, var(--ds-preset-7));
+      --ds-series-8: var(--distill-chart-8, var(--ds-preset-8));
       --ds-tone-info-bg: var(--distill-tone-info-bg, oklch(0.95 0.03 250)) !important;
       --ds-tone-info-fg: var(--distill-tone-info-fg, var(--ds-fg)) !important;
       --ds-tone-success-bg: var(--distill-tone-success-bg, oklch(0.95 0.04 150)) !important;
@@ -92,7 +109,7 @@
     /* Density tokens under print (M3 3.3, m7 3.3): one fixed set of sizes, whatever `density` is and whatever the host
        sets in --distill-* (this layer also beats the .ds-root[data-ds-density="compact"] rule of the theme layer).
        Print tree only, like the light-theme reset above: Ctrl+P prints a normal screen root as it is (ADR 0003).
-       Placeholder values; T1 finalises them. */
+       Final values: the comfortable row height (36px), and spacing in mm so a page does not depend on the screen. */
     .ds-root[data-distill-target="print"] {
       --ds-space-unit: 1mm;
       --ds-card-padding: 3mm;

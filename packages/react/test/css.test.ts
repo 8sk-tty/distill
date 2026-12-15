@@ -184,11 +184,7 @@ const VARS = [
   "negative",
   "warning",
   "info",
-  "chart-1",
-  "chart-2",
-  "chart-3",
-  "chart-4",
-  "chart-5",
+  // chart-1..5 are not here: they are aliases of --ds-series-N now (the "M3 tokens" tests cover that chain)
   "radius",
   "font-sans",
 ] as const;
@@ -206,26 +202,27 @@ const SHADCN: Record<string, string> = {
   "primary-fg": "primary-foreground",
   ring: "ring",
   negative: "destructive",
-  "chart-1": "chart-1",
-  "chart-2": "chart-2",
-  "chart-3": "chart-3",
-  "chart-4": "chart-4",
-  "chart-5": "chart-5",
   radius: "radius",
 };
-const SHADCN_NAMES = new Set(Object.values(SHADCN));
+/** The shadcn block also reads the host's `--chart-1..5` into `--ds-series-1..5` (checked separately). */
+const SHADCN_CHART_NAMES = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
+const SHADCN_NAMES = new Set([...Object.values(SHADCN), ...SHADCN_CHART_NAMES]);
 
+// The four host-dark selectors only apply while the root has no data-ds-scheme (an explicit `colorScheme`
+// beats the host); the fifth is the explicit dark scheme.
+const NO_SCHEME = ":not([data-ds-scheme])";
 const DARK_SELECTORS = [
-  ".dark .ds-root",
-  ".ds-root.dark",
-  '[data-theme="dark"] .ds-root',
-  '.ds-root[data-theme="dark"]',
+  `.dark .ds-root${NO_SCHEME}`,
+  `.ds-root.dark${NO_SCHEME}`,
+  `[data-theme="dark"] .ds-root${NO_SCHEME}`,
+  `.ds-root[data-theme="dark"]${NO_SCHEME}`,
+  '.ds-root[data-ds-scheme="dark"]',
 ];
 const DARK_SHADCN_SELECTORS = [
-  '.dark .ds-root[data-ds-theme="shadcn"]',
-  '.ds-root.dark[data-ds-theme="shadcn"]',
-  '[data-theme="dark"] .ds-root[data-ds-theme="shadcn"]',
-  '.ds-root[data-theme="dark"][data-ds-theme="shadcn"]',
+  `.dark .ds-root[data-ds-theme="shadcn"]${NO_SCHEME}`,
+  `.ds-root.dark[data-ds-theme="shadcn"]${NO_SCHEME}`,
+  `[data-theme="dark"] .ds-root[data-ds-theme="shadcn"]${NO_SCHEME}`,
+  `.ds-root[data-theme="dark"][data-ds-theme="shadcn"]${NO_SCHEME}`,
 ];
 
 /**
@@ -606,7 +603,7 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
     const a = analyze(css);
 
     const light = findRule(a, [".ds-root"]);
-    const shadcn = findRule(a, ['.ds-root[data-ds-theme="shadcn"]']);
+    const shadcn = findRule(a, [`.ds-root[data-ds-theme="shadcn"]${NO_SCHEME}`]);
     const dark = findRule(a, DARK_SELECTORS);
     const darkShadcn = findRule(a, DARK_SHADCN_SELECTORS);
     expect(light.index).toBeLessThan(shadcn.index);
@@ -620,11 +617,10 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
     }
     for (const block of [shadcn, darkShadcn]) {
       const defined = [...block.decls.keys()].filter((k) => k.startsWith("--ds-")).sort();
-      expect(defined).toEqual(
-        Object.keys(SHADCN)
-          .map((x) => `--ds-${x}`)
-          .sort(),
-      );
+      // The dark+shadcn block has no series lines: `--ds-preset-N` switches with the scheme and the host's
+      // own `--chart-N` switches itself, so the light shadcn block's series lines already follow the dark host.
+      const series = block === shadcn ? [1, 2, 3, 4, 5].map((n) => `--ds-series-${n}`) : [];
+      expect(defined).toEqual([...Object.keys(SHADCN).map((x) => `--ds-${x}`), ...series].sort());
       for (const [x, name] of Object.entries(SHADCN)) {
         expect(norm(block.decls.get(`--ds-${x}`) ?? "")).toStartWith(
           `var(--distill-${x},var(--${name},`,
@@ -985,7 +981,7 @@ describe("print partials (styles/print/*.css)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// M3 token names (assumption A-1, design v1/m7.md 3.3): names are frozen, values are placeholders
+// M3 token names (assumption A-1, design v1/m7.md 3.3): names are frozen; series and tone values are final
 // ---------------------------------------------------------------------------
 
 describe("M3 tokens (series, tone, density, block min-height)", () => {
@@ -1001,19 +997,64 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
       .map((r) => r.decls.get(prop));
   const TONES = ["info", "success", "warning", "danger", "neutral", "emphasis"];
 
-  test("--ds-series-1..12 exist on .ds-root and 1-5 resolve through --ds-chart-N (the aliases stay)", () => {
+  test("--ds-series-1..12 are the step-3 chain (--distill-chart-N -> preset) and --ds-chart-1..5 only alias them", () => {
     for (let n = 1; n <= 12; n++)
       expect(decl(".ds-root", `--ds-series-${n}`).length, `series-${n}`).toBe(1);
-    for (let n = 1; n <= 5; n++) {
-      expect(decl(".ds-root", `--ds-series-${n}`)).toEqual([`var(--ds-chart-${n})`]);
-      expect(decl(".ds-root", `--ds-chart-${n}`)[0]).toContain(`var(--distill-chart-${n},`);
+    // 1-8: the host hook, then the preset of the active scheme (--ds-preset-N, re-declared by the dark block)
+    for (let n = 1; n <= 8; n++) {
+      expect(decl(".ds-root", `--ds-series-${n}`)).toEqual([
+        `var(--distill-chart-${n},var(--ds-preset-${n}))`,
+      ]);
+      expect(decl(".ds-root", `--ds-preset-${n}`).length, `preset-${n}`).toBe(1);
     }
-    // 6-12: the host override is --distill-chart-N, never a shadcn --chart-N (a host rarely has --chart-6+)
-    for (let n = 6; n <= 12; n++) {
-      const v = decl(".ds-root", `--ds-series-${n}`)[0]!;
-      expect(v).toContain(`var(--distill-chart-${n},`);
-      expect(v).not.toMatch(/var\(--chart-/);
+    // 9-12 repeat 1-4 (the preset has 8 colours)
+    for (let n = 9; n <= 12; n++)
+      expect(decl(".ds-root", `--ds-series-${n}`)).toEqual([
+        `var(--distill-chart-${n},var(--ds-series-${n - 8}))`,
+      ]);
+    // v0.1 names: pure aliases now (A-1)
+    for (let n = 1; n <= 5; n++)
+      expect(decl(".ds-root", `--ds-chart-${n}`)).toEqual([`var(--ds-series-${n})`]);
+    // the shadcn block reads the host's --chart-1..5 only (a host rarely has --chart-6+)
+    const shadcn = `.ds-root[data-ds-theme=shadcn]${NO_SCHEME}`;
+    for (let n = 1; n <= 5; n++)
+      expect(decl(shadcn, `--ds-series-${n}`)).toEqual([
+        `var(--distill-chart-${n},var(--chart-${n},var(--ds-preset-${n})))`,
+      ]);
+    for (let n = 6; n <= 12; n++) expect(decl(shadcn, `--ds-series-${n}`)).toEqual([]);
+  });
+
+  test("default preset: 8 colours per scheme keep 3:1 against the page and the card; tone text keeps 4.5:1 (design 3.1)", () => {
+    const rows: string[] = [];
+    const a = analyze(css);
+    for (const [scheme, rule] of [
+      ["light", findRule(a, [".ds-root"])],
+      ["dark", findRule(a, DARK_SELECTORS)],
+    ] as const) {
+      const val = (prop: string) => rule.decls.get(prop)!;
+      /** The default colour of a `--ds-*` token in this scheme; `var(--ds-X)` defaults resolve through the block. */
+      const colour = (prop: string): string => {
+        let d = val(prop).trim();
+        const hook = /^var\(--distill-[a-z0-9-]+,([\s\S]*)\)$/.exec(d); // the host hook, then its default
+        if (hook) d = hook[1]!.trim();
+        const ref = /^var\((--ds-[a-z0-9-]+)\)$/.exec(d);
+        return ref ? colour(ref[1]!) : d;
+      };
+      for (let n = 1; n <= 8; n++) {
+        const c = val(`--ds-preset-${n}`);
+        for (const surface of ["--ds-bg", "--ds-card"]) {
+          const ratio = contrast(c, colour(surface));
+          rows.push(`${scheme} series-${n} on ${surface} ${ratio.toFixed(2)}`);
+          expect(ratio, `${scheme} preset-${n} on ${surface}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+      for (const t of TONES) {
+        const ratio = contrast(colour(`--ds-tone-${t}-fg`), colour(`--ds-tone-${t}-bg`));
+        rows.push(`${scheme} tone-${t} fg on bg ${ratio.toFixed(2)}`);
+        expect(ratio, `${scheme} tone ${t}`).toBeGreaterThanOrEqual(4.5);
+      }
     }
+    console.log(`preset and tone contrast:\n  ${rows.join("\n  ")}`);
   });
 
   test("--ds-tone-<tone>-{bg,fg} exist for every tone, each overridable with --distill-tone-*", () => {
@@ -1052,7 +1093,7 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
     expect(offenders).toEqual([]);
   });
 
-  test("print forces the LIGHT value of every colour token the dark block overrides (series 6-8, tones), like VARS", () => {
+  test("print forces the LIGHT value of every colour token the dark block overrides (preset, tones), like VARS", () => {
     const rules = all();
     const light = rules.find(
       (r) =>
@@ -1071,8 +1112,8 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
         r.decls.has("--ds-bg"),
     );
     expect(print.length).toBe(1);
-    const names = [...dark.decls.keys()].filter((k) => /^--ds-(series-|tone-)/.test(k));
-    expect(names.length).toBeGreaterThanOrEqual(15); // 3 series + 12 tone values
+    const names = [...dark.decls.keys()].filter((k) => /^--ds-(preset-|tone-)/.test(k));
+    expect(names.length).toBeGreaterThanOrEqual(20); // 8 preset colours + 12 tone values
     for (const name of names) {
       expect(important(print[0]!.decls.get(name)), `${name} is !important in the print root`).toBe(
         true,
@@ -1080,6 +1121,21 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
       expect(bare(print[0]!.decls.get(name)), `${name} equals the light value`).toBe(
         light.decls.get(name)!,
       );
+    }
+  });
+
+  test("print: series 1-8 follow the light preset but are NOT !important, so an inline palette still wins", () => {
+    const print = all().filter(
+      (r) =>
+        r.context.includes("media:print") &&
+        r.selectors.includes(PRINT_ROOT) &&
+        r.decls.has("--ds-series-1"),
+    );
+    expect(print.length).toBe(1);
+    for (let n = 1; n <= 8; n++) {
+      const v = print[0]!.decls.get(`--ds-series-${n}`);
+      expect(v, `series-${n}`).toBe(`var(--distill-chart-${n},var(--ds-preset-${n}))`);
+      expect(important(v), `series-${n} must not be !important`).toBe(false);
     }
   });
 

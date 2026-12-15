@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { KpiItem } from "@8sk-tty/distill-schema";
 import { Insight } from "../src/blocks/insight/index.tsx";
+import { withRenderContext } from "./render-context-helper.tsx";
 import { KpiGrid } from "../src/blocks/kpi-grid/index.tsx";
 import {
   comparisonDirection,
@@ -26,7 +27,7 @@ describe("sentiment → colour", () => {
   });
 });
 
-describe("pickComparison (v0.1: first comparison only)", () => {
+describe("pickComparison (the comparison at an index; the first by default)", () => {
   const item = (over: Partial<KpiItem>): KpiItem => ({ label: "L", value: 1, ...over });
 
   test("no comparisons → undefined", () => {
@@ -34,7 +35,7 @@ describe("pickComparison (v0.1: first comparison only)", () => {
     expect(pickComparison(item({ comparisons: [] }))).toBeUndefined();
   });
 
-  test("uses only the first comparison", () => {
+  test("by default it picks the first comparison; an index picks another", () => {
     const picked = pickComparison(
       item({
         comparisons: [
@@ -44,6 +45,17 @@ describe("pickComparison (v0.1: first comparison only)", () => {
       }),
     );
     expect(picked?.comparison.label).toBe("first");
+    expect(
+      pickComparison(
+        item({
+          comparisons: [
+            { label: "first", value: 0.1, kind: "relative" },
+            { label: "second", value: 0.9, kind: "relative" },
+          ],
+        }),
+        1,
+      )?.comparison.label,
+    ).toBe("second");
   });
 
   test("own format and sentiment win; otherwise the item's", () => {
@@ -158,7 +170,10 @@ describe("comparisonDirection", () => {
 
 // The fake formatter echoes the format as JSON; SSR escapes its quotes, so undo that for readable assertions.
 const grid = (items: KpiItem[], options?: Parameters<typeof makeProps>[1]) =>
-  render(<KpiGrid {...makeProps({ items }, options)} />).replaceAll("&quot;", '"');
+  render(withRenderContext(<KpiGrid {...makeProps({ items }, options)} />)).replaceAll(
+    "&quot;",
+    '"',
+  );
 
 describe("kpi_grid block", () => {
   const items: KpiItem[] = [
@@ -187,7 +202,7 @@ describe("kpi_grid block", () => {
     expect(out).toContain("—");
   });
 
-  test("only the first comparison is shown; its label and formatted value appear", () => {
+  test("a comparison shows its label and formatted value (up to three are shown: blocks-kpi-target.test.tsx)", () => {
     const out = grid([
       {
         label: "Sales",
@@ -200,7 +215,7 @@ describe("kpi_grid block", () => {
       },
     ]);
     expect(out).toContain("first");
-    expect(out).not.toContain("second");
+    expect(out).toContain("second");
     // relative with no own format → signed percent, one decimal (not the item's format)
     expect(out).toContain(
       '0.1|{"style":"percent","minimumFractionDigits":1,"maximumFractionDigits":1,"signDisplay":"exceptZero"}',

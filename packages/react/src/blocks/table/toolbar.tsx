@@ -17,7 +17,7 @@ import type {
 } from "../../types.ts";
 import { presentText } from "../present-text.ts";
 import { CSV_REF_MAX_ROWS } from "./constants.ts";
-import { exportRefCsv } from "./csv-ref.ts";
+import { exportRefCsv, refExportOrder } from "./csv-ref.ts";
 import {
   csvExportReporter,
   downloadCsv,
@@ -216,7 +216,8 @@ function RefExport({
       collectRows,
       block: { id: block.id, title: block.title, dataset: datasetId },
       columns,
-      sort: data.sort,
+      // The order on screen: the group key first, then the user's sort.
+      sort: refExportOrder(block, data.columns, data.sort),
       filters,
       signal: controller.signal,
       save: download,

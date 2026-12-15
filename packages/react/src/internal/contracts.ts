@@ -456,9 +456,9 @@ export interface DataRequest {
   /**
    * The group prefix (`groupBy.field`, checked against the dataset's columns). It is sorted
    * before `sort` and goes to a ref resolver's `sort` ahead of it, but is not part of `data.sort`.
-   * Its direction is the user's when the user's first sort field is the group field. Whoever
-   * applies it (the store) joins the two with `joinEffectiveSort()`, which drops the duplicate
-   * field; absent / [] = no grouping. The store does not do this yet.
+   * Its direction is the user's when the user's first sort field is the group field. The store
+   * (and the ref CSV export, so its rows come out in screen order) joins the two with
+   * `joinEffectiveSort()`, which drops the duplicate field; absent / [] = no grouping.
    */
   sortPrefix?: SortSpec[];
   /** `paging: "cursor"` ref dataset: read with `cursorResolvers[sourceKey]`, not page numbers. */
