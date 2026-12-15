@@ -9,6 +9,7 @@ import {
   forgetFailure,
   Image,
   ImageView,
+  needsDecode,
   outcomeToReport,
   statusOnFailure,
 } from "../src/blocks/image/index.tsx";
@@ -280,5 +281,22 @@ describe("statusOnFailure: a block settles also when its picture is already know
   test("print settles as an error, screen as success (the screen block settled at mount)", () => {
     expect(statusOnFailure("print")).toBe("error");
     expect(statusOnFailure("screen")).toBe("success");
+  });
+});
+
+describe("needsDecode: a complete picture without a natural size is not judged by that size", () => {
+  test("complete with no natural size (broken, or an SVG without an intrinsic size) asks decode()", () => {
+    expect(needsDecode({ complete: true, naturalWidth: 0 }, "screen")).toBe(true);
+    expect(needsDecode({ complete: true, naturalWidth: 0 }, "print")).toBe(true);
+  });
+
+  test("a complete picture with a size needs decode() only in print (a snapshot reads a decoded bitmap)", () => {
+    expect(needsDecode({ complete: true, naturalWidth: 40 }, "screen")).toBe(false);
+    expect(needsDecode({ complete: true, naturalWidth: 40 }, "print")).toBe(true);
+  });
+
+  test("an incomplete picture waits for its load / error event", () => {
+    expect(needsDecode({ complete: false, naturalWidth: 0 }, "screen")).toBe(false);
+    expect(needsDecode({ complete: false, naturalWidth: 0 }, "print")).toBe(false);
   });
 });

@@ -62,6 +62,20 @@ export function statusOnFailure(target: Target): SettleStatus {
   return target === "print" ? "error" : "success";
 }
 
+/**
+ * Whether a picture that had finished loading before the listeners were attached must be asked to
+ * `decode()`. `naturalWidth` of 0 does not mean broken: a picture without an intrinsic size (some
+ * SVGs) reports 0 in some browsers. `decode()` tells them apart: it resolves for such a picture and
+ * rejects for a broken one. A picture with a size is asked only in print (a snapshot is taken from a
+ * decoded bitmap); one still loading is waited for through its `load` / `error` events.
+ */
+export function needsDecode(
+  img: { complete: boolean; naturalWidth: number },
+  target: Target,
+): boolean {
+  return img.complete && (target === "print" || img.naturalWidth === 0);
+}
+
 /** What the box shows: the picture, or (instead of it) why there is none. */
 export type ImageState = "ok" | "blocked" | "failed";
 
@@ -145,7 +159,8 @@ export function ImageView({
  * later still shows its alt text and reports `image_load_failed`. In print the picture is eager, and
  * the block settles with its `load` (after `decode()`, so a snapshot is taken from a decoded bitmap)
  * or `error`. The element may have finished loading before this effect attached its listeners (a
- * data URI, the cache, hydration), so `complete` is read first. The result is kept with its `src` and
+ * data URI, the cache, hydration), so `complete` is read first (a natural size of 0 is not taken for broken: `decode()` decides, see
+ * `needsDecode`). The result is kept with its `src` and
  * sent again when the frame resets the block, never for a different `src` (`outcomeToReport`). A
  * failure is remembered only while its `src` is shown (`forgetFailure`), so A -> B -> A tries A again;
  * and a block whose picture is known to be broken still settles (`statusOnFailure`).
@@ -231,11 +246,9 @@ export function Image({ block, target, reportSettled }: BlockComponentProps<Imag
     };
     // On screen the picture is lazy: do not wait for it (see the block comment).
     if (!inPrint) settle("success");
-    if (img.complete) {
-      if (img.naturalWidth > 0) {
-        if (inPrint) loaded();
-      } else fail();
-    }
+    // Already complete (a data URI, the cache, hydration): no event will come. Whether it is broken is
+    // decided by decode(), not by a natural size of 0 (see `needsDecode`).
+    if (needsDecode(img, target)) loaded();
     if (inPrint) img.addEventListener("load", loaded);
     img.addEventListener("error", fail);
     return () => {
