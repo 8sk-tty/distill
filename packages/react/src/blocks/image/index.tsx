@@ -26,6 +26,25 @@ interface ImageProps {
   height?: number;
 }
 
+/** What the block settled as, and for which `src`. */
+export interface KeptOutcome {
+  src: string;
+  status: SettleStatus;
+}
+
+/**
+ * The kept result to send again, or nothing. The frame resets a block to "pending" when its inputs
+ * change and the picture does not load again, so the result is sent again; but only for the `src` it
+ * belongs to. After a `src` change the old result must not reach the new epoch: the controller keeps
+ * the first status of an epoch, so it would hide the result of the new picture.
+ */
+export function outcomeToReport(
+  kept: KeptOutcome | undefined,
+  src: string,
+): SettleStatus | undefined {
+  return kept !== undefined && kept.src === src ? kept.status : undefined;
+}
+
 /** What the box shows: the picture, or (instead of it) why there is none. */
 export type ImageState = "ok" | "blocked" | "failed";
 
@@ -112,7 +131,8 @@ export function ImageView({
  * later still shows its alt text and reports `image_load_failed`. In print the picture is eager, and
  * the block settles with its `load` (after `decode()`, so a snapshot is taken from a decoded bitmap)
  * or `error`. The element may have finished loading before this effect attached its listeners (a
- * data URI, the cache, hydration), so `complete` is read first.
+ * data URI, the cache, hydration), so `complete` is read first. The result is kept with its `src` and
+ * sent again when the frame resets the block, never for a different `src` (`outcomeToReport`).
  */
 export function Image({ block, target, reportSettled }: BlockComponentProps<ImageProps>) {
   const { src } = block.props;
@@ -128,20 +148,23 @@ export function Image({ block, target, reportSettled }: BlockComponentProps<Imag
   const blocked = kind === "blocked";
   const state: ImageState = blocked ? "blocked" : failedSrc === src ? "failed" : "ok";
 
-  // What the block settled as. The frame resets a block to "pending" when its inputs change (the tier
-  // is measured after the first commit, say) and hands out a new `reportSettled`, and the picture does
-  // not load again, so the outcome is kept here and reported again for each new `reportSettled`.
-  const outcome = useRef<SettleStatus | undefined>(undefined);
+  // What the block settled as, with the `src` it is about. The frame resets a block to "pending" when
+  // its inputs change (the tier is measured after the first commit, say) and hands out a new
+  // `reportSettled`, and the picture does not load again, so the outcome is kept here and reported
+  // again for each new `reportSettled` (`outcomeToReport`: only for the same `src`).
+  const outcome = useRef<KeptOutcome | undefined>(undefined);
   const settle = useCallback(
     (status: SettleStatus) => {
-      outcome.current = status;
+      outcome.current = { src, status };
       reportSettled(status);
     },
-    [reportSettled],
+    [reportSettled, src],
   );
   useEffect(() => {
-    if (outcome.current !== undefined) reportSettled(outcome.current);
-  }, [reportSettled]);
+    // After a `src` change this sends nothing: the load effect below settles the new picture.
+    const again = outcomeToReport(outcome.current, src);
+    if (again !== undefined) reportSettled(again);
+  }, [reportSettled, src]);
 
   useEffect(() => {
     if (!blocked) return;

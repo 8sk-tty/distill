@@ -5,7 +5,7 @@ import type { BlockNode } from "@8sk-tty/distill-schema";
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { blockFieldPath } from "../src/blocks/diagnostic-path.ts";
-import { Image, ImageView } from "../src/blocks/image/index.tsx";
+import { Image, ImageView, outcomeToReport } from "../src/blocks/image/index.tsx";
 import { messages } from "../src/i18n/index.ts";
 import type { RenderContextValue } from "../src/internal/contracts.ts";
 import { RenderContext } from "../src/renderer/context.ts";
@@ -218,5 +218,25 @@ describe("blockFieldPath: the diagnostic path of a leaf", () => {
   test("a repeated id belongs to the first node in document order", () => {
     const dup = ok("root", "root", [ok("x", "root.children[0]"), ok("x", "root.children[1]")]);
     expect(blockFieldPath(dup, "x", "props")).toEqual(["root", "children", 0, "props"]);
+  });
+});
+
+describe("outcomeToReport: a kept result is re-sent only for the src it belongs to", () => {
+  test("the same src gets its result again (the frame reset the block to pending)", () => {
+    expect(outcomeToReport({ src: PNG, status: "success" }, PNG)).toBe("success");
+    expect(outcomeToReport({ src: "blocked-url", status: "error" }, "blocked-url")).toBe("error");
+  });
+
+  test("a new src gets nothing: the old picture's result is not the new picture's", () => {
+    expect(outcomeToReport({ src: PNG, status: "success" }, "data:image/gif;base64,R0lGOD==")).toBe(
+      undefined,
+    );
+    expect(outcomeToReport({ src: PNG, status: "success" }, "https://blocked.example/x.png")).toBe(
+      undefined,
+    );
+  });
+
+  test("nothing kept, nothing to send", () => {
+    expect(outcomeToReport(undefined, PNG)).toBe(undefined);
   });
 });
