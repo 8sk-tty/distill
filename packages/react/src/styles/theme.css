@@ -157,12 +157,10 @@
 
   /* An explicit `colorScheme` (the renderer writes data-ds-scheme) means Distill's own light or dark palette, not
      the host's shadcn variables: the host's variables follow the host's scheme, which the prop may contradict
-     (colorScheme="light" inside a dark host). So the shadcn blocks only apply while there is no data-ds-scheme.
-     The print copy always carries data-ds-scheme="light" (design m3.md 3.2), but the light shadcn block still applies
-     to it: a target="print" mount shown on screen keeps reading the host's variables, and in print media
-     print/base.css forces the light values with !important (print.spec.ts "print palette" relies on both). */
-  .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]),
-  .ds-root[data-ds-theme="shadcn"][data-distill-target="print"] {
+     (colorScheme="light" inside a dark host). So the shadcn blocks only apply while there is no data-ds-scheme. The print copy (target="print") always carries
+     data-ds-scheme="light" (design m3.md 3.2), so it never reads the host's variables, on screen or in print media: it
+     is Distill's light palette everywhere (print/base.css pins the same values under @media print). */
+  .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]) {
     --ds-bg: var(--distill-bg, var(--background, oklch(1 0 0)));
     --ds-fg: var(--distill-fg, var(--foreground, oklch(0.145 0 0)));
     --ds-card: var(--distill-card, var(--card, oklch(1 0 0)));

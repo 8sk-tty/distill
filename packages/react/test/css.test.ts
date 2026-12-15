@@ -603,10 +603,7 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
     const a = analyze(css);
 
     const light = findRule(a, [".ds-root"]);
-    const shadcn = findRule(a, [
-      `.ds-root[data-ds-theme="shadcn"]${NO_SCHEME}`,
-      '.ds-root[data-ds-theme="shadcn"][data-distill-target="print"]',
-    ]);
+    const shadcn = findRule(a, [`.ds-root[data-ds-theme="shadcn"]${NO_SCHEME}`]);
     const dark = findRule(a, DARK_SELECTORS);
     const darkShadcn = findRule(a, DARK_SHADCN_SELECTORS);
     expect(light.index).toBeLessThan(shadcn.index);

@@ -157,23 +157,54 @@ test.describe("print is always light", () => {
     expect(luma(await rootBackground(page))).toBeGreaterThan(0.9);
   });
 
-  test("theme=shadcn on a dark host: print reads the light preset, not the host's --chart-N", async ({
+  // /e2e-print.html puts dark-host shadcn variables on <html> with theme=shadcn: "pdf-button" is a plain screen mount
+  // (the host variables reach it), "pdf-direct" is a target="print" mount. The print root never reads them.
+  const printPage = (fixture: string, theme: string) =>
+    `/e2e-print.html?fixture=${fixture}&theme=${theme}`;
+  const TONES = ["--ds-positive", "--ds-negative", "--ds-warning", "--ds-info", "--ds-primary"];
+  const SERIES = [1, 2, 3, 4, 5].map((n) => `--ds-series-${n}`);
+  /** Everything a report paints with: background, text, card, border, the tones and series 1-5, as sRGB. */
+  async function palette(page: Page, fixture: string, theme: string, media: "print" | "screen") {
+    await page.goto(printPage(fixture, theme));
+    await expect(page.locator(ROOT)).toHaveCount(1, { timeout: 30_000 });
+    await page.emulateMedia({ media });
+    const css = await page.locator(ROOT).evaluate(
+      (el, names) => {
+        const style = getComputedStyle(el);
+        return {
+          background: style.backgroundColor,
+          color: style.color,
+          ...Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name).trim()])),
+        };
+      },
+      [...TONES, "--ds-card", "--ds-border", ...SERIES],
+    );
+    const out: Record<string, Rgb> = {};
+    for (const [name, value] of Object.entries(css)) {
+      expect(value, `${name} is set`).not.toBe("");
+      out[name] = await toRgb(page, value);
+    }
+    return out;
+  }
+
+  test("theme=shadcn on a dark host: a target=print root on screen is the light preset, not the host's colours", async ({
     page,
   }) => {
-    // /e2e-print.html puts dark-host shadcn variables on <html> (--chart-1: oklch(0.7 0.25 20)) with theme=shadcn.
-    const url = (theme: string) => `/e2e-print.html?fixture=pdf-direct&theme=${theme}`;
-    const read = async (theme: string, media: "print" | "screen") => {
-      await page.goto(url(theme));
-      await expect(page.locator(ROOT)).toHaveCount(1, { timeout: 30_000 });
-      await page.emulateMedia({ media });
-      return [await series(page, 1), await series(page, 5)];
-    };
-    const preset = await read("default", "print");
-    // non-vacuous: on screen the host's --chart-1 reaches series 1
-    expect((await read("shadcn", "screen"))[0]).not.toEqual(preset[0]);
-    expect(await read("shadcn", "print"), "series 1-5 in print are the light preset").toEqual(
-      preset,
-    );
+    const light = await palette(page, "pdf-direct", "default", "screen");
+    expect(luma(light.background!)).toBeGreaterThan(0.9);
+    // non-vacuous: a plain screen mount on the same dark host does read the host variables
+    const host = await palette(page, "pdf-button", "shadcn", "screen");
+    expect(luma(host.background!)).toBeLessThan(0.25);
+    expect(host["--ds-series-1"]).not.toEqual(light["--ds-series-1"]);
+    // the print root on screen: background, text, tones and series all equal the default theme's (nothing mixed)
+    expect(await palette(page, "pdf-direct", "shadcn", "screen")).toEqual(light);
+  });
+
+  test("theme=shadcn on a dark host: in print media the report is the same light preset", async ({
+    page,
+  }) => {
+    const light = await palette(page, "pdf-direct", "default", "print");
+    expect(await palette(page, "pdf-direct", "shadcn", "print")).toEqual(light);
   });
 
   test("a document palette is the user's choice: the dark scheme and print both keep it", async ({
