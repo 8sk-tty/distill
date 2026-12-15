@@ -7,6 +7,7 @@ import {
   defaultPrintAs,
   isStaticOutput,
   printAsOf,
+  resolveSwitch,
   selectedCandidate,
 } from "../src/containers/switch-logic.ts";
 import { invalidNode, okNode } from "./layout-helpers.ts";
@@ -148,5 +149,32 @@ describe("currentCandidateText", () => {
   });
   test("a label containing $ patterns is inserted literally", () => {
     expect(currentCandidateText("表示中：{label}", "$& $1")).toBe("表示中：$& $1");
+  });
+});
+
+describe("resolveSwitch: the candidates follow `order` like grid cells", () => {
+  // A dropped candidate (a grid with nothing in it) takes no slot, so it cannot move a drawn one.
+  const kids = [
+    okNode("gone", { type: "grid", layout: { report: { order: 1 } } }),
+    okNode("a"),
+    okNode("b", { layout: { report: { order: 0 } } }),
+  ];
+  const resolve = (isStatic: boolean, tier: "wide" | "print") =>
+    resolveSwitch({
+      childNodes: kids,
+      allChildren: kids,
+      mode: "report",
+      tier,
+      isStatic,
+      props: { control: "tabs", printAs: "all" },
+      stateId: undefined,
+    });
+
+  test("a dropped candidate with `order` beside ones without leaves the drawn ones in place", () => {
+    expect(resolve(false, "wide")?.candidates.map((c) => c.id)).toEqual(["a", "b"]);
+  });
+  test("the screen and print show the same sequence", () => {
+    const ids = (output: ReturnType<typeof resolve>) => output?.candidates.map((c) => c.id);
+    expect(ids(resolve(true, "print"))).toEqual(ids(resolve(false, "wide")));
   });
 });

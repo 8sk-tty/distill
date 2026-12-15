@@ -2,7 +2,7 @@ import type { BlockNode } from "@8sk-tty/distill-schema";
 import { holdsPageBreak, isPageBreak, rendersNothing } from "../containers/switch-logic.ts";
 import type { EffectiveMode, SpanWidth } from "../internal/contracts.ts";
 import type { Tier } from "../types.ts";
-import { applyOrder } from "./order.ts";
+import { applyOrder, orderInPlace } from "./order.ts";
 import { pairForReport } from "./pair.ts";
 import { FLOW_FULL, FLOW_HALF, widthFor } from "./span.ts";
 
@@ -57,7 +57,8 @@ export function shownInOrder(
 /**
  * `shownInOrder` plus, in the flow, the containers that show nothing but hold a page break. The page
  * break calculation walks this list. Such a container moves nothing: its own `order` is ignored, and
- * it comes after as many shown blocks as are written before it.
+ * it comes after as many shown blocks as are written before it (`orderInPlace`, the rule a switch that
+ * prints all its candidates uses too).
  */
 export function orderWithBreaks(
   nodes: readonly BlockNode[],
@@ -65,13 +66,11 @@ export function orderWithBreaks(
   tier: Tier,
 ): BlockNode[] {
   const isFlow = mode === "report" || tier === "print";
-  const shown = shownInOrder(nodes, mode, tier);
-  if (!isFlow) return shown;
-  let next = 0;
-  return nodes.flatMap((node) => {
-    if (!rendersNothing(node, mode, isFlow, tier)) return [shown[next++]!];
-    return holdsPageBreak(node, mode, tier) ? [node] : [];
-  });
+  if (!isFlow) return shownInOrder(nodes, mode, tier);
+  const isShown = (node: BlockNode) => !rendersNothing(node, mode, isFlow, tier);
+  return orderInPlace(nodes, isShown, mode, tier).filter(
+    (node) => isShown(node) || holdsPageBreak(node, mode, tier),
+  );
 }
 
 /**

@@ -23,3 +23,20 @@ export function applyOrder(
   let next = 0;
   return entries.map(({ node, order }) => (order === undefined ? node : sorted[next++]!.node));
 }
+
+/**
+ * `applyOrder` over the nodes that are drawn (`isDrawn`) only, written back into the slots of those
+ * nodes. The others (hidden, empty, a page break) take no part: they stay at the place they are
+ * written, whatever their own `order` says. The one rule of every container that shows its children
+ * in `order` (grid, section, switch), on screen and in print, so they cannot disagree.
+ */
+export function orderInPlace(
+  nodes: readonly BlockNode[],
+  isDrawn: (node: BlockNode) => boolean,
+  mode: EffectiveMode,
+  tier: Tier,
+): BlockNode[] {
+  const ordered = applyOrder(nodes.filter(isDrawn), mode, tier);
+  let next = 0;
+  return nodes.map((node) => (isDrawn(node) ? ordered[next++]! : node));
+}

@@ -15,7 +15,6 @@ import {
   type RenderContextValue,
   type SpanWidth,
 } from "../internal/contracts.ts";
-import { applyOrder } from "../layout/order.ts";
 import { orderWithBreaks, planGrid } from "../layout/plan.ts";
 import { FLOW_FULL, FLOW_HALF, widthFor } from "../layout/span.ts";
 import { visibleNodes } from "../layout/visible.ts";
@@ -121,7 +120,8 @@ export function computePrintBreaks(
         });
         if (!output) return;
         const all = output.printAs === "all";
-        for (const child of applyOrder(childNodes, mode, "print")) {
+        // The order of the screen (`switchSequence`); a dropped candidate stays where it is written, as in a grid.
+        for (const child of output.sequence) {
           const cell = output.plan.cells.find(({ candidate }) => candidate.node === child);
           if (!cell) {
             // A dropped candidate leaves no heading, but its page break stays where it was.

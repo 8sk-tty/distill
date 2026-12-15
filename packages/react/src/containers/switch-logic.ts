@@ -1,6 +1,6 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import type { EffectiveMode } from "../internal/contracts.ts";
-import { applyOrder } from "../layout/order.ts";
+import { orderInPlace } from "../layout/order.ts";
 import { visibleNodes } from "../layout/visible.ts";
 import type { Target, Tier } from "../types.ts";
 
@@ -278,11 +278,31 @@ export function offeredCandidates(
 }
 
 /**
+ * The children of a switch in the order it shows them: the candidates it offers follow `order` like
+ * grid cells (`orderInPlace`), and the children it does not offer (empty, hidden, a `page_break`)
+ * stay where they are written. Screen and print both read it, so they cannot disagree.
+ */
+export function switchSequence(
+  childNodes: readonly BlockNode[],
+  mode: EffectiveMode,
+  isStatic: boolean,
+  tier: Tier,
+): BlockNode[] {
+  return orderInPlace(
+    childNodes,
+    (node) => !isPageBreak(node) && !rendersNothing(node, mode, isStatic, tier),
+    mode,
+    tier,
+  );
+}
+
+/**
  * What a switch shows: the offered candidates (they follow `order` like grid cells), the selected
  * one and the cells. The default selection ignores `order`: it is taken in document order, so it is
  * the same at every width and in print. Undefined when nothing is offered. The component and the page break
- * calculation both use it, so they agree on what prints. `childNodes` are the ones visible at the
- * tier; `allChildren` are the declared ones, for `printAs`.
+ * calculation both use it, so they agree on what prints: `sequence` is every child in the order of
+ * `switchSequence`, for the page breaks that sit between candidates. `childNodes` are the ones visible at
+ * the tier; `allChildren` are the declared ones, for `printAs`.
  */
 export function resolveSwitch(input: {
   childNodes: readonly BlockNode[];
@@ -293,11 +313,17 @@ export function resolveSwitch(input: {
   props: { control: Control; printAs?: PrintAs | undefined; defaultValue?: string | undefined };
   stateId: string | undefined;
 }):
-  | { candidates: Candidate[]; selected: Candidate; plan: SwitchPlan; printAs: PrintAs }
+  | {
+      candidates: Candidate[];
+      selected: Candidate;
+      plan: SwitchPlan;
+      printAs: PrintAs;
+      sequence: BlockNode[];
+    }
   | undefined {
   const { childNodes, allChildren, mode, tier, isStatic, props, stateId } = input;
-  const ordered = applyOrder(childNodes, mode, tier);
-  const candidates = offeredCandidates(ordered, mode, isStatic, tier);
+  const sequence = switchSequence(childNodes, mode, isStatic, tier);
+  const candidates = offeredCandidates(sequence, mode, isStatic, tier);
   // By node, not by id: a duplicate id is replaced according to the displayed sequence.
   const inDocumentOrder = [...candidates].sort(
     (a, b) => childNodes.indexOf(a.node) - childNodes.indexOf(b.node),
@@ -310,6 +336,7 @@ export function resolveSwitch(input: {
     selected,
     plan: planSwitch({ candidates, selected, props, isStatic, tier, printAs }),
     printAs,
+    sequence,
   };
 }
 
