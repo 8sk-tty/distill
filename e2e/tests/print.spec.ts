@@ -710,8 +710,9 @@ test.describe("print palette (decision 2)", () => {
       await frames(page);
       const light = await colours(page);
 
-      // A plain screen mount (not `target="print"`, whose root is fixed to the light scheme and never reads the host's
-      // variables) on the same dark shadcn host: proves the host variables exist and reach a report on screen.
+      // A plain screen mount (not `target="print"`: that root is pinned to light in print media, so the comparison
+      // below is made under print) on the same dark shadcn host: proves the host variables exist and reach a report
+      // on screen.
       await page.goto("/e2e-print.html?fixture=pdf-button&theme=shadcn");
       await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
       await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-ds-theme", "shadcn");
