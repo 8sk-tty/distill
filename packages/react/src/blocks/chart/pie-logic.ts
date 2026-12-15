@@ -4,7 +4,11 @@ import type { Column, Format, Row } from "@8sk-tty/distill-schema";
 import type { Formatters } from "../../types.ts";
 
 export interface PieSlice {
-  /** The category as a string: the value that `hiddenSeries[blockId]` holds for this slice. */
+  /**
+   * The value that `hiddenSeries[blockId]` holds for this slice: the category as a string, unique among the rows.
+   * The first row of a category keeps the plain text (a null category is ""); a later row of the same text gets
+   * "#<row index>" appended, so a duplicate category (or null and "") is toggled on its own.
+   */
   key: string;
   /** The category formatted with the x column's format (legend, tooltip). */
   label: string;
@@ -35,8 +39,9 @@ export interface BuildPieSlicesInput {
 
 /**
  * One slice per row whose value is a finite number above 0, in row order. Null, 0, negative and non-numeric
- * values are not drawn (counted in `skipped`). A hidden name that is no category is ignored. Never sorts or
- * slices, and never changes a value.
+ * values are not drawn (counted in `skipped`). Keys are unique (see `PieSlice.key`) and are decided over all rows,
+ * skipped ones included, so a row's key does not depend on which earlier rows are drawn. A hidden name that is
+ * no key is ignored. Never sorts or slices, and never changes a value.
  */
 export function buildPieSlices(input: BuildPieSlicesInput): {
   slices: PieSlice[];
@@ -48,19 +53,23 @@ export function buildPieSlices(input: BuildPieSlicesInput): {
   const percentColumn =
     percentField === undefined ? undefined : columns.find((c) => c.key === percentField);
   const slices: PieSlice[] = [];
+  const usedKeys = new Set<string>();
   let skipped = 0;
-  for (const row of rows) {
+  for (const [rowIndex, row] of rows.entries()) {
+    const category = row[x];
+    const text = category === null || category === undefined ? "" : String(category);
+    let key = text;
+    while (usedKeys.has(key)) key = `${key}#${rowIndex}`;
+    usedKeys.add(key);
     const value = row[field];
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
       skipped += 1;
       continue;
     }
-    const category = row[x];
     const raw = percentField === undefined ? undefined : row[percentField];
-    const key = category === null || category === undefined ? "" : String(category);
     slices.push({
       key,
-      label: xColumn !== undefined ? format.cell(category, xColumn) : key,
+      label: xColumn !== undefined ? format.cell(category, xColumn) : text,
       value,
       valueText: format.number(value, valueFormat),
       percentText:

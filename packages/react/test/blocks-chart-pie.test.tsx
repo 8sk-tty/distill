@@ -51,6 +51,60 @@ describe("buildPieSlices", () => {
     expect(slices.map((s) => s.index)).toEqual([0, 1, 2, 3]);
   });
 
+  test("keys are unique: the first row of a category keeps the plain key, a repeat gets '#<row index>'", () => {
+    const rows = [
+      { region: "A", sales: 1, share: 0.1 },
+      { region: "A", sales: 2, share: 0.2 },
+      { region: "B", sales: 3, share: 0.3 },
+      { region: "A", sales: 4, share: 0.4 },
+    ];
+    const { slices } = buildPieSlices({ ...base, rows });
+    expect(slices.map((s) => s.key)).toEqual(["A", "A#1", "B", "A#3"]);
+    expect(slices.map((s) => s.label)).toEqual(["A", "A", "B", "A"]);
+  });
+
+  test("a null and an empty-string category do not share a key", () => {
+    const rows = [
+      { region: null, sales: 1, share: 0 },
+      { region: "", sales: 2, share: 0 },
+    ];
+    const { slices } = buildPieSlices({ ...base, rows });
+    expect(new Set(slices.map((s) => s.key)).size).toBe(2);
+    expect(slices[0]?.key).toBe("");
+  });
+
+  test("a generated key never collides with a real category, and keys do not depend on skipped rows", () => {
+    const rows = [
+      { region: "A", sales: 0, share: 0 },
+      { region: "A", sales: 2, share: 0 },
+      { region: "A#1", sales: 3, share: 0 },
+    ];
+    const { slices } = buildPieSlices({ ...base, rows });
+    const keys = slices.map((s) => s.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    // the skipped first row still owns the plain "A": the key of a row does not change when an earlier row is (un)skipped
+    expect(keys[0]).toBe("A#1");
+    expect(keys[1]).not.toBe("A#1");
+  });
+
+  test("hiding one of two same-category slices hides that slice only", () => {
+    const rows = [
+      { region: "A", sales: 1, share: 0 },
+      { region: "A", sales: 2, share: 0 },
+      { region: "B", sales: 3, share: 0 },
+    ];
+    expect(buildPieSlices({ ...base, rows, hidden: ["A"] }).slices.map((s) => s.hidden)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(buildPieSlices({ ...base, rows, hidden: ["A#1"] }).slices.map((s) => s.hidden)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
   test("percent text comes only from percentField, formatted with that column's format", () => {
     const { slices } = buildPieSlices({ ...base, rows: regionRows });
     expect(slices.map((s) => s.percentText)).toEqual(["40%", "30%", "18%", "12%"]);
@@ -165,6 +219,21 @@ describe("pie / donut markup", () => {
     expect(html).toContain('data-distill-chart="pie"');
     expect(html).toContain('role="img"');
     expect(legendButtons(html).map((b) => b.pressed)).toEqual(["true", "true", "true", "true"]);
+  });
+
+  test("duplicate categories: the legend has one button per slice and each is pressed on its own", () => {
+    const rows = [
+      { region: "A", sales: 1, share: 0 },
+      { region: "A", sales: 2, share: 0 },
+      { region: "B", sales: 3, share: 0 },
+    ];
+    const html = renderChart({
+      props: pieProps,
+      columns: regionColumns,
+      rows,
+      hiddenSeries: ["A#1"],
+    });
+    expect(legendButtons(html).map((b) => b.pressed)).toEqual(["true", "false", "true"]);
   });
 
   test("a single-series pie still gets a legend (the categories); a single-series bar does not", () => {

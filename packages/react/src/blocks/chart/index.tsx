@@ -111,7 +111,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const columns = useStableArray<Column>(data?.columns ?? []);
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
-  // Switched-off names (`hiddenSeries[blockId]`): series fields, or category values for pie / donut. A name
+  // Switched-off names (`hiddenSeries[blockId]`): series fields, or slice keys for pie / donut (the category text; a repeated category gets a row-index suffix). A name
   // that matches nothing is ignored here and never written back (the state layer owns it).
   const hidden = useStableArray<string>(hiddenSeries);
   const visibleFields = fields.filter((f) => !hidden.includes(f));
