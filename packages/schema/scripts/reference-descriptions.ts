@@ -392,7 +392,7 @@ export const descriptions: Readonly<Texts> = {
       return {
         ...props(at, {
           columns:
-            "表示する列の `key` を、表示する順に書く。省略時と空の配列は全列。列に無いキーと重複は、取り除いて `table_reference_removed` を出す（厳格モードではエラー）",
+            "表示する列の `key` を、表示する順に書く。省略時と空の配列は全列（`transform.pick` が空でなければ、その列）。列に無いキー、`transform.pick` に無いキー、重複は、取り除いて `table_reference_removed` を出す（厳格モードではエラー）",
           defaultSort: "最初の並び順。表示する列だけを指定できる",
           totalRow:
             "合計行。文書に書いた値をそのまま出す（ライブラリは合計しない）。データセットにフィルタがかかっている間は隠す。CSV には含めない",
