@@ -1,0 +1,61 @@
+import type { BlockNode, DiagnosticPath } from "@8sk-tty/distill-schema";
+import { useCallback } from "react";
+import { useRenderContext } from "../renderer/context.ts";
+import { nodePathToDiagnosticPath } from "../renderer/diagnostics.ts";
+import type { RendererDiagnostic, RendererDiagnosticCode } from "../types.ts";
+
+/**
+ * The diagnostic path of a field of one block: the node's structural path, then the field
+ * ("root.children[2]" + "props", "src" → ["root", "children", 2, "props", "src"]), the same shape the
+ * parser's diagnostics have. A leaf block is not told its node path, so it is found by block id; a
+ * repeated id belongs to the first node (the others fall back as duplicate_id and never get here).
+ * `report()` removes repeats by code + path, so every block needs its OWN path: a fixed path such as
+ * ["props", "src"] would report only the first blocked image of a document. The screen tree and the
+ * print copy share the path, so the copy's report is a repeat and is dropped.
+ */
+export function blockFieldPath(
+  root: BlockNode,
+  blockId: string,
+  ...field: (string | number)[]
+): DiagnosticPath {
+  const visit = (node: BlockNode): string | undefined => {
+    if (node.status !== "ok") return undefined;
+    if (node.block.id === blockId) return node.path;
+    for (const child of node.children) {
+      const found = visit(child);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  const path = visit(root);
+  return [...(path === undefined ? [] : nodePathToDiagnosticPath(path)), ...field];
+}
+
+export interface BlockDiagnosticInput {
+  code: RendererDiagnosticCode;
+  /** The field the diagnostic is about, below the block ("props", "src"). */
+  field: readonly (string | number)[];
+  message: string;
+}
+
+/**
+ * Reports a diagnostic of this block. Call it from an effect, never while rendering (R2). The
+ * returned function changes only when the document or the block id does.
+ */
+export function useBlockDiagnostic(blockId: string): (input: BlockDiagnosticInput) => void {
+  const { document, report } = useRenderContext();
+  return useCallback(
+    ({ code, field, message }: BlockDiagnosticInput) => {
+      const diagnostic: RendererDiagnostic = {
+        code,
+        severity: "warning",
+        category: "semantic",
+        path: blockFieldPath(document.root, blockId, ...field),
+        message,
+        blockId,
+      };
+      report(diagnostic);
+    },
+    [document, report, blockId],
+  );
+}

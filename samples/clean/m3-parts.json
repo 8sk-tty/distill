@@ -235,11 +235,6 @@
                       "label": "vs plan",
                       "value": -19,
                       "kind": "absolute"
-                    },
-                    {
-                      "label": "vs last half",
-                      "value": 24,
-                      "kind": "absolute"
                     }
                   ]
                 },

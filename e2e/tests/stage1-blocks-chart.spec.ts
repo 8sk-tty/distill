@@ -75,13 +75,17 @@ for (const sample of Object.keys(EXPECTED) as SampleName[]) {
           await expect(chart.locator("svg.recharts-surface")).toHaveCount(1);
           await expect(chart.locator(`g.recharts-${c.type}`)).toHaveCount(c.series);
           expect(await chart.locator(SHAPES[c.type]).count()).toBeGreaterThan(0);
-          // role="img" named after the block title; the legend is real text outside it.
+          // role="img" carries the automatic alt text; the legend is real text outside it, and only
+          // charts with two or more series have one (a single series is named by the block title).
           const plot = chart.locator('[role="img"]');
           await expect(plot).toHaveCount(1);
           expect((await plot.getAttribute("aria-label")) ?? "").not.toBe("");
-          expect(
-            (await chart.locator("[data-distill-chart-legend]").innerText()).trim().length,
-          ).toBeGreaterThan(0);
+          const legend = chart.locator("[data-distill-chart-legend]");
+          if (c.series >= 2) {
+            expect((await legend.innerText()).trim().length).toBeGreaterThan(0);
+          } else {
+            await expect(legend).toHaveCount(0);
+          }
         }
         expect(
           await page.evaluate(
@@ -89,7 +93,7 @@ for (const sample of Object.keys(EXPECTED) as SampleName[]) {
           ),
         ).toBe(0);
         await noHorizontalOverflow(page);
-        // No inline hex colours anywhere in the chart markup (colours are var(--ds-chart-N)).
+        // No inline hex colours anywhere in the chart markup (colours are var(--ds-series-N)).
         const html = await page
           .locator("[data-distill-chart]")
           .first()
@@ -118,7 +122,7 @@ test("series use the chart colour variables, cycling by series index", async ({ 
           ?.getAttribute("fill"),
       ),
     );
-  expect(fills).toEqual(["var(--ds-chart-1)", "var(--ds-chart-2)"]);
+  expect(fills).toEqual(["var(--ds-series-1)", "var(--ds-series-2)"]);
 });
 
 test("target=print report: every chart has exactly the PRINT_CHART size (full or half)", async ({
@@ -243,13 +247,14 @@ test.describe("motion", () => {
 // ---- Narrow ---------------------------------------------------------------------------------
 // `tier` comes from the real `useTier` (container query on the renderer box): below 640 px it is
 // "narrow", and the legend moves below the plot, the x ticks are thinned and the tooltip opens on tap.
+// The legend test uses the two-series `stack` chart of clean/kpi-dashboard: single-series charts have no legend.
 test.describe("narrow tier", () => {
   test.use({ viewport: { width: 390, height: 900 }, hasTouch: true });
   // These load the page twice (the 90 s timeout predates the inner scroller; see the note in open()).
   test.setTimeout(90_000);
 
   const legendAndPlot = async (page: Page) => {
-    const chart = chartOf(page, "sales-chart");
+    const chart = chartOf(page, "stack");
     const plot = await chart.locator("[data-distill-chart-plot]").boundingBox();
     const legend = await chart.locator("[data-distill-chart-legend]").boundingBox();
     expect(plot).not.toBeNull();
@@ -258,19 +263,19 @@ test.describe("narrow tier", () => {
   };
 
   test("legend sits below the plot at 390, and above it on a wide box", async ({ page }) => {
-    await open(page, "clean/monthly-report", { mode: "dashboard", width: 390 });
+    await open(page, "clean/kpi-dashboard", { mode: "dashboard", width: 390 });
     await expect(page.locator("[data-distill-root]")).toHaveAttribute(
       "data-distill-tier",
       "narrow",
     );
-    await allSettled(page, ["sales-chart"]);
+    await allSettled(page, ["stack"]);
     const narrow = await legendAndPlot(page);
     expect(narrow.legend.y).toBeGreaterThanOrEqual(narrow.plot.y + narrow.plot.height - 1);
     // wide: same page at a wide box
     await page.setViewportSize({ width: 1280, height: 900 });
-    await open(page, "clean/monthly-report", { mode: "dashboard", width: 1280 });
+    await open(page, "clean/kpi-dashboard", { mode: "dashboard", width: 1280 });
     await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-tier", "wide");
-    await allSettled(page, ["sales-chart"]);
+    await allSettled(page, ["stack"]);
     const wide = await legendAndPlot(page);
     expect(wide.legend.y + wide.legend.height).toBeLessThanOrEqual(wide.plot.y + 1);
   });

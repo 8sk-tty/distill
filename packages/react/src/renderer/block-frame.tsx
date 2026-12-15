@@ -297,8 +297,8 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     const C = ctx.registry.leaves[b.type].component;
     content = <C {...props} />;
   } else {
-    // Every kind the schema knows has a branch above (callout / image / divider are leaves with a
-    // placeholder). This is for a kind a newer schema adds that this renderer has no branch for.
+    // Every kind the schema knows has a branch above (callout / image / divider are drawn leaf blocks
+    // like the others). This is for a kind a newer schema adds that this renderer has no branch for.
     const unknown = node.block;
     content = (
       <Fallback

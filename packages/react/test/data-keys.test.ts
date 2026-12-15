@@ -22,6 +22,20 @@ describe("consumer keys are by VALUE (the frame builds a new request, sort array
     );
   });
 
+  test("the group key (sortPrefix) changes the key: another order is another consumer", () => {
+    const base = request({ sort: [{ field: "n", dir: "asc" }] });
+    const prefix = (dir: "asc" | "desc") => [{ field: "day", dir }];
+    const withPrefix = request({ sort: base.sort, sortPrefix: prefix("asc") });
+    expect(consumerKey(withPrefix)).not.toBe(consumerKey(base));
+    expect(consumerKey(request({ sort: base.sort, sortPrefix: prefix("desc") }))).not.toBe(
+      consumerKey(withPrefix),
+    );
+    expect(consumerKey(request({ sort: base.sort, sortPrefix: prefix("asc") }))).toBe(
+      consumerKey(withPrefix),
+    );
+    expect(consumerKey(request({ sort: base.sort, sortPrefix: [] }))).toBe(consumerKey(base));
+  });
+
   test("screen and snapshot share one consumer (decision 8); print is another", () => {
     const s = request({ purpose: "screen" });
     expect(consumerKey(request({ purpose: "snapshot" }))).toBe(consumerKey(s));

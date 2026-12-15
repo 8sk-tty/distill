@@ -1,10 +1,19 @@
-import { MIN_TOUCH_TARGET_PX, OVERSCAN_ROWS, ROW_HEIGHT_PX } from "../../internal/constants.ts";
+import {
+  MIN_TOUCH_TARGET_PX,
+  OVERSCAN_ROWS,
+  ROW_HEIGHT_PX,
+  rowHeightPx,
+} from "../../internal/constants.ts";
 
 /** Body rows visible at once in the inner vertical scroller (every tier, except narrow with a host scrollElement; virtual rows). */
 export const SCROLLER_MAX_ROWS = 10;
 /** Header row height: also the touch target of the sort buttons (design ch.9). */
 export const HEADER_HEIGHT_PX = MIN_TOUCH_TARGET_PX;
-/** Fixed max height of the inner scroller: the sticky header plus `SCROLLER_MAX_ROWS` rows. */
+/** Fixed max height of the inner scroller at a density: the sticky header plus `SCROLLER_MAX_ROWS` rows. */
+export function scrollerMaxHeightPx(density: "comfortable" | "compact"): number {
+  return HEADER_HEIGHT_PX + SCROLLER_MAX_ROWS * rowHeightPx(density);
+}
+/** The same at the comfortable density (the default, and what print assumes). */
 export const SCROLLER_MAX_HEIGHT_PX = HEADER_HEIGHT_PX + SCROLLER_MAX_ROWS * ROW_HEIGHT_PX;
 /** Columns never get narrower than this; the table scrolls horizontally inside the block instead. */
 export const MIN_COLUMN_WIDTH_PX = 120;
