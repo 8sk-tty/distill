@@ -22,7 +22,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
         "footnote": {
           "maxLength": 1000,
           "minLength": 1,
-          "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+          "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
           "type": "string",
         },
         "id": {
@@ -330,7 +330,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -651,7 +651,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -1263,7 +1263,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -2036,7 +2036,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -2581,7 +2581,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -3026,7 +3026,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -3330,7 +3330,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -3653,7 +3653,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -3962,7 +3962,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -4250,7 +4250,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -4595,7 +4595,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -4919,7 +4919,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -5218,7 +5218,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
               "footnote": {
                 "maxLength": 1000,
                 "minLength": 1,
-                "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "type": "string",
               },
               "id": {
@@ -6010,7 +6010,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
             "footnote": {
               "maxLength": 1000,
               "minLength": 1,
-              "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+              "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
               "type": "string",
             },
             "id": {

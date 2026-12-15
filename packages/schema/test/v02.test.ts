@@ -477,7 +477,8 @@ describe("table totalRow", () => {
       "version": "1",
       "meta": { "title": "t" },
       "datasets": { "d": { "type": "inline", "rows": [],
-        "columns": [{ "key": "region", "type": "string" }, { "key": "__proto__", "type": "number" }] } },
+        "columns": [{ "key": "region", "type": "string" }, { "key": "__proto__", "type": "number" },
+          { "key": "other", "type": "number" }] } },
       "root": { "id": "root", "type": "grid", "children": [
         { "id": "t", "type": "table", "dataset": "d",
           "props": { "groupBy": { "field": "region", "subtotals": [

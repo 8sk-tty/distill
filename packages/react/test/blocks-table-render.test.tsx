@@ -13,6 +13,7 @@ import { createFormatters, messages as allMessages } from "../src/i18n/index.ts"
 import { DOM_ROW_MARGIN, ROW_HEIGHT_PX } from "../src/internal/constants.ts";
 import type { BlockEnvironment } from "../src/internal/contracts.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 import type {
   BlockComponentProps,
   Column,
@@ -35,6 +36,7 @@ const env: BlockEnvironment = {
   width: { kind: "grid", span: 12 },
   scrollElement: undefined,
   messages,
+  ...ENV_V03_DEFAULTS,
 };
 
 function render(

@@ -43,28 +43,43 @@ export function buildDataRequest(input: {
   if (b.dataset === undefined) return undefined;
   const ds = datasetOf(input.document, b.dataset);
   const columns = ds && (ds.type === "inline" || ds.type === "ref") ? ds.columns : [];
-  return {
+  const { prefix, user } = resolveEffectiveSort(b, columns, input.state.sort[b.id], ds?.type);
+  const request: DataRequest = {
     blockId: b.id,
     datasetKey: b.dataset,
     purpose: input.purpose,
     maxRows:
       b.type === "table" ? (b.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
-    sort: resolveEffectiveSort(b, columns, input.state.sort[b.id]),
+    sort: user,
     filters: FILTERED_TYPES.has(b.type)
       ? resolveDatasetFilters(b.dataset, { document: input.document, state: input.state })
       : [],
     setSort: (sort) => input.setSort(b.id, sort),
   };
+  // Optional fields are set only when they matter, so a v0.2 request keeps its exact shape.
+  if (prefix.length > 0) request.sortPrefix = prefix;
+  if (ds?.type === "ref" && ds.paging === "cursor") request.cursor = true;
+  // transform is for inline datasets only; ref / url blocks ignore it (resolveEffectiveSort too)
+  if (ds?.type === "inline" && b.transform !== undefined) request.transform = b.transform;
+  return request;
 }
 
-/** Seam decision 4: a ref dataset whose `sourceKey` has no resolver. Static, no store call. */
+/**
+ * Seam decision 4: a ref dataset whose `sourceKey` has no resolver. Static, no store call.
+ * A `paging: "cursor"` dataset is read with `cursorResolvers[sourceKey]`, so a cursor resolver
+ * counts for it as well as a plain one (the store does not read `cursor` yet, and a plain
+ * resolver serves it until it does).
+ */
 export function detectMissingResolver(
   document: ParsedDocument,
   block: Block,
   resolverKeys: ReadonlySet<string>,
+  cursorResolverKeys: ReadonlySet<string>,
 ): { datasetKey: string; sourceKey: string } | undefined {
   const ds = datasetOf(document, block.dataset);
-  if (ds?.type !== "ref" || resolverKeys.has(ds.sourceKey)) return undefined;
+  if (ds?.type !== "ref") return undefined;
+  if (resolverKeys.has(ds.sourceKey)) return undefined;
+  if (ds.paging === "cursor" && cursorResolverKeys.has(ds.sourceKey)) return undefined;
   return { datasetKey: block.dataset as string, sourceKey: ds.sourceKey };
 }
 

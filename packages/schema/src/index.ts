@@ -34,6 +34,7 @@ export {
   type Sentiment,
 } from "./blocks/props.ts";
 export { type ApplyBlockEditResult, type BlockEdit } from "./block-edit.ts";
+export { applyBlockEdit } from "./edit.ts";
 export {
   isCellValueValid,
   type Cell,
@@ -77,4 +78,4 @@ export {
 export { compareSemver, isSemver } from "./semver.ts";
 export { sanitizeTableSort, type SortSpec } from "./sort.ts";
 export { type DocumentTheme, type PalettePreset } from "./theme.ts";
-export { type Transform } from "./transform.ts";
+export { applyTransform, type Transform, type TransformOptions } from "./transform.ts";

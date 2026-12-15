@@ -1,6 +1,6 @@
 /**
- * Types of the block-edit contract (m3.md §3.17). Type-only: `applyBlockEdit` is a later task, so
- * nothing here exists at runtime.
+ * Types of the block-edit contract (m3.md §3.17). Type-only; the function that applies an edit is
+ * `applyBlockEdit` in `edit.ts`.
  */
 
 /** One change to the text of an `insight` or `callout` block, addressed by block id. */

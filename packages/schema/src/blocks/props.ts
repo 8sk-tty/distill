@@ -97,7 +97,9 @@ export const annotationSchema = z.strictObject({
   text: text(1, 100),
 });
 
-// Whether an option fits the chartType (pie has one series, no axes, ...) is checked when the document is read.
+// Whether an option fits the chartType is checked when the document is read, not here: a pie or donut
+// keeps its first series and ignores `series[].axis`, `referenceLines` and `annotations` (and `centerValue`
+// on a pie); `series[].type` is only for bar, line and area. Each ignored option gives `chart_option_ignored`.
 export const chartPropsSchema = z.strictObject({
   chartType: z.enum(CHART_TYPES),
   x: z.string().min(1),
@@ -214,7 +216,7 @@ export const insightPropsSchema = z.strictObject({
   highlights: z.array(textItem).nullable().optional(),
   concerns: z.array(textItem).nullable().optional(),
   format: textFormatSchema.optional(),
-  /** Blocks the insight rests on; ids that are not in the document are dropped when it is read. */
+  /** Blocks the insight rests on; a ref to a block that is not in the document is dropped when it is read (`insight_ref_not_found`). */
   refs: z
     .array(z.strictObject({ blockId: z.string().min(1), label: text(1, 100).optional() }))
     .max(10)

@@ -110,7 +110,7 @@ const transform = (at: string): Texts => ({
     field: "条件にする列の `key`",
     op: "比べ方。`in` は値の配列のどれかに一致、`contains` は大文字と小文字を区別しない部分一致",
     value:
-      "比べる値。`in` では 1〜100 件の配列で書く。列の型に合わない値は `transform_invalid` を出す",
+      "比べる値。`in` では 1〜100 件の配列で書く。列の型に合わない条件は、その条件だけ取り除いて `transform_invalid` を出す（厳格モードではエラー）",
   }),
   ...fields(`${at}/properties/sort/items`, {
     field: "並び替える列の `key`",
@@ -138,9 +138,9 @@ function block(
       source:
         "データの出どころ（例「基幹システム 2026-01 締め」）。ブロックの下に 1 行で出す。制御文字・改行・双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）",
       footnote:
-        "ブロックの下に出す注記。改行（LF）は使えるが、ほかの制御文字と双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）",
+        "ブロックの下に出す注記。改行（LF または CRLF）は使えるが、単独の CR とほかの制御文字、双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）",
       transform:
-        "inline のデータセットから、このブロックが使う行を選ぶ指定（絞り込み・並び替え・件数・列）。集計はしない（ADR 0001）。chart と table が使う",
+        "inline のデータセットから、このブロックが使う行を選ぶ指定（絞り込み・並び替え・件数・列）。集計はしない（ADR 0001）。chart と table が使う。ref・url のデータセットでは無視して `transform_invalid` を出し、列に無いキーは、その条件だけ取り除いて `column_not_found` を出す（厳格モードではどちらもエラー）",
       ...common,
     }),
     ...transform(`${at}/properties/transform`),
@@ -322,14 +322,18 @@ export const descriptions: Readonly<Texts> = {
           chartType:
             "グラフの種類。`bar`・`line`・`area` のほかは後の版のための予約を含み、対応していない Renderer では代替表示にして警告する",
           x: "横軸にする列の `key`。データからは推測しない",
-          series: "系列。縦軸の整形は先頭の系列で決まる",
+          series:
+            "系列。縦軸の整形は先頭の系列で決まる。`pie` と `donut` は先頭の 1 系列だけを使い、あとの系列は無視して `chart_option_ignored` を出す",
           stacked: "系列を積み上げる。既定 `false`",
           axes: "2 つの軸の設定。`secondary` を使うには、系列の `axis` に `secondary` を書く",
-          referenceLines: "基準線（10 本まで）",
-          annotations: "グラフ上の注釈（20 件まで）",
+          referenceLines:
+            "基準線（10 本まで）。`pie` と `donut` では無視して `chart_option_ignored` を出す",
+          annotations:
+            "グラフ上の注釈（20 件まで）。`pie` と `donut` では無視して `chart_option_ignored` を出す",
           percentField:
             "`pie` と `donut` の割合の列の `key`。割合はバッチ処理で計算して書く（ライブラリは計算しない）",
-          centerValue: "`donut` だけが使う、中央に出す値",
+          centerValue:
+            "`donut` だけが使う、中央に出す値。`pie` では無視して `chart_option_ignored` を出す",
           alt: "グラフが見えない読み手のための説明文（1〜1000 文字）",
         }),
         ...fields(`${chartProps}/properties/centerValue`, {
@@ -368,8 +372,8 @@ export const descriptions: Readonly<Texts> = {
           text: "注釈の文章（1〜100 文字）",
         }),
         ...fields(series, {
-          type: "組み合わせグラフでの、この系列の種類。省略時は `chartType`",
-          axis: "この系列を読む軸。省略時は `primary`",
+          type: "組み合わせグラフでの、この系列の種類。省略時は `chartType`。`chartType` が `bar`・`line`・`area` のときだけ使い、ほかでは無視して `chart_option_ignored` を出す",
+          axis: "この系列を読む軸。省略時は `primary`。`pie` と `donut` では無視して `chart_option_ignored` を出す",
           field: "値の列の `key`",
           label: "系列の名前。省略時は列の `label`（無ければ `key`）",
           format: "系列の値の整形。省略時は列の `format`",
@@ -388,7 +392,7 @@ export const descriptions: Readonly<Texts> = {
       return {
         ...props(at, {
           columns:
-            "表示する列の `key` を、表示する順に書く。省略時と空の配列は全列。列に無いキーと重複は、取り除いて警告する（厳格モードではエラー）",
+            "表示する列の `key` を、表示する順に書く。省略時と空の配列は全列。列に無いキーと重複は、取り除いて `table_reference_removed` を出す（厳格モードではエラー）",
           defaultSort: "最初の並び順。表示する列だけを指定できる",
           totalRow:
             "合計行。文書に書いた値をそのまま出す（ライブラリは合計しない）。データセットにフィルタがかかっている間は隠す。CSV には含めない",
@@ -399,7 +403,7 @@ export const descriptions: Readonly<Texts> = {
           groupBy:
             "行を列の値でまとめて見出しを付ける。並びは `field` の列で並べ替えたあと、`defaultSort` を各グループの中に使う",
           conditionalFormats:
-            "セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。条件に合わない型の値は色付けせず、`conditional_format_invalid` を出す",
+            "セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。列が無い規則は `column_not_found`、列の型に合わない条件・`tone` の無い `tone` 形式・`max` の無い、`min` が `max` 以上の、`target` が `row` の `bar` 形式は `conditional_format_invalid` を出して、その規則だけ取り除く（厳格モードではエラー）",
           rowDetail:
             "行を開くと出す詳細。`columns` の列を縦に並べる。ref のデータセットでは使えない",
         }),
@@ -411,27 +415,31 @@ export const descriptions: Readonly<Texts> = {
         }),
         ...fields(`${table}/properties/groupBy/properties/subtotals/items`, {
           group: "小計を付けるグループの値。`field` の列の値と同じ値で書く",
-          values: "列の `key` ごとの小計の値。列の `format` で整形する",
+          values:
+            "列の `key` ごとの小計の値。列の `format` で整形する。データセットに無い列は `column_not_found` を出して、その値だけ取り除く（`totalRow` の `values` と同じ）",
         }),
         ...fields(`${table}/properties/conditionalFormats/items`, {
           column: "条件を見る列の `key`",
           when: "条件。`op` が `between` のときは `value` に [下限, 上限] の 2 つの数値を書く（両端を含む）。`gt` `gte` `lt` `lte` は数値の列だけで使える",
           style: "色付けの方法。`tone` は色、`bar` はセルにデータバーを出す。省略時は `tone`",
           tone: "`style` が `tone` のときの色の意味。省略時は `emphasis`",
-          target: "色を付ける範囲。`cell` はその列のセル、`row` は行全体。省略時は `cell`",
+          target:
+            "色を付ける範囲。`cell` はその列のセル、`row` は行全体。省略時は `cell`。`bar` は `cell` だけ（`row` と書くと規則が取り除かれる）",
           max: "`style` が `bar` のときの、バーが満杯になる値。`bar` では必須",
           min: "`style` が `bar` のときの、バーが空になる値。省略時は 0",
         }),
         ...fields(`${table}/properties/conditionalFormats/items/properties/when/anyOf/0`, {
           op: "比べ方。`eq` 等しい、`ne` 等しくない、`gt` より大きい、`gte` 以上、`lt` より小さい、`lte` 以下",
-          value: "比べる値（文字列か数値）",
+          value:
+            "比べる値（文字列か数値）。date・datetime の列は時刻の瞬間で比べる（日付だけの値は UTC の 0 時として）",
         }),
         ...fields(`${table}/properties/conditionalFormats/items/properties/when/anyOf/1`, {
           op: "`between`（下限以上、上限以下）",
           value: "[下限, 上限]。2 つの数値",
         }),
         ...fields(`${table}/properties/rowDetail`, {
-          columns: "詳細に出す列の `key`（1〜20 件）。列に無いキーは警告する",
+          columns:
+            "詳細に出す列の `key`（1〜20 件）。列に無いキーは取り除いて `column_not_found` を出す（厳格モードではエラー）。すべて無ければ `rowDetail` ごと取り除く",
           print:
             "印刷での扱い。`hide` は出さない、`expanded` はすべての行を開いて出す。省略時は `hide`",
         }),
@@ -442,7 +450,7 @@ export const descriptions: Readonly<Texts> = {
         ...fields(`${table}/properties/totalRow`, {
           label: "合計行の見出し。表示している最初の列に出す。省略時は「合計」（英語では Total）",
           values:
-            "列の `key` ごとの合計の値。列の `format` で整形する。列に無いキーは警告する（厳格モードではエラー）",
+            "列の `key` ごとの合計の値。列の `format` で整形する。列に無いキーは取り除いて `column_not_found` を出す（厳格モードではエラー）",
         }),
       };
     },
@@ -461,11 +469,11 @@ export const descriptions: Readonly<Texts> = {
           concerns: "懸念点の一覧。省略か `null` でもよい",
           format:
             "文章の形式。`text` は文字のまま、`markdown` は markdown として表示する（生の HTML は無効）。省略時は `text`",
-          refs: "この考察の根拠にしたブロック（10 件まで）。文書に無い `blockId` は、取り除いて警告する（厳格モードではエラー）",
+          refs: "この考察の根拠にしたブロック（10 件まで）。文書に無い `blockId` は、取り除いて `insight_ref_not_found` を出す（厳格モードではエラー）",
           reviewStatus:
             "文章の出どころ。`ai` は AI が書いたまま、`reviewed` は人が確認した、`edited` は人が直した。省略時は `ai`",
           original:
-            "人が直す前の AI の文章。`reviewStatus` が `edited` のときの記録で、画面には出さない",
+            "人が直す前の AI の文章。`reviewStatus` が `edited` のときの記録で、画面には出さない。文字数の合計が 20,000 を超えると、取り除いて警告する（厳格モードではエラー）",
         }),
         ...fields(`${at}/properties/props/properties/refs/items`, {
           blockId: "根拠にしたブロックの `id`",
@@ -545,7 +553,8 @@ export const descriptions: Readonly<Texts> = {
         format: "本文の形式。`text` か `markdown`。省略時は `text`",
         reviewStatus:
           "文章の出どころ。`ai` は AI が書いたまま、`reviewed` は人が確認した、`edited` は人が直した。省略時は `ai`",
-        original: "人が直す前の AI の文章。画面には出さない",
+        original:
+          "人が直す前の AI の文章。画面には出さない。20,000 文字を超えると、取り除いて警告する（厳格モードではエラー）",
       }),
       ...fields(original, { body: "直す前の本文", format: "直す前の本文の形式" }),
     };

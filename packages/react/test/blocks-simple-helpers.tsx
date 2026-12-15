@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { messages } from "../src/i18n/index.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 import type { BlockComponentProps, Formatters, Mode, Target, Tier } from "../src/types.ts";
 
 /**
@@ -46,7 +47,12 @@ export function makeProps<P>(
 export function render(element: ReactElement): string {
   return renderToString(
     <BlockEnvironmentContext.Provider
-      value={{ width: { kind: "grid", span: 12 }, scrollElement: undefined, messages: messages.en }}
+      value={{
+        width: { kind: "grid", span: 12 },
+        scrollElement: undefined,
+        messages: messages.en,
+        ...ENV_V03_DEFAULTS,
+      }}
     >
       {element}
     </BlockEnvironmentContext.Provider>,

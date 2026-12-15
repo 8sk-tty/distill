@@ -10,6 +10,7 @@ import type { EffectiveMode, RenderContextValue, SpanWidth } from "../src/intern
 import { FLOW_FULL, FLOW_HALF, resolveSpan } from "../src/layout/span.ts";
 import { RenderContext } from "../src/renderer/context.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 import type { Target, Tier } from "../src/types.ts";
 import { okNode } from "./layout-helpers.ts";
 
@@ -30,7 +31,7 @@ function render(childNodes: BlockNode[], options: Options = {}) {
   const element: ReactElement = (
     <RenderContext.Provider value={{ mode, tier, target } as RenderContextValue}>
       <BlockEnvironmentContext.Provider
-        value={{ width, scrollElement: undefined, messages: messages.en }}
+        value={{ width, scrollElement: undefined, messages: messages.en, ...ENV_V03_DEFAULTS }}
       >
         <Stack
           block={{ id: "s", type: "stack", props }}

@@ -5,15 +5,21 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
 } from "react";
+import { applyOpenSection } from "../containers/section-open.ts";
 import { createFormatters, getMessages } from "../i18n/index.ts";
+import { mergeMessages } from "../i18n/merge.ts";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
+import { createBlockDomIds } from "../internal/block-dom-id.ts";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
+import { resolveRootTheme, useColorScheme } from "../theme/index.ts";
 import { filtersWithOptions } from "../filters/options.ts";
 import { controlledFilters, createFilterHolder, withFilters } from "../internal/filter-state.ts";
 import { useTier } from "../layout/index.ts";
@@ -21,6 +27,8 @@ import { useBrowserPrintSnapshot } from "../print/fallback/index.ts";
 import { usePrintingMarker, usePrintPipeline } from "../print/pipeline/seams.ts";
 import type {
   BlockDefinition,
+  BlockEdit,
+  CursorResolver,
   DistillErrorEvent,
   DistillHandle,
   DistillRendererProps,
@@ -49,26 +57,44 @@ import type { RendererInternals } from "./internals.ts";
 import { PrintCopy } from "./print-copy.tsx";
 import { ProviderStack } from "./provider-stack.tsx";
 import { createRegistry } from "./registry.ts";
-import { rootStyle } from "./root.ts";
+import { resolveDir, rootAttributes, rootStyle } from "./root.ts";
 import {
   buildGenerationKey,
   nextDocumentVersion,
   resolverKeySet,
   resolverKeyString,
   stableArray,
+  stableValue,
   type VersionedResult,
 } from "./stability.ts";
 import {
+  applyHiddenSeries,
+  applyProvisionalEdit,
   applySort,
   applySwitch,
   createStateStore,
+  emptyProvisionalEdits,
   initialState,
+  openSectionOf,
   resolveControlledState,
+  sanitizeStateExtras,
 } from "./state.ts";
 
 const NO_BLOCKS: readonly BlockDefinition[] = [];
 const NO_RESOLVERS: Record<string, Resolver> = {};
+const NO_CURSOR_RESOLVERS: Record<string, CursorResolver> = {};
+const NO_ORIGINS: readonly string[] = [];
 const NO_DATASETS = {};
+
+/** R1 / rev 3 M5: keeps the previous identity while the value is equal (compared by value). */
+function useStableValue<T>(value: T): T {
+  const ref = useRef<T>(value);
+  ref.current = stableValue(ref.current, value);
+  return ref.current;
+}
+
+/** No DOM ids outside the screen tree (the print copy lives in the same document). */
+const NO_DOM_ID = (): undefined => undefined;
 // useLayoutEffect warns on the server in React 18; effects do not run there anyway.
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -96,6 +122,18 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     resolversRef.current = props.resolvers ?? NO_RESOLVERS;
     const resolverKeysStr = resolverKeyString(props.resolvers);
     const resolverKeys = useMemo(() => resolverKeySet(resolverKeysStr), [resolverKeysStr]);
+    // Cursor resolvers follow the same rule (rev 3 M5): read at call time, only their names count.
+    const cursorResolversRef = useRef<Record<string, CursorResolver>>(NO_CURSOR_RESOLVERS);
+    cursorResolversRef.current = props.cursorResolvers ?? NO_CURSOR_RESOLVERS;
+    const cursorKeysStr = resolverKeyString(props.cursorResolvers);
+    const cursorResolverKeys = useMemo(() => resolverKeySet(cursorKeysStr), [cursorKeysStr]);
+    // Rev 3 M5: inline object / array props are compared by value, so they start no generation.
+    const paletteProp = useStableValue(props.palette);
+    const messagesProp = useStableValue(props.messages);
+    const imageOrigins = useStableValue(props.imageOrigins ?? NO_ORIGINS);
+    // The host's handler is read through `latest`; only whether there is one is a context value.
+    const hasBlockEditHandler = props.onBlockEdit !== undefined;
+    const onBlockEdit = useCallback((edit: BlockEdit) => latest.current.onBlockEdit?.(edit), []);
 
     const registry = useMemo(() => createRegistry(blocks), [blocks]);
     const result = useMemo(
@@ -127,14 +165,21 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       holder.sync(filtersWithOptions(doc), controlledFilters(props.state)),
     );
     const stateRef = useRef<DistillState | undefined>(undefined);
-    stateRef.current = resolveControlledState(
-      stateRef.current,
-      withFilters(
-        props.state ?? inner,
-        holder.report(filtersWithOptions(doc), controlledFilters(props.state)),
-      ),
+    const mergedState = withFilters(
+      props.state ?? inner,
+      holder.report(filtersWithOptions(doc), controlledFilters(props.state)),
     );
+    // `hiddenSeries` / `openSections` that do not fit the document are dropped (and reported below).
+    const cleanState = doc
+      ? sanitizeStateExtras(mergedState, doc.root)
+      : { state: mergedState, diagnostics: [] };
+    stateRef.current = resolveControlledState(stateRef.current, cleanState.state);
     const state = stateRef.current;
+    const stateDiagnosticsRef = useRef<readonly RendererDiagnostic[]>([]);
+    stateDiagnosticsRef.current = cleanState.diagnostics;
+    const stateDiagnosticsKey = cleanState.diagnostics
+      .map((d) => `${d.code}|${JSON.stringify(d.path)}`)
+      .join("\n");
     const getState = useCallback(
       () =>
         withFilters(
@@ -185,6 +230,19 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const setSort = useCallback(
       (id: string, sort: SortSpec[]) => update((s) => applySort(s, id, sort)),
       [update],
+    );
+    const setHiddenSeries = useCallback(
+      (id: string, names: readonly string[]) => update((s) => applyHiddenSeries(s, id, names)),
+      [update],
+    );
+    const setOpenSection = useCallback(
+      (id: string, open: boolean) =>
+        update((s) => (docRef.current ? applyOpenSection(s, docRef.current, id, open) : s)),
+      [update],
+    );
+    const openSectionFor = useCallback(
+      (id: string, defaultOpen: boolean) => openSectionOf(state, id, defaultOpen),
+      [state],
     );
 
     // Target: `target="print"` and the Ctrl+P snapshot both render the print tree.
@@ -248,6 +306,73 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       () => (doc ? createFormatters({ locale, meta: doc.meta }) : undefined),
       [doc, locale],
     );
+    const baseLocale = formatters?.locale ?? locale ?? "en";
+
+    // Theme (rev 3 H1): document `theme` (unless `allowDocumentTheme` is false) > props > CSS variables.
+    // The print copy resolves its own with `target: "print"` from the same inputs (internals).
+    const documentTheme = doc?.theme;
+    const allowDocumentTheme = props.allowDocumentTheme !== false;
+    const colorSchemeProp = props.colorScheme;
+    const themeInput = useMemo(
+      () => ({
+        documentTheme,
+        palette: paletteProp,
+        colorScheme: colorSchemeProp,
+        allowDocumentTheme,
+      }),
+      [documentTheme, paletteProp, colorSchemeProp, allowDocumentTheme],
+    );
+    const rootTheme = useMemo(
+      () => resolveRootTheme({ ...themeInput, target: effectiveTarget }),
+      [themeInput, effectiveTarget],
+    );
+    const scheme = useColorScheme(rootTheme.colorScheme);
+
+    // Merged messages: computed ONCE and used by the context, the UI provider and the fallback.
+    const merged = useMemo(
+      () => mergeMessages(getMessages(baseLocale), messagesProp),
+      [baseLocale, messagesProp],
+    );
+    const messages = merged.messages;
+    useEffect(() => {
+      for (const d of rootTheme.diagnostics) report(d);
+      for (const d of merged.diagnostics) report(d);
+    }, [rootTheme, merged, version, report]);
+    useEffect(() => {
+      for (const d of stateDiagnosticsRef.current) report(d);
+    }, [stateDiagnosticsKey, version, report]);
+
+    // Appearance: print ignores density and never shows the edit UI (the copy is read-only).
+    const dir = resolveDir(props.dir, baseLocale);
+    const density = effectiveTarget === "print" ? "comfortable" : (props.density ?? "comfortable");
+    const editable = effectiveTarget === "screen" && props.editable === true;
+
+    // A-7: DOM ids come from `useId` plus the position in the document; only the screen tree writes them.
+    const idPrefix = useId();
+    const domIds = useMemo(
+      () => (doc ? createBlockDomIds(doc.root, idPrefix) : undefined),
+      [doc, idPrefix],
+    );
+    const blockDomId = useMemo(
+      () =>
+        effectiveTarget === "screen" && domIds
+          ? (blockId: string) => domIds.get(blockId)
+          : NO_DOM_ID,
+      [effectiveTarget, domIds],
+    );
+
+    // Edits the host has not confirmed yet; a new document version clears them (derived, not an effect).
+    const [provisional, setProvisional] = useState(() => emptyProvisionalEdits(version));
+    const provisionalEdits =
+      provisional.version === version ? provisional.edits : emptyProvisionalEdits(version).edits;
+    const setProvisionalEdit = useCallback(
+      (blockId: string, edit: BlockEdit | undefined) =>
+        setProvisional((p) =>
+          applyProvisionalEdit(p, versionRef.current?.version ?? p.version, blockId, edit),
+        ),
+      [],
+    );
+
     const purpose = dataPurpose({ targetProp: target, browserPrint, printCopy: false });
     const readyTimeout = props.readyTimeout ?? DEFAULT_READY_TIMEOUT_MS;
     const minRendererNeeded =
@@ -262,8 +387,23 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         readyTimeout,
         minRendererNeeded,
         claimRenderEvent: renderGuard.claim,
+        cursorResolverKeys,
+        themeInput,
+        provisionalEdits,
+        setProvisionalEdit,
       }),
-      [purpose, resolverKeys, version, readyTimeout, minRendererNeeded, renderGuard],
+      [
+        purpose,
+        resolverKeys,
+        version,
+        readyTimeout,
+        minRendererNeeded,
+        renderGuard,
+        cursorResolverKeys,
+        themeInput,
+        provisionalEdits,
+        setProvisionalEdit,
+      ],
     );
     const ctx = useMemo<RenderContextValue | undefined>(
       () =>
@@ -286,6 +426,19 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
               report,
               emit,
               scrollElement: props.scrollElement,
+              palette: rootTheme.palette,
+              dir,
+              density,
+              presenting: false,
+              imageOrigins,
+              editable,
+              onBlockEdit: hasBlockEditHandler ? onBlockEdit : undefined,
+              reviewBadge: props.reviewBadge === true,
+              setHiddenSeries,
+              setOpenSection,
+              openSectionFor,
+              blockDomId,
+              messages,
             }
           : undefined,
       [
@@ -305,6 +458,19 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         report,
         emit,
         props.scrollElement,
+        rootTheme,
+        dir,
+        density,
+        imageOrigins,
+        editable,
+        hasBlockEditHandler,
+        onBlockEdit,
+        props.reviewBadge,
+        setHiddenSeries,
+        setOpenSection,
+        openSectionFor,
+        blockDomId,
+        messages,
       ],
     );
 
@@ -324,7 +490,6 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       state,
       tier,
     });
-    const messages = getMessages(ctx?.formatters.locale ?? locale ?? "en");
     // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.
     const retryLabel = messages.retry;
     const uiMessages = useMemo(() => ({ retry: retryLabel }), [retryLabel]);
@@ -350,6 +515,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         dataOptions={{
           datasets: doc?.datasets ?? NO_DATASETS,
           resolvers: resolversRef.current,
+          cursorResolvers: cursorResolversRef.current,
           onResolverError,
           report,
         }}
@@ -363,13 +529,14 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       <div
         ref={rootRef}
         className={["ds-root", props.className].filter(Boolean).join(" ")}
-        style={rootStyle(effectiveTarget)}
+        style={{ ...rootStyle(effectiveTarget), ...rootTheme.style } as CSSProperties}
         {...{
           [ATTR.root]: "",
           [ATTR.mode]: effectiveMode,
           [ATTR.target]: effectiveTarget,
           [ATTR.tier]: tier,
           [ATTR.theme]: theme,
+          ...rootAttributes({ dir, density, scheme }),
         }}
       >
         <UiMessagesProvider value={uiMessages}>{tree}</UiMessagesProvider>

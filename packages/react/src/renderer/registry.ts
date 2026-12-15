@@ -1,4 +1,7 @@
+import { Callout } from "../blocks/callout/index.tsx";
 import { Chart } from "../blocks/chart/index.tsx";
+import { Divider } from "../blocks/divider/index.tsx";
+import { Image } from "../blocks/image/index.tsx";
 import { Insight } from "../blocks/insight/index.tsx";
 import { KpiGrid } from "../blocks/kpi-grid/index.tsx";
 import { Markdown } from "../blocks/markdown/index.tsx";
@@ -20,6 +23,10 @@ export function createRegistry(custom: readonly BlockDefinition[] = []): BlockRe
       table: { component: Table, async: (_node, data) => tableSettlesItself(data) },
       insight: { component: Insight, async: false },
       markdown: { component: Markdown, async: false },
+      // v0.3 placeholders: they show the unsupported fallback until their owners fill them in
+      callout: { component: Callout, async: false },
+      image: { component: Image, async: false },
+      divider: { component: Divider, async: false },
     },
     containers: { grid: Grid, switch: Switch },
     custom: buildCustomMap(custom),

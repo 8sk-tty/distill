@@ -1,5 +1,5 @@
 /** R1 helpers: identities that must not leak into parsing, fetching or readiness (React-free). */
-import type { Resolver, DistillState } from "../types.ts";
+import type { CursorResolver, Resolver, DistillState } from "../types.ts";
 import { stableStringify } from "./state.ts";
 
 /** Keeps the previous array while its elements are the same. */
@@ -37,8 +37,22 @@ export function buildGenerationKey(input: {
   return `${version}|${mode}|${target}${at}|${stableStringify(state)}`;
 }
 
-/** Which resolvers exist, by name (not by identity). Only values that are functions count. */
-export function resolverKeyString(resolvers: Record<string, Resolver> | undefined): string {
+/**
+ * Rev 3 M5: `palette`, `imageOrigins` and `messages` are often written inline (`palette={[...]}`),
+ * so they are compared by value: an equal value keeps the previous identity and starts no new
+ * generation. Only JSON-like values (strings, numbers, arrays, plain objects) belong here.
+ */
+export function stableValue<T>(prev: T | undefined, next: T): T {
+  return prev !== undefined && stableStringify(prev) === stableStringify(next) ? prev : next;
+}
+
+/**
+ * Which resolvers exist, by name (not by identity). Only values that are functions count.
+ * Used for `resolvers` and for `cursorResolvers`.
+ */
+export function resolverKeyString(
+  resolvers: Record<string, Resolver | CursorResolver> | undefined,
+): string {
   return Object.entries(resolvers ?? {})
     .filter(([, fn]) => typeof fn === "function")
     .map(([key]) => key)
