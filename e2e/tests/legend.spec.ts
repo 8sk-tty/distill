@@ -35,6 +35,13 @@ test("the legend lists one pressed toggle per slice and every slice is drawn", a
     .evaluateAll((els) => els.map((el) => el.getAttribute("fill") ?? ""));
   expect(fills).toHaveLength(SLICES);
   expect(fills.every((f) => /^var\(--ds-series-\d+\)$/.test(f))).toBe(true);
+  // ... and the variables resolve: a sector is neither unpainted nor the black of an undefined variable
+  const computed = await page
+    .locator(`${SECTORS} path`)
+    .evaluateAll((els) => els.map((el) => getComputedStyle(el).fill));
+  for (const c of computed) expect(["none", "rgb(0, 0, 0)", ""]).not.toContain(c);
+  // 12 slices over the default palette of 8 colours: the 9th slice repeats the 1st
+  expect(new Set(computed).size).toBe(8);
 });
 
 test("a click switches a slice off and on: aria-pressed and the drawn sectors follow, the block stays settled", async ({
@@ -79,7 +86,7 @@ test("switching every slice off shows the message instead of the figure; the leg
   await expect(page.locator(SECTORS)).toHaveCount(1);
 });
 
-test("print: the state carries over, the hidden entry is marked （非表示） and there are no buttons", async ({
+test("print: the state carries over, the hidden entry carries the 非表示 text (brackets: i18n request 3) and there are no buttons", async ({
   page,
 }) => {
   await open(page, {
