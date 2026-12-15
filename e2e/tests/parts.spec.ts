@@ -180,6 +180,37 @@ test.describe("image", () => {
     expect((await events(page)).filter((e) => e.code === "image_load_failed")).toHaveLength(1);
   });
 
+  test("a lazy image far below the fold does not hold readiness back", async ({ page }) => {
+    const PNG =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8"));
+    const notes = doc.root.children.find((c: { id: string }) => c.id === "notes");
+    notes.children = [
+      ...Array.from({ length: 40 }, (_, i) => ({
+        id: `filler-${i}`,
+        type: "markdown",
+        props: { content: `Filler paragraph ${i}. `.repeat(20) },
+      })),
+      { id: "far-image", type: "image", props: { src: PNG, alt: "Far below the fold" } },
+    ];
+    await page.route("**/__parts-doc.json", (route) => route.fulfill({ json: doc }));
+    await page.setViewportSize({ width: 390, height: 600 });
+    await page.goto(
+      `/e2e.html?${new URLSearchParams({ docUrl: "/__parts-doc.json", mode: "report" })}`,
+    );
+    const root = page.locator("[data-distill-root]");
+    // ready without any scrolling
+    await expect(root).toHaveAttribute("data-distill-ready", "true");
+    await expect(root).toHaveAttribute("data-distill-errors", "0");
+    const img = block(page, "far-image").locator("img");
+    await expect(img).toHaveAttribute("loading", "lazy");
+    // it really is far below the first screen (scrollY is still 0)
+    const top = await img.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    expect(top).toBeGreaterThan(5000);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect((await events(page)).filter((e) => e.code === "ready_timeout")).toEqual([]);
+  });
+
   test("the picture never grows past its cell at a narrow width", async ({ page }) => {
     await open(page, {}, 390);
     const box = await block(page, "figure").locator("img").boundingBox();

@@ -24,7 +24,7 @@ export function createRegistry(custom: readonly BlockDefinition[] = []): BlockRe
       insight: { component: Insight, async: false },
       markdown: { component: Markdown, async: false },
       callout: { component: Callout, async: false },
-      // image settles itself (on load / error / decode), like chart
+      // image settles itself (at once on screen; on load / error / decode in print), like chart
       image: { component: Image, async: true },
       divider: { component: Divider, async: false },
     },

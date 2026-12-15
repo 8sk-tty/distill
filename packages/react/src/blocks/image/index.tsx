@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+} from "react";
 import {
   checkImageSrc,
   parseImageOrigins,
@@ -6,7 +14,7 @@ import {
 } from "../../internal/origin.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
-import type { BlockComponentProps, Target } from "../../types.ts";
+import type { BlockComponentProps, SettleStatus, Target } from "../../types.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
 
 interface ImageProps {
@@ -97,10 +105,14 @@ export function ImageView({
  * `imageOrigins`, becomes an `<img>` (internal/origin.ts); anything else is blocked and reported as
  * `image_src_blocked`. A picture that does not load shows its alt text and `image_load_failed`.
  *
- * Readiness: the block is async. It settles with the picture's `load` or `error` (a blocked one
- * settles at once, as an error: nothing could be shown). In print it also waits for `decode()`, so a
- * snapshot is taken from a decoded bitmap. The element may have finished loading before this effect
- * attached its listeners (a data URI, the cache, hydration), so `complete` is read first.
+ * Readiness: the block is async. A blocked one settles at once, as an error: nothing could be shown.
+ * On screen the picture is `loading="lazy"`, and a lazy picture far below the fold does not start to
+ * load until it is scrolled near, so waiting for it would hold the whole document back until
+ * `ready_timeout`: on screen the block settles as soon as it is mounted, and a picture that fails
+ * later still shows its alt text and reports `image_load_failed`. In print the picture is eager, and
+ * the block settles with its `load` (after `decode()`, so a snapshot is taken from a decoded bitmap)
+ * or `error`. The element may have finished loading before this effect attached its listeners (a
+ * data URI, the cache, hydration), so `complete` is read first.
  */
 export function Image({ block, target, reportSettled }: BlockComponentProps<ImageProps>) {
   const { src } = block.props;
@@ -116,10 +128,20 @@ export function Image({ block, target, reportSettled }: BlockComponentProps<Imag
   const blocked = kind === "blocked";
   const state: ImageState = blocked ? "blocked" : failedSrc === src ? "failed" : "ok";
 
-  const latest = useRef(reportSettled);
+  // What the block settled as. The frame resets a block to "pending" when its inputs change (the tier
+  // is measured after the first commit, say) and hands out a new `reportSettled`, and the picture does
+  // not load again, so the outcome is kept here and reported again for each new `reportSettled`.
+  const outcome = useRef<SettleStatus | undefined>(undefined);
+  const settle = useCallback(
+    (status: SettleStatus) => {
+      outcome.current = status;
+      reportSettled(status);
+    },
+    [reportSettled],
+  );
   useEffect(() => {
-    latest.current = reportSettled;
-  });
+    if (outcome.current !== undefined) reportSettled(outcome.current);
+  }, [reportSettled]);
 
   useEffect(() => {
     if (!blocked) return;
@@ -142,37 +164,39 @@ export function Image({ block, target, reportSettled }: BlockComponentProps<Imag
   const imgRef = useRef<HTMLImageElement>(null);
   useEffect(() => {
     if (blocked) {
-      latest.current("error");
+      settle("error");
       return;
     }
     const img = imgRef.current;
     if (img === null) return;
     let alive = true;
+    const inPrint = target === "print";
     const fail = () => {
       if (!alive) return;
       setFailedSrc(src);
-      latest.current("error");
+      if (inPrint) settle("error");
     };
     const loaded = () => {
-      if (target === "print") {
-        // `decode()` rejects for a broken image too.
-        img.decode().then(() => {
-          if (alive) latest.current("success");
-        }, fail);
-      } else if (alive) latest.current("success");
+      // `decode()` rejects for a broken image too.
+      img.decode().then(() => {
+        if (alive) settle("success");
+      }, fail);
     };
+    // On screen the picture is lazy: do not wait for it (see the block comment).
+    if (!inPrint) settle("success");
     if (img.complete) {
-      if (img.naturalWidth > 0) loaded();
-      else fail();
+      if (img.naturalWidth > 0) {
+        if (inPrint) loaded();
+      } else fail();
     }
-    img.addEventListener("load", loaded);
+    if (inPrint) img.addEventListener("load", loaded);
     img.addEventListener("error", fail);
     return () => {
       alive = false;
-      img.removeEventListener("load", loaded);
+      if (inPrint) img.removeEventListener("load", loaded);
       img.removeEventListener("error", fail);
     };
-  }, [blocked, src, target]);
+  }, [blocked, src, target, settle]);
 
   return (
     <ImageView
