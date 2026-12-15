@@ -1,10 +1,10 @@
 // Screen variant of the table: inline and ref data, plain rows or virtual rows, two scroll paths
 // (the block's own inner scroller, or the host's `scrollElement`).
 import { useRef, type Ref } from "react";
-import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
+import { rowHeightPx } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, RowState, SortSpec, Tier } from "../../types.ts";
-import { HEADER_HEIGHT_PX, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
+import { HEADER_HEIGHT_PX, scrollerMaxHeightPx } from "./constants.ts";
 import { nextSort, shouldVirtualize } from "./logic.ts";
 import { presentText } from "../present-text.ts";
 import {
@@ -24,11 +24,11 @@ import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtua
 // buttons would make the browser scroll to get it out: the padding goes while such a button has the
 // focus. Not `scroll-margin` on the buttons, which would change how the page scrolls to them too.
 const NO_TOP_PADDING_FOR_HEADER_FOCUS = "ds:has-[thead_:focus]:scroll-pt-0!";
-const NO_LEFT_PADDING_FOR_FROZEN_FOCUS = "ds:has-[th[data-distill-frozen]_:focus]:scroll-pl-0!";
+const NO_START_PADDING_FOR_FROZEN_FOCUS = "ds:has-[th[data-distill-frozen]_:focus]:scroll-ps-0!";
 
 /** A scroll region's classes: `base`, plus what frozen columns need. */
 const regionClass = (base: string, frozen: readonly number[]) =>
-  frozen.length ? `${base} ${NO_LEFT_PADDING_FOR_FROZEN_FOCUS}` : base;
+  frozen.length ? `${base} ${NO_START_PADDING_FOR_FROZEN_FOCUS}` : base;
 
 /** What the screen table reads rows from: inline rows or a ref dataset behind `getRow`. */
 export interface RowSource {
@@ -60,14 +60,20 @@ export interface ScreenTableProps {
   dataset?: string | undefined;
   /** `block.props.frozenColumns` as written (not clamped yet). */
   frozenColumns?: number | undefined;
+  /** Row density of the block environment (`comfortable` when absent). */
+  density?: "comfortable" | "compact" | undefined;
 }
 
 /** What the row layouts get on top of the table's props. */
 type LayoutProps = ScreenTableProps & {
   /** The total row to draw now (undefined: none, or hidden). */
   total: TotalRowSpec | undefined;
-  /** `left` offsets of the frozen columns. */
+  /** Inline-start offsets of the frozen columns. */
   frozen: readonly number[];
+  /** The density's row height (`rowHeightPx`). */
+  rowHeight: number;
+  /** The inner scroller's max height at that density. */
+  scrollerMaxHeight: number;
 };
 
 export function ScreenTable(props: ScreenTableProps) {
@@ -80,7 +86,16 @@ export function ScreenTable(props: ScreenTableProps) {
   // A hook, not a wrapper element: a table gaining or losing its total row must not remount
   // (the scroll position would be lost).
   const total = useShownTotalRow(props.totalRow, props.dataset);
-  return <TableLayout {...props} frozen={frozen} total={total} />;
+  const density = props.density ?? "comfortable";
+  return (
+    <TableLayout
+      {...props}
+      frozen={frozen}
+      total={total}
+      rowHeight={rowHeightPx(density)}
+      scrollerMaxHeight={scrollerMaxHeightPx(density)}
+    />
+  );
 }
 
 function TableLayout(props: LayoutProps) {
@@ -108,8 +123,9 @@ function RowView({
   format,
   messages,
   frozen,
+  rowHeight,
   virtual,
-}: Pick<LayoutProps, "source" | "columns" | "format" | "messages" | "frozen"> & {
+}: Pick<LayoutProps, "source" | "columns" | "format" | "messages" | "frozen" | "rowHeight"> & {
   index: number;
   virtual: boolean;
 }) {
@@ -123,6 +139,7 @@ function RowView({
         format={format}
         rowIndex={rowIndex}
         frozen={frozen}
+        rowHeight={rowHeight}
       />
     );
   if (state.state === "failed")
@@ -132,30 +149,31 @@ function RowView({
         rowIndex={rowIndex}
         messages={messages}
         onRetry={source.retry}
+        rowHeight={rowHeight}
       />
     );
-  return <PendingRow columns={columns} rowIndex={rowIndex} frozen={frozen} />;
+  return <PendingRow columns={columns} rowIndex={rowIndex} frozen={frozen} rowHeight={rowHeight} />;
 }
 
 function VirtualBody({
   indexes,
   bodyRef,
   ...props
-}: Pick<LayoutProps, "source" | "columns" | "format" | "messages" | "frozen"> & {
+}: Pick<LayoutProps, "source" | "columns" | "format" | "messages" | "frozen" | "rowHeight"> & {
   indexes: readonly number[];
   bodyRef?: Ref<HTMLTableSectionElement>;
 }) {
-  const { source, columns } = props;
+  const { source, columns, rowHeight } = props;
   const first = indexes[0] ?? 0;
   const last = indexes.at(-1) ?? -1;
   return (
     <tbody ref={bodyRef}>
-      <Spacer height={first * ROW_HEIGHT_PX} columnCount={columns.length} />
+      <Spacer height={first * rowHeight} columnCount={columns.length} />
       {indexes.map((index) => (
         <RowView key={index} {...props} index={index} virtual />
       ))}
       <Spacer
-        height={Math.max(0, source.total - 1 - last) * ROW_HEIGHT_PX}
+        height={Math.max(0, source.total - 1 - last) * rowHeight}
         columnCount={columns.length}
       />
     </tbody>
@@ -167,7 +185,7 @@ function VirtualBody({
 // ---------------------------------------------------------------------------------------
 
 function PlainTable(props: LayoutProps) {
-  const { source, columns, sort, setSort, messages, format, total, frozen } = props;
+  const { source, columns, sort, setSort, messages, format, total, frozen, rowHeight } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
   const rows: number[] = [];
   for (let i = 0; i < source.total; i++) rows.push(i);
@@ -175,8 +193,8 @@ function PlainTable(props: LayoutProps) {
     <ScrollRegion
       label={label}
       className={regionClass("ds:overflow-x-auto", frozen)}
-      // Scrolling something into view (keyboard focus) must stop right of the frozen columns.
-      style={{ scrollPaddingLeft: frozenWidthPx(columns, frozen) }}
+      // Scrolling something into view (keyboard focus) must stop clear of the frozen columns.
+      style={{ scrollPaddingInlineStart: frozenWidthPx(columns, frozen) }}
     >
       <TableElement
         columns={columns}
@@ -197,6 +215,7 @@ function PlainTable(props: LayoutProps) {
             format={format}
             messages={messages}
             frozen={frozen}
+            rowHeight={rowHeight}
           />
         )}
       </TableElement>
@@ -209,16 +228,17 @@ function PlainTable(props: LayoutProps) {
 // ---------------------------------------------------------------------------------------
 
 function InnerScrollTable(props: LayoutProps) {
-  const { source, columns, sort, setSort, messages, format, total, frozen } = props;
+  const { source, columns, sort, setSort, messages, format, total, frozen, rowHeight } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
+  const maxHeight = props.scrollerMaxHeight;
   const scrollerRef = useRef<HTMLDivElement>(null);
   const indexes = useInnerScrollRows({
     count: source.total,
-    rowHeight: ROW_HEIGHT_PX,
+    rowHeight,
     scrollerRef,
     // The sticky header sits above row 0 inside the same scroll element.
     scrollMargin: HEADER_HEIGHT_PX,
-    initialHeight: SCROLLER_MAX_HEIGHT_PX,
+    initialHeight: maxHeight,
   });
   useRangeRequest(props, indexes);
   return (
@@ -231,10 +251,10 @@ function InnerScrollTable(props: LayoutProps) {
       // Scrolling something into view (keyboard focus) must stop clear of what stays put: the
       // sticky header, the pinned total row and the frozen columns.
       style={{
-        maxHeight: SCROLLER_MAX_HEIGHT_PX,
+        maxHeight,
         scrollPaddingTop: HEADER_HEIGHT_PX,
-        scrollPaddingBottom: total ? ROW_HEIGHT_PX : undefined,
-        scrollPaddingLeft: frozenWidthPx(columns, frozen),
+        scrollPaddingBottom: total ? rowHeight : undefined,
+        scrollPaddingInlineStart: frozenWidthPx(columns, frozen),
       }}
       regionRef={scrollerRef}
     >
@@ -257,6 +277,7 @@ function InnerScrollTable(props: LayoutProps) {
             rowIndex={source.total + 2}
             pinned
             frozen={frozen}
+            rowHeight={rowHeight}
           />
         )}
       </TableElement>
@@ -274,7 +295,7 @@ function PagedTable({
   bodyRef,
   ...props
 }: LayoutProps & { indexes: readonly number[]; bodyRef: Ref<HTMLTableSectionElement> }) {
-  const { source, columns, sort, setSort, messages, format, total, frozen } = props;
+  const { source, columns, sort, setSort, messages, format, total, frozen, rowHeight } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
   useRangeRequest(props, indexes);
   return (
@@ -297,6 +318,7 @@ function PagedTable({
             messages={messages}
             rowIndex={source.total + 2}
             frozen={frozen}
+            rowHeight={rowHeight}
           />
         )}
       </TableElement>
@@ -308,7 +330,7 @@ function ElementPagedTable(props: LayoutProps & { scrollElement: HTMLElement }) 
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const indexes = useHostScrollRows({
     count: props.source.total,
-    rowHeight: ROW_HEIGHT_PX,
+    rowHeight: props.rowHeight,
     scrollElement: props.scrollElement,
     bodyRef,
   });

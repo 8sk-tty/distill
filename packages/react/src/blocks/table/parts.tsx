@@ -47,7 +47,7 @@ export function columnWidthPx(column: Column): number {
 }
 
 /**
- * Screen only: the `left` offset of each frozen column. The summed widths are exact where it matters:
+ * Screen only: the inline-start offset of each frozen column. The summed widths are exact where it matters:
  * a cell only sticks when the table overflows, and the table is then as wide as its columns ask for.
  */
 export function frozenOffsets(columns: readonly Column[], requested: number | undefined): number[] {
@@ -60,7 +60,7 @@ export function frozenOffsets(columns: readonly Column[], requested: number | un
   return offsets;
 }
 
-/** How much of the left side the frozen columns cover; undefined when nothing is frozen. */
+/** How much of the inline-start side the frozen columns cover; undefined when nothing is frozen. */
 export function frozenWidthPx(
   columns: readonly Column[],
   offsets: readonly number[],
@@ -69,9 +69,19 @@ export function frozenWidthPx(
   return last < 0 ? undefined : offsets[last]! + columnWidthPx(columns[last]!);
 }
 
-/** Attributes of a frozen cell; none for a cell that scrolls. */
-export function frozenAttrs(left: number | undefined) {
-  return left === undefined ? {} : { "data-distill-frozen": "", style: { left } };
+/** Attributes of a frozen cell; none for a cell that scrolls. The offset is logical: it follows `dir`. */
+export function frozenAttrs(offset: number | undefined) {
+  return offset === undefined
+    ? {}
+    : { "data-distill-frozen": "", style: { insetInlineStart: offset } };
+}
+
+/**
+ * The text of a cell. A number is wrapped in `<bdi dir="ltr">` so its digits keep their order in a
+ * right-to-left table (m3.md 3.4); other text is plain.
+ */
+export function CellText({ column, text }: { column: Column; text: string }) {
+  return column.type === "number" && text !== "" ? <bdi dir="ltr">{text}</bdi> : text;
 }
 
 export function cellClass(column: Column): string {
@@ -104,7 +114,7 @@ export interface TableElementProps {
   sticky?: boolean;
   /** Total body rows (the total row included), set for virtual rows (`aria-rowcount` counts the header row too). */
   rowCount?: number | undefined;
-  /** Screen only: `left` offsets of the frozen columns (`frozenOffsets`). */
+  /** Screen only: inline-start offsets of the frozen columns (`frozenOffsets`). */
   frozen?: readonly number[] | undefined;
   children: ReactNode;
 }
@@ -206,6 +216,7 @@ export function DataRow({
   rowIndex,
   print = false,
   frozen,
+  rowHeight = ROW_HEIGHT_PX,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -214,12 +225,14 @@ export function DataRow({
   rowIndex?: number | undefined;
   print?: boolean;
   frozen?: readonly number[] | undefined;
+  /** The density's row height (`rowHeightPx`); print keeps the default, it ignores density. */
+  rowHeight?: number;
 }) {
   return (
     <tr
       aria-rowindex={rowIndex}
       className={print ? "ds:break-inside-avoid" : undefined}
-      style={{ height: ROW_HEIGHT_PX }}
+      style={{ height: rowHeight }}
     >
       {columns.map((column, index) => {
         const text = format.cell(row[column.key], column);
@@ -231,7 +244,7 @@ export function DataRow({
             title={text}
             {...frozenAttrs(left)}
           >
-            {text}
+            <CellText column={column} text={text} />
           </td>
         );
       })}
@@ -243,13 +256,15 @@ export function PendingRow({
   columns,
   rowIndex,
   frozen,
+  rowHeight = ROW_HEIGHT_PX,
 }: {
   columns: readonly Column[];
   rowIndex?: number | undefined;
   frozen?: readonly number[] | undefined;
+  rowHeight?: number;
 }) {
   return (
-    <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: ROW_HEIGHT_PX }}>
+    <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: rowHeight }}>
       {columns.map((column, index) => (
         // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell, not an interactive control
         <td
@@ -272,14 +287,16 @@ export function FailedRow({
   rowIndex,
   messages,
   onRetry,
+  rowHeight = ROW_HEIGHT_PX,
 }: {
   columnCount: number;
   rowIndex?: number | undefined;
   messages: Messages;
   onRetry: () => void;
+  rowHeight?: number;
 }) {
   return (
-    <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: ROW_HEIGHT_PX }}>
+    <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: rowHeight }}>
       {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell / decoration, not an interactive control */}
       <td colSpan={columnCount} className={`ds:px-3 ds:py-0 ${BORDER}`}>
         <span className="ds:inline-flex ds:items-center ds:gap-3 ds:text-negative">
@@ -292,7 +309,7 @@ export function FailedRow({
             style={{
               minHeight: MIN_TOUCH_TARGET_PX,
               minWidth: MIN_TOUCH_TARGET_PX,
-              marginBlock: (ROW_HEIGHT_PX - MIN_TOUCH_TARGET_PX) / 2,
+              marginBlock: (rowHeight - MIN_TOUCH_TARGET_PX) / 2,
             }}
           >
             {messages.retry}

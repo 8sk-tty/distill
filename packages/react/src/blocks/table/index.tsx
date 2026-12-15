@@ -53,6 +53,8 @@ interface ViewProps {
   columns: Column[];
   scrollElement: HTMLElement | null | undefined;
   width: SpanWidth;
+  /** Row density of the block environment (print copies always get comfortable). */
+  density?: "comfortable" | "compact";
   reportSettled(status: SettleStatus): void;
 }
 
@@ -179,6 +181,7 @@ export function Table({
     columns,
     scrollElement,
     width,
+    density: env.density,
     reportSettled,
   };
   let content;
@@ -312,6 +315,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
           totalRow={block.props?.totalRow}
           dataset={block.dataset}
           frozenColumns={block.props?.frozenColumns}
+          density={view.density}
         />
       )}
     </TableRoot>
@@ -383,6 +387,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         totalRow={block.props?.totalRow}
         dataset={block.dataset}
         frozenColumns={block.props?.frozenColumns}
+        density={view.density}
         onRange={(next) =>
           setShown((prev) =>
             prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1]

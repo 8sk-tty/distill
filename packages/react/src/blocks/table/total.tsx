@@ -8,7 +8,7 @@ import type { Messages } from "../../internal/contracts.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import type { Column, Formatters } from "../../types.ts";
 import { presentText } from "../present-text.ts";
-import { cellClass, frozenAttrs } from "./parts.tsx";
+import { CellText, cellClass, frozenAttrs } from "./parts.tsx";
 
 export type TotalRowSpec = NonNullable<NonNullable<TableBlock["props"]>["totalRow"]>;
 
@@ -71,6 +71,7 @@ export function TotalBody({
   rowIndex,
   pinned = false,
   frozen,
+  rowHeight = ROW_HEIGHT_PX,
 }: {
   totalRow: TotalRowSpec;
   columns: readonly Column[];
@@ -80,13 +81,15 @@ export function TotalBody({
   rowIndex?: number | undefined;
   pinned?: boolean;
   frozen?: readonly number[] | undefined;
+  /** The density's row height (`rowHeightPx`); print keeps the default. */
+  rowHeight?: number;
 }) {
   return (
     <tbody>
       <tr
         aria-rowindex={rowIndex}
         className="ds:break-inside-avoid"
-        style={{ height: ROW_HEIGHT_PX }}
+        style={{ height: rowHeight }}
         data-distill-total-row=""
       >
         {columns.map((column, index) => {
@@ -117,7 +120,7 @@ export function TotalBody({
               title={text || undefined}
               {...frozenAttrs(left)}
             >
-              {text}
+              {isLabel ? text : <CellText column={column} text={text} />}
             </Cell>
           );
         })}
