@@ -27,6 +27,7 @@
     "narrow-overrides": {},
     "section-print-long": {},
     "section-print-many": {},
+    "pie-chart": {},
     "m3-parts": {
       "pending": true
     },
@@ -88,11 +89,6 @@
     "url-dataset": {
       "renderer": [
         "unsupported_dataset"
-      ]
-    },
-    "pie-chart": {
-      "renderer": [
-        "unsupported_chart_type"
       ]
     },
     "segmented-switch": {
