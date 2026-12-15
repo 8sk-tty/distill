@@ -1,7 +1,8 @@
 // A sample marked `"pending": true` in manifest.json is written ahead of the feature it exercises.
 // Loaders that list the manifest's samples use this file to skip it until the feature's owner removes the flag.
 // Loaders that open a sample by name (renderer-ssr / renderer-frame / renderer-providers tests,
-// apps/example-next) do not check the flag.
+// apps/example-next, the e2e page's `?sample=` through `allSamples` in apps/playground/src/samples.ts)
+// do not check the flag.
 type Categories = Record<string, Record<string, { pending?: boolean }>>;
 
 /** Whether `sample` ("clean/monthly-report") is marked pending in the manifest. */
