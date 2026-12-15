@@ -54,8 +54,17 @@
 
 ## リスク判定（自動マージ）
 ```risk-policy
-auto_merge: off
+auto_merge: on
+required_check: check
+required_check: e2e (1/4)
+required_check: e2e (2/4)
+required_check: e2e (3/4)
+required_check: e2e (4/4)
+sensitive: packages/schema/src/*
+sensitive: schema/*
+sensitive: .changeset/*
+sensitive: docs/design/*
 ```
 
 ## ユーザー確認が必要な操作
-- npm への公開、`.env*` の読み取り、依存パッケージの追加、ADR の承認
+- npm への公開、`.env*` の読み取り、依存パッケージの追加、ADR の承認（例外: 上の自動マージの条件を満たした PR の main へのマージは事前承認済み。npm への公開は含まない）
