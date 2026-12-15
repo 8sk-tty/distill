@@ -2,18 +2,18 @@
 import type { Column } from "@8sk-tty/distill-schema";
 import type { Resolver, Row } from "@8sk-tty/distill";
 import manifest from "../../../samples/manifest.json";
-import { isPending } from "../../../samples/pending.ts";
+import { indexSamples } from "./sample-index.ts";
 
 const files = import.meta.glob("../../../samples/{clean,compat,reserved}/*.json", {
   eager: true,
   import: "default",
 });
 
-export const samples: Record<string, unknown> = Object.fromEntries(
-  Object.entries(files)
-    .map(([path, doc]) => [path.replace(/^.*samples\//, "").replace(/\.json$/, ""), doc] as const)
-    .filter(([name]) => !isPending(manifest, name)),
-);
+/** The samples a list shows: pending ones (manifest `pending: true`) are left out. */
+export const samples: Record<string, unknown> = indexSamples(files, manifest, { pending: false });
+
+/** Every sample, pending ones too: for a page that opens one by name (the e2e page). */
+export const allSamples: Record<string, unknown> = indexSamples(files, manifest, { pending: true });
 
 function mockValue(column: Column, i: number): Row[string] {
   switch (column.type) {

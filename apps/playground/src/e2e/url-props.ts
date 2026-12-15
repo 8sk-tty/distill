@@ -1,5 +1,6 @@
 // URL -> the v0.3 Renderer props of the e2e page (main.tsx). Pure, so apps/playground/test/url-props.test.ts can
-// run it without a browser. A value this file does not know is ignored: the Renderer then gets its own default.
+// run it without a browser. A value this file does not know is dropped (the key is left out, not passed on), so the
+// Renderer gets its own default; the same goes for JSON entries of the wrong shape.
 //
 //   palette=default            colorScheme=light|dark|auto   dir=ltr|rtl|auto   density=comfortable|compact
 //   editable=1                 reviewBadge=1
@@ -72,6 +73,21 @@ function pick<T>(raw: string | null, keep: (v: unknown) => v is T): Record<strin
 const isStringArray = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === "string");
 const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
+
+export const NO_STATE: DistillState = { switch: {}, sort: {} };
+
+/**
+ * The props and the parent's starting state for a controlled parent (`scenario=controlled`). `defaultState` is for an
+ * uncontrolled Renderer; next to a `state` prop it would be a second source of truth, so it seeds the parent's own
+ * state instead and is left out of the props.
+ */
+export function controlledProps(props: UrlProps["props"]): {
+  props: Omit<UrlProps["props"], "defaultState">;
+  initialState: DistillState;
+} {
+  const { defaultState, ...rest } = props;
+  return { props: rest, initialState: { ...NO_STATE, ...defaultState } };
+}
 
 export function readUrlProps(search: string): UrlProps {
   const p = new URLSearchParams(search);

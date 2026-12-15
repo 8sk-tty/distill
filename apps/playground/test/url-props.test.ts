@@ -1,7 +1,7 @@
 // URL -> Renderer props for the e2e page (apps/playground/src/e2e/main.tsx). Unknown values are ignored, so a typo
 // in a spec URL gives the Renderer its default instead of a half-parsed value.
 import { describe, expect, test } from "bun:test";
-import { readUrlProps } from "../src/e2e/url-props.ts";
+import { controlledProps, NO_STATE, readUrlProps } from "../src/e2e/url-props.ts";
 
 describe("readUrlProps: nothing in the URL", () => {
   test("empty search gives no props and the host defaults", () => {
@@ -149,5 +149,34 @@ describe("readUrlProps: state", () => {
   test("when every entry is dropped there is no defaultState", () => {
     const hidden = encodeURIComponent('{"a":[1]}');
     expect(readUrlProps(`?hiddenSeries=${hidden}`).props).toEqual({});
+  });
+});
+
+describe("controlledProps: a controlled parent owns the state", () => {
+  const hidden = encodeURIComponent('{"c":["a"]}');
+  const open = encodeURIComponent('{"s":true}');
+
+  test("without a defaultState the parent starts from the empty state and props pass unchanged", () => {
+    const { props } = readUrlProps("?dir=rtl");
+    expect(controlledProps(props)).toEqual({ props: { dir: "rtl" }, initialState: NO_STATE });
+  });
+
+  test("the URL's defaultState seeds the parent's state and is not passed as a prop", () => {
+    const { props } = readUrlProps(`?dir=rtl&hiddenSeries=${hidden}&openSections=${open}`);
+    const out = controlledProps(props);
+    expect(out.initialState).toEqual({
+      switch: {},
+      sort: {},
+      hiddenSeries: { c: ["a"] },
+      openSections: { s: true },
+    });
+    expect("defaultState" in out.props).toBe(false);
+    expect(out.props).toEqual({ dir: "rtl" });
+  });
+
+  test("the input props are not changed", () => {
+    const { props } = readUrlProps(`?hiddenSeries=${hidden}`);
+    controlledProps(props);
+    expect(props.defaultState).toEqual({ hiddenSeries: { c: ["a"] } });
   });
 });
