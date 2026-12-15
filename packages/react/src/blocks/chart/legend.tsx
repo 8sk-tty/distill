@@ -8,7 +8,10 @@ import type { Messages } from "../../i18n/messages-type.ts";
 export interface LegendItem {
   /** React key. */
   key: string;
-  /** The name stored in `hiddenSeries`: a series field, or a category as a string for pie / donut. */
+  /**
+   * The name stored in `hiddenSeries`: a series field, or for pie / donut the slice key (`PieSlice.key`): the category
+   * as a string, with "#<row index>" appended to a category that repeats, so a duplicate is toggled on its own.
+   */
   name: string;
   label: string;
   /**
