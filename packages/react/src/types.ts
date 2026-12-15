@@ -6,20 +6,40 @@
  * does not know.
  */
 import type {
+  ApplyBlockEditResult,
+  BlockEdit,
   Cell,
   Column,
   Diagnostic,
   DistillDocument,
+  DocumentTheme,
   Filter,
   FilterValue,
   Format,
+  PalettePreset,
+  ReviewStatus,
   Row,
   SchemaBlockDefinition,
 } from "@8sk-tty/distill-schema";
 import type { ComponentType } from "react";
 import type { z } from "zod";
+import type { Messages } from "./i18n/messages-type.ts";
 
-export type { Cell, Column, Diagnostic, DistillDocument, FilterValue, Format, Row };
+export type {
+  ApplyBlockEditResult,
+  BlockEdit,
+  Cell,
+  Column,
+  Diagnostic,
+  DistillDocument,
+  DocumentTheme,
+  FilterValue,
+  Format,
+  Messages,
+  PalettePreset,
+  ReviewStatus,
+  Row,
+};
 
 // ---------------------------------------------------------------------------
 // Modes, targets, tiers
@@ -59,6 +79,17 @@ export interface DistillState {
    * without it the renderer keeps the filters itself and reports them in `onStateChange`.
    */
   filters?: FilterState;
+  /**
+   * Chart block id → series names the viewer hid through the legend (v0.3). Unknown block ids and
+   * shapes that do not fit are dropped with `series_state_invalid`; names that are not series of
+   * the chart are ignored by the chart.
+   */
+  hiddenSeries?: Record<string, string[]>;
+  /**
+   * Section id → whether a collapsible section is open (v0.3). Overrides `defaultOpen`. Unknown
+   * ids and non-boolean values are dropped with `section_state_invalid`.
+   */
+  openSections?: Record<string, boolean>;
 }
 
 // ---------------------------------------------------------------------------
@@ -99,7 +130,6 @@ export interface ResolverQuery {
   /** Filters that apply to this source (v0.2); omitted when there are none. */
   filters?: ResolvedFilter[];
   signal: AbortSignal;
-  // cursor: reserved
 }
 
 export interface ResolverResult {
@@ -109,6 +139,32 @@ export interface ResolverResult {
 }
 
 export type Resolver = (query: ResolverQuery) => Promise<ResolverResult>;
+
+/**
+ * Query of a cursor-paged source (`paging: "cursor"`, v0.3). The first page has no `cursor`.
+ * "print" is a real print (the print button and `target="print"`) only; the slide screen and the
+ * page preview are "screen". Reject a `purpose` you do not know.
+ */
+export interface CursorResolverQuery {
+  sourceKey: string;
+  pageSize: number;
+  sort?: SortSpec[];
+  purpose: "screen" | "print" | "export";
+  filters?: ResolvedFilter[];
+  signal: AbortSignal;
+  /** The `nextCursor` of the previous page; omitted for the first page. */
+  cursor?: string;
+}
+
+/** `nextCursor: null` ends the data; a cursor that is not a string or is over 4,096 characters stops reading (`cursor_invalid`). */
+export interface CursorResolverResult {
+  rows: Row[];
+  nextCursor: string | null;
+  /** When known; without it the table counts the rows it has read. */
+  total?: number;
+}
+
+export type CursorResolver = (query: CursorResolverQuery) => Promise<CursorResolverResult>;
 
 /** State of one row of a ref dataset on screen. */
 export type RowState =
@@ -241,7 +297,22 @@ export type RendererDiagnosticCode =
   // for every mode, so its path and blockId name the first such node in the document, which may be
   // hidden in the current mode. Unregistered `custom` names arrive from the parser as
   // `unknown_custom_block` instead.
-  | "unsupported_block";
+  | "unsupported_block"
+  // v0.3
+  | "palette_invalid" // the `palette` prop has an invalid colour → the prop is ignored
+  | "message_invalid" // a `messages` value that is not a string → ignored
+  | "image_src_blocked" // an image `src` whose origin is not in `imageOrigins` (or not https)
+  | "image_load_failed" // an image that did not load → alt text in its frame
+  | "kpi_comparisons_truncated" // more comparisons than the card shows
+  | "chart_value_skipped" // a chart value that cannot be drawn (not a finite number…)
+  | "chart_annotation_unmatched" // an annotation that matches no x value / series
+  | "series_state_invalid" // `state.hiddenSeries` entry with an unknown block id or a wrong shape
+  | "section_state_invalid" // `state.openSections` entry with an unknown section id or a non-boolean
+  | "table_group_ref_limited" // `groupBy` on a ref table: no heading rows, no subtotals
+  | "table_subtotal_unmatched" // a `subtotals` group that no row has
+  | "cursor_invalid" // a `nextCursor` that is not a string or is over 4,096 characters
+  | "cursor_repeated" // the resolver returned the same cursor again
+  | "edit_handler_missing"; // `editable` without `onBlockEdit`
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
   code: RendererDiagnosticCode;
@@ -298,6 +369,31 @@ export interface DistillRendererProps {
    * decision: a resolver that ignores `purpose` answers an export like a screen request.
    */
   csvExport?: boolean;
+
+  // ----- v0.3 -----
+
+  /** Series colours: a preset name or 1–12 colours. A document `theme.palette` wins unless `allowDocumentTheme` is false. */
+  palette?: PalettePreset | readonly string[];
+  /** Omitted: as v0.1 (the host's dark class decides). "auto" follows the OS (screen only; print is always light). */
+  colorScheme?: "light" | "dark" | "auto";
+  /** Whether the document's `theme` may override `palette` / `colorScheme`. Default true. */
+  allowDocumentTheme?: boolean;
+  /** Overrides single messages of the locale's text. Values are shown as text, never as HTML. */
+  messages?: Partial<Messages>;
+  /** Default "comfortable". Print ignores it. */
+  density?: "comfortable" | "compact";
+  /** Default "ltr". "auto" is rtl for ar / he / fa / ur locales. */
+  dir?: "ltr" | "rtl" | "auto";
+  /** https origins (e.g. "https://cdn.example.com") an image block may load from. Default none. */
+  imageOrigins?: readonly string[];
+  /** Resolvers of `paging: "cursor"` datasets, by `sourceKey`. */
+  cursorResolvers?: Record<string, CursorResolver>;
+  /** Shows the edit UI on insight and callout blocks (needs `onBlockEdit`). Default false. */
+  editable?: boolean;
+  /** Called with the edit the viewer saved; apply it with `applyBlockEdit` from the schema package. */
+  onBlockEdit?: (edit: BlockEdit) => void | Promise<void>;
+  /** Shows a text badge for `reviewStatus` ("AI" / reviewed / edited). Default false. */
+  reviewBadge?: boolean;
 }
 
 /** Imperative handle (`ref` of `DistillRenderer`). */

@@ -5,14 +5,22 @@
  * missing resolver) never mounts the components below it.
  */
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { breakAttributes } from "../containers/section-breaks.ts";
 import { useDataset } from "../data/index.tsx";
-import { getMessages } from "../i18n/index.ts";
 import {
   ATTR,
   isLeafBlockType,
+  type BlockEnvironment,
   type BlockFrameProps,
+  type BlockOverlay,
   type SpanWidth,
 } from "../internal/contracts.ts";
 import { visibleNodes } from "../layout/index.ts";
@@ -20,6 +28,7 @@ import { useBlockSettle } from "../ready/index.tsx";
 import type { SettleStatus } from "../types.ts";
 import { Fallback } from "../ui/index.tsx";
 import { BlockBoundary } from "./block-boundary.tsx";
+import { useBlockOverlay } from "./block-overlay.tsx";
 import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
 import { nodeFallback } from "./diagnostics.ts";
@@ -35,11 +44,12 @@ import {
   settleInputs,
 } from "./request.ts";
 import { createStatusMirror } from "./settle-status.ts";
+import { hiddenSeriesOf } from "./state.ts";
 
 export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth }) {
   const ctx = useRenderContext();
   const internals = useInternals();
-  const messages = getMessages(ctx.formatters.locale);
+  const messages = ctx.messages;
   if (node.status === "invalid") {
     return (
       <BreakTarget path={node.path}>
@@ -87,7 +97,7 @@ function BreakTarget({ path, children }: { path: string; children: ReactNode }) 
 function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   const ctx = useRenderContext();
   const internals = useInternals();
-  const messages = getMessages(ctx.formatters.locale);
+  const messages = ctx.messages;
   const b = node.block;
   const fb = nodeFallback(ctx.document, node, ctx.registry.custom);
   if (fb?.kind === "unsupported")
@@ -115,7 +125,12 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
     );
   }
   // Seam decision 4: static detection, no store call; it follows the CURRENT resolvers.
-  const missing = detectMissingResolver(ctx.document, b, internals.resolverKeys);
+  const missing = detectMissingResolver(
+    ctx.document,
+    b,
+    internals.resolverKeys,
+    internals.cursorResolverKeys,
+  );
   if (missing) {
     return (
       <BreakTarget path={node.path}>
@@ -165,20 +180,58 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   const rawSettle = useBlockSettle(node.path, isAsync, inputs);
   const { attach, reportSettled } = useSettleMirror(rawSettle, isAsync, inputs);
 
-  const props = buildBlockProps(node, {
-    data,
-    mode: ctx.mode,
-    target: ctx.target,
-    tier: ctx.tier,
-    format: ctx.formatters,
-    reportSettled,
-  });
-  const locale = ctx.formatters.locale;
+  // Rev 3 H2: the overlay (notes, edit UI) is read BEFORE the props are built, because a
+  // provisional edit overrides the block's props in both trees.
+  const overlay = useBlockOverlay(node);
+  const props = buildBlockProps(
+    node,
+    {
+      data,
+      mode: ctx.mode,
+      target: ctx.target,
+      tier: ctx.tier,
+      format: ctx.formatters,
+      reportSettled,
+    },
+    overlay.propsOverride,
+  );
   const widthKey = width.kind === "grid" ? `g${width.span}` : `f${width.width}`;
+  // A-7: only the screen tree writes DOM ids (the print copy lives in the same document).
+  const domId = ctx.target === "screen" ? ctx.blockDomId(b.id) : undefined;
+  const hiddenSeries = hiddenSeriesOf(ctx.state, b.id);
+  const { setHiddenSeries: setHiddenSeriesOf } = ctx;
+  const setHiddenSeries = useCallback(
+    (names: readonly string[]) => setHiddenSeriesOf(b.id, names),
+    [setHiddenSeriesOf, b.id],
+  );
   // oxlint-disable react/exhaustive-deps -- `width` is a fresh object per call; `widthKey` is its value
-  const env = useMemo(
-    () => ({ width, scrollElement: ctx.scrollElement, messages: getMessages(locale) }),
-    [widthKey, ctx.scrollElement, locale],
+  const env = useMemo<BlockEnvironment>(
+    () => ({
+      width,
+      scrollElement: ctx.scrollElement,
+      messages: ctx.messages,
+      dir: ctx.dir,
+      density: ctx.density,
+      domId,
+      palette: ctx.palette,
+      imageOrigins: ctx.imageOrigins,
+      reviewBadge: ctx.reviewBadge,
+      hiddenSeries,
+      setHiddenSeries,
+    }),
+    [
+      widthKey,
+      ctx.scrollElement,
+      ctx.messages,
+      ctx.dir,
+      ctx.density,
+      domId,
+      ctx.palette,
+      ctx.imageOrigins,
+      ctx.reviewBadge,
+      hiddenSeries,
+      setHiddenSeries,
+    ],
   );
   // oxlint-enable react/exhaustive-deps
   const children = useMemo(
@@ -229,14 +282,15 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     const C = ctx.registry.leaves[b.type].component;
     content = <C {...props} />;
   } else {
-    // A kind without a branch above. The v0.3 kinds `callout`, `image` and `divider` have no
-    // renderer yet and land here until they get one.
+    // Every kind the schema knows has a branch above (callout / image / divider are leaves with a
+    // placeholder). This is for a kind a newer schema adds that this renderer has no branch for.
+    const unknown = node.block;
     content = (
       <Fallback
         kind="unsupported"
-        title={b.title}
-        message={getMessages(locale).unsupportedBlock}
-        blockId={b.id}
+        title={unknown.title}
+        message={ctx.messages.unsupportedBlock}
+        blockId={unknown.id}
       />
     );
   }
@@ -250,11 +304,40 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   return (
     <div
       ref={attach}
+      id={domId}
+      style={FRAME_STYLE}
       {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}
       {...breakAttributes(ctx, node.path)}
     >
-      {wrapped}
+      <FrameShell overlay={overlay}>{wrapped}</FrameShell>
     </div>
+  );
+}
+
+const FRAME_STYLE: CSSProperties = { display: "flex", flexDirection: "column" };
+const CONTENT_STYLE: CSSProperties = { flex: 1, minHeight: 0 };
+
+/**
+ * The inside of a block frame (a flex column): `overlay.actions`, then the content area, then
+ * `overlay.notes`. The content area is ALWAYS its own element (`flex: 1; min-height: 0`), so a block
+ * in a taller grid row fills it, and the frame's children keep the same three slots whether or not
+ * an overlay exists: an overlay appearing or disappearing at runtime (the edit slot, notes) never
+ * remounts the block. The block's own element is therefore the content area's child, not the frame's:
+ * find the frame with `closest("[data-distill-block]")`, not `parentElement`.
+ */
+export function FrameShell({
+  overlay,
+  children,
+}: {
+  overlay: BlockOverlay;
+  children?: ReactNode;
+}): ReactNode {
+  return (
+    <>
+      {overlay.actions}
+      <div style={CONTENT_STYLE}>{overlay.replaceContent ?? children}</div>
+      {overlay.notes}
+    </>
   );
 }
 

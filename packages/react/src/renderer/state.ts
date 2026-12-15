@@ -1,5 +1,6 @@
 /** Pure state helpers of the renderer (React-free, bun-tested). */
-import type { DistillState, SortSpec } from "../types.ts";
+import type { BlockNode } from "@8sk-tty/distill-schema";
+import type { BlockEdit, DistillState, RendererDiagnostic, SortSpec } from "../types.ts";
 
 export const EMPTY_STATE: DistillState = { switch: {}, sort: {} };
 
@@ -70,4 +71,187 @@ export function applySort(state: DistillState, blockId: string, sort: SortSpec[]
   const prev = state.sort[blockId];
   if (prev !== undefined && stableStringify(prev) === stableStringify(sort)) return state;
   return { ...state, sort: { ...state.sort, [blockId]: sort } };
+}
+
+/** Replaces the hidden series of a chart; an empty list removes the entry. Same object if unchanged. */
+export function applyHiddenSeries(
+  state: DistillState,
+  blockId: string,
+  names: readonly string[],
+): DistillState {
+  const prev = state.hiddenSeries?.[blockId];
+  if (names.length === 0) {
+    if (prev === undefined) return state;
+    const { [blockId]: _gone, ...rest } = state.hiddenSeries ?? {};
+    return { ...state, hiddenSeries: rest };
+  }
+  if (prev !== undefined && stableStringify(prev) === stableStringify(names)) return state;
+  return { ...state, hiddenSeries: { ...state.hiddenSeries, [blockId]: [...names] } };
+}
+
+const NO_NAMES: readonly string[] = [];
+
+/** The hidden series of a chart as the chart reads them (a malformed entry is none). */
+export function hiddenSeriesOf(state: DistillState, blockId: string): readonly string[] {
+  const v: unknown = state.hiddenSeries?.[blockId];
+  return Array.isArray(v) && v.every((n) => typeof n === "string") ? (v as string[]) : NO_NAMES;
+}
+
+/** Whether a section is open: state `openSections` first, else the block's `defaultOpen`. */
+export function openSectionOf(
+  state: DistillState,
+  sectionId: string,
+  defaultOpen: boolean,
+): boolean {
+  const v: unknown = state.openSections?.[sectionId];
+  return typeof v === "boolean" ? v : defaultOpen;
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function stateDiagnostic(
+  code: "series_state_invalid" | "section_state_invalid",
+  key: "hiddenSeries" | "openSections",
+  id: string | undefined,
+  message: string,
+): RendererDiagnostic {
+  return {
+    code,
+    severity: "warning",
+    category: "semantic",
+    path: id === undefined ? ["state", key] : ["state", key, id],
+    message,
+  };
+}
+
+/**
+ * Checks `state.hiddenSeries` and `state.openSections` against the document: the shape, and that
+ * every id names a block of the document (a chart for `hiddenSeries`, a section for
+ * `openSections`). What does not fit is dropped and reported (`series_state_invalid`,
+ * `section_state_invalid`). Returns the SAME state object when nothing had to be dropped.
+ */
+export function sanitizeStateExtras(
+  state: DistillState,
+  root: BlockNode,
+): { state: DistillState; diagnostics: RendererDiagnostic[] } {
+  const hasSeries = state.hiddenSeries !== undefined;
+  const hasSections = state.openSections !== undefined;
+  if (!hasSeries && !hasSections) return { state, diagnostics: [] };
+
+  const charts = new Set<string>();
+  const sections = new Set<string>();
+  const visit = (node: BlockNode): void => {
+    if (node.status !== "ok") return;
+    if (node.block.type === "chart") charts.add(node.block.id);
+    if (node.block.type === "section") sections.add(node.block.id);
+    for (const child of node.children) visit(child);
+  };
+  visit(root);
+
+  const diagnostics: RendererDiagnostic[] = [];
+  let next = state;
+
+  if (hasSeries) {
+    const raw: unknown = state.hiddenSeries;
+    if (!isPlainObject(raw)) {
+      diagnostics.push(
+        stateDiagnostic(
+          "series_state_invalid",
+          "hiddenSeries",
+          undefined,
+          "`state.hiddenSeries` is not an object; it is ignored.",
+        ),
+      );
+      const { hiddenSeries: _gone, ...rest } = next;
+      next = rest;
+    } else {
+      const kept: Record<string, string[]> = {};
+      for (const [id, names] of Object.entries(raw)) {
+        const fits = Array.isArray(names) && names.every((n) => typeof n === "string");
+        if (fits && charts.has(id)) kept[id] = names as string[];
+        else
+          diagnostics.push(
+            stateDiagnostic(
+              "series_state_invalid",
+              "hiddenSeries",
+              id,
+              fits
+                ? `\`state.hiddenSeries\` names "${id}", which is not a chart of the document; it is dropped.`
+                : `\`state.hiddenSeries.${id}\` is not a list of series names; it is dropped.`,
+            ),
+          );
+      }
+      if (Object.keys(kept).length !== Object.keys(raw).length)
+        next = { ...next, hiddenSeries: kept };
+    }
+  }
+
+  if (hasSections) {
+    const raw: unknown = state.openSections;
+    if (!isPlainObject(raw)) {
+      diagnostics.push(
+        stateDiagnostic(
+          "section_state_invalid",
+          "openSections",
+          undefined,
+          "`state.openSections` is not an object; it is ignored.",
+        ),
+      );
+      const { openSections: _gone, ...rest } = next;
+      next = rest;
+    } else {
+      const kept: Record<string, boolean> = {};
+      for (const [id, open] of Object.entries(raw)) {
+        if (typeof open === "boolean" && sections.has(id)) kept[id] = open;
+        else
+          diagnostics.push(
+            stateDiagnostic(
+              "section_state_invalid",
+              "openSections",
+              id,
+              typeof open === "boolean"
+                ? `\`state.openSections\` names "${id}", which is not a section of the document; it is dropped.`
+                : `\`state.openSections.${id}\` is not true or false; it is dropped.`,
+            ),
+          );
+      }
+      if (Object.keys(kept).length !== Object.keys(raw).length)
+        next = { ...next, openSections: kept };
+    }
+  }
+
+  return { state: next, diagnostics };
+}
+
+/** Edits waiting for the host's answer, tagged with the document version they belong to. */
+export interface ProvisionalEdits {
+  version: number;
+  edits: ReadonlyMap<string, BlockEdit>;
+}
+
+const NO_EDITS: ReadonlyMap<string, BlockEdit> = new Map();
+
+export function emptyProvisionalEdits(version: number): ProvisionalEdits {
+  return { version, edits: NO_EDITS };
+}
+
+/** A new document version clears every provisional edit; otherwise sets or clears one block's. */
+export function applyProvisionalEdit(
+  prev: ProvisionalEdits,
+  version: number,
+  blockId: string,
+  edit: BlockEdit | undefined,
+): ProvisionalEdits {
+  const base = prev.version === version ? prev.edits : NO_EDITS;
+  if (edit === undefined) {
+    if (!base.has(blockId)) return prev.version === version ? prev : emptyProvisionalEdits(version);
+    const next = new Map(base);
+    next.delete(blockId);
+    return { version, edits: next };
+  }
+  const next = new Map(base);
+  next.set(blockId, edit);
+  return { version, edits: next };
 }

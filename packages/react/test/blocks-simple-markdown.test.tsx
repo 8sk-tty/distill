@@ -83,15 +83,15 @@ describe("markdown block", () => {
     const out = html("| L | C | R | N |\n|:--|:-:|--:|---|\n| 1 | 2 | 3 | 4 |");
     const cells = out.match(/<t[hd](?:\s[^>]*)?>/g) ?? [];
     expect(cells.length).toBe(8);
-    expect(cells[0]).toContain("ds:text-left");
+    expect(cells[0]).toContain("ds:text-start");
     expect(cells[1]).toContain("ds:text-center");
-    expect(cells[2]).toContain("ds:text-right");
-    expect(cells[4]).toContain("ds:text-left");
+    expect(cells[2]).toContain("ds:text-end");
+    expect(cells[4]).toContain("ds:text-start");
     expect(cells[5]).toContain("ds:text-center");
-    expect(cells[6]).toContain("ds:text-right");
+    expect(cells[6]).toContain("ds:text-end");
     // an unaligned column: the header follows the text direction, the cell sets nothing
     expect(cells[3]).toContain("ds:text-start");
-    expect(cells[7]).not.toMatch(/ds:text-(left|center|right|start)/);
+    expect(cells[7]).not.toMatch(/ds:text-(left|center|right|start|end)/);
     expect(out).not.toContain("style=");
   });
 

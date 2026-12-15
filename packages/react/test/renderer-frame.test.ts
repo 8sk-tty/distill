@@ -217,15 +217,43 @@ describe("missing resolver (seam decision 4)", () => {
   const doc = load("clean/ref-table");
   const table = [...collect(doc.root)].find((n) => n.block.type === "table")!;
   test("a ref dataset without a resolver is detected; with one it is not", () => {
-    const found = detectMissingResolver(doc, table.block, new Set());
+    const found = detectMissingResolver(doc, table.block, new Set(), new Set());
     expect(found?.sourceKey).toBe("orders");
     expect(found?.datasetKey).toBe(table.block.dataset!);
-    expect(detectMissingResolver(doc, table.block, new Set(["orders"]))).toBeUndefined();
+    expect(detectMissingResolver(doc, table.block, new Set(["orders"]), new Set())).toBeUndefined();
   });
   test("inline datasets and blocks without a dataset never need one", () => {
     const inline = load("clean/kpi-dashboard");
     for (const n of collect(inline.root))
-      expect(detectMissingResolver(inline, n.block, new Set())).toBeUndefined();
+      expect(detectMissingResolver(inline, n.block, new Set(), new Set())).toBeUndefined();
+  });
+  test("a paging: cursor dataset is served by cursorResolvers; a page dataset is not", () => {
+    const raw = JSON.parse(readFileSync(join(SAMPLES, "clean/ref-table.json"), "utf8"));
+    const withPaging = (paging: "page" | "cursor") => {
+      const copy = structuredClone(raw);
+      for (const entry of Object.values(copy.datasets) as { type: string; paging?: string }[])
+        if (entry.type === "ref") entry.paging = paging;
+      const r = safeParseDocument(copy, { rendererVersion: VERSION });
+      if (!r.success) throw new Error("fixture");
+      return r.document;
+    };
+    const tableOf = (d: ParsedDocument) =>
+      [...collect(d.root)].find((n) => n.block.type === "table")!.block;
+    const cursorDoc = withPaging("cursor");
+    const cursorTable = tableOf(cursorDoc);
+    // only a cursor resolver: not missing
+    expect(
+      detectMissingResolver(cursorDoc, cursorTable, new Set(), new Set(["orders"])),
+    ).toBeUndefined();
+    // a cursor dataset with neither: missing
+    expect(detectMissingResolver(cursorDoc, cursorTable, new Set(), new Set())?.sourceKey).toBe(
+      "orders",
+    );
+    // a page dataset ignores cursorResolvers
+    const pageDoc = withPaging("page");
+    expect(
+      detectMissingResolver(pageDoc, tableOf(pageDoc), new Set(), new Set(["orders"]))?.sourceKey,
+    ).toBe("orders");
   });
   test("the diagnostic is a resolver_missing warning at the dataset path with the block id", () => {
     const d = missingResolverDiagnostic(table.block, "ds", "orders");

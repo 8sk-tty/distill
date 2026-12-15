@@ -284,8 +284,10 @@ test.describe("(d) A4 content width", () => {
         inBlock: el.closest("[data-distill-block]")?.getAttribute("data-distill-block") ?? "",
         decorative: el.getBoundingClientRect().width < 40,
       }));
-      // Card chrome: a block element or a section whose content is wider than its own box
-      const chrome = [...r.querySelectorAll("[data-distill-block], [data-distill-block] > section")]
+      // Card chrome: a block element or a section whose content is wider than its own box. The card
+      // is the section inside the block's content area (the block's own child div), not a direct child.
+      const cards = [...r.querySelectorAll("[data-distill-block] > div > section")];
+      const chrome = [...r.querySelectorAll("[data-distill-block]"), ...cards]
         .map((el) => ({
           ...describe(el),
           scrollWidth: el.scrollWidth,
@@ -296,6 +298,7 @@ test.describe("(d) A4 content width", () => {
         root: { left: rr.left, right: rr.right, width: rr.width },
         blocks,
         graphics,
+        cardCount: cards.length,
         chrome,
         doc: {
           scroll: document.documentElement.scrollWidth,
@@ -321,6 +324,12 @@ test.describe("(d) A4 content width", () => {
         `[T1.13 d] chrome overflow: ${c.name} scrollWidth=${c.scrollWidth} clientWidth=${c.clientWidth}`,
       );
     await shot(page, "t113-a4-702.png");
+
+    // The card selector must match something, or the card half of the chrome check passes vacuously.
+    expect(
+      m.cardCount,
+      "no card section found by [data-distill-block] > div > section",
+    ).toBeGreaterThan(0);
 
     const tolerance = 0.5;
     const outside = [...m.blocks, ...m.graphics].filter(

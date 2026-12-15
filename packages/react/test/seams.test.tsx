@@ -12,6 +12,7 @@ import { ConditionSummarySlot, FilterBarSlot } from "../src/renderer/body.tsx";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
 import type { Column, DatasetState } from "../src/types.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 
 const raw = {
   version: "1",
@@ -140,6 +141,7 @@ describe("table slots", () => {
       width: { kind: "grid", span: 12 },
       scrollElement: undefined,
       messages,
+      ...ENV_V03_DEFAULTS,
     };
     const out = renderToStaticMarkup(
       <BlockEnvironmentContext.Provider value={env}>

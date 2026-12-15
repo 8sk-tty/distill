@@ -8,6 +8,7 @@ import { getMessages } from "../src/i18n/index.ts";
 import { PRINT_CHART } from "../src/internal/geometry.ts";
 import type { BlockEnvironment, SpanWidth } from "../src/internal/contracts.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 import { createFormatters } from "../src/i18n/index.ts";
 import type { BlockComponentProps, DatasetState, Mode, Target, Tier } from "../src/types.ts";
 
@@ -40,6 +41,7 @@ function render(opts: {
     width: opts.width ?? { kind: "grid", span: 12 },
     scrollElement: undefined,
     messages,
+    ...ENV_V03_DEFAULTS,
   };
   const data: DatasetState | undefined =
     "data" in opts
