@@ -95,14 +95,17 @@ export function Callout({ block, target }: BlockComponentProps<CalloutProps>) {
   const titleId = useId();
   const Heading = `h${useBlockHeadingLevel()}` as const;
   const { tone: toneName, body, format, reviewStatus } = block.props;
-  const tone = TONES[toneName ?? "info"];
+  // A tone a later v1 adds (enum values may grow, ADR 0002 A-6) is drawn as info, not thrown on.
+  const toneKey: Tone =
+    toneName !== undefined && Object.hasOwn(TONES, toneName) ? toneName : "info";
+  const tone = TONES[toneKey];
   const title = presentText(block.title);
   const description = presentText(block.description);
   const showBadge = reviewBadge && reviewStatus !== undefined;
   return (
     <aside
       role="note"
-      data-tone={toneName ?? "info"}
+      data-tone={toneKey}
       aria-labelledby={title !== undefined ? titleId : undefined}
       className={`ds:flex ds:min-w-0 ds:gap-3 ds:break-inside-avoid ds:rounded-(--ds-radius) ds:border-0 ds:border-s-4 ds:border-solid ds:px-4 ds:py-3 ${tone.box}`}
     >

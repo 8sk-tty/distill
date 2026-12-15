@@ -51,6 +51,13 @@ describe("callout: structure", () => {
     expect(new Set([shape(callout({ body: "x" })), shape(warning), shape(success)]).size).toBe(3);
   });
 
+  test("a tone this renderer does not know (a later enum value, ADR 0002 A-6) is drawn as info", () => {
+    const out = callout({ tone: "danger", body: "x" } as unknown as Props);
+    expect(out).toContain('data-tone="info"');
+    expect(out).toContain("Information");
+    expect(out).toContain("ds:bg-(--ds-tone-info-bg)");
+  });
+
   test("the tone colours come from the --ds-tone-* variables, the line sits on the inline-start side", () => {
     for (const [tone, name] of [
       ["info", "info"],
