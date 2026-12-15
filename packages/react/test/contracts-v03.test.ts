@@ -31,7 +31,7 @@ describe("leaf block types", () => {
       expect(isLeafBlockType(type)).toBe(true);
       expect(LEAF_BLOCK_TYPES[type]).toBe(true);
       expect(registry.leaves[type]?.component).toBeFunction();
-      // registered, so not one of the stubs that stand in for a block nobody drew yet
+      // registered with a drawn component, not a stub
       expect(isUndrawnType(type)).toBe(false);
     }
   });
