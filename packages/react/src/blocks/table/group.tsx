@@ -64,10 +64,15 @@ export function HeadingRow({
         <th
           scope="rowgroup"
           colSpan={columns.length}
-          className={`${cellClass({ key: "", type: "string" })} ${HEADING_CELL}`}
+          className={`${cellClass({ key: "", type: "string" }).replace("ds:truncate", "ds:overflow-visible")} ${HEADING_CELL}`}
         >
-          {/* sticks at the inline start, so the group stays in view while the table scrolls sideways */}
-          <span className="ds:sticky ds:inline-block" style={{ insetInlineStart: 12 }}>
+          {/* Sticks at the inline start, so the group stays in view while the table scrolls sideways.
+              The cell must not clip (overflow: hidden makes IT the span's scroll container, and it
+              never scrolls); the span truncates itself. */}
+          <span
+            className="ds:sticky ds:inline-block ds:max-w-full ds:truncate ds:align-middle"
+            style={{ insetInlineStart: 12 }}
+          >
             {text}
           </span>
         </th>

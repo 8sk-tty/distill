@@ -10,6 +10,7 @@ import { e2eUrl, SAMPLES_DIR } from "../fixtures/samples.ts";
 
 const SAMPLE = "clean/m3-tables";
 const DOC_PATH = "/ref-detail-doc.json";
+const PLAIN_PATH = "/grouped-plain-doc.json";
 const ROW_HEIGHT_PX = 36;
 
 const block = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"]`);
@@ -96,6 +97,48 @@ test.describe("row detail on a table (screen)", () => {
       }
     });
   }
+
+  test("a group heading without a subtotal stays in view while the table scrolls sideways", async ({
+    page,
+  }) => {
+    // The sample gives every group a subtotal: serve it without them, so each heading is one cell.
+    const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8")) as unknown;
+    const visit = (node: unknown): void => {
+      if (Array.isArray(node)) node.forEach(visit);
+      else if (node !== null && typeof node === "object") {
+        const n = node as { id?: string; props?: { groupBy?: { subtotals?: unknown } } };
+        if (n.id === "grouped" && n.props?.groupBy) delete n.props.groupBy.subtotals;
+        Object.values(node).forEach(visit);
+      }
+    };
+    visit(doc);
+    await page.route(`**${PLAIN_PATH}`, (route) =>
+      route.fulfill({ contentType: "application/json", body: JSON.stringify(doc) }),
+    );
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(`/e2e.html?${new URLSearchParams({ docUrl: PLAIN_PATH })}`);
+    await ready(page);
+    const text = block(page, "grouped").locator("tr[data-distill-group-heading] th > span").first();
+    await expect(text).toBeVisible();
+    // The nearest ancestor that scrolls sideways, scrolled to its end.
+    const offset = await text.evaluate((el) => {
+      let scroller: HTMLElement | null = el.parentElement;
+      while (scroller && scroller.scrollWidth <= scroller.clientWidth + 1) {
+        scroller = scroller.parentElement;
+      }
+      if (!scroller) return null;
+      scroller.scrollLeft = scroller.scrollWidth - scroller.clientWidth;
+      return {
+        scrolled: scroller.scrollLeft,
+        left: el.getBoundingClientRect().left - scroller.getBoundingClientRect().left,
+      };
+    });
+    expect(offset, "the table scrolls sideways at 360 px").not.toBeNull();
+    expect(offset!.scrolled).toBeGreaterThan(0);
+    // `insetInlineStart: 12`: it follows the scroll instead of leaving with the cell.
+    expect(offset!.left).toBeGreaterThanOrEqual(0);
+    expect(offset!.left).toBeLessThan(40);
+  });
 
   test("a group heading is a row header of its group (th scope=rowgroup)", async ({ page }) => {
     const headings = block(page, "grouped").locator("tr[data-distill-group-heading]");
