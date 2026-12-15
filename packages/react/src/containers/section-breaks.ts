@@ -120,7 +120,8 @@ export function computePrintBreaks(
         });
         if (!output) return;
         const all = output.printAs === "all";
-        // The order of the screen (`switchSequence`); a dropped candidate stays where it is written, as in a grid.
+        // The sequence of `switchSequence`, the rule the screen uses too (with its own `order` key on a
+        // dashboard); a candidate that is dropped stays where it is written, as in a grid.
         for (const child of output.sequence) {
           const cell = output.plan.cells.find(({ candidate }) => candidate.node === child);
           if (!cell) {

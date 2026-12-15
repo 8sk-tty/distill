@@ -57,8 +57,10 @@ export function shownInOrder(
 /**
  * `shownInOrder` plus, in the flow, the containers that show nothing but hold a page break. The page
  * break calculation walks this list. Such a container moves nothing: its own `order` is ignored, and
- * it comes after as many shown blocks as are written before it (`orderInPlace`, the rule a switch that
- * prints all its candidates uses too).
+ * it comes after as many shown blocks as are written before it (`orderInPlace`, the rule a switch
+ * uses too). What is shown is decided by the output (`isFlow`), whereas a switch decides it by the
+ * screen of its mode (`switchSequence`), so a node drawn only on a dashboard screen takes a slot in
+ * a switch and none here.
  */
 export function orderWithBreaks(
   nodes: readonly BlockNode[],

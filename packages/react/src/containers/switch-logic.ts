@@ -278,16 +278,24 @@ export function offeredCandidates(
 }
 
 /**
- * The children of a switch in the order it shows them: the candidates it offers follow `order` like
- * grid cells (`orderInPlace`), and the children it does not offer (empty, hidden, a `page_break`)
- * stay where they are written. Screen and print both read it, so they cannot disagree.
+ * The children of a switch in the order it shows them: the candidates take part in `order` like grid
+ * cells (`orderInPlace`), and the children that are no candidate (empty, hidden, a `page_break`) stay
+ * where they are written. Screen and print share this one rule and this one set of children, but
+ * they read different keys: a dashboard screen sorts by `layout.dashboard.order`, print by
+ * `layout.report.order`, and narrow / medium have their own `order`. So only a dashboard at the wide
+ * tier and its print, with equal keys, are promised the same relative order.
+ *
+ * The set that takes part is decided as the screen of this mode draws it (`isStaticOutput(mode,
+ * "screen")`), not by the output: a nested `printAs: "hide"` switch is drawn on a dashboard screen but
+ * not in print, and it keeps its slot in both, so it cannot make the two sort different sets. The
+ * candidates that are actually offered are still chosen by the output (`resolveSwitch`).
  */
 export function switchSequence(
   childNodes: readonly BlockNode[],
   mode: EffectiveMode,
-  isStatic: boolean,
   tier: Tier,
 ): BlockNode[] {
+  const isStatic = isStaticOutput(mode, "screen");
   return orderInPlace(
     childNodes,
     (node) => !isPageBreak(node) && !rendersNothing(node, mode, isStatic, tier),
@@ -322,7 +330,7 @@ export function resolveSwitch(input: {
     }
   | undefined {
   const { childNodes, allChildren, mode, tier, isStatic, props, stateId } = input;
-  const sequence = switchSequence(childNodes, mode, isStatic, tier);
+  const sequence = switchSequence(childNodes, mode, tier);
   const candidates = offeredCandidates(sequence, mode, isStatic, tier);
   // By node, not by id: a duplicate id is replaced according to the displayed sequence.
   const inDocumentOrder = [...candidates].sort(

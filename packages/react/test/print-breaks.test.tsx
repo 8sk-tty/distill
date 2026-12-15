@@ -609,6 +609,22 @@ describe("a grid or vertical stack that holds only page breaks", () => {
     }
   });
 
+  // The dashboard screen draws a nested `printAs: "hide"` switch and print does not. It keeps its
+  // slot in the sort in both, so the candidates drawn in both come in the same order: the tabs on
+  // the screen (`layout.dashboard.order`), the printed cells (`layout.report.order`, equal here).
+  test("a nested switch hidden in print does not change the order of the others", () => {
+    const order = (n: number) => ({ layout: { dashboard: { order: n }, report: { order: n } } });
+    const nested = { ...choice("s", [md("s1")], { printAs: "hide" }), ...order(2) };
+    const candidates = [nested, md("a"), md("b", order(1))];
+    const children = [choice("sw", candidates, { printAs: "all" })];
+    const tabs = [...render(children).matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    // The last tab is the one of the nested switch itself, in its own panel.
+    expect(tabs).toEqual(["b title", "a title", "s", "s1 title"]);
+    const html = printDashboard(children);
+    expect(html.indexOf("b body")).toBeLessThan(html.indexOf("a body"));
+    expect(html).not.toContain("s1 body");
+  });
+
   test("a switch with nothing but such candidates prints only the break", () => {
     const html = print([md("a"), choice("sw", [dropped], { printAs: "all" }), md("b")]);
     expect(drawn(html, "sw")).toBe(false);
