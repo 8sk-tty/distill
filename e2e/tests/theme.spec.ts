@@ -157,6 +157,25 @@ test.describe("print is always light", () => {
     expect(luma(await rootBackground(page))).toBeGreaterThan(0.9);
   });
 
+  test("theme=shadcn on a dark host: print reads the light preset, not the host's --chart-N", async ({
+    page,
+  }) => {
+    // /e2e-print.html puts dark-host shadcn variables on <html> (--chart-1: oklch(0.7 0.25 20)) with theme=shadcn.
+    const url = (theme: string) => `/e2e-print.html?fixture=pdf-direct&theme=${theme}`;
+    const read = async (theme: string, media: "print" | "screen") => {
+      await page.goto(url(theme));
+      await expect(page.locator(ROOT)).toHaveCount(1, { timeout: 30_000 });
+      await page.emulateMedia({ media });
+      return [await series(page, 1), await series(page, 5)];
+    };
+    const preset = await read("default", "print");
+    // non-vacuous: on screen the host's --chart-1 reaches series 1
+    expect((await read("shadcn", "screen"))[0]).not.toEqual(preset[0]);
+    expect(await read("shadcn", "print"), "series 1-5 in print are the light preset").toEqual(
+      preset,
+    );
+  });
+
   test("a document palette is the user's choice: the dark scheme and print both keep it", async ({
     page,
   }) => {
