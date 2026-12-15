@@ -69,13 +69,17 @@ test.describe("row detail on a table (screen)", () => {
     await expect(buttons.nth(2)).toBeFocused();
   });
 
-  test("the buttons are 44 px targets and the detail rows hold the table's accessible structure", async ({
+  test("a row's button is 44 px wide and as tall as its row: no two buttons overlap", async ({
     page,
   }) => {
     const detailed = block(page, "detailed");
-    const box = await toggles(detailed).first().boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(44);
-    expect(box?.height).toBeGreaterThanOrEqual(44);
+    const first = await toggles(detailed).nth(0).boundingBox();
+    const second = await toggles(detailed).nth(1).boundingBox();
+    expect(first?.width).toBeGreaterThanOrEqual(44);
+    expect(first?.height).toBeLessThanOrEqual(ROW_HEIGHT_PX);
+    expect(first?.height).toBeGreaterThanOrEqual(24);
+    // the next row's button starts where this one ends (a tap near the edge cannot open the neighbour)
+    expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height - 0.5);
   });
 
   for (const id of ["grouped", "formatted", "detailed"]) {

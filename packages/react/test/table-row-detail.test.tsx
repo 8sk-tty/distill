@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { DetailRow, detailItems } from "../src/blocks/table/detail.tsx";
 import { messages as allMessages } from "../src/i18n/index.ts";
+import { ROW_HEIGHT_PX, rowHeightPx } from "../src/internal/constants.ts";
 import {
   columns,
   count,
@@ -35,8 +36,15 @@ describe("the expand button", () => {
     expect(textOf(first)).toContain("east");
   });
 
-  test("the button is at least a touch target", () => {
-    expect(toggles(render(inline(), { rowDetail }))[0]).toContain("min-height:44px");
+  test("the button is 44px wide and as tall as its row, so it never covers a neighbouring row's button", () => {
+    const [first] = toggles(render(inline(), { rowDetail }));
+    expect(first).toContain("min-width:44px");
+    expect(first).toContain(`height:${ROW_HEIGHT_PX}px`);
+    expect(first).not.toContain("min-height");
+    expect(first).toContain("inset-block-start:0");
+    const [compact] = toggles(render(inline(), { rowDetail }, { density: "compact" }));
+    expect(compact).toContain(`height:${rowHeightPx("compact")}px`);
+    expect(compact).toContain("inset-block-start:0");
   });
 
   test("no rowDetail: no button", () => {

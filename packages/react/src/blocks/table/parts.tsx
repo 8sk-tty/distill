@@ -229,13 +229,15 @@ function ToggleButton({ toggle, rowHeight }: { toggle: DetailToggle; rowHeight: 
       aria-controls={toggle.controls}
       aria-label={toggle.label}
       className={`ds:absolute ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
-      // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding. It is
-      // out of the flow (the cell is its containing block) so that it cannot stretch the row's line box: a
-      // 1px taller row than `rowHeightPx` would drift the virtualizer's offsets (S3).
+      // The button is as tall as its row and 44px wide: a button taller than the row would overlap the buttons of
+      // the rows above and below, and a tap near a row's edge could open the neighbour. (A 44px square does
+      // not fit a 36px / 29px row; WCAG 2.5.8 asks for 24px.) It is out of the flow (the cell is its containing
+      // block) so that it cannot stretch the row's line box: a 1px taller row than `rowHeightPx` would drift the
+      // virtualizer's offsets (S3).
       style={{
-        minHeight: MIN_TOUCH_TARGET_PX,
         minWidth: MIN_TOUCH_TARGET_PX,
-        insetBlockStart: (rowHeight - MIN_TOUCH_TARGET_PX) / 2,
+        height: rowHeight,
+        insetBlockStart: 0,
         insetInlineStart: 0,
       }}
     >
