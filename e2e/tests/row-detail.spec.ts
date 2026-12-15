@@ -120,6 +120,13 @@ test.describe("row detail on a table (screen)", () => {
     await ready(page);
     const text = block(page, "grouped").locator("tr[data-distill-group-heading] th > span").first();
     await expect(text).toBeVisible();
+    // The inline span must not make the heading taller than the virtualizer's estimate (a 37 px row drifts every
+    // offset below it, as S3 found for the toggle).
+    const heights = await block(page, "grouped")
+      .locator("tr[data-distill-group-heading]")
+      .evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height));
+    expect(heights.length).toBeGreaterThan(1);
+    expect(new Set(heights)).toEqual(new Set([ROW_HEIGHT_PX]));
     // The nearest ancestor that scrolls sideways, scrolled to its end.
     const offset = await text.evaluate((el) => {
       let scroller: HTMLElement | null = el.parentElement;
