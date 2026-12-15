@@ -48,7 +48,7 @@
 //        });
 //
 //   4. In ../tmp-layout-base:
-//        EXTRACT_OUT=/absolute/path/base.txt pnpm --filter distill-e2e exec playwright test tests/zz-extract
+//        EXTRACT_OUT=/absolute/path/base.txt pnpm --filter distill-e2e exec playwright test --project=chromium tests/zz-extract
 //   5. Copy base.txt to e2e/tests/pages.monthly-report.base.txt, delete zz-extract.spec.ts, and run
 //      `git worktree remove ../tmp-layout-base`.
 //

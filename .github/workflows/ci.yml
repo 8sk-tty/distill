@@ -2,8 +2,11 @@ name: CI
 
 # 文書だけの変更（docs/ 配下と Markdown）では回さない。コードと混ざった PR は従来どおり回る
 # （paths-ignore は変更ファイルがすべて一致したときだけ実行を飛ばす）。
+# 手動実行（workflow_dispatch）には paths-ignore が効かず、文書だけのブランチでも必ず回る。
 # 注意: ブランチ保護で必須チェックにすると、飛ばした PR がマージできなくなる
 on:
+  # 手動実行。PR のベースが main でない積み上げブランチで、実際の CI を回すために使う
+  workflow_dispatch:
   pull_request:
     paths-ignore:
       - "docs/**"
@@ -15,9 +18,10 @@ on:
       - "**/*.md"
 
 concurrency:
-  # PR は新しい push で古い実行を取り消す。main への push はコミットごとに別の group にして、取り消しも待ち行列の破棄もしない
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # PR と手動実行は新しい実行で古い実行を取り消す（手動実行は ref ごとの group なので、積み上げブランチで再実行すると前の実行を置き換える）。
+  # main への push はコミットごとに別の group にして、取り消しも待ち行列の破棄もしない
+  group: ci-${{ github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref) || github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -77,7 +81,7 @@ jobs:
       - run: pnpm build
       - run: pnpm --filter distill-e2e exec playwright install --with-deps chromium
       # 基準画像（E2E_BASELINES）は darwin 用しか無いので CI では回さない。性能（E2E_PERF）も回さない
-      - run: pnpm --filter distill-e2e exec playwright test --shard=${{ matrix.shard }}/4
+      - run: pnpm --filter distill-e2e exec playwright test --project=chromium --shard=${{ matrix.shard }}/4
         env:
           E2E_HOSTS: "1"
           E2E_NEXT: "1"
@@ -85,6 +89,32 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: playwright-report-${{ matrix.shard }}
+          path: |
+            e2e/test-results
+            e2e/playwright-report
+          retention-days: 7
+
+  e2e-xb:
+    # Firefox / WebKit で `@cross-browser` を付けた spec だけを回す（M3 SP-0）。必須チェックには入れない。
+    # Firefox はローカルの sandbox で起動できず未検証なので、最初の本番の実行は L0 の PR になる
+    name: e2e-xb
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # playground は dev サーバーの predev が CSS を作り、JS はソースを読むので、pnpm build は要らない
+      - run: pnpm --filter distill-e2e exec playwright install --with-deps firefox webkit
+      - run: pnpm --filter distill-e2e test:xb
+      - if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-report-xb
           path: |
             e2e/test-results
             e2e/playwright-report
