@@ -1,25 +1,65 @@
+/* oxlint-disable eslint/no-control-regex -- the two patterns below exist to reject control characters */
 import { z } from "zod";
 
 /** No C0/C1 controls, line or paragraph separators, or bidi controls. */
-// oxlint-disable-next-line eslint/no-control-regex -- control characters are what this rejects
 const ONE_LINE = /^[^\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]*$/u;
 
-const limits = new WeakMap<object, number>();
+/** Like `ONE_LINE`, but a line feed (U+000A) is allowed: notes of several lines. */
+const MULTI_LINE =
+  /^[^\u0000-\u0009\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]*$/u;
+
+interface Limit {
+  min: number;
+  max: number;
+}
+
+const limits = new WeakMap<object, Limit>();
+
+interface TextOptions {
+  min: number;
+  max: number;
+  /** Rejects text that does not match. The pattern is checked before the length. */
+  pattern?: { regex: RegExp; message: string };
+}
 
 /**
- * One line of 1 to `max` characters for page headers and footers (ADR 0002 D). Characters are
- * code points, as JSON Schema `maxLength` counts them; Zod's `.max()` counts UTF-16 code units.
+ * Text of `min` to `max` characters. Characters are code points, as JSON Schema `minLength` /
+ * `maxLength` count them; Zod's `.min()` / `.max()` count UTF-16 code units. The limits are
+ * written into the JSON Schema by `applyHeaderTextLimits`.
  */
+export function limitedText({ min, max, pattern }: TextOptions) {
+  let schema: z.ZodString = z.string();
+  if (pattern) schema = schema.regex(pattern.regex, pattern.message);
+  const refined = schema.refine((s) => {
+    // A UTF-16 length is at least the code point count, and at most twice it.
+    if (s.length < min) return false;
+    if (s.length <= max && min <= 1) return true;
+    const length = [...s].length;
+    return length >= min && length <= max;
+  }, `Expected ${min} to ${max} characters`);
+  limits.set(refined, { min, max });
+  return refined;
+}
+
+/** One line of 1 to `max` characters for page headers and footers (ADR 0002 D) and `source`. */
 export function headerText(max: number) {
-  const schema = z
-    .string()
-    .regex(ONE_LINE, "Control, line-break and bidi characters are not allowed")
-    .refine((s) => {
-      const length = [...s].length;
-      return length >= 1 && length <= max;
-    }, `Expected 1 to ${max} characters`);
-  limits.set(schema, max);
-  return schema;
+  return limitedText({
+    min: 1,
+    max,
+    pattern: {
+      regex: ONE_LINE,
+      message: "Control, line-break and bidi characters are not allowed",
+    },
+  });
+}
+
+/** 1 to `max` characters over several lines (`footnote`): line feeds are allowed, other controls are not. */
+export function multiLineText(max: number) {
+  return limitedText({
+    min: 1,
+    max,
+    pattern: { regex: MULTI_LINE, message: "Control and bidi characters are not allowed" },
+  });
 }
 
 /** `toJSONSchema` override hook: refinements are not emitted, so the length limits are added here. */
@@ -27,8 +67,8 @@ export function applyHeaderTextLimits(ctx: {
   zodSchema: unknown;
   jsonSchema: Record<string, unknown>;
 }): void {
-  const max = limits.get(ctx.zodSchema as object);
-  if (max === undefined) return;
-  ctx.jsonSchema.minLength = 1;
-  ctx.jsonSchema.maxLength = max;
+  const limit = limits.get(ctx.zodSchema as object);
+  if (limit === undefined) return;
+  if (limit.min > 0) ctx.jsonSchema.minLength = limit.min;
+  ctx.jsonSchema.maxLength = limit.max;
 }

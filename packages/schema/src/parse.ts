@@ -34,6 +34,7 @@ import {
 } from "./filter.ts";
 import { checkFormatCombination, isSupportedUnit, type Format } from "./format.ts";
 import { compareSemver, isSemver } from "./semver.ts";
+import { colorSchemeSchema, paletteSchema, type DocumentTheme } from "./theme.ts";
 import { sanitizeTableSort } from "./sort.ts";
 
 // ---------------------------------------------------------------------------
@@ -73,7 +74,12 @@ export type DiagnosticCode =
   | "switch_default_not_found"
   | "locale_invalid"
   | "timezone_invalid"
-  | "renderer_too_old";
+  | "renderer_too_old"
+  // semantic (M3): declared here, reported by the semantic pass of the next task
+  | "insight_ref_not_found"
+  | "transform_invalid"
+  | "conditional_format_invalid"
+  | "chart_option_ignored";
 
 export type DiagnosticSeverity = "error" | "warning";
 export type DiagnosticCategory = "structural" | "semantic";
@@ -137,6 +143,8 @@ export interface ParsedDocument {
    */
   filters: Filter[];
   report?: ReportOptions;
+  /** The usable parts of `theme`: an invalid field is dropped, the rest is kept. */
+  theme?: DocumentTheme;
   root: BlockNode;
 }
 
@@ -209,6 +217,10 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "period_invalid",
   "filter_duplicate_id",
   "filter_binding_invalid",
+  "insight_ref_not_found",
+  "transform_invalid",
+  "conditional_format_invalid",
+  "chart_option_ignored",
 ]);
 
 /** Problems that a newer document can legitimately contain: warnings, errors in strict mode. */
@@ -230,6 +242,10 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "filter_duplicate_id",
   "filter_binding_invalid",
   "filter_default_invalid",
+  "insight_ref_not_found",
+  "transform_invalid",
+  "conditional_format_invalid",
+  "chart_option_ignored",
 ]);
 
 function report(
@@ -369,7 +385,8 @@ const CONTAINER_DROPPABLE = new Set([
  * How tolerant mode repairs an issue, if it can: an invalid `format` is dropped, an invalid cell
  * becomes `null` (missing) and a row that is not an object becomes an empty row. A container
  * (grid, switch, stack, section) also drops its own invalid fields instead of falling back with all
- * its children. A table drops an invalid v0.2 option, which v0.1 ignored altogether.
+ * its children. A table drops an invalid v0.2 option, which v0.1 ignored altogether. Any block
+ * drops an invalid `source`, `footnote`, `transform`, `layout.rowSpan` or `layout.minHeight` (v0.3).
  */
 function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
   if (mode === "none") return undefined;
@@ -381,6 +398,12 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
   }
   const i = path.lastIndexOf("format");
   if (i >= 0) return { path: path.slice(0, i + 1), action: "delete" };
+  // Every block: a bad caption line (v0.3 `source`, `footnote`), a bad `transform` or a bad v0.3
+  // grid hint costs only itself (a container keeps its children).
+  if (path[0] === "source" || path[0] === "footnote" || path[0] === "transform")
+    return { path: [path[0]], action: "delete" };
+  if (path[0] === "layout" && (path[1] === "rowSpan" || path[1] === "minHeight"))
+    return { path: path.slice(0, 2), action: "delete" };
   if (mode === "table") return path[0] === "props" ? repairTableProp(path) : undefined;
   if (CONTAINERS.has(mode)) {
     const top = path[0];
@@ -626,6 +649,48 @@ function parseReport(ctx: Ctx, raw: unknown): ReportOptions | undefined {
   }
   reportRepairs(ctx, ["report"], r);
   return r.data;
+}
+
+/**
+ * Repaired in both modes, like `report`, but field by field: an invalid `palette` (a colour that
+ * is not `#rgb` / `#rrggbb`, more than 12 colours) or `colorScheme` costs only itself. A preset or
+ * scheme a newer document may use is `unknown_value`; anything else is `field_dropped`.
+ */
+function parseTheme(ctx: Ctx, raw: unknown): DocumentTheme | undefined {
+  if (raw === undefined) return undefined;
+  const path: DiagnosticPath = ["theme"];
+  if (!isPlainObject(raw)) {
+    report(ctx, "field_dropped", path, "theme must be an object; ignored");
+    return undefined;
+  }
+  const unknownKeys = Object.keys(raw).filter((k) => k !== "palette" && k !== "colorScheme");
+  if (unknownKeys.length > 0)
+    report(ctx, "unknown_key", path, `Unknown key(s) ignored: ${unknownKeys.join(", ")}`);
+  const out: DocumentTheme = {};
+  if (raw.palette !== undefined) {
+    const r = paletteSchema.safeParse(raw.palette);
+    if (r.success) out.palette = r.data;
+    else {
+      report(
+        ctx,
+        typeof raw.palette === "string" ? "unknown_value" : "field_dropped",
+        [...path, "palette"],
+        `theme.palette dropped: ${describeIssues(r.error.issues)}`,
+      );
+    }
+  }
+  if (raw.colorScheme !== undefined) {
+    const r = colorSchemeSchema.safeParse(raw.colorScheme);
+    if (r.success) out.colorScheme = r.data;
+    else
+      report(
+        ctx,
+        typeof raw.colorScheme === "string" ? "unknown_value" : "field_dropped",
+        [...path, "colorScheme"],
+        `theme.colorScheme dropped: ${describeIssues(r.error.issues)}`,
+      );
+  }
+  return out;
 }
 
 const DATASET_SCHEMAS = {
@@ -887,18 +952,16 @@ const REPAIR_MODES: Partial<Record<BlockType, RepairMode>> = {
 };
 
 /**
- * `z.record` skips a "__proto__" key, which is a legal column key, so the total values are rebuilt
- * from the input's own keys. Other invalid values are already gone (and reported) at this point.
+ * `z.record` skips a "__proto__" key, which is a legal column key, so the values are rebuilt from
+ * the input's own keys. In `totalRow`, other invalid values are already gone (and reported) at this
+ * point; in a subtotal, any other invalid value has already made the table fall back.
  */
-function restoreTotalValues(
+function rebuildValues(
   ctx: Ctx,
-  raw: unknown,
-  data: Record<string, unknown>,
+  written: Record<string, unknown>,
   path: DiagnosticPath,
-): void {
-  const totalRow = getAt(data, ["props", "totalRow"]);
-  const written = getAt(raw, ["props", "totalRow", "values"]);
-  if (!isPlainObject(totalRow) || !isPlainObject(written)) return;
+  blockId: string,
+): Record<string, unknown> {
   const values: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(written)) {
     if (totalValueSchema.safeParse(value).success)
@@ -912,12 +975,47 @@ function restoreTotalValues(
       report(
         ctx,
         "field_dropped",
-        [...path, "props", "totalRow", "values", key],
+        [...path, key],
         "Invalid field dropped: expected a string, a number or null",
-        { blockId: data.id as string },
+        { blockId },
       );
   }
-  totalRow.values = values;
+  return values;
+}
+
+/** Restores the `__proto__` column in `totalRow.values` and in every `groupBy.subtotals[].values`. */
+function restoreTotalValues(
+  ctx: Ctx,
+  raw: unknown,
+  data: Record<string, unknown>,
+  path: DiagnosticPath,
+): void {
+  const blockId = data.id as string;
+  const totalRow = getAt(data, ["props", "totalRow"]);
+  const written = getAt(raw, ["props", "totalRow", "values"]);
+  if (isPlainObject(totalRow) && isPlainObject(written))
+    totalRow.values = rebuildValues(
+      ctx,
+      written,
+      [...path, "props", "totalRow", "values"],
+      blockId,
+    );
+
+  // A subtotal is never repaired on its own (an invalid one falls the whole table back), so the
+  // parsed and the written lists line up by index.
+  const subtotals = getAt(data, ["props", "groupBy", "subtotals"]);
+  const writtenSubtotals = getAt(raw, ["props", "groupBy", "subtotals"]);
+  if (!Array.isArray(subtotals) || !Array.isArray(writtenSubtotals)) return;
+  subtotals.forEach((subtotal, i) => {
+    const values = getAt(writtenSubtotals, [i, "values"]);
+    if (isPlainObject(subtotal) && isPlainObject(values))
+      subtotal.values = rebuildValues(
+        ctx,
+        values,
+        [...path, "props", "groupBy", "subtotals", i, "values"],
+        blockId,
+      );
+  });
 }
 
 function invalidNode(
@@ -1393,10 +1491,12 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
 
   const filters = parseFilters(ctx, input.filters, datasets);
   const reportOptions = parseReport(ctx, input.report);
+  const theme = parseTheme(ctx, input.theme);
   const root = checkTree(ctx, walk(ctx, input.root, ["root"]), datasets, meta);
 
   const document: ParsedDocument = { version: "1", meta, datasets, filters, root };
   if (reportOptions !== undefined) document.report = reportOptions;
+  if (theme !== undefined) document.theme = theme;
   if (typeof envelope.$schema === "string") document.$schema = envelope.$schema;
   if (typeof envelope.minRenderer === "string") document.minRenderer = envelope.minRenderer;
 

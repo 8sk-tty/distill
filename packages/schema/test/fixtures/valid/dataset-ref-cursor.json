@@ -1,0 +1,66 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "datasets": {
+    "m": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "paging": "cursor",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        },
+        {
+          "key": "cost",
+          "type": "number"
+        }
+      ]
+    },
+    "p": {
+      "type": "ref",
+      "sourceKey": "orders2",
+      "paging": "page",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        },
+        {
+          "key": "cost",
+          "type": "number"
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "t",
+        "type": "table",
+        "dataset": "m",
+        "props": {}
+      }
+    ]
+  }
+}

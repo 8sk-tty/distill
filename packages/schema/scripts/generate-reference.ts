@@ -24,6 +24,7 @@ interface Schema {
   minLength?: number;
   maxLength?: number;
   minItems?: number;
+  maxItems?: number;
   pattern?: string;
   format?: string;
 }
@@ -69,7 +70,7 @@ export interface Shown {
 
 /** Constraints: `constraints()` shows these, for a field's own schema only. */
 const CONSTRAINTS = new Set(
-  "minimum maximum minLength maxLength minItems pattern format".split(" "),
+  "minimum maximum minLength maxLength minItems maxItems pattern format".split(" "),
 );
 /** The JSON Schema keywords the reference accounts for. */
 const KNOWN_KEYWORDS = new Set([
@@ -86,22 +87,39 @@ const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs"]);
 const SUBSCHEMAS = new Set(["items", "additionalProperties", "propertyNames", "anyOf", "oneOf"]);
 
 /**
+ * Where a schema sits below a field's union (`anyOf` / `oneOf`): a direct `member`, or the `item`
+ * schema of an array member. `constraints()` shows the constraints of both in the field's column.
+ */
+type UnionPlace = "none" | "member" | "item";
+
+/**
  * Throws on a keyword the reference would leave out: an unknown one, or a constraint anywhere
  * but on a field. A field with a `$ref` is not one of those places, as the `$ref` is followed.
+ * The direct members of a field's union, and the items of an array member, count as the field
+ * (e.g. 1 to 12 colours or a pair of numbers); anything deeper still throws.
  */
-function checkKeywords(schema: unknown, at = "", isField = false): void {
+function checkKeywords(
+  schema: unknown,
+  at = "",
+  isField = false,
+  place: UnionPlace = "none",
+): void {
   if (typeof schema !== "object" || schema === null) return;
   if (Array.isArray(schema)) {
-    schema.forEach((item, i) => checkKeywords(item, `${at}/${i}`));
+    schema.forEach((item, i) => checkKeywords(item, `${at}/${i}`, false, place));
     return;
   }
-  const showsConstraints = isField && !("$ref" in schema);
+  const showsConstraints = (isField && !("$ref" in schema)) || place !== "none";
   for (const [key, value] of Object.entries(schema)) {
     if (!KNOWN_KEYWORDS.has(key))
       throw new Error(`generate-reference.ts does not know the keyword "${key}" at "${at}"`);
     if (CONSTRAINTS.has(key) && !showsConstraints)
       throw new Error(`generate-reference.ts does not show the constraint "${key}" at "${at}"`);
-    if (SUBSCHEMAS.has(key)) checkKeywords(value, `${at}/${key}`);
+    if (key === "anyOf" || key === "oneOf")
+      checkKeywords(value, `${at}/${key}`, false, isField ? "member" : "none");
+    else if (key === "items")
+      checkKeywords(value, `${at}/${key}`, false, place === "member" ? "item" : "none");
+    else if (SUBSCHEMAS.has(key)) checkKeywords(value, `${at}/${key}`, false, "none");
     if (SCHEMA_MAPS.has(key))
       for (const [name, child] of Object.entries(value as Record<string, unknown>))
         checkKeywords(child, `${at}/${key}/${name}`, key === "properties");
@@ -226,24 +244,42 @@ function build(document: Schema) {
     return schema.type ?? "任意の値";
   }
 
-  function constraints({ schema }: Node): string {
+  /** The constraints of one schema, without those of its union members. */
+  function ownConstraints(schema: Schema): string[] {
     const parts: string[] = [];
     // Zod writes the safe integer range on every integer; that is not worth showing.
     const min = schema.minimum === Number.MIN_SAFE_INTEGER ? undefined : schema.minimum;
     const max = schema.maximum === Number.MAX_SAFE_INTEGER ? undefined : schema.maximum;
-    if (min !== undefined && max !== undefined) parts.push(`${min}〜${max}`);
+    if (min !== undefined && min === max) parts.push(`${min}`);
+    else if (min !== undefined && max !== undefined) parts.push(`${min}〜${max}`);
     else if (min !== undefined) parts.push(`${min} 以上`);
     else if (max !== undefined) parts.push(`${max} 以下`);
     const { minLength, maxLength } = schema;
-    if (minLength !== undefined && maxLength !== undefined)
+    if (minLength !== undefined && minLength === maxLength) parts.push(`${minLength} 文字`);
+    else if (minLength !== undefined && maxLength !== undefined)
       parts.push(`${minLength}〜${maxLength} 文字`);
     else if (minLength !== undefined) parts.push(`${minLength} 文字以上`);
     else if (maxLength !== undefined) parts.push(`${maxLength} 文字以下`);
-    if (schema.minItems !== undefined) parts.push(`${schema.minItems} 件以上`);
+    const { minItems, maxItems } = schema;
+    if (minItems !== undefined && minItems === maxItems) parts.push(`${minItems} 件`);
+    else if (minItems !== undefined && maxItems !== undefined)
+      parts.push(`${minItems}〜${maxItems} 件`);
+    else if (minItems !== undefined) parts.push(`${minItems} 件以上`);
+    else if (maxItems !== undefined) parts.push(`${maxItems} 件以下`);
     // Long patterns (date-time, semver, one-line text) are explained by the description.
     if (schema.format) parts.push(`${schema.format} 形式`);
     else if (schema.pattern && schema.pattern.length <= 40) parts.push(code(schema.pattern));
-    return parts.join("、");
+    return parts;
+  }
+
+  /**
+   * The constraints of a field. A union also shows those of its members and of the items of an
+   * array member, as `checkKeywords()` lets them be (e.g. 1 to 12 colours, each a `#rgb` colour).
+   */
+  function constraints(node: Node): string {
+    const members = options(node).flatMap((o) => [o, ...(o.schema.items ? [get(o, "items")] : [])]);
+    const parts = [node, ...members].flatMap((n) => ownConstraints(n.schema));
+    return [...new Set(parts)].join("、");
   }
 
   function row(object: Node, name: string, base: string): string {
@@ -274,12 +310,32 @@ function build(document: Schema) {
     return typeof schema.additionalProperties === "object" ? ["ほかのキーも書ける。"] : [];
   }
 
-  /** The objects inside a field, each with its path. Blocks have pages of their own. */
-  function objectsIn(node: Node, path: string): { object: Node; path: string }[] {
+  /** What tells the objects of a union apart: the first field with a fixed value or a few values. */
+  function variantOf(object: Node, index: number): string {
+    for (const [name, schema] of Object.entries(object.schema.properties ?? {})) {
+      const values = schema.const !== undefined ? [schema.const] : schema.enum;
+      if (values) return `${code(name)} が ${values.map(code).join("・")}`;
+    }
+    return `${index + 1} つ目`;
+  }
+
+  /**
+   * The objects inside a field, each with its path. Blocks have pages of their own. When a union
+   * holds several kinds of object, each gets a `variant` that its heading shows (the anchors differ).
+   */
+  function objectsIn(node: Node, path: string): { object: Node; path: string; variant?: string }[] {
     const { schema } = node;
     if (schema.properties) return isBlock(node) ? [] : [{ object: node, path }];
     if (schema.items) return objectsIn(get(node, "items"), `${path}[]`);
-    if (schema.anyOf || schema.oneOf) return options(node).flatMap((o) => objectsIn(o, path));
+    if (schema.anyOf || schema.oneOf) {
+      const found = options(node).map((o) => objectsIn(o, path));
+      const several = found.filter((objects) => objects.length > 0).length > 1;
+      return found.flatMap((objects, i) =>
+        several
+          ? objects.map((o) => ({ ...o, variant: o.variant ?? variantOf(o.object, i) }))
+          : objects,
+      );
+    }
     if (typeof schema.additionalProperties === "object")
       return objectsIn(get(node, "additionalProperties"), `${path}.<キー>`);
     return [];
@@ -287,7 +343,7 @@ function build(document: Schema) {
 
   /** One section for every object reachable from a field. */
   function sections(object: Node, name: string, path: string, base: string): string[] {
-    return objectsIn(field(object, name), path).flatMap(({ object: inner, path: at }) => {
+    return objectsIn(field(object, name), path).flatMap(({ object: inner, path: at, variant }) => {
       if (isFormat(inner)) {
         repeatsFields(inner, formatNode.at);
         return [];
@@ -295,7 +351,9 @@ function build(document: Schema) {
       const kind = kindOf(inner);
       const before = pending.length;
       const own = [
-        kind === undefined ? `## ${code(at)}` : `## ${code(at)}（${code(kind)}）`,
+        kind === undefined
+          ? `## ${code(at)}${variant === undefined ? "" : `（${variant}）`}`
+          : `## ${code(at)}（${code(kind)}）`,
         ...(kind === undefined ? [] : [describe(inner.at)]),
         table(inner, base),
         ...notes(inner),

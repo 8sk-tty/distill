@@ -112,6 +112,34 @@ function totalRowKeeps(keys: string[]): Expectation {
   };
 }
 
+/** The theme loses only the invalid field; the rest of it and the blocks are kept. */
+function themeBecomes(code: DiagnosticCode, theme: object | undefined): Expectation {
+  return {
+    outcome: "dropped",
+    codes: [code],
+    ok: ["a", "sibling"],
+    check: (r) => expect(r.document.theme).toEqual(theme),
+  };
+}
+
+/** The block is kept without this field. */
+function fieldRemoved(id: string, code: DiagnosticCode, field: string): Expectation {
+  return {
+    outcome: "dropped",
+    codes: [code],
+    ok: [id, "sibling"],
+    check: (r) => expect(blockById(r, id)).not.toHaveProperty(field),
+  };
+}
+
+/** The whole block falls back to the invalid-block display. */
+const blockFallsBack: Expectation = {
+  outcome: "fallback",
+  codes: ["block_invalid"],
+  invalid: ["root.children[0]"],
+  ok: ["sibling"],
+};
+
 const INVALID: Record<string, Expectation> = {
   "fatal-not-object": { outcome: "fatal", codes: ["document_not_object"] },
   "fatal-version-2": { outcome: "fatal", codes: ["unsupported_version"] },
@@ -417,6 +445,37 @@ const INVALID: Record<string, Expectation> = {
   "table-frozen-columns-float": propsBecome("t", "field_dropped", {}),
   "table-mobile-unknown": propsBecome("t", "field_dropped", {}),
   "table-csv-not-boolean": propsBecome("t", "field_dropped", {}),
+
+  // M3 shapes (C1a). Semantic M3 codes (refs, transform, conditional formats, chart options) are C1b.
+  "theme-color-css-injection": themeBecomes("field_dropped", { colorScheme: "dark" }),
+  "theme-palette-13": themeBecomes("field_dropped", { colorScheme: "dark" }),
+  "theme-preset-unknown": themeBecomes("unknown_value", { colorScheme: "dark" }),
+  "image-svg-data-uri": blockFallsBack,
+  "image-http": blockFallsBack,
+  "callout-body-missing": blockFallsBack,
+  "source-newline": fieldRemoved("a", "field_dropped", "source"),
+  "source-bidi-control": fieldRemoved("a", "field_dropped", "source"),
+  // A shape-invalid transform costs only the transform: a container keeps its children, a leaf its data.
+  "transform-invalid-on-container": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["g", "a", "sibling"],
+    check: (r) => expect(blockById(r, "g")).not.toHaveProperty("transform"),
+  },
+  "transform-invalid-on-table": fieldRemoved("t", "field_dropped", "transform"),
+  "layout-rowspan-7": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["c", "sibling"],
+    check: (r) => expect(blockById(r, "c").layout).toEqual({ colSpan: 6 }),
+  },
+  "section-accordion-too-long": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["s", "sibling"],
+    check: (r) =>
+      expect((blockById(r, "s") as { props?: object }).props).toEqual({ collapsible: true }),
+  },
 };
 
 const SEMANTIC: Record<string, Expectation> = {

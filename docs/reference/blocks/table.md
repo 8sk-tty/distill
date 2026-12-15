@@ -24,6 +24,9 @@
 | `frozenColumns` | integer |  | 0 以上 | 横にスクロールしても固定する、先頭の列の数。既定 0（v0.2 から） |
 | `mobile` | `"scroll"` \| `"cards"` |  |  | 狭い幅での表示。`scroll` は表の中で横にスクロールし、`cards` は 1 行を 1 枚のカードにする。既定 `scroll`（v0.2 から） |
 | `csv` | boolean |  |  | `false` にすると、この表は CSV を書き出せない。既定 `true`。書き出しのボタンは、Renderer の `csvExport` が `true` のときだけ出る（v0.2 から） |
+| `groupBy` | object |  |  | 行を列の値でまとめて見出しを付ける。並びは `field` の列で並べ替えたあと、`defaultSort` を各グループの中に使う |
+| `conditionalFormats` | object[] |  | 20 件以下 | セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。条件に合わない型の値は色付けせず、`conditional_format_invalid` を出す |
+| `rowDetail` | object |  |  | 行を開くと出す詳細。`columns` の列を縦に並べる。ref のデータセットでは使えない |
 
 ## `props.defaultSort[]`
 
@@ -38,3 +41,51 @@
 | --- | --- | --- | --- | --- |
 | `label` | string |  |  | 合計行の見出し。表示している最初の列に出す。省略時は「合計」（英語では Total） |
 | `values` | { [キー]: string \| number \| null } | ✓ |  | 列の `key` ごとの合計の値。列の `format` で整形する。列に無いキーは警告する（厳格モードではエラー） |
+
+## `props.groupBy`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `field` | string | ✓ | 1 文字以上 | まとめる列の `key` |
+| `dir` | `"asc"` \| `"desc"` |  |  | グループの並び順。`asc` は昇順、`desc` は降順。省略時は `asc` |
+| `subtotals` | object[] |  | 1000 件以下 | グループごとの小計（1000 件まで）。バッチ処理で計算して書く（ライブラリは合計しない） |
+
+## `props.groupBy.subtotals[]`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `group` | string \| number \| boolean \| null | ✓ |  | 小計を付けるグループの値。`field` の列の値と同じ値で書く |
+| `values` | { [キー]: string \| number \| null } | ✓ |  | 列の `key` ごとの小計の値。列の `format` で整形する |
+
+## `props.conditionalFormats[]`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `column` | string | ✓ | 1 文字以上 | 条件を見る列の `key` |
+| `when` | object | ✓ |  | 条件。`op` が `between` のときは `value` に [下限, 上限] の 2 つの数値を書く（両端を含む）。`gt` `gte` `lt` `lte` は数値の列だけで使える |
+| `style` | `"tone"` \| `"bar"` |  |  | 色付けの方法。`tone` は色、`bar` はセルにデータバーを出す。省略時は `tone` |
+| `tone` | `"positive"` \| `"negative"` \| `"warning"` \| `"neutral"` \| `"emphasis"` |  |  | `style` が `tone` のときの色の意味。省略時は `emphasis` |
+| `target` | `"cell"` \| `"row"` |  |  | 色を付ける範囲。`cell` はその列のセル、`row` は行全体。省略時は `cell` |
+| `max` | number |  |  | `style` が `bar` のときの、バーが満杯になる値。`bar` では必須 |
+| `min` | number |  |  | `style` が `bar` のときの、バーが空になる値。省略時は 0 |
+
+## `props.conditionalFormats[].when`（`op` が `eq`・`ne`・`gt`・`gte`・`lt`・`lte`）
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `op` | `"eq"` \| `"ne"` \| `"gt"` \| `"gte"` \| `"lt"` \| `"lte"` | ✓ |  | 比べ方。`eq` 等しい、`ne` 等しくない、`gt` より大きい、`gte` 以上、`lt` より小さい、`lte` 以下 |
+| `value` | string \| number | ✓ |  | 比べる値（文字列か数値） |
+
+## `props.conditionalFormats[].when`（`op` が `between`）
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `op` | `"between"` | ✓ |  | `between`（下限以上、上限以下） |
+| `value` | number[] | ✓ | 2 件 | [下限, 上限]。2 つの数値 |
+
+## `props.rowDetail`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `columns` | string[] | ✓ | 1〜20 件 | 詳細に出す列の `key`（1〜20 件）。列に無いキーは警告する |
+| `print` | `"hide"` \| `"expanded"` |  |  | 印刷での扱い。`hide` は出さない、`expanded` はすべての行を開いて出す。省略時は `hide` |

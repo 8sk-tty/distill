@@ -13,6 +13,7 @@
 | `datasets` | { [キー]: object } |  |  | データセットの定義。キーは、ブロックの `dataset` やフィルタの `bindings` から参照する名前。省略時は空 |
 | `filters` | object[] |  |  | データを絞り込むフィルタの定義。v0.1 の Renderer は受け付けて無視し、警告する（v0.2 から） |
 | `report` | object |  |  | 帳票（印刷）の設定（v0.2 から） |
+| `theme` | object |  |  | 文書の色の指定。不正なフィールドは取り除いて警告する（厳格モードではエラー）。ライブラリの CSS は、ここで受け付けた値だけを使う |
 | `root` | [`grid`](blocks/grid.md) \| [`switch`](blocks/switch.md) | ✓ |  | ブロックの木の根。`grid` か `switch` を置く（`stack` と `section` は置けない） |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
@@ -48,3 +49,10 @@
 | --- | --- | --- | --- | --- |
 | `cover` | boolean |  |  | 印刷の先頭に、`meta` から作る表紙を付ける。既定 `false` |
 | `pageNumbers` | boolean |  |  | 印刷の各ページにページ番号を出す。表紙には出さないが、総ページ数には含める。既定 `false`。ブラウザが対応していない場合と、画面に描画したまま Ctrl+P で印刷する場合は出ない |
+
+## `theme`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `palette` | `"default"` \| string[] |  | 1〜12 件、`^#([0-9a-fA-F]{3}\|[0-9a-fA-F]{6})$` | 系列の色。プリセットの名前（`default` だけ）か、`#rgb` / `#rrggbb` の色を 1〜12 個。知らないプリセットは `unknown_value` を出す。色は 16 進だけで、CSS の関数や名前は使えない |
+| `colorScheme` | `"light"` \| `"dark"` \| `"auto"` |  |  | 配色。`light`・`dark`・`auto`（利用者の設定に従う）。省略時は Renderer の設定 |

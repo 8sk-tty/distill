@@ -229,7 +229,8 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     const C = ctx.registry.leaves[b.type].component;
     content = <C {...props} />;
   } else {
-    // A kind without a branch above. Every kind of schema v1 has one.
+    // A kind without a branch above. The v0.3 kinds `callout`, `image` and `divider` have no
+    // renderer yet and land here until they get one.
     content = (
       <Fallback
         kind="unsupported"

@@ -13,6 +13,9 @@
 | `layout` | object |  |  | 幅と並び順の指定 |
 | `visibility` | (`"dashboard"` \| `"report"` \| `"slides"`)[] |  |  | 表示するモード。省略時はすべてのモードで表示する。`slides` は予約 |
 | `print` | object |  |  | 印刷の指定 |
+| `source` | string |  | 1〜300 文字 | データの出どころ（例「基幹システム 2026-01 締め」）。ブロックの下に 1 行で出す。制御文字・改行・双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー） |
+| `footnote` | string |  | 1〜1000 文字 | ブロックの下に出す注記。改行（LF）は使えるが、ほかの制御文字と双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー） |
+| `transform` | object |  |  | inline のデータセットから、このブロックが使う行を選ぶ指定（絞り込み・並び替え・件数・列）。集計はしない（ADR 0001）。chart と table が使う |
 
 `x-` で始まるキーも書ける（ライブラリは無視する）。
 
@@ -23,6 +26,8 @@
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
 | `colSpan` | integer |  | 1〜12 | 幅（12 列のうちの列数）。省略時は 12 |
+| `rowSpan` | integer |  | 1〜6 | 高さ（行の数、1〜6）。省略時は 1。範囲外の値は取り除いて警告する（厳格モードではエラー） |
+| `minHeight` | integer |  | 0〜1200 | ブロックの最小の高さ（px、0〜1200）。省略時は中身の高さ。範囲外の値は取り除いて警告する（厳格モードではエラー） |
 | `narrow` | object |  |  | 枠の幅が狭いとき（640px 未満）の上書き |
 | `medium` | object |  |  | 枠の幅が中くらいのとき（640px 以上 1024px 未満）の上書き |
 | `dashboard` | object |  |  | dashboard モードでの上書き |
@@ -75,6 +80,30 @@
 | `breakBefore` | boolean |  |  | このブロックの前で改ページする。省略時は、トップレベルの section のうち印刷で 2 つ目以降に描画され、幅が 12 列のものが `true`、ほかは `false` |
 | `keepTogether` | boolean |  |  | ブロックをページの境目で分けない。1 ページより高いブロックは分ける。既定 `false` |
 
+## `transform`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `filter` | object[] |  | 10 件以下 | 行の絞り込み。すべての条件に合う行だけを使う（10 件まで） |
+| `sort` | object[] |  | 5 件以下 | 並び替え（5 件まで）。先に書いたものが優先 |
+| `limit` | integer |  | 1〜10000 | 使う行数の上限（1〜10000）。並び替えのあとに切る |
+| `pick` | string[] |  |  | 使う列の `key`。省略時は全列 |
+
+## `transform.filter[]`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `field` | string | ✓ | 1 文字以上 | 条件にする列の `key` |
+| `op` | `"eq"` \| `"ne"` \| `"in"` \| `"gt"` \| `"gte"` \| `"lt"` \| `"lte"` \| `"contains"` | ✓ |  | 比べ方。`in` は値の配列のどれかに一致、`contains` は大文字と小文字を区別しない部分一致 |
+| `value` | string \| number \| boolean \| null \| (string \| number)[] | ✓ | 1〜100 件 | 比べる値。`in` では 1〜100 件の配列で書く。列の型に合わない値は `transform_invalid` を出す |
+
+## `transform.sort[]`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `field` | string | ✓ | 1 文字以上 | 並び替える列の `key` |
+| `dir` | `"asc"` \| `"desc"` | ✓ |  | `asc` は昇順、`desc` は降順 |
+
 ## ブロックの種類
 
 - [`grid`](blocks/grid.md)
@@ -87,4 +116,7 @@
 - [`stack`](blocks/stack.md)（v0.2 から）
 - [`section`](blocks/section.md)（v0.2 から）
 - [`page_break`](blocks/page_break.md)（v0.2 から）
+- [`callout`](blocks/callout.md)
+- [`image`](blocks/image.md)
+- [`divider`](blocks/divider.md)
 - [`custom`](blocks/custom.md)

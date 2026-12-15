@@ -26,6 +26,8 @@ export const refDatasetSchema = extensible({
   type: z.literal("ref"),
   sourceKey: z.string().min(1),
   columns: z.array(columnSchema),
+  /** How the rows are read: by page number (default) or by a cursor the source returns (m3.md §3.19). */
+  paging: z.enum(["page", "cursor"]).optional(),
 });
 
 /** Reserved for v0.3. The payload is opaque until then. */

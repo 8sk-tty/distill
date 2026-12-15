@@ -1,0 +1,124 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "t"
+  },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date"
+        },
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        },
+        {
+          "key": "cost",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-10-01",
+          "region": "east",
+          "sales": 100,
+          "cost": 40
+        },
+        {
+          "month": "2026-11-01",
+          "region": "east",
+          "sales": 120,
+          "cost": 50
+        },
+        {
+          "month": "2026-10-01",
+          "region": "west",
+          "sales": 80,
+          "cost": 30
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "k",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "Sales",
+              "value": 92,
+              "format": {
+                "style": "decimal"
+              },
+              "target": {
+                "value": 100,
+                "label": "Goal",
+                "format": {
+                  "style": "decimal",
+                  "maximumFractionDigits": 0
+                },
+                "achievement": 0.92
+              },
+              "sparkline": {
+                "values": [
+                  80,
+                  85,
+                  null,
+                  90,
+                  92
+                ]
+              },
+              "comparisons": [
+                {
+                  "label": "MoM",
+                  "value": 0.05,
+                  "kind": "relative"
+                },
+                {
+                  "label": "YoY",
+                  "value": -0.02,
+                  "kind": "relative",
+                  "sentiment": "negative"
+                },
+                {
+                  "label": "vs plan",
+                  "value": -8,
+                  "kind": "absolute"
+                },
+                {
+                  "label": "vs last year",
+                  "value": 3,
+                  "kind": "absolute"
+                }
+              ]
+            },
+            {
+              "label": "Visits",
+              "value": 10,
+              "target": {
+                "value": 20
+              },
+              "sparkline": {
+                "values": [
+                  1,
+                  2
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
