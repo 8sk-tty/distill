@@ -48,6 +48,8 @@ export interface RenderOptions {
   scrollElement?: HTMLElement;
   /** Collects what the block reports. Reports are made from effects, so `renderToString` collects none: use `reported` for the pure parts. */
   reported?: RendererDiagnostic[];
+  /** What the render context says the block's dataset is (default "inline"). */
+  datasetType?: "inline" | "ref";
   /** Replaces what the render context says about filters (the dataset id that is filtered). */
   filtered?: boolean;
 }
@@ -83,7 +85,9 @@ export function render(
   const context = {
     // `filtered`: a select filter bound to the block's dataset and holding a value (what `isDatasetFiltered` looks for).
     document: {
-      datasets: { ds: { status: "ok", dataset: { type: "inline", columns } } },
+      datasets: {
+        ds: { status: "ok", dataset: { type: options.datasetType ?? "inline", columns } },
+      },
       filters: options.filtered
         ? [{ id: "f", type: "select", bindings: [{ dataset: "ds", field: "region" }] }]
         : [],

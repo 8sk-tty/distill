@@ -1,18 +1,29 @@
 // Print variant: a native <table> (repeated <thead>, whole rows). No virtualiser, no sort UI, no inner scroll.
-// A group of the rows gets a heading row that stays with its first row, and `rowDetail.print: "expanded"`
+// A group of the rows of an inline dataset gets a heading row that stays with its first row; a ref dataset
+// has none (as on screen): the group value shows on the first row of a group only. `rowDetail.print: "expanded"`
 // puts each row's detail right under it, the two kept on one page (`rowDetail.print: "hide"` draws none).
 // Print reports no diagnostics (the screen does).
-import { useMemo, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../internal/contracts.ts";
+import { RenderContext } from "../../renderer/context.ts";
 import type { Column, Formatters, PrintDatasetState } from "../../types.ts";
 import { compileFormats, type FormatRule } from "./conditional.ts";
 import { detailItems, DetailRow } from "./detail.tsx";
-import { buildInlineEntries, type GroupBySpec } from "./display-rows.ts";
+import { buildInlineEntries, groupCellBlank, type GroupBySpec } from "./display-rows.ts";
 import { HeadingRow, useSubtotalsShown } from "./group.tsx";
 import { displayState } from "./logic.ts";
 import { DataRow, Message, TABLE_CLASS, TableElement } from "./parts.tsx";
 import { TotalBody, TotalRowGate, type TotalRowSpec } from "./total.tsx";
+
+/** Whether the block's dataset is a ref dataset; reads the context without requiring it. */
+function useIsRefDataset(dataset: string | undefined): boolean {
+  const document = useContext(RenderContext)?.document;
+  if (dataset === undefined || !document || !Object.hasOwn(document.datasets, dataset))
+    return false;
+  const entry = document.datasets[dataset];
+  return entry?.status === "ok" && entry.dataset.type === "ref";
+}
 
 export function PrintTable({
   data,
@@ -40,6 +51,7 @@ export function PrintTable({
 }) {
   const everyColumn = allColumns ?? columns;
   const showSubtotals = useSubtotalsShown(groupBy, dataset);
+  const refData = useIsRefDataset(dataset);
   const formats = useMemo(
     () => compileFormats(conditionalFormats, everyColumn),
     [conditionalFormats, everyColumn],
@@ -50,13 +62,21 @@ export function PrintTable({
   if (state === "error") return <Message>{messages.error}</Message>;
   if (state === "empty") return <Message>{messages.empty}</Message>;
   // Headings are entries of their own, so a heading is drawn with the row that follows it.
+  // A ref dataset has no heading rows and no subtotals (m3.md 3.11): its rows are not grouped here.
   const { entries } = buildInlineEntries({
     rows: data.rows,
     columns: everyColumn,
-    groupBy,
-    showSubtotals,
+    groupBy: refData ? undefined : groupBy,
+    showSubtotals: showSubtotals && !refData,
     openDetail: null,
   });
+  // The rows of a complete print are all there is, so a row that repeats its predecessor's group is
+  // blank; a Ctrl+P snapshot has gaps (only the loaded rows), which cannot be compared.
+  const blankRepeats = refData && groupBy !== undefined && data.complete;
+  const getRow = (index: number) => {
+    const row = data.rows[index];
+    return row ? ({ state: "loaded", row } as const) : ({ state: "pending" } as const);
+  };
   const groups: ReactNode[][] = [];
   let pending: ReactNode[] = [];
   for (const entry of entries) {
@@ -83,6 +103,11 @@ export function PrintTable({
         columns={columns}
         format={format}
         formats={formats}
+        blankColumn={
+          blankRepeats && groupCellBlank(groupBy.field, entry.dataIndex, getRow)
+            ? groupBy.field
+            : undefined
+        }
         print
       />,
     );

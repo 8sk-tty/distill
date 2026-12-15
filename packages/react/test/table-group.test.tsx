@@ -171,6 +171,30 @@ describe("print", () => {
     expect(bodyRows(html)).toHaveLength(ledger.length);
   });
 
+  test("a ref dataset prints no heading rows and no subtotals (as on screen); the value shows on the first row of a group", () => {
+    const html = render(
+      print(),
+      { groupBy: withSubtotals },
+      { target: "print", datasetType: "ref" },
+    );
+    expect(headings(html)).toHaveLength(0);
+    expect(html).not.toContain('scope="rowgroup"');
+    expect(html).not.toContain("$2,000");
+    const regionCells = bodyRows(html).map((r) => /<td[^>]*>([^<]*)<\/td>/.exec(r)?.[1]);
+    expect(regionCells).toEqual(["east", "", "north", "south", "west", ""]);
+  });
+
+  test("a ref snapshot with only the loaded rows (complete: false) shows every group value: a gap cannot be compared", () => {
+    const html = render(
+      print(ledger, { complete: false }),
+      { groupBy },
+      { target: "print", datasetType: "ref" },
+    );
+    expect(headings(html)).toHaveLength(0);
+    const regionCells = bodyRows(html).map((r) => /<td[^>]*>([^<]*)<\/td>/.exec(r)?.[1]);
+    expect(regionCells).toEqual(["east", "east", "north", "south", "west", "west"]);
+  });
+
   test("a print table's omitted-row note still counts data rows only", () => {
     const html = render(print(ledger, { omitted: 7 }), { groupBy }, { target: "print" });
     expect(html).toContain("7");
