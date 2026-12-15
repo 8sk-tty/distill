@@ -104,7 +104,8 @@ export function PrintTable({
         format={format}
         formats={formats}
         blankColumn={
-          blankRepeats && groupCellBlank(groupBy.field, entry.dataIndex, getRow)
+          blankRepeats &&
+          groupCellBlank(groupBy.field, groupColumn?.type ?? "string", entry.dataIndex, getRow)
             ? groupBy.field
             : undefined
         }

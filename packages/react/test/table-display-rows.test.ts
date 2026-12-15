@@ -21,14 +21,30 @@ const kinds = (entries: readonly DisplayEntry[]) =>
       : `${e.kind === "data" ? "r" : "d"}${e.dataIndex}`,
   );
 
-describe("sameGroup", () => {
+describe("sameGroup (the same keys as the sort and the matcher)", () => {
   test("equal values, and a missing value is the same group as null", () => {
-    expect(sameGroup("east", "east")).toBe(true);
-    expect(sameGroup("east", "west")).toBe(false);
-    expect(sameGroup(undefined, null)).toBe(true);
-    expect(sameGroup(null, "")).toBe(false);
-    expect(sameGroup(1, 1)).toBe(true);
-    expect(sameGroup(1, "1")).toBe(false);
+    expect(sameGroup("string", "east", "east")).toBe(true);
+    expect(sameGroup("string", "east", "west")).toBe(false);
+    expect(sameGroup("string", undefined, null)).toBe(true);
+    expect(sameGroup("string", null, "")).toBe(false);
+    expect(sameGroup("number", 1, 1)).toBe(true);
+    expect(sameGroup("string", 1, "1")).toBe(false);
+  });
+
+  test("a datetime is its instant: two spellings of one instant are one group", () => {
+    expect(sameGroup("datetime", "2024-01-01T09:00:00+09:00", "2024-01-01T00:00:00Z")).toBe(true);
+    expect(sameGroup("datetime", "2024-01-01T09:00:00Z", "2024-01-01T00:00:00Z")).toBe(false);
+  });
+
+  test("a cell that does not fit the column type is missing, like null", () => {
+    expect(sameGroup("number", "", null)).toBe(true);
+    expect(sameGroup("number", "", undefined)).toBe(true);
+    expect(sameGroup("number", "", 0)).toBe(false);
+    expect(sameGroup("datetime", "not a date", null)).toBe(true);
+    expect(sameGroup("boolean", "true", true)).toBe(false);
+    expect(sameGroup("boolean", "true", null)).toBe(true);
+    expect(sameGroup("boolean", true, true)).toBe(true);
+    expect(sameGroup("boolean", true, false)).toBe(false);
   });
 });
 
@@ -66,6 +82,52 @@ describe("buildInlineEntries: heading rows", () => {
     const rows: Row[] = [{ region: null }, {}, { region: "a" }];
     const { entries } = buildInlineEntries({ ...input, rows, groupBy: { field: "region" } });
     expect(kinds(entries)).toEqual(["h:null", "r0", "r1", "h:a", "r2"]);
+  });
+
+  test("rows the sort sees as one group stay one heading: one instant in two spellings, a blank number cell and null", () => {
+    const stamps: Column[] = [
+      { key: "at", label: "At", type: "datetime" },
+      { key: "n", label: "N", type: "number" },
+    ];
+    const at = (rows: Row[], field: string) =>
+      kinds(
+        buildInlineEntries({
+          rows,
+          columns: stamps,
+          showSubtotals: true,
+          openDetail: null,
+          groupBy: { field },
+        }).entries,
+      );
+    expect(
+      at(
+        [
+          { at: "2024-01-01T09:00:00+09:00" },
+          { at: "2024-01-01T00:00:00Z" },
+          { at: "2024-01-01T09:00:00+09:00" },
+        ],
+        "at",
+      ).filter((k) => k.startsWith("h:")),
+    ).toHaveLength(1);
+    expect(
+      at([{ n: null }, { n: "" }, {}, { n: 1 }], "n").filter((k) => k.startsWith("h:")),
+    ).toEqual(["h:null", "h:1"]);
+  });
+
+  test("a subtotal still lands on a group whose rows are spelt differently", () => {
+    const stamps: Column[] = [{ key: "at", label: "At", type: "datetime" }];
+    const { entries, unmatched } = buildInlineEntries({
+      rows: [{ at: "2024-01-01T09:00:00+09:00" }, { at: "2024-01-01T00:00:00Z" }],
+      columns: stamps,
+      showSubtotals: true,
+      openDetail: null,
+      groupBy: {
+        field: "at",
+        subtotals: [{ group: "2024-01-01T00:00:00Z", values: { n: 1 } }],
+      },
+    });
+    expect(entries.filter((e) => e.kind === "heading")).toHaveLength(1);
+    expect(unmatched).toEqual([]);
   });
 
   test("heading keys are stable: they follow the first row of the group", () => {
@@ -231,19 +293,21 @@ describe("groupCellBlank (ref: the group value shows on the first row of a group
   const getRow = (i: number): RowState => (rows[i] ? loaded(rows[i]) : { state: "pending" });
 
   test("row 0 always shows it", () => {
-    expect(groupCellBlank("g", 0, getRow)).toBe(false);
+    expect(groupCellBlank("g", "string", 0, getRow)).toBe(false);
   });
   test("a row that repeats the previous row's group is blank; a new group shows it", () => {
-    expect(groupCellBlank("g", 1, getRow)).toBe(true);
-    expect(groupCellBlank("g", 2, getRow)).toBe(false);
+    expect(groupCellBlank("g", "string", 1, getRow)).toBe(true);
+    expect(groupCellBlank("g", "string", 2, getRow)).toBe(false);
   });
   test("an unloaded previous row: show the value (never hide what cannot be compared)", () => {
-    expect(groupCellBlank("g", 5, getRow)).toBe(false);
-    expect(groupCellBlank("g", 1, () => ({ state: "failed", error: null }))).toBe(false);
+    expect(groupCellBlank("g", "string", 5, getRow)).toBe(false);
+    expect(groupCellBlank("g", "string", 1, () => ({ state: "failed", error: null }))).toBe(false);
   });
   test("a row that is not loaded has nothing to blank", () => {
     expect(
-      groupCellBlank("g", 4, (i) => (i === 3 ? loaded({ g: "a" }) : { state: "pending" })),
+      groupCellBlank("g", "string", 4, (i) =>
+        i === 3 ? loaded({ g: "a" }) : { state: "pending" },
+      ),
     ).toBe(false);
   });
 });

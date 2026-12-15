@@ -237,7 +237,12 @@ function EntryView({
         blankColumn={
           groupBy &&
           source.kind === "ref" &&
-          groupCellBlank(groupBy.field, entry.dataIndex, source.getRow)
+          groupCellBlank(
+            groupBy.field,
+            props.groupColumn?.type ?? "string",
+            entry.dataIndex,
+            source.getRow,
+          )
             ? groupBy.field
             : undefined
         }

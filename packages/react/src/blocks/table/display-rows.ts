@@ -2,6 +2,7 @@
 // group heading rows and the open row detail count as virtual rows too. So the virtualizer's count,
 // `aria-rowindex` and the total row's index all come from the entry list, and a data request goes out
 // in data indexes (`dataIndexAt`). Pure: no React, so it is tested without a DOM.
+import { isCellValueValid } from "@8sk-tty/distill-schema";
 import { makeMatcher } from "@8sk-tty/distill-schema/internal";
 import type { Column, Row, RowState } from "../../types.ts";
 
@@ -46,12 +47,31 @@ export interface EntryList {
   keyAt(index: number): string;
 }
 
-const isNone = (value: unknown) => value === undefined || value === null;
+/**
+ * The comparable form of a group cell, the one the sort (`data/compare.ts`) and `makeMatcher` compare:
+ * a boolean is 0 / 1, a date or datetime is its instant. A cell that is null, absent or does not fit
+ * the column's type is missing (`undefined`). Strings compare as written (the sort's collator also
+ * ties canonically equivalent spellings; that is not followed here).
+ */
+function groupKey(type: Column["type"], value: unknown): number | string | undefined {
+  if (value === null || value === undefined || !isCellValueValid(type, value)) return undefined;
+  switch (type) {
+    case "boolean":
+      return value ? 1 : 0;
+    case "date":
+    case "datetime":
+      return Date.parse(value as string);
+    default:
+      return value as number | string;
+  }
+}
 
-/** Two cells are in one group: equal, and a missing value is the same as null. */
-export function sameGroup(a: unknown, b: unknown): boolean {
-  if (isNone(a) || isNone(b)) return isNone(a) && isNone(b);
-  return a === b;
+/**
+ * Two cells of the group column (of `type`) are in one group: they have the same key, and all the
+ * missing values are one group. Rows the sort holds together must not be split into several headings.
+ */
+export function sameGroup(type: Column["type"], a: unknown, b: unknown): boolean {
+  return groupKey(type, a) === groupKey(type, b);
 }
 
 export function entryKey(entry: DisplayEntry): string {
@@ -99,7 +119,7 @@ export function buildInlineEntries(input: InlineEntriesInput): InlineEntries {
   const used = new Set<number>();
   for (let i = 0; i < rows.length; i++) {
     const value = rows[i]?.[groupBy.field];
-    if (i === 0 || !sameGroup(rows[i - 1]?.[groupBy.field], value)) {
+    if (i === 0 || !sameGroup(type, rows[i - 1]?.[groupBy.field], value)) {
       const found = matchers.findIndex((match, s) => !used.has(s) && match(value));
       if (found >= 0) used.add(found);
       entries.push({
@@ -150,6 +170,7 @@ export function refList(total: number, openDetail: number | null): EntryList {
  */
 export function groupCellBlank(
   field: string,
+  type: Column["type"],
   index: number,
   getRow: (index: number) => RowState,
 ): boolean {
@@ -157,7 +178,7 @@ export function groupCellBlank(
   const current = getRow(index);
   const previous = getRow(index - 1);
   if (current.state !== "loaded" || previous.state !== "loaded") return false;
-  return sameGroup(previous.row[field], current.row[field]);
+  return sameGroup(type, previous.row[field], current.row[field]);
 }
 
 /**

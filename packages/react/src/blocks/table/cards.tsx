@@ -532,7 +532,9 @@ function CardItem({
   const opened = detail?.openIndex === index;
   // A ref dataset has no heading rows: the group's value shows on the first card of a group only.
   const blank =
-    groupBy && source.kind === "ref" && groupCellBlank(groupBy.field, index, source.getRow)
+    groupBy &&
+    source.kind === "ref" &&
+    groupCellBlank(groupBy.field, groupColumn?.type ?? "string", index, source.getRow)
       ? groupBy.field
       : undefined;
   const textOf = (row: Row, column: Column) =>
