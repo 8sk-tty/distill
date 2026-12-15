@@ -671,6 +671,20 @@ const SEMANTIC: Record<string, Expectation> = {
       expect(t.block.props?.defaultSort).toEqual([]);
     },
   },
+  // The base column set is the transform's non-empty `pick` (an empty `pick` is no pick; see
+  // valid/table-sort-empty-pick). `props.columns` is checked against it, and when nothing of
+  // `props.columns` is left the base set is displayed, not every dataset column.
+  "table-columns-unknown-with-pick": {
+    outcome: "diagnostic",
+    codes: ["table_reference_removed"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      const t = blockById(r, "t");
+      if (t.type !== "table") throw new Error("table expected");
+      expect(t.props?.columns).toEqual([]);
+      expect(t.props?.defaultSort).toEqual([]);
+    },
+  },
   "format-min-gt-max": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },
   "format-currency-missing": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },
   "format-unit-missing": { outcome: "diagnostic", codes: ["format_combination"], ok: ["k"] },

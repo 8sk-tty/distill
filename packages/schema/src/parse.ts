@@ -1704,16 +1704,19 @@ function checkTree(
         if (columns && b.props) {
           const keys = columns.map((c) => c.key);
           const known = new Set(keys);
-          // With no `columns`, a transform's `pick` is the displayed columns (m3.md 3.14); the
+          // The columns the table can show: a transform's `pick` when it is not empty (m3.md 3.14;
+          // an empty `pick` is no pick, as in `applyTransform`), else every dataset column. The
           // transform was checked above, so `pick` only names columns of the dataset.
-          let displayed =
-            b.props.columns === undefined && b.transform?.pick ? b.transform.pick : keys;
+          const base = b.transform?.pick && b.transform.pick.length > 0 ? b.transform.pick : keys;
+          const shown = new Set(base);
+          // `props.columns` picks from that set; with none left, the whole set is displayed.
+          let displayed = base;
           if (b.props.columns !== undefined) {
             const seen = new Set<string>();
             const kept: string[] = [];
             const removed: string[] = [];
             for (const c of b.props.columns) {
-              if (!known.has(c) || seen.has(c)) removed.push(c);
+              if (!shown.has(c) || seen.has(c)) removed.push(c);
               else {
                 seen.add(c);
                 kept.push(c);
@@ -1724,7 +1727,7 @@ function checkTree(
                 ctx,
                 "table_reference_removed",
                 [...p, "props", "columns"],
-                `Unknown or repeated column(s) removed: ${removed.join(", ")}`,
+                `Unknown, repeated or not picked column(s) removed: ${removed.join(", ")}`,
                 { blockId: b.id },
               );
             }
