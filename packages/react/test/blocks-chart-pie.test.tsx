@@ -1,7 +1,11 @@
 // Pie / donut (m3.md 3.10): the slices, the percent (only from `percentField`, never computed), the centre value,
 // and the markup of the chart block for them. Pure parts are tested directly, the rest with react-dom/server.
 import { describe, expect, test } from "bun:test";
-import { buildPieSlices, pieColorIndices } from "../src/blocks/chart/pie-logic.ts";
+import {
+  buildPieSlices,
+  pieColorIndices,
+  pieSkippedDiagnostic,
+} from "../src/blocks/chart/pie-logic.ts";
 import { decideChartView, isSupportedChartType, seriesColor } from "../src/blocks/chart/logic.ts";
 import { createFormatters, getMessages } from "../src/i18n/index.ts";
 import { legendButtons, regionColumns, regionRows, renderChart } from "./chart-render-helper.tsx";
@@ -215,6 +219,38 @@ describe("buildPieSlices", () => {
     });
     expect(slices[0]?.key).toBe("2026-01-05");
     expect(slices[0]?.label).toBe(format.date("2026-01-05"));
+  });
+});
+
+describe("pieSkippedDiagnostic (m3.md 3.10: rows that are not drawn)", () => {
+  test("no skipped row, no diagnostic", () => {
+    expect(pieSkippedDiagnostic("pie", 0)).toBeUndefined();
+  });
+  test("skipped rows: one warning for the block that names it and how many rows", () => {
+    const d = pieSkippedDiagnostic("region-share", 3);
+    expect(d).toMatchObject({
+      code: "chart_value_skipped",
+      severity: "warning",
+      category: "semantic",
+      blockId: "region-share",
+    });
+    expect(d?.path).toEqual(["blocks", "region-share", "props", "series", 0, "field"]);
+    expect(d?.message).toContain("3");
+  });
+  test("two blocks do not share a path (the renderer dedupes by code + path)", () => {
+    expect(pieSkippedDiagnostic("a", 1)?.path).not.toEqual(pieSkippedDiagnostic("b", 1)?.path);
+  });
+  test("buildPieSlices counts null, 0, negative and non-numeric rows as skipped", () => {
+    const rows = [
+      { region: "東", sales: 400, share: 0.4 },
+      { region: "西", sales: 0, share: 0 },
+      { region: "北", sales: null, share: 0 },
+      { region: "南", sales: -5, share: 0 },
+      { region: "中", sales: "x", share: 0 },
+    ];
+    const r = buildPieSlices({ ...base, rows });
+    expect(r.slices.length).toBe(1);
+    expect(r.skipped).toBe(4);
   });
 });
 

@@ -1,8 +1,10 @@
 import type { Column } from "@8sk-tty/distill-schema";
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
+import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
+import { InternalsContext } from "../../renderer/internals.ts";
 import type { BlockComponentProps, SettleStatus } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
@@ -11,7 +13,7 @@ import { chartAltText } from "./alt.ts";
 import { ChartLegend, type LegendItem } from "./legend.tsx";
 import { isAllHidden, toggleHidden } from "./legend-logic.ts";
 import { PiePlot } from "./pie.tsx";
-import { buildPieSlices } from "./pie-logic.ts";
+import { buildPieSlices, pieSkippedDiagnostic } from "./pie-logic.ts";
 import {
   decideChartView,
   isInteractionMutation,
@@ -143,6 +145,17 @@ export function Chart(props: BlockComponentProps<unknown>) {
         })
       : { slices: [], skipped: 0 };
   const drawnSlices = pie.slices.filter((sl) => !sl.hidden);
+  // Rows that cannot be slices are reported (`chart_value_skipped`), once per block and document version: in an
+  // effect, never during render (R2). Without a renderer (a bare block in a test) there is nobody to tell.
+  const renderContext = useContext(RenderContext);
+  const documentVersion = useContext(InternalsContext)?.documentVersion;
+  const report = renderContext?.report;
+  const blockId = block.id;
+  const pieSkipped = pie.skipped;
+  useEffect(() => {
+    const d = pieSkippedDiagnostic(blockId, pieSkipped);
+    if (d !== undefined) report?.(d);
+  }, [blockId, pieSkipped, report, documentVersion]);
   // Everything is switched off: the figure gives way to a message. A pie / donut with no slice at all (no
   // row has a value above 0) has nothing switched off, so it is an empty chart, not an all-hidden one.
   const allHidden = isPie

@@ -1,9 +1,11 @@
 // M3 T3a: the chart legend as a toggle (clean/pie-chart: one pie, one slice per month). Clicking, Enter and Space
 // switch a slice off and on (`aria-pressed`, the number of drawn sectors), switching everything off replaces the figure
 // by a message and keeps the legend, and the print legend carries the state as plain text with 「（非表示）」.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { e2eUrl } from "../fixtures/samples.ts";
+import { SAMPLES_DIR, e2eUrl } from "../fixtures/samples.ts";
 
 const SAMPLE = "clean/pie-chart";
 const BLOCK = '[data-distill-block="pie"]';
@@ -130,4 +132,36 @@ test("axe: the legend and the figure have no violations", async ({ page }) => {
     results.violations.map((v) => ({ rule: v.id, nodes: v.nodes.map((n) => n.target.join(" ")) })),
   ).toEqual([]);
   expect(results.passes.length).toBeGreaterThan(0);
+});
+
+// m3.md 3.10: rows that cannot be slices (null, 0, negative, not a number) are left out and reported once as
+// `chart_value_skipped`. The sample is served with three such rows (docUrl, like fixtures `unsupportedChartUrl`).
+test("rows left out of a pie are reported once as chart_value_skipped, and the other slices are still drawn", async ({
+  page,
+}) => {
+  const path = "/e2e-doc/pie-skipped-rows.json";
+  const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, "clean/pie-chart.json"), "utf8")) as {
+    datasets: { m: { rows: { sales: number | null }[] } };
+  };
+  const rows = doc.datasets.m.rows;
+  rows[0]!.sales = null;
+  rows[1]!.sales = 0;
+  rows[2]!.sales = -5;
+  await page.route(`**${path}`, (route) => route.fulfill({ json: doc }));
+  await page.goto(`${e2eUrl(SAMPLE, { width: 1280 })}&docUrl=${encodeURIComponent(path)}`);
+  await expect(chart(page)).toHaveAttribute("data-distill-settled", "success", { timeout: 30_000 });
+  await expect(page.locator(SECTORS)).toHaveCount(SLICES - 3);
+  type Probe = { events: { kind: string; diagnostics?: { code: string; blockId?: string }[] }[] };
+  const skipped = () =>
+    page.evaluate(() =>
+      (window as unknown as { __distill: Probe }).__distill.events
+        .flatMap((e) => (e.kind === "diagnostics" ? (e.diagnostics ?? []) : []))
+        .filter((d) => d.code === "chart_value_skipped"),
+    );
+  await expect.poll(async () => (await skipped()).length).toBe(1);
+  expect((await skipped())[0]?.blockId).toBe("pie");
+  // switching a slice off and on does not report again (same code + path)
+  await page.locator(BUTTONS).nth(5).click();
+  await page.locator(BUTTONS).nth(5).click();
+  expect((await skipped()).length).toBe(1);
 });

@@ -1,7 +1,7 @@
 // Pure rules of pie / donut (m3.md 3.10): which rows become slices, their texts, and which are switched off.
 // No React and no Recharts, so every rule is tested with `bun test`.
 import type { Column, Format, Row } from "@8sk-tty/distill-schema";
-import type { Formatters } from "../../types.ts";
+import type { Formatters, RendererDiagnostic } from "../../types.ts";
 import { DEFAULT_SERIES_COLOR_COUNT } from "./logic.ts";
 
 export interface PieSlice {
@@ -126,6 +126,26 @@ export function buildPieSlices(input: BuildPieSlicesInput): {
   );
   for (const slice of slices) slice.colorIndex = colorIndices[slice.index] ?? 0;
   return { slices, skipped };
+}
+
+/**
+ * The `chart_value_skipped` warning for a pie / donut whose rows were left out (null, 0, negative, not a number;
+ * m3.md 3.10), or undefined when every row is drawn. One per block: the path carries the block id (a block does not
+ * know its document path), so two charts do not collapse into one in the renderer's dedupe by code + path.
+ */
+export function pieSkippedDiagnostic(
+  blockId: string,
+  skipped: number,
+): RendererDiagnostic | undefined {
+  if (skipped <= 0) return undefined;
+  return {
+    code: "chart_value_skipped",
+    severity: "warning",
+    category: "semantic",
+    path: ["blocks", blockId, "props", "series", 0, "field"],
+    message: `Chart "${blockId}": ${skipped} row${skipped === 1 ? "" : "s"} left out of the pie (a value that is null, 0, negative or not a number cannot be a slice).`,
+    blockId,
+  };
 }
 
 /** The lines of a pie / donut tooltip: the category, the value, and the percent when there is one. */
