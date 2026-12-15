@@ -18,7 +18,7 @@ import type {
 } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
-import { SCROLL_ELEMENT_GRACE_MS, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
+import { SCROLL_ELEMENT_GRACE_MS, scrollerMaxHeightPx } from "./constants.ts";
 import {
   awaitsScrollElement,
   cardListFits,
@@ -51,12 +51,30 @@ interface ViewProps {
   format: Formatters;
   messages: Messages;
   columns: Column[];
+  /** Every column of the dataset: the group column and the row detail's columns need not be displayed. */
+  allColumns?: readonly Column[] | undefined;
+  /** `BlockEnvironment.domId`: the row detail's id derives from it. */
+  domId?: string | undefined;
   scrollElement: HTMLElement | null | undefined;
   width: SpanWidth;
+  /** Row density of the block environment (print copies always get comfortable). */
+  density?: "comfortable" | "compact";
   reportSettled(status: SettleStatus): void;
 }
 
 type SlotProps = ViewProps & { data: DatasetState | undefined };
+
+/** What the group, the conditional formats and the row detail need from the block and the dataset. */
+function rowFeatures(view: ViewProps) {
+  const props = view.block.props;
+  return {
+    allColumns: view.allColumns,
+    groupBy: props?.groupBy,
+    rowDetailColumns: props?.rowDetail?.columns,
+    blockId: view.block.id,
+    domId: view.domId,
+  };
+}
 
 /**
  * Mount point of the table toolbar (CSV export, view toggle), above the rows. The mobile sort select
@@ -86,9 +104,10 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
       width={view.width}
       reportSettled={view.reportSettled}
       resetKey={resetKeyOf(view, data)}
-      loading={<Loading messages={view.messages} />}
+      loading={<Loading messages={view.messages} density={view.density} />}
       totalRow={view.block.props?.totalRow}
       dataset={view.block.dataset}
+      {...rowFeatures(view)}
     />
   );
 }
@@ -177,8 +196,11 @@ export function Table({
     format,
     messages,
     columns,
+    allColumns: data?.columns ?? [],
+    domId: env.domId,
     scrollElement,
     width,
+    density: env.density,
     reportSettled,
   };
   let content;
@@ -224,12 +246,19 @@ function resetKeyOf(view: ViewProps, data: DatasetState): string {
   });
 }
 
-function Loading({ messages }: { messages: Messages }) {
+/** The skeleton stands in for the scroller, so it is as tall as the scroller is at the block's density (print: comfortable). */
+function Loading({
+  messages,
+  density = "comfortable",
+}: {
+  messages: Messages;
+  density?: "comfortable" | "compact" | undefined;
+}) {
   return (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
     <div role="status" aria-busy="true">
       <span className="ds:sr-only">{messages.loading}</span>
-      <Skeleton height={SCROLLER_MAX_HEIGHT_PX} />
+      <Skeleton height={scrollerMaxHeightPx(density)} />
     </div>
   );
 }
@@ -258,6 +287,10 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
           messages={messages}
           totalRow={view.block.props?.totalRow}
           dataset={view.block.dataset}
+          allColumns={view.allColumns}
+          groupBy={view.block.props?.groupBy}
+          conditionalFormats={view.block.props?.conditionalFormats}
+          rowDetail={view.block.props?.rowDetail}
         />
       )}
     </TableRoot>
@@ -274,6 +307,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
   const source: RowSource = {
     kind: "inline",
     total: data.rows.length,
+    rows: data.rows,
     getRow: (index) => {
       const row = data.rows[index];
       return row ? { state: "loaded", row } : { state: "pending" };
@@ -294,7 +328,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       reportSettled={reportSettled}
     >
       {waiting ? (
-        <Loading messages={messages} />
+        <Loading messages={messages} density={view.density} />
       ) : displayState(data) === "empty" ? (
         <Message>{messages.empty}</Message>
       ) : (
@@ -312,6 +346,9 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
           totalRow={block.props?.totalRow}
           dataset={block.dataset}
           frozenColumns={block.props?.frozenColumns}
+          density={view.density}
+          conditionalFormats={block.props?.conditionalFormats}
+          {...rowFeatures(view)}
         />
       )}
     </TableRoot>
@@ -358,7 +395,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   let body;
-  if (state === "loading" || waiting) body = <Loading messages={messages} />;
+  if (state === "loading" || waiting) body = <Loading messages={messages} density={view.density} />;
   else if (state === "error")
     body = (
       <>
@@ -383,6 +420,9 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         totalRow={block.props?.totalRow}
         dataset={block.dataset}
         frozenColumns={block.props?.frozenColumns}
+        density={view.density}
+        conditionalFormats={block.props?.conditionalFormats}
+        {...rowFeatures(view)}
         onRange={(next) =>
           setShown((prev) =>
             prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1]

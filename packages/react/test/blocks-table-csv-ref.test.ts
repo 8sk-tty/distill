@@ -1,6 +1,6 @@
 // CSV export of a ref dataset from the table block (ADR 0002 D-6), against the real data store.
 import { describe, expect, mock, test } from "bun:test";
-import { exportRefCsv } from "../src/blocks/table/csv-ref.ts";
+import { exportRefCsv, refExportOrder } from "../src/blocks/table/csv-ref.ts";
 import { toCsv, type CsvFile } from "../src/blocks/table/csv.ts";
 import { REF_PAGE_SIZE } from "../src/internal/constants.ts";
 import type { CollectRows } from "../src/internal/contracts.ts";
@@ -30,6 +30,35 @@ async function answer(h: Harness, pages: number) {
     h.fake.calls[page]!.resolve();
   }
 }
+
+describe("csv: the order of the file of a ref dataset (the same as the screen's)", () => {
+  const tableBlock = (groupBy?: { field: string; dir?: "asc" | "desc" }) =>
+    ({ props: { groupBy } }) as never;
+  const byN = [{ field: "n", dir: "desc" as const }];
+
+  test("a grouped table's file is ordered by the group first, then by the user's sort", () => {
+    expect(refExportOrder(tableBlock({ field: "id" }), columns, byN)).toEqual([
+      { field: "id", dir: "asc" },
+      { field: "n", dir: "desc" },
+    ]);
+  });
+
+  test("a sort on the group column decides its direction and is not repeated", () => {
+    const order = refExportOrder(tableBlock({ field: "id" }), columns, [
+      { field: "id", dir: "desc" },
+      { field: "n", dir: "asc" },
+    ]);
+    expect(order).toEqual([
+      { field: "id", dir: "desc" },
+      { field: "n", dir: "asc" },
+    ]);
+  });
+
+  test("without a group (or a group column the dataset lacks) it is the user's sort", () => {
+    expect(refExportOrder(tableBlock(), columns, byN)).toEqual(byN);
+    expect(refExportOrder(tableBlock({ field: "nope" }), columns, byN)).toEqual(byN);
+  });
+});
 
 describe("csv: the file of a ref dataset", () => {
   test("every page, one at a time with purpose export, sort and filters, as one file", async () => {
