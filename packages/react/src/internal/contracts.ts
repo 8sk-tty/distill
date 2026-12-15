@@ -533,10 +533,13 @@ export interface EffectiveSort {
 
 /**
  * R4: the one place that computes a table's sort, from the block alone (+ its dataset's columns
- * and kind). `displayed` = `props.columns` (non-empty), else `transform.pick` (non-empty), else
- * all column keys. The user part is sanitized against it; the transform's `pick` and `sort` count
- * for an inline dataset only (ref / url blocks ignore `transform`; the sort is the last
- * fallback). The group
+ * and kind). `displayed` follows the schema parser's rule for a table's columns: the base is a
+ * non-empty `transform.pick`, else all column keys; `props.columns` keys outside the base are
+ * dropped; if nothing is left of `props.columns`, `displayed` is the base. The user part is
+ * sanitized against it, so a sort on a column that `pick` hides is dropped (state, `defaultSort`
+ * and `transform.sort` alike). The transform's `pick` and `sort` count for an inline dataset only
+ * (ref / url blocks ignore `transform`; the sort is the last fallback). A url dataset declares no
+ * columns, so its `props.columns` is taken as given. The group
  * prefix is checked against the dataset's columns (the group column may be hidden). A non-table
  * block gets an empty result. `datasetType` omitted is treated like "inline".
  */

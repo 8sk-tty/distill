@@ -18,12 +18,15 @@ export const resolveEffectiveSort: ResolveEffectiveSort = (
   // `transform` is read by inline datasets only (a ref / url block ignores it): its `pick` and
   // `sort` count for an inline table and for nobody else.
   const transform = datasetType === "inline" ? block.transform : undefined;
-  // Displayed columns: `columns`, else `transform.pick`, else every column. Empty arrays do not count.
-  const displayed = nonEmpty(props?.columns)
-    ? props.columns
-    : nonEmpty(transform?.pick)
-      ? transform.pick
-      : keys;
+  // Displayed columns, the same rule as the schema parser (parse.ts, table case): the base is a
+  // non-empty `transform.pick`, else every dataset column; `props.columns` picks from the base
+  // (a key outside it is dropped); with nothing left of it, the base is displayed.
+  const base = nonEmpty(transform?.pick) ? transform.pick : keys;
+  const shown = new Set(base);
+  // A url dataset declares no columns (`keys` is empty): `props.columns` is taken as given.
+  const wanted = props?.columns ?? [];
+  const kept = datasetType === "url" ? wanted : wanted.filter((c) => shown.has(c));
+  const displayed = nonEmpty(kept) ? kept : base;
   const user = sanitizeTableSort(
     displayed,
     stateSort ?? props?.defaultSort ?? transform?.sort ?? [],

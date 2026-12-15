@@ -53,10 +53,11 @@ describe("resolveEffectiveSort: user part", () => {
     expect(
       resolveEffectiveSort(picked, cols, [asc("amount"), asc("month")], "inline").user,
     ).toEqual([asc("month")]);
-    const explicit = table({ columns: ["amount"] }, { transform: { pick: ["region", "month"] } });
+    const explicit = table({ columns: ["month"] }, { transform: { pick: ["region", "month"] } });
     expect(
-      resolveEffectiveSort(explicit, cols, [asc("amount"), asc("month")], "inline").user,
-    ).toEqual([asc("amount")]);
+      resolveEffectiveSort(explicit, cols, [asc("amount"), asc("region"), asc("month")], "inline")
+        .user,
+    ).toEqual([asc("month")]);
     expect(resolveEffectiveSort(table(), cols, [asc("note")], "inline").user).toEqual([
       asc("note"),
     ]);
@@ -64,6 +65,61 @@ describe("resolveEffectiveSort: user part", () => {
     expect(
       resolveEffectiveSort(table({ columns: [] }), cols, [asc("note")], "inline").user,
     ).toEqual([asc("note")]);
+  });
+});
+
+// The schema parser applies the same rule to the table's displayed columns (parse.ts, table case):
+// base = non-empty `transform.pick`, else every dataset key; `props.columns` keys outside the
+// base are dropped; nothing left of `props.columns` means the base is displayed.
+describe("resolveEffectiveSort: props.columns is checked against transform.pick", () => {
+  const pick = { transform: { pick: ["region", "month"] } };
+
+  test("a column that pick hides is dropped from state.sort, even when props.columns names it", () => {
+    const block = table({ columns: ["amount", "month"] }, pick);
+    expect(resolveEffectiveSort(block, cols, [asc("amount"), asc("month")], "inline").user).toEqual(
+      [asc("month")],
+    );
+    // `region` is picked but `props.columns` does not show it
+    expect(resolveEffectiveSort(block, cols, [asc("region")], "inline").user).toEqual([]);
+  });
+
+  test("a column that pick hides is dropped from defaultSort, like the parser does", () => {
+    const block = table({ defaultSort: [asc("amount"), desc("region")] }, pick);
+    expect(resolveEffectiveSort(block, cols, undefined, "inline").user).toEqual([desc("region")]);
+  });
+
+  test("when nothing of props.columns survives, the picked columns are displayed (not all)", () => {
+    const block = table({ columns: ["amount", "note"] }, pick);
+    expect(
+      resolveEffectiveSort(block, cols, [asc("amount"), asc("month"), asc("region")], "inline")
+        .user,
+    ).toEqual([asc("month"), asc("region")]);
+  });
+
+  test("with no pick, a props.columns key that is not a dataset column is dropped too", () => {
+    const some = table({ columns: ["bogus", "amount"] });
+    expect(
+      resolveEffectiveSort(some, cols, [asc("bogus"), asc("amount"), asc("note")], "inline").user,
+    ).toEqual([asc("amount")]);
+    // none of them is a dataset column: every column is displayed
+    const none = table({ columns: ["bogus"] });
+    expect(resolveEffectiveSort(none, cols, [asc("note")], "inline").user).toEqual([asc("note")]);
+  });
+
+  test("an empty pick is no pick", () => {
+    const block = table({}, { transform: { pick: [] } });
+    expect(resolveEffectiveSort(block, cols, [asc("note")], "inline").user).toEqual([asc("note")]);
+  });
+
+  test("ref / url datasets ignore pick for props.columns as well", () => {
+    const block = table({ columns: ["amount", "note"] }, pick);
+    expect(resolveEffectiveSort(block, cols, [asc("amount"), asc("month")], "ref").user).toEqual([
+      asc("amount"),
+    ]);
+    // a url dataset declares no columns: props.columns is taken as given
+    expect(resolveEffectiveSort(block, [], [asc("amount"), asc("month")], "url").user).toEqual([
+      asc("amount"),
+    ]);
   });
 });
 
