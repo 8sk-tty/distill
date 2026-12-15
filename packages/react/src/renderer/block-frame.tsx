@@ -289,7 +289,10 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     );
   // The status attribute is a constant "pending" here: React never rewrites it, the mirror owns it.
   // The frame is a flex column: the content area grows (`flex: 1; min-height: 0`) so a block in a
-  // taller grid row fills it, and `overlay.notes` sit below it.
+  // taller grid row fills it, and `overlay.notes` sit below it. The content area is its own element
+  // only while the overlay has something to show: without it the block's own element stays the
+  // frame's direct child, exactly as before M3 (layout.spec.ts reads `section.parentElement`).
+  const hasOverlay = overlay.actions != null || overlay.replaceContent != null || overlay.notes != null;
   return (
     <div
       ref={attach}
@@ -298,9 +301,15 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}
       {...breakAttributes(ctx, node.path)}
     >
-      {overlay.actions}
-      <div style={CONTENT_STYLE}>{overlay.replaceContent ?? wrapped}</div>
-      {overlay.notes}
+      {hasOverlay ? (
+        <>
+          {overlay.actions}
+          <div style={CONTENT_STYLE}>{overlay.replaceContent ?? wrapped}</div>
+          {overlay.notes}
+        </>
+      ) : (
+        wrapped
+      )}
     </div>
   );
 }
