@@ -23,22 +23,26 @@ type Tag<K extends keyof JSX.IntrinsicElements> = Omit<ComponentProps<K>, "ref">
  * - every element is styled with `ds:` utilities only.
  */
 /**
- * Literal classes for the Tailwind scanner. A column without alignment follows the text direction
- * (`ds:text-start`) for a header, since the browser would centre `th`; a cell inherits.
+ * Literal classes for the Tailwind scanner. GFM `left` / `right` are written as the logical
+ * `start` / `end` (the same in left-to-right text, mirrored in a right-to-left document). A column
+ * without alignment follows the text direction (`ds:text-start`) for a header, since the browser
+ * would centre `th`; a cell inherits.
  */
 export function alignClass(align: unknown, header = false): string {
   return align === "left"
-    ? "ds:text-left"
+    ? "ds:text-start"
     : align === "center"
       ? "ds:text-center"
       : align === "right"
-        ? "ds:text-right"
+        ? "ds:text-end"
         : header
           ? "ds:text-start"
           : "";
 }
 
-const LINK_CLASS = "ds:text-primary ds:underline ds:underline-offset-2 ds:wrap-anywhere";
+const PARAGRAPH_CLASS =
+  "ds:my-2 ds:leading-relaxed ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0";
+const LINK_CLASS ="ds:text-primary ds:underline ds:underline-offset-2 ds:wrap-anywhere";
 
 /**
  * On paper nothing may be clipped (no scrolling): in print `pre` wraps and the table fits the page
@@ -87,16 +91,12 @@ function createComponents(print: boolean): Components {
         {children}
       </h6>
     ),
-    p: ({ node: _node, children }: Tag<"p">) => (
-      <p className="ds:my-2 ds:leading-relaxed ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0">
-        {children}
-      </p>
-    ),
+    p: ({ node: _node, children }: Tag<"p">) => <p className={PARAGRAPH_CLASS}>{children}</p>,
     ul: ({ node: _node, children }: Tag<"ul">) => (
-      <ul className="ds:my-2 ds:list-disc ds:pl-6">{children}</ul>
+      <ul className="ds:my-2 ds:list-disc ds:ps-6">{children}</ul>
     ),
     ol: ({ node: _node, start, children }: Tag<"ol">) => (
-      <ol start={start} className="ds:my-2 ds:list-decimal ds:pl-6">
+      <ol start={start} className="ds:my-2 ds:list-decimal ds:ps-6">
         {children}
       </ol>
     ),
@@ -104,7 +104,7 @@ function createComponents(print: boolean): Components {
       <li className="ds:my-0.5 ds:wrap-anywhere">{children}</li>
     ),
     blockquote: ({ node: _node, children }: Tag<"blockquote">) => (
-      <blockquote className="ds:mx-0 ds:my-2 ds:border-0 ds:border-l-4 ds:border-solid ds:border-border ds:pl-3 ds:text-muted-fg">
+      <blockquote className="ds:mx-0 ds:my-2 ds:border-0 ds:border-s-4 ds:border-solid ds:border-border ds:ps-3 ds:text-muted-fg">
         {children}
       </blockquote>
     ),
@@ -159,15 +159,88 @@ function createComponents(print: boolean): Components {
   };
 }
 
-const SCREEN_COMPONENTS = createComponents(false);
-const PRINT_COMPONENTS = createComponents(true);
+/**
+ * How a markdown text is drawn:
+ * - `block` (default): every element, as the markdown block does;
+ * - `headingsAsParagraph`: `#`..`######` become ordinary paragraphs, so text inside another
+ *   block (a callout, a note) cannot add headings to the document outline;
+ * - `inlineOnly`: only inline elements (emphasis, code, links); a block-level element is
+ *   unwrapped to its text and paragraphs are separated by a space. For a single line such as a
+ *   caption, source or footnote.
+ * None of them renders raw HTML (AGENTS.md).
+ */
+export type MarkdownVariant = "block" | "headingsAsParagraph" | "inlineOnly";
+
+const INLINE_ELEMENTS = ["a", "strong", "em", "del", "code", "br"] as const;
+
+function createVariantComponents(print: boolean, variant: MarkdownVariant): Components {
+  const base = createComponents(print);
+  if (variant === "headingsAsParagraph") {
+    const { p } = base;
+    // The sr-only footnote heading stays dropped (see `h2` in `createComponents`).
+    const h2 = ({ node: _node, id, children }: Tag<"h2">) =>
+      id === "footnote-label" ? null : <p {...{ children }} className={PARAGRAPH_CLASS} />;
+    return { ...base, h1: p, h2, h3: p, h4: p, h5: p, h6: p };
+  }
+  if (variant === "inlineOnly") {
+    return {
+      a: base.a,
+      code: base.code,
+      img: base.img,
+      p: ({ node: _node, children }: Tag<"p">) => <>{children} </>,
+    };
+  }
+  return base;
+}
+
+const COMPONENTS: Record<"screen" | "print", Record<MarkdownVariant, Components>> = {
+  screen: {
+    block: createComponents(false),
+    headingsAsParagraph: createVariantComponents(false, "headingsAsParagraph"),
+    inlineOnly: createVariantComponents(false, "inlineOnly"),
+  },
+  print: {
+    block: createComponents(true),
+    headingsAsParagraph: createVariantComponents(true, "headingsAsParagraph"),
+    inlineOnly: createVariantComponents(true, "inlineOnly"),
+  },
+};
 
 const REMARK_PLUGINS = [remarkGfm];
 
 /** `urlTransform` runs before `components`; both apply the same allow-list. */
 const urlTransform = (url: string): string => (isAllowedHref(url) ? url.trim() : "");
 
-function widthKey(width: ReturnType<typeof useBlockEnvironment>["width"]): string {
+/**
+ * Draws markdown text without a card or settlement: for blocks that show markdown inside their
+ * own chrome (callout, image caption, notes). `variant` picks what may appear (see
+ * `MarkdownVariant`); `target` only changes how `pre` and tables fit the page.
+ */
+export function MarkdownContent({
+  content,
+  variant = "block",
+  target = "screen",
+}: {
+  content: string;
+  variant?: MarkdownVariant;
+  target?: "screen" | "print";
+}) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={REMARK_PLUGINS}
+      skipHtml
+      components={COMPONENTS[target === "print" ? "print" : "screen"][variant]}
+      urlTransform={urlTransform}
+      {...(variant === "inlineOnly"
+        ? { allowedElements: INLINE_ELEMENTS as unknown as string[], unwrapDisallowed: true }
+        : {})}
+    >
+      {content}
+    </ReactMarkdown>
+  );
+}
+
+function widthKey(width:ReturnType<typeof useBlockEnvironment>["width"]): string {
   return width.kind === "grid" ? `grid:${width.span}` : `flow:${width.width}`;
 }
 
@@ -200,14 +273,7 @@ export function Markdown({
         </p>
       ) : (
         <div data-distill-settled={status} className="ds:min-w-0 ds:max-w-full">
-          <ReactMarkdown
-            remarkPlugins={REMARK_PLUGINS}
-            skipHtml
-            components={target === "print" ? PRINT_COMPONENTS : SCREEN_COMPONENTS}
-            urlTransform={urlTransform}
-          >
-            {content}
-          </ReactMarkdown>
+          <MarkdownContent content={content} target={target} />
         </div>
       )}
     </Card>
