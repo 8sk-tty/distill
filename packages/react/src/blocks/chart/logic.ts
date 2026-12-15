@@ -205,6 +205,8 @@ export function decideChartView(input: {
   chartType: string;
   data: DatasetState | undefined;
   allHidden?: boolean;
+  /** Pie / donut: no row can become a slice (all null / 0 / negative / not a number). Nothing was switched off, so it is empty. */
+  nothingToDraw?: boolean;
 }): ChartView {
   const { chartType, data } = input;
   if (!isSupportedChartType(chartType))
@@ -215,6 +217,7 @@ export function decideChartView(input: {
   if (data.status === "error") return { view: "error", reason: "data", settle: "error" };
   if (data.status === "loading") return { view: "loading", settle: undefined };
   if (data.status === "empty" || data.rows.length === 0) return { view: "empty", settle: "empty" };
+  if (input.nothingToDraw === true) return { view: "empty", settle: "empty" };
   // Nothing is painted, so there is nothing to wait for.
   if (input.allHidden === true) return { view: "all-hidden", settle: "success" };
   return { view: "chart", settle: undefined };

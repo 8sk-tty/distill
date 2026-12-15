@@ -142,9 +142,17 @@ export function Chart(props: BlockComponentProps<unknown>) {
         })
       : { slices: [], skipped: 0 };
   const drawnSlices = pie.slices.filter((sl) => !sl.hidden);
-  // Everything is switched off (or, for pie / donut, nothing can be drawn): the figure gives way to a message.
-  const allHidden = isPie ? drawnSlices.length === 0 : isAllHidden(fields, hidden);
-  const decision = decideChartView({ chartType: cp.chartType, data, allHidden });
+  // Everything is switched off: the figure gives way to a message. A pie / donut with no slice at all (no
+  // row has a value above 0) has nothing switched off, so it is an empty chart, not an all-hidden one.
+  const allHidden = isPie
+    ? pie.slices.length > 0 && drawnSlices.length === 0
+    : isAllHidden(fields, hidden);
+  const decision = decideChartView({
+    chartType: cp.chartType,
+    data,
+    allHidden,
+    nothingToDraw: isPie && pie.slices.length === 0,
+  });
   // What the settle check waits for: one Recharts group per drawn series (pie / donut: the one pie group).
   const paintedGroups = isPie ? (drawnSlices.length > 0 ? 1 : 0) : seriesWithPoints;
 

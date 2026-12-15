@@ -252,7 +252,7 @@ describe("pie / donut markup", () => {
     expect(html).not.toContain("data-distill-chart-center");
   });
 
-  test("rows that are all 0 / null leave nothing to draw: the 'nothing to show' message, no legend entries", () => {
+  test("rows that are all 0 / null leave nothing to draw: the empty view and an empty settle, not 'all hidden'", () => {
     const html = renderChart({
       props: pieProps,
       columns: regionColumns,
@@ -261,9 +261,40 @@ describe("pie / donut markup", () => {
         { region: "b", sales: null, share: 0 },
       ],
     });
-    // the same message as the all-hidden case; slices that are not drawn get no legend entry
-    expect(html).toContain(getMessages("ja-JP").allSeriesHidden);
+    expect(html).toContain(getMessages("ja-JP").empty);
+    expect(html).not.toContain(getMessages("ja-JP").allSeriesHidden);
+    expect(html).toContain('data-distill-settled="empty"');
     expect(legendButtons(html).length).toBe(0);
+    expect(html).not.toContain("<ul");
+  });
+
+  test("decideChartView: nothing drawable is empty, and wins over all-hidden; error and unsupported still win over it", () => {
+    const data = {
+      kind: "inline",
+      status: "ready",
+      columns: regionColumns,
+      rows: regionRows,
+    } as never;
+    expect(decideChartView({ chartType: "pie", data, nothingToDraw: true })).toEqual({
+      view: "empty",
+      settle: "empty",
+    });
+    expect(
+      decideChartView({ chartType: "pie", data, nothingToDraw: true, allHidden: true }).view,
+    ).toBe("empty");
+    expect(decideChartView({ chartType: "scatter", data, nothingToDraw: true }).view).toBe("error");
+  });
+
+  test("slices that exist but are all hidden are still 'all hidden' (nothing to draw is only for no slices)", () => {
+    const html = renderChart({
+      props: pieProps,
+      columns: regionColumns,
+      rows: regionRows,
+      hiddenSeries: ["東", "西", "北", "南"],
+    });
+    expect(html).toContain(getMessages("ja-JP").allSeriesHidden);
+    expect(html).toContain('data-distill-settled="success"');
+    expect(legendButtons(html).length).toBe(4);
   });
 
   test("unsupported types stay unsupported (scatter)", () => {
