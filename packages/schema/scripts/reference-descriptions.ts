@@ -403,7 +403,7 @@ export const descriptions: Readonly<Texts> = {
           groupBy:
             "行を列の値でまとめて見出しを付ける。並びは `field` の列で並べ替えたあと、`defaultSort` を各グループの中に使う",
           conditionalFormats:
-            "セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。列が無い規則は `column_not_found`、列の型に合わない条件・`tone` の無い `tone` 形式・`max` の無い、または `min` が `max` 以上の `bar` 形式は `conditional_format_invalid` を出して、その規則だけ取り除く（厳格モードではエラー）",
+            "セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。列が無い規則は `column_not_found`、列の型に合わない条件・`tone` の無い `tone` 形式・`max` の無い、`min` が `max` 以上の、`target` が `row` の `bar` 形式は `conditional_format_invalid` を出して、その規則だけ取り除く（厳格モードではエラー）",
           rowDetail:
             "行を開くと出す詳細。`columns` の列を縦に並べる。ref のデータセットでは使えない",
         }),
@@ -415,20 +415,23 @@ export const descriptions: Readonly<Texts> = {
         }),
         ...fields(`${table}/properties/groupBy/properties/subtotals/items`, {
           group: "小計を付けるグループの値。`field` の列の値と同じ値で書く",
-          values: "列の `key` ごとの小計の値。列の `format` で整形する",
+          values:
+            "列の `key` ごとの小計の値。列の `format` で整形する。データセットに無い列は `column_not_found` を出して、その値だけ取り除く（`totalRow` の `values` と同じ）",
         }),
         ...fields(`${table}/properties/conditionalFormats/items`, {
           column: "条件を見る列の `key`",
           when: "条件。`op` が `between` のときは `value` に [下限, 上限] の 2 つの数値を書く（両端を含む）。`gt` `gte` `lt` `lte` は数値の列だけで使える",
           style: "色付けの方法。`tone` は色、`bar` はセルにデータバーを出す。省略時は `tone`",
           tone: "`style` が `tone` のときの色の意味。省略時は `emphasis`",
-          target: "色を付ける範囲。`cell` はその列のセル、`row` は行全体。省略時は `cell`",
+          target:
+            "色を付ける範囲。`cell` はその列のセル、`row` は行全体。省略時は `cell`。`bar` は `cell` だけ（`row` と書くと規則が取り除かれる）",
           max: "`style` が `bar` のときの、バーが満杯になる値。`bar` では必須",
           min: "`style` が `bar` のときの、バーが空になる値。省略時は 0",
         }),
         ...fields(`${table}/properties/conditionalFormats/items/properties/when/anyOf/0`, {
           op: "比べ方。`eq` 等しい、`ne` 等しくない、`gt` より大きい、`gte` 以上、`lt` より小さい、`lte` 以下",
-          value: "比べる値（文字列か数値）",
+          value:
+            "比べる値（文字列か数値）。date・datetime の列は時刻の瞬間で比べる（日付だけの値は UTC の 0 時として）",
         }),
         ...fields(`${table}/properties/conditionalFormats/items/properties/when/anyOf/1`, {
           op: "`between`（下限以上、上限以下）",

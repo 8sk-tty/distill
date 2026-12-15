@@ -585,6 +585,24 @@ const SEMANTIC: Record<string, Expectation> = {
   "filter-default-date-impossible": defaultRemoved(),
   "table-total-row-unknown-column": totalRowKeeps(["amount"]),
   "table-total-row-prototype-keys": totalRowKeeps(["amount"]),
+  // A subtotal's `values` are checked like `totalRow.values` (m3.md 3.11): the unknown key goes
+  // (forward, so a warning), the subtotal and its other values stay.
+  "table-subtotal-unknown-column": {
+    outcome: "diagnostic",
+    codes: ["column_not_found"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect((propsOfBlock(r, "t").groupBy as { subtotals: object[] }).subtotals).toEqual([
+        { group: "east", values: { sales: 220 } },
+        { group: "west", values: {} },
+      ]);
+      const at = ["root", "children", 0, "props", "groupBy", "subtotals"];
+      expect(diagnosticsOf(r, "column_not_found")).toEqual([
+        ["warning", [...at, 0, "values", "revnue"]],
+        ["warning", [...at, 1, "values", "revnue"]],
+      ]);
+    },
+  },
 
   "duplicate-id": {
     outcome: "fallback",
@@ -740,6 +758,12 @@ const SEMANTIC: Record<string, Expectation> = {
   "conditional-format-bar-range": formatsBecome(
     "conditional_format_invalid",
     [{ column: "cost", when: { op: "gt", value: 1 }, style: "bar", max: 100, min: 10 }],
+    [[...FORMAT_PATH, 0]],
+  ),
+  // m3.md 3.11: `bar` is for a cell only, so a bar rule aimed at a row is dropped whole.
+  "conditional-format-bar-row-target": formatsBecome(
+    "conditional_format_invalid",
+    [{ column: "cost", when: { op: "gt", value: 1 }, style: "bar", max: 100, target: "cell" }],
     [[...FORMAT_PATH, 0]],
   ),
   "conditional-format-string-gt": formatsBecome(
@@ -984,5 +1008,32 @@ describe("callout original (m3.md 3.18)", () => {
     // 10,000 emoji are 20,000 code points (20,000 + 10,000 UTF-16 units).
     expect(safeParseDocument(callout("😀".repeat(20_000))).diagnostics).toEqual([]);
     expect(safeParseDocument(callout("😀".repeat(20_001))).diagnostics).toHaveLength(1);
+  });
+  test("emoji in several texts add up as code points, the way applyBlockEdit counts them", () => {
+    // 10,000 emoji plus "a" is 10,001 code points: well under the limit, although the emoji
+    // alone are 20,000 UTF-16 units and the total would be 20,001 if each one counted twice.
+    const insight = (summary: string, highlight: string) => ({
+      version: "1",
+      meta: { title: "t" },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [
+          {
+            id: "i",
+            type: "insight",
+            props: {
+              summary: "edited",
+              reviewStatus: "edited",
+              original: { summary, highlights: [{ text: highlight }] },
+            },
+          },
+        ],
+      },
+    });
+    expect(safeParseDocument(insight("😀".repeat(10_000), "a")).diagnostics).toEqual([]);
+    // Right at the limit: 19,999 emoji + "a" is 20,000 code points; one more emoji is over.
+    expect(safeParseDocument(insight("😀".repeat(19_999), "a")).diagnostics).toEqual([]);
+    expect(safeParseDocument(insight("😀".repeat(20_000), "a")).diagnostics).toHaveLength(1);
   });
 });

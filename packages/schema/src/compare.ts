@@ -12,7 +12,8 @@
 //   - boolean:  eq, ne. The value is a boolean, or the strings "true" / "false" (a conditional format
 //               can only hold a string or a number).
 //   - date / datetime: eq, ne, in, gt, gte, lt, lte, compared as instants (`Date.parse`), so
-//               "09:00+09:00" is before "01:00Z" of the same day.
+//               "09:00+09:00" is before "01:00Z" of the same day, and a date alone is UTC midnight
+//               (m3.md 3.11 says the same; it does not compare the ISO strings).
 //   - `eq null` / `ne null` (on every type) ask whether the cell is missing.
 //
 // Sorting (`sortRows`) is the table's own comparator, ported from the react package: missing cells go

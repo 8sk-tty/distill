@@ -386,6 +386,23 @@ describe("matchOp", () => {
     expect(matchOp("ne", "boolean", false, "true")).toBe(true);
   });
 
+  test("datetimes compare as instants, whatever the offset (m3.md 3.11)", () => {
+    // 09:00+09:00 is 00:00Z: before 01:00Z by instant, although the strings sort the other way.
+    expect(matchOp("lt", "datetime", "2024-01-01T09:00:00+09:00", "2024-01-01T01:00:00Z")).toBe(
+      true,
+    );
+    expect(matchOp("gt", "datetime", "2024-01-01T09:00:00+09:00", "2024-01-01T01:00:00Z")).toBe(
+      false,
+    );
+    // The same instant written with two offsets is equal.
+    expect(matchOp("eq", "datetime", "2024-01-01T09:00:00+09:00", "2024-01-01T00:00:00Z")).toBe(
+      true,
+    );
+    // A date alone is UTC midnight.
+    expect(matchOp("eq", "date", "2024-01-01", "2024-01-01")).toBe(true);
+    expect(matchOp("lt", "date", "2024-01-01", "2024-01-02")).toBe(true);
+  });
+
   test("a missing cell matches nothing but eq null", () => {
     expect(matchOp("ne", "number", null, 1)).toBe(false);
     expect(matchOp("eq", "number", undefined, null)).toBe(true);

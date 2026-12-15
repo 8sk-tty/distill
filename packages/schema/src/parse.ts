@@ -1271,10 +1271,11 @@ function pathArray(nodePath: string): DiagnosticPath {
 /** The most characters a saved `original` may hold in total (m3.md 3.17); the same limit as `applyBlockEdit`. */
 const ORIGINAL_MAX = 20_000;
 
-/** Code points of `text`, counting no further than `limit + 1`. */
+/**
+ * Code points of `text`, counting no further than `limit + 1`. Always code points, never UTF-16
+ * units, so that this and `applyBlockEdit` (which counts code points) agree on what is too large.
+ */
 function codePointCount(text: string, limit: number): number {
-  // A UTF-16 length is at least the code point count: a short string cannot be over the limit.
-  if (text.length <= limit) return text.length;
   let n = 0;
   for (const _ of text) if (++n > limit) break;
   return n;
@@ -1336,6 +1337,7 @@ function conditionalFormatProblem(rule: ConditionalFormat, type: ColumnType): st
   if (problem !== undefined) return problem;
   if ((rule.style ?? "tone") === "tone")
     return rule.tone === undefined ? 'style "tone" needs a tone' : undefined;
+  if (rule.target === "row") return 'style "bar" is for a cell only (target "row")';
   if (rule.max === undefined) return 'style "bar" needs a max';
   const min = rule.min ?? 0;
   return min < rule.max
@@ -1345,7 +1347,8 @@ function conditionalFormatProblem(rule: ConditionalFormat, type: ColumnType): st
 
 /**
  * Conditional formats, `rowDetail` and `groupBy` against the table's columns (m3.md 3.11): each
- * rule or column that cannot apply is dropped on its own (a rule is dropped whole).
+ * rule or column that cannot apply is dropped on its own (a rule is dropped whole). A subtotal's
+ * `values` are checked like `totalRow.values`: an unknown column is dropped, the subtotal stays.
  */
 function checkTableOptions(
   ctx: Ctx,
@@ -1402,6 +1405,14 @@ function checkTableOptions(
     missing(["groupBy", "field"], props.groupBy.field, "the grouping");
     delete props.groupBy;
   }
+
+  props.groupBy?.subtotals?.forEach((subtotal, i) => {
+    for (const key of Object.keys(subtotal.values)) {
+      if (typeOf.has(key)) continue;
+      missing(["groupBy", "subtotals", i, "values", key], key, "a subtotal");
+      delete subtotal.values[key];
+    }
+  });
 }
 
 /** Semantic checks over the validated tree. Returns the (possibly replaced) node. */
