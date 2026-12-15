@@ -381,9 +381,9 @@ export interface ChartProps {
   stacked: boolean;
   /** pie / donut: the column that holds the percent of each slice (never computed here). */
   percentField: string | undefined;
-  /** donut: a number the document puts in the middle. */
+  /** donut: a number the document puts in the middle; `value: null` (the schema allows it) shows the missing-value mark. */
   centerValue:
-    | { value: number; label?: string | undefined; format?: Format | undefined }
+    | { value: number | null; label?: string | undefined; format?: Format | undefined }
     | undefined;
   /** Replaces the automatic alt text. */
   alt: string | undefined;
@@ -406,9 +406,11 @@ export function readChartProps(raw: unknown): ChartProps {
 function readCenterValue(raw: unknown): ChartProps["centerValue"] {
   if (typeof raw !== "object" || raw === null) return undefined;
   const c = raw as Record<string, unknown>;
-  if (typeof c.value !== "number" || !Number.isFinite(c.value)) return undefined;
+  // `value: number | null` (null = the batch could not compute it): the label and the missing-value mark still show.
+  // A value that is neither (absent, a string) is not a centre value at all.
+  if (c.value !== null && typeof c.value !== "number") return undefined;
   return {
-    value: c.value,
+    value: typeof c.value === "number" && Number.isFinite(c.value) ? c.value : null,
     label: typeof c.label === "string" ? c.label : undefined,
     format: typeof c.format === "object" && c.format !== null ? (c.format as Format) : undefined,
   };

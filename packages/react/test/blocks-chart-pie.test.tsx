@@ -361,6 +361,29 @@ describe("pie / donut markup", () => {
     expect(html).toContain(format.number(1000, { style: "currency", currency: "JPY" }));
   });
 
+  test("a null centre value still shows its label and the missing-value mark (schema: number | null)", () => {
+    const html = renderChart({
+      props: { ...donutProps, centerValue: { value: null, label: "合計" } },
+      columns: regionColumns,
+      rows: regionRows,
+    });
+    const centre = /<div[^>]*data-distill-chart-center[^>]*>(.*?)<\/div>/.exec(html);
+    expect(centre).not.toBeNull();
+    expect(centre?.[1]).toContain(format.number(null));
+    expect(centre?.[1]).toContain("合計");
+  });
+
+  test("a centre value that is not a number or null (missing, a string) draws no centre", () => {
+    for (const centerValue of [{ label: "合計" }, { value: "1000", label: "合計" }, "x"]) {
+      const html = renderChart({
+        props: { ...donutProps, centerValue },
+        columns: regionColumns,
+        rows: regionRows,
+      });
+      expect(html).not.toContain("data-distill-chart-center");
+    }
+  });
+
   test("a donut without centerValue has no centre element", () => {
     const html = renderChart({
       props: { ...donutProps, centerValue: undefined },
