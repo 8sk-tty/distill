@@ -228,13 +228,15 @@ function ToggleButton({ toggle, rowHeight }: { toggle: DetailToggle; rowHeight: 
       aria-expanded={toggle.expanded}
       aria-controls={toggle.controls}
       aria-label={toggle.label}
-      className={`ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:align-middle ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
-      // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding.
+      className={`ds:absolute ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
+      // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding. It is
+      // out of the flow (the cell is its containing block) so that it cannot stretch the row's line box: a
+      // 1px taller row than `rowHeightPx` would drift the virtualizer's offsets (S3).
       style={{
         minHeight: MIN_TOUCH_TARGET_PX,
         minWidth: MIN_TOUCH_TARGET_PX,
-        marginBlock: (rowHeight - MIN_TOUCH_TARGET_PX) / 2,
-        marginInlineStart: -12,
+        insetBlockStart: (rowHeight - MIN_TOUCH_TARGET_PX) / 2,
+        insetInlineStart: 0,
       }}
     >
       <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:text-center">
@@ -288,7 +290,7 @@ export function DataRow({
           // The toggle sticks out of the row: nothing may clip it, so the text clips itself.
           hasToggle ? base.replace("ds:truncate", "ds:overflow-visible") : base,
           look?.tone ? TONE_CLASS[look.tone] : "",
-          look?.bar !== undefined && left === undefined ? "ds:relative" : "",
+          (look?.bar !== undefined || hasToggle) && left === undefined ? "ds:relative" : "",
         ]
           .filter(Boolean)
           .join(" ");
@@ -314,7 +316,7 @@ export function DataRow({
             )}
             {hasToggle && <ToggleButton toggle={toggle} rowHeight={rowHeight} />}
             {hasToggle ? (
-              <span className="ds:inline-block ds:max-w-[calc(100%-32px)] ds:truncate ds:align-middle">
+              <span className="ds:ms-[32px] ds:inline-block ds:max-w-[calc(100%-32px)] ds:truncate ds:align-middle">
                 <CellText column={column} text={text} />
               </span>
             ) : (
