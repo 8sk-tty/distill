@@ -132,6 +132,34 @@ function fieldRemoved(id: string, code: DiagnosticCode, field: string): Expectat
   };
 }
 
+const propsOfBlock = (r: Parsed, id: string) =>
+  (blockById(r, id) as { props?: Record<string, unknown> }).props ?? {};
+
+/** The diagnostics of one code, as [severity, path]. */
+function diagnosticsOf(r: Parsed, code: DiagnosticCode) {
+  return r.diagnostics.filter((d) => d.code === code).map((d) => [d.severity, d.path]);
+}
+
+/** The block is kept; `conditionalFormats` (and optionally `rowDetail`) end up as given. */
+function formatsBecome(
+  code: DiagnosticCode,
+  formats: object[] | undefined,
+  paths: (string | number)[][],
+): Expectation {
+  return {
+    outcome: "diagnostic",
+    codes: [code],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(propsOfBlock(r, "t").conditionalFormats).toEqual(formats);
+      expect(diagnosticsOf(r, code)).toEqual(paths.map((p) => ["warning", p]));
+    },
+  };
+}
+
+const FORMAT_PATH = ["root", "children", 0, "props", "conditionalFormats"];
+const SALES_GT_1_TONE = { column: "sales", when: { op: "gt", value: 1 }, tone: "positive" };
+
 /** The whole block falls back to the invalid-block display. */
 const blockFallsBack: Expectation = {
   outcome: "fallback",
@@ -446,7 +474,8 @@ const INVALID: Record<string, Expectation> = {
   "table-mobile-unknown": propsBecome("t", "field_dropped", {}),
   "table-csv-not-boolean": propsBecome("t", "field_dropped", {}),
 
-  // M3 shapes (C1a). Semantic M3 codes (refs, transform, conditional formats, chart options) are C1b.
+  // M3 shapes (C1a). The semantic M3 codes (refs, transform, conditional formats, chart options) are
+  // in SEMANTIC below.
   "theme-color-css-injection": themeBecomes("field_dropped", { colorScheme: "dark" }),
   "theme-palette-13": themeBecomes("field_dropped", { colorScheme: "dark" }),
   "theme-preset-unknown": themeBecomes("unknown_value", { colorScheme: "dark" }),
@@ -476,6 +505,69 @@ const INVALID: Record<string, Expectation> = {
     check: (r) =>
       expect((blockById(r, "s") as { props?: object }).props).toEqual({ collapsible: true }),
   },
+  "footnote-lone-cr": fieldRemoved("a", "field_dropped", "footnote"),
+
+  // An unknown value in a union (a newer `when.op`) is `unknown_value`, and costs only its entry.
+  "table-conditional-format-op-unknown": {
+    outcome: "dropped",
+    codes: ["unknown_value"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(propsOfBlock(r, "t").conditionalFormats).toEqual([
+        { column: "sales", when: { op: "gt", value: 100 }, tone: "positive" },
+      ]);
+      expect(diagnosticsOf(r, "unknown_value")).toEqual([
+        ["warning", ["root", "children", 0, "props", "conditionalFormats", 0]],
+      ]);
+    },
+  },
+  "table-conditional-format-entry-invalid": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["t", "sibling"],
+    check: (r) =>
+      expect(propsOfBlock(r, "t").conditionalFormats).toEqual([
+        { column: "sales", when: { op: "gt", value: 100 }, tone: "positive" },
+      ]),
+  },
+  // An invalid v0.3 display option costs only that option; the block and its other options stay.
+  "table-group-by-invalid": propsBecome("t", "field_dropped", { columns: ["month"] }),
+  "table-row-detail-invalid": propsBecome("t", "field_dropped", {}),
+  "table-subtotal-value-invalid": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      // Any invalid subtotal value is dropped on its own (a column named "format" is not special).
+      expect((propsOfBlock(r, "t").groupBy as { subtotals: object[] }).subtotals).toEqual([
+        { group: "east", values: { sales: 220 } },
+        { group: "west", values: { sales: 90 } },
+      ]);
+      expect(diagnosticsOf(r, "field_dropped").map((d) => d[1])).toEqual([
+        ["root", "children", 0, "props", "groupBy", "subtotals", 0, "values", "cost"],
+        ["root", "children", 0, "props", "groupBy", "subtotals", 1, "values", "format"],
+      ]);
+    },
+  },
+  "chart-reference-lines-invalid": propsBecome("c", "field_dropped", {
+    chartType: "bar",
+    x: "month",
+    series: [{ field: "sales" }],
+  }),
+  "chart-series-type-unknown": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["c", "sibling"],
+    check: (r) =>
+      expect(propsOfBlock(r, "c").series).toEqual([{ field: "sales" }, { field: "cost" }]),
+  },
+  "kpi-target-invalid": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["k", "sibling"],
+    check: (r) =>
+      expect((propsOfBlock(r, "k").items as object[])[0]).toEqual({ label: "Sales", value: 1 }),
+  },
 };
 
 const SEMANTIC: Record<string, Expectation> = {
@@ -493,6 +585,24 @@ const SEMANTIC: Record<string, Expectation> = {
   "filter-default-date-impossible": defaultRemoved(),
   "table-total-row-unknown-column": totalRowKeeps(["amount"]),
   "table-total-row-prototype-keys": totalRowKeeps(["amount"]),
+  // A subtotal's `values` are checked like `totalRow.values` (m3.md 3.11): the unknown key goes
+  // (forward, so a warning), the subtotal and its other values stay.
+  "table-subtotal-unknown-column": {
+    outcome: "diagnostic",
+    codes: ["column_not_found"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect((propsOfBlock(r, "t").groupBy as { subtotals: object[] }).subtotals).toEqual([
+        { group: "east", values: { sales: 220 } },
+        { group: "west", values: {} },
+      ]);
+      const at = ["root", "children", 0, "props", "groupBy", "subtotals"];
+      expect(diagnosticsOf(r, "column_not_found")).toEqual([
+        ["warning", [...at, 0, "values", "revnue"]],
+        ["warning", [...at, 1, "values", "revnue"]],
+      ]);
+    },
+  },
 
   "duplicate-id": {
     outcome: "fallback",
@@ -569,6 +679,175 @@ const SEMANTIC: Record<string, Expectation> = {
     codes: ["renderer_too_old"],
     options: { rendererVersion: "0.1.5" },
     check: (r) => expect(r.rendererSatisfied).toBe(false),
+  },
+
+  // M3 (C1b): references, transform, conditional formats and chart options. Tolerant mode drops the
+  // smallest part and warns; strict mode reports the same findings as errors (the loop below).
+  "insight-ref-not-found": {
+    outcome: "diagnostic",
+    codes: ["insight_ref_not_found"],
+    ok: ["i", "src", "sibling"],
+    check: (r) => {
+      expect(propsOfBlock(r, "i").refs).toEqual([{ blockId: "src", label: "Source" }]);
+      // Paths use the indices of the document as written.
+      expect(diagnosticsOf(r, "insight_ref_not_found")).toEqual([
+        ["warning", ["root", "children", 1, "props", "refs", 1, "blockId"]],
+        ["warning", ["root", "children", 1, "props", "refs", 2, "blockId"]],
+      ]);
+    },
+  },
+  "insight-original-too-large": {
+    outcome: "dropped",
+    codes: ["field_dropped"],
+    ok: ["i", "sibling"],
+    check: (r) => {
+      expect(propsOfBlock(r, "i")).toEqual({ summary: "edited", reviewStatus: "edited" });
+      expect(diagnosticsOf(r, "field_dropped")).toEqual([
+        ["warning", ["root", "children", 0, "props", "original"]],
+      ]);
+    },
+  },
+  "transform-on-ref": {
+    outcome: "diagnostic",
+    codes: ["transform_invalid"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(blockById(r, "t")).not.toHaveProperty("transform");
+      expect(diagnosticsOf(r, "transform_invalid")).toEqual([
+        ["warning", ["root", "children", 0, "transform"]],
+      ]);
+    },
+  },
+  "transform-type-mismatch": {
+    outcome: "diagnostic",
+    codes: ["transform_invalid"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(blockById(r, "t").transform).toEqual({
+        filter: [{ field: "sales", op: "eq", value: 100 }],
+        limit: 2,
+      });
+      expect(diagnosticsOf(r, "transform_invalid")).toEqual(
+        [0, 2, 3].map((i) => ["warning", ["root", "children", 0, "transform", "filter", i]]),
+      );
+    },
+  },
+  "transform-unknown-column": {
+    outcome: "diagnostic",
+    codes: ["column_not_found"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      expect(blockById(r, "t").transform).toEqual({
+        filter: [{ field: "sales", op: "gt", value: 1 }],
+        sort: [{ field: "sales", dir: "desc" }],
+        pick: ["month", "sales"],
+      });
+      const t = ["root", "children", 0, "transform"];
+      expect(diagnosticsOf(r, "column_not_found")).toEqual([
+        ["warning", [...t, "filter", 0, "field"]],
+        ["warning", [...t, "sort", 0, "field"]],
+        ["warning", [...t, "pick", 1]],
+      ]);
+    },
+  },
+  "conditional-format-bar-no-max": formatsBecome(
+    "conditional_format_invalid",
+    [{ column: "cost", when: { op: "gt", value: 1 }, style: "bar", max: 100 }],
+    [[...FORMAT_PATH, 0]],
+  ),
+  "conditional-format-bar-range": formatsBecome(
+    "conditional_format_invalid",
+    [{ column: "cost", when: { op: "gt", value: 1 }, style: "bar", max: 100, min: 10 }],
+    [[...FORMAT_PATH, 0]],
+  ),
+  // m3.md 3.11: `bar` is for a cell only, so a bar rule aimed at a row is dropped whole.
+  "conditional-format-bar-row-target": formatsBecome(
+    "conditional_format_invalid",
+    [{ column: "cost", when: { op: "gt", value: 1 }, style: "bar", max: 100, target: "cell" }],
+    [[...FORMAT_PATH, 0]],
+  ),
+  "conditional-format-string-gt": formatsBecome(
+    "conditional_format_invalid",
+    [{ column: "sales", when: { op: "gt", value: 100 }, tone: "positive" }],
+    [[...FORMAT_PATH, 0]],
+  ),
+  "conditional-format-between-reversed": formatsBecome(
+    "conditional_format_invalid",
+    [{ column: "sales", when: { op: "between", value: [100, 200] }, tone: "warning" }],
+    [[...FORMAT_PATH, 0]],
+  ),
+  "conditional-format-tone-missing": formatsBecome(
+    "conditional_format_invalid",
+    [{ column: "sales", when: { op: "gt", value: 1 }, tone: "negative" }],
+    [
+      [...FORMAT_PATH, 0],
+      [...FORMAT_PATH, 1],
+    ],
+  ),
+  "conditional-format-unknown-column": {
+    outcome: "diagnostic",
+    codes: ["column_not_found"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      const props = propsOfBlock(r, "t");
+      expect(props.conditionalFormats).toEqual([SALES_GT_1_TONE]);
+      expect(props.rowDetail).toEqual({ columns: ["cost"] });
+      expect(diagnosticsOf(r, "column_not_found")).toEqual([
+        ["warning", [...FORMAT_PATH, 0, "column"]],
+        ["warning", ["root", "children", 0, "props", "rowDetail", "columns", 0]],
+      ]);
+    },
+  },
+  "chart-pie-two-series": {
+    outcome: "diagnostic",
+    codes: ["chart_option_ignored"],
+    ok: ["c", "sibling"],
+    check: (r) => {
+      expect(propsOfBlock(r, "c").series).toEqual([{ field: "sales" }]);
+      expect(diagnosticsOf(r, "chart_option_ignored")).toEqual([
+        ["warning", ["root", "children", 0, "props", "series", 1]],
+      ]);
+    },
+  },
+  "chart-pie-center-value": {
+    outcome: "diagnostic",
+    codes: ["chart_option_ignored"],
+    ok: ["c", "sibling"],
+    check: (r) => {
+      expect(propsOfBlock(r, "c")).toEqual({
+        chartType: "pie",
+        x: "region",
+        series: [{ field: "sales" }],
+      });
+      expect(diagnosticsOf(r, "chart_option_ignored")).toEqual([
+        ["warning", ["root", "children", 0, "props", "centerValue"]],
+      ]);
+    },
+  },
+  "chart-type-on-pie": {
+    outcome: "diagnostic",
+    codes: ["chart_option_ignored"],
+    ok: ["c", "sibling"],
+    check: (r) => {
+      expect(propsOfBlock(r, "c")).toEqual({
+        chartType: "donut",
+        x: "region",
+        series: [{ field: "sales" }],
+      });
+      const p = ["root", "children", 0, "props"];
+      expect(diagnosticsOf(r, "chart_option_ignored").map((d) => d[1])).toEqual([
+        [...p, "series", 0, "type"],
+        [...p, "series", 0, "axis"],
+        [...p, "referenceLines"],
+        [...p, "annotations"],
+      ]);
+    },
+  },
+  "chart-series-type-on-scatter": {
+    outcome: "diagnostic",
+    codes: ["chart_option_ignored"],
+    ok: ["c", "sibling"],
+    check: (r) => expect(propsOfBlock(r, "c").series).toEqual([{ field: "cost" }]),
   },
 };
 
@@ -697,5 +976,64 @@ describe("minRenderer", () => {
   test("undefined when no renderer version is given", () => {
     const r = safeParseDocument(loadFixture("semantic", "min-renderer"));
     expect(r.success && r.rendererSatisfied).toBeUndefined();
+  });
+});
+
+describe("callout original (m3.md 3.18)", () => {
+  const callout = (original: string) => ({
+    version: "1",
+    meta: { title: "t" },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        {
+          id: "c",
+          type: "callout",
+          props: { body: "edited", reviewStatus: "edited", original: { body: original } },
+        },
+      ],
+    },
+  });
+  test("20,000 characters are kept; one more drops only `original`", () => {
+    expect(safeParseDocument(callout("あ".repeat(20_000))).diagnostics).toEqual([]);
+    const over = safeParseDocument(callout("あ".repeat(20_001)));
+    expect(over.diagnostics.map((d) => [d.code, d.severity, d.path])).toEqual([
+      ["field_dropped", "warning", ["root", "children", 0, "props", "original"]],
+    ]);
+    const strict = safeParseDocument(callout("あ".repeat(20_001)), { strict: true });
+    expect(strict.diagnostics.map((d) => d.severity)).toEqual(["error"]);
+  });
+  test("counts code points, not UTF-16 units", () => {
+    // 10,000 emoji are 20,000 code points (20,000 + 10,000 UTF-16 units).
+    expect(safeParseDocument(callout("😀".repeat(20_000))).diagnostics).toEqual([]);
+    expect(safeParseDocument(callout("😀".repeat(20_001))).diagnostics).toHaveLength(1);
+  });
+  test("emoji in several texts add up as code points, the way applyBlockEdit counts them", () => {
+    // 10,000 emoji plus "a" is 10,001 code points: well under the limit, although the emoji
+    // alone are 20,000 UTF-16 units and the total would be 20,001 if each one counted twice.
+    const insight = (summary: string, highlight: string) => ({
+      version: "1",
+      meta: { title: "t" },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [
+          {
+            id: "i",
+            type: "insight",
+            props: {
+              summary: "edited",
+              reviewStatus: "edited",
+              original: { summary, highlights: [{ text: highlight }] },
+            },
+          },
+        ],
+      },
+    });
+    expect(safeParseDocument(insight("😀".repeat(10_000), "a")).diagnostics).toEqual([]);
+    // Right at the limit: 19,999 emoji + "a" is 20,000 code points; one more emoji is over.
+    expect(safeParseDocument(insight("😀".repeat(19_999), "a")).diagnostics).toEqual([]);
+    expect(safeParseDocument(insight("😀".repeat(20_000), "a")).diagnostics).toHaveLength(1);
   });
 });

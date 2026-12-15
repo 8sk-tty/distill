@@ -21,7 +21,7 @@
 | `body` | string | ✓ | 1〜10000 文字 | 本文（1〜10000 文字）。`format` が `markdown` のときは markdown（生の HTML は無効） |
 | `format` | `"text"` \| `"markdown"` |  |  | 本文の形式。`text` か `markdown`。省略時は `text` |
 | `reviewStatus` | `"ai"` \| `"reviewed"` \| `"edited"` |  |  | 文章の出どころ。`ai` は AI が書いたまま、`reviewed` は人が確認した、`edited` は人が直した。省略時は `ai` |
-| `original` | object |  |  | 人が直す前の AI の文章。画面には出さない |
+| `original` | object |  |  | 人が直す前の AI の文章。画面には出さない。20,000 文字を超えると、取り除いて警告する（厳格モードではエラー） |
 
 ## `props.original`
 

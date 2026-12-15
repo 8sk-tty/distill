@@ -4,9 +4,13 @@ import { z } from "zod";
 /** No C0/C1 controls, line or paragraph separators, or bidi controls. */
 const ONE_LINE = /^[^\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]*$/u;
 
-/** Like `ONE_LINE`, but a line feed (U+000A) is allowed: notes of several lines. */
+/**
+ * Like `ONE_LINE`, but line breaks are allowed: notes of several lines. A line feed (U+000A) is
+ * allowed, and so is a carriage return (U+000D) when a line feed follows it (CRLF, as a Windows
+ * batch job writes it). A lone carriage return is rejected.
+ */
 const MULTI_LINE =
-  /^[^\u0000-\u0009\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]*$/u;
+  /^(?:[^\u0000-\u0009\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]|\u000D(?=\u000A))*$/u;
 
 interface Limit {
   min: number;
@@ -53,7 +57,7 @@ export function headerText(max: number) {
   });
 }
 
-/** 1 to `max` characters over several lines (`footnote`): line feeds are allowed, other controls are not. */
+/** 1 to `max` characters over several lines (`footnote`): line feeds (and CRLF) are allowed, other controls are not. */
 export function multiLineText(max: number) {
   return limitedText({
     min: 1,
