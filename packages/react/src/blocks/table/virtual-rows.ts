@@ -1,7 +1,7 @@
 // Virtual rows: which indexes to draw, for both scroll paths (the block's own inner scroller, or the
 // host's `scrollElement`), and asking the data layer for them. No markup here.
 import { useVirtualizer, type Range, type Virtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { OVERSCAN_ROWS } from "../../internal/constants.ts";
 import type { EntryList } from "./display-rows.ts";
 import { extractRowIndexes, requestRangeFor, requestRows } from "./logic.ts";
@@ -35,6 +35,21 @@ const estimateFor =
     return kind === "heading" ? headingHeight : rowHeight;
   };
 
+/**
+ * The two functions the virtualizer reads entries through. TanStack rebuilds the measurements of ALL
+ * entries (one `list.at()` each) whenever `getItemKey` changes identity, so they are kept stable while
+ * the list is: a scroll frame re-renders without touching 100 000 entries.
+ */
+function useEntryFunctions(list: EntryList, rowHeight: number, headingHeight: number) {
+  return useMemo(
+    () => ({
+      estimateSize: estimateFor(list, rowHeight, headingHeight),
+      getItemKey: (index: number) => list.keyAt(index),
+    }),
+    [list, rowHeight, headingHeight],
+  );
+}
+
 function windowOf(virtualizer: Virtualizer<HTMLElement, Element>, margin: number): VirtualWindow {
   const items = virtualizer.getVirtualItems();
   const first = items[0];
@@ -67,12 +82,13 @@ export function useInnerScrollRows(options: {
     scrollMargin,
     initialHeight,
   } = options;
+  const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: list.count,
     getScrollElement: () => scrollerRef.current,
-    estimateSize: estimateFor(list, rowHeight, headingHeight),
-    getItemKey: (index) => list.keyAt(index),
+    estimateSize,
+    getItemKey,
     overscan: OVERSCAN_ROWS,
     rangeExtractor,
     scrollMargin,
@@ -133,12 +149,13 @@ export function useHostScrollRows(options: {
 }): VirtualWindow {
   const { list, rowHeight, headingHeight = rowHeight, scrollElement, bodyRef } = options;
   const scrollMargin = useScrollMargin(bodyRef, scrollElement);
+  const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: list.count,
     getScrollElement: () => scrollElement,
-    estimateSize: estimateFor(list, rowHeight, headingHeight),
-    getItemKey: (index) => list.keyAt(index),
+    estimateSize,
+    getItemKey,
     overscan: OVERSCAN_ROWS,
     rangeExtractor,
     scrollMargin,
