@@ -544,6 +544,26 @@ const INVALID: Record<string, Expectation> = {
       ]);
     },
   },
+  // The path of a part is its index in the document as written, also after an earlier entry of the
+  // same array was dropped (an unknown `op` / `dir`): the unknown column is entry 1, not entry 0.
+  "transform-index-after-entry-dropped": {
+    outcome: "diagnostic",
+    codes: ["column_not_found", "unknown_value"],
+    ok: ["t", "sibling"],
+    check: (r) => {
+      // Every entry was dropped, so nothing is left of the transform.
+      expect(blockById(r, "t")).not.toHaveProperty("transform");
+      const t = ["root", "children", 0, "transform"];
+      expect(diagnosticsOf(r, "unknown_value")).toEqual([
+        ["warning", [...t, "filter", 0]],
+        ["warning", [...t, "sort", 0]],
+      ]);
+      expect(diagnosticsOf(r, "column_not_found")).toEqual([
+        ["warning", [...t, "filter", 1, "field"]],
+        ["warning", [...t, "sort", 1, "field"]],
+      ]);
+    },
+  },
   "layout-rowspan-7": {
     outcome: "dropped",
     codes: ["field_dropped"],

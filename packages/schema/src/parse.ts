@@ -204,8 +204,9 @@ interface Ctx {
   /** False when the caller gave no `blocks` at all (e.g. the CLI), so custom blocks cannot be checked. */
   hasRegistry: boolean;
   /**
-   * A table's conditional format -> its index in the written `conditionalFormats` (repair removes
-   * the invalid ones, so the semantic check cannot count). Keyed by the parsed rule object.
+   * A table's conditional format, or an entry of a transform's `filter` / `sort` -> its index in
+   * the written array (repair removes the invalid ones, so the semantic check cannot count). Keyed
+   * by the parsed object.
    */
   ruleIndex: WeakMap<object, number>;
 }
@@ -708,7 +709,8 @@ function reportRepairs(
           ? "Invalid row treated as empty"
           : "Invalid cell treated as missing"
         : "Invalid field dropped";
-    // A value a newer document may use inside a union (an unknown `when.op`) is `unknown_value`.
+    // A value a newer document may use is `unknown_value`: one inside a union (an unknown
+    // `when.op`) or the `op` / `dir` of a transform entry (an unknown filter `op`, sort `dir`).
     const code = d.unknown ? "unknown_value" : "field_dropped";
     report(ctx, code, [...base, ...d.path], `${what}: ${describeIssues(d.issues)}`, { blockId });
   }
@@ -1297,6 +1299,15 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
   }
   reportRepairs(ctx, path, r, raw.id);
   const { children: rawChildren, ...data } = r.data;
+  for (const key of ["filter", "sort"]) {
+    const entries = getAt(data, ["transform", key]);
+    if (!Array.isArray(entries)) continue;
+    const gone = r.removed.get(JSON.stringify(["transform", key]));
+    entries.forEach((entry, i) => {
+      if (typeof entry === "object" && entry !== null)
+        ctx.ruleIndex.set(entry, inputIndex(gone, i));
+    });
+  }
   if (type === "table") {
     restoreTotalValues(ctx, raw, data, path);
     const rules = getAt(data, ["props", "conditionalFormats"]);
@@ -1617,17 +1628,27 @@ function checkTree(
         delete b.transform;
       } else {
         const checked = checkTransform(ds.columns, b.transform);
-        for (const problem of checked.problems)
+        const entriesOf = (key: unknown) =>
+          key === "filter" || key === "sort" ? b.transform?.[key] : undefined;
+        for (const problem of checked.problems) {
+          // An entry is reported at its index in the written JSON, not in the repaired array.
+          const [key, index, ...rest] = problem.path;
+          const written = typeof index === "number" ? entriesOf(key)?.[index] : undefined;
+          const at =
+            written === undefined || typeof written !== "object"
+              ? problem.path
+              : [key as string, ctx.ruleIndex.get(written) ?? (index as number), ...rest];
           report(
             ctx,
             problem.code,
-            [...p, "transform", ...problem.path],
+            [...p, "transform", ...at],
             `Block "${b.id}": transform ${problem.message}; dropped`,
             {
               blockId: b.id,
               ...(problem.code === "column_not_found" ? { forward: true } : {}),
             },
           );
+        }
         if (checked.problems.length > 0) {
           if (checked.transform === undefined) delete b.transform;
           else b.transform = checked.transform;
@@ -1710,16 +1731,21 @@ function checkTree(
           }
         }
         // A chart reads only the columns of a non-empty `pick` (m3.md 3.14), so a `pick` without its
-        // `x`, a series field or `percentField` would leave it without data. The `pick` alone is
+        // `x`, a series field or the `percentField` of a pie / donut (when it is a dataset column;
+        // no other chart reads it) would leave it without data. The `pick` alone is
         // dropped (the filters, `sort` and `limit` stay): a chart ignores the columns it does not
         // use, so dropping it costs nothing, where falling back (as for an unknown column) would
         // cost the chart.
         if (b.transform?.pick && b.transform.pick.length > 0) {
           const picked = new Set(b.transform.pick);
+          const round = b.props.chartType === "pie" || b.props.chartType === "donut";
+          const { percentField } = b.props;
           const needed = [
             b.props.x,
             ...b.props.series.map((s) => s.field),
-            ...(b.props.percentField === undefined ? [] : [b.props.percentField]),
+            ...(round && percentField !== undefined && columnType(percentField) !== undefined
+              ? [percentField]
+              : []),
           ];
           const left = [...new Set(needed.filter((f) => !picked.has(f)))];
           if (left.length > 0) {
