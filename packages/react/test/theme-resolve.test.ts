@@ -6,7 +6,12 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import type { ResolveRootThemeInput } from "../src/internal/contracts.ts";
-import { resolveRootTheme, systemColorScheme, useColorScheme } from "../src/theme/index.ts";
+import {
+  resolveRootTheme,
+  subscribeSystem,
+  systemColorScheme,
+  useColorScheme,
+} from "../src/theme/index.ts";
 
 const base: ResolveRootThemeInput = {
   documentTheme: undefined,
@@ -205,5 +210,51 @@ describe("useColorScheme / systemColorScheme", () => {
     expect(systemColorScheme(win(false))).toBe("light");
     expect(systemColorScheme({} as Window)).toBeUndefined();
     expect(systemColorScheme(undefined)).toBeUndefined();
+  });
+
+  // subscribeSystem takes the window so the old and the missing MediaQueryList APIs can be stubbed.
+  describe("subscribeSystem", () => {
+    const winWith = (query: unknown) => ({ matchMedia: () => query }) as unknown as Window;
+
+    test("modern MediaQueryList: addEventListener, and removeEventListener on unsubscribe", () => {
+      const calls: unknown[][] = [];
+      const onChange = () => {};
+      const query = {
+        addEventListener: (type: string, fn: unknown) => calls.push(["add", type, fn]),
+        removeEventListener: (type: string, fn: unknown) => calls.push(["remove", type, fn]),
+      };
+      const off = subscribeSystem(onChange, winWith(query));
+      off();
+      expect(calls).toEqual([
+        ["add", "change", onChange],
+        ["remove", "change", onChange],
+      ]);
+    });
+
+    test("no addEventListener (old Safari): falls back to addListener / removeListener", () => {
+      const seen: unknown[] = [];
+      const onChange = () => {};
+      const query = {
+        addListener: (fn: unknown) => seen.push(["add", fn]),
+        removeListener: (fn: unknown) => seen.push(["remove", fn]),
+      };
+      const off = subscribeSystem(onChange, winWith(query));
+      off();
+      expect(seen).toEqual([
+        ["add", onChange],
+        ["remove", onChange],
+      ]);
+    });
+
+    test("neither API: a no-op unsubscribe, no throw", () => {
+      const off = subscribeSystem(() => {}, winWith({ matches: true }));
+      expect(typeof off).toBe("function");
+      expect(() => off()).not.toThrow();
+    });
+
+    test("no matchMedia or no window: a no-op unsubscribe", () => {
+      expect(() => subscribeSystem(() => {}, {} as Window)()).not.toThrow();
+      expect(() => subscribeSystem(() => {}, undefined)()).not.toThrow();
+    });
   });
 });

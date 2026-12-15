@@ -130,11 +130,26 @@ export function systemColorScheme(
 
 const subscribeNothing = () => () => {};
 
-function subscribeSystem(onChange: () => void): () => void {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
-  const query = window.matchMedia(DARK_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
+/**
+ * Follow the OS scheme. Current browsers have `addEventListener` on a MediaQueryList; Safari before 14 only
+ * has `addListener` / `removeListener`. With neither (or no `matchMedia`) there is nothing to follow, so the
+ * unsubscribe is a no-op and the scheme stays what the first read gave. `win` is a parameter so tests can stub it.
+ */
+export function subscribeSystem(
+  onChange: () => void,
+  win: Pick<Window, "matchMedia"> | undefined = typeof window === "undefined" ? undefined : window,
+): () => void {
+  if (!win || typeof win.matchMedia !== "function") return () => {};
+  const query = win.matchMedia(DARK_QUERY);
+  if (typeof query.addEventListener === "function") {
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }
+  if (typeof query.addListener === "function") {
+    query.addListener(onChange);
+    return () => query.removeListener(onChange);
+  }
+  return () => {};
 }
 
 const serverSnapshot = (): undefined => undefined;
