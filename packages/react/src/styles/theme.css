@@ -4,6 +4,8 @@
  * ds:bg-negative/10 ds:fill-chart-1 ds:rounded-lg ds:font-body (ds:bg-bg / ds:text-fg = page colours). No palette: ds:bg-white emits
  * nothing; any variable also works as ds:bg-(--ds-card). Only animation: ds:animate-pulse. Write class names as full literals.
  * Always give ring/outline an explicit colour (ds:ring-2 ds:ring-ring): Tailwind v3 hosts set --tw-ring-color on `*`, unlayered.
+ * M3 tokens (series colours, tones, density, block min-height) are declared at the end of the first .ds-root block below; read them
+ * with an arbitrary value, e.g. ds:bg-(--ds-tone-info-bg) ds:fill-(--ds-series-3).
  */
 @theme inline {
   --color-*: initial;
@@ -77,6 +79,63 @@
       "Apple Color Emoji",
       "Segoe UI Emoji"
     );
+
+    /* ---- M3 tokens (assumption A-1, design v1/m7.md 3.3). The NAMES are frozen; the values are placeholders that
+       task T1 finalises. Every value keeps the shape `--ds-X: var(--distill-X, default)`; Distill never declares
+       `--distill-*` itself. ---- */
+
+    /* Series colours 1..12. 1-5 follow the v0.1 chain through --ds-chart-N (`--distill-chart-N` -> shadcn
+       `--chart-N` -> default), so nothing changes today. 6-8 have no shadcn source (design 3.1: a host rarely has
+       --chart-6+): `--distill-chart-N` -> the default preset only. 9-12 repeat 1-4. T1 flips the direction
+       (--ds-chart-N becomes the alias of --ds-series-N) when the renderer writes --ds-series-N on .ds-root. */
+    --ds-series-1: var(--ds-chart-1);
+    --ds-series-2: var(--ds-chart-2);
+    --ds-series-3: var(--ds-chart-3);
+    --ds-series-4: var(--ds-chart-4);
+    --ds-series-5: var(--ds-chart-5);
+    --ds-series-6: var(--distill-chart-6, oklch(0.6 0.13 215));
+    --ds-series-7: var(--distill-chart-7, oklch(0.55 0.17 295));
+    --ds-series-8: var(--distill-chart-8, oklch(0.55 0.12 25));
+    --ds-series-9: var(--ds-series-1);
+    --ds-series-10: var(--ds-series-2);
+    --ds-series-11: var(--ds-series-3);
+    --ds-series-12: var(--ds-series-4);
+
+    /* Tones: a background and a text colour per tone (plain colours: no color-mix, so no @supports fallback is generated). Used by callout (info / warning / success), the conditional
+       formats of a table (positive = success, negative = danger, warning, neutral, emphasis) and the reference
+       lines of a chart. Text on background must stay at 4.5:1 or more (T1 checks it). */
+    --ds-tone-info-bg: var(--distill-tone-info-bg, oklch(0.95 0.03 250));
+    --ds-tone-info-fg: var(--distill-tone-info-fg, var(--ds-fg));
+    --ds-tone-success-bg: var(--distill-tone-success-bg, oklch(0.95 0.04 150));
+    --ds-tone-success-fg: var(--distill-tone-success-fg, var(--ds-fg));
+    --ds-tone-warning-bg: var(--distill-tone-warning-bg, oklch(0.96 0.05 80));
+    --ds-tone-warning-fg: var(--distill-tone-warning-fg, var(--ds-fg));
+    --ds-tone-danger-bg: var(--distill-tone-danger-bg, oklch(0.95 0.03 25));
+    --ds-tone-danger-fg: var(--distill-tone-danger-fg, var(--ds-fg));
+    --ds-tone-neutral-bg: var(--distill-tone-neutral-bg, var(--ds-muted));
+    --ds-tone-neutral-fg: var(--distill-tone-neutral-fg, var(--ds-fg));
+    --ds-tone-emphasis-bg: var(--distill-tone-emphasis-bg, oklch(0.94 0.01 260));
+    --ds-tone-emphasis-fg: var(--distill-tone-emphasis-fg, var(--ds-fg));
+
+    /* Density (design 3.3): the default, comfortable values. `.ds-root[data-ds-density="compact"]` below changes
+       only the default inside var(); a host's --distill-* wins in both. Print uses fixed values
+       (styles/print/base.css). Font sizes never change with density. */
+    --ds-space-unit: var(--distill-space-unit, 4px);
+    --ds-card-padding: var(--distill-card-padding, 16px);
+    --ds-grid-gap: var(--distill-grid-gap, 16px);
+    /* Table row height; compact = 0.8 x 36px rounded to a whole px. The virtual scroller reads this value. */
+    --ds-row-height: var(--distill-row-height, 36px);
+
+    /* Minimum height of a block frame (`layout.minHeight`). A document value, so never host-overridable. Custom
+       properties inherit: the frame must set it itself on every block (its value, or 0px) so a nested block does
+       not take its parent's. */
+    --ds-block-min-height: 0px;
+  }
+
+  .ds-root[data-ds-density="compact"] {
+    --ds-card-padding: var(--distill-card-padding, 12px);
+    --ds-grid-gap: var(--distill-grid-gap, 12px);
+    --ds-row-height: var(--distill-row-height, 29px);
   }
 
   .ds-root[data-ds-theme="shadcn"] {
@@ -130,6 +189,21 @@
     --ds-chart-3: var(--distill-chart-3, oklch(0.7 0.13 165));
     --ds-chart-4: var(--distill-chart-4, oklch(0.7 0.2 330));
     --ds-chart-5: var(--distill-chart-5, oklch(0.8 0.14 95));
+    --ds-series-6: var(--distill-chart-6, oklch(0.7 0.13 215));
+    --ds-series-7: var(--distill-chart-7, oklch(0.68 0.17 295));
+    --ds-series-8: var(--distill-chart-8, oklch(0.7 0.12 25));
+    --ds-tone-info-bg: var(--distill-tone-info-bg, oklch(0.3 0.05 250));
+    --ds-tone-info-fg: var(--distill-tone-info-fg, var(--ds-fg));
+    --ds-tone-success-bg: var(--distill-tone-success-bg, oklch(0.3 0.05 150));
+    --ds-tone-success-fg: var(--distill-tone-success-fg, var(--ds-fg));
+    --ds-tone-warning-bg: var(--distill-tone-warning-bg, oklch(0.32 0.06 80));
+    --ds-tone-warning-fg: var(--distill-tone-warning-fg, var(--ds-fg));
+    --ds-tone-danger-bg: var(--distill-tone-danger-bg, oklch(0.3 0.06 25));
+    --ds-tone-danger-fg: var(--distill-tone-danger-fg, var(--ds-fg));
+    --ds-tone-neutral-bg: var(--distill-tone-neutral-bg, var(--ds-muted));
+    --ds-tone-neutral-fg: var(--distill-tone-neutral-fg, var(--ds-fg));
+    --ds-tone-emphasis-bg: var(--distill-tone-emphasis-bg, oklch(0.32 0.01 260));
+    --ds-tone-emphasis-fg: var(--distill-tone-emphasis-fg, var(--ds-fg));
     --ds-radius: var(--distill-radius, 0.5rem);
     --ds-font-sans: var(
       --distill-font-sans,

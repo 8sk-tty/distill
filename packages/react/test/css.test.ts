@@ -983,3 +983,68 @@ describe("print partials (styles/print/*.css)", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// M3 token names (assumption A-1, design v1/m7.md 3.3): names are frozen, values are placeholders
+// ---------------------------------------------------------------------------
+
+describe("M3 tokens (series, tone, density, block min-height)", () => {
+  const all = () => flatRules(parse(css));
+  const decl = (selector: string, prop: string, print = false) =>
+    all()
+      .filter(
+        (r) =>
+          r.selectors.includes(selector) &&
+          r.context.includes("media:print") === print &&
+          r.decls.has(prop),
+      )
+      .map((r) => r.decls.get(prop));
+  const TONES = ["info", "success", "warning", "danger", "neutral", "emphasis"];
+
+  test("--ds-series-1..12 exist on .ds-root and 1-5 resolve through --ds-chart-N (the aliases stay)", () => {
+    for (let n = 1; n <= 12; n++)
+      expect(decl(".ds-root", `--ds-series-${n}`).length, `series-${n}`).toBe(1);
+    for (let n = 1; n <= 5; n++) {
+      expect(decl(".ds-root", `--ds-series-${n}`)).toEqual([`var(--ds-chart-${n})`]);
+      expect(decl(".ds-root", `--ds-chart-${n}`)[0]).toContain(`var(--distill-chart-${n},`);
+    }
+    // 6-8: the host override is --distill-chart-N, never a shadcn --chart-N (a host rarely has --chart-6+)
+    for (let n = 6; n <= 8; n++) {
+      const v = decl(".ds-root", `--ds-series-${n}`)[0]!;
+      expect(v).toContain(`var(--distill-chart-${n},`);
+      expect(v).not.toMatch(/var\(--chart-/);
+    }
+  });
+
+  test("--ds-tone-<tone>-{bg,fg} exist for every tone, each overridable with --distill-tone-*", () => {
+    for (const t of TONES)
+      for (const part of ["bg", "fg"]) {
+        const v = decl(".ds-root", `--ds-tone-${t}-${part}`);
+        expect(v.length, `${t}-${part}`).toBe(1);
+        expect(v[0]).toContain(`var(--distill-tone-${t}-${part},`);
+      }
+  });
+
+  test("density: comfortable defaults on .ds-root, compact (0.8x, whole px) only for padding / gap / row height", () => {
+    expect(decl(".ds-root", "--ds-space-unit")).toEqual(["var(--distill-space-unit,4px)"]);
+    expect(decl(".ds-root", "--ds-card-padding")).toEqual(["var(--distill-card-padding,16px)"]);
+    expect(decl(".ds-root", "--ds-grid-gap")).toEqual(["var(--distill-grid-gap,16px)"]);
+    expect(decl(".ds-root", "--ds-row-height")).toEqual(["var(--distill-row-height,36px)"]);
+    const compact = ".ds-root[data-ds-density=compact]";
+    expect(decl(compact, "--ds-card-padding")).toEqual(["var(--distill-card-padding,12px)"]);
+    expect(decl(compact, "--ds-grid-gap")).toEqual(["var(--distill-grid-gap,12px)"]);
+    expect(decl(compact, "--ds-row-height")).toEqual(["var(--distill-row-height,29px)"]);
+  });
+
+  test("print: fixed density values for every density, with no --distill-* in them", () => {
+    const sel = ".ds-root[data-ds-density]";
+    expect(decl(sel, "--ds-space-unit", true)).toEqual(["1mm"]);
+    expect(decl(sel, "--ds-card-padding", true)).toEqual(["3mm"]);
+    expect(decl(sel, "--ds-grid-gap", true)).toEqual(["4mm"]);
+    expect(decl(sel, "--ds-row-height", true)).toEqual(["36px"]);
+  });
+
+  test("--ds-block-min-height defaults to 0px on .ds-root", () => {
+    expect(decl(".ds-root", "--ds-block-min-height")).toEqual(["0px"]);
+  });
+});
