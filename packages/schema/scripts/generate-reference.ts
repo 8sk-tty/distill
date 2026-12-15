@@ -272,9 +272,13 @@ function build(document: Schema) {
     return parts;
   }
 
-  /** The constraints of a field; a union also shows those of its members (e.g. 1 to 12 colours). */
+  /**
+   * The constraints of a field. A union also shows those of its members and of the items of an
+   * array member, as `checkKeywords()` lets them be (e.g. 1 to 12 colours, each a `#rgb` colour).
+   */
   function constraints(node: Node): string {
-    const parts = [node, ...options(node)].flatMap((n) => ownConstraints(n.schema));
+    const members = options(node).flatMap((o) => [o, ...(o.schema.items ? [get(o, "items")] : [])]);
+    const parts = [node, ...members].flatMap((n) => ownConstraints(n.schema));
     return [...new Set(parts)].join("、");
   }
 

@@ -952,8 +952,9 @@ const REPAIR_MODES: Partial<Record<BlockType, RepairMode>> = {
 };
 
 /**
- * `z.record` skips a "__proto__" key, which is a legal column key, so the total values are rebuilt
- * from the input's own keys. Other invalid values are already gone (and reported) at this point.
+ * `z.record` skips a "__proto__" key, which is a legal column key, so the values are rebuilt from
+ * the input's own keys. In `totalRow`, other invalid values are already gone (and reported) at this
+ * point; in a subtotal, any other invalid value has already made the table fall back.
  */
 function rebuildValues(
   ctx: Ctx,

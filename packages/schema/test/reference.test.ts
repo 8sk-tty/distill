@@ -129,7 +129,7 @@ describe("constraints", () => {
       ],
     });
     const row = pages["document.md"]!.split("\n").find((line) => line.startsWith("| `author` |"));
-    expect(row).toContain("| 1〜12 件 |");
+    expect(row).toContain("| 1〜12 件、`^a$` |");
   });
 
   test("fails on an unknown keyword deeper than a field", () => {
