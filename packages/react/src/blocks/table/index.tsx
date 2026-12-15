@@ -51,6 +51,10 @@ interface ViewProps {
   format: Formatters;
   messages: Messages;
   columns: Column[];
+  /** Every column of the dataset: the group column and the row detail's columns need not be displayed. */
+  allColumns?: readonly Column[] | undefined;
+  /** `BlockEnvironment.domId`: the row detail's id derives from it. */
+  domId?: string | undefined;
   scrollElement: HTMLElement | null | undefined;
   width: SpanWidth;
   /** Row density of the block environment (print copies always get comfortable). */
@@ -59,6 +63,18 @@ interface ViewProps {
 }
 
 type SlotProps = ViewProps & { data: DatasetState | undefined };
+
+/** What the group, the conditional formats and the row detail need from the block and the dataset. */
+function rowFeatures(view: ViewProps) {
+  const props = view.block.props;
+  return {
+    allColumns: view.allColumns,
+    groupBy: props?.groupBy,
+    rowDetailColumns: props?.rowDetail?.columns,
+    blockId: view.block.id,
+    domId: view.domId,
+  };
+}
 
 /**
  * Mount point of the table toolbar (CSV export, view toggle), above the rows. The mobile sort select
@@ -91,6 +107,7 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
       loading={<Loading messages={view.messages} />}
       totalRow={view.block.props?.totalRow}
       dataset={view.block.dataset}
+      {...rowFeatures(view)}
     />
   );
 }
@@ -179,6 +196,8 @@ export function Table({
     format,
     messages,
     columns,
+    allColumns: data?.columns ?? [],
+    domId: env.domId,
     scrollElement,
     width,
     density: env.density,
@@ -261,6 +280,10 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
           messages={messages}
           totalRow={view.block.props?.totalRow}
           dataset={view.block.dataset}
+          allColumns={view.allColumns}
+          groupBy={view.block.props?.groupBy}
+          conditionalFormats={view.block.props?.conditionalFormats}
+          rowDetail={view.block.props?.rowDetail}
         />
       )}
     </TableRoot>
@@ -277,6 +300,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
   const source: RowSource = {
     kind: "inline",
     total: data.rows.length,
+    rows: data.rows,
     getRow: (index) => {
       const row = data.rows[index];
       return row ? { state: "loaded", row } : { state: "pending" };
@@ -316,6 +340,8 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
           dataset={block.dataset}
           frozenColumns={block.props?.frozenColumns}
           density={view.density}
+          conditionalFormats={block.props?.conditionalFormats}
+          {...rowFeatures(view)}
         />
       )}
     </TableRoot>
@@ -388,6 +414,8 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         dataset={block.dataset}
         frozenColumns={block.props?.frozenColumns}
         density={view.density}
+        conditionalFormats={block.props?.conditionalFormats}
+        {...rowFeatures(view)}
         onRange={(next) =>
           setShown((prev) =>
             prev && prev.key === resetKey && prev.range[0] === next[0] && prev.range[1] === next[1]

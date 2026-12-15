@@ -27,6 +27,18 @@ export const TONE_TOKEN = {
   emphasis: "emphasis",
 } as const satisfies Record<Tone, string>;
 
+/**
+ * The classes of a toned cell. Literal strings, because Tailwind reads class names from the source; important,
+ * because a frozen cell carries its own background and a row rule must win over it.
+ */
+export const TONE_CLASS = {
+  positive: "ds:bg-(--ds-tone-success-bg)! ds:text-(--ds-tone-success-fg)!",
+  negative: "ds:bg-(--ds-tone-danger-bg)! ds:text-(--ds-tone-danger-fg)!",
+  warning: "ds:bg-(--ds-tone-warning-bg)! ds:text-(--ds-tone-warning-fg)!",
+  neutral: "ds:bg-(--ds-tone-neutral-bg)! ds:text-(--ds-tone-neutral-fg)!",
+  emphasis: "ds:bg-(--ds-tone-emphasis-bg)! ds:text-(--ds-tone-emphasis-fg)!",
+} as const satisfies Record<Tone, string>;
+
 export interface CellFormat {
   tone?: Tone;
   /** 0..1, how far the cell's number is between the rule's min and max. */

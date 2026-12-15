@@ -29,13 +29,13 @@ export interface TableTestProps {
   groupBy?: {
     field: string;
     dir?: "asc" | "desc";
-    subtotals?: {
+    subtotals?: readonly {
       group: string | number | boolean | null;
-      values: Record<string, string | number | null>;
+      values: Readonly<Record<string, string | number | null>>;
     }[];
   };
   conditionalFormats?: unknown[];
-  rowDetail?: { columns: string[]; print?: "hide" | "expanded" };
+  rowDetail?: { columns: readonly string[]; print?: "hide" | "expanded" };
   mobile?: "cards" | "scroll";
 }
 
@@ -81,8 +81,14 @@ export function render(
     </BlockEnvironmentContext.Provider>
   );
   const context = {
-    document: { datasets: {}, filters: [] },
-    state: options.filtered ? { filters: { f: "x" } } : {},
+    // `filtered`: a select filter bound to the block's dataset and holding a value (what `isDatasetFiltered` looks for).
+    document: {
+      datasets: { ds: { status: "ok", dataset: { type: "inline", columns } } },
+      filters: options.filtered
+        ? [{ id: "f", type: "select", bindings: [{ dataset: "ds", field: "region" }] }]
+        : [],
+    },
+    state: options.filtered ? { filters: { f: "east" } } : {},
     report: (d: RendererDiagnostic) => options.reported?.push(d),
   } as unknown as RenderContextValue;
   return renderToString(<RenderContext.Provider value={context}>{table}</RenderContext.Provider>);

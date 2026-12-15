@@ -10,6 +10,7 @@ import {
   HEADER_HEIGHT_PX,
   MIN_COLUMN_WIDTH_PX,
 } from "./constants.ts";
+import { TONE_CLASS, type CompiledFormats } from "./conditional.ts";
 import { ariaSortFor, frozenColumnCount } from "./logic.ts";
 
 export const TABLE_CLASS = "ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm";
@@ -18,7 +19,7 @@ const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
 const FROZEN_CELL = "ds:sticky ds:z-1 ds:bg-card";
 const SKELETON_BAR = "ds:bg-border ds:motion-safe:animate-pulse";
 // outline (not ring), explicit colour
-const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
+export const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 const ALIGN_CLASS = {
   left: "ds:text-start",
@@ -209,6 +210,40 @@ export function TableElement({
 // Rows
 // ---------------------------------------------------------------------------------------
 
+/** The expand / collapse button of a row (row detail), drawn in its first cell. */
+export interface DetailToggle {
+  expanded: boolean;
+  /** Id of the detail row it controls (none in a tree without a dom id). */
+  controls: string | undefined;
+  /** Accessible name: `messages.expandRow` / `messages.collapseRow`. */
+  label: string;
+  onToggle: () => void;
+}
+
+function ToggleButton({ toggle, rowHeight }: { toggle: DetailToggle; rowHeight: number }) {
+  return (
+    <button
+      type="button"
+      onClick={toggle.onToggle}
+      aria-expanded={toggle.expanded}
+      aria-controls={toggle.controls}
+      aria-label={toggle.label}
+      className={`ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:align-middle ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
+      // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding.
+      style={{
+        minHeight: MIN_TOUCH_TARGET_PX,
+        minWidth: MIN_TOUCH_TARGET_PX,
+        marginBlock: (rowHeight - MIN_TOUCH_TARGET_PX) / 2,
+        marginInlineStart: -12,
+      }}
+    >
+      <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:text-center">
+        {toggle.expanded ? "▾" : "▸"}
+      </span>
+    </button>
+  );
+}
+
 export function DataRow({
   row,
   columns,
@@ -217,6 +252,9 @@ export function DataRow({
   print = false,
   frozen,
   rowHeight = ROW_HEIGHT_PX,
+  formats,
+  blankColumn,
+  toggle,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -227,6 +265,12 @@ export function DataRow({
   frozen?: readonly number[] | undefined;
   /** The density's row height (`rowHeightPx`); print keeps the default, it ignores density. */
   rowHeight?: number;
+  /** Compiled conditional formats of the block. */
+  formats?: CompiledFormats | undefined;
+  /** The grouped column whose value is left out because the row above has the same one (ref data). */
+  blankColumn?: string | undefined;
+  /** Row detail: the button drawn in the first cell. */
+  toggle?: DetailToggle | undefined;
 }) {
   return (
     <tr
@@ -235,16 +279,47 @@ export function DataRow({
       style={{ height: rowHeight }}
     >
       {columns.map((column, index) => {
-        const text = format.cell(row[column.key], column);
+        const text = column.key === blankColumn ? "" : format.cell(row[column.key], column);
         const left = frozen?.[index];
+        const look = formats?.cell(row, column.key);
+        const hasToggle = toggle !== undefined && index === 0;
+        const base = bodyCellClass(column, left);
+        const className = [
+          // The toggle sticks out of the row: nothing may clip it, so the text clips itself.
+          hasToggle ? base.replace("ds:truncate", "ds:overflow-visible") : base,
+          look?.tone ? TONE_CLASS[look.tone] : "",
+          look?.bar !== undefined && left === undefined ? "ds:relative" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
         return (
           <td
             key={column.key}
-            className={bodyCellClass(column, left)}
+            className={className}
             title={text}
+            data-distill-tone={look?.tone}
             {...frozenAttrs(left)}
           >
-            <CellText column={column} text={text} />
+            {look?.bar !== undefined && (
+              <span
+                aria-hidden="true"
+                data-distill-bar=""
+                className="ds:pointer-events-none ds:absolute ds:bg-(--ds-series-1) ds:opacity-25"
+                style={{
+                  insetInlineStart: 0,
+                  insetBlock: 2,
+                  inlineSize: `${Math.round(look.bar * 10000) / 100}%`,
+                }}
+              />
+            )}
+            {hasToggle && <ToggleButton toggle={toggle} rowHeight={rowHeight} />}
+            {hasToggle ? (
+              <span className="ds:inline-block ds:max-w-[calc(100%-32px)] ds:truncate ds:align-middle">
+                <CellText column={column} text={text} />
+              </span>
+            ) : (
+              <CellText column={column} text={text} />
+            )}
           </td>
         );
       })}

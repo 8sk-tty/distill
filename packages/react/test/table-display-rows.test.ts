@@ -9,6 +9,7 @@ import {
   refList,
   sameGroup,
   type DisplayEntry,
+  type GroupBySpec,
 } from "../src/blocks/table/display-rows.ts";
 import type { Column, Row, RowState } from "../src/types.ts";
 import { columns, ledger } from "./table-harness.tsx";
@@ -85,7 +86,7 @@ describe("buildInlineEntries: heading rows", () => {
 });
 
 describe("buildInlineEntries: subtotals", () => {
-  const groupBy = {
+  const groupBy: GroupBySpec = {
     field: "region",
     subtotals: [
       { group: "east", values: { sales: 2000, cost: 700 } },

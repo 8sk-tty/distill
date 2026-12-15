@@ -7,7 +7,7 @@ import type { Column, Row, RowState } from "../../types.ts";
 
 export interface Subtotal {
   group: string | number | boolean | null;
-  values: Record<string, string | number | null>;
+  values: Readonly<Record<string, string | number | null>>;
 }
 
 export interface GroupBySpec {

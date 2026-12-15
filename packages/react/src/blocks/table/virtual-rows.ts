@@ -1,36 +1,84 @@
 // Virtual rows: which indexes to draw, for both scroll paths (the block's own inner scroller, or the
 // host's `scrollElement`), and asking the data layer for them. No markup here.
-import { useVirtualizer, type Range } from "@tanstack/react-virtual";
+import { useVirtualizer, type Range, type Virtualizer } from "@tanstack/react-virtual";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OVERSCAN_ROWS } from "../../internal/constants.ts";
+import type { EntryList } from "./display-rows.ts";
 import { extractRowIndexes, requestRangeFor, requestRows } from "./logic.ts";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const rangeExtractor = (range: Range) => extractRowIndexes(range);
 
+/**
+ * What to draw of the entry list: the indexes of the entries, and the height of what is not drawn on each
+ * side (two spacer rows). The spacers come from the virtualizer's own measurements, not `index * rowHeight`,
+ * because an open row detail is measured and is not as high as a row.
+ */
+export interface VirtualWindow {
+  /** Indexes into the entry list. */
+  indexes: number[];
+  before: number;
+  after: number;
+  /** Ref callback of a row whose height is measured (the open detail); it needs `data-index`. */
+  measure: (element: HTMLElement | null) => void;
+}
+
+/** Room a row detail is assumed to take before it is measured, in rows. */
+const DETAIL_ESTIMATE_ROWS = 3;
+
+/** Size of an entry before it is measured: a row is `rowHeight`, a heading `headingHeight` (default the same), a detail a few rows. */
+const estimateFor =
+  (list: EntryList, rowHeight: number, headingHeight: number) => (index: number) => {
+    const kind = list.at(index).kind;
+    if (kind === "detail") return rowHeight * DETAIL_ESTIMATE_ROWS;
+    return kind === "heading" ? headingHeight : rowHeight;
+  };
+
+function windowOf(virtualizer: Virtualizer<HTMLElement, Element>, margin: number): VirtualWindow {
+  const items = virtualizer.getVirtualItems();
+  const first = items[0];
+  const last = items.at(-1);
+  return {
+    indexes: items.map((item) => item.index),
+    before: first ? Math.max(0, first.start - margin) : 0,
+    after: last ? Math.max(0, virtualizer.getTotalSize() - (last.end - margin)) : 0,
+    measure: (element) => virtualizer.measureElement(element),
+  };
+}
+
 /** Rows to draw when the block scrolls its rows itself, in an element of a fixed max height. */
 export function useInnerScrollRows(options: {
-  count: number;
+  list: EntryList;
   rowHeight: number;
+  /** Height of a group heading when it is not a row's (the card view). */
+  headingHeight?: number;
   scrollerRef: { current: HTMLElement | null };
   /** Height of what sits above row 0 inside the same scroll element (the sticky header). */
   scrollMargin: number;
   /** Viewport height assumed before the scroller is measured. */
   initialHeight: number;
-}): number[] {
-  const { count, rowHeight, scrollerRef, scrollMargin, initialHeight } = options;
+}): VirtualWindow {
+  const {
+    list,
+    rowHeight,
+    headingHeight = rowHeight,
+    scrollerRef,
+    scrollMargin,
+    initialHeight,
+  } = options;
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
-    count,
+    count: list.count,
     getScrollElement: () => scrollerRef.current,
-    estimateSize: () => rowHeight,
+    estimateSize: estimateFor(list, rowHeight, headingHeight),
+    getItemKey: (index) => list.keyAt(index),
     overscan: OVERSCAN_ROWS,
     rangeExtractor,
     scrollMargin,
     initialRect: { width: 0, height: initialHeight },
   });
-  return virtualizer.getVirtualItems().map((item) => item.index);
+  return windowOf(virtualizer, scrollMargin);
 }
 
 /** Offset of the first body row inside the host's `scrollElement`. */
@@ -75,24 +123,27 @@ function useScrollMargin(
 
 /** Rows to draw when the host's `scrollElement` scrolls the page the block is on. */
 export function useHostScrollRows(options: {
-  count: number;
+  list: EntryList;
   rowHeight: number;
+  /** Height of a group heading when it is not a row's (the card view). */
+  headingHeight?: number;
   scrollElement: HTMLElement;
   /** The element that holds row 0. */
   bodyRef: { current: HTMLElement | null };
-}): number[] {
-  const { count, rowHeight, scrollElement, bodyRef } = options;
+}): VirtualWindow {
+  const { list, rowHeight, headingHeight = rowHeight, scrollElement, bodyRef } = options;
   const scrollMargin = useScrollMargin(bodyRef, scrollElement);
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
-    count,
+    count: list.count,
     getScrollElement: () => scrollElement,
-    estimateSize: () => rowHeight,
+    estimateSize: estimateFor(list, rowHeight, headingHeight),
+    getItemKey: (index) => list.keyAt(index),
     overscan: OVERSCAN_ROWS,
     rangeExtractor,
     scrollMargin,
   });
-  return virtualizer.getVirtualItems().map((item) => item.index);
+  return windowOf(virtualizer, scrollMargin);
 }
 
 export interface RangeRequest {
@@ -103,7 +154,10 @@ export interface RangeRequest {
   onRange?: ((range: [number, number]) => void) | undefined;
 }
 
-/** Asks the data layer for the rendered rows, from an effect, whenever the range changes. */
+/**
+ * Asks the data layer for the rendered rows, from an effect, whenever the range changes. `indexes` are
+ * DATA indexes (`EntryList.dataIndexAt` of the drawn entries): headings and details are not rows.
+ */
 export function useRangeRequest(props: RangeRequest, indexes: readonly number[]) {
   const latest = useRef({ props, indexes });
   useEffect(() => {
