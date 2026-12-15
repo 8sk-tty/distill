@@ -172,6 +172,9 @@ describe("print", () => {
     expect(html).toContain("原価");
     const marks = [...html.matchAll(/<span[^>]*data-distill-legend-hidden[^>]*>([^<]*)<\/span>/g)];
     expect(marks.map((m) => m[1])).toEqual([messages.seriesHidden]);
+    // the mark carries its own brackets (the ja text is 「（非表示）」, the en text is "(hidden)")
+    expect(messages.seriesHidden).toBe("（非表示）");
+    expect(getMessages("en").seriesHidden).toBe("(hidden)");
   });
   test("print keeps showing the hidden entry's colour swatch and the visible entries without a mark", () => {
     const html = renderChart({

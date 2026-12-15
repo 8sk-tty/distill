@@ -86,7 +86,7 @@ test("switching every slice off shows the message instead of the figure; the leg
   await expect(page.locator(SECTORS)).toHaveCount(1);
 });
 
-test("print: the state carries over, the hidden entry carries the 非表示 text (brackets: i18n request 3) and there are no buttons", async ({
+test("print: the state carries over, the hidden entry is marked （非表示） and there are no buttons", async ({
   page,
 }) => {
   await open(page, {
@@ -98,7 +98,7 @@ test("print: the state carries over, the hidden entry carries the 非表示 text
   await expect(page.locator(BUTTONS)).toHaveCount(0);
   const marks = page.locator(`${BLOCK} [data-distill-legend-hidden]`);
   await expect(marks).toHaveCount(1);
-  await expect(marks).toHaveText(/非表示/);
+  await expect(marks).toHaveText("（非表示）");
   await expect(page.locator(SECTORS)).toHaveCount(SLICES - 1);
 });
 

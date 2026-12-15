@@ -129,7 +129,7 @@ export interface Messages {
   legendLabel: string;
   /** Accessible name of a legend button: 「{name} の表示を切り替え」. `{name}` */
   legendToggle: string;
-  /** Suffix / note for a series that is switched off in the legend (also in print). */
+  /** Suffix / note for a series that is switched off in the legend (also in print), brackets included: 「（非表示）」 / "(hidden)". */
   seriesHidden: string;
   /** Shown in place of the figure when every series is hidden. */
   allSeriesHidden: string;
