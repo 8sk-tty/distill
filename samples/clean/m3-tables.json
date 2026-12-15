@@ -1,0 +1,315 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.3.0",
+  "meta": {
+    "title": "M3 tables",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo",
+    "period": {
+      "from": "2026-01-01",
+      "to": "2026-06-30"
+    }
+  },
+  "datasets": {
+    "ledger": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "site",
+          "label": "Site",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "region": "east",
+          "site": "North Plant",
+          "sales": 1200,
+          "cost": 300,
+          "status": "ok"
+        },
+        {
+          "region": "east",
+          "site": "South Plant",
+          "sales": 800,
+          "cost": 400,
+          "status": "late"
+        },
+        {
+          "region": "west",
+          "site": "Harbor",
+          "sales": 950,
+          "cost": 250,
+          "status": "ok"
+        },
+        {
+          "region": "west",
+          "site": "Hill",
+          "sales": 400,
+          "cost": 380,
+          "status": "late"
+        },
+        {
+          "region": "north",
+          "site": "Ridge",
+          "sales": 600,
+          "cost": 150,
+          "status": "ok"
+        },
+        {
+          "region": "south",
+          "site": "Dock",
+          "sales": 300,
+          "cost": 310,
+          "status": "hold"
+        }
+      ]
+    },
+    "audit": {
+      "type": "ref",
+      "sourceKey": "audit-log",
+      "paging": "cursor",
+      "columns": [
+        {
+          "key": "seq",
+          "label": "Seq",
+          "type": "number"
+        },
+        {
+          "key": "actor",
+          "label": "Actor",
+          "type": "string"
+        },
+        {
+          "key": "action",
+          "label": "Action",
+          "type": "string"
+        },
+        {
+          "key": "at",
+          "label": "At",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "tables",
+        "type": "section",
+        "title": "Tables",
+        "children": [
+          {
+            "id": "grouped",
+            "type": "table",
+            "title": "Grouped by region",
+            "dataset": "ledger",
+            "props": {
+              "columns": [
+                "region",
+                "site",
+                "sales",
+                "cost",
+                "status"
+              ],
+              "groupBy": {
+                "field": "region",
+                "dir": "asc",
+                "subtotals": [
+                  {
+                    "group": "east",
+                    "values": {
+                      "sales": 2000,
+                      "cost": 700
+                    }
+                  },
+                  {
+                    "group": "north",
+                    "values": {
+                      "sales": 600,
+                      "cost": 150
+                    }
+                  },
+                  {
+                    "group": "south",
+                    "values": {
+                      "sales": 300,
+                      "cost": 310
+                    }
+                  },
+                  {
+                    "group": "west",
+                    "values": {
+                      "sales": 1350,
+                      "cost": 630
+                    }
+                  }
+                ]
+              },
+              "totalRow": {
+                "label": "Grand total",
+                "values": {
+                  "sales": 4250,
+                  "cost": 1790
+                }
+              }
+            }
+          },
+          {
+            "id": "formatted",
+            "type": "table",
+            "title": "Conditional formats",
+            "dataset": "ledger",
+            "props": {
+              "columns": [
+                "region",
+                "site",
+                "sales",
+                "cost",
+                "status"
+              ],
+              "conditionalFormats": [
+                {
+                  "column": "sales",
+                  "when": {
+                    "op": "gt",
+                    "value": 900
+                  },
+                  "tone": "positive"
+                },
+                {
+                  "column": "cost",
+                  "when": {
+                    "op": "between",
+                    "value": [
+                      300,
+                      400
+                    ]
+                  },
+                  "tone": "warning"
+                },
+                {
+                  "column": "sales",
+                  "when": {
+                    "op": "gte",
+                    "value": 0
+                  },
+                  "style": "bar",
+                  "max": 1500,
+                  "min": 0
+                },
+                {
+                  "column": "status",
+                  "when": {
+                    "op": "eq",
+                    "value": "hold"
+                  },
+                  "tone": "negative",
+                  "target": "row"
+                }
+              ]
+            }
+          },
+          {
+            "id": "detailed",
+            "type": "table",
+            "title": "Row detail",
+            "dataset": "ledger",
+            "props": {
+              "columns": [
+                "region",
+                "site",
+                "sales"
+              ],
+              "rowDetail": {
+                "columns": [
+                  "cost",
+                  "status"
+                ],
+                "print": "expanded"
+              }
+            }
+          },
+          {
+            "id": "late-only",
+            "type": "table",
+            "title": "Late sites only (transform)",
+            "dataset": "ledger",
+            "transform": {
+              "filter": [
+                {
+                  "field": "status",
+                  "op": "eq",
+                  "value": "late"
+                }
+              ],
+              "sort": [
+                {
+                  "field": "sales",
+                  "dir": "desc"
+                }
+              ],
+              "limit": 5,
+              "pick": [
+                "site",
+                "sales",
+                "status"
+              ]
+            },
+            "props": {}
+          },
+          {
+            "id": "audit-table",
+            "type": "table",
+            "title": "Audit log (cursor paging)",
+            "dataset": "audit",
+            "props": {
+              "columns": [
+                "seq",
+                "actor",
+                "action",
+                "at"
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

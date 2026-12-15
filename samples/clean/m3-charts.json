@@ -1,0 +1,352 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.3.0",
+  "meta": {
+    "title": "M3 charts",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo",
+    "period": {
+      "from": "2026-01-01",
+      "to": "2026-06-30"
+    }
+  },
+  "theme": {
+    "palette": [
+      "#1f6feb",
+      "#d1242f",
+      "#1a7f37",
+      "#9a6700",
+      "#8250df",
+      "#bf3989"
+    ]
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "rate",
+          "label": "Conversion rate",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "sales": 120,
+          "cost": 80,
+          "rate": 2.1
+        },
+        {
+          "month": "2026-02-01",
+          "sales": 135,
+          "cost": 85,
+          "rate": 2.4
+        },
+        {
+          "month": "2026-03-01",
+          "sales": 150,
+          "cost": 90,
+          "rate": 2.2
+        },
+        {
+          "month": "2026-04-01",
+          "sales": 142,
+          "cost": 92,
+          "rate": 2.8
+        },
+        {
+          "month": "2026-05-01",
+          "sales": 168,
+          "cost": 95,
+          "rate": 3.1
+        },
+        {
+          "month": "2026-06-01",
+          "sales": 181,
+          "cost": 99,
+          "rate": 3
+        }
+      ]
+    },
+    "regions": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        }
+      ],
+      "rows": [
+        {
+          "region": "east",
+          "sales": 420,
+          "cost": 180
+        },
+        {
+          "region": "west",
+          "sales": 310,
+          "cost": 150
+        },
+        {
+          "region": "north",
+          "sales": 190,
+          "cost": 90
+        },
+        {
+          "region": "south",
+          "sales": 150,
+          "cost": 70
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "charts",
+        "type": "section",
+        "title": "Charts",
+        "children": [
+          {
+            "id": "share-pie",
+            "type": "chart",
+            "title": "Sales share (pie)",
+            "dataset": "regions",
+            "layout": {
+              "colSpan": 6
+            },
+            "props": {
+              "chartType": "pie",
+              "x": "region",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ],
+              "percentField": "sales",
+              "alt": "Pie chart: east 40 percent, west 30 percent, north 18 percent, south 14 percent."
+            }
+          },
+          {
+            "id": "share-donut",
+            "type": "chart",
+            "title": "Cost share (donut)",
+            "dataset": "regions",
+            "layout": {
+              "colSpan": 6
+            },
+            "props": {
+              "chartType": "donut",
+              "x": "region",
+              "series": [
+                {
+                  "field": "cost"
+                }
+              ],
+              "percentField": "cost",
+              "centerValue": {
+                "value": 490,
+                "label": "Total cost",
+                "format": {
+                  "style": "currency",
+                  "maximumFractionDigits": 0
+                }
+              },
+              "alt": "Donut chart of cost by region, total 490."
+            }
+          },
+          {
+            "id": "combo",
+            "type": "chart",
+            "title": "Sales and cost (combo)",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales",
+                  "type": "bar"
+                },
+                {
+                  "field": "cost",
+                  "type": "line",
+                  "label": "Cost"
+                }
+              ],
+              "alt": "Sales bars with a cost line, both rising over six months."
+            }
+          },
+          {
+            "id": "dual",
+            "type": "chart",
+            "title": "Sales and conversion rate (two axes)",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales",
+                  "type": "bar",
+                  "axis": "primary"
+                },
+                {
+                  "field": "rate",
+                  "type": "line",
+                  "axis": "secondary",
+                  "label": "Conversion rate"
+                }
+              ],
+              "axes": {
+                "primary": {
+                  "label": "Sales",
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  },
+                  "min": 0,
+                  "max": 200
+                },
+                "secondary": {
+                  "label": "Rate",
+                  "min": 0,
+                  "max": 4
+                }
+              },
+              "alt": "Sales bars on the left axis and a conversion rate line on the right axis."
+            }
+          },
+          {
+            "id": "marked",
+            "type": "chart",
+            "title": "Sales with a goal line and notes",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "line",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                },
+                {
+                  "field": "cost"
+                }
+              ],
+              "referenceLines": [
+                {
+                  "axis": "primary",
+                  "value": 150,
+                  "label": "Goal",
+                  "tone": "positive"
+                },
+                {
+                  "axis": "x",
+                  "value": "2026-04-01",
+                  "label": "Price change"
+                }
+              ],
+              "annotations": [
+                {
+                  "x": "2026-04-01",
+                  "series": "cost",
+                  "text": "Freight spike"
+                },
+                {
+                  "x": "2026-06-01",
+                  "text": "Best month"
+                }
+              ],
+              "alt": "Sales and cost lines with a goal line at 150."
+            }
+          },
+          {
+            "id": "top-months",
+            "type": "chart",
+            "title": "Months above 140 (transform)",
+            "dataset": "monthly",
+            "transform": {
+              "filter": [
+                {
+                  "field": "sales",
+                  "op": "gt",
+                  "value": 140
+                }
+              ],
+              "sort": [
+                {
+                  "field": "sales",
+                  "dir": "desc"
+                }
+              ],
+              "limit": 4,
+              "pick": [
+                "month",
+                "sales"
+              ]
+            },
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

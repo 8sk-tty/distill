@@ -1,0 +1,307 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.3.0",
+  "meta": {
+    "title": "M3 parts",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "Asia/Tokyo",
+    "subtitle": "Callout, image, divider, source, footnote, KPI target",
+    "period": {
+      "from": "2026-01-01",
+      "to": "2026-06-30"
+    }
+  },
+  "theme": {
+    "colorScheme": "auto"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "date",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "label": "Cost",
+          "type": "number",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "rate",
+          "label": "Conversion rate",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "sales": 120,
+          "cost": 80,
+          "rate": 2.1
+        },
+        {
+          "month": "2026-02-01",
+          "sales": 135,
+          "cost": 85,
+          "rate": 2.4
+        },
+        {
+          "month": "2026-03-01",
+          "sales": 150,
+          "cost": 90,
+          "rate": 2.2
+        },
+        {
+          "month": "2026-04-01",
+          "sales": 142,
+          "cost": 92,
+          "rate": 2.8
+        },
+        {
+          "month": "2026-05-01",
+          "sales": 168,
+          "cost": 95,
+          "rate": 3.1
+        },
+        {
+          "month": "2026-06-01",
+          "sales": 181,
+          "cost": 99,
+          "rate": 3
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "notes",
+        "type": "section",
+        "title": "Notes",
+        "source": "Finance team, 2026-07",
+        "footnote": "Figures are rounded to the nearest unit.",
+        "children": [
+          {
+            "id": "note-info",
+            "type": "callout",
+            "title": "Info note",
+            "props": {
+              "body": "Sales grew in every month of the half."
+            }
+          },
+          {
+            "id": "note-warning",
+            "type": "callout",
+            "props": {
+              "tone": "warning",
+              "format": "markdown",
+              "body": "Cost grew **faster** than sales in April.\n\n- Check the supplier contract\n- Review the freight rates"
+            }
+          },
+          {
+            "id": "note-success",
+            "type": "callout",
+            "props": {
+              "tone": "success",
+              "body": "The June goal was reached."
+            }
+          },
+          {
+            "id": "note-reviewed",
+            "type": "callout",
+            "props": {
+              "tone": "info",
+              "body": "Reviewed by the finance lead.",
+              "reviewStatus": "reviewed"
+            }
+          },
+          {
+            "id": "note-edited",
+            "type": "callout",
+            "props": {
+              "tone": "warning",
+              "body": "Edited note text.",
+              "reviewStatus": "edited",
+              "original": {
+                "body": "Original AI note text.",
+                "format": "text"
+              }
+            }
+          },
+          {
+            "id": "rule-plain",
+            "type": "divider"
+          },
+          {
+            "id": "rule-label",
+            "type": "divider",
+            "props": {
+              "label": "Picture"
+            }
+          },
+          {
+            "id": "figure",
+            "type": "image",
+            "props": {
+              "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+              "alt": "A one pixel brand mark",
+              "caption": "Figure 1. Brand mark",
+              "width": 1,
+              "height": 1
+            }
+          },
+          {
+            "id": "figure-decorative",
+            "type": "image",
+            "props": {
+              "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+              "alt": ""
+            }
+          }
+        ]
+      },
+      {
+        "id": "goals",
+        "type": "section",
+        "title": "Goals",
+        "children": [
+          {
+            "id": "goal-kpis",
+            "type": "kpi_grid",
+            "source": "Planning sheet",
+            "footnote": "Targets are set once a year.",
+            "props": {
+              "items": [
+                {
+                  "label": "Sales",
+                  "value": 181,
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  },
+                  "target": {
+                    "value": 200,
+                    "label": "Goal",
+                    "format": {
+                      "style": "currency",
+                      "maximumFractionDigits": 0
+                    },
+                    "achievement": 0.905
+                  },
+                  "sparkline": {
+                    "values": [
+                      120,
+                      135,
+                      150,
+                      142,
+                      168,
+                      181
+                    ]
+                  },
+                  "comparisons": [
+                    {
+                      "label": "MoM",
+                      "value": 0.077,
+                      "kind": "relative"
+                    },
+                    {
+                      "label": "YoY",
+                      "value": 0.12,
+                      "kind": "relative"
+                    },
+                    {
+                      "label": "vs plan",
+                      "value": -19,
+                      "kind": "absolute"
+                    },
+                    {
+                      "label": "vs last half",
+                      "value": 24,
+                      "kind": "absolute"
+                    }
+                  ]
+                },
+                {
+                  "label": "Orders",
+                  "value": 940,
+                  "target": {
+                    "value": 900
+                  },
+                  "sparkline": {
+                    "values": [
+                      100,
+                      120,
+                      null,
+                      160,
+                      180,
+                      200
+                    ]
+                  }
+                },
+                {
+                  "label": "Returns",
+                  "value": 12,
+                  "sentiment": "negative"
+                }
+              ]
+            }
+          },
+          {
+            "id": "tall-chart",
+            "type": "chart",
+            "title": "Sales by month",
+            "dataset": "monthly",
+            "layout": {
+              "colSpan": 6,
+              "rowSpan": 2,
+              "minHeight": 320
+            },
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ]
+            }
+          },
+          {
+            "id": "side-note",
+            "type": "markdown",
+            "layout": {
+              "colSpan": 6,
+              "rowSpan": 1,
+              "minHeight": 0
+            },
+            "props": {
+              "content": "The tall chart spans two rows beside this note."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
