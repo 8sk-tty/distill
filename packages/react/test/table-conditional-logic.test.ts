@@ -112,7 +112,7 @@ describe("compileFormats", () => {
     expect(formats.row({ sales: 5 })).toBeUndefined();
   });
 
-  test("a bar rule gives the fraction of the JSON min..max, and keeps no tone", () => {
+  test("a bar rule gives the fraction of the JSON min..max", () => {
     const formats = compileFormats(
       [
         rule({
@@ -127,6 +127,33 @@ describe("compileFormats", () => {
     )!;
     expect(formats.cell({ sales: 50 }, "sales")).toEqual({ bar: 0.25 });
     expect(formats.cell({ sales: 400 }, "sales")).toEqual({ bar: 1 });
+  });
+
+  test("a bar does not take the row's tone from its cell, and a tone rule keeps the bar", () => {
+    const bar = rule({
+      column: "sales",
+      when: { op: "gte", value: 0 },
+      style: "bar",
+      min: 0,
+      max: 200,
+    });
+    const late = rule({
+      column: "status",
+      when: { op: "eq", value: "late" },
+      tone: "negative",
+      target: "row",
+    });
+    const formats = compileFormats([late, bar], columns)!;
+    expect(formats.cell({ status: "late", sales: 50 }, "sales")).toEqual({
+      tone: "negative",
+      bar: 0.25,
+    });
+    expect(formats.cell({ status: "ok", sales: 50 }, "sales")).toEqual({ bar: 0.25 });
+    const both = compileFormats(
+      [rule({ column: "sales", when: { op: "gt", value: 100 }, tone: "positive" }), bar],
+      columns,
+    )!;
+    expect(both.cell({ sales: 150 }, "sales")).toEqual({ tone: "positive", bar: 0.75 });
   });
 
   test("a rule that cannot apply (bad column, bar without max) is skipped, not thrown", () => {

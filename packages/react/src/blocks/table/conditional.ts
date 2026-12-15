@@ -48,7 +48,7 @@ export interface CellFormat {
 export interface CompiledFormats {
   /** The tone of a whole row (the first matching `target: "row"` rule). */
   row(row: Row): Tone | undefined;
-  /** What one cell gets: the row's tone, overridden by the first matching cell rule. */
+  /** What one cell gets: its tone (the first matching cell rule, else the row's) and its bar (the first matching bar rule). */
   cell(row: Row, column: string): CellFormat;
 }
 
@@ -105,11 +105,15 @@ export function compileFormats(
   return {
     row: rowTone,
     cell(row, column) {
-      const hit = cellRules.find((c) => c.column === column && c.match(row[column]));
-      if (hit?.bar) return { bar: barFraction(row[column], hit.bar.min, hit.bar.max) };
-      if (hit?.tone) return { tone: hit.tone };
-      const tone = rowTone(row);
-      return tone ? { tone } : {};
+      // Tone and bar are two things: a bar does not take the row's tone away from its cell, and a tone
+      // rule on the cell does not hide a bar. Each is the first matching rule of its kind.
+      const hits = cellRules.filter((c) => c.column === column && c.match(row[column]));
+      const tone = hits.find((c) => c.tone !== undefined)?.tone ?? rowTone(row);
+      const bar = hits.find((c) => c.bar !== undefined)?.bar;
+      const out: CellFormat = {};
+      if (tone) out.tone = tone;
+      if (bar) out.bar = barFraction(row[column], bar.min, bar.max);
+      return out;
     },
   };
 }
