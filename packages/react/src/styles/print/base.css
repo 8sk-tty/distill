@@ -91,9 +91,9 @@
 
     /* Density tokens under print (M3 3.3, m7 3.3): one fixed set of sizes, whatever `density` is and whatever the host
        sets in --distill-* (this layer also beats the .ds-root[data-ds-density="compact"] rule of the theme layer).
+       Print tree only, like the light-theme reset above: Ctrl+P prints a normal screen root as it is (ADR 0003).
        Placeholder values; T1 finalises them. */
-    .ds-root,
-    .ds-root[data-ds-density] {
+    .ds-root[data-distill-target="print"] {
       --ds-space-unit: 1mm;
       --ds-card-padding: 3mm;
       --ds-grid-gap: 4mm;

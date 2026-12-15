@@ -142,6 +142,17 @@ describe("messages coverage", () => {
     }
   });
 
+  test("two controls visible together do not share a label (edit / editSource)", () => {
+    expect(en.editSource).not.toBe(en.edit);
+    expect(ja.editSource).not.toBe(ja.edit);
+  });
+
+  test('an English template never puts a plural noun after a {count} ("1 rows"): the count follows its label', () => {
+    // Only the M3 templates: older keys (`omittedRows`, `filtersActiveCount`) predate this task; listed in the report.
+    for (const key of new Set([...M3_KEYS, ...Object.keys(PLACEHOLDERS)]))
+      expect(en[key] as string, `en.${key}`).not.toMatch(/\{count\}\s+[A-Za-z]/);
+  });
+
   test("a chart type name exists for every schema chartType", () => {
     for (const type of CHART_TYPES)
       expect(keys, type).toContain(`chartType${type[0]!.toUpperCase()}${type.slice(1)}`);

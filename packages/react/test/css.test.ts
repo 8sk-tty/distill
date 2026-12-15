@@ -1036,12 +1036,20 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
     expect(decl(compact, "--ds-row-height")).toEqual(["var(--distill-row-height,29px)"]);
   });
 
-  test("print: fixed density values for every density, with no --distill-* in them", () => {
-    const sel = ".ds-root[data-ds-density]";
-    expect(decl(sel, "--ds-space-unit", true)).toEqual(["1mm"]);
-    expect(decl(sel, "--ds-card-padding", true)).toEqual(["3mm"]);
-    expect(decl(sel, "--ds-grid-gap", true)).toEqual(["4mm"]);
-    expect(decl(sel, "--ds-row-height", true)).toEqual(["36px"]);
+  test("print: fixed density values on the print tree only, with no --distill-* in them", () => {
+    expect(decl(PRINT_ROOT, "--ds-space-unit", true)).toEqual(["1mm"]);
+    expect(decl(PRINT_ROOT, "--ds-card-padding", true)).toEqual(["3mm"]);
+    expect(decl(PRINT_ROOT, "--ds-grid-gap", true)).toEqual(["4mm"]);
+    expect(decl(PRINT_ROOT, "--ds-row-height", true)).toEqual(["36px"]);
+  });
+
+  test("print: no density token is declared for a screen root (Ctrl+P prints a normal .ds-root as it is, ADR 0003)", () => {
+    const density = ["--ds-space-unit", "--ds-card-padding", "--ds-grid-gap", "--ds-row-height"];
+    const offenders = all()
+      .filter((r) => r.context.includes("media:print") && density.some((p) => r.decls.has(p)))
+      .flatMap((r) => r.selectors)
+      .filter((sel) => !sel.startsWith(PRINT_ROOT));
+    expect(offenders).toEqual([]);
   });
 
   test("print forces the LIGHT value of every colour token the dark block overrides (series 6-8, tones), like VARS", () => {
