@@ -2,7 +2,7 @@
  * Pure decisions of the chart block (no React, no DOM except the structural `isPainted` probe),
  * so every rule can be tested with `bun test`.
  */
-import type { Column, ColumnType, Row } from "@8sk-tty/distill-schema";
+import type { Column, ColumnType, Format, Row } from "@8sk-tty/distill-schema";
 import type { SpanWidth } from "../../internal/contracts.ts";
 import { PRINT_CHART } from "../../internal/geometry.ts";
 import type { DatasetState, Mode, SettleStatus, Target, Tier } from "../../types.ts";
@@ -325,4 +325,35 @@ export function isPainted(
   if (!svg || !(svg.getBoundingClientRect().width > 0)) return false;
   if (svg.querySelectorAll(GROUP_SELECTOR[chartType]).length < seriesCount) return false;
   return !expectShapes || svg.querySelectorAll(SHAPE_SELECTOR[chartType]).length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Props and presentation constants shared by the plot modules
+// ---------------------------------------------------------------------------
+
+/** Length of the dashboard animation. */
+export const ANIMATION_MS = 300;
+
+// Theme tokens (theme.css): axis text, grid lines and tooltip cursor. SVG props take the variable string.
+export const MUTED = "var(--ds-muted-fg)";
+export const GRID = "var(--ds-border)";
+export const CURSOR_FILL = "var(--ds-muted)";
+export const TICK = { fill: MUTED, fontSize: 12 } as const;
+
+export interface ChartProps {
+  chartType: string;
+  x: string;
+  series: { field: string; label?: string | undefined; format?: Format | undefined }[];
+  stacked: boolean;
+}
+
+/** `block.props` is validated by the schema parser; stay defensive because the type here is `unknown`. */
+export function readChartProps(raw: unknown): ChartProps {
+  const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  return {
+    chartType: typeof p.chartType === "string" ? p.chartType : "",
+    x: typeof p.x === "string" ? p.x : "",
+    series: Array.isArray(p.series) ? (p.series as ChartProps["series"]) : [],
+    stacked: p.stacked === true,
+  };
 }
