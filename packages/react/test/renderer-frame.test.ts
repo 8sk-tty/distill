@@ -217,43 +217,58 @@ describe("missing resolver (seam decision 4)", () => {
   const doc = load("clean/ref-table");
   const table = [...collect(doc.root)].find((n) => n.block.type === "table")!;
   test("a ref dataset without a resolver is detected; with one it is not", () => {
-    const found = detectMissingResolver(doc, table.block, new Set(), new Set());
+    const found = detectMissingResolver(doc, table.block, new Set());
     expect(found?.sourceKey).toBe("orders");
     expect(found?.datasetKey).toBe(table.block.dataset!);
-    expect(detectMissingResolver(doc, table.block, new Set(["orders"]), new Set())).toBeUndefined();
+    expect(detectMissingResolver(doc, table.block, new Set(["orders"]))).toBeUndefined();
   });
   test("inline datasets and blocks without a dataset never need one", () => {
     const inline = load("clean/kpi-dashboard");
     for (const n of collect(inline.root))
-      expect(detectMissingResolver(inline, n.block, new Set(), new Set())).toBeUndefined();
+      expect(detectMissingResolver(inline, n.block, new Set())).toBeUndefined();
   });
-  test("a paging: cursor dataset is served by cursorResolvers; a page dataset is not", () => {
+  test("a paging: cursor dataset is still missing while only cursorResolvers has it", () => {
+    // The store reads options.resolvers[sourceKey] only (cursor loading is a later task), so a
+    // cursor-only dataset would mount and fail with MissingResolverError. Report it as missing.
     const raw = JSON.parse(readFileSync(join(SAMPLES, "clean/ref-table.json"), "utf8"));
-    const withPaging = (paging: "page" | "cursor") => {
-      const copy = structuredClone(raw);
-      for (const entry of Object.values(copy.datasets) as { type: string; paging?: string }[])
-        if (entry.type === "ref") entry.paging = paging;
-      const r = safeParseDocument(copy, { rendererVersion: VERSION });
-      if (!r.success) throw new Error("fixture");
-      return r.document;
+    const copy = structuredClone(raw);
+    for (const entry of Object.values(copy.datasets) as { type: string; paging?: string }[])
+      if (entry.type === "ref") entry.paging = "cursor";
+    const r = safeParseDocument(copy, { rendererVersion: VERSION });
+    if (!r.success) throw new Error("fixture");
+    const cursorDoc = r.document;
+    const cursorTable = [...collect(cursorDoc.root)].find((n) => n.block.type === "table")!.block;
+    // detectMissingResolver has no cursor-resolver input at all: only the plain set counts
+    expect(detectMissingResolver(cursorDoc, cursorTable, new Set())?.sourceKey).toBe("orders");
+    expect(detectMissingResolver(cursorDoc, cursorTable, new Set(["orders"]))).toBeUndefined();
+  });
+  test("a cursor-only dataset renders the missing-resolver fallback, not a table that fails", () => {
+    const document = {
+      version: "1",
+      meta: { title: "t" },
+      datasets: {
+        d: {
+          type: "ref",
+          sourceKey: "orders",
+          paging: "cursor",
+          columns: [{ key: "a", type: "string" }],
+        },
+      },
+      root: { id: "root", type: "grid", children: [{ id: "t", type: "table", dataset: "d" }] },
     };
-    const tableOf = (d: ParsedDocument) =>
-      [...collect(d.root)].find((n) => n.block.type === "table")!.block;
-    const cursorDoc = withPaging("cursor");
-    const cursorTable = tableOf(cursorDoc);
-    // only a cursor resolver: not missing
-    expect(
-      detectMissingResolver(cursorDoc, cursorTable, new Set(), new Set(["orders"])),
-    ).toBeUndefined();
-    // a cursor dataset with neither: missing
-    expect(detectMissingResolver(cursorDoc, cursorTable, new Set(), new Set())?.sourceKey).toBe(
-      "orders",
+    const cursorResolvers = { orders: async () => ({ rows: [], nextCursor: null }) };
+    const html = renderToStaticMarkup(
+      createElement(DistillRenderer, { document, cursorResolvers }),
     );
-    // a page dataset ignores cursorResolvers
-    const pageDoc = withPaging("page");
-    expect(
-      detectMissingResolver(pageDoc, tableOf(pageDoc), new Set(), new Set(["orders"]))?.sourceKey,
-    ).toBe("orders");
+    expect(html).toContain("No resolver is registered for this data");
+    const served = renderToStaticMarkup(
+      createElement(DistillRenderer, {
+        document,
+        cursorResolvers,
+        resolvers: { orders: async () => ({ rows: [], total: 0 }) },
+      }),
+    );
+    expect(served).not.toContain("No resolver is registered for this data");
   });
   test("the diagnostic is a resolver_missing warning at the dataset path with the block id", () => {
     const d = missingResolverDiagnostic(table.block, "ds", "orders");

@@ -98,7 +98,11 @@ export const LEAF_BLOCK_TYPES: Record<LeafBlockType, true> = {
   divider: true,
 };
 
-/** False for containers, custom blocks and the schema's block types that are not drawn yet. */
+/**
+ * True for the built-in leaf blocks above, including the callout / image / divider placeholders.
+ * False for containers (grid, switch), custom blocks, `page_break` (a pending block of its own)
+ * and any block kind a newer schema adds.
+ */
 export function isLeafBlockType(type: string): type is LeafBlockType {
   return Object.hasOwn(LEAF_BLOCK_TYPES, type);
 }
