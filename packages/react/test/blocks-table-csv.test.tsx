@@ -9,6 +9,7 @@ import { createFormatters, messages as allMessages } from "../src/i18n/index.ts"
 import type { BlockEnvironment, RenderContextValue } from "../src/internal/contracts.ts";
 import { RenderContext } from "../src/renderer/context.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 import type {
   BlockComponentProps,
   Column,
@@ -443,6 +444,7 @@ describe("csv: the export button", () => {
       width: { kind: "grid", span: 12 },
       scrollElement: undefined,
       messages: options.messages ?? allMessages.en,
+      ...ENV_V03_DEFAULTS,
     };
     const blockProps: BlockComponentProps<TableProps | undefined> = {
       block: { id: "tbl-7f3", type: "table", title, dataset: "ds", props },

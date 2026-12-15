@@ -12,6 +12,7 @@ import { ROW_HEIGHT_PX, VIRTUALIZE_ABOVE_ROWS } from "../src/internal/constants.
 import type { BlockEnvironment, Messages, RenderContextValue } from "../src/internal/contracts.ts";
 import { RenderContext } from "../src/renderer/context.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 import type {
   BlockComponentProps,
   Column,
@@ -60,6 +61,7 @@ function render(
     width: { kind: "grid", span: 12 },
     scrollElement: options.scrollElement,
     messages: options.messages ?? allMessages.en,
+    ...ENV_V03_DEFAULTS,
   };
   const blockProps: BlockComponentProps<TableProps | undefined> = {
     block: { id: "t", type: "table", title: "Orders", dataset: "ds", props },
