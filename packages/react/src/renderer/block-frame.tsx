@@ -20,6 +20,7 @@ import {
   isLeafBlockType,
   type BlockEnvironment,
   type BlockFrameProps,
+  type BlockOverlay,
   type SpanWidth,
 } from "../internal/contracts.ts";
 import { visibleNodes } from "../layout/index.ts";
@@ -295,12 +296,6 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       <BlockEnvironmentContext.Provider value={env}>{content}</BlockEnvironmentContext.Provider>
     );
   // The status attribute is a constant "pending" here: React never rewrites it, the mirror owns it.
-  // The frame is a flex column: the content area grows (`flex: 1; min-height: 0`) so a block in a
-  // taller grid row fills it, and `overlay.notes` sit below it. The content area is its own element
-  // only while the overlay has something to show: without it the block's own element stays the
-  // frame's direct child, exactly as before M3 (layout.spec.ts reads `section.parentElement`).
-  const hasOverlay =
-    overlay.actions != null || overlay.replaceContent != null || overlay.notes != null;
   return (
     <div
       ref={attach}
@@ -309,21 +304,37 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       {...{ [ATTR.block]: b.id, [ATTR.blockStatus]: "pending" }}
       {...breakAttributes(ctx, node.path)}
     >
-      {hasOverlay ? (
-        <>
-          {overlay.actions}
-          <div style={CONTENT_STYLE}>{overlay.replaceContent ?? wrapped}</div>
-          {overlay.notes}
-        </>
-      ) : (
-        wrapped
-      )}
+      <FrameShell overlay={overlay}>{wrapped}</FrameShell>
     </div>
   );
 }
 
 const FRAME_STYLE: CSSProperties = { display: "flex", flexDirection: "column" };
 const CONTENT_STYLE: CSSProperties = { flex: 1, minHeight: 0 };
+
+/**
+ * The inside of a block frame (a flex column): `overlay.actions`, then the content area, then
+ * `overlay.notes`. The content area is ALWAYS its own element (`flex: 1; min-height: 0`), so a block
+ * in a taller grid row fills it, and the frame's children keep the same three slots whether or not
+ * an overlay exists: an overlay appearing or disappearing at runtime (the edit slot, notes) never
+ * remounts the block. The block's own element is therefore the content area's child, not the frame's:
+ * find the frame with `closest("[data-distill-block]")`, not `parentElement`.
+ */
+export function FrameShell({
+  overlay,
+  children,
+}: {
+  overlay: BlockOverlay;
+  children?: ReactNode;
+}): ReactNode {
+  return (
+    <>
+      {overlay.actions}
+      <div style={CONTENT_STYLE}>{overlay.replaceContent ?? children}</div>
+      {overlay.notes}
+    </>
+  );
+}
 
 /**
  * Mirrors the block's settle status on the block element (`data-distill-status`). `useBlockSettle`

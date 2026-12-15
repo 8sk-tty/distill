@@ -13,6 +13,7 @@ import { ATTR, LEAF_BLOCK_TYPES, isLeafBlockType } from "../src/internal/contrac
 import { cssSafeIdPrefix, createBlockDomIds } from "../src/internal/block-dom-id.ts";
 import { RTL_LANGUAGES } from "../src/internal/constants.ts";
 import { resolveLayout } from "../src/internal/resolve-layout.ts";
+import { FrameShell } from "../src/renderer/block-frame.tsx";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import { isUndrawnType } from "../src/renderer/registry-pending.ts";
 import { createRegistry } from "../src/renderer/registry.ts";
@@ -130,6 +131,67 @@ describe("block DOM ids (A-7)", () => {
     const blockIds = found.filter((id) => /-b\d+$/.test(id));
     expect(blockIds.length).toBeGreaterThanOrEqual(4);
     expect(new Set(blockIds).size).toBe(blockIds.length);
+  });
+});
+
+describe("frame content area", () => {
+  const CONTENT = '<div style="flex:1;min-height:0">';
+
+  test("the renderer wraps every block in a flex-column frame with a content area", () => {
+    const out = html(
+      createElement(DistillRenderer, {
+        document: {
+          version: "1",
+          meta: { title: "t" },
+          datasets: {},
+          root: {
+            id: "root",
+            type: "grid",
+            children: [{ id: "note", type: "markdown", props: { content: "hello" } }],
+          },
+        },
+      }),
+    );
+    // No overlay (the stubs return none): the content area is still there, directly inside the
+    // frame, and holds the block.
+    const frame = /<div[^>]*data-distill-block="note"[^>]*>(.*)/.exec(out);
+    expect(frame).not.toBeNull();
+    expect(frame![0]).toContain('style="display:flex;flex-direction:column"');
+    expect(frame![1]!.startsWith(CONTENT)).toBe(true);
+  });
+
+  test("the content area exists without an overlay", () => {
+    const out = html(
+      createElement(FrameShell, { overlay: { notes: null } }, createElement("p", null, "body")),
+    );
+    expect(out).toBe(`${CONTENT}<p>body</p></div>`);
+  });
+
+  test("the content area exists with an overlay: actions, content, notes in that order", () => {
+    const out = html(
+      createElement(
+        FrameShell,
+        {
+          overlay: {
+            actions: createElement("button", null, "edit"),
+            notes: createElement("footer", null, "source"),
+          },
+        },
+        createElement("p", null, "body"),
+      ),
+    );
+    expect(out).toBe(`<button>edit</button>${CONTENT}<p>body</p></div><footer>source</footer>`);
+  });
+
+  test("replaceContent takes the place of the block inside the content area", () => {
+    const out = html(
+      createElement(
+        FrameShell,
+        { overlay: { notes: null, replaceContent: createElement("form", null, "edit") } },
+        createElement("p", null, "body"),
+      ),
+    );
+    expect(out).toBe(`${CONTENT}<form>edit</form></div>`);
   });
 });
 
