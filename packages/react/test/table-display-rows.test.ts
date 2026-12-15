@@ -108,7 +108,10 @@ describe("buildInlineEntries: subtotals", () => {
   });
 
   test("a subtotal whose group has no row is reported, once", () => {
-    expect(buildInlineEntries({ ...input, showSubtotals: true }).unmatched).toEqual(["mars"]);
+    const { unmatched } = buildInlineEntries({ ...input, showSubtotals: true });
+    expect(unmatched.map((u) => u.group)).toEqual(["mars"]);
+    // the position in groupBy.subtotals, which is what a diagnostic path needs
+    expect(input.groupBy.subtotals?.[unmatched[0]!.index]?.group).toBe("mars");
   });
 
   test("hidden (a filter is on): no subtotal on any heading, and nothing is reported", () => {
@@ -257,6 +260,12 @@ describe("keepOpenDetail", () => {
   });
   test("closes when the key changed (sort, status)", () => {
     expect(keepOpenDetail({ index: 2, key: "k" }, "other", 5, getRow)).toBeNull();
+  });
+  test("inline: closes when the rows are another array (a filter), stays on the same one", () => {
+    const rows: Row[] = [{ i: 0 }, { i: 1 }, { i: 2 }];
+    expect(keepOpenDetail({ index: 1, key: "k", rows }, "k", 3, getRow, rows)).toBe(1);
+    expect(keepOpenDetail({ index: 1, key: "k", rows }, "k", 3, getRow, [...rows])).toBeNull();
+    expect(keepOpenDetail({ index: 1, key: "k", rows }, "k", 3, getRow, undefined)).toBeNull();
   });
   test("closes when the row is gone (total shrank) or is no longer loaded", () => {
     expect(keepOpenDetail({ index: 7, key: "k" }, "k", 5, getRow)).toBeNull();

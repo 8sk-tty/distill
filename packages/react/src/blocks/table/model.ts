@@ -10,6 +10,7 @@ import {
   refList,
   type EntryList,
   type GroupBySpec,
+  type UnmatchedSubtotal,
 } from "./display-rows.ts";
 import { useSubtotalsShown } from "./group.tsx";
 
@@ -65,11 +66,17 @@ export function useDisplayModel(input: DisplayModelInput): {
   const showSubtotals = useSubtotalsShown(groupBy, dataset);
 
   // The open detail is keyed by row index, and only valid for the request it was opened in: a new sort or
-  // status closes it (the row at that index is another row now), and so does a row that is not loaded.
+  // status closes it (the row at that index is another row now), and so does a row that is not loaded
+  // or, on inline data, other rows (a filter).
   const detailKey = `${requestKey}|${JSON.stringify(sort)}`;
-  const [open, setOpen] = useState<{ index: number; key: string } | null>(null);
+  // An inline dataset has no request: its rows array is what changes with a filter or an update.
+  const [open, setOpen] = useState<{
+    index: number;
+    key: string;
+    rows: readonly Row[] | undefined;
+  } | null>(null);
   const openIndex = rowDetailColumns
-    ? keepOpenDetail(open, detailKey, source.total, source.getRow)
+    ? keepOpenDetail(open, detailKey, source.total, source.getRow, source.rows)
     : null;
   // Forget a detail that closed for good (adjusting state while rendering, so it cannot reopen when the
   // same row comes back loaded): React re-renders at once with the new state.
@@ -78,14 +85,17 @@ export function useDisplayModel(input: DisplayModelInput): {
     keys: rowDetailColumns,
     openIndex,
     toggle: (index) =>
-      setOpen((prev) => (prev?.index === index ? null : { index, key: detailKey })),
+      setOpen((prev) =>
+        prev?.index === index ? null : { index, key: detailKey, rows: source.rows },
+      ),
   };
 
   // Inline rows with a group get heading rows; everything else is one entry per row.
   const grouped = groupBy !== undefined && source.kind === "inline";
   const rows = source.rows;
   const built = useMemo(() => {
-    if (!grouped) return { list: refList(source.total, openIndex), unmatched: [] as unknown[] };
+    if (!grouped)
+      return { list: refList(source.total, openIndex), unmatched: [] as UnmatchedSubtotal[] };
     const { entries, unmatched } = buildInlineEntries({
       rows: rows ?? inlineRows(source),
       columns: allColumns,

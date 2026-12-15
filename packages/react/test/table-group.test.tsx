@@ -52,6 +52,15 @@ describe("inline: heading rows", () => {
     expect(first).toContain(`height:${ROW_HEIGHT_PX}px`);
   });
 
+  test("the heading cell does not clip, so its sticky text can follow a sideways scroll", () => {
+    const [first] = headings(render(inline(), { groupBy }));
+    const th = first!.slice(first!.indexOf("<th"), first!.indexOf(">", first!.indexOf("<th")));
+    // overflow: hidden on the cell would make the cell the text's scroll container (it never scrolls)
+    expect(th).not.toContain("ds:truncate");
+    expect(th).toContain("ds:overflow-visible");
+    expect(first).toContain("ds:sticky");
+  });
+
   test("the group value is formatted by its column, whether or not that column is shown", () => {
     const html = render(inline(), { groupBy: { field: "sales" }, columns: ["region", "site"] });
     expect(textOf(headings(html)[0]!)).toContain("$1,200");
@@ -185,7 +194,10 @@ describe("groupDiagnostics (what the block reports)", () => {
       ...base,
       kind: "inline",
       grouped: true,
-      unmatched: ["mars", null],
+      unmatched: [
+        { index: 1, group: "mars" },
+        { index: 3, group: null },
+      ],
     });
     expect(out.map((d) => d.code)).toEqual([
       "table_subtotal_unmatched",
@@ -194,13 +206,21 @@ describe("groupDiagnostics (what the block reports)", () => {
     expect(out[0]!.message).toContain("mars");
     expect(out[1]!.message).toContain("null");
     expect(out[0]!.path).not.toEqual(out[1]!.path); // `report` dedupes by code and path
+    // the path walks the document: `subtotals` is an array, so the entry is its index
+    expect(out[0]!.path).toEqual(["blocks", "t", "props", "groupBy", "subtotals", 1]);
+    expect(out[1]!.path).toEqual(["blocks", "t", "props", "groupBy", "subtotals", 3]);
   });
   test("no groupBy: nothing, whatever the data", () => {
     expect(groupDiagnostics({ ...base, kind: "ref", grouped: false, unmatched: [] })).toEqual([]);
   });
   test("print data reports nothing (the screen tree reports it)", () => {
-    expect(groupDiagnostics({ ...base, kind: "print", grouped: true, unmatched: ["x"] })).toEqual(
-      [],
-    );
+    expect(
+      groupDiagnostics({
+        ...base,
+        kind: "print",
+        grouped: true,
+        unmatched: [{ index: 0, group: "x" }],
+      }),
+    ).toEqual([]);
   });
 });

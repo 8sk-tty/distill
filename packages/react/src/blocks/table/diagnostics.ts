@@ -5,14 +5,15 @@ import { useContext, useEffect } from "react";
 import { RenderContext } from "../../renderer/context.ts";
 import { InternalsContext } from "../../renderer/internals.ts";
 import type { RendererDiagnostic } from "../../types.ts";
+import type { UnmatchedSubtotal } from "./display-rows.ts";
 
 export interface GroupDiagnosticsInput {
   blockId: string;
   kind: "inline" | "ref" | "print";
   /** The block has a `groupBy`. */
   grouped: boolean;
-  /** Groups of `groupBy.subtotals` that no row has (empty while subtotals are hidden by a filter). */
-  unmatched: readonly unknown[];
+  /** Entries of `groupBy.subtotals` that no row has (empty while subtotals are hidden by a filter). */
+  unmatched: readonly UnmatchedSubtotal[];
 }
 
 const at = (blockId: string, ...rest: (string | number)[]) => ["blocks", blockId, "props", ...rest];
@@ -34,12 +35,12 @@ export function groupDiagnostics(input: GroupDiagnosticsInput): RendererDiagnost
       blockId,
       message: `Table "${blockId}": a grouped table of ref data shows the group value on the first row of each group only (no heading rows, no subtotals).`,
     });
-  for (const group of unmatched)
+  for (const { index, group } of unmatched)
     out.push({
       code: "table_subtotal_unmatched",
       severity: "warning",
       category: "semantic",
-      path: at(blockId, "groupBy", "subtotals", String(group)),
+      path: at(blockId, "groupBy", "subtotals", index),
       blockId,
       message: `Table "${blockId}": the subtotal for group ${JSON.stringify(group)} has no row in the dataset; it is not shown.`,
     });

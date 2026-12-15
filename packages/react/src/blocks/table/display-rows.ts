@@ -69,10 +69,16 @@ export interface InlineEntriesInput {
   openDetail: number | null;
 }
 
+/** A `groupBy.subtotals` entry that no row has: where it is in the array, and its group. */
+export interface UnmatchedSubtotal {
+  index: number;
+  group: unknown;
+}
+
 export interface InlineEntries {
   entries: DisplayEntry[];
-  /** Groups of `subtotals` that no row has (only when subtotals are shown). */
-  unmatched: unknown[];
+  /** Entries of `subtotals` that no row has (only when subtotals are shown). */
+  unmatched: UnmatchedSubtotal[];
 }
 
 export function buildInlineEntries(input: InlineEntriesInput): InlineEntries {
@@ -106,7 +112,9 @@ export function buildInlineEntries(input: InlineEntriesInput): InlineEntries {
     }
     pushRow(i);
   }
-  const unmatched = subtotals.filter((_, s) => !used.has(s)).map((s) => s.group);
+  const unmatched = subtotals.flatMap((s, index) =>
+    used.has(index) ? [] : [{ index, group: s.group }],
+  );
   return { entries, unmatched };
 }
 
@@ -153,16 +161,19 @@ export function groupCellBlank(
 }
 
 /**
- * The open detail survives only while it is the same request (sort, status) and its row is still
- * there and loaded; otherwise it closes (m3.md 3.11: "closes when sort or page load makes it disappear").
+ * The open detail survives only while it is the same request (sort, status), the same inline rows
+ * and its row is still there and loaded; otherwise it closes (m3.md 3.11: "closes when sort or
+ * page load makes it disappear"). An inline dataset has no request status, so a filter or an
+ * update shows as another `rows` array: the row at that index may be another row now.
  */
 export function keepOpenDetail(
-  open: { index: number; key: string } | null,
+  open: { index: number; key: string; rows?: readonly Row[] | undefined } | null,
   requestKey: string,
   total: number,
   getRow: (index: number) => RowState,
+  rows?: readonly Row[] | undefined,
 ): number | null {
-  if (!open || open.key !== requestKey) return null;
+  if (!open || open.key !== requestKey || open.rows !== rows) return null;
   if (open.index < 0 || open.index >= total) return null;
   return getRow(open.index).state === "loaded" ? open.index : null;
 }
