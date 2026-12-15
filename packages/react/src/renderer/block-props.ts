@@ -14,7 +14,9 @@ export function buildBlockProps(
   const b = node.block;
   const own = "props" in b ? b.props : undefined;
   const props =
-    propsOverride === undefined ? own : { ...(own as Record<string, unknown> | undefined), ...propsOverride };
+    propsOverride === undefined
+      ? own
+      : { ...(own as Record<string, unknown> | undefined), ...propsOverride };
   return {
     ...common,
     block: {

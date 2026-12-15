@@ -133,10 +133,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const imageOrigins = useStableValue(props.imageOrigins ?? NO_ORIGINS);
     // The host's handler is read through `latest`; only whether there is one is a context value.
     const hasBlockEditHandler = props.onBlockEdit !== undefined;
-    const onBlockEdit = useCallback(
-      (edit: BlockEdit) => latest.current.onBlockEdit?.(edit),
-      [],
-    );
+    const onBlockEdit = useCallback((edit: BlockEdit) => latest.current.onBlockEdit?.(edit), []);
 
     const registry = useMemo(() => createRegistry(blocks), [blocks]);
     const result = useMemo(
@@ -366,10 +363,12 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
 
     // Edits the host has not confirmed yet; a new document version clears them (derived, not an effect).
     const [provisional, setProvisional] = useState(() => emptyProvisionalEdits(version));
-    const provisionalEdits = provisional.version === version ? provisional.edits : emptyProvisionalEdits(version).edits;
+    const provisionalEdits =
+      provisional.version === version ? provisional.edits : emptyProvisionalEdits(version).edits;
     const setProvisionalEdit = useCallback(
       (blockId: string, edit: BlockEdit | undefined) =>
-        setProvisional((p) => applyProvisionalEdit(p, versionRef.current?.version ?? p.version, blockId, edit),
+        setProvisional((p) =>
+          applyProvisionalEdit(p, versionRef.current?.version ?? p.version, blockId, edit),
         ),
       [],
     );

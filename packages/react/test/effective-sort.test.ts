@@ -49,27 +49,31 @@ describe("resolveEffectiveSort: user part", () => {
 
   test("displayed columns: props.columns, else transform.pick, else every column", () => {
     const picked = table({}, { transform: { pick: ["region", "month"] } });
-    expect(resolveEffectiveSort(picked, cols, [asc("amount"), asc("month")], "inline").user).toEqual(
-      [asc("month")],
-    );
-    const explicit = table(
-      { columns: ["amount"] },
-      { transform: { pick: ["region", "month"] } },
-    );
-    expect(resolveEffectiveSort(explicit, cols, [asc("amount"), asc("month")], "inline").user).toEqual(
-      [asc("amount")],
-    );
-    expect(resolveEffectiveSort(table(), cols, [asc("note")], "inline").user).toEqual([asc("note")]);
+    expect(
+      resolveEffectiveSort(picked, cols, [asc("amount"), asc("month")], "inline").user,
+    ).toEqual([asc("month")]);
+    const explicit = table({ columns: ["amount"] }, { transform: { pick: ["region", "month"] } });
+    expect(
+      resolveEffectiveSort(explicit, cols, [asc("amount"), asc("month")], "inline").user,
+    ).toEqual([asc("amount")]);
+    expect(resolveEffectiveSort(table(), cols, [asc("note")], "inline").user).toEqual([
+      asc("note"),
+    ]);
     // an empty `columns` / `pick` array does not hide everything
-    expect(resolveEffectiveSort(table({ columns: [] }), cols, [asc("note")], "inline").user).toEqual(
-      [asc("note")],
-    );
+    expect(
+      resolveEffectiveSort(table({ columns: [] }), cols, [asc("note")], "inline").user,
+    ).toEqual([asc("note")]);
   });
 });
 
 describe("resolveEffectiveSort: group prefix", () => {
   test("groupBy gives the prefix; dir defaults to asc", () => {
-    const g = resolveEffectiveSort(table({ groupBy: { field: "region" } }), cols, undefined, "inline");
+    const g = resolveEffectiveSort(
+      table({ groupBy: { field: "region" } }),
+      cols,
+      undefined,
+      "inline",
+    );
     expect(g.prefix).toEqual([asc("region")]);
     expect(g.user).toEqual([]);
     const d = resolveEffectiveSort(

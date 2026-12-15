@@ -40,9 +40,8 @@ export function alignClass(align: unknown, header = false): string {
           : "";
 }
 
-const PARAGRAPH_CLASS =
-  "ds:my-2 ds:leading-relaxed ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0";
-const LINK_CLASS ="ds:text-primary ds:underline ds:underline-offset-2 ds:wrap-anywhere";
+const PARAGRAPH_CLASS = "ds:my-2 ds:leading-relaxed ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0";
+const LINK_CLASS = "ds:text-primary ds:underline ds:underline-offset-2 ds:wrap-anywhere";
 
 /**
  * On paper nothing may be clipped (no scrolling): in print `pre` wraps and the table fits the page
@@ -240,7 +239,7 @@ export function MarkdownContent({
   );
 }
 
-function widthKey(width:ReturnType<typeof useBlockEnvironment>["width"]): string {
+function widthKey(width: ReturnType<typeof useBlockEnvironment>["width"]): string {
   return width.kind === "grid" ? `grid:${width.span}` : `flow:${width.width}`;
 }
 

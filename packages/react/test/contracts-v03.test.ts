@@ -241,7 +241,10 @@ describe("markdown variants", () => {
 
   test("no variant renders raw HTML or an unsafe link", () => {
     for (const variant of ["block", "headingsAsParagraph", "inlineOnly"] as const) {
-      const out = md('<script>alert(1)</script><b onclick="x()">raw</b> [bad](javascript:alert(1))', variant);
+      const out = md(
+        '<script>alert(1)</script><b onclick="x()">raw</b> [bad](javascript:alert(1))',
+        variant,
+      );
       expect(out).not.toContain("<script");
       expect(out).not.toContain("onclick");
       expect(out).not.toContain("javascript:");

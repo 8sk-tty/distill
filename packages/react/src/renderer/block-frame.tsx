@@ -5,7 +5,14 @@
  * missing resolver) never mounts the components below it.
  */
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { breakAttributes } from "../containers/section-breaks.ts";
 import { useDataset } from "../data/index.tsx";
 import {
@@ -292,7 +299,8 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   // taller grid row fills it, and `overlay.notes` sit below it. The content area is its own element
   // only while the overlay has something to show: without it the block's own element stays the
   // frame's direct child, exactly as before M3 (layout.spec.ts reads `section.parentElement`).
-  const hasOverlay = overlay.actions != null || overlay.replaceContent != null || overlay.notes != null;
+  const hasOverlay =
+    overlay.actions != null || overlay.replaceContent != null || overlay.notes != null;
   return (
     <div
       ref={attach}

@@ -319,7 +319,9 @@ export interface RootTheme {
 export type ResolveRootTheme = (input: ResolveRootThemeInput) => RootTheme;
 
 /** The scheme to write as `data-ds-scheme`: "auto" follows the OS; undefined = omit the attribute. */
-export type UseColorScheme = (setting: ColorSchemeSetting | undefined) => "light" | "dark" | undefined;
+export type UseColorScheme = (
+  setting: ColorSchemeSetting | undefined,
+) => "light" | "dark" | undefined;
 
 /** `mergeMessages` (i18n/merge.ts, owned by T1): the locale's messages with the prop over them. */
 export type MergeMessages = (
