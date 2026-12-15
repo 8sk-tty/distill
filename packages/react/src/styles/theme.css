@@ -83,7 +83,7 @@
     /* The default preset (design 3.1): 8 colours for the light scheme; the dark scheme re-declares the same eight
        names. 1-5 are the v0.1 chart colours, except that light 2 and 5 are a little darker than in v0.1: series
        colours must keep 3:1 against the page and the card, which the old values (2.8:1 and 2.2:1) did not. The
-       test in test/theme-resolve.test.ts measures every value in this file. Not host-overridable: an explicit
+       test in test/css.test.ts ("default preset: 8 colours per scheme keep 3:1") measures every value in this file. Not host-overridable: an explicit
        `palette: "default"` makes the renderer write `--ds-series-N: var(--ds-preset-N)` inline, which ignores
        `--distill-chart-N` on purpose. */
     --ds-preset-1: oklch(0.55 0.17 255);

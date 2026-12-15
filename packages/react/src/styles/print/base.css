@@ -42,7 +42,8 @@
 
       /* Light theme under print, whatever the screen theme is: the default light palette (ds theme chain,
          theme.css). The host's dark class and the shadcn variables (they may be dark) are ignored; only
-         the explicit --distill-* overrides still apply. */
+         the explicit --distill-* overrides still apply, and so does a palette (document or prop), which is written inline
+         on this root as --ds-series-N and is not forced here (see the series note below). */
       color-scheme: light !important;
       --ds-bg: var(--distill-bg, oklch(1 0 0)) !important;
       --ds-fg: var(--distill-fg, oklch(0.145 0 0)) !important;
