@@ -934,3 +934,52 @@ describe("print stylesheet (T2.2)", () => {
     ).toBe(true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Print partials (M3 C2b): print.css only imports styles/print/*.css, in cascade order
+// ---------------------------------------------------------------------------
+
+describe("print partials (styles/print/*.css)", () => {
+  const PARTIALS = ["base", "parts", "chart", "table", "section", "edit"] as const;
+  const read = (rel: string) => readFileSync(join(PKG_DIR, "src/styles", rel), "utf8");
+
+  test("print.css imports exactly the six partials, in cascade order, and holds no rule of its own", () => {
+    const src = stripComments(read("print.css"));
+    expect([...src.matchAll(/@import\s+"([^"]+)";/g)].map((m) => m[1])).toEqual(
+      PARTIALS.map((p) => `./print/${p}.css`),
+    );
+    expect(src.replace(/@import\s+"[^"]+";/g, "").trim()).toBe("");
+  });
+
+  test.each(PARTIALS)(
+    "print/%s.css: nothing outside `@layer distill.base { ... }` (an empty partial is only a comment)",
+    (name) => {
+      const nodes = parse(read(`print/${name}.css`));
+      for (const n of nodes) {
+        expect(
+          n.kind === "at" && n.name === "layer" && n.prelude === "distill.base" && !!n.body,
+        ).toBe(true);
+      }
+    },
+  );
+
+  test("the rules that moved into the chart and table partials are in the built CSS, in @layer distill and @media print", () => {
+    const print = flatRules(parse(css));
+    const hit = (selector: string) =>
+      print.find((r) => r.selectors.includes(selector) && r.context.includes("media:print"));
+    for (const s of [
+      `${PRINT_ROOT}thead`,
+      `${PRINT_ROOT}tfoot`,
+      `${PRINT_ROOT}tr`,
+      `${PRINT_ROOT}[data-distill-chart]`,
+      `${PRINT_ROOT}[data-distill-chart-plot]`,
+    ]) {
+      const rule = hit(s);
+      expect(rule, s).toBeDefined();
+      expect(
+        rule!.context.some((c) => c.startsWith("layer:distill")),
+        `${s} is inside @layer distill`,
+      ).toBe(true);
+    }
+  });
+});
