@@ -244,6 +244,31 @@ describe("pieColorIndices (the closing seam of a pie)", () => {
       }
     }
   });
+  test("the seam is fixed over the slices that are drawn: hiding slices cannot make the ends match", () => {
+    const shown = (n: number, hidden: number[]) =>
+      Array.from({ length: n }, (_, i) => !hidden.includes(i));
+    // 10 slices on 8 colours: the cycle is [0..7, 0, 1]. Hiding the last leaves slice 8 (colour 0) closing on slice 0.
+    expect(pieColorIndices(10, 8, shown(10, [9]))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 1, 1]);
+    // 9 slices, the first hidden: the drawn ends are colours 1 and 0, nothing to fix (the all-visible fix is not applied)
+    expect(pieColorIndices(9, 8, shown(9, [0]))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0]);
+    // only slices 0 and 8 drawn: both are colour 0
+    expect(pieColorIndices(9, 8, shown(9, [1, 2, 3, 4, 5, 6, 7]))[8]).toBe(1);
+    // nothing hidden is the same as no argument
+    expect(pieColorIndices(9, 8, shown(9, []))).toEqual(pieColorIndices(9, 8));
+  });
+  test("for any hidden set the first and last drawn slices differ (the seam; other gaps are not corrected)", () => {
+    for (const colors of [3, 4, 8, 12]) {
+      for (let n = 3; n <= 30; n += 1) {
+        for (let h = 0; h < n; h += 1) {
+          const shown = Array.from({ length: n }, (_, i) => i !== h && i !== (h * 7) % n);
+          const idx = pieColorIndices(n, colors, shown);
+          const drawn = idx.filter((_, i) => shown[i]);
+          if (drawn.length < 2) continue;
+          expect(drawn.at(-1)).not.toBe(drawn[0]);
+        }
+      }
+    }
+  });
   test("with 1 or 2 colours there is no colour to move to: plain cycling", () => {
     expect(pieColorIndices(3, 2)).toEqual([0, 1, 0]);
     expect(pieColorIndices(3, 1)).toEqual([0, 0, 0]);
@@ -340,6 +365,22 @@ describe("pie / donut markup", () => {
     const html = renderChart({ props: pieProps, columns: regionColumns, rows });
     const used = [...html.matchAll(/var\(--ds-series-(\d+)\)/g)].map((m) => Number(m[1]));
     expect(used.slice(0, 9)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 2]);
+  });
+
+  test("ten categories, the last one hidden: the last drawn swatch is still not the first one's colour", () => {
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      region: `r${i}`,
+      sales: i + 1,
+      share: 0,
+    }));
+    const html = renderChart({
+      props: pieProps,
+      columns: regionColumns,
+      rows,
+      hiddenSeries: ["r9"],
+    });
+    const used = [...html.matchAll(/var\(--ds-series-(\d+)\)/g)].map((m) => Number(m[1]));
+    expect(used.slice(0, 10)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 2, 2]);
   });
 
   test("the colours cycle over the palette length when the document brings its own palette", () => {

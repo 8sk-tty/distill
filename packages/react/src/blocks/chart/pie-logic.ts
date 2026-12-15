@@ -24,7 +24,10 @@ export interface PieSlice {
   percentText: string | undefined;
   /** Position among the slices that can be drawn, hidden ones included (stable while slices are toggled). */
   index: number;
-  /** Which colour (0-based, over the colour count) the slice takes: see `pieColorIndices`. Legend and plot both use it. */
+  /**
+   * Which colour (0-based, over the colour count) the slice takes: see `pieColorIndices`. Legend and plot both use it.
+   * It follows `index`, except that the last drawn slice may move when slices are hidden (the closing seam).
+   */
   colorIndex: number;
   hidden: boolean;
 }
@@ -44,20 +47,30 @@ export interface BuildPieSlicesInput {
 }
 
 /**
- * The colour index of each of `count` slices over `colors` colours: 0, 1, 2 ... cycling. A pie closes on itself,
- * so when the cycle has wrapped and the last slice would take the first slice's colour (the two touch at the
- * start angle and read as one wedge), the last one takes the lowest other colour that is not its predecessor's.
- * With fewer than 3 colours there is no such colour, and the plain cycle stays.
+ * The colour index of each of `count` slices over `colors` colours: 0, 1, 2 ... cycling by position among ALL slices
+ * (so a colour does not move when another slice is toggled). A pie closes on itself: when the first and the last slice
+ * that are DRAWN (`shown`, every slice without it) would have the same colour, they touch at the start angle and read
+ * as one wedge, so the last drawn one takes the lowest colour that is neither the first's nor its drawn predecessor's.
+ * That check runs over the drawn slices, so hiding slices cannot bring the two ends together. With fewer than 3 colours
+ * there is no such colour and the plain cycle stays. Other neighbours that hiding brings together are not corrected.
  */
-export function pieColorIndices(count: number, colors: number): number[] {
+export function pieColorIndices(
+  count: number,
+  colors: number,
+  shown?: readonly boolean[],
+): number[] {
   const n = Math.max(1, Math.floor(colors));
   const indices = Array.from({ length: Math.max(0, count) }, (_, i) => i % n);
-  const last = indices.length - 1;
-  if (count > n && n >= 3 && indices[last] === indices[0]) {
-    const previous = indices[last - 1];
-    let replacement = 1;
-    while (replacement === previous) replacement += 1;
-    indices[last] = replacement;
+  const drawn = indices.flatMap((_, i) => (shown?.[i] === false ? [] : [i]));
+  const first = drawn[0];
+  const last = drawn.at(-1);
+  if (n >= 3 && first !== undefined && last !== undefined && first !== last) {
+    if (indices[last] === indices[first]) {
+      const previous = indices[drawn.at(-2) ?? first];
+      let replacement = 0;
+      while (replacement === indices[first] || replacement === previous) replacement += 1;
+      indices[last] = replacement;
+    }
   }
   return indices;
 }
@@ -102,13 +115,14 @@ export function buildPieSlices(input: BuildPieSlicesInput): {
           ? format.number(raw, percentColumn?.format)
           : undefined,
       index: slices.length,
-      colorIndex: 0, // set once the slice count is known (below)
+      colorIndex: 0, // set once the slices and which are drawn are known (below)
       hidden: hidden.includes(key),
     });
   }
   const colorIndices = pieColorIndices(
     slices.length,
     input.colorCount ?? DEFAULT_SERIES_COLOR_COUNT,
+    slices.map((slice) => !slice.hidden),
   );
   for (const slice of slices) slice.colorIndex = colorIndices[slice.index] ?? 0;
   return { slices, skipped };
