@@ -209,8 +209,10 @@ const SHADCN_CHART_NAMES = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5
 const SHADCN_NAMES = new Set([...Object.values(SHADCN), ...SHADCN_CHART_NAMES]);
 
 // The four host-dark selectors only apply while the root has no data-ds-scheme (an explicit `colorScheme`
-// beats the host); the fifth is the explicit dark scheme.
-const NO_SCHEME = ":not([data-ds-scheme])";
+// beats the host), or on a print-target root (it always has data-ds-scheme="light", but a `target="print"` mount
+// shown on screen follows the host like any root without a scheme; @media print pins the light values); the fifth
+// is the explicit dark scheme.
+const NO_SCHEME = ":is(:not([data-ds-scheme]),[data-distill-target=print])";
 const DARK_SELECTORS = [
   `.dark .ds-root${NO_SCHEME}`,
   `.ds-root.dark${NO_SCHEME}`,
