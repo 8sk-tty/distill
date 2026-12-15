@@ -263,6 +263,43 @@ describe("pie / donut markup", () => {
     expect(legendButtons(html).map((b) => b.pressed)).toEqual(["true", "true", "true", "true"]);
   });
 
+  test("percentField: the share is in the legend entry (screen and print), not only in the tooltip", () => {
+    const pct = (v: number) => format.number(v, { style: "percent" });
+    const screen = renderChart({ props: pieProps, columns: regionColumns, rows: regionRows });
+    const items = [
+      ...screen.matchAll(/<button\b[^>]*data-distill-legend-item[^>]*>(.*?)<\/button>/g),
+    ];
+    expect(items.length).toBe(4);
+    expect(items[0]?.[1]).toMatch(/<span[^>]*data-distill-legend-detail[^>]*>/);
+    expect(items[0]?.[1]).toContain(pct(0.4));
+    expect(items[3]?.[1]).toContain(pct(0.12));
+    // the visible text is part of the button's name (WCAG 2.5.3)
+    expect(legendButtons(screen)[0]?.name).toContain("東");
+    expect(legendButtons(screen)[0]?.name).toContain(pct(0.4));
+    // print has no tooltip: the share is plain text in the legend
+    const print = renderChart({
+      props: pieProps,
+      columns: regionColumns,
+      rows: regionRows,
+      target: "print",
+    });
+    const entries = [...print.matchAll(/<li\b[^>]*data-distill-legend-entry[^>]*>(.*?)<\/li>/g)];
+    expect(entries.length).toBe(4);
+    for (const [i, share] of [0.4, 0.3, 0.18, 0.12].entries()) {
+      expect(entries[i]?.[1]).toContain(pct(share));
+    }
+  });
+
+  test("no percentField: the legend has no share (it is never computed)", () => {
+    const html = renderChart({
+      props: { ...pieProps, percentField: undefined },
+      columns: regionColumns,
+      rows: regionRows,
+    });
+    expect(html).not.toContain("data-distill-legend-detail");
+    expect(legendButtons(html)[0]?.name).not.toMatch(/%/);
+  });
+
   test("duplicate categories: the legend has one button per slice and each is pressed on its own", () => {
     const rows = [
       { region: "A", sales: 1, share: 0 },

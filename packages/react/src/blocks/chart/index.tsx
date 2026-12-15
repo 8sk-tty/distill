@@ -323,6 +323,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           key: `${sl.key}:${i}`,
           name: sl.key,
           label: sl.label,
+          detail: sl.percentText,
           color: seriesColor(sl.colorIndex, colorCount),
           hidden: sl.hidden,
         }))

@@ -11,6 +11,11 @@ export interface LegendItem {
   /** The name stored in `hiddenSeries`: a series field, or a category as a string for pie / donut. */
   name: string;
   label: string;
+  /**
+   * Text after the label (pie / donut: the share from `percentField`, so print, which has no tooltip, shows it too).
+   * It is part of the toggle button's name.
+   */
+  detail?: string | undefined;
   /** CSS colour of the swatch. */
   color: string;
   hidden: boolean;
@@ -63,6 +68,11 @@ export function ChartLegend(props: {
           <li key={item.key} className={ITEM} data-distill-legend-entry="">
             <Swatch color={item.color} hidden={item.hidden} />
             <span style={item.hidden ? hiddenInPrint : undefined}>{item.label}</span>
+            {item.detail !== undefined && (
+              <span data-distill-legend-detail="" style={item.hidden ? hiddenInPrint : undefined}>
+                {item.detail}
+              </span>
+            )}
             {item.hidden && <span data-distill-legend-hidden="">{messages.seriesHidden}</span>}
           </li>
         ) : (
@@ -71,12 +81,22 @@ export function ChartLegend(props: {
               type="button"
               data-distill-legend-item=""
               aria-pressed={!item.hidden}
-              aria-label={interpolate(messages.legendToggle, { name: item.label })}
+              aria-label={interpolate(messages.legendToggle, {
+                name: item.detail === undefined ? item.label : `${item.label} ${item.detail}`,
+              })}
               className={BUTTON}
               onClick={() => onToggle(item.name)}
             >
               <Swatch color={item.color} hidden={item.hidden} />
               <span style={item.hidden ? hiddenOnScreen : undefined}>{item.label}</span>
+              {item.detail !== undefined && (
+                <span
+                  data-distill-legend-detail=""
+                  style={item.hidden ? hiddenOnScreen : undefined}
+                >
+                  {item.detail}
+                </span>
+              )}
             </button>
           </li>
         ),

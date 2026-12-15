@@ -18,7 +18,8 @@ export interface PieSlice {
   valueText: string;
   /**
    * The percent exactly as the document gave it, formatted with the percent column's format. Only from
-   * `percentField` (R1: the library never computes value / total). Absent without it or without a number.
+   * `percentField` (R1: the library never computes value / total). Absent without it or without a number. Shown in the
+   * tooltip and in the legend entry (print has no tooltip).
    */
   percentText: string | undefined;
   /** Position among the slices that can be drawn, hidden ones included (stable while slices are toggled). */
