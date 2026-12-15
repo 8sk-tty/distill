@@ -1,0 +1,53 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "meta": {
+    "title": "KPI comparisons beyond three",
+    "locale": "en-US",
+    "currency": "USD"
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "many-comparisons",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "Sales",
+              "value": 181,
+              "format": {
+                "style": "currency",
+                "maximumFractionDigits": 0
+              },
+              "comparisons": [
+                {
+                  "label": "MoM",
+                  "value": 0.077,
+                  "kind": "relative"
+                },
+                {
+                  "label": "YoY",
+                  "value": 0.12,
+                  "kind": "relative"
+                },
+                {
+                  "label": "vs plan",
+                  "value": -19,
+                  "kind": "absolute"
+                },
+                {
+                  "label": "vs last half",
+                  "value": 24,
+                  "kind": "absolute"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

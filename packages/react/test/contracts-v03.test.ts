@@ -21,8 +21,6 @@ import { resolveDir, rootAttributes } from "../src/renderer/root.ts";
 import { Bdi } from "../src/ui/bdi.tsx";
 import { ReviewBadge } from "../src/ui/review-badge.tsx";
 import { messages } from "../src/i18n/index.ts";
-import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
-import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 
 const html = (element: ReactElement) => renderToStaticMarkup(element);
 
@@ -33,7 +31,7 @@ describe("leaf block types", () => {
       expect(isLeafBlockType(type)).toBe(true);
       expect(LEAF_BLOCK_TYPES[type]).toBe(true);
       expect(registry.leaves[type]?.component).toBeFunction();
-      // registered, so not one of the stubs that stand in for a block nobody drew yet
+      // registered with a drawn component, not a stub
       expect(isUndrawnType(type)).toBe(false);
     }
   });
@@ -42,36 +40,6 @@ describe("leaf block types", () => {
     const registry = createRegistry();
     for (const type of Object.keys(LEAF_BLOCK_TYPES)) {
       expect(Object.hasOwn(registry.leaves, type)).toBe(true);
-    }
-  });
-
-  test("a placeholder shows the unsupported fallback and nothing else", () => {
-    const registry = createRegistry();
-    const env = {
-      width: { kind: "flow", width: "full" },
-      scrollElement: null,
-      messages: messages.en,
-      ...ENV_V03_DEFAULTS,
-    } as const;
-    for (const type of ["callout", "image", "divider"] as const) {
-      const Component = registry.leaves[type]!.component;
-      const out = html(
-        createElement(
-          BlockEnvironmentContext.Provider,
-          { value: env },
-          createElement(Component, {
-            block: { id: `b-${type}`, type, props: {} },
-            data: undefined,
-            mode: "dashboard",
-            target: "screen",
-            tier: "wide",
-            format: undefined,
-            reportSettled: () => {},
-          } as never),
-        ),
-      );
-      expect(out).toContain("data-fallback");
-      expect(out).toContain(messages.en.unsupportedBlock);
     }
   });
 });

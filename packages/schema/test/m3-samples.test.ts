@@ -113,8 +113,12 @@ describe("M3 samples", () => {
 
   test("together the samples cover every M3 feature of m3.md §3", () => {
     const used = new Set<string>();
-    for (const name of M3) {
-      const d = doc(name);
+    // `kpi.comparisons4` is carried by edge/kpi-comparisons-truncated: m3-parts stays event-free (a clean
+    // sample), and a fourth comparison makes the renderer report `kpi_comparisons_truncated`.
+    const edge = JSON.parse(
+      readFileSync(join(ROOT, "edge", "kpi-comparisons-truncated.json"), "utf8"),
+    ) as Doc;
+    for (const d of [...M3.map(doc), edge]) {
       if (d.theme?.palette !== undefined) used.add("theme.palette");
       if (d.theme?.colorScheme !== undefined) used.add("theme.colorScheme");
       for (const ds of Object.values(d.datasets ?? {}))

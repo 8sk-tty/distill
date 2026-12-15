@@ -23,9 +23,9 @@ export function createRegistry(custom: readonly BlockDefinition[] = []): BlockRe
       table: { component: Table, async: (_node, data) => tableSettlesItself(data) },
       insight: { component: Insight, async: false },
       markdown: { component: Markdown, async: false },
-      // v0.3 placeholders: they show the unsupported fallback until their owners fill them in
       callout: { component: Callout, async: false },
-      image: { component: Image, async: false },
+      // image settles itself (at once on screen; on load / error / decode in print), like chart
+      image: { component: Image, async: true },
       divider: { component: Divider, async: false },
     },
     containers: { grid: Grid, switch: Switch },
