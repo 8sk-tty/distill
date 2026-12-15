@@ -84,6 +84,22 @@ describe("inline: heading rows", () => {
     expect(textOf(north!)).not.toContain("$");
   });
 
+  test("a subtotal written for the first column shows next to the group label (the label does not replace it)", () => {
+    const html = render(inline(), { groupBy: withSubtotals, columns: ["sales", "region", "cost"] });
+    const east = headings(html)[0]!;
+    const th = east.slice(east.indexOf("<th"), east.indexOf("</th>"));
+    expect(th).toContain("east");
+    expect(th).toContain("$2,000");
+    expect(th).toContain('<bdi dir="ltr">$2,000</bdi>');
+    // a group whose subtotal has no value for the first column keeps the label alone
+    const west = headings(html)[3]!;
+    const westTh = west.slice(west.indexOf("<th"), west.indexOf("</th>"));
+    expect(westTh).toContain("west");
+    expect(westTh).toContain("$1,350");
+    const plain = headings(render(inline(), { groupBy: withSubtotals }))[0]!;
+    expect(plain.slice(plain.indexOf("<th"), plain.indexOf("</th>"))).not.toContain("$");
+  });
+
   test("a filter on the dataset hides the subtotals (the written values no longer match the rows)", () => {
     const html = render(inline(), { groupBy: withSubtotals }, { filtered: true });
     expect(headings(html)).toHaveLength(4);

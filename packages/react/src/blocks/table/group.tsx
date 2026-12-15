@@ -84,21 +84,29 @@ export function HeadingRow({
         const left = frozen?.[index];
         const sticky = left === undefined ? "" : " ds:sticky ds:z-1";
         const className = `${cellClass(column)} ${HEADING_CELL}${sticky}`;
+        const value = Object.hasOwn(subtotal.values, column.key)
+          ? format.cell(subtotal.values[column.key], column)
+          : "";
+        // The first cell is the row header that names the group. A subtotal the document wrote for that
+        // column shows after the label (it would be lost if the label took the whole cell).
         if (index === 0)
           return (
             <th
               key={column.key}
               scope="rowgroup"
               className={className}
-              title={text}
+              title={value === "" ? text : `${text} ${value}`}
               {...frozenAttrs(left)}
             >
-              {text}
+              {value === "" ? (
+                text
+              ) : (
+                <>
+                  {text} <CellText column={column} text={value} />
+                </>
+              )}
             </th>
           );
-        const value = Object.hasOwn(subtotal.values, column.key)
-          ? format.cell(subtotal.values[column.key], column)
-          : "";
         return (
           <td key={column.key} className={className} title={value} {...frozenAttrs(left)}>
             <CellText column={column} text={value} />
