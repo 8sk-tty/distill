@@ -1,5 +1,5 @@
 // M3 T2 parts: callout, divider, image, source / footnote, and the KPI target / sparkline / comparisons,
-// on samples/clean/m3-parts.json. Locators use [data-distill-block], roles and data attributes, and find a
+// on samples/clean/m3-parts.json (and the fourth-comparison case on samples/edge/). Locators use [data-distill-block], roles and data attributes, and find a
 // block's frame with closest("[data-distill-block]") (the frame wraps the content in a content area).
 // Screenshots go to .devflow/evidence/.
 import { mkdirSync } from "node:fs";
@@ -252,14 +252,35 @@ test.describe("source and footnote", () => {
 });
 
 test.describe("kpi_grid: comparisons, target, sparkline", () => {
-  test("at most three comparisons show; the fourth is reported once", async ({ page }) => {
+  test("three comparisons show and nothing is reported (the sample is clean)", async ({ page }) => {
     await open(page);
     const sales = block(page, "goal-kpis").getByRole("listitem").first();
     await expect(sales.locator("[data-sentiment]")).toHaveCount(3);
+    expect((await events(page)).filter((e) => e.code === "kpi_comparisons_truncated")).toEqual([]);
+  });
+
+  test("edge/kpi-comparisons-truncated: the fourth is not drawn and is reported once", async ({
+    page,
+  }) => {
+    const expected = (
+      JSON.parse(readFileSync(join(SAMPLES_DIR, "manifest.json"), "utf8")) as {
+        edge: Record<string, { renderer: string[] }>;
+      }
+    ).edge["kpi-comparisons-truncated"]!.renderer;
+    const doc = JSON.parse(
+      readFileSync(join(SAMPLES_DIR, "edge/kpi-comparisons-truncated.json"), "utf8"),
+    );
+    await page.route("**/__parts-doc.json", (route) => route.fulfill({ json: doc }));
+    await page.goto(
+      `/e2e.html?${new URLSearchParams({ docUrl: "/__parts-doc.json", mode: "report" })}`,
+    );
+    await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
+    const sales = block(page, "many-comparisons").getByRole("listitem").first();
+    await expect(sales.locator("[data-sentiment]")).toHaveCount(3);
     await expect(sales).not.toContainText("vs last half");
-    const truncated = (await events(page)).filter((e) => e.code === "kpi_comparisons_truncated");
-    expect(truncated).toHaveLength(1);
-    expect(truncated[0]!.blockId).toBe("goal-kpis");
+    const codes = (await events(page)).map((e) => e.code);
+    expect(codes).toEqual(expected);
+    expect((await events(page))[0]!.blockId).toBe("many-comparisons");
   });
 
   test("the target, the achievement rate and the bar", async ({ page }) => {

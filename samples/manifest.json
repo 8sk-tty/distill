@@ -84,6 +84,13 @@
       ]
     }
   },
+  "edge": {
+    "kpi-comparisons-truncated": {
+      "renderer": [
+        "kpi_comparisons_truncated"
+      ]
+    }
+  },
   "reserved": {
     "url-dataset": {
       "renderer": [
