@@ -155,7 +155,10 @@
     --ds-row-height: var(--distill-row-height, 29px);
   }
 
-  .ds-root[data-ds-theme="shadcn"] {
+  /* An explicit `colorScheme` (the renderer writes data-ds-scheme) means Distill's own light or dark palette, not
+     the host's shadcn variables: the host's variables follow the host's scheme, which the prop may contradict
+     (colorScheme="light" inside a dark host). So the shadcn blocks only apply while there is no data-ds-scheme. */
+  .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]) {
     --ds-bg: var(--distill-bg, var(--background, oklch(1 0 0)));
     --ds-fg: var(--distill-fg, var(--foreground, oklch(0.145 0 0)));
     --ds-card: var(--distill-card, var(--card, oklch(1 0 0)));
@@ -179,15 +182,18 @@
 
   /*
    * Dark: the same variable set, re-declared. Four selectors for "the host is dark":
-   * `.dark .ds-root`, `.ds-root.dark`, `[data-theme="dark"] .ds-root`, `.ds-root[data-theme="dark"]`.
+   * `.dark .ds-root`, `.ds-root.dark`, `[data-theme="dark"] .ds-root`, `.ds-root[data-theme="dark"]`,
+   * each only while the root has no data-ds-scheme (an explicit `colorScheme` beats the host), plus
+   * `.ds-root[data-ds-scheme="dark"]` for the prop / document `colorScheme` (and for "auto" when the OS is dark).
    * Dark defaults only replace the default values; with data-ds-theme="shadcn" the host's own dark
    * values flow in through the shadcn variables (the [data-ds-theme="shadcn"] block below is more
    * specific, so it wins over the plain dark block).
    */
-  .dark .ds-root,
-  .ds-root.dark,
-  [data-theme="dark"] .ds-root,
-  .ds-root[data-theme="dark"] {
+  .dark .ds-root:not([data-ds-scheme]),
+  .ds-root.dark:not([data-ds-scheme]),
+  [data-theme="dark"] .ds-root:not([data-ds-scheme]),
+  .ds-root[data-theme="dark"]:not([data-ds-scheme]),
+  .ds-root[data-ds-scheme="dark"] {
     color-scheme: dark;
     --ds-bg: var(--distill-bg, oklch(0.145 0 0));
     --ds-fg: var(--distill-fg, oklch(0.985 0 0));
@@ -235,10 +241,10 @@
     );
   }
 
-  .dark .ds-root[data-ds-theme="shadcn"],
-  .ds-root.dark[data-ds-theme="shadcn"],
-  [data-theme="dark"] .ds-root[data-ds-theme="shadcn"],
-  .ds-root[data-theme="dark"][data-ds-theme="shadcn"] {
+  .dark .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]),
+  .ds-root.dark[data-ds-theme="shadcn"]:not([data-ds-scheme]),
+  [data-theme="dark"] .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]),
+  .ds-root[data-theme="dark"][data-ds-theme="shadcn"]:not([data-ds-scheme]) {
     --ds-bg: var(--distill-bg, var(--background, oklch(0.145 0 0)));
     --ds-fg: var(--distill-fg, var(--foreground, oklch(0.985 0 0)));
     --ds-card: var(--distill-card, var(--card, oklch(0.205 0 0)));

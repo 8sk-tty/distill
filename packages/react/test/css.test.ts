@@ -208,17 +208,21 @@ const SHADCN: Record<string, string> = {
 const SHADCN_CHART_NAMES = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 const SHADCN_NAMES = new Set([...Object.values(SHADCN), ...SHADCN_CHART_NAMES]);
 
+// The four host-dark selectors only apply while the root has no data-ds-scheme (an explicit `colorScheme`
+// beats the host); the fifth is the explicit dark scheme.
+const NO_SCHEME = ":not([data-ds-scheme])";
 const DARK_SELECTORS = [
-  ".dark .ds-root",
-  ".ds-root.dark",
-  '[data-theme="dark"] .ds-root',
-  '.ds-root[data-theme="dark"]',
+  `.dark .ds-root${NO_SCHEME}`,
+  `.ds-root.dark${NO_SCHEME}`,
+  `[data-theme="dark"] .ds-root${NO_SCHEME}`,
+  `.ds-root[data-theme="dark"]${NO_SCHEME}`,
+  '.ds-root[data-ds-scheme="dark"]',
 ];
 const DARK_SHADCN_SELECTORS = [
-  '.dark .ds-root[data-ds-theme="shadcn"]',
-  '.ds-root.dark[data-ds-theme="shadcn"]',
-  '[data-theme="dark"] .ds-root[data-ds-theme="shadcn"]',
-  '.ds-root[data-theme="dark"][data-ds-theme="shadcn"]',
+  `.dark .ds-root[data-ds-theme="shadcn"]${NO_SCHEME}`,
+  `.ds-root.dark[data-ds-theme="shadcn"]${NO_SCHEME}`,
+  `[data-theme="dark"] .ds-root[data-ds-theme="shadcn"]${NO_SCHEME}`,
+  `.ds-root[data-theme="dark"][data-ds-theme="shadcn"]${NO_SCHEME}`,
 ];
 
 /**
@@ -599,7 +603,7 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
     const a = analyze(css);
 
     const light = findRule(a, [".ds-root"]);
-    const shadcn = findRule(a, ['.ds-root[data-ds-theme="shadcn"]']);
+    const shadcn = findRule(a, [`.ds-root[data-ds-theme="shadcn"]${NO_SCHEME}`]);
     const dark = findRule(a, DARK_SELECTORS);
     const darkShadcn = findRule(a, DARK_SHADCN_SELECTORS);
     expect(light.index).toBeLessThan(shadcn.index);
@@ -1012,7 +1016,7 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
     for (let n = 1; n <= 5; n++)
       expect(decl(".ds-root", `--ds-chart-${n}`)).toEqual([`var(--ds-series-${n})`]);
     // the shadcn block reads the host's --chart-1..5 only (a host rarely has --chart-6+)
-    const shadcn = ".ds-root[data-ds-theme=shadcn]";
+    const shadcn = `.ds-root[data-ds-theme=shadcn]${NO_SCHEME}`;
     for (let n = 1; n <= 5; n++)
       expect(decl(shadcn, `--ds-series-${n}`)).toEqual([
         `var(--distill-chart-${n},var(--chart-${n},var(--ds-preset-${n})))`,
