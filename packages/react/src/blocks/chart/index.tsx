@@ -139,6 +139,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           hidden,
           format,
           valueFormat: pieSeries.format,
+          colorCount,
         })
       : { slices: [], skipped: 0 };
   const drawnSlices = pie.slices.filter((sl) => !sl.hidden);
@@ -320,7 +321,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           key: `${sl.key}:${i}`,
           name: sl.key,
           label: sl.label,
-          color: seriesColor(sl.index, colorCount),
+          color: seriesColor(sl.colorIndex, colorCount),
           hidden: sl.hidden,
         }))
       : cp.series.map((s, i) => ({

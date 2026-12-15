@@ -2,6 +2,7 @@
 // No React and no Recharts, so every rule is tested with `bun test`.
 import type { Column, Format, Row } from "@8sk-tty/distill-schema";
 import type { Formatters } from "../../types.ts";
+import { DEFAULT_SERIES_COLOR_COUNT } from "./logic.ts";
 
 export interface PieSlice {
   /**
@@ -20,8 +21,10 @@ export interface PieSlice {
    * `percentField` (R1: the library never computes value / total). Absent without it or without a number.
    */
   percentText: string | undefined;
-  /** Position among the drawn slices, hidden ones included: the colour index (stable while slices are toggled). */
+  /** Position among the slices that can be drawn, hidden ones included (stable while slices are toggled). */
   index: number;
+  /** Which colour (0-based, over the colour count) the slice takes: see `pieColorIndices`. Legend and plot both use it. */
+  colorIndex: number;
   hidden: boolean;
 }
 
@@ -35,6 +38,27 @@ export interface BuildPieSlicesInput {
   format: Formatters;
   /** The series' own format; the column's is used without it. */
   valueFormat?: Format | undefined;
+  /** How many colours the slices cycle over (the palette length); the default preset's 8 without it. */
+  colorCount?: number;
+}
+
+/**
+ * The colour index of each of `count` slices over `colors` colours: 0, 1, 2 ... cycling. A pie closes on itself,
+ * so when the cycle has wrapped and the last slice would take the first slice's colour (the two touch at the
+ * start angle and read as one wedge), the last one takes the lowest other colour that is not its predecessor's.
+ * With fewer than 3 colours there is no such colour, and the plain cycle stays.
+ */
+export function pieColorIndices(count: number, colors: number): number[] {
+  const n = Math.max(1, Math.floor(colors));
+  const indices = Array.from({ length: Math.max(0, count) }, (_, i) => i % n);
+  const last = indices.length - 1;
+  if (count > n && n >= 3 && indices[last] === indices[0]) {
+    const previous = indices[last - 1];
+    let replacement = 1;
+    while (replacement === previous) replacement += 1;
+    indices[last] = replacement;
+  }
+  return indices;
 }
 
 /**
@@ -77,9 +101,15 @@ export function buildPieSlices(input: BuildPieSlicesInput): {
           ? format.number(raw, percentColumn?.format)
           : undefined,
       index: slices.length,
+      colorIndex: 0, // set once the slice count is known (below)
       hidden: hidden.includes(key),
     });
   }
+  const colorIndices = pieColorIndices(
+    slices.length,
+    input.colorCount ?? DEFAULT_SERIES_COLOR_COUNT,
+  );
+  for (const slice of slices) slice.colorIndex = colorIndices[slice.index] ?? 0;
   return { slices, skipped };
 }
 

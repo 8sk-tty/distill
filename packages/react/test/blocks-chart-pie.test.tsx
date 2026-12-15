@@ -1,7 +1,7 @@
 // Pie / donut (m3.md 3.10): the slices, the percent (only from `percentField`, never computed), the centre value,
 // and the markup of the chart block for them. Pure parts are tested directly, the rest with react-dom/server.
 import { describe, expect, test } from "bun:test";
-import { buildPieSlices } from "../src/blocks/chart/pie-logic.ts";
+import { buildPieSlices, pieColorIndices } from "../src/blocks/chart/pie-logic.ts";
 import { decideChartView, isSupportedChartType, seriesColor } from "../src/blocks/chart/logic.ts";
 import { createFormatters, getMessages } from "../src/i18n/index.ts";
 import { legendButtons, regionColumns, regionRows, renderChart } from "./chart-render-helper.tsx";
@@ -161,6 +161,16 @@ describe("buildPieSlices", () => {
     expect(hidden.slices.map((s) => s.index)).toEqual([0, 1, 2]);
   });
 
+  test("slices carry their colour index: position over the colour count, cycling", () => {
+    const rows = Array.from({ length: 5 }, (_, i) => ({ region: `r${i}`, sales: 1, share: 0 }));
+    expect(
+      buildPieSlices({ ...base, rows, colorCount: 3 }).slices.map((s) => s.colorIndex),
+    ).toEqual([0, 1, 2, 0, 1]);
+    expect(buildPieSlices({ ...base, rows }).slices.map((s) => s.colorIndex)).toEqual([
+      0, 1, 2, 3, 4,
+    ]);
+  });
+
   test("hiding a category marks it hidden and leaves the percent text untouched", () => {
     const { slices } = buildPieSlices({ ...base, rows: regionRows, hidden: ["西"] });
     expect(slices.map((s) => s.hidden)).toEqual([false, true, false, false]);
@@ -205,6 +215,38 @@ describe("buildPieSlices", () => {
     });
     expect(slices[0]?.key).toBe("2026-01-05");
     expect(slices[0]?.label).toBe(format.date("2026-01-05"));
+  });
+});
+
+describe("pieColorIndices (the closing seam of a pie)", () => {
+  test("up to as many slices as colours: simply 0, 1, 2 ...", () => {
+    expect(pieColorIndices(3, 8)).toEqual([0, 1, 2]);
+    expect(pieColorIndices(8, 8)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(pieColorIndices(0, 8)).toEqual([]);
+  });
+  test("more slices than colours: the last slice never takes the first slice's colour", () => {
+    expect(pieColorIndices(9, 8)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 1]);
+    expect(pieColorIndices(4, 3)).toEqual([0, 1, 2, 1]);
+    expect(pieColorIndices(17, 8).at(-1)).toBe(1);
+  });
+  test("only the closing seam is moved: a cycle that ends on another colour is left alone", () => {
+    expect(pieColorIndices(10, 8)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1]);
+    expect(pieColorIndices(5, 3)).toEqual([0, 1, 2, 0, 1]);
+  });
+  test("neighbours differ everywhere, the closing seam included, for 3 or more colours", () => {
+    for (const colors of [3, 4, 5, 8, 12]) {
+      for (let n = 2; n <= 40; n += 1) {
+        const idx = pieColorIndices(n, colors);
+        expect(idx.length).toBe(n);
+        for (let i = 1; i < n; i += 1) expect(idx[i]).not.toBe(idx[i - 1]);
+        expect(idx[n - 1]).not.toBe(idx[0]);
+        expect(Math.max(...idx)).toBeLessThan(colors);
+      }
+    }
+  });
+  test("with 1 or 2 colours there is no colour to move to: plain cycling", () => {
+    expect(pieColorIndices(3, 2)).toEqual([0, 1, 0]);
+    expect(pieColorIndices(3, 1)).toEqual([0, 0, 0]);
   });
 });
 
@@ -254,6 +296,13 @@ describe("pie / donut markup", () => {
     expect(html).toContain("var(--ds-series-4)");
     expect(html).not.toContain("var(--ds-chart-");
     expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  test("nine categories on the 8 default colours: the last swatch is not the first one's colour", () => {
+    const rows = Array.from({ length: 9 }, (_, i) => ({ region: `r${i}`, sales: i + 1, share: 0 }));
+    const html = renderChart({ props: pieProps, columns: regionColumns, rows });
+    const used = [...html.matchAll(/var\(--ds-series-(\d+)\)/g)].map((m) => Number(m[1]));
+    expect(used.slice(0, 9)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 2]);
   });
 
   test("the colours cycle over the palette length when the document brings its own palette", () => {

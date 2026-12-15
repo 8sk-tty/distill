@@ -56,7 +56,7 @@ function PieTooltipContent(props: {
 
 export function PiePlot(p: PiePlotProps) {
   const { printSize, animate, tier } = p;
-  const data = p.drawn.map((s) => ({ ...s, fill: seriesColor(s.index, p.colorCount) }));
+  const data = p.drawn.map((s) => ({ ...s, fill: seriesColor(s.colorIndex, p.colorCount) }));
   const chart = (size?: { width: number; height: number }) => (
     <PieChart
       {...(size ? { width: size.width, height: size.height } : {})}
