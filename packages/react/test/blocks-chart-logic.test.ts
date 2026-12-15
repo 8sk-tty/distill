@@ -23,6 +23,7 @@ import {
   uniqueTickValues,
   withLineStack,
   xFormatterKind,
+  yAxisField,
   zoomedAxisWidth,
 } from "../src/blocks/chart/logic.ts";
 import { PRINT_CHART } from "../src/internal/geometry.ts";
@@ -506,5 +507,21 @@ describe("measureZoomedAxisWidth: reading the rendered tick labels", () => {
       getBoundingClientRect: () => ({ width: 0 }),
     };
     expect(measureZoomedAxisWidth([tick(20, 0.65), hidden])).toBeUndefined();
+  });
+});
+
+describe("yAxisField", () => {
+  const series = [{ field: "sales" }, { field: "churn" }, { field: "cost" }];
+  test("the first series that is shown: the Y axis follows its format", () => {
+    expect(yAxisField(series, [])).toBe("sales");
+    expect(yAxisField(series, ["sales"])).toBe("churn");
+    expect(yAxisField(series, ["sales", "churn"])).toBe("cost");
+  });
+  test("names that are no series are ignored", () => {
+    expect(yAxisField(series, ["ghost"])).toBe("sales");
+  });
+  test("with everything hidden (no plot) or no series it falls back to the first, or an empty name", () => {
+    expect(yAxisField(series, ["sales", "churn", "cost"])).toBe("sales");
+    expect(yAxisField([], [])).toBe("");
   });
 });

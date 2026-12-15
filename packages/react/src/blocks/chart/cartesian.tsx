@@ -26,6 +26,7 @@ import {
   uniqueTickValues,
   X_KEY,
   xFormatterKind,
+  yAxisField,
   type ChartProps,
   type ChartRow,
   type SupportedChartType,
@@ -80,8 +81,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
   };
   const formatValue = (v: unknown, field: string) =>
     format.number(typeof v === "number" ? v : null, seriesFormat(field));
-  // The Y axis has one scale, so it uses the format of the first series.
-  const yField = cp.series[0]?.field ?? "";
+  // The Y axis has one scale, so it uses the format of the first series that is drawn.
+  const yField = yAxisField(cp.series, p.hidden);
 
   const maxTicks = maxVisibleTicks(tier);
   const xTicks =

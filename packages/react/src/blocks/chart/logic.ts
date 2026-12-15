@@ -158,6 +158,18 @@ export function seriesColor(index: number, count: number = DEFAULT_SERIES_COLOR_
   return `var(--ds-series-${(i % n) + 1})`;
 }
 
+/**
+ * The series whose format the Y axis uses (it has one scale): the first series that is switched on, so the axis
+ * does not keep the format of a series that is no longer drawn. The first one when all are off (no plot then).
+ */
+export function yAxisField(
+  series: readonly { field: string }[],
+  hidden: readonly string[],
+): string {
+  const shown = series.find((s) => !hidden.includes(s.field));
+  return (shown ?? series[0])?.field ?? "";
+}
+
 /** The number of colours the series cycle over, from the environment's palette. */
 export function seriesColorCount(palette: readonly string[] | undefined): number {
   return palette !== undefined && palette.length > 0 ? palette.length : DEFAULT_SERIES_COLOR_COUNT;

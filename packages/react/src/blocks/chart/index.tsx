@@ -299,6 +299,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   };
 
   const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));
+  // The figure's name lists the series that are drawn: a switched-off series is not in the picture.
+  const visibleLabels = seriesLabels.filter((_, i) => !hidden.includes(cp.series[i]?.field ?? ""));
   // On screen the figure's name is the automatic alt text (or `props.alt`); in print it stays the title /
   // description / series names the printed figure always had (a PDF has no alt text, and the label is unchanged).
   const figureName = (names: string[]): string =>
@@ -403,7 +405,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           stackLine={stackLine}
           labels={seriesLabels}
           hidden={hidden}
-          label={figureName(seriesLabels)}
+          label={figureName(visibleLabels)}
           yAxisWidth={yAxisWidth}
         />
       );

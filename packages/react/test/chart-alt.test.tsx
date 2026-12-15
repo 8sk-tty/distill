@@ -135,6 +135,24 @@ describe("alt text in the chart block", () => {
     });
     expect(plotLabel(html)).toBe("Pie chart: By region. Series: 売上. Rows: 4");
   });
+  test("series that are switched off are not in the name; the others are", () => {
+    const two = { chartType: "line", x: "month", series: [{ field: "sales" }, { field: "cost" }] };
+    const open = renderChart({ props: two, title: "月次" });
+    expect(plotLabel(open)).toBe("折れ線グラフ: 月次。系列: 売上、原価。3 行");
+    const hidden = renderChart({ props: two, title: "月次", hiddenSeries: ["sales"] });
+    expect(plotLabel(hidden)).toBe("折れ線グラフ: 月次。系列: 原価。3 行");
+    expect(plotLabel(hidden)).not.toContain("売上");
+  });
+  test("a name that is no series changes nothing (stale state)", () => {
+    const two = { chartType: "bar", x: "month", series: [{ field: "sales" }, { field: "cost" }] };
+    const html = renderChart({ props: two, hiddenSeries: ["ghost"] });
+    expect(plotLabel(html)).toContain("系列: 売上、原価");
+  });
+  test("print without a title or description names the figure by its visible series too", () => {
+    const two = { chartType: "bar", x: "month", series: [{ field: "sales" }, { field: "cost" }] };
+    const html = renderChart({ props: two, target: "print", hiddenSeries: ["cost"] });
+    expect(plotLabel(html)).toBe("売上");
+  });
   test("the legend is not inside the figure's name: the label has no legend text", () => {
     const html = renderChart({ props, columns: regionColumns, rows: regionRows, title: "地域別" });
     expect(plotLabel(html)).not.toContain("東");
