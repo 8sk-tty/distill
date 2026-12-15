@@ -92,11 +92,8 @@ export function ImageView({
     ) : (
       <div
         data-distill-image-state={state}
-        style={
-          width !== undefined && height !== undefined
-            ? { aspectRatio: style.aspectRatio }
-            : undefined
-        }
+        // The picture's own box (ratio and the width cap): the layout does not jump when it fails.
+        style={style}
         className="ds:flex ds:max-w-full ds:min-w-0 ds:flex-col ds:items-start ds:justify-center ds:gap-1 ds:rounded-(--ds-radius) ds:border ds:border-dashed ds:border-(color:--ds-border) ds:bg-(--ds-muted) ds:px-3 ds:py-2 ds:text-sm ds:text-(color:--ds-muted-fg)"
       >
         {alt !== "" && (

@@ -168,6 +168,20 @@ describe("image: a picture that is not shown", () => {
     expect(out).toContain("<figcaption");
   });
 
+  test("the blocked and failed boxes keep the inline-size cap of the picture, not only its ratio", () => {
+    for (const state of ["blocked", "failed"] as const) {
+      const out = view({ src: PNG, alt: "x", width: 100, height: 2000 }, state);
+      expect(out).toContain("aspect-ratio:100 / 2000");
+      expect(out).toContain("inline-size:min(100%, 100px)");
+    }
+    const ok = view({ src: PNG, alt: "x", width: 100, height: 2000 }, "ok");
+    expect(ok).toContain("inline-size:min(100%, 100px)");
+  });
+
+  test("without both sizes the box has no style, as the picture has none", () => {
+    expect(view({ src: PNG, alt: "x", width: 100 }, "failed")).not.toContain("style=");
+  });
+
   test("alt text is text: markup in it is escaped", () => {
     const out = view({ src: PNG, alt: "<script>alert(1)</script>" }, "blocked");
     expect(out).not.toContain("<script");
