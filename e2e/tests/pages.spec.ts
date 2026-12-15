@@ -1,8 +1,12 @@
 // Cover, page numbers and page breaks (ADR 0002 section D), observed in real Chromium PDFs.
 //
 // A document without `report` must print the text it printed before the cover, the page numbers and the
-// section breaks existed. Two references hold that text, both compared with all whitespace removed (where a
-// line wraps depends on the fonts):
+// section breaks existed, apart from one intended change: a cartesian chart with a single series has no
+// legend any more (m3.md 3.10: a legend only for 2 or more series, or pie / donut), so the legend lines of
+// the four single-series charts of monthly-report ("売上", "MRR", "売上", "売上") are gone from both
+// references, and the table below them paginates at other rows (its header repeats on other pages). Two
+// references hold that text, both compared with all whitespace removed (where a line wraps depends on the
+// fonts):
 //
 // - pages.monthly-report.base.nocharts.txt: only the text outside the chart regions (the chart plots are
 //   hidden before printing). Compared on every run, CI included. Which tick labels a chart prints, and the
@@ -13,13 +17,13 @@
 //   E2E_DARWIN_TEXT=1, and it only passes on macOS (darwin). Without the flag that test shows as skipped.
 //
 // To regenerate the first one: run the E2E_DARWIN_TEXT=1 test and see it pass (so the text still is the
-// base branch's), then temporarily end the always-on test with
+// reference's), then temporarily end the always-on test with
 //   writeFileSync(
 //     new URL("./pages.monthly-report.base.nocharts.txt", import.meta.url),
 //     `${(await printWithoutCharts(page)).map((p) => p.text).join("\n\f\n")}\n`,
 //   );
 //
-// pages.monthly-report.base.txt is the PDF text of samples/clean/monthly-report.json as printed by the
+// pages.monthly-report.base.txt was the PDF text of samples/clean/monthly-report.json as printed by the
 // BASE branch `feat/report-controls-contracts` (commit 571fc6f, before the cover, the page numbers and
 // the section breaks existed). The sample, the e2e page and ../fixtures/pdf.ts were identical on both
 // branches. It was extracted on macOS with these steps, from the root of a worktree of this branch:
@@ -51,6 +55,13 @@
 //        EXTRACT_OUT=/absolute/path/base.txt pnpm --filter distill-e2e exec playwright test --project=chromium tests/zz-extract
 //   5. Copy base.txt to e2e/tests/pages.monthly-report.base.txt, delete zz-extract.spec.ts, and run
 //      `git worktree remove ../tmp-layout-base`.
+//
+// Both files were then regenerated on macOS on feat/m3-foundation-parts--charts (after merging the stage
+// branch, ffc4250), for the legend change above only. Proof: with the single-series legend put back
+// temporarily, the output equalled the OLD files exactly (the table changes of T4 alter nothing in this
+// sample), so the whole difference is the removed legend lines and the page breaks that follow. To redo it,
+// write the text of the always-on and the darwin test to the two files (as in the recipe above) and check
+// the `git diff` shows only that.
 //
 // The last describe ("one long section on the 3 print paths") prints samples/clean/section-print-many.json, one
 // chapter of 16 blocks on several pages, through all 3 print paths (target="print", the print button, Ctrl+P) and
@@ -300,7 +311,7 @@ test.describe("cover and page numbers", () => {
     expect(pages.flatMap(pageNumbersOf)).toEqual([]);
   });
 
-  test("without `report`, the printed text outside charts is the base branch's", async ({
+  test("without `report`, the printed text outside charts is the reference's (the base branch's, minus single-series legends)", async ({
     page,
   }) => {
     const pages = await printSample(page, "monthly-report");
@@ -327,7 +338,7 @@ test.describe("cover and page numbers", () => {
     expect(text).toBe(reference);
   });
 
-  test("without `report`, the whole printed text is the base branch's (darwin)", async ({
+  test("without `report`, the whole printed text is the reference's (the base branch's, minus single-series legends; darwin)", async ({
     page,
   }) => {
     test.skip(
