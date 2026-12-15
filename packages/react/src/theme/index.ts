@@ -1,7 +1,8 @@
 /**
  * Root theme. STUB from C2a (the consumer's file, owned by T1): the signatures are frozen here,
  * T1 replaces the bodies. The renderer calls `resolveRootTheme` for BOTH roots (the print copy
- * passes `target: "print"`) and `useColorScheme` for the screen root only.
+ * passes `target: "print"`) and `useColorScheme` for BOTH roots too: the screen root passes the
+ * `colorScheme` prop, the print root (PrintCopy) always passes "light".
  */
 import type {
   ColorSchemeSetting,

@@ -81,13 +81,16 @@ export interface DistillState {
   filters?: FilterState;
   /**
    * Chart block id → series names the viewer hid through the legend (v0.3). Unknown block ids and
-   * shapes that do not fit are dropped with `series_state_invalid`; names that are not series of
-   * the chart are ignored by the chart.
+   * shapes that do not fit are dropped with `series_state_invalid`; so are names that are not a
+   * `series[].field` of the chart. A pie / donut hides categories (values of its x column, which
+   * only the data knows): those names are not checked, and the chart ignores the ones it lacks.
    */
   hiddenSeries?: Record<string, string[]>;
   /**
    * Section id → whether a collapsible section is open (v0.3). Overrides `defaultOpen`. Unknown
-   * ids and non-boolean values are dropped with `section_state_invalid`.
+   * ids, sections that are not `collapsible` and non-boolean values are dropped with
+   * `section_state_invalid`; of the `true` entries of one `accordionGroup` only the first in
+   * document order stays.
    */
   openSections?: Record<string, boolean>;
 }

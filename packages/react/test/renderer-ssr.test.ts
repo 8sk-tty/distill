@@ -171,3 +171,40 @@ describe("filter state during render", () => {
     expect(writes).toEqual([]);
   });
 });
+
+describe("A-7: a block that fell back keeps its DOM id (an insight ref may point at it)", () => {
+  const withRef = {
+    version: "1",
+    meta: { title: "t" },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        {
+          id: "ins",
+          type: "insight",
+          props: { summary: "s", highlights: [], concerns: [], refs: [{ blockId: "bad" }] },
+        },
+        { id: "bad", type: "futureBlock", props: {} },
+      ],
+    },
+  };
+  // The wrapper (BreakTarget) is the element that directly holds the fallback.
+  const wrapperId = (out: string) =>
+    /<div id="([^"]+)"[^>]*><div role="note" data-fallback="invalid" data-block-id="bad"/.exec(
+      out,
+    )?.[1];
+
+  test("on screen the fallback's wrapper has an id, and no other element shares it", () => {
+    const out = html({ document: withRef });
+    const id = wrapperId(out);
+    expect(id).toBeDefined();
+    expect(count(out, new RegExp(`id="${id}"`, "g"))).toBe(1);
+  });
+  test("the print tree writes no DOM id", () => {
+    const out = html({ document: withRef, target: "print" });
+    expect(out).toContain('data-fallback="invalid"');
+    expect(wrapperId(out)).toBeUndefined();
+    expect(out).not.toMatch(/<div id=/);
+  });
+});
