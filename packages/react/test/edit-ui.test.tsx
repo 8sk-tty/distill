@@ -6,13 +6,14 @@
 import { describe, expect, test } from "bun:test";
 import type { BlockEdit } from "@8sk-tty/distill-schema";
 import { renderToString } from "react-dom/server";
-import { editAdapterFor } from "../src/edit/registry.ts";
+import { chainEdit, editAdapterFor, overrideOf } from "../src/edit/registry.ts";
 import { codePointLength, fieldProblem, remainingChars } from "../src/edit/limits.ts";
 import {
   canSave,
   closedForm,
   formReducer,
   isDirty,
+  liveForm,
   openForm,
   type FormState,
 } from "../src/edit/machine.ts";
@@ -254,9 +255,73 @@ describe("the callout adapter", () => {
   });
 });
 
+describe("operations that follow each other before the host sends a new document", () => {
+  const adapter = editAdapterFor("callout")!;
+  const edited = {
+    body: "Mine",
+    format: "markdown",
+    reviewStatus: "edited",
+    original: { body: "AI", format: "text" },
+  };
+  const restore: BlockEdit = { op: "restoreOriginal", blockId: "note" };
+  const mark: BlockEdit = { op: "markReviewed", blockId: "note" };
+  const edit = (body: string): BlockEdit => ({ op: "edit", blockId: "note", callout: { body } });
+
+  test("restore, then mark reviewed: the AI text, reviewed (the second starts from the first, not from the document)", () => {
+    const entry = chainEdit(chainEdit(undefined, restore), mark);
+    expect(overrideOf(adapter, edited, entry)).toMatchObject({
+      body: "AI",
+      format: "text",
+      reviewStatus: "reviewed",
+    });
+  });
+  test("mark reviewed, then edit: the new text, edited, with the AI text kept for restore", () => {
+    const ai = { body: "AI", format: "text" };
+    const entry = chainEdit(chainEdit(undefined, mark), edit("Mine"));
+    expect(overrideOf(adapter, ai, entry)).toEqual({
+      body: "Mine",
+      format: "markdown",
+      reviewStatus: "edited",
+      original: { body: "AI", format: "text" },
+    });
+  });
+  test("edited text is not marked reviewed: the second operation sees the first one's result", () => {
+    // `markReviewed` applies to no status or "ai" only, so after an edit it changes nothing.
+    const entry = chainEdit(chainEdit(undefined, edit("Mine")), mark);
+    expect(overrideOf(adapter, { body: "AI", format: "text" }, entry)).toMatchObject({
+      reviewStatus: "edited",
+    });
+  });
+  test("restore, then edit again: the second edit keeps the restored AI text as its original", () => {
+    const entry = chainEdit(chainEdit(undefined, restore), edit("Again"));
+    expect(overrideOf(adapter, edited, entry)).toMatchObject({
+      body: "Again",
+      reviewStatus: "edited",
+      original: { body: "AI", format: "text" },
+    });
+  });
+  test("one operation is what override says; none that changes anything is undefined", () => {
+    expect(overrideOf(adapter, edited, chainEdit(undefined, restore))).toEqual(
+      adapter.override(edited, restore),
+    );
+    expect(
+      overrideOf(adapter, { body: "AI", reviewStatus: "reviewed" }, chainEdit(undefined, mark)),
+    ).toBe(undefined);
+  });
+  test("an entry that was not chained (a plain edit) still works, as a list of one", () => {
+    expect(overrideOf(adapter, edited, restore)).toEqual(adapter.override(edited, restore));
+  });
+  test("chaining never changes the entries it was built from", () => {
+    const first = chainEdit(undefined, restore);
+    const second = chainEdit(first, mark);
+    expect(second).not.toBe(first);
+    expect(overrideOf(adapter, edited, first)).toMatchObject({ reviewStatus: "ai" });
+  });
+});
+
 describe("the form reducer", () => {
   const fields = editAdapterFor("callout")!.fields;
-  const opened = (text = "AI text"): FormState => formReducer(closedForm, openForm([text]));
+  const opened = (text = "AI text"): FormState => formReducer(closedForm, openForm("note", [text]));
   test("opening copies the current text; a pristine form is not dirty and cannot save", () => {
     const s = opened();
     expect(s.open).toBe(true);
@@ -314,28 +379,57 @@ describe("the form reducer", () => {
     });
     expect(formReducer(s, { type: "cancel" })).toBe(s);
   });
+  test("a form belongs to the block it opened for", () => {
+    expect(opened().blockId).toBe("note");
+    expect(closedForm.blockId).toBe("");
+  });
+  test("save is blocked while a review action is running (never a silent no-op)", () => {
+    const s = formReducer(opened(), { type: "change", index: 0, value: "Changed" });
+    expect(canSave(s, fields)).toBe(true);
+    expect(canSave(s, fields, true)).toBe(false);
+  });
+  test("reset closes the form whatever it was doing", () => {
+    const s = formReducer(formReducer(opened(), { type: "change", index: 0, value: "x" }), {
+      type: "saving",
+    });
+    expect(formReducer(s, { type: "reset" })).toEqual(closedForm);
+  });
+  describe("liveForm: a form is only live for the block and the text it opened with", () => {
+    const dirty = formReducer(opened("AI"), { type: "change", index: 0, value: "Mine" });
+    test("the same block with the same text keeps its form, edits and all (a document change that left it alone)", () => {
+      expect(liveForm(dirty, "note", ["AI"])).toBe(dirty);
+    });
+    test("another block at the same place gets no form: its values were typed for the first one", () => {
+      expect(liveForm(dirty, "other", ["AI"])).toBe(closedForm);
+    });
+    test("a block whose text changed under the form gets no form (the edits were made on text that is gone)", () => {
+      expect(liveForm(dirty, "note", ["AI, rewritten"])).toBe(closedForm);
+    });
+    test("nothing editable (no adapter, UI hidden) means no form", () => {
+      expect(liveForm(dirty, "note", undefined)).toBe(closedForm);
+    });
+    test("a closed form stays as it is", () => {
+      expect(liveForm(closedForm, "note", ["AI"])).toBe(closedForm);
+    });
+  });
   describe("Esc", () => {
     test("closes only when nothing changed", () => {
-      expect(formReducer(opened(), { type: "escape", composing: false })).toEqual(closedForm);
+      expect(formReducer(opened(), { type: "escape" })).toEqual(closedForm);
       const dirty = formReducer(opened(), { type: "change", index: 0, value: "x" });
-      expect(formReducer(dirty, { type: "escape", composing: false })).toBe(dirty);
-    });
-    test("during IME composition it does nothing (Esc cancels the composition, not the form)", () => {
-      const s = opened();
-      expect(formReducer(s, { type: "escape", composing: true })).toBe(s);
+      expect(formReducer(dirty, { type: "escape" })).toBe(dirty);
     });
     test("on the discard question it means keep editing", () => {
       const asked = formReducer(formReducer(opened(), { type: "change", index: 0, value: "x" }), {
         type: "cancel",
       });
-      expect(formReducer(asked, { type: "escape", composing: false })).toMatchObject({
+      expect(formReducer(asked, { type: "escape" })).toMatchObject({
         open: true,
         confirming: false,
       });
     });
     test("not while saving", () => {
       const s = formReducer(opened(), { type: "saving" });
-      expect(formReducer(s, { type: "escape", composing: false })).toBe(s);
+      expect(formReducer(s, { type: "escape" })).toBe(s);
     });
   });
 });

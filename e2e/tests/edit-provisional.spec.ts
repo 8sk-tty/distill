@@ -71,3 +71,88 @@ test("a document that arrives while the host is still saving is shown as it is: 
   await expect(note(page).locator("aside")).toContainText("Sales grew in every month of the half.");
   await expect(note(page).locator("aside")).not.toContainText("Lost to an older fetch.");
 });
+
+test("restore, then mark reviewed, before the host sends a document: the second starts from what is on screen", async ({
+  page,
+}) => {
+  await open(page, "later");
+  const root = page.locator('[data-distill-block="note-edited"]');
+  await expect(root.locator("aside")).toContainText("Edited note text.");
+  await root.locator("[data-distill-edit-menu]").click();
+  await root.getByRole("button", { name: "Restore the AI text" }).click();
+  await expect(root.locator("aside")).toContainText("Original AI note text.");
+  await expect(root.locator("[data-review-status]")).toHaveAttribute("data-review-status", "ai");
+
+  await root.locator("[data-distill-edit-menu]").click();
+  await root.getByRole("button", { name: "Mark as reviewed" }).click();
+  // The AI text, now reviewed: not the document's own "Edited note text.", which is what an operation computed from
+  // the document's props (and replacing the first stand-in) would bring back.
+  await expect(root.locator("[data-review-status]")).toHaveAttribute(
+    "data-review-status",
+    "reviewed",
+  );
+  await expect(root.locator("aside")).toContainText("Original AI note text.");
+  await expect(root.locator("aside")).not.toContainText("Edited note text.");
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { __provisional: { calls: { op: string }[] } }).__provisional.calls.map(
+        (c) => c.op,
+      ),
+    ),
+  ).toEqual(["restoreOriginal", "markReviewed"]);
+});
+
+test.describe("a document that arrives while a form is open", () => {
+  const warning = (page: Page) => page.locator('[data-distill-block="note-warning"]');
+  const calls = (page: Page) =>
+    page.evaluate(
+      () => (window as unknown as { __provisional: { calls: unknown[] } }).__provisional.calls,
+    );
+
+  async function openTyped(page: Page, text: string) {
+    await open(page, "later");
+    const root = note(page);
+    await root.locator("[data-distill-edit-button]").click();
+    await root.locator("textarea").fill(text);
+    return root;
+  }
+
+  test("another block at the same place gets no form, and what was typed for the first is never sent", async ({
+    page,
+  }) => {
+    await openTyped(page, "Typed for note-info.");
+    await page.getByRole("button", { name: "Deliver swapped blocks" }).click();
+    // note-warning now stands where note-info was: the form (typed for note-info) is not shown over it.
+    await expect(warning(page).locator("[data-distill-edit-form]")).toHaveCount(0);
+    await expect(warning(page).locator("aside")).toContainText("Cost grew");
+    // ... and no form of any block carries the first block's text under another block's id.
+    for (const form of await page.locator("[data-distill-edit-form]").all()) {
+      await expect(form).toHaveAttribute("data-block-id", "note-info");
+    }
+    expect(await calls(page)).toHaveLength(0);
+  });
+
+  test("a document that left the block's text alone keeps the form and what was typed, and saves it for the same block", async ({
+    page,
+  }) => {
+    const root = await openTyped(page, "Typed and kept.");
+    await page.getByRole("button", { name: "Deliver unrelated document" }).click();
+    await expect(root.locator("[data-distill-edit-form]")).toBeVisible();
+    await expect(root.locator("textarea")).toHaveValue("Typed and kept.");
+    await root.locator("[data-distill-edit-save]").click();
+    await expect(root.locator("[data-distill-edit-form]")).toHaveCount(0);
+    expect(await calls(page)).toMatchObject([
+      { op: "edit", blockId: "note-info", callout: { body: "Typed and kept." } },
+    ]);
+  });
+
+  test("a document that changed the block's text closes the form: the typing was made on text that is gone", async ({
+    page,
+  }) => {
+    const root = await openTyped(page, "Typed over old text.");
+    await page.getByRole("button", { name: "Deliver rewritten document" }).click();
+    await expect(root.locator("aside")).toContainText("Someone else rewrote this.");
+    await expect(root.locator("[data-distill-edit-form]")).toHaveCount(0);
+    expect(await calls(page)).toHaveLength(0);
+  });
+});

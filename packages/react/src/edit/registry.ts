@@ -76,6 +76,39 @@ const calloutAdapter: EditAdapter = {
   previewVariant: "headingsAsParagraph",
 };
 
+// ---- operations that follow each other before the host sends a new document ----
+// The renderer keeps ONE `BlockEdit` per block (`provisionalEdits`). A second operation (Restore, then Mark
+// reviewed) must start from what is on screen, not from the document's own props, so the entry stored for the
+// block is a fresh object that stands for the whole list, and `overrideOf` folds the list over the block's own
+// props. The list is looked up by the entry's identity: the store hands back the object it was given.
+const HISTORY = new WeakMap<BlockEdit, readonly BlockEdit[]>();
+
+const historyOf = (entry: BlockEdit): readonly BlockEdit[] => HISTORY.get(entry) ?? [entry];
+
+/** The entry to store after `edit` was accepted: everything accepted before it for this block, then `edit`. */
+export function chainEdit(prev: BlockEdit | undefined, edit: BlockEdit): BlockEdit {
+  const entry = { ...edit } as BlockEdit;
+  HISTORY.set(entry, prev === undefined ? [edit] : [...historyOf(prev), edit]);
+  return entry;
+}
+
+/** What a stored entry shows over the block's own props: each operation applied to the result of the one before. */
+export function overrideOf(
+  adapter: EditAdapter,
+  props: Props,
+  entry: BlockEdit,
+): Record<string, unknown> | undefined {
+  let shown = props;
+  let merged: Record<string, unknown> | undefined;
+  for (const edit of historyOf(entry)) {
+    const next = adapter.override(shown, edit);
+    if (next === undefined) continue;
+    merged = { ...merged, ...next };
+    shown = { ...shown, ...next };
+  }
+  return merged;
+}
+
 // A Map, not an object literal: the key is a block type from the document, and "constructor" or
 // "__proto__" must not find something on the prototype.
 const ADAPTERS: ReadonlyMap<string, EditAdapter> = new Map([["callout", calloutAdapter]]);

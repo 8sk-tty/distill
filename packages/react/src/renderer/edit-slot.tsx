@@ -19,8 +19,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { presentText } from "../blocks/present-text.ts";
 import { EditActions, type MenuAction } from "../edit/edit-actions.tsx";
 import { EditForm } from "../edit/edit-form.tsx";
-import { closedForm, formReducer, openForm } from "../edit/machine.ts";
-import { editAdapterFor } from "../edit/registry.ts";
+import { closedForm, formReducer, liveForm, openForm } from "../edit/machine.ts";
+import { chainEdit, editAdapterFor, overrideOf } from "../edit/registry.ts";
 import { editUiVisible } from "../edit/visibility.ts";
 import type { BlockOverlay } from "../internal/contracts.ts";
 import { useRenderContext } from "./context.ts";
@@ -70,7 +70,7 @@ export function useEditSlot(
   const propsOverride = useMemo(
     () =>
       adapter !== undefined && provisional !== undefined
-        ? adapter.override(ownProps, provisional)
+        ? overrideOf(adapter, ownProps, provisional)
         : undefined,
     [adapter, ownProps, provisional],
   );
@@ -81,14 +81,31 @@ export function useEditSlot(
   );
 
   // ---- the form and the host calls ----
-  const [form, dispatch] = useReducer(formReducer, closedForm);
+  const [rawForm, dispatch] = useReducer(formReducer, closedForm);
+  // The frame stays mounted when the document changes (it is keyed by path), so the form state can outlive
+  // what it was opened for: it only counts for this block over the text it opened with (machine.ts liveForm).
+  const form = liveForm(
+    rawForm,
+    blockId,
+    visible && adapter !== undefined ? adapter.initial(shown) : undefined,
+  );
+  const stale = rawForm.open && !form.open;
+  useEffect(() => {
+    if (stale) dispatch({ type: "reset" });
+  }, [stale]);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const alive = useRef(true);
   const running = useRef(false);
-  const latest = useRef({ onBlockEdit, documentVersion, setProvisionalEdit });
-  latest.current = { onBlockEdit, documentVersion, setProvisionalEdit };
+  const latest = useRef({
+    onBlockEdit,
+    documentVersion,
+    setProvisionalEdit,
+    provisionalEdits,
+    blockId,
+  });
+  latest.current = { onBlockEdit, documentVersion, setProvisionalEdit, provisionalEdits, blockId };
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -106,7 +123,9 @@ export function useEditSlot(
   /**
    * Sends one operation to the host and waits for it. True when it went through. The provisional text is set
    * only if the document is still the version it was sent from: a host that already moved to the new document
-   * needs no stand-in, and one tagged with the NEW version would never be cleared.
+   * needs no stand-in, and one tagged with the NEW version would never be cleared. The stand-in is the list of
+   * what was accepted before plus this operation (registry.ts chainEdit), so the next operation starts from
+   * what is on screen.
    */
   const send = useCallback(async (edit: BlockEdit): Promise<boolean> => {
     const handler = latest.current.onBlockEdit;
@@ -121,7 +140,8 @@ export function useEditSlot(
       running.current = false;
     }
     if (alive.current && latest.current.documentVersion === sentFrom) {
-      latest.current.setProvisionalEdit(edit.blockId, edit);
+      const { provisionalEdits: shownEdits, setProvisionalEdit: set } = latest.current;
+      set(edit.blockId, chainEdit(shownEdits.get(edit.blockId), edit));
     }
     return true;
   }, []);
@@ -130,7 +150,8 @@ export function useEditSlot(
     if (adapter === undefined || running.current) return;
     dispatch({ type: "saving" });
     const ok = await send(adapter.toEdit(blockId, form.values));
-    if (!alive.current) return;
+    // The frame may have been given another block while the host worked: its form is not this one to close.
+    if (!alive.current || latest.current.blockId !== blockId) return;
     if (ok) {
       dispatch({ type: "saved" });
       setStatus(messages.saved);
@@ -144,6 +165,7 @@ export function useEditSlot(
       const ok = await send({ op: action, blockId });
       if (!alive.current) return;
       setBusy(false);
+      if (latest.current.blockId !== blockId) return;
       setStatus(ok ? messages.saved : messages.saveFailed);
     },
     [blockId, messages.saved, messages.saveFailed, send],
@@ -168,7 +190,7 @@ export function useEditSlot(
       onEdit={() => {
         setStatus("");
         if (form.open) return;
-        dispatch(openForm(adapter.initial(shown)));
+        dispatch(openForm(blockId, adapter.initial(shown)));
       }}
       onMenuAction={(action) => void menuAction(action)}
     />
@@ -185,12 +207,13 @@ export function useEditSlot(
               state={form}
               tier={tier}
               blockId={blockId}
+              busy={busy}
               onChange={(index, value) => dispatch({ type: "change", index, value })}
               onSave={() => void save()}
               onCancel={() => dispatch({ type: "cancel" })}
               onDiscard={() => dispatch({ type: "discard" })}
               onKeepEditing={() => dispatch({ type: "keepEditing" })}
-              onEscape={(isComposing) => dispatch({ type: "escape", composing: isComposing })}
+              onEscape={() => dispatch({ type: "escape" })}
             />
           ),
         }

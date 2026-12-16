@@ -289,6 +289,73 @@ test.describe("callout edit: review menu", () => {
   });
 });
 
+// A click that lands after the focused menu button lost focus to nothing (relatedTarget null) is what Safari and
+// Firefox on macOS do for a button that is clicked: they do not focus it. Chromium does, so the test blurs by hand.
+test.describe(
+  "callout edit: the menu list closes when the person goes elsewhere",
+  { tag: "@cross-browser" },
+  () => {
+    test("an item still takes its click after focus went to the page body", async ({ page }) => {
+      await open(page, "clean/m3-insight-edit");
+      const root = page.locator(block("callout-ai"));
+      await root.locator("[data-distill-edit-menu]").click();
+      const list = root.locator("[data-distill-edit-menu-list]");
+      await expect(list).toBeVisible();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await expect(page.locator("body")).toBeFocused();
+      await expect(list).toBeVisible();
+      await root.getByRole("button", { name: "Mark as reviewed" }).click();
+      expect((await edits(page)).at(-1)).toMatchObject({
+        ok: true,
+        edit: { op: "markReviewed", blockId: "callout-ai" },
+      });
+    });
+
+    test("a press outside the buttons closes the list", async ({ page }) => {
+      await open(page, "clean/m3-insight-edit");
+      const root = page.locator(block("callout-ai"));
+      await root.locator("[data-distill-edit-menu]").click();
+      await expect(root.locator("[data-distill-edit-menu-list]")).toBeVisible();
+      await page.mouse.click(5, 5);
+      await expect(root.locator("[data-distill-edit-menu-list]")).toHaveCount(0);
+    });
+
+    test("focus moving to another control outside closes the list", async ({ page }) => {
+      await open(page, "clean/m3-parts");
+      const root = page.locator(block("note-edited"));
+      await root.locator("[data-distill-edit-menu]").click();
+      await expect(root.locator("[data-distill-edit-menu-list]")).toBeVisible();
+      await page.locator(block("note-info")).locator("[data-distill-edit-button]").focus();
+      await expect(root.locator("[data-distill-edit-menu-list]")).toHaveCount(0);
+    });
+  },
+);
+
+test.describe("callout edit: a review action and the form", () => {
+  test("while a review action waits for the host, Save is disabled; it works once the action is done", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-insight-edit", { editable: "1", editDelayMs: "800" });
+    const root = page.locator(block("callout-ai"));
+    await root.locator("[data-distill-edit-menu]").click();
+    await root.getByRole("button", { name: "Mark as reviewed" }).click();
+    // The host is still working on it: the person opens the form and types.
+    await root.locator("[data-distill-edit-button]").click();
+    const field = root.locator("[data-distill-edit-form] textarea").first();
+    await field.fill("Typed while the action ran.");
+    const save = root.locator("[data-distill-edit-save]");
+    await expect(save).toBeDisabled();
+    await field.press("Control+Enter");
+    expect(await edits(page)).toHaveLength(0);
+    // The action finished: the same text can be saved now.
+    await expect(root.locator("[data-distill-edit-status]")).toHaveText("Saved");
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(root.locator("[data-distill-edit-form]")).toHaveCount(0);
+    expect((await edits(page)).map((e) => e.edit.op)).toEqual(["markReviewed", "edit"]);
+  });
+});
+
 test.describe("callout edit: keyboard only", () => {
   test("Tab reaches the edit button, Enter opens the form with the caret in the textarea, and Tab order reaches Save", async ({
     page,
@@ -321,12 +388,21 @@ test.describe("callout edit: where it is not shown", () => {
     });
   }
 
-  test("emulated print media hides the edit button and an open form", async ({ page }) => {
+  test("emulated print media hides the edit button and an open form, and draws the block's text in its place", async ({
+    page,
+  }) => {
     await open(page, "clean/m3-parts");
-    const { form } = await openForm(page, "note-info");
+    const { root, form, field } = await openForm(page, "note-info");
+    // Typing does not change what prints: the text the block shows now does (what was typed is not saved).
+    await field.fill("Typed but not saved.");
+    const printed = root.locator("[data-distill-edit-print]");
+    await expect(printed).toBeHidden(); // on screen the form is the content
     await page.emulateMedia({ media: "print" });
     await expect(form).toBeHidden();
     await expect(page.locator("[data-distill-edit-actions]").first()).toBeHidden();
+    await expect(printed).toBeVisible();
+    await expect(printed).toContainText("Sales grew in every month of the half.");
+    await expect(printed).not.toContainText("Typed but not saved.");
   });
 });
 

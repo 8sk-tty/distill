@@ -4,6 +4,8 @@ import { fieldProblem, type FieldSpec } from "./limits.ts";
 
 export interface FormState {
   open: boolean;
+  /** The block the form was opened for: its values are only ever sent as an edit of this block. */
+  blockId: string;
   /** The text the form opened with, to tell whether anything changed. */
   initial: readonly string[];
   values: readonly string[];
@@ -17,6 +19,7 @@ export interface FormState {
 
 export const closedForm: FormState = {
   open: false,
+  blockId: "",
   initial: [],
   values: [],
   saving: false,
@@ -25,7 +28,7 @@ export const closedForm: FormState = {
 };
 
 export type FormAction =
-  | { type: "open"; values: readonly string[] }
+  | { type: "open"; blockId: string; values: readonly string[] }
   | { type: "change"; index: number; value: string }
   | { type: "saving" }
   | { type: "saved" }
@@ -33,25 +36,59 @@ export type FormAction =
   | { type: "cancel" }
   | { type: "discard" }
   | { type: "keepEditing" }
-  /** Esc. `composing`: an IME composition is in progress (Esc then ends the composition, not the form). */
-  | { type: "escape"; composing: boolean };
+  /** Esc. An IME composition never gets here: the form's key handler leaves Esc to the input method. */
+  | { type: "escape" }
+  /** The form is no longer valid (another block, or its text changed under it): close it, whatever it was doing. */
+  | { type: "reset" };
 
-export const openForm = (values: readonly string[]): FormAction => ({ type: "open", values });
+export const openForm = (blockId: string, values: readonly string[]): FormAction => ({
+  type: "open",
+  blockId,
+  values,
+});
 
 export function isDirty(state: FormState): boolean {
   return state.values.some((v, i) => v !== state.initial[i]);
 }
 
-/** Save is possible: something changed, every field fits, and no save is running. */
-export function canSave(state: FormState, fields: readonly FieldSpec[]): boolean {
-  if (!state.open || state.saving || !isDirty(state)) return false;
+/**
+ * The form to use for the block as it is now: `state` while it is still the form opened for this block over
+ * the same text (`current` = the text the block's fields would open with now), else the closed form. Form
+ * state lives in a frame that stays mounted when the document changes, so it can outlive what it was for:
+ * another block at the same place, or text that changed under the edits. A document change that left this
+ * block's text alone keeps the form, with what was typed.
+ */
+export function liveForm(
+  state: FormState,
+  blockId: string,
+  current: readonly string[] | undefined,
+): FormState {
+  if (!state.open) return state;
+  if (current === undefined || state.blockId !== blockId) return closedForm;
+  const same =
+    state.initial.length === current.length && state.initial.every((v, i) => v === current[i]);
+  return same ? state : closedForm;
+}
+
+/**
+ * Save is possible: something changed, every field fits, and neither this save nor another operation
+ * (`blocked`: a review action waiting for the host) is running.
+ */
+export function canSave(state: FormState, fields: readonly FieldSpec[], blocked = false): boolean {
+  if (blocked || !state.open || state.saving || !isDirty(state)) return false;
   return fields.every((spec, i) => fieldProblem(spec, state.values[i] ?? "") === undefined);
 }
 
 export function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
     case "open":
-      return { ...closedForm, open: true, initial: action.values, values: action.values };
+      return {
+        ...closedForm,
+        open: true,
+        blockId: action.blockId,
+        initial: action.values,
+        values: action.values,
+      };
     case "change": {
       if (!state.open || state.saving) return state;
       const values = state.values.slice();
@@ -71,8 +108,10 @@ export function formReducer(state: FormState, action: FormAction): FormState {
       return state.open && !state.saving ? closedForm : state;
     case "keepEditing":
       return state.confirming ? { ...state, confirming: false } : state;
+    case "reset":
+      return closedForm;
     case "escape":
-      if (!state.open || state.saving || action.composing) return state;
+      if (!state.open || state.saving) return state;
       // The question is open: Esc answers it with "keep editing". A form with changes does not close on Esc.
       if (state.confirming) return { ...state, confirming: false };
       return isDirty(state) ? state : closedForm;

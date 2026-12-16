@@ -4,6 +4,8 @@
 // URL: /edit-provisional.html?mode=<handler mode>
 //   mode=later   (default) the handler resolves, the document stays; buttons "Deliver document" / "Deliver unrelated
 //                document" give the page a new document afterwards (with the edit applied / without it).
+//               "Deliver swapped blocks" puts note-warning where note-info was (the frame at that place gets another
+//               block), "Deliver rewritten document" changes note-info's own text.
 //   mode=during  a new document that does NOT contain the edit (an older fetch landing) reaches the page while the
 //                handler is still working, and then it resolves: the provisional text must not be set, so the block
 //                shows what that document says and not a stale stand-in that nothing would clear.
@@ -24,6 +26,24 @@ window.__provisional = { calls: [] };
 
 const mode = new URLSearchParams(location.search).get("mode") ?? "later";
 const BASE = allSamples["clean/m3-parts"];
+
+/** BASE with the first two callouts of the notes section swapped (a different block at each of the two places). */
+function swapped(): unknown {
+  const copy = structuredClone(BASE) as { root: { children: { children: unknown[] }[] } };
+  const list = copy.root.children[0]!.children;
+  [list[0], list[1]] = [list[1], list[0]];
+  return copy;
+}
+
+/** BASE with note-info's text rewritten, as a host that took a change from somewhere else would deliver it. */
+function rewritten(): unknown {
+  const copy = structuredClone(BASE) as {
+    root: { children: { children: { id: string; props: { body: string } }[] }[] };
+  };
+  copy.root.children[0]!.children.find((b) => b.id === "note-info")!.props.body =
+    "Someone else rewrote this.";
+  return copy;
+}
 
 function App() {
   const [doc, setDoc] = useState<unknown>(BASE);
@@ -48,6 +68,12 @@ function App() {
         </button>
         <button type="button" onClick={() => setDoc(structuredClone(BASE))}>
           Deliver unrelated document
+        </button>
+        <button type="button" onClick={() => setDoc(swapped())}>
+          Deliver swapped blocks
+        </button>
+        <button type="button" onClick={() => setDoc(rewritten())}>
+          Deliver rewritten document
         </button>
       </p>
       <DistillRenderer

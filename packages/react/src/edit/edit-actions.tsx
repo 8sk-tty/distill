@@ -2,7 +2,7 @@
 // The slot is a zero-height row at the inline-end edge, so an editable block does not move; the buttons hang
 // over the block's top corner. They are invisible (opacity, never display:none, so they stay in the tab
 // order) until the block is hovered or something inside has focus, and always visible on a touch screen.
-import { type KeyboardEvent, type RefObject, useId, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";
 
 export type MenuAction = "markReviewed" | "restoreOriginal";
@@ -41,6 +41,25 @@ export function EditActions({
   const [menuOpen, setMenuOpen] = useState(false);
   const menuShown = menuOpen && !formOpen && menu.length > 0;
   const visible = menuShown || formOpen || busy;
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  // The list closes when the person goes elsewhere: a press outside the buttons and the list, or focus moving
+  // to something outside them. NOT on blur: Safari and Firefox on macOS do not focus a button when it is
+  // clicked, so a click on a list item blurs the focused menu button with `relatedTarget` null, and closing then
+  // would remove the item before its click lands.
+  useEffect(() => {
+    if (!menuShown) return;
+    const away = (event: Event) => {
+      const row = rowRef.current;
+      if (row !== null && !event.composedPath().includes(row)) setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("focusin", away);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("focusin", away);
+    };
+  }, [menuShown]);
 
   const onMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || !menuShown) return;
@@ -62,12 +81,9 @@ export function EditActions({
       </span>
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- routes Esc of the focusable buttons inside */}
       <div
+        ref={rowRef}
         className="ds:relative ds:z-10 ds:flex ds:gap-1 ds:p-1"
         onKeyDown={onMenuKeyDown}
-        onBlur={(event) => {
-          // Focus left the buttons and the list: close the list, so it never stays open behind.
-          if (!event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
-        }}
       >
         <button
           ref={buttonRef}
