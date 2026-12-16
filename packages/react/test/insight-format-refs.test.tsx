@@ -446,3 +446,30 @@ describe("resolveRefs: which targets are drawn", () => {
     expect(labelled).toEqual({ blockId: "gone", name: "Named" });
   });
 });
+
+describe("ids that are Object.prototype keys", () => {
+  const document = () =>
+    documentOf(
+      section(
+        "sec",
+        "Chapter",
+        [md("__proto__", "Proto block"), md("constructor", "Ctor block")],
+        {},
+      ),
+      insightBlock({ refs: [{ blockId: "__proto__" }, { blockId: "constructor" }] }),
+    );
+
+  test("on screen both resolve to buttons named by their titles", () => {
+    const line = refsLine(html(document()));
+    expect(buttonsIn(line)).toHaveLength(2);
+    expect(line).toContain("<bdi>Proto block</bdi>");
+    expect(line).toContain("<bdi>Ctor block</bdi>");
+  });
+
+  test("in print both show their section number", () => {
+    const line = refsLine(html(document(), { target: "print" }));
+    expect(buttonsIn(line)).toHaveLength(0);
+    expect(line).toContain("1 <bdi>Proto block</bdi>");
+    expect(line).toContain("1 <bdi>Ctor block</bdi>");
+  });
+});
