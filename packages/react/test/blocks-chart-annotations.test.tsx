@@ -1,9 +1,11 @@
 // M3 T3b, reference lines and annotations (m3.md 3.10). The drawn marks are SVG (not rendered on a server, A2): the
-// rules (what is drawn, in which number, what is unmatched) are the pure `planMarks`; the narrow-width list below the
-// figure is plain HTML and is asserted on the server render; the picture itself is in e2e/tests/charts-ii.spec.ts.
+// rules (what is drawn, in which number, what is unmatched) are the pure `planMarks`; the annotation list (visible
+// below the figure at narrow widths, visually hidden elsewhere so assistive technology still gets the text) is plain
+// HTML and is asserted on the server render; the picture itself is in e2e/tests/charts-ii.spec.ts.
 import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
 import { readChartProps, toChartRows, withLineStacks } from "../src/blocks/chart/logic.ts";
-import { referenceLineElements } from "../src/blocks/chart/marks.tsx";
+import { bandShape, referenceLineElements } from "../src/blocks/chart/marks.tsx";
 import {
   annotationUnmatchedDiagnostics,
   planMarks,
@@ -374,7 +376,7 @@ describe("annotationUnmatchedDiagnostics (chart_annotation_unmatched)", () => {
   });
 });
 
-describe("the annotation list below the figure at narrow widths", () => {
+describe("the annotation list (visible at narrow widths, visually hidden elsewhere)", () => {
   const props = {
     chartType: "line",
     x: "month",
@@ -408,12 +410,33 @@ describe("the annotation list below the figure at narrow widths", () => {
   test("English label", () => {
     expect(list(renderChart({ props, tier: "narrow", locale: "en-US" }))).toContain("Annotations");
   });
-  test("wide and medium: the text is drawn in the figure, so there is no list", () => {
-    expect(renderChart({ props, tier: "wide" })).not.toContain("data-distill-chart-annotations");
-    expect(renderChart({ props, tier: "medium" })).not.toContain("data-distill-chart-annotations");
+  // The figure is `role="img"`, so the SVG text inside it never reaches a screen reader: the list is always in the
+  // DOM, and only visually hidden where the figure draws the text itself.
+  const rootClass = (html: string) =>
+    /<div[^>]*class="([^"]*)"[^>]*data-distill-chart-annotations|<div[^>]*data-distill-chart-annotations[^>]*class="([^"]*)"/
+      .exec(html)
+      ?.slice(1)
+      .find(Boolean);
+  const itemTexts = (html: string) =>
+    [...list(html)!.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) =>
+      m[1]?.replace(/<[^>]+>/g, ""),
+    );
+
+  test("narrow: the list is visible (not visually hidden)", () => {
+    expect(rootClass(renderChart({ props, tier: "narrow" }))).not.toContain("ds:sr-only");
   });
-  test("print: no list either (the printed figure carries the text)", () => {
-    expect(renderChart({ props, target: "print" })).not.toContain("data-distill-chart-annotations");
+  test("wide and medium: the text is drawn in the figure, and the list is there for assistive technology only", () => {
+    for (const tier of ["wide", "medium"] as const) {
+      const html = renderChart({ props, tier });
+      expect(list(html)).toBeDefined();
+      expect(rootClass(html)).toContain("ds:sr-only");
+      expect(itemTexts(html)).toEqual(["開始", expect.stringContaining("最高")]);
+    }
+  });
+  test("print: the printed figure carries the text, and the list is visually hidden", () => {
+    const html = renderChart({ props, target: "print" });
+    expect(list(html)).toBeDefined();
+    expect(rootClass(html)).toContain("ds:sr-only");
   });
   test("narrow with nothing drawn: no list", () => {
     const html = renderChart({
@@ -433,5 +456,32 @@ describe("the annotation list below the figure at narrow widths", () => {
       tier: "narrow",
     });
     expect(html).not.toContain("data-distill-chart-annotations");
+  });
+});
+
+// The band mark (an annotation with no series): Recharts hands the shape of a vertical ReferenceLine y1 = the bottom
+// of the plot and y2 = the top, so the label has to hang from the smaller of the two, never from y1.
+describe("bandShape: the label sits at the top of the band", () => {
+  const render = (shape: { text?: string; n: number }, props: object) => {
+    const Mark = bandShape({ text: shape.text, n: shape.n, anchor: "middle" });
+    return renderToStaticMarkup(<Mark {...props} />);
+  };
+  const textY = (html: string) => Number(/<text[^>]* y="([\d.]+)"/.exec(html)?.[1]);
+  const badgeY = (html: string) => Number(/<circle[^>]* cy="([\d.]+)"/.exec(html)?.[1]);
+
+  test("text label: just below the top end (y2), not at the bottom (y1)", () => {
+    const html = render({ text: "最高", n: 1 }, { x1: 50, x2: 50, y1: 300, y2: 8 });
+    expect(textY(html)).toBe(8 + 12);
+  });
+  test("number badge: just below the top end too", () => {
+    const html = render({ n: 2 }, { x1: 50, x2: 50, y1: 300, y2: 8 });
+    expect(badgeY(html)).toBe(8 + 10);
+  });
+  test("either order of y1 / y2 gives the same place", () => {
+    const html = render({ text: "最高", n: 1 }, { x1: 50, x2: 50, y1: 8, y2: 300 });
+    expect(textY(html)).toBe(8 + 12);
+  });
+  test("a missing coordinate draws nothing", () => {
+    expect(render({ text: "x", n: 1 }, { x1: 50 })).not.toContain("<text");
   });
 });

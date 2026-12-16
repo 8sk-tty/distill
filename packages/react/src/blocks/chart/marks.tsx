@@ -108,18 +108,23 @@ function pointShape({ text, n, anchor }: MarkShape) {
   };
 }
 
-/** The mark of an annotation on a category (no series): a faint rule down the plot, the text or badge at the top. */
-function bandShape({ text, n, anchor }: MarkShape) {
+/**
+ * The mark of an annotation on a category (no series): a faint rule down the plot, the text or badge at the top.
+ * Recharts gives a vertical ReferenceLine shape `y1` = the bottom of the plot and `y2` = the top, so the label hangs
+ * from `min(y1, y2)` (the top), never from `y1`. Exported for the render test.
+ */
+export function bandShape({ text, n, anchor }: MarkShape) {
   return function BandMark(props: { x1?: number; x2?: number; y1?: number; y2?: number }) {
     const { x1, y1, y2 } = props;
     if (x1 === undefined || y1 === undefined || y2 === undefined) return <g />;
+    const top = Math.min(y1, y2);
     return (
       <g data-distill-chart-annotation={n}>
         <line x1={x1} x2={x1} y1={y1} y2={y2} stroke={GRID} strokeWidth={1} strokeDasharray="2 3" />
         {text === undefined ? (
-          <Badge x={x1} y={y1 + 10} n={n} />
+          <Badge x={x1} y={top + 10} n={n} />
         ) : (
-          <text x={x1} y={y1 + 12} textAnchor={anchor} fontSize={12} fill="var(--ds-fg)" {...HALO}>
+          <text x={x1} y={top + 12} textAnchor={anchor} fontSize={12} fill="var(--ds-fg)" {...HALO}>
             {text}
           </text>
         )}

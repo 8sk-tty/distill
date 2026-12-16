@@ -1,6 +1,8 @@
 // M3 T3b, charts II on the real components (samples/clean/m3-charts.json): a combo of bars and a line, two Y axes (the
-// secondary one on the right), reference lines, annotations (text in the figure at wide widths), and the chart filling a
-// frame whose height is definite (the C2 min-height contract). The numbered list at 390 px is in mobile/charts.spec.ts and
+// secondary one on the right), reference lines, annotations (text in the figure at wide widths, plus the same text as a
+// visually hidden list for screen readers), axes with only one bound (the given end exact, the open end round), and the
+// chart filling a frame whose height is definite (the C2 min-height contract). Two axes in a zoomed-out print column are
+// in pages.spec.ts. The numbered list at 390 px is in mobile/charts.spec.ts and
 // the direction of the chart interior in rtl.spec.ts. The rules themselves are unit tests (blocks-chart-*.test.tsx): the
 // print-target markup has no SVG, so what is drawn is only visible here.
 import { expect, type Locator, type Page, test } from "@playwright/test";
@@ -84,7 +86,7 @@ test.describe("reference lines and annotations", () => {
     await expect(b.locator(".recharts-label", { hasText: "Price change" })).toHaveCount(1);
   });
 
-  test("at a wide width the annotation text is in the figure and there is no list", async ({
+  test("at a wide width the annotation text is in the figure, and the list is there for screen readers only", async ({
     page,
   }) => {
     const b = await open(page, "marked");
@@ -92,7 +94,30 @@ test.describe("reference lines and annotations", () => {
     await expect(marks).toHaveCount(2);
     await expect(marks.filter({ hasText: "Freight spike" })).toHaveCount(1);
     await expect(marks.filter({ hasText: "Best month" })).toHaveCount(1);
-    await expect(b.locator("[data-distill-chart-annotations]")).toHaveCount(0);
+    // The figure is role="img": its SVG text never reaches a screen reader, so the same text is also a real list.
+    const list = b.locator("[data-distill-chart-annotations]");
+    await expect(list).toHaveCount(1);
+    await expect(list.getByRole("listitem")).toHaveText(["Freight spike", "Best month"]);
+    // ... and it takes no room: visually hidden (clipped to a 1 px box), not display:none.
+    const box = (await list.boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(1);
+    expect(box.height).toBeLessThanOrEqual(1);
+    await expect(list).not.toBeHidden();
+  });
+
+  test("a band annotation (no series) hangs its label from the top of the plot, not from the bottom", async ({
+    page,
+  }) => {
+    const b = await open(page, "marked");
+    const grid = (await b.locator(".recharts-cartesian-grid").first().boundingBox())!;
+    const label = (await b
+      .locator("[data-distill-chart-annotation]", { hasText: "Best month" })
+      .locator("text")
+      .first()
+      .boundingBox())!;
+    // just under the top edge of the plot, nowhere near the bottom (where the x-axis labels are)
+    expect(label.y).toBeGreaterThanOrEqual(grid.y - 6); // the text box starts a little above its baseline
+    expect(label.y + label.height).toBeLessThan(grid.y + grid.height / 4);
   });
 
   test("an annotation sits inside the plot area", async ({ page }) => {
@@ -207,5 +232,53 @@ test.describe("pie / donut: a hidden slice that is no row", () => {
       "success",
     );
     await expect(b.locator(".recharts-pie-sector")).toHaveCount(4);
+  });
+});
+
+// A bound the document gives is exact, and the other end of the axis is a round number (never Recharts' outward
+// rounding past the given bound, never raw ticks like -37.3, -3.9, 29.4). The data is in the `readings` dataset.
+test.describe("an axis with only one bound", () => {
+  /** The value at the top and at the bottom edge of the plot, read from the tick labels' own positions. */
+  async function domainEnds(b: Locator) {
+    const grid = (await b.locator(".recharts-cartesian-grid").first().boundingBox())!;
+    const ticks = await b
+      .locator(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value")
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { text: el.textContent ?? "", y: r.y + r.height / 2 };
+        }),
+      );
+    const values = ticks.map((t) => ({ v: Number(t.text.replace(/[^0-9.-]/g, "")), y: t.y }));
+    const [a, c] = [values[0]!, values[values.length - 1]!];
+    const perPx = (c.v - a.v) / (c.y - a.y);
+    return {
+      labels: ticks.map((t) => t.text),
+      values: values.map((t) => t.v),
+      top: a.v + (grid.y - a.y) * perPx,
+      bottom: a.v + (grid.y + grid.height - a.y) * perPx,
+    };
+  }
+
+  test("only a minimum (15, data 20..87): the axis starts exactly at 15 and ends on a round number", async ({
+    page,
+  }) => {
+    const b = await open(page, "min-only");
+    const d = await domainEnds(b);
+    expect(Math.abs(d.bottom - 15)).toBeLessThan(2); // exact: not widened down to 0 by outward rounding
+    expect(Math.abs(d.top - 100)).toBeLessThan(2); // a round number above 87
+    expect(d.values.every((v) => v % 10 === 0 && v >= 15)).toBe(true); // 20, 40, ... 100
+  });
+
+  test("only a maximum (100, data -37.3..71.6): the axis ends exactly at 100 and starts on a round number", async ({
+    page,
+  }) => {
+    const b = await open(page, "max-only");
+    const d = await domainEnds(b);
+    expect(Math.abs(d.top - 100)).toBeLessThan(2);
+    expect(Math.abs(d.bottom + 50)).toBeLessThan(2); // a round number below -37.3, not the raw -37.3
+    // round tick labels only: no -37.3, -3.9, 29.4 ...
+    expect(d.values.every((v) => Number.isInteger(v) && v % 10 === 0)).toBe(true);
+    expect(d.labels.some((t) => t.includes("."))).toBe(false);
   });
 });

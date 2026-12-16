@@ -45,13 +45,58 @@ export interface AxisPlan {
 /** One end of a Recharts axis domain: a number, `"auto"`, or a function of the data's own bound. */
 export type DomainEnd = number | "auto" | ((dataBound: number) => number);
 
+/** Tick targets used to pick a round step: about the count Recharts draws on a Y axis. */
+const NICE_STEPS = 4;
+
+/** The smallest 1 / 2 / 5 × 10^k at or above `raw` (a positive, finite span per step). */
+function niceStep(raw: number): number {
+  const exp = Math.floor(Math.log10(raw));
+  const base = 10 ** exp;
+  const f = raw / base;
+  const nice = f <= 1 + 1e-9 ? 1 : f <= 2 + 1e-9 ? 2 : f <= 5 + 1e-9 ? 5 : 10;
+  return nice * base;
+}
+
+/** A multiple of a step, without floating-point noise (0.1 * 3 → 0.3). */
+const clean = (n: number) => Number(n.toPrecision(12));
+
+/** The top of an axis whose minimum is given: the data's top rounded up to a round step, always above `min`. */
+function niceTop(min: number, dataMax: number): number {
+  const span = dataMax - min;
+  if (!(span > 0)) return min + 1;
+  const step = niceStep(span / NICE_STEPS);
+  return clean(Math.ceil(dataMax / step - 1e-9) * step);
+}
+
+/** The bottom of an axis whose maximum is given: zero (bars grow from it), or a round step below negative data. */
+function niceBottom(max: number, dataMin: number): number {
+  if (!(dataMin < 0)) return 0;
+  const span = max - dataMin;
+  if (!(span > 0)) return dataMin;
+  const step = niceStep(span / NICE_STEPS);
+  return clean(Math.floor(dataMin / step + 1e-9) * step);
+}
+
+/** Exactly one of `axes[id].min` / `max` is given: the axis keeps that end exact and rounds the other one. */
+export const isOneSided = (axis: Pick<AxisPlan, "min" | "max">): boolean =>
+  (axis.min === undefined) !== (axis.max === undefined);
+
 /**
- * `axes[id].min / max` as a Recharts domain. A given side is exact. A side that is not given keeps Recharts' default
- * `[0, "auto"]`: bars grow from zero, and data below zero still fits (the minimum is `min(0, dataMin)`, so a `max`-only
- * axis does not clip negatives). `"auto"` on the minimum would start at the data minimum and shrink the bars.
+ * `axes[id].min / max` as a Recharts domain. A given side is exact. With neither given, Recharts' default `[0, "auto"]`
+ * applies (bars grow from zero; `"auto"` rounds the top up). With both given the author's numbers are the domain.
+ * With ONE given, Recharts' own rounding would break the exact side: the `"auto"` keyword rounds the ticks outward and
+ * widens the domain past the author's bound, and a domain without it draws raw ticks that start at the data's own
+ * minimum (-37.3, -3.9, 29.4…). So the open side is a round number computed here (`niceTop` / `niceBottom`: the data's
+ * bound at a 1 / 2 / 5 × 10^k step, and a `max`-only axis keeps zero for data from zero up so bars still grow from it
+ * and negatives are not clipped), and the plot sets `niceTicks="none"` (see `isOneSided`) so the ticks are the round
+ * values inside that exact domain.
  */
 export function domainOf(axis: AxisPlan): [DomainEnd, DomainEnd] {
-  return [axis.min ?? ((dataMin: number) => Math.min(0, dataMin)), axis.max ?? "auto"];
+  const { min, max } = axis;
+  if (min !== undefined && max !== undefined) return [min, max];
+  if (min !== undefined) return [min, (dataMax: number) => niceTop(min, dataMax)];
+  if (max !== undefined) return [(dataMin: number) => niceBottom(max, dataMin), max];
+  return [(dataMin: number) => Math.min(0, dataMin), "auto"];
 }
 
 export interface SeriesPlan {

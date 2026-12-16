@@ -14,13 +14,13 @@ import { ChartLegend, type LegendItem } from "./legend.tsx";
 import { isAllHidden, toggleHidden } from "./legend-logic.ts";
 import { PiePlot } from "./pie.tsx";
 import { buildPieSlices, pieSkippedDiagnostic, pieStateDiagnostics } from "./pie-logic.ts";
-import { annotationUnmatchedDiagnostics, planMarks, planSeries } from "./plan.ts";
+import { annotationUnmatchedDiagnostics, planMarks, planSeries, type AxisId } from "./plan.ts";
 import {
   decideChartView,
   isInteractionMutation,
   isPainted,
   legendPlacement,
-  measureZoomedAxisWidth,
+  measureZoomedAxisWidths,
   printChartSize,
   readChartProps,
   screenChartHeight,
@@ -72,34 +72,38 @@ function useReducedMotion(): boolean | undefined {
   return reduced;
 }
 
+const Y_AXIS_IDS = ["primary", "secondary"] as const;
+
 /**
- * An explicit y-axis width for a printed chart that is zoomed out; undefined leaves it automatic.
+ * An explicit width per y axis for a printed chart that is zoomed out; an axis without an entry stays automatic.
  * It is applied as soon as the tick labels appear (a mutation observer, so before the browser lays
  * out a Ctrl+P page), and the change restarts the settle timer, so readiness waits for it.
  */
-function useZoomedAxisWidth(
+function useZoomedAxisWidths(
   plotRef: React.RefObject<HTMLDivElement | null>,
   token: object,
   enabled: boolean,
-): number | undefined {
-  const [axis, setAxis] = useState<{ token: object; width: number } | undefined>(undefined);
+): Partial<Record<AxisId, number>> | undefined {
+  const [axes, setAxes] = useState<
+    { token: object; widths: Partial<Record<AxisId, number>> } | undefined
+  >(undefined);
   useIsomorphicLayoutEffect(() => {
     const plot = plotRef.current;
     if (!enabled || !plot) return;
-    let applied: number | undefined;
+    let applied = "";
     const correct = (apply: (change: () => void) => void) => {
-      const ticks = plot.querySelectorAll<SVGTextElement>(".recharts-yAxis-tick-labels text");
-      const width = measureZoomedAxisWidth(ticks);
-      if (width === undefined || width === applied) return;
-      applied = width;
-      apply(() => setAxis({ token, width }));
+      const widths = measureZoomedAxisWidths(plot, Y_AXIS_IDS);
+      const key = JSON.stringify(widths);
+      if (key === "{}" || key === applied) return;
+      applied = key;
+      apply(() => setAxes({ token, widths }));
     };
     const observer = new MutationObserver(() => correct(flushSync));
     observer.observe(plot, { subtree: true, childList: true, characterData: true });
     correct((change) => change());
     return () => observer.disconnect();
   }, [plotRef, token, enabled]);
-  return axis?.token === token ? axis.width : undefined;
+  return axes?.token === token ? axes.widths : undefined;
 }
 
 type Settled = { token: object; status: SettleStatus };
@@ -115,8 +119,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const columns = useStableArray<Column>(data?.columns ?? []);
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
-  // Switched-off names (`hiddenSeries[blockId]`): series fields, or slice keys for pie / donut (the category text; a repeated category gets a row-index suffix). A name
-  // that matches nothing is ignored here and never written back (the state layer owns it).
+  // Switched-off names (`hiddenSeries[blockId]`): series fields, or slice keys for pie / donut (the category text; a
+  // repeated category gets a row-index suffix). A name that matches nothing is never written back (the state layer
+  // owns it): a cartesian chart ignores it here, a pie / donut reports it (`series_state_invalid`, `pieStateDiagnostics`).
   const hidden = useStableArray<string>(hiddenSeries);
   const visibleFields = fields.filter((f) => !hidden.includes(f));
   // Which Recharts chart, series, axes and stacks are drawn (plan.ts); pie / donut do not use it.
@@ -231,7 +236,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const [settled, setSettled] = useState<Settled | undefined>(undefined);
   const [animationOffFor, setAnimationOff] = useState<object | undefined>(undefined);
   const plotRef = useRef<HTMLDivElement>(null);
-  const yAxisWidth = useZoomedAxisWidth(
+  const yAxisWidths = useZoomedAxisWidths(
     plotRef,
     token,
     target === "print" && decision.view === "chart" && !waitingForMotion,
@@ -453,7 +458,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           rows={chartRows}
           labels={seriesLabels}
           label={figureName(visibleLabels)}
-          yAxisWidth={yAxisWidth}
+          yAxisWidths={yAxisWidths}
         />
       );
     }
@@ -462,8 +467,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
         {placement === "top" && legendFor()}
         {plot}
         {placement === "bottom" && legendFor()}
-        {numberedMarks && !isPie && (
-          <AnnotationList annotations={marks.annotations} messages={messages} />
+        {!isPie && (
+          <AnnotationList
+            annotations={marks.annotations}
+            messages={messages}
+            visuallyHidden={!numberedMarks}
+          />
         )}
       </div>
     );

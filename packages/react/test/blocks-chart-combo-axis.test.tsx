@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test";
 import {
   axisOf,
   domainOf,
+  isOneSided,
   planSeries,
   seriesFormatOf,
   type AxisPlan,
@@ -286,18 +287,54 @@ describe("domainOf", () => {
     expect(lower(d)(0)).toBe(0);
   });
 
-  test("only max, with data below zero: the minimum follows the data, so negatives are not clipped", () => {
-    const d = domainOf(axis({ max: 200 }));
-    expect(d[1]).toBe(200);
-    expect(lower(d)(-40)).toBe(-40);
+  const upper = (d: ReturnType<typeof domainOf>) => d[1] as (dataMax: number) => number;
+
+  test("only max, with data below zero: the minimum is a round number at or below the data (negatives not clipped)", () => {
+    const d = domainOf(axis({ max: 100 }));
+    expect(d[1]).toBe(100);
+    // -37.3 .. 100 → steps of 50: the axis starts at -50, not at the raw -37.3
+    expect(lower(d)(-37.3)).toBe(-50);
+    expect(lower(d)(-50)).toBe(-50);
+    expect(lower(d)(-51)).toBe(-100);
+    // data from zero up: bars still grow from zero
+    expect(lower(d)(30)).toBe(0);
   });
 
-  test("only min: the top stays automatic", () => {
-    expect(domainOf(axis({ min: 10 }))).toEqual([10, "auto"]);
+  test("only min: the minimum is exact, the top is a round number at or above the data", () => {
+    const d = domainOf(axis({ min: 15 }));
+    expect(d[0]).toBe(15);
+    // 20 .. 87 → steps of 20: the top is 100, not the raw 87 and not a tick below 15
+    expect(upper(d)(87)).toBe(100);
+    expect(upper(d)(100)).toBe(100);
+    expect(upper(domainOf(axis({ min: 105 })))(181)).toBe(200);
+    expect(domainOf(axis({ min: 105 }))[0]).toBe(105);
+  });
+
+  test("only min, data not above it: the top stays above the minimum", () => {
+    const top = upper(domainOf(axis({ min: 50 })))(20);
+    expect(top).toBeGreaterThan(50);
+  });
+
+  test("both bounds are given: nothing is rounded", () => {
+    expect(domainOf(axis({ min: 15, max: 87 }))).toEqual([15, 87]);
   });
 
   test("both bounds are kept exactly", () => {
     expect(domainOf(axis({ min: 0, max: 4 }))).toEqual([0, 4]);
     expect(domainOf(axis({ min: -5, max: 5 }))).toEqual([-5, 5]);
+  });
+});
+
+// Recharts rounds the ticks of a domain with the `auto` keyword outward (and widens the domain past the author's
+// bound), and gives a domain without it raw ticks. A one-sided axis therefore draws its own round domain and lets the
+// scale pick round ticks inside it (`niceTicks: "none"`): see `domainOf`.
+describe("isOneSided", () => {
+  const axis = (a: Partial<AxisPlan>): AxisPlan => ({ id: "primary", ...a }) as AxisPlan;
+  test("exactly one bound given", () => {
+    expect(isOneSided(axis({ min: 1 }))).toBe(true);
+    expect(isOneSided(axis({ max: 1 }))).toBe(true);
+    expect(isOneSided(axis({ min: 0 }))).toBe(true);
+    expect(isOneSided(axis({}))).toBe(false);
+    expect(isOneSided(axis({ min: 0, max: 4 }))).toBe(false);
   });
 });

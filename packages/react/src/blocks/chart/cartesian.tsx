@@ -26,11 +26,19 @@ import {
   uniqueTickValues,
   X_KEY,
   xFormatterKind,
+  yAxisClass,
   type ChartProps,
   type ChartRow,
 } from "./logic.ts";
 import { annotationElements, referenceLineElements, type TextAnchor } from "./marks.tsx";
-import { domainOf, seriesFormatOf, type AxisId, type MarksPlan, type SeriesPlan } from "./plan.ts";
+import {
+  domainOf,
+  isOneSided,
+  seriesFormatOf,
+  type AxisId,
+  type MarksPlan,
+  type SeriesPlan,
+} from "./plan.ts";
 import { PlotBox } from "./plot-box.tsx";
 import { chartTooltip } from "./tooltip.tsx";
 
@@ -56,7 +64,8 @@ export interface CartesianPlotProps {
   screenHeight: number;
   label: string;
   plotRef: React.RefObject<HTMLDivElement | null>;
-  yAxisWidth: number | undefined;
+  /** Zoomed-out print only: the width of each Y axis (`measureZoomedAxisWidths`); a missing axis stays automatic. */
+  yAxisWidths: Partial<Record<AxisId, number>> | undefined;
 }
 
 export function CartesianPlot(p: CartesianPlotProps) {
@@ -113,11 +122,15 @@ export function CartesianPlot(p: CartesianPlotProps) {
         key={`y:${id}`}
         yAxisId={id}
         orientation={secondary ? "right" : "left"}
-        width={p.yAxisWidth ?? "auto"}
-        tick={TICK}
+        width={p.yAxisWidths?.[id] ?? "auto"}
+        // The class on each label lets the print zoom correction measure this axis on its own (`yAxisClass`).
+        tick={{ ...TICK, className: yAxisClass(id) }}
         tickLine={false}
         axisLine={false}
         domain={domainOf(axis)}
+        // One bound given: the domain is already round (`domainOf`), so the ticks are the round values inside it, not
+        // Recharts' outward rounding (which widens past the given bound).
+        {...(isOneSided(axis) ? { niceTicks: "none" as const } : {})}
         // A bound that the document gave is the bound: data past it is clipped, not stretched to.
         allowDataOverflow={axis.min !== undefined || axis.max !== undefined}
         tickFormatter={(v: unknown) => format.number(typeof v === "number" ? v : null, axisFormat)}

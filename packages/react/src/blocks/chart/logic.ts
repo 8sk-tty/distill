@@ -124,7 +124,32 @@ export function measureZoomedAxisWidth(ticks: ArrayLike<TickText>): number | und
   }
 }
 
-/** Height of the chart on screen (its width follows the frame). Fixed so it never collapses to 0. */
+/** The class on every tick label of one Y axis: the measured labels are told apart by axis, not by position. */
+export const yAxisClass = (id: string): string => `distill-chart-y-${id}`;
+
+/**
+ * One zoomed-out width per Y axis (`zoomedAxisWidth` of that axis' own tick labels). A two-axis chart has labels of
+ * different widths on each side, so each axis is sized by its own widest label. An axis that needs no correction
+ * (not zoomed, no labels, not measurable) has no entry and stays automatic.
+ */
+export function measureZoomedAxisWidths(
+  plot: { querySelectorAll: (selector: string) => ArrayLike<TickText> },
+  ids: readonly string[],
+): Record<string, number> {
+  const widths: Record<string, number> = {};
+  for (const id of ids) {
+    const width = measureZoomedAxisWidth(
+      plot.querySelectorAll(`.recharts-yAxis-tick-labels text.${yAxisClass(id)}`),
+    );
+    if (width !== undefined) widths[id] = width;
+  }
+  return widths;
+}
+
+/**
+ * The natural height of the chart on screen (its width follows the frame). The plot uses it as a `minHeight`, so it
+ * never collapses to 0 but can grow when the cell is stretched taller (see `plot-box.tsx`).
+ */
 export function screenChartHeight(tier: Tier): number {
   switch (tier) {
     case "narrow":
