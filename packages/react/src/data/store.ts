@@ -340,6 +340,11 @@ class Consumer implements DatasetConsumer {
   purpose: Purpose;
   /** Pages of the last ensureRange; null = never asked (page 0 is implied). */
   window: { first: number; last: number } | null = null;
+  /**
+   * The range the table asked for, as asked. A cursor dataset stores `window` clamped to the tail it
+   * has read, and each page that lands moves it one page closer to `asked` (`walkAhead`).
+   */
+  asked: { first: number; last: number } | null = null;
   /** This consumer's transformed, sorted inline rows (strong reference: keeps the shared entry alive). */
   inlineSorted: { memoKey: string; result: InlineResult } | null = null;
   /** Range asked for while in snapshot purpose: applied when the purpose returns to screen. */
@@ -756,7 +761,11 @@ class Store implements DataStore {
     }
     if (c.kind === "print" || c.purpose === "screen") c.demand = true;
     const g = this.join(c, ds.sourceKey, ds.columns, ds.cursor);
-    if (c.window) c.window = this.clampToTail(g, c.window); // set before the group existed
+    if (c.window) {
+      // set before the group existed
+      c.asked ??= c.window;
+      c.window = this.clampToTail(g, c.asked);
+    }
     if (c.demand) {
       this.pump(g, this.windowSet(c));
       this.notify(g);
@@ -776,11 +785,11 @@ class Store implements DataStore {
     const pending = c.pendingWindow;
     c.pendingWindow = null;
     if (!c.attached) {
-      if (pending) c.window = pending;
+      if (pending) c.window = c.asked = pending;
       return;
     }
     if (!c.demand) {
-      if (pending) c.window = pending;
+      if (pending) c.window = c.asked = pending;
       this.attach(c);
       return;
     }
@@ -864,9 +873,9 @@ class Store implements DataStore {
 
   /**
    * A cursor dataset can only be read one page past the tail, so a window far past it (an announced
-   * total lets the scrollbar go anywhere) is stored as the tail: each tail that loads does not pull the
-   * next page by itself, the next scroll step does (the same pace as without a total), and
-   * `applyWindow` evicts the pages left behind at every step.
+   * total lets the scrollbar go anywhere) is stored as the tail: one page is read at a time, and
+   * `applyWindow` / `walkAhead` evict the pages left behind at every step, so the pages kept stay
+   * bounded however far the walk goes. `Consumer.asked` keeps the range as asked.
    */
   private clampToTail(
     g: Group,
@@ -875,6 +884,26 @@ class Store implements DataStore {
     if (!g.cursor) return w;
     const last = Math.min(w.last, g.cursor.starts.length - 1);
     return { first: Math.min(w.first, last), last };
+  }
+
+  /**
+   * A cursor page just landed (the tail grew): each screen consumer whose asked range is still past the
+   * stored window takes the next step toward it. Returns the pages that entered a window. A new
+   * `ensureRange` replaces `asked`, which ends the old walk.
+   */
+  private walkAhead(g: Group): Set<number> {
+    const entering = new Set<number>();
+    if (!g.cursor) return entering;
+    for (const c of g.consumers) {
+      if (!c.demand || c.purpose !== "screen" || !c.asked || !c.window) continue;
+      const next = this.clampToTail(g, c.asked);
+      const before = c.window;
+      if (next.first === before.first && next.last === before.last) continue;
+      for (let p = next.first; p <= next.last; p++)
+        if (p < before.first || p > before.last) entering.add(p);
+      c.window = next;
+    }
+    return entering;
   }
 
   /** A consumer's window, clamped to the pages the dataset has once the total is known. */
@@ -1140,7 +1169,9 @@ class Store implements DataStore {
       this.validateRows(datasetKey, m.columns, parsed.rows, m.blockId);
     if (g.kind === "print" && !this.needsRows(g, page)) entry.rows = undefined;
     this.bump(g);
-    this.pump(g);
+    const entering = this.walkAhead(g);
+    if (entering.size > 0) this.evict(g);
+    this.pump(g, entering);
     this.notify(g);
   }
 
@@ -1309,6 +1340,7 @@ class Store implements DataStore {
     const before = c.windowPages();
     const g = this.liveGroup(c);
     const next = g ? this.clampToTail(g, asked) : asked;
+    c.asked = asked;
     c.window = next;
     if (!g) return; // not attached yet: remembered, applied on attach
     const entering = new Set<number>();

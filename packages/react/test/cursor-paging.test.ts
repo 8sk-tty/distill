@@ -808,8 +808,8 @@ describe("the page-size rule is the same on screen, in print and in the CSV expo
 });
 
 // Round 3: an announced total lets the table scroll far past what was read, and a cursor can only be
-// followed one page at a time. What the store does with such a window, and what it says when the page
-// at the end of the chain fails.
+// followed one page at a time. The store walks to such a window one page per page that lands, evicting
+// what it leaves behind; and it says what the failed page at the end of the chain is.
 describe("a window far past the end of the chain (an announced total)", () => {
   async function announced(total = 1_000_000) {
     const s = setup();
@@ -819,40 +819,64 @@ describe("a window far past the end of the chain (an announced total)", () => {
     return { s, m };
   }
 
-  test("the walk is capped at the tail: one page is read, not every page in between", async () => {
-    const { s, m } = await announced();
-    m.state().ensureRange(999_000, 999_010); // the scrollbar was dragged to the bottom
-    expect(s.calls.length).toBe(2);
-    expect(s.calls[1]?.query.cursor).toBe("c1");
-    s.calls[1]?.resolve();
-    await tick();
-    expect(s.calls.length).toBe(2); // the next page waits for the next scroll step
-    m.state().ensureRange(999_001, 999_011);
-    expect(s.calls.length).toBe(3);
-    expect(s.calls[2]?.query.cursor).toBe("c2");
-  });
-
-  test("the pages the walk leaves behind are evicted as it goes", async () => {
-    const { s, m } = await announced();
-    for (let step = 0; step < 8; step++) {
-      m.state().ensureRange(999_000 + step, 999_010 + step);
-      s.calls.at(-1)?.resolve();
+  test("the walk goes one page at a time, in order, and stops at the asked window", async () => {
+    const { s, m } = await announced(600);
+    m.state().ensureRange(500, 510); // the scrollbar was dragged to the last page
+    for (let page = 1; page <= 5; page++) {
+      expect(s.calls.length).toBe(page + 1); // one page in flight, never two
+      expect(s.calls[page]?.query.cursor).toBe(`c${page}`);
+      s.calls[page]?.resolve();
       await tick();
     }
-    expect(s.calls.length).toBe(9); // page 0 + 8 steps, one page each
-    expect(m.state().getRow(50)).toEqual({ state: "pending" }); // page 0 is out of every window now
-    expect(m.state().getRow(750)).toMatchObject({ state: "loaded" }); // page 7, next to the tail
+    expect(s.calls.length).toBe(6); // the asked window is loaded: nothing more is read
+    expect(m.state().getRow(505)).toMatchObject({ state: "loaded" });
   });
 
-  test("a window set before the chain was read is capped too (the first page lands after it)", async () => {
+  test("the pages the walk leaves behind are evicted as it goes: few pages are kept at any step", async () => {
+    const { s, m } = await announced(2000);
+    const kept = () => {
+      let n = 0;
+      for (let page = 0; page < 20; page++)
+        if (m.state().getRow(page * 100)?.state === "loaded") n++;
+      return n;
+    };
+    m.state().ensureRange(1900, 1910);
+    let most = 0;
+    for (let page = 1; page <= 19; page++) {
+      s.calls[page]?.resolve();
+      await tick();
+      most = Math.max(most, kept());
+    }
+    expect(s.calls.length).toBe(20); // pages 0..19, each once
+    expect(most).toBeLessThanOrEqual(4); // the window page and the pages kept around it, not 20
+    expect(m.state().getRow(50)).toEqual({ state: "pending" }); // page 0 is gone
+    expect(m.state().getRow(1905)).toMatchObject({ state: "loaded" });
+  });
+
+  test("a new range replaces the old walk: the table is not pulled to where it was", async () => {
+    const { s, m } = await announced(2000);
+    m.state().ensureRange(1900, 1910);
+    s.calls[1]?.resolve();
+    await tick();
+    expect(s.calls.length).toBe(3); // the walk goes on
+    m.state().ensureRange(0, 10); // the user scrolled back to the top
+    s.calls[2]?.resolve();
+    await tick();
+    expect(s.calls.length).toBe(3); // nothing more is read for the abandoned range
+  });
+
+  test("a window set before the chain was read is walked to once the first page lands", async () => {
     const s = setup();
     const m = s.mount();
-    m.state().ensureRange(999_000, 999_010); // the total is not known yet: nothing to clamp to
-    s.calls[0]?.resolve({ total: 1_000_000 });
+    m.state().ensureRange(500, 510); // the total is not known yet: nothing to clamp to
+    s.calls[0]?.resolve({ total: 600 });
     await tick();
-    s.calls[1]?.resolve(); // whatever is asked next
-    await tick();
-    expect(s.calls.length).toBeLessThanOrEqual(2); // never a walk through the pages in between
+    for (let page = 1; page <= 5; page++) {
+      s.calls[page]?.resolve();
+      await tick();
+    }
+    expect(s.calls.length).toBe(6);
+    expect(m.state().getRow(505)).toMatchObject({ state: "loaded" });
   });
 });
 
