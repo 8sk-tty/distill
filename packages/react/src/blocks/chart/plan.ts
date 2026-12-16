@@ -179,9 +179,16 @@ const xOf = (row: ChartRow): string | number | undefined => {
   return typeof v === "string" || typeof v === "number" ? v : undefined;
 };
 
+/** Whether `value` is inside the explicit `min` / `max` of an axis; a side that is not given is open. */
+const withinBounds = (axis: AxisPlan, value: number): boolean =>
+  (axis.min === undefined || value >= axis.min) && (axis.max === undefined || value <= axis.max);
+
 /**
- * Which reference lines and annotations are drawn. A line outside an explicit min / max, on an axis that is not drawn,
- * or on an x that no row has is skipped without a warning; an annotation that matches nothing is `unmatched`.
+ * Which reference lines and annotations are drawn. A line or an annotation point outside an explicit min / max (an
+ * axis with no bound on that side follows the data and the lines, so it never skips), on an axis that is not drawn,
+ * or on an x that no row has is skipped without a warning (the author set the range). An annotation that matches no
+ * row or no value of its series is `unmatched`, except when there are no rows at all: nothing is compared then (an
+ * empty or loading dataset), the same as the pie / donut state check.
  * `rows` carry the series' own values (a cumulative key beside them is ignored).
  */
 export function planMarks(input: {
@@ -202,18 +209,14 @@ export function planMarks(input: {
     }
     const axis = series.axes[line.axis];
     const value = toFiniteNumber(line.value);
-    if (axis === undefined || value === undefined) return;
-    if (
-      (axis.min !== undefined && value < axis.min) ||
-      (axis.max !== undefined && value > axis.max)
-    )
-      return;
+    if (axis === undefined || value === undefined || !withinBounds(axis, value)) return;
     referenceLines.push({ index, axis: line.axis, value, label: line.label, tone: line.tone });
   });
 
   const annotations: AnnotationPlan[] = [];
   const unmatched: number[] = [];
   cp.annotations.forEach((a, index) => {
+    if (rows.length === 0) return; // nothing to match against: not drawn, not reported
     const row = rows.find((r) => sameX(r[X_KEY], a.x));
     const raw = row === undefined ? undefined : xOf(row);
     if (row === undefined || raw === undefined) return void unmatched.push(index);
@@ -243,6 +246,9 @@ export function planMarks(input: {
         if (typeof v === "number") y += v;
       }
     }
+    // An explicit bound clips the axis, so a point outside it would be drawn over the legend or the title.
+    const axis = series.axes[target.axis];
+    if (axis !== undefined && !withinBounds(axis, y)) return;
     annotations.push({
       n: annotations.length + 1,
       index,

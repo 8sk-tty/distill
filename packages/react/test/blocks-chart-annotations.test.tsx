@@ -3,6 +3,7 @@
 // figure is plain HTML and is asserted on the server render; the picture itself is in e2e/tests/charts-ii.spec.ts.
 import { describe, expect, test } from "bun:test";
 import { readChartProps, toChartRows, withLineStacks } from "../src/blocks/chart/logic.ts";
+import { referenceLineElements } from "../src/blocks/chart/marks.tsx";
 import {
   annotationUnmatchedDiagnostics,
   planMarks,
@@ -232,6 +233,120 @@ describe("planMarks: annotations", () => {
     const series = planSeries({ cp, hidden: [], columns: monthColumns });
     const rows = withLineStacks(rowsOf(["sales", "cost"]), series.lineStackGroups);
     expect(planMarks({ cp, series, rows }).annotations[0]?.y).toBe(10 + 4);
+  });
+});
+
+describe("planMarks: annotations against explicit axis bounds and against no rows", () => {
+  const note = { x: "2026-02-01", series: "sales", text: "t" }; // sales is 12 there
+
+  test("a mark above an explicit max is skipped, silently (like a reference line out of range)", () => {
+    const m = marks({ axes: { primary: { max: 10 } }, annotations: [note] });
+    expect(m.annotations).toEqual([]);
+    expect(m.unmatched).toEqual([]);
+  });
+  test("a mark below an explicit min is skipped, silently", () => {
+    const m = marks({ axes: { primary: { min: 20 } }, annotations: [note] });
+    expect(m.annotations).toEqual([]);
+    expect(m.unmatched).toEqual([]);
+  });
+  test("a mark on a bound, or inside it, is drawn", () => {
+    expect(marks({ axes: { primary: { max: 12 } }, annotations: [note] }).annotations).toHaveLength(
+      1,
+    );
+    expect(
+      marks({ axes: { primary: { min: 0, max: 50 } }, annotations: [note] }).annotations,
+    ).toHaveLength(1);
+  });
+  test("an axis without a bound on that side never skips (its domain follows the data)", () => {
+    expect(marks({ annotations: [note] }).annotations).toHaveLength(1);
+    expect(marks({ axes: { primary: { min: 0 } }, annotations: [note] }).annotations).toHaveLength(
+      1,
+    );
+  });
+  test("the stack's top is checked, not the series' own value", () => {
+    // cost is 5 on its own (inside max 10) but 12 + 5 = 17 on top of sales
+    const m = marks({
+      chartType: "bar",
+      stacked: true,
+      axes: { primary: { max: 10 } },
+      annotations: [{ x: "2026-02-01", series: "cost", text: "t" }],
+    });
+    expect(m.annotations).toEqual([]);
+  });
+  test("the bounds are the ones of the series' own axis", () => {
+    const m = marks({
+      series: [{ field: "sales" }, { field: "cost", axis: "secondary" }],
+      axes: { primary: { max: 1 }, secondary: { max: 50 } },
+      annotations: [
+        { x: "2026-02-01", series: "cost", text: "secondary, inside" },
+        { x: "2026-02-01", series: "sales", text: "primary, outside" },
+      ],
+    });
+    expect(m.annotations.map((a) => [a.n, a.text])).toEqual([[1, "secondary, inside"]]);
+  });
+  test("numbers count only what is drawn", () => {
+    const m = marks({
+      axes: { primary: { max: 10 } },
+      annotations: [note, { x: "2026-01-01", series: "sales", text: "kept" }],
+    });
+    expect(m.annotations.map((a) => [a.n, a.index])).toEqual([[1, 1]]);
+  });
+  test("a band (no series) has no y to compare, so it is kept whatever the bounds", () => {
+    const m = marks({
+      axes: { primary: { max: 1 } },
+      annotations: [{ x: "2026-02-01", text: "b" }],
+    });
+    expect(m.annotations).toHaveLength(1);
+  });
+  test("no rows at all: nothing is unmatched (there is nothing to match against)", () => {
+    const cp = readChartProps({
+      chartType: "line",
+      x: "month",
+      series: [{ field: "sales" }],
+      annotations: [
+        { x: "2026-02-01", series: "sales", text: "a" },
+        { x: "2026-02-01", text: "b" },
+      ],
+    });
+    const series = planSeries({ cp, hidden: [], columns: monthColumns });
+    expect(planMarks({ cp, series, rows: [] })).toEqual({
+      referenceLines: [],
+      annotations: [],
+      unmatched: [],
+    });
+  });
+});
+
+describe("referenceLineElements: a line the plan kept extends an open axis", () => {
+  const format = createFormatters({ locale: "en-US", meta: { title: "t" } as never });
+  const elements = (value: number, axes: Record<string, unknown> = {}) => {
+    const cp = readChartProps({
+      chartType: "bar",
+      x: "month",
+      series: [{ field: "sales" }],
+      axes,
+      referenceLines: [{ value }],
+    });
+    const series = planSeries({ cp, hidden: [], columns: monthColumns });
+    const m = planMarks({ cp, series, rows: rowsOf(["sales"]) });
+    return referenceLineElements(m.referenceLines, {
+      format,
+      formatX: String,
+      axisFormats: {},
+      anchorAxis: "primary",
+    });
+  };
+  const overflow = (el: unknown) => (el as { props: { ifOverflow: string } }).props.ifOverflow;
+
+  test("a target above the data (sales 9..12, line at 100) is not discarded: the axis grows to it", () => {
+    expect(overflow(elements(100)[0])).toBe("extendDomain");
+  });
+  test("with only a min or only a max given the open side still grows", () => {
+    expect(overflow(elements(100, { primary: { min: 0 } })[0])).toBe("extendDomain");
+    expect(overflow(elements(1, { primary: { max: 200 } })[0])).toBe("extendDomain");
+  });
+  test("outside an explicit bound the plan has already skipped it, so no element exists", () => {
+    expect(elements(100, { primary: { max: 50 } })).toHaveLength(0);
   });
 });
 

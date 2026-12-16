@@ -180,7 +180,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // - a pie / donut `hiddenSeries[blockId]` value that is no slice key (`renderer/state.ts` cannot know the keys: they
   //   come from the rows): `series_state_invalid`;
   // - an annotation that matches no row or no value of its series: `chart_annotation_unmatched`.
-  // Neither is reported before the chart has rows to compare with (a loading dataset has none).
+  // Neither is reported before the chart has rows to compare with (a loading dataset has none, and an empty one has
+  // none either: `planMarks` returns no `unmatched` without rows, `pieStateDiagnostics` no report without keys).
   const rowsKnown = decision.view !== "loading" && decision.view !== "error";
   const reports = rowsKnown
     ? [

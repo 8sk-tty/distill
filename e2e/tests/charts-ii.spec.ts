@@ -104,6 +104,38 @@ test.describe("reference lines and annotations", () => {
       expect(r.x + r.width).toBeLessThanOrEqual(plot.x + plot.width + 1);
     }
   });
+
+  test("a target line above every bar is drawn, and the axis grows up to it (no explicit bound)", async ({
+    page,
+  }) => {
+    const b = await open(page, "target-above"); // sales 120..181, the line is at 250
+    await expect(b.locator(".recharts-reference-line")).toHaveCount(1);
+    await expect(b.locator(".recharts-label", { hasText: "Target 250" })).toHaveCount(1);
+    const grid = (await b.locator(".recharts-cartesian-grid").first().boundingBox())!;
+    const line = (await b.locator(".recharts-reference-line line").first().boundingBox())!;
+    // inside the plot, not clipped or pushed outside of it
+    expect(line.y).toBeGreaterThanOrEqual(grid.y - 1);
+    expect(line.y).toBeLessThanOrEqual(grid.y + grid.height + 1);
+    const ticks = await b
+      .locator(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value")
+      .allTextContents();
+    const top = Math.max(...ticks.map((t) => Number(t.replace(/[^0-9.]/g, "")) || 0));
+    expect(top).toBeGreaterThanOrEqual(250);
+  });
+
+  test("an annotation point beyond an explicit axis maximum is left out, silently; the one inside stays", async ({
+    page,
+  }) => {
+    const b = await open(page, "note-beyond-max"); // axis 0..150, June is 181
+    const marks = b.locator("[data-distill-chart-annotation]");
+    await expect(marks).toHaveCount(1);
+    await expect(marks.filter({ hasText: "Start 120" })).toHaveCount(1);
+    await expect(b.getByText("Peak 181")).toHaveCount(0);
+    const plot = (await b.locator("[data-distill-chart-plot]").boundingBox())!;
+    const r = (await marks.first().boundingBox())!;
+    expect(r.y).toBeGreaterThanOrEqual(plot.y - 1);
+    expect(r.y + r.height).toBeLessThanOrEqual(plot.y + plot.height + 1);
+  });
 });
 
 test.describe("the chart fills its frame (C2 min-height contract)", () => {

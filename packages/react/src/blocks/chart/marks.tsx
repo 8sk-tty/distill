@@ -57,7 +57,10 @@ export function referenceLineElements(
       stroke: color,
       strokeDasharray: "4 3",
       strokeWidth: 1.5,
-      ifOverflow: "discard",
+      // A line outside an explicit min / max never gets here (`planMarks` skips it), so what is left either lies
+      // inside the domain or sits beyond the data on an axis side that is open: the axis grows to it. "discard"
+      // would drop a target line above or below the data.
+      ifOverflow: "extendDomain",
       label,
     } as const;
     return line.axis === "x" ? (
