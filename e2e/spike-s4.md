@@ -48,3 +48,20 @@ PDF? No pdfjs-dist, no new dependency.
 - A real image's pixels: neither the PDF text nor the DOM shows that the image is drawn; the DOM check only shows that
   it is laid out inside the content box with its alt text. (Needs pdfjs-dist or a rasteriser; not asked for.)
 - Arabic shaping and bidi: the order of the glyphs is not checked, only the page, the counts and the ASCII markers.
+
+## Added while writing the print-structure spec (X1)
+
+- **Hidden legend label is not in the PDF text.** Text under `opacity < 1` is drawn inside a Form XObject
+  (`/Subtype /Form`), which the reader does not read. With `hiddenSeries` the legend row reads `Sales(hidden)`: the
+  label "Cost" is missing, only the "(hidden)" suffix (its own span, full opacity) is there. The spec counts "(hidden)"
+  in the PDF and names the hidden series from the DOM (`[data-distill-legend-hidden]` in its legend entry). The table
+  row above ("`Sales(hidden)` is in the legend") is true, but it does not name the hidden series.
+- **"No dark fills".** Measured on `m3-charts`, `m3-parts`, `m3-collapse-report`, `m3-insight-edit`, `m3-tables`, all
+  3 paths: no rectangle fill has a relative luminance under 0.23 (the red callout bar); series blues are about 0.4. A
+  dark page or card background would be a rectangle fill near 0. The text colour (10,10,10, luminance 0.04) and icon
+  glyphs are fills of curves, not rectangles. The threshold in `darkFills` is rectangle fills under 0.1.
+- **Cover and margin text.** `button` and `direct` print the cover and "Internal n / N"; Ctrl+P prints neither. The
+  version banner ("This document needs Distill 0.3.0 or later") is drawn on every path until the renderer is bumped.
+- **A table title can end a page.** In `m3-tables`, on all 3 paths, the title "Row detail" is the last row of page 0
+  (baseline 1038) and its table starts on page 1. `base.css` keeps a section heading with the content below it, a block
+  title has no such rule. m3.md section 5 asks for the section heading only, so the spec does not check it.
