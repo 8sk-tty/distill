@@ -29,7 +29,10 @@ export function normalizeMaxRows(maxRows: number): number {
   return maxRows > 0 ? Math.floor(maxRows) : 0;
 }
 
-/** Identity of one block's data subscription. `maxRows` only matters for print (it drives fetching). */
+/**
+ * Identity of one block's data subscription: the user sort, the group key (`sortPrefix`, which
+ * changes the row order) and the filters. `maxRows` only matters for print (it drives fetching).
+ */
 export function consumerKey(request: DataRequest): string {
   const kind = consumerKind(request.purpose);
   const normalized = normalizeMaxRows(request.maxRows);
@@ -39,6 +42,7 @@ export function consumerKey(request: DataRequest): string {
     request.blockId,
     request.datasetKey,
     sortKey(request.sort),
+    sortKey(request.sortPrefix ?? []),
     max,
     filtersKey(request.filters),
   ]);

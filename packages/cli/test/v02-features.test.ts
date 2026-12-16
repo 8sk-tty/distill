@@ -82,6 +82,10 @@ describe("not a v0.2 feature", () => {
 // Listed by name, not by `pending`: v0.2 samples drop that flag once they are implemented.
 const V01_SAMPLES = ["kpi-dashboard", "monthly-report", "ref-table"];
 
+// Samples that use no v0.2 feature but are not v0.1 samples either: pie / donut are a renderer capability of v0.3
+// (the document is plain v1 JSON), so `validate` has nothing to recommend for them.
+const OTHER_SAMPLES_WITHOUT_V02_FEATURES = ["pie-chart"];
+
 const sampleFeatures = async (name: string) =>
   findV02Features(
     await Bun.file(`${import.meta.dirname}/../../../samples/clean/${name}.json`).json(),
@@ -92,10 +96,14 @@ test.each(V01_SAMPLES)("the v0.1 sample %s uses none of them", async (name) => {
   expect(await sampleFeatures(name)).toEqual([]);
 });
 
-test("every sample that uses none of them is listed as a v0.1 sample", async () => {
+test("every sample that uses none of them is listed as a v0.1 sample (or as another sample without v0.2 features)", async () => {
   const unlisted: string[] = [];
   for (const name of Object.keys(manifest.clean)) {
-    if (!V01_SAMPLES.includes(name) && (await sampleFeatures(name)).length === 0)
+    if (
+      !V01_SAMPLES.includes(name) &&
+      !OTHER_SAMPLES_WITHOUT_V02_FEATURES.includes(name) &&
+      (await sampleFeatures(name)).length === 0
+    )
       unlisted.push(name);
   }
   expect(unlisted).toEqual([]);

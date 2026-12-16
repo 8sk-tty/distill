@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  CHART_COLOR_COUNT,
+  DEFAULT_SERIES_COLOR_COUNT,
+  seriesColorCount,
   decideChartView,
   isInteractionMutation,
   isPainted,
@@ -22,6 +23,7 @@ import {
   uniqueTickValues,
   withLineStack,
   xFormatterKind,
+  yAxisField,
   zoomedAxisWidth,
 } from "../src/blocks/chart/logic.ts";
 import { PRINT_CHART } from "../src/internal/geometry.ts";
@@ -106,22 +108,33 @@ describe("print size", () => {
 });
 
 describe("series colours", () => {
-  test("cycle var(--ds-chart-1..5) by series index, no hex", () => {
-    expect(CHART_COLOR_COUNT).toBe(5);
-    expect([0, 1, 2, 3, 4].map(seriesColor)).toEqual([
-      "var(--ds-chart-1)",
-      "var(--ds-chart-2)",
-      "var(--ds-chart-3)",
-      "var(--ds-chart-4)",
-      "var(--ds-chart-5)",
+  test("cycle var(--ds-series-1..8) by series index (the default preset has 8), no hex", () => {
+    expect(DEFAULT_SERIES_COLOR_COUNT).toBe(8);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => seriesColor(i))).toEqual([
+      "var(--ds-series-1)",
+      "var(--ds-series-2)",
+      "var(--ds-series-3)",
+      "var(--ds-series-4)",
+      "var(--ds-series-5)",
+      "var(--ds-series-6)",
+      "var(--ds-series-7)",
+      "var(--ds-series-8)",
     ]);
-    expect(seriesColor(5)).toBe("var(--ds-chart-1)");
-    expect(seriesColor(11)).toBe("var(--ds-chart-2)");
-    for (let i = 0; i < 20; i++) expect(seriesColor(i)).toMatch(/^var\(--ds-chart-[1-5]\)$/);
+    expect(seriesColor(8)).toBe("var(--ds-series-1)");
+    expect(seriesColor(17)).toBe("var(--ds-series-2)");
+    for (let i = 0; i < 30; i++) expect(seriesColor(i)).toMatch(/^var\(--ds-series-[1-8]\)$/);
+  });
+  test("cycle over the document palette's length when it has one", () => {
+    expect(seriesColorCount(undefined)).toBe(8);
+    expect(seriesColorCount([])).toBe(8);
+    expect(seriesColorCount(["#111", "#222", "#333"])).toBe(3);
+    expect(seriesColor(3, 3)).toBe("var(--ds-series-1)");
+    expect(seriesColor(4, 3)).toBe("var(--ds-series-2)");
+    expect(seriesColor(11, 12)).toBe("var(--ds-series-12)");
   });
   test("never negative or fractional", () => {
-    expect(seriesColor(-1)).toBe("var(--ds-chart-1)");
-    expect(seriesColor(2.7)).toBe("var(--ds-chart-3)");
+    expect(seriesColor(-1)).toBe("var(--ds-series-1)");
+    expect(seriesColor(2.7)).toBe("var(--ds-series-3)");
   });
 });
 
@@ -156,7 +169,7 @@ describe("x formatter choice", () => {
 describe("decideChartView (what the block shows and settles with)", () => {
   const rows = [{ m: "a", v: 1 }];
   test("unsupported chartType → error, even with good data", () => {
-    for (const t of ["pie", "donut", "scatter", "heatmap", "funnel", "waterfall", "radar", ""]) {
+    for (const t of ["scatter", "heatmap", "funnel", "waterfall", "radar", ""]) {
       expect(decideChartView({ chartType: t, data: inline(rows) })).toEqual({
         view: "error",
         reason: "unsupported",
@@ -247,8 +260,8 @@ describe("decideChartView (what the block shows and settles with)", () => {
     });
   });
   test("isSupportedChartType", () => {
-    expect(["bar", "line", "area"].every(isSupportedChartType)).toBe(true);
-    expect(["pie", "", "BAR"].some(isSupportedChartType)).toBe(false);
+    expect(["bar", "line", "area", "pie", "donut"].every(isSupportedChartType)).toBe(true);
+    expect(["scatter", "", "BAR"].some(isSupportedChartType)).toBe(false);
   });
 });
 
@@ -494,5 +507,21 @@ describe("measureZoomedAxisWidth: reading the rendered tick labels", () => {
       getBoundingClientRect: () => ({ width: 0 }),
     };
     expect(measureZoomedAxisWidth([tick(20, 0.65), hidden])).toBeUndefined();
+  });
+});
+
+describe("yAxisField", () => {
+  const series = [{ field: "sales" }, { field: "churn" }, { field: "cost" }];
+  test("the first series that is shown: the Y axis follows its format", () => {
+    expect(yAxisField(series, [])).toBe("sales");
+    expect(yAxisField(series, ["sales"])).toBe("churn");
+    expect(yAxisField(series, ["sales", "churn"])).toBe("cost");
+  });
+  test("names that are no series are ignored", () => {
+    expect(yAxisField(series, ["ghost"])).toBe("sales");
+  });
+  test("with everything hidden (no plot) or no series it falls back to the first, or an empty name", () => {
+    expect(yAxisField(series, ["sales", "churn", "cost"])).toBe("sales");
+    expect(yAxisField([], [])).toBe("");
   });
 });

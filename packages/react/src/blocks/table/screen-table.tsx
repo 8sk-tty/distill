@@ -1,10 +1,16 @@
 // Screen variant of the table: inline and ref data, plain rows or virtual rows, two scroll paths
-// (the block's own inner scroller, or the host's `scrollElement`).
-import { useRef, type Ref } from "react";
-import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
+// (the block's own inner scroller, or the host's `scrollElement`). What is drawn is an entry list
+// (`display-rows.ts`): data rows, plus group headings and the open row detail, which count as rows too.
+import { useMemo, useRef, type Ref } from "react";
+import { rowHeightPx } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
-import type { Column, Formatters, RowState, SortSpec, Tier } from "../../types.ts";
-import { HEADER_HEIGHT_PX, SCROLLER_MAX_HEIGHT_PX } from "./constants.ts";
+import type { Column, Formatters, SortSpec, Tier } from "../../types.ts";
+import { compileFormats, type CompiledFormats, type FormatRule } from "./conditional.ts";
+import { HEADER_HEIGHT_PX, scrollerMaxHeightPx } from "./constants.ts";
+import { detailId, detailItems, DetailRow } from "./detail.tsx";
+import { groupCellBlank, type EntryList, type GroupBySpec } from "./display-rows.ts";
+import { HeadingRow } from "./group.tsx";
+import { useDisplayModel, type DetailState, type EntrySource } from "./model.ts";
 import { nextSort, shouldVirtualize } from "./logic.ts";
 import { presentText } from "../present-text.ts";
 import {
@@ -18,23 +24,25 @@ import {
   TableElement,
 } from "./parts.tsx";
 import { TotalBody, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
-import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtual-rows.ts";
+import {
+  useHostScrollRows,
+  useInnerScrollRows,
+  useRangeRequest,
+  type VirtualWindow,
+} from "./virtual-rows.ts";
 
 // The header never leaves the view, but it sits inside the scroll padding, so focusing one of its
 // buttons would make the browser scroll to get it out: the padding goes while such a button has the
 // focus. Not `scroll-margin` on the buttons, which would change how the page scrolls to them too.
 const NO_TOP_PADDING_FOR_HEADER_FOCUS = "ds:has-[thead_:focus]:scroll-pt-0!";
-const NO_LEFT_PADDING_FOR_FROZEN_FOCUS = "ds:has-[th[data-distill-frozen]_:focus]:scroll-pl-0!";
+const NO_START_PADDING_FOR_FROZEN_FOCUS = "ds:has-[th[data-distill-frozen]_:focus]:scroll-ps-0!";
 
 /** A scroll region's classes: `base`, plus what frozen columns need. */
 const regionClass = (base: string, frozen: readonly number[]) =>
-  frozen.length ? `${base} ${NO_LEFT_PADDING_FOR_FROZEN_FOCUS}` : base;
+  frozen.length ? `${base} ${NO_START_PADDING_FOR_FROZEN_FOCUS}` : base;
 
 /** What the screen table reads rows from: inline rows or a ref dataset behind `getRow`. */
-export interface RowSource {
-  kind: "inline" | "ref";
-  total: number;
-  getRow(index: number): RowState;
+export interface RowSource extends EntrySource {
   ensureRange(start: number, end: number): void;
   retry(): void;
 }
@@ -56,21 +64,45 @@ export interface ScreenTableProps {
   onRange?: ((range: [number, number]) => void) | undefined;
   /** `block.props.totalRow` as written. */
   totalRow?: TotalRowSpec | undefined;
-  /** Dataset id: filtering it hides the total row. */
+  /** Dataset id: filtering it hides the total row and the subtotals. */
   dataset?: string | undefined;
   /** `block.props.frozenColumns` as written (not clamped yet). */
   frozenColumns?: number | undefined;
+  /** Row density of the block environment (`comfortable` when absent). */
+  density?: "comfortable" | "compact" | undefined;
+  /** Every column of the dataset: the group column and the row detail's columns need not be displayed. */
+  allColumns?: readonly Column[] | undefined;
+  /** `block.props.groupBy` as written. */
+  groupBy?: GroupBySpec | undefined;
+  /** `block.props.conditionalFormats` as written. */
+  conditionalFormats?: readonly FormatRule[] | undefined;
+  /** `block.props.rowDetail.columns`: present when rows can be expanded. */
+  rowDetailColumns?: readonly string[] | undefined;
+  /** Block id, for what the table reports. */
+  blockId?: string | undefined;
+  /** The block's dom id (`BlockEnvironment.domId`): the detail row's id derives from it. */
+  domId?: string | undefined;
 }
 
 /** What the row layouts get on top of the table's props. */
 type LayoutProps = ScreenTableProps & {
   /** The total row to draw now (undefined: none, or hidden). */
   total: TotalRowSpec | undefined;
-  /** `left` offsets of the frozen columns. */
+  /** Inline-start offsets of the frozen columns. */
   frozen: readonly number[];
+  /** The density's row height (`rowHeightPx`). */
+  rowHeight: number;
+  /** The inner scroller's max height at that density. */
+  scrollerMaxHeight: number;
+  /** What is drawn, in order. */
+  list: EntryList;
+  formats: CompiledFormats | undefined;
+  groupColumn: Column | undefined;
+  detail: DetailState | undefined;
 };
 
 export function ScreenTable(props: ScreenTableProps) {
+  const { source, groupBy, dataset } = props;
   // Nothing is frozen on the narrow tier: the frozen columns can be wider than a phone screen, and
   // the other columns would be out of reach.
   const frozen = frozenOffsets(
@@ -79,8 +111,39 @@ export function ScreenTable(props: ScreenTableProps) {
   );
   // A hook, not a wrapper element: a table gaining or losing its total row must not remount
   // (the scroll position would be lost).
-  const total = useShownTotalRow(props.totalRow, props.dataset);
-  return <TableLayout {...props} frozen={frozen} total={total} />;
+  const total = useShownTotalRow(props.totalRow, dataset);
+  const density = props.density ?? "comfortable";
+  const allColumns = props.allColumns ?? props.columns;
+  const formats = useMemo(
+    () => compileFormats(props.conditionalFormats, allColumns),
+    [props.conditionalFormats, allColumns],
+  );
+  const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
+  const { list, detail } = useDisplayModel({
+    source,
+    columns: props.columns,
+    allColumns,
+    groupBy,
+    dataset,
+    rowDetailColumns: props.rowDetailColumns,
+    requestKey: props.requestKey,
+    sort: props.sort,
+    blockId: props.blockId,
+  });
+
+  return (
+    <TableLayout
+      {...props}
+      frozen={frozen}
+      total={total}
+      rowHeight={rowHeightPx(density)}
+      scrollerMaxHeight={scrollerMaxHeightPx(density)}
+      list={list}
+      formats={formats}
+      groupColumn={groupColumn}
+      detail={detail}
+    />
+  );
 }
 
 function TableLayout(props: LayoutProps) {
@@ -101,21 +164,67 @@ function TableLayout(props: LayoutProps) {
 // Shared pieces
 // ---------------------------------------------------------------------------------------
 
-function RowView({
-  source,
-  index,
-  columns,
-  format,
-  messages,
-  frozen,
+type EntryViewProps = Pick<
+  LayoutProps,
+  | "source"
+  | "columns"
+  | "format"
+  | "messages"
+  | "frozen"
+  | "rowHeight"
+  | "list"
+  | "formats"
+  | "groupBy"
+  | "groupColumn"
+  | "allColumns"
+  | "detail"
+  | "domId"
+>;
+
+/** One entry of the list: a group heading, a data row (loaded, failed or pending), or the open row's detail. */
+function EntryView({
+  entryIndex,
   virtual,
-}: Pick<LayoutProps, "source" | "columns" | "format" | "messages" | "frozen"> & {
-  index: number;
+  measure,
+  ...props
+}: EntryViewProps & {
+  entryIndex: number;
   virtual: boolean;
+  measure?: VirtualWindow["measure"];
 }) {
-  const rowIndex = virtual ? index + 2 : undefined; // aria-rowindex: the header row is 1
-  const state = source.getRow(index);
-  if (state.state === "loaded")
+  const { source, columns, format, messages, frozen, rowHeight, list, formats, groupBy, detail } =
+    props;
+  const entry = list.at(entryIndex);
+  const rowIndex = virtual ? entryIndex + 2 : undefined; // aria-rowindex: the header row is 1
+  if (entry.kind === "heading")
+    return (
+      <HeadingRow
+        entry={entry}
+        columns={columns}
+        groupColumn={props.groupColumn}
+        format={format}
+        rowIndex={rowIndex}
+        frozen={frozen}
+        rowHeight={rowHeight}
+      />
+    );
+  const state = source.getRow(entry.dataIndex);
+  if (entry.kind === "detail") {
+    if (state.state !== "loaded" || !detail) return null;
+    return (
+      <DetailRow
+        id={detailId(props.domId, entry.dataIndex)}
+        items={detailItems(state.row, detail.keys, props.allColumns ?? columns, format)}
+        columnCount={columns.length}
+        rowIndex={rowIndex}
+        messages={messages}
+        measureIndex={virtual ? entryIndex : undefined}
+        measureRef={virtual ? measure : undefined}
+      />
+    );
+  }
+  if (state.state === "loaded") {
+    const opened = detail?.openIndex === entry.dataIndex;
     return (
       <DataRow
         row={state.row}
@@ -123,8 +232,31 @@ function RowView({
         format={format}
         rowIndex={rowIndex}
         frozen={frozen}
+        rowHeight={rowHeight}
+        formats={formats}
+        blankColumn={
+          groupBy &&
+          source.kind === "ref" &&
+          groupCellBlank(
+            groupBy.field,
+            props.groupColumn?.type ?? "string",
+            entry.dataIndex,
+            source.getRow,
+          )
+            ? groupBy.field
+            : undefined
+        }
+        toggle={
+          detail && {
+            expanded: opened,
+            controls: detailId(props.domId, entry.dataIndex),
+            label: opened ? messages.collapseRow : messages.expandRow,
+            onToggle: () => detail.toggle(entry.dataIndex),
+          }
+        }
       />
     );
+  }
   if (state.state === "failed")
     return (
       <FailedRow
@@ -132,34 +264,41 @@ function RowView({
         rowIndex={rowIndex}
         messages={messages}
         onRetry={source.retry}
+        rowHeight={rowHeight}
       />
     );
-  return <PendingRow columns={columns} rowIndex={rowIndex} frozen={frozen} />;
+  return <PendingRow columns={columns} rowIndex={rowIndex} frozen={frozen} rowHeight={rowHeight} />;
 }
 
 function VirtualBody({
-  indexes,
+  win,
   bodyRef,
   ...props
-}: Pick<LayoutProps, "source" | "columns" | "format" | "messages" | "frozen"> & {
-  indexes: readonly number[];
+}: EntryViewProps & {
+  win: VirtualWindow;
   bodyRef?: Ref<HTMLTableSectionElement>;
 }) {
-  const { source, columns } = props;
-  const first = indexes[0] ?? 0;
-  const last = indexes.at(-1) ?? -1;
+  const { columns, list } = props;
   return (
     <tbody ref={bodyRef}>
-      <Spacer height={first * ROW_HEIGHT_PX} columnCount={columns.length} />
-      {indexes.map((index) => (
-        <RowView key={index} {...props} index={index} virtual />
+      <Spacer height={win.before} columnCount={columns.length} />
+      {win.indexes.map((entryIndex) => (
+        <EntryView
+          key={list.keyAt(entryIndex)}
+          {...props}
+          entryIndex={entryIndex}
+          virtual
+          measure={win.measure}
+        />
       ))}
-      <Spacer
-        height={Math.max(0, source.total - 1 - last) * ROW_HEIGHT_PX}
-        columnCount={columns.length}
-      />
+      <Spacer height={win.after} columnCount={columns.length} />
     </tbody>
   );
+}
+
+/** The data rows the drawn entries stand for, for the data layer (headings and details are not rows). */
+function dataIndexesOf(list: EntryList, win: VirtualWindow): number[] {
+  return win.indexes.map((entryIndex) => list.dataIndexAt(entryIndex));
 }
 
 // ---------------------------------------------------------------------------------------
@@ -167,16 +306,16 @@ function VirtualBody({
 // ---------------------------------------------------------------------------------------
 
 function PlainTable(props: LayoutProps) {
-  const { source, columns, sort, setSort, messages, format, total, frozen } = props;
+  const { columns, sort, setSort, messages, format, total, frozen, rowHeight, list } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
-  const rows: number[] = [];
-  for (let i = 0; i < source.total; i++) rows.push(i);
+  const entries: number[] = [];
+  for (let i = 0; i < list.count; i++) entries.push(i);
   return (
     <ScrollRegion
       label={label}
       className={regionClass("ds:overflow-x-auto", frozen)}
-      // Scrolling something into view (keyboard focus) must stop right of the frozen columns.
-      style={{ scrollPaddingLeft: frozenWidthPx(columns, frozen) }}
+      // Scrolling something into view (keyboard focus) must stop clear of the frozen columns.
+      style={{ scrollPaddingInlineStart: frozenWidthPx(columns, frozen) }}
     >
       <TableElement
         columns={columns}
@@ -186,8 +325,13 @@ function PlainTable(props: LayoutProps) {
         frozen={frozen}
       >
         <tbody>
-          {rows.map((index) => (
-            <RowView key={index} {...props} index={index} virtual={false} />
+          {entries.map((entryIndex) => (
+            <EntryView
+              key={list.keyAt(entryIndex)}
+              {...props}
+              entryIndex={entryIndex}
+              virtual={false}
+            />
           ))}
         </tbody>
         {total && (
@@ -197,6 +341,7 @@ function PlainTable(props: LayoutProps) {
             format={format}
             messages={messages}
             frozen={frozen}
+            rowHeight={rowHeight}
           />
         )}
       </TableElement>
@@ -209,18 +354,19 @@ function PlainTable(props: LayoutProps) {
 // ---------------------------------------------------------------------------------------
 
 function InnerScrollTable(props: LayoutProps) {
-  const { source, columns, sort, setSort, messages, format, total, frozen } = props;
+  const { columns, sort, setSort, messages, format, total, frozen, rowHeight, list } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
+  const maxHeight = props.scrollerMaxHeight;
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const indexes = useInnerScrollRows({
-    count: source.total,
-    rowHeight: ROW_HEIGHT_PX,
+  const win = useInnerScrollRows({
+    list,
+    rowHeight,
     scrollerRef,
     // The sticky header sits above row 0 inside the same scroll element.
     scrollMargin: HEADER_HEIGHT_PX,
-    initialHeight: SCROLLER_MAX_HEIGHT_PX,
+    initialHeight: maxHeight,
   });
-  useRangeRequest(props, indexes);
+  useRangeRequest(props, dataIndexesOf(list, win));
   return (
     <ScrollRegion
       label={label}
@@ -231,10 +377,10 @@ function InnerScrollTable(props: LayoutProps) {
       // Scrolling something into view (keyboard focus) must stop clear of what stays put: the
       // sticky header, the pinned total row and the frozen columns.
       style={{
-        maxHeight: SCROLLER_MAX_HEIGHT_PX,
+        maxHeight,
         scrollPaddingTop: HEADER_HEIGHT_PX,
-        scrollPaddingBottom: total ? ROW_HEIGHT_PX : undefined,
-        scrollPaddingLeft: frozenWidthPx(columns, frozen),
+        scrollPaddingBottom: total ? rowHeight : undefined,
+        scrollPaddingInlineStart: frozenWidthPx(columns, frozen),
       }}
       regionRef={scrollerRef}
     >
@@ -244,19 +390,20 @@ function InnerScrollTable(props: LayoutProps) {
         onSort={(field) => setSort(nextSort(sort, field))}
         sortByLabel={messages.sortBy}
         sticky
-        rowCount={source.total + (total ? 1 : 0)}
+        rowCount={list.count + (total ? 1 : 0)}
         frozen={frozen}
       >
-        <VirtualBody indexes={indexes} {...props} />
+        <VirtualBody win={win} {...props} />
         {total && (
           <TotalBody
             totalRow={total}
             columns={columns}
             format={format}
             messages={messages}
-            rowIndex={source.total + 2}
+            rowIndex={list.count + 2}
             pinned
             frozen={frozen}
+            rowHeight={rowHeight}
           />
         )}
       </TableElement>
@@ -270,13 +417,13 @@ function InnerScrollTable(props: LayoutProps) {
 // ---------------------------------------------------------------------------------------
 
 function PagedTable({
-  indexes,
+  win,
   bodyRef,
   ...props
-}: LayoutProps & { indexes: readonly number[]; bodyRef: Ref<HTMLTableSectionElement> }) {
-  const { source, columns, sort, setSort, messages, format, total, frozen } = props;
+}: LayoutProps & { win: VirtualWindow; bodyRef: Ref<HTMLTableSectionElement> }) {
+  const { columns, sort, setSort, messages, format, total, frozen, rowHeight, list } = props;
   const label = presentText(props.label) ?? messages.tableRegion;
-  useRangeRequest(props, indexes);
+  useRangeRequest(props, dataIndexesOf(list, win));
   return (
     <ScrollRegion label={label} className="ds:overflow-x-auto">
       <TableElement
@@ -284,10 +431,10 @@ function PagedTable({
         sort={sort}
         onSort={(field) => setSort(nextSort(sort, field))}
         sortByLabel={messages.sortBy}
-        rowCount={source.total + (total ? 1 : 0)}
+        rowCount={list.count + (total ? 1 : 0)}
         frozen={frozen}
       >
-        <VirtualBody indexes={indexes} bodyRef={bodyRef} {...props} />
+        <VirtualBody win={win} bodyRef={bodyRef} {...props} />
         {/* Not pinned: the horizontal scroll wrapper is the sticky container, and it never scrolls down. */}
         {total && (
           <TotalBody
@@ -295,8 +442,9 @@ function PagedTable({
             columns={columns}
             format={format}
             messages={messages}
-            rowIndex={source.total + 2}
+            rowIndex={list.count + 2}
             frozen={frozen}
+            rowHeight={rowHeight}
           />
         )}
       </TableElement>
@@ -306,11 +454,11 @@ function PagedTable({
 
 function ElementPagedTable(props: LayoutProps & { scrollElement: HTMLElement }) {
   const bodyRef = useRef<HTMLTableSectionElement>(null);
-  const indexes = useHostScrollRows({
-    count: props.source.total,
-    rowHeight: ROW_HEIGHT_PX,
+  const win = useHostScrollRows({
+    list: props.list,
+    rowHeight: props.rowHeight,
     scrollElement: props.scrollElement,
     bodyRef,
   });
-  return <PagedTable {...props} indexes={indexes} bodyRef={bodyRef} />;
+  return <PagedTable {...props} win={win} bodyRef={bodyRef} />;
 }

@@ -135,8 +135,8 @@ describe("chart block markup (server render)", () => {
     });
     expect(html).toContain("売上");
     expect(html).toContain("MRR");
-    expect(html).toContain("var(--ds-chart-1)");
-    expect(html).toContain("var(--ds-chart-2)");
+    expect(html).toContain("var(--ds-series-1)");
+    expect(html).toContain("var(--ds-series-2)");
     expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
   test("dashboard on screen waits for the motion preference: placeholder, no series yet, not settled", () => {
@@ -166,15 +166,7 @@ describe("chart block markup (server render)", () => {
     expect(html).not.toContain("recharts");
   });
   test("unsupported chartType → nothing chart-like, settled=error, no throw", () => {
-    for (const chartType of [
-      "pie",
-      "donut",
-      "scatter",
-      "heatmap",
-      "funnel",
-      "waterfall",
-      "nonsense",
-    ]) {
+    for (const chartType of ["scatter", "heatmap", "funnel", "waterfall", "nonsense"]) {
       const html = render({ chartType });
       expect(html).toContain('data-distill-settled="error"');
       expect(html).not.toContain("recharts");

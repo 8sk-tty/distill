@@ -11,5 +11,10 @@
     .ds-root[data-distill-target="print"] tr {
       break-inside: avoid;
     }
+    /* Conditional formats: the tone background and the data bar are colour, which a printer drops by default. */
+    .ds-root[data-distill-target="print"] [data-distill-tone],
+    .ds-root[data-distill-target="print"] [data-distill-bar] {
+      print-color-adjust: exact;
+    }
   }
 }

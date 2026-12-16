@@ -21,6 +21,7 @@ const SCOPE = [
   "blocks/insight",
   "blocks/kpi-grid",
   "blocks/table/parts.tsx",
+  "blocks/table/screen-table.tsx",
   "ui/banner.tsx",
   "ui/select.tsx",
   "styles",
@@ -47,12 +48,6 @@ interface Allowed {
 }
 
 const ALLOWED: Allowed[] = [
-  {
-    file: "blocks/table/parts.tsx",
-    match: "style: { left }",
-    reason:
-      "frozen-column offset: the sticky `left` is paired with the scroll-padding-left of the scroller (screen-table.tsx, not owned here) and pinned by a test; T4 moves both to inset-inline-start together",
-  },
   {
     file: "styles/print/base.css",
     match: "left: auto !important",
@@ -84,6 +79,7 @@ describe("logical properties (sweep scope)", () => {
       "blocks/insight/index.tsx",
       "blocks/kpi-grid/index.tsx",
       "blocks/table/parts.tsx",
+      "blocks/table/screen-table.tsx",
       "ui/banner.tsx",
       "ui/select.tsx",
       "styles/theme.css",

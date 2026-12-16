@@ -31,7 +31,9 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
     const target = (event.target as HTMLElement).closest<HTMLElement>('[role="tab"]');
     if (!target) return;
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
-    const next = nextChoiceIndex(event.key, tabs.indexOf(target), items.length);
+    // The arrow keys are visual: the list's own computed direction decides which one is "next".
+    const dir = getComputedStyle(event.currentTarget).direction === "rtl" ? "rtl" : "ltr";
+    const next = nextChoiceIndex(event.key, tabs.indexOf(target), items.length, dir);
     if (next === null) return;
     event.preventDefault();
     tabs[next]?.focus();
@@ -65,6 +67,8 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
               selected && given !== undefined ? choicePanelId(given, item.id) : undefined
             }
             tabIndex={index === tabStopIndex ? 0 : -1}
+            // The label is the block's title (data): it takes its own direction, the list keeps the root's.
+            dir="auto"
             onClick={() => {
               if (item.id !== value) onChange(item.id);
             }}
