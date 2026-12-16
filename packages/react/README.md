@@ -333,11 +333,11 @@ v0.3 の機能（`callout`・`image`・`divider`、チャートの `pie` / 複�
 7. **CSV の書き出し**: 書き出し中に並び順やフィルタを変えると、終わりの通知（書き出した・上限で切った・失敗した）は出ない。書き出しは続き、成功すれば、始めたときの並び順とフィルタでファイルが保存される。通知を出したいときは、書き出しが終わるまで並び順とフィルタを変えない
 8. **RTL のチャート**（`dir="rtl"`）: チャートの内部（軸・系列の並び・ツールチップ）は左から右のまま描く。Recharts が `dir="rtl"` で反転しないことを Chromium で確かめたため、チャートの描画領域に `dir="ltr"` を付けている。タイトル・凡例・注釈の一覧・テーブルは RTL に従う。二軸の第 2 軸は、RTL でも右に出る
 9. **`transform` と `totalRow` / `subtotals`**: `transform`（`filter` → `sort` → `limit` → `pick`）は表の行だけを変え、`totalRow` と `subtotals` の値は JSON のまま（再計算しない）。行を減らした表に合計を出すなら、文書の側で合わせる。M2 のフィルタ（`filters` と画面の絞り込み）を先に当て、そのあとに `transform` を当てる。`limit` はフィルタ後の上位 N 件で、CSV の書き出しは `transform` 後の行と `pick` した列を出す。画面・印刷・スナップショットで結果は同じ
-10. **`imageOrigins`**: 画像は、data URI（png / jpeg / webp / gif）か、`imageOrigins` のどれかと origin が一致する https の URL だけ表示する。相対パス・http・SVG の data URI は表示せず、alt を枠の中に出して `image_src_blocked` を出す。`imageOrigins` の要素は `https://host` の形（パス・クエリ・ユーザー情報なし）で書く
+10. **`imageOrigins`**: `src` は、`data:image/(png|jpeg|webp|gif);base64,…` か `https://…` だけ書ける。SVG の data URI・http・相対パスは検証で弾かれ、そのブロックが代替表示になる（`block_invalid`）。https の URL は、origin が `imageOrigins` のどれかと一致するときだけ表示し、一致しないときは alt を枠の中に出して `image_src_blocked` を出す（data URI は `imageOrigins` と関係なく表示する）。`imageOrigins` の要素は `https://host` の形（パス・クエリ・ユーザー情報なし）で書く
 11. **カーソル型ページング**（`paging: "cursor"`）: 先頭から順に読み、`total` が無ければ件数は出さない。印刷（印刷ボタン・`target="print"`）は `nextCursor` が null になるか `print.maxRows` に達するまで読み、Ctrl+P は読み込み済みの行だけを印刷する。`nextCursor` が文字列でない・4,096 文字を超える場合は `cursor_invalid`、前と同じ値が返ったら `cursor_repeated` で止まる
 12. **編集（`editable`）と IME**: 考察・コールアウトの編集フォームは、変換中の Esc と Ctrl+Enter を無視する。実際の日本語入力などでは確かめておらず、合成イベントのテストだけ。入力方式によっては、確定のキーが保存として扱われないか確認してほしい
 13. **チャートの範囲外の注釈・参照線**: 軸の `min` / `max` を指定したとき、範囲の外にある注釈・参照線は診断なしで描かない。どの x の値・系列にも合わない注釈は `chart_annotation_unmatched`
-14. **軸の片側だけの指定**: 軸の `min` と `max` の片方だけを指定すると、指定した側の端はその値、もう片側はきりのよい値になり、その軸の目盛りの数字は出ない。端の数字が要るときは、両方を指定する
+14. **軸の片側だけの指定**: 軸の `min` と `max` の片方だけを指定すると、指定した側の端は指定した値のまま、もう片側はきりのよい値になる。目盛りは指定した値の内側のきりのよい値に付くので、指定した側の端の値は、きりのよい値でない限り目盛りの数字として出ない。端の数字が要るときは、きりのよい値を指定する
 15. **編集の画面は `slides` でも出る**: 編集（`editable` と `onBlockEdit`）の画面は、M4 で `presenting`（発表中）が入るまで、`mode="slides"`（今は report と同じ描画）でも出る。スライドで出したくないときは、`editable` を渡さない
 16. **編集フォームの印刷用コピーの番号**: 編集フォームの印刷用コピーは、画面の木を基に章に番号を振る。閉じた折りたたみ（`collapsible` の section）の中の参照先にも番号が付く（印刷では折りたたみは常に開く）
 
