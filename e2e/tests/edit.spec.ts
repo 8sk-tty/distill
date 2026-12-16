@@ -1,7 +1,7 @@
 // M3 T7: the edit UI of a callout and of an insight (m3.md 3.17) in a real browser: the button, the form, save / cancel /
 // Esc / Ctrl+Enter, focus return, the failure and saving states, the review menu (mark reviewed, restore the AI text),
 // IME, print, axe. The callout suites come first ("callout edit: ..."); the insight suite ("insight edit") is the last
-// describe: its three fields (a summary and the highlights / concerns lists), the list limits, the preview, the badge.
+// describe: its three fields (a summary and the highlights / concerns lists), the list limits, a summary-only save that leaves the lists and refs alone, the preview, the badge.
 // The logic (reducer, limits, adapter, visibility) is unit tested in packages/react/test/edit-ui.test.tsx; what only a
 // browser can show is tested here. The host is the e2e page's `onBlockEdit` (`editable=1`), which applies each edit with
 // applyBlockEdit and logs it in `window.__distill.edits`.
@@ -640,6 +640,47 @@ test.describe("insight edit", () => {
     expect((await edits(page)).map((e) => e.edit.op)).toEqual(["edit", "restoreOriginal"]);
     // The refs of the block are still its own.
     await expect(root.locator("[data-distill-insight-refs] button")).toHaveCount(2);
+  });
+
+  test("changing only the summary leaves the highlights, concerns and refs as they were", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-insight-edit");
+    const root = page.locator(block("insight-ai"));
+    const refs = root.locator("[data-distill-insight-refs] button");
+    const items = root.locator("[data-distill-insight-list] li");
+    const itemsBefore = await items.allInnerTexts();
+    const refsBefore = await refs.allInnerTexts();
+    expect(itemsBefore).toHaveLength(2);
+    expect(refsBefore).toHaveLength(2);
+
+    const { form, field } = await openForm(page, "insight-ai");
+    await field.fill("Only the summary changed.");
+    await root.locator("[data-distill-edit-save]").click();
+    await expect(form).toHaveCount(0);
+
+    // The host got the lists exactly as the document has them, and saved them without touching refs.
+    const log = await edits(page);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      ok: true,
+      edit: {
+        op: "edit",
+        blockId: "insight-ai",
+        insight: {
+          summary: "Only the summary changed.",
+          highlights: ["Sales up *51 percent* since January."],
+          concerns: ["Cost growth is close to sales growth in April."],
+        },
+      },
+    });
+    await expect(root).toContainText("Only the summary changed.");
+    await expect(root.locator("[data-review-status]")).toHaveAttribute(
+      "data-review-status",
+      "edited",
+    );
+    expect(await items.allInnerTexts()).toEqual(itemsBefore);
+    expect(await refs.allInnerTexts()).toEqual(refsBefore);
   });
 
   test("mark reviewed on an AI insight; an insight with no original has no Restore; one with an original restores its AI text", async ({

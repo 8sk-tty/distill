@@ -69,15 +69,14 @@ export function remainingChars(spec: FieldSpec, value: string): number {
  * character, and a blank text would draw nothing), "over" (more characters than the limit; in a list, in one
  * item) or "tooMany" (a list with more items than allowed). A list may be empty.
  *
- * The limits are for what the person writes. Given the text the form opened with (`initial`), a field the person
- * did not change has no problem: an AI list longer than the limits does not block a save of the summary alone.
+ * It does not matter whether the person changed the field: `applyBlockEdit` validates the WHOLE edit on every
+ * save (m3.md 3.17), so a summary, a list or an item over a limit blocks the save even when it was already
+ * over in the document (an AI text longer than the edit limits has to be shortened before any save).
  */
 export function fieldProblem(
   spec: FieldSpec,
   value: string,
-  initial?: string,
 ): "empty" | "over" | "tooMany" | undefined {
-  if (initial !== undefined && !fieldChanged(spec, value, initial)) return undefined;
   if (spec.list === undefined) {
     if (value.trim() === "") return "empty";
     return codePointLength(value) > spec.limit ? "over" : undefined;

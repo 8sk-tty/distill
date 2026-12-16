@@ -100,9 +100,7 @@ export function escapeActs(state: FormState): boolean {
  */
 export function canSave(state: FormState, fields: readonly FieldSpec[], blocked = false): boolean {
   if (blocked || !state.open || state.saving || !isDirty(state, fields)) return false;
-  return fields.every(
-    (spec, i) => fieldProblem(spec, state.values[i] ?? "", state.initial[i] ?? "") === undefined,
-  );
+  return fields.every((spec, i) => fieldProblem(spec, state.values[i] ?? "") === undefined);
 }
 
 export function formReducer(state: FormState, action: FormAction): FormState {

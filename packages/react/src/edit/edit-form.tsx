@@ -96,19 +96,17 @@ export function EditForm({
   const fields = adapter.fields.map((spec, index) => {
     const value = state.values[index] ?? "";
     const left = remainingChars(spec, value);
-    // The limits are for what the person writes: a field they have not changed (an AI list longer than the
-    // limits) is not flagged, and does not block the save of another field.
-    const problem = fieldProblem(spec, value, state.initial[index] ?? "");
+    // Every field is checked whether or not it changed: the host validates the whole edit on each save, so a
+    // field already over a limit (an AI list longer than the limits) blocks Save until it is shortened.
+    const problem = fieldProblem(spec, value);
     const flagged = problem === "over" || problem === "tooMany";
     const fieldId = `${base}-field-${index}`;
     const counterId = `${fieldId}-count`;
     const isList = spec.list !== undefined;
     // A list says "one item per line" while it fits; over, it says how many characters the longest item is
-    // over, and how many items are allowed when there are too many (both can show at once). A list the person
-    // did not change keeps the hint. A text field says how far it is over even when unchanged: the host checks
-    // the summary limit on every save, so the person should know.
+    // over, and how many items are allowed when there are too many (both can show at once).
     const counter =
-      left < 0 && (!isList || flagged)
+      left < 0
         ? interpolate(messages.charsOver, { count: -left })
         : isList
           ? messages.editListHint

@@ -808,8 +808,9 @@ describe("the insight form (server markup)", () => {
 
 // ---- round 1 fixes: an untouched list is not the person's edit ----
 // The form opens a list as one item per line and splits it back on save. That round trip is not lossless (an item
-// with a line break, a blank item) and the limits are the schema's for what the PERSON writes, so a list the
-// person did not change is neither re-split nor checked: it goes back as the document has it.
+// with a line break, a blank item), so a list the person did not change is not re-split: it goes back as the
+// document has it. The limits are still checked on every field, changed or not: applyBlockEdit validates the whole
+// edit (see "a field over its limit blocks Save, changed or not" below).
 
 describe("a list the person did not change is sent back as it was (finding 1)", () => {
   const adapter = editAdapterFor("insight")!;
@@ -865,46 +866,17 @@ describe("a list the person did not change is sent back as it was (finding 1)", 
   });
 });
 
-describe("the limits apply to a list the person changed (finding 2)", () => {
+describe("a field over its limit blocks Save, changed or not (the host checks the whole edit)", () => {
+  // applyBlockEdit validates the WHOLE edit on every save (m3.md 3.17: the summary, the item count and every
+  // item), so a field over a limit blocks Save and shows its message even when the person did not touch it.
   const adapter = editAdapterFor("insight")!;
   const items = (n: number) => Array.from({ length: n }, (_, i) => ({ text: `item ${i}` }));
-  // The generator wrote 25 highlights; the schema allows any number.
+  // The generator wrote 25 highlights and an item of 2,500 characters; the document's schema allows both.
   const long = { summary: "s", highlights: items(25), concerns: [{ text: "x".repeat(2_500) }] };
   const open = (props: Record<string, unknown>): FormState =>
     formReducer(closedForm, openForm("in", adapter.initial(props), adapter.fields));
-
-  test("fieldChanged: a text by its characters, a list by its items", () => {
-    const [summary, highlights] = adapter.fields as [FieldSpec, FieldSpec];
-    expect(fieldChanged(summary, "a\n", "a")).toBe(true);
-    expect(fieldChanged(summary, "a", "a")).toBe(false);
-    expect(fieldChanged(highlights, "a\nb\n", "a\nb")).toBe(false);
-    expect(fieldChanged(highlights, "a\n\n  \nb", "a\nb")).toBe(false);
-    expect(fieldChanged(highlights, "a\nc", "a\nb")).toBe(true);
-  });
-  test("an untouched list over the limits is no problem", () => {
-    const [, highlights, concerns] = adapter.fields as [FieldSpec, FieldSpec, FieldSpec];
-    const [, h, c] = adapter.initial(long) as [string, string, string];
-    expect(fieldProblem(highlights, h, h)).toBeUndefined();
-    expect(fieldProblem(concerns, c, c)).toBeUndefined();
-    // Without the opening text (a caller that has none) the value is checked, as before.
-    expect(fieldProblem(highlights, h)).toBe("tooMany");
-  });
-  test("the person changes the list and it is over: it is a problem again", () => {
-    const [, highlights, concerns] = adapter.fields as [FieldSpec, FieldSpec, FieldSpec];
-    const [, h, c] = adapter.initial(long) as [string, string, string];
-    expect(fieldProblem(highlights, `${h}\nmore`, h)).toBe("tooMany");
-    expect(fieldProblem(concerns, `${c}y`, c)).toBe("over");
-    expect(fieldProblem(highlights, h.split("\n").slice(0, 20).join("\n"), h)).toBeUndefined();
-  });
-  test("a summary-only save can be made, and one that makes a list over cannot", () => {
-    let state = formReducer(open(long), { type: "change", index: 0, value: "Fixed typo" });
-    expect(canSave(state, adapter.fields)).toBe(true);
-    state = formReducer(state, { type: "change", index: 1, value: `${state.values[1]}\nmore` });
-    expect(canSave(state, adapter.fields)).toBe(false);
-  });
-  test("the form shows no limit message for the untouched list, and Save is on", () => {
-    const state = formReducer(open(long), { type: "change", index: 0, value: "Fixed typo" });
-    const html = renderToString(
+  const render = (state: FormState) =>
+    renderToString(
       <EditForm
         messages={getMessages("en")}
         adapter={adapter}
@@ -921,13 +893,59 @@ describe("the limits apply to a list the person changed (finding 2)", () => {
         onEscape={() => false}
       />,
     );
-    expect(html).not.toContain("Up to 20 items");
+
+  test("fieldChanged: a text by its characters, a list by its items", () => {
+    const [summary, highlights] = adapter.fields as [FieldSpec, FieldSpec];
+    expect(fieldChanged(summary, "a\n", "a")).toBe(true);
+    expect(fieldChanged(summary, "a", "a")).toBe(false);
+    expect(fieldChanged(highlights, "a\nb\n", "a\nb")).toBe(false);
+    expect(fieldChanged(highlights, "a\n\n  \nb", "a\nb")).toBe(false);
+    expect(fieldChanged(highlights, "a\nc", "a\nb")).toBe(true);
+  });
+  test("fieldProblem checks the value whether or not it changed", () => {
+    const [, highlights, concerns] = adapter.fields as [FieldSpec, FieldSpec, FieldSpec];
+    const [, h, c] = adapter.initial(long) as [string, string, string];
+    expect(fieldProblem(highlights, h)).toBe("tooMany");
+    expect(fieldProblem(concerns, c)).toBe("over");
+    expect(fieldProblem(highlights, h.split("\n").slice(0, 20).join("\n"))).toBeUndefined();
+  });
+  test("an untouched list over the limits blocks a summary-only save", () => {
+    const state = formReducer(open(long), { type: "change", index: 0, value: "Fixed typo" });
+    expect(isDirty(state)).toBe(true);
+    expect(canSave(state, adapter.fields)).toBe(false);
+  });
+  test("an untouched summary over its limit blocks a save of a list", () => {
+    const props = { summary: "s".repeat(SUMMARY_MAX + 1), highlights: [{ text: "a" }] };
+    const state = formReducer(open(props), { type: "change", index: 1, value: "a\nb" });
+    expect(canSave(state, adapter.fields)).toBe(false);
+  });
+  test("fixing the list lets the save through", () => {
+    let state = formReducer(open(long), { type: "change", index: 0, value: "Fixed typo" });
+    state = formReducer(state, {
+      type: "change",
+      index: 1,
+      value: (state.values[1] ?? "").split("\n").slice(0, 20).join("\n"),
+    });
+    state = formReducer(state, { type: "change", index: 2, value: "short" });
+    expect(canSave(state, adapter.fields)).toBe(true);
+  });
+  test("the form flags the untouched over-limit list: both messages, aria-invalid, Save off", () => {
+    const state = formReducer(open(long), { type: "change", index: 0, value: "Fixed typo" });
+    const html = render(state);
+    expect(html).toContain("Up to 20 items");
+    expect(html).toContain("Characters over: 500");
     // (the class list holds "aria-invalid:" variants, so the attribute value is matched)
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(2);
+    expect(html).toMatch(/data-distill-edit-save=""[^>]*\sdisabled=""/);
+  });
+  test("a list that fits keeps the hint and no message", () => {
+    const fits = { summary: "s", highlights: items(3), concerns: [{ text: "ok" }] };
+    const html = render(formReducer(open(fits), { type: "change", index: 0, value: "t" }));
+    expect(html).not.toContain("Up to 20 items");
     expect(html).not.toContain('aria-invalid="true"');
     expect(html).not.toMatch(/data-distill-edit-save=""[^>]*\sdisabled=""/);
   });
-  test("the host (schema) still refuses a list over the limits, whoever wrote it: the failure shows", () => {
-    // Pinned so the request to the parent stays honest: edit.ts checks the whole list, not only a changed one.
+  test("the host (schema) refuses the same document, so the form is right to block it", () => {
     const sent = adapter.toEdit("in", ["Fixed typo", ...adapter.initial(long).slice(1)], long);
     const longDoc = {
       version: "1",
@@ -935,6 +953,50 @@ describe("the limits apply to a list the person changed (finding 2)", () => {
       root: { id: "root", type: "grid", children: [{ id: "in", type: "insight", props: long }] },
     };
     expect(applyBlockEdit(longDoc, sent)).toEqual({ ok: false, reason: "edit_invalid" });
+  });
+});
+
+// A summary-only save of a document whose lists the form cannot round-trip: an item with a line break, a list that
+// is null. The REAL applyBlockEdit (not the adapter's override) must keep both lists, and the block's own refs
+// (refs belong to the block: a list item is `{ text }` only, so an item with refs is not a valid document), as they are.
+describe("a summary-only save keeps the lists as the document has them (real applyBlockEdit)", () => {
+  const adapter = editAdapterFor("insight")!;
+  const props = {
+    summary: "Sales.",
+    format: "markdown",
+    highlights: [{ text: "Sales up\n51 percent" }, { text: "Stable in April" }],
+    concerns: null,
+    refs: [{ blockId: "sales-chart", label: "Sales trend" }],
+    reviewStatus: "ai",
+  };
+  const listDoc = {
+    version: "1",
+    meta: { title: "t" },
+    root: { id: "root", type: "grid", children: [{ id: "in", type: "insight", props }] },
+  };
+  const propsOf = (document: unknown) =>
+    (document as typeof listDoc).root.children[0]!.props as Record<string, unknown>;
+
+  test("ok, and highlights (the line break), concerns (null) and refs are deep-equal to the original", () => {
+    const [, highlights, concerns] = adapter.initial(props) as [string, string, string];
+    const sent = adapter.toEdit("in", ["A person's reading.", highlights, concerns], props);
+    const result = applyBlockEdit(listDoc, sent);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const next = propsOf(result.document);
+    expect(next.summary).toBe("A person's reading.");
+    expect(next.highlights).toEqual(props.highlights);
+    expect(next.concerns).toBeNull();
+    expect(next.refs).toEqual(props.refs);
+    expect(next.reviewStatus).toBe("edited");
+  });
+  test("the provisional text leaves the same lists alone", () => {
+    const [, highlights, concerns] = adapter.initial(props) as [string, string, string];
+    const sent = adapter.toEdit("in", ["A person's reading.", highlights, concerns], props);
+    const own = adapter.override(props, sent) ?? {};
+    expect(own.summary).toBe("A person's reading.");
+    expect(own).not.toHaveProperty("highlights");
+    expect(own).not.toHaveProperty("concerns");
   });
 });
 
