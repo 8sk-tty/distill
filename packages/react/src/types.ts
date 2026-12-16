@@ -286,8 +286,8 @@ export interface BlockDefinition<S extends z.ZodType = z.ZodType> extends Schema
 
 /** Diagnostic codes added by the renderer (capabilities of this version, runtime problems). */
 export type RendererDiagnosticCode =
-  | "unsupported_mode" // mode="slides" before v0.3 → report
-  | "unsupported_dataset" // url dataset before v0.3 → blocks fall back
+  | "unsupported_mode" // mode="slides" before v0.4 → report
+  | "unsupported_dataset" // url dataset before v0.5 → blocks fall back
   | "unsupported_chart_type" // reserved chartType → block falls back
   | "unsupported_control" // control "segmented" → tabs
   | "filters_ignored" // filters before v0.2
