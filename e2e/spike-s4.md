@@ -36,9 +36,11 @@ PDF? No pdfjs-dist, no new dependency.
 ## Branch taken
 
 - Text, page structure, paints: PDF (all §5 checks that need only text and the page of each line).
-- Line y: the reader gets CTM tracking (`q`, `Q`, `cm`) and a new `top` field per run (the physical CSS px from the page
-  top). `lines` and its `y` stay as they are, so `print.spec.ts` and `pages.spec.ts` read what they read before. The
-  heading-at-page-end and row-split checks use `top`. This is done in `e2e/fixtures/pdf.ts` with the X1 spec.
+- Line y: the reader gets CTM tracking (`q`, `Q`, `cm`) and a new `rows` array (`top` = baseline in CSS px from the page
+  top, `left`; runs on the same `top` to 0.5 px are one row). `lines` and its `y` stay as they are, so `print.spec.ts`
+  and `pages.spec.ts` read what they read before (both re-run after the change: 40 passed, 11 skipped as before). Checked
+  on `m3-collapse-report`: the content starts at `top` 45 (12 mm), headings at 66-112, the "Internal n / N" margin text
+  at 1105 on every page, and chart axis labels sit under their chart's heading.
 - Images and the toggled-state attributes: DOM under `emulateMedia({ media: "print" })`.
 
 ## Checks neither can cover (for the parent)

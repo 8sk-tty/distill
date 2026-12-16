@@ -1,7 +1,8 @@
 // Minimal PDF text extractor for the print specs.
 // There is no PDF library in the repo, so this is a small one built on node `zlib`: Skia/PDF writes every text run
 // into a subsetted font with a ToUnicode CMap. It returns, per page, the media box, the text lines (with their
-// position) and the colours that were actually painted (fill / stroke). The text is NFKC-normalised (Chromium maps
+// position; `lines` as the stream says, `rows` with `q` / `Q` / `cm` applied, see e2e/spike-s4.md) and the colours that
+// were actually painted (fill / stroke). The text is NFKC-normalised (Chromium maps
 // some kanji to Kangxi radicals).
 import { inflateSync } from "node:zlib";
 
@@ -18,11 +19,26 @@ export interface PdfLine {
   text: string;
 }
 
+/** A text line placed by the full transform of the content stream (what `PdfLine.y` is not, for charts and margins). */
+export interface PdfRow {
+  /** Left edge of the first run (CSS px from the left of the page). */
+  left: number;
+  /** Baseline, in CSS px from the TOP of the page (the physical position, margins included). */
+  top: number;
+  text: string;
+}
+
 export interface PdfPage {
   /** MediaBox size in PDF points. */
   width: number;
   height: number;
   lines: PdfLine[];
+  /**
+   * The same text placed with `q` / `Q` / `cm` applied, top to bottom, left to right: runs that share a `top` (to
+   * 0.5px) are one row. Chart text and the page-margin text (`Internal n / N`) are only right here; `lines` is the
+   * older reading that ignores `cm` and stays as it is for the specs that rely on it.
+   */
+  rows: PdfRow[];
   /** Paint operations: the colour that was current when a path was filled or stroked. */
   paints: PdfPaint[];
   /** All lines, top to bottom, joined with "\n". */
@@ -108,6 +124,21 @@ function parseCMap(text: string): CMap {
 }
 
 type Rgb = [number, number, number];
+type Matrix = [number, number, number, number, number, number];
+/** A CSS px is 0.75 PDF points. */
+const PT_PER_PX = 0.75;
+
+/** `cm` concatenates: the new matrix applies first, then the current one (PDF 32000-1, 8.3.4). */
+function multiply(m: Matrix, n: Matrix): Matrix {
+  return [
+    m[0] * n[0] + m[1] * n[2],
+    m[0] * n[1] + m[1] * n[3],
+    m[2] * n[0] + m[3] * n[2],
+    m[2] * n[1] + m[3] * n[3],
+    m[4] * n[0] + m[5] * n[2] + n[4],
+    m[4] * n[1] + m[5] * n[3] + n[5],
+  ];
+}
 
 /** Pages in document order: a walk from the Catalog's /Pages through /Kids (Skia nests the tree, 8 kids per node).
  *  The leaf count is checked against every `/Type /Page` object in the file, so a page can never be dropped silently
@@ -188,13 +219,20 @@ export function parsePdf(buf: Buffer): PdfPage[] {
       (contents === undefined ? undefined : objects.get(contents)?.stream)?.toString("latin1") ??
       "";
 
-    const runs: { x: number; y: number; text: string }[] = [];
+    const runs: { x: number; y: number; left: number; top: number; text: string }[] = [];
     let font: string | undefined;
     let at = { x: 0, y: 0 };
+    // The current transform matrix [a b c d e f] and the saved ones (`q` / `Q`).
+    let ctm: Matrix = [1, 0, 0, 1, 0, 0];
+    const saved: Matrix[] = [];
     for (const op of stream.matchAll(
-      /\/(\w+) [\d.]+ Tf|<([0-9a-fA-F]*)> Tj|\[([^\]]*)\] TJ|1 0 0 -1 ([-\d.]+) ([-\d.]+) Tm/g,
+      /\/(\w+) [\d.]+ Tf|<([0-9a-fA-F]*)> Tj|\[([^\]]*)\] TJ|1 0 0 -1 ([-\d.]+) ([-\d.]+) Tm|((?:-?[\d.]+ ){6})cm\b|(?<![\w/])([qQ])(?![\w])/g,
     )) {
-      if (op[1]) font = op[1];
+      if (op[7] === "q") saved.push(ctm);
+      else if (op[7] === "Q") ctm = saved.pop() ?? ctm;
+      else if (op[6] !== undefined)
+        ctm = multiply(op[6].trim().split(" ").map(Number) as Matrix, ctm);
+      else if (op[1]) font = op[1];
       else if (op[4] !== undefined) at = { x: Number(op[4]), y: Number(op[5]) };
       else {
         const fontId = font === undefined ? undefined : fonts.get(font);
@@ -217,7 +255,15 @@ export function parsePdf(buf: Buffer): PdfPage[] {
         for (const hex of hexes)
           for (const code of hex.match(new RegExp(`.{${cmap.codeBytes * 2}}`, "g")) ?? [])
             text += cmap.map.get(parseInt(code, 16)) ?? "?";
-        runs.push({ ...at, text });
+        const [a, b, c, d, e, f] = ctm;
+        const deviceX = a * at.x + c * at.y + e;
+        const deviceY = b * at.x + d * at.y + f;
+        runs.push({
+          ...at,
+          left: deviceX / PT_PER_PX,
+          top: ((box[3] ?? 0) - deviceY) / PT_PER_PX,
+          text,
+        });
       }
     }
 
@@ -236,10 +282,29 @@ export function parsePdf(buf: Buffer): PdfPage[] {
             .normalize("NFKC"),
         };
       });
+    const byRow = new Map<number, typeof runs>();
+    for (const run of runs) {
+      const key = Math.round(run.top * 2) / 2;
+      byRow.set(key, [...(byRow.get(key) ?? []), run]);
+    }
+    const rows = [...byRow]
+      .sort((x, y) => x[0] - y[0])
+      .map(([top, parts]) => {
+        const sorted = [...parts].sort((x, y) => x.left - y.left);
+        return {
+          left: sorted[0]?.left ?? 0,
+          top,
+          text: sorted
+            .map((p) => p.text)
+            .join("")
+            .normalize("NFKC"),
+        };
+      });
     return {
       width: box[2] ?? 0,
       height: box[3] ?? 0,
       lines,
+      rows,
       paints: parsePaints(stream),
       text: lines.map((l) => l.text).join("\n"),
     };
