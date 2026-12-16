@@ -1,0 +1,140 @@
+/**
+ * What an insight ref shows (m3.md 3.13): its display name, whether it is a button, and in print the
+ * number of the target's section. Pure functions of the parsed document, so they are tested in markup.
+ *
+ *  - Name: `label`, else the target's `title`, else the block id (never empty).
+ *  - On screen a ref is a button when the target is DRAWN in this mode and tier: not hidden for the mode
+ *    or by `layout.<tier>.hidden`, not a block that renders nothing, not in an unselected switch
+ *    candidate. A target inside a closed collapsible section still counts as drawn: the click opens the
+ *    sections on its path first (`revealBlock`). A target the document does not hold (the parser has
+ *    already dropped such a ref; a block rendered without a renderer has no document at all) is text.
+ *  - In print a ref is always text. The number goes first: the target's own section number when the
+ *    target is a numbered section, else that of the nearest numbered section around it ("2.1 Trend");
+ *    nothing when no numbered section holds it.
+ *
+ * Lookup tables keyed by document ids are `Map`s.
+ */
+import type { BlockNode } from "@8sk-tty/distill-schema";
+import { sectionNumbers } from "../../containers/section-numbering.ts";
+import {
+  isStaticOutput,
+  rendersNothing,
+  resolveSwitch,
+  type Control,
+  type PrintAs,
+} from "../../containers/switch-logic.ts";
+import type { EffectiveMode } from "../../internal/contracts.ts";
+import { visibleNodes } from "../../layout/visible.ts";
+import type { DistillState, Tier } from "../../types.ts";
+
+export interface InsightRef {
+  blockId: string;
+  label?: string | undefined;
+}
+
+export interface RefView {
+  blockId: string;
+  /** Label, else the target's title, else the id. */
+  name: string;
+  /** Print only: the section number ("2.1"), when the target is in or is a numbered section. */
+  number?: string;
+  /** Screen only, set for a button: the target node's path (the key of its DOM id). */
+  path?: string;
+}
+
+/** The nodes from the root down to the first node that carries each block id. */
+const chains = new WeakMap<BlockNode, ReadonlyMap<string, readonly BlockNode[]>>();
+
+function chainsOf(root: BlockNode): ReadonlyMap<string, readonly BlockNode[]> {
+  const hit = chains.get(root);
+  if (hit) return hit;
+  const found = new Map<string, readonly BlockNode[]>();
+  const visit = (node: BlockNode, above: readonly BlockNode[]): void => {
+    const chain = [...above, node];
+    const id = node.status === "ok" ? node.block.id : node.id;
+    // A repeated id belongs to the first node (the others fall back as duplicate_id).
+    if (typeof id === "string" && !found.has(id)) found.set(id, chain);
+    if (node.status === "ok") for (const child of node.children) visit(child, chain);
+  };
+  visit(root, []);
+  chains.set(root, found);
+  return found;
+}
+
+const titleOf = (node: BlockNode): string | undefined =>
+  node.status === "ok" ? node.block.title : node.title;
+
+/** Whether every node on the way down to the target is drawn. Closed collapsible sections do not count. */
+function drawn(
+  chain: readonly BlockNode[],
+  mode: EffectiveMode,
+  tier: Tier,
+  switchState: DistillState["switch"] | undefined,
+): boolean {
+  const isStatic = isStaticOutput(mode, "screen");
+  for (const [i, node] of chain.entries()) {
+    if (node.status !== "ok") continue;
+    if (rendersNothing(node, mode, isStatic, tier)) return false;
+    if (node.block.type !== "switch") continue;
+    const next = chain[i + 1];
+    if (!next) continue;
+    const id = node.block.id;
+    const output = resolveSwitch({
+      childNodes: visibleNodes(node.children, mode, tier),
+      allChildren: node.children,
+      mode,
+      tier,
+      isStatic,
+      props: node.block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
+      stateId: switchState && Object.hasOwn(switchState, id) ? switchState[id] : undefined,
+    });
+    if (!output?.plan.cells.some((cell) => cell.candidate.node === next)) return false;
+  }
+  return true;
+}
+
+export interface ResolveRefsInput {
+  root: BlockNode;
+  refs: readonly InsightRef[];
+  mode: EffectiveMode;
+  tier: Tier;
+  /** "print" for the print tree (and the Ctrl+P snapshot): plain text with numbers. */
+  target: "screen" | "print";
+  switchState: DistillState["switch"] | undefined;
+}
+
+/** One `RefView` per ref, in order. A ref with no `path` is plain text. */
+export function resolveRefs({
+  root,
+  refs,
+  mode,
+  tier,
+  target,
+  switchState,
+}: ResolveRefsInput): RefView[] {
+  const known = chainsOf(root);
+  const numbers = target === "print" ? sectionNumbers(root, mode, "print") : undefined;
+  return refs.map((ref): RefView => {
+    const chain = known.get(ref.blockId);
+    const leaf = chain?.[chain.length - 1];
+    const title = leaf ? titleOf(leaf)?.trim() : undefined;
+    const label = ref.label?.trim();
+    const view: RefView = {
+      blockId: ref.blockId,
+      name: label ? label : title ? title : ref.blockId,
+    };
+    if (!chain || !leaf) return view;
+    if (numbers) {
+      for (let i = chain.length - 1; i >= 0; i -= 1) {
+        const number = numbers.get(chain[i]!.path);
+        if (number) {
+          view.number = number.join(".");
+          break;
+        }
+      }
+      return view;
+    }
+    if (drawn(chain, mode, tier, switchState)) view.path = leaf.path;
+    return view;
+  });
+}

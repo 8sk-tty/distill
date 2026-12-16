@@ -1,0 +1,448 @@
+/**
+ * Insight `format` and `refs` (m3.md 3.13, 3.17), server-rendered through `<DistillRenderer>`.
+ *
+ * There is no DOM in `bun test`, so what happens on a click (sections open, focus moves, `location.hash`
+ * stays) is covered by `e2e/tests/insight-refs.spec.ts`. Here:
+ *  - `format: "markdown"`: the summary is markdown with headings as bold paragraphs, no raw HTML; the items
+ *    are inline markdown only. `format: "text"` (or none) stays as it was in v0.1.
+ *  - `refs` on screen are `<button type="button">`s with no `href`, named label > the target's title > its
+ *    id. A target that is not drawn in the mode (not counting one inside a closed section) is plain text.
+ *  - `refs` in print are plain text, the number of the target's section first.
+ *  - the review badge shows inside the insight, only with `reviewBadge` and a `reviewStatus`.
+ */
+import { describe, expect, test } from "bun:test";
+import { safeParseDocument } from "@8sk-tty/distill-schema";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Insight } from "../src/blocks/insight/index.tsx";
+import { resolveRefs } from "../src/blocks/insight/refs.ts";
+import { DistillRenderer } from "../src/index.ts";
+import type { DistillState } from "../src/index.ts";
+import type { Mode } from "../src/types.ts";
+import { makeProps, render } from "./blocks-simple-helpers.tsx";
+
+const md = (id: string, title?: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  type: "markdown",
+  ...(title === undefined ? {} : { title }),
+  props: { content: `body of ${id}` },
+  ...extra,
+});
+const section = (
+  id: string,
+  title: string,
+  children: unknown[],
+  props: Record<string, unknown> = {},
+) => ({ id, type: "section", title, props, children });
+const insightBlock = (props: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+  id: "ins",
+  type: "insight",
+  props: { summary: "Summary", ...props },
+  ...extra,
+});
+const documentOf = (...children: unknown[]) => ({
+  version: "1",
+  meta: { title: "t" },
+  root: { id: "root", type: "grid", children },
+});
+
+interface Options {
+  mode?: Mode;
+  target?: "screen" | "print";
+  open?: Record<string, boolean>;
+  reviewBadge?: boolean;
+  locale?: string;
+}
+
+function html(document: unknown, options: Options = {}) {
+  const { mode = "report", target = "screen", open, reviewBadge, locale = "en-US" } = options;
+  return renderToStaticMarkup(
+    <DistillRenderer
+      document={document}
+      mode={mode}
+      target={target}
+      locale={locale}
+      reviewBadge={reviewBadge}
+      defaultState={open ? ({ openSections: open } as Partial<DistillState>) : undefined}
+    />,
+  );
+}
+
+/** The markup of the refs line (after "Evidence"), or "" when there is none. */
+const refsLine = (markup: string) =>
+  /<div[^>]*data-distill-insight-refs[^>]*>[\s\S]*?<\/ul><\/div>/.exec(markup)?.[0] ?? "";
+const buttonsIn = (markup: string) => markup.match(/<button[^>]*>/g) ?? [];
+
+describe("format: markdown", () => {
+  const summary =
+    "# Headline\n\nSome **bold** and a [link](https://example.com).\n\n## Next\n\ntext";
+  const out = html(documentOf(insightBlock({ format: "markdown", summary })));
+
+  test("headings become bold paragraphs: no h1..h6, the heading text is in <strong>", () => {
+    const body = out.slice(out.indexOf("data-distill-block"));
+    expect(body).not.toMatch(/<h[1-6][ >]/);
+    expect(body).toMatch(/<strong>Headline<\/strong>/);
+    expect(body).toMatch(/<strong>Next<\/strong>/);
+    expect(body).toContain("<strong>bold</strong>");
+  });
+
+  test("a link goes through the shared markdown part (allowed scheme, rel)", () => {
+    expect(out).toContain('href="https://example.com"');
+  });
+
+  test("raw HTML is not rendered, as text or as a tag", () => {
+    const raw = html(
+      documentOf(
+        insightBlock({
+          format: "markdown",
+          summary: 'before <script>alert(1)</script> <img src=x onerror="boom()"> after',
+          highlights: [{ text: "<b>x</b> `code`" }],
+        }),
+      ),
+    );
+    expect(raw).not.toContain("<script");
+    expect(raw).not.toContain("<img");
+    expect(raw).not.toContain("<b>");
+    expect(raw).not.toContain("onerror");
+  });
+
+  test("a heading-like line inside a code fence is not turned into bold text", () => {
+    const fenced = html(
+      documentOf(insightBlock({ format: "markdown", summary: "```\n# not a heading\n```" })),
+    );
+    expect(fenced).toContain("# not a heading");
+    expect(fenced).not.toContain("<strong>not a heading</strong>");
+  });
+
+  test("highlights and concerns are inline markdown only: no paragraph, list or heading inside an item", () => {
+    const items = html(
+      documentOf(
+        insightBlock({
+          format: "markdown",
+          highlights: [{ text: "# Big **win**\n\n- one\n- two" }],
+          concerns: [{ text: "Watch [this](https://example.com)" }],
+        }),
+      ),
+    );
+    const lists = items.match(/<ul[^>]*data-distill-insight-list[\s\S]*?<\/ul>/g) ?? [];
+    expect(lists).toHaveLength(2);
+    for (const list of lists) {
+      // Only the list itself and its <li>s: nothing block-level inside an item.
+      expect(list.match(/<ul/g)).toHaveLength(1);
+      expect(list).not.toMatch(/<(p|h[1-6]|ol|table|blockquote)[ >]/);
+    }
+    expect(lists[0]).toContain("<strong>win</strong>");
+    expect(lists[1]).toContain('href="https://example.com"');
+  });
+
+  test("format: text (and no format) renders the characters as they are", () => {
+    for (const format of [{ format: "text" }, {}]) {
+      const plain = html(documentOf(insightBlock({ ...format, summary: "# a **b** <i>c</i>" })));
+      expect(plain).toContain("# a **b** &lt;i&gt;c&lt;/i&gt;");
+      expect(plain).not.toContain("<strong>");
+    }
+  });
+
+  test("dashboard on screen: the toggle button holds no block or link, only a plain-text summary", () => {
+    const dash = html(documentOf(insightBlock({ format: "markdown", summary })), {
+      mode: "dashboard",
+    });
+    const button = /<button[^>]*aria-expanded[^>]*>[\s\S]*?<\/button>/.exec(dash)?.[0] ?? "";
+    expect(button).not.toBe("");
+    expect(button).not.toMatch(/<(a|p|h[1-6]|strong|ul)[ >]/);
+    expect(button).toContain("Headline");
+    expect(button).not.toContain("**");
+    expect(button).not.toContain("https://example.com");
+  });
+});
+
+describe("refs on screen", () => {
+  const target = (title?: string) => md("target", title);
+
+  test("a ref to a drawn block is a button with no href, named by the label", () => {
+    const out = html(
+      documentOf(
+        target("Trend"),
+        insightBlock({ refs: [{ blockId: "target", label: "Revenue trend" }] }),
+      ),
+    );
+    const line = refsLine(out);
+    expect(line).toContain("Evidence");
+    const [button] = buttonsIn(line);
+    expect(button).toContain('type="button"');
+    expect(line).not.toContain("href=");
+    expect(line).not.toContain("#");
+    expect(line).toMatch(/<button[^>]*>[\s\S]*<bdi>Revenue trend<\/bdi>/);
+  });
+
+  test("the name falls back to the target's title, then to its id", () => {
+    const out = html(
+      documentOf(
+        target("Trend"),
+        md("bare"),
+        insightBlock({ refs: [{ blockId: "target" }, { blockId: "bare" }] }),
+      ),
+    );
+    const line = refsLine(out);
+    expect(line).toContain("<bdi>Trend</bdi>");
+    expect(line).toContain("<bdi>bare</bdi>");
+  });
+
+  test("the label is isolated for its own direction: dir=auto and <bdi>", () => {
+    const out = html(
+      documentOf(target(), insightBlock({ refs: [{ blockId: "target", label: "تقرير" }] })),
+    );
+    const line = refsLine(out);
+    expect(line).toMatch(/dir="auto"/);
+    expect(line).toContain("<bdi>تقرير</bdi>");
+  });
+
+  test("the refs line sits below the summary and the lists", () => {
+    const out = html(
+      documentOf(
+        target(),
+        insightBlock({
+          summary: "SUMMARY-TEXT",
+          highlights: [{ text: "HIGHLIGHT-TEXT" }],
+          refs: [{ blockId: "target" }],
+        }),
+      ),
+    );
+    const at = (needle: string) => out.indexOf(needle);
+    expect(at("SUMMARY-TEXT")).toBeGreaterThan(-1);
+    expect(at("HIGHLIGHT-TEXT")).toBeGreaterThan(at("SUMMARY-TEXT"));
+    expect(at("data-distill-insight-refs")).toBeGreaterThan(at("HIGHLIGHT-TEXT"));
+  });
+
+  test("a target inside a closed collapsible section is still a button (it is opened first)", () => {
+    const out = html(
+      documentOf(
+        section("closed", "Closed", [md("inside", "Inside")], {
+          collapsible: true,
+          defaultOpen: false,
+        }),
+        insightBlock({ refs: [{ blockId: "inside" }] }),
+      ),
+    );
+    expect(out).not.toContain('data-distill-block="inside"');
+    expect(buttonsIn(refsLine(out)).length).toBe(1);
+  });
+
+  test("a target that is not drawn in the mode is plain text, not a button", () => {
+    const out = html(
+      documentOf(
+        md("only-dashboard", "Dashboard only", { visibility: ["dashboard"] }),
+        insightBlock({ refs: [{ blockId: "only-dashboard" }] }),
+      ),
+      { mode: "report" },
+    );
+    expect(out).not.toContain('data-distill-block="only-dashboard"');
+    const line = refsLine(out);
+    expect(line).toContain("<bdi>Dashboard only</bdi>");
+    expect(buttonsIn(line)).toHaveLength(0);
+  });
+
+  test("on a dashboard the refs wait inside the expanded insight (collapsed: one line)", () => {
+    const out = html(documentOf(md("target"), insightBlock({ refs: [{ blockId: "target" }] })), {
+      mode: "dashboard",
+    });
+    expect(out).not.toContain("data-distill-insight-refs");
+  });
+
+  test("an unknown ref is dropped by the parser (insight_ref_not_found); the rest still render", () => {
+    const parsed = safeParseDocument(
+      documentOf(md("a"), insightBlock({ refs: [{ blockId: "a" }, { blockId: "nowhere" }] })),
+    );
+    expect(parsed.diagnostics.map((d) => d.code)).toContain("insight_ref_not_found");
+    // The renderer never sees the dropped ref: no throw, no second item, no text for it.
+    const out = html(
+      documentOf(md("a"), insightBlock({ refs: [{ blockId: "a" }, { blockId: "nowhere" }] })),
+    );
+    expect(buttonsIn(refsLine(out))).toHaveLength(1);
+  });
+
+  test("a block id with spaces and symbols works (it never reaches the DOM)", () => {
+    const out = html(
+      documentOf(md("a b#c", "Odd id"), insightBlock({ refs: [{ blockId: "a b#c" }] })),
+    );
+    expect(buttonsIn(refsLine(out))).toHaveLength(1);
+    // The block id stays out of every DOM id (the frames carry generated ids).
+    expect(out).not.toMatch(/ id="[^"]*a b#c/);
+    expect(out).not.toMatch(/aria-(controls|labelledby)="[^"]*a b#c/);
+  });
+
+  test("no refs, no refs line", () => {
+    expect(html(documentOf(insightBlock({})))).not.toContain("data-distill-insight-refs");
+  });
+
+  test("an insight rendered without a renderer shows refs as plain text", () => {
+    const out = render(
+      <Insight
+        {...makeProps(
+          { summary: "s", refs: [{ blockId: "x", label: "Lonely" }] },
+          { mode: "report" },
+        )}
+      />,
+    );
+    expect(out).toContain("Lonely");
+    expect(out).not.toContain("<button");
+  });
+
+  test("two renderers on one page write distinct DOM ids for the same block id", () => {
+    const document = documentOf(md("target", "T"), insightBlock({ refs: [{ blockId: "target" }] }));
+    const both = renderToStaticMarkup(
+      <>
+        <DistillRenderer document={document} mode="report" />
+        <DistillRenderer document={document} mode="report" />
+      </>,
+    );
+    const ids = both.match(/ id="([^"]+-b\d+)"/g) ?? [];
+    expect(ids.length).toBeGreaterThan(2);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("refs in print", () => {
+  const numbered = documentOf(
+    md("loose", "Loose"),
+    section("s1", "Sales", [
+      section("s11", "Trend", [md("trend", "Revenue trend")]),
+      md("leaf", "Leaf"),
+    ]),
+    section("s2", "Costs", [md("cost", "Costs table")], { numbered: false }),
+    insightBlock({
+      refs: [
+        { blockId: "trend" },
+        { blockId: "s1" },
+        { blockId: "leaf", label: "Custom" },
+        { blockId: "loose" },
+        { blockId: "cost" },
+      ],
+    }),
+  );
+
+  test.each(["print", "screen-with-print-target"] as const)(
+    "plain text with no button (%s)",
+    (kind) => {
+      const out =
+        kind === "print"
+          ? html(numbered, { target: "print" })
+          : html(numbered, { target: "print", mode: "dashboard" });
+      const line = refsLine(out);
+      expect(line).not.toBe("");
+      expect(buttonsIn(line)).toHaveLength(0);
+      expect(line).not.toContain("href=");
+    },
+  );
+
+  test("the number of the target's section comes first", () => {
+    const line = refsLine(html(numbered, { target: "print" }));
+    // the nearest numbered section of the target, or the target's own number when it is a section
+    expect(line).toContain("1.1 <bdi>Revenue trend</bdi>");
+    expect(line).toContain("1 <bdi>Sales</bdi>");
+    expect(line).toContain("1 <bdi>Custom</bdi>");
+  });
+
+  test("no number when the target is in no numbered section", () => {
+    const line = refsLine(html(numbered, { target: "print" }));
+    expect(line).toMatch(/>\s*<bdi>Loose<\/bdi>/);
+    expect(line).toMatch(/>\s*<bdi>Costs table<\/bdi>/);
+    expect(line).not.toMatch(/\d <bdi>(Loose|Costs table)/);
+  });
+
+  test("the same refs on screen are not numbered", () => {
+    const line = refsLine(html(numbered, { target: "screen" }));
+    expect(line).not.toMatch(/\d(\.\d)* <bdi>/);
+  });
+});
+
+describe("review badge", () => {
+  const withStatus = documentOf(insightBlock({ reviewStatus: "reviewed" }));
+
+  test("shown as text inside the insight when reviewBadge is on and a status is set", () => {
+    const out = html(withStatus, { reviewBadge: true });
+    expect(out).toMatch(/data-review-status="reviewed"[^>]*>[\s\S]*?Reviewed/);
+  });
+
+  test("not shown without reviewBadge, nor without a status", () => {
+    expect(html(withStatus, { reviewBadge: false })).not.toContain("data-review-status");
+    expect(html(documentOf(insightBlock({})), { reviewBadge: true })).not.toContain(
+      "data-review-status",
+    );
+  });
+
+  test("print follows the same prop", () => {
+    expect(html(withStatus, { target: "print", reviewBadge: true })).toContain(
+      'data-review-status="reviewed"',
+    );
+    expect(html(withStatus, { target: "print", reviewBadge: false })).not.toContain(
+      "data-review-status",
+    );
+  });
+
+  test("the three statuses read as three different words", () => {
+    const words = (["ai", "reviewed", "edited"] as const).map((reviewStatus) => {
+      const out = html(documentOf(insightBlock({ reviewStatus })), { reviewBadge: true });
+      return />(AI generated|Reviewed|Edited)</.exec(out)?.[1];
+    });
+    expect(words).toEqual(["AI generated", "Reviewed", "Edited"]);
+  });
+});
+
+describe("resolveRefs: which targets are drawn", () => {
+  const switchDocument = () => {
+    const parsed = safeParseDocument(
+      documentOf(
+        {
+          id: "sw",
+          type: "switch",
+          props: { control: "tabs" },
+          children: [md("one", "One"), md("two", "Two")],
+        },
+        section("hidden-on-phones", "Wide only", [md("wide", "Wide")], {}),
+        insightBlock({}),
+      ),
+    );
+    if (!parsed.success) throw new Error("fixture does not parse");
+    return parsed.document;
+  };
+  const view = (
+    blockId: string,
+    options: { tier?: "wide" | "narrow"; switchState?: Record<string, string> } = {},
+  ) =>
+    resolveRefs({
+      root: switchDocument().root,
+      refs: [{ blockId }],
+      mode: "dashboard",
+      tier: options.tier ?? "wide",
+      target: "screen",
+      switchState: options.switchState,
+    })[0]!;
+
+  test("the selected switch candidate is a button; the other one is text", () => {
+    expect(view("one").path).toBeDefined();
+    expect(view("two").path).toBeUndefined();
+  });
+
+  test("selecting the other candidate (state.switch) swaps them", () => {
+    expect(view("two", { switchState: { sw: "two" } }).path).toBeDefined();
+    expect(view("one", { switchState: { sw: "two" } }).path).toBeUndefined();
+  });
+
+  test("a state key that is not an own property of state.switch is ignored", () => {
+    const polluted = Object.create({ sw: "two" }) as Record<string, string>;
+    expect(view("one", { switchState: polluted }).path).toBeDefined();
+  });
+
+  test("a block that the document does not hold is text named by the label or the id", () => {
+    const [bare, labelled] = resolveRefs({
+      root: switchDocument().root,
+      refs: [{ blockId: "gone" }, { blockId: "gone", label: " Named " }],
+      mode: "dashboard",
+      tier: "wide",
+      target: "screen",
+      switchState: undefined,
+    });
+    expect(bare).toEqual({ blockId: "gone", name: "gone" });
+    expect(labelled).toEqual({ blockId: "gone", name: "Named" });
+  });
+});
