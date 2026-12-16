@@ -116,7 +116,7 @@ import "@8sk-tty/distill/styles.css";
 |---|---|---|
 | `grid` | 12 列のグリッド（コンテナ） | `columns`（`12` のみ、省略可）。`children` が必須 |
 | `stack` | 縦または横に並べる（コンテナ） | `direction`（`vertical` / `horizontal`、既定 `vertical`）、`gap`（`none` / `sm` / `md` / `lg`、既定 `md`）、`align`（`start` / `center` / `end` / `stretch`、既定 `stretch`）。`children` が必須。子の `colSpan` は無視する |
-| `section` | 見出し付きのまとまり（コンテナ） | `numbered`（既定 `true`）、`collapsible`（画面で開閉できる。v0.3）、`defaultOpen`（`collapsible` のときの初期状態。既定 `true`）、`accordionGroup`（同じ名前の `collapsible` な section は 1 つだけ開く。1〜50 文字）。見出しは `title`。子は `grid` と同じ 12 列で並ぶ。`children` が必須。印刷では常に開く（[stack と section](#stack-と-section)） |
+| `section` | 見出し付きのまとまり（コンテナ） | `numbered`（既定 `true`）、`collapsible`（画面で開閉できる。v0.3）、`defaultOpen`（`collapsible` のときの初期状態。既定 `true`）、`accordionGroup`（同じ名前の `collapsible` な section は、並んだものどうしで 1 つだけ開く。開いた section の内側に入れ子になった同じ名前の section は、親と同時に開ける。1〜50 文字）。見出しは `title`。子は `grid` と同じ 12 列で並ぶ。`children` が必須。印刷では常に開く（[stack と section](#stack-と-section)） |
 | `page_break` | 印刷の改ページ | `props` は無い |
 | `switch` | 切り替え（コンテナ） | `control`（必須: `tabs` / `select` / `segmented`。`segmented` は警告つきで `tabs` として描く）、`label`、`printAs`（`all` / `current` / `hide`）、`defaultValue`。`children` が必須 |
 | `kpi_grid` | KPI タイル | `items`（必須）: `label`、`value`（数値または `null`）、`format`、`sentiment`、`comparisons`（`label`・`value`・`kind`（`relative` / `absolute`）・`format`・`sentiment`。3 件まで表示し、超えた分は `kpi_comparisons_truncated`）、`target`（`value`・`label`・`format`・`achievement`。達成率は文書に書く。ライブラリは計算しない）、`sparkline`（`values`: 2〜366 件の数値または `null`） |
@@ -282,7 +282,7 @@ type ResolvedCondition =
 ## stack と section
 
 - `stack`: 子を縦（既定）または横に並べる。横は子を等分の幅で 1 行に並べ（折り返さない）、狭い画面では縦に並ぶ。子の `colSpan` は無視する
-- `section`: `title` を見出しにしたまとまり。`collapsible: true`（v0.3）で、見出しのボタンで開閉できる。`title` が無い section は開閉の対象にならず、常に開く。`defaultOpen`（既定 `true`）が初期状態で、`state.openSections` が優先する。同じ `accordionGroup` の `collapsible` な section は、同時に 1 つだけ開く（`defaultOpen` が複数なら、文書の順で最初の 1 つ）。印刷では全部開き、ボタンも出ない。`numbered`（既定 `true`）のとき、section だけを数えて `1`、`1.1`、`1.1.1` と番号を振る。LLM に書かせる `title` には番号を書かせない（番号が重なる）。見出しは h2 から始まり、入れ子ごとに 1 段下がって h6 で止まる。`title` の無い section と `numbered: false` の section は番号を持たず、数えない
+- `section`: `title` を見出しにしたまとまり。`collapsible: true`（v0.3）で、見出しのボタンで開閉できる。`title` が無い section は開閉の対象にならず、常に開く。`defaultOpen`（既定 `true`）が初期状態で、`state.openSections` が優先する。同じ `accordionGroup` の `collapsible` な section は、同時に 1 つだけ開く（`defaultOpen` が複数なら、文書の順で最初の 1 つ）。ただし、開いた section の内側へ入れ子になった同じ群の section は、親と同時に開ける（開いた連鎖に沿った section だけ）。印刷では全部開き、ボタンも出ない。`numbered`（既定 `true`）のとき、section だけを数えて `1`、`1.1`、`1.1.1` と番号を振る。LLM に書かせる `title` には番号を書かせない（番号が重なる）。見出しは h2 から始まり、入れ子ごとに 1 段下がって h6 で止まる。`title` の無い section と `numbered: false` の section は番号を持たず、数えない
 - 何も描画しないブロック（そのモードの `visibility` で除かれたもの、描画する子が無いコンテナなど）は、枠も番号も取らない
 - `root` には置けない（`grid` か `switch` だけ）。入れ子の深さは 32 まで
 - `page_break`: dashboard の画面では何も描画しない。report の画面では破線を出し、印刷ではその位置で改ページする（dashboard モードの印刷でも）。横並びの `stack` の下では、画面でも何も描画しない（印刷では行の前の 1 つの改ページになる。下の「印刷の規則」を参照）。縦並びの `stack` や `grid` の子が `page_break` だけ（入れ子の中も含めて）のときも、その入れ物は画面で何も描画せず、report の破線も出さない。印刷での改ページは残る

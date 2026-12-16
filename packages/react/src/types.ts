@@ -45,7 +45,7 @@ export type {
 // Modes, targets, tiers
 // ---------------------------------------------------------------------------
 
-/** "slides" is reserved: v0.1 renders it as "report" and warns. */
+/** "slides" is reserved for v0.4: until then it renders as "report" and warns (`unsupported_mode`). */
 export type Mode = "dashboard" | "report" | "slides";
 /** "print" renders the same tree as the print pipeline (used for automated PDF). */
 export type Target = "screen" | "print";
@@ -314,7 +314,7 @@ export type RendererDiagnosticCode =
   | "table_group_ref_limited" // `groupBy` on a ref table: no heading rows, no subtotals
   | "table_subtotal_unmatched" // a `subtotals` group that no row has
   | "cursor_invalid" // a `nextCursor` that is not a string or is over 4,096 characters
-  | "cursor_repeated" // the resolver returned the same cursor again
+  | "cursor_repeated" // the resolver returned a cursor that repeats any earlier cursor in the chain
   | "edit_handler_missing"; // `editable` without `onBlockEdit`
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
