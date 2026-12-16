@@ -48,7 +48,7 @@
  * shadcn theme  : --ds-X = --distill-X -> shadcn variable (full colour values, Tailwind v4 / shadcn v4) -> default
  * positive / warning / info / font-sans have no shadcn source: default only.
  * The shadcn chain applies ONLY while the root has no data-ds-scheme (the renderer writes it for an explicit
- * `colorScheme` light / dark / auto, from the prop or the document; the print copy always has "light").
+ * `colorScheme` light / dark / auto, from the prop or the document), or on a print-target root (see below).
  * Trade-off: with theme="shadcn", an explicit colorScheme uses Distill's own light or dark palette instead of the
  * host's shadcn tokens, because the host's tokens follow the host's scheme, which the prop may contradict.
  */
@@ -163,10 +163,14 @@
      the host's shadcn variables: the host's variables follow the host's scheme, which the prop may contradict
      (colorScheme="light" inside a dark host). So the shadcn blocks only apply while there is no data-ds-scheme: with
      theme="shadcn", an explicit colorScheme (light, dark or auto; prop or document) gives Distill's own palette, not
-     the host's tokens. The print copy (target="print") always carries data-ds-scheme="light" (design m3.md 3.2), so it
-     never reads the host's variables, on screen or in print media: it is Distill's light palette everywhere
-     (print/base.css pins the same values under @media print). */
-  .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]) {
+     the host's tokens.
+     A print-target root (data-distill-target="print": the offscreen copy, a `target="print"` mount, the Ctrl+P
+     snapshot) always carries data-ds-scheme="light" (design m3.md 3.2: pinned while printing), but the pin must not
+     change what a `target="print"` mount looks like ON SCREEN: there it follows the host exactly like a root without a
+     scheme (v0.1; a dark host stays dark, stage2-print-css.spec.ts), so every block that is scoped to "no scheme"
+     is also scoped to the print target, all of them together (never one palette half and another half). Under
+     @media print, print/base.css pins the light values with !important, so print is light either way. */
+  .ds-root[data-ds-theme="shadcn"]:is(:not([data-ds-scheme]), [data-distill-target="print"]) {
     --ds-bg: var(--distill-bg, var(--background, oklch(1 0 0)));
     --ds-fg: var(--distill-fg, var(--foreground, oklch(0.145 0 0)));
     --ds-card: var(--distill-card, var(--card, oklch(1 0 0)));
@@ -191,16 +195,17 @@
   /*
    * Dark: the same variable set, re-declared. Four selectors for "the host is dark":
    * `.dark .ds-root`, `.ds-root.dark`, `[data-theme="dark"] .ds-root`, `.ds-root[data-theme="dark"]`,
-   * each only while the root has no data-ds-scheme (an explicit `colorScheme` beats the host), plus
+   * each only while the root has no data-ds-scheme (an explicit `colorScheme` beats the host) or on a print-target
+   * root (see the note above the shadcn block: on screen it follows the host, print/base.css pins light), plus
    * `.ds-root[data-ds-scheme="dark"]` for the prop / document `colorScheme` (and for "auto" when the OS is dark).
    * Dark defaults only replace the default values; with data-ds-theme="shadcn" the host's own dark
    * values flow in through the shadcn variables (the [data-ds-theme="shadcn"] block below is more
    * specific, so it wins over the plain dark block).
    */
-  .dark .ds-root:not([data-ds-scheme]),
-  .ds-root.dark:not([data-ds-scheme]),
-  [data-theme="dark"] .ds-root:not([data-ds-scheme]),
-  .ds-root[data-theme="dark"]:not([data-ds-scheme]),
+  .dark .ds-root:is(:not([data-ds-scheme]), [data-distill-target="print"]),
+  .ds-root.dark:is(:not([data-ds-scheme]), [data-distill-target="print"]),
+  [data-theme="dark"] .ds-root:is(:not([data-ds-scheme]), [data-distill-target="print"]),
+  .ds-root[data-theme="dark"]:is(:not([data-ds-scheme]), [data-distill-target="print"]),
   .ds-root[data-ds-scheme="dark"] {
     color-scheme: dark;
     --ds-bg: var(--distill-bg, oklch(0.145 0 0));
@@ -249,10 +254,14 @@
     );
   }
 
-  .dark .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]),
-  .ds-root.dark[data-ds-theme="shadcn"]:not([data-ds-scheme]),
-  [data-theme="dark"] .ds-root[data-ds-theme="shadcn"]:not([data-ds-scheme]),
-  .ds-root[data-theme="dark"][data-ds-theme="shadcn"]:not([data-ds-scheme]) {
+  .dark .ds-root[data-ds-theme="shadcn"]:is(:not([data-ds-scheme]), [data-distill-target="print"]),
+  .ds-root.dark[data-ds-theme="shadcn"]:is(:not([data-ds-scheme]), [data-distill-target="print"]),
+  [data-theme="dark"]
+    .ds-root[data-ds-theme="shadcn"]:is(:not([data-ds-scheme]), [data-distill-target="print"]),
+  .ds-root[data-theme="dark"][data-ds-theme="shadcn"]:is(
+      :not([data-ds-scheme]),
+      [data-distill-target="print"]
+    ) {
     --ds-bg: var(--distill-bg, var(--background, oklch(0.145 0 0)));
     --ds-fg: var(--distill-fg, var(--foreground, oklch(0.985 0 0)));
     --ds-card: var(--distill-card, var(--card, oklch(0.205 0 0)));

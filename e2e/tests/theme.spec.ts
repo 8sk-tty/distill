@@ -158,7 +158,8 @@ test.describe("print is always light", () => {
   });
 
   // /e2e-print.html puts dark-host shadcn variables on <html> with theme=shadcn: "pdf-button" is a plain screen mount
-  // (the host variables reach it), "pdf-direct" is a target="print" mount. The print root never reads them.
+  // (the host variables reach it), "pdf-direct" is a target="print" mount: it follows the host on screen too, and is
+  // light in print media.
   const printPage = (fixture: string, theme: string) =>
     `/e2e-print.html?fixture=${fixture}&theme=${theme}`;
   const TONES = ["--ds-positive", "--ds-negative", "--ds-warning", "--ds-info", "--ds-primary"];
@@ -187,17 +188,19 @@ test.describe("print is always light", () => {
     return out;
   }
 
-  test("theme=shadcn on a dark host: a target=print root on screen is the light preset, not the host's colours", async ({
+  test("theme=shadcn on a dark host: a target=print root on screen follows the host like any root, one palette", async ({
     page,
   }) => {
-    const light = await palette(page, "pdf-direct", "default", "screen");
-    expect(luma(light.background!)).toBeGreaterThan(0.9);
-    // non-vacuous: a plain screen mount on the same dark host does read the host variables
+    // on screen the pin to light (data-ds-scheme) must not change a target="print" mount: same palette as the plain
+    // screen mount on the same dark host, every colour (nothing mixed: a dark background with light tones)
     const host = await palette(page, "pdf-button", "shadcn", "screen");
     expect(luma(host.background!)).toBeLessThan(0.25);
-    expect(host["--ds-series-1"]).not.toEqual(light["--ds-series-1"]);
-    // the print root on screen: background, text, tones and series all equal the default theme's (nothing mixed)
-    expect(await palette(page, "pdf-direct", "shadcn", "screen")).toEqual(light);
+    const direct = await palette(page, "pdf-direct", "shadcn", "screen");
+    expect(direct).toEqual(host);
+    // non-vacuous: the same mount in print media is the light preset, not the host's colours
+    const light = await palette(page, "pdf-direct", "default", "print");
+    expect(luma(light.background!)).toBeGreaterThan(0.9);
+    expect(direct["--ds-series-1"]).not.toEqual(light["--ds-series-1"]);
   });
 
   test("theme=shadcn on a dark host: in print media the report is the same light preset", async ({
