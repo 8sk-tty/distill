@@ -96,14 +96,19 @@ export function EditForm({
   const fields = adapter.fields.map((spec, index) => {
     const value = state.values[index] ?? "";
     const left = remainingChars(spec, value);
-    const problem = fieldProblem(spec, value);
+    // The limits are for what the person writes: a field they have not changed (an AI list longer than the
+    // limits) is not flagged, and does not block the save of another field.
+    const problem = fieldProblem(spec, value, state.initial[index] ?? "");
+    const flagged = problem === "over" || problem === "tooMany";
     const fieldId = `${base}-field-${index}`;
     const counterId = `${fieldId}-count`;
     const isList = spec.list !== undefined;
     // A list says "one item per line" while it fits; over, it says how many characters the longest item is
-    // over, and how many items are allowed when there are too many (both can show at once).
+    // over, and how many items are allowed when there are too many (both can show at once). A list the person
+    // did not change keeps the hint. A text field says how far it is over even when unchanged: the host checks
+    // the summary limit on every save, so the person should know.
     const counter =
-      left < 0
+      left < 0 && (!isList || flagged)
         ? interpolate(messages.charsOver, { count: -left })
         : isList
           ? messages.editListHint
@@ -120,7 +125,7 @@ export function EditForm({
           rows={isList ? 4 : 8}
           value={value}
           readOnly={state.saving}
-          aria-invalid={problem === "over" || problem === "tooMany" ? true : undefined}
+          aria-invalid={flagged ? true : undefined}
           aria-describedby={counterId}
           className={TEXTAREA}
           onChange={(event) => onChange(index, event.target.value)}
@@ -128,7 +133,7 @@ export function EditForm({
         <p
           id={counterId}
           data-distill-edit-count=""
-          className={`ds:m-0 ds:text-xs ${left < 0 || problem === "tooMany" ? "ds:text-(color:--ds-negative)" : "ds:text-(color:--ds-muted-fg)"}`}
+          className={`ds:m-0 ds:text-xs ${flagged ? "ds:text-(color:--ds-negative)" : "ds:text-(color:--ds-muted-fg)"}`}
         >
           {counter}
           {problem === "tooMany" && spec.list ? (

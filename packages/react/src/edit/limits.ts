@@ -13,6 +13,12 @@ export const LIST_ITEMS_MAX = 20;
 export const LIST_ITEM_MAX = 2_000;
 
 /**
+ * The most characters (in all: the summary and every item) `applyBlockEdit` keeps as an insight's `original`;
+ * a larger one is not kept (`original_not_kept`), so Restore does not apply.
+ */
+export const ORIGINAL_MAX = 20_000;
+
+/**
  * What a field needs: which label it has (a message key) and its limit in characters. A `list` field is one
  * item per line: `limit` is then the characters of one ITEM, and `list.maxItems` the number of items.
  */
@@ -37,6 +43,17 @@ export function listItems(value: string): string[] {
 }
 
 /**
+ * The person changed the field: a text differs as typed; a list differs by its ITEMS, so blank lines and a
+ * trailing newline alone are no change. `initial` is the text the form opened with.
+ */
+export function fieldChanged(spec: FieldSpec, value: string, initial: string): boolean {
+  if (spec.list === undefined) return value !== initial;
+  const next = listItems(value);
+  const before = listItems(initial);
+  return next.length !== before.length || next.some((item, i) => item !== before[i]);
+}
+
+/**
  * Characters left in the field; negative when over. For a list field it is the room left in its LONGEST item
  * (the limit is per item).
  */
@@ -51,11 +68,16 @@ export function remainingChars(spec: FieldSpec, value: string): number {
  * Why a value cannot be saved, if it cannot: "empty" (a text field with nothing but spaces: the schema needs a
  * character, and a blank text would draw nothing), "over" (more characters than the limit; in a list, in one
  * item) or "tooMany" (a list with more items than allowed). A list may be empty.
+ *
+ * The limits are for what the person writes. Given the text the form opened with (`initial`), a field the person
+ * did not change has no problem: an AI list longer than the limits does not block a save of the summary alone.
  */
 export function fieldProblem(
   spec: FieldSpec,
   value: string,
+  initial?: string,
 ): "empty" | "over" | "tooMany" | undefined {
+  if (initial !== undefined && !fieldChanged(spec, value, initial)) return undefined;
   if (spec.list === undefined) {
     if (value.trim() === "") return "empty";
     return codePointLength(value) > spec.limit ? "over" : undefined;

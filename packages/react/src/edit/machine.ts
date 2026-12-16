@@ -1,6 +1,6 @@
 // The state of one block's edit form, as a pure reducer (m3.md 3.17). The hook feeds it from the DOM events;
 // keeping the rules here means they are tested without a DOM (test/edit-ui.test.tsx).
-import { fieldProblem, type FieldSpec } from "./limits.ts";
+import { fieldChanged, fieldProblem, type FieldSpec } from "./limits.ts";
 
 export interface FormState {
   open: boolean;
@@ -8,6 +8,11 @@ export interface FormState {
   blockId: string;
   /** The text the form opened with, to tell whether anything changed. */
   initial: readonly string[];
+  /**
+   * The fields, in the order of the values: a list is changed by its items (blank lines are no change), a text
+   * as typed. Empty (a form opened without them) compares every value as typed.
+   */
+  fields: readonly FieldSpec[];
   values: readonly string[];
   /** Waiting for the host to answer. */
   saving: boolean;
@@ -21,6 +26,7 @@ export const closedForm: FormState = {
   open: false,
   blockId: "",
   initial: [],
+  fields: [],
   values: [],
   saving: false,
   failed: false,
@@ -28,7 +34,7 @@ export const closedForm: FormState = {
 };
 
 export type FormAction =
-  | { type: "open"; blockId: string; values: readonly string[] }
+  | { type: "open"; blockId: string; values: readonly string[]; fields: readonly FieldSpec[] }
   | { type: "change"; index: number; value: string }
   | { type: "saving" }
   | { type: "saved" }
@@ -41,14 +47,23 @@ export type FormAction =
   /** The form is no longer valid (another block, or its text changed under it): close it, whatever it was doing. */
   | { type: "reset" };
 
-export const openForm = (blockId: string, values: readonly string[]): FormAction => ({
-  type: "open",
-  blockId,
-  values,
-});
+export const openForm = (
+  blockId: string,
+  values: readonly string[],
+  fields: readonly FieldSpec[] = [],
+): FormAction => ({ type: "open", blockId, values, fields });
 
-export function isDirty(state: FormState): boolean {
-  return state.values.some((v, i) => v !== state.initial[i]);
+/** One value differs from the one the form opened with: a list by its items, anything else as typed. */
+function changedAt(state: FormState, fields: readonly FieldSpec[], index: number): boolean {
+  const value = state.values[index] ?? "";
+  const initial = state.initial[index] ?? "";
+  const spec = fields[index];
+  return spec === undefined ? value !== initial : fieldChanged(spec, value, initial);
+}
+
+/** The person changed something. `fields` (the form's own by default) say which values are lists. */
+export function isDirty(state: FormState, fields: readonly FieldSpec[] = state.fields): boolean {
+  return state.values.some((_, i) => changedAt(state, fields, i));
 }
 
 /**
@@ -84,8 +99,10 @@ export function escapeActs(state: FormState): boolean {
  * (`blocked`: a review action waiting for the host) is running.
  */
 export function canSave(state: FormState, fields: readonly FieldSpec[], blocked = false): boolean {
-  if (blocked || !state.open || state.saving || !isDirty(state)) return false;
-  return fields.every((spec, i) => fieldProblem(spec, state.values[i] ?? "") === undefined);
+  if (blocked || !state.open || state.saving || !isDirty(state, fields)) return false;
+  return fields.every(
+    (spec, i) => fieldProblem(spec, state.values[i] ?? "", state.initial[i] ?? "") === undefined,
+  );
 }
 
 export function formReducer(state: FormState, action: FormAction): FormState {
@@ -96,6 +113,7 @@ export function formReducer(state: FormState, action: FormAction): FormState {
         open: true,
         blockId: action.blockId,
         initial: action.values,
+        fields: action.fields,
         values: action.values,
       };
     case "change": {

@@ -164,7 +164,9 @@ export function useEditSlot(
 
   const save = useCallback(async () => {
     if (adapter === undefined) return;
-    const result = await send(adapter.toEdit(blockId, form.values), () =>
+    // `shown` is what the form opened over (the form closes when its text changes), so a field the person
+    // left alone goes to the host as the block has it.
+    const result = await send(adapter.toEdit(blockId, form.values, shown), () =>
       dispatch({ type: "saving" }),
     );
     // The frame may have been given another block while the host worked: its form is not this one to close.
@@ -173,7 +175,7 @@ export function useEditSlot(
       dispatch({ type: "saved" });
       setStatus(messages.saved);
     } else dispatch({ type: "failed" });
-  }, [adapter, blockId, form.values, messages.saved, send]);
+  }, [adapter, blockId, form.values, messages.saved, send, shown]);
 
   const menuAction = useCallback(
     async (action: MenuAction) => {
@@ -203,7 +205,7 @@ export function useEditSlot(
       onEdit={() => {
         setStatus("");
         if (form.open) return;
-        dispatch(openForm(blockId, adapter.initial(shown)));
+        dispatch(openForm(blockId, adapter.initial(shown), adapter.fields));
       }}
       onMenuAction={(action) => void menuAction(action)}
     />

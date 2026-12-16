@@ -9,10 +9,13 @@ import type { MarkdownVariant } from "../blocks/markdown/index.tsx";
 import type { BlockComponentProps } from "../types.ts";
 import {
   CALLOUT_BODY_MAX,
+  codePointLength,
   type FieldSpec,
+  fieldChanged,
   LIST_ITEM_MAX,
   LIST_ITEMS_MAX,
   listItems,
+  ORIGINAL_MAX,
   SUMMARY_MAX,
 } from "./limits.ts";
 
@@ -32,8 +35,12 @@ export interface EditAdapter {
   fields: readonly FieldSpec[];
   /** The field values the form opens with: the text as it is now (a `text` body too). */
   initial(props: Props): string[];
-  /** The `edit` operation for the saved values. */
-  toEdit(blockId: string, values: readonly string[]): BlockEdit;
+  /**
+   * The `edit` operation for the saved values. `props` are the block's own props the form opened over: a field
+   * the person did not change is sent as they have it, not as the form's text splits it (a list item with a
+   * line break, or a blank one, would not survive that).
+   */
+  toEdit(blockId: string, values: readonly string[], props: Props): BlockEdit;
   /**
    * The props a saved operation shows until `document` changes, merged over the block's own props (the
    * overlay's `propsOverride`), or undefined when the operation changes nothing here. It mirrors what
@@ -113,14 +120,9 @@ const sameTexts = (current: unknown, next: readonly string[]): boolean => {
   return cur.length === next.length && cur.every((t, i) => t === next[i]);
 };
 
-/** `applyBlockEdit` keeps `original` only up to this many characters in total (summary + every item). */
-const ORIGINAL_MAX = 20_000;
-
-const characters = (s: string): number => (s.length <= 1 ? s.length : [...s].length);
-
 const insightOriginalSize = (props: Props, summary: string): number =>
   [summary, ...itemTexts(props.highlights), ...itemTexts(props.concerns)].reduce(
-    (n, t) => n + characters(t),
+    (n, t) => n + codePointLength(t),
     0,
   );
 
@@ -137,15 +139,23 @@ const insightAdapter: EditAdapter = {
     itemTexts(props.highlights).join("\n"),
     itemTexts(props.concerns).join("\n"),
   ],
-  toEdit: (blockId, values) => ({
-    op: "edit",
-    blockId,
-    insight: {
-      summary: values[0] ?? "",
-      highlights: listItems(values[1] ?? ""),
-      concerns: listItems(values[2] ?? ""),
-    },
-  }),
+  toEdit(blockId, values, props) {
+    const opened = insightAdapter.initial(props);
+    // A list the person changed is split again from the text; one they did not keeps the document's items.
+    const list = (index: 1 | 2, own: unknown): string[] =>
+      fieldChanged(insightAdapter.fields[index]!, values[index] ?? "", opened[index] ?? "")
+        ? listItems(values[index] ?? "")
+        : itemTexts(own);
+    return {
+      op: "edit",
+      blockId,
+      insight: {
+        summary: values[0] ?? "",
+        highlights: list(1, props.highlights),
+        concerns: list(2, props.concerns),
+      },
+    };
+  },
   override(props, edit) {
     if (edit.op === "edit") {
       if (!("insight" in edit) || typeof props.summary !== "string") return undefined;

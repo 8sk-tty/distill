@@ -1,12 +1,16 @@
-// M3 T7: the edit UI of a callout (m3.md 3.17) in a real browser: the button, the form, save / cancel / Esc / Ctrl+Enter,
-// focus return, the failure and saving states, the review menu (mark reviewed, restore the AI text), IME, print, axe.
+// M3 T7: the edit UI of a callout and of an insight (m3.md 3.17) in a real browser: the button, the form, save / cancel /
+// Esc / Ctrl+Enter, focus return, the failure and saving states, the review menu (mark reviewed, restore the AI text),
+// IME, print, axe. The callout suites come first ("callout edit: ..."); the insight suite ("insight edit") is the last
+// describe: its three fields (a summary and the highlights / concerns lists), the list limits, the preview, the badge.
 // The logic (reducer, limits, adapter, visibility) is unit tested in packages/react/test/edit-ui.test.tsx; what only a
 // browser can show is tested here. The host is the e2e page's `onBlockEdit` (`editable=1`), which applies each edit with
 // applyBlockEdit and logs it in `window.__distill.edits`.
 //
 // `clean/m3-parts` carries callouts in every review state: note-info (none), note-reviewed, note-edited (with an original).
-// `clean/m3-insight-edit` carries `callout-ai` (review status "ai"). Both are still `pending` in the manifest; the e2e page
-// opens a pending sample by name.
+// `clean/m3-insight-edit` carries `callout-ai` (review status "ai") for the callout suites and the insights `insight-ai`
+// (status "ai", with highlights, concerns and refs), `insight-reviewed` (no original) and `insight-edited` (with an
+// original) for the insight suite. These four sit in a collapsible "Reading" section that starts closed
+// (`defaultOpen: false`), so `open()` expands it first. Both samples are still `pending` in the manifest; the e2e page opens a pending sample by name.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
