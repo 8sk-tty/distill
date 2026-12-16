@@ -21,7 +21,13 @@
 // - Failed pages are retried when the page NEWLY enters a consumer's window (scrolling back), on
 //   `retry()`, and when a consumer attaches. The same window asked again does not retry, so a
 //   failing resolver is not hammered by re-renders.
-import type { Column, DatasetEntry, Row } from "@8sk-tty/distill-schema";
+import {
+  applyTransform,
+  type Column,
+  type DatasetEntry,
+  type Row,
+  type Transform,
+} from "@8sk-tty/distill-schema";
 import { KEPT_PAGES_AROUND, REF_PAGE_SIZE } from "../internal/constants.ts";
 import {
   filtersKey,
@@ -41,10 +47,20 @@ import type {
   RowState,
   SortSpec,
 } from "../types.ts";
+import { registerAllColumns } from "./columns.ts";
 import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
 import { filterRows } from "./filter-match.ts";
-import { consumerKind, normalizeMaxRows, sortKey, type ConsumerKind } from "./keys.ts";
+import {
+  consumerKind,
+  normalizeMaxRows,
+  sortKey,
+  transformKey,
+  type ConsumerKind,
+} from "./keys.ts";
 import { joinEffectiveSort } from "./sort.ts";
+
+/** What an inline consumer reads: its rows (filtered, transformed, sorted) and the columns `pick` shows. */
+type InlineResult = SortResult & { columns: Column[] };
 
 /** Concurrent page requests of one print group (maxRows Infinity can mean 1000 pages). */
 export const PRINT_FETCH_CONCURRENCY = 4;
@@ -183,13 +199,16 @@ class Consumer implements DatasetConsumer {
   readonly orderBy: SortSpec[];
   readonly filters: ResolvedFilter[];
   readonly filterKey: string;
+  /** The block's `transform` (inline datasets only: a ref dataset never reads it). */
+  readonly transform: Transform | undefined;
+  readonly transformKey: string;
   readonly maxRows: number;
   readonly setSortFn: (sort: SortSpec[]) => void;
   purpose: Purpose;
   /** Pages of the last ensureRange; null = never asked (page 0 is implied). */
   window: { first: number; last: number } | null = null;
-  /** This consumer's sorted inline rows (strong reference: keeps the shared entry alive). */
-  inlineSorted: { memoKey: string; result: SortResult } | null = null;
+  /** This consumer's transformed, sorted inline rows (strong reference: keeps the shared entry alive). */
+  inlineSorted: { memoKey: string; result: InlineResult } | null = null;
   /** Range asked for while in snapshot purpose: applied when the purpose returns to screen. */
   pendingWindow: { first: number; last: number } | null = null;
   /** Whether this consumer has fetch demand (screen consumers; frozen, not removed, in snapshot). */
@@ -209,6 +228,9 @@ class Consumer implements DatasetConsumer {
     this.orderBy = joinEffectiveSort(request.sortPrefix, this.sort);
     this.filters = structuredClone(request.filters);
     this.filterKey = filtersKey(this.filters);
+    this.transform =
+      request.transform === undefined ? undefined : structuredClone(request.transform);
+    this.transformKey = transformKey(this.transform);
     this.maxRows = normalizeMaxRows(request.maxRows);
     this.purpose = request.purpose;
     const setSort = request.setSort;
@@ -318,7 +340,7 @@ class Store implements DataStore {
   private readonly reported = new Set<string>();
   private readonly headValidated = new Set<string>();
   private readonly reportedColumns = new Map<string, Set<number>>();
-  private readonly inlineSorted = new Map<string, WeakRef<SortResult>>();
+  private readonly inlineSorted = new Map<string, WeakRef<InlineResult>>();
   private readonly inlineConsumers = new Set<Consumer>();
   /** Store-wide counter: versions are unique across groups, so a recreated group never repeats one. */
   private clock = 0;
@@ -962,18 +984,25 @@ class Store implements DataStore {
       : this.readRef(c, ds, purpose, maxRows);
   }
 
-  private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): readonly Row[] {
-    // The consumer's filtered, then sorted rows. A result lives as long as a consumer holds it
+  private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): InlineResult {
+    // The consumer's filtered, transformed, then sorted rows (m3.md 3.14, A-14: the filters of M2 run
+    // first, then the block's transform: filter, sort, limit, pick; then the table's own sort). A result lives as long as a consumer holds it
     // (the consumer keeps a strong reference); the shared map only holds WeakRefs, so a live entry
     // can never be evicted and a dead one is collected. Same (dataset, locale, sort, filters)
     // across consumers still shares one array.
-    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.orderBy)}\u0000${c.filterKey}`;
-    if (c.inlineSorted?.memoKey === memoKey) return c.inlineSorted.result.rows;
+    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.orderBy)}\u0000${c.filterKey}\u0000${c.transformKey}`;
+    if (c.inlineSorted?.memoKey === memoKey) return c.inlineSorted.result;
     const shared = `${c.datasetKey}\u0000${memoKey}`;
     let result = this.inlineSorted.get(shared)?.deref();
     if (!result) {
       const filtered = filterRows(ds.rows, ds.columns, c.filters);
-      result = sortRows(filtered, ds.columns, c.orderBy, { locale: this.locale });
+      // `pick` narrows only the columns that are shown; the rows keep every cell, and the sort below
+      // reads the dataset's own columns, so a group key that `pick` hides still orders the rows.
+      const kept = applyTransform({ columns: ds.columns, rows: filtered }, c.transform, {
+        locale: this.locale,
+      });
+      const sorted = sortRows(kept.rows, ds.columns, c.orderBy, { locale: this.locale });
+      result = { ...sorted, columns: kept.columns as Column[] };
       if (this.inlineSorted.size >= 32)
         for (const [k, ref] of this.inlineSorted)
           if (ref.deref() === undefined) this.inlineSorted.delete(k);
@@ -981,7 +1010,7 @@ class Store implements DataStore {
       this.scheduleMismatch(c.datasetKey, ds.columns, result.mismatchColumns, c.blockId);
     }
     c.inlineSorted = { memoKey, result };
-    return result.rows;
+    return result;
   }
 
   private readInline(
@@ -990,23 +1019,24 @@ class Store implements DataStore {
     purpose: Purpose,
     maxRows: number,
   ): DatasetState {
-    const rows = this.sortedInline(c, ds);
+    const { rows, columns } = this.sortedInline(c, ds);
     if (purpose === "screen") {
-      return c.memo("screen", [rows], () => {
+      return c.memo("screen", [rows, columns], () => {
         const state: InlineDatasetState = {
           kind: "inline",
           status: rows.length > 0 ? "ready" : "empty",
-          columns: ds.columns,
+          columns,
           rows,
           total: rows.length,
           sort: c.sort,
           setSort: c.setSortFn,
         };
+        if (columns !== ds.columns) registerAllColumns(state, ds.columns);
         return state;
       }) as DatasetState;
     }
     const limit = Math.max(0, maxRows);
-    return c.memo(`print:${limit}`, [rows], () => {
+    return c.memo(`print:${limit}`, [rows, columns], () => {
       const slice = limit >= rows.length ? rows : rows.slice(0, limit);
       const missing = findMismatchColumns(
         slice,
@@ -1017,12 +1047,13 @@ class Store implements DataStore {
       const state: PrintDatasetState = {
         kind: "print",
         status: rows.length === 0 ? "empty" : "ready",
-        columns: ds.columns,
+        columns,
         rows: slice,
         total: rows.length,
         omitted: rows.length - slice.length,
         complete: true,
       };
+      if (columns !== ds.columns) registerAllColumns(state, ds.columns);
       return state;
     }) as DatasetState;
   }

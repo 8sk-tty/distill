@@ -1,6 +1,7 @@
 // Value keys for the data layer (T1.4). The frame builds a new request object, `sort` array and
 // `setSort` function on every render, so everything is keyed by VALUE, never by identity.
 import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
+import type { Transform } from "@8sk-tty/distill-schema";
 import { filtersKey, type DataRequest } from "../internal/contracts.ts";
 import type { SortSpec } from "../types.ts";
 
@@ -31,7 +32,7 @@ export function normalizeMaxRows(maxRows: number): number {
 
 /**
  * Identity of one block's data subscription: the user sort, the group key (`sortPrefix`, which
- * changes the row order) and the filters. `maxRows` only matters for print (it drives fetching).
+ * changes the row order), the filters and the `transform` (it changes which rows and columns there are). `maxRows` only matters for print (it drives fetching).
  */
 export function consumerKey(request: DataRequest): string {
   const kind = consumerKind(request.purpose);
@@ -45,5 +46,15 @@ export function consumerKey(request: DataRequest): string {
     sortKey(request.sortPrefix ?? []),
     max,
     filtersKey(request.filters),
+    transformKey(request.transform),
   ]);
+}
+
+/**
+ * Stable string of a block's `transform`, by value: the frame hands the same parsed object every
+ * render, but an edit or a new document can hand an equal one. Order inside `filter` / `sort` / `pick`
+ * matters (it is the order they apply in), so no sorting here. No transform gives "".
+ */
+export function transformKey(transform: Transform | undefined): string {
+  return transform === undefined ? "" : JSON.stringify(transform);
 }
