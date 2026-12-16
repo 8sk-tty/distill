@@ -2,7 +2,10 @@
 // become field values and back into a `BlockEdit`, and what a saved edit shows until the document changes.
 // Only `callout` is registered in this task; the insight block adds its adapter here.
 import type { BlockEdit } from "@8sk-tty/distill-schema";
+import type { ComponentType } from "react";
+import { Callout } from "../blocks/callout/index.tsx";
 import type { MarkdownVariant } from "../blocks/markdown/index.tsx";
+import type { BlockComponentProps } from "../types.ts";
 import { CALLOUT_BODY_MAX, type FieldSpec } from "./limits.ts";
 
 type Props = Readonly<Record<string, unknown>>;
@@ -28,6 +31,11 @@ export interface EditAdapter {
   preview(values: readonly string[]): string;
   /** What the preview may draw, the same variant the block uses for this text. */
   previewVariant: MarkdownVariant;
+  /**
+   * The block's own component. The form hides a copy of the block, as it looks now, next to itself for print
+   * (edit-form.tsx), so what prints keeps the block's frame, tone and way of drawing its text.
+   */
+  View: ComponentType<BlockComponentProps<Props>>;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -74,6 +82,8 @@ const calloutAdapter: EditAdapter = {
   canRestore: (props) => isObject(props.original),
   preview: (values) => values[0] ?? "",
   previewVariant: "headingsAsParagraph",
+  // The component takes its own props type; here the props are the document's, already checked by the schema.
+  View: Callout as unknown as ComponentType<BlockComponentProps<Props>>,
 };
 
 // ---- operations that follow each other before the host sends a new document ----

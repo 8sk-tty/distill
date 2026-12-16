@@ -11,6 +11,7 @@ import { codePointLength, fieldProblem, remainingChars } from "../src/edit/limit
 import {
   canSave,
   closedForm,
+  escapeActs,
   formReducer,
   isDirty,
   liveForm,
@@ -430,6 +431,29 @@ describe("the form reducer", () => {
     test("not while saving", () => {
       const s = formReducer(opened(), { type: "saving" });
       expect(formReducer(s, { type: "escape" })).toBe(s);
+    });
+  });
+  describe("escapeActs: Esc is the form's only when it does something", () => {
+    const changed = formReducer(opened(), { type: "change", index: 0, value: "x" });
+    test("a form with no changes (it closes) and the discard question (it is answered) act", () => {
+      expect(escapeActs(opened())).toBe(true);
+      expect(escapeActs(formReducer(changed, { type: "cancel" }))).toBe(true);
+    });
+    test("a form with changes, one that is saving and a closed one do nothing, so the host may use the key", () => {
+      expect(escapeActs(changed)).toBe(false);
+      expect(escapeActs(formReducer(opened(), { type: "saving" }))).toBe(false);
+      expect(escapeActs(closedForm)).toBe(false);
+    });
+    test("it agrees with the reducer in every state: acts exactly when Esc changes the state", () => {
+      const states = [
+        closedForm,
+        opened(),
+        changed,
+        formReducer(changed, { type: "cancel" }),
+        formReducer(changed, { type: "saving" }),
+        formReducer(formReducer(changed, { type: "saving" }), { type: "failed" }),
+      ];
+      for (const s of states) expect(escapeActs(s)).toBe(formReducer(s, { type: "escape" }) !== s);
     });
   });
 });

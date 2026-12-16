@@ -43,6 +43,15 @@ export function EditActions({
   const visible = menuShown || formOpen || busy;
   const rowRef = useRef<HTMLDivElement>(null);
 
+  // Edit sits in the same row as the menu, so pressing it is no "outside" press: the list is closed here, during
+  // the render in which the form opens (the documented way to reset state when a prop changes), or it would come
+  // back by itself once the form closes.
+  const [wasFormOpen, setWasFormOpen] = useState(formOpen);
+  if (formOpen !== wasFormOpen) {
+    setWasFormOpen(formOpen);
+    if (formOpen) setMenuOpen(false);
+  }
+
   // The list closes when the person goes elsewhere: a press outside the buttons and the list, or focus moving
   // to something outside them. NOT on blur: Safari and Firefox on macOS do not focus a button when it is
   // clicked, so a click on a list item blurs the focused menu button with `relatedTarget` null, and closing then

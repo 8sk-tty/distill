@@ -19,7 +19,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { presentText } from "../blocks/present-text.ts";
 import { EditActions, type MenuAction } from "../edit/edit-actions.tsx";
 import { EditForm } from "../edit/edit-form.tsx";
-import { closedForm, formReducer, liveForm, openForm } from "../edit/machine.ts";
+import { closedForm, escapeActs, formReducer, liveForm, openForm } from "../edit/machine.ts";
 import { chainEdit, editAdapterFor, overrideOf } from "../edit/registry.ts";
 import { editUiVisible } from "../edit/visibility.ts";
 import type { BlockOverlay } from "../internal/contracts.ts";
@@ -27,6 +27,7 @@ import { useRenderContext } from "./context.ts";
 import { useInternals } from "./internals.ts";
 
 const NO_PROPS: Readonly<Record<string, unknown>> = Object.freeze({});
+const NOOP = (): void => {};
 
 /**
  * Reports `edit_handler_missing` (`editable` without `onBlockEdit`, screen tree only) once per document version.
@@ -55,7 +56,7 @@ export function useEditSlot(
 ): Pick<BlockOverlay, "propsOverride" | "replaceContent" | "actions"> {
   useEditHandlerMissing();
   const ctx = useRenderContext();
-  const { editable, onBlockEdit, target, mode, presenting, messages, tier } = ctx;
+  const { editable, onBlockEdit, target, mode, presenting, messages, tier, formatters } = ctx;
   const { documentVersion, provisionalEdits, setProvisionalEdit } = useInternals();
   const block = node.block;
   const blockId = block.id;
@@ -94,7 +95,9 @@ export function useEditSlot(
     if (stale) dispatch({ type: "reset" });
   }, [stale]);
   const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
+  // An operation (a save or a review action) is waiting for the host. Not derived from the form: the form can
+  // close under a running save (the document changed), and the operation is still running.
+  const [sending, setSending] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const alive = useRef(true);
   const running = useRef(false);
@@ -121,38 +124,52 @@ export function useEditSlot(
   }, [form.open]);
 
   /**
-   * Sends one operation to the host and waits for it. True when it went through. The provisional text is set
-   * only if the document is still the version it was sent from: a host that already moved to the new document
-   * needs no stand-in, and one tagged with the NEW version would never be cleared. The stand-in is the list of
-   * what was accepted before plus this operation (registry.ts chainEdit), so the next operation starts from
-   * what is on screen.
+   * Sends one operation to the host and waits for it: "sent", "failed", or "refused" (another operation of this
+   * block is still running; nothing was sent and nothing went wrong, so the caller says nothing). `begin` runs
+   * once the operation is really started, so a refused one leaves no trace in the form or the status.
+   *
+   * The provisional text is set only if the document is still the version it was sent from: a host that already
+   * moved to the new document needs no stand-in, and one tagged with the NEW version would never be cleared.
+   * The renderer holds `provisionalEdits` above the frame, so the text is set even when the frame went away
+   * while the host worked (a switch tab, a virtualised row): it shows again when the block comes back. A frame
+   * that is gone cannot see a newer version, so there the check can only compare with what it last saw.
+   * The stand-in is the list of what was accepted before plus this operation (registry.ts chainEdit), so the
+   * next operation starts from what is on screen.
    */
-  const send = useCallback(async (edit: BlockEdit): Promise<boolean> => {
-    const handler = latest.current.onBlockEdit;
-    if (handler === undefined || running.current) return false;
-    running.current = true;
-    const sentFrom = latest.current.documentVersion;
-    try {
-      await handler(edit);
-    } catch {
-      return false;
-    } finally {
-      running.current = false;
-    }
-    if (alive.current && latest.current.documentVersion === sentFrom) {
-      const { provisionalEdits: shownEdits, setProvisionalEdit: set } = latest.current;
-      set(edit.blockId, chainEdit(shownEdits.get(edit.blockId), edit));
-    }
-    return true;
-  }, []);
+  const send = useCallback(
+    async (edit: BlockEdit, begin: () => void): Promise<"sent" | "failed" | "refused"> => {
+      const handler = latest.current.onBlockEdit;
+      if (handler === undefined) return "failed";
+      if (running.current) return "refused";
+      running.current = true;
+      setSending(true);
+      begin();
+      const sentFrom = latest.current.documentVersion;
+      try {
+        await handler(edit);
+      } catch {
+        return "failed";
+      } finally {
+        running.current = false;
+        if (alive.current) setSending(false);
+      }
+      if (latest.current.documentVersion === sentFrom) {
+        const { provisionalEdits: shownEdits, setProvisionalEdit: set } = latest.current;
+        set(edit.blockId, chainEdit(shownEdits.get(edit.blockId), edit));
+      }
+      return "sent";
+    },
+    [],
+  );
 
   const save = useCallback(async () => {
-    if (adapter === undefined || running.current) return;
-    dispatch({ type: "saving" });
-    const ok = await send(adapter.toEdit(blockId, form.values));
+    if (adapter === undefined) return;
+    const result = await send(adapter.toEdit(blockId, form.values), () =>
+      dispatch({ type: "saving" }),
+    );
     // The frame may have been given another block while the host worked: its form is not this one to close.
-    if (!alive.current || latest.current.blockId !== blockId) return;
-    if (ok) {
+    if (result === "refused" || !alive.current || latest.current.blockId !== blockId) return;
+    if (result === "sent") {
       dispatch({ type: "saved" });
       setStatus(messages.saved);
     } else dispatch({ type: "failed" });
@@ -160,13 +177,9 @@ export function useEditSlot(
 
   const menuAction = useCallback(
     async (action: MenuAction) => {
-      setStatus("");
-      setBusy(true);
-      const ok = await send({ op: action, blockId });
-      if (!alive.current) return;
-      setBusy(false);
-      if (latest.current.blockId !== blockId) return;
-      setStatus(ok ? messages.saved : messages.saveFailed);
+      const result = await send({ op: action, blockId }, () => setStatus(""));
+      if (result === "refused" || !alive.current || latest.current.blockId !== blockId) return;
+      setStatus(result === "sent" ? messages.saved : messages.saveFailed);
     },
     [blockId, messages.saved, messages.saveFailed, send],
   );
@@ -185,7 +198,7 @@ export function useEditSlot(
       buttonRef={buttonRef}
       formOpen={form.open}
       menu={menu}
-      busy={busy || form.saving}
+      busy={sending}
       status={status}
       onEdit={() => {
         setStatus("");
@@ -207,13 +220,26 @@ export function useEditSlot(
               state={form}
               tier={tier}
               blockId={blockId}
-              busy={busy}
+              busy={sending}
+              printed={
+                <adapter.View
+                  block={{ ...block, props: shown }}
+                  mode={mode}
+                  target="print"
+                  tier="print"
+                  format={formatters}
+                  reportSettled={NOOP}
+                />
+              }
               onChange={(index, value) => dispatch({ type: "change", index, value })}
               onSave={() => void save()}
               onCancel={() => dispatch({ type: "cancel" })}
               onDiscard={() => dispatch({ type: "discard" })}
               onKeepEditing={() => dispatch({ type: "keepEditing" })}
-              onEscape={() => dispatch({ type: "escape" })}
+              onEscape={() => {
+                dispatch({ type: "escape" });
+                return escapeActs(form);
+              }}
             />
           ),
         }

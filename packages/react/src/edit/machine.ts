@@ -71,6 +71,15 @@ export function liveForm(
 }
 
 /**
+ * Esc does something to the form: it answers the discard question or closes a form with no changes. A form with
+ * changes (it never closes on Esc) and one that is saving leave the key alone, so the host's own handler
+ * (a modal around the report) still gets it.
+ */
+export function escapeActs(state: FormState): boolean {
+  return state.open && !state.saving && (state.confirming || !isDirty(state));
+}
+
+/**
  * Save is possible: something changed, every field fits, and neither this save nor another operation
  * (`blocked`: a review action waiting for the host) is running.
  */
@@ -111,9 +120,8 @@ export function formReducer(state: FormState, action: FormAction): FormState {
     case "reset":
       return closedForm;
     case "escape":
-      if (!state.open || state.saving) return state;
+      if (!escapeActs(state)) return state;
       // The question is open: Esc answers it with "keep editing". A form with changes does not close on Esc.
-      if (state.confirming) return { ...state, confirming: false };
-      return isDirty(state) ? state : closedForm;
+      return state.confirming ? { ...state, confirming: false } : closedForm;
   }
 }

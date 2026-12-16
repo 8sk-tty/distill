@@ -6,6 +6,9 @@
 //                document" give the page a new document afterwards (with the edit applied / without it).
 //               "Deliver swapped blocks" puts note-warning where note-info was (the frame at that place gets another
 //               block), "Deliver rewritten document" changes note-info's own text.
+//   mode=slow    like "later", but the handler takes 600 ms to answer.
+//   mode=switch  like "slow", in dashboard mode with note-info and note-warning as the two tabs of a switch: only the
+//                selected tab is mounted, so a click on the other tab unmounts the frame of the block being saved.
 //   mode=during  a new document that does NOT contain the edit (an older fetch landing) reaches the page while the
 //                handler is still working, and then it resolves: the provisional text must not be set, so the block
 //                shows what that document says and not a stale stand-in that nothing would clear.
@@ -27,6 +30,16 @@ window.__provisional = { calls: [] };
 const mode = new URLSearchParams(location.search).get("mode") ?? "later";
 const BASE = allSamples["clean/m3-parts"];
 
+/** BASE with its first two callouts (note-info, note-warning) as the tabs of one switch. */
+function tabbed(): unknown {
+  const copy = structuredClone(BASE) as { root: { children: { children: unknown[] }[] } };
+  const list = copy.root.children[0]!.children;
+  const pair = list.splice(0, 2);
+  list.unshift({ id: "scenario", type: "switch", props: { control: "tabs" }, children: pair });
+  return copy;
+}
+const START = mode === "switch" ? tabbed() : BASE;
+
 /** BASE with the first two callouts of the notes section swapped (a different block at each of the two places). */
 function swapped(): unknown {
   const copy = structuredClone(BASE) as { root: { children: { children: unknown[] }[] } };
@@ -46,8 +59,8 @@ function rewritten(): unknown {
 }
 
 function App() {
-  const [doc, setDoc] = useState<unknown>(BASE);
-  const stored = useRef<unknown>(BASE);
+  const [doc, setDoc] = useState<unknown>(START);
+  const stored = useRef<unknown>(START);
   // The document the host's store holds: edits land here even when the page has not been given it yet.
   const onBlockEdit = useMemo(
     () => async (edit: BlockEdit) => {
@@ -56,7 +69,9 @@ function App() {
       if (!result.ok) throw new Error(result.reason);
       stored.current = result.document;
       if (mode === "during") setDoc(structuredClone(BASE));
-      await new Promise((r) => setTimeout(r, mode === "during" ? 50 : 10));
+      await new Promise((r) =>
+        setTimeout(r, mode === "during" ? 50 : mode === "slow" || mode === "switch" ? 600 : 10),
+      );
     },
     [],
   );
@@ -78,7 +93,7 @@ function App() {
       </p>
       <DistillRenderer
         document={doc}
-        mode="report"
+        mode={mode === "switch" ? "dashboard" : "report"}
         editable
         reviewBadge
         onBlockEdit={onBlockEdit}

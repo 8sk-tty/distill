@@ -1,10 +1,12 @@
 // The edit form that replaces a block's content while it is edited (m3.md 3.17): a labelled textarea per
 // field, the preview of the markdown the block will draw (side by side from the medium tier up, as an
 // edit / preview tab pair below it), the remaining characters, and save / cancel with the discard question
-// in the same place. All state lives in the hook (machine.ts); this part only draws it and routes the keys.
-// Next to the form sits the text the block shows now, hidden on screen and drawn instead of the form when the
-// live screen tree is printed with the form open (styles/print/edit.css).
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+// in the same place. The form's state is the reducer's (machine.ts); this part draws it and routes the keys, and
+// keeps only the edit / preview tab of the narrow layout (a view choice, not form state). The fields stay at the
+// same place in the tree in both layouts, so crossing between them keeps the textarea, its caret and its focus.
+// Next to the form sits a copy of the block as it looks now, hidden on screen and drawn instead of the form when
+// the live screen tree is printed with the form open (styles/print/edit.css).
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { MarkdownContent } from "../blocks/markdown/index.tsx";
 import { interpolate } from "../i18n/index.ts";
 import type { Messages } from "../internal/contracts.ts";
@@ -23,12 +25,15 @@ export interface EditFormProps {
   blockId: string;
   /** A review action is waiting for the host: Save waits for it (it would be refused, silently, otherwise). */
   busy: boolean;
+  /** The block as it looks now (its own component), for print: hidden here, shown instead of the form there. */
+  printed: ReactNode;
   onChange(index: number, value: string): void;
   onSave(): void;
   onCancel(): void;
   onDiscard(): void;
   onKeepEditing(): void;
-  onEscape(): void;
+  /** Esc was pressed; true when the form acted on it (otherwise the key is left to the page). */
+  onEscape(): boolean;
 }
 
 const TEXTAREA =
@@ -49,6 +54,7 @@ export function EditForm({
   tier,
   blockId,
   busy,
+  printed,
   onChange,
   onSave,
   onCancel,
@@ -75,9 +81,11 @@ export function EditForm({
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (composing(event)) return;
     if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onEscape();
+      // Only a key the form used is kept from the page: a host modal around the report closes on the rest.
+      if (onEscape()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
     } else if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       if (saveable) onSave();
@@ -140,16 +148,15 @@ export function EditForm({
           if (saveable) onSave();
         }}
       >
-        {sideBySide ? (
-          <div className="ds:grid ds:grid-cols-2 ds:gap-4">
-            <div className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">{fields}</div>
-            <div className="ds:flex ds:min-w-0 ds:flex-col ds:gap-1">
-              <span className="ds:text-sm ds:font-medium">{messages.editPreview}</span>
-              {preview}
-            </div>
-          </div>
-        ) : (
-          <>
+        {/* One tree for both layouts: the grid / column, the tab strip (narrow only, null otherwise) and the two
+            panels are always children 0, 1 and 2, so the textarea is never remounted when the width crosses the
+            tier. Narrow makes the panels tab panels and hides the one that is not selected. */}
+        <div
+          className={
+            sideBySide ? "ds:grid ds:grid-cols-2 ds:gap-4" : "ds:flex ds:flex-col ds:gap-3"
+          }
+        >
+          {sideBySide ? null : (
             <Tabs
               id={base}
               label={messages.edit}
@@ -160,26 +167,33 @@ export function EditForm({
               value={tab}
               onChange={(id) => setTab(id === "preview" ? "preview" : "source")}
             />
-            {/* Both panels stay mounted (the textarea keeps its caret and undo history); the other is hidden. */}
-            <div
-              role="tabpanel"
-              id={choicePanelId(base, "source")}
-              aria-labelledby={choiceTabId(base, "source")}
-              hidden={tab !== "source"}
-            >
-              {/* The panel itself has no display class: `hidden` only works while nothing sets `display`. */}
-              <div className="ds:flex ds:flex-col ds:gap-3">{fields}</div>
-            </div>
-            <div
-              role="tabpanel"
-              id={choicePanelId(base, "preview")}
-              aria-labelledby={choiceTabId(base, "preview")}
-              hidden={tab !== "preview"}
-            >
+          )}
+          {/* The panels have no display class: `hidden` only works while nothing sets `display`. Both stay
+              mounted (the textarea keeps its caret and undo history); the other is hidden. */}
+          <div
+            role={sideBySide ? undefined : "tabpanel"}
+            id={sideBySide ? undefined : choicePanelId(base, "source")}
+            aria-labelledby={sideBySide ? undefined : choiceTabId(base, "source")}
+            hidden={!sideBySide && tab !== "source"}
+            className="ds:min-w-0"
+          >
+            <div className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">{fields}</div>
+          </div>
+          <div
+            role={sideBySide ? undefined : "tabpanel"}
+            id={sideBySide ? undefined : choicePanelId(base, "preview")}
+            aria-labelledby={sideBySide ? undefined : choiceTabId(base, "preview")}
+            hidden={!sideBySide && tab !== "preview"}
+            className="ds:min-w-0"
+          >
+            <div className="ds:flex ds:min-w-0 ds:flex-col ds:gap-1">
+              {sideBySide ? (
+                <span className="ds:text-sm ds:font-medium">{messages.editPreview}</span>
+              ) : null}
               {preview}
             </div>
-          </>
-        )}
+          </div>
+        </div>
         {state.failed && (
           <p
             role="alert"
@@ -226,13 +240,10 @@ export function EditForm({
           </div>
         )}
       </form>
-      {/* What the block shows now, for print (the form is hidden there). `hidden` keeps it off the screen and
-        out of the accessibility tree; the print stylesheet shows it. */}
-      <div data-distill-edit-print="" hidden dir="auto" className="ds:text-sm ds:wrap-anywhere">
-        <MarkdownContent
-          content={adapter.preview(state.initial)}
-          variant={adapter.previewVariant}
-        />
+      {/* The block as it looks now, for print (the form is hidden there). `hidden` keeps it off the screen and out
+        of the accessibility tree; the print stylesheet shows it. */}
+      <div data-distill-edit-print="" hidden>
+        {printed}
       </div>
     </>
   );

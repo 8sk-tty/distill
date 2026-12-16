@@ -4,8 +4,9 @@
  * The edit UI is never drawn in the print tree (`editable: false`, `target: "print"`), and the Ctrl+P snapshot
  * renders the whole tree as `target: "print"`. These rules are the last guard for the path that does neither: the
  * browser prints the live screen tree while a form is open (button print hides it by CSS, Ctrl+P re-renders).
- * The form replaces the block's content there, so the form is hidden and the text the block shows (a hidden
- * sibling of the form, edit-form.tsx) is drawn in its place: the block does not print empty.
+ * The form replaces the block's content there, so the form is hidden and a copy of the block as it looks now (its
+ * own component, with its tone and frame; a hidden sibling of the form, edit-form.tsx) is drawn in its place: the
+ * block does not print empty.
  * Scoped under `.ds-root` like every rule of the print stylesheet (css.test.ts checks it).
  */
 @layer distill.base {

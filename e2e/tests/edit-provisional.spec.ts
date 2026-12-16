@@ -9,7 +9,7 @@ test.use({ viewport: { width: 1280, height: 900 } });
 
 const note = (page: Page) => page.locator('[data-distill-block="note-info"]');
 
-async function open(page: Page, mode: "later" | "during"): Promise<void> {
+async function open(page: Page, mode: "later" | "during" | "slow" | "switch"): Promise<void> {
   await page.goto(`/edit-provisional.html?mode=${mode}`);
   await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
     timeout: 30_000,
@@ -154,5 +154,49 @@ test.describe("a document that arrives while a form is open", () => {
     await expect(root.locator("aside")).toContainText("Someone else rewrote this.");
     await expect(root.locator("[data-distill-edit-form]")).toHaveCount(0);
     expect(await calls(page)).toHaveLength(0);
+  });
+});
+
+test.describe("a save that is still running when something else happens", () => {
+  test("a document that closes the form under a running save leaves the menu disabled until the host answers", async ({
+    page,
+  }) => {
+    await open(page, "slow");
+    const root = note(page);
+    await root.locator("[data-distill-edit-button]").click();
+    await root.locator("textarea").fill("Saving while the document changes.");
+    await root.locator("[data-distill-edit-save]").click();
+    await page.getByRole("button", { name: "Deliver rewritten document" }).click();
+    // The form is gone (its text was rewritten under it), but the host is still working on the save.
+    await expect(root.locator("[data-distill-edit-form]")).toHaveCount(0);
+    const menu = root.locator("[data-distill-edit-menu]");
+    await expect(menu).toBeDisabled();
+    // The host answers: the save counts as saved (nothing failed), and the menu works again.
+    await expect(root.locator("[data-distill-edit-status]")).toHaveText("Saved");
+    await expect(menu).toBeEnabled();
+    await menu.click();
+    await root.getByRole("button", { name: "Mark as reviewed" }).click();
+    await expect(root.locator("[data-review-status]")).toHaveAttribute(
+      "data-review-status",
+      "reviewed",
+    );
+    await expect(root.locator("[data-distill-edit-status]")).toHaveText("Saved");
+  });
+
+  test("a block that went away while the host worked still shows the saved text when it comes back", async ({
+    page,
+  }) => {
+    await open(page, "switch");
+    const root = note(page);
+    await root.locator("[data-distill-edit-button]").click();
+    await root.locator("textarea").fill("Saved while the page was elsewhere.");
+    await root.locator("[data-distill-edit-save]").click();
+    // Only the selected tab is mounted: the other tab unmounts this block before the host answers.
+    const tabs = page.getByRole("tab");
+    await tabs.nth(1).click();
+    await expect(note(page)).toHaveCount(0);
+    await page.waitForTimeout(900);
+    await tabs.nth(0).click();
+    await expect(note(page).locator("aside")).toContainText("Saved while the page was elsewhere.");
   });
 });

@@ -331,6 +331,103 @@ test.describe(
   },
 );
 
+test.describe("callout edit: the menu and the form", () => {
+  test("opening the form closes an open menu for good: it does not come back after the form closes", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-insight-edit");
+    const root = page.locator(block("callout-ai"));
+    await root.locator("[data-distill-edit-menu]").click();
+    await expect(root.locator("[data-distill-edit-menu-list]")).toBeVisible();
+    // Edit sits inside the buttons' row, so it is no "press outside" for the menu. The list covers the button
+    // here, so the keyboard is the way to it (Shift+Tab from the menu button, then Enter).
+    await page.keyboard.press("Shift+Tab");
+    await expect(root.locator("[data-distill-edit-button]")).toBeFocused();
+    await page.keyboard.press("Enter");
+    const form = root.locator("[data-distill-edit-form]");
+    await expect(form).toBeVisible();
+    await root.locator("[data-distill-edit-cancel]").click();
+    await expect(form).toHaveCount(0);
+    await expect(root.locator("[data-distill-edit-menu-list]")).toHaveCount(0);
+    await expect(root.locator("[data-distill-edit-menu]")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+});
+
+test.describe("callout edit: Esc is left to the host when the form does nothing with it", () => {
+  test("a form with changes lets Esc through (a host modal closes); a form that closes on it keeps it", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-parts");
+    await page.evaluate(() => {
+      const w = window as unknown as { __escSeen: number };
+      w.__escSeen = 0;
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") w.__escSeen += 1;
+      });
+    });
+    const seen = () => page.evaluate(() => (window as unknown as { __escSeen: number }).__escSeen);
+
+    const { form, field } = await openForm(page, "note-info");
+    await field.fill("Changed, so Esc does nothing here.");
+    await field.press("Escape");
+    await expect(form).toBeVisible();
+    expect(await seen()).toBe(1);
+
+    // Back to no changes: Esc closes the form, and the page behind it does not also see the key.
+    await field.fill("Sales grew in every month of the half.");
+    await field.press("Escape");
+    await expect(form).toHaveCount(0);
+    expect(await seen()).toBe(1);
+  });
+});
+
+test.describe("callout edit: the form across layouts", () => {
+  test("crossing between side by side and tabs keeps the same textarea: its text, caret and focus", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-parts", { editable: "1" }, { width: undefined });
+    const { form, field } = await openForm(page, "note-info");
+    await expect(form.getByRole("tab")).toHaveCount(0);
+    await field.fill("Typed before the window changed.");
+    await field.evaluate((el) => {
+      (el as HTMLTextAreaElement & { __kept?: string }).__kept = "same node";
+      el.focus();
+      (el as HTMLTextAreaElement).setSelectionRange(5, 5);
+    });
+    const kept = () =>
+      form
+        .locator("textarea")
+        .first()
+        .evaluate((el) => ({
+          kept: (el as HTMLTextAreaElement & { __kept?: string }).__kept,
+          value: (el as HTMLTextAreaElement).value,
+          focused: document.activeElement === el,
+          caret: (el as HTMLTextAreaElement).selectionStart,
+        }));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(form.getByRole("tab")).toHaveCount(2);
+    expect(await kept()).toEqual({
+      kept: "same node",
+      value: "Typed before the window changed.",
+      focused: true,
+      caret: 5,
+    });
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(form.getByRole("tab")).toHaveCount(0);
+    expect(await kept()).toEqual({
+      kept: "same node",
+      value: "Typed before the window changed.",
+      focused: true,
+      caret: 5,
+    });
+  });
+});
+
 test.describe("callout edit: a review action and the form", () => {
   test("while a review action waits for the host, Save is disabled; it works once the action is done", async ({
     page,
@@ -388,7 +485,7 @@ test.describe("callout edit: where it is not shown", () => {
     });
   }
 
-  test("emulated print media hides the edit button and an open form, and draws the block's text in its place", async ({
+  test("emulated print media hides the edit button and an open form, and draws the block as it looks in its place", async ({
     page,
   }) => {
     await open(page, "clean/m3-parts");
@@ -403,6 +500,24 @@ test.describe("callout edit: where it is not shown", () => {
     await expect(printed).toBeVisible();
     await expect(printed).toContainText("Sales grew in every month of the half.");
     await expect(printed).not.toContainText("Typed but not saved.");
+  });
+
+  test("the printed copy of an open form is the block as it looks, tone and frame included", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-parts");
+    const info = await openForm(page, "note-info");
+    await info.field.fill("Typed but not saved.");
+    const warning = await openForm(page, "note-warning");
+    await page.emulateMedia({ media: "print" });
+    // A text callout and a markdown one, each with its own tone: the callout frame, not a bare paragraph.
+    const infoCopy = info.root.locator("[data-distill-edit-print]");
+    await expect(infoCopy.locator('aside[role="note"][data-tone="info"]')).toBeVisible();
+    await expect(infoCopy).toContainText("Sales grew in every month of the half.");
+    await expect(infoCopy).not.toContainText("Typed but not saved.");
+    const warningCopy = warning.root.locator("[data-distill-edit-print]");
+    await expect(warningCopy.locator('aside[role="note"][data-tone="warning"]')).toBeVisible();
+    await expect(warningCopy).toContainText("Cost grew");
   });
 });
 
