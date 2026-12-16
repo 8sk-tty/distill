@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
+import { registerOmittedUnknown } from "../src/data/columns.ts";
 import { decideSettle, requestRows } from "../src/blocks/table/logic.ts";
 import {
   DATE_COLUMN_WIDTH_PX,
@@ -287,6 +288,13 @@ describe("print variant", () => {
       target: "print",
     });
     expect(html).toContain("500 more rows");
+  });
+  test("a cursor dataset without a total says that rows are omitted, with no count", () => {
+    const data = print({ rows: makeRows(2), total: 2, omitted: 1 });
+    registerOmittedUnknown(data);
+    const { html } = render(data, { target: "print" });
+    expect(html).toContain(messages.rowsOmittedUnknown);
+    expect(html).not.toContain("1 more row");
   });
   test("the omitted count goes through format.number: digit grouping of the document locale", () => {
     const data = print({ rows: makeRows(2), total: 1_234_567, omitted: 1_234_067 });

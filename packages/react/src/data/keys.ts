@@ -47,6 +47,7 @@ export function consumerKey(request: DataRequest): string {
     max,
     filtersKey(request.filters),
     transformKey(request.transform),
+    request.cursor === true,
   ]);
 }
 

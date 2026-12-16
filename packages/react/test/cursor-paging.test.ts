@@ -1,0 +1,641 @@
+// M3 D1 (m3.md 3.19): cursor paging in the data layer. A `paging: "cursor"` ref dataset is read with
+// `cursorResolvers[sourceKey]`, one page after the other, each asked with the `nextCursor` of the one
+// before. The store keeps the cursor that fetched every page, so an evicted page can be asked again.
+// No DOM: the table on top of this is checked by e2e/tests/cursor-paging.spec.ts.
+import { describe, expect, test } from "bun:test";
+import type { DatasetEntry } from "@8sk-tty/distill-schema";
+import { omittedUnknownOf } from "../src/data/columns.ts";
+import { consumerKey } from "../src/data/keys.ts";
+import { createDataStore } from "../src/data/store.ts";
+import type { DataStoreOptions } from "../src/internal/contracts.ts";
+import { detectMissingResolver } from "../src/renderer/request.ts";
+import type {
+  CursorResolver,
+  CursorResolverQuery,
+  CursorResolverResult,
+  PrintDatasetState,
+  RefDatasetState,
+  RendererDiagnostic,
+} from "../src/types.ts";
+import {
+  fakeResolver,
+  makeRows,
+  manualScheduler,
+  ok,
+  ORDER_COLUMNS,
+  refEntry,
+  request,
+  tick,
+} from "./data-helpers.ts";
+
+const cursorEntry = (sourceKey = "audit"): DatasetEntry =>
+  ok({ type: "ref", sourceKey, columns: ORDER_COLUMNS, paging: "cursor" });
+
+interface CursorCall {
+  query: CursorResolverQuery;
+  readonly aborted: boolean;
+  /** Resolve with `rows` rows (default: a full page) and the given cursor (default: the next page's). */
+  resolve(result?: Partial<CursorResolverResult> & { count?: number }): void;
+  resolveRaw(result: unknown): void;
+  reject(error?: unknown): void;
+}
+
+/** Cursor "c<n>" asks for page n; a page is `pageSize` rows unless `count` says otherwise. */
+function setup(init: { cursorResolvers?: Record<string, CursorResolver> | null } = {}) {
+  const calls: CursorCall[] = [];
+  const resolver: CursorResolver = (query) =>
+    new Promise<CursorResolverResult>((resolve, reject) => {
+      const page = query.cursor === undefined ? 0 : Number(query.cursor.slice(1));
+      const call: CursorCall = {
+        query,
+        get aborted() {
+          return query.signal.aborted;
+        },
+        resolve(result = {}) {
+          const count = result.count ?? query.pageSize;
+          resolve({
+            rows: result.rows ?? makeRows(page * query.pageSize, page * query.pageSize + count),
+            nextCursor:
+              "nextCursor" in result ? (result.nextCursor as string | null) : `c${page + 1}`,
+            ...(result.total !== undefined ? { total: result.total } : {}),
+          });
+        },
+        resolveRaw: (result) => resolve(result as CursorResolverResult),
+        reject: (error = new Error("boom")) => reject(error),
+      };
+      calls.push(call);
+      query.signal.addEventListener("abort", () =>
+        reject(new DOMException("aborted", "AbortError")),
+      );
+    });
+  const scheduler = manualScheduler();
+  const reports: RendererDiagnostic[] = [];
+  const errors: unknown[] = [];
+  const options: DataStoreOptions = {
+    datasets: { audit: cursorEntry(), orders: refEntry("audit") },
+    resolvers: {},
+    ...(init.cursorResolvers === null
+      ? {}
+      : { cursorResolvers: init.cursorResolvers ?? { audit: resolver } }),
+    onResolverError: (_b, _s, error) => void errors.push(error),
+    report: (d) => void reports.push(d),
+  };
+  const store = createDataStore(options, { scheduler });
+  const mount = (extra: Parameters<typeof request>[0] = {}) => {
+    const consumer = store.createConsumer(request({ datasetKey: "audit", cursor: true, ...extra }));
+    const off = consumer.subscribe(() => {});
+    return {
+      consumer,
+      off,
+      state: () => consumer.read() as RefDatasetState,
+      print: (maxRows = 500) => consumer.read("print", maxRows) as PrintDatasetState,
+      snapshot: (maxRows = 500) => consumer.read("snapshot", maxRows) as PrintDatasetState,
+    };
+  };
+  return { store, calls, reports, errors, options, scheduler, mount };
+}
+
+describe("screen: reads from the start, the next page when the last loaded row is asked for", () => {
+  test("the first call has no cursor; it carries pageSize, sort, filters and purpose screen", async () => {
+    const s = setup();
+    const m = s.mount({
+      sort: [{ field: "n", dir: "desc" }],
+      filters: [
+        { id: "f", type: "select", conditions: [{ field: "id", op: "eq", value: "x" }] },
+      ] as never,
+    });
+    expect(s.calls.length).toBe(1);
+    const q = s.calls[0]?.query;
+    expect(q?.cursor).toBeUndefined();
+    expect("cursor" in (q ?? {})).toBe(false);
+    expect(q?.pageSize).toBe(100);
+    expect(q?.purpose).toBe("screen");
+    expect(q?.sourceKey).toBe("audit");
+    expect(q?.sort).toEqual([{ field: "n", dir: "desc" }]);
+    expect(q?.filters?.length).toBe(1);
+    expect(m.state().status).toBe("loading");
+    expect(m.state().total).toBeUndefined();
+  });
+
+  test("without a total: rows read + one loading row, and only ONE next page is asked for, only when needed", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    expect(m.state().status).toBe("ready");
+    expect(m.state().total).toBe(101); // 100 read + 1 loading row
+    expect(m.state().getRow(99)).toMatchObject({ state: "loaded" });
+    expect(m.state().getRow(100)).toEqual({ state: "pending" });
+    expect(s.calls.length).toBe(1); // the last row is not asked for yet
+    m.state().ensureRange(90, 101); // the last loaded row and the loading row are visible
+    expect(s.calls.length).toBe(2);
+    expect(s.calls[1]?.query.cursor).toBe("c1");
+    s.calls[1]?.resolve();
+    await tick();
+    expect(m.state().total).toBe(201);
+    expect(m.state().getRow(150)).toMatchObject({ state: "loaded" });
+    expect(s.calls.length).toBe(2); // the window is on page 1 now, the end of what is read is page 2
+  });
+
+  test("the loading is sequential: a jump far down gets one page at a time, as the virtual total grows", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    // The window is clamped to the virtual total (101 rows: page 1), so the table asks again after
+    // every page, as its scroll position now sits beyond the end.
+    for (let i = 1; i <= 10; i++) {
+      m.state().ensureRange(1000, 1010);
+      expect(s.calls.length).toBe(i + 1);
+      expect(s.calls.filter((c) => !c.aborted).length).toBe(i + 1);
+      expect(s.calls.at(-1)?.query.cursor).toBe(`c${i}`);
+      s.calls.at(-1)?.resolve();
+      await tick();
+    }
+    expect(m.state().total).toBe(1101);
+    expect(s.calls.length).toBe(11);
+  });
+
+  test("a result total sets the row count", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ total: 1234 });
+    await tick();
+    expect(m.state().total).toBe(1234);
+    expect(m.state().status).toBe("ready");
+  });
+
+  test("nextCursor null ends the data: the total is exactly what was read", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ total: 9999 });
+    await tick();
+    m.state().ensureRange(100, 110);
+    s.calls[1]?.resolve({ count: 30, nextCursor: null });
+    await tick();
+    expect(m.state().total).toBe(130); // the end overrules an announced total
+    expect(m.state().getRow(129)).toMatchObject({ state: "loaded" });
+    expect(m.state().getRow(130)).toEqual({ state: "pending" });
+    m.state().ensureRange(120, 140);
+    expect(s.calls.length).toBe(2); // nothing is asked for after the end
+  });
+
+  test("an empty dataset: the first page has no rows and no next cursor", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ count: 0, nextCursor: null });
+    await tick();
+    expect(m.state().status).toBe("empty");
+    expect(m.state().total).toBe(0);
+  });
+
+  test("a page that is evicted is asked again with the cursor that fetched it", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    for (let page = 1; page <= 5; page++) {
+      m.state().ensureRange(page * 100, page * 100 + 5);
+      s.calls.at(-1)?.resolve();
+      await tick();
+    }
+    expect(s.calls.length).toBe(6);
+    m.state().ensureRange(500, 505); // pages 0..2 leave the kept margin
+    expect(m.state().getRow(150)).toEqual({ state: "pending" });
+    m.state().ensureRange(100, 110);
+    expect(s.calls.length).toBe(7);
+    expect(s.calls[6]?.query.cursor).toBe("c1");
+    s.calls[6]?.resolve();
+    await tick();
+    expect(m.state().getRow(150)).toMatchObject({ state: "loaded" });
+    // page 0 has no cursor, whatever happened to the pages after it
+    m.state().ensureRange(0, 5);
+    expect(s.calls[7]?.query.cursor).toBeUndefined();
+    expect(s.calls.length).toBe(8);
+  });
+
+  test("a sort or filter change starts over and aborts the previous request", async () => {
+    const s = setup();
+    const a = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    a.state().ensureRange(100, 110);
+    const inFlight = s.calls[1];
+    expect(inFlight?.aborted).toBe(false);
+    a.off(); // the block re-renders with the new sort: the old consumer goes ...
+    const b = s.mount({ sort: [{ field: "n", dir: "asc" }] }); // ... and a new one comes
+    s.scheduler.flush();
+    expect(inFlight?.aborted).toBe(true);
+    expect(s.calls.at(-1)?.query.cursor).toBeUndefined();
+    expect(s.calls.at(-1)?.query.sort).toEqual([{ field: "n", dir: "asc" }]);
+    expect(b.state().status).toBe("loading");
+  });
+
+  test("a late page of the old sort never reaches the new one", async () => {
+    const s = setup();
+    const a = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    a.state().ensureRange(100, 110);
+    const late = s.calls[1];
+    a.off();
+    const b = s.mount({ sort: [{ field: "n", dir: "asc" }] });
+    s.scheduler.flush();
+    late?.resolve();
+    await tick();
+    s.calls.at(-1)?.resolve();
+    await tick();
+    expect(b.state().total).toBe(101);
+    expect(b.state().getRow(0)).toMatchObject({ state: "loaded" });
+  });
+});
+
+describe("cursor_invalid and cursor_repeated stop the reading and offer a retry", () => {
+  async function atSecondPage() {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    m.state().ensureRange(100, 110);
+    return { s, m };
+  }
+  const codes = (s: ReturnType<typeof setup>) => s.reports.map((d) => d.code);
+
+  test("a nextCursor that is a number", async () => {
+    const { s, m } = await atSecondPage();
+    s.calls[1]?.resolve({ nextCursor: 5 as never });
+    await tick();
+    expect(codes(s)).toEqual(["cursor_invalid"]);
+    expect(m.state().getRow(100)).toMatchObject({ state: "failed" });
+    expect(s.errors.length).toBe(0); // reported once, as the diagnostic
+    // nothing more is asked for
+    m.state().ensureRange(150, 200);
+    expect(s.calls.length).toBe(2);
+  });
+
+  test("a missing nextCursor is not a string either", async () => {
+    const { s, m } = await atSecondPage();
+    s.calls[1]?.resolveRaw({ rows: makeRows(100, 200) });
+    await tick();
+    expect(codes(s)).toEqual(["cursor_invalid"]);
+    expect(m.state().getRow(100)).toMatchObject({ state: "failed" });
+  });
+
+  test("a nextCursor of 4096 characters is fine, 4097 is not", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ nextCursor: "c1".padEnd(4096, "x") });
+    await tick();
+    expect(codes(s)).toEqual([]);
+    m.state().ensureRange(100, 110);
+    s.calls[1]?.resolve({ nextCursor: "y".repeat(4097) });
+    await tick();
+    expect(codes(s)).toEqual(["cursor_invalid"]);
+  });
+
+  test("retry asks the SAME page again (same cursor, new signal); a good answer continues", async () => {
+    const { s, m } = await atSecondPage();
+    s.calls[1]?.resolve({ nextCursor: 7 as never });
+    await tick();
+    const failed = s.calls[1];
+    m.state().retry();
+    expect(s.calls.length).toBe(3);
+    expect(s.calls[2]?.query.cursor).toBe("c1");
+    expect(s.calls[2]?.query.signal).not.toBe(failed?.query.signal);
+    s.calls[2]?.resolve();
+    await tick();
+    expect(m.state().getRow(150)).toMatchObject({ state: "loaded" });
+    expect(m.state().total).toBe(201);
+  });
+
+  test("the same cursor again is cursor_repeated", async () => {
+    const { s, m } = await atSecondPage();
+    s.calls[1]?.resolve({ nextCursor: "c1" }); // page 1 was asked with c1 and answers c1
+    await tick();
+    expect(codes(s)).toEqual(["cursor_repeated"]);
+    expect(m.state().getRow(100)).toMatchObject({ state: "failed" });
+  });
+
+  test("a loop through the whole chain (A, B, A) is cursor_repeated", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ nextCursor: "A" });
+    await tick();
+    m.state().ensureRange(100, 110);
+    s.calls[1]?.resolve({ nextCursor: "B" });
+    await tick();
+    m.state().ensureRange(200, 210);
+    expect(s.calls[2]?.query.cursor).toBe("B");
+    s.calls[2]?.resolve({ nextCursor: "A" });
+    await tick();
+    expect(codes(s)).toEqual(["cursor_repeated"]);
+    m.state().ensureRange(300, 310);
+    expect(s.calls.length).toBe(3);
+  });
+
+  test("a refetch of an evicted page is not a repeat of its own cursor", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    for (let page = 1; page <= 5; page++) {
+      m.state().ensureRange(page * 100, page * 100 + 5);
+      s.calls.at(-1)?.resolve();
+      await tick();
+    }
+    m.state().ensureRange(500, 505);
+    m.state().ensureRange(100, 110);
+    s.calls.at(-1)?.resolve(); // answers c2 again, as it did the first time
+    await tick();
+    expect(codes(s)).toEqual([]);
+    expect(m.state().getRow(150)).toMatchObject({ state: "loaded" });
+  });
+
+  test("a page that is not full while a nextCursor follows fails as a resolver error, not as a cursor one", async () => {
+    const { s, m } = await atSecondPage();
+    s.calls[1]?.resolve({ count: 40 });
+    await tick();
+    expect(codes(s)).toEqual([]);
+    expect(s.errors.length).toBe(1);
+    expect(m.state().getRow(100)).toMatchObject({ state: "failed" });
+  });
+
+  test("a rejected page is a failed page that retry() asks for again", async () => {
+    const { s, m } = await atSecondPage();
+    s.calls[1]?.reject(new Error("down"));
+    await tick();
+    expect(s.errors.length).toBe(1);
+    expect(m.state().getRow(100)).toMatchObject({ state: "failed" });
+    m.state().retry();
+    expect(s.calls[2]?.query.cursor).toBe("c1");
+  });
+
+  test("a result that is not an object or has no rows fails the page", async () => {
+    const { s, m } = await atSecondPage();
+    s.calls[1]?.resolveRaw(null);
+    await tick();
+    expect(m.state().getRow(100)).toMatchObject({ state: "failed" });
+    expect(s.errors.length).toBe(1);
+  });
+
+  test("a total that is not a number is ignored, not an error", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolveRaw({ rows: makeRows(0, 100), nextCursor: "c1", total: "many" });
+    await tick();
+    expect(m.state().total).toBe(101);
+    expect(s.errors.length).toBe(0);
+  });
+});
+
+describe("print: reads until nextCursor is null or maxRows", () => {
+  test("up to maxRows: pages one at a time with purpose print; the rest is omitted without a count", async () => {
+    const s = setup();
+    const m = s.mount({ purpose: "print", maxRows: 250 });
+    expect(m.print(250).status).toBe("loading");
+    for (let i = 0; i < 3; i++) {
+      expect(s.calls.length).toBe(i + 1); // one request at a time: each needs the cursor of the one before
+      expect(s.calls[i]?.query.purpose).toBe("print");
+      expect(s.calls[i]?.query.cursor).toBe(i === 0 ? undefined : `c${i}`);
+      s.calls[i]?.resolve();
+      await tick();
+    }
+    const state = m.print(250);
+    expect(state.status).toBe("ready");
+    expect(state.rows.length).toBe(250);
+    expect(state.omitted).toBeGreaterThan(0);
+    expect(omittedUnknownOf(state)).toBe(true);
+    expect(s.calls.length).toBe(3);
+  });
+
+  test("a total makes the omitted count exact", async () => {
+    const s = setup();
+    const m = s.mount({ purpose: "print", maxRows: 150 });
+    s.calls[0]?.resolve({ total: 1000 });
+    await tick();
+    s.calls[1]?.resolve({ total: 1000 });
+    await tick();
+    const state = m.print(150);
+    expect(state.rows.length).toBe(150);
+    expect(state.total).toBe(1000);
+    expect(state.omitted).toBe(850);
+    expect(omittedUnknownOf(state)).toBe(false);
+  });
+
+  test("the data ends before maxRows: everything, nothing omitted", async () => {
+    const s = setup();
+    const m = s.mount({ purpose: "print", maxRows: 500 });
+    s.calls[0]?.resolve();
+    await tick();
+    s.calls[1]?.resolve({ count: 20, nextCursor: null });
+    await tick();
+    const state = m.print(500);
+    expect(state.status).toBe("ready");
+    expect(state.rows.length).toBe(120);
+    expect(state.total).toBe(120);
+    expect(state.omitted).toBe(0);
+    expect(omittedUnknownOf(state)).toBe(false);
+    expect(state.complete).toBe(true);
+  });
+
+  test("maxRows 0 reads the first page only", async () => {
+    const s = setup();
+    const m = s.mount({ purpose: "print", maxRows: 0 });
+    s.calls[0]?.resolve({ total: 700 });
+    await tick();
+    const state = m.print(0);
+    expect(s.calls.length).toBe(1);
+    expect(state.rows.length).toBe(0);
+    expect(state.omitted).toBe(700);
+  });
+
+  test("a bad cursor, or a failing page, makes the print tree an error (no retry in print)", async () => {
+    const s = setup();
+    const m = s.mount({ purpose: "print", maxRows: 500 });
+    s.calls[0]?.resolve({ nextCursor: "c1" });
+    await tick();
+    s.calls[1]?.resolve({ nextCursor: "c1" }); // repeated
+    await tick();
+    expect(s.reports.map((d) => d.code)).toEqual(["cursor_repeated"]);
+    expect(m.print(500).status).toBe("error");
+    s.scheduler.flush();
+    expect(s.calls.length).toBe(2);
+  });
+
+  test("Ctrl+P (snapshot) shows the rows that are already loaded and asks for nothing", async () => {
+    const s = setup();
+    const screen = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    screen.state().ensureRange(100, 110);
+    s.calls[1]?.resolve();
+    await tick();
+    const calls = s.calls.length;
+    const snap = screen.snapshot(500);
+    expect(snap.rows.length).toBe(200);
+    expect(snap.complete).toBe(false);
+    expect(snap.omitted).toBeGreaterThan(0);
+    expect(omittedUnknownOf(snap)).toBe(true);
+    expect(s.calls.length).toBe(calls);
+  });
+});
+
+describe("CSV export: purpose export, to the end", () => {
+  const collect = (s: ReturnType<typeof setup>, over: Record<string, unknown> = {}) =>
+    s.store.collectRows("audit", { cap: 1000, ...over } as never);
+
+  test("reads every page with purpose export and no total needed", async () => {
+    const s = setup();
+    const done = collect(s);
+    for (let i = 0; i < 3; i++) {
+      await tick();
+      expect(s.calls[i]?.query.purpose).toBe("export");
+      expect(s.calls[i]?.query.cursor).toBe(i === 0 ? undefined : `c${i}`);
+      s.calls[i]?.resolve(i === 2 ? { count: 5, nextCursor: null } : {});
+    }
+    const result = await done;
+    expect(result.rows.length).toBe(205);
+    expect(result.total).toBe(205);
+    expect(result.truncated).toBe(false);
+  });
+
+  test("the cap cuts the rows; a total that is not known counts the rows read and says truncated", async () => {
+    const s = setup();
+    const done = collect(s, { cap: 150 });
+    await tick();
+    s.calls[0]?.resolve();
+    await tick();
+    s.calls[1]?.resolve();
+    const result = await done;
+    expect(result.rows.length).toBe(150);
+    expect(result.truncated).toBe(true);
+    expect(s.calls.length).toBe(2);
+  });
+
+  test("a total makes truncated exact", async () => {
+    const s = setup();
+    const done = collect(s, { cap: 100 });
+    await tick();
+    s.calls[0]?.resolve({ total: 700 });
+    const result = await done;
+    expect(result.rows.length).toBe(100);
+    expect(result.total).toBe(700);
+    expect(result.truncated).toBe(true);
+  });
+
+  test("a repeated cursor stops the export with an error and reports cursor_repeated", async () => {
+    const s = setup();
+    const done = collect(s);
+    await tick();
+    s.calls[0]?.resolve({ nextCursor: "A" });
+    await tick();
+    s.calls[1]?.resolve({ nextCursor: "A" });
+    await expect(done).rejects.toThrow();
+    expect(s.reports.map((d) => d.code)).toEqual(["cursor_repeated"]);
+  });
+
+  test("an abort rejects at once, even if the resolver ignores its signal", async () => {
+    const s = setup();
+    const ac = new AbortController();
+    const done = collect(s, { signal: ac.signal });
+    await tick();
+    ac.abort();
+    await expect(done).rejects.toThrow();
+  });
+
+  test("the sort and the filters of the screen go to the export", async () => {
+    const s = setup();
+    const done = collect(s, {
+      sort: [{ field: "n", dir: "desc" }],
+      filters: [{ field: "id", op: "eq", value: "x" }],
+    });
+    await tick();
+    expect(s.calls[0]?.query.sort).toEqual([{ field: "n", dir: "desc" }]);
+    expect(s.calls[0]?.query.filters?.length).toBe(1);
+    s.calls[0]?.resolve({ count: 1, nextCursor: null });
+    await done;
+  });
+
+  test("an inline dataset exports every row (A-14: the transform is not applied)", async () => {
+    const s = setup();
+    const store = createDataStore(
+      {
+        ...s.options,
+        datasets: { t: ok({ type: "inline", columns: ORDER_COLUMNS, rows: makeRows(0, 7) }) },
+      },
+      { scheduler: manualScheduler() },
+    );
+    const result = await store.collectRows("t", { cap: 1000 } as never);
+    expect(result.rows.length).toBe(7);
+  });
+});
+
+describe("resolvers: a cursor dataset uses cursorResolvers only", () => {
+  test("no cursor resolver: resolver_missing, no call to a page resolver of the same sourceKey", async () => {
+    const page = fakeResolver();
+    const s = setup({ cursorResolvers: null });
+    const reports: RendererDiagnostic[] = [];
+    const store = createDataStore(
+      { ...s.options, resolvers: { audit: page.resolver }, report: (d) => void reports.push(d) },
+      { scheduler: manualScheduler() },
+    );
+    const c = store.createConsumer(request({ datasetKey: "audit", cursor: true }));
+    c.subscribe(() => {});
+    await tick();
+    expect(page.calls.length).toBe(0);
+    expect(reports.map((d) => d.code)).toEqual(["resolver_missing"]);
+    expect((c.read() as RefDatasetState).status).toBe("error");
+  });
+
+  test("a cursor resolver that arrives later restarts the failed first page", async () => {
+    const s = setup({ cursorResolvers: null });
+    const m = s.mount();
+    await tick();
+    expect(m.state().status).toBe("error");
+    const late = setup();
+    s.store.setOptions({
+      ...s.options,
+      cursorResolvers: { audit: late.options.cursorResolvers?.audit as CursorResolver },
+    });
+    await tick();
+    expect(late.calls.length).toBe(1);
+    late.calls[0]?.resolve();
+    await tick();
+    expect(m.state().status).toBe("ready");
+  });
+
+  test("a page dataset and a cursor dataset of one sourceKey do not share pages", async () => {
+    const page = fakeResolver();
+    const s = setup();
+    const store = createDataStore(
+      { ...s.options, resolvers: { audit: page.resolver } },
+      { scheduler: manualScheduler() },
+    );
+    const a = store.createConsumer(request({ datasetKey: "audit", cursor: true }));
+    const b = store.createConsumer(request({ blockId: "b2", datasetKey: "orders" }));
+    a.subscribe(() => {});
+    b.subscribe(() => {});
+    await tick();
+    expect(s.calls.length).toBe(1);
+    expect(page.calls.length).toBe(1);
+  });
+
+  test("detectMissingResolver: a cursor dataset is judged by the cursor keys", () => {
+    const document = {
+      datasets: { audit: cursorEntry(), orders: refEntry("orders") },
+    } as never;
+    const block = (dataset: string) => ({ id: "b", type: "table", dataset }) as never;
+    expect(detectMissingResolver(document, block("audit"), new Set(["audit"]))).toBeDefined();
+    expect(
+      detectMissingResolver(document, block("audit"), new Set(), new Set(["audit"])),
+    ).toBeUndefined();
+    expect(
+      detectMissingResolver(document, block("orders"), new Set(), new Set(["orders"])),
+    ).toBeDefined();
+    expect(detectMissingResolver(document, block("orders"), new Set(["orders"]))).toBeUndefined();
+  });
+
+  test("consumerKey tells a cursor request from a page one", () => {
+    expect(consumerKey(request({ cursor: true }))).not.toBe(consumerKey(request()));
+  });
+});
