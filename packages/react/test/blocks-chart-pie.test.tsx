@@ -1,6 +1,8 @@
 // Pie / donut (m3.md 3.10): the slices, the percent (only from `percentField`, never computed), the centre value,
 // and the markup of the chart block for them. Pure parts are tested directly, the rest with react-dom/server.
 import { describe, expect, test } from "bun:test";
+import type { BlockNode } from "@8sk-tty/distill-schema";
+import { blockFieldPath } from "../src/blocks/diagnostic-path.ts";
 import {
   buildPieSlices,
   pieColorIndices,
@@ -226,19 +228,40 @@ describe("pieSkippedDiagnostic (m3.md 3.10: rows that are not drawn)", () => {
   test("no skipped row, no diagnostic", () => {
     expect(pieSkippedDiagnostic("pie", 0)).toBeUndefined();
   });
-  test("skipped rows: one warning for the block that names it and how many rows", () => {
+  // The block does not know its document path: `useBlockDiagnostic` / `blockFieldPath` turn the field below the
+  // block into the parser's node path (["root", "children", 0, "props", ...]), so the input carries `field` only.
+  test("skipped rows: the code, the field below the block, and a message that names the block and the count", () => {
     const d = pieSkippedDiagnostic("region-share", 3);
-    expect(d).toMatchObject({
-      code: "chart_value_skipped",
-      severity: "warning",
-      category: "semantic",
-      blockId: "region-share",
-    });
-    expect(d?.path).toEqual(["blocks", "region-share", "props", "series", 0, "field"]);
+    expect(d?.code).toBe("chart_value_skipped");
+    expect(d?.field).toEqual(["props", "series", 0, "field"]);
+    expect(d?.message).toContain("region-share");
     expect(d?.message).toContain("3");
+    expect(d).not.toHaveProperty("path");
   });
-  test("two blocks do not share a path (the renderer dedupes by code + path)", () => {
-    expect(pieSkippedDiagnostic("a", 1)?.path).not.toEqual(pieSkippedDiagnostic("b", 1)?.path);
+  test("the path it ends up with is the parser's node path, never a top-level blocks key", () => {
+    const node = (id: string, type: string, path: string) => ({
+      status: "ok",
+      path,
+      block: { id, type },
+      children: [],
+    });
+    const root = {
+      ...node("root", "grid", "root"),
+      children: [
+        node("a", "markdown", "root.children[0]"),
+        node("region-share", "chart", "root.children[1]"),
+      ],
+    } as unknown as BlockNode;
+    const d = pieSkippedDiagnostic("region-share", 1);
+    expect(blockFieldPath(root, "region-share", ...(d?.field ?? []))).toEqual([
+      "root",
+      "children",
+      1,
+      "props",
+      "series",
+      0,
+      "field",
+    ]);
   });
   test("buildPieSlices counts null, 0, negative and non-numeric rows as skipped", () => {
     const rows = [
