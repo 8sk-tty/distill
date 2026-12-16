@@ -201,6 +201,8 @@ export interface Messages {
   /** Characters left / over in an edit field that has a limit. `{count}` */
   charsRemaining: string;
   charsOver: string;
+  /** A list field (insight highlights / concerns) has more items than allowed. `{max}` */
+  itemsOver: string;
   /** Confirmation when cancelling an edit that has changes, and its two buttons. */
   discardChanges: string;
   discardConfirm: string;

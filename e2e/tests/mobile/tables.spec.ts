@@ -1,6 +1,6 @@
 // Tables on a phone (M3 T4, m3.md 3.11): at the narrow tier a table is a list of cards, with the group headings
 // as list items between them and the row detail under its card. samples/clean/m3-tables.json at 390 px.
-// The tables with `transform.pick` (late-only) and a cursor (audit-table) are D1's: nothing here reads them.
+// The tables with `transform.pick` (late-only) and a cursor (audit-table) are read by e2e/tests/cursor-paging.spec.ts: nothing here reads them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";

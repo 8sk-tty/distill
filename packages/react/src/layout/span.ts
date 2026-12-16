@@ -61,3 +61,32 @@ export function widthFor(layout: Layout | undefined, mode: EffectiveMode, tier: 
   if (mode === "report" || tier === "print") return span <= 6 ? FLOW_HALF : FLOW_FULL;
   return gridSpan(span);
 }
+
+/** How tall a grid cell is (m3.md 3.16): `rowSpan` rows, and at least `minHeight` px. */
+export interface CellExtent {
+  rowSpan: number;
+  minHeight: number;
+}
+
+const NO_EXTENT: CellExtent = Object.freeze({ rowSpan: 1, minHeight: 0 });
+
+const wholeIn = (value: unknown, min: number, max: number, fallback: number): number =>
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.trunc(value)))
+    : fallback;
+
+/** True where `rowSpan` / `minHeight` apply: the dashboard on screen at medium and wide widths. */
+export const hasExtent = (mode: EffectiveMode, tier: Tier): boolean =>
+  mode === "dashboard" && (tier === "wide" || tier === "medium");
+
+/**
+ * `layout.rowSpan` (integer 1-6, default 1) and `layout.minHeight` (integer 0-1200 px, default 0) of a
+ * block, for the dashboard on screen at medium / wide only. Report, narrow and every print path ignore
+ * them (the print tier is a flow whatever the mode prop says), so they get `rowSpan 1, minHeight 0`.
+ * A hand-built value outside the schema's range is clamped, never trusted.
+ */
+export function extentFor(layout: Layout | undefined, mode: EffectiveMode, tier: Tier): CellExtent {
+  if (!hasExtent(mode, tier)) return NO_EXTENT;
+  const { rowSpan, minHeight } = resolveLayout(layout, mode, tier);
+  return { rowSpan: wholeIn(rowSpan, 1, 6, 1), minHeight: wholeIn(minHeight, 0, 1200, 0) };
+}

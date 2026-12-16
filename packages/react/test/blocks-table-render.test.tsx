@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
+import { registerOmittedUnknown } from "../src/data/columns.ts";
 import { decideSettle, requestRows } from "../src/blocks/table/logic.ts";
 import {
   DATE_COLUMN_WIDTH_PX,
@@ -288,6 +289,13 @@ describe("print variant", () => {
     });
     expect(html).toContain("500 more rows");
   });
+  test("a cursor dataset without a total says that rows are omitted, with no count", () => {
+    const data = print({ rows: makeRows(2), total: 2, omitted: 1 });
+    registerOmittedUnknown(data);
+    const { html } = render(data, { target: "print" });
+    expect(html).toContain(messages.rowsOmittedUnknown);
+    expect(html).not.toContain("1 more row");
+  });
   test("the omitted count goes through format.number: digit grouping of the document locale", () => {
     const data = print({ rows: makeRows(2), total: 1_234_567, omitted: 1_234_067 });
     expect(render(data, { target: "print" }).html).toContain("1,234,067 more rows");
@@ -308,6 +316,15 @@ describe("print variant", () => {
       messages.printLoadedRowsOnly,
     );
     expect(render(print(), { target: "print" }).html).not.toContain(messages.printLoadedRowsOnly);
+  });
+  test("a Ctrl+P snapshot taken before any row was loaded says the rows were not loaded, not a skeleton", () => {
+    const { html } = render(print({ status: "loading", complete: false, rows: [], total: 0 }), {
+      target: "print",
+    });
+    expect(html).toContain(messages.printNotLoaded);
+    expect(html).not.toContain(messages.loading);
+    expect(html).not.toContain('aria-busy="true"');
+    expect(html).not.toContain(messages.empty);
   });
   test("empty / loading / error", () => {
     expect(

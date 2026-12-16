@@ -4,13 +4,16 @@ import type { EffectiveMode, SpanWidth } from "../internal/contracts.ts";
 import type { Tier } from "../types.ts";
 import { applyOrder, orderInPlace } from "./order.ts";
 import { pairForReport } from "./pair.ts";
-import { FLOW_FULL, FLOW_HALF, widthFor } from "./span.ts";
+import { type CellExtent, extentFor, FLOW_FULL, FLOW_HALF, widthFor } from "./span.ts";
 
 type GridWidth = Extract<SpanWidth, { kind: "grid" }>;
 type FlowWidth = Extract<SpanWidth, { kind: "flow" }>;
 
-/** One child of the grid: `span` is its column span inside the container's `columns`. */
-export interface GridCell<W extends SpanWidth = SpanWidth> {
+/**
+ * One child of the grid: `span` is its column span inside the container's `columns`. `rowSpan` and
+ * `minHeight` are `1` and `0` everywhere but the dashboard on screen at medium / wide (`extentFor`).
+ */
+export interface GridCell<W extends SpanWidth = SpanWidth> extends CellExtent {
   node: BlockNode;
   width: W;
   span: number;
@@ -96,12 +99,20 @@ export function planGrid(
   const shown = shownInOrder(nodes, mode, tier);
   if (isFlow) {
     if (ownWidth?.kind === "flow" && ownWidth.width === "half") {
-      const cells = shown.map((node): GridCell<FlowWidth> => ({ node, width: FLOW_HALF, span: 1 }));
+      const cells = shown.map((node): GridCell<FlowWidth> => ({
+        node,
+        width: FLOW_HALF,
+        span: 1,
+        rowSpan: 1,
+        minHeight: 0,
+      }));
       return { kind: "flow", stacked: true, columns: 1, cells, rows: cells.map((c) => [c]) };
     }
     const cells = shown.flatMap((node): GridCell<FlowWidth>[] => {
       const width = isPageBreak(node) ? FLOW_FULL : widthFor(layoutOf(node), mode, tier);
-      return width.kind === "flow" ? [{ node, width, span: width.width === "half" ? 1 : 2 }] : [];
+      return width.kind === "flow"
+        ? [{ node, width, span: width.width === "half" ? 1 : 2, rowSpan: 1, minHeight: 0 }]
+        : [];
     });
     const rows = pairForReport(cells.map((cell) => ({ item: cell, width: cell.width.width }))).map(
       (row) => [...row],
@@ -110,7 +121,9 @@ export function planGrid(
   }
   const cells = shown.flatMap((node): GridCell<GridWidth>[] => {
     const width = widthFor(layoutOf(node), mode, tier);
-    return width.kind === "grid" ? [{ node, width, span: width.span }] : [];
+    return width.kind === "grid"
+      ? [{ node, width, span: width.span, ...extentFor(layoutOf(node), mode, tier) }]
+      : [];
   });
   return { kind: "grid", columns: 12, cells };
 }

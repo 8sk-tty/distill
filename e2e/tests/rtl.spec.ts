@@ -133,3 +133,100 @@ test.describe("segmented switch arrow keys", { tag: "@cross-browser" }, () => {
     expect(dirs.every((d) => d === "auto")).toBe(true);
   });
 });
+
+// M3 T3b, the real charts (S1 re-check, m3.md 7-2a). Plain Recharts does not mirror under dir="rtl": the plot is pinned
+// `dir="ltr"` (the picture keeps one orientation: first category on the left, the secondary axis on the right), and the
+// legend, the annotation list and the card text follow the root. Run on `clean/m3-charts` at 1280 px and 390 px.
+test.describe("charts under rtl", { tag: "@cross-browser" }, () => {
+  const SAMPLE = "clean/m3-charts";
+  const settled = async (page: Page, id: string) => {
+    await expect(page.locator(`[data-distill-block="${id}"] [data-distill-chart]`)).toHaveAttribute(
+      "data-distill-settled",
+      "success",
+      { timeout: 30_000 },
+    );
+  };
+
+  test("the plot interior stays ltr: first category left of the last; the legend follows rtl", async ({
+    page,
+  }) => {
+    await open(page, SAMPLE, { dir: "rtl" });
+    await settled(page, "combo");
+    const block = page.locator('[data-distill-block="combo"]');
+    const plot = block.locator("[data-distill-chart-plot]");
+    await expect(plot).toHaveAttribute("dir", "ltr");
+    expect(await plot.evaluate((el) => getComputedStyle(el).direction)).toBe("ltr");
+    const ticks = block.locator(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value");
+    const first = (await ticks.first().boundingBox())!;
+    const last = (await ticks.last().boundingBox())!;
+    expect(first.x).toBeLessThan(last.x);
+    expect(
+      await block
+        .locator("[data-distill-chart-legend]")
+        .evaluate((el) => getComputedStyle(el).direction),
+    ).toBe("rtl");
+  });
+
+  test("the secondary axis stays on the right and the primary on the left under rtl", async ({
+    page,
+  }) => {
+    await open(page, SAMPLE, { dir: "rtl" });
+    await settled(page, "dual");
+    const block = page.locator('[data-distill-block="dual"]');
+    const grid = (await block.locator(".recharts-cartesian-grid").first().boundingBox())!;
+    const centre = grid.x + grid.width / 2;
+    const axes = await block.locator(".recharts-yAxis-tick-labels").evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return r.x + r.width / 2;
+      }),
+    );
+    expect(axes).toHaveLength(2);
+    expect(axes.filter((x) => x < centre)).toHaveLength(1);
+    expect(axes.filter((x) => x > centre)).toHaveLength(1);
+  });
+
+  test("the plots stay inside their blocks; no sideways page scroll", async ({ page }) => {
+    await open(page, SAMPLE, { dir: "rtl" });
+    for (const id of ["combo", "dual", "marked"]) {
+      await settled(page, id);
+      const block = (await page.locator(`[data-distill-block="${id}"]`).boundingBox())!;
+      const plot = (await page
+        .locator(`[data-distill-block="${id}"] [data-distill-chart-plot]`)
+        .boundingBox())!;
+      expect(plot.x).toBeGreaterThanOrEqual(block.x - 1);
+      expect(plot.x + plot.width).toBeLessThanOrEqual(block.x + block.width + 1);
+    }
+    const scroll = await page.evaluate(() => ({
+      inner: window.innerWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+    }));
+    expect(scroll.scrollWidth).toBeLessThanOrEqual(scroll.inner);
+  });
+
+  test("the tooltip opens inside the block under rtl", async ({ page }) => {
+    await open(page, SAMPLE, { dir: "rtl" });
+    await settled(page, "combo");
+    const block = page.locator('[data-distill-block="combo"]');
+    await block.locator(".recharts-bar-rectangle").last().hover();
+    const tip = block.locator(".recharts-tooltip-wrapper");
+    await expect(tip).toBeVisible();
+    const box = (await tip.boundingBox())!;
+    const frame = (await block.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(frame.x - 1);
+    expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+  });
+
+  test("the annotation list follows rtl at 390 px", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, SAMPLE, { dir: "rtl", width: 390 });
+    await settled(page, "marked");
+    const list = page.locator('[data-distill-block="marked"] [data-distill-chart-annotations]');
+    await expect(list).toHaveCount(1);
+    expect(await list.evaluate((el) => getComputedStyle(el).direction)).toBe("rtl");
+    // the numbers sit at the inline start: the right edge of the list
+    const block = (await page.locator('[data-distill-block="marked"]').boundingBox())!;
+    const item = (await list.locator("li").first().boundingBox())!;
+    expect(item.x + item.width).toBeGreaterThan(block.x + block.width / 2);
+  });
+});
