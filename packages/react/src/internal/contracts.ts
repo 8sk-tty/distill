@@ -81,7 +81,7 @@ export type LeafBlockType =
   | "table"
   | "insight"
   | "markdown"
-  // v0.3: registered with placeholder components until their owners fill them in
+  // v0.3 leaf blocks
   | "callout"
   | "image"
   | "divider";
@@ -99,7 +99,7 @@ export const LEAF_BLOCK_TYPES: Record<LeafBlockType, true> = {
 };
 
 /**
- * True for the built-in leaf blocks above, including the callout / image / divider placeholders.
+ * True for the built-in leaf blocks above, including the v0.3 callout / image / divider.
  * False for containers (grid, switch), custom blocks, `page_break` (a pending block of its own)
  * and any block kind a newer schema adds.
  */
