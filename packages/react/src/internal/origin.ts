@@ -88,7 +88,9 @@ const warned = new Set<string>();
  * (Vite, esbuild, webpack, Next) replaces with a string; it then folds to `return` and the rest is
  * dropped. A browser has no `process`, so the read sits in a `try`: where nothing replaced it the read
  * throws and the warning is shown. (A `typeof process !== "undefined" &&` guard would be false in every
- * browser bundle and keep the warning on in production.)
+ * browser bundle and keep the warning on in production.) The library's own build must leave the literal
+ * alone too, or the published file has no guard at all: `tsdown.config.ts` maps it to itself, and
+ * `scripts/check-dist.mjs` (run by `pnpm build`) fails when it is gone from dist.
  */
 export function warnInvalidImageOrigins(invalid: readonly string[]): void {
   try {
