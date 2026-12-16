@@ -259,8 +259,9 @@ function Loading({
   density?: "comfortable" | "compact" | undefined;
 }) {
   return (
+    // `ds:relative`: the sr-only text is `position: absolute` and must not escape the pane's overflow clip.
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
-    <div role="status" aria-busy="true">
+    <div role="status" aria-busy="true" className="ds:relative">
       <span className="ds:sr-only">{messages.loading}</span>
       <Skeleton height={scrollerMaxHeightPx(density)} />
     </div>
