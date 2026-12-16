@@ -33,6 +33,12 @@ async function open(
   await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
     timeout: 30_000,
   });
+  // `m3-insight-edit` keeps its blocks in a collapsible section that starts closed (defaultOpen: false): open it.
+  if (sample === "clean/m3-insight-edit") {
+    const reading = page.getByRole("button", { name: /Reading/ });
+    if ((await reading.getAttribute("aria-expanded")) === "false") await reading.click();
+    await expect(page.locator(block("insight-ai"))).toBeVisible();
+  }
 }
 
 /** One edit the e2e host received (apps/playground/src/e2e/edit-host.ts); the page type is not visible from here. */
@@ -554,5 +560,207 @@ test.describe("callout edit: accessibility", () => {
     await expect(root.getByLabel("Body")).toHaveCount(1);
     await expect(field).toHaveAttribute("dir", "auto");
     await expect(root.locator("[data-distill-edit-status]")).toHaveAttribute("aria-live", "polite");
+  });
+});
+
+// ---- the insight (m3.md 3.17 and 3.18, T7 part 2): summary + highlights + concerns ----
+// `clean/m3-insight-edit`: insight-ai (markdown, highlights, concerns, refs, status "ai"), insight-reviewed (no original),
+// insight-edited (with an original). The sample is en-US, so the badge says "AI generated" / "Reviewed" / "Edited".
+test.describe("insight edit", () => {
+  test("keyboard only: edit all three fields, Ctrl+Enter saves, the badge says Edited; Restore brings the AI text and badge back", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-insight-edit");
+    const root = page.locator(block("insight-ai"));
+    const badge = root.locator("[data-review-status]");
+    await expect(badge).toHaveAttribute("data-review-status", "ai");
+    await expect(badge).toHaveText("AI generated");
+
+    const button = root.locator("[data-distill-edit-button]");
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const fields = root.locator("[data-distill-edit-form] textarea");
+    await expect(fields).toHaveCount(3);
+    await expect(fields.nth(0)).toBeFocused();
+    // The form opens with the text as the document has it: the lists one item per line.
+    await expect(fields.nth(0)).toHaveValue(/^# Summary/);
+    await expect(fields.nth(1)).toHaveValue("Sales up *51 percent* since January.");
+    await expect(fields.nth(2)).toHaveValue("Cost growth is close to sales growth in April.");
+
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("A person's **own** reading.");
+    await page.keyboard.press("Tab");
+    await expect(fields.nth(1)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    // Blank lines are skipped; the second line is markdown.
+    await page.keyboard.type("First point\n\nSecond **point**");
+    await page.keyboard.press("Tab");
+    await expect(fields.nth(2)).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("ControlOrMeta+Enter");
+
+    await expect(root.locator("[data-distill-edit-form]")).toHaveCount(0);
+    const log = await edits(page);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      ok: true,
+      edit: {
+        op: "edit",
+        blockId: "insight-ai",
+        insight: {
+          summary: "A person's **own** reading.",
+          highlights: ["First point", "Second **point**"],
+          concerns: [],
+        },
+      },
+    });
+    // What the block shows now is what the host's document says (markdown, edited, no concerns).
+    await expect(root.getByText("A person's")).toBeVisible();
+    await expect(root.locator("strong", { hasText: "own" })).toBeVisible();
+    await expect(root.locator("li", { hasText: "Second point" })).toBeVisible();
+    await expect(root).not.toContainText("Cost growth is close");
+    await expect(badge).toHaveAttribute("data-review-status", "edited");
+    await expect(badge).toHaveText("Edited");
+    await expect(root.locator("[data-distill-edit-status]")).toHaveText("Saved");
+    await expect(button).toBeFocused();
+
+    // Restore: the AI text, its lists, and the AI badge come back.
+    await root.locator("[data-distill-edit-menu]").click();
+    await expect(root.getByRole("button", { name: "Mark as reviewed" })).toHaveCount(0);
+    await root.getByRole("button", { name: "Restore the AI text" }).click();
+    await expect(root).toContainText("Cost growth is close to sales growth in April.");
+    await expect(root).not.toContainText("A person's");
+    await expect(badge).toHaveAttribute("data-review-status", "ai");
+    await expect(badge).toHaveText("AI generated");
+    expect((await edits(page)).map((e) => e.edit.op)).toEqual(["edit", "restoreOriginal"]);
+    // The refs of the block are still its own.
+    await expect(root.locator("[data-distill-insight-refs] button")).toHaveCount(2);
+  });
+
+  test("mark reviewed on an AI insight; an insight with no original has no Restore; one with an original restores its AI text", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-insight-edit");
+    const ai = page.locator(block("insight-ai"));
+    await ai.locator("[data-distill-edit-menu]").click();
+    await ai.getByRole("button", { name: "Mark as reviewed" }).click();
+    await expect(ai.locator("[data-review-status]")).toHaveAttribute(
+      "data-review-status",
+      "reviewed",
+    );
+    await expect(ai.locator("[data-review-status]")).toHaveText("Reviewed");
+    expect((await edits(page)).at(-1)).toMatchObject({
+      ok: true,
+      edit: { op: "markReviewed", blockId: "insight-ai" },
+    });
+    await expect(ai.locator("[data-distill-edit-menu]")).toHaveCount(0);
+
+    // Reviewed, no original: it can be edited, but there is nothing to mark and nothing to restore.
+    const reviewed = page.locator(block("insight-reviewed"));
+    await expect(reviewed.locator("[data-distill-edit-button]")).toHaveCount(1);
+    await expect(reviewed.locator("[data-distill-edit-menu]")).toHaveCount(0);
+
+    const edited = page.locator(block("insight-edited"));
+    await edited.locator("[data-distill-edit-menu]").click();
+    await expect(edited.getByRole("button", { name: "Mark as reviewed" })).toHaveCount(0);
+    await edited.getByRole("button", { name: "Restore the AI text" }).click();
+    await expect(edited).toContainText("Sales rose; cost followed.");
+    await expect(edited).not.toContainText("(edited)");
+    await expect(edited).toContainText("Original highlight.");
+    await expect(edited.locator("[data-review-status]")).toHaveAttribute(
+      "data-review-status",
+      "ai",
+    );
+    expect((await edits(page)).at(-1)).toMatchObject({
+      ok: true,
+      edit: { op: "restoreOriginal", blockId: "insight-edited" },
+    });
+  });
+
+  test("a list takes at most 20 items of 2,000 characters: the message names the limit and Save is disabled", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-insight-edit");
+    const { root, form } = await openForm(page, "insight-reviewed");
+    const fields = form.locator("textarea");
+    const save = root.locator("[data-distill-edit-save]");
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `Point ${i + 1}`).join("\n");
+
+    await fields.nth(1).fill(lines(20));
+    await expect(save).toBeEnabled();
+    await expect(form.locator("[data-distill-edit-items-over]")).toHaveCount(0);
+    // Blank lines do not count: 20 items among empty lines are still 20.
+    await fields.nth(1).fill(lines(20).replaceAll("\n", "\n\n"));
+    await expect(save).toBeEnabled();
+
+    await fields.nth(1).fill(lines(21));
+    await expect(form.locator("[data-distill-edit-items-over]")).toHaveText("Up to 20 items");
+    await expect(fields.nth(1)).toHaveAttribute("aria-invalid", "true");
+    await expect(save).toBeDisabled();
+    await fields.nth(1).fill(lines(3));
+    await expect(save).toBeEnabled();
+
+    await fields.nth(2).fill("x".repeat(2_001));
+    await expect(form.locator("[data-distill-edit-count]").nth(2)).toHaveText("Characters over: 1");
+    await expect(save).toBeDisabled();
+    await fields.nth(2).fill("x".repeat(2_000));
+    await expect(save).toBeEnabled();
+
+    // A blank summary is not a text; emptying the lists alone is fine.
+    await fields.nth(0).fill("   ");
+    await expect(save).toBeDisabled();
+    await fields.nth(0).fill("Summary kept.");
+    await fields.nth(1).fill("");
+    await fields.nth(2).fill("");
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(root.locator("[data-distill-edit-form]")).toHaveCount(0);
+    expect((await edits(page)).at(-1)).toMatchObject({
+      ok: true,
+      edit: { insight: { summary: "Summary kept.", highlights: [], concerns: [] } },
+    });
+  });
+
+  test("the preview draws the block's markdown: headings bold, items inline, no raw HTML", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-insight-edit");
+    const { form } = await openForm(page, "insight-reviewed");
+    const fields = form.locator("textarea");
+    await fields.nth(0).fill("# Big heading\n\nBody <img src=x onerror=alert(1)> **bold**");
+    await fields.nth(1).fill("**One**\n# not a heading");
+    const preview = form.locator("[data-distill-edit-preview]");
+    await expect(preview.locator("h1, h2, h3, h4, h5, h6")).toHaveCount(0);
+    await expect(preview.locator("strong", { hasText: "Big heading" })).toBeVisible();
+    await expect(preview.locator("strong", { hasText: "bold" })).toBeVisible();
+    await expect(preview.locator("img")).toHaveCount(0);
+    await expect(preview.locator("li")).toHaveCount(2);
+    await expect(preview.locator("li strong", { hasText: "One" })).toBeVisible();
+  });
+
+  test("axe: an open insight form, and one with a list over its limit, have no WCAG 2.1 A/AA violations", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await open(page, "clean/m3-insight-edit");
+    const { form } = await openForm(page, "insight-ai");
+    const scan = async () => {
+      const results = await new AxeBuilder({ page }).include(ROOT).withTags(TAGS).analyze();
+      const summary = results.violations.map((v) => ({
+        rule: v.id,
+        impact: v.impact,
+        nodes: v.nodes.map((n) => n.target.join(" ")),
+      }));
+      expect(summary, JSON.stringify(summary, null, 2)).toEqual([]);
+    };
+    await scan();
+    const lines = Array.from({ length: 21 }, (_, i) => `Point ${i + 1}`).join("\n");
+    await form.locator("textarea").nth(1).fill(lines);
+    await expect(form.locator("[data-distill-edit-items-over]")).toBeVisible();
+    await scan();
+    // Each field has its label.
+    for (const name of ["Summary", "Highlights", "Concerns"])
+      await expect(form.getByLabel(name)).toHaveCount(1);
   });
 });

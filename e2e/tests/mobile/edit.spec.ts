@@ -86,3 +86,41 @@ test("callout edit at 390 px: visible button, full-width textarea, tabs, 44 px t
   );
   expect(log).toHaveLength(1);
 });
+
+test("insight edit at 390 px: three full-width fields behind the Source tab, the preview with the list items behind Preview", async ({
+  page,
+}) => {
+  await page.goto(`${e2eUrl("clean/m3-insight-edit", { mode: "report" })}&editable=1`);
+  await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
+    timeout: 30_000,
+  });
+  // The sample's "Reading" section starts closed (defaultOpen: false).
+  await page.getByRole("button", { name: /Reading/ }).tap();
+  const block = page.locator('[data-distill-block="insight-ai"]');
+  await block.locator("[data-distill-edit-button]").tap();
+  const form = block.locator("[data-distill-edit-form]");
+  await expect(form).toBeVisible();
+
+  const fields = form.locator("textarea");
+  await expect(fields).toHaveCount(3);
+  const formBox = await form.boundingBox();
+  for (const field of await fields.all()) {
+    const box = await field.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(formBox!.width * 0.9);
+  }
+  await expect(form.locator("[data-distill-edit-preview]")).toBeHidden();
+
+  await fields.nth(1).fill("**One**\nTwo");
+  await form.getByRole("tab", { name: "Preview" }).tap();
+  // Two highlights typed here, and the one concern the sample already has.
+  await expect(form.locator("[data-distill-edit-preview] li")).toHaveCount(3);
+  await expect(fields.nth(1)).toBeHidden();
+  await form.getByRole("tab", { name: "Source" }).tap();
+  await expect(fields.nth(1)).toHaveValue("**One**\nTwo");
+
+  const scroll = await page.evaluate(() => ({
+    inner: window.innerWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(scroll.scrollWidth).toBeLessThanOrEqual(scroll.inner);
+});

@@ -1,14 +1,31 @@
 // Which block types can be edited, and how (m3.md 3.17). One adapter per type: its fields, how its props
 // become field values and back into a `BlockEdit`, and what a saved edit shows until the document changes.
-// Only `callout` is registered in this task; the insight block adds its adapter here.
+// Registered: `callout` (one body field) and `insight` (summary, and the highlights and concerns lists).
 import type { BlockEdit } from "@8sk-tty/distill-schema";
 import type { ComponentType } from "react";
 import { Callout } from "../blocks/callout/index.tsx";
+import { Insight } from "../blocks/insight/index.tsx";
 import type { MarkdownVariant } from "../blocks/markdown/index.tsx";
 import type { BlockComponentProps } from "../types.ts";
-import { CALLOUT_BODY_MAX, type FieldSpec } from "./limits.ts";
+import {
+  CALLOUT_BODY_MAX,
+  type FieldSpec,
+  LIST_ITEM_MAX,
+  LIST_ITEMS_MAX,
+  listItems,
+  SUMMARY_MAX,
+} from "./limits.ts";
 
 type Props = Readonly<Record<string, unknown>>;
+
+/**
+ * One part of the preview, drawn with the markdown part the block itself uses (raw HTML off) in the variant
+ * the block uses for this text: a markdown text, or a list of items (each one inline markdown). `label` names
+ * the part when the preview has several.
+ */
+export type PreviewPart =
+  | { label?: FieldSpec["label"]; markdown: string; variant: MarkdownVariant }
+  | { label: FieldSpec["label"]; items: readonly string[]; variant: MarkdownVariant };
 
 export interface EditAdapter {
   /** The text fields of the form, in order. Values are passed around as a list in this order. */
@@ -27,10 +44,8 @@ export interface EditAdapter {
   canMarkReviewed(props: Props): boolean;
   /** "Restore the AI text" applies: an `original` exists. */
   canRestore(props: Props): boolean;
-  /** Markdown of the preview for the values (what the block draws after the save). */
-  preview(values: readonly string[]): string;
-  /** What the preview may draw, the same variant the block uses for this text. */
-  previewVariant: MarkdownVariant;
+  /** The preview for the values: what the block draws after the save, part by part, in the block's variants. */
+  preview(values: readonly string[]): readonly PreviewPart[];
   /**
    * The block's own component. The form hides a copy of the block, as it looks now, next to itself for print
    * (edit-form.tsx), so what prints keeps the block's frame, tone and way of drawing its text.
@@ -80,10 +95,117 @@ const calloutAdapter: EditAdapter = {
   },
   canMarkReviewed,
   canRestore: (props) => isObject(props.original),
-  preview: (values) => values[0] ?? "",
-  previewVariant: "headingsAsParagraph",
+  preview: (values) => [{ markdown: values[0] ?? "", variant: "headingsAsParagraph" }],
   // The component takes its own props type; here the props are the document's, already checked by the schema.
   View: Callout as unknown as ComponentType<BlockComponentProps<Props>>,
+};
+
+// ---- insight: a summary and two lists (highlights, concerns) ----
+const itemTexts = (v: unknown): string[] =>
+  Array.isArray(v) ? v.map((x) => (isObject(x) && typeof x.text === "string" ? x.text : "")) : [];
+
+/** The list as an edit leaves it: no items is `null` (what `applyBlockEdit` writes), else `{ text }` items. */
+const asItems = (texts: readonly string[]): { text: string }[] | null =>
+  texts.length === 0 ? null : texts.map((text) => ({ text }));
+
+const sameTexts = (current: unknown, next: readonly string[]): boolean => {
+  const cur = itemTexts(current);
+  return cur.length === next.length && cur.every((t, i) => t === next[i]);
+};
+
+/** `applyBlockEdit` keeps `original` only up to this many characters in total (summary + every item). */
+const ORIGINAL_MAX = 20_000;
+
+const characters = (s: string): number => (s.length <= 1 ? s.length : [...s].length);
+
+const insightOriginalSize = (props: Props, summary: string): number =>
+  [summary, ...itemTexts(props.highlights), ...itemTexts(props.concerns)].reduce(
+    (n, t) => n + characters(t),
+    0,
+  );
+
+const LIST_FIELD = { limit: LIST_ITEM_MAX, list: { maxItems: LIST_ITEMS_MAX } } as const;
+
+const insightAdapter: EditAdapter = {
+  fields: [
+    { label: "summaryLabel", limit: SUMMARY_MAX },
+    { label: "highlightsLabel", ...LIST_FIELD },
+    { label: "concernsLabel", ...LIST_FIELD },
+  ],
+  initial: (props) => [
+    typeof props.summary === "string" ? props.summary : "",
+    itemTexts(props.highlights).join("\n"),
+    itemTexts(props.concerns).join("\n"),
+  ],
+  toEdit: (blockId, values) => ({
+    op: "edit",
+    blockId,
+    insight: {
+      summary: values[0] ?? "",
+      highlights: listItems(values[1] ?? ""),
+      concerns: listItems(values[2] ?? ""),
+    },
+  }),
+  override(props, edit) {
+    if (edit.op === "edit") {
+      if (!("insight" in edit) || typeof props.summary !== "string") return undefined;
+      const { summary } = edit.insight;
+      const highlights = edit.insight.highlights.filter((t) => t.trim() !== "");
+      const concerns = edit.insight.concerns.filter((t) => t.trim() !== "");
+      const sameHighlights = sameTexts(props.highlights, highlights);
+      const sameConcerns = sameTexts(props.concerns, concerns);
+      if (props.summary === summary && sameHighlights && sameConcerns) return undefined;
+      // The text before the FIRST edit is the one to restore: a block already edited keeps its original, and
+      // one too large to keep (over 20,000 characters in all) keeps none, as applyBlockEdit decides.
+      let original: Props | undefined = isObject(props.original) ? props.original : undefined;
+      if (original === undefined && props.reviewStatus !== "edited") {
+        if (insightOriginalSize(props, props.summary) <= ORIGINAL_MAX) {
+          original = { summary: props.summary };
+          for (const key of ["highlights", "concerns", "format"] as const)
+            if (key in props) original = { ...original, [key]: props[key] };
+        }
+      }
+      return {
+        summary,
+        format: "markdown",
+        reviewStatus: "edited",
+        // A list that did not change keeps the document's own value (absent, null or empty).
+        ...(sameHighlights ? {} : { highlights: asItems(highlights) }),
+        ...(sameConcerns ? {} : { concerns: asItems(concerns) }),
+        ...(original === undefined ? {} : { original }),
+      };
+    }
+    if (edit.op === "markReviewed") {
+      return canMarkReviewed(props) ? { reviewStatus: "reviewed" } : undefined;
+    }
+    const original = props.original;
+    if (!isObject(original) || typeof original.summary !== "string") return undefined;
+    return {
+      summary: original.summary,
+      highlights: original.highlights,
+      concerns: original.concerns,
+      format: original.format,
+      reviewStatus: "ai",
+      original: undefined,
+    };
+  },
+  canMarkReviewed,
+  canRestore: (props) => isObject(props.original),
+  preview(values) {
+    const parts: PreviewPart[] = [];
+    const summary = values[0] ?? "";
+    if (summary.trim() !== "")
+      parts.push({ label: "summaryLabel", markdown: summary, variant: "headingsAsBold" });
+    for (const [index, label] of [
+      [1, "highlightsLabel"],
+      [2, "concernsLabel"],
+    ] as const) {
+      const items = listItems(values[index] ?? "");
+      if (items.length > 0) parts.push({ label, items, variant: "inlineOnly" });
+    }
+    return parts;
+  },
+  View: Insight as unknown as ComponentType<BlockComponentProps<Props>>,
 };
 
 // ---- operations that follow each other before the host sends a new document ----
@@ -121,7 +243,10 @@ export function overrideOf(
 
 // A Map, not an object literal: the key is a block type from the document, and "constructor" or
 // "__proto__" must not find something on the prototype.
-const ADAPTERS: ReadonlyMap<string, EditAdapter> = new Map([["callout", calloutAdapter]]);
+const ADAPTERS: ReadonlyMap<string, EditAdapter> = new Map([
+  ["callout", calloutAdapter],
+  ["insight", insightAdapter],
+]);
 
 export function editAdapterFor(blockType: string): EditAdapter | undefined {
   return ADAPTERS.get(blockType);

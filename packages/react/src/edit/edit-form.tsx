@@ -1,6 +1,7 @@
 // The edit form that replaces a block's content while it is edited (m3.md 3.17): a labelled textarea per
-// field, the preview of the markdown the block will draw (side by side from the medium tier up, as an
-// edit / preview tab pair below it), the remaining characters, and save / cancel with the discard question
+// field (a list field is one item per line), the preview of what the block will draw (the adapter's parts, each
+// through the block's own markdown part; side by side from the medium tier up, as an edit / preview tab pair
+// below it), the remaining characters or the list's hint and limits, and save / cancel with the discard question
 // in the same place. The form's state is the reducer's (machine.ts); this part draws it and routes the keys, and
 // keeps only the edit / preview tab of the narrow layout (a view choice, not form state). The fields stay at the
 // same place in the tree in both layouts, so crossing between them keeps the textarea, its caret and its focus.
@@ -76,7 +77,7 @@ export function EditForm({
   }, [state.confirming]);
   const sideBySide = tier !== "narrow";
   const saveable = canSave(state, adapter.fields, busy);
-  const previewText = adapter.preview(state.values);
+  const previewParts = adapter.preview(state.values);
 
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (composing(event)) return;
@@ -98,6 +99,15 @@ export function EditForm({
     const problem = fieldProblem(spec, value);
     const fieldId = `${base}-field-${index}`;
     const counterId = `${fieldId}-count`;
+    const isList = spec.list !== undefined;
+    // A list says "one item per line" while it fits; over, it says how many characters the longest item is
+    // over, and how many items are allowed when there are too many (both can show at once).
+    const counter =
+      left < 0
+        ? interpolate(messages.charsOver, { count: -left })
+        : isList
+          ? messages.editListHint
+          : interpolate(messages.charsRemaining, { count: left });
     return (
       <div key={spec.label} className="ds:flex ds:min-w-0 ds:flex-col ds:gap-1">
         <label htmlFor={fieldId} className="ds:text-sm ds:font-medium">
@@ -107,10 +117,10 @@ export function EditForm({
           id={fieldId}
           data-distill-edit-field=""
           dir="auto"
-          rows={8}
+          rows={isList ? 4 : 8}
           value={value}
           readOnly={state.saving}
-          aria-invalid={problem === "over" ? true : undefined}
+          aria-invalid={problem === "over" || problem === "tooMany" ? true : undefined}
           aria-describedby={counterId}
           className={TEXTAREA}
           onChange={(event) => onChange(index, event.target.value)}
@@ -118,19 +128,51 @@ export function EditForm({
         <p
           id={counterId}
           data-distill-edit-count=""
-          className={`ds:m-0 ds:text-xs ${left < 0 ? "ds:text-(color:--ds-negative)" : "ds:text-(color:--ds-muted-fg)"}`}
+          className={`ds:m-0 ds:text-xs ${left < 0 || problem === "tooMany" ? "ds:text-(color:--ds-negative)" : "ds:text-(color:--ds-muted-fg)"}`}
         >
-          {left < 0
-            ? interpolate(messages.charsOver, { count: -left })
-            : interpolate(messages.charsRemaining, { count: left })}
+          {counter}
+          {problem === "tooMany" && spec.list ? (
+            <>
+              {" "}
+              <span data-distill-edit-items-over="">
+                {interpolate(messages.itemsOver, { max: spec.list.maxItems })}
+              </span>
+            </>
+          ) : null}
         </p>
       </div>
     );
   });
 
   const preview = (
-    <div data-distill-edit-preview="" dir="auto" className="ds:min-w-0 ds:text-sm ds:wrap-anywhere">
-      <MarkdownContent content={previewText} variant={adapter.previewVariant} />
+    <div
+      data-distill-edit-preview=""
+      dir="auto"
+      className="ds:flex ds:min-w-0 ds:flex-col ds:gap-2 ds:text-sm ds:wrap-anywhere"
+    >
+      {previewParts.map((part, index) => (
+        // The parts are positional (their number and order follow the adapter), never reordered.
+        // oxlint-disable-next-line react/no-array-index-key
+        <div key={index} className="ds:min-w-0">
+          {part.label === undefined ? null : (
+            <span className="ds:text-xs ds:font-medium ds:text-(color:--ds-muted-fg)">
+              {messages[part.label]}
+            </span>
+          )}
+          {"items" in part ? (
+            <ul className="ds:m-0 ds:list-disc ds:pl-5">
+              {part.items.map((item, i) => (
+                // oxlint-disable-next-line react/no-array-index-key
+                <li key={i}>
+                  <MarkdownContent content={item} variant={part.variant} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <MarkdownContent content={part.markdown} variant={part.variant} />
+          )}
+        </div>
+      ))}
     </div>
   );
 

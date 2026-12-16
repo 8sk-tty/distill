@@ -4,10 +4,21 @@
 // reducer, the provisional text), and the markup of the closed state. Clicking, typing, Ctrl+Enter, Esc,
 // IME and the focus return are covered in a real browser: e2e/tests/edit.spec.ts and mobile/edit.spec.ts.
 import { describe, expect, test } from "bun:test";
-import type { BlockEdit } from "@8sk-tty/distill-schema";
+import { applyBlockEdit, type BlockEdit } from "@8sk-tty/distill-schema";
 import { renderToString } from "react-dom/server";
+import { EditForm } from "../src/edit/edit-form.tsx";
+import { getMessages } from "../src/i18n/index.ts";
 import { chainEdit, editAdapterFor, overrideOf } from "../src/edit/registry.ts";
-import { codePointLength, fieldProblem, remainingChars } from "../src/edit/limits.ts";
+import {
+  codePointLength,
+  fieldProblem,
+  type FieldSpec,
+  LIST_ITEM_MAX,
+  LIST_ITEMS_MAX,
+  listItems,
+  remainingChars,
+  SUMMARY_MAX,
+} from "../src/edit/limits.ts";
 import {
   canSave,
   closedForm,
@@ -135,8 +146,9 @@ describe("limits (the same rule as applyBlockEdit)", () => {
 
 describe("the callout adapter", () => {
   const adapter = editAdapterFor("callout")!;
-  test("only insight-ready types are registered: callout now, an unknown type never", () => {
+  test("only callout and insight are registered; any other type, and a prototype key, never", () => {
     expect(editAdapterFor("callout")).toBeDefined();
+    expect(editAdapterFor("insight")).toBeDefined();
     expect(editAdapterFor("markdown")).toBeUndefined();
     // A lookup keyed by document data: a prototype key is not a block type.
     expect(editAdapterFor("constructor")).toBeUndefined();
@@ -455,5 +467,331 @@ describe("the form reducer", () => {
       ];
       for (const s of states) expect(escapeActs(s)).toBe(formReducer(s, { type: "escape" }) !== s);
     });
+  });
+});
+
+// ---- the insight (m3.md 3.17, T7 part 2) ----
+
+describe("limits of the insight fields (the same rule as applyBlockEdit)", () => {
+  const [summary, highlights, concerns] = editAdapterFor("insight")!.fields as [
+    FieldSpec,
+    FieldSpec,
+    FieldSpec,
+  ];
+  test("the numbers are the schema's: summary 20,000, 20 items of 2,000", () => {
+    expect([SUMMARY_MAX, LIST_ITEMS_MAX, LIST_ITEM_MAX]).toEqual([20_000, 20, 2_000]);
+    expect(summary).toMatchObject({ label: "summaryLabel", limit: 20_000 });
+    expect(highlights).toMatchObject({ label: "highlightsLabel", limit: 2_000 });
+    expect(concerns).toMatchObject({ label: "concernsLabel", limit: 2_000 });
+    expect(highlights.list?.maxItems).toBe(20);
+    expect(concerns.list?.maxItems).toBe(20);
+    expect(summary.list).toBeUndefined();
+  });
+  test("the summary: 1 to 20,000 characters, never blank", () => {
+    expect(fieldProblem(summary, "")).toBe("empty");
+    expect(fieldProblem(summary, " \n ")).toBe("empty");
+    expect(fieldProblem(summary, "a".repeat(20_000))).toBeUndefined();
+    expect(fieldProblem(summary, "a".repeat(20_001))).toBe("over");
+    expect(fieldProblem(summary, "😀".repeat(20_000))).toBeUndefined();
+  });
+  test("a list is one item per line: blank lines (and CR) are skipped, spaces inside are kept", () => {
+    expect(listItems("")).toEqual([]);
+    expect(listItems("a\n\n   \nb\r\nc\r\n")).toEqual(["a", "b", "c"]);
+    expect(listItems("  keep  spaces ")).toEqual(["  keep  spaces "]);
+  });
+  test("a list may be empty; up to 20 items; blank lines do not count", () => {
+    expect(fieldProblem(highlights, "")).toBeUndefined();
+    expect(fieldProblem(highlights, "\n\n")).toBeUndefined();
+    const twenty = Array.from({ length: 20 }, (_, i) => `item ${i}`);
+    expect(fieldProblem(highlights, twenty.join("\n"))).toBeUndefined();
+    expect(fieldProblem(highlights, `${twenty.join("\n\n\n")}\n\n`)).toBeUndefined();
+    expect(fieldProblem(highlights, [...twenty, "one more"].join("\n"))).toBe("tooMany");
+  });
+  test("each item: at most 2,000 characters, counted as code points", () => {
+    expect(fieldProblem(concerns, "a".repeat(2_000))).toBeUndefined();
+    expect(fieldProblem(concerns, `ok\n${"a".repeat(2_001)}`)).toBe("over");
+    expect(fieldProblem(concerns, "😀".repeat(2_000))).toBeUndefined();
+    // Two items of 1,500 are fine: the cap is per item, not for the field.
+    expect(fieldProblem(concerns, `${"a".repeat(1_500)}\n${"b".repeat(1_500)}`)).toBeUndefined();
+  });
+  test("the remaining count of a list is that of its longest item", () => {
+    expect(remainingChars(highlights, `short\n${"a".repeat(1_990)}`)).toBe(10);
+    expect(remainingChars(highlights, "a".repeat(2_003))).toBe(-3);
+    expect(remainingChars(highlights, "")).toBe(2_000);
+  });
+});
+
+describe("the insight adapter", () => {
+  const adapter = editAdapterFor("insight")!;
+  const props = {
+    summary: "Sales rose.",
+    format: "text",
+    highlights: [{ text: "Up 5%" }, { text: "Stable" }],
+    concerns: null,
+  };
+
+  test("fields: summary, highlights, concerns, in that order", () => {
+    expect(adapter.fields.map((f) => f.label)).toEqual([
+      "summaryLabel",
+      "highlightsLabel",
+      "concernsLabel",
+    ]);
+  });
+  test("initial values: the summary as it is, each list one item per line (null or absent: empty)", () => {
+    expect(adapter.initial(props)).toEqual(["Sales rose.", "Up 5%\nStable", ""]);
+    expect(adapter.initial({ summary: "s" })).toEqual(["s", "", ""]);
+    expect(adapter.initial({ summary: "s", highlights: [], concerns: [{ text: "x" }] })).toEqual([
+      "s",
+      "",
+      "x",
+    ]);
+  });
+  test("toEdit sends the insight shape of BlockEdit: items as strings, blank lines left out", () => {
+    expect(adapter.toEdit("in", ["New", "a\n\n b \r\nc", ""])).toEqual({
+      op: "edit",
+      blockId: "in",
+      insight: { summary: "New", highlights: ["a", " b ", "c"], concerns: [] },
+    });
+  });
+
+  // The provisional text must be what applyBlockEdit writes, or the block would change when the host's
+  // document arrives. Each case runs the real function and compares what the block shows.
+  describe("override mirrors applyBlockEdit", () => {
+    const docOf = (p: Record<string, unknown>) => ({
+      version: "1",
+      meta: { title: "t" },
+      root: { id: "root", type: "grid", children: [{ id: "in", type: "insight", props: p }] },
+    });
+    const KEYS = ["summary", "highlights", "concerns", "format", "reviewStatus", "original"];
+    const check = (p: Record<string, unknown>, edit: BlockEdit) => {
+      const result = applyBlockEdit(docOf(p), edit);
+      if (!result.ok) throw new Error(`applyBlockEdit refused: ${result.reason}`);
+      const shown = adapter.override(p, edit);
+      if (!result.changed) {
+        expect(shown).toBeUndefined();
+        return;
+      }
+      const next = (result.document as ReturnType<typeof docOf>).root.children[0]!.props as Record<
+        string,
+        unknown
+      >;
+      const merged: Record<string, unknown> = { ...p, ...shown };
+      for (const k of KEYS) expect([k, merged[k]]).toEqual([k, next[k]]);
+    };
+    const edit = (
+      summary: string,
+      highlights: string[] = [],
+      concerns: string[] = [],
+    ): BlockEdit => ({
+      op: "edit",
+      blockId: "in",
+      insight: { summary, highlights, concerns },
+    });
+
+    test("an edit of the summary only: lists keep what the document has", () => {
+      check(props, edit("New summary", ["Up 5%", "Stable"], []));
+    });
+    test("lists changed: items become { text }, an emptied list becomes null", () => {
+      check(props, edit("Sales rose.", ["Only one"], ["New concern"]));
+      check(props, edit("Sales rose.", [], []));
+    });
+    test("the AI text before the first edit is kept, with its lists and format", () => {
+      check(props, edit("Mine", ["Up 5%", "Stable"], []));
+      check({ summary: "s" }, edit("Mine"));
+    });
+    test("an already edited block keeps its original; an edited one with none keeps none", () => {
+      const original = { summary: "AI", highlights: [{ text: "ai item" }], format: "text" };
+      check(
+        { summary: "First", format: "markdown", reviewStatus: "edited", original },
+        edit("Mine"),
+      );
+      check({ summary: "First", format: "markdown", reviewStatus: "edited" }, edit("Mine"));
+    });
+    test("the same text changes nothing (changed: false)", () => {
+      check(props, edit("Sales rose.", ["Up 5%", "Stable"], []));
+      check({ summary: "s", highlights: null }, edit("s"));
+    });
+    test("an original over 20,000 characters is not kept (original_not_kept)", () => {
+      const big = { summary: "a".repeat(15_000), highlights: [{ text: "b".repeat(5_001) }] };
+      check(big, edit("Short"));
+      expect(adapter.override(big, edit("Short"))?.original).toBeUndefined();
+    });
+    test("restoreOriginal: the AI text, its lists and its format, ai, original gone", () => {
+      const edited = {
+        summary: "Mine",
+        format: "markdown",
+        highlights: [{ text: "mine" }],
+        concerns: [{ text: "my concern" }],
+        reviewStatus: "edited",
+        original: { summary: "AI", highlights: [{ text: "ai" }], format: "text" },
+      };
+      check(edited, { op: "restoreOriginal", blockId: "in" });
+      // An original without a list or format: the key is gone after the restore, as applyBlockEdit does it.
+      check({ ...edited, original: { summary: "AI" } }, { op: "restoreOriginal", blockId: "in" });
+    });
+    test("markReviewed", () => {
+      const mark: BlockEdit = { op: "markReviewed", blockId: "in" };
+      check({ summary: "s" }, mark);
+      check({ summary: "s", reviewStatus: "ai" }, mark);
+      check({ summary: "s", reviewStatus: "edited" }, mark);
+      check({ summary: "s", reviewStatus: "reviewed" }, mark);
+    });
+  });
+
+  describe("which review actions apply", () => {
+    test("mark reviewed: no status or ai", () => {
+      expect(adapter.canMarkReviewed({ summary: "x" })).toBe(true);
+      expect(adapter.canMarkReviewed({ summary: "x", reviewStatus: "ai" })).toBe(true);
+      expect(adapter.canMarkReviewed({ summary: "x", reviewStatus: "reviewed" })).toBe(false);
+      expect(adapter.canMarkReviewed({ summary: "x", reviewStatus: "edited" })).toBe(false);
+    });
+    test("restore needs an original; without one the host says no_original and the UI offers nothing", () => {
+      expect(adapter.canRestore({ summary: "x", reviewStatus: "edited" })).toBe(false);
+      expect(adapter.canRestore({ summary: "x", original: { summary: "y" } })).toBe(true);
+      const edited = {
+        version: "1",
+        meta: { title: "t" },
+        root: {
+          id: "root",
+          type: "grid",
+          children: [
+            { id: "in", type: "insight", props: { summary: "x", reviewStatus: "edited" } },
+          ],
+        },
+      };
+      expect(applyBlockEdit(edited, { op: "restoreOriginal", blockId: "in" })).toEqual({
+        ok: false,
+        reason: "no_original",
+      });
+      // The provisional text is not changed either.
+      expect(
+        adapter.override(
+          { summary: "x", reviewStatus: "edited" },
+          { op: "restoreOriginal", blockId: "in" },
+        ),
+      ).toBeUndefined();
+    });
+  });
+
+  test("operations in a row: edit, then restore, then edit again start from what is on screen", () => {
+    const edit = (summary: string): BlockEdit => ({
+      op: "edit",
+      blockId: "in",
+      insight: { summary, highlights: [], concerns: [] },
+    });
+    const restore: BlockEdit = { op: "restoreOriginal", blockId: "in" };
+    const ai = { summary: "AI", format: "text", highlights: [{ text: "ai item" }] };
+    const first = chainEdit(undefined, edit("Mine"));
+    expect(overrideOf(adapter, ai, first)).toMatchObject({
+      summary: "Mine",
+      reviewStatus: "edited",
+      highlights: null,
+      original: { summary: "AI", highlights: [{ text: "ai item" }], format: "text" },
+    });
+    const restored = chainEdit(first, restore);
+    expect(overrideOf(adapter, ai, restored)).toMatchObject({
+      summary: "AI",
+      reviewStatus: "ai",
+      highlights: [{ text: "ai item" }],
+      format: "text",
+    });
+    const again = chainEdit(restored, edit("Again"));
+    expect(overrideOf(adapter, ai, again)).toMatchObject({
+      summary: "Again",
+      reviewStatus: "edited",
+      original: { summary: "AI", format: "text" },
+    });
+  });
+
+  test("the preview parts: summary as headingsAsBold markdown, each list one inline-only item per line", () => {
+    expect(adapter.preview(["# Title\n\ntext", "a\n\n**b**", ""])).toEqual([
+      { label: "summaryLabel", markdown: "# Title\n\ntext", variant: "headingsAsBold" },
+      { label: "highlightsLabel", items: ["a", "**b**"], variant: "inlineOnly" },
+    ]);
+    expect(adapter.preview(["", "", "x"])).toEqual([
+      { label: "concernsLabel", items: ["x"], variant: "inlineOnly" },
+    ]);
+  });
+  test("the callout preview is one part with no label", () => {
+    expect(editAdapterFor("callout")!.preview(["**b**"])).toEqual([
+      { markdown: "**b**", variant: "headingsAsParagraph" },
+    ]);
+  });
+});
+
+describe("the insight form (server markup)", () => {
+  const messages = getMessages("en");
+  const adapter = editAdapterFor("insight")!;
+  const draw = (values: string[], tier: "wide" | "narrow" = "wide") => {
+    const state: FormState = { ...formReducer(closedForm, openForm("in", ["s", "", ""])), values };
+    return renderToString(
+      <EditForm
+        messages={messages}
+        adapter={adapter}
+        state={state}
+        tier={tier}
+        blockId="in"
+        busy={false}
+        printed={null}
+        onChange={noop}
+        onSave={noop}
+        onCancel={noop}
+        onDiscard={noop}
+        onKeepEditing={noop}
+        onEscape={() => false}
+      />,
+    );
+  };
+  // The class of the button holds "disabled:" variants, so the attribute itself is matched (`disabled=""`).
+  const saveDisabled = (html: string) =>
+    /<button[^>]*data-distill-edit-save=""[^>]*\sdisabled=""/.test(html) ||
+    /<button[^>]*\sdisabled=""[^>]*data-distill-edit-save=""/.test(html);
+
+  test("three labelled textareas (Summary, Highlights, Concerns); the lists say one item per line", () => {
+    const html = draw(["Changed", "a", ""]);
+    expect(html.match(/<textarea/g)).toHaveLength(3);
+    for (const label of ["Summary", "Highlights", "Concerns"])
+      expect(html).toContain(`>${label}</label>`);
+    expect(html.split("One item per line").length - 1).toBe(2);
+    // The summary keeps its remaining-characters counter.
+    expect(html).toContain("Characters left: 19993");
+    expect(saveDisabled(html)).toBe(false);
+  });
+  test("more than 20 items: the message names the limit and Save is disabled", () => {
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `i${i}`).join("\n");
+    const over = draw(["s2", lines(21), ""]);
+    expect(over).toContain("Up to 20 items");
+    expect(saveDisabled(over)).toBe(true);
+    const fits = draw(["s2", lines(20), ""]);
+    expect(fits).not.toContain("Up to 20 items");
+    expect(saveDisabled(fits)).toBe(false);
+  });
+  test("an item over 2,000 characters says how many are over and disables Save", () => {
+    const html = draw(["s2", "", "a".repeat(2_003)]);
+    expect(html).toContain("Characters over: 3");
+    expect(saveDisabled(html)).toBe(true);
+  });
+  test("a blank summary disables Save even when a list changed", () => {
+    expect(saveDisabled(draw(["  ", "a", ""]))).toBe(true);
+  });
+  test("emptying both lists is a valid edit", () => {
+    const state: FormState = {
+      ...formReducer(closedForm, openForm("in", ["s", "a", "b"])),
+      values: ["s", "", ""],
+    };
+    expect(canSave(state, adapter.fields)).toBe(true);
+  });
+  test("the preview draws markdown the way the block does: headings as bold, items inline, no raw HTML", () => {
+    const html = draw([
+      "# Heading\n\nBody with <img src=x onerror=alert(1)>",
+      "**bold** item\n# not a heading",
+      "",
+    ]);
+    const preview = html.slice(html.indexOf("data-distill-edit-preview"));
+    expect(preview).not.toMatch(/<h[1-6]/);
+    expect(preview).toContain("<strong>Heading</strong>");
+    expect(preview).toContain("<strong>bold</strong> item");
+    expect(preview).not.toContain("<img");
+    expect(preview).toContain("<li");
   });
 });
