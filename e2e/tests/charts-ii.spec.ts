@@ -1,0 +1,179 @@
+// M3 T3b, charts II on the real components (samples/clean/m3-charts.json): a combo of bars and a line, two Y axes (the
+// secondary one on the right), reference lines, annotations (text in the figure at wide widths), and the chart filling a
+// frame whose height is definite (the C2 min-height contract). The numbered list at 390 px is in mobile/charts.spec.ts and
+// the direction of the chart interior in rtl.spec.ts. The rules themselves are unit tests (blocks-chart-*.test.tsx): the
+// print-target markup has no SVG, so what is drawn is only visible here.
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { e2eUrl } from "../fixtures/samples.ts";
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+const ROOT = "[data-distill-root]";
+const block = (id: string) => `[data-distill-block="${id}"]`;
+
+async function open(page: Page, id: string, extra = ""): Promise<Locator> {
+  await page.goto(`${e2eUrl("clean/m3-charts", { width: 1280 })}${extra}`);
+  await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
+    timeout: 30_000,
+  });
+  const chart = page.locator(`${block(id)} [data-distill-chart]`);
+  await expect(chart).toHaveAttribute("data-distill-settled", "success", { timeout: 30_000 });
+  return page.locator(block(id));
+}
+
+test.describe("combo: a series draws as its own type", () => {
+  test("sales are bars, cost is a line, both in one plot", async ({ page }) => {
+    const b = await open(page, "combo");
+    await expect(b.locator(".recharts-bar-rectangle").first()).toBeVisible();
+    await expect(b.locator(".recharts-line-curve")).toHaveCount(1);
+    expect(await b.locator(".recharts-bar-rectangle").count()).toBe(6);
+  });
+});
+
+test.describe("two Y axes", () => {
+  test("the secondary axis is on the right of the plot, the primary on the left", async ({
+    page,
+  }) => {
+    const b = await open(page, "dual");
+    const axes = b.locator(".recharts-yAxis-tick-labels");
+    await expect(axes).toHaveCount(2);
+    const grid = (await b.locator(".recharts-cartesian-grid").first().boundingBox())!;
+    const centre = grid.x + grid.width / 2;
+    const boxes = await axes.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.x, width: r.width };
+      }),
+    );
+    const left = boxes.filter((r) => r.x + r.width / 2 < centre);
+    const right = boxes.filter((r) => r.x + r.width / 2 > centre);
+    expect(left).toHaveLength(1);
+    expect(right).toHaveLength(1);
+  });
+
+  test("each axis has its own label and its own scale (explicit min / max)", async ({ page }) => {
+    const b = await open(page, "dual");
+    await expect(b.locator(".recharts-label", { hasText: "Sales" })).toHaveCount(1);
+    await expect(b.locator(".recharts-label", { hasText: "Rate" })).toHaveCount(1);
+    const ticks = await b
+      .locator(".recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value")
+      .allTextContents();
+    // primary 0..200 (currency), secondary 0..4
+    expect(ticks.some((t) => t.includes("200"))).toBe(true);
+    expect(ticks.some((t) => t.trim() === "4")).toBe(true);
+  });
+
+  test("the axes follow the legend: a series that is switched off takes its axis with it", async ({
+    page,
+  }) => {
+    const b = await open(page, "dual");
+    await b.locator("[data-distill-legend-item]").nth(1).click();
+    await expect(b.locator(".recharts-yAxis-tick-labels")).toHaveCount(1);
+  });
+});
+
+test.describe("reference lines and annotations", () => {
+  test("both reference lines are drawn with their label (the skip rules are unit tests)", async ({
+    page,
+  }) => {
+    const b = await open(page, "marked");
+    // An annotation without a series is a reference line too (a band): leave those out of the count.
+    const lines = b.locator(".recharts-reference-line:not(:has([data-distill-chart-annotation]))");
+    await expect(lines).toHaveCount(2);
+    await expect(b.locator(".recharts-label", { hasText: "Goal" })).toHaveCount(1);
+    await expect(b.locator(".recharts-label", { hasText: "Price change" })).toHaveCount(1);
+  });
+
+  test("at a wide width the annotation text is in the figure and there is no list", async ({
+    page,
+  }) => {
+    const b = await open(page, "marked");
+    const marks = b.locator("[data-distill-chart-annotation]");
+    await expect(marks).toHaveCount(2);
+    await expect(marks.filter({ hasText: "Freight spike" })).toHaveCount(1);
+    await expect(marks.filter({ hasText: "Best month" })).toHaveCount(1);
+    await expect(b.locator("[data-distill-chart-annotations]")).toHaveCount(0);
+  });
+
+  test("an annotation sits inside the plot area", async ({ page }) => {
+    const b = await open(page, "marked");
+    const plot = (await b.locator("[data-distill-chart-plot]").boundingBox())!;
+    for (const m of await b.locator("[data-distill-chart-annotation]").all()) {
+      const r = (await m.boundingBox())!;
+      expect(r.x).toBeGreaterThanOrEqual(plot.x - 1);
+      expect(r.x + r.width).toBeLessThanOrEqual(plot.x + plot.width + 1);
+    }
+  });
+});
+
+test.describe("the chart fills its frame (C2 min-height contract)", () => {
+  // A frame in a grid row that is taller than the chart: the grid stretches the frame, the frame's content area is
+  // `flex: 1; min-height: 0`, so a percentage height resolves against it. The cell that sets `--ds-block-min-height`
+  // (T5) is not built yet; this sets the same thing by hand on the frame's parent.
+  async function stretch(page: Page, id: string, px: number): Promise<void> {
+    await page.evaluate(
+      ([sel, h]) => {
+        const frame = document.querySelector(sel as string) as HTMLElement;
+        const cell = frame.parentElement as HTMLElement;
+        cell.style.display = "grid";
+        cell.style.gridTemplateRows = `${h}px`;
+      },
+      [block(id), px] as const,
+    );
+  }
+  const heights = (b: Locator) =>
+    b.evaluate((el) => ({
+      frame: el.getBoundingClientRect().height,
+      root: (el.querySelector("[data-distill-chart]") as HTMLElement).getBoundingClientRect()
+        .height,
+      plot: (el.querySelector("[data-distill-chart-plot]") as HTMLElement).getBoundingClientRect()
+        .height,
+    }));
+
+  for (const id of ["combo", "share-donut"]) {
+    test(`${id}: in flow it keeps the tier height; in a taller cell the plot takes the room`, async ({
+      page,
+    }) => {
+      const b = await open(page, id);
+      const natural = await heights(b);
+      expect(natural.plot).toBeGreaterThanOrEqual(299);
+      expect(natural.plot).toBeLessThan(400);
+      await stretch(page, id, 700);
+      await expect.poll(async () => (await heights(b)).root).toBeGreaterThanOrEqual(699);
+      const grown = await heights(b);
+      expect(grown.frame).toBeGreaterThanOrEqual(699);
+      expect(grown.plot).toBeGreaterThan(natural.plot + 150);
+    });
+  }
+
+  test("a cell that is shorter than the chart does not squeeze it below its own height", async ({
+    page,
+  }) => {
+    const b = await open(page, "combo");
+    await stretch(page, "combo", 200);
+    const h = await heights(b);
+    expect(h.plot).toBeGreaterThanOrEqual(299);
+  });
+});
+
+test.describe("pie / donut: a hidden slice that is no row", () => {
+  test("an unknown name in state.hiddenSeries is ignored and the pie is drawn whole", async ({
+    page,
+  }) => {
+    await page.goto(
+      e2eUrl("clean/m3-charts", {
+        width: 1280,
+        hiddenSeries: { "share-pie": ["nowhere"] },
+      }),
+    );
+    await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
+      timeout: 30_000,
+    });
+    const b = page.locator(block("share-pie"));
+    await expect(b.locator("[data-distill-chart]")).toHaveAttribute(
+      "data-distill-settled",
+      "success",
+    );
+    await expect(b.locator(".recharts-pie-sector")).toHaveCount(4);
+  });
+});
