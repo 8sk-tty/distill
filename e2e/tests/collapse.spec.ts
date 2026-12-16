@@ -71,6 +71,12 @@ test.describe("collapsible sections on screen", () => {
   test("S2: a chart that mounts when its section reopens has a width, and a table draws its rows", async ({
     page,
   }) => {
+    // Recharts warns "The width(0) and height(0) of chart should be greater than 0" when it mounts into a zero box:
+    // it would show a transient zero width right after the click, which the polling below could hide.
+    const zeroSize: string[] = [];
+    page.on("console", (m) => {
+      if (/width\(0\)|height\(0\)/.test(m.text())) zeroSize.push(m.text());
+    });
     await open(page);
     expect(await chartWidth(page, "faq-open-chart")).toBeGreaterThan(0);
 
@@ -85,6 +91,7 @@ test.describe("collapsible sections on screen", () => {
       .poll(() => chartWidth(page, "faq-open-chart"), { message: "reopened chart width" })
       .toBeGreaterThan(100);
     await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true");
+    expect(zeroSize, "no zero-size chart warning while reopening").toEqual([]);
   });
 
   test("a state that opens a closed section from the start draws it", async ({ page }) => {
