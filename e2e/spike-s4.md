@@ -65,3 +65,24 @@ PDF? No pdfjs-dist, no new dependency.
 - **A table title can end a page.** In `m3-tables`, on all 3 paths, the title "Row detail" is the last row of page 0
   (baseline 1038) and its table starts on page 1. `base.css` keeps a section heading with the content below it, a block
   title has no such rule. m3.md section 5 asks for the section heading only, so the spec does not check it.
+
+## Added after the review of b5fbf19 (right edge, margin text)
+
+- **Run widths.** Sample PDFs use Type3 fonts with an inline `/Widths`, `/FirstChar` and a `/FontMatrix` of 1/2048;
+  Skia writes one `Td` per glyph run and only `Tj` (no `TJ`, 21 PDFs: 15180 `Td`, 17418 `Tj`). So a run's start is the
+  `Tm` origin plus the sum of the `Td` steps (the flipped `Tm` makes a text-space `ty` step `y - ty`), and its end is that
+  plus the glyph advances. A system font Chromium embeds as TrueType is a Type0 font with 2-byte glyph ids and a `/W`
+  array in its CID font: read as well. A font whose widths cannot be read counts as zero wide. `PdfRow.right` is the
+  right-most run's end; `left` and `top` stay at the `Tm` origin (a rotated y-axis label is then one row).
+- **Measured on the 21 sample PDFs, body rows.** Right edge at most 748.4 (the "月次レポート" row of
+  `m3-rtl-ar-state`), left edge at least 44.9, lowest baseline 1038 (`m3-tables`, "Row detail"). The content box is
+  45.4..748.3, so `BOX` has 1.5px of slack (left 44, right 750).
+- **Margin text.** The page counter is the only text in the margin: "Internal2 / 6" (the runs of one baseline merge and
+  the spaces are lost), or "1 / 2" when the document has no classification. It is dropped from the body by its text
+  (`^(?:Internal)?\s*\d+\s*\/\s*\d+$`) and only on the paths that print it (`hasMarginBox`: not Ctrl+P), never by its
+  position, so body text that spills into the bottom margin is reported.
+- **What a PDF shows of an overflow.** Chromium clips the body at the content box (`re W* n` at the top of each page's
+  stream) and writes a glyph whole when it starts inside the clip, so overflow shows only as a glyph straddling the
+  edge (its right edge is past the box). A layout that overflows the page sideways is shrunk to fit instead (a nowrap
+  word of 80 or 140 characters ends at about 749, everything on the page scaled down): the right-edge check does not
+  see that. The spec's real-PDF case uses an `overflow: hidden` box with one large glyph that starts at 705px.

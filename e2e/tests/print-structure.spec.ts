@@ -13,21 +13,26 @@
 // The page also builds cases no sample holds (`variant=`, apps/playground/src/e2e-print/m3-sample.tsx).
 //
 // Margin boxes: the cover and "Internal n / N" exist on `button` and `direct` only; Ctrl+P prints the host's page
-// (ADR 0002). The version banner ("This document needs Distill 0.3.0 or later") is not content (bodyRows skips it).
+// (ADR 0002), so the page counter is dropped from the body by its text and only where the path prints it
+// (`marginBox: hasMarginBox(path)`); anything else, however low or far right, goes through the box check. The version
+// banner ("This document needs Distill 0.3.0 or later") is not content (bodyRows skips it).
 import { expect, test, type Page } from "@playwright/test";
 import { CONTENT_PX } from "./support/pdf.ts";
 import {
+  BOX,
+  PDF_OPTIONS,
   PRINT_PATHS,
   bodyRows,
   checkStructure,
   darkFills,
   flatRows,
+  hasMarginBox,
   openSample,
   printSample,
   printedText,
   type PrintPath,
 } from "../fixtures/print-structure.ts";
-import type { PdfPage } from "../fixtures/pdf.ts";
+import { parsePdf, type PdfPage } from "../fixtures/pdf.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 test.use({ viewport: { width: 1000, height: 1200 } });
@@ -70,7 +75,12 @@ for (const path of PRINT_PATHS) {
       const { pages, facts } = await printSample(page, { sample: "m3-collapse-report", path });
       // Cover on page 0 for button / direct: 6 pages; Ctrl+P prints the report alone: 5 (the page break before-appendix).
       expect(pages.length).toBe(path === "ctrlp" ? 5 : 6);
-      expect(checkStructure(pages, { headings: HEADINGS["m3-collapse-report"] })).toEqual([]);
+      expect(
+        checkStructure(pages, {
+          headings: HEADINGS["m3-collapse-report"],
+          marginBox: hasMarginBox(path),
+        }),
+      ).toEqual([]);
       // The print tree draws the same headings as the PDF shows.
       expect(facts.headings.map(squash)).toEqual(HEADINGS["m3-collapse-report"].map(squash));
       // Closed sections are printed: their text and the table in them.
@@ -96,7 +106,12 @@ for (const path of PRINT_PATHS) {
         path,
         query: { variant: "closed-chart" },
       });
-      expect(checkStructure(pages, { headings: HEADINGS["m3-collapse-report"] })).toEqual([]);
+      expect(
+        checkStructure(pages, {
+          headings: HEADINGS["m3-collapse-report"],
+          marginBox: hasMarginBox(path),
+        }),
+      ).toEqual([]);
       expect(facts.charts.length, "the chart of the closed section is in the print tree").toBe(1);
       const chart = facts.charts[0]!;
       expect(chart.painted).toBeGreaterThan(0);
@@ -120,7 +135,12 @@ for (const path of PRINT_PATHS) {
         path,
         query: { editable: "1" },
       });
-      expect(checkStructure(pages, { headings: HEADINGS["m3-insight-edit"] })).toEqual([]);
+      expect(
+        checkStructure(pages, {
+          headings: HEADINGS["m3-insight-edit"],
+          marginBox: hasMarginBox(path),
+        }),
+      ).toEqual([]);
       expect(facts.headings.map(squash)).toEqual(HEADINGS["m3-insight-edit"].map(squash));
       // No 「編集」/「保存」 in the print tree, none of the words in the PDF (the samples' own text has no such word).
       expect(facts.editUi).toBe(0);
@@ -155,7 +175,9 @@ for (const path of PRINT_PATHS) {
       const text = printedText(pages);
       for (const row of ["east$2,000$700", "eastNorthPlant$1,200$300ok", "Grandtotal$4,250$1,790"])
         expect(text, row).toContain(row);
-      expect(checkStructure(pages, { headings: ["1 Tables"] })).toEqual([]);
+      expect(
+        checkStructure(pages, { headings: ["1 Tables"], marginBox: hasMarginBox(path) }),
+      ).toEqual([]);
     });
 
     test("m3-charts: a hidden series is marked (hidden) once, nothing dark is painted", async ({
@@ -206,7 +228,9 @@ test("Ctrl+P: a ref table in a section that was never opened says its rows were 
   expect(text).toContain(
     squash("The rows of this table were not loaded. Use the print button to print all of them"),
   );
-  expect(checkStructure(pages, { headings: HEADINGS["m3-collapse-report"] })).toEqual([]);
+  expect(
+    checkStructure(pages, { headings: HEADINGS["m3-collapse-report"], marginBox: false }),
+  ).toEqual([]);
 });
 
 for (const path of ["button", "direct"] as const satisfies PrintPath[])
@@ -221,7 +245,12 @@ for (const path of ["button", "direct"] as const satisfies PrintPath[])
     const text = printedText(pages);
     expect(text).not.toContain("werenotloaded");
     expect(text).toContain("MonthSalesCost");
-    expect(checkStructure(pages, { headings: HEADINGS["m3-collapse-report"] })).toEqual([]);
+    expect(
+      checkStructure(pages, {
+        headings: HEADINGS["m3-collapse-report"],
+        marginBox: hasMarginBox(path),
+      }),
+    ).toEqual([]);
   });
 
 test.describe("the check fails on a broken print", () => {
@@ -261,14 +290,103 @@ test.describe("the check fails on a broken print", () => {
   }) => {
     const pages = copy(await reading(page));
     for (const p of pages) p.rows = p.rows.filter((r) => squash(r.text) !== "3Closedbydefault(A)");
-    const twice = pages[0]!.rows.find((r) => squash(r.text) === "1Summary")!;
+    const twice = pages.flatMap((p) => p.rows).find((r) => squash(r.text) === "1Summary")!;
     pages[2]!.rows.push({ ...twice });
-    pages[3]!.rows.push({ left: 20, top: 500, text: "stray" });
+    pages[3]!.rows.push({ left: 20, right: 60, top: 500, text: "stray" });
     pages[4]!.width = 600;
     const checks = checkStructure(pages, opts).map((v) => v.check);
     expect(checks).toContain("heading-order");
     expect(checks).toContain("box");
     expect(checks).toContain("page");
+  });
+
+  // Finding 1 of the review of b5fbf19: body rows were dropped by position (baseline >= 1090), so text that spilled
+  // into the bottom margin was filtered out, not reported. Only the page counter is dropped now, and by its text.
+  test("text in the bottom margin is reported; the page counter there is not", async ({ page }) => {
+    const pages = copy(await reading(page));
+    // The untouched reading has its counters ("Internal2 / 6" at a baseline of about 1105): no violation.
+    expect(
+      pages.some((p) => p.rows.some((r) => r.top > 1100 && /\d\s*\/\s*\d/.test(r.text))),
+      "the reading has a page counter in the margin",
+    ).toBe(true);
+    expect(checkStructure(pages, opts)).toEqual([]);
+    // A body row of the same page, pushed down into that margin.
+    const isHeading = (text: string) => opts.headings.some((h) => squash(h) === squash(text));
+    const body = bodyRows(pages[2]!).find((r) => !isHeading(r.text))!;
+    body.top = 1105;
+    expect(checkStructure(pages, opts).map((v) => v.check)).toEqual(["box"]);
+  });
+
+  test("on a path without margin boxes a row that looks like a page counter is body text", async ({
+    page,
+  }) => {
+    const pages = copy(await reading(page));
+    // The real counters sit in the margin too; without margin boxes they would be body text as well, so drop them.
+    for (const p of pages) p.rows = p.rows.filter((r) => r.top < 1100);
+    expect(checkStructure(pages, { ...opts, marginBox: false })).toEqual([]);
+    pages[1]!.rows.push({ left: 44, right: 90, top: 1105, text: "Internal2 / 6" });
+    expect(checkStructure(pages, { ...opts, marginBox: false }).map((v) => v.check)).toEqual([
+      "box",
+    ]);
+  });
+
+  // Finding 3: only the left edge of a row was checked, so text running past the right edge went through.
+  test("a row that runs past the right edge of the content box is reported", async ({ page }) => {
+    const pages = copy(await reading(page));
+    const row = pages[1]!.rows.find((r) => r.left < 100 && r.top > 100 && r.top < 900)!;
+    expect(checkStructure(pages, opts)).toEqual([]);
+    row.right = 820;
+    const violations = checkStructure(pages, opts);
+    expect(violations.map((v) => v.check)).toEqual(["box"]);
+    expect(violations[0]!.detail).toContain("820.0");
+  });
+
+  // The tests above break a reading by hand. These print a real page (no sample) to check the reader itself.
+  // What a PDF can show of an overflow is limited, measured with Chromium: the body is clipped at the content box
+  // (the `re W* n` rectangle at the top of each page's stream) and a glyph is written whole when it STARTS inside
+  // the clip, so only a glyph that straddles the edge has a right edge past the box. And a layout that overflows the
+  // page sideways is shrunk to fit (everything scales down, the row ends at about 749), which this check cannot see.
+  // The overflow below therefore sits in an `overflow: hidden` box, which neither scales the page nor hides the glyph.
+  const html = (body: string) => `<!doctype html><style>
+    @page { size: A4; margin: 12mm }
+    body { margin: 0; font: 16px sans-serif }
+    #w { white-space: nowrap }
+    #big { display: inline-block; margin-left: 660px; font-size: 80px }
+  </style>${body}`;
+  const printed = async (page: Page, body: string) => {
+    await page.setContent(html(body));
+    const dom = await page.evaluate(() => {
+      const w = document.querySelector("#w")?.getBoundingClientRect();
+      return w ? { left: w.left, right: w.right } : null;
+    });
+    return { dom, pages: parsePdf(await page.pdf(PDF_OPTIONS)) };
+  };
+  const MARGIN_12MM = 45.354;
+
+  test("a row's right edge is the DOM's right edge (within the glyph rounding), its left edge the DOM's left", async ({
+    page,
+  }) => {
+    const { dom, pages } = await printed(page, `<p><span id="w">${"A".repeat(20)}</span></p>`);
+    const row = pages[0]!.rows.find((r) => r.text.startsWith("AAAA"))!;
+    expect(row.left).toBeCloseTo(MARGIN_12MM + dom!.left, 0);
+    expect(row.right).toBeGreaterThan(row.left + 150);
+    expect(Math.abs(row.right - (MARGIN_12MM + dom!.right))).toBeLessThan(2);
+  });
+
+  test("a glyph that starts inside the content box and ends outside it is reported with the right edge", async ({
+    page,
+  }) => {
+    const fits = await printed(page, `<p><span id="w">${"A".repeat(20)}</span></p>`);
+    expect(checkStructure(fits.pages, { headings: [], marginBox: false })).toEqual([]);
+    const over = await printed(
+      page,
+      '<div style="width: 706px; overflow: hidden"><span id="big">W</span></div>',
+    );
+    const violations = checkStructure(over.pages, { headings: [], marginBox: false });
+    expect(violations.map((v) => v.check)).toEqual(["box"]);
+    const row = over.pages[0]!.rows.find((r) => r.text === "W")!;
+    expect(row.left).toBeLessThan(BOX.right);
+    expect(row.right).toBeGreaterThan(BOX.right + 20); // the whole glyph, not the part inside the clip
   });
 
   test("a dark background fill is found", () => {

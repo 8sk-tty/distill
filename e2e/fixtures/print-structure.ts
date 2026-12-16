@@ -10,7 +10,8 @@
 //           no page numbers: the host's own page prints (ADR 0002)
 //
 // What the PDF reader sees, and what it does not (e2e/spike-s4.md): text and its place (`rows`: baseline in CSS px
-// from the page top), the colour of each fill and stroke. It does not see an image, text under `opacity < 1` (a
+// from the page top, left edge, and right edge = start + glyph advances), the colour of each fill and stroke. It
+// does not see an image, text under `opacity < 1` (a
 // Form XObject: a hidden legend label), or the order of Arabic text. Those checks read the DOM instead
 // (`PrintFacts`), taken from the print tree itself.
 import type { Page } from "@playwright/test";
@@ -149,18 +150,33 @@ export async function printSample(page: Page, options: PrintOptions): Promise<Pr
 
 // ---- the structure check (a pure function of the PDF reading) -----------------------------------------------------
 
-/** 12mm margins on A4, in CSS px: the content box, and the lowest baseline a body row may have inside it. */
+/**
+ * 12mm margins on A4, in CSS px: the content box, and the lowest baseline a body row may have inside it. The measured
+ * extremes of the M3 samples on all three paths (e2e/spike-s4.md) are left 44.9, right 748.4, lowest baseline 1038;
+ * the content box itself is 45.4 to 748.3, so `left` and `right` carry about 1.5px of slack.
+ */
 export const BOX = { left: 44, right: 750, top: 44, bottom: 1082 } as const;
-/** The margin boxes ("Internal n / N") sit below the content box, at a baseline of about 1105. */
-const MARGIN_TOP = 1090;
 /** Printed until the renderer's version is bumped to 0.3.0 (the samples ask for it). It is not content. */
 const BANNER = /^This document needs Distill/;
+/**
+ * The running footer the margin boxes print on `button` and `direct`: the page counter, with the classification in
+ * front of it when the document has one ("Internal 2 / 6", "1 / 2"). The reader merges the runs of a baseline, so
+ * the text comes out as "Internal2 / 6"; whitespace is optional. It sits below the content box (baseline about 1105).
+ */
+const MARGIN_TEXT = /^(?:Internal)?\s*\d+\s*\/\s*\d+$/;
 const squash = (s: string) => s.replace(/\s+/g, "");
 
-/** The rows of the report body of each page, top to bottom: no margin box (page number), no version banner. */
-export const bodyRows = (page: PdfPage): PdfRow[] =>
+/** Whether the path prints margin boxes (cover and page counter): `button` and `direct`; Ctrl+P prints the host's page. */
+export const hasMarginBox = (path: PrintPath): boolean => path !== "ctrlp";
+
+/**
+ * The rows of the report body of each page, top to bottom: no version banner, and, where the path prints margin boxes
+ * (`marginBox`, the default), no page counter. The counter is told apart by its TEXT, never by its position: a row that
+ * spills into the bottom margin has to stay in the list so that the box check can report it.
+ */
+export const bodyRows = (page: PdfPage, marginBox = true): PdfRow[] =>
   page.rows
-    .filter((r) => r.top < MARGIN_TOP && !BANNER.test(r.text))
+    .filter((r) => !BANNER.test(r.text) && !(marginBox && MARGIN_TEXT.test(r.text)))
     .sort((a, b) => a.top - b.top || a.left - b.left);
 
 export interface CheckOptions {
@@ -168,6 +184,8 @@ export interface CheckOptions {
   headings: readonly string[];
   /** A4 size tolerance in PDF points (the page boxes of the three paths differ by about 1pt). */
   tolerance?: number;
+  /** The path prints a page counter in the margin (`hasMarginBox(path)`): its row is not body text. Default true. */
+  marginBox?: boolean;
 }
 
 export interface Violation {
@@ -177,28 +195,40 @@ export interface Violation {
 
 /**
  * m3.md section 5, the checks that need no knowledge of the sample beyond its headings:
- * every page is A4; body text stays inside the content box; the headings print once each, in the screen's order;
- * a heading is never the last body row of its page. Returns what is wrong (empty when the structure holds).
+ * every page is A4; body text stays inside the content box (left edge, right edge, baseline; the right edge is the
+ * row's right-most run, start plus the glyph advances of its font, see `PdfRow.right`); the headings print once each,
+ * in the screen's order; a heading is never the last body row of its page. Returns what is wrong (empty when the
+ * structure holds).
+ *
+ * The right edge is exact for fonts whose widths the reader knows (a simple font's `/Widths`, a CID font's `/W`: all
+ * the text Chromium prints here); a run in any other font counts as zero wide, so for it only a start beyond the
+ * right edge is caught. What the PDF can show is also limited by Chromium: the body is clipped at the content box and
+ * a glyph is written whole only if it starts inside the clip, so overflow shows only as a glyph straddling the edge;
+ * a layout that overflows the page sideways is shrunk to fit instead, and the row then ends at about 749 (inside the
+ * 750 slack). The check does not see that case.
  */
 export function checkStructure(pages: readonly PdfPage[], options: CheckOptions): Violation[] {
   const tolerance = options.tolerance ?? 1.5;
+  const marginBox = options.marginBox ?? true;
   const out: Violation[] = [];
   if (pages.length === 0) out.push({ check: "page", detail: "no page" });
   for (const [i, p] of pages.entries()) {
     if (Math.abs(p.width - 595.28) > tolerance || Math.abs(p.height - 841.89) > tolerance)
       out.push({ check: "page", detail: `page ${i} is ${p.width} x ${p.height}pt, not A4` });
-    for (const r of bodyRows(p)) {
-      if (r.left < BOX.left || r.left > BOX.right || r.top < BOX.top || r.top > BOX.bottom)
+    for (const r of bodyRows(p, marginBox)) {
+      // `right` of rotated text (a y-axis title) is its x, never behind `left` by more than a glyph: take the larger.
+      const right = Math.max(r.left, r.right);
+      if (r.left < BOX.left || right > BOX.right || r.top < BOX.top || r.top > BOX.bottom)
         out.push({
           check: "box",
-          detail: `page ${i}: "${r.text}" at left ${r.left}, top ${r.top} is outside the content box`,
+          detail: `page ${i}: "${r.text}" spans ${r.left.toFixed(1)}..${right.toFixed(1)}, baseline ${r.top} (content box ${BOX.left}..${BOX.right}, ${BOX.top}..${BOX.bottom})`,
         });
     }
   }
   let cursor = -1;
   for (const heading of options.headings) {
     const hits = pages.flatMap((p, pageIndex) =>
-      bodyRows(p).flatMap((r, rowIndex) =>
+      bodyRows(p, marginBox).flatMap((r, rowIndex) =>
         squash(r.text) === squash(heading) ? [{ pageIndex, rowIndex, top: r.top }] : [],
       ),
     );
@@ -211,7 +241,7 @@ export function checkStructure(pages: readonly PdfPage[], options: CheckOptions)
     if (position <= cursor)
       out.push({ check: "heading-order", detail: `"${heading}" is out of order` });
     cursor = Math.max(cursor, position);
-    if (at.rowIndex === bodyRows(pages[at.pageIndex]!).length - 1)
+    if (at.rowIndex === bodyRows(pages[at.pageIndex]!, marginBox).length - 1)
       out.push({
         check: "heading-last",
         detail: `"${heading}" is the last row of page ${at.pageIndex}`,

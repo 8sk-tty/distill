@@ -23,6 +23,12 @@ export interface PdfLine {
 export interface PdfRow {
   /** Left edge of the first run (CSS px from the left of the page). */
   left: number;
+  /**
+   * Right edge of the right-most run: its start plus the advance of its glyphs (a simple font's `/Widths`, or the `/W`
+   * of the CID font behind a Type0 font), CSS px from the left of the page. Exact to the glyph advances; a run in a
+   * font whose widths cannot be read counts as zero wide, so there it is only the run's start.
+   */
+  right: number;
   /** Baseline, in CSS px from the TOP of the page (the physical position, margins included). */
   top: number;
   text: string;
@@ -123,6 +129,69 @@ function parseCMap(text: string): CMap {
   return { codeBytes, map };
 }
 
+/** Glyph advances of a font: `em(code)` is the advance of one glyph code in em (multiply by the font size). */
+type FontWidths = (code: number) => number;
+
+/** The `/W` array of a CID font (`c [w1 w2 ...]` and `c1 c2 w` entries; unit 1/1000), with `/DW` for the rest. */
+function parseCidWidths(dict: string): FontWidths {
+  const start = dict.indexOf("/W [");
+  const byCode = new Map<number, number>();
+  if (start !== -1) {
+    const tokens = [...dict.slice(start + 3).matchAll(/\[|\]|-?[\d.]+/g)].map((m) => m[0]);
+    let depth = 0;
+    const flat: (number | number[])[] = [];
+    let list: number[] = [];
+    for (const token of tokens) {
+      if (token === "[") {
+        depth++;
+        if (depth === 2) list = [];
+      } else if (token === "]") {
+        depth--;
+        if (depth === 1) flat.push(list);
+        if (depth === 0) break;
+      } else if (depth === 2) list.push(Number(token));
+      else flat.push(Number(token));
+    }
+    for (let i = 0; i < flat.length;) {
+      const first = flat[i] as number;
+      const second = flat[i + 1];
+      if (Array.isArray(second)) {
+        second.forEach((w, k) => byCode.set(first + k, w));
+        i += 2;
+      } else {
+        const width = flat[i + 2] as number;
+        for (let code = first; code <= (second as number); code++) byCode.set(code, width);
+        i += 3;
+      }
+    }
+  }
+  const fallback = Number(/\/DW ([\d.]+)/.exec(dict)?.[1] ?? 1000);
+  return (code) => (byCode.get(code) ?? fallback) / 1000;
+}
+
+/**
+ * The glyph advances of a font dictionary: the inline `/Widths` of a simple font (Skia writes Type3 fonts for the
+ * sample PDFs; the glyph-space unit is the `/FontMatrix`, 1/1000 for Type1 / TrueType), or the `/W` array of the
+ * CID font behind a Type0 font (a system font Chromium embeds as TrueType, with 2-byte glyph ids). `null` when
+ * neither can be read: that font's runs then have no measured width, and a row's `right` is a lower bound.
+ */
+function parseWidths(dict: string, objects: Map<number, PdfObject>): FontWidths | null {
+  const list = /\/Widths \[([^\]]*)\]/.exec(dict)?.[1];
+  if (list !== undefined) {
+    const first = Number(/\/FirstChar (\d+)/.exec(dict)?.[1] ?? 0);
+    const widths = list.trim().split(/\s+/).map(Number);
+    const unit = Number(/\/FontMatrix \[\s*([-\d.eE]+)/.exec(dict)?.[1] ?? 0.001);
+    return (code) => (widths[code - first] ?? 0) * unit;
+  }
+  const descendant = /\/DescendantFonts \[\s*(\d+) 0 R/.exec(dict)?.[1];
+  const cid = descendant === undefined ? undefined : objects.get(Number(descendant))?.dict;
+  return cid === undefined ? null : parseCidWidths(cid);
+}
+
+/** The operators the reader follows in a content stream: font, show text, `Tm`, `Td`, `cm`, `q` / `Q`. */
+const OPERATORS =
+  /\/(?<font>\w+) (?<size>[\d.]+) Tf|<(?<hex>[0-9a-fA-F]*)> Tj|\[(?<array>[^\]]*)\] TJ|1 0 0 -1 (?<tmx>[-\d.]+) (?<tmy>[-\d.]+) Tm|(?<cm>(?:-?[\d.]+ ){6})cm\b|(?<![\w/])(?<qq>[qQ])(?![\w])|(?<tdx>[-\d.]+) (?<tdy>[-\d.]+) Td\b/g;
+
 type Rgb = [number, number, number];
 type Matrix = [number, number, number, number, number, number];
 /** A CSS px is 0.75 PDF points. */
@@ -198,6 +267,7 @@ export function parsePdf(buf: Buffer): PdfPage[] {
   const objects = parseObjects(buf);
   const kids = pageObjectIds(objects, buf.toString("latin1"));
   const cmaps = new Map<number, CMap | null>();
+  const widths = new Map<number, FontWidths | null>();
   return kids.map((kid, pageIndex) => {
     const page = objects.get(kid)!;
     const box = (/\/MediaBox \[([^\]]*)\]/.exec(page.dict)?.[1] ?? "")
@@ -219,49 +289,83 @@ export function parsePdf(buf: Buffer): PdfPage[] {
       (contents === undefined ? undefined : objects.get(contents)?.stream)?.toString("latin1") ??
       "";
 
-    const runs: { x: number; y: number; left: number; top: number; text: string }[] = [];
+    const runs: {
+      x: number;
+      y: number;
+      left: number;
+      top: number;
+      right: number;
+      text: string;
+    }[] = [];
     let font: string | undefined;
+    let size = 0;
+    // `at` is the origin of the last `Tm`: what `lines` reads. `line` and `pen` follow the text-positioning
+    // operators: `Tm` sets the line, `Td` moves it, and each shown string moves the pen along it. Skia writes one
+    // `Td` per glyph run, so a run's own start and end come from the pen, not from `at`.
     let at = { x: 0, y: 0 };
+    let line = { x: 0, y: 0 };
+    let pen = { x: 0, y: 0 };
     // The current transform matrix [a b c d e f] and the saved ones (`q` / `Q`).
     let ctm: Matrix = [1, 0, 0, 1, 0, 0];
     const saved: Matrix[] = [];
-    for (const op of stream.matchAll(
-      /\/(\w+) [\d.]+ Tf|<([0-9a-fA-F]*)> Tj|\[([^\]]*)\] TJ|1 0 0 -1 ([-\d.]+) ([-\d.]+) Tm|((?:-?[\d.]+ ){6})cm\b|(?<![\w/])([qQ])(?![\w])/g,
-    )) {
-      if (op[7] === "q") saved.push(ctm);
-      else if (op[7] === "Q") ctm = saved.pop() ?? ctm;
-      else if (op[6] !== undefined)
-        ctm = multiply(op[6].trim().split(" ").map(Number) as Matrix, ctm);
-      else if (op[1]) font = op[1];
-      else if (op[4] !== undefined) at = { x: Number(op[4]), y: Number(op[5]) };
-      else {
+    for (const op of stream.matchAll(OPERATORS)) {
+      const g = op.groups ?? {};
+      if (g.qq === "q") saved.push(ctm);
+      else if (g.qq === "Q") ctm = saved.pop() ?? ctm;
+      else if (g.cm !== undefined)
+        ctm = multiply(g.cm.trim().split(" ").map(Number) as Matrix, ctm);
+      else if (g.font) {
+        font = g.font;
+        size = Number(g.size);
+      } else if (g.tmx !== undefined) {
+        at = { x: Number(g.tmx), y: Number(g.tmy) };
+        line = at;
+        pen = at;
+      } else if (g.tdx !== undefined) {
+        // Skia's `Tm` is `1 0 0 -1 x y`: a step up in text space is a step down in `y` here.
+        line = { x: line.x + Number(g.tdx), y: line.y - Number(g.tdy) };
+        pen = line;
+      } else {
         const fontId = font === undefined ? undefined : fonts.get(font);
         if (fontId === undefined) continue;
         if (!cmaps.has(fontId)) {
-          const toUnicode = refOf(objects.get(fontId)?.dict ?? "", "ToUnicode");
+          const dict = objects.get(fontId)?.dict ?? "";
+          const toUnicode = refOf(dict, "ToUnicode");
           const cmap =
             toUnicode === undefined
               ? undefined
               : objects.get(toUnicode)?.stream?.toString("latin1");
           cmaps.set(fontId, cmap === undefined ? null : parseCMap(cmap));
+          widths.set(fontId, parseWidths(dict, objects));
         }
         const cmap = cmaps.get(fontId);
         if (!cmap) continue;
+        const metrics = widths.get(fontId) ?? null;
         const hexes =
-          op[2] !== undefined
-            ? [op[2]]
-            : [...(op[3] ?? "").matchAll(/<([0-9a-fA-F]*)>/g)].map((m) => m[1] ?? "");
+          g.hex !== undefined
+            ? [g.hex]
+            : [...(g.array ?? "").matchAll(/<([0-9a-fA-F]*)>/g)].map((m) => m[1] ?? "");
         let text = "";
+        let advance = 0;
         for (const hex of hexes)
-          for (const code of hex.match(new RegExp(`.{${cmap.codeBytes * 2}}`, "g")) ?? [])
-            text += cmap.map.get(parseInt(code, 16)) ?? "?";
+          for (const code of hex.match(new RegExp(`.{${cmap.codeBytes * 2}}`, "g")) ?? []) {
+            const n = parseInt(code, 16);
+            text += cmap.map.get(n) ?? "?";
+            if (metrics) advance += metrics(n) * size;
+          }
+        // `TJ` kerning: a number in the array moves the pen back by that many thousandths of the font size.
+        for (const kern of (g.array ?? "").replaceAll(/<[0-9a-fA-F]*>/g, " ").matchAll(/-?[\d.]+/g))
+          advance -= (Number(kern[0]) / 1000) * size;
         const [a, b, c, d, e, f] = ctm;
-        const deviceX = a * at.x + c * at.y + e;
-        const deviceY = b * at.x + d * at.y + f;
+        pen = { x: pen.x + advance, y: pen.y };
+        // `left` / `top` stay at the `Tm` origin: a rotated axis label is then one row, and the rows are the same ones
+        // the specs have always read. Only `right` follows the pen.
         runs.push({
-          ...at,
-          left: deviceX / PT_PER_PX,
-          top: ((box[3] ?? 0) - deviceY) / PT_PER_PX,
+          x: at.x,
+          y: at.y,
+          left: (a * at.x + c * at.y + e) / PT_PER_PX,
+          top: ((box[3] ?? 0) - (b * at.x + d * at.y + f)) / PT_PER_PX,
+          right: (a * pen.x + c * pen.y + e) / PT_PER_PX,
           text,
         });
       }
@@ -293,6 +397,7 @@ export function parsePdf(buf: Buffer): PdfPage[] {
         const sorted = [...parts].sort((x, y) => x.left - y.left);
         return {
           left: sorted[0]?.left ?? 0,
+          right: Math.max(...sorted.map((p) => p.right)),
           top,
           text: sorted
             .map((p) => p.text)
