@@ -116,9 +116,52 @@ test.describe("recordedCursorResolver", () => {
     expect(await resolver(cursorQuery())).not.toHaveProperty("total");
   });
 
+  test("rejects a cursor taken from another sort or filter, and one past the end", async () => {
+    const { resolver } = recordedCursorResolver(rows);
+    const sort = [{ field: "amount", dir: "asc" as const }];
+    const first = await resolver(cursorQuery({ sort }));
+    const cursor = first.nextCursor as string;
+    // The same cursor is good for the same query, even with another page size or purpose ...
+    await expect(
+      resolver(cursorQuery({ sort, cursor, pageSize: 1, purpose: "export" })),
+    ).resolves.toMatchObject({ rows: [{ id: 1 }] });
+    // ... but a change of sort or filter must start again from the first page (m3.md 3.19).
+    await expect(resolver(cursorQuery({ cursor }))).rejects.toThrow("unknown cursor");
+    await expect(
+      resolver(cursorQuery({ cursor, sort: [{ field: "amount", dir: "desc" }] })),
+    ).rejects.toThrow("unknown cursor");
+    await expect(resolver(cursorQuery({ cursor, sort, filters: [east] }))).rejects.toThrow(
+      "unknown cursor",
+    );
+    // A cursor of this shape that points past the filtered rows.
+    const past = cursor.replace(/:\d+$/, ":99");
+    await expect(resolver(cursorQuery({ cursor: past, sort }))).rejects.toThrow("unknown cursor");
+  });
+
+  test("a page size that is not a positive integer throws instead of returning an empty page forever", async () => {
+    const { resolver } = recordedCursorResolver(rows);
+    for (const pageSize of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])
+      await expect(resolver(cursorQuery({ pageSize }))).rejects.toThrow("invalid pageSize");
+  });
+
+  test("sorts a value that only looks like an ISO date as a string, without throwing", async () => {
+    const dates: Row[] = [
+      { id: 1, at: "2026-13-01" },
+      { id: 2, at: "2026-01-02" },
+      { id: 3, at: "2026-01-01" },
+      { id: 4, at: "2026-02-30T99:00" },
+    ];
+    for (const make of [recordedCursorResolver, recordedResolver] as const) {
+      const { resolver } = make(dates);
+      const query = pageQuery({ pageSize: 10, sort: [{ field: "at", dir: "asc" }] });
+      const answer = await resolver(query as ResolverQuery & CursorResolverQuery);
+      expect(answer.rows.map((r) => r.id)).toEqual([3, 2, 4, 1]);
+    }
+  });
+
   test("rejects a cursor it did not hand out, a bad field and an aborted signal", async () => {
     const { resolver, queries } = recordedCursorResolver(rows);
-    for (const cursor of ["", "3", "c:", "c:-1", "c:abc", "c:99"])
+    for (const cursor of ["", "3", "c:", "c:-1", "c:abc", "c:99", "c:2", "c:x:2", "c:x:-1"])
       await expect(resolver(cursorQuery({ cursor }))).rejects.toThrow("unknown cursor");
     await expect(resolver(cursorQuery({ sort: [{ field: "nope", dir: "asc" }] }))).rejects.toThrow(
       "unknown field: nope",
