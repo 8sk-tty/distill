@@ -5,7 +5,8 @@
  * change any number (numbers come from the whole tree).
  *
  * Collapsible (`props.collapsible`, m3.md 3.12, ADR 0004 R4): on screen the heading holds a button
- * (`aria-expanded`, `aria-controls`, at least 44px tall) and the children sit in a `role="region"` wrapper.
+ * (`aria-expanded`, `aria-controls`, at least 44px tall; its marker points down when open and toward the
+ * start of the line when closed, mirrored under `dir` rtl) and the children sit in a `role="region"` wrapper.
  * A closed section keeps its heading and its number, and the wrapper stays (so `aria-controls` stays
  * valid) but is `hidden` and mounts nothing: its blocks are not drawn and not counted for ready. Open
  * or closed is `isSectionOpen` (`section-open.ts`: state, then `defaultOpen`, then the accordion group,
@@ -50,6 +51,15 @@ const BUTTON_STYLE = {
   textAlign: "start",
   cursor: "pointer",
 } as const;
+
+/**
+ * The toggle's marker: open points down; closed points toward the start of the line, which is right
+ * under ltr and left under rtl (a fixed right-pointing triangle would point away from the text there).
+ */
+function toggleGlyph(open: boolean, dir: "ltr" | "rtl"): string {
+  if (open) return "▾";
+  return dir === "rtl" ? "◂" : "▸";
+}
 
 export function Section(
   props: ContainerComponentProps<
@@ -105,7 +115,7 @@ export function Section(
               className="ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
               style={BUTTON_STYLE}
             >
-              <span aria-hidden="true">{open ? "\u25BE" : "\u25B8"}</span>
+              <span aria-hidden="true">{toggleGlyph(open, ctx.dir)}</span>
               <span>{label}</span>
             </button>
           ) : (

@@ -27,14 +27,23 @@ const documentOf = (...children: unknown[]) => ({
   root: { id: "root", type: "grid", children },
 });
 
-type Options = { mode?: Mode; target?: "screen" | "print"; open?: Record<string, boolean> };
+type Options = {
+  mode?: Mode;
+  target?: "screen" | "print";
+  open?: Record<string, boolean>;
+  dir?: "ltr" | "rtl" | "auto";
+};
 
-function html(document: unknown, { mode = "dashboard", target = "screen", open }: Options = {}) {
+function html(
+  document: unknown,
+  { mode = "dashboard", target = "screen", open, dir }: Options = {},
+) {
   return renderToStaticMarkup(
     <DistillRenderer
       document={document}
       mode={mode}
       target={target}
+      dir={dir}
       defaultState={open ? ({ openSections: open } as Partial<DistillState>) : undefined}
     />,
   );
@@ -117,6 +126,34 @@ describe("a collapsible section on screen", () => {
     const markup = html(faq, { mode: "report" });
     expect(has(markup, "b-text")).toBe(false);
     expect(buttons(markup)).toHaveLength(2);
+  });
+});
+
+describe("the toggle glyph points along the inline direction", () => {
+  const faq = documentOf(
+    section("a", { collapsible: true }),
+    section("b", { collapsible: true, defaultOpen: false }),
+  );
+  // the glyph is the first aria-hidden span inside each heading button
+  const glyphs = (markup: string) =>
+    [
+      ...markup.matchAll(
+        /<button[^>]*aria-expanded[^>]*><span aria-hidden="true">([^<]*)<\/span>/g,
+      ),
+    ].map((m) => m[1]);
+
+  test("ltr: closed points right (\u25B8), open points down (\u25BE)", () => {
+    expect(glyphs(html(faq, { dir: "ltr" }))).toEqual(["\u25BE", "\u25B8"]);
+  });
+
+  test("rtl: closed points left, toward the start of the line (\u25C2); open still points down", () => {
+    expect(glyphs(html(faq, { dir: "rtl" }))).toEqual(["\u25BE", "\u25C2"]);
+  });
+
+  test("an rtl locale with dir=auto mirrors it too", () => {
+    const arabic = { ...documentOf(section("a", { collapsible: true, defaultOpen: false })) };
+    const markup = html({ ...arabic, meta: { title: "t", locale: "ar-SA" } }, { dir: "auto" });
+    expect(glyphs(markup)).toEqual(["\u25C2"]);
   });
 });
 
