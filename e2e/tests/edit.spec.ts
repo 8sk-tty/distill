@@ -204,6 +204,28 @@ test.describe("callout edit: cancel and Esc", () => {
     expect(await edits(page)).toHaveLength(0);
   });
 
+  test("Ctrl+Enter on Keep editing, while the discard question shows, sends nothing", async ({
+    page,
+  }) => {
+    await open(page, "clean/m3-parts", { editable: "1" });
+    const { root, form, field } = await openForm(page, "note-info");
+    await field.fill("Half written");
+    await root.getByRole("button", { name: "Cancel" }).click();
+    const keep = root.getByRole("button", { name: "Keep editing" });
+    await expect(keep).toBeFocused();
+    await keep.press("Control+Enter");
+    // The question is still there, the host got nothing, and the text is the person's to keep or throw away.
+    await expect(root.locator("[data-distill-edit-confirm]")).toBeVisible();
+    await expect(form).toBeVisible();
+    expect(await edits(page)).toHaveLength(0);
+    // Answering "Keep editing" makes the same text saveable again.
+    await keep.click();
+    await expect(field).toHaveValue("Half written");
+    await field.press("Control+Enter");
+    await expect(root.locator("[data-distill-edit-form]")).toHaveCount(0);
+    expect(await edits(page)).toHaveLength(1);
+  });
+
   test("Esc and Ctrl+Enter during an IME composition belong to the input method and do nothing", async ({
     page,
   }) => {

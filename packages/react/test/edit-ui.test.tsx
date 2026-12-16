@@ -404,6 +404,15 @@ describe("the form reducer", () => {
     expect(canSave(s, fields)).toBe(true);
     expect(canSave(s, fields, true)).toBe(false);
   });
+  test("save is off while the discard question shows, so Ctrl+Enter and submit cannot save what is being discarded", () => {
+    const dirty = formReducer(opened(), { type: "change", index: 0, value: "Changed" });
+    expect(canSave(dirty, fields)).toBe(true);
+    const asked = formReducer(dirty, { type: "cancel" });
+    expect(asked.confirming).toBe(true);
+    expect(canSave(asked, fields)).toBe(false);
+    // "Keep editing" answers the question: the same text can be saved again.
+    expect(canSave(formReducer(asked, { type: "keepEditing" }), fields)).toBe(true);
+  });
   test("reset closes the form whatever it was doing", () => {
     const s = formReducer(formReducer(opened(), { type: "change", index: 0, value: "x" }), {
       type: "saving",

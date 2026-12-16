@@ -13,9 +13,11 @@
 import { describe, expect, test } from "bun:test";
 import { safeParseDocument } from "@8sk-tty/distill-schema";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Insight } from "../src/blocks/insight/index.tsx";
+import { Insight, InsightView } from "../src/blocks/insight/index.tsx";
 import { resolveRefs } from "../src/blocks/insight/refs.ts";
 import { DistillRenderer } from "../src/index.ts";
+import type { RenderContextValue } from "../src/internal/contracts.ts";
+import { RenderContext } from "../src/renderer/context.ts";
 import type { DistillState } from "../src/index.ts";
 import type { Mode } from "../src/types.ts";
 import { makeProps, render } from "./blocks-simple-helpers.tsx";
@@ -545,5 +547,48 @@ describe("refs in print: a target that is not printed has no number", () => {
   test("with `printAs: hide` neither candidate is printed", () => {
     const line = printed(switchIn("hide"));
     expect(line).not.toMatch(/\d <bdi>/);
+  });
+});
+
+describe("refs in a print copy drawn under a screen renderer (the hidden print copy of the edit form)", () => {
+  // The edit slot draws the insight view with target print and tier print INSIDE a screen renderer, so the
+  // refs must follow the target and tier of the view itself, not those of the RenderContext around it.
+  const numbered = documentOf(
+    section("s1", "Sales", [
+      md("shown", "Shown"),
+      md("narrow-hidden", "Narrow hidden", { layout: { narrow: { hidden: true } } }),
+    ]),
+    insightBlock({ refs: [{ blockId: "shown" }, { blockId: "narrow-hidden" }] }),
+  );
+
+  function printCopy(screenTier: "wide" | "narrow") {
+    const parsed = safeParseDocument(numbered);
+    if (!parsed.success) throw new Error("fixture does not parse");
+    const context = {
+      document: parsed.document,
+      mode: "report",
+      target: "screen",
+      tier: screenTier,
+      state: { switch: {} },
+    } as unknown as RenderContextValue;
+    const props = { summary: "s", refs: [{ blockId: "shown" }, { blockId: "narrow-hidden" }] };
+    return render(
+      <RenderContext.Provider value={context}>
+        <InsightView {...makeProps(props, { mode: "report", target: "print", tier: "print" })} />
+      </RenderContext.Provider>,
+    );
+  }
+
+  test("numbered plain text with no button, although the renderer around it is a screen one", () => {
+    const line = refsLine(printCopy("wide"));
+    expect(line).not.toBe("");
+    expect(buttonsIn(line)).toHaveLength(0);
+    expect(line).toContain("1 <bdi>Shown</bdi>");
+  });
+
+  test("the print tier decides what is drawn, not the screen tier around the copy", () => {
+    // Hidden on a narrow screen but printed: the print copy still numbers it.
+    const line = refsLine(printCopy("narrow"));
+    expect(line).toContain("1 <bdi>Narrow hidden</bdi>");
   });
 });
