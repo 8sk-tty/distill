@@ -19,6 +19,7 @@ import {
   listItems,
   ORIGINAL_MAX,
   remainingChars,
+  splitsOnEdit,
   SUMMARY_MAX,
 } from "../src/edit/limits.ts";
 import {
@@ -874,7 +875,10 @@ describe("a field over its limit blocks Save, changed or not (the host checks th
   // The generator wrote 25 highlights and an item of 2,500 characters; the document's schema allows both.
   const long = { summary: "s", highlights: items(25), concerns: [{ text: "x".repeat(2_500) }] };
   const open = (props: Record<string, unknown>): FormState =>
-    formReducer(closedForm, openForm("in", adapter.initial(props), adapter.fields));
+    formReducer(
+      closedForm,
+      openForm("in", adapter.initial(props), adapter.fields, adapter.ownItems(props)),
+    );
   const render = (state: FormState) =>
     renderToString(
       <EditForm
@@ -997,6 +1001,217 @@ describe("a summary-only save keeps the lists as the document has them (real app
     expect(own.summary).toBe("A person's reading.");
     expect(own).not.toHaveProperty("highlights");
     expect(own).not.toHaveProperty("concerns");
+  });
+});
+
+// ---- round 3 fixes ----
+// Finding 1: for a list the person did not change, the limit checks count the items `toEdit` will send (the
+// document's own, blank ones skipped as the host does), not the lines of the textarea. A changed list is counted by
+// its lines, because that is what is sent. Save must agree with the real applyBlockEdit in both cases.
+// Finding 2: a list that holds a line break or an empty item shows a hint, because editing it splits and drops.
+
+const roundDoc = (props: Record<string, unknown>) => ({
+  version: "1",
+  meta: { title: "t" },
+  root: { id: "root", type: "grid", children: [{ id: "in", type: "insight", props }] },
+});
+const textItems = (...texts: string[]) => texts.map((text) => ({ text }));
+const filler = (n: number) => textItems(...Array.from({ length: n }, (_, i) => `item ${i}`));
+
+describe("Save agrees with the real applyBlockEdit for a list the person did not change (round 3, finding 1)", () => {
+  const adapter = editAdapterFor("insight")!;
+  const [, highlights] = adapter.fields as [FieldSpec, FieldSpec, FieldSpec];
+  const open = (props: Record<string, unknown>): FormState =>
+    formReducer(
+      closedForm,
+      openForm("in", adapter.initial(props), adapter.fields, adapter.ownItems(props)),
+    );
+  const change = (state: FormState, index: number, value: string) =>
+    formReducer(state, { type: "change", index, value });
+  /** What the form says (Save enabled) and what the host says (ok), after the same change. */
+  const verdict = (props: Record<string, unknown>, edit: (s: FormState) => FormState) => {
+    const state = edit(open(props));
+    const sent = adapter.toEdit("in", state.values, props);
+    return {
+      save: canSave(state, adapter.fields),
+      host: applyBlockEdit(roundDoc(props), sent).ok,
+    };
+  };
+
+  test("case 1: 20 items, one with a line break: 21 lines, but Save is on and the host accepts", () => {
+    const props = { summary: "s", highlights: [...filler(19), { text: "a\nb" }] };
+    expect(listItems(adapter.initial(props)[1]!)).toHaveLength(21);
+    expect(verdict(props, (s) => change(s, 0, "Fixed typo"))).toEqual({ save: true, host: true });
+  });
+  test("case 2: one item of 3,000 characters with a line break in it: Save is off and the host refuses", () => {
+    const props = {
+      summary: "s",
+      highlights: textItems(`${"a".repeat(1_500)}\n${"b".repeat(1_500)}`),
+    };
+    // Each line is 1,500 characters, so counting the lines would say "fits".
+    expect(remainingChars(highlights, adapter.initial(props)[1]!)).toBe(500);
+    expect(verdict(props, (s) => change(s, 0, "Fixed typo"))).toEqual({ save: false, host: false });
+  });
+  test("blank and space-only items are not counted: 20 real items and two blank ones fit", () => {
+    const props = { summary: "s", highlights: [...filler(20), { text: "" }, { text: "  " }] };
+    expect(verdict(props, (s) => change(s, 0, "Fixed typo"))).toEqual({ save: true, host: true });
+  });
+  test("21 real items are too many, whatever the lines are", () => {
+    const props = { summary: "s", highlights: filler(21) };
+    expect(verdict(props, (s) => change(s, 0, "Fixed typo"))).toEqual({ save: false, host: false });
+  });
+  test("a changed list is counted by its lines: 21 lines is refused, 20 lines is accepted", () => {
+    const props = { summary: "s", highlights: [...filler(19), { text: "a\nb" }] };
+    const twenty = filler(20).map((i) => i.text);
+    expect(verdict(props, (s) => change(s, 1, [...twenty, "one more"].join("\n")))).toEqual({
+      save: false,
+      host: false,
+    });
+    expect(verdict(props, (s) => change(s, 1, twenty.join("\n")))).toEqual({
+      save: true,
+      host: true,
+    });
+  });
+  test("a changed list that fixes an over-long item lets the save through", () => {
+    const props = {
+      summary: "s",
+      highlights: textItems(`${"a".repeat(1_500)}\n${"b".repeat(1_500)}`),
+    };
+    expect(
+      verdict(props, (s) => change(s, 1, `${"a".repeat(1_500)}\n${"b".repeat(1_500)}\nc`)),
+    ).toEqual({
+      save: true,
+      host: true,
+    });
+  });
+  test("the checks take the document's items for an untouched list, the typed lines for a changed one", () => {
+    const own = ["x".repeat(1_500) + "\n" + "y".repeat(1_500)];
+    const text = own.join("\n");
+    expect(remainingChars(highlights, text, { initial: text, own })).toBe(-1_001);
+    expect(fieldProblem(highlights, text, { initial: text, own })).toBe("over");
+    expect(fieldProblem(highlights, text)).toBeUndefined(); // no basis: the lines, as before
+    // Changed: the typed lines count, the document's items do not.
+    expect(fieldProblem(highlights, "short", { initial: text, own })).toBeUndefined();
+  });
+  test("the form draws what Save says: no limit message for the case 1 list, one for the case 2 list", () => {
+    const render = (props: Record<string, unknown>) =>
+      renderToString(
+        <EditForm
+          messages={getMessages("en")}
+          adapter={adapter}
+          state={change(open(props), 0, "Fixed typo")}
+          tier="wide"
+          blockId="in"
+          busy={false}
+          printed={null}
+          onChange={noop}
+          onSave={noop}
+          onCancel={noop}
+          onDiscard={noop}
+          onKeepEditing={noop}
+          onEscape={() => false}
+        />,
+      );
+    const fits = render({ summary: "s", highlights: [...filler(19), { text: "a\nb" }] });
+    expect(fits).not.toContain("Up to 20 items");
+    expect(fits).not.toContain('aria-invalid="true"');
+    expect(fits).not.toMatch(/data-distill-edit-save=""[^>]*\sdisabled=""/);
+    const over = render({
+      summary: "s",
+      highlights: textItems(`${"a".repeat(1_500)}\n${"b".repeat(1_500)}`),
+    });
+    expect(over).toContain("Characters over: 1001");
+    expect(over).toMatch(/data-distill-edit-save=""[^>]*\sdisabled=""/);
+  });
+  test("liveForm closes the form when the items under it were split differently, the text being the same", () => {
+    const joined = open({ summary: "s", highlights: textItems("a\nb") });
+    const current = ["s", "a\nb", ""];
+    expect(liveForm(joined, "in", current, [undefined, ["a\nb"], []])).toBe(joined);
+    expect(liveForm(joined, "in", current, [undefined, ["a", "b"], []])).toBe(closedForm);
+  });
+});
+
+describe("a list that editing would split or empty shows a hint (round 3, finding 2)", () => {
+  const adapter = editAdapterFor("insight")!;
+  const NOTE_EN = "Editing this list splits items that have line breaks and drops empty items.";
+  const open = (props: Record<string, unknown>): FormState =>
+    formReducer(
+      closedForm,
+      openForm("in", adapter.initial(props), adapter.fields, adapter.ownItems(props)),
+    );
+  const render = (state: FormState, locale: "en" | "ja" = "en") =>
+    renderToString(
+      <EditForm
+        messages={getMessages(locale)}
+        adapter={adapter}
+        state={state}
+        tier="wide"
+        blockId="in"
+        busy={false}
+        printed={null}
+        onChange={noop}
+        onSave={noop}
+        onCancel={noop}
+        onDiscard={noop}
+        onKeepEditing={noop}
+        onEscape={() => false}
+      />,
+    );
+  const count = (html: string, text: string) => html.split(text).length - 1;
+  /** The aria-describedby ids of each textarea, in order (summary, highlights, concerns). */
+  const describedBy = (html: string) =>
+    [...html.matchAll(/<textarea[^>]*>/g)].map(
+      (m) => /aria-describedby="([^"]*)"/.exec(m[0])?.[1]?.split(" ") ?? [],
+    );
+
+  test("splitsOnEdit: a line break or a blank item, in the opening items", () => {
+    expect(splitsOnEdit(["a\nb"])).toBe(true);
+    expect(splitsOnEdit(["a\r\nb"])).toBe(true);
+    expect(splitsOnEdit(["a", ""])).toBe(true);
+    expect(splitsOnEdit(["a", "  "])).toBe(true);
+    expect(splitsOnEdit(["a", "b"])).toBe(false);
+    expect(splitsOnEdit([])).toBe(false);
+    expect(splitsOnEdit(undefined)).toBe(false);
+  });
+  test("a multi-line item: the hint shows once, under that list only, and the textarea points at it", () => {
+    const html = render(
+      open({ summary: "s", highlights: textItems("a\nb", "c"), concerns: textItems("d") }),
+    );
+    expect(count(html, NOTE_EN)).toBe(1);
+    const [summary, highlights, concerns] = describedBy(html);
+    expect(summary).toHaveLength(1);
+    expect(concerns).toHaveLength(1);
+    expect(highlights).toHaveLength(2); // the counter and the hint
+    const hintId = highlights![1]!;
+    expect(html).toMatch(new RegExp(`<p[^>]*id="${hintId}"[^>]*>[^<]*${NOTE_EN}`));
+  });
+  test("an empty or space-only item shows it too, in each list that has one: one hint per field", () => {
+    const html = render(
+      open({ summary: "s", highlights: textItems("a", ""), concerns: textItems("  ", "b") }),
+    );
+    expect(count(html, NOTE_EN)).toBe(2);
+  });
+  test("plain one-line items, no list, or a form opened without the document's items: no hint", () => {
+    expect(render(open({ summary: "s", highlights: textItems("a", "b") }))).not.toContain(NOTE_EN);
+    expect(render(open({ summary: "s" }))).not.toContain(NOTE_EN);
+    const old = formReducer(closedForm, openForm("in", ["s", "a\nb", ""], adapter.fields));
+    expect(render(old)).not.toContain(NOTE_EN);
+  });
+  test("the hint stays while the person edits (it is about how the list opened)", () => {
+    const state = formReducer(open({ summary: "s", highlights: textItems("a\nb") }), {
+      type: "change",
+      index: 1,
+      value: "a\nb\nc",
+    });
+    expect(count(render(state), NOTE_EN)).toBe(1);
+  });
+  test("a Japanese form says it in Japanese", () => {
+    const html = render(open({ summary: "s", highlights: textItems("a\nb") }), "ja");
+    expect(html).not.toContain(NOTE_EN);
+    expect(html).toContain("この一覧を編集すると");
+  });
+  test("a summary or a callout body with line breaks is no list: no hint", () => {
+    expect(render(open({ summary: "one\ntwo" }))).not.toContain(NOTE_EN);
   });
 });
 

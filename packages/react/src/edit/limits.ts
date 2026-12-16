@@ -54,13 +54,37 @@ export function fieldChanged(spec: FieldSpec, value: string, initial: string): b
 }
 
 /**
- * Characters left in the field; negative when over. For a list field it is the room left in its LONGEST item
- * (the limit is per item).
+ * What a list field had when the form opened: its text, and the items the document holds, which can differ from
+ * the text's lines (an item may hold a line break, or be blank). The items are read only for a list the person
+ * did not change (`fieldItems`).
  */
-export function remainingChars(spec: FieldSpec, value: string): number {
+export interface ListBasis {
+  /** The text the form opened with. */
+  initial: string;
+  /** The document's own items, as `toEdit` sends them for a list that was not changed. */
+  own: readonly string[];
+}
+
+/**
+ * The items a list field will send, counted as the host counts them (blank ones left out). A list the person
+ * did not change goes back as the document has it, so its items are `basis.own`; a changed one is split again
+ * from its text, one item per line. Without a `basis` every list is read from its text.
+ */
+export function fieldItems(spec: FieldSpec, value: string, basis?: ListBasis): string[] {
+  if (basis !== undefined && !fieldChanged(spec, value, basis.initial))
+    return basis.own.filter((item) => item.trim() !== "");
+  return listItems(value);
+}
+
+/**
+ * Characters left in the field; negative when over. For a list field it is the room left in its LONGEST item
+ * (the limit is per item), among the items it will send (`fieldItems`).
+ */
+export function remainingChars(spec: FieldSpec, value: string, basis?: ListBasis): number {
   if (spec.list === undefined) return spec.limit - codePointLength(value);
   return (
-    spec.limit - listItems(value).reduce((max, item) => Math.max(max, codePointLength(item)), 0)
+    spec.limit -
+    fieldItems(spec, value, basis).reduce((max, item) => Math.max(max, codePointLength(item)), 0)
   );
 }
 
@@ -71,16 +95,27 @@ export function remainingChars(spec: FieldSpec, value: string): number {
  *
  * It does not matter whether the person changed the field: `applyBlockEdit` validates the WHOLE edit on every
  * save (m3.md 3.17), so a summary, a list or an item over a limit blocks the save even when it was already
- * over in the document (an AI text longer than the edit limits has to be shortened before any save).
+ * over in the document (an AI text longer than the edit limits has to be shortened before any save). A list
+ * is counted by the items it will send (`fieldItems`), so Save agrees with what the host accepts.
  */
 export function fieldProblem(
   spec: FieldSpec,
   value: string,
+  basis?: ListBasis,
 ): "empty" | "over" | "tooMany" | undefined {
   if (spec.list === undefined) {
     if (value.trim() === "") return "empty";
     return codePointLength(value) > spec.limit ? "over" : undefined;
   }
-  if (listItems(value).length > spec.list.maxItems) return "tooMany";
-  return remainingChars(spec, value) < 0 ? "over" : undefined;
+  if (fieldItems(spec, value, basis).length > spec.list.maxItems) return "tooMany";
+  return remainingChars(spec, value, basis) < 0 ? "over" : undefined;
+}
+
+/**
+ * Editing this list rewrites its items: the form shows one item per line and splits the text again on save, so an
+ * item that holds a line break becomes several, and an empty or space-only one is dropped. True when the
+ * document's own items (`own`, as the form opened) hold either; the form says so under the list.
+ */
+export function splitsOnEdit(own: readonly string[] | undefined): boolean {
+  return own !== undefined && own.some((item) => item.trim() === "" || item.includes("\n"));
 }

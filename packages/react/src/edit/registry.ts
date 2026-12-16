@@ -36,6 +36,12 @@ export interface EditAdapter {
   /** The field values the form opens with: the text as it is now (a `text` body too). */
   initial(props: Props): string[];
   /**
+   * The items the document holds in each list field, in the order of the values (undefined for a text field):
+   * what `toEdit` sends for a list the person did not change. The form counts them against the limits, so Save
+   * agrees with the host, and shows a hint when editing a list would split or drop some of them.
+   */
+  ownItems(props: Props): readonly (readonly string[] | undefined)[];
+  /**
    * The `edit` operation for the saved values. `props` are the block's own props the form opened over: a field
    * the person did not change is sent as they have it, not as the form's text splits it (a list item with a
    * line break, or a blank one, would not survive that).
@@ -69,6 +75,7 @@ const canMarkReviewed = (props: Props): boolean =>
 const calloutAdapter: EditAdapter = {
   fields: [{ label: "bodyLabel", limit: CALLOUT_BODY_MAX }],
   initial: (props) => [typeof props.body === "string" ? props.body : ""],
+  ownItems: () => [undefined],
   toEdit: (blockId, values) => ({ op: "edit", blockId, callout: { body: values[0] ?? "" } }),
   override(props, edit) {
     if (edit.op === "edit") {
@@ -139,21 +146,20 @@ const insightAdapter: EditAdapter = {
     itemTexts(props.highlights).join("\n"),
     itemTexts(props.concerns).join("\n"),
   ],
+  ownItems: (props) => [undefined, itemTexts(props.highlights), itemTexts(props.concerns)],
   toEdit(blockId, values, props) {
     const opened = insightAdapter.initial(props);
+    const own = insightAdapter.ownItems(props);
     // A list the person changed is split again from the text; one they did not keeps the document's items.
-    const list = (index: 1 | 2, own: unknown): string[] =>
+    // The form counts exactly these (limits.ts `fieldItems`), so what Save allows is what is sent.
+    const list = (index: 1 | 2): string[] =>
       fieldChanged(insightAdapter.fields[index]!, values[index] ?? "", opened[index] ?? "")
         ? listItems(values[index] ?? "")
-        : itemTexts(own);
+        : [...(own[index] ?? [])];
     return {
       op: "edit",
       blockId,
-      insight: {
-        summary: values[0] ?? "",
-        highlights: list(1, props.highlights),
-        concerns: list(2, props.concerns),
-      },
+      insight: { summary: values[0] ?? "", highlights: list(1), concerns: list(2) },
     };
   },
   override(props, edit) {

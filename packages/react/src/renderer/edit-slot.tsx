@@ -89,6 +89,7 @@ export function useEditSlot(
     rawForm,
     blockId,
     visible && adapter !== undefined ? adapter.initial(shown) : undefined,
+    visible && adapter !== undefined ? adapter.ownItems(shown) : undefined,
   );
   const stale = rawForm.open && !form.open;
   useEffect(() => {
@@ -205,7 +206,9 @@ export function useEditSlot(
       onEdit={() => {
         setStatus("");
         if (form.open) return;
-        dispatch(openForm(blockId, adapter.initial(shown), adapter.fields));
+        dispatch(
+          openForm(blockId, adapter.initial(shown), adapter.fields, adapter.ownItems(shown)),
+        );
       }}
       onMenuAction={(action) => void menuAction(action)}
     />
