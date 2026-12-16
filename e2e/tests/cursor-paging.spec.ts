@@ -103,7 +103,8 @@ test.describe("cursor paging (audit-table), screen", () => {
       await scroller.evaluate((el) => {
         el.scrollTop = el.scrollHeight;
       });
-      await expect.poll(() => rowCount(scroller)).toBeGreaterThan(length);
+      // exactly one page more: the table never asks for two pages at once
+      await expect.poll(() => rowCount(scroller)).toBe(length + PAGE_SIZE);
       length = await rowCount(scroller);
     }
     const cursors = cursorsOf(await queries(page), "screen");
@@ -143,6 +144,35 @@ test.describe("cursor paging (audit-table), print", () => {
   });
 });
 
+test.describe("cursor paging (audit-table), Ctrl+P", () => {
+  test("prints the rows already loaded with the loaded-rows note, and asks for nothing more", async ({
+    page,
+  }) => {
+    await open(page, { cursor: "paged" });
+    await expect(scrollerOf(page).getByText("Actor 1", { exact: true })).toBeVisible();
+    const before = await queries(page);
+
+    // Added after the renderer listener, so it sees the tree as it is printed (page.pdf fires beforeprint).
+    await page.evaluate(() => {
+      window.addEventListener("beforeprint", () => {
+        (window as unknown as { __printed?: string }).__printed =
+          document.querySelector('[data-distill-block="audit-table"]')?.textContent ?? "";
+      });
+    });
+    await page.pdf();
+    const printed = await page.evaluate(
+      () => (window as unknown as { __printed?: string }).__printed,
+    );
+
+    expect(printed).toContain("Only loaded rows are printed");
+    expect(printed).toContain("Actor 1");
+    // The snapshot is made from the loaded rows: no print or export query, and no page beyond the ones read.
+    const after = await queries(page);
+    expect(after.filter((q) => q.purpose !== "screen")).toEqual([]);
+    expect(after).toHaveLength(before.length);
+  });
+});
+
 test.describe("cursor paging (audit-table), CSV export", () => {
   test("exports every row up to the end with purpose export, following the cursors", async ({
     page,
@@ -170,6 +200,21 @@ test.describe("cursor paging (audit-table), CSV export", () => {
 });
 
 test.describe("transform.pick (late-only)", () => {
+  test("CSV export follows the transform: the picked columns and the rows it keeps", async ({
+    page,
+  }) => {
+    await page.goto(`${e2eUrl(SAMPLE)}&csvExport=1`);
+    await ready(page);
+    const file = await download(page, () =>
+      block(page, "late-only")
+        .getByRole("button", { name: /Export CSV/ })
+        .click(),
+    );
+    expect(file.bytes.toString("utf8")).toBe(
+      "\uFEFFSite,Sales,Status\r\nSouth Plant,800,late\r\nHill,400,late\r\n",
+    );
+  });
+
   test("shows only the picked columns, the late rows by sales, descending", async ({ page }) => {
     await page.goto(e2eUrl(SAMPLE));
     await ready(page);
