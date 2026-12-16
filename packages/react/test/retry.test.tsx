@@ -90,7 +90,9 @@ describe("markup: what the focus and the announcement hang on", () => {
     });
     expect(retryButtons(html)).toBe(1);
     expect(html).toContain('aria-live="polite"');
-    expect(html).toContain('tabindex="-1"');
+    // Not focusable by itself: a click on a cell would move the focus to the root (and hide it). The press of
+    // a retry button makes the root focusable for the moment it keeps the focus (e2e/tests/retry.spec.ts).
+    expect(html).not.toContain('tabindex="-1"');
   });
 
   test("a failed page: the failed row has its own retry button", () => {

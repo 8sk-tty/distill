@@ -13,6 +13,7 @@ import {
   nextLatch,
   nextSort,
   requestRangeFor,
+  retryStillWaiting,
   initialRange,
   knownRowCount,
   rowsToJudge,
@@ -679,5 +680,24 @@ describe("knownRowCount", () => {
 
   test("a count that has arrived replaces the last one", () => {
     expect(knownRowCount(seen, "orders", 3)).toEqual({ dataset: "orders", count: 3 });
+  });
+});
+
+// The live note after a retry (settle.tsx): "loading" lasts as long as something the retry restarted waits.
+describe("retryStillWaiting", () => {
+  const restarted = new Set(["102", "103"]);
+  test("a busy row at a position a failed row held is the retry's: still waiting", () => {
+    expect(retryStillWaiting(["102"], restarted)).toBe(true);
+  });
+  test("the trailing loading row of a cursor table (busy at any other position) is not the retry's", () => {
+    expect(retryStillWaiting(["201"], restarted)).toBe(false);
+    expect(retryStillWaiting([], restarted)).toBe(false);
+  });
+  test("a busy element without a position (the skeleton of a whole table) is always waited for", () => {
+    expect(retryStillWaiting([null], restarted)).toBe(true);
+    expect(retryStillWaiting(["201", null], new Set())).toBe(true);
+  });
+  test("nothing restarted: only a positionless busy element counts", () => {
+    expect(retryStillWaiting(["5"], new Set())).toBe(false);
   });
 });

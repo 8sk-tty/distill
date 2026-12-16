@@ -112,3 +112,38 @@ test.describe("retry of a ref table", () => {
     await expect(live(page)).toHaveText("");
   });
 });
+
+test.describe("the focus of a ref table that is not being retried", () => {
+  test("a click on a cell does not move the focus to the table root, and the root is a tab stop only while a retry press keeps the focus", async ({
+    page,
+  }) => {
+    await open(page, false, 0);
+    await expect(page.getByText("受注ID 1", { exact: true })).toBeVisible();
+    // Nothing was pressed: the root has no tabindex, so it is no target of a click.
+    await expect(root(page)).not.toHaveAttribute("tabindex", /.*/);
+    await page.getByText("受注ID 1", { exact: true }).click();
+    await expect(root(page)).not.toBeFocused();
+    await expect(scroller(page)).toBeFocused(); // the nearest focusable ancestor of the cell
+
+    // A press keeps the focus in the root (tabindex -1) ...
+    await page.evaluate(() => {
+      window.failOrders = true;
+    });
+    await scroller(page).evaluate((el, top) => {
+      el.scrollTop = top;
+    }, 550 * ROW_HEIGHT_PX);
+    const retry = scroller(page).getByRole("button", { name: RETRY }).first();
+    await expect(retry).toBeVisible();
+    await page.evaluate(() => {
+      window.failOrders = false;
+    });
+    await retry.click();
+    await expect(root(page)).toBeFocused();
+    await expect(root(page)).toHaveAttribute("tabindex", "-1");
+    await expect(scroller(page).getByText("受注ID 551", { exact: true })).toBeVisible();
+    // ... and loses the tabindex with the focus.
+    await scroller(page).getByText("受注ID 551", { exact: true }).click();
+    await expect(root(page)).not.toBeFocused();
+    await expect(root(page)).not.toHaveAttribute("tabindex", /.*/);
+  });
+});

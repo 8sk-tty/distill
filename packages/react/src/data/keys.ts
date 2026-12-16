@@ -32,7 +32,10 @@ export function normalizeMaxRows(maxRows: number): number {
 
 /**
  * Identity of one block's data subscription: the user sort, the group key (`sortPrefix`, which
- * changes the row order), the filters and the `transform` (it changes which rows and columns there are). `maxRows` only matters for print (it drives fetching).
+ * changes the row order), the filters, the `transform` (it changes which rows and columns there are) and
+ * whether the dataset is read with `request.cursor` (cursor paging has its own pages and its own chain of
+ * cursors, so the same block on a page request and on a cursor request must not share a subscription).
+ * `maxRows` only matters for print (it drives fetching).
  */
 export function consumerKey(request: DataRequest): string {
   const kind = consumerKind(request.purpose);

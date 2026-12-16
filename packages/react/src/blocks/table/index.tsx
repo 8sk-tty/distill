@@ -282,7 +282,7 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
       reportSettled={reportSettled}
       messages={messages}
     >
-      {displayState(data) === "loading" ? (
+      {displayState(data) === "loading" && data.complete ? (
         <Loading messages={messages} />
       ) : (
         <PrintTable

@@ -28,7 +28,10 @@
  *    Everyone uses `visibleNodes()` from layout (T1.2) for this.
  * R4 Sort. The effective sort of a table has one owner: `resolveEffectiveSort()` in data (T1.4).
  *    The frame calls it; nobody else sanitizes or merges `state.sort`, `defaultSort`,
- *    `transform.sort` and the `groupBy` prefix.
+ *    `transform.sort` and the `groupBy` prefix. The data layer applies the rest of the block's
+ *    `transform` itself for an inline dataset (its filters first, then the transform's filter, sort,
+ *    limit and pick); the state it hands out already holds the transformed rows, and `pick` is the
+ *    table's default columns.
  * R5 maxRows. `print.maxRows` applies to tables only (ADR 0002). Other blocks in the print
  *    tree get every row of their dataset.
  */
@@ -540,7 +543,9 @@ export interface EffectiveSort {
  * sanitized against it, so a sort on a column that `pick` hides is dropped (state, `defaultSort`
  * and `transform.sort` alike). The transform's `pick` and `sort` count for an inline dataset only
  * (ref / url blocks ignore `transform`; the sort is the last fallback). A url dataset declares no
- * columns, so its `props.columns` is taken as given. The group
+ * columns, so its `props.columns` is taken as given. This function only decides the sort and the
+ * displayed columns: the data layer applies `transform` (filter, sort, limit, pick) to an inline
+ * dataset's rows itself, after the filters, and its `pick` is the default columns. The group
  * prefix is checked against the dataset's columns (the group column may be hidden). A non-table
  * block gets an empty result. `datasetType` omitted is treated like "inline".
  */

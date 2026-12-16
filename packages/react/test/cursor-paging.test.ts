@@ -639,3 +639,170 @@ describe("resolvers: a cursor dataset uses cursorResolvers only", () => {
     expect(consumerKey(request({ cursor: true }))).not.toBe(consumerKey(request()));
   });
 });
+
+// Review round: what the chain and the page-size rule must say when the resolver is wrong or short.
+describe("an announced total that is not above what the chain already proves", () => {
+  test("the tail page is still reachable: the total is rows read + 1, not the announced number", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ total: 50 }); // announces fewer rows than page 0 holds, yet a cursor follows
+    await tick();
+    expect(m.state().total).toBe(101);
+    m.state().ensureRange(90, 101);
+    expect(s.calls.length).toBe(2);
+    expect(s.calls[1]?.query.cursor).toBe("c1");
+  });
+
+  test("an announced total equal to what was read does not end the data either", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ total: 100 });
+    await tick();
+    expect(m.state().total).toBe(101);
+  });
+
+  test("print: the total is not exact, so the table says rows are omitted without a count", async () => {
+    const s = setup();
+    const m = s.mount({ purpose: "print", maxRows: 100 });
+    s.calls[0]?.resolve({ total: 50 });
+    await tick();
+    const state = m.print(100);
+    expect(state.rows.length).toBe(100);
+    expect(state.omitted).toBeGreaterThan(0);
+    expect(omittedUnknownOf(state)).toBe(true);
+  });
+
+  test("an announced total above what was read is still a count", async () => {
+    const s = setup();
+    const m = s.mount({ purpose: "print", maxRows: 100 });
+    s.calls[0]?.resolve({ total: 250 });
+    await tick();
+    const state = m.print(100);
+    expect(state.total).toBe(250);
+    expect(state.omitted).toBe(150);
+    expect(omittedUnknownOf(state)).toBe(false);
+  });
+});
+
+describe("the end of the data is not final: the tail page read again may hold a cursor", () => {
+  /** Pages 0..5 loaded, page 5 the last one (30 rows, no cursor), then evicted by a window at the top. */
+  async function endedThenEvicted() {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve();
+    await tick();
+    for (let page = 1; page <= 5; page++) {
+      m.state().ensureRange(page * 100, page * 100 + 5);
+      s.calls.at(-1)?.resolve(page === 5 ? { count: 30, nextCursor: null } : {});
+      await tick();
+    }
+    expect(m.state().total).toBe(530);
+    m.state().ensureRange(0, 5); // pages 3..5 leave the kept margin
+    return { s, m };
+  }
+
+  test("a re-read of the last page that returns a cursor: the total grows and the new tail is reachable", async () => {
+    const { s, m } = await endedThenEvicted();
+    const before = s.calls.length;
+    m.state().ensureRange(500, 505);
+    expect(s.calls.length).toBe(before + 1);
+    expect(s.calls.at(-1)?.query.cursor).toBe("c5");
+    s.calls.at(-1)?.resolve({ nextCursor: "c6" }); // the data grew: page 5 is full now
+    await tick();
+    expect(m.state().total).toBe(601); // 6 full pages + the loading row
+    m.state().ensureRange(595, 601);
+    expect(s.calls.at(-1)?.query.cursor).toBe("c6");
+    s.calls.at(-1)?.resolve({ count: 10, nextCursor: null });
+    await tick();
+    expect(m.state().total).toBe(610);
+  });
+
+  test("a re-read that is still the end keeps the end (and a new row count)", async () => {
+    const { s, m } = await endedThenEvicted();
+    m.state().ensureRange(500, 505);
+    s.calls.at(-1)?.resolve({ count: 20, nextCursor: null });
+    await tick();
+    expect(m.state().total).toBe(520);
+  });
+});
+
+// One rule for screen, print and CSV: a page with a cursor after it holds exactly pageSize rows, and no
+// page holds more. Otherwise the three would number and count rows differently.
+describe("the page-size rule is the same on screen, in print and in the CSV export", () => {
+  const collect = (s: ReturnType<typeof setup>, over: Record<string, unknown> = {}) =>
+    s.store.collectRows("audit", { cap: 100000, ...over } as never);
+
+  test("export: empty pages with fresh cursors do not loop; the export fails like a page on screen", async () => {
+    const s = setup();
+    const done = collect(s);
+    const failed = done.then(
+      () => "resolved",
+      (e: unknown) => e,
+    );
+    await tick();
+    s.calls[0]?.resolve({ count: 0, nextCursor: "x1" });
+    const outcome = await failed;
+    expect(outcome).toBeInstanceOf(Error);
+    expect(s.calls.length).toBe(1); // no second page was asked for
+    expect(s.errors.length).toBe(1); // the developer gets the cause, as for a page on screen
+  });
+
+  test("export: a short page in the middle fails, and the error is the resolver error of the screen", async () => {
+    const s = setup();
+    const done = collect(s);
+    const failed = done.then(
+      () => "resolved",
+      (e: unknown) => e,
+    );
+    await tick();
+    s.calls[0]?.resolve();
+    await tick();
+    s.calls[1]?.resolve({ count: 40 }); // 40 rows, and a cursor follows
+    expect(await failed).toBeInstanceOf(Error);
+    expect(s.calls.length).toBe(2);
+    expect(s.errors.length).toBe(1);
+  });
+
+  test("export: a final page of 100 rows or fewer is fine, and the cap still ends the export", async () => {
+    const s = setup();
+    const done = collect(s, { cap: 150 });
+    await tick();
+    s.calls[0]?.resolve();
+    await tick();
+    s.calls[1]?.resolve();
+    const result = await done;
+    expect(result.rows.length).toBe(150);
+    expect(result.truncated).toBe(true);
+  });
+
+  test("screen: a final page of more than pageSize rows fails the page (it is not cut to 100)", async () => {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ count: 150, nextCursor: null });
+    await tick();
+    expect(s.errors.length).toBe(1);
+    expect(m.state().status).toBe("error");
+  });
+
+  test("print: a final page of more than pageSize rows is an error, not 100 rows shown as the whole", async () => {
+    const s = setup();
+    const m = s.mount({ purpose: "print", maxRows: 500 });
+    s.calls[0]?.resolve({ count: 150, nextCursor: null });
+    await tick();
+    expect(s.errors.length).toBe(1);
+    expect(m.print(500).status).toBe("error");
+  });
+
+  test("export: a final page of more than pageSize rows fails too", async () => {
+    const s = setup();
+    const done = collect(s);
+    const failed = done.then(
+      () => "resolved",
+      (e: unknown) => e,
+    );
+    await tick();
+    s.calls[0]?.resolve({ count: 150, nextCursor: null });
+    expect(await failed).toBeInstanceOf(Error);
+    expect(s.errors.length).toBe(1);
+  });
+});

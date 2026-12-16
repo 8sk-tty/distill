@@ -61,6 +61,9 @@ export function PrintTable({
   const expanded = rowDetail?.print === "expanded";
   const state = displayState(data);
   if (state === "error") return <Message>{messages.error}</Message>;
+  // A Ctrl+P snapshot taken before the first page arrived has no rows to show (a complete print that
+  // is still loading never gets here: the view shows the skeleton while it waits).
+  if (state === "loading") return <Message>{messages.printNotLoaded}</Message>;
   if (state === "empty") return <Message>{messages.empty}</Message>;
   // Headings are entries of their own, so a heading is drawn with the row that follows it.
   // A ref dataset has no heading rows and no subtotals (m3.md 3.11): its rows are not grouped here.

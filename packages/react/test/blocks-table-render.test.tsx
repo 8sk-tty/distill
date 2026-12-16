@@ -317,6 +317,15 @@ describe("print variant", () => {
     );
     expect(render(print(), { target: "print" }).html).not.toContain(messages.printLoadedRowsOnly);
   });
+  test("a Ctrl+P snapshot taken before any row was loaded says the rows were not loaded, not a skeleton", () => {
+    const { html } = render(print({ status: "loading", complete: false, rows: [], total: 0 }), {
+      target: "print",
+    });
+    expect(html).toContain(messages.printNotLoaded);
+    expect(html).not.toContain(messages.loading);
+    expect(html).not.toContain('aria-busy="true"');
+    expect(html).not.toContain(messages.empty);
+  });
   test("empty / loading / error", () => {
     expect(
       render(print({ status: "empty", rows: [], total: 0 }), { target: "print" }).html,

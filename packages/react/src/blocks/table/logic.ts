@@ -238,6 +238,20 @@ export function decideSettle(
   return visibleRows.some((r) => r.state === "failed") ? "error" : "success";
 }
 
+/**
+ * After a retry (settle.tsx): whether something the retry restarted is still waiting. `busy` is the
+ * position (`aria-rowindex` / `aria-posinset`) of each element that is `aria-busy`, null for one that
+ * has none (the skeleton of a whole table); `restarted` holds the positions of the rows that were failed
+ * when the button was pressed. The trailing loading row of a cursor table is busy for as long as the data
+ * goes on, whatever the retry did, so a busy row anywhere else is not one the retry waits for.
+ */
+export function retryStillWaiting(
+  busy: readonly (string | null)[],
+  restarted: ReadonlySet<string>,
+): boolean {
+  return busy.some((position) => position === null || restarted.has(position));
+}
+
 /** The latch: the first final status stays until the reset key changes (final, never upgraded). */
 export function nextLatch(
   latched: SettleStatus | undefined,
