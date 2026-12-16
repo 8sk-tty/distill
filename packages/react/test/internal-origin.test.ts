@@ -1,8 +1,12 @@
 // `internal/origin.ts`: which `imageOrigins` entries are valid, and whether an image `src` may be drawn
 // (m3.md §3.6, strategy A-2). The rule is the whole security boundary for remote images, so every
 // way of writing the same origin differently, and every way of sneaking another host in, is listed here.
-import { describe, expect, test } from "bun:test";
-import { checkImageSrc, parseImageOrigins } from "../src/internal/origin.ts";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  checkImageSrc,
+  parseImageOrigins,
+  warnInvalidImageOrigins,
+} from "../src/internal/origin.ts";
 
 const DATA = "data:image/png;base64,iVBORw0KGgo=";
 
@@ -144,5 +148,70 @@ describe("checkImageSrc", () => {
   test("a path entry never widens the list: the entry is ignored, so its host stays blocked", () => {
     const only = parseImageOrigins(["https://cdn.example.com/images"]).origins;
     expect(checkImageSrc("https://cdn.example.com/images/a.png", only)).toBe("blocked");
+  });
+});
+
+// The warning is for development only. A bundler replaces the literal `process.env.NODE_ENV`, so the
+// code must read exactly that expression (reading `globalThis.process?.env` is never replaced and
+// would leave the warning on in a production browser bundle).
+describe("warnInvalidImageOrigins: development only", () => {
+  const saved = process.env.NODE_ENV;
+  let warn: ReturnType<typeof spyOn>;
+  beforeEach(() => {
+    warn = spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    warn.mockRestore();
+    if (saved === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = saved;
+  });
+
+  test("development: warns once per ignored entry", () => {
+    process.env.NODE_ENV = "development";
+    warnInvalidImageOrigins(["https://dev.example.com/path"]);
+    warnInvalidImageOrigins(["https://dev.example.com/path"]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("https://dev.example.com/path");
+  });
+
+  test("production: stays silent", () => {
+    process.env.NODE_ENV = "production";
+    warnInvalidImageOrigins(["https://prod.example.com/path"]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  // What a Vite / esbuild / webpack build does: replace the literal `process.env.NODE_ENV` (or not).
+  // The bundle then runs with `process` hidden, like a browser, and the warning is counted.
+  async function warnsInBrowserBundle(define: Record<string, string>): Promise<number> {
+    const result = await Bun.build({
+      entrypoints: [new URL("../src/internal/origin.ts", import.meta.url).pathname],
+      target: "browser",
+      minify: true,
+      define,
+    });
+    expect(result.success).toBe(true);
+    const code = (await result.outputs[0]?.text()) ?? "";
+    let warnings = 0;
+    const sandboxConsole = { warn: () => (warnings += 1) };
+    // `export{a as warnInvalidImageOrigins,...}` becomes `return {warnInvalidImageOrigins:a,...}`.
+    const body = code.replace(/export\s*\{([^}]*)\};?\s*$/, (_, list: string) => {
+      const pairs = list.split(",").map((item) => item.trim().split(/\s+as\s+/));
+      return `return {${pairs.map(([local, exported]) => `${exported ?? local}:${local}`).join(",")}};`;
+    });
+    const run = new Function("process", "console", body);
+    run(undefined, sandboxConsole).warnInvalidImageOrigins(["https://bundle.example.com/path"]);
+    return warnings;
+  }
+
+  test("a browser bundle with NODE_ENV replaced by production is silent", async () => {
+    expect(await warnsInBrowserBundle({ "process.env.NODE_ENV": '"production"' })).toBe(0);
+  });
+
+  test("a browser bundle with NODE_ENV replaced by development warns", async () => {
+    expect(await warnsInBrowserBundle({ "process.env.NODE_ENV": '"development"' })).toBe(1);
+  });
+
+  test("a browser bundle where nothing was replaced and there is no process warns, without throwing", async () => {
+    expect(await warnsInBrowserBundle({})).toBe(1);
   });
 });
