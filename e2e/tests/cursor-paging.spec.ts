@@ -71,10 +71,14 @@ test.describe("cursor paging (audit-table), screen", () => {
     expect(first[0]).toMatchObject({ purpose: "screen", pageSize: PAGE_SIZE });
     expect(first[0]!.cursor).toBeUndefined();
 
-    await scroller.evaluate((el, top) => {
-      el.scrollTop = top;
-    }, 250 * ROW_HEIGHT_PX);
-    await expect(scroller.getByText("Actor 251", { exact: true })).toBeVisible();
+    // A cursor chain is read one page per range change, even with a `total` (the walk is capped and
+    // evicts as it goes): so the table is scrolled down in steps, each one a page further than the last read.
+    for (const row of [100, 200, 250]) {
+      await scroller.evaluate((el, top) => {
+        el.scrollTop = top;
+      }, row * ROW_HEIGHT_PX);
+      await expect(scroller.getByText(`Actor ${row + 1}`, { exact: true })).toBeVisible();
+    }
 
     const all = await queries(page);
     const cursors = cursorsOf(all, "screen");
