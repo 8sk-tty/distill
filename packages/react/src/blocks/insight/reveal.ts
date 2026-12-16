@@ -51,9 +51,14 @@ export function focusBlockElement(element: HTMLElement): void {
   const inner = heading?.querySelector<HTMLElement>(":scope > button");
   const focusTarget = inner ?? heading ?? element;
   // A heading or a plain frame is not focusable by itself: tabindex -1 lets a script focus it without
-  // adding a tab stop.
-  if (!focusTarget.matches(NATIVELY_FOCUSABLE) && !focusTarget.hasAttribute("tabindex"))
+  // adding a tab stop. It is lent for this one focus only: it goes when focus leaves, so the block's markup
+  // is as it was. An element that had a tabindex, or is natively focusable, is left as it is.
+  if (!focusTarget.matches(NATIVELY_FOCUSABLE) && !focusTarget.hasAttribute("tabindex")) {
     focusTarget.setAttribute("tabindex", "-1");
+    focusTarget.addEventListener("blur", () => focusTarget.removeAttribute("tabindex"), {
+      once: true,
+    });
+  }
   element.scrollIntoView({ block: "start", inline: "nearest" });
   focusTarget.focus({ preventScroll: true });
 }

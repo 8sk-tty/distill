@@ -278,8 +278,10 @@ describe("resolved layout", () => {
 });
 
 describe("markdown variants", () => {
-  const md = (content: string, variant?: "block" | "headingsAsParagraph" | "inlineOnly") =>
-    html(createElement(MarkdownContent, { content, variant }));
+  const md = (
+    content: string,
+    variant?: "block" | "headingsAsParagraph" | "headingsAsBold" | "inlineOnly",
+  ) => html(createElement(MarkdownContent, { content, variant }));
 
   test("default variant keeps headings and blocks", () => {
     const out = md("# Title\n\n- a\n- b");
@@ -297,6 +299,29 @@ describe("markdown variants", () => {
 
   test("headingsAsParagraph keeps the other blocks", () => {
     expect(md("## h\n\n- a", "headingsAsParagraph")).toContain("<ul");
+  });
+
+  test("headingsAsBold turns every heading level into a bold paragraph", () => {
+    const out = md("# one\n\n###### six\n\ntext", "headingsAsBold");
+    expect(out).not.toMatch(/<h[1-6]/);
+    expect(out.match(/<p /g)?.length).toBe(3);
+    expect(out).toContain("<strong>one</strong>");
+    expect(out).toContain("<strong>six</strong>");
+    // only the headings are bold
+    expect(out).not.toContain("<strong>text</strong>");
+  });
+
+  test("headingsAsBold keeps the other blocks, and a heading inside a list item stays in it", () => {
+    expect(md("## h\n\n- a", "headingsAsBold")).toContain("<ul");
+    expect(md("- a\n  ## h\n  b", "headingsAsBold")).toMatch(
+      /<li[\s\S]*<strong>h<\/strong>[\s\S]*<\/li>/,
+    );
+  });
+
+  test("headingsAsBold keeps the footnote reference text but never the English label", () => {
+    const out = md("Revenue[^1] grew.\n\n[^1]: Source: ERP", "headingsAsBold");
+    expect(out).not.toContain("Footnotes");
+    expect(out).toContain("Source: ERP");
   });
 
   test("inlineOnly keeps emphasis, code and links; nothing block-level survives", () => {
@@ -343,7 +368,12 @@ describe("markdown variants", () => {
   });
 
   test("no variant renders raw HTML or an unsafe link", () => {
-    for (const variant of ["block", "headingsAsParagraph", "inlineOnly"] as const) {
+    for (const variant of [
+      "block",
+      "headingsAsParagraph",
+      "headingsAsBold",
+      "inlineOnly",
+    ] as const) {
       const out = md(
         '<script>alert(1)</script><b onclick="x()">raw</b> [bad](javascript:alert(1))',
         variant,

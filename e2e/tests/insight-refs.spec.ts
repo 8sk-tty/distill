@@ -231,6 +231,34 @@ test.describe("insight refs on screen", () => {
       .toMatchObject({ tag: "DIV", block: "text-with-heading" });
   });
 
+  test("the tabindex a reveal adds goes away when focus leaves, so the page gets no stray focusable element", async ({
+    page,
+  }) => {
+    await open(page);
+    // A frame target (an untitled grid): tabindex -1 only while it holds focus.
+    const wrap = block(page, "wrap");
+    await expect(wrap).not.toHaveAttribute("tabindex", /.*/);
+    await ref(page, "The wrapper", "ins-focus").click();
+    await expect.poll(() => focused(page)).toMatchObject({ tag: "DIV", block: "wrap" });
+    await expect(wrap).toHaveAttribute("tabindex", "-1");
+    await ref(page, "The text", "ins-focus").focus();
+    await expect(wrap).not.toHaveAttribute("tabindex", /.*/);
+
+    // A heading target (a titled block): the same, on the heading.
+    const heading = block(page, ODD_ID).locator("h3").first();
+    await expect(heading).not.toHaveAttribute("tabindex", /.*/);
+    await ref(page, "Odd id target").click();
+    await expect.poll(() => focused(page)).toMatchObject({ tag: "H3", block: ODD_ID });
+    await expect(heading).toHaveAttribute("tabindex", "-1");
+    await ref(page, "Odd id target").focus();
+    await expect(heading).not.toHaveAttribute("tabindex", /.*/);
+
+    // Revealing the same block again after that still focuses it (the one-shot listener is not spent for good).
+    await ref(page, "Odd id target").click();
+    await expect.poll(() => focused(page)).toMatchObject({ tag: "H3", block: ODD_ID });
+    await expect(heading).toHaveAttribute("tabindex", "-1");
+  });
+
   test("the review badge sits inside the insight when the host asks for it (reviewBadge=1)", async ({
     page,
   }) => {

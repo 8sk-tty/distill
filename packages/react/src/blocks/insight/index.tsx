@@ -7,7 +7,7 @@ import type { BlockComponentProps, SettleStatus, Target } from "../../types.ts";
 import { Bdi, Card, ReviewBadge } from "../../ui/index.tsx";
 import { MarkdownContent } from "../markdown/index.tsx";
 import { presentText } from "../present-text.ts";
-import { headingsAsBold, markdownPlainText } from "./markdown-text.ts";
+import { markdownPlainText } from "./markdown-text.ts";
 import { resolveRefs, type InsightRef, type RefView } from "./refs.ts";
 import { revealBlock } from "./reveal.ts";
 
@@ -28,10 +28,12 @@ interface InsightProps {
  *
  * No UI string is hard-coded. Highlights and concerns are told apart by structure (two separate
  * lists, each with its own decorative marker hidden from assistive tech) and not by colour alone.
- * The lists are named by `messages` (aria-label); the toggle keeps the summary as its name and adds an
- * action word for assistive tech (`aria-expanded` carries the state). The toggle is a button, so with
- * markdown it holds the summary flattened to plain text (no link, paragraph or heading inside a
- * button); the rendered summary sits below it once the insight is expanded.
+ * The lists are named by `messages` (aria-label); the toggle is named by the summary and adds an action
+ * word for assistive tech (`aria-expanded` carries the state). The toggle is a button, so with markdown
+ * it holds the summary flattened to plain text (no link, paragraph or heading inside a button); the
+ * rendered summary (`headingsAsBold`: a heading is a bold paragraph) sits below it once the insight is
+ * expanded. A summary that flattens to nothing is named by the block's title, else by the action word,
+ * and that word is then the visible label, not said twice.
  *
  * `refs` are the blocks the insight rests on, below the body. On screen each is a button that reveals
  * its target (`revealBlock`); in print each is plain text with the target's section number. The review
@@ -137,11 +139,7 @@ function Summary({
   if (!markdown) return <p className="ds:m-0 ds:leading-relaxed ds:wrap-anywhere">{summary}</p>;
   return (
     <div dir="auto" data-distill-insight-summary="markdown" className="ds:wrap-anywhere">
-      <MarkdownContent
-        content={headingsAsBold(summary)}
-        variant="headingsAsParagraph"
-        target={target}
-      />
+      <MarkdownContent content={summary} variant="headingsAsBold" target={target} />
     </div>
   );
 }
@@ -277,7 +275,7 @@ export function InsightView({ block, mode, target, expanded = false, onToggle }:
         onClick={onToggle}
         className="ds:flex ds:min-h-11 ds:w-full ds:cursor-pointer ds:items-center ds:gap-2 ds:border-0 ds:bg-transparent ds:p-0 ds:text-start ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
       >
-        {/* Named by the summary text itself, plus an action word that follows the state. */}
+        {/* Named by the summary (plain text; the title, else the action word, when nothing is left of it), plus a screen-reader action word that follows the state. */}
         <span
           className={
             lineWrapped
