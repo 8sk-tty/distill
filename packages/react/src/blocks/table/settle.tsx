@@ -6,10 +6,12 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { retryOutcomeOf } from "../../data/columns.ts";
 import type { Messages } from "../../internal/contracts.ts";
-import type { SettleStatus } from "../../types.ts";
+import type { DatasetState, SettleStatus } from "../../types.ts";
 import { SETTLED_ATTR } from "./constants.ts";
-import { nextLatch, retryStillWaiting } from "./logic.ts";
+import { nextLatch } from "./logic.ts";
+import { FOCUS } from "./parts.tsx";
 
 /**
  * Root element of the table content. Reports the settle status from an effect (never during
@@ -62,7 +64,7 @@ export function TableRoot({
   if (!retry) return <div ref={rootRef}>{children}</div>;
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegation only: the click bubbles up from a retry <button>, which a key press activates too; the root itself is not a control
-    <div ref={rootRef} className="ds:outline-none" onClick={retry.onClick} onBlur={retry.onBlur}>
+    <div ref={rootRef} className={FOCUS} onClick={retry.onClick} onBlur={retry.onBlur}>
       {children}
       <span aria-live="polite" className="ds:sr-only">
         {retry.note}
@@ -73,13 +75,8 @@ export function TableRoot({
 
 /** What a retry button carries: the table finds it by this, so `parts.tsx` and the cards need no callback. */
 const RETRY_BUTTON = "[data-distill-retry]";
-/** Rows and blocks that are waiting (`aria-busy`) and rows whose page failed: what a retry leaves behind. */
-const WAITING = '[aria-busy="true"]';
+/** A row whose page failed: what a retry can leave behind on screen. */
 const FAILED_ROW = '[data-distill-row-state="failed"]';
-
-/** Where a row sits in the list: the aria-rowindex of a table row, the aria-posinset of a card. */
-const positionOf = (el: Element): string | null =>
-  el.getAttribute("aria-rowindex") ?? el.getAttribute("aria-posinset");
 
 /**
  * Retry of a ref table (m3.md 3.19): a press on a retry button (whole-table failure or one failed
@@ -87,10 +84,13 @@ const positionOf = (el: Element): string | null =>
  * The pressed button leaves the DOM as soon as the rows load again, and the focus would fall back to
  * the page, so the click (which has already called `retry()` when it reaches the root) moves the focus
  * to the root of the table. The root is not a tab stop: it gets `tabindex="-1"` for the press only and
- * loses it when it loses the focus, so a click on a cell is never taken in by it. The note says
- * "loading" until nothing the retry restarted waits any more (the positions of the rows that were
- * failed at the press; the trailing loading row of a cursor table is busy anyway and is not waited
- * for), then "could not be displayed" when a failure is left, or nothing when the rows arrived.
+ * loses it when it loses the focus, so a click on a cell is never taken in by it. While the root
+ * holds it, the root shows the same keyboard focus ring as the controls (`FOCUS`: only for a
+ * keyboard press, a mouse press shows none). The note says "loading" until none of the pages the
+ * retry restarted is loading any more (asked of the store, `retryOutcomeOf`: a row that scrolled out
+ * of the rendered range is no longer in the DOM, but its page may still be loading; the trailing
+ * loading row of a cursor table is not one of them), then "could not be displayed" when a restarted
+ * page failed again or a failed row is on screen, or nothing when the rows arrived.
  * Returns undefined for a dataset that cannot be retried.
  */
 function useRetryAnnouncement(
@@ -107,20 +107,17 @@ function useRetryAnnouncement(
   const ref = isRef(data);
   const [note, setNote] = useState("");
   // `data` of the press: the note is judged on the first state after it, never on the stale failure.
-  // `restarted`: the positions of the rows that were failed then, the ones the retry asks for again.
-  const pressed = useRef<{ data: unknown; restarted: ReadonlySet<string> } | null>(null);
+  const pressed = useRef<{ data: unknown } | null>(null);
   useEffect(() => {
     const press = pressed.current;
     const root = rootRef.current;
     if (!press || !root || !messages || press.data === data) return;
     const status = (data as { status?: string }).status;
-    const busy = Array.from(root.querySelectorAll(WAITING), positionOf);
-    if (status === "loading" || retryStillWaiting(busy, press.restarted)) {
-      setNote(messages.loading);
-      return;
-    }
-    pressed.current = null;
-    setNote(status === "error" || root.querySelector(FAILED_ROW) ? messages.error : "");
+    const outcome = retryOutcomeOf(data as DatasetState);
+    const waiting = status === "loading" || outcome === "waiting";
+    if (!waiting) pressed.current = null;
+    const failed = status === "error" || outcome === "failed" || root.querySelector(FAILED_ROW);
+    setNote(waiting ? messages.loading : failed ? messages.error : "");
   }, [data, messages, rootRef]);
   if (!ref) return undefined;
   return {
@@ -133,12 +130,7 @@ function useRetryAnnouncement(
         root.setAttribute("tabindex", "-1");
         root.focus({ preventScroll: true });
       }
-      const restarted = new Set<string>();
-      for (const row of root?.querySelectorAll(FAILED_ROW) ?? []) {
-        const position = positionOf(row);
-        if (position !== null) restarted.add(position);
-      }
-      pressed.current = { data, restarted };
+      pressed.current = { data };
       if (messages) setNote(messages.loading);
     },
     onBlur(event) {

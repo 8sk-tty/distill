@@ -6,7 +6,7 @@
 //   at call time, so replacing them never refetches (R1).
 // - A CONSUMER is one mounted `useDataset` subscription of a block. Demand is tracked per
 //   consumer: its window (pages of the last `ensureRange`). Requests and cached pages are shared
-//   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort, filters), so a
+//   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort, filters, paging mode: cursor or page), so a
 //   sort or filter change is a new consumer in another group and the old requests are aborted.
 // - A request is aborted only when no consumer still needs its page. Eviction keeps the UNION of
 //   every consumer's window +- KEPT_PAGES_AROUND and runs only inside `ensureRange`.
@@ -58,7 +58,12 @@ import type {
   RowState,
   SortSpec,
 } from "../types.ts";
-import { registerAllColumns, registerOmittedUnknown } from "./columns.ts";
+import {
+  registerAllColumns,
+  registerOmittedUnknown,
+  registerRetryProbe,
+  type RetryOutcome,
+} from "./columns.ts";
 import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
 import { filterRows } from "./filter-match.ts";
 import {
@@ -341,6 +346,8 @@ class Consumer implements DatasetConsumer {
   pendingWindow: { first: number; last: number } | null = null;
   /** Whether this consumer has fetch demand (screen consumers; frozen, not removed, in snapshot). */
   demand = false;
+  /** The pages the last `retry()` restarted (they were failed, the retry asked for them again). */
+  restarted: readonly number[] = [];
   group: Group | null = null;
   private readonly listeners = new Set<{ fn: () => void }>();
   private readonly cache = new Map<string, { key: unknown[]; value: DatasetState | undefined }>();
@@ -701,8 +708,10 @@ class Store implements DataStore {
       }
       // The end: what was sent is the dataset (the cap may have cut it).
       if (next === null) return { rows, total: counted, truncated: counted > rows.length };
-      // The cap is reached before the end: the announced total, else what was read, is all that is known.
-      if (rows.length >= o.cap)
+      // The cap cut rows already (a page was cut, or a total says more exist): the announced total, else
+      // what was read, is all that is known. A cap reached exactly at the end of a full page proves
+      // nothing yet (the next page may be empty with a null cursor), so the export reads one page on.
+      if (rows.length >= o.cap && (counted > rows.length || (announced ?? 0) > rows.length))
         return { rows, total: Math.max(announced ?? counted, counted), truncated: true };
       seen.add(next);
       cursor = next;
@@ -747,6 +756,7 @@ class Store implements DataStore {
     }
     if (c.kind === "print" || c.purpose === "screen") c.demand = true;
     const g = this.join(c, ds.sourceKey, ds.columns, ds.cursor);
+    if (c.window) c.window = this.clampToTail(g, c.window); // set before the group existed
     if (c.demand) {
       this.pump(g, this.windowSet(c));
       this.notify(g);
@@ -851,6 +861,21 @@ class Store implements DataStore {
   // -------------------------------------------------------------------------
   // demand, fetching, eviction
   // -------------------------------------------------------------------------
+
+  /**
+   * A cursor dataset can only be read one page past the tail, so a window far past it (an announced
+   * total lets the scrollbar go anywhere) is stored as the tail: each tail that loads does not pull the
+   * next page by itself, the next scroll step does (the same pace as without a total), and
+   * `applyWindow` evicts the pages left behind at every step.
+   */
+  private clampToTail(
+    g: Group,
+    w: { first: number; last: number },
+  ): { first: number; last: number } {
+    if (!g.cursor) return w;
+    const last = Math.min(w.last, g.cursor.starts.length - 1);
+    return { first: Math.min(w.first, last), last };
+  }
 
   /** A consumer's window, clamped to the pages the dataset has once the total is known. */
   private windowIn(g: Group, c: Consumer): { first: number; last: number } {
@@ -1280,10 +1305,11 @@ class Store implements DataStore {
     else this.applyWindow(c, { first, last });
   }
 
-  private applyWindow(c: Consumer, next: { first: number; last: number }): void {
+  private applyWindow(c: Consumer, asked: { first: number; last: number }): void {
     const before = c.windowPages();
-    c.window = next;
     const g = this.liveGroup(c);
+    const next = g ? this.clampToTail(g, asked) : asked;
+    c.window = next;
     if (!g) return; // not attached yet: remembered, applied on attach
     const entering = new Set<number>();
     for (let p = next.first; p <= next.last; p++)
@@ -1299,15 +1325,37 @@ class Store implements DataStore {
     if (!g) return;
     const pages = this.windowSet(c);
     if (g.total === undefined) pages.add(0);
+    const failed: number[] = [];
+    for (const [page, e] of g.entries) if (e.status === "failed") failed.push(page);
     this.pump(g, pages);
+    c.restarted = failed.filter((page) => g.entries.get(page)?.status === "loading");
     this.notify(g);
+  }
+
+  /** What the pages of the last retry are doing now: judged from the pages, whatever is rendered. */
+  retryOutcome(c: Consumer): RetryOutcome {
+    const g = this.liveGroup(c);
+    if (!g) return "done";
+    let failed = false;
+    for (const page of c.restarted) {
+      const status = g.entries.get(page)?.status;
+      if (status === "loading") return "waiting";
+      if (status === "failed") failed = true;
+    }
+    return failed ? "failed" : "done";
   }
 
   getRow(c: Consumer, index: number): RowState {
     const g = this.liveGroup(c) ?? this.groupOf(c);
     if (!g || !Number.isInteger(index) || index < 0) return PENDING;
     if (g.total !== undefined && index >= g.total) return PENDING;
-    const entry = g.entries.get(pageOf(index));
+    let entry = g.entries.get(pageOf(index));
+    // Past a failed tail nothing can be asked (the cursor of the next page was never read): those rows
+    // are failed too, so the table shows the retry button instead of loading rows forever.
+    if (!entry && g.cursor && pageOf(index) > g.cursor.starts.length - 1) {
+      const tail = g.entries.get(g.cursor.starts.length - 1);
+      if (tail?.status === "failed") entry = tail;
+    }
     if (!entry || entry.status === "loading") return PENDING;
     if (entry.status === "failed")
       return (entry.failedState ??= { state: "failed", error: entry.error });
@@ -1447,6 +1495,7 @@ class Store implements DataStore {
           retry: c.retry,
           ...(status === "error" ? { error: first?.error } : {}),
         };
+        registerRetryProbe(state, () => this.retryOutcome(c));
         return state;
       }) as DatasetState;
     }

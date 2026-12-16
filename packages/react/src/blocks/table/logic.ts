@@ -229,27 +229,15 @@ export function decideSettle(
   visibleRows?: readonly RowState[],
 ): SettleStatus | undefined {
   const shown = displayState(data);
-  if (shown === "loading") return undefined;
+  // A Ctrl+P snapshot (`complete: false`) never waits: if the first page has not arrived it shows the
+  // "not loaded" note and that is final. Only a complete print (the skeleton) waits for its rows.
+  if (shown === "loading") return data?.kind === "print" && !data.complete ? "success" : undefined;
   if (shown === "error") return "error";
   if (shown === "empty") return "empty";
   if (data?.kind !== "ref") return "success";
   if (!visibleRows || visibleRows.length === 0) return undefined;
   if (visibleRows.some((r) => r.state === "pending")) return undefined;
   return visibleRows.some((r) => r.state === "failed") ? "error" : "success";
-}
-
-/**
- * After a retry (settle.tsx): whether something the retry restarted is still waiting. `busy` is the
- * position (`aria-rowindex` / `aria-posinset`) of each element that is `aria-busy`, null for one that
- * has none (the skeleton of a whole table); `restarted` holds the positions of the rows that were failed
- * when the button was pressed. The trailing loading row of a cursor table is busy for as long as the data
- * goes on, whatever the retry did, so a busy row anywhere else is not one the retry waits for.
- */
-export function retryStillWaiting(
-  busy: readonly (string | null)[],
-  restarted: ReadonlySet<string>,
-): boolean {
-  return busy.some((position) => position === null || restarted.has(position));
 }
 
 /** The latch: the first final status stays until the reset key changes (final, never upgraded). */

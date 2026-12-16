@@ -806,3 +806,127 @@ describe("the page-size rule is the same on screen, in print and in the CSV expo
     expect(s.errors.length).toBe(1);
   });
 });
+
+// Round 3: an announced total lets the table scroll far past what was read, and a cursor can only be
+// followed one page at a time. What the store does with such a window, and what it says when the page
+// at the end of the chain fails.
+describe("a window far past the end of the chain (an announced total)", () => {
+  async function announced(total = 1_000_000) {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ total });
+    await tick();
+    return { s, m };
+  }
+
+  test("the walk is capped at the tail: one page is read, not every page in between", async () => {
+    const { s, m } = await announced();
+    m.state().ensureRange(999_000, 999_010); // the scrollbar was dragged to the bottom
+    expect(s.calls.length).toBe(2);
+    expect(s.calls[1]?.query.cursor).toBe("c1");
+    s.calls[1]?.resolve();
+    await tick();
+    expect(s.calls.length).toBe(2); // the next page waits for the next scroll step
+    m.state().ensureRange(999_001, 999_011);
+    expect(s.calls.length).toBe(3);
+    expect(s.calls[2]?.query.cursor).toBe("c2");
+  });
+
+  test("the pages the walk leaves behind are evicted as it goes", async () => {
+    const { s, m } = await announced();
+    for (let step = 0; step < 8; step++) {
+      m.state().ensureRange(999_000 + step, 999_010 + step);
+      s.calls.at(-1)?.resolve();
+      await tick();
+    }
+    expect(s.calls.length).toBe(9); // page 0 + 8 steps, one page each
+    expect(m.state().getRow(50)).toEqual({ state: "pending" }); // page 0 is out of every window now
+    expect(m.state().getRow(750)).toMatchObject({ state: "loaded" }); // page 7, next to the tail
+  });
+
+  test("a window set before the chain was read is capped too (the first page lands after it)", async () => {
+    const s = setup();
+    const m = s.mount();
+    m.state().ensureRange(999_000, 999_010); // the total is not known yet: nothing to clamp to
+    s.calls[0]?.resolve({ total: 1_000_000 });
+    await tick();
+    s.calls[1]?.resolve(); // whatever is asked next
+    await tick();
+    expect(s.calls.length).toBeLessThanOrEqual(2); // never a walk through the pages in between
+  });
+});
+
+describe("the page at the end of the chain fails while the window is far past it", () => {
+  async function failedTail() {
+    const s = setup();
+    const m = s.mount();
+    s.calls[0]?.resolve({ total: 1_000_000 });
+    await tick();
+    m.state().ensureRange(999_000, 999_010);
+    s.calls[1]?.reject(new Error("page 1 down"));
+    await tick();
+    return { s, m };
+  }
+
+  test("the rows past the failed page are failed (so the table shows a retry button), not pending", async () => {
+    const { m } = await failedTail();
+    const row = m.state().getRow(999_005);
+    expect(row).toMatchObject({ state: "failed" });
+    expect((row as { error: unknown }).error).toBeInstanceOf(Error);
+    expect(m.state().getRow(50)).toMatchObject({ state: "loaded" }); // what was read stays
+  });
+
+  test("retry() asks the failed page again, with the cursor that leads to it", async () => {
+    const { s, m } = await failedTail();
+    const before = s.calls.length;
+    m.state().retry();
+    expect(s.calls.length).toBe(before + 1);
+    expect(s.calls.at(-1)?.query.cursor).toBe("c1");
+    s.calls.at(-1)?.resolve();
+    await tick();
+    expect(m.state().getRow(150)).toMatchObject({ state: "loaded" });
+  });
+});
+
+describe("CSV export: cap and truncated", () => {
+  const collect = (s: ReturnType<typeof setup>, over: Record<string, unknown> = {}) =>
+    s.store.collectRows("audit", { cap: 1000, ...over } as never);
+
+  test("the cap is reached at the end of a full page that has a cursor, and the next page is empty: not truncated", async () => {
+    const s = setup();
+    const done = collect(s, { cap: 100 });
+    await tick();
+    s.calls[0]?.resolve(); // 100 rows and a cursor
+    await tick();
+    expect(s.calls.length).toBe(2); // the export looks one page on before it says rows were cut
+    s.calls[1]?.resolve({ count: 0, nextCursor: null });
+    const result = await done;
+    expect(result.rows.length).toBe(100);
+    expect(result.total).toBe(100);
+    expect(result.truncated).toBe(false);
+  });
+
+  test("the cap is reached at the end of a full page and the next page has rows: truncated, with the rows seen", async () => {
+    const s = setup();
+    const done = collect(s, { cap: 100 });
+    await tick();
+    s.calls[0]?.resolve();
+    await tick();
+    s.calls[1]?.resolve({ count: 5, nextCursor: null });
+    const result = await done;
+    expect(result.rows.length).toBe(100);
+    expect(result.total).toBe(105);
+    expect(result.truncated).toBe(true);
+  });
+
+  test("a cap reached in the middle of a page is truncated at once (no page is read for nothing)", async () => {
+    const s = setup();
+    const done = collect(s, { cap: 60 });
+    await tick();
+    s.calls[0]?.resolve();
+    const result = await done;
+    expect(result.rows.length).toBe(60);
+    expect(result.truncated).toBe(true);
+    expect(s.calls.length).toBe(1);
+  });
+});

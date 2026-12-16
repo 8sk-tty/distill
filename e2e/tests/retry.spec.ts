@@ -110,6 +110,9 @@ test.describe("retry of a ref table", () => {
     await expect(scroller(page).getByText("受注ID 551", { exact: true })).toBeVisible();
     await expect(root(page)).toBeFocused();
     await expect(live(page)).toHaveText("");
+    // A key press leaves the focus where a keyboard user can see it: the root draws the focus ring.
+    await expect(root(page)).toHaveCSS("outline-style", "solid");
+    await expect(root(page)).toHaveCSS("outline-width", "2px");
   });
 });
 

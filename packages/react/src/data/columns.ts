@@ -34,3 +34,26 @@ export function registerOmittedUnknown(state: DatasetState): void {
 export function omittedUnknownOf(state: DatasetState | undefined): boolean {
   return state !== undefined && unknownOmitted.has(state);
 }
+
+// What the last `retry()` of a ref table restarted. The table announces "loading" after a press until
+// those pages are settled, and it must judge that from the pages, not from the DOM: a virtualised row
+// that scrolled away is no longer on the page, but its page may still be loading. The probe reads the
+// store live (the state object is memoized, the pages are not), keyed by the screen state like the
+// channels above.
+export type RetryOutcome = "waiting" | "failed" | "done";
+
+const retryProbes = new WeakMap<object, () => RetryOutcome>();
+
+/** Called by the store for the screen state of a ref dataset. */
+export function registerRetryProbe(state: DatasetState, probe: () => RetryOutcome): void {
+  retryProbes.set(state, probe);
+}
+
+/**
+ * The pages the last retry restarted: "waiting" while one is loading, "failed" when none is loading and
+ * one failed again, "done" otherwise (nothing restarted counts as done). undefined for a state with no
+ * retry behind it.
+ */
+export function retryOutcomeOf(state: DatasetState | undefined): RetryOutcome | undefined {
+  return state === undefined ? undefined : retryProbes.get(state)?.();
+}
