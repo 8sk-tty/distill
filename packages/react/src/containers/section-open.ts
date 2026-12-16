@@ -14,8 +14,12 @@
  *     first `defaultOpen` member in document order is open.
  *  The static default ("the first defaultOpen member of a group") never reads the state entries: closing the
  *  open member must not open the next `defaultOpen` sibling.
- *  The state sanitizer (`renderer/state.ts`) keeps exactly the `true` entries that this rule honours
- *  (`ignoredOpenEntries`, the same `openChain`), so it never cuts a chain that `applyOpenSection` made.
+ *  The state sanitizer (`renderer/state.ts`) keeps the `true` entries that this rule honours when it reads
+ *  every member, as `applyOpenSection` does (`ignoredOpenEntries`, the same `openChain`, no view), so it
+ *  never cuts a chain that `applyOpenSection` made. It has no view, so it cannot know which members a given
+ *  tier draws: with `{a: true, b: true}` where `a` is hidden at the current tier, the viewed rule opens `b`
+ *  but the sanitizer drops `b`. A click cannot make that state (`applyOpenSection` writes `false` for the
+ *  other members); only a host-supplied state can.
  *
  * MEMBERS THAT RENDER. With a `view` (`{ mode, tier }`, what `Section` passes) a group counts only the
  * members that are drawn there: not a block hidden for the mode or by `layout.<tier>.hidden`, not a section

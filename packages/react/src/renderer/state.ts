@@ -141,8 +141,9 @@ function stateDiagnostic(
  * no heading to hold a button and no state). For a chart other than pie / donut every name must be one of
  * its `series[].field`; pie / donut names are categories and are not checked. Of the `true` entries of one
  * `accordionGroup` only the open chain stays: the first in document order and the `true` entries nested one
- * inside the other below it (what `isSectionOpen` honours, `ignoredOpenEntries` in
- * containers/section-open.ts; `applyOpenSection` makes such chains). What does not fit is dropped and
+ * inside the other below it (what `isSectionOpen` honours when every member counts, `ignoredOpenEntries`
+ * in containers/section-open.ts; `applyOpenSection` makes such chains). The sanitizer has no view, so a
+ * `true` entry that only a narrower view would honour (the first one is hidden at that tier) is dropped. What does not fit is dropped and
  * reported (`series_state_invalid`, `section_state_invalid`). Returns the SAME state object when nothing
  * had to be dropped. The kept entries are built in a `Map`, so an id named `__proto__` stays an own entry.
  */

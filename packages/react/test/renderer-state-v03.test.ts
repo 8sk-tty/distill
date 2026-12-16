@@ -302,7 +302,7 @@ describe("sanitizeStateExtras: accordion chains, untitled sections, __proto__", 
     expect(sanitizeStateExtras(state, root).state).toBe(state);
   });
 
-  test("it never changes what `isSectionOpen` shows: every combination of entries", () => {
+  test("it never changes what `isSectionOpen` shows without a view: every combination of entries", () => {
     const root = parseFlat([
       sec("a", [sec("b", [sec("c")]), sec("d")]),
       sec("e", [], { ...g, defaultOpen: false }),
