@@ -111,4 +111,6 @@ v0.2 で増えた機能:
 - `stack`・`section`・`page_break` ブロック
 - テーブルの `props.totalRow`・`props.frozenColumns`・`props.mobile`・`props.csv`
 
+v0.3 で増えた機能は、この助言の対象に入っていない（`minRenderer: "0.3.0"` を勧める文書でも、いまは `min_renderer_missing` を出さない）。
+
 この CLI の版は `@8sk-tty/distill` と同じ固定グループで上がる（0.2.0 以降）。既定の比較先はこの CLI の版なので、`minRenderer: "0.2.0"` を書いた文書は `--renderer-version` なしで通る。古い描画側を想定して `--renderer-version` に 0.2.0 より前を指定したときは、その文書は `renderer_too_old` になる（推奨のメッセージにも、そのときは `--renderer-version 0.2.0` を指定するよう出る）。

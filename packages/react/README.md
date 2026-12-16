@@ -274,6 +274,8 @@ type ResolvedCondition =
 
 v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・表の追加フィールドなど）を使う文書には、`"minRenderer": "0.2.0"` を書くことを勧める（必須ではない）。書いておくと、`minRenderer` を判定する古い Renderer が開いたときに「Distill 0.2 以上が必要」の案内が出る（描けるものは描く）。書かないと、0.1 の Renderer では `section` が中身ごと 1 つの代替表示になり、`page_break` は未知のブロックとして見える。CLI（[`@8sk-tty/distill-cli`](../cli/README.md)）は、v0.2 の機能を使っていて `minRenderer` が無い文書に警告を出す。
 
+v0.3 の機能（`callout`・`image`・`divider`、チャートの `pie` / 複合 / 二軸 / 参照線 / 注釈、テーブルの `groupBy` / 条件付き書式 / 行の展開、折りたたみの `section`、`transform`、`ref` の `paging: "cursor"`、insight の `format` / `refs`、文書の `theme` など）を使う文書には、`"minRenderer": "0.3.0"` を書くことを勧める。0.2 の Renderer が開くと「Distill 0.3 以上が必要」の案内が出る（判定する Renderer の場合）。書かないと、0.2 の Renderer では新しいブロック種別が代替表示になる。CLI は、v0.3 の機能を使っているかどうかをまだ見ない（`minRenderer` の助言は v0.2 の機能だけが対象）。
+
 ## 印刷
 
 3 通りで印刷できる。A4 のレイアウトの規則（改ページ・見出し・分割）は 3 経路で同じ。違うのは、描画するモードと、表紙・ページ番号・余白の文字が出るかどうか。
@@ -329,6 +331,15 @@ v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・
 5. **ページ番号と余白の文字**: ページの余白のボックス（`@bottom-right` など）に対応しないブラウザでは出ない
 6. **複数選択のフィルタ**: 開いた一覧の中でタッチ・ペンの `pointerup` が失われると（ブラウザが `pointerup` を届けない場合）、その後に一覧の外をマウスで押しても一覧が開いたままになることがある。Esc か、もう一度選択のボタンを押して閉じる
 7. **CSV の書き出し**: 書き出し中に並び順やフィルタを変えると、終わりの通知（書き出した・上限で切った・失敗した）は出ない。書き出しは続き、成功すれば、始めたときの並び順とフィルタでファイルが保存される。通知を出したいときは、書き出しが終わるまで並び順とフィルタを変えない
+8. **RTL のチャート**（`dir="rtl"`）: チャートの内部（軸・系列の並び・ツールチップ）は左から右のまま描く。Recharts が `dir="rtl"` で反転しないことを Chromium で確かめたため、チャートの描画領域に `dir="ltr"` を付けている。タイトル・凡例・注釈の一覧・テーブルは RTL に従う。二軸の第 2 軸は、RTL でも右に出る
+9. **`transform` と `totalRow` / `subtotals`**: `transform`（`filter` → `sort` → `limit` → `pick`）は表の行だけを変え、`totalRow` と `subtotals` の値は JSON のまま（再計算しない）。行を減らした表に合計を出すなら、文書の側で合わせる。M2 のフィルタ（`filters` と画面の絞り込み）を先に当て、そのあとに `transform` を当てる。`limit` はフィルタ後の上位 N 件で、CSV の書き出しは `transform` 後の行と `pick` した列を出す。画面・印刷・スナップショットで結果は同じ
+10. **`imageOrigins`**: 画像は、data URI（png / jpeg / webp / gif）か、`imageOrigins` のどれかと origin が一致する https の URL だけ表示する。相対パス・http・SVG の data URI は表示せず、alt を枠の中に出して `image_src_blocked` を出す。`imageOrigins` の要素は `https://host` の形（パス・クエリ・ユーザー情報なし）で書く
+11. **カーソル型ページング**（`paging: "cursor"`）: 先頭から順に読み、`total` が無ければ件数は出さない。印刷（印刷ボタン・`target="print"`）は `nextCursor` が null になるか `print.maxRows` に達するまで読み、Ctrl+P は読み込み済みの行だけを印刷する。`nextCursor` が文字列でない・4,096 文字を超える場合は `cursor_invalid`、前と同じ値が返ったら `cursor_repeated` で止まる
+12. **編集（`editable`）と IME**: 考察・コールアウトの編集フォームは、変換中の Esc と Ctrl+Enter を無視する。実際の日本語入力などでは確かめておらず、合成イベントのテストだけ。入力方式によっては、確定のキーが保存として扱われないか確認してほしい
+13. **チャートの範囲外の注釈・参照線**: 軸の `min` / `max` を指定したとき、範囲の外にある注釈・参照線は診断なしで描かない。どの x の値・系列にも合わない注釈は `chart_annotation_unmatched`
+14. **軸の片側だけの指定**: 軸の `min` と `max` の片方だけを指定すると、指定した側の端はその値、もう片側はきりのよい値になり、その軸の目盛りの数字は出ない。端の数字が要るときは、両方を指定する
+15. **編集の画面は `slides` でも出る**: 編集（`editable` と `onBlockEdit`）の画面は、M4 で `presenting`（発表中）が入るまで、`mode="slides"`（今は report と同じ描画）でも出る。スライドで出したくないときは、`editable` を渡さない
+16. **編集フォームの印刷用コピーの番号**: 編集フォームの印刷用コピーは、画面の木を基に章に番号を振る。閉じた折りたたみ（`collapsible` の section）の中の参照先にも番号が付く（印刷では折りたたみは常に開く）
 
 ## 関連
 
