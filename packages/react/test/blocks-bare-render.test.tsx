@@ -3,6 +3,8 @@
 // exactly this. The blocks that report a diagnostic (chart, image, kpi_grid, a grouped table) read the
 // render context as OPTIONAL: with none they render and report nothing (the report is a no-op), the way
 // they did before `useBlockDiagnostic` existed. Nothing here wraps the block in a render context.
+// This file is a server render, where effects never run; the no-context branch of `useBlockDiagnostic` itself
+// (called from an effect) is covered in a browser by e2e/tests/bare-blocks.spec.ts.
 import { describe, expect, test } from "bun:test";
 import type { ComponentProps } from "react";
 import { renderToString } from "react-dom/server";
@@ -36,9 +38,12 @@ describe("a block rendered with the block environment only (no RenderContext)", 
     );
     expect(shown).toContain("<img");
     const blocked = render(
-      <Image {...makeProps({ src: "https://blocked.example/a.png", alt: "A" })} />,
+      <Image {...makeProps({ src: "https://blocked.example/a.png", alt: "Blocked figure" })} />,
     );
-    expect(blocked).toContain("A");
+    // The stand-in of a blocked picture: its state, the alt text and the blocked message, and no <img>.
+    expect(blocked).toContain('data-distill-image-state="blocked"');
+    expect(blocked).toContain("Blocked figure");
+    expect(blocked).toContain(messages.en.imageBlocked);
     expect(blocked).not.toContain("<img");
   });
 

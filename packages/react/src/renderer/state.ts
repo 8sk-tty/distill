@@ -1,5 +1,6 @@
 /** Pure state helpers of the renderer (React-free, bun-tested). */
 import type { BlockNode } from "@8sk-tty/distill-schema";
+import { ignoredOpenEntries, isCollapsibleSection } from "../containers/section-open.ts";
 import type { BlockEdit, DistillState, RendererDiagnostic, SortSpec } from "../types.ts";
 
 export const EMPTY_STATE: DistillState = { switch: {}, sort: {} };
@@ -97,13 +98,20 @@ export function hiddenSeriesOf(state: DistillState, blockId: string): readonly s
   return Array.isArray(v) && v.every((n) => typeof n === "string") ? (v as string[]) : NO_NAMES;
 }
 
-/** Whether a section is open: state `openSections` first, else the block's `defaultOpen`. */
+/**
+ * The plain per-section reading behind `ctx.openSectionFor`: the OWN `state.openSections` entry when it is a
+ * boolean, else the `defaultOpen` you pass. It knows nothing of accordion groups, nesting or what renders;
+ * `Section` decides with `isSectionOpen` (containers/section-open.ts), which does.
+ */
 export function openSectionOf(
   state: DistillState,
   sectionId: string,
   defaultOpen: boolean,
 ): boolean {
-  const v: unknown = state.openSections?.[sectionId];
+  const v: unknown =
+    state.openSections && Object.hasOwn(state.openSections, sectionId)
+      ? state.openSections[sectionId]
+      : undefined;
   return typeof v === "boolean" ? v : defaultOpen;
 }
 
@@ -129,11 +137,15 @@ function stateDiagnostic(
 /**
  * Checks `state.hiddenSeries` and `state.openSections` against the document: the shape, and that
  * every id names a block of the document (a chart for `hiddenSeries`, a `collapsible` section for
- * `openSections`). For a chart other than pie / donut every name must be one of its
- * `series[].field`; pie / donut names are categories and are not checked. Of the `true` entries
- * of one `accordionGroup` only the first in document order stays. What does not fit is dropped
- * and reported (`series_state_invalid`, `section_state_invalid`). Returns the SAME state object
- * when nothing had to be dropped.
+ * `openSections`: a titled `collapsible` section, the same test the renderer uses; an untitled one has
+ * no heading to hold a button and no state). For a chart other than pie / donut every name must be one of
+ * its `series[].field`; pie / donut names are categories and are not checked. Of the `true` entries of one
+ * `accordionGroup` only the open chain stays: the first in document order and the `true` entries nested one
+ * inside the other below it (what `isSectionOpen` honours when every member counts, `ignoredOpenEntries`
+ * in containers/section-open.ts; `applyOpenSection` makes such chains). The sanitizer has no view, so a
+ * `true` entry that only a narrower view would honour (the first one is hidden at that tier) is dropped. What does not fit is dropped and
+ * reported (`series_state_invalid`, `section_state_invalid`). Returns the SAME state object when nothing
+ * had to be dropped. The kept entries are built in a `Map`, so an id named `__proto__` stays an own entry.
  */
 export function sanitizeStateExtras(
   state: DistillState,
@@ -145,8 +157,6 @@ export function sanitizeStateExtras(
 
   // chart id -> its `series[].field` names; undefined for a pie / donut (see below).
   const charts = new Map<string, ReadonlySet<string> | undefined>();
-  // collapsible section id -> its accordionGroup (undefined when it has none), in document order.
-  const sections = new Map<string, string | undefined>();
   const visit = (node: BlockNode): void => {
     if (node.status !== "ok") return;
     const { block } = node;
@@ -161,15 +171,6 @@ export function sanitizeStateExtras(
           )
         : [];
       charts.set(block.id, byCategory ? undefined : new Set(fields));
-    }
-    if (block.type === "section") {
-      const props = (block.props ?? {}) as { collapsible?: unknown; accordionGroup?: unknown };
-      // Only a collapsible section has an open / closed state (m3.md 3.12).
-      if (props.collapsible === true)
-        sections.set(
-          block.id,
-          typeof props.accordionGroup === "string" ? props.accordionGroup : undefined,
-        );
     }
     for (const child of node.children) visit(child);
   };
@@ -248,9 +249,11 @@ export function sanitizeStateExtras(
       const { openSections: _gone, ...rest } = next;
       next = rest;
     } else {
-      const kept: Record<string, boolean> = {};
+      // A Map, not a `{}`: `kept["__proto__"] = true` on an object literal sets nothing (m3 review).
+      const kept = new Map<string, boolean>();
       for (const [id, open] of Object.entries(raw)) {
-        if (typeof open === "boolean" && sections.has(id)) kept[id] = open;
+        // Only a collapsible section has an open / closed state (m3.md 3.12).
+        if (typeof open === "boolean" && isCollapsibleSection(root, id)) kept.set(id, open);
         else
           diagnostics.push(
             stateDiagnostic(
@@ -263,27 +266,22 @@ export function sanitizeStateExtras(
             ),
           );
       }
-      // One open section per accordionGroup: the first `true` in document order stays (`sections`
-      // iterates in document order), the other `true` entries of that group are dropped.
-      const openGroups = new Set<string>();
-      for (const [id, group] of sections) {
-        if (group === undefined || kept[id] !== true) continue;
-        if (!openGroups.has(group)) {
-          openGroups.add(group);
-          continue;
-        }
-        delete kept[id];
+      // One open chain per accordionGroup: what `isSectionOpen` honours (the first `true` in document
+      // order and the `true` entries nested inside it, one inside the other). The other `true` entries of
+      // that group are dropped.
+      for (const { id, group, by } of ignoredOpenEntries(root, (held) => kept.get(held) === true)) {
+        kept.delete(id);
         diagnostics.push(
           stateDiagnostic(
             "section_state_invalid",
             "openSections",
             id,
-            `\`state.openSections\` opens "${id}" but another section of the accordion group "${group}" is open before it; it is dropped.`,
+            `\`state.openSections\` opens "${id}", but the accordion group "${group}" is already open at "${by}" and "${id}" is not nested in it; it is dropped.`,
           ),
         );
       }
-      if (Object.keys(kept).length !== Object.keys(raw).length)
-        next = { ...next, openSections: kept };
+      if (kept.size !== Object.keys(raw).length)
+        next = { ...next, openSections: Object.fromEntries(kept) };
     }
   }
 

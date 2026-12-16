@@ -70,6 +70,7 @@ const M3_KEYS = [
   "continueEditing",
   "charsRemaining",
   "charsOver",
+  "itemsOver",
   "bodyLabel",
   "editListHint",
   "chartTypeBar",
@@ -91,6 +92,7 @@ const PLACEHOLDERS: Record<string, string[]> = {
   legendToggle: ["name"],
   charsRemaining: ["count"],
   charsOver: ["count"],
+  itemsOver: ["max"],
   chartAltWithTitle: ["count", "series", "title", "type"],
   chartAltNoTitle: ["count", "series", "type"],
 };

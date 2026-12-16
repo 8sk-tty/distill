@@ -163,13 +163,16 @@ function createComponents(print: boolean): Components {
  * - `block` (default): every element, as the markdown block does;
  * - `headingsAsParagraph`: `#`..`######` become ordinary paragraphs, so text inside another
  *   block (a callout, a note) cannot add headings to the document outline;
+ * - `headingsAsBold`: the same, but each heading is a bold paragraph (`<p><strong>`), so it still reads
+ *   as a heading (the insight summary). The heading's text is parsed as usual: emphasis and code spans
+ *   inside it stay what they are;
  * - `inlineOnly`: only inline elements (emphasis, code, links); a block-level element is
  *   unwrapped to its text, paragraphs are separated by a space, an image shows its alt text, and
  *   the GFM footnote section (label, bodies) and its references are removed. For a single line
  *   such as a caption, source or footnote.
  * None of them renders raw HTML (AGENTS.md).
  */
-export type MarkdownVariant = "block" | "headingsAsParagraph" | "inlineOnly";
+export type MarkdownVariant = "block" | "headingsAsParagraph" | "headingsAsBold" | "inlineOnly";
 
 /**
  * What `inlineOnly` lets react-markdown keep; any other element is unwrapped to its text.
@@ -187,6 +190,17 @@ function createVariantComponents(print: boolean, variant: MarkdownVariant): Comp
     const h2 = ({ node: _node, id, children }: Tag<"h2">) =>
       id === "footnote-label" ? null : <p {...{ children }} className={PARAGRAPH_CLASS} />;
     return { ...base, h1: p, h2, h3: p, h4: p, h5: p, h6: p };
+  }
+  if (variant === "headingsAsBold") {
+    const heading = ({ node: _node, children }: Tag<"h1">) => (
+      <p className={PARAGRAPH_CLASS}>
+        <strong>{children}</strong>
+      </p>
+    );
+    // The sr-only footnote heading stays dropped (see `h2` in `createComponents`).
+    const h2 = ({ node: _node, id, children }: Tag<"h2">) =>
+      id === "footnote-label" ? null : heading({ children });
+    return { ...base, h1: heading, h2, h3: heading, h4: heading, h5: heading, h6: heading };
   }
   if (variant === "inlineOnly") {
     const { a } = base as { a: (props: Tag<"a">) => JSX.Element | null };
@@ -208,11 +222,13 @@ const COMPONENTS: Record<"screen" | "print", Record<MarkdownVariant, Components>
   screen: {
     block: createComponents(false),
     headingsAsParagraph: createVariantComponents(false, "headingsAsParagraph"),
+    headingsAsBold: createVariantComponents(false, "headingsAsBold"),
     inlineOnly: createVariantComponents(false, "inlineOnly"),
   },
   print: {
     block: createComponents(true),
     headingsAsParagraph: createVariantComponents(true, "headingsAsParagraph"),
+    headingsAsBold: createVariantComponents(true, "headingsAsBold"),
     inlineOnly: createVariantComponents(true, "inlineOnly"),
   },
 };

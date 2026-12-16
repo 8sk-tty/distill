@@ -147,9 +147,10 @@
     /* Table row height; compact = 0.8 x 36px rounded to a whole px. The virtual scroller reads this value. */
     --ds-row-height: var(--distill-row-height, 36px);
 
-    /* Minimum height of a block frame (`layout.minHeight`). A document value, so never host-overridable. Custom
-       properties inherit: the frame must set it itself on every block (its value, or 0px) so a nested block does
-       not take its parent's. */
+    /* Minimum height of a block (`layout.minHeight`). A document value, so never host-overridable. It is set
+       as an inline style on the grid cells (containers/grid.tsx) of a dashboard at medium / wide, on every
+       cell of such a grid (its value, or 0px), because custom properties inherit and a nested block must not
+       take its parent's. No block reads it yet: the cell's own `min-height` is what stretches the frame. */
     --ds-block-min-height: 0px;
   }
 
