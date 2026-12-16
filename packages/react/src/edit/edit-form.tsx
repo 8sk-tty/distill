@@ -10,7 +10,7 @@
 // the live screen tree is printed with the form open (styles/print/edit.css).
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { MarkdownContent } from "../blocks/markdown/index.tsx";
-import { getMessages, interpolate } from "../i18n/index.ts";
+import { interpolate } from "../i18n/index.ts";
 import type { Messages } from "../internal/contracts.ts";
 import type { Tier } from "../types.ts";
 import { choicePanelId, choiceTabId, Tabs } from "../ui/index.tsx";
@@ -44,21 +44,6 @@ const BUTTON =
   "ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:cursor-pointer ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:text-sm ds:text-(color:--ds-fg) ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:disabled:cursor-not-allowed ds:disabled:opacity-60";
 const PRIMARY =
   "ds:border-(color:--ds-primary) ds:bg-(--ds-primary) ds:text-(color:--ds-primary-fg) ds:hover:bg-(--ds-primary)";
-
-/**
- * The hint under a list whose items editing would split or drop (limits.ts `splitsOnEdit`). It is the form's own
- * text, not a `Messages` key: i18n/index.ts and messages-type.ts are outside the edit UI (the key to add there is
- * in the report). The language follows the messages in use: the Japanese ones, else English.
- */
-const LIST_REWRITE_NOTE = {
-  ja: "この一覧を編集すると、改行を含む項目は分割され、空の項目は削除されます。",
-  en: "Editing this list splits items that have line breaks and drops empty items.",
-} as const;
-
-const listRewriteNote = (messages: Messages): string =>
-  messages.editListHint === getMessages("ja").editListHint
-    ? LIST_REWRITE_NOTE.ja
-    : LIST_REWRITE_NOTE.en;
 
 /** An IME composition is in progress: Esc and Enter then belong to the input method, not to the form. */
 const composing = (event: KeyboardEvent): boolean =>
@@ -171,7 +156,7 @@ export function EditForm({
             data-distill-edit-note=""
             className="ds:m-0 ds:text-xs ds:text-(color:--ds-muted-fg)"
           >
-            {listRewriteNote(messages)}
+            {messages.editListNote}
           </p>
         ) : null}
       </div>

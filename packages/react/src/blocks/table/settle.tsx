@@ -63,8 +63,15 @@ export function TableRoot({
   // Only a ref table can fail after it was drawn (m3.md 3.19): the others get no live region.
   if (!retry) return <div ref={rootRef}>{children}</div>;
   return (
+    // `ds:relative`: the sr-only note below is `position: absolute`; without a positioned parent it escapes the
+    // preview pane's overflow clip and stretches the page (the playground's two-pane layout scrolled the document).
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegation only: the click bubbles up from a retry <button>, which a key press activates too; the root itself is not a control
-    <div ref={rootRef} className={FOCUS} onClick={retry.onClick} onBlur={retry.onBlur}>
+    <div
+      ref={rootRef}
+      className={`${FOCUS} ds:relative`}
+      onClick={retry.onClick}
+      onBlur={retry.onBlur}
+    >
       {children}
       <span aria-live="polite" className="ds:sr-only">
         {retry.note}

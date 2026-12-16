@@ -203,6 +203,8 @@ export interface Messages {
   charsOver: string;
   /** A list field (insight highlights / concerns) has more items than allowed. `{max}` */
   itemsOver: string;
+  /** Under an insight list whose items editing would split (line breaks) or drop (empty). */
+  editListNote: string;
   /** Confirmation when cancelling an edit that has changes, and its two buttons. */
   discardChanges: string;
   discardConfirm: string;

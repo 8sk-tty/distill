@@ -154,6 +154,27 @@ describe("markup: what the focus and the announcement hang on", () => {
     expect(root).toContain("--ds-ring");
   });
 
+  // `ds:sr-only` is `position: absolute`. With no positioned ancestor it sits at its static position, outside the
+  // preview pane's own scroll box, and stretches the DOCUMENT (the playground's two-pane layout scrolled the page).
+  // So whatever holds a table's sr-only text is the positioned parent of it.
+  test("the sr-only live note sits in a positioned root, so it cannot stretch the page", () => {
+    const html = render(ref({ status: "error", total: undefined }), undefined, {
+      datasetType: "ref",
+    });
+    const parent =
+      /<div[^>]*class="([^"]*)"[^>]*>(?:(?!<\/div>)[\s\S])*<span[^>]*aria-live="polite"/.exec(html);
+    expect(parent?.[1] ?? "").toContain("ds:relative");
+  });
+
+  test("the loading skeleton's sr-only text sits in a positioned wrapper", () => {
+    const html = render(ref({ status: "loading", total: undefined }), undefined, {
+      datasetType: "ref",
+    });
+    const wrapper = /<div[^>]*role="status"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(wrapper).toContain("ds:relative");
+    expect(html).toContain("ds:sr-only");
+  });
+
   test("a failed page: the failed row has its own retry button", () => {
     const html = render(
       ref({
