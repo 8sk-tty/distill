@@ -1,6 +1,7 @@
 /** `hiddenSeries` / `openSections` in the state (M3 C2a): helpers, the check against the document, the diagnostics. */
 import { describe, expect, test } from "bun:test";
 import { safeParseDocument, type BlockNode } from "@8sk-tty/distill-schema";
+import { isSectionOpen } from "../src/containers/section-open.ts";
 import {
   applyHiddenSeries,
   applyProvisionalEdit,
@@ -102,6 +103,14 @@ describe("openSectionOf", () => {
     expect(openSectionOf(EMPTY_STATE, "sec", false)).toBe(false);
     expect(openSectionOf(withExtras({ openSections: { sec: false } }), "sec", true)).toBe(false);
     expect(openSectionOf(withExtras({ openSections: { sec: "yes" } }), "sec", true)).toBe(true);
+  });
+
+  test("it reads own entries only: an inherited one is not an entry", () => {
+    const inherited = Object.create({ sec: true }) as Record<string, boolean>;
+    expect(openSectionOf(withExtras({ openSections: inherited }), "sec", false)).toBe(false);
+    const own = JSON.parse('{"__proto__": false}') as Record<string, boolean>;
+    expect(openSectionOf(withExtras({ openSections: own }), "__proto__", true)).toBe(false);
+    expect(openSectionOf(EMPTY_STATE, "__proto__", true)).toBe(true);
   });
 });
 
@@ -236,6 +245,133 @@ describe("sanitizeStateExtras", () => {
     );
     expect(diagnostics[0]?.severity).toBe("warning");
     expect(diagnostics[0]?.message).toContain("ghost");
+  });
+});
+
+// Review of 8bb3f67: the sanitizer keeps exactly the `true` entries that `isSectionOpen` honours.
+describe("sanitizeStateExtras: accordion chains, untitled sections, __proto__", () => {
+  const g = { collapsible: true, accordionGroup: "g" };
+  const sec = (
+    id: string,
+    children: unknown[] = [],
+    props: unknown = g,
+    title?: string | null,
+  ) => ({
+    id,
+    type: "section",
+    ...(title === null ? {} : { title: title ?? id }),
+    props,
+    children,
+  });
+  const sanitize = (root: BlockNode, openSections: unknown) =>
+    sanitizeStateExtras(withExtras({ openSections }), root);
+  const dropped = (diagnostics: { path: readonly (string | number)[] }[]) =>
+    diagnostics.map((d) => d.path.at(-1));
+
+  test("a section and a section inside it can both be open: one chain, nothing dropped", () => {
+    const root = parseFlat([sec("outer", [sec("inner")]), sec("other")]);
+    const state = withExtras({ openSections: { outer: true, inner: true } });
+    const result = sanitizeStateExtras(state, root);
+    expect(result.state).toBe(state);
+    expect(result.diagnostics).toEqual([]);
+  });
+
+  test("a section outside the chain is still dropped, and named", () => {
+    const root = parseFlat([sec("outer", [sec("inner")]), sec("other")]);
+    const { state, diagnostics } = sanitize(root, { outer: true, inner: true, other: true });
+    expect(state.openSections).toEqual({ outer: true, inner: true });
+    expect(dropped(diagnostics)).toEqual(["other"]);
+  });
+
+  test("A > B > C with entries for A and C only (no entry for B): nothing dropped", () => {
+    const root = parseFlat([sec("a", [sec("b", [sec("c")])])]);
+    const state = withExtras({ openSections: { a: true, c: true } });
+    expect(sanitizeStateExtras(state, root).state).toBe(state);
+  });
+
+  test("a nested section whose outer section is not the first open one is dropped", () => {
+    const root = parseFlat([sec("x"), sec("p", [sec("c")])]);
+    const { state, diagnostics } = sanitize(root, { x: true, c: true });
+    expect(state.openSections).toEqual({ x: true });
+    expect(dropped(diagnostics)).toEqual(["c"]);
+  });
+
+  test("the chain is read in document order, not in the order of the state", () => {
+    const root = parseFlat([sec("outer", [sec("inner")])]);
+    const state = withExtras({ openSections: { inner: true, outer: true } });
+    expect(sanitizeStateExtras(state, root).state).toBe(state);
+  });
+
+  test("it never changes what `isSectionOpen` shows: every combination of entries", () => {
+    const root = parseFlat([
+      sec("a", [sec("b", [sec("c")]), sec("d")]),
+      sec("e", [], { ...g, defaultOpen: false }),
+      sec("solo", [], { collapsible: true, defaultOpen: false }),
+    ]);
+    const ids = ["a", "b", "c", "d", "e", "solo"];
+    const values = [undefined, true, false] as const;
+    let checked = 0;
+    for (let n = 0; n < values.length ** ids.length; n++) {
+      const entries: Record<string, boolean> = {};
+      ids.forEach((id, i) => {
+        const v = values[Math.floor(n / values.length ** i) % values.length];
+        if (v !== undefined) entries[id] = v;
+      });
+      const raw = withExtras({ openSections: entries });
+      const { state: clean } = sanitizeStateExtras(raw, root);
+      for (const id of ids) {
+        expect([id, entries, isSectionOpen(root, clean, id)]).toEqual([
+          id,
+          entries,
+          isSectionOpen(root, raw, id),
+        ]);
+      }
+      // already clean: the same object comes back
+      expect(sanitizeStateExtras(clean, root).state).toBe(clean);
+      checked++;
+    }
+    expect(checked).toBe(729);
+  });
+
+  test("an untitled collapsible section has no open state: its entry is dropped like an unknown id", () => {
+    const root = parseFlat([sec("u", [], { collapsible: true }, null), sec("t")]);
+    const { state, diagnostics } = sanitize(root, { u: false, t: false });
+    expect(state.openSections).toEqual({ t: false });
+    expect(dropped(diagnostics)).toEqual(["u"]);
+    expect(diagnostics[0]?.message).toContain("not a collapsible section");
+  });
+
+  test("an untitled section in a group is not a member: it never costs another section its `true`", () => {
+    const root = parseFlat([sec("u", [], g, null), sec("t")]);
+    const { state, diagnostics } = sanitize(root, { u: true, t: true });
+    expect(state.openSections).toEqual({ t: true });
+    expect(dropped(diagnostics)).toEqual(["u"]);
+  });
+
+  test("a section id named __proto__ is kept as an own entry", () => {
+    const root = parseFlat([sec("__proto__", [], { collapsible: true }), sec("a", [], g)]);
+    const raw = JSON.parse('{"__proto__": true, "ghost": true}') as unknown;
+    const { state, diagnostics } = sanitize(root, raw);
+    const kept = state.openSections as Record<string, boolean>;
+    expect(Object.hasOwn(kept, "__proto__")).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(kept, "__proto__")?.value).toBe(true);
+    expect(Object.getPrototypeOf(kept)).toBe(Object.prototype);
+    expect(Object.keys(kept)).toEqual(["__proto__"]);
+    expect(dropped(diagnostics)).toEqual(["ghost"]);
+  });
+
+  test("a state that only holds a __proto__ entry comes back as the same object", () => {
+    const root = parseFlat([sec("__proto__", [], { collapsible: true })]);
+    const state = withExtras({ openSections: JSON.parse('{"__proto__": false}') as unknown });
+    expect(sanitizeStateExtras(state, root).state).toBe(state);
+  });
+
+  test("a __proto__ entry that must go does not take the other entries with it", () => {
+    const root = parseFlat([sec("a"), sec("b")]);
+    const raw = JSON.parse('{"__proto__": true, "a": true}') as unknown;
+    const { state, diagnostics } = sanitize(root, raw);
+    expect(state.openSections).toEqual({ a: true });
+    expect(dropped(diagnostics)).toEqual(["__proto__"]);
   });
 });
 

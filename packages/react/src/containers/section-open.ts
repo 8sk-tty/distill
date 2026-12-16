@@ -6,19 +6,26 @@
  * WHICH ONE WINS, `defaultOpen` or `state.openSections` (`isSectionOpen`):
  *  1. Outside a group: the state entry (a boolean) when there is one, else `defaultOpen` (default true).
  *  2. In an `accordionGroup` (a group spans the whole document): among the members that RENDER (below),
- *     if any has a `true` entry, the first such member in document order is the open one, together with the
- *     members of the group inside it (a `true` entry nested in it) and those around it (its ancestors, which
- *     must be open for it to show); every other member is closed, whatever its own entry or `defaultOpen`.
- *     Otherwise a member with a `false` entry is closed, and of the rest only the first `defaultOpen` member
- *     in document order is open.
+ *     if any has a `true` entry, the first such member in document order starts the OPEN CHAIN: it and the
+ *     members with a `true` entry nested one inside the other below it (`openChain`). The chain is open,
+ *     and so is every member around any link of the chain (its ancestors must be open for the chain to
+ *     show) unless its own entry is `false`. Every other member is closed, whatever its own entry or
+ *     `defaultOpen`. With no `true` entry a member with a `false` entry is closed, and of the rest only the
+ *     first `defaultOpen` member in document order is open.
  *  The static default ("the first defaultOpen member of a group") never reads the state entries: closing the
  *  open member must not open the next `defaultOpen` sibling.
+ *  The state sanitizer (`renderer/state.ts`) keeps exactly the `true` entries that this rule honours
+ *  (`ignoredOpenEntries`, the same `openChain`), so it never cuts a chain that `applyOpenSection` made.
  *
  * MEMBERS THAT RENDER. With a `view` (`{ mode, tier }`, what `Section` passes) a group counts only the
  * members that are drawn there: not a block hidden for the mode or by `layout.<tier>.hidden`, not a section
- * with nothing to show, not an unselected switch candidate (`state.switch`, or `printAs` in report mode).
- * Without a view every member counts. `applyOpenSection` has no view (the renderer state calls it with the
- * document only), so it never relies on the default of a view: see its comment.
+ * with nothing to show, not an unselected switch candidate (`state.switch`, or `printAs` in report mode),
+ * and not a section inside one that is closed (a closed section mounts none of its blocks). A member is
+ * closed or open by this same rule, so "drawn" and "open" depend on each other; `drawnSections` settles
+ * them by repeating the walk until the drawn set stops changing (a few rounds at most, capped, so two
+ * groups that nest in each other cannot loop). Without a view every member counts. `applyOpenSection` has
+ * no view (the renderer state calls it with the document only), so it never relies on the default of a
+ * view: see its comment.
  *
  * `ctx.openSectionFor(sectionId, defaultOpen)` of the render context is NOT this function: it is the
  * plain "state entry, else this default" reader, with no knowledge of groups. The `Section` component
@@ -115,17 +122,25 @@ const entryOf = (state: OpenState, id: string): boolean | undefined => {
 };
 
 /**
- * The ids of the collapsible sections that render in `view`: the same rules the components use, so the
- * accordion counts what is on screen. Not cached: it reads the switch selection of the state, and a group
- * has a handful of members.
+ * The ids of the collapsible sections drawn in `view`, given the sections that are `closed` (their blocks
+ * are not mounted, so nothing inside them is drawn; the closed section itself is). The same rules the
+ * components use, so the accordion counts what is on screen.
  */
-function renderedSections(root: BlockNode, state: OpenState, view: SectionView): Set<string> {
+function walkDrawn(
+  root: BlockNode,
+  state: OpenState,
+  view: SectionView,
+  closed: ReadonlySet<string>,
+): Set<string> {
   const { mode, tier } = view;
   const isStatic = isStaticOutput(mode, "screen");
   const found = new Set<string>();
   const walk = (node: BlockNode): void => {
     if (node.status !== "ok" || rendersNothing(node, mode, isStatic, tier)) return;
-    if (collapsibleBlock(node)) found.add(node.block.id);
+    if (collapsibleBlock(node)) {
+      found.add(node.block.id);
+      if (closed.has(node.block.id)) return;
+    }
     if (node.block.type !== "switch") {
       for (const child of node.children) walk(child);
       return;
@@ -146,6 +161,25 @@ function renderedSections(root: BlockNode, state: OpenState, view: SectionView):
   return found;
 }
 
+/**
+ * The open chain of a group (`members` in document order; `held` says which ids have a `true` entry): the
+ * first member that is held, then the held members nested one inside the other below it. Empty when
+ * nothing is held. The one definition of "which `true` entries count": `openInGroup` reads the state with
+ * it, and the state sanitizer drops the held entries that are not in it.
+ */
+function openChain(
+  members: readonly Collapsible[],
+  held: (id: string) => boolean,
+): readonly Collapsible[] {
+  const [first, ...rest] = members.filter((m) => held(m.id));
+  if (!first) return [];
+  const chain = [first];
+  for (const t of rest) {
+    if (t.ancestors.includes(chain[chain.length - 1]!.id)) chain.push(t);
+  }
+  return chain;
+}
+
 /** Whether `section` is open, given the group members that render (document order). */
 function openInGroup(
   section: Collapsible,
@@ -154,20 +188,81 @@ function openInGroup(
 ): boolean {
   const own = entryOf(state, section.id);
   if (!members.includes(section)) return own ?? section.defaultOpen;
-  const trues = members.filter((m) => entryOf(state, m.id) === true);
-  const [first] = trues;
-  if (first) {
-    // The first `true` and the `true` entries nested one inside the other below it: one open chain.
-    const chain = [first];
-    for (const t of trues.slice(1)) {
-      if (t.ancestors.includes(chain[chain.length - 1]!.id)) chain.push(t);
-    }
+  const chain = openChain(members, (id) => entryOf(state, id) === true);
+  if (chain.length > 0) {
     if (chain.includes(section)) return true;
-    // A member around the open one is open (its content is what shows), unless its entry says otherwise.
-    return first.ancestors.includes(section.id) && own !== false;
+    // A member around any link of the chain is open (its content is what shows), unless its entry says
+    // otherwise: A > B > C with entries for A and C only keeps B open.
+    return own !== false && chain.some((link) => link.ancestors.includes(section.id));
   }
   if (own !== undefined) return own;
   return members.find((m) => m.defaultOpen) === section;
+}
+
+/** `section`'s answer: its own entry or default, or its group's rule over the members in `drawn`. */
+function isOpenIn(
+  section: Collapsible,
+  groups: Collected["groups"],
+  state: OpenState,
+  drawn: ReadonlySet<string> | undefined,
+): boolean {
+  if (section.group === undefined) return entryOf(state, section.id) ?? section.defaultOpen;
+  const all = groups.get(section.group) ?? [];
+  return openInGroup(section, drawn ? all.filter((m) => drawn.has(m.id)) : all, state);
+}
+
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  a.size === b.size && [...a].every((id) => b.has(id));
+
+/**
+ * The collapsible sections drawn in `view`. A section is drawn when its blocks are visible and every
+ * collapsible section around it is open; whether a section is open depends on which members of its group
+ * are drawn. Start from "every closed section hides nothing", then repeat: close what the drawn members
+ * say is closed, walk again without descending into it, until the drawn set stops changing. It settles
+ * within the nesting depth. The loop is capped at the number of sections, so two groups that nest in each
+ * other cannot loop for ever (the last walk is used).
+ */
+function settleDrawn(root: BlockNode, state: OpenState, view: SectionView): ReadonlySet<string> {
+  const { byId, groups } = collect(root);
+  let drawn = walkDrawn(root, state, view, new Set());
+  for (let round = 0; round < byId.size; round++) {
+    const closed = new Set<string>();
+    for (const section of byId.values()) {
+      if (drawn.has(section.id) && !isOpenIn(section, groups, state, drawn)) closed.add(section.id);
+    }
+    const next = walkDrawn(root, state, view, closed);
+    if (sameSet(next, drawn)) break;
+    drawn = next;
+  }
+  return drawn;
+}
+
+const MAX_VIEWS_PER_ROOT = 16;
+const drawnCache = new WeakMap<BlockNode, Map<string, ReadonlySet<string>>>();
+
+/**
+ * `settleDrawn`, kept per document and per view. The answer reads the mode and the tier, the switch
+ * selection (which candidate is drawn) and `openSections` (which sections are closed, so what is inside is
+ * not drawn); nothing else of the state. The key is the values, not object identity, so a host that
+ * rebuilds an equal state hits the cache and one that mutates a state in place does not read a stale set.
+ * Every `Section` of a group asks once per render, so a document is walked once per view and not once per
+ * grouped section.
+ */
+function drawnSections(root: BlockNode, state: OpenState, view: SectionView): ReadonlySet<string> {
+  const key = JSON.stringify([
+    view.mode,
+    view.tier,
+    state.switch ?? null,
+    state.openSections ?? null,
+  ]);
+  let views = drawnCache.get(root);
+  if (!views) drawnCache.set(root, (views = new Map()));
+  const hit = views.get(key);
+  if (hit) return hit;
+  const drawn = settleDrawn(root, state, view);
+  if (views.size >= MAX_VIEWS_PER_ROOT) views.clear();
+  views.set(key, drawn);
+  return drawn;
 }
 
 /**
@@ -183,10 +278,35 @@ export function isSectionOpen(
   const { byId, groups } = collect(root);
   const section = byId.get(sectionId);
   if (!section) return true;
-  if (section.group === undefined) return entryOf(state, sectionId) ?? section.defaultOpen;
-  const all = groups.get(section.group) ?? [];
-  const drawn = view ? renderedSections(root, state, view) : undefined;
-  return openInGroup(section, drawn ? all.filter((m) => drawn.has(m.id)) : all, state);
+  const drawn = view && section.group !== undefined ? drawnSections(root, state, view) : undefined;
+  return isOpenIn(section, groups, state, drawn);
+}
+
+/** Whether `id` is a collapsible section of the tree (a titled `collapsible` section): one that has an open state. */
+export function isCollapsibleSection(root: BlockNode, id: string): boolean {
+  return collect(root).byId.has(id);
+}
+
+/**
+ * The `true` entries of `held` that an accordion group does not honour: the held members that are not in
+ * the open chain of their group (`openChain` over every member, with no view: the sanitizer has none).
+ * In document order. `by` is the first open member of the group, the one that keeps the others out.
+ */
+export function ignoredOpenEntries(
+  root: BlockNode,
+  held: (id: string) => boolean,
+): { id: string; group: string; by: string }[] {
+  const { byId, groups } = collect(root);
+  const chains = new Map<string, readonly Collapsible[]>();
+  const ignored: { id: string; group: string; by: string }[] = [];
+  for (const section of byId.values()) {
+    const { group } = section;
+    if (group === undefined || !held(section.id)) continue;
+    let chain = chains.get(group);
+    if (!chain) chains.set(group, (chain = openChain(groups.get(group) ?? [], held)));
+    if (!chain.includes(section)) ignored.push({ id: section.id, group, by: chain[0]!.id });
+  }
+  return ignored;
 }
 
 /**

@@ -1,6 +1,6 @@
 // Open / closed state of collapsible sections (m3.md 3.12): which one wins between `defaultOpen` and
 // `state.openSections`, the accordion rule, `applyOpenSection` closing the siblings, `openPathFor`.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { parseDocument, type ParsedDocument } from "@8sk-tty/distill-schema";
 import {
   applyOpenPath,
@@ -8,6 +8,7 @@ import {
   isSectionOpen,
   openPathFor,
 } from "../src/containers/section-open.ts";
+import * as switchLogic from "../src/containers/switch-logic.ts";
 import type { DistillState } from "../src/types.ts";
 type State = DistillState;
 const st = (openSections?: Record<string, boolean>): State => ({
@@ -440,5 +441,154 @@ describe("applyOpenSection with an id named __proto__", () => {
     const next = applyOpenSection(st({ a: true }), d, "__proto__", true);
     expect(Object.hasOwn(next.openSections ?? {}, "__proto__")).toBe(true);
     expect([open(d, next, "__proto__"), open(d, next, "a")]).toEqual([true, false]);
+  });
+});
+
+// Review of 8bb3f67, #3: a section that is closed does not mount its blocks, so the sections inside it are
+// not members that render.
+describe("a closed section draws none of the group members inside it", () => {
+  const g = { collapsible: true, accordionGroup: "g" };
+  const closedAround = () =>
+    parse([
+      sec("s", [sec("m1", [md("x")], g)], { collapsible: true, defaultOpen: false }),
+      sec("m2", [md("y")], { ...g, defaultOpen: true }),
+    ]);
+  const closedInGroup = () =>
+    parse([
+      sec("p", [sec("c", [md("x")], g)], { ...g, defaultOpen: false }),
+      sec("s2", [md("y")], { ...g, defaultOpen: true }),
+    ]);
+
+  test("S (closed, no group) > M1 (default), then M2 (defaultOpen true): M2 is the open one", () => {
+    expect(openAt(closedAround(), st(), "m2", WIDE)).toBe(true);
+  });
+
+  test("the same document with S opened: M1 is drawn, so it takes the default and M2 is closed", () => {
+    const d = closedAround();
+    const state = st({ s: true });
+    expect([openAt(d, state, "m1", WIDE), openAt(d, state, "m2", WIDE)]).toEqual([true, false]);
+  });
+
+  test("P (group, defaultOpen false) > C (group, default), then S2 (group, true): S2 is open", () => {
+    const d = closedInGroup();
+    expect([openAt(d, st(), "p", WIDE), openAt(d, st(), "s2", WIDE)]).toEqual([false, true]);
+  });
+
+  test("P (defaultOpen) closed by an entry: C is not drawn, and S2 does not take the group over", () => {
+    // P is still the first defaultOpen member, so closing it must not open S2 (the rule above); C sits
+    // inside the closed P, so it does not take the default either.
+    const d = parse([
+      sec("p", [sec("c", [md("x")], g)], g),
+      sec("s2", [md("y")], { ...g, defaultOpen: true }),
+    ]);
+    const state = st({ p: false });
+    // (C is not mounted, so nothing reads its own answer.)
+    expect(["p", "s2"].map((id) => openAt(d, state, id, WIDE))).toEqual([false, false]);
+  });
+
+  test("P opened by an entry: C is drawn, but P is the open one and C is closed", () => {
+    const d = closedInGroup();
+    const state = st({ p: true });
+    expect(["p", "c", "s2"].map((id) => openAt(d, state, id, WIDE))).toEqual([true, false, false]);
+  });
+
+  test("without a view every member still counts (document-only reading)", () => {
+    expect(open(closedInGroup(), st(), "s2")).toBe(false);
+  });
+
+  test("sections that sit inside each other across two groups settle (no loop)", () => {
+    const h = { collapsible: true, accordionGroup: "h" };
+    const d = parse([
+      sec("s1", [sec("m1", [md("a")], h)], g),
+      sec("s2", [sec("m2", [md("b")], g)], h),
+    ]);
+    // g = [s1, m2], h = [m1, s2]: s1 and m1 take the defaults, s2 is closed so m2 is never drawn.
+    expect(["s1", "m1", "s2"].map((id) => openAt(d, st(), id, WIDE))).toEqual([true, true, false]);
+  });
+});
+
+// Review of 8bb3f67, #4: the drawn set is computed once per view, not once per section per render.
+describe("the set of drawn sections is computed once per view", () => {
+  const hiddenNarrow = { layout: { narrow: { hidden: true } } };
+  const g = { collapsible: true, accordionGroup: "g" };
+  const doc = () => parse([sec("a", [md("a1")], g, hiddenNarrow), sec("b", [md("b1")], g)]);
+
+  test("asking about every member of a group walks the document once", () => {
+    const spy = spyOn(switchLogic, "rendersNothing");
+    try {
+      const d = accordion();
+      openAt(d, st(), "a", WIDE);
+      const once = spy.mock.calls.length;
+      expect(once).toBeGreaterThan(0);
+      for (const id of ["b", "c", "a", "b", "c"]) openAt(d, st(), id, WIDE);
+      expect(spy.mock.calls.length).toBe(once);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("another tier or another state is a new view with its own answer, and is cached too", () => {
+    const spy = spyOn(switchLogic, "rendersNothing");
+    try {
+      const d = doc();
+      expect(openAt(d, st(), "b", WIDE)).toBe(false);
+      const wide = spy.mock.calls.length;
+      expect(openAt(d, st(), "b", NARROW)).toBe(true);
+      const narrow = spy.mock.calls.length;
+      expect(narrow).toBeGreaterThan(wide);
+      expect(openAt(d, st({ b: true }), "b", WIDE)).toBe(true);
+      const state = spy.mock.calls.length;
+      expect(state).toBeGreaterThan(narrow);
+      // all three views again: nothing new is walked
+      expect(openAt(d, st(), "b", WIDE)).toBe(false);
+      expect(openAt(d, st(), "b", NARROW)).toBe(true);
+      expect(openAt(d, st({ b: true }), "b", WIDE)).toBe(true);
+      expect(spy.mock.calls.length).toBe(state);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test("a switch selection is part of the view", () => {
+    const d = parse([
+      {
+        id: "sw",
+        type: "switch",
+        props: { control: "tabs" },
+        children: [sec("a", [md("a1")], { ...g, defaultOpen: false }), sec("b", [md("b1")], g)],
+      },
+      sec("z", [md("z1")], g),
+    ]);
+    // z is drawn in both views; whether it is the group's default depends on which candidate is drawn:
+    // with `a` (not defaultOpen) drawn z is the first defaultOpen member, with `b` drawn it is `b`.
+    const second = { ...st(), switch: { sw: "b" } };
+    expect(openAt(d, st(), "z", WIDE)).toBe(true);
+    expect(openAt(d, second, "z", WIDE)).toBe(false);
+    expect(openAt(d, second, "b", WIDE)).toBe(true);
+    expect(openAt(d, st(), "z", WIDE)).toBe(true);
+  });
+});
+
+// Review of 8bb3f67, #5: A > B > C all in one group, entries for A and C only.
+describe("a group member between two open ones stays open", () => {
+  const g = { collapsible: true, accordionGroup: "g" };
+  const nest = () =>
+    parse([
+      sec("a", [sec("b", [sec("c", [md("deep")], g)], g)], g),
+      sec("z", [md("z1")], { ...g, defaultOpen: false }),
+    ]);
+  const all = (d: ParsedDocument, state: State) =>
+    ["a", "b", "c", "z"].map((id) => open(d, state, id));
+
+  test("{a: true, c: true}: B (no entry) is open, so C shows", () => {
+    expect(all(nest(), st({ a: true, c: true }))).toEqual([true, true, true, false]);
+  });
+
+  test("{c: true} alone: both ancestors are open", () => {
+    expect(all(nest(), st({ c: true }))).toEqual([true, true, true, false]);
+  });
+
+  test("B's own `false` still closes it", () => {
+    expect(all(nest(), st({ a: true, b: false, c: true }))[1]).toBe(false);
   });
 });

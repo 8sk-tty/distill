@@ -5,7 +5,9 @@
  * every section is open and has a plain heading, no button.
  */
 import { describe, expect, spyOn, test } from "bun:test";
+import { parseDocument } from "@8sk-tty/distill-schema";
 import { renderToStaticMarkup } from "react-dom/server";
+import { applyOpenSection } from "../src/containers/section-open.ts";
 import { DistillRenderer } from "../src/index.ts";
 import type { DistillState } from "../src/index.ts";
 import * as tierModule from "../src/layout/tier.ts";
@@ -199,6 +201,54 @@ describe("accordion group: only the members that render count", () => {
     } finally {
       stub.mockRestore();
     }
+  });
+});
+
+// Review of 8bb3f67: the state a click makes (`applyOpenSection`) goes through the renderer's sanitizer on
+// the next render; an id named `__proto__` has to survive both.
+describe("a section named __proto__", () => {
+  const doc = documentOf(section("__proto__", { collapsible: true, defaultOpen: false }));
+
+  test("opens when it is clicked: the state the click makes reaches the section", () => {
+    expect(has(html(doc), "__proto__-text")).toBe(false);
+    const clicked = applyOpenSection(
+      { switch: {}, sort: {} },
+      parseDocument(doc),
+      "__proto__",
+      true,
+    );
+    expect(Object.hasOwn(clicked.openSections ?? {}, "__proto__")).toBe(true);
+    const markup = renderToStaticMarkup(<DistillRenderer document={doc} state={clicked} />);
+    expect(has(markup, "__proto__-text")).toBe(true);
+    expect(buttons(markup).join("")).toContain('aria-expanded="true"');
+  });
+
+  test("closes again when it is clicked again", () => {
+    const parsed = parseDocument(doc);
+    const opened = applyOpenSection({ switch: {}, sort: {} }, parsed, "__proto__", true);
+    const closed = applyOpenSection(opened, parsed, "__proto__", false);
+    const markup = renderToStaticMarkup(<DistillRenderer document={doc} state={closed} />);
+    expect(has(markup, "__proto__-text")).toBe(false);
+  });
+});
+
+describe("a nested accordion group in the renderer", () => {
+  const g = { collapsible: true, accordionGroup: "g" };
+  const nested = documentOf(
+    section("outer", g, [md("outer-text"), section("inner", { ...g, defaultOpen: false })]),
+    section("other", { ...g, defaultOpen: false }),
+  );
+
+  test("an inner section opened together with its outer one shows (the state is not cut to one)", () => {
+    const state = { openSections: { outer: true, inner: true } } as Partial<DistillState>;
+    const markup = renderToStaticMarkup(
+      <DistillRenderer document={nested} state={{ switch: {}, sort: {}, ...state }} />,
+    );
+    expect([
+      has(markup, "outer-text"),
+      has(markup, "inner-text"),
+      has(markup, "other-text"),
+    ]).toEqual([true, true, false]);
   });
 });
 
