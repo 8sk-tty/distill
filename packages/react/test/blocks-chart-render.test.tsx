@@ -9,7 +9,6 @@ import { PRINT_CHART } from "../src/internal/geometry.ts";
 import type { BlockEnvironment, SpanWidth } from "../src/internal/contracts.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
 import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
-import { withRenderContext } from "./render-context-helper.tsx";
 import { createFormatters } from "../src/i18n/index.ts";
 import type { BlockComponentProps, DatasetState, Mode, Target, Tier } from "../src/types.ts";
 
@@ -79,11 +78,9 @@ function render(opts: {
     reportSettled: () => {},
   };
   return renderToString(
-    withRenderContext(
-      <BlockEnvironmentContext.Provider value={env}>
-        <Chart {...props} />
-      </BlockEnvironmentContext.Provider>,
-    ),
+    <BlockEnvironmentContext.Provider value={env}>
+      <Chart {...props} />
+    </BlockEnvironmentContext.Provider>,
   );
 }
 

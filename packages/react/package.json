@@ -25,7 +25,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsdown && pnpm run build:css",
+    "build": "tsdown && pnpm run check:dist && pnpm run build:css",
+    "check:dist": "node scripts/check-dist.mjs",
     "build:css": "tailwindcss -i src/styles/index.css -o dist/styles.css --minify",
     "test": "bun test --conditions=distill-source",
     "typecheck": "tsc -p tsconfig.json"
