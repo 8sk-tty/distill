@@ -3,14 +3,18 @@
  * number of the target's section. Pure functions of the parsed document, so they are tested in markup.
  *
  *  - Name: `label`, else the target's `title`, else the block id (never empty).
- *  - On screen a ref is a button when the target is DRAWN in this mode and tier: not hidden for the mode
- *    or by `layout.<tier>.hidden`, not a block that renders nothing, not in an unselected switch
- *    candidate. A target inside a closed collapsible section still counts as drawn: the click opens the
- *    sections on its path first (`revealBlock`). A target the document does not hold (the parser has
- *    already dropped such a ref; a block rendered without a renderer has no document at all) is text.
+ *  - On screen a ref is a button when the target is a valid block DRAWN in this mode and tier: not hidden
+ *    for the mode or by `layout.<tier>.hidden`, not a block that renders nothing, not in an unselected
+ *    switch candidate. A target inside a closed collapsible section still counts as drawn: the click opens
+ *    the sections on its path first (`revealBlock`). A target that fell back as invalid is text: the
+ *    section opener (`openPathFor`) finds only valid blocks, so a button inside a closed section would
+ *    open nothing. A target the document does not hold (the parser has already dropped such a ref; a block
+ *    rendered without a renderer has no document at all) is text too.
  *  - In print a ref is always text. The number goes first: the target's own section number when the
  *    target is a numbered section, else that of the nearest numbered section around it ("2.1 Trend");
- *    nothing when no numbered section holds it.
+ *    nothing when no numbered section holds it, and nothing when the target is not printed (hidden in
+ *    the report, an unselected switch candidate printed as `current`): a number would send the reader to
+ *    a section that does not contain it.
  *
  * Lookup tables keyed by document ids are `Map`s.
  */
@@ -64,14 +68,18 @@ function chainsOf(root: BlockNode): ReadonlyMap<string, readonly BlockNode[]> {
 const titleOf = (node: BlockNode): string | undefined =>
   node.status === "ok" ? node.block.title : node.title;
 
-/** Whether every node on the way down to the target is drawn. Closed collapsible sections do not count. */
+/**
+ * Whether every node on the way down to the target is drawn in this output (`target`: the screen tree or
+ * the print tree, which differ in `printAs` and in the tier). Closed collapsible sections do not count.
+ */
 function drawn(
   chain: readonly BlockNode[],
   mode: EffectiveMode,
   tier: Tier,
+  target: "screen" | "print",
   switchState: DistillState["switch"] | undefined,
 ): boolean {
-  const isStatic = isStaticOutput(mode, "screen");
+  const isStatic = isStaticOutput(mode, target);
   for (const [i, node] of chain.entries()) {
     if (node.status !== "ok") continue;
     if (rendersNothing(node, mode, isStatic, tier)) return false;
@@ -125,6 +133,7 @@ export function resolveRefs({
     };
     if (!chain || !leaf) return view;
     if (numbers) {
+      if (!drawn(chain, mode, tier, target, switchState)) return view;
       for (let i = chain.length - 1; i >= 0; i -= 1) {
         const number = numbers.get(chain[i]!.path);
         if (number) {
@@ -134,7 +143,8 @@ export function resolveRefs({
       }
       return view;
     }
-    if (drawn(chain, mode, tier, switchState)) view.path = leaf.path;
+    if (leaf.status === "ok" && drawn(chain, mode, tier, target, switchState))
+      view.path = leaf.path;
     return view;
   });
 }

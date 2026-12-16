@@ -11,6 +11,7 @@
  */
 import type { ParsedDocument } from "@8sk-tty/distill-schema";
 import { openPathFor } from "../../containers/section-open.ts";
+import { ATTR } from "../../internal/contracts.ts";
 
 /** How many animation frames to wait for the target's element to be drawn after its sections opened. */
 export const MAX_REVEAL_FRAMES = 30;
@@ -26,11 +27,28 @@ export interface RevealContext {
 }
 
 const NATIVELY_FOCUSABLE = "button, a[href], input, select, textarea, summary";
+const BLOCK = `[${ATTR.block}]`;
 
-/** Scroll the frame into view and focus its heading (its toggle button for a collapsible section). */
+/**
+ * The block's OWN heading: the one it draws for its title (a card title, a section heading). Those carry an
+ * `id` (the block's `aria-labelledby` points at it) and have no other block between them and `element`.
+ * Not a heading of a block inside it (an untitled grid around a titled chart), and not a heading in the
+ * block's markdown text, which has no `id`.
+ */
+function ownHeading(element: HTMLElement): HTMLElement | undefined {
+  for (const heading of element.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")) {
+    if (heading.id !== "" && heading.closest(BLOCK) === element) return heading;
+  }
+  return undefined;
+}
+
+/**
+ * Scroll the frame into view and focus its own heading: the section's toggle button when the heading holds
+ * one (a collapsible section), else the heading, else the frame itself when the block has no heading.
+ */
 export function focusBlockElement(element: HTMLElement): void {
-  const heading = element.querySelector<HTMLElement>("h1, h2, h3, h4, h5, h6");
-  const inner = heading?.querySelector<HTMLElement>(NATIVELY_FOCUSABLE);
+  const heading = ownHeading(element);
+  const inner = heading?.querySelector<HTMLElement>(":scope > button");
   const focusTarget = inner ?? heading ?? element;
   // A heading or a plain frame is not focusable by itself: tabindex -1 lets a script focus it without
   // adding a tab stop.

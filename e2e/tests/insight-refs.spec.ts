@@ -6,6 +6,8 @@
 //   acc-a (open, group "g") > ins-acc, acc-a-text   the second insight lives in the member that closes
 //   acc-b (closed, group "g") > acc-b-text
 //   "a b#c"       a block id that is no valid CSS selector or URL fragment
+//   ins-focus     refs to blocks that have no heading of their own but hold one (an untitled grid around a
+//                 titled note, an untitled markdown block whose text has a heading with a link)
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
@@ -76,6 +78,24 @@ const refsDocument = {
       section("acc-b", "Member B", { collapsible: true, defaultOpen: false, accordionGroup: "g" }, [
         note("acc-b-text", "B target"),
       ]),
+      {
+        id: "ins-focus",
+        type: "insight",
+        title: "Insight on blocks without a heading",
+        props: {
+          summary: "See the wrapper and the text.",
+          refs: [
+            { blockId: "wrap", label: "The wrapper" },
+            { blockId: "text-with-heading", label: "The text" },
+          ],
+        },
+      },
+      { id: "wrap", type: "grid", children: [note("wrap-child", "Child heading")] },
+      {
+        id: "text-with-heading",
+        type: "markdown",
+        props: { content: "## See [the docs](https://example.com)\n\nBody of the text." },
+      },
     ],
   },
 };
@@ -195,6 +215,20 @@ test.describe("insight refs on screen", () => {
     await ref(page, "Odd id target").click();
     await ref(page, "Odd id target").click();
     await expect.poll(() => focused(page)).toMatchObject({ tag: "H3", block: ODD_ID });
+  });
+
+  test("focus goes to the target's own heading only: not to a block inside it, nor to a link in its text", async ({
+    page,
+  }) => {
+    await open(page);
+    // An untitled grid has no heading of its own: the titled note inside it is another block.
+    await ref(page, "The wrapper", "ins-focus").click();
+    await expect.poll(() => focused(page)).toMatchObject({ tag: "DIV", block: "wrap" });
+    // An untitled markdown block: the heading inside its text is content, and so is the link in it.
+    await ref(page, "The text", "ins-focus").click();
+    await expect
+      .poll(() => focused(page))
+      .toMatchObject({ tag: "DIV", block: "text-with-heading" });
   });
 
   test("the review badge sits inside the insight when the host asks for it (reviewBadge=1)", async ({

@@ -473,3 +473,77 @@ describe("ids that are Object.prototype keys", () => {
     expect(line).toContain("1 <bdi>Ctor block</bdi>");
   });
 });
+
+describe("a target that fell back as invalid", () => {
+  // `content: 42` is not a string: the markdown block falls back, and the parser keeps the ref to it.
+  const broken = { id: "bad", type: "markdown", title: "Broken", props: { content: 42 } };
+  const withBroken = (inside: boolean) =>
+    documentOf(
+      inside
+        ? section("closed", "Closed", [broken], { collapsible: true, defaultOpen: false })
+        : broken,
+      insightBlock({ refs: [{ blockId: "bad" }] }),
+    );
+
+  test("the parser keeps the ref (the premise of these cases)", () => {
+    const parsed = safeParseDocument(withBroken(true));
+    expect(parsed.diagnostics.map((d) => d.code)).not.toContain("insight_ref_not_found");
+  });
+
+  test.each([true, false])(
+    "its ref is plain text, not a button that opens nothing (inside a closed section: %p)",
+    (inside) => {
+      const line = refsLine(html(withBroken(inside)));
+      expect(line).toContain("<bdi>Broken</bdi>");
+      expect(buttonsIn(line)).toHaveLength(0);
+    },
+  );
+});
+
+describe("refs in print: a target that is not printed has no number", () => {
+  const trend = (extra: Record<string, unknown> = {}) => md("trend", "Trend", extra);
+  const printed = (document: unknown) => refsLine(html(document, { target: "print" }));
+
+  test("a block hidden in the report is named without the number of its section", () => {
+    const line = printed(
+      documentOf(
+        section("s1", "Sales", [trend({ visibility: ["dashboard"] }), md("shown", "Shown")]),
+        insightBlock({ refs: [{ blockId: "trend" }, { blockId: "shown" }] }),
+      ),
+    );
+    expect(line).toMatch(/>\s*<bdi>Trend<\/bdi>/);
+    expect(line).not.toMatch(/\d <bdi>Trend/);
+    expect(line).toContain("1 <bdi>Shown</bdi>");
+  });
+
+  const switchIn = (printAs: string) =>
+    documentOf(
+      section("s1", "Sales", [
+        {
+          id: "sw",
+          type: "switch",
+          props: { control: "tabs", printAs },
+          children: [md("one", "One"), md("two", "Two")],
+        },
+      ]),
+      insightBlock({ refs: [{ blockId: "one" }, { blockId: "two" }] }),
+    );
+
+  test("an unselected switch candidate printed as `current` has no number; the selected one has", () => {
+    const line = printed(switchIn("current"));
+    expect(line).toContain("1 <bdi>One</bdi>");
+    expect(line).toMatch(/>\s*<bdi>Two<\/bdi>/);
+    expect(line).not.toMatch(/\d <bdi>Two/);
+  });
+
+  test("with `printAs: all` every candidate is printed, so both have the number", () => {
+    const line = printed(switchIn("all"));
+    expect(line).toContain("1 <bdi>One</bdi>");
+    expect(line).toContain("1 <bdi>Two</bdi>");
+  });
+
+  test("with `printAs: hide` neither candidate is printed", () => {
+    const line = printed(switchIn("hide"));
+    expect(line).not.toMatch(/\d <bdi>/);
+  });
+});

@@ -151,8 +151,9 @@ const REF_BUTTON_CLASS =
 
 /**
  * The refs line: a label ("Evidence") and the refs as a list. A ref is a button only on screen, with a
- * renderer around it and a target that is drawn in this mode (`resolveRefs`); every other ref is plain
- * text, and in print it carries the number of the target's section. The renderer context is read as
+ * renderer around it and a valid target that is drawn in this mode (`resolveRefs`); every other ref is
+ * plain text, and in print it carries the number of the target's section when the target is printed.
+ * The renderer context is read as
  * OPTIONAL: an insight rendered on its own has no document to look in, so its refs are text.
  */
 function Refs({ refs, messages }: { refs: readonly InsightRef[]; messages: Messages }) {
@@ -259,7 +260,12 @@ export function InsightView({ block, mode, target, expanded = false, onToggle }:
   }
 
   // The button names itself by the summary. Markdown is flattened to plain text there and stays on one
-  // line: the rendered summary is part of the expanded content below.
+  // line: the rendered summary is part of the expanded content below. A summary that flattens to nothing
+  // (an image with no alt text, a lone code fence) is named by the block's title, else by the action word,
+  // so the button always shows some text.
+  const action = expanded ? messages.insightCollapse : messages.insightExpand;
+  const flat = markdown ? markdownPlainText(summary) : summary;
+  const label = flat.trim() !== "" ? flat : block.title?.trim() || action;
   const lineWrapped = expanded && !markdown;
   return (
     <div data-distill-settled="success">
@@ -279,11 +285,10 @@ export function InsightView({ block, mode, target, expanded = false, onToggle }:
               : "ds:min-w-0 ds:flex-1 ds:truncate"
           }
         >
-          {markdown ? markdownPlainText(summary) : summary}
+          {label}
         </span>
-        <span className="ds:sr-only">
-          {expanded ? messages.insightCollapse : messages.insightExpand}
-        </span>
+        {/* The action word is the visible label when nothing else is left: not said twice. */}
+        {label !== action && <span className="ds:sr-only">{action}</span>}
         <svg
           aria-hidden="true"
           viewBox="0 0 16 16"
