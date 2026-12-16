@@ -551,8 +551,10 @@ describe("refs in print: a target that is not printed has no number", () => {
 });
 
 describe("refs in a print copy drawn under a screen renderer (the hidden print copy of the edit form)", () => {
-  // The edit slot draws the insight view with target print and tier print INSIDE a screen renderer, so the
-  // refs must follow the target and tier of the view itself, not those of the RenderContext around it.
+  // The edit slot draws the insight view with target print and tier print INSIDE a screen renderer. The copy
+  // is printed only when the browser prints that live screen tree (styles/print/edit.css), so the refs are
+  // plain text (the view's target) but numbered and filtered like the page around them: the screen
+  // renderer's order and tier.
   const numbered = documentOf(
     section("s1", "Sales", [
       md("shown", "Shown"),
@@ -561,12 +563,12 @@ describe("refs in a print copy drawn under a screen renderer (the hidden print c
     insightBlock({ refs: [{ blockId: "shown" }, { blockId: "narrow-hidden" }] }),
   );
 
-  function printCopy(screenTier: "wide" | "narrow") {
-    const parsed = safeParseDocument(numbered);
+  function printCopy(screenTier: "wide" | "narrow", doc: unknown = numbered, mode = "report") {
+    const parsed = safeParseDocument(doc);
     if (!parsed.success) throw new Error("fixture does not parse");
     const context = {
       document: parsed.document,
-      mode: "report",
+      mode,
       target: "screen",
       tier: screenTier,
       state: { switch: {} },
@@ -574,7 +576,9 @@ describe("refs in a print copy drawn under a screen renderer (the hidden print c
     const props = { summary: "s", refs: [{ blockId: "shown" }, { blockId: "narrow-hidden" }] };
     return render(
       <RenderContext.Provider value={context}>
-        <InsightView {...makeProps(props, { mode: "report", target: "print", tier: "print" })} />
+        <InsightView
+          {...makeProps(props, { mode: mode as Mode, target: "print", tier: "print" })}
+        />
       </RenderContext.Provider>,
     );
   }
@@ -586,9 +590,34 @@ describe("refs in a print copy drawn under a screen renderer (the hidden print c
     expect(line).toContain("1 <bdi>Shown</bdi>");
   });
 
-  test("the print tier decides what is drawn, not the screen tier around the copy", () => {
-    // Hidden on a narrow screen but printed: the print copy still numbers it.
+  test("a target the screen tier hides gets no number: it is not on the printed page", () => {
     const line = refsLine(printCopy("narrow"));
-    expect(line).toContain("1 <bdi>Narrow hidden</bdi>");
+    expect(line).toContain("1 <bdi>Shown</bdi>");
+    expect(line).toContain("<bdi>Narrow hidden</bdi>");
+    expect(line).not.toContain("1 <bdi>Narrow hidden</bdi>");
+  });
+
+  test("numbers follow the screen mode's section order, like the headings printed around the copy", () => {
+    const ordered = documentOf(
+      {
+        id: "a",
+        type: "section",
+        title: "A",
+        props: {},
+        layout: { report: { order: 2 }, dashboard: { order: 1 } },
+        children: [md("shown", "Shown")],
+      },
+      {
+        id: "b",
+        type: "section",
+        title: "B",
+        props: {},
+        layout: { report: { order: 1 }, dashboard: { order: 2 } },
+        children: [md("narrow-hidden", "Other")],
+      },
+      insightBlock({ refs: [{ blockId: "shown" }] }),
+    );
+    const line = refsLine(printCopy("wide", ordered, "dashboard"));
+    expect(line).toContain("1 <bdi>Shown</bdi>");
   });
 });

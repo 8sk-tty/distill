@@ -109,6 +109,12 @@ export interface ResolveRefsInput {
   /** "print" for the print tree (and the Ctrl+P snapshot): plain text with numbers. */
   target: "screen" | "print";
   switchState: DistillState["switch"] | undefined;
+  /**
+   * The tree the refs line is printed in, when it is not the view's own: the edit form's print copy is a
+   * print view inside a screen renderer and is printed only with that live screen tree, so its numbers and
+   * what counts as drawn follow the screen tree's tier (and its mode's order). Defaults to `tier`/`target`.
+   */
+  page?: { tier: Tier; target: "screen" | "print" };
 }
 
 /** One `RefView` per ref, in order. A ref with no `path` is plain text. */
@@ -119,9 +125,10 @@ export function resolveRefs({
   tier,
   target,
   switchState,
+  page = { tier, target },
 }: ResolveRefsInput): RefView[] {
   const known = chainsOf(root);
-  const numbers = target === "print" ? sectionNumbers(root, mode, "print") : undefined;
+  const numbers = target === "print" ? sectionNumbers(root, mode, page.tier) : undefined;
   return refs.map((ref): RefView => {
     const chain = known.get(ref.blockId);
     const leaf = chain?.[chain.length - 1];
@@ -133,7 +140,7 @@ export function resolveRefs({
     };
     if (!chain || !leaf) return view;
     if (numbers) {
-      if (!drawn(chain, mode, tier, target, switchState)) return view;
+      if (!drawn(chain, mode, page.tier, page.target, switchState)) return view;
       for (let i = chain.length - 1; i >= 0; i -= 1) {
         const number = numbers.get(chain[i]!.path);
         if (number) {

@@ -5,8 +5,8 @@
  * change any number (numbers come from the whole tree).
  *
  * Collapsible (`props.collapsible`, m3.md 3.12, ADR 0004 R4): on screen the heading holds a button
- * (`aria-expanded`, `aria-controls`, at least 44px tall; its marker points down when open and toward the
- * start of the line when closed, mirrored under `dir` rtl) and the children sit in a `role="region"` wrapper.
+ * (`aria-expanded`, `aria-controls`, at least 44px tall; its marker points down when open and along the
+ * reading direction when closed, mirrored under `dir` rtl) and the children sit in a `role="region"` wrapper.
  * A closed section keeps its heading and its number, and the wrapper stays (so `aria-controls` stays
  * valid) but is `hidden` and mounts nothing: its blocks are not drawn and not counted for ready. Open
  * or closed is `isSectionOpen` (`section-open.ts`: state, then `defaultOpen`, then the accordion group,
@@ -53,8 +53,8 @@ const BUTTON_STYLE = {
 } as const;
 
 /**
- * The toggle's marker: open points down; closed points toward the start of the line, which is right
- * under ltr and left under rtl (a fixed right-pointing triangle would point away from the text there).
+ * The toggle's marker: open points down; closed points along the reading direction (toward the end of the
+ * line): right under ltr, left under rtl (a fixed right-pointing triangle would point backwards there).
  */
 function toggleGlyph(open: boolean, dir: "ltr" | "rtl"): string {
   if (open) return "▾";

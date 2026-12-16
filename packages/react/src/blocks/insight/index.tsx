@@ -152,9 +152,10 @@ const REF_BUTTON_CLASS =
  * renderer around it and a valid target that is drawn in this mode (`resolveRefs`); every other ref is
  * plain text, and in print it carries the number of the target's section when the target is printed.
  * The renderer context is read as OPTIONAL: an insight rendered on its own has no document to look in, so its
- * refs are text. The `target` and `tier` are the VIEW's (the props it was drawn with), never the context's:
- * the edit form draws a print copy (`target="print"`, `tier="print"`) inside a screen renderer, and that copy
- * must print numbered text, not screen buttons.
+ * refs are text. The `target` and `tier` are the VIEW's (the props it was drawn with): the edit form draws a
+ * print copy (`target="print"`, `tier="print"`) inside a screen renderer, and that copy must print text, not
+ * screen buttons. Its numbers follow the CONTEXT's tier and target (the `page`): the copy is printed only with
+ * the live screen tree around it (styles/print/edit.css), so it numbers like the headings printed there.
  */
 function Refs({
   refs,
@@ -172,11 +173,21 @@ function Refs({
   const root = context?.document.root;
   const mode = context?.mode;
   const switchState = context?.state.switch;
+  const pageTier = context?.tier ?? tier;
+  const pageTarget = context?.target ?? target;
   const views = useMemo<RefView[]>(() => {
     if (root === undefined || mode === undefined)
       return refs.map((ref) => ({ blockId: ref.blockId, name: ref.label?.trim() || ref.blockId }));
-    return resolveRefs({ root, refs, mode, tier, target, switchState });
-  }, [root, mode, tier, target, switchState, refs]);
+    return resolveRefs({
+      root,
+      refs,
+      mode,
+      tier,
+      target,
+      switchState,
+      page: { tier: pageTier, target: pageTarget },
+    });
+  }, [root, mode, tier, target, switchState, refs, pageTier, pageTarget]);
   if (views.length === 0) return null;
   return (
     <div

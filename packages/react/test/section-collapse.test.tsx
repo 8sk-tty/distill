@@ -146,7 +146,7 @@ describe("the toggle glyph points along the inline direction", () => {
     expect(glyphs(html(faq, { dir: "ltr" }))).toEqual(["\u25BE", "\u25B8"]);
   });
 
-  test("rtl: closed points left, toward the start of the line (\u25C2); open still points down", () => {
+  test("rtl: closed points left, along the reading direction (\u25C2); open still points down", () => {
     expect(glyphs(html(faq, { dir: "rtl" }))).toEqual(["\u25BE", "\u25C2"]);
   });
 
