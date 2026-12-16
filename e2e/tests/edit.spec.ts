@@ -63,6 +63,17 @@ test.describe("callout edit: save", () => {
     await expect(root.locator("[data-distill-edit-actions]")).toHaveCSS("opacity", "0");
     await root.hover();
     await expect(root.locator("[data-distill-edit-actions]")).toHaveCSS("opacity", "1");
+    // Only the hovered block shows its button: the root frame and the other callouts contain or neighbour
+    // the hovered one, and the hover rule is a child combinator so an ancestor block does not reveal them all.
+    await expect(
+      page.locator(block("note-warning")).locator("[data-distill-edit-actions]"),
+    ).toHaveCSS("opacity", "0");
+    await page.locator(block("note-warning")).hover();
+    await expect(root.locator("[data-distill-edit-actions]")).toHaveCSS("opacity", "0");
+    await expect(
+      page.locator(block("note-warning")).locator("[data-distill-edit-actions]"),
+    ).toHaveCSS("opacity", "1");
+    await root.hover();
 
     await button.click();
     const field = root.locator("textarea");

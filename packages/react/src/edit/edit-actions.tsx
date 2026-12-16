@@ -53,7 +53,7 @@ export function EditActions({
   return (
     <div
       data-distill-edit-actions=""
-      className={`ds:flex ds:h-0 ds:justify-end ds:overflow-visible ${visible ? "ds:opacity-100" : "ds:opacity-0"} ds:focus-within:opacity-100 ds:[[data-distill-block]:hover_&]:opacity-100 ds:pointer-coarse:opacity-100`}
+      className={`ds:flex ds:h-0 ds:justify-end ds:overflow-visible ${visible ? "ds:opacity-100" : "ds:opacity-0"} ds:focus-within:opacity-100 ds:[[data-distill-block]:hover>&]:opacity-100 ds:pointer-coarse:opacity-100`}
     >
       {/* Always rendered and empty until there is something to say: a region that appears together with
           its text is often not announced. It is outside the form, which closes after a save. */}
