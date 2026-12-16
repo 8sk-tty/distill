@@ -130,11 +130,13 @@ export function escapeActs(state: FormState): boolean {
 }
 
 /**
- * Save is possible: something changed, every field fits (a list by the items it will send), and neither this save nor another operation
- * (`blocked`: a review action waiting for the host) is running.
+ * Save is possible: something changed, every field fits (a list by the items it will send), the discard question
+ * is not showing (Ctrl+Enter or a submit from a button in it would send what the person is about to throw
+ * away), and neither this save nor another operation (`blocked`: a review action waiting for the host) is running.
  */
 export function canSave(state: FormState, fields: readonly FieldSpec[], blocked = false): boolean {
-  if (blocked || !state.open || state.saving || !isDirty(state, fields)) return false;
+  if (blocked || !state.open || state.saving || state.confirming || !isDirty(state, fields))
+    return false;
   return fields.every(
     (spec, i) => fieldProblem(spec, state.values[i] ?? "", basisAt(state, i)) === undefined,
   );

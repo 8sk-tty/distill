@@ -3,7 +3,7 @@ import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Messages } from "../../internal/contracts.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
-import type { BlockComponentProps, SettleStatus, Target } from "../../types.ts";
+import type { BlockComponentProps, SettleStatus, Target, Tier } from "../../types.ts";
 import { Bdi, Card, ReviewBadge } from "../../ui/index.tsx";
 import { MarkdownContent } from "../markdown/index.tsx";
 import { presentText } from "../present-text.ts";
@@ -151,19 +151,29 @@ const REF_BUTTON_CLASS =
  * The refs line: a label ("Evidence") and the refs as a list. A ref is a button only on screen, with a
  * renderer around it and a valid target that is drawn in this mode (`resolveRefs`); every other ref is
  * plain text, and in print it carries the number of the target's section when the target is printed.
- * The renderer context is read as
- * OPTIONAL: an insight rendered on its own has no document to look in, so its refs are text.
+ * The renderer context is read as OPTIONAL: an insight rendered on its own has no document to look in, so its
+ * refs are text. The `target` and `tier` are the VIEW's (the props it was drawn with), never the context's:
+ * the edit form draws a print copy (`target="print"`, `tier="print"`) inside a screen renderer, and that copy
+ * must print numbered text, not screen buttons.
  */
-function Refs({ refs, messages }: { refs: readonly InsightRef[]; messages: Messages }) {
+function Refs({
+  refs,
+  messages,
+  target,
+  tier,
+}: {
+  refs: readonly InsightRef[];
+  messages: Messages;
+  target: Target;
+  tier: Tier;
+}) {
   const context = useContext(RenderContext);
   const labelId = useId();
   const root = context?.document.root;
   const mode = context?.mode;
-  const tier = context?.tier;
-  const target = context?.target;
   const switchState = context?.state.switch;
   const views = useMemo<RefView[]>(() => {
-    if (root === undefined || mode === undefined || tier === undefined || target === undefined)
+    if (root === undefined || mode === undefined)
       return refs.map((ref) => ({ blockId: ref.blockId, name: ref.label?.trim() || ref.blockId }));
     return resolveRefs({ root, refs, mode, tier, target, switchState });
   }, [root, mode, tier, target, switchState, refs]);
@@ -226,7 +236,14 @@ export interface InsightViewProps extends BlockComponentProps<InsightProps> {
 }
 
 /** Pure view: `expanded` and `onToggle` come from the wrapper (or from a test). */
-export function InsightView({ block, mode, target, expanded = false, onToggle }: InsightViewProps) {
+export function InsightView({
+  block,
+  mode,
+  target,
+  tier,
+  expanded = false,
+  onToggle,
+}: InsightViewProps) {
   const contentId = useId();
   const { messages, reviewBadge } = useBlockEnvironment();
   const { summary, highlights, concerns, refs, reviewStatus, format } = block.props;
@@ -238,7 +255,10 @@ export function InsightView({ block, mode, target, expanded = false, onToggle }:
         <ReviewBadge status={reviewStatus} messages={messages} />
       </div>
     ) : null;
-  const refsLine = refs && refs.length > 0 ? <Refs refs={refs} messages={messages} /> : null;
+  const refsLine =
+    refs && refs.length > 0 ? (
+      <Refs refs={refs} messages={messages} target={target} tier={tier} />
+    ) : null;
 
   if (!collapsible) {
     return (
