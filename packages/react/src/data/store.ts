@@ -55,7 +55,7 @@ import type {
   RowState,
   SortSpec,
 } from "../types.ts";
-import { registerAllColumns, registerOmittedUnknown, registerTotalUnknown } from "./columns.ts";
+import { registerAllColumns, registerOmittedUnknown } from "./columns.ts";
 import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
 import { filterRows } from "./filter-match.ts";
 import {
@@ -1419,7 +1419,6 @@ class Store implements DataStore {
           retry: c.retry,
           ...(status === "error" ? { error: first?.error } : {}),
         };
-        if (g && !totalIsExact(g) && total !== undefined) registerTotalUnknown(state);
         return state;
       }) as DatasetState;
     }
