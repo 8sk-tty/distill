@@ -551,6 +551,84 @@ test("three charts in a printed row show their whole y-axis labels", async ({ pa
   expect(labels.filter((label) => label.cut > 0.5)).toEqual([]);
 });
 
+// Two Y axes in a zoomed-out print column: each axis is sized by its OWN widest label. The right axis (a small rate,
+// "2.4") must not be given the width of the left one ("$101,000"): that would leave empty space beside the plot.
+const THREE_DUAL = doc(
+  [
+    {
+      id: "row",
+      type: "stack",
+      props: { direction: "horizontal" },
+      children: ["one", "two", "three"].map((id) => ({
+        id,
+        type: "chart",
+        title: `Chart ${id}`,
+        dataset: "monthly",
+        props: {
+          chartType: "bar",
+          x: "month",
+          series: [{ field: "revenue" }, { field: "rate", type: "line", axis: "secondary" }],
+        },
+      })),
+    },
+  ],
+  {
+    monthly: {
+      type: "inline",
+      columns: [
+        { key: "month", label: "Month", type: "string" },
+        {
+          key: "revenue",
+          label: "Revenue",
+          type: "number",
+          format: { style: "currency", maximumFractionDigits: 0 },
+        },
+        { key: "rate", label: "Rate", type: "number" },
+      ],
+      rows: [
+        { month: "Jul", revenue: 101000, rate: 2.1 },
+        { month: "Aug", revenue: 122000, rate: 2.4 },
+        { month: "Sep", revenue: 140000, rate: 3.1 },
+      ],
+    },
+  },
+);
+
+test("two-axis charts in a printed row: each axis is sized by its own labels", async ({ page }) => {
+  await openDoc(page, THREE_DUAL, { mode: "report", target: "print" });
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".recharts-yAxis-tick-labels text").first()).toBeAttached();
+  // Per chart: how far each axis' widest label is from the edge of the SVG on its outer side.
+  const charts = await page
+    .locator("[data-distill-chart-plot] svg.recharts-surface")
+    .evaluateAll((svgs) =>
+      svgs.map((svg) => {
+        const frame = svg.getBoundingClientRect();
+        const edge = (axis: string) => {
+          const boxes = [
+            ...svg.querySelectorAll(`.recharts-yAxis-tick-labels text.distill-chart-y-${axis}`),
+          ].map((t) => t.getBoundingClientRect());
+          return {
+            count: boxes.length,
+            left: Math.min(...boxes.map((b) => b.left)) - frame.left,
+            right: frame.right - Math.max(...boxes.map((b) => b.right)),
+          };
+        };
+        return { primary: edge("primary"), secondary: edge("secondary") };
+      }),
+    );
+  expect(charts).toHaveLength(3);
+  for (const c of charts) {
+    expect(c.primary.count).toBeGreaterThan(0);
+    expect(c.secondary.count).toBeGreaterThan(0);
+    // not cut off on the outer side
+    expect(c.primary.left).toBeGreaterThanOrEqual(-0.5);
+    expect(c.secondary.right).toBeGreaterThanOrEqual(-0.5);
+    // the right axis has no width to spare beyond its own labels (it was given the left axis' width before)
+    expect(c.secondary.right).toBeLessThan(15);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // One long section on the 3 print paths
 // ---------------------------------------------------------------------------------------------------------------

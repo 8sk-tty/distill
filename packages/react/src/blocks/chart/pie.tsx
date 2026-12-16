@@ -1,10 +1,11 @@
 // The pie / donut plot of the chart block (m3.md 3.10): one sector per drawn slice, a tooltip with the category,
 // the value and the percent, and the donut's centre value. The percent is only what `percentField` holds (R1).
-import { Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import { Pie, PieChart, Tooltip } from "recharts";
 import type { Formatters, Tier } from "../../types.ts";
 import { useId } from "react";
 import { ANIMATION_MS, GRID, seriesColor, type ChartProps } from "./logic.ts";
 import { pieTooltipLines, type PieSlice } from "./pie-logic.ts";
+import { PlotBox } from "./plot-box.tsx";
 
 export interface PiePlotProps {
   chartType: "pie" | "donut";
@@ -95,32 +96,25 @@ export function PiePlot(p: PiePlotProps) {
   const centre = centerText(p);
   return (
     // The centre value is a sibling of the figure: text inside `role="img"` would be flattened into its name.
-    <div style={{ position: "relative" }}>
-      {/* dir="ltr": Recharts does not mirror under an rtl page (S1 probe), so the figure is pinned left-to-right
-          (m3.md 7-2a fallback). The centre value below is centred, so it keeps the root direction like the legend. */}
-      <div
-        ref={p.plotRef}
-        dir="ltr"
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen: a `div` with `role="img"` wraps the SVG plot; `<img>` cannot contain it
-        role="img"
-        aria-label={p.label}
-        // The centre sits outside the figure (see above); the description links it back, so it is read with the figure.
-        aria-describedby={centre !== undefined ? centreId : undefined}
-        data-distill-chart-plot=""
-        style={
-          printSize
-            ? { width: printSize.width, height: printSize.height }
-            : { width: "100%", height: p.screenHeight }
-        }
-      >
-        {printSize ? (
-          chart(printSize)
-        ) : (
-          <ResponsiveContainer width="100%" height={p.screenHeight}>
-            {chart()}
-          </ResponsiveContainer>
-        )}
-      </div>
+    // On screen this box grows with the figure (see plot-box.tsx), so the centre stays over the middle of the pie.
+    <div
+      style={
+        printSize === undefined
+          ? { position: "relative", display: "flex", flexDirection: "column", flex: "1 1 auto" }
+          : { position: "relative" }
+      }
+    >
+      {/* The figure is pinned left-to-right (m3.md 7-2a fallback, see PlotBox). The centre value below is centred, so
+          it keeps the root direction like the legend. The centre sits outside the figure; the description links it
+          back, so it is read with the figure. */}
+      <PlotBox
+        plotRef={p.plotRef}
+        label={p.label}
+        describedBy={centre !== undefined ? centreId : undefined}
+        printSize={printSize}
+        screenHeight={p.screenHeight}
+        chart={chart}
+      />
       {centre !== undefined && (
         <div
           id={centreId}

@@ -1,6 +1,6 @@
 // The cursor=paged / cursor=no-total fixture of the e2e page: e2e/fixtures/resolver.ts behind one resolver per
 // sourceKey. Apart from main.tsx so a unit test can run it without a browser.
-import type { CursorResolver } from "@8sk-tty/distill";
+import type { CursorResolver, CursorResolverQuery } from "@8sk-tty/distill";
 import type { Column } from "@8sk-tty/distill-schema";
 import {
   type RecordedCursorQuery,
@@ -15,6 +15,8 @@ export interface CursorFixtureOptions {
   delayMs: number;
   /** Receives each sourceKey's query log, once the key's resolver is first called. */
   log: Record<string, RecordedCursorQuery[]>;
+  /** Told of every call the moment it arrives (before the delay), aborted or not, so a page can count and watch it. */
+  track?: (query: CursorResolverQuery) => void;
 }
 
 /**
@@ -24,20 +26,26 @@ export interface CursorFixtureOptions {
 export function buildCursorResolvers(
   columnsByKey: Map<string, Column[]>,
   makeRows: (columns: Column[]) => Row[],
-  { withTotal, delayMs, log }: CursorFixtureOptions,
+  { withTotal, delayMs, log, track }: CursorFixtureOptions,
 ): Record<string, CursorResolver> {
   const resolvers = Object.create(null) as Record<string, CursorResolver>;
   for (const [sourceKey, columns] of columnsByKey) {
-    const { resolver, queries } = recordedCursorResolver(
-      makeRows(columns),
-      columns.map((c) => c.key),
-      { withTotal },
-    );
+    // Built on the first call: a key nobody asks for (or a resolver React discarded) builds no rows, and a big one
+    // (100k rows) does not slow the page load.
+    let made: ReturnType<typeof recordedCursorResolver> | undefined;
     resolvers[sourceKey] = async (q) => {
+      track?.(q);
+      made ??= recordedCursorResolver(
+        makeRows(columns),
+        columns.map((c) => c.key),
+        { withTotal },
+      );
       // Registered when called, so a resolver React discarded (StrictMode builds the memo twice) leaves no empty log.
-      log[sourceKey] = queries;
+      log[sourceKey] = made.queries;
       if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
-      return resolver(q);
+      // The Renderer aborts while the answer is on its way: an aborted call must not be answered.
+      q.signal.throwIfAborted();
+      return made.resolver(q);
     };
   }
   return resolvers;

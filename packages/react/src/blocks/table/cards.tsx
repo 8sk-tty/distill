@@ -224,6 +224,7 @@ function CardRoot({
       data={data}
       width={width}
       reportSettled={reportSettled}
+      messages={messages}
     >
       <div className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">
         {displayState(data) !== "empty" && columns.length > 0 && (

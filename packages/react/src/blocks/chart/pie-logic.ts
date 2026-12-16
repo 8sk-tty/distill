@@ -85,6 +85,8 @@ export function pieColorIndices(
 export function buildPieSlices(input: BuildPieSlicesInput): {
   slices: PieSlice[];
   skipped: number;
+  /** The key of EVERY row (skipped ones too), in row order: the values `hiddenSeries[blockId]` may name. */
+  rowKeys: string[];
 } {
   const { columns, rows, x, field, percentField, hidden, format } = input;
   const xColumn = columns.find((c) => c.key === x);
@@ -92,6 +94,7 @@ export function buildPieSlices(input: BuildPieSlicesInput): {
   const percentColumn =
     percentField === undefined ? undefined : columns.find((c) => c.key === percentField);
   const slices: PieSlice[] = [];
+  const rowKeys: string[] = [];
   const usedKeys = new Set<string>();
   let skipped = 0;
   for (const [rowIndex, row] of rows.entries()) {
@@ -100,6 +103,7 @@ export function buildPieSlices(input: BuildPieSlicesInput): {
     let key = text;
     while (usedKeys.has(key)) key = `${key}#${rowIndex}`;
     usedKeys.add(key);
+    rowKeys.push(key);
     const value = row[field];
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
       skipped += 1;
@@ -126,7 +130,7 @@ export function buildPieSlices(input: BuildPieSlicesInput): {
     slices.map((slice) => !slice.hidden),
   );
   for (const slice of slices) slice.colorIndex = colorIndices[slice.index] ?? 0;
-  return { slices, skipped };
+  return { slices, skipped, rowKeys };
 }
 
 /**
@@ -145,6 +149,35 @@ export function pieSkippedDiagnostic(
     field: ["props", "series", 0, "field"],
     message: `Chart "${blockId}": ${skipped} row${skipped === 1 ? "" : "s"} left out of the pie (a value that is null, 0, negative or not a number cannot be a slice).`,
   };
+}
+
+/**
+ * `series_state_invalid` for a pie / donut: one per value of `state.hiddenSeries[blockId]` that is no row's key.
+ * `renderer/state.ts` cannot tell (the keys come from the rows), so the chart reports it once its rows are known; a
+ * name that only matches a row left out of the pie (value <= 0) is a key and is not reported. Each value gets its own
+ * `field` (`["props", "x", value]`) because the reporter drops repeats by code + path; the value is the message's, and
+ * no `["state", ...]` path is built (a block does not know where the state sits in the host's document).
+ * Nothing is reported without keys (no rows known).
+ */
+export function pieStateDiagnostics(
+  blockId: string,
+  hidden: readonly string[],
+  rowKeys: readonly string[],
+): BlockDiagnosticInput[] {
+  if (rowKeys.length === 0) return [];
+  const known = new Set(rowKeys);
+  const seen = new Set<string>();
+  const out: BlockDiagnosticInput[] = [];
+  for (const value of hidden) {
+    if (known.has(value) || seen.has(value)) continue;
+    seen.add(value);
+    out.push({
+      code: "series_state_invalid",
+      field: ["props", "x", value],
+      message: `Chart "${blockId}": state.hiddenSeries["${blockId}"] names "${value}", which is no row of the pie; it is ignored.`,
+    });
+  }
+  return out;
 }
 
 /** The lines of a pie / donut tooltip: the category, the value, and the percent when there is one. */

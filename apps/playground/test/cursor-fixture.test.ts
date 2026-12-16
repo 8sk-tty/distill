@@ -148,7 +148,53 @@ describe("buildCursorResolvers", () => {
     if (!a) throw new Error("no resolver");
     const page = await a(query({ sourceKey: "a", pageSize: 2 }));
     expect(page.total).toBeUndefined();
-    expect(page.nextCursor).toBe("c:2");
+    expect(page.nextCursor).toMatch(/^c:[0-9a-z]+:2$/);
     expect(Object.keys(log)).toEqual(["a"]);
+  });
+
+  test("the rows are built when the resolver is first called, once, and not for a key never asked for", async () => {
+    let built = 0;
+    const log: Record<string, RecordedCursorQuery[]> = Object.create(null);
+    const resolvers = buildCursorResolvers(
+      new Map([
+        ["a", columns],
+        ["b", columns],
+      ]),
+      () => {
+        built += 1;
+        return makeRows();
+      },
+      { withTotal: true, delayMs: 0, log },
+    );
+    expect(built).toBe(0);
+    const a = resolvers["a"];
+    if (!a) throw new Error("no resolver");
+    const first = await a(query({ sourceKey: "a", pageSize: 2 }));
+    await a(query({ sourceKey: "a", pageSize: 2, cursor: first.nextCursor }));
+    expect(built).toBe(1);
+  });
+
+  test("track sees every call with its cursor, and the abort that comes while it waits", async () => {
+    const log: Record<string, RecordedCursorQuery[]> = Object.create(null);
+    const seen: { sourceKey: string; cursor: string | undefined; purpose: string }[] = [];
+    const resolvers = buildCursorResolvers(new Map([["a", columns]]), makeRows, {
+      withTotal: true,
+      delayMs: 20,
+      log,
+      track: (q) => seen.push({ sourceKey: q.sourceKey, cursor: q.cursor, purpose: q.purpose }),
+    });
+    const a = resolvers["a"];
+    if (!a) throw new Error("no resolver");
+    const first = await a(query({ sourceKey: "a", pageSize: 2 }));
+    const controller = new AbortController();
+    const second = a(
+      query({ sourceKey: "a", pageSize: 2, cursor: first.nextCursor, signal: controller.signal }),
+    );
+    controller.abort();
+    // checked again after the delay: an answer to an aborted call is not handed back
+    await expect(second).rejects.toThrow("aborted");
+    expect(seen.map((q) => q.cursor)).toEqual([undefined, first.nextCursor ?? undefined]);
+    // the aborted call did not reach the recorded resolver
+    expect(log["a"]).toHaveLength(1);
   });
 });

@@ -14,7 +14,11 @@ import {
 } from "../../internal/constants.ts";
 import type { Column, DatasetState, RowState, SettleStatus, SortSpec } from "../../types.ts";
 
-/** Displayed columns: `props.columns` (already sanitized) in that order, else every data column. */
+/**
+ * Displayed columns: `props.columns` (already sanitized) in that order, else every available column.
+ * `available` is `data.columns`, which the data layer already narrows to the transform's `pick`, so
+ * a table without `props.columns` shows exactly the picked columns (A-3).
+ */
 export function displayedColumns(
   selected: readonly string[] | undefined,
   available: readonly Column[],
@@ -225,7 +229,9 @@ export function decideSettle(
   visibleRows?: readonly RowState[],
 ): SettleStatus | undefined {
   const shown = displayState(data);
-  if (shown === "loading") return undefined;
+  // A Ctrl+P snapshot (`complete: false`) never waits: if the first page has not arrived it shows the
+  // "not loaded" note and that is final. Only a complete print (the skeleton) waits for its rows.
+  if (shown === "loading") return data?.kind === "print" && !data.complete ? "success" : undefined;
   if (shown === "error") return "error";
   if (shown === "empty") return "empty";
   if (data?.kind !== "ref") return "success";
