@@ -16,8 +16,8 @@ import type { EffectiveMode } from "../internal/contracts.ts";
 import type { DistillErrorEvent, Mode, RendererDiagnostic, Tier } from "../types.ts";
 import { isUndrawnType } from "./registry-pending.ts";
 
-/** Chart types drawn in v0.1; the other values of the schema enum are reserved (ADR 0002). */
-export const SUPPORTED_CHART_TYPES: readonly string[] = ["bar", "line", "area"];
+/** Chart types drawn so far (v0.1 bar / line / area, M3 pie / donut); the other values of the schema enum are reserved (ADR 0002). */
+export const SUPPORTED_CHART_TYPES: readonly string[] = ["bar", "line", "area", "pie", "donut"];
 const RESERVED_CHART_TYPES = new Set<string>(
   CHART_TYPES.filter((t) => !SUPPORTED_CHART_TYPES.includes(t)),
 );

@@ -74,7 +74,10 @@ describe("banner and fallbacks", () => {
     expect(out).toContain("data-distill-root");
   });
   test("reserved chart type: that block falls back as unsupported, the sibling renders", () => {
-    const out = html({ document: sample("reserved/pie-chart") });
+    // pie is drawn since M3: the same document with a reserved type (scatter)
+    const document = sample("clean/pie-chart");
+    document.root.children[0].props.chartType = "scatter";
+    const out = html({ document });
     expect(out).toContain('data-fallback="unsupported"');
     expect(out).toContain('data-distill-block="after"');
   });

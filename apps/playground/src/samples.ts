@@ -1,10 +1,10 @@
-// Shared samples (samples/, assumption A3) and a mock resolver generated from columns.
+// Shared samples (samples/{clean,compat,reserved,edge}, assumption A3) and a mock resolver generated from columns.
 import type { Column } from "@8sk-tty/distill-schema";
 import type { Resolver, Row } from "@8sk-tty/distill";
 import manifest from "../../../samples/manifest.json";
 import { indexSamples } from "./sample-index.ts";
 
-const files = import.meta.glob("../../../samples/{clean,compat,reserved}/*.json", {
+const files = import.meta.glob("../../../samples/{clean,compat,reserved,edge}/*.json", {
   eager: true,
   import: "default",
 });

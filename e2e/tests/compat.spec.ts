@@ -8,7 +8,7 @@
 // part uses its own test ids (apps/playground/src/App.tsx, diagnostics.tsx). The props-level strict
 // diagnostic path (`...props.<key>`) is NOT asserted: another PR changes it.
 import { expect, test, type Page } from "@playwright/test";
-import { e2eUrl, manifest } from "../fixtures/samples.ts";
+import { e2eUrl, manifest, unsupportedChartUrl } from "../fixtures/samples.ts";
 
 interface Probe {
   ready: boolean;
@@ -135,7 +135,6 @@ test.describe("compat samples", () => {
 // codes, shows a block-level fallback only where a block cannot be drawn, and keeps rendering the rest.
 const RESERVED: Record<string, { fallbacks: string[]; survivors: string[] }> = {
   "url-dataset": { fallbacks: ["unsupported:remote"], survivors: ["after"] },
-  "pie-chart": { fallbacks: ["unsupported:pie"], survivors: ["after"] },
   "segmented-switch": { fallbacks: [], survivors: ["seg"] },
 };
 
@@ -168,6 +167,30 @@ test.describe("reserved samples", () => {
       expect(consoleErrors).toEqual([]);
     });
   }
+
+  // pie / donut are drawn since M3 (`clean/pie-chart`), so an unsupported chart type is `clean/pie-chart` served with
+  // chartType "scatter" (fixtures/samples.ts `unsupportedChartUrl`). It is not a manifest entry: no codes to read from there.
+  test("an unsupported chartType (clean/pie-chart served as scatter) falls back and keeps the sibling", async ({
+    page,
+  }) => {
+    const consoleErrors = watchConsole(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(await unsupportedChartUrl(page, { width: 1280 }));
+    await expect(root(page)).toHaveAttribute("data-distill-ready", "true");
+    await frames(page);
+    const p = await probe(page);
+
+    expect(codesOf(p.events), `events: ${JSON.stringify(p.events)}`).toEqual([
+      "unsupported_chart_type",
+    ]);
+    expect(p.events.filter((e) => e.kind === "diagnostics")).toHaveLength(1);
+    expect(p.events.filter((e) => e.kind === "fatal" || e.kind === "render")).toEqual([]);
+    expect(p.errors).toBe(0);
+    await expect(root(page)).toBeVisible();
+    expect(await fallbacksOf(page)).toEqual(["unsupported:pie"]);
+    expect(await blockIds(page)).toContain("after");
+    expect(consoleErrors).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

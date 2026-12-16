@@ -2,7 +2,7 @@
   "$schema": "../../schema/v1.json",
   "version": "1",
   "meta": {
-    "title": "円グラフ（v0.2 予約）",
+    "title": "円グラフ",
     "locale": "ja-JP",
     "currency": "JPY"
   },

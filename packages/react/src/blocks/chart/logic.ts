@@ -2,15 +2,15 @@
  * Pure decisions of the chart block (no React, no DOM except the structural `isPainted` probe),
  * so every rule can be tested with `bun test`.
  */
-import type { Column, ColumnType, Row } from "@8sk-tty/distill-schema";
+import type { Column, ColumnType, Format, Row } from "@8sk-tty/distill-schema";
 import type { SpanWidth } from "../../internal/contracts.ts";
 import { PRINT_CHART } from "../../internal/geometry.ts";
 import type { DatasetState, Mode, SettleStatus, Target, Tier } from "../../types.ts";
 
-export const SUPPORTED_CHART_TYPES = ["bar", "line", "area"] as const;
+export const SUPPORTED_CHART_TYPES = ["bar", "line", "area", "pie", "donut"] as const;
 export type SupportedChartType = (typeof SUPPORTED_CHART_TYPES)[number];
 
-/** Reserved values (pie, donut, scatter, heatmap, funnel, waterfall) and anything unknown are not supported. */
+/** Reserved values (scatter, heatmap, funnel, waterfall) and anything unknown are not supported. */
 export function isSupportedChartType(value: unknown): value is SupportedChartType {
   return typeof value === "string" && (SUPPORTED_CHART_TYPES as readonly string[]).includes(value);
 }
@@ -145,12 +145,34 @@ export function legendPlacement(tier: Tier): "top" | "bottom" {
 // Colours, motion, labels
 // ---------------------------------------------------------------------------
 
-export const CHART_COLOR_COUNT = 5;
+/** Colours of the default preset (m3.md 3.1). A document palette has 1 to 12 colours. */
+export const DEFAULT_SERIES_COLOR_COUNT = 8;
 
-/** `var(--ds-chart-1)` … `var(--ds-chart-5)`, cycling by series index. */
-export function seriesColor(index: number): string {
+/**
+ * `var(--ds-series-1)` …, cycling by series index (by slice index for pie / donut) over `count` colours:
+ * the document palette's length, else the default preset's 8.
+ */
+export function seriesColor(index: number, count: number = DEFAULT_SERIES_COLOR_COUNT): string {
   const i = Math.max(0, Math.floor(index));
-  return `var(--ds-chart-${(i % CHART_COLOR_COUNT) + 1})`;
+  const n = Math.max(1, Math.floor(count));
+  return `var(--ds-series-${(i % n) + 1})`;
+}
+
+/**
+ * The series whose format the Y axis uses (it has one scale): the first series that is switched on, so the axis
+ * does not keep the format of a series that is no longer drawn. The first one when all are off (no plot then).
+ */
+export function yAxisField(
+  series: readonly { field: string }[],
+  hidden: readonly string[],
+): string {
+  const shown = series.find((s) => !hidden.includes(s.field));
+  return (shown ?? series[0])?.field ?? "";
+}
+
+/** The number of colours the series cycle over, from the environment's palette. */
+export function seriesColorCount(palette: readonly string[] | undefined): number {
+  return palette !== undefined && palette.length > 0 ? palette.length : DEFAULT_SERIES_COLOR_COUNT;
 }
 
 /** Animation only on a dashboard on screen, and only when the user did not ask for less motion. */
@@ -183,6 +205,8 @@ export type ChartView =
   | { view: "chart"; settle: undefined }
   | { view: "loading"; settle: undefined }
   | { view: "empty"; settle: "empty" }
+  /** Every series / slice is switched off in the legend: the figure is replaced by a message, the legend stays. */
+  | { view: "all-hidden"; settle: "success" }
   | { view: "error"; reason: "unsupported" | "data"; settle: "error" };
 
 /**
@@ -192,6 +216,9 @@ export type ChartView =
 export function decideChartView(input: {
   chartType: string;
   data: DatasetState | undefined;
+  allHidden?: boolean;
+  /** Pie / donut: no row can become a slice (all null / 0 / negative / not a number). Nothing was switched off, so it is empty. */
+  nothingToDraw?: boolean;
 }): ChartView {
   const { chartType, data } = input;
   if (!isSupportedChartType(chartType))
@@ -202,6 +229,9 @@ export function decideChartView(input: {
   if (data.status === "error") return { view: "error", reason: "data", settle: "error" };
   if (data.status === "loading") return { view: "loading", settle: undefined };
   if (data.status === "empty" || data.rows.length === 0) return { view: "empty", settle: "empty" };
+  if (input.nothingToDraw === true) return { view: "empty", settle: "empty" };
+  // Nothing is painted, so there is nothing to wait for.
+  if (input.allHidden === true) return { view: "all-hidden", settle: "success" };
   return { view: "chart", settle: undefined };
 }
 
@@ -298,11 +328,15 @@ const GROUP_SELECTOR: Record<SupportedChartType, string> = {
   bar: "g.recharts-bar",
   line: "g.recharts-line",
   area: "g.recharts-area",
+  pie: "g.recharts-pie",
+  donut: "g.recharts-pie",
 };
 const SHAPE_SELECTOR: Record<SupportedChartType, string> = {
   bar: ".recharts-bar-rectangle",
   line: ".recharts-line-curve",
   area: ".recharts-area-area",
+  pie: ".recharts-pie-sector",
+  donut: ".recharts-pie-sector",
 };
 
 export interface PaintProbeSurface {
@@ -325,4 +359,59 @@ export function isPainted(
   if (!svg || !(svg.getBoundingClientRect().width > 0)) return false;
   if (svg.querySelectorAll(GROUP_SELECTOR[chartType]).length < seriesCount) return false;
   return !expectShapes || svg.querySelectorAll(SHAPE_SELECTOR[chartType]).length > 0;
+}
+
+// ---------------------------------------------------------------------------
+// Props and presentation constants shared by the plot modules
+// ---------------------------------------------------------------------------
+
+/** Length of the dashboard animation. */
+export const ANIMATION_MS = 300;
+
+// Theme tokens (theme.css): axis text, grid lines and tooltip cursor. SVG props take the variable string.
+export const MUTED = "var(--ds-muted-fg)";
+export const GRID = "var(--ds-border)";
+export const CURSOR_FILL = "var(--ds-muted)";
+export const TICK = { fill: MUTED, fontSize: 12 } as const;
+
+export interface ChartProps {
+  chartType: string;
+  x: string;
+  series: { field: string; label?: string | undefined; format?: Format | undefined }[];
+  stacked: boolean;
+  /** pie / donut: the column that holds the percent of each slice (never computed here). */
+  percentField: string | undefined;
+  /** donut: a number the document puts in the middle; `value: null` (the schema allows it) shows the missing-value mark. */
+  centerValue:
+    | { value: number | null; label?: string | undefined; format?: Format | undefined }
+    | undefined;
+  /** Replaces the automatic alt text. */
+  alt: string | undefined;
+}
+
+/** `block.props` is validated by the schema parser; stay defensive because the type here is `unknown`. */
+export function readChartProps(raw: unknown): ChartProps {
+  const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  return {
+    chartType: typeof p.chartType === "string" ? p.chartType : "",
+    x: typeof p.x === "string" ? p.x : "",
+    series: Array.isArray(p.series) ? (p.series as ChartProps["series"]) : [],
+    stacked: p.stacked === true,
+    percentField: typeof p.percentField === "string" ? p.percentField : undefined,
+    centerValue: readCenterValue(p.centerValue),
+    alt: typeof p.alt === "string" ? p.alt : undefined,
+  };
+}
+
+function readCenterValue(raw: unknown): ChartProps["centerValue"] {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const c = raw as Record<string, unknown>;
+  // `value: number | null` (null = the batch could not compute it): the label and the missing-value mark still show.
+  // A value that is neither (absent, a string) is not a centre value at all.
+  if (c.value !== null && typeof c.value !== "number") return undefined;
+  return {
+    value: typeof c.value === "number" && Number.isFinite(c.value) ? c.value : null,
+    label: typeof c.label === "string" ? c.label : undefined,
+    format: typeof c.format === "object" && c.format !== null ? (c.format as Format) : undefined,
+  };
 }
