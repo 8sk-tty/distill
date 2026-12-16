@@ -4,6 +4,7 @@
 // puts each row's detail right under it, the two kept on one page (`rowDetail.print: "hide"` draws none).
 // Print reports no diagnostics (the screen does).
 import { useContext, useMemo, type ReactNode } from "react";
+import { omittedUnknownOf } from "../../data/columns.ts";
 import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import { RenderContext } from "../../renderer/context.ts";
@@ -60,6 +61,9 @@ export function PrintTable({
   const expanded = rowDetail?.print === "expanded";
   const state = displayState(data);
   if (state === "error") return <Message>{messages.error}</Message>;
+  // A Ctrl+P snapshot taken before the first page arrived has no rows to show (a complete print that
+  // is still loading never gets here: the view shows the skeleton while it waits).
+  if (state === "loading") return <Message>{messages.printNotLoaded}</Message>;
   if (state === "empty") return <Message>{messages.empty}</Message>;
   // Headings are entries of their own, so a heading is drawn with the row that follows it.
   // A ref dataset has no heading rows and no subtotals (m3.md 3.11): its rows are not grouped here.
@@ -144,7 +148,12 @@ export function PrintTable({
         <p
           className={`ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg${totalRow ? " ds:break-before-avoid" : ""}`}
         >
-          {interpolate(messages.omittedRows, { count: format.number(data.omitted) })}
+          {
+            // A cursor dataset without a total only knows there is more: no count to show.
+            omittedUnknownOf(data)
+              ? messages.rowsOmittedUnknown
+              : interpolate(messages.omittedRows, { count: format.number(data.omitted) })
+          }
         </p>
       )}
       {/* After the omitted line, because it covers every row. A table of its own: without a

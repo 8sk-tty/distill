@@ -1,7 +1,7 @@
 // Row detail of the table (M3 T4, m3.md 3.11) in a real browser: the keyboard, axe on the grouped / formatted /
 // detailed tables of samples/clean/m3-tables.json, the print variant, and the S3 spike (an open row on a ref
 // table keeps its place while pages load around it).
-// The tables with `transform.pick` (late-only) and a cursor (audit-table) are D1's: nothing here reads them.
+// The tables with `transform.pick` (late-only) and a cursor (audit-table) are read by e2e/tests/cursor-paging.spec.ts: nothing here reads them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";

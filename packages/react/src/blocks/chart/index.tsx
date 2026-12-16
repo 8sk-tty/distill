@@ -2,6 +2,7 @@ import type { Column } from "@8sk-tty/distill-schema";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { flushSync } from "react-dom";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
+import { allColumnsOf } from "../../data/columns.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import type { BlockComponentProps, SettleStatus } from "../../types.ts";
@@ -116,7 +117,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const isPie = cp.chartType === "pie" || cp.chartType === "donut";
   const colorCount = seriesColorCount(palette);
 
-  const columns = useStableArray<Column>(data?.columns ?? []);
+  // every column of the dataset: `transform.pick` narrows `data.columns` to what a table shows, a chart reads fields from the rows
+  const columns = useStableArray<Column>(allColumnsOf(data) as Column[]);
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
   // Switched-off names (`hiddenSeries[blockId]`): series fields, or slice keys for pie / donut (the category text; a

@@ -17,6 +17,7 @@ import type {
   Tier,
 } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
+import { allColumnsOf } from "../../data/columns.ts";
 import { presentText } from "../present-text.ts";
 import { SCROLL_ELEMENT_GRACE_MS, scrollerMaxHeightPx } from "./constants.ts";
 import {
@@ -197,7 +198,9 @@ export function Table({
     format,
     messages,
     columns,
-    allColumns: data?.columns ?? [],
+    // `data.columns` is what a transform's `pick` leaves; the group column, conditional formats, row
+    // detail and subtotals still read every column of the dataset.
+    allColumns: allColumnsOf(data),
     domId: env.domId,
     scrollElement,
     width,
@@ -277,8 +280,9 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
       data={data}
       width={width}
       reportSettled={reportSettled}
+      messages={messages}
     >
-      {displayState(data) === "loading" ? (
+      {displayState(data) === "loading" && data.complete ? (
         <Loading messages={messages} />
       ) : (
         <PrintTable
@@ -327,6 +331,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       data={data}
       width={width}
       reportSettled={reportSettled}
+      messages={messages}
     >
       {waiting ? (
         <Loading messages={messages} density={view.density} />
@@ -438,6 +443,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       data={data}
       width={width}
       reportSettled={reportSettled}
+      messages={messages}
     >
       {body}
     </TableRoot>
