@@ -1,1 +1,4 @@
-/* Print rules for collapsible sections. Owner: T5. Inside @layer distill.base like the rest of the print stylesheet (ADR 0003). */
+/* Print rules for collapsible sections. Owner: T5. Inside @layer distill.base like the rest of the print stylesheet (ADR 0003).
+ * None are needed: in print a collapsible section is open and its heading is a plain `h2`..`h6` directly under
+ * `[data-ds-section-level]` (no button), so the heading rule in base.css (`break-after: avoid`) already covers it.
+ * The region wrapper around the children is a plain block. */
