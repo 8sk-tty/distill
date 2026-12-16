@@ -54,7 +54,7 @@ v1.0 の時点で、レポート・ダッシュボード・スライドに必要
   - [x] insight の refs、代替テキスト、rowSpan / minHeight、再試行とカーソル型ページング、transform（範囲は `docs/design/v1/m3.md` の決定表のとおり。transform は表示のための変換だけで、集計はしない）
   - [x] 考察とコールアウトの編集: Renderer の `editable` で有効化、Markdown で編集、保存時に `onBlockEdit` で外へ渡し、schema パッケージの `applyBlockEdit` で JSON に反映（永続化は利用側）。印刷 3 経路と発表中は編集 UI を出さない。生 HTML は無効
   - [x] insight の `format`（text / markdown、既定 text）。確認状態（AI のまま / 確認済み / 編集済み）を JSON に持ち、印を出すかは Renderer の prop で利用側が選ぶ（既定は出さない）。元の AI 文章に戻せる
-  - [ ] 印刷の構造検査（PDF の中身を自動で確認する仕組み）
+  - [x] 印刷の構造検査（PDF の中身を自動で確認する仕組み）
 
 ### M4: v0.4 スライド
 - 完了条件:
