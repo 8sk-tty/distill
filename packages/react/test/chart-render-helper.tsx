@@ -9,6 +9,7 @@ import type { BlockEnvironment, SpanWidth } from "../src/internal/contracts.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
 import type { BlockComponentProps, DatasetState, Mode, Target, Tier } from "../src/types.ts";
 import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
+import { withRenderContext } from "./render-context-helper.tsx";
 
 export const regionColumns = [
   { key: "region", label: "地域", type: "string" as const },
@@ -88,9 +89,11 @@ export function renderChart(opts: RenderChartOptions): string {
     reportSettled: () => {},
   };
   return renderToString(
-    <BlockEnvironmentContext.Provider value={env}>
-      <Chart {...props} />
-    </BlockEnvironmentContext.Provider>,
+    withRenderContext(
+      <BlockEnvironmentContext.Provider value={env}>
+        <Chart {...props} />
+      </BlockEnvironmentContext.Provider>,
+    ),
   );
 }
 

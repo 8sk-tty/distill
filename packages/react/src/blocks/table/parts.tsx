@@ -248,6 +248,25 @@ function ToggleButton({ toggle, rowHeight }: { toggle: DetailToggle; rowHeight: 
   );
 }
 
+/**
+ * The data bar of a cell or a card line: a tinted strip behind the text, `fraction` (0..1) of the width. The
+ * parent must be positioned (`ds:relative`) and the text keeps its own colour, so the bar is only an aid.
+ */
+export function DataBar({ fraction }: { fraction: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-distill-bar=""
+      className="ds:pointer-events-none ds:absolute ds:bg-(--ds-series-1) ds:opacity-25"
+      style={{
+        insetInlineStart: 0,
+        insetBlock: 2,
+        inlineSize: `${Math.round(fraction * 10000) / 100}%`,
+      }}
+    />
+  );
+}
+
 export function DataRow({
   row,
   columns,
@@ -304,18 +323,7 @@ export function DataRow({
             data-distill-tone={look?.tone}
             {...frozenAttrs(left)}
           >
-            {look?.bar !== undefined && (
-              <span
-                aria-hidden="true"
-                data-distill-bar=""
-                className="ds:pointer-events-none ds:absolute ds:bg-(--ds-series-1) ds:opacity-25"
-                style={{
-                  insetInlineStart: 0,
-                  insetBlock: 2,
-                  inlineSize: `${Math.round(look.bar * 10000) / 100}%`,
-                }}
-              />
-            )}
+            {look?.bar !== undefined && <DataBar fraction={look.bar} />}
             {hasToggle && <ToggleButton toggle={toggle} rowHeight={rowHeight} />}
             {hasToggle ? (
               <span className="ds:ms-[32px] ds:inline-block ds:max-w-[calc(100%-32px)] ds:truncate ds:align-middle">

@@ -70,6 +70,7 @@ function rowFeatures(view: ViewProps) {
   return {
     allColumns: view.allColumns,
     groupBy: props?.groupBy,
+    conditionalFormats: props?.conditionalFormats,
     rowDetailColumns: props?.rowDetail?.columns,
     blockId: view.block.id,
     domId: view.domId,
@@ -347,7 +348,6 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
           dataset={block.dataset}
           frozenColumns={block.props?.frozenColumns}
           density={view.density}
-          conditionalFormats={block.props?.conditionalFormats}
           {...rowFeatures(view)}
         />
       )}
@@ -421,7 +421,6 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         dataset={block.dataset}
         frozenColumns={block.props?.frozenColumns}
         density={view.density}
-        conditionalFormats={block.props?.conditionalFormats}
         {...rowFeatures(view)}
         onRange={(next) =>
           setShown((prev) =>

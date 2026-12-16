@@ -1,6 +1,7 @@
 // Conditional formats of the table (m3.md 3.11). The rules were checked when the document was read
 // (a rule that cannot apply is dropped there with a diagnostic), so this only compiles them: one matcher
 // per rule, built once per block with the same comparison the reader used (`makeMatcher`).
+// A cell uses the first rule that hits it (a tone or a bar, never both), and that rule overrides the row's tone.
 // Colour is an aid, never the only carrier: the cell's text stays, in print too.
 import { makeMatcher, type CompareOp } from "@8sk-tty/distill-schema/internal";
 import type { Column, Row } from "../../types.ts";
@@ -48,7 +49,7 @@ export interface CellFormat {
 export interface CompiledFormats {
   /** The tone of a whole row (the first matching `target: "row"` rule). */
   row(row: Row): Tone | undefined;
-  /** What one cell gets: its tone (the first matching cell rule, else the row's) and its bar (the first matching bar rule). */
+  /** What one cell gets: what its first matching cell rule says (a tone or a bar), else the row's tone. */
   cell(row: Row, column: string): CellFormat;
 }
 
@@ -105,15 +106,15 @@ export function compileFormats(
   return {
     row: rowTone,
     cell(row, column) {
-      // Tone and bar are two things: a bar does not take the row's tone away from its cell, and a tone
-      // rule on the cell does not hide a bar. Each is the first matching rule of its kind.
-      const hits = cellRules.filter((c) => c.column === column && c.match(row[column]));
-      const tone = hits.find((c) => c.tone !== undefined)?.tone ?? rowTone(row);
-      const bar = hits.find((c) => c.bar !== undefined)?.bar;
-      const out: CellFormat = {};
-      if (tone) out.tone = tone;
-      if (bar) out.bar = barFraction(row[column], bar.min, bar.max);
-      return out;
+      // m3.md 3.11: rules are read top-down and a cell uses only the first one that hits it, a bar or a
+      // tone, never both; that rule overrides the row's, and a cell with no hit gets the row's tone.
+      const hit = cellRules.find((c) => c.column === column && c.match(row[column]));
+      if (hit === undefined) {
+        const tone = rowTone(row);
+        return tone ? { tone } : {};
+      }
+      if (hit.bar) return { bar: barFraction(row[column], hit.bar.min, hit.bar.max) };
+      return hit.tone ? { tone: hit.tone } : {};
     },
   };
 }
