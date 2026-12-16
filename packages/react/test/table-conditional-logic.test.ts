@@ -129,31 +129,54 @@ describe("compileFormats", () => {
     expect(formats.cell({ sales: 400 }, "sales")).toEqual({ bar: 1 });
   });
 
-  test("a bar does not take the row's tone from its cell, and a tone rule keeps the bar", () => {
+  // m3.md 3.11: rules are read top-down and a cell uses only the first one that hits it; a cell rule
+  // overrides the row's rule, and the row's tone is what a cell with no hit of its own gets.
+  describe("a cell uses the first matching cell rule only (bar or tone)", () => {
     const bar = rule({
       column: "sales",
-      when: { op: "gte", value: 0 },
+      when: { op: "gt", value: 0 },
       style: "bar",
       min: 0,
-      max: 200,
+      max: 100,
     });
+    const negative = rule({ column: "sales", when: { op: "lt", value: 50 }, tone: "negative" });
     const late = rule({
       column: "status",
       when: { op: "eq", value: "late" },
-      tone: "negative",
+      tone: "warning",
       target: "row",
     });
-    const formats = compileFormats([late, bar], columns)!;
-    expect(formats.cell({ status: "late", sales: 50 }, "sales")).toEqual({
-      tone: "negative",
-      bar: 0.25,
+
+    test("the bar first: the bar only, not the tone of a later tone rule", () => {
+      const formats = compileFormats([bar, negative], columns)!;
+      expect(formats.cell({ sales: 30 }, "sales")).toEqual({ bar: 0.3 });
     });
-    expect(formats.cell({ status: "ok", sales: 50 }, "sales")).toEqual({ bar: 0.25 });
-    const both = compileFormats(
-      [rule({ column: "sales", when: { op: "gt", value: 100 }, tone: "positive" }), bar],
-      columns,
-    )!;
-    expect(both.cell({ sales: 150 }, "sales")).toEqual({ tone: "positive", bar: 0.75 });
+
+    test("the tone first: the tone only, not the bar of a later bar rule", () => {
+      const formats = compileFormats([negative, bar], columns)!;
+      expect(formats.cell({ sales: 30 }, "sales")).toEqual({ tone: "negative" });
+      // 60 misses the tone rule, so the bar is the first (and only) hit
+      expect(formats.cell({ sales: 60 }, "sales")).toEqual({ bar: 0.6 });
+    });
+
+    test("a cell hit overrides the row's tone, a bar included", () => {
+      const formats = compileFormats([late, bar], columns)!;
+      expect(formats.cell({ status: "late", sales: 30 }, "sales")).toEqual({ bar: 0.3 });
+    });
+
+    test("no hit on the cell: the row's tone", () => {
+      const formats = compileFormats([late, bar], columns)!;
+      expect(formats.cell({ status: "late", sales: -5 }, "sales")).toEqual({ tone: "warning" });
+      expect(formats.cell({ status: "ok", sales: -5 }, "sales")).toEqual({});
+      expect(formats.cell({ status: "late", sales: 30 }, "cost")).toEqual({ tone: "warning" });
+    });
+
+    test("a rule of another cell does not count", () => {
+      const cost = rule({ column: "cost", when: { op: "gt", value: 0 }, tone: "positive" });
+      const formats = compileFormats([cost, bar], columns)!;
+      expect(formats.cell({ sales: 30, cost: 1 }, "sales")).toEqual({ bar: 0.3 });
+      expect(formats.cell({ sales: 30, cost: 1 }, "cost")).toEqual({ tone: "positive" });
+    });
   });
 
   test("a rule that cannot apply (bad column, bar without max) is skipped, not thrown", () => {

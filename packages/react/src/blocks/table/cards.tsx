@@ -2,11 +2,12 @@
 // the entry list of the row view (`model.ts`, `display-rows.ts`): the cards, the group headings of an
 // inline dataset (a group heading is one line) and the detail of the one open row (one more list item,
 // under its card). A card has a fixed height (one line per column) and so has a heading, so virtual cards
-// use the same windowing as virtual rows, and the open detail is measured, as it is there. Like the row
+// use the same windowing as virtual rows, and the open detail is measured, as it is there. A line has the
+// look of the cell it shows (conditional tone and bar, `conditional.ts`). Like the row
 // views it only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows. A table with
 // too many cards to scroll through shows its rows instead (`cardListFits`). The total row is one more
 // card, after the list.
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages, SpanWidth } from "../../internal/contracts.ts";
@@ -22,6 +23,13 @@ import type {
 } from "../../types.ts";
 import { Select } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
+import {
+  compileFormats,
+  TONE_CLASS,
+  type CellFormat,
+  type CompiledFormats,
+  type FormatRule,
+} from "./conditional.ts";
 import { CARD_GAP_PX, CARD_PADDING_PX } from "./constants.ts";
 import { detailId, detailItems, DetailList } from "./detail.tsx";
 import { groupCellBlank, type EntryList, type GroupBySpec } from "./display-rows.ts";
@@ -37,7 +45,7 @@ import {
   rowsToJudge,
   shouldVirtualize,
 } from "./logic.ts";
-import { FOCUS, labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
+import { DataBar, FOCUS, labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
 import type { RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 import { totalLabel, totalValue, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
@@ -74,6 +82,8 @@ export interface CardViewProps {
   allColumns?: readonly Column[] | undefined;
   /** `block.props.groupBy` as written. */
   groupBy?: GroupBySpec | undefined;
+  /** `block.props.conditionalFormats` as written: a card line looks like the row view's cell (tone, bar). */
+  conditionalFormats?: readonly FormatRule[] | undefined;
   /** `block.props.rowDetail.columns`: present when cards can be expanded. */
   rowDetailColumns?: readonly string[] | undefined;
   /** Block id, for what the table reports. */
@@ -287,6 +297,7 @@ type ListProps = Pick<
   | "resetKey"
   | "allColumns"
   | "groupBy"
+  | "conditionalFormats"
   | "rowDetailColumns"
   | "blockId"
   | "domId"
@@ -303,6 +314,7 @@ type CardsModel = {
   list: EntryList;
   detail: DetailState | undefined;
   groupColumn: Column | undefined;
+  formats: CompiledFormats | undefined;
 };
 
 /** A group heading is one line, with the gap under it as for a card. */
@@ -323,7 +335,11 @@ function CardList(props: ListProps) {
     blockId: props.blockId,
   });
   const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
-  const model = { list, detail, groupColumn };
+  const formats = useMemo(
+    () => compileFormats(props.conditionalFormats, allColumns),
+    [props.conditionalFormats, allColumns],
+  );
+  const model = { list, detail, groupColumn, formats };
   if (!shouldVirtualize(source.kind, source.total))
     return (
       <Cards {...props} {...model} indexes={Array.from({ length: list.count }, (_, i) => i)} />
@@ -420,11 +436,32 @@ function Cards({
 
 const LINE = { height: ROW_HEIGHT_PX, lineHeight: `${ROW_HEIGHT_PX}px` };
 
+/** The classes a conditional format adds to a card line: the tone, and a positioned box for the bar. */
+function lookClass(look: CellFormat | undefined): string {
+  return [look?.tone ? TONE_CLASS[look.tone] : "", look?.bar !== undefined ? "ds:relative" : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** One label / value pair of a card's `<dl>`. */
-function CardLine({ column, text }: { column: Column; text: string }) {
+function CardLine({
+  column,
+  text,
+  look,
+}: {
+  column: Column;
+  text: string;
+  /** The conditional format of the cell this line shows. */
+  look?: CellFormat | undefined;
+}) {
   const label = labelOf(column);
   return (
-    <div className="ds:flex ds:justify-between ds:gap-3" style={LINE}>
+    <div
+      className={`ds:flex ds:justify-between ds:gap-3 ${lookClass(look)}`.trimEnd()}
+      style={LINE}
+      data-distill-tone={look?.tone}
+    >
+      {look?.bar !== undefined && <DataBar fraction={look.bar} />}
       <dt className="ds:max-w-1/2 ds:shrink-0 ds:truncate ds:text-muted-fg" title={label}>
         {label}
       </dt>
@@ -481,6 +518,7 @@ function CardItem({
   list,
   detail,
   groupColumn,
+  formats,
   groupBy,
   allColumns,
   domId,
@@ -553,19 +591,28 @@ function CardItem({
   let content;
   if (state.state === "loaded") {
     const title = titleColumn && textOf(state.row, titleColumn);
+    const lookOf = (column: Column) => formats?.cell(state.row, column.key);
+    const titleLook = titleColumn && lookOf(titleColumn);
     content = (
       <>
         <div
-          className="ds:truncate ds:font-semibold"
+          className={`ds:truncate ds:font-semibold ${lookClass(titleLook)}`.trimEnd()}
           title={title}
+          data-distill-tone={titleLook?.tone}
           style={{ ...LINE, paddingInlineEnd: toggle ? MIN_TOUCH_TARGET_PX : undefined }}
         >
+          {titleLook?.bar !== undefined && <DataBar fraction={titleLook.bar} />}
           {title}
         </div>
         {otherColumns.length > 0 && (
           <dl className="ds:m-0 ds:p-0">
             {otherColumns.map((column) => (
-              <CardLine key={column.key} column={column} text={textOf(state.row, column)} />
+              <CardLine
+                key={column.key}
+                column={column}
+                text={textOf(state.row, column)}
+                look={lookOf(column)}
+              />
             ))}
           </dl>
         )}

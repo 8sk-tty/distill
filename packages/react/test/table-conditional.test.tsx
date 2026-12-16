@@ -100,6 +100,20 @@ describe("data bar", () => {
     expect(cell).toMatch(/<span[^>]*aria-hidden="true"[^>]*data-distill-bar/);
   });
 
+  test("a cell uses its first matching rule only: a bar first draws no tone, a tone first draws no bar", () => {
+    const tone = { column: "sales", when: { op: "lt", value: 1000 }, tone: "negative" } as const;
+    const salesCell = (html: string) =>
+      cellsOf(bodyRows(html).find((r) => r.includes("South Plant"))!).find((c) =>
+        c.includes("$800"),
+      )!;
+    const barFirst = salesCell(render(inline(), { conditionalFormats: [bar, tone] }));
+    expect(barFirst).toContain("data-distill-bar");
+    expect(barFirst).not.toContain("data-distill-tone");
+    const toneFirst = salesCell(render(inline(), { conditionalFormats: [tone, bar] }));
+    expect(toneFirst).toContain('data-distill-tone="negative"');
+    expect(toneFirst).not.toContain("data-distill-bar");
+  });
+
   test("a value above max fills the cell; a value of 0 draws a zero-length bar", () => {
     const html = render(
       inline([
