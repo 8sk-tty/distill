@@ -84,12 +84,18 @@ const warned = new Set<string>();
 
 /**
  * A development warning for each ignored entry, once per entry for the life of the page. Production
- * builds stay silent (a bundler replaces `process.env.NODE_ENV`; where `process` does not exist the
- * warning is shown).
+ * builds stay silent. The check reads the literal `process.env.NODE_ENV`, the one expression a bundler
+ * (Vite, esbuild, webpack, Next) replaces with a string; it then folds to `return` and the rest is
+ * dropped. A browser has no `process`, so the read sits in a `try`: where nothing replaced it the read
+ * throws and the warning is shown. (A `typeof process !== "undefined" &&` guard would be false in every
+ * browser bundle and keep the warning on in production.)
  */
 export function warnInvalidImageOrigins(invalid: readonly string[]): void {
-  const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env;
-  if (env?.NODE_ENV === "production") return;
+  try {
+    if (process.env.NODE_ENV === "production") return;
+  } catch {
+    // `process` does not exist and nothing replaced the expression: treat it as development.
+  }
   for (const entry of invalid) {
     if (warned.has(entry)) continue;
     warned.add(entry);
