@@ -1,5 +1,6 @@
-// The bar / line / area plot of the chart block: axes, grid, one Recharts series per entry of
-// `series`, and the tooltip from `tooltip.tsx`. Split out of `index.tsx` (M3 T3a).
+// The bar / line / area plot of the chart block: axes, grid, one Recharts series per entry of `series`, the tooltip
+// from `tooltip.tsx`, reference lines and annotation marks. It only renders the plan of `plan.ts` (which chart class,
+// which axes, which series stack, which marks): the rules are there. Split out of `index.tsx` (M3 T3a, T3b).
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import {
   Area,
@@ -7,9 +8,9 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  ComposedChart,
   Line,
   LineChart,
-  ResponsiveContainer,
   XAxis,
   YAxis,
 } from "recharts";
@@ -20,29 +21,37 @@ import {
   TICK,
   maxVisibleTicks,
   seriesColor,
-  stackDataKey,
   thinValues,
   toFiniteNumber,
   uniqueTickValues,
   X_KEY,
   xFormatterKind,
-  yAxisField,
   type ChartProps,
   type ChartRow,
-  type SupportedChartType,
 } from "./logic.ts";
+import { annotationElements, referenceLineElements, type TextAnchor } from "./marks.tsx";
+import {
+  seriesFormatOf,
+  type AxisId,
+  type AxisPlan,
+  type MarksPlan,
+  type SeriesPlan,
+} from "./plan.ts";
+import { PlotBox } from "./plot-box.tsx";
 import { chartTooltip } from "./tooltip.tsx";
 
 export interface CartesianPlotProps {
-  chartType: SupportedChartType;
   cp: ChartProps;
+  /** Which chart, series and axes are drawn (`planSeries`). */
+  plan: SeriesPlan;
+  /** The reference lines and annotations that are drawn (`planMarks`). */
+  marks: MarksPlan;
+  /** A narrow screen: the annotation marks carry only a number; the text is in the list below the figure. */
+  numberedMarks: boolean;
   columns: readonly Column[];
+  /** Rows with the cumulative keys of stacked lines (own values stay in the rows). */
   rows: ChartRow[];
-  /** stacked line: the lines are drawn from the cumulative values (own values stay in the rows). */
-  stackLine: boolean;
   labels: string[];
-  /** Series fields switched off in the legend: not drawn, but their colour index and place stay. */
-  hidden: readonly string[];
   /** Colours the series cycle over (the document palette's length, else 8). */
   colorCount: number;
   format: Formatters;
@@ -56,8 +65,16 @@ export interface CartesianPlotProps {
   yAxisWidth: number | undefined;
 }
 
+/**
+ * `axes[id].min / max` as a Recharts domain. A side that is not given keeps Recharts' own default `[0, "auto"]`
+ * (bars grow from zero); `"auto"` on the minimum would start at the data minimum and shrink the bars.
+ */
+function domainOf(axis: AxisPlan): [number | "auto", number | "auto"] {
+  return [axis.min ?? 0, axis.max ?? "auto"];
+}
+
 export function CartesianPlot(p: CartesianPlotProps) {
-  const { cp, columns, rows, format, tier, animate, printSize } = p;
+  const { cp, plan, marks, columns, rows, format, tier, animate, printSize } = p;
   const xColumn = columns.find((c) => c.key === cp.x);
   const kind = xFormatterKind(xColumn?.type);
   const formatX = (v: unknown): string => {
@@ -75,31 +92,120 @@ export function CartesianPlot(p: CartesianPlotProps) {
         return String(v);
     }
   };
-  const seriesFormat = (field: string): Format | undefined => {
-    const s = cp.series.find((x) => x.field === field);
-    return s?.format ?? columns.find((c) => c.key === field)?.format;
-  };
+  // Each series is read with its own format (the series', else its column's), the axis with its own (`axes[id].format`,
+  // else the first drawn series on it).
   const formatValue = (v: unknown, field: string) =>
-    format.number(typeof v === "number" ? v : null, seriesFormat(field));
-  // The Y axis has one scale, so it uses the format of the first series that is drawn.
-  const yField = yAxisField(cp.series, p.hidden);
+    format.number(typeof v === "number" ? v : null, seriesFormatOf(cp, columns, field));
 
   const maxTicks = maxVisibleTicks(tier);
+  const xValues = rows.map((r) => r[X_KEY] as string | number | null);
   const xTicks =
-    maxTicks === undefined
-      ? undefined
-      : thinValues(uniqueTickValues(rows.map((r) => r[X_KEY] as string | number | null)), maxTicks);
+    maxTicks === undefined ? undefined : thinValues(uniqueTickValues(xValues), maxTicks);
+  // An annotation's text starts / ends at the first / last category so it stays inside the figure.
+  const anchorOf = (x: string | number): TextAnchor => {
+    const at = xValues.findIndex((v) => String(v) === String(x));
+    if (xValues.length < 2 || at < 0) return "middle";
+    return at === 0 ? "start" : at === xValues.length - 1 ? "end" : "middle";
+  };
 
   const chartProps = {
     data: rows,
     margin: { top: 8, right: 20, bottom: 0, left: 0 },
     accessibilityLayer: false,
   } as const;
-  const stackId = cp.stacked ? "stack" : undefined;
   const common = { isAnimationActive: animate, animationDuration: ANIMATION_MS } as const;
 
+  // The axis a vertical mark (an x line, an annotation band) is hung on: any one that is drawn.
+  const anchorAxis: AxisId = plan.axes.primary !== undefined ? "primary" : "secondary";
+  const yAxes = (["primary", "secondary"] as const).flatMap((id: AxisId) => {
+    const axis = plan.axes[id];
+    if (axis === undefined) return [];
+    const secondary = id === "secondary";
+    const axisFormat: Format | undefined = axis.format;
+    return [
+      <YAxis
+        key={`y:${id}`}
+        yAxisId={id}
+        orientation={secondary ? "right" : "left"}
+        width={p.yAxisWidth ?? "auto"}
+        tick={TICK}
+        tickLine={false}
+        axisLine={false}
+        domain={domainOf(axis)}
+        // A bound that the document gave is the bound: data past it is clipped, not stretched to.
+        allowDataOverflow={axis.min !== undefined || axis.max !== undefined}
+        tickFormatter={(v: unknown) => format.number(typeof v === "number" ? v : null, axisFormat)}
+        {...(axis.label !== undefined
+          ? {
+              label: {
+                value: axis.label,
+                angle: secondary ? 90 : -90,
+                position: secondary ? "insideRight" : "insideLeft",
+                style: { fill: "var(--ds-muted-fg)", fontSize: 12, textAnchor: "middle" },
+              } as const,
+            }
+          : {})}
+      />,
+    ];
+  });
+
+  const seriesElements = plan.series.map((s) => {
+    if (s.hidden) return null;
+    const color = seriesColor(s.index, p.colorCount);
+    const name = p.labels[s.index];
+    const key = `${s.field}:${s.index}`;
+    if (s.kind === "bar")
+      return (
+        <Bar
+          key={key}
+          yAxisId={s.axis}
+          dataKey={s.dataKey}
+          name={name}
+          fill={color}
+          stackId={s.stackId}
+          maxBarSize={48}
+          {...common}
+        />
+      );
+    if (s.kind === "line")
+      return (
+        <Line
+          key={key}
+          yAxisId={s.axis}
+          dataKey={s.dataKey}
+          name={name}
+          type="monotone"
+          stroke={color}
+          strokeWidth={2}
+          dot={{ r: 3, fill: color, stroke: color }}
+          activeDot={{ r: 5, fill: color, stroke: "var(--ds-card)" }}
+          {...common}
+        />
+      );
+    return (
+      <Area
+        key={key}
+        yAxisId={s.axis}
+        dataKey={s.dataKey}
+        name={name}
+        type="monotone"
+        stroke={color}
+        fill={color}
+        fillOpacity={0.25}
+        stackId={s.stackId}
+        activeDot={{ r: 5, fill: color, stroke: "var(--ds-card)" }}
+        {...common}
+      />
+    );
+  });
+
   const children = [
-    <CartesianGrid key="grid" vertical={false} stroke={GRID} />,
+    <CartesianGrid
+      key="grid"
+      vertical={false}
+      stroke={GRID}
+      yAxisId={plan.axes.primary ? "primary" : "secondary"}
+    />,
     <XAxis
       key="x"
       dataKey={X_KEY}
@@ -111,95 +217,34 @@ export function CartesianPlot(p: CartesianPlotProps) {
         ? { ticks: xTicks, interval: 0 }
         : { interval: "preserveStartEnd" as const })}
     />,
-    <YAxis
-      key="y"
-      width={p.yAxisWidth ?? "auto"}
-      tick={TICK}
-      tickLine={false}
-      axisLine={false}
-      tickFormatter={(v: unknown) => formatValue(v, yField)}
-    />,
+    ...yAxes,
     // No hover/focus tooltip in print.
     ...(printSize === undefined ? [chartTooltip({ tier, formatX, formatValue })] : []),
-    ...cp.series.map((s, i) => {
-      if (p.hidden.includes(s.field)) return null;
-      const color = seriesColor(i, p.colorCount);
-      const name = p.labels[i];
-      const key = `${s.field}:${i}`;
-      if (p.chartType === "bar")
-        return (
-          <Bar
-            key={key}
-            dataKey={s.field}
-            name={name}
-            fill={color}
-            stackId={stackId}
-            maxBarSize={48}
-            {...common}
-          />
-        );
-      if (p.chartType === "line")
-        return (
-          <Line
-            key={key}
-            dataKey={p.stackLine ? stackDataKey(s.field) : s.field}
-            name={name}
-            type="monotone"
-            stroke={color}
-            strokeWidth={2}
-            dot={{ r: 3, fill: color, stroke: color }}
-            activeDot={{ r: 5, fill: color, stroke: "var(--ds-card)" }}
-            {...common}
-          />
-        );
-      return (
-        <Area
-          key={key}
-          dataKey={s.field}
-          name={name}
-          type="monotone"
-          stroke={color}
-          fill={color}
-          fillOpacity={0.25}
-          stackId={stackId}
-          activeDot={{ r: 5, fill: color, stroke: "var(--ds-card)" }}
-          {...common}
-        />
-      );
+    ...seriesElements,
+    ...referenceLineElements(marks.referenceLines, {
+      format,
+      formatX,
+      axisFormats: { primary: plan.axes.primary?.format, secondary: plan.axes.secondary?.format },
+      anchorAxis,
     }),
+    ...annotationElements(marks.annotations, p.numberedMarks, anchorOf, anchorAxis),
   ];
 
   const chart = (size?: { width: number; height: number }) => {
     const sized = size ? { ...chartProps, width: size.width, height: size.height } : chartProps;
-    if (p.chartType === "bar") return <BarChart {...sized}>{children}</BarChart>;
-    if (p.chartType === "line") return <LineChart {...sized}>{children}</LineChart>;
+    if (plan.kind === "composed") return <ComposedChart {...sized}>{children}</ComposedChart>;
+    if (plan.kind === "bar") return <BarChart {...sized}>{children}</BarChart>;
+    if (plan.kind === "line") return <LineChart {...sized}>{children}</LineChart>;
     return <AreaChart {...sized}>{children}</AreaChart>;
   };
 
   return (
-    // role="img" wraps the plot only: the legend (real text) stays outside so it is not made presentational.
-    // dir="ltr": Recharts does not mirror under an rtl page (S1 probe), so the interior is pinned left-to-right
-    // (m3.md 7-2a fallback); the title, the legend and the notes keep the root direction.
-    <div
-      ref={p.plotRef}
-      dir="ltr"
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen: a `div` with `role="img"` wraps the SVG plot; `<img>` cannot contain it
-      role="img"
-      aria-label={p.label}
-      data-distill-chart-plot=""
-      style={
-        printSize
-          ? { width: printSize.width, height: printSize.height }
-          : { width: "100%", height: p.screenHeight }
-      }
-    >
-      {printSize ? (
-        chart(printSize)
-      ) : (
-        <ResponsiveContainer width="100%" height={p.screenHeight}>
-          {chart()}
-        </ResponsiveContainer>
-      )}
-    </div>
+    <PlotBox
+      plotRef={p.plotRef}
+      label={p.label}
+      printSize={printSize}
+      screenHeight={p.screenHeight}
+      chart={chart}
+    />
   );
 }

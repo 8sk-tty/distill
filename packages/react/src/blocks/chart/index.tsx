@@ -7,12 +7,14 @@ import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import type { BlockComponentProps, SettleStatus } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
+import { AnnotationList } from "./annotation-list.tsx";
 import { CartesianPlot } from "./cartesian.tsx";
 import { chartAltText } from "./alt.ts";
 import { ChartLegend, type LegendItem } from "./legend.tsx";
 import { isAllHidden, toggleHidden } from "./legend-logic.ts";
 import { PiePlot } from "./pie.tsx";
-import { buildPieSlices, pieSkippedDiagnostic } from "./pie-logic.ts";
+import { buildPieSlices, pieSkippedDiagnostic, pieStateDiagnostics } from "./pie-logic.ts";
+import { annotationUnmatchedDiagnostics, planMarks, planSeries } from "./plan.ts";
 import {
   decideChartView,
   isInteractionMutation,
@@ -27,7 +29,8 @@ import {
   seriesLabel,
   shouldAnimate,
   toChartRows,
-  withLineStack,
+  withLineStacks,
+  type PaintedChartType,
   type SupportedChartType,
 } from "./logic.ts";
 
@@ -116,16 +119,23 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // that matches nothing is ignored here and never written back (the state layer owns it).
   const hidden = useStableArray<string>(hiddenSeries);
   const visibleFields = fields.filter((f) => !hidden.includes(f));
-  const stackLine = cp.stacked && cp.chartType === "line";
-  // oxlint-disable react/exhaustive-deps, react/use-memo -- `fields.join(...)` is a stable value key for the series list (a fresh array on every render)
+  // Which Recharts chart, series, axes and stacks are drawn (plan.ts); pie / donut do not use it.
+  const plan = planSeries({ cp, hidden, columns });
+  // oxlint-disable react/exhaustive-deps, react/use-memo -- `.join(...)` / `JSON.stringify` are stable value keys for the series list and the stack groups (fresh arrays on every render)
   const chartRows = useMemo(() => {
     const rows = toChartRows(sourceRows, cp.x, fields);
-    // A stacked line adds up the series that are drawn, so switching one off re-stacks the rest.
-    return stackLine ? withLineStack(rows, visibleFields) : rows;
-  }, [sourceRows, cp.x, fields.join("\u0000"), visibleFields.join("\u0000"), stackLine]);
+    // A stacked line adds up the lines that are drawn on its axis, so switching one off re-stacks the rest.
+    return withLineStacks(rows, plan.lineStackGroups);
+  }, [sourceRows, cp.x, fields.join("\u0000"), JSON.stringify(plan.lineStackGroups)]);
   // oxlint-enable react/exhaustive-deps, react/use-memo
   // A series without any value draws no geometry (and may render no group), so only series with data are probed.
   const seriesWithPoints = visibleFields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
+  // Reference lines and annotations that are drawn, and the annotations that match nothing (pie / donut have none).
+  const marks = isPie
+    ? { referenceLines: [], annotations: [], unmatched: [] }
+    : planMarks({ cp, series: plan, rows: chartRows });
+  // A narrow screen draws numbers in the figure and the text in a list below it; print and wider tiers draw the text.
+  const numberedMarks = tier === "narrow" && target !== "print";
 
   // pie / donut: one slice per row with a value above 0 (the rest is not drawn); the legend lists these.
   const pieSeries = cp.series[0];
@@ -142,7 +152,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           valueFormat: pieSeries.format,
           colorCount,
         })
-      : { slices: [], skipped: 0 };
+      : { slices: [], skipped: 0, rowKeys: [] };
   const drawnSlices = pie.slices.filter((sl) => !sl.hidden);
   // Rows that cannot be slices are reported (`chart_value_skipped`) at the block's node path, once per block and
   // document (`diagnose` changes with the document, and the renderer drops repeats by code + path): in an effect,
@@ -165,8 +175,27 @@ export function Chart(props: BlockComponentProps<unknown>) {
     allHidden,
     nothingToDraw: isPie && pie.slices.length === 0,
   });
+  // Two more reports from the rows, same path and same rules as `chart_value_skipped` (an effect, one per value and
+  // document):
+  // - a pie / donut `hiddenSeries[blockId]` value that is no slice key (`renderer/state.ts` cannot know the keys: they
+  //   come from the rows): `series_state_invalid`;
+  // - an annotation that matches no row or no value of its series: `chart_annotation_unmatched`.
+  // Neither is reported before the chart has rows to compare with (a loading dataset has none).
+  const rowsKnown = decision.view !== "loading" && decision.view !== "error";
+  const reports = rowsKnown
+    ? [
+        ...(isPie ? pieStateDiagnostics(blockId, hidden, pie.rowKeys) : []),
+        ...annotationUnmatchedDiagnostics(blockId, cp.annotations, marks.unmatched),
+      ]
+    : [];
+  const reportsKey = JSON.stringify(reports);
+  useEffect(() => {
+    for (const d of JSON.parse(reportsKey) as typeof reports) diagnose(d);
+  }, [reportsKey, diagnose]);
   // What the settle check waits for: one Recharts group per drawn series (pie / donut: the one pie group).
   const paintedGroups = isPie ? (drawnSlices.length > 0 ? 1 : 0) : seriesWithPoints;
+  // Which groups they are: the plain chart's own kind, or any of bar / line / area for a composed chart.
+  const paintedType: PaintedChartType = isPie ? chartType : plan.kind;
 
   // Motion: only a dashboard on screen can animate, and only once the preference is known.
   const reducedMotion = useReducedMotion();
@@ -243,7 +272,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     };
     const check = () => {
       if (cancelled || done) return;
-      if (!isPainted(plot, chartType, paintedGroups, paintedGroups > 0)) return schedule(); // not in the DOM yet
+      if (!isPainted(plot, paintedType, paintedGroups, paintedGroups > 0)) return schedule(); // not in the DOM yet
       if (!animationOff) {
         animationOff = true;
         setAnimationOff(token);
@@ -304,7 +333,11 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const rootProps = {
     "data-distill-chart": chartType,
     "data-distill-settled": settledAttr,
-    className: "ds:w-full ds:min-w-0",
+    // A flex column of the frame's full height: the card grows with it and the plot takes what is left (plot-box.tsx).
+    // `height: 100%` resolves only when the frame's content area has a definite height (a grid cell that is
+    // stretched, `--ds-block-min-height`); in flow, in a report and in print it is auto, so nothing changes there.
+    className:
+      "ds:flex ds:h-full ds:w-full ds:min-w-0 ds:flex-col ds:[&>section]:min-h-0 ds:[&>section]:flex-1",
     // The measured SVG must not feed into the min-content width of a grid / flex parent.
     style: { contain: "inline-size" } as const,
   };
@@ -412,22 +445,25 @@ export function Chart(props: BlockComponentProps<unknown>) {
       plot = (
         <CartesianPlot
           {...common}
-          chartType={chartType}
+          plan={plan}
+          marks={marks}
+          numberedMarks={numberedMarks}
           columns={columns}
           rows={chartRows}
-          stackLine={stackLine}
           labels={seriesLabels}
-          hidden={hidden}
           label={figureName(visibleLabels)}
           yAxisWidth={yAxisWidth}
         />
       );
     }
     body = (
-      <div className="ds:flex ds:flex-col ds:gap-2">
+      <div className="ds:flex ds:min-h-0 ds:flex-1 ds:flex-col ds:gap-2">
         {placement === "top" && legendFor()}
         {plot}
         {placement === "bottom" && legendFor()}
+        {numberedMarks && !isPie && (
+          <AnnotationList annotations={marks.annotations} messages={messages} />
+        )}
       </div>
     );
   }

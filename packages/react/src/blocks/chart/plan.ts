@@ -1,0 +1,278 @@
+// What a cartesian chart draws (m3.md 3.10), as plain data: which Recharts chart it is, one entry per series (kind, axis,
+// stack), the axes that are drawn, the reference lines and annotations that survive, and which annotations match
+// nothing. No React and no Recharts, so every rule is tested with `bun test`; `cartesian.tsx` only renders the plan.
+import type { Column, Format } from "@8sk-tty/distill-schema";
+import type { Formatters } from "../../types.ts";
+import type { BlockDiagnosticInput } from "../diagnostic-path.ts";
+import {
+  stackDataKey,
+  toFiniteNumber,
+  X_KEY,
+  type AnnotationProp,
+  type ChartProps,
+  type ChartRow,
+  type ReferenceLineProp,
+} from "./logic.ts";
+
+export type SeriesKind = "bar" | "line" | "area";
+export type AxisId = "primary" | "secondary";
+type ConfiguredSeries = ChartProps["series"][number];
+
+export interface PlannedSeries {
+  field: string;
+  /** Position in `props.series`: the colour, the label and the legend entry follow it, hidden or not. */
+  index: number;
+  kind: SeriesKind;
+  axis: AxisId;
+  hidden: boolean;
+  /** Series that add up share one group: same axis, same kind (bar and area only draw by Recharts' `stackId`). */
+  stackGroup: string | undefined;
+  /** Recharts' `stackId` (bar / area). A line is stacked by its cumulative values instead (`lineStackGroups`). */
+  stackId: string | undefined;
+  /** The key the series is drawn from: the cumulative value for a stacked line, else its own field. */
+  dataKey: string;
+}
+
+export interface AxisPlan {
+  id: AxisId;
+  label: string | undefined;
+  min: number | undefined;
+  max: number | undefined;
+  /** `axes[id].format`, else the format of the first DRAWN series on this axis. */
+  format: Format | undefined;
+}
+
+export interface SeriesPlan {
+  /** `bar` / `line` / `area`: the plain Recharts chart of that name. `composed`: mixed kinds or two axes. */
+  kind: SeriesKind | "composed";
+  series: PlannedSeries[];
+  /** Only an axis that a drawn series is read on. */
+  axes: Partial<Record<AxisId, AxisPlan>>;
+  /** Drawn line series that stack, grouped by axis (series order): feeds `withLineStacks`. */
+  lineStackGroups: string[][];
+}
+
+export const axisOf = (s: Pick<ConfiguredSeries, "field" | "axis">): AxisId =>
+  s.axis === "secondary" ? "secondary" : "primary";
+
+/** The format a series' values are written with: the series' own, else its column's. */
+export function seriesFormatOf(
+  cp: Pick<ChartProps, "series">,
+  columns: readonly Column[],
+  field: string,
+): Format | undefined {
+  const s = cp.series.find((x) => x.field === field);
+  return s?.format ?? columns.find((c) => c.key === field)?.format;
+}
+
+const kindOf = (s: ConfiguredSeries, chartType: string): SeriesKind => {
+  if (s.type === "bar" || s.type === "line" || s.type === "area") return s.type;
+  return chartType === "line" || chartType === "area" ? chartType : "bar";
+};
+
+/**
+ * The plan of the series and axes. The chart class is decided from ALL configured series, so switching a series off
+ * in the legend never swaps the class (which would remount the plot); an axis is drawn only for a series that is drawn.
+ */
+export function planSeries(input: {
+  cp: ChartProps;
+  hidden: readonly string[];
+  columns: readonly Column[];
+}): SeriesPlan {
+  const { cp, hidden, columns } = input;
+  const kinds = cp.series.map((s) => kindOf(s, cp.chartType));
+  const distinct = new Set(kinds);
+  const dual = cp.series.some((s) => axisOf(s) === "secondary");
+  const kind: SeriesPlan["kind"] =
+    distinct.size > 1 || dual ? "composed" : (kinds[0] ?? kindOf({ field: "" }, cp.chartType));
+
+  const lineGroups = new Map<string, string[]>();
+  const series = cp.series.map((s, index): PlannedSeries => {
+    const k = kinds[index] ?? "bar";
+    const axis = axisOf(s);
+    const isHidden = hidden.includes(s.field);
+    const stackGroup = cp.stacked ? `${axis}:${k}` : undefined;
+    if (stackGroup !== undefined && k === "line" && !isHidden) {
+      lineGroups.set(stackGroup, [...(lineGroups.get(stackGroup) ?? []), s.field]);
+    }
+    return {
+      field: s.field,
+      index,
+      kind: k,
+      axis,
+      hidden: isHidden,
+      stackGroup,
+      stackId: k === "line" ? undefined : stackGroup,
+      dataKey: stackGroup !== undefined && k === "line" ? stackDataKey(s.field) : s.field,
+    };
+  });
+
+  const axes: SeriesPlan["axes"] = {};
+  for (const id of ["primary", "secondary"] as const) {
+    const first = series.find((s) => s.axis === id && !s.hidden);
+    if (first === undefined) continue;
+    const options = cp.axes[id];
+    axes[id] = {
+      id,
+      label: options?.label,
+      min: options?.min,
+      max: options?.max,
+      format: options?.format ?? seriesFormatOf(cp, columns, first.field),
+    };
+  }
+  return { kind, series, axes, lineStackGroups: [...lineGroups.values()] };
+}
+
+// ---------------------------------------------------------------------------
+// Reference lines and annotations
+// ---------------------------------------------------------------------------
+
+export interface ReferenceLinePlan {
+  /** Index in `props.referenceLines` (a stable key). */
+  index: number;
+  axis: "x" | AxisId;
+  /** A number on a y axis; on x, the row's own x value (what Recharts places on the category axis). */
+  value: number | string;
+  /** The document's label; absent = the value formatted (`referenceLineLabel`). */
+  label: string | undefined;
+  tone: ReferenceLineProp["tone"];
+}
+
+export interface AnnotationPlan {
+  /** 1-based number among the annotations that are drawn (the figure's mark and the list below it). */
+  n: number;
+  /** Index in `props.annotations`. */
+  index: number;
+  /** The matching row's own x value. */
+  x: string | number;
+  series: string | undefined;
+  /** The value the mark sits at (the top of the stack for a stacked series); absent = the top of the band. */
+  y: number | undefined;
+  axis: AxisId;
+  text: string;
+}
+
+export interface MarksPlan {
+  referenceLines: ReferenceLinePlan[];
+  annotations: AnnotationPlan[];
+  /** Indices (in `props.annotations`) of annotations that match no row / no series value: reported, not drawn. */
+  unmatched: number[];
+}
+
+const sameX = (a: unknown, b: unknown): boolean => String(a) === String(b);
+
+/** The x of a row when it has one (a null category is no place to put a mark). */
+const xOf = (row: ChartRow): string | number | undefined => {
+  const v = row[X_KEY];
+  return typeof v === "string" || typeof v === "number" ? v : undefined;
+};
+
+/**
+ * Which reference lines and annotations are drawn. A line outside an explicit min / max, on an axis that is not drawn,
+ * or on an x that no row has is skipped without a warning; an annotation that matches nothing is `unmatched`.
+ * `rows` carry the series' own values (a cumulative key beside them is ignored).
+ */
+export function planMarks(input: {
+  cp: ChartProps;
+  series: SeriesPlan;
+  rows: readonly ChartRow[];
+}): MarksPlan {
+  const { cp, series, rows } = input;
+
+  const referenceLines: ReferenceLinePlan[] = [];
+  cp.referenceLines.forEach((line, index) => {
+    if (line.axis === "x") {
+      const row = rows.find((r) => sameX(r[X_KEY], line.value));
+      const x = row === undefined ? undefined : xOf(row);
+      if (row === undefined || x === undefined) return;
+      referenceLines.push({ index, axis: "x", value: x, label: line.label, tone: line.tone });
+      return;
+    }
+    const axis = series.axes[line.axis];
+    const value = toFiniteNumber(line.value);
+    if (axis === undefined || value === undefined) return;
+    if (
+      (axis.min !== undefined && value < axis.min) ||
+      (axis.max !== undefined && value > axis.max)
+    )
+      return;
+    referenceLines.push({ index, axis: line.axis, value, label: line.label, tone: line.tone });
+  });
+
+  const annotations: AnnotationPlan[] = [];
+  const unmatched: number[] = [];
+  cp.annotations.forEach((a, index) => {
+    const row = rows.find((r) => sameX(r[X_KEY], a.x));
+    const raw = row === undefined ? undefined : xOf(row);
+    if (row === undefined || raw === undefined) return void unmatched.push(index);
+    if (a.series === undefined) {
+      annotations.push({
+        n: annotations.length + 1,
+        index,
+        x: raw,
+        series: undefined,
+        y: undefined,
+        axis: "primary",
+        text: a.text,
+      });
+      return;
+    }
+    const target = series.series.find((s) => s.field === a.series);
+    const own = target === undefined ? undefined : row[target.field];
+    if (target === undefined || typeof own !== "number") return void unmatched.push(index);
+    if (target.hidden) return; // switched off: not in the picture, and nothing is wrong with it
+    // The mark sits on the top of what is drawn for the series: a stack adds up the drawn series up to it.
+    let y = own;
+    if (target.stackGroup !== undefined) {
+      y = 0;
+      for (const s of series.series) {
+        if (s.stackGroup !== target.stackGroup || s.hidden || s.index > target.index) continue;
+        const v = row[s.field];
+        if (typeof v === "number") y += v;
+      }
+    }
+    annotations.push({
+      n: annotations.length + 1,
+      index,
+      x: raw,
+      series: a.series,
+      y,
+      axis: target.axis,
+      text: a.text,
+    });
+  });
+  return { referenceLines, annotations, unmatched };
+}
+
+/** The label of a reference line: the document's, else the value formatted with the axis format (x: the x format). */
+export function referenceLineLabel(
+  line: Pick<ReferenceLinePlan, "axis" | "value" | "label">,
+  fmt: { format: Formatters; axisFormat: Format | undefined; formatX: (v: unknown) => string },
+): string {
+  if (line.label !== undefined) return line.label;
+  if (line.axis === "x") return fmt.formatX(line.value);
+  return fmt.format.number(typeof line.value === "number" ? line.value : null, fmt.axisFormat);
+}
+
+/** `chart_annotation_unmatched`, one per unmatched annotation, each at its own field. */
+export function annotationUnmatchedDiagnostics(
+  blockId: string,
+  annotations: readonly AnnotationProp[],
+  unmatched: readonly number[],
+): BlockDiagnosticInput[] {
+  return unmatched.flatMap((index): BlockDiagnosticInput[] => {
+    const a = annotations[index];
+    if (a === undefined) return [];
+    const where =
+      a.series === undefined
+        ? `no row has x ${JSON.stringify(a.x)}`
+        : `no value of series "${a.series}" at x ${JSON.stringify(a.x)}`;
+    return [
+      {
+        code: "chart_annotation_unmatched",
+        field: ["props", "annotations", index],
+        message: `Chart "${blockId}": annotation ${index + 1} ("${a.text}") is left out: ${where}.`,
+      },
+    ];
+  });
+}
