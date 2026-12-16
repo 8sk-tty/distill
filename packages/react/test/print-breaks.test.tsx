@@ -36,11 +36,12 @@ const grid = (id: string, children: Raw[], extra: Raw = {}) => ({
   children,
   ...extra,
 });
-const stack = (id: string, children: Raw[], direction = "vertical") => ({
+const stack = (id: string, children: Raw[], direction = "vertical", extra: Raw = {}) => ({
   id,
   type: "stack",
   props: { direction },
   children,
+  ...extra,
 });
 const choice = (id: string, children: Raw[], props: Raw = {}) => ({
   id,
@@ -578,6 +579,50 @@ describe("a grid or vertical stack that holds only page breaks", () => {
     const at = html.indexOf('data-ds-break="before');
     expect(at).toBeGreaterThan(html.indexOf("x body"));
     expect(at).toBeLessThan(html.search(/>three<\/h\d>/));
+  });
+
+  // The same rule as in a grid or a section: `order` moves only the candidates that are drawn.
+  test("with printAs all it breaks where it is written, whatever its own `order` says", () => {
+    const candidates = [
+      md("a", { layout: { report: { order: 1 } } }),
+      stack("two", [pageBreak("pb")], "vertical", { layout: { report: { order: 0 } } }),
+      md("b", { layout: { report: { order: 2 } } }),
+    ];
+    for (const output of [print, printDashboard]) {
+      expect(breaks(output([choice("sw", candidates, { printAs: "all" })]))).toEqual(["b"]);
+    }
+  });
+
+  // A dropped candidate with an `order` takes no slot: the drawn ones are sorted among themselves,
+  // and the break stays where the dropped one is written (as in a grid), the same as on screen.
+  test("a dropped candidate with `order` beside ones without leaves the drawn ones in place", () => {
+    const candidates = [
+      stack("two", [pageBreak("pb")], "vertical", { layout: { report: { order: 1 } } }),
+      md("a"),
+      md("b", { layout: { report: { order: 0 } } }),
+    ];
+    for (const output of [print, printDashboard]) {
+      const html = output([md("x"), choice("sw", candidates, { printAs: "all" }), md("z")]);
+      expect(html.indexOf("a body")).toBeLessThan(html.indexOf("b body"));
+      // The break comes before the first candidate that prints, so the whole switch (not "z") moves.
+      expect(breaks(html)).toEqual(["sw"]);
+    }
+  });
+
+  // The dashboard screen draws a nested `printAs: "hide"` switch and print does not. It keeps its
+  // slot in the sort in both, so the candidates drawn in both come in the same order: the tabs on
+  // the screen (`layout.dashboard.order`), the printed cells (`layout.report.order`, equal here).
+  test("a nested switch hidden in print does not change the order of the others", () => {
+    const order = (n: number) => ({ layout: { dashboard: { order: n }, report: { order: n } } });
+    const nested = { ...choice("s", [md("s1")], { printAs: "hide" }), ...order(2) };
+    const candidates = [nested, md("a"), md("b", order(1))];
+    const children = [choice("sw", candidates, { printAs: "all" })];
+    const tabs = [...render(children).matchAll(/role="tab"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    // The last tab is the one of the nested switch itself, in its own panel.
+    expect(tabs).toEqual(["b title", "a title", "s", "s1 title"]);
+    const html = printDashboard(children);
+    expect(html.indexOf("b body")).toBeLessThan(html.indexOf("a body"));
+    expect(html).not.toContain("s1 body");
   });
 
   test("a switch with nothing but such candidates prints only the break", () => {
