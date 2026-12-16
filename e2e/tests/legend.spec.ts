@@ -151,7 +151,12 @@ test("rows left out of a pie are reported once as chart_value_skipped, and the o
   await page.goto(`${e2eUrl(SAMPLE, { width: 1280 })}&docUrl=${encodeURIComponent(path)}`);
   await expect(chart(page)).toHaveAttribute("data-distill-settled", "success", { timeout: 30_000 });
   await expect(page.locator(SECTORS)).toHaveCount(SLICES - 3);
-  type Probe = { events: { kind: string; diagnostics?: { code: string; blockId?: string }[] }[] };
+  type Probe = {
+    events: {
+      kind: string;
+      diagnostics?: { code: string; blockId?: string; path?: (string | number)[] }[];
+    }[];
+  };
   const skipped = () =>
     page.evaluate(() =>
       (window as unknown as { __distill: Probe }).__distill.events
@@ -160,6 +165,16 @@ test("rows left out of a pie are reported once as chart_value_skipped, and the o
     );
   await expect.poll(async () => (await skipped()).length).toBe(1);
   expect((await skipped())[0]?.blockId).toBe("pie");
+  // the path is the parser's node path (the pie is root.children[0]), the shape a host maps back to the JSON with
+  expect((await skipped())[0]?.path).toEqual([
+    "root",
+    "children",
+    0,
+    "props",
+    "series",
+    0,
+    "field",
+  ]);
   // switching a slice off and on does not report again (same code + path)
   await page.locator(BUTTONS).nth(5).click();
   await page.locator(BUTTONS).nth(5).click();
