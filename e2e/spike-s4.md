@@ -77,10 +77,14 @@ PDF? No pdfjs-dist, no new dependency.
 - **Measured on the 21 sample PDFs, body rows.** Right edge at most 748.4 (the "月次レポート" row of
   `m3-rtl-ar-state`), left edge at least 44.9, lowest baseline 1038 (`m3-tables`, "Row detail"). The content box is
   45.4..748.3, so `BOX` has 1.5px of slack (left 44, right 750).
-- **Margin text.** The page counter is the only text in the margin: "Internal2 / 6" (the runs of one baseline merge and
-  the spaces are lost), or "1 / 2" when the document has no classification. It is dropped from the body by its text
-  (`^(?:Internal)?\s*\d+\s*\/\s*\d+$`) and only on the paths that print it (`hasMarginBox`: not Ctrl+P), never by its
-  position, so body text that spills into the bottom margin is reported.
+- **Margin text.** The footer is the only text in the margin (baseline about 1105): the page counter bottom right and
+  the document's confidentiality bottom left (`page-style.ts`; free text, "Internal" in `m3-collapse-report`, "Internal
+  use only" in `report-cover`). The runs of one baseline merge and the spaces are lost: "Internal2 / 6", "Internal use
+  only2 / 3", or "1 / 2" when the document has no classification. A row is a footer when it is BELOW the content box
+  (baseline > `BOX.bottom`), its text ends in `\d+\s*\/\s*\d+`, and the path prints margin boxes (`hasMarginBox`: not
+  Ctrl+P). Both conditions are needed: position alone hides body text that spills into the bottom margin from the box
+  check, text alone hides body text that looks like a counter ("1 / 2" in a table) wherever it is. What is left unseen
+  is body text that spills into the margin AND ends in "n / N".
 - **What a PDF shows of an overflow.** Chromium clips the body at the content box (`re W* n` at the top of each page's
   stream) and writes a glyph whole when it starts inside the clip, so overflow shows only as a glyph straddling the
   edge (its right edge is past the box). A layout that overflows the page sideways is shrunk to fit instead (a nowrap

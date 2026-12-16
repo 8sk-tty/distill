@@ -4,6 +4,15 @@
 // position; `lines` as the stream says, `rows` with `q` / `Q` / `cm` applied, see e2e/spike-s4.md) and the colours that
 // were actually painted (fill / stroke). The text is NFKC-normalised (Chromium maps
 // some kanji to Kangxi radicals).
+//
+// Rows. A row's `left` and `top` are the `Tm` origin of its first run (the `1 0 0 -1 x y Tm` Skia writes before each
+// line; moving them to the pen split rotated axis labels into several rows). Its `right` is where the pen ends: the
+// parser follows `Td` steps and the glyph advances of every `Tj` / `TJ` string (the pen), and reads the advance of a
+// code from the font itself: a simple (Type3) font's inline `/Widths` with `/FirstChar` and `/FontMatrix`, or the
+// `/W` and `/DW` of the CID font behind a Type0 font (system fonts, 2-byte Identity-H glyph ids). A font whose widths
+// cannot be read counts as zero wide, so its run ends where it starts. Limits: only the `Tm` form above, one text
+// matrix per line, and a run in a font that is not in the page resources or has no ToUnicode CMap is skipped whole: it
+// adds no text and does not move the pen.
 import { inflateSync } from "node:zlib";
 
 interface PdfObject {

@@ -159,24 +159,34 @@ export const BOX = { left: 44, right: 750, top: 44, bottom: 1082 } as const;
 /** Printed until the renderer's version is bumped to 0.3.0 (the samples ask for it). It is not content. */
 const BANNER = /^This document needs Distill/;
 /**
- * The running footer the margin boxes print on `button` and `direct`: the page counter, with the classification in
- * front of it when the document has one ("Internal 2 / 6", "1 / 2"). The reader merges the runs of a baseline, so
- * the text comes out as "Internal2 / 6"; whitespace is optional. It sits below the content box (baseline about 1105).
+ * The running footer the margin boxes print on `button` and `direct` (page-style.ts): the page counter "n / N" bottom
+ * right, and the document's confidentiality (free text) bottom left on the same baseline, about 1105. The reader
+ * merges the runs of a baseline, so a footer row is any text followed by the counter ("Internal use only2 / 3",
+ * "1 / 2"). A row is a footer only if it ALSO sits below the content box (`isMarginRow`): the same text higher up is
+ * body text.
  */
-const MARGIN_TEXT = /^(?:Internal)?\s*\d+\s*\/\s*\d+$/;
+const MARGIN_TEXT = /\d+\s*\/\s*\d+$/;
 const squash = (s: string) => s.replace(/\s+/g, "");
 
 /** Whether the path prints margin boxes (cover and page counter): `button` and `direct`; Ctrl+P prints the host's page. */
 export const hasMarginBox = (path: PrintPath): boolean => path !== "ctrlp";
 
 /**
- * The rows of the report body of each page, top to bottom: no version banner, and, where the path prints margin boxes
- * (`marginBox`, the default), no page counter. The counter is told apart by its TEXT, never by its position: a row that
- * spills into the bottom margin has to stay in the list so that the box check can report it.
+ * A page footer: on a path that prints margin boxes, a row in the bottom margin (baseline below the content box) whose
+ * text ends in the counter. Position alone would hide body text that spills into the margin from the box check, text
+ * alone would hide body text that looks like a counter ("1 / 2" in a table); both together are the footer. What stays
+ * unseen: body text that spills into the bottom margin AND ends in "n / N".
  */
-export const bodyRows = (page: PdfPage, marginBox = true): PdfRow[] =>
+const isMarginRow = (r: PdfRow, marginBox: boolean): boolean =>
+  marginBox && r.top > BOX.bottom && MARGIN_TEXT.test(r.text);
+
+/**
+ * The rows of the report body of each page, top to bottom: no version banner and, where the path prints margin boxes
+ * (`marginBox`: `hasMarginBox(path)`, required so that no caller forgets the Ctrl+P path), no page footer.
+ */
+export const bodyRows = (page: PdfPage, marginBox: boolean): PdfRow[] =>
   page.rows
-    .filter((r) => !BANNER.test(r.text) && !(marginBox && MARGIN_TEXT.test(r.text)))
+    .filter((r) => !BANNER.test(r.text) && !isMarginRow(r, marginBox))
     .sort((a, b) => a.top - b.top || a.left - b.left);
 
 export interface CheckOptions {
@@ -184,7 +194,7 @@ export interface CheckOptions {
   headings: readonly string[];
   /** A4 size tolerance in PDF points (the page boxes of the three paths differ by about 1pt). */
   tolerance?: number;
-  /** The path prints a page counter in the margin (`hasMarginBox(path)`): its row is not body text. Default true. */
+  /** The path prints margin boxes (`hasMarginBox(path)`): the footer row in the bottom margin is not body text. Default true. */
   marginBox?: boolean;
 }
 
@@ -251,11 +261,11 @@ export function checkStructure(pages: readonly PdfPage[], options: CheckOptions)
 }
 
 /** The body text of every page, whitespace removed (where a line wraps depends on the fonts). */
-export const printedText = (pages: readonly PdfPage[]): string =>
+export const printedText = (pages: readonly PdfPage[], marginBox: boolean): string =>
   squash(
     pages
       .map((p) =>
-        bodyRows(p)
+        bodyRows(p, marginBox)
           .map((r) => r.text)
           .join(""),
       )
@@ -263,8 +273,8 @@ export const printedText = (pages: readonly PdfPage[]): string =>
   );
 
 /** The body rows of the whole document with their page, in reading order. */
-export const flatRows = (pages: readonly PdfPage[]) =>
-  pages.flatMap((p, page) => bodyRows(p).map((r) => ({ page, ...r })));
+export const flatRows = (pages: readonly PdfPage[], marginBox: boolean) =>
+  pages.flatMap((p, page) => bodyRows(p, marginBox).map((r) => ({ page, ...r })));
 
 /**
  * The dark rectangle fills (a background, a card): a fill of rectangles with relative luminance below 0.1. Measured on

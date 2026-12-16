@@ -84,16 +84,18 @@ for (const path of PRINT_PATHS) {
       // The print tree draws the same headings as the PDF shows.
       expect(facts.headings.map(squash)).toEqual(HEADINGS["m3-collapse-report"].map(squash));
       // Closed sections are printed: their text and the table in them.
-      const text = printedText(pages);
+      const text = printedText(pages, hasMarginBox(path));
       for (const marker of ["CLOSED-A-MARKER", "CLOSED-B-MARKER", "SOLO-MARKER"])
         expect(text, marker).toContain(marker);
       expect(text).toContain("MonthSalesCost");
       expect(text).toContain("Jan1,2026$120$80");
       // No collapse button in the tree, none of its words in the PDF.
       expect(facts.toggles).toBe(0);
-      expect(flatRows(pages).filter((r) => /^(Collapse|Expand)\b/.test(r.text))).toEqual([]);
+      expect(
+        flatRows(pages, hasMarginBox(path)).filter((r) => /^(Collapse|Expand)\b/.test(r.text)),
+      ).toEqual([]);
       // Page-break block: "4 Closed by default (B)" opens a page (break before the appendix).
-      const rows = flatRows(pages);
+      const rows = flatRows(pages, hasMarginBox(path));
       const appendix = rows.find((r) => squash(r.text) === squash("4 Closed by default (B)"))!;
       expect(rows.filter((r) => r.page === appendix.page)[0]).toBe(appendix);
     });
@@ -119,7 +121,9 @@ for (const path of PRINT_PATHS) {
       expect(chart.right).toBeLessThanOrEqual(facts.root.right + 0.5);
       expect(chart.right - chart.left).toBeLessThanOrEqual(CONTENT_PX + 0.5);
       // In the PDF: a blue bar on the page that holds the heading of the section, and no toggle.
-      const heading = flatRows(pages).find((r) => squash(r.text) === squash("2 Open by default"))!;
+      const heading = flatRows(pages, hasMarginBox(path)).find(
+        (r) => squash(r.text) === squash("2 Open by default"),
+      )!;
       expect(
         pages[heading.page]!.paints.some((p) => p.kind === "fill" && p.rect && p.colour[2] > 0.8),
         "a bar of the chart is painted on the page of its section",
@@ -144,9 +148,11 @@ for (const path of PRINT_PATHS) {
       expect(facts.headings.map(squash)).toEqual(HEADINGS["m3-insight-edit"].map(squash));
       // No 「編集」/「保存」 in the print tree, none of the words in the PDF (the samples' own text has no such word).
       expect(facts.editUi).toBe(0);
-      expect(flatRows(pages).filter((r) => EDIT_WORDS.test(r.text))).toEqual([]);
+      expect(flatRows(pages, hasMarginBox(path)).filter((r) => EDIT_WORDS.test(r.text))).toEqual(
+        [],
+      );
       expect(facts.toggles).toBe(0);
-      const text = printedText(pages);
+      const text = printedText(pages, hasMarginBox(path));
       for (const printed of [
         "AIreading",
         "Salesroseineverymonth;costrosemoreslowly.",
@@ -161,7 +167,7 @@ for (const path of PRINT_PATHS) {
 
     test("m3-tables: a row and its expanded detail stay on one page", async ({ page }) => {
       const { pages } = await printSample(page, { sample: "m3-tables", path });
-      const rows = flatRows(pages);
+      const rows = flatRows(pages, hasMarginBox(path));
       const details = rows.flatMap((r, i) => (squash(r.text) === "CostStatus" ? [i] : []));
       // "Row detail": 6 rows, each printed as its row, then the detail header and values.
       expect(details.length).toBe(6);
@@ -172,7 +178,7 @@ for (const path of PRINT_PATHS) {
         expect(rows[i - 1]!.text).not.toMatch(/^Region/);
       }
       // The grouped table keeps its group headings, group rows and the grand total as rows of the PDF.
-      const text = printedText(pages);
+      const text = printedText(pages, hasMarginBox(path));
       for (const row of ["east$2,000$700", "eastNorthPlant$1,200$300ok", "Grandtotal$4,250$1,790"])
         expect(text, row).toContain(row);
       expect(
@@ -191,7 +197,10 @@ for (const path of PRINT_PATHS) {
       // The reader does not see the label of a hidden entry (its opacity makes it a Form XObject): the DOM names it.
       expect(facts.hiddenMarks).toBe(1);
       expect(facts.hiddenLegendLabels).toEqual(["Cost"]);
-      expect(printedText(pages).split("(hidden)").length - 1, "(hidden) in the PDF").toBe(1);
+      expect(
+        printedText(pages, hasMarginBox(path)).split("(hidden)").length - 1,
+        "(hidden) in the PDF",
+      ).toBe(1);
       expect(darkFills(pages)).toEqual([]);
     });
 
@@ -211,7 +220,7 @@ for (const path of PRINT_PATHS) {
         },
       });
       expect(facts.hiddenLegendLabels).toEqual(["Cost"]);
-      expect(printedText(pages).split("(hidden)").length - 1).toBe(1);
+      expect(printedText(pages, hasMarginBox(path)).split("(hidden)").length - 1).toBe(1);
     });
   });
 }
@@ -224,7 +233,7 @@ test("Ctrl+P: a ref table in a section that was never opened says its rows were 
     path: "ctrlp",
     query: { variant: "closed-ref" },
   });
-  const text = printedText(pages);
+  const text = printedText(pages, false);
   expect(text).toContain(
     squash("The rows of this table were not loaded. Use the print button to print all of them"),
   );
@@ -242,7 +251,7 @@ for (const path of ["button", "direct"] as const satisfies PrintPath[])
       path,
       query: { variant: "closed-ref" },
     });
-    const text = printedText(pages);
+    const text = printedText(pages, hasMarginBox(path));
     expect(text).not.toContain("werenotloaded");
     expect(text).toContain("MonthSalesCost");
     expect(
@@ -270,7 +279,7 @@ test.describe("the check fails on a broken print", () => {
     const at = pages.findIndex((p) => p.rows.some((r) => squash(r.text) === "2Openbydefault"));
     const heading = pages[at]!.rows.find((r) => squash(r.text) === "2Openbydefault")!;
     // Pushed below every other body row of its page, as a heading that fell to the page end would be.
-    heading.top = Math.max(...bodyRows(pages[at]!).map((r) => r.top)) + 20;
+    heading.top = Math.max(...bodyRows(pages[at]!, true).map((r) => r.top)) + 20;
     const violations = checkStructure(pages, opts);
     expect(violations.map((v) => v.check)).toContain("heading-last");
   });
@@ -312,9 +321,68 @@ test.describe("the check fails on a broken print", () => {
     expect(checkStructure(pages, opts)).toEqual([]);
     // A body row of the same page, pushed down into that margin.
     const isHeading = (text: string) => opts.headings.some((h) => squash(h) === squash(text));
-    const body = bodyRows(pages[2]!).find((r) => !isHeading(r.text))!;
+    const body = bodyRows(pages[2]!, true).find((r) => !isHeading(r.text))!;
     body.top = 1105;
     expect(checkStructure(pages, opts).map((v) => v.check)).toEqual(["box"]);
+  });
+
+  // Re-review of c98c8e7, finding 1: the footer was told apart by the literal classification "Internal", but
+  // confidentiality is free text (page-style.ts prints it bottom left, samples/clean/report-cover.json has "Internal use only").
+  test("a footer with any classification text is not body text", async ({ page }) => {
+    const pages = copy(await reading(page));
+    const footers = pages.flatMap((p) =>
+      p.rows.filter((r) => r.top > BOX.bottom && /\d\s*\/\s*\d+$/.test(r.text)),
+    );
+    expect(footers.length, "the reading has a footer on every page").toBe(pages.length - 1);
+    for (const f of footers)
+      f.text = f.text.replace(/^Internal/, "Internal use only, do not forward ");
+    expect(footers[0]!.text).toMatch(/^Internal use only/);
+    expect(checkStructure(pages, opts)).toEqual([]);
+    // A footer without any classification ("1 / 2") is no different.
+    for (const f of footers) f.text = f.text.replace(/^.*?(\d+\s*\/\s*\d+)$/, "$1");
+    expect(checkStructure(pages, opts)).toEqual([]);
+  });
+
+  // The same thing printed for real: report-cover has the classification "Internal use only".
+  for (const path of ["button", "direct"] as const satisfies PrintPath[])
+    test(`${path}: the footer of report-cover ("Internal use only", then the counter) is not reported as body text`, async ({
+      page,
+    }) => {
+      const { pages } = await printSample(page, { sample: "report-cover", path });
+      const footers = pages.flatMap((p) => p.rows.filter((r) => r.top > BOX.bottom));
+      expect(
+        footers.map((r) => r.text).some((t) => /^Internal use only\s*\d+\s*\/\s*\d+$/.test(t)),
+      ).toBe(true);
+      expect(checkStructure(pages, { headings: [], marginBox: true })).toEqual([]);
+    });
+
+  // Re-review of c98c8e7, finding 2: a row that only LOOKS like a counter ("1 / 2" in a ratio cell) is body text
+  // wherever it is above the bottom margin.
+  test("a row that looks like a page counter above the bottom margin is body text", async ({
+    page,
+  }) => {
+    const pages = copy(await reading(page));
+    // Outside the content box it is reported (it was dropped before).
+    pages[1]!.rows.push({ left: 20, right: 40, top: 500, text: "3 / 4" });
+    expect(checkStructure(pages, opts).map((v) => v.check)).toEqual(["box"]);
+    // After a heading it makes the heading not the last row (it was dropped, so the heading looked last).
+    const lone = copy(await reading(page));
+    const at = lone.findIndex((p) => p.rows.some((r) => squash(r.text) === "2Openbydefault"));
+    const heading = lone[at]!.rows.find((r) => squash(r.text) === "2Openbydefault")!;
+    heading.top = Math.max(...bodyRows(lone[at]!, true).map((r) => r.top)) + 20;
+    expect(checkStructure(lone, opts).map((v) => v.check)).toContain("heading-last");
+    lone[at]!.rows.push({ left: 60, right: 90, top: heading.top + 5, text: "1 / 2" });
+    expect(checkStructure(lone, opts).map((v) => v.check)).not.toContain("heading-last");
+  });
+
+  test("the footer is dropped from printedText and flatRows only where the path has margin boxes", async ({
+    page,
+  }) => {
+    const pages = copy(await reading(page));
+    expect(printedText(pages, true)).not.toContain("Internal2/6");
+    expect(printedText(pages, false)).toContain("Internal2/6");
+    expect(flatRows(pages, true).some((r) => r.top > BOX.bottom)).toBe(false);
+    expect(flatRows(pages, false).some((r) => r.top > BOX.bottom)).toBe(true);
   });
 
   test("on a path without margin boxes a row that looks like a page counter is body text", async ({
