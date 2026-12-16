@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { KpiItem } from "@8sk-tty/distill-schema";
 import { Insight } from "../src/blocks/insight/index.tsx";
-import { withRenderContext } from "./render-context-helper.tsx";
 import { KpiGrid } from "../src/blocks/kpi-grid/index.tsx";
 import {
   comparisonDirection,
@@ -170,10 +169,7 @@ describe("comparisonDirection", () => {
 
 // The fake formatter echoes the format as JSON; SSR escapes its quotes, so undo that for readable assertions.
 const grid = (items: KpiItem[], options?: Parameters<typeof makeProps>[1]) =>
-  render(withRenderContext(<KpiGrid {...makeProps({ items }, options)} />)).replaceAll(
-    "&quot;",
-    '"',
-  );
+  render(<KpiGrid {...makeProps({ items }, options)} />).replaceAll("&quot;", '"');
 
 describe("kpi_grid block", () => {
   const items: KpiItem[] = [

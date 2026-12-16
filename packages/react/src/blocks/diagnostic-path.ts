@@ -1,6 +1,6 @@
 import type { BlockNode, DiagnosticPath } from "@8sk-tty/distill-schema";
-import { useCallback } from "react";
-import { useRenderContext } from "../renderer/context.ts";
+import { useCallback, useContext } from "react";
+import { RenderContext } from "../renderer/context.ts";
 import { nodePathToDiagnosticPath } from "../renderer/diagnostics.ts";
 import type { RendererDiagnostic, RendererDiagnosticCode } from "../types.ts";
 
@@ -40,12 +40,17 @@ export interface BlockDiagnosticInput {
 
 /**
  * Reports a diagnostic of this block. Call it from an effect, never while rendering (R2). The
- * returned function changes only when the document or the block id does.
+ * returned function changes only when the document or the block id does. The render context is read as
+ * OPTIONAL: a block rendered on its own (a story, a unit test, no `<DistillRenderer>` around it) has
+ * nowhere to report to, so the function does nothing instead of the block failing to render.
  */
 export function useBlockDiagnostic(blockId: string): (input: BlockDiagnosticInput) => void {
-  const { document, report } = useRenderContext();
+  const context = useContext(RenderContext);
+  const document = context?.document;
+  const report = context?.report;
   return useCallback(
     ({ code, field, message }: BlockDiagnosticInput) => {
+      if (document === undefined || report === undefined) return;
       const diagnostic: RendererDiagnostic = {
         code,
         severity: "warning",

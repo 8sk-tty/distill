@@ -12,13 +12,9 @@ import {
   sparklinePath,
 } from "../src/blocks/kpi-grid/logic.ts";
 import { makeProps, render } from "./blocks-simple-helpers.tsx";
-import { withRenderContext } from "./render-context-helper.tsx";
 
 const grid = (items: KpiItem[], options?: Parameters<typeof makeProps>[1]) =>
-  render(withRenderContext(<KpiGrid {...makeProps({ items }, options)} />)).replaceAll(
-    "&quot;",
-    '"',
-  );
+  render(<KpiGrid {...makeProps({ items }, options)} />).replaceAll("&quot;", '"');
 const cmp = (n: number) => ({ label: `c${n}`, value: n / 100, kind: "relative" as const });
 
 describe("comparisons: up to three", () => {
