@@ -42,6 +42,18 @@ export interface AxisPlan {
   format: Format | undefined;
 }
 
+/** One end of a Recharts axis domain: a number, `"auto"`, or a function of the data's own bound. */
+export type DomainEnd = number | "auto" | ((dataBound: number) => number);
+
+/**
+ * `axes[id].min / max` as a Recharts domain. A given side is exact. A side that is not given keeps Recharts' default
+ * `[0, "auto"]`: bars grow from zero, and data below zero still fits (the minimum is `min(0, dataMin)`, so a `max`-only
+ * axis does not clip negatives). `"auto"` on the minimum would start at the data minimum and shrink the bars.
+ */
+export function domainOf(axis: AxisPlan): [DomainEnd, DomainEnd] {
+  return [axis.min ?? ((dataMin: number) => Math.min(0, dataMin)), axis.max ?? "auto"];
+}
+
 export interface SeriesPlan {
   /** `bar` / `line` / `area`: the plain Recharts chart of that name. `composed`: mixed kinds or two axes. */
   kind: SeriesKind | "composed";

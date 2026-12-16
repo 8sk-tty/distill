@@ -2,7 +2,14 @@
 // axis + type. react-dom/server draws no SVG (A2), so the rules live in a pure plan (`planSeries`) that the plot only
 // renders; the plan is asserted here, and the drawn picture (axes on both sides, the tooltip) in e2e/tests/charts-ii.spec.ts.
 import { describe, expect, test } from "bun:test";
-import { axisOf, planSeries, seriesFormatOf, type SeriesPlan } from "../src/blocks/chart/plan.ts";
+import {
+  axisOf,
+  domainOf,
+  planSeries,
+  seriesFormatOf,
+  type AxisPlan,
+  type SeriesPlan,
+} from "../src/blocks/chart/plan.ts";
 import { readChartProps, withLineStacks } from "../src/blocks/chart/logic.ts";
 import { chartTooltip } from "../src/blocks/chart/tooltip.tsx";
 import { monthColumns, plotLabel, renderChart } from "./chart-render-helper.tsx";
@@ -262,5 +269,35 @@ describe("server render of a combination chart", () => {
     });
     expect(html).toContain('data-distill-chart="bar"');
     expect(plotLabel(html)).toBe("売上");
+  });
+});
+
+// The Y-axis domain handed to Recharts. A side the document did not give keeps Recharts' default behaviour: bars
+// grow from zero and data below zero still fits. A given side is exact.
+describe("domainOf", () => {
+  const axis = (a: Partial<AxisPlan>): AxisPlan => ({ id: "primary", ...a }) as AxisPlan;
+  const lower = (d: ReturnType<typeof domainOf>) => d[0] as (dataMin: number) => number;
+
+  test("no bounds: from zero, the top stays automatic", () => {
+    const d = domainOf(axis({}));
+    expect(d[1]).toBe("auto");
+    expect(typeof d[0]).toBe("function");
+    expect(lower(d)(30)).toBe(0);
+    expect(lower(d)(0)).toBe(0);
+  });
+
+  test("only max, with data below zero: the minimum follows the data, so negatives are not clipped", () => {
+    const d = domainOf(axis({ max: 200 }));
+    expect(d[1]).toBe(200);
+    expect(lower(d)(-40)).toBe(-40);
+  });
+
+  test("only min: the top stays automatic", () => {
+    expect(domainOf(axis({ min: 10 }))).toEqual([10, "auto"]);
+  });
+
+  test("both bounds are kept exactly", () => {
+    expect(domainOf(axis({ min: 0, max: 4 }))).toEqual([0, 4]);
+    expect(domainOf(axis({ min: -5, max: 5 }))).toEqual([-5, 5]);
   });
 });

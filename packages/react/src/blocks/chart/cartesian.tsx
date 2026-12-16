@@ -30,13 +30,7 @@ import {
   type ChartRow,
 } from "./logic.ts";
 import { annotationElements, referenceLineElements, type TextAnchor } from "./marks.tsx";
-import {
-  seriesFormatOf,
-  type AxisId,
-  type AxisPlan,
-  type MarksPlan,
-  type SeriesPlan,
-} from "./plan.ts";
+import { domainOf, seriesFormatOf, type AxisId, type MarksPlan, type SeriesPlan } from "./plan.ts";
 import { PlotBox } from "./plot-box.tsx";
 import { chartTooltip } from "./tooltip.tsx";
 
@@ -63,14 +57,6 @@ export interface CartesianPlotProps {
   label: string;
   plotRef: React.RefObject<HTMLDivElement | null>;
   yAxisWidth: number | undefined;
-}
-
-/**
- * `axes[id].min / max` as a Recharts domain. A side that is not given keeps Recharts' own default `[0, "auto"]`
- * (bars grow from zero); `"auto"` on the minimum would start at the data minimum and shrink the bars.
- */
-function domainOf(axis: AxisPlan): [number | "auto", number | "auto"] {
-  return [axis.min ?? 0, axis.max ?? "auto"];
 }
 
 export function CartesianPlot(p: CartesianPlotProps) {
