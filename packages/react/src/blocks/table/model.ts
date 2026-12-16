@@ -1,6 +1,7 @@
 // What the table draws, as one entry list, shared by the row view and the card view: data rows, the
 // group headings of an inline dataset, and the detail of the one open row (m3.md 3.11).
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
+import { RenderContext } from "../../renderer/context.ts";
 import type { Column, Row, RowState, SortSpec } from "../../types.ts";
 import { groupDiagnostics, useReportDiagnostics } from "./diagnostics.ts";
 import {
@@ -108,9 +109,12 @@ export function useDisplayModel(input: DisplayModelInput): {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [grouped, source.total, rows, allColumns, groupBy, showSubtotals, openIndex]);
 
+  // optional: a table rendered on its own has no document to look in (and nobody to report to)
+  const root = useContext(RenderContext)?.document.root;
   useReportDiagnostics(
     groupDiagnostics({
       blockId: input.blockId ?? "",
+      root,
       kind: source.kind,
       grouped: groupBy !== undefined,
       unmatched: built.unmatched,

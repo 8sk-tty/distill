@@ -1,6 +1,7 @@
 // Grouping of the table block (m3.md 3.11): heading rows with subtotals on inline data, the group value on the
 // first row only on ref data, and what print does with them.
 import { describe, expect, test } from "bun:test";
+import type { BlockNode } from "@8sk-tty/distill-schema";
 import { groupDiagnostics } from "../src/blocks/table/diagnostics.ts";
 import { ROW_HEIGHT_PX } from "../src/internal/constants.ts";
 import type { Row } from "../src/types.ts";
@@ -219,12 +220,22 @@ describe("print", () => {
 });
 
 describe("groupDiagnostics (what the block reports)", () => {
-  const base = { blockId: "t" };
-  test("ref data with a groupBy: table_group_ref_limited", () => {
+  // The table is the first child of a grid, which is the second child of the root: the parser's
+  // diagnostic path for it is ["root", "children", 1, "children", 0, ...].
+  const ok = (id: string, path: string, children: BlockNode[] = []): BlockNode =>
+    ({ status: "ok", path, block: { id, type: "grid" }, children }) as unknown as BlockNode;
+  const root = ok("root", "root", [
+    ok("other", "root.children[0]"),
+    ok("g", "root.children[1]", [ok("t", "root.children[1].children[0]")]),
+  ]);
+  const base = { blockId: "t", root };
+  const TABLE = ["root", "children", 1, "children", 0];
+
+  test("ref data with a groupBy: table_group_ref_limited, at the node path of the groupBy", () => {
     const out = groupDiagnostics({ ...base, kind: "ref", grouped: true, unmatched: [] });
     expect(out.map((d) => d.code)).toEqual(["table_group_ref_limited"]);
     expect(out[0]).toMatchObject({ severity: "warning", category: "semantic", blockId: "t" });
-    expect(out[0]!.path).toEqual(["blocks", "t", "props", "groupBy"]);
+    expect(out[0]!.path).toEqual([...TABLE, "props", "groupBy"]);
   });
   test("inline data with a groupBy and every subtotal matched: nothing", () => {
     expect(groupDiagnostics({ ...base, kind: "inline", grouped: true, unmatched: [] })).toEqual([]);
@@ -247,8 +258,33 @@ describe("groupDiagnostics (what the block reports)", () => {
     expect(out[1]!.message).toContain("null");
     expect(out[0]!.path).not.toEqual(out[1]!.path); // `report` dedupes by code and path
     // the path walks the document: `subtotals` is an array, so the entry is its index
-    expect(out[0]!.path).toEqual(["blocks", "t", "props", "groupBy", "subtotals", 1]);
-    expect(out[1]!.path).toEqual(["blocks", "t", "props", "groupBy", "subtotals", 3]);
+    expect(out[0]!.path).toEqual([...TABLE, "props", "groupBy", "subtotals", 1]);
+    expect(out[1]!.path).toEqual([...TABLE, "props", "groupBy", "subtotals", 3]);
+  });
+  test("the path starts at the root of the document, never at a made-up `blocks`", () => {
+    const out = groupDiagnostics({
+      ...base,
+      kind: "ref",
+      grouped: true,
+      unmatched: [{ index: 0, group: "x" }],
+    });
+    for (const d of out) expect(d.path[0]).toBe("root");
+  });
+  test("two tables never share a path (report() removes repeats by code + path)", () => {
+    const two = ok("root", "root", [ok("t", "root.children[0]"), ok("u", "root.children[1]")]);
+    const path = (blockId: string) =>
+      groupDiagnostics({ blockId, root: two, kind: "ref", grouped: true, unmatched: [] })[0]!.path;
+    expect(path("t")).not.toEqual(path("u"));
+  });
+  test("a table with no document root to look in: the path is the field below the block", () => {
+    const out = groupDiagnostics({
+      blockId: "t",
+      root: undefined,
+      kind: "ref",
+      grouped: true,
+      unmatched: [],
+    });
+    expect(out[0]!.path).toEqual(["props", "groupBy"]);
   });
   test("no groupBy: nothing, whatever the data", () => {
     expect(groupDiagnostics({ ...base, kind: "ref", grouped: false, unmatched: [] })).toEqual([]);
