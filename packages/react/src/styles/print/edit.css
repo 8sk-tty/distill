@@ -1,1 +1,16 @@
-/* Print rules for the edit UI (hidden in print). Owner: T7. Inside @layer distill.base like the rest of the print stylesheet (ADR 0003). */
+/*
+ * Print rules for the edit UI (m3.md 3.17). Owner: T7. Inside @layer distill.base like the rest of the print
+ * stylesheet (ADR 0003).
+ * The edit UI is never drawn in the print tree (`editable: false`, `target: "print"`), and the Ctrl+P snapshot
+ * renders the whole tree as `target: "print"`. This rule is the last guard for the path that does neither: the
+ * browser prints the live screen tree while a form is open (button print hides it by CSS, Ctrl+P re-renders).
+ * Scoped under `.ds-root` like every rule of the print stylesheet (css.test.ts checks it).
+ */
+@layer distill.base {
+  @media print {
+    .ds-root [data-distill-edit-actions],
+    .ds-root [data-distill-edit-form] {
+      display: none !important;
+    }
+  }
+}

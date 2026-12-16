@@ -1,4 +1,4 @@
-// useEditSlot reports `edit_handler_missing` once per DOCUMENT VERSION, not once per mount: the
+// useEditHandlerMissing (the diagnostic part of useEditSlot) reports `edit_handler_missing` once per DOCUMENT VERSION, not once per mount: the
 // reporter's dedupe resets with the version and frames keyed by path do not remount, so the effect
 // must re-run when the version changes. No DOM here, so the hook runs against a tiny dispatcher that
 // records the effects and re-runs one when its deps changed (React's own rule).
@@ -6,10 +6,9 @@ import { describe, expect, test } from "bun:test";
 import * as React from "react";
 import { reporterForVersion } from "../src/renderer/diagnostics.ts";
 import { RenderContext } from "../src/renderer/context.ts";
-import { useEditSlot } from "../src/renderer/edit-slot.tsx";
+import { useEditHandlerMissing } from "../src/renderer/edit-slot.tsx";
 import { InternalsContext } from "../src/renderer/internals.ts";
 import type { RendererDiagnostic } from "../src/types.ts";
-import type { OkBlockNode } from "@8sk-tty/distill-schema";
 
 const SHARED = (React as unknown as Record<string, { H: unknown }>)
   .__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE!;
@@ -20,11 +19,11 @@ interface Harness {
 
 /** A stand-in component, so the hook is called from a function the hooks lint rule accepts. */
 function Probe() {
-  useEditSlot({} as OkBlockNode);
+  useEditHandlerMissing();
   return null;
 }
 
-/** Runs `useEditSlot` like a mounted component: render() = one render + its effect commit. */
+/** Runs `useEditHandlerMissing` like a mounted component: render() = one render + its effect commit. */
 function mount(): Harness {
   let slots: { deps: readonly unknown[] | undefined }[] = [];
   let first = true;
@@ -59,7 +58,7 @@ function mount(): Harness {
   };
 }
 
-describe("useEditSlot: edit_handler_missing per document version", () => {
+describe("useEditHandlerMissing: edit_handler_missing per document version", () => {
   test("reports again when the document version changes, once per version", () => {
     const out: RendererDiagnostic[] = [];
     // the real reporter: deduped by code + path within a version, fresh for the next one
