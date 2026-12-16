@@ -9,6 +9,7 @@ import {
   legendPlacement,
   maxVisibleTicks,
   measureZoomedAxisWidth,
+  measureZoomedAxisWidths,
   printChartSize,
   printSizeKey,
   screenChartHeight,
@@ -23,7 +24,7 @@ import {
   uniqueTickValues,
   withLineStack,
   xFormatterKind,
-  yAxisField,
+  yAxisClass,
   zoomedAxisWidth,
 } from "../src/blocks/chart/logic.ts";
 import { PRINT_CHART } from "../src/internal/geometry.ts";
@@ -510,18 +511,36 @@ describe("measureZoomedAxisWidth: reading the rendered tick labels", () => {
   });
 });
 
-describe("yAxisField", () => {
-  const series = [{ field: "sales" }, { field: "churn" }, { field: "cost" }];
-  test("the first series that is shown: the Y axis follows its format", () => {
-    expect(yAxisField(series, [])).toBe("sales");
-    expect(yAxisField(series, ["sales"])).toBe("churn");
-    expect(yAxisField(series, ["sales", "churn"])).toBe("cost");
+describe("measureZoomedAxisWidths: one width per Y axis (a two-axis chart in print)", () => {
+  const tick = (layout: number, zoom: number) => ({
+    getBBox: () => ({ width: layout }),
+    getBoundingClientRect: () => ({ width: layout * zoom }),
   });
-  test("names that are no series are ignored", () => {
-    expect(yAxisField(series, ["ghost"])).toBe("sales");
+  /** A plot whose tick labels are found per selector, like the DOM: the query names the axis. */
+  const plotWith = (byAxis: Record<string, ReturnType<typeof tick>[]>) => ({
+    querySelectorAll: (selector: string) => {
+      const hit = Object.entries(byAxis).find(([id]) => selector.endsWith(`.${yAxisClass(id)}`));
+      return hit?.[1] ?? [];
+    },
   });
-  test("with everything hidden (no plot) or no series it falls back to the first, or an empty name", () => {
-    expect(yAxisField(series, ["sales", "churn", "cost"])).toBe("sales");
-    expect(yAxisField([], [])).toBe("");
+
+  test("each axis gets the width of its own widest label, not the widest of both", () => {
+    const plot = plotWith({
+      primary: [tick(70, 0.65), tick(52, 0.65)],
+      secondary: [tick(18, 0.65), tick(12, 0.65)],
+    });
+    expect(measureZoomedAxisWidths(plot, ["primary", "secondary"])).toEqual({
+      primary: 78,
+      secondary: 26,
+    });
+  });
+  test("an axis that is not zoomed, or has no labels, has no entry (its width stays automatic)", () => {
+    const plot = plotWith({ primary: [tick(70, 0.65)], secondary: [tick(18, 1)] });
+    expect(measureZoomedAxisWidths(plot, ["primary", "secondary"])).toEqual({ primary: 78 });
+    expect(measureZoomedAxisWidths(plotWith({}), ["primary", "secondary"])).toEqual({});
+  });
+  test("only the axes asked for are read", () => {
+    const plot = plotWith({ primary: [tick(70, 0.65)], secondary: [tick(18, 0.65)] });
+    expect(measureZoomedAxisWidths(plot, ["secondary"])).toEqual({ secondary: 26 });
   });
 });

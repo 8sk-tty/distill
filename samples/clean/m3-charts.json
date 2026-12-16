@@ -146,6 +146,48 @@
           "cost": 70
         }
       ]
+    },
+    "readings": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "week",
+          "label": "Week",
+          "type": "string"
+        },
+        {
+          "key": "score",
+          "label": "Score",
+          "type": "number"
+        },
+        {
+          "key": "delta",
+          "label": "Change",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "week": "w1",
+          "score": 20,
+          "delta": -37.3
+        },
+        {
+          "week": "w2",
+          "score": 45,
+          "delta": 12.5
+        },
+        {
+          "week": "w3",
+          "score": 63,
+          "delta": 48
+        },
+        {
+          "week": "w4",
+          "score": 87,
+          "delta": 71.6
+        }
+      ]
     }
   },
   "root": {
@@ -343,6 +385,105 @@
                   "field": "sales"
                 }
               ]
+            }
+          },
+          {
+            "id": "target-above",
+            "type": "chart",
+            "title": "Sales against a target above the data",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ],
+              "referenceLines": [
+                {
+                  "value": 250,
+                  "label": "Target 250",
+                  "tone": "positive"
+                }
+              ],
+              "alt": "Sales bars from 120 to 181 with a target line at 250, above every bar."
+            }
+          },
+          {
+            "id": "note-beyond-max",
+            "type": "chart",
+            "title": "A note beyond the axis maximum",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "line",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ],
+              "axes": {
+                "primary": {
+                  "min": 0,
+                  "max": 150
+                }
+              },
+              "annotations": [
+                {
+                  "x": "2026-01-01",
+                  "series": "sales",
+                  "text": "Start 120"
+                },
+                {
+                  "x": "2026-06-01",
+                  "series": "sales",
+                  "text": "Peak 181"
+                }
+              ],
+              "alt": "Sales line on an axis that stops at 150; June (181) is above it."
+            }
+          },
+          {
+            "id": "min-only",
+            "type": "chart",
+            "title": "An axis with only a minimum",
+            "dataset": "readings",
+            "props": {
+              "chartType": "line",
+              "x": "week",
+              "series": [
+                {
+                  "field": "score"
+                }
+              ],
+              "axes": {
+                "primary": {
+                  "min": 15
+                }
+              },
+              "alt": "Score line from 20 to 87 on an axis that starts exactly at 15."
+            }
+          },
+          {
+            "id": "max-only",
+            "type": "chart",
+            "title": "An axis with only a maximum",
+            "dataset": "readings",
+            "props": {
+              "chartType": "line",
+              "x": "week",
+              "series": [
+                {
+                  "field": "delta"
+                }
+              ],
+              "axes": {
+                "primary": {
+                  "max": 100
+                }
+              },
+              "alt": "Change line from -37.3 to 71.6 on an axis that ends exactly at 100."
             }
           }
         ]

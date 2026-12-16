@@ -368,7 +368,8 @@ export const descriptions: Readonly<Texts> = {
         }),
         ...fields(`${chartProps}/properties/annotations/items`, {
           x: "注釈を付ける横軸の値",
-          series: "注釈を付ける系列の `field`。省略時は先頭の系列",
+          series:
+            "注釈を付ける系列の `field`。省略時は系列に結び付けず、`x` の位置の帯の上端に付ける",
           text: "注釈の文章（1〜100 文字）",
         }),
         ...fields(series, {

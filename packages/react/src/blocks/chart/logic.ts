@@ -124,7 +124,32 @@ export function measureZoomedAxisWidth(ticks: ArrayLike<TickText>): number | und
   }
 }
 
-/** Height of the chart on screen (its width follows the frame). Fixed so it never collapses to 0. */
+/** The class on every tick label of one Y axis: the measured labels are told apart by axis, not by position. */
+export const yAxisClass = (id: string): string => `distill-chart-y-${id}`;
+
+/**
+ * One zoomed-out width per Y axis (`zoomedAxisWidth` of that axis' own tick labels). A two-axis chart has labels of
+ * different widths on each side, so each axis is sized by its own widest label. An axis that needs no correction
+ * (not zoomed, no labels, not measurable) has no entry and stays automatic.
+ */
+export function measureZoomedAxisWidths(
+  plot: { querySelectorAll: (selector: string) => ArrayLike<TickText> },
+  ids: readonly string[],
+): Record<string, number> {
+  const widths: Record<string, number> = {};
+  for (const id of ids) {
+    const width = measureZoomedAxisWidth(
+      plot.querySelectorAll(`.recharts-yAxis-tick-labels text.${yAxisClass(id)}`),
+    );
+    if (width !== undefined) widths[id] = width;
+  }
+  return widths;
+}
+
+/**
+ * The natural height of the chart on screen (its width follows the frame). The plot uses it as a `minHeight`, so it
+ * never collapses to 0 but can grow when the cell is stretched taller (see `plot-box.tsx`).
+ */
 export function screenChartHeight(tier: Tier): number {
   switch (tier) {
     case "narrow":
@@ -156,18 +181,6 @@ export function seriesColor(index: number, count: number = DEFAULT_SERIES_COLOR_
   const i = Math.max(0, Math.floor(index));
   const n = Math.max(1, Math.floor(count));
   return `var(--ds-series-${(i % n) + 1})`;
-}
-
-/**
- * The series whose format the Y axis uses (it has one scale): the first series that is switched on, so the axis
- * does not keep the format of a series that is no longer drawn. The first one when all are off (no plot then).
- */
-export function yAxisField(
-  series: readonly { field: string }[],
-  hidden: readonly string[],
-): string {
-  const shown = series.find((s) => !hidden.includes(s.field));
-  return (shown ?? series[0])?.field ?? "";
 }
 
 /** The number of colours the series cycle over, from the environment's palette. */
@@ -289,6 +302,17 @@ export function withLineStack(rows: readonly ChartRow[], fields: readonly string
   });
 }
 
+/**
+ * `withLineStack` once per group of line series that stack together (one group per axis, see `planSeries`): the groups
+ * do not add up to each other. Returns new rows.
+ */
+export function withLineStacks(
+  rows: readonly ChartRow[],
+  groups: readonly (readonly string[])[],
+): ChartRow[] {
+  return groups.reduce<ChartRow[]>((acc, fields) => withLineStack(acc, fields), [...rows]);
+}
+
 // ---------------------------------------------------------------------------
 // Quiet detection
 // ---------------------------------------------------------------------------
@@ -324,14 +348,19 @@ export function isInteractionMutation(record: {
 // Paint probe
 // ---------------------------------------------------------------------------
 
-const GROUP_SELECTOR: Record<SupportedChartType, string> = {
+/** What `isPainted` looks for: a plain chart type, or `composed` (bar, line and area series together, m3.md 3.10). */
+export type PaintedChartType = SupportedChartType | "composed";
+
+const GROUP_SELECTOR: Record<PaintedChartType, string> = {
+  composed: "g.recharts-bar, g.recharts-line, g.recharts-area",
   bar: "g.recharts-bar",
   line: "g.recharts-line",
   area: "g.recharts-area",
   pie: "g.recharts-pie",
   donut: "g.recharts-pie",
 };
-const SHAPE_SELECTOR: Record<SupportedChartType, string> = {
+const SHAPE_SELECTOR: Record<PaintedChartType, string> = {
+  composed: ".recharts-bar-rectangle, .recharts-line-curve, .recharts-area-area",
   bar: ".recharts-bar-rectangle",
   line: ".recharts-line-curve",
   area: ".recharts-area-area",
@@ -351,7 +380,7 @@ export interface PaintProbeSurface {
  */
 export function isPainted(
   root: { querySelector(selector: string): PaintProbeSurface | null },
-  chartType: SupportedChartType,
+  chartType: PaintedChartType,
   seriesCount: number,
   expectShapes: boolean,
 ): boolean {
@@ -377,8 +406,20 @@ export const TICK = { fill: MUTED, fontSize: 12 } as const;
 export interface ChartProps {
   chartType: string;
   x: string;
-  series: { field: string; label?: string | undefined; format?: Format | undefined }[];
+  series: {
+    field: string;
+    label?: string | undefined;
+    format?: Format | undefined;
+    /** Combination chart: the series' own kind (default: the chartType). */
+    type?: "bar" | "line" | "area" | undefined;
+    /** Two axes: which one the series is read on (default primary). */
+    axis?: "primary" | "secondary" | undefined;
+  }[];
   stacked: boolean;
+  /** Per-axis options. Only an axis a drawn series uses is drawn at all. */
+  axes: { primary?: AxisOptions | undefined; secondary?: AxisOptions | undefined };
+  referenceLines: ReferenceLineProp[];
+  annotations: AnnotationProp[];
   /** pie / donut: the column that holds the percent of each slice (never computed here). */
   percentField: string | undefined;
   /** donut: a number the document puts in the middle; `value: null` (the schema allows it) shows the missing-value mark. */
@@ -389,6 +430,63 @@ export interface ChartProps {
   alt: string | undefined;
 }
 
+export interface AxisOptions {
+  label?: string | undefined;
+  format?: Format | undefined;
+  min?: number | undefined;
+  max?: number | undefined;
+}
+
+export interface ReferenceLineProp {
+  axis: "x" | "primary" | "secondary";
+  value: number | string;
+  label?: string | undefined;
+  tone: "neutral" | "positive" | "negative" | "warning";
+}
+
+export interface AnnotationProp {
+  x: string | number;
+  series?: string | undefined;
+  text: string;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+const finite = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) ? v : undefined;
+
+function readAxisOptions(raw: unknown): AxisOptions | undefined {
+  if (!isRecord(raw)) return undefined;
+  return {
+    label: typeof raw.label === "string" ? raw.label : undefined,
+    format: isRecord(raw.format) ? (raw.format as Format) : undefined,
+    min: finite(raw.min),
+    max: finite(raw.max),
+  };
+}
+
+function readReferenceLines(raw: unknown): ReferenceLineProp[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((r): ReferenceLineProp[] => {
+    if (!isRecord(r)) return [];
+    const v = r.value;
+    if (!(typeof v === "string" || (typeof v === "number" && Number.isFinite(v)))) return [];
+    const axis = r.axis === "x" || r.axis === "secondary" ? r.axis : "primary";
+    const tone =
+      r.tone === "positive" || r.tone === "negative" || r.tone === "warning" ? r.tone : "neutral";
+    return [{ axis, value: v, label: typeof r.label === "string" ? r.label : undefined, tone }];
+  });
+}
+
+function readAnnotations(raw: unknown): AnnotationProp[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((a): AnnotationProp[] => {
+    if (!isRecord(a) || typeof a.text !== "string") return [];
+    if (typeof a.x !== "string" && typeof a.x !== "number") return [];
+    return [{ x: a.x, series: typeof a.series === "string" ? a.series : undefined, text: a.text }];
+  });
+}
+
 /** `block.props` is validated by the schema parser; stay defensive because the type here is `unknown`. */
 export function readChartProps(raw: unknown): ChartProps {
   const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -397,6 +495,11 @@ export function readChartProps(raw: unknown): ChartProps {
     x: typeof p.x === "string" ? p.x : "",
     series: Array.isArray(p.series) ? (p.series as ChartProps["series"]) : [],
     stacked: p.stacked === true,
+    axes: isRecord(p.axes)
+      ? { primary: readAxisOptions(p.axes.primary), secondary: readAxisOptions(p.axes.secondary) }
+      : {},
+    referenceLines: readReferenceLines(p.referenceLines),
+    annotations: readAnnotations(p.annotations),
     percentField: typeof p.percentField === "string" ? p.percentField : undefined,
     centerValue: readCenterValue(p.centerValue),
     alt: typeof p.alt === "string" ? p.alt : undefined,
