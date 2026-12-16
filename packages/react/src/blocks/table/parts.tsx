@@ -390,6 +390,7 @@ export function FailedRow({
           <span>{messages.error}</span>
           <button
             type="button"
+            data-distill-retry=""
             onClick={onRetry}
             className="ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:underline ds:[font:inherit]"
             // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding.
@@ -430,6 +431,7 @@ export function RetryButton({ onClick, children }: { onClick: () => void; childr
   return (
     <button
       type="button"
+      data-distill-retry=""
       onClick={onClick}
       className={`ds:mx-auto ds:block ds:cursor-pointer ds:appearance-none ds:rounded-md ds:border ds:border-solid ds:border-border ds:bg-transparent ds:px-4 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS}`}
       style={{ minHeight: MIN_TOUCH_TARGET_PX }}

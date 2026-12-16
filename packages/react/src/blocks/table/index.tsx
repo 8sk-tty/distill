@@ -280,6 +280,7 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
       data={data}
       width={width}
       reportSettled={reportSettled}
+      messages={messages}
     >
       {displayState(data) === "loading" ? (
         <Loading messages={messages} />
@@ -330,6 +331,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       data={data}
       width={width}
       reportSettled={reportSettled}
+      messages={messages}
     >
       {waiting ? (
         <Loading messages={messages} density={view.density} />
@@ -441,6 +443,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       data={data}
       width={width}
       reportSettled={reportSettled}
+      messages={messages}
     >
       {body}
     </TableRoot>
