@@ -10,9 +10,10 @@ import { isPageBreak } from "./switch-logic.ts";
 
 /**
  * The extra style of a cell on the dashboard at medium / wide (`scales`; m3.md 3.16): `grid-row: span N`
- * for `rowSpan`, and `minHeight` as the cell's minimum height plus `--ds-block-min-height` for the block
- * inside. Every cell of such a grid writes the variable (`0px` without a value), because a custom property
- * inherits and a nested block must not take its parent's. A cell that is taller than its content
+ * for `rowSpan`, and `minHeight` as the cell's minimum height plus `--ds-block-min-height` (set here, on
+ * the cell, and nowhere else; no block or stylesheet reads it yet, so today only the cell's own
+ * `min-height` has an effect). Every cell of such a grid writes the variable (`0px` without a value),
+ * because a custom property inherits and a nested block must not take its parent's. A cell that is taller than its content
  * becomes a one-track grid so the block frame inside stretches to the cell's height (the frame is a flex
  * column whose content area grows). Nothing is written when `scales` is false: report, narrow and print
  * (all three paths) are not touched, and there is no data attribute for either value.

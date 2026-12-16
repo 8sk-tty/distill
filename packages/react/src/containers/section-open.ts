@@ -5,12 +5,20 @@
  *
  * WHICH ONE WINS, `defaultOpen` or `state.openSections` (`isSectionOpen`):
  *  1. Outside a group: the state entry (a boolean) when there is one, else `defaultOpen` (default true).
- *  2. In an `accordionGroup` (a group spans the whole document): if any member has a `true` entry, the
- *     first such member in document order is the open one and every other member is closed, whatever
- *     its own entry or `defaultOpen`. Otherwise a member with a `false` entry is closed, and of the
- *     rest only the first `defaultOpen` member in document order is open.
- *  The static default ("the first defaultOpen member of a group") reads the document only, never the
- *  state: closing the open member must not open the next `defaultOpen` sibling.
+ *  2. In an `accordionGroup` (a group spans the whole document): among the members that RENDER (below),
+ *     if any has a `true` entry, the first such member in document order is the open one, together with the
+ *     members of the group inside it (a `true` entry nested in it) and those around it (its ancestors, which
+ *     must be open for it to show); every other member is closed, whatever its own entry or `defaultOpen`.
+ *     Otherwise a member with a `false` entry is closed, and of the rest only the first `defaultOpen` member
+ *     in document order is open.
+ *  The static default ("the first defaultOpen member of a group") never reads the state entries: closing the
+ *  open member must not open the next `defaultOpen` sibling.
+ *
+ * MEMBERS THAT RENDER. With a `view` (`{ mode, tier }`, what `Section` passes) a group counts only the
+ * members that are drawn there: not a block hidden for the mode or by `layout.<tier>.hidden`, not a section
+ * with nothing to show, not an unselected switch candidate (`state.switch`, or `printAs` in report mode).
+ * Without a view every member counts. `applyOpenSection` has no view (the renderer state calls it with the
+ * document only), so it never relies on the default of a view: see its comment.
  *
  * `ctx.openSectionFor(sectionId, defaultOpen)` of the render context is NOT this function: it is the
  * plain "state entry, else this default" reader, with no knowledge of groups. The `Section` component
@@ -20,14 +28,18 @@
  * Lookup tables are `Map`s keyed by ids that come from the document, never plain objects.
  */
 import type { BlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
-import type { DistillState } from "../types.ts";
+import type { EffectiveMode } from "../internal/contracts.ts";
+import { visibleNodes } from "../layout/visible.ts";
+import type { DistillState, Tier } from "../types.ts";
+import { isStaticOutput, rendersNothing, resolveSwitch } from "./switch-logic.ts";
+import type { Control, PrintAs } from "./switch-logic.ts";
 
 interface Collapsible {
   id: string;
   group: string | undefined;
   defaultOpen: boolean;
-  /** Whether this section is open when the state says nothing (the document alone decides). */
-  openByDefault: boolean;
+  /** Ids of the collapsible sections that contain this one (any group), outermost first. */
+  ancestors: readonly string[];
 }
 
 interface Collected {
@@ -35,6 +47,12 @@ interface Collected {
   byId: ReadonlyMap<string, Collapsible>;
   /** Members of each group, in document order. */
   groups: ReadonlyMap<string, readonly Collapsible[]>;
+}
+
+/** Where a section is drawn: decides which members of its group render. */
+export interface SectionView {
+  mode: EffectiveMode;
+  tier: Tier;
 }
 
 const cache = new WeakMap<BlockNode, Collected>();
@@ -57,38 +75,36 @@ function collect(root: BlockNode): Collected {
   if (hit) return hit;
   const byId = new Map<string, Collapsible>();
   const members = new Map<string, Collapsible[]>();
-  const visit = (node: BlockNode): void => {
+  const visit = (node: BlockNode, ancestors: readonly string[]): void => {
     if (node.status !== "ok") return;
     const found = collapsibleBlock(node);
+    let inside = ancestors;
     if (found && !byId.has(found.block.id)) {
       const { props } = found;
-      const group = typeof props.accordionGroup === "string" ? props.accordionGroup : undefined;
-      const defaultOpen = props.defaultOpen !== false;
       const entry: Collapsible = {
         id: found.block.id,
-        group,
-        defaultOpen,
-        openByDefault: defaultOpen,
+        group: typeof props.accordionGroup === "string" ? props.accordionGroup : undefined,
+        defaultOpen: props.defaultOpen !== false,
+        ancestors,
       };
       byId.set(entry.id, entry);
-      if (group !== undefined) {
-        const list = members.get(group) ?? [];
-        // The first defaultOpen member of a group is the only one open by default.
-        entry.openByDefault = defaultOpen && !list.some((m) => m.defaultOpen);
+      if (entry.group !== undefined) {
+        const list = members.get(entry.group) ?? [];
         list.push(entry);
-        members.set(group, list);
+        members.set(entry.group, list);
       }
+      inside = [...ancestors, entry.id];
     }
-    for (const child of node.children) visit(child);
+    for (const child of node.children) visit(child, inside);
   };
-  visit(root);
+  visit(root, []);
   const collected: Collected = { byId, groups: members };
   cache.set(root, collected);
   return collected;
 }
 
 /** What this file reads of the renderer state. */
-type OpenState = Pick<DistillState, "openSections">;
+type OpenState = Pick<DistillState, "openSections"> & Partial<Pick<DistillState, "switch">>;
 
 const entryOf = (state: OpenState, id: string): boolean | undefined => {
   const raw: unknown =
@@ -98,24 +114,96 @@ const entryOf = (state: OpenState, id: string): boolean | undefined => {
   return typeof raw === "boolean" ? raw : undefined;
 };
 
-/** Whether the section shows its content. An id that is not a collapsible section is always open. */
-export function isSectionOpen(root: BlockNode, state: OpenState, sectionId: string): boolean {
-  const { byId, groups } = collect(root);
-  const section = byId.get(sectionId);
-  if (!section) return true;
-  const own = entryOf(state, sectionId);
-  if (section.group === undefined) return own ?? section.defaultOpen;
-  const winner = groups.get(section.group)?.find((m) => entryOf(state, m.id) === true);
-  if (winner) return winner.id === sectionId;
-  return own === undefined ? section.openByDefault : own;
+/**
+ * The ids of the collapsible sections that render in `view`: the same rules the components use, so the
+ * accordion counts what is on screen. Not cached: it reads the switch selection of the state, and a group
+ * has a handful of members.
+ */
+function renderedSections(root: BlockNode, state: OpenState, view: SectionView): Set<string> {
+  const { mode, tier } = view;
+  const isStatic = isStaticOutput(mode, "screen");
+  const found = new Set<string>();
+  const walk = (node: BlockNode): void => {
+    if (node.status !== "ok" || rendersNothing(node, mode, isStatic, tier)) return;
+    if (collapsibleBlock(node)) found.add(node.block.id);
+    if (node.block.type !== "switch") {
+      for (const child of node.children) walk(child);
+      return;
+    }
+    const id = node.block.id;
+    const output = resolveSwitch({
+      childNodes: visibleNodes(node.children, mode, tier),
+      allChildren: node.children,
+      mode,
+      tier,
+      isStatic,
+      props: node.block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
+      stateId: state.switch && Object.hasOwn(state.switch, id) ? state.switch[id] : undefined,
+    });
+    for (const cell of output?.plan.cells ?? []) walk(cell.candidate.node);
+  };
+  walk(root);
+  return found;
+}
+
+/** Whether `section` is open, given the group members that render (document order). */
+function openInGroup(
+  section: Collapsible,
+  members: readonly Collapsible[],
+  state: OpenState,
+): boolean {
+  const own = entryOf(state, section.id);
+  if (!members.includes(section)) return own ?? section.defaultOpen;
+  const trues = members.filter((m) => entryOf(state, m.id) === true);
+  const [first] = trues;
+  if (first) {
+    // The first `true` and the `true` entries nested one inside the other below it: one open chain.
+    const chain = [first];
+    for (const t of trues.slice(1)) {
+      if (t.ancestors.includes(chain[chain.length - 1]!.id)) chain.push(t);
+    }
+    if (chain.includes(section)) return true;
+    // A member around the open one is open (its content is what shows), unless its entry says otherwise.
+    return first.ancestors.includes(section.id) && own !== false;
+  }
+  if (own !== undefined) return own;
+  return members.find((m) => m.defaultOpen) === section;
 }
 
 /**
- * Sets `openSections[sectionId]`. Opening a section of an accordion group writes an explicit `false`
- * for every other member that holds a `true` or is open by default, so neither a stale entry nor
- * `defaultOpen` can keep a sibling open. Closing writes the section's own `false`, plus a `false` for a
- * member that is open by default and was only shut by this section's `true`. Returns the same
- * object when nothing changes, and when `sectionId` is not a collapsible section of the document.
+ * Whether the section shows its content. An id that is not a collapsible section is always open. Pass the
+ * `view` the section is drawn in so an accordion group counts only the members that render there.
+ */
+export function isSectionOpen(
+  root: BlockNode,
+  state: OpenState,
+  sectionId: string,
+  view?: SectionView,
+): boolean {
+  const { byId, groups } = collect(root);
+  const section = byId.get(sectionId);
+  if (!section) return true;
+  if (section.group === undefined) return entryOf(state, sectionId) ?? section.defaultOpen;
+  const all = groups.get(section.group) ?? [];
+  const drawn = view ? renderedSections(root, state, view) : undefined;
+  return openInGroup(section, drawn ? all.filter((m) => drawn.has(m.id)) : all, state);
+}
+
+/**
+ * Sets `openSections[sectionId]`. It has no view (the renderer calls it with the document only), so what
+ * it writes must hold at every width and selection:
+ * - Opening a section of an accordion group writes an explicit `false` for every other member that holds a
+ *   `true` or has `defaultOpen` and no entry. Not only the first `defaultOpen` member: which one is first
+ *   depends on what renders, and a member that is hidden or unselected now comes back later.
+ * - Closing a member that held a `true` does the same, so the members it had shut do not reappear. Closing
+ *   any other member writes only its own `false`.
+ * - Ancestors and descendants of the section in the same group are left as they are: an ancestor has to stay
+ *   open around the section, and a descendant that is open stays open inside it (`isSectionOpen` reads the
+ *   chain).
+ * It returns the same object when the entries already hold what it would write, and when `sectionId` is not
+ * a collapsible section of the document. It never decides from a default: the same entry can be the default
+ * in one view and not in another, and a click on a section that is shut on screen must always take effect.
+ * The entries are built with `Object.fromEntries`, so an id named `__proto__` is an own entry.
  */
 export function applyOpenSection(
   state: DistillState,
@@ -126,18 +214,26 @@ export function applyOpenSection(
   const { byId, groups } = collect(document.root);
   const section = byId.get(sectionId);
   if (!section) return state;
-  if (isSectionOpen(document.root, state, sectionId) === open) return state;
-  const next: Record<string, boolean> = { ...state.openSections, [sectionId]: open };
-  if (section.group !== undefined)
+  const entries = new Map<string, boolean>();
+  for (const [key, value] of Object.entries(state.openSections ?? {})) {
+    if (typeof value === "boolean") entries.set(key, value);
+  }
+  let changed = false;
+  const write = (id: string, value: boolean) => {
+    if (entryOf(state, id) !== value) changed = true;
+    entries.set(id, value);
+  };
+  const heldOpen = entryOf(state, sectionId) === true;
+  write(sectionId, open);
+  if (section.group !== undefined && (open || heldOpen))
     for (const member of groups.get(section.group) ?? []) {
       if (member.id === sectionId) continue;
+      if (member.ancestors.includes(sectionId) || section.ancestors.includes(member.id)) continue;
       const entry = entryOf(state, member.id);
-      // Written for every other member that the static default would open (or that holds a `true`), not
-      // only for those open right now: such a member is shut by the group rule alone, so without its own
-      // `false` it comes back as soon as the section that shuts it is closed again.
-      if (entry === true || (entry === undefined && member.openByDefault)) next[member.id] = false;
+      if (entry === true || (entry === undefined && member.defaultOpen)) write(member.id, false);
     }
-  return { ...state, openSections: next };
+  if (!changed) return state;
+  return { ...state, openSections: Object.fromEntries(entries) };
 }
 
 /**

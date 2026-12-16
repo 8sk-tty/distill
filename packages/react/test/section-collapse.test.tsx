@@ -4,10 +4,11 @@
  * counted for ready), yet numbering is unchanged. In print (all three paths have `target === "print"`)
  * every section is open and has a plain heading, no button.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DistillRenderer } from "../src/index.ts";
 import type { DistillState } from "../src/index.ts";
+import * as tierModule from "../src/layout/tier.ts";
 import type { Mode } from "../src/types.ts";
 
 const md = (id: string) => ({ id, type: "markdown", props: { content: id } });
@@ -173,6 +174,31 @@ describe("a collapsible section without a title", () => {
     const markup = html(doc);
     expect(has(markup, "a-text")).toBe(true);
     expect(buttons(markup)).toHaveLength(0);
+  });
+});
+
+describe("accordion group: only the members that render count", () => {
+  const hiddenNarrow = { layout: { narrow: { hidden: true } } };
+  const doc = documentOf(
+    { ...section("first", { collapsible: true, accordionGroup: "g" }), ...hiddenNarrow },
+    section("second", { collapsible: true, accordionGroup: "g" }),
+  );
+
+  test("wide: the first member is the open one", () => {
+    const markup = html(doc);
+    expect([has(markup, "first-text"), has(markup, "second-text")]).toEqual([true, false]);
+  });
+
+  test("narrow: the first member is hidden, so the one that is drawn starts open", () => {
+    const stub = spyOn(tierModule, "useTier").mockImplementation(() => "narrow");
+    try {
+      const markup = html(doc);
+      expect(markup).not.toContain('data-distill-block="first-text"');
+      expect(has(markup, "second-text")).toBe(true);
+      expect(buttons(markup).join("")).toContain('aria-expanded="true"');
+    } finally {
+      stub.mockRestore();
+    }
   });
 });
 

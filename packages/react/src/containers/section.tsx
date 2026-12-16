@@ -8,7 +8,8 @@
  * (`aria-expanded`, `aria-controls`, at least 44px tall) and the children sit in a `role="region"` wrapper.
  * A closed section keeps its heading and its number, and the wrapper stays (so `aria-controls` stays
  * valid) but is `hidden` and mounts nothing: its blocks are not drawn and not counted for ready. Open
- * or closed is `isSectionOpen` (`section-open.ts`: state, then `defaultOpen`, then the accordion group).
+ * or closed is `isSectionOpen` (`section-open.ts`: state, then `defaultOpen`, then the accordion group,
+ * which counts only the members that render at this mode / tier / switch selection).
  * In print (all three paths have `target === "print"`) every section is open and the heading is plain
  * text with no button; the wrapper keeps its shape so the tree does not remount between screen and print.
  * A collapsible section with no title has nothing to click, so it is always open. The heading stays a
@@ -74,7 +75,10 @@ export function Section(
   const Heading = `h${level}` as const;
   const collapsible = block.props?.collapsible === true && title !== undefined;
   const printing = ctx.target === "print";
-  const open = !collapsible || printing || isSectionOpen(ctx.document.root, ctx.state, block.id);
+  const open =
+    !collapsible ||
+    printing ||
+    isSectionOpen(ctx.document.root, ctx.state, block.id, { mode: ctx.mode, tier: ctx.tier });
   const label = number ? `${number.join(".")} ${title}` : title;
   const body: ReactNode = (
     <SectionReactContext.Provider value={inner}>

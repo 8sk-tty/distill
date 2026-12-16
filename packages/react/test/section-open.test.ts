@@ -17,7 +17,12 @@ const st = (openSections?: Record<string, boolean>): State => ({
 });
 
 type Raw = Record<string, unknown>;
-const md = (id: string): Raw => ({ id, type: "markdown", props: { content: id } });
+const md = (id: string, extra: Raw = {}): Raw => ({
+  id,
+  type: "markdown",
+  props: { content: id },
+  ...extra,
+});
 const sec = (id: string, children: Raw[], props: Raw = {}, extra: Raw = {}): Raw => ({
   id,
   type: "section",
@@ -33,6 +38,15 @@ const parse = (children: Raw[]): ParsedDocument =>
     root: { id: "root", type: "grid", children },
   });
 const open = (doc: ParsedDocument, state: State, id: string) => isSectionOpen(doc.root, state, id);
+const WIDE = { mode: "dashboard", tier: "wide" } as const;
+const NARROW = { mode: "dashboard", tier: "narrow" } as const;
+const REPORT = { mode: "report", tier: "wide" } as const;
+const openAt = (
+  doc: ParsedDocument,
+  state: State,
+  id: string,
+  view: { mode: "dashboard" | "report"; tier: "narrow" | "medium" | "wide" },
+) => isSectionOpen(doc.root, state, id, view);
 
 // a (default open) / b (default open) / c (default closed) share a group; z is alone and closed.
 const accordion = () =>
@@ -137,8 +151,9 @@ describe("applyOpenSection", () => {
   test("opening writes the section and an explicit false for every other member that is open", () => {
     const doc = accordion();
     const next = applyOpenSection(st(), doc, "c", true);
-    // `a` is open only by default: it must be written, or defaultOpen would be the only thing closing it.
-    expect(next.openSections).toEqual({ a: false, c: true });
+    // `a` and `b` are `defaultOpen`: whichever of them renders first is open by default at this width, so
+    // both are written (a hidden or unselected `a` would otherwise hand the default to `b` later).
+    expect(next.openSections).toEqual({ a: false, b: false, c: true });
     expect(["a", "b", "c"].map((id) => open(doc, next, id))).toEqual([false, false, true]);
   });
 
@@ -151,7 +166,7 @@ describe("applyOpenSection", () => {
   test("opening keeps unrelated entries and does not touch other groups or ungrouped sections", () => {
     const doc = accordion();
     const next = applyOpenSection(st({ z: true }), doc, "c", true);
-    expect(next.openSections).toEqual({ z: true, a: false, c: true });
+    expect(next.openSections).toEqual({ z: true, a: false, b: false, c: true });
   });
 
   test("closing writes only the section's own false", () => {
@@ -165,7 +180,7 @@ describe("applyOpenSection", () => {
     const doc = accordion();
     // a host-supplied state: c is open, a was never written (it is shut by the group rule alone)
     const next = applyOpenSection(st({ c: true }), doc, "c", false);
-    expect(next.openSections).toEqual({ a: false, c: false });
+    expect(next.openSections).toEqual({ a: false, b: false, c: false });
     expect(["a", "b", "c"].map((id) => open(doc, next, id))).toEqual([false, false, false]);
   });
 
@@ -179,16 +194,34 @@ describe("applyOpenSection", () => {
     }
   });
 
-  test("returns the SAME state object when nothing changes", () => {
+  test("returns the SAME state object when the entries already say so", () => {
     const doc = accordion();
-    const state: State = st({ c: true, a: false });
+    const state: State = st({ c: true, a: false, b: false });
     expect(applyOpenSection(state, doc, "c", true)).toBe(state);
-    // already open by default; opening it again changes nothing
-    const fresh: State = st();
-    expect(applyOpenSection(fresh, doc, "a", true)).toBe(fresh);
-    // already closed by default
-    expect(applyOpenSection(fresh, doc, "z", false)).toBe(fresh);
     expect(applyOpenSection(state, doc, "a", false)).toBe(state);
+  });
+
+  test("a missing entry is written even when the document alone says the same (the state never guesses a view)", () => {
+    const doc = accordion();
+    expect(applyOpenSection(st(), doc, "z", false).openSections).toEqual({ z: false });
+  });
+
+  test("a click that shuts a section the document alone calls closed is never swallowed", () => {
+    // `h` is first in the group and open by default, but not drawn at a narrow width: `m` is the one open
+    // on screen there. Closing `m` must write something, whatever `h` would be without the view.
+    const doc = parse([
+      sec(
+        "h",
+        [md("h1")],
+        { collapsible: true, accordionGroup: "g" },
+        { layout: { narrow: { hidden: true } } },
+      ),
+      sec("m", [md("m1")], { collapsible: true, accordionGroup: "g" }),
+    ]);
+    expect(openAt(doc, st(), "m", NARROW)).toBe(true);
+    const next = applyOpenSection(st(), doc, "m", false);
+    expect(next.openSections).toEqual({ m: false });
+    expect(openAt(doc, next, "m", NARROW)).toBe(false);
   });
 
   test("an id that is not a collapsible section is ignored (same object)", () => {
@@ -257,5 +290,155 @@ describe("openPathFor / applyOpenPath", () => {
     ]);
     const next = applyOpenPath(st(), doc, "b1");
     expect([open(doc, next, "a"), open(doc, next, "b")]).toEqual([false, true]);
+  });
+});
+
+// A group counts the members that are drawn at this mode / tier / switch selection (review of 29b7a05, #1).
+describe("isSectionOpen: a group counts only the members that render", () => {
+  const hiddenNarrow = { layout: { narrow: { hidden: true } } };
+  const group = { collapsible: true, accordionGroup: "g" };
+
+  test("a member hidden at this tier does not take the group's default open", () => {
+    const doc = parse([sec("h", [md("h1")], group, hiddenNarrow), sec("m", [md("m1")], group)]);
+    expect([openAt(doc, st(), "h", WIDE), openAt(doc, st(), "m", WIDE)]).toEqual([true, false]);
+    // narrow: `h` is not drawn, so the visible group still starts with one open
+    expect(openAt(doc, st(), "m", NARROW)).toBe(true);
+  });
+
+  test("a member hidden for the mode (`visibility`) does not take the default either", () => {
+    const doc = parse([
+      sec("r", [md("r1")], group, { visibility: ["report"] }),
+      sec("d", [md("d1")], group),
+    ]);
+    expect(openAt(doc, st(), "d", WIDE)).toBe(true);
+    expect(openAt(doc, st(), "r", REPORT)).toBe(true);
+    expect(openAt(doc, st(), "d", REPORT)).toBe(false);
+  });
+
+  test("a `true` entry of a member that is not drawn does not close the drawn ones", () => {
+    const doc = parse([sec("m", [md("m1")], group), sec("h", [md("h1")], group, hiddenNarrow)]);
+    expect(openAt(doc, st({ h: true }), "m", NARROW)).toBe(true);
+    expect(openAt(doc, st({ h: true }), "m", WIDE)).toBe(false);
+  });
+
+  test("a section that renders nothing (all its blocks hidden) is not a member either", () => {
+    const empty = sec("e", [md("e1", hiddenNarrow)], group);
+    const doc = parse([empty, sec("m", [md("m1")], group)]);
+    expect(openAt(doc, st(), "m", NARROW)).toBe(true);
+    expect(openAt(doc, st(), "m", WIDE)).toBe(false);
+  });
+
+  // switch candidates: only the selected one is drawn on screen (report: `printAs` decides)
+  const withSwitch = () =>
+    parse([
+      {
+        id: "sw",
+        type: "switch",
+        props: { control: "tabs" },
+        children: [
+          sec("s1", [md("s1x")], { ...group, defaultOpen: false }),
+          sec("s2", [md("s2x")], group),
+        ],
+      },
+      sec("x", [md("xx")], group),
+    ]);
+  const picked = (id: string): State => ({ ...st(), switch: { sw: id } });
+
+  test("an unselected switch candidate does not take the default: the visible group has one open", () => {
+    const doc = withSwitch();
+    // s1 is selected (the first usable candidate) and closed; s2 is not drawn, so `x` is the default
+    expect(["s1", "x"].map((id) => openAt(doc, st(), id, WIDE))).toEqual([false, true]);
+  });
+
+  test("selecting the other candidate moves the default to it", () => {
+    const doc = withSwitch();
+    expect(["s2", "x"].map((id) => openAt(doc, picked("s2"), id, WIDE))).toEqual([true, false]);
+  });
+
+  test("a `true` entry of an unselected candidate does not close the drawn members", () => {
+    const doc = withSwitch();
+    expect(openAt(doc, { ...st({ s2: true }), switch: {} }, "x", WIDE)).toBe(true);
+  });
+
+  test("in report mode `printAs: all` draws every candidate, so all of them count", () => {
+    const doc = withSwitch();
+    // s1 (defaultOpen false) and s2 are both drawn: s2 is the first default, x is not
+    expect(["s2", "x"].map((id) => openAt(doc, st(), id, REPORT))).toEqual([true, false]);
+  });
+
+  test("without a view every member counts (document-only reading)", () => {
+    const doc = parse([sec("h", [md("h1")], group, hiddenNarrow), sec("m", [md("m1")], group)]);
+    expect([open(doc, st(), "h"), open(doc, st(), "m")]).toEqual([true, false]);
+  });
+});
+
+// Nested members of one group (review of 29b7a05, #2): the ancestor must stay open around the one opened.
+describe("nested sections that share an accordion group", () => {
+  const group = { collapsible: true, accordionGroup: "g" };
+  const nested = () =>
+    parse([
+      sec("outer", [md("o1"), sec("inner", [md("deep")], { ...group, defaultOpen: false })], group),
+      sec("other", [md("t1")], { ...group, defaultOpen: false }),
+    ]);
+  const states = (doc: ParsedDocument, state: State) =>
+    ["outer", "inner", "other"].map((id) => open(doc, state, id));
+
+  test("opening the inner section keeps its ancestor open", () => {
+    const doc = nested();
+    const next = applyOpenSection(st(), doc, "inner", true);
+    expect(next.openSections).toEqual({ inner: true });
+    expect(states(doc, next)).toEqual([true, true, false]);
+  });
+
+  test("opening a section that is not related still closes the whole nest", () => {
+    const doc = nested();
+    const next = applyOpenSection(applyOpenSection(st(), doc, "inner", true), doc, "other", true);
+    expect(states(doc, next)).toEqual([false, false, true]);
+  });
+
+  test("opening the outer section leaves a descendant that is open as it is", () => {
+    const doc = nested();
+    const next = applyOpenSection(st({ outer: false, inner: true }), doc, "outer", true);
+    expect(next.openSections).toEqual({ outer: true, inner: true });
+    expect(states(doc, next)).toEqual([true, true, false]);
+  });
+
+  test("applyOpenPath shows a block deep in the nest", () => {
+    const doc = nested();
+    const next = applyOpenPath(st({ other: true }), doc, "deep");
+    expect(states(doc, next)).toEqual([true, true, false]);
+  });
+
+  test("two unrelated true entries inside the nest: the first still wins", () => {
+    const doc = parse([
+      sec("outer", [sec("i1", [md("a")], group), sec("i2", [md("b")], group)], group),
+    ]);
+    const state = st({ outer: true, i1: true, i2: true });
+    expect(["outer", "i1", "i2"].map((id) => open(doc, state, id))).toEqual([true, true, false]);
+  });
+});
+
+// `next[id] = false` on a plain object drops "__proto__" (review of 29b7a05, #3).
+describe("applyOpenSection with an id named __proto__", () => {
+  const group = { collapsible: true, accordionGroup: "g" };
+  const doc = () =>
+    parse([
+      sec("__proto__", [md("p1")], group),
+      sec("a", [md("a1")], { ...group, defaultOpen: false }),
+    ]);
+
+  test("the closed sibling is an own entry, so it is closed", () => {
+    const d = doc();
+    const next = applyOpenSection(st(), d, "a", true);
+    expect(Object.hasOwn(next.openSections ?? {}, "__proto__")).toBe(true);
+    expect(Object.getPrototypeOf(next.openSections)).toBe(Object.prototype);
+    expect([open(d, next, "__proto__"), open(d, next, "a")]).toEqual([false, true]);
+  });
+
+  test("the target itself can be named __proto__", () => {
+    const d = doc();
+    const next = applyOpenSection(st({ a: true }), d, "__proto__", true);
+    expect(Object.hasOwn(next.openSections ?? {}, "__proto__")).toBe(true);
+    expect([open(d, next, "__proto__"), open(d, next, "a")]).toEqual([true, false]);
   });
 });

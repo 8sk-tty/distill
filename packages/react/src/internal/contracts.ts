@@ -169,7 +169,12 @@ export interface RenderContextValue {
    * decides what else changes (an `accordionGroup` closes its siblings).
    */
   setOpenSection(sectionId: string, open: boolean): void;
-  /** Whether the section is open: state `openSections` first, else `defaultOpen`. */
+  /**
+   * A plain per-section query: the `openSections` entry of this id, else the `defaultOpen` you pass. It
+   * knows nothing of accordion groups, nesting or what renders, so it does not say whether a section is
+   * shown. Use `isSectionOpen` (containers/section-open.ts) for that, and `openPathFor` + `setOpenSection`
+   * to reveal a block.
+   */
   openSectionFor(sectionId: string, defaultOpen: boolean): boolean;
   /**
    * The DOM id of a block (A-7), or undefined for an unknown id and always in the print tree
