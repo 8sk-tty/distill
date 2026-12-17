@@ -14,9 +14,9 @@ describe("clampTickX", () => {
   });
 
   test("a label that fits keeps the place Recharts gave it (darwin: x 666.38, 65.73 wide, right edge 699.25)", () => {
-    expect(clampTickX({ x: 666.3828125, width: 65.734375, anchor: "middle", chartWidth: 702 })).toBe(
-      666.3828125,
-    );
+    expect(
+      clampTickX({ x: 666.3828125, width: 65.734375, anchor: "middle", chartWidth: 702 }),
+    ).toBe(666.3828125);
   });
 
   test("a label past the left edge is moved in until it starts at 0", () => {

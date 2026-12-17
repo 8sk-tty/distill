@@ -15,7 +15,7 @@ import {
   YAxis,
 } from "recharts";
 import type { Formatters, Tier } from "../../types.ts";
-import { PrintTick } from "./print-tick.tsx";
+import { printTick } from "./print-tick.tsx";
 import {
   ANIMATION_MS,
   GRID,
@@ -210,11 +210,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       key="x"
       dataKey={X_KEY}
       // Print: the label measures itself and stays inside the svg (print-tick.tsx). Screen keeps the Recharts tick.
-      tick={
-        printSize === undefined
-          ? TICK
-          : (tick) => <PrintTick {...tick} {...TICK} chartWidth={printSize.width} />
-      }
+      tick={printSize === undefined ? TICK : printTick(printSize.width)}
       tickLine={false}
       axisLine={{ stroke: GRID }}
       tickFormatter={formatX}

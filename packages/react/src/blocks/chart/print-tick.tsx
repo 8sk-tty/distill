@@ -7,6 +7,7 @@
 // keep Recharts' own ticks (a cut there is not a page box).
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { Text } from "recharts";
+import { TICK } from "./logic.ts";
 
 type TextAnchor = "start" | "middle" | "end";
 
@@ -34,7 +35,7 @@ export function clampTickX(at: {
 
 type TickProps = ComponentProps<typeof Text> & { chartWidth: number };
 
-/** `tick` of the print x-axis: `tick={(p) => <PrintTick {...p} {...TICK} chartWidth={width} />}`. */
+/** The label of one tick; the muted small text of `TICK`, kept inside 0..`chartWidth`. */
 export function PrintTick({ chartWidth, x, ...rest }: TickProps) {
   const ref = useRef<SVGTextElement>(null);
   const [movedX, setMovedX] = useState<number | undefined>(undefined);
@@ -48,3 +49,8 @@ export function PrintTick({ chartWidth, x, ...rest }: TickProps) {
   }, [given, anchor, chartWidth, rest.children]);
   return <Text {...rest} ref={ref} x={movedX ?? x} />;
 }
+
+/** `tick` of the print x-axis of a chart `chartWidth` wide (a function Recharts calls, not a component). */
+export const printTick = (chartWidth: number) => (tick: Omit<TickProps, "chartWidth">) => (
+  <PrintTick {...tick} {...TICK} chartWidth={chartWidth} />
+);
