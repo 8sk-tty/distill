@@ -3,7 +3,8 @@
  * imports the six partials in this order: base, parts (T2), chart (T3a/T3b), table (T4), section (T5), edit (T7).
  * Everything is inside @layer distill.base. (Split out of the former single print.css in M3 C2b. M3 T1 then
  * changed two things here: the light colour reset now pins the default preset for the series, and the density
- * tokens have their final values. The other rules are as they were.)
+ * tokens have their final values. Later, a block's header (title and description) was kept with the block below
+ * it, the same way the section headings are: see `[data-ds-block-title]` below. The other rules are as they were.)
  *
  * Four print paths (contracts.ts): the button print and `target="print"` set html[data-distill-printing];
  * the browser's own Ctrl+P does not. So:
@@ -150,13 +151,19 @@
        break-inside: avoid. The room asked for is smaller than a heading's: a heading above a titled card asks for
        its 160px counted from its own text, and the card's padding and the header take about 55px of that, so the
        header's room (the card's gap, the table's header row and its first row) has to fit in what is left, or the
-       heading is left alone when the header does not fit. */
+       heading is left alone when the header does not fit.
+       The room is only asked for when the block below holds a table or a chart plot, whose first rows or plot
+       are taller than it. A short body (a one-line note, a KPI grid with one item, an empty table's message)
+       fits in less than the 100px, and asking for 100px would move a block that fits to a new page, or add a
+       last page that holds only that block. */
     .ds-root [data-ds-block-title] {
       break-after: avoid;
       break-inside: avoid;
     }
 
-    .ds-root [data-ds-block-title] > :last-child::after {
+    .ds-root
+      [data-ds-block-title]:has(~ * :is(table, [data-distill-chart-plot]))
+      > :last-child::after {
       content: "";
       display: block;
       height: 100px;

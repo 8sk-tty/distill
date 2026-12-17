@@ -540,6 +540,85 @@ test.describe("a titled and described block is not split from its title", () => 
   });
 });
 
+test.describe("a short titled block that fits is not moved to a new page by the title's room", () => {
+  // The room a title asks for is a zero-space `::after` under the header (`[data-ds-block-title]`). A block whose
+  // body is shorter than that room must not be pushed over a page boundary when it fits where it is: the last
+  // block of a document would then add a page that holds only that block. The reference is the same document
+  // with the `::after` taken away (the keep-with-next break rules stay, they ask for no room), at every position
+  // of the page bottom.
+  const NO_ROOM =
+    ".ds-root [data-ds-block-title] > :last-child::after { content: none !important; }";
+  const shortBlocks: Record<string, (fill: number) => unknown> = {
+    "a titled markdown of one line": (fill) =>
+      doc([
+        filler(fill),
+        {
+          id: "tail",
+          type: "markdown",
+          title: "Short titled note",
+          props: { content: "One line." },
+        },
+      ]),
+    "a titled KPI grid of one item": (fill) =>
+      doc([
+        filler(fill),
+        {
+          id: "tail",
+          type: "kpi_grid",
+          title: "Short titled KPIs",
+          props: { items: [{ label: "Orders", value: 12 }] },
+        },
+      ]),
+  };
+
+  for (const [name, build] of Object.entries(shortBlocks)) {
+    test(`${name}, last in the document, adds no page and does not move`, async ({ page }) => {
+      test.slow();
+      const withRoom: number[] = [];
+      const withoutRoom: number[] = [];
+      // About one text line per step across the bottom of page 1, and a few lines past it.
+      for (let fill = 18; fill <= 38; fill++) {
+        const titled = build(fill);
+        const pages = await printDoc(page, titled);
+        withRoom.push(pages.length);
+        await openDoc(page, titled, { mode: "report", target: "print" });
+        await page.addStyleTag({ content: NO_ROOM });
+        withoutRoom.push((await pdf(page)).length);
+      }
+      expect(withRoom, "pages after 18..38 filler lines, with the room").toEqual(withoutRoom);
+      // Not vacuous: the sweep crosses the page boundary (one page, then two).
+      expect(new Set(withoutRoom).size).toBeGreaterThan(1);
+    });
+  }
+
+  test("a titled markdown with a long body still keeps its title with its first line", async ({
+    page,
+  }) => {
+    // The room is not asked for under a markdown title (no table, no chart plot below it): the keep-with-next
+    // break rules alone have to keep the title off the page bottom when the body goes on for pages.
+    test.slow();
+    const TITLE = "Long titled note";
+    const body = Array.from({ length: 40 }, (_, i) => `Body paragraph ${i + 1}.`).join("\n\n");
+    const titlePages: number[] = [];
+    for (let fill = 18; fill <= 38; fill++) {
+      const pages = await printDoc(
+        page,
+        doc([
+          filler(fill),
+          { id: "tail", type: "markdown", title: TITLE, props: { content: body } },
+        ]),
+      );
+      const title = headingPage(pages, TITLE);
+      expect(firstPage(pages, "Body paragraph 1."), `first line after ${fill} filler lines`).toBe(
+        title,
+      );
+      titlePages.push(title);
+    }
+    expect(titlePages).toContain(0);
+    expect(titlePages).toContain(1);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Narrow chart columns
 // ---------------------------------------------------------------------------------------------------------------

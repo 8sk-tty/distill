@@ -10,7 +10,7 @@
 // parser follows `Td` steps and the glyph advances of every `Tj` / `TJ` string (the pen), and reads the advance of a
 // code from the font itself: a simple (Type3) font's inline `/Widths` with `/FirstChar` and `/FontMatrix`, or the
 // `/W` and `/DW` of the CID font behind a Type0 font (system fonts, 2-byte Identity-H glyph ids; a CID font with no
-// `/W` uses `/DW` for every glyph). A font whose widths cannot be read (an indirect `/W`, no font dictionary) counts
+// `/W` uses `/DW` for every glyph). A font whose widths cannot be read (an indirect `/W` or `/DW`, no font dictionary) counts
 // as zero wide, so its run ends where it starts. Limits: only the `Tm` form above, one text matrix per line, and a run
 // in a font that is not in the page resources or has no ToUnicode CMap is skipped whole: it adds no text and does not
 // move the pen.
@@ -196,9 +196,11 @@ export function parseCidWidths(dict: string): FontWidths | null {
 
 /**
  * The glyph advances of a font dictionary: the inline `/Widths` of a simple font (Skia writes Type3 fonts for the
- * sample PDFs; the glyph-space unit is the `/FontMatrix`, 1/1000 for Type1 / TrueType), or the `/W` array of the
- * CID font behind a Type0 font (a system font Chromium embeds as TrueType, with 2-byte glyph ids). `null` when
- * neither can be read: that font's runs then have no measured width, and a row's `right` is a lower bound.
+ * sample PDFs; the glyph-space unit is the `/FontMatrix`, 1/1000 for Type1 / TrueType), or the `/W` array and the
+ * `/DW` default of the CID font behind a Type0 font (a system font Chromium embeds as TrueType, with 2-byte glyph
+ * ids; with no `/W` every glyph has the `/DW` width, 1000 when `/DW` is missing too). `null` when neither can be
+ * read (an indirect `/W` or `/DW`, no font dictionary): that font's runs then have no measured width, and a row's
+ * `right` is a lower bound.
  */
 function parseWidths(dict: string, objects: Map<number, PdfObject>): FontWidths | null {
   const list = /\/Widths \[([^\]]*)\]/.exec(dict)?.[1];
