@@ -68,6 +68,11 @@
 // compares their text page by page. A sweep over filler lines moves the pair and the nested heading across the
 // bottom of page 1.
 //
+// The other sweeps (a block moved across the bottom of a page by 1 line of filler at a time) are each ONE document
+// of independent instances, every one starting a page of its own, printed once (twice when compared with the
+// document without the keep rules): see "Sweeps: many instances in ONE document" below. Printing one document per
+// filler length took minutes on the CI runner.
+//
 // Headings are found by their title, never by their section number.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -88,7 +93,8 @@ test.use({ viewport: { width: 1000, height: 1200 } });
 
 async function expectReady(page: Page): Promise<void> {
   const root = page.locator(ROOT);
-  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 20_000 });
+  // A sweep document holds dozens of instances (and charts), so it may take longer than one sample to be ready.
+  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 60_000 });
   await expect(root).toHaveAttribute("data-distill-errors", "0");
 }
 
@@ -122,15 +128,31 @@ const NO_KEEP_RULES =
   `.ds-root :is(${HEADERS}, [data-ds-card]) { break-after: auto !important; break-inside: auto !important; } ` +
   `.ds-root :is(${HEADERS})::after, .ds-root :is(${HEADERS}) *::after { content: none !important; }`;
 
-/** The pages of `document` as it prints, and as it prints with the keep rules off (`NO_KEEP_RULES`). */
-async function pagesWithAndWithoutRules(
+/**
+ * `document` as it prints (`target="print"`), and as it prints with the keep rules off (`NO_KEEP_RULES`): the PDFs
+ * of the two. Each is ONE print, whatever the number of instances in the document (see `sweepDoc`).
+ */
+async function printWithAndWithoutRules(
   page: Page,
   document: unknown,
-): Promise<{ withRules: number; withoutRules: number }> {
-  const withRules = (await printDoc(page, document)).length;
+): Promise<{ withRules: PdfPage[]; withoutRules: PdfPage[] }> {
+  const withRules = await printDoc(page, document);
   await openDoc(page, document, { mode: "report", target: "print" });
   await page.addStyleTag({ content: NO_KEEP_RULES });
-  return { withRules, withoutRules: (await pdf(page)).length };
+  return { withRules, withoutRules: await pdf(page) };
+}
+
+/** The pages each of the `count` instances of a `sweepDoc` takes, with the keep rules and without (`instanceSpans`). */
+async function spansWithAndWithoutRules(
+  page: Page,
+  document: unknown,
+  count: number,
+): Promise<{ withRules: number[]; withoutRules: number[] }> {
+  const printed = await printWithAndWithoutRules(page, document);
+  return {
+    withRules: instanceSpans(printed.withRules, count),
+    withoutRules: instanceSpans(printed.withoutRules, count),
+  };
 }
 
 /** `target="print"` of a sample in report mode. */
@@ -213,6 +235,70 @@ const section = (
 /** `count` one-line paragraphs, to push what follows down the page. */
 const filler = (count: number) =>
   note("filler", Array.from({ length: count }, (_, i) => `Filler line ${i + 1}.`).join("\n\n"));
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sweeps: many instances in ONE document
+// ---------------------------------------------------------------------------------------------------------------
+//
+// A sweep moves one block across the bottom of a page by changing how much filler is above it. Printing one
+// document per filler length costs a print each (seconds on CI: the old sweeps took minutes). A sweep here is ONE
+// document: instance i is a filler of its own length that starts a page (`print.breakBefore: true`), then the block,
+// so every instance sits at the top of a page and the instances do not move each other. What a document of one
+// instance said is read per instance from the PDF:
+// - the page of an instance's filler is where it starts (`instanceStarts`), so a page index is made relative to it;
+// - the pages an instance takes are those from its filler to the next one's, and the last one's to the end of the
+//   document (`instanceSpans`): what the page count of the document of that instance alone was, blank-looking pages
+//   (the end of a card, a chart's plot) included, which a search for text cannot see;
+// - every text an instance prints carries its two-digit tag (`tag`), so a title or a row of one instance is never
+//   found for another ("03" is no start of "13"), and every id is made of the tag.
+// One more print, with `NO_KEEP_RULES`, gives the same spans without the keep rules to compare with.
+
+/** The number of a sweep instance as two digits: a sweep has fewer than 100 instances, and no tag starts another. */
+const tag = (i: number) => String(i).padStart(2, "0");
+
+/** `from`, `from + 1` ... `to`. */
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, n) => from + n);
+
+/** What one instance puts in the document: its blocks (first the filler) and the datasets they name. */
+interface SweepInstance {
+  children: unknown[];
+  datasets?: Record<string, unknown>;
+}
+
+/** The instances one after the other in one document (`datasets` is what they share). */
+const sweepDoc = (instances: SweepInstance[], datasets: Record<string, unknown> = {}) =>
+  doc(
+    instances.flatMap((instance) => instance.children),
+    Object.assign({}, datasets, ...instances.map((instance) => instance.datasets ?? {})),
+  );
+
+/**
+ * The filler of instance `i`: `lines` one-line paragraphs ("Fill03 line 1."), on a page of its own. `startsPage` is
+ * false for a filler that is not a child of the root and starts under something that does (a chapter).
+ */
+const sweepFiller = (i: number, lines: number, startsPage = true) =>
+  note(
+    `fill${tag(i)}`,
+    Array.from({ length: lines }, (_, n) => `Fill${tag(i)} line ${n + 1}.`).join("\n\n"),
+    startsPage ? { print: { breakBefore: true } } : {},
+  );
+
+/** The page (0-based) each of the first `count` instances starts on: the page of its filler's first line. */
+function instanceStarts(pages: PdfPage[], count: number): number[] {
+  const starts = range(0, count - 1).map((i) => firstPage(pages, `Fill${tag(i)} line 1.`));
+  expect(
+    starts.every((start, i) => i === 0 || start > starts[i - 1]!),
+    `the instances start on pages ${starts}, one after the other`,
+  ).toBe(true);
+  return starts;
+}
+
+/** The number of pages each of the first `count` instances takes (see the comment above). */
+function instanceSpans(pages: PdfPage[], count: number): number[] {
+  const starts = instanceStarts(pages, count);
+  return starts.map((start, i) => (starts[i + 1] ?? pages.length) - start);
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Default section breaks
@@ -409,23 +495,46 @@ test.describe("page breaks", () => {
   });
 
   test("the text of a keepTogether block stays on one page", async ({ page }) => {
-    test.slow();
-    const KEPT = Array.from({ length: 8 }, (_, i) => `Kept paragraph ${i + 1}.`);
-    const pagesOfKept = async (fill: number, print?: { keepTogether: boolean }) => {
+    // Two documents (every block with `keepTogether`, and none), each of 11 instances (14 to 34 filler lines in steps
+    // of 2), each on a page of its own, one print each.
+    test.setTimeout(120_000);
+    const FILLS = range(7, 17).map((n) => n * 2);
+    const KEPT = 8;
+    const pagesOfKept = async (print?: { keepTogether: boolean }) => {
       const pages = await printDoc(
         page,
-        doc([filler(fill), note("kept", KEPT.join("\n\n"), print ? { print } : {})]),
+        sweepDoc(
+          FILLS.map((fill, i) => ({
+            children: [
+              sweepFiller(i, fill),
+              note(
+                `kept${tag(i)}`,
+                Array.from({ length: KEPT }, (_, n) => `Kept${tag(i)} paragraph ${n + 1}.`).join(
+                  "\n\n",
+                ),
+                print ? { print } : {},
+              ),
+            ],
+          })),
+        ),
       );
-      return KEPT.map((text) => firstPage(pages, text));
+      const starts = instanceStarts(pages, FILLS.length);
+      return FILLS.map((_, i) =>
+        Array.from(
+          { length: KEPT },
+          (__, n) => firstPage(pages, `Kept${tag(i)} paragraph ${n + 1}.`) - starts[i]!,
+        ),
+      );
     };
 
+    const kept = await pagesOfKept({ keepTogether: true });
+    const plain = await pagesOfKept();
     let splitWithout = 0;
     let movedWith = 0;
-    for (let fill = 14; fill <= 34; fill += 2) {
-      const kept = await pagesOfKept(fill, { keepTogether: true });
-      expect(new Set(kept).size, `one page after ${fill} filler lines: ${kept}`).toBe(1);
-      if (kept[0]! > 0) movedWith++;
-      if (new Set(await pagesOfKept(fill)).size > 1) splitWithout++;
+    for (const [i, fill] of FILLS.entries()) {
+      expect(new Set(kept[i]).size, `one page after ${fill} filler lines: ${kept[i]}`).toBe(1);
+      if (kept[i]![0]! > 0) movedWith++;
+      if (new Set(plain[i]).size > 1) splitWithout++;
     }
     // Not vacuous: the same positions split the block without the option.
     expect(splitWithout, "positions that split the block without keepTogether").toBeGreaterThan(0);
@@ -469,7 +578,10 @@ test.describe("page breaks", () => {
   test('switch printAs "all": a candidate heading is on the page of the table under it', async ({
     page,
   }) => {
-    test.slow();
+    // One document of 17 instances (18 to 34 filler lines, about one text line per step across the bottom of page
+    // 1), each on a page of its own, one print.
+    test.setTimeout(120_000);
+    const FILLS = range(18, 34);
     const table = (id: string, header: string) => ({
       type: "inline",
       columns: [
@@ -483,33 +595,43 @@ test.describe("page breaks", () => {
       { id: "optimistic-case", header: "Optimistic month" },
       { id: "cautious-case", header: "Cautious month" },
     ];
-    const switchDoc = (fill: number) =>
-      doc(
-        [
-          filler(fill),
-          {
-            id: "scenario",
-            type: "switch",
-            props: { control: "tabs", label: "Scenario", printAs: "all" },
-            children: CANDIDATES.map((c) => ({ id: c.id, type: "table", dataset: c.id })),
-          },
-        ],
-        Object.fromEntries(CANDIDATES.map((c) => [c.id, table(c.id, c.header)])),
-      );
+    const idOf = (candidate: { id: string }, i: number) => `${candidate.id}-${tag(i)}`;
+    const headerOf = (candidate: { header: string }, i: number) => `${candidate.header} ${tag(i)}`;
+    const pages = await printDoc(
+      page,
+      sweepDoc(
+        FILLS.map((fill, i) => ({
+          children: [
+            sweepFiller(i, fill),
+            {
+              id: `scenario${tag(i)}`,
+              type: "switch",
+              props: { control: "tabs", label: "Scenario", printAs: "all" },
+              children: CANDIDATES.map((c) => ({
+                id: idOf(c, i),
+                type: "table",
+                dataset: idOf(c, i),
+              })),
+            },
+          ],
+          datasets: Object.fromEntries(
+            CANDIDATES.map((c) => [idOf(c, i), table(idOf(c, i), headerOf(c, i))]),
+          ),
+        })),
+      ),
+    );
 
-    const firstHeadingPages: number[] = [];
-    // About one text line per step across the bottom of page 1.
-    for (let fill = 18; fill <= 34; fill++) {
-      const pages = await printDoc(page, switchDoc(fill));
+    const starts = instanceStarts(pages, FILLS.length);
+    const firstHeadingPages = FILLS.map((fill, i) => {
       for (const candidate of CANDIDATES) {
-        const heading = headingPage(pages, candidate.id);
+        const heading = headingPage(pages, idOf(candidate, i));
         const header = pages.findIndex((p) =>
-          p.text.toLowerCase().includes(candidate.header.toLowerCase()),
+          p.text.toLowerCase().includes(headerOf(candidate, i).toLowerCase()),
         );
         expect(header, `${candidate.id} after ${fill} filler lines`).toBe(heading);
       }
-      firstHeadingPages.push(headingPage(pages, CANDIDATES[0]!.id));
-    }
+      return headingPage(pages, idOf(CANDIDATES[0]!, i)) - starts[i]!;
+    });
     // Not vacuous: the sweep moves the first heading from page 1 to page 2.
     expect(firstHeadingPages).toContain(0);
     expect(firstHeadingPages).toContain(1);
@@ -524,41 +646,53 @@ test.describe("a titled and described block is not split from its title", () => 
   test("title, description and the first row are on one page at every position of the page bottom", async ({
     page,
   }) => {
-    test.slow();
-    const TITLE = "Titled ledger";
-    const DESCRIPTION = "Described ledger note.";
-    const ledger = {
-      type: "inline",
-      columns: [
-        { key: "name", label: "Name", type: "string" },
-        { key: "value", label: "Amount", type: "number" },
-      ],
-      rows: Array.from({ length: 4 }, (_, i) => ({ name: `Ledger row ${i + 1}`, value: i + 1 })),
-    };
-    const titledDoc = (fill: number) =>
-      doc(
-        [
-          filler(fill),
-          {
-            id: "ledger",
-            type: "table",
-            title: TITLE,
-            description: DESCRIPTION,
-            dataset: "ledger",
+    // One document of 17 instances (18 to 34 filler lines, about one text line per step across the bottom of page
+    // 1), each on a page of its own, one print.
+    test.setTimeout(120_000);
+    const FILLS = range(18, 34);
+    const pages = await printDoc(
+      page,
+      sweepDoc(
+        FILLS.map((fill, i) => ({
+          children: [
+            sweepFiller(i, fill),
+            {
+              id: `ledger${tag(i)}`,
+              type: "table",
+              title: `Titled ledger ${tag(i)}`,
+              description: `Described ledger note ${tag(i)}.`,
+              dataset: `ledger${tag(i)}`,
+            },
+          ],
+          datasets: {
+            [`ledger${tag(i)}`]: {
+              type: "inline",
+              columns: [
+                { key: "name", label: "Name", type: "string" },
+                { key: "value", label: "Amount", type: "number" },
+              ],
+              rows: Array.from({ length: 4 }, (_, n) => ({
+                name: `Ledger${tag(i)} row ${n + 1}`,
+                value: n + 1,
+              })),
+            },
           },
-        ],
-        { ledger },
-      );
-
-    const titlePages: number[] = [];
-    // About one text line per step across the bottom of page 1.
-    for (let fill = 18; fill <= 34; fill++) {
-      const pages = await printDoc(page, titledDoc(fill));
-      const title = headingPage(pages, TITLE);
-      expect(headingPage(pages, DESCRIPTION), `description after ${fill} filler lines`).toBe(title);
-      expect(firstPage(pages, "Ledger row 1"), `first row after ${fill} filler lines`).toBe(title);
-      titlePages.push(title);
-    }
+        })),
+      ),
+    );
+    const starts = instanceStarts(pages, FILLS.length);
+    const titlePages = FILLS.map((fill, i) => {
+      const title = headingPage(pages, `Titled ledger ${tag(i)}`);
+      expect(
+        headingPage(pages, `Described ledger note ${tag(i)}.`),
+        `description after ${fill} filler lines`,
+      ).toBe(title);
+      expect(
+        firstPage(pages, `Ledger${tag(i)} row 1`),
+        `first row after ${fill} filler lines`,
+      ).toBe(title);
+      return title - starts[i]!;
+    });
     // Not vacuous: the sweep moves the title block from page 1 to page 2.
     expect(titlePages).toContain(0);
     expect(titlePages).toContain(1);
@@ -566,12 +700,17 @@ test.describe("a titled and described block is not split from its title", () => 
 });
 
 test.describe("a short titled block that fits is not moved to a new page by keeping its title", () => {
-  // A block that fits where it is must not be pushed over a page boundary for its title: the last block of a
-  // document would then add a page that holds only that block. The reference is the same document with the keep
+  // A block that fits where it is must not be pushed over a page boundary for its title: a block at the end of
+  // its instance (the next instance's filler starts a page, or the document ends) would then add a page that holds
+  // only that block. The reference is the same document with the keep
   // rules off (`NO_KEEP_RULES`), at every position of the page bottom. The two have the same number of pages
   // whenever the block fits, and also when it does not (the title is then left on page 1 with the rules off, and
   // moves with the block with them on: 2 pages either way). A rule that asked for more than the block needs
   // (a px reserve under the header, the old `::after`) makes the first count larger and fails the comparison.
+  // Each test is ONE document of 25 instances (14 to 38 filler lines), each on a page of its own (the filler
+  // starts a page), printed twice: with the keep rules and with `NO_KEEP_RULES`. The pages of an instance are those
+  // from its filler to the next one's (the last one's end at the document's), which is what the document's page
+  // count was when each instance was a document of its own.
   const oneRow = {
     one: {
       type: "inline",
@@ -594,63 +733,47 @@ test.describe("a short titled block that fits is not moved to a new page by keep
       ],
     },
   };
-  const shortBlocks: Record<string, (fill: number) => unknown> = {
-    "a titled one-row table": (fill) =>
-      doc(
-        [filler(fill), { id: "tail", type: "table", title: "Short titled table", dataset: "one" }],
-        oneRow,
-      ),
-    "a titled short chart": (fill) =>
-      doc(
-        [
-          filler(fill),
-          {
-            id: "tail",
-            type: "chart",
-            title: "Short titled chart",
-            dataset: "monthly",
-            props: { chartType: "bar", x: "month", series: [{ field: "revenue" }] },
-          },
-        ],
-        oneRow,
-      ),
-    "a titled markdown of one line": (fill) =>
-      doc([
-        filler(fill),
-        {
-          id: "tail",
-          type: "markdown",
-          title: "Short titled note",
-          props: { content: "One line." },
-        },
-      ]),
-    "a titled KPI grid of one item": (fill) =>
-      doc([
-        filler(fill),
-        {
-          id: "tail",
-          type: "kpi_grid",
-          title: "Short titled KPIs",
-          props: { items: [{ label: "Orders", value: 12 }] },
-        },
-      ]),
+  const FILLS = range(14, 38);
+  const shortBlocks: Record<string, (i: number) => unknown> = {
+    "a titled one-row table": (i) => ({
+      id: `tail${tag(i)}`,
+      type: "table",
+      title: "Short titled table",
+      dataset: "one",
+    }),
+    "a titled short chart": (i) => ({
+      id: `tail${tag(i)}`,
+      type: "chart",
+      title: "Short titled chart",
+      dataset: "monthly",
+      props: { chartType: "bar", x: "month", series: [{ field: "revenue" }] },
+    }),
+    "a titled markdown of one line": (i) => ({
+      id: `tail${tag(i)}`,
+      type: "markdown",
+      title: "Short titled note",
+      props: { content: "One line." },
+    }),
+    "a titled KPI grid of one item": (i) => ({
+      id: `tail${tag(i)}`,
+      type: "kpi_grid",
+      title: "Short titled KPIs",
+      props: { items: [{ label: "Orders", value: 12 }] },
+    }),
   };
 
-  for (const [name, build] of Object.entries(shortBlocks)) {
-    test(`${name}, last in the document, adds no page and does not move`, async ({ page }) => {
-      // About 65s alone, so `test.slow()` (90s) is too tight when the whole suite runs: one explicit budget.
-      test.setTimeout(240_000);
-      const withRules: number[] = [];
-      const withoutRules: number[] = [];
-      // About one text line per step across the bottom of page 1, and a few lines past it.
-      for (let fill = 14; fill <= 38; fill++) {
-        const counts = await pagesWithAndWithoutRules(page, build(fill));
-        withRules.push(counts.withRules);
-        withoutRules.push(counts.withoutRules);
-      }
-      expect(withRules, "pages after 14..38 filler lines, with the keep rules").toEqual(
-        withoutRules,
+  for (const [name, block] of Object.entries(shortBlocks)) {
+    test(`${name}, followed by a page break, adds no page and does not move`, async ({ page }) => {
+      test.setTimeout(120_000);
+      const { withRules, withoutRules } = await spansWithAndWithoutRules(
+        page,
+        sweepDoc(
+          FILLS.map((fill, i) => ({ children: [sweepFiller(i, fill), block(i)] })),
+          oneRow,
+        ),
+        FILLS.length,
       );
+      expect(withRules, "pages of 14..38 filler lines, with the keep rules").toEqual(withoutRules);
       // Not vacuous: the sweep crosses the page boundary (one page, then two).
       expect(new Set(withoutRules).size).toBeGreaterThan(1);
     });
@@ -660,24 +783,39 @@ test.describe("a short titled block that fits is not moved to a new page by keep
     page,
   }) => {
     // The body goes on for pages, so the keep-with-next break rules alone have to keep the title off the page bottom.
-    test.setTimeout(240_000);
-    const TITLE = "Long titled note";
-    const body = Array.from({ length: 40 }, (_, i) => `Body paragraph ${i + 1}.`).join("\n\n");
-    const titlePages: number[] = [];
-    for (let fill = 18; fill <= 38; fill++) {
-      const pages = await printDoc(
-        page,
-        doc([
-          filler(fill),
-          { id: "tail", type: "markdown", title: TITLE, props: { content: body } },
-        ]),
-      );
-      const title = headingPage(pages, TITLE);
-      expect(firstPage(pages, "Body paragraph 1."), `first line after ${fill} filler lines`).toBe(
-        title,
-      );
-      titlePages.push(title);
-    }
+    // One document of 21 instances (18 to 38 filler lines), each on a page of its own, one print.
+    test.setTimeout(120_000);
+    const LONG = range(18, 38);
+    const pages = await printDoc(
+      page,
+      sweepDoc(
+        LONG.map((fill, i) => ({
+          children: [
+            sweepFiller(i, fill),
+            {
+              id: `tail${tag(i)}`,
+              type: "markdown",
+              title: `Long titled note ${tag(i)}`,
+              props: {
+                content: Array.from(
+                  { length: 40 },
+                  (_, n) => `Body${tag(i)} paragraph ${n + 1}.`,
+                ).join("\n\n"),
+              },
+            },
+          ],
+        })),
+      ),
+    );
+    const starts = instanceStarts(pages, LONG.length);
+    const titlePages = LONG.map((fill, i) => {
+      const title = headingPage(pages, `Long titled note ${tag(i)}`);
+      expect(
+        firstPage(pages, `Body${tag(i)} paragraph 1.`),
+        `first line after ${fill} filler lines`,
+      ).toBe(title);
+      return title - starts[i]!;
+    });
     expect(titlePages).toContain(0);
     expect(titlePages).toContain(1);
   });
@@ -686,57 +824,68 @@ test.describe("a short titled block that fits is not moved to a new page by keep
 test.describe("a section heading, a titled block under it and the block's first row travel together", () => {
   // The heading, the block's header (title and description) and the first row are one group, whatever the
   // header's height: a description of 1, 2 and 3 lines makes it taller, and the group has to move as one.
-  const ledger = {
-    type: "inline",
-    columns: [
-      { key: "name", label: "Name", type: "string" },
-      { key: "value", label: "Amount", type: "number" },
-    ],
-    rows: Array.from({ length: 6 }, (_, i) => ({ name: `Ledger row ${i + 1}`, value: i + 1 })),
-  };
+  // One document per description: 21 chapters (14 to 34 filler lines), each on a page of its own, one print.
   const SENTENCE = "This description is written to wrap over several lines of the printed page.";
   const descriptions: Record<string, string> = {
     "a one-line description": "Short note.",
     "a 2-line description": `${SENTENCE} ${SENTENCE}`,
     "a 3-line description": `${SENTENCE} ${SENTENCE} ${SENTENCE} ${SENTENCE}`,
   };
+  const FILLS = range(14, 34);
 
   for (const [name, description] of Object.entries(descriptions)) {
     test(`${name}: the heading is on the page of the title, the description and the first row`, async ({
       page,
     }) => {
-      test.setTimeout(240_000);
-      const HEADING = "Sweep heading";
-      const TITLE = "Sweep ledger";
-      const headingPages: number[] = [];
-      // About one text line per step across the bottom of page 1.
-      for (let fill = 14; fill <= 34; fill++) {
-        const pages = await printDoc(
-          page,
-          doc(
-            [
-              section("chapter", "Sweep chapter", [
-                filler(fill),
-                section("inner", HEADING, [
-                  {
-                    id: "ledger",
-                    type: "table",
-                    title: TITLE,
-                    description,
-                    dataset: "ledger",
-                  },
-                ]),
-              ]),
+      test.setTimeout(120_000);
+      const pages = await printDoc(
+        page,
+        sweepDoc(
+          FILLS.map((fill, i) => ({
+            children: [
+              section(
+                `chapter${tag(i)}`,
+                `Sweep chapter ${tag(i)}`,
+                [
+                  // The chapter starts the page; the filler is the first thing under its heading.
+                  sweepFiller(i, fill, false),
+                  section(`inner${tag(i)}`, `Sweep heading ${tag(i)}`, [
+                    {
+                      id: `ledger${tag(i)}`,
+                      type: "table",
+                      title: `Sweep ledger ${tag(i)}`,
+                      description,
+                      dataset: `ledger${tag(i)}`,
+                    },
+                  ]),
+                ],
+                { print: { breakBefore: true } },
+              ),
             ],
-            { ledger },
-          ),
-        );
-        const heading = headingPage(pages, HEADING);
+            datasets: {
+              [`ledger${tag(i)}`]: {
+                type: "inline",
+                columns: [
+                  { key: "name", label: "Name", type: "string" },
+                  { key: "value", label: "Amount", type: "number" },
+                ],
+                rows: Array.from({ length: 6 }, (_, n) => ({
+                  name: `Ledger${tag(i)} row ${n + 1}`,
+                  value: n + 1,
+                })),
+              },
+            },
+          })),
+        ),
+      );
+      const starts = instanceStarts(pages, FILLS.length);
+      const headingPages = FILLS.map((fill, i) => {
+        const heading = headingPage(pages, `Sweep heading ${tag(i)}`);
         const label = `after ${fill} filler lines`;
-        expect(headingPage(pages, TITLE), `title ${label}`).toBe(heading);
-        expect(firstPage(pages, "Ledger row 1"), `first row ${label}`).toBe(heading);
-        headingPages.push(heading);
-      }
+        expect(headingPage(pages, `Sweep ledger ${tag(i)}`), `title ${label}`).toBe(heading);
+        expect(firstPage(pages, `Ledger${tag(i)} row 1`), `first row ${label}`).toBe(heading);
+        return heading - starts[i]!;
+      });
       // Not vacuous: the sweep moves the heading from page 1 to page 2.
       expect(headingPages).toContain(0);
       expect(headingPages).toContain(1);
@@ -746,36 +895,43 @@ test.describe("a section heading, a titled block under it and the block's first 
 
 test.describe("a titled markdown with a small table that fits is not moved by keeping its title", () => {
   // A short markdown with a small table (GFM, inside markdown) fits where it is, so it must add no page and not
-  // move, compared with the same document with the keep rules off (`NO_KEEP_RULES`).
+  // move, compared with the same document with the keep rules off (`NO_KEEP_RULES`). One document of 63 instances
+  // (18 to 38 filler lines, each with 0 to 2 list lines after it), each on a page of its own, printed with and
+  // without the keep rules; the pages of an instance are those from its filler to the next one's.
   const GFM = "| Name | Amount |\n| --- | --- |";
+  // About one text line per step, and 0 to 2 list lines (shorter than a paragraph) between the steps.
+  const STEPS = range(18, 38).flatMap((fill) => range(0, 2).map((extra) => ({ fill, extra })));
 
-  test("last in the document, it adds no page and does not move", async ({ page }) => {
-    test.setTimeout(240_000);
-    const withRules: number[] = [];
-    const withoutRules: number[] = [];
-    // About one text line per step, and 0 to 2 list lines (shorter than a paragraph) between the steps.
-    for (let fill = 18; fill <= 38; fill++) {
-      for (let extra = 0; extra <= 2; extra++) {
-        const titled = doc([
-          filler(fill),
-          ...(extra > 0
-            ? [
-                note(
-                  "lines",
-                  Array.from({ length: extra }, (_, i) => `- Extra ${i + 1}`).join("\n"),
-                ),
-              ]
-            : []),
-          { id: "tail", type: "markdown", title: "Titled GFM note", props: { content: GFM } },
-        ]);
-        const counts = await pagesWithAndWithoutRules(page, titled);
-        withRules.push(counts.withRules);
-        withoutRules.push(counts.withoutRules);
-      }
-    }
+  test("followed by a page break, it adds no page and does not move", async ({ page }) => {
+    test.setTimeout(120_000);
+    const { withRules, withoutRules } = await spansWithAndWithoutRules(
+      page,
+      sweepDoc(
+        STEPS.map(({ fill, extra }, i) => ({
+          children: [
+            sweepFiller(i, fill),
+            ...(extra > 0
+              ? [
+                  note(
+                    `lines${tag(i)}`,
+                    Array.from({ length: extra }, (_, n) => `- Extra ${n + 1}`).join("\n"),
+                  ),
+                ]
+              : []),
+            {
+              id: `tail${tag(i)}`,
+              type: "markdown",
+              title: "Titled GFM note",
+              props: { content: GFM },
+            },
+          ],
+        })),
+      ),
+      STEPS.length,
+    );
     expect(
       withRules,
-      "pages after 18..38 filler lines and 0..2 list lines, with the keep rules",
+      "pages of 18..38 filler lines and 0..2 list lines, with the keep rules",
     ).toEqual(withoutRules);
     // Not vacuous: the sweep crosses the page boundary (one page, then two).
     expect(new Set(withoutRules).size).toBeGreaterThan(1);
@@ -787,33 +943,38 @@ test.describe("a tall titled markdown with a one-row GFM table is not pushed by 
   // markdown that starts low on a page is not moved whole (the title keeps company with its first paragraph).
   // Pushing it makes page 2 hold the whole card plus what follows (here, a block of 8 lines that fits after the card
   // only when the card has started on page 1), which adds a third page; with the keep rules off the document is two.
+  // One document of 15 instances (6 to 20 filler lines), each on a page of its own, printed with and without the
+  // keep rules; the pages of an instance are those from its filler to the next one's.
   const ONE_ROW = "| Name | Amount |\n| --- | --- |\n| Only | 1 |";
   const tall = Array.from({ length: 22 }, (_, i) => `Tall line ${i + 1}.`).join("\n\n");
+  const FILLS = range(6, 20);
 
   test("followed by 8 lines, the pages are those of the document without the keep rules", async ({
     page,
   }) => {
-    test.setTimeout(240_000);
-    const withRules: number[] = [];
-    const withoutRules: number[] = [];
-    for (let fill = 6; fill <= 20; fill++) {
-      const counts = await pagesWithAndWithoutRules(
-        page,
-        doc([
-          filler(fill),
-          {
-            id: "tail",
-            type: "markdown",
-            title: "Tall titled note",
-            props: { content: `${tall}\n\n${ONE_ROW}` },
-          },
-          note("after", Array.from({ length: 8 }, (_, i) => `After line ${i + 1}.`).join("\n\n")),
-        ]),
-      );
-      withRules.push(counts.withRules);
-      withoutRules.push(counts.withoutRules);
-    }
-    expect(withRules, "pages after 6..20 filler lines, with the keep rules").toEqual(withoutRules);
+    test.setTimeout(120_000);
+    const { withRules, withoutRules } = await spansWithAndWithoutRules(
+      page,
+      sweepDoc(
+        FILLS.map((fill, i) => ({
+          children: [
+            sweepFiller(i, fill),
+            {
+              id: `tail${tag(i)}`,
+              type: "markdown",
+              title: "Tall titled note",
+              props: { content: `${tall}\n\n${ONE_ROW}` },
+            },
+            note(
+              `after${tag(i)}`,
+              Array.from({ length: 8 }, (_, n) => `After line ${n + 1}.`).join("\n\n"),
+            ),
+          ],
+        })),
+      ),
+      FILLS.length,
+    );
+    expect(withRules, "pages of 6..20 filler lines, with the keep rules").toEqual(withoutRules);
     // Not vacuous: the document is two pages whichever way the card splits (a third page is the push).
     expect(new Set(withoutRules)).toEqual(new Set([2]));
   });
