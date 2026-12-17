@@ -33,6 +33,12 @@ export function clampTickX(at: {
   return left < 0 ? before : x;
 }
 
+/** What Recharts hands a function `tick`: the text props, the tick (`payload`) and the axis formatter, but not the label. */
+interface RechartsTick extends ComponentProps<typeof Text> {
+  index: number;
+  payload: { value: string | number };
+  tickFormatter?: (value: string | number, index: number) => string;
+}
 type TickProps = ComponentProps<typeof Text> & { chartWidth: number };
 
 /** The label of one tick; the muted small text of `TICK`, kept inside 0..`chartWidth`. */
@@ -51,6 +57,8 @@ export function PrintTick({ chartWidth, x, ...rest }: TickProps) {
 }
 
 /** `tick` of the print x-axis of a chart `chartWidth` wide (a function Recharts calls, not a component). */
-export const printTick = (chartWidth: number) => (tick: Omit<TickProps, "chartWidth">) => (
-  <PrintTick {...tick} {...TICK} chartWidth={chartWidth} />
+export const printTick = (chartWidth: number) => (tick: RechartsTick) => (
+  <PrintTick {...tick} {...TICK} chartWidth={chartWidth}>
+    {`${tick.tickFormatter ? tick.tickFormatter(tick.payload.value, tick.index) : tick.payload.value}`}
+  </PrintTick>
 );
