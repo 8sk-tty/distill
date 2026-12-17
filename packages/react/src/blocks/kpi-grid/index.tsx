@@ -150,10 +150,11 @@ function Frameless({
   const titleId = useId();
   const Heading = `h${useBlockHeadingLevel()}` as const;
   const hasTitle = title !== undefined && title.trim() !== "";
-  const hasDescription = description !== undefined && description !== "";
+  const hasDescription = description !== undefined && description.trim() !== "";
   return (
     <section
       aria-labelledby={hasTitle ? titleId : undefined}
+      data-ds-card=""
       className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3"
     >
       {(hasTitle || hasDescription) && (

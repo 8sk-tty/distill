@@ -484,9 +484,18 @@ describe("styles/print/base.css (the break rules)", () => {
     [/\[data-ds-break~="avoid"\][^{]*\{[^}]*break-inside:\s*avoid/],
     [/\[data-ds-section-level\][^{]*\{[^}]*break-after:\s*avoid/],
     [/\[data-ds-candidate-heading\][^{]*\{[^}]*break-after:\s*avoid/],
-    [/\[data-ds-candidate-heading\]::after[^{]*\{[^}]*height:\s*160px/],
+    [/\[data-ds-block-title\][^{]*\{[^}]*break-after:\s*avoid/],
   ])("has the rule %p", (rule) => {
     expect(css).toMatch(rule);
+  });
+
+  // The headings are kept with what follows by fragmentation rules alone. A zero-space `::after` that asks for
+  // N px under a heading (`height: Npx; margin-bottom: -Npx`) is a number coupled to the header's height; it
+  // was the cause of three rounds of stranded headings, so none may come back.
+  test("holds no px reserve under a heading or a block header", () => {
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(rules).not.toMatch(/::after/);
+    expect(rules).not.toMatch(/margin-bottom:\s*-\d+px/);
   });
 });
 

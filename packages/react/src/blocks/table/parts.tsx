@@ -135,8 +135,7 @@ export function TableElement({
     : {};
   return (
     <table
-      // Marks the table block's own table: the print CSS asks for room under a block's title only above this
-      // (or a chart plot), not above a GFM table inside markdown (`styles/print/base.css`, `[data-ds-block-title]`).
+      // Marks the table block's own table, as opposed to a GFM table inside markdown (e2e and tests select on it).
       data-distill-table=""
       className={TABLE_CLASS}
       style={style}

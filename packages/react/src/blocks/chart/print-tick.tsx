@@ -8,7 +8,10 @@
 // first and the last kept (`preserveStartEnd`), and a label that comes within `TICK_GAP` of the previous kept label or of
 // the last one hidden. A label that is not measured (no layout yet) is never moved or hidden; the pass runs again when
 // a web font arrives after the first layout (`watchFonts`), and from scratch, so a label hidden on one measurement is
-// shown again when the next one says it fits. Screen charts keep Recharts' own ticks (a cut there is not a page box).
+// shown again when the next one says it fits. A label that is the empty string draws no `<text>`, so it never reports:
+// the axis is planned from the labels that did, by their index in the full range 0..count-1 (the first and the last
+// kept are the real first and last, and a label that is only the first or last to report can give way like any other).
+// Screen charts keep Recharts' own ticks (a cut there is not a page box).
 import { useRef, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { Text } from "recharts";
@@ -127,29 +130,44 @@ export function watchFonts(
 const LABELS = ".recharts-cartesian-axis-tick-labels";
 
 /** What a label tells its axis: where Recharts put it, the `<text>` to measure, and how to hand it its place. */
-interface Slot extends Omit<TickBox, "width"> {
+export interface Slot extends Omit<TickBox, "width"> {
   text: SVGTextElement;
   chartWidth: number;
   place: (placed: Placed) => void;
 }
 
-/** The labels that are drawn now, by their index in the axis (one entry per axis group). */
-const axes = new WeakMap<Element, Map<number, Slot>>();
-
-/** The pass: measure every drawn label (not the guess Recharts made), plan them together, and tell each its place. */
-function placeAxis(slots: ReadonlyMap<number, Slot>): void {
-  const ordered = [...slots].sort(([a], [b]) => a - b).map(([, slot]) => slot);
-  if (ordered.length === 0) return;
-  const placed = placeTicks(
-    ordered.map((s) => ({
-      x: s.x,
-      anchor: s.anchor,
-      width: s.text.getComputedTextLength?.() ?? 0,
-    })),
-    ordered[0]!.chartWidth,
-  );
-  placed.forEach((p, i) => ordered[i]!.place(p));
+/** The labels that are drawn now, by their index in the axis, and how many labels the axis has (one entry per axis group). */
+interface Axis {
+  slots: Map<number, Slot>;
+  count: number;
 }
+const axes = new WeakMap<Element, Axis>();
+
+/** What a label that did not report stands for in the pass: no width, so it is never moved, hidden or measured against. */
+const ABSENT: TickBox = { x: 0, width: 0, anchor: "middle" };
+
+/**
+ * The pass: measure every drawn label (not the guess Recharts made), plan them together, and tell each its place.
+ * The axis is `count` labels long; an index with no slot (an empty label, which draws no `<text>`) takes its place in
+ * the range as a label of width 0, so the first and last kept are the axis's own and the others can give way.
+ */
+export function placeAxis(slots: ReadonlyMap<number, Slot>, count: number): void {
+  if (slots.size === 0) return;
+  const length = Math.max(count, Math.max(...slots.keys()) + 1);
+  const placed = placeTicks(
+    Array.from({ length }, (_, i): TickBox => {
+      const slot = slots.get(i);
+      return slot
+        ? { x: slot.x, anchor: slot.anchor, width: slot.text.getComputedTextLength?.() ?? 0 }
+        : ABSENT;
+    }),
+    [...slots.values()][0]!.chartWidth,
+  );
+  slots.forEach((slot, i) => slot.place(placed[i]!));
+}
+
+/** The labels that will report on this axis: the `<text>` elements it holds (an empty label draws none). */
+const drawn = (axis: Element): number => axis.querySelectorAll("text").length;
 
 /** What Recharts hands a function `tick`: the text props, the tick (`payload`), its place in the axis and the formatter. */
 interface RechartsTick extends ComponentProps<typeof Text> {
@@ -174,14 +192,17 @@ export function PrintTick({ chartWidth, x, index, visibleTicksCount, ...rest }: 
   const given = Number(x);
   const anchor: TextAnchor =
     rest.textAnchor === "start" || rest.textAnchor === "end" ? rest.textAnchor : "middle";
-  // The label reports to its axis when what the pass reads from it changes; the one that completes the axis runs the
-  // pass (all the others have reported by then: this runs in tree order, after every cleanup of the commit).
+  // The label reports to its axis when what the pass reads from it changes; the one that completes the axis (every
+  // `<text>` it holds has reported) runs the pass (all the others have reported by then: this runs in tree order,
+  // after every cleanup of the commit).
   useIsomorphicLayoutEffect(() => {
     const text = ref.current;
     const axis = text?.closest(LABELS);
     if (!text || !axis) return;
-    const slots = axes.get(axis) ?? new Map<number, Slot>();
-    axes.set(axis, slots);
+    const record = axes.get(axis) ?? { slots: new Map<number, Slot>(), count: visibleTicksCount };
+    axes.set(axis, record);
+    record.count = visibleTicksCount;
+    const { slots } = record;
     const slot: Slot = {
       text,
       x: given,
@@ -190,22 +211,26 @@ export function PrintTick({ chartWidth, x, index, visibleTicksCount, ...rest }: 
       place: (next) => setPlaced((prev) => (same(prev, next) ? prev : next)),
     };
     slots.set(index, slot);
-    if (slots.size === visibleTicksCount) placeAxis(slots);
+    if (slots.size >= drawn(axis)) placeAxis(slots, visibleTicksCount);
     return () => {
       if (slots.get(index) === slot) slots.delete(index);
     };
   }, [index, visibleTicksCount, given, anchor, chartWidth, rest.children]);
-  // One watcher per axis (the first label owns it). The first layout can be in a fallback font. `flushSync`: the commit
-  // is done inside the callback, before the print pipeline's own wait on `document.fonts.ready` (and its two frames)
-  // goes on, so print never sees the old places.
+  // Every label watches the fonts, and only the first `<text>` of the axis acts (the first label may be an empty one,
+  // and which label is first can change). The first layout can be in a fallback font. `flushSync`: the commit is done
+  // inside the callback, before the print pipeline's own wait on `document.fonts.ready` (and its two frames) goes on,
+  // so print never sees the old places.
   useIsomorphicLayoutEffect(() => {
-    const axis = ref.current?.closest(LABELS);
-    if (index !== 0 || !axis) return;
+    const text = ref.current;
+    const axis = text?.closest(LABELS);
+    if (!text || !axis) return;
     return watchFonts(document, () => {
-      const slots = axes.get(axis);
-      if (slots) flushSync(() => placeAxis(slots));
+      const record = axes.get(axis);
+      if (record && axis.querySelector("text") === text && record.slots.size >= drawn(axis)) {
+        flushSync(() => placeAxis(record.slots, record.count));
+      }
     });
-  }, [index]);
+  }, [rest.children]);
   return (
     <Text
       {...rest}

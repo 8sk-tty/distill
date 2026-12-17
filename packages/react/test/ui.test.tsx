@@ -88,7 +88,7 @@ describe("Card with a whitespace-only title", () => {
 });
 
 describe("Card with a whitespace-only description", () => {
-  test("it counts as absent, like an empty one: no blank <p>, and the header is not marked as described", () => {
+  test("it counts as absent, like an empty one: no blank <p>, and no header when there is no title either", () => {
     for (const description of [" ", "   ", "\t", "\n ", "\u3000"]) {
       const withTitle = html(
         <Card title="T" description={description}>
@@ -97,19 +97,18 @@ describe("Card with a whitespace-only description", () => {
       );
       expect(withTitle, JSON.stringify(description)).not.toContain("<p");
       expect(withTitle).toContain('data-ds-block-title=""');
-      expect(withTitle).not.toContain("described");
       const alone = html(<Card description={description}>body</Card>);
       expect(alone, JSON.stringify(description)).not.toContain("<header");
     }
   });
-  test("a description with text is kept as given, and marks the header as described", () => {
+  test("a description with text is kept as given, under the title in the marked header", () => {
     const out = html(
       <Card title="T" description=" d ">
         body
       </Card>,
     );
     expect(out).toContain("> d </p>");
-    expect(out).toContain('data-ds-block-title="described"');
+    expect(out).toContain('data-ds-block-title=""');
   });
 });
 

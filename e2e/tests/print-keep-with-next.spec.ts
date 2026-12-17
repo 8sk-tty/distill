@@ -20,13 +20,15 @@
 //     document from an instance that stayed) did not fit under the filler: the lowest unit of an instance that
 //     stayed is the proof of how far down a group can end.
 // Whitespace-only descriptions are absent: a whitespace description has the shape of no description (no description
-// rows are printed; the card has no `described` header), so its cells hold the same checks as the "none" cells.
+// rows are printed and the card has no description paragraph), so its cells hold the same checks as the "none" cells.
 //
 // `KWN_CSS` (env, for a person): CSS added to the page before it is printed, to try a rule without a build, or to show
-// that the checks can fail: with every keep rule and every `::after` reserve switched off
-// (`KWN_CSS='.ds-root :is([data-ds-block-title], h2, h3, h4, h5, h6, [data-ds-candidate-heading]) { break-after: auto
-// !important; break-inside: auto !important } .ds-root *::after { content: none !important }'`) cells fail on the
-// head as well as after the fix. `KWN_PDF` (env): path to write the printed PDF of the cell to. Neither is set in CI.
+// that the checks can fail: with every keep rule switched off
+// (`KWN_CSS='.ds-root :is([data-ds-block-title], h2, h3, h4, h5, h6, [data-ds-candidate-heading], [data-ds-card]) {
+// break-after: auto !important; break-inside: auto !important }'`) all 96 cells fail on the fixed tree: nothing is kept
+// with anything, so no instance is moved and the "not vacuous" check (some instances are moved) fails first. The cells
+// that the old px reserves left stranded or split are the ones that failed on the tree before the redesign (see the
+// commit that adds this file). `KWN_PDF` (env): path to write the printed PDF of the cell to. Neither is set in CI.
 import { expect, test, type Page } from "@playwright/test";
 import { bodyRows } from "../fixtures/print-structure.ts";
 import { parsePdf, type PdfPage, type PdfRow } from "../fixtures/pdf.ts";

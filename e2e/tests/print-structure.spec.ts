@@ -252,8 +252,9 @@ for (const path of PRINT_PATHS) {
       ).toEqual([]);
     });
 
-    // A block title (and its description) is kept with its block (base.css, `data-ds-block-title` on the header; the
-    // description case is the sweep in pages.spec.ts). Before that rule the browser really left
+    // A block title (and its description) is kept with its block (base.css, `data-ds-block-title` on the header,
+    // `break-after: avoid`; every combination is in print-keep-with-next.spec.ts, the sweeps are in pages.spec.ts).
+    // Before that rule the browser really left
     // the title "Row detail" (a table's title) as the last body row of page 0 of m3-tables. Treated as a heading, the
     // check must find no orphan; the injected-break test of "the check fails on a broken print" keeps the check honest.
     test("m3-tables: the title Row detail is kept with its table, it does not end a page", async ({
