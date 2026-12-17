@@ -8,15 +8,16 @@ export function Card({ title, description, children, footer }: CardProps) {
   // The schema allows "" for title / description: treat it as absent (no empty heading or label).
   // A title with only whitespace is absent too, the same rule as the switch's `hasText`.
   const hasTitle = title !== undefined && title.trim() !== "";
-  const hasDescription = description !== undefined && description !== "";
+  const hasDescription = description !== undefined && description.trim() !== "";
   const hasFooter = footer !== undefined && footer !== null && footer !== false;
   return (
     <section
       aria-labelledby={hasTitle ? titleId : undefined}
+      data-ds-card=""
       className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg) ds:in-data-[distill-target=print]:rounded-none ds:in-data-[distill-target=print]:border-x-0 ds:in-data-[distill-target=print]:px-0"
     >
       {(hasTitle || hasDescription) && (
-        <header className="ds:flex ds:flex-col ds:gap-1">
+        <header data-ds-block-title="" className="ds:flex ds:flex-col ds:gap-1">
           {hasTitle && (
             <Heading id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
               {title}

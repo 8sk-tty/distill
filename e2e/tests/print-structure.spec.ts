@@ -11,9 +11,9 @@
 //   m3-collapse-report  1 Summary, 2 Open by default, 3 / 4 / 5 closed sections, a page break
 //   m3-insight-edit     1 Evidence (chart + table), 2 Reading (a closed section: insights, callout)
 //   m3-charts           the combo chart with its legend; `hiddenSeries` hides its "cost" series
-//   m3-tables           rowDetail with `print: "expanded"`
+//   m3-tables           rowDetail with `print: "expanded"`; its title "Row detail" is kept with the table (never ends a page)
 //   m3-rtl-ar           an Arabic section and a Japanese one (`dir=rtl`): 2 pages, the ASCII markers, the box
-//   m3-parts            an image with alt text and caption, and a decorative one: placed in the print root (DOM)
+//   m3-parts            an image with alt text and caption, and a decorative one: in the print root, wider than 0, loaded (DOM)
 // The page also builds cases no sample holds (`variant=`, apps/playground/src/e2e-print/m3-sample.tsx).
 //
 // Margin boxes: the cover and "Internal n / N" exist on `button` and `direct` only; Ctrl+P prints the host's page
@@ -206,7 +206,7 @@ for (const path of PRINT_PATHS) {
       expect(facts.charts[0]!.right).toBeLessThanOrEqual(facts.root.right + 1);
     });
 
-    test("m3-parts: the images are inside the print root with their alt text, the caption is printed in the box", async ({
+    test("m3-parts: the images are inside the print root, drawn and loaded, with their alt text, the caption is printed in the box", async ({
       page,
     }) => {
       const { pages, facts } = await printSample(page, { sample: "m3-parts", path });
@@ -219,6 +219,9 @@ for (const path of PRINT_PATHS) {
       for (const image of facts.images) {
         expect(image.left).toBeGreaterThanOrEqual(facts.root.left - 1);
         expect(image.right).toBeLessThanOrEqual(facts.root.right + 1);
+        // Laid out (not collapsed to 0px) and decoded at print time: what is in the tree really prints.
+        expect(image.right - image.left, `${image.alt}: width`).toBeGreaterThan(0);
+        expect(image.loaded, `${image.alt}: loaded`).toBe(true);
       }
       // The caption is text: in the PDF, once, inside the content box (checkStructure), on the page of its section.
       const captions = flatRows(pages, marginBox).filter((r) =>
@@ -246,6 +249,20 @@ for (const path of PRINT_PATHS) {
         expect(text, row).toContain(row);
       expect(
         checkStructure(pages, { headings: ["1 Tables"], marginBox: hasMarginBox(path) }),
+      ).toEqual([]);
+    });
+
+    // A block title (and its description) is kept with its block (base.css, `data-ds-block-title` on the header,
+    // `break-after: avoid`; every combination is in print-keep-with-next.spec.ts, the sweeps are in pages.spec.ts).
+    // Before that rule the browser really left
+    // the title "Row detail" (a table's title) as the last body row of page 0 of m3-tables. Treated as a heading, the
+    // check must find no orphan; the injected-break test of "the check fails on a broken print" keeps the check honest.
+    test("m3-tables: the title Row detail is kept with its table, it does not end a page", async ({
+      page,
+    }) => {
+      const { pages } = await printSample(page, { sample: "m3-tables", path });
+      expect(
+        checkStructure(pages, { headings: ["Row detail"], marginBox: hasMarginBox(path) }),
       ).toEqual([]);
     });
 
@@ -370,16 +387,6 @@ test.describe("the check fails on a broken print", () => {
     heading.top = Math.max(...bodyRows(pages[at]!, true).map((r) => r.top)) + 20;
     const violations = checkStructure(pages, opts);
     expect(violations.map((v) => v.check)).toContain("heading-last");
-  });
-
-  // Not an injected break: the browser really leaves the title "Row detail" (a table's title, which base.css does not keep
-  // with its table) as the last body row of page 0 of m3-tables. Treated as a heading, the check must see it.
-  test("a real orphan: m3-tables leaves the title Row detail at the end of a page", async ({
-    page,
-  }) => {
-    const { pages } = await printSample(page, { sample: "m3-tables", path: "direct" });
-    const violations = checkStructure(pages, { headings: ["Row detail"] });
-    expect(violations.map((v) => v.check)).toEqual(["heading-last"]);
   });
 
   test("a heading missing, a heading twice, text outside the box, a page that is not A4", async ({

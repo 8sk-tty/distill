@@ -64,9 +64,30 @@ PDF? No pdfjs-dist, no new dependency.
   under 0.05.
 - **Cover and margin text.** `button` and `direct` print the cover and "Internal n / N"; Ctrl+P prints neither. The
   version banner ("This document needs Distill 0.3.0 or later") is drawn on every path until the renderer is bumped.
-- **A table title can end a page.** In `m3-tables`, on all 3 paths, the title "Row detail" is the last row of page 0
-  (baseline 1038) and its table starts on page 1. `base.css` keeps a section heading with the content below it, a block
-  title has no such rule. m3.md section 5 asks for the section heading only, so the spec does not check it.
+- **A table title can end a page (found here; fixed since, 2026-12-17).** In `m3-tables`, on all 3 paths, the title
+  "Row detail" was the last row of page 0 (baseline 1038) and its table started on page 1. `base.css` kept a section
+  heading with the content below it, a block title had no such rule, and m3.md section 5 asks for the section heading
+  only, so the spec did not check it. Now a block's header (title, and description when there is one) is kept with its
+  block (`data-ds-block-title`), `print-structure.spec.ts` checks "Row detail" like a heading on all 3 paths, and the
+  sweep in `pages.spec.ts` covers a titled and described table. The 1038 below is the measurement of that time.
+  Redesigned (2026-12-17, after three rounds of px reserves of 160 / 100 / 240px under a heading or a header, each
+  with a new stranded heading or blank space found by the next review): no px reserve is left. The cause was the
+  chain of boxes, not the missing room. Chromium breaks between a header and content it cannot split, and even loses
+  the content after a split table, when the Card is a flex container or the Grid above it is a CSS grid. In print the
+  Card is block-level (`data-ds-card`), a Grid whose cells are all full width is a flex column, and the keep rules are the
+  native `break-after: avoid` on the headings and on `[data-ds-block-title]`; a table block whose body is one unit
+  that cannot split (a header and one row) leaves its title behind, so its card gets `break-inside: avoid`. The table
+  block marks itself (`data-distill-unsplittable` on its `<table>`, set by `PrintTable` when its body has one unit: one
+  row, a row with its expanded detail, a group heading with its row); a GFM table in markdown is never marked, so a
+  tall markdown that holds one splits as usual. A markdown block whose whole content is one GFM table with one body row
+  is matched by its structure instead (its wrapper holds only the table's `<div>`), because the markdown block has
+  nothing else that could split. `print-keep-with-next.spec.ts` checks every combination (block kind
+  x title lines x description x context, 144 cells), and the sweeps in `pages.spec.ts` compare the page count with
+  and without the rules. Before the redesign 35 of the first 96 cells failed (table and markdown with a table), see
+  the report of that change. In Chromium the one-row table strands its title without the card rule (16 of its 24
+  cells fail with it off) and the expanded-detail table does not (all 24 pass either way); the marker covers it
+  anyway, as the same unit. Paired (two-column) grids are still grids; the matrix has no such cell. `:has()` is
+  used for the card rule; Firefox and WebKit were not run.
 
 ## Added after the review of b5fbf19 (right edge, margin text)
 
@@ -77,8 +98,9 @@ PDF? No pdfjs-dist, no new dependency.
   array in its CID font: read as well. A font whose widths cannot be read counts as zero wide. `PdfRow.right` is the
   right-most run's end; `left` and `top` stay at the `Tm` origin (a rotated y-axis label is then one row).
 - **Measured on the 21 sample PDFs, body rows.** Right edge at most 748.4 (the "月次レポート" row of
-  `m3-rtl-ar-state`), left edge at least 44.9, lowest baseline 1038 (`m3-tables`, "Row detail"). The content box is
-  45.4..748.3, so `BOX` has 1.5px of slack (left 44, right 750).
+  `m3-rtl-ar-state`), left edge at least 44.9, lowest baseline 1038 (`m3-tables`, "Row detail", as measured then: the
+  title is kept with its table now and no longer ends page 0). The content box is 45.4..748.3, so `BOX` has 1.5px of
+  slack (left 44, right 750).
 - **Margin text.** The footer is the only text in the margin (baseline about 1105): the page counter bottom right and
   the document's confidentiality bottom left (`page-style.ts`; free text, "Internal" in `m3-collapse-report`, "Internal
   use only" in `report-cover`). The runs of one baseline merge and the spaces are lost: "Internal2 / 6", "Internal use

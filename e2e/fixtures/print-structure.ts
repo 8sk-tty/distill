@@ -13,8 +13,9 @@
 // from the page top, left edge, and right edge = start + glyph advances), the colour of each fill and stroke. It
 // does not see an image, text under `opacity < 1` (a
 // Form XObject: a hidden legend label), or the order of Arabic text. Those checks read the DOM instead
-// (`PrintFacts`: legend marks, charts, the x-axis labels of each chart, the images with their alt text and caption),
-// taken from the print tree itself; Arabic is checked by page, count and ASCII markers. The x labels
+// (`PrintFacts`: legend marks, charts, the x-axis labels of each chart, the images with their place, width, loaded
+// state, alt text and caption), taken from the print tree itself; Arabic is checked by page, count and ASCII markers.
+// The x labels
 // (`xTickViolations`): each one whole inside its chart's svg and at least `TICK_GAP` from the next (the PDF reader
 // joins one axis into a single row, so the check reads the DOM).
 import type { Page } from "@playwright/test";
@@ -48,8 +49,18 @@ export interface PrintFacts {
     svg: { left: number; right: number };
     labels: { left: number; right: number; text: string }[];
   }[];
-  /** The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`. */
-  images: { left: number; right: number; alt: string | null; caption: string | null }[];
+  /**
+   * The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`.
+   * `loaded`: the browser decoded the picture at print time (`complete && naturalWidth > 0`); with `right - left > 0`
+   * it tells an image that prints from one that is in the tree but empty or collapsed.
+   */
+  images: {
+    left: number;
+    right: number;
+    loaded: boolean;
+    alt: string | null;
+    caption: string | null;
+  }[];
   root: { left: number; right: number };
 }
 
@@ -114,6 +125,7 @@ function installFacts(): void {
         return {
           left: b.left,
           right: b.right,
+          loaded: img.complete && img.naturalWidth > 0,
           alt: img.getAttribute("alt"),
           caption: caption === undefined || caption === null ? null : caption.trim(),
         };

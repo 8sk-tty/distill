@@ -3,7 +3,9 @@
  * imports the six partials in this order: base, parts (T2), chart (T3a/T3b), table (T4), section (T5), edit (T7).
  * Everything is inside @layer distill.base. (Split out of the former single print.css in M3 C2b. M3 T1 then
  * changed two things here: the light colour reset now pins the default preset for the series, and the density
- * tokens have their final values. The other rules are as they were.)
+ * tokens have their final values. Later, a block's header (title and description) was kept with the block below
+ * it, the same way the section headings are: see `[data-ds-block-title]` below, which holds no px reserve, only
+ * native break rules and a block-level card. The other rules are as they were.)
  *
  * Four print paths (contracts.ts): the button print and `target="print"` set html[data-distill-printing];
  * the browser's own Ctrl+P does not. So:
@@ -126,21 +128,65 @@
       break-inside: avoid;
     }
 
-    /* A section heading or a switch candidate heading never ends a page. `break-after: avoid` alone
-       does not hold Chromium when the block below cannot split, so the heading also asks for room
-       under itself that takes no space. 160px covers a titled table down to its first row. */
+    /* A section heading or a switch candidate heading never ends a page, and a block's own header (Card, KPI grid:
+       the title of a table, chart, markdown or insight, and its description when there is one) stays with the block
+       below it. The header is what is marked, not the title alone: with only the title marked, the title and its
+       description could still end a page together. A callout needs no rule: its whole box is break-inside: avoid.
+
+       This is native fragmentation only: `break-after: avoid` on what must stay with the next thing, and no px
+       reserve that has to be as tall as "the header plus the first row" (the earlier 160 / 100 / 240px
+       `::after` rooms were coupled to each other and to the header's height, and each fix round left a case
+       they could not cover). Two things make `break-after: avoid` hold in Chromium; both were found by printing
+       the matrix of `e2e/tests/print-keep-with-next.spec.ts` (block title 1 / 3 lines x description none / 1 line /
+       4 lines / whitespace x table, chart, markdown with a GFM table, KPI grid x top level, collapsible section,
+       nested h2 > h3), and neither is a number:
+       - The block-level chain. A card (`data-ds-card`) is `display: block` here (it is a flex column on screen) and
+         a grid whose every cell is full width is a flex column (`containers/grid.tsx`; it stays a grid when
+         halves are paired). With a flex or grid card Chromium cut between the header and a content it cannot
+         split (a heading above an untitled table was left alone too), and some tables lost the content after them. The card's gap becomes the header's bottom margin
+         (and a top margin on what follows another child, for a footer): 12px, the same as the screen gap-3.
+       - A card holding a table block whose body is one unit that cannot split (`data-distill-unsplittable`, set by
+         `PrintTable`: one row, with its detail when expanded, with its group heading when grouped) is
+         `break-inside: avoid`. Chromium leaves the title behind on the page before for such a table although the
+         header has `break-after: avoid`. The marker is the table block's own: a GFM table inside markdown or an
+         insight is not marked, so a tall card that holds one splits as usual. Two or more units split between
+         units, so no rule is needed there.
+       - The same for a markdown block whose whole content is one GFM table with one body row: the markdown block's
+         own wrapper (`data-distill-settled`) holds nothing but the table's `<div>`. The table there is the only
+         thing that could split, and it cannot. `:not([data-distill-table])` keeps it to a GFM table: the table block
+         is decided by its own marker alone (an expanded table has one `<tbody>` per row). Any other text in the markdown (a paragraph above or below the
+         table) leaves it out, so a tall markdown splits between its paragraphs and is never pushed whole. */
     .ds-root [data-ds-section-level] > :is(h2, h3, h4, h5, h6),
-    .ds-root [data-ds-candidate-heading] {
+    .ds-root [data-ds-candidate-heading],
+    .ds-root [data-ds-block-title] {
       break-after: avoid;
       break-inside: avoid;
     }
 
-    .ds-root [data-ds-section-level] > :is(h2, h3, h4, h5, h6)::after,
-    .ds-root [data-ds-candidate-heading]::after {
-      content: "";
-      display: block;
-      height: 160px;
-      margin-bottom: -160px;
+    /* `!important`: the card's own `display: flex` is a utility class of a later layer. */
+    .ds-root[data-distill-target="print"] [data-ds-card] {
+      display: block !important;
+    }
+
+    .ds-root[data-distill-target="print"] [data-ds-card] > [data-ds-block-title] {
+      margin-bottom: 12px;
+    }
+
+    .ds-root[data-distill-target="print"] [data-ds-card] > :not([data-ds-block-title]) + * {
+      margin-top: 12px;
+    }
+
+    .ds-root[data-distill-target="print"]
+      [data-ds-card]:has(
+        > [data-ds-block-title] ~ * table[data-distill-unsplittable],
+        > [data-ds-block-title]
+          ~ [data-distill-settled]
+          > div:only-child
+          > table:not([data-distill-table])
+          > tbody
+          > tr:only-child
+      ) {
+      break-inside: avoid;
     }
 
     /* ---- The host page, only while html[data-distill-printing] is set ----------------------------- */

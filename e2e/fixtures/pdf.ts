@@ -9,10 +9,11 @@
 // line; moving them to the pen split rotated axis labels into several rows). Its `right` is where the pen ends: the
 // parser follows `Td` steps and the glyph advances of every `Tj` / `TJ` string (the pen), and reads the advance of a
 // code from the font itself: a simple (Type3) font's inline `/Widths` with `/FirstChar` and `/FontMatrix`, or the
-// `/W` and `/DW` of the CID font behind a Type0 font (system fonts, 2-byte Identity-H glyph ids). A font whose widths
-// cannot be read counts as zero wide, so its run ends where it starts. Limits: only the `Tm` form above, one text
-// matrix per line, and a run in a font that is not in the page resources or has no ToUnicode CMap is skipped whole: it
-// adds no text and does not move the pen.
+// `/W` and `/DW` of the CID font behind a Type0 font (system fonts, 2-byte Identity-H glyph ids; a CID font with no
+// `/W` uses `/DW` for every glyph). A font whose widths cannot be read (an indirect `/W` or `/DW`, no font dictionary) counts
+// as zero wide, so its run ends where it starts. Limits: only the `Tm` form above, one text matrix per line, and a run
+// in a font that is not in the page resources or has no ToUnicode CMap is skipped whole: it adds no text and does not
+// move the pen.
 import { inflateSync } from "node:zlib";
 
 interface PdfObject {
@@ -139,18 +140,31 @@ function parseCMap(text: string): CMap {
 }
 
 /** Glyph advances of a font: `em(code)` is the advance of one glyph code in em (multiply by the font size). */
-type FontWidths = (code: number) => number;
+export type FontWidths = (code: number) => number;
 
 /**
  * The `/W` array of a CID font (`c [w1 w2 ...]` and `c1 c2 w` entries; unit 1/1000), with `/DW` (1000 if missing) for
- * the codes it does not list. `null` when there is no inline `/W [` (an indirect `/W 12 0 R`, `/W[` without the space,
- * or none): the font then counts as zero wide, as the doc comments say, and not as 1 em per glyph.
+ * the codes it does not list. A CID font with no `/W` key at all is not unreadable: PDF 32000 gives every glyph the
+ * `/DW` width, so that is what it returns. `null` only when a `/W` or a `/DW` exists in a form this reader cannot
+ * parse (an indirect `/W 12 0 R` or `/DW 12 0 R`): the font then counts as zero wide, as the doc comments say, and
+ * not as 1 em per glyph.
+ * `/W [` and `/W[` (no space) are both inline.
+ * Exported for the fixture check (tests/fixtures-pdf.spec.ts) only.
  */
-function parseCidWidths(dict: string): FontWidths | null {
-  const start = dict.indexOf("/W [");
-  if (start === -1) return null;
+export function parseCidWidths(dict: string): FontWidths | null {
+  // `/DW` is the key itself, not `/DW2` (a digit after it: the vertical default metrics). `/DW 12 0 R` is an indirect
+  // reference to object 12, not a width of 12: unreadable, the same as an indirect `/W`.
+  const dw = /\/DW(?![A-Za-z0-9])\s*([\d.]+)(\s+\d+\s+R(?![A-Za-z0-9]))?/.exec(dict);
+  if (dw?.[2] !== undefined) return null;
+  const fallback = Number(dw?.[1] ?? 1000);
+  // `/W` is the key itself, not `/DW` (a `D` before it) or `/W2` (a digit after it).
+  const key = /\/W(?![A-Za-z0-9])/.exec(dict);
+  if (key === null) return () => fallback / 1000;
+  const array = /^\s*\[/.exec(dict.slice(key.index + key[0].length));
+  if (array === null) return null;
+  const start = key.index + key[0].length + array[0].length - 1;
   const byCode = new Map<number, number>();
-  const tokens = [...dict.slice(start + 3).matchAll(/\[|\]|-?[\d.]+/g)].map((m) => m[0]);
+  const tokens = [...dict.slice(start).matchAll(/\[|\]|-?[\d.]+/g)].map((m) => m[0]);
   let depth = 0;
   const flat: (number | number[])[] = [];
   let list: number[] = [];
@@ -177,15 +191,16 @@ function parseCidWidths(dict: string): FontWidths | null {
       i += 3;
     }
   }
-  const fallback = Number(/\/DW ([\d.]+)/.exec(dict)?.[1] ?? 1000);
   return (code) => (byCode.get(code) ?? fallback) / 1000;
 }
 
 /**
  * The glyph advances of a font dictionary: the inline `/Widths` of a simple font (Skia writes Type3 fonts for the
- * sample PDFs; the glyph-space unit is the `/FontMatrix`, 1/1000 for Type1 / TrueType), or the `/W` array of the
- * CID font behind a Type0 font (a system font Chromium embeds as TrueType, with 2-byte glyph ids). `null` when
- * neither can be read: that font's runs then have no measured width, and a row's `right` is a lower bound.
+ * sample PDFs; the glyph-space unit is the `/FontMatrix`, 1/1000 for Type1 / TrueType), or the `/W` array and the
+ * `/DW` default of the CID font behind a Type0 font (a system font Chromium embeds as TrueType, with 2-byte glyph
+ * ids; with no `/W` every glyph has the `/DW` width, 1000 when `/DW` is missing too). `null` when neither can be
+ * read (an indirect `/W` or `/DW`, no font dictionary): that font's runs then have no measured width, and a row's
+ * `right` is a lower bound.
  */
 function parseWidths(dict: string, objects: Map<number, PdfObject>): FontWidths | null {
   const list = /\/Widths \[([^\]]*)\]/.exec(dict)?.[1];
