@@ -244,6 +244,18 @@ for (const path of PRINT_PATHS) {
       ).toEqual([]);
     });
 
+    // A block title is kept with its block (base.css, `data-ds-block-title`). Before that rule the browser really left
+    // the title "Row detail" (a table's title) as the last body row of page 0 of m3-tables. Treated as a heading, the
+    // check must find no orphan; the injected-break test of "the check fails on a broken print" keeps the check honest.
+    test("m3-tables: the title Row detail is kept with its table, it does not end a page", async ({
+      page,
+    }) => {
+      const { pages } = await printSample(page, { sample: "m3-tables", path });
+      expect(
+        checkStructure(pages, { headings: ["Row detail"], marginBox: hasMarginBox(path) }),
+      ).toEqual([]);
+    });
+
     test("m3-charts: a hidden series is marked (hidden) once, nothing dark is painted", async ({
       page,
     }) => {
@@ -341,20 +353,6 @@ test.describe("the check fails on a broken print", () => {
     const violations = checkStructure(pages, opts);
     expect(violations.map((v) => v.check)).toContain("heading-last");
   });
-
-  // A block title is kept with its block (base.css, `data-ds-block-title`). Before that rule the browser really left
-  // the title "Row detail" (a table's title) as the last body row of page 0 of m3-tables. Treated as a heading, the
-  // check must now find no orphan on any path; the injected-break test above keeps the check itself honest.
-  for (const path of PRINT_PATHS) {
-    test(`a block title is kept with its block: m3-tables does not end a page with Row detail (${path})`, async ({
-      page,
-    }) => {
-      const { pages } = await printSample(page, { sample: "m3-tables", path });
-      expect(
-        checkStructure(pages, { headings: ["Row detail"], marginBox: hasMarginBox(path) }),
-      ).toEqual([]);
-    });
-  }
 
   test("a heading missing, a heading twice, text outside the box, a page that is not A4", async ({
     page,
