@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { BlockNode } from "@8sk-tty/distill-schema";
 import {
   candidateLabel,
   candidatesOf,
@@ -7,6 +8,7 @@ import {
   defaultPrintAs,
   isStaticOutput,
   printAsOf,
+  resolveSwitch,
   selectedCandidate,
 } from "../src/containers/switch-logic.ts";
 import { invalidNode, okNode } from "./layout-helpers.ts";
@@ -148,5 +150,60 @@ describe("currentCandidateText", () => {
   });
   test("a label containing $ patterns is inserted literally", () => {
     expect(currentCandidateText("表示中：{label}", "$& $1")).toBe("表示中：$& $1");
+  });
+});
+
+describe("resolveSwitch: the candidates follow `order` like grid cells", () => {
+  const ids = (output: ReturnType<typeof resolveSwitch>) => output?.candidates.map((c) => c.id);
+  const resolve = (kids: BlockNode[], mode: "dashboard" | "report", tier: "wide" | "print") =>
+    resolveSwitch({
+      childNodes: kids,
+      allChildren: kids,
+      mode,
+      tier,
+      // As the renderer decides it: a report (on screen too) and every print are static.
+      isStatic: isStaticOutput(mode, tier === "print" ? "print" : "screen"),
+      props: { control: "tabs", printAs: "all" },
+      stateId: undefined,
+    });
+
+  describe("a candidate that is dropped (a grid with nothing in it) takes no slot", () => {
+    const kids = [
+      okNode("gone", { type: "grid", layout: { report: { order: 1 } } }),
+      okNode("a"),
+      okNode("b", { layout: { report: { order: 0 } } }),
+    ];
+    test("it cannot move a drawn candidate beside ones without `order`", () => {
+      expect(ids(resolve(kids, "report", "wide"))).toEqual(["a", "b"]);
+    });
+    test("the report screen and print show the same sequence", () => {
+      expect(ids(resolve(kids, "report", "print"))).toEqual(ids(resolve(kids, "report", "wide")));
+    });
+  });
+
+  // A nested switch with `printAs: "hide"` is drawn on a dashboard screen and dropped in print. It
+  // must not change how the candidates drawn in both are sorted: the dashboard screen sorts by
+  // `layout.dashboard.order` and print by `layout.report.order` (equal here), over the same set.
+  describe("a nested switch with printAs hide, drawn on the dashboard only", () => {
+    const order = (n: number) => ({ dashboard: { order: n }, report: { order: n } });
+    const kids = [
+      okNode(
+        "s",
+        { type: "switch", props: { control: "tabs", printAs: "hide" }, layout: order(2) },
+        [okNode("s1")],
+      ),
+      okNode("a"),
+      okNode("b", { layout: order(1) }),
+    ];
+    test("the dashboard screen still offers it, in its place", () => {
+      expect(ids(resolve(kids, "dashboard", "wide"))).toEqual(["b", "a", "s"]);
+    });
+    test("print drops it, and the others keep the order of the screen", () => {
+      expect(ids(resolve(kids, "dashboard", "print"))).toEqual(["b", "a"]);
+    });
+    test("in a report it is dropped on screen too, and takes no slot", () => {
+      expect(ids(resolve(kids, "report", "wide"))).toEqual(["a", "b"]);
+      expect(ids(resolve(kids, "report", "print"))).toEqual(["a", "b"]);
+    });
   });
 });
