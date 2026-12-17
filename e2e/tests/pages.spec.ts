@@ -110,7 +110,7 @@ async function pdf(page: Page): Promise<PdfPage[]> {
 
 /**
  * Every keep-with-next rule of `styles/print/base.css` switched off (the headings, the block headers and the
- * single-row-table card), and any `::after` under a heading or a block header taken away (a px reserve, the way the
+ * cards, which hold the keep rule of an unsplittable table), and any `::after` under a heading or a block header taken away (a px reserve, the way the
  * rules worked before), so a page break falls wherever the content puts it. The layout is the same (cards stay
  * block-level), only the choice of where a page ends differs. A block that fits where it is has the same number of
  * pages with and without these rules; the sweeps below compare the two, so they fail when a rule (or a px reserve

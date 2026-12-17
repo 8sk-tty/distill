@@ -130,9 +130,12 @@ export function PrintTable({
     groups.push(pending);
     pending = [];
   }
+  // `groups` are the units a page break may fall between: a row, with its detail (expanded) and with the heading before
+  // it (a heading row is `break-after: avoid`). One unit is a body that cannot split; the table then cannot leave its
+  // title behind on the page before, unless the card is kept whole (the print CSS does that for what is marked here).
   return (
     <div>
-      <TableElement columns={columns}>
+      <TableElement columns={columns} unsplittable={groups.length === 1}>
         {expanded ? (
           // A row, its detail (and the heading before the first row of a group) never split across pages.
           groups.map((rows, index) => (

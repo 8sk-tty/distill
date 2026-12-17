@@ -11,6 +11,8 @@
 // shown again when the next one says it fits. A label that is the empty string draws no `<text>`, so it never reports:
 // the axis is planned from the labels that did, by their index in the full range 0..count-1 (the first and the last
 // kept are the real first and last, and a label that is only the first or last to report can give way like any other).
+// A label that turns into the empty string on a re-render has no `<text>` left to report with, and its neighbours are not
+// re-run: the label that is gone plans the axis again itself (`replanAxis`), so a neighbour hidden for it is shown.
 // Screen charts keep Recharts' own ticks (a cut there is not a page box).
 import { useRef, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
@@ -137,7 +139,7 @@ export interface Slot extends Omit<TickBox, "width"> {
 }
 
 /** The labels that are drawn now, by their index in the axis, and how many labels the axis has (one entry per axis group). */
-interface Axis {
+export interface Axis {
   slots: Map<number, Slot>;
   count: number;
 }
@@ -169,6 +171,15 @@ export function placeAxis(slots: ReadonlyMap<number, Slot>, count: number): void
 /** The labels that will report on this axis: the `<text>` elements it holds (an empty label draws none). */
 const drawn = (axis: Element): number => axis.querySelectorAll("text").length;
 
+/**
+ * Plan the axis again, from the labels that are registered, once every `<text>` it holds has registered. Whoever
+ * completes the axis calls this: the last label to register, the font watcher, and a label that has gone (its text
+ * became the empty string: nobody else re-runs, and a neighbour hidden for it would stay hidden).
+ */
+export function replanAxis(axis: Element, record: Axis): void {
+  if (record.slots.size >= drawn(axis)) placeAxis(record.slots, record.count);
+}
+
 /** What Recharts hands a function `tick`: the text props, the tick (`payload`), its place in the axis and the formatter. */
 interface RechartsTick extends ComponentProps<typeof Text> {
   index: number;
@@ -188,6 +199,9 @@ const same = (a: Placed | undefined, b: Placed): boolean =>
 /** The label of one tick; the muted small text of `TICK`, placed by the pass over its axis (`placeTicks`). */
 export function PrintTick({ chartWidth, x, index, visibleTicksCount, ...rest }: TickProps) {
   const ref = useRef<SVGTextElement>(null);
+  // The axis this label last reported to: when the label turns into the empty string its `<text>` is gone and so is the
+  // way to find the axis, but its neighbours have to be planned again.
+  const lastAxis = useRef<Element | null>(null);
   const [placed, setPlaced] = useState<Placed | undefined>(undefined);
   const given = Number(x);
   const anchor: TextAnchor =
@@ -198,7 +212,16 @@ export function PrintTick({ chartWidth, x, index, visibleTicksCount, ...rest }: 
   useIsomorphicLayoutEffect(() => {
     const text = ref.current;
     const axis = text?.closest(LABELS);
-    if (!text || !axis) return;
+    if (!text || !axis) {
+      // The label is the empty string now (no `<text>`): the others were not touched, so plan them without it. This
+      // runs after every cleanup and DOM change of the commit, so `drawn` counts what is left.
+      const gone = lastAxis.current;
+      lastAxis.current = null;
+      const record = gone ? axes.get(gone) : undefined;
+      if (gone && record) replanAxis(gone, record);
+      return;
+    }
+    lastAxis.current = axis;
     const record = axes.get(axis) ?? { slots: new Map<number, Slot>(), count: visibleTicksCount };
     axes.set(axis, record);
     record.count = visibleTicksCount;
@@ -211,7 +234,7 @@ export function PrintTick({ chartWidth, x, index, visibleTicksCount, ...rest }: 
       place: (next) => setPlaced((prev) => (same(prev, next) ? prev : next)),
     };
     slots.set(index, slot);
-    if (slots.size >= drawn(axis)) placeAxis(slots, visibleTicksCount);
+    replanAxis(axis, record);
     return () => {
       if (slots.get(index) === slot) slots.delete(index);
     };
@@ -226,8 +249,8 @@ export function PrintTick({ chartWidth, x, index, visibleTicksCount, ...rest }: 
     if (!text || !axis) return;
     return watchFonts(document, () => {
       const record = axes.get(axis);
-      if (record && axis.querySelector("text") === text && record.slots.size >= drawn(axis)) {
-        flushSync(() => placeAxis(record.slots, record.count));
+      if (record && axis.querySelector("text") === text) {
+        flushSync(() => replanAxis(axis, record));
       }
     });
   }, [rest.children]);

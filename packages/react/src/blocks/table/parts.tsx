@@ -117,6 +117,8 @@ export interface TableElementProps {
   rowCount?: number | undefined;
   /** Screen only: inline-start offsets of the frozen columns (`frozenOffsets`). */
   frozen?: readonly number[] | undefined;
+  /** Print only: the body is one unit that cannot split (`PrintTable` decides); the print CSS keeps the whole card on one page. */
+  unsplittable?: boolean;
   children: ReactNode;
 }
 
@@ -128,6 +130,7 @@ export function TableElement({
   sticky = false,
   rowCount,
   frozen,
+  unsplittable = false,
   children,
 }: TableElementProps) {
   const style: CSSProperties = onSort
@@ -137,6 +140,9 @@ export function TableElement({
     <table
       // Marks the table block's own table, as opposed to a GFM table inside markdown (e2e and tests select on it).
       data-distill-table=""
+      // Print: the body is one unit that cannot split (the header row and that unit are all there is), so the print
+      // CSS keeps the whole card on one page (`styles/print/base.css`); only the table block sets it.
+      data-distill-unsplittable={unsplittable ? "" : undefined}
       className={TABLE_CLASS}
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}

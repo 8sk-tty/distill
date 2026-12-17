@@ -505,7 +505,7 @@ describe("frozen columns", () => {
 // Recorded before the feature existed: 0 / absent must not change the markup. The exceptions since M3: the root of a
 // ref (virtual) table holds the empty live region of the retry (D1; it is made focusable only while a retry press
 // keeps the focus), a block's header (title and description) carries `data-ds-block-title` (the print rule that keeps it with its block),
-// and the table block's own `<table>` carries `data-distill-table` (it tells it from a GFM table inside markdown).
+// and the table block's own `<table>` carries `data-distill-table` (it tells it from a GFM table inside markdown). A print table whose body is one unit also carries `data-distill-unsplittable` (the last describe in this file).
 describe("without the new props the markup is unchanged", () => {
   const small: Column[] = [
     { key: "id", label: "ID", type: "string" },

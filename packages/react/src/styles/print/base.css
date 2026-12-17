@@ -145,9 +145,17 @@
          halves are paired). With a flex or grid card Chromium cut between the header and a content it cannot
          split (a heading above an untitled table was left alone too), and some tables lost the content after them. The card's gap becomes the header's bottom margin
          (and a top margin on what follows another child, for a footer): 12px, the same as the screen gap-3.
-       - A card holding a table with exactly one body row is `break-inside: avoid`. Such a table (header row and one
-         row) cannot split, and Chromium then leaves the title behind on the page before although the header has
-         `break-after: avoid`. Two or more body rows split between rows, so no rule is needed there. */
+       - A card holding a table block whose body is one unit that cannot split (`data-distill-unsplittable`, set by
+         `PrintTable`: one row, with its detail when expanded, with its group heading when grouped) is
+         `break-inside: avoid`. Chromium leaves the title behind on the page before for such a table although the
+         header has `break-after: avoid`. The marker is the table block's own: a GFM table inside markdown or an
+         insight is not marked, so a tall card that holds one splits as usual. Two or more units split between
+         units, so no rule is needed there.
+       - The same for a markdown block whose whole content is one GFM table with one body row: the markdown block's
+         own wrapper (`data-distill-settled`) holds nothing but the table's `<div>`. The table there is the only
+         thing that could split, and it cannot. `:not([data-distill-table])` keeps it to a GFM table: the table block
+         is decided by its own marker alone (an expanded table has one `<tbody>` per row). Any other text in the markdown (a paragraph above or below the
+         table) leaves it out, so a tall markdown splits between its paragraphs and is never pushed whole. */
     .ds-root [data-ds-section-level] > :is(h2, h3, h4, h5, h6),
     .ds-root [data-ds-candidate-heading],
     .ds-root [data-ds-block-title] {
@@ -169,7 +177,15 @@
     }
 
     .ds-root[data-distill-target="print"]
-      [data-ds-card]:has(> [data-ds-block-title] ~ * table:first-child > tbody > tr:only-child) {
+      [data-ds-card]:has(
+        > [data-ds-block-title] ~ * table[data-distill-unsplittable],
+        > [data-ds-block-title]
+          ~ [data-distill-settled]
+          > div:only-child
+          > table:not([data-distill-table])
+          > tbody
+          > tr:only-child
+      ) {
       break-inside: avoid;
     }
 
