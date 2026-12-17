@@ -1,51 +1,36 @@
-import type { Column, Format } from "@8sk-tty/distill-schema";
+import type { Column } from "@8sk-tty/distill-schema";
 import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { flushSync } from "react-dom";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
-import type { BlockComponentProps, Formatters, SettleStatus, Tier } from "../../types.ts";
+import { useBlockDiagnostic } from "../diagnostic-path.ts";
+import type { BlockComponentProps, SettleStatus } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
+import { CartesianPlot } from "./cartesian.tsx";
+import { chartAltText } from "./alt.ts";
+import { ChartLegend, type LegendItem } from "./legend.tsx";
+import { isAllHidden, toggleHidden } from "./legend-logic.ts";
+import { PiePlot } from "./pie.tsx";
+import { buildPieSlices, pieSkippedDiagnostic } from "./pie-logic.ts";
 import {
   decideChartView,
   isInteractionMutation,
   isPainted,
   legendPlacement,
-  maxVisibleTicks,
+  measureZoomedAxisWidth,
   printChartSize,
+  readChartProps,
   screenChartHeight,
   seriesColor,
+  seriesColorCount,
   seriesLabel,
   shouldAnimate,
-  thinValues,
-  toFiniteNumber,
-  STACK_PREFIX,
-  stackDataKey,
   toChartRows,
-  uniqueTickValues,
   withLineStack,
-  X_KEY,
-  xFormatterKind,
-  measureZoomedAxisWidth,
-  type ChartRow,
   type SupportedChartType,
 } from "./logic.ts";
 
-/** Length of the dashboard animation. */
-const ANIMATION_MS = 300;
 /**
  * The chart counts as final once its DOM has not changed for this long: longer than a layout pass
  * (the Y axis re-measures its labels right after mounting) and than the gap between animation frames.
@@ -53,30 +38,6 @@ const ANIMATION_MS = 300;
 const QUIET_MS = 150;
 /** If the animation frame has not run this long after it was queued (hidden tab), check anyway. */
 const RAF_FALLBACK_MS = 100;
-
-// Theme tokens (theme.css): axis text, grid lines and tooltip cursor. SVG props take the variable string.
-const MUTED = "var(--ds-muted-fg)";
-const GRID = "var(--ds-border)";
-const CURSOR_FILL = "var(--ds-muted)";
-const TICK = { fill: MUTED, fontSize: 12 } as const;
-
-interface ChartProps {
-  chartType: string;
-  x: string;
-  series: { field: string; label?: string | undefined; format?: Format | undefined }[];
-  stacked: boolean;
-}
-
-/** `block.props` is validated by the schema parser; stay defensive because the type here is `unknown`. */
-function readChartProps(raw: unknown): ChartProps {
-  const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  return {
-    chartType: typeof p.chartType === "string" ? p.chartType : "",
-    x: typeof p.x === "string" ? p.x : "",
-    series: Array.isArray(p.series) ? (p.series as ChartProps["series"]) : [],
-    stacked: p.stacked === true,
-  };
-}
 
 /** Keeps the previous array while its elements are identical (data layers may hand out a new array every render). */
 function useStableArray<T>(next: readonly T[]): readonly T[] {
@@ -142,23 +103,70 @@ type Settled = { token: object; status: SettleStatus };
 
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
-  const { width, messages } = useBlockEnvironment();
+  const { width, messages, hiddenSeries, setHiddenSeries, palette } = useBlockEnvironment();
   const cp = readChartProps(block.props);
-  const decision = decideChartView({ chartType: cp.chartType, data });
   const chartType = cp.chartType as SupportedChartType;
+  const isPie = cp.chartType === "pie" || cp.chartType === "donut";
+  const colorCount = seriesColorCount(palette);
 
   const columns = useStableArray<Column>(data?.columns ?? []);
   const sourceRows = useStableArray(data !== undefined && data.kind !== "ref" ? data.rows : []);
   const fields = cp.series.map((s) => s.field);
+  // Switched-off names (`hiddenSeries[blockId]`): series fields, or slice keys for pie / donut (the category text; a repeated category gets a row-index suffix). A name
+  // that matches nothing is ignored here and never written back (the state layer owns it).
+  const hidden = useStableArray<string>(hiddenSeries);
+  const visibleFields = fields.filter((f) => !hidden.includes(f));
   const stackLine = cp.stacked && cp.chartType === "line";
   // oxlint-disable react/exhaustive-deps, react/use-memo -- `fields.join(...)` is a stable value key for the series list (a fresh array on every render)
   const chartRows = useMemo(() => {
     const rows = toChartRows(sourceRows, cp.x, fields);
-    return stackLine ? withLineStack(rows, fields) : rows;
-  }, [sourceRows, cp.x, fields.join("\u0000"), stackLine]);
+    // A stacked line adds up the series that are drawn, so switching one off re-stacks the rest.
+    return stackLine ? withLineStack(rows, visibleFields) : rows;
+  }, [sourceRows, cp.x, fields.join("\u0000"), visibleFields.join("\u0000"), stackLine]);
   // oxlint-enable react/exhaustive-deps, react/use-memo
   // A series without any value draws no geometry (and may render no group), so only series with data are probed.
-  const seriesWithPoints = fields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
+  const seriesWithPoints = visibleFields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
+
+  // pie / donut: one slice per row with a value above 0 (the rest is not drawn); the legend lists these.
+  const pieSeries = cp.series[0];
+  const pie =
+    isPie && pieSeries !== undefined
+      ? buildPieSlices({
+          columns,
+          rows: sourceRows,
+          x: cp.x,
+          field: pieSeries.field,
+          percentField: cp.percentField,
+          hidden,
+          format,
+          valueFormat: pieSeries.format,
+          colorCount,
+        })
+      : { slices: [], skipped: 0 };
+  const drawnSlices = pie.slices.filter((sl) => !sl.hidden);
+  // Rows that cannot be slices are reported (`chart_value_skipped`) at the block's node path, once per block and
+  // document (`diagnose` changes with the document, and the renderer drops repeats by code + path): in an effect,
+  // never during render (R2).
+  const diagnose = useBlockDiagnostic(block.id);
+  const blockId = block.id;
+  const pieSkipped = pie.skipped;
+  useEffect(() => {
+    const d = pieSkippedDiagnostic(blockId, pieSkipped);
+    if (d !== undefined) diagnose(d);
+  }, [blockId, pieSkipped, diagnose]);
+  // Everything is switched off: the figure gives way to a message. A pie / donut with no slice at all (no
+  // row has a value above 0) has nothing switched off, so it is an empty chart, not an all-hidden one.
+  const allHidden = isPie
+    ? pie.slices.length > 0 && drawnSlices.length === 0
+    : isAllHidden(fields, hidden);
+  const decision = decideChartView({
+    chartType: cp.chartType,
+    data,
+    allHidden,
+    nothingToDraw: isPie && pie.slices.length === 0,
+  });
+  // What the settle check waits for: one Recharts group per drawn series (pie / donut: the one pie group).
+  const paintedGroups = isPie ? (drawnSlices.length > 0 ? 1 : 0) : seriesWithPoints;
 
   // Motion: only a dashboard on screen can animate, and only once the preference is known.
   const reducedMotion = useReducedMotion();
@@ -178,6 +186,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
       decision.view,
       waitingForMotion,
       propsKey,
+      hidden,
+      colorCount,
       widthKey,
       mode,
       target,
@@ -233,7 +243,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     };
     const check = () => {
       if (cancelled || done) return;
-      if (!isPainted(plot, chartType, seriesWithPoints, seriesWithPoints > 0)) return schedule(); // not in the DOM yet
+      if (!isPainted(plot, chartType, paintedGroups, paintedGroups > 0)) return schedule(); // not in the DOM yet
       if (!animationOff) {
         animationOff = true;
         setAnimationOff(token);
@@ -299,6 +309,54 @@ export function Chart(props: BlockComponentProps<unknown>) {
     style: { contain: "inline-size" } as const,
   };
 
+  const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));
+  // The figure's name lists the series that are drawn: a switched-off series is not in the picture.
+  const visibleLabels = seriesLabels.filter((_, i) => !hidden.includes(cp.series[i]?.field ?? ""));
+  // On screen the figure's name is the automatic alt text (or `props.alt`); in print it stays the title /
+  // description / series names the printed figure always had (a PDF has no alt text, and the label is unchanged).
+  const figureName = (names: string[]): string =>
+    target === "print"
+      ? (presentText(block.title) ?? presentText(block.description) ?? names.join(", "))
+      : chartAltText({
+          messages,
+          chartType: cp.chartType,
+          title: presentText(block.title),
+          seriesNames: names,
+          rowCount: sourceRows.length,
+          alt: cp.alt,
+        });
+  // One entry per series; pie / donut: one per drawn slice (never the skipped rows). A single-series
+  // cartesian chart has nothing to switch, so it has no legend, except in the all-hidden view: restored
+  // state can switch its only series off, and the legend is then the only way back.
+  const legendFor = (inAllHiddenView = false): ReactElement | null => {
+    const items: LegendItem[] = isPie
+      ? pie.slices.map((sl, i) => ({
+          key: `${sl.key}:${i}`,
+          name: sl.key,
+          label: sl.label,
+          detail: sl.percentText,
+          color: seriesColor(sl.colorIndex, colorCount),
+          hidden: sl.hidden,
+        }))
+      : cp.series.map((s, i) => ({
+          key: `${s.field}:${i}`,
+          name: s.field,
+          label: seriesLabels[i] ?? s.field,
+          color: seriesColor(i, colorCount),
+          hidden: hidden.includes(s.field),
+        }));
+    if (!isPie && cp.series.length < 2 && !inAllHiddenView) return null;
+    return (
+      <ChartLegend
+        items={items}
+        messages={messages}
+        onToggle={
+          target === "print" ? undefined : (name) => setHiddenSeries(toggleHidden(hidden, name))
+        }
+      />
+    );
+  };
+
   let body: ReactElement;
   if (decision.view === "error") {
     body = (
@@ -311,6 +369,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
     );
   } else if (decision.view === "empty") {
     body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>;
+  } else if (decision.view === "all-hidden") {
+    body = (
+      <div className="ds:flex ds:flex-col ds:gap-2">
+        {legendPlacement(tier) === "top" && legendFor(true)}
+        <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.allSeriesHidden}</p>
+        {legendPlacement(tier) === "bottom" && legendFor(true)}
+      </div>
+    );
   } else if (decision.view === "loading" || waitingForMotion) {
     body = (
       <Skeleton
@@ -318,49 +384,50 @@ export function Chart(props: BlockComponentProps<unknown>) {
       />
     );
   } else {
-    const labels = cp.series.map((s) => seriesLabel(s, columns));
-    const legend = (
-      <ul
-        data-distill-chart-legend=""
-        className="ds:m-0 ds:flex ds:list-none ds:flex-wrap ds:gap-x-4 ds:gap-y-1 ds:p-0 ds:text-sm ds:text-muted-fg"
-      >
-        {cp.series.map((s, i) => (
-          <li key={`${s.field}:${i}`} className="ds:inline-flex ds:items-center ds:gap-1.5">
-            <span
-              aria-hidden="true"
-              style={{ width: 10, height: 10, borderRadius: 2, background: seriesColor(i) }}
-            />
-            {labels[i]}
-          </li>
-        ))}
-      </ul>
-    );
+    const common = {
+      cp,
+      format,
+      tier,
+      // Recharts replays its animation whenever the chart re-renders for any reason, so the animation
+      // is only on for the first paint of each input set (see the settle effect).
+      animate: animate && animationOffFor !== token,
+      printSize: target === "print" ? printChartSize(width) : undefined,
+      screenHeight: screenChartHeight(tier),
+      plotRef,
+      colorCount,
+    };
     const placement = legendPlacement(tier);
-    const plot = (
-      <PlotArea
-        chartType={chartType}
-        cp={cp}
-        columns={columns}
-        rows={chartRows}
-        stackLine={stackLine}
-        labels={labels}
-        format={format}
-        tier={tier}
-        // Recharts replays its animation whenever the chart re-renders for any reason, so the animation
-        // is only on for the first paint of each input set (see the settle effect).
-        animate={animate && animationOffFor !== token}
-        printSize={target === "print" ? printChartSize(width) : undefined}
-        screenHeight={screenChartHeight(tier)}
-        label={presentText(block.title) ?? presentText(block.description) ?? labels.join(", ")}
-        plotRef={plotRef}
-        yAxisWidth={yAxisWidth}
-      />
-    );
+    let plot: ReactElement;
+    if (isPie) {
+      plot = (
+        <PiePlot
+          {...common}
+          chartType={chartType as "pie" | "donut"}
+          drawn={drawnSlices}
+          label={figureName(seriesLabels.slice(0, 1))}
+          centerValueName={messages.centerValueLabel}
+        />
+      );
+    } else {
+      plot = (
+        <CartesianPlot
+          {...common}
+          chartType={chartType}
+          columns={columns}
+          rows={chartRows}
+          stackLine={stackLine}
+          labels={seriesLabels}
+          hidden={hidden}
+          label={figureName(visibleLabels)}
+          yAxisWidth={yAxisWidth}
+        />
+      );
+    }
     body = (
       <div className="ds:flex ds:flex-col ds:gap-2">
-        {placement === "top" && legend}
+        {placement === "top" && legendFor()}
         {plot}
-        {placement === "bottom" && legend}
+        {placement === "bottom" && legendFor()}
       </div>
     );
   }
@@ -370,195 +437,6 @@ export function Chart(props: BlockComponentProps<unknown>) {
       <Card title={block.title} description={presentText(block.description)}>
         {body}
       </Card>
-    </div>
-  );
-}
-
-interface PlotAreaProps {
-  chartType: SupportedChartType;
-  cp: ChartProps;
-  columns: readonly Column[];
-  rows: ChartRow[];
-  /** stacked line: the lines are drawn from the cumulative values (own values stay in the rows). */
-  stackLine: boolean;
-  labels: string[];
-  format: Formatters;
-  tier: Tier;
-  animate: boolean;
-  /** Set only for target="print": the chart then has this fixed size. */
-  printSize: { width: number; height: number } | undefined;
-  screenHeight: number;
-  label: string;
-  plotRef: React.RefObject<HTMLDivElement | null>;
-  yAxisWidth: number | undefined;
-}
-
-function PlotArea(p: PlotAreaProps) {
-  const { cp, columns, rows, format, tier, animate, printSize } = p;
-  const xColumn = columns.find((c) => c.key === cp.x);
-  const kind = xFormatterKind(xColumn?.type);
-  const formatX = (v: unknown): string => {
-    if (v === null || v === undefined || v === "") return format.number(null);
-    switch (kind) {
-      case "date":
-        return format.date(String(v), xColumn?.format);
-      case "datetime":
-        return format.datetime(String(v), xColumn?.format);
-      case "number": {
-        const n = toFiniteNumber(v);
-        return n === undefined ? String(v) : format.number(n, xColumn?.format);
-      }
-      default:
-        return String(v);
-    }
-  };
-  const seriesFormat = (field: string): Format | undefined => {
-    const s = cp.series.find((x) => x.field === field);
-    return s?.format ?? columns.find((c) => c.key === field)?.format;
-  };
-  const formatValue = (v: unknown, field: string) =>
-    format.number(typeof v === "number" ? v : null, seriesFormat(field));
-  // The Y axis has one scale, so it uses the format of the first series.
-  const yField = cp.series[0]?.field ?? "";
-
-  const maxTicks = maxVisibleTicks(tier);
-  const xTicks =
-    maxTicks === undefined
-      ? undefined
-      : thinValues(uniqueTickValues(rows.map((r) => r[X_KEY] as string | number | null)), maxTicks);
-
-  const chartProps = {
-    data: rows,
-    margin: { top: 8, right: 20, bottom: 0, left: 0 },
-    accessibilityLayer: false,
-  } as const;
-  const stackId = cp.stacked ? "stack" : undefined;
-  const common = { isAnimationActive: animate, animationDuration: ANIMATION_MS } as const;
-
-  const children = [
-    <CartesianGrid key="grid" vertical={false} stroke={GRID} />,
-    <XAxis
-      key="x"
-      dataKey={X_KEY}
-      tick={TICK}
-      tickLine={false}
-      axisLine={{ stroke: GRID }}
-      tickFormatter={formatX}
-      {...(xTicks !== undefined
-        ? { ticks: xTicks, interval: 0 }
-        : { interval: "preserveStartEnd" as const })}
-    />,
-    <YAxis
-      key="y"
-      width={p.yAxisWidth ?? "auto"}
-      tick={TICK}
-      tickLine={false}
-      axisLine={false}
-      tickFormatter={(v: unknown) => formatValue(v, yField)}
-    />,
-    // No hover/focus tooltip in print; on narrow screens it opens on tap (click), not hover.
-    ...(printSize === undefined
-      ? [
-          <Tooltip
-            key="tooltip"
-            trigger={tier === "narrow" ? "click" : "hover"}
-            isAnimationActive={false}
-            labelFormatter={formatX}
-            formatter={(value, _name, item) => {
-              // Each series shows its OWN value: for a stacked line the plotted value is the cumulative one.
-              const key = String(item.dataKey);
-              const field = key.startsWith(STACK_PREFIX) ? key.slice(STACK_PREFIX.length) : key;
-              const own = (item.payload as ChartRow | undefined)?.[field];
-              return formatValue(own ?? value, field);
-            }}
-            contentStyle={{
-              background: "var(--ds-card)",
-              color: "var(--ds-card-fg)",
-              border: `1px solid ${GRID}`,
-              borderRadius: "var(--ds-radius)",
-              fontSize: 12,
-            }}
-            labelStyle={{ color: "var(--ds-card-fg)" }}
-            itemStyle={{ color: "var(--ds-card-fg)" }}
-            cursor={{ fill: CURSOR_FILL, stroke: GRID }}
-          />,
-        ]
-      : []),
-    ...cp.series.map((s, i) => {
-      const color = seriesColor(i);
-      const name = p.labels[i];
-      const key = `${s.field}:${i}`;
-      if (p.chartType === "bar")
-        return (
-          <Bar
-            key={key}
-            dataKey={s.field}
-            name={name}
-            fill={color}
-            stackId={stackId}
-            maxBarSize={48}
-            {...common}
-          />
-        );
-      if (p.chartType === "line")
-        return (
-          <Line
-            key={key}
-            dataKey={p.stackLine ? stackDataKey(s.field) : s.field}
-            name={name}
-            type="monotone"
-            stroke={color}
-            strokeWidth={2}
-            dot={{ r: 3, fill: color, stroke: color }}
-            activeDot={{ r: 5, fill: color, stroke: "var(--ds-card)" }}
-            {...common}
-          />
-        );
-      return (
-        <Area
-          key={key}
-          dataKey={s.field}
-          name={name}
-          type="monotone"
-          stroke={color}
-          fill={color}
-          fillOpacity={0.25}
-          stackId={stackId}
-          activeDot={{ r: 5, fill: color, stroke: "var(--ds-card)" }}
-          {...common}
-        />
-      );
-    }),
-  ];
-
-  const chart = (size?: { width: number; height: number }) => {
-    const sized = size ? { ...chartProps, width: size.width, height: size.height } : chartProps;
-    if (p.chartType === "bar") return <BarChart {...sized}>{children}</BarChart>;
-    if (p.chartType === "line") return <LineChart {...sized}>{children}</LineChart>;
-    return <AreaChart {...sized}>{children}</AreaChart>;
-  };
-
-  return (
-    // role="img" wraps the plot only: the legend (real text) stays outside so it is not made presentational.
-    <div
-      ref={p.plotRef}
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen: a `div` with `role="img"` wraps the SVG plot; `<img>` cannot contain it
-      role="img"
-      aria-label={p.label}
-      data-distill-chart-plot=""
-      style={
-        printSize
-          ? { width: printSize.width, height: printSize.height }
-          : { width: "100%", height: p.screenHeight }
-      }
-    >
-      {printSize ? (
-        chart(printSize)
-      ) : (
-        <ResponsiveContainer width="100%" height={p.screenHeight}>
-          {chart()}
-        </ResponsiveContainer>
-      )}
     </div>
   );
 }

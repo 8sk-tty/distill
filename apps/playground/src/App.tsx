@@ -118,7 +118,7 @@ export function App() {
             value={sample}
             onChange={(e) => loadSample(e.target.value)}
           >
-            {["clean", "compat", "reserved"].map((group) => (
+            {["clean", "compat", "reserved", "edge"].map((group) => (
               <optgroup key={group} label={group}>
                 {sampleNames
                   .filter((n) => n.startsWith(`${group}/`))

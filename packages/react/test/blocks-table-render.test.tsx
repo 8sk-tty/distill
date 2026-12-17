@@ -145,7 +145,7 @@ describe("columns and cells", () => {
   test("numbers are end aligned with tabular-nums; every cell carries its full text in title; rows have the fixed height", () => {
     const { html } = render(inline(1));
     expect(html).toMatch(
-      /<td class="[^"]*ds:text-end[^"]*ds:\[font-variant-numeric:tabular-nums\][^"]*" title="0">0<\/td>/,
+      /<td class="[^"]*ds:text-end[^"]*ds:\[font-variant-numeric:tabular-nums\][^"]*" title="0"><bdi dir="ltr">0<\/bdi><\/td>/,
     );
     expect(html).toContain(`height:${ROW_HEIGHT_PX}px`);
     expect(html).toContain("ds:truncate");

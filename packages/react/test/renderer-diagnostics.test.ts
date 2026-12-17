@@ -39,6 +39,17 @@ function load(name: string, rendererVersion = VERSION) {
   if (!r.success) throw new Error(`${name} did not parse`);
   return r;
 }
+/**
+ * A document whose only chart has a reserved type. pie / donut are drawn since M3, so the
+ * `clean/pie-chart` document is read with its chartType changed to scatter (the block id stays "pie").
+ */
+function loadReservedChart() {
+  const input = JSON.parse(readFileSync(join(SAMPLES, "clean/pie-chart.json"), "utf8"));
+  input.root.children[0].props.chartType = "scatter";
+  const r = safeParseDocument(input, { rendererVersion: VERSION });
+  if (!r.success) throw new Error("the reserved chart document did not parse");
+  return r;
+}
 const codes = (ds: { code: string }[]) => [...new Set(ds.map((d) => d.code))].sort();
 type OkRoot = Extract<ParsedDocument["root"], { status: "ok" }>;
 
@@ -103,8 +114,8 @@ describe("capability diagnostics (every manifest entry)", () => {
 });
 
 describe("capability fallbacks (per node path)", () => {
-  test("a reserved chart type and a url dataset fall back as unsupported; siblings do not", () => {
-    const pie = load("reserved/pie-chart").document;
+  test("a reserved chart type (scatter) and a url dataset fall back as unsupported; siblings do not", () => {
+    const pie = loadReservedChart().document;
     expect(fallbackAt(pie, "root.children[0]")).toEqual({ kind: "unsupported" });
     expect(fallbackAt(pie, "root.children[1]")).toBeUndefined();
     const url = load("reserved/url-dataset").document;
@@ -117,11 +128,11 @@ describe("capability fallbacks (per node path)", () => {
       fallbackAt(load("reserved/segmented-switch").document, "root.children[0]"),
     ).toBeUndefined();
   });
-  test("the supported chart types are exactly bar / line / area", () => {
-    expect([...SUPPORTED_CHART_TYPES].sort()).toEqual(["area", "bar", "line"]);
+  test("the supported chart types are exactly bar / line / area / pie / donut", () => {
+    expect([...SUPPORTED_CHART_TYPES].sort()).toEqual(["area", "bar", "donut", "line", "pie"]);
   });
   test("diagnostic paths point into the input document", () => {
-    const d = analyzeCapabilities(load("reserved/pie-chart").document, "dashboard", new Set())
+    const d = analyzeCapabilities(loadReservedChart().document, "dashboard", new Set())
       .diagnostics[0]!;
     expect(d.path).toEqual(["root", "children", 0, "props", "chartType"]);
     expect(d.blockId).toBe("pie");
@@ -212,7 +223,7 @@ describe("capability fallbacks (per node path)", () => {
     ).not.toContain("unsupported_dataset");
   });
   test("hidden blocks (R3) produce no diagnostics for the effective mode", () => {
-    const doc = load("reserved/pie-chart").document;
+    const doc = loadReservedChart().document;
     const root = doc.root as OkRoot;
     const hidden: ParsedDocument = {
       ...doc,
@@ -322,7 +333,7 @@ describe("report() dedupe (R2)", () => {
 describe("planStaticEmit (R2, StrictMode safe)", () => {
   const ok = load("compat/unknown-block");
   const cap: RendererDiagnostic[] = [];
-  const pie = load("reserved/pie-chart");
+  const pie = loadReservedChart();
   const capOf = (mode: Mode) => analyzeCapabilities(pie.document, mode, new Set()).diagnostics;
   const sent = (e: ReturnType<typeof planStaticEmit>["event"]) =>
     e && "diagnostics" in e ? codes(e.diagnostics) : null;
@@ -434,7 +445,7 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
 
 describe("ready_timeout diagnostics", () => {
   test("one per timed-out block path, mapped back to the block id", () => {
-    const doc = load("reserved/pie-chart").document;
+    const doc = loadReservedChart().document;
     const out = timeoutDiagnostics(doc, ["root.children[0]", "root.children[1]", "gone"]);
     expect(out.map((d) => [d.code, d.blockId, d.path])).toEqual([
       ["ready_timeout", "pie", ["root", "children", 0]],

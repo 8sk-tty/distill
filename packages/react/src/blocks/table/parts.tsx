@@ -10,6 +10,7 @@ import {
   HEADER_HEIGHT_PX,
   MIN_COLUMN_WIDTH_PX,
 } from "./constants.ts";
+import { TONE_CLASS, type CompiledFormats } from "./conditional.ts";
 import { ariaSortFor, frozenColumnCount } from "./logic.ts";
 
 export const TABLE_CLASS = "ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm";
@@ -18,7 +19,7 @@ const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
 const FROZEN_CELL = "ds:sticky ds:z-1 ds:bg-card";
 const SKELETON_BAR = "ds:bg-border ds:motion-safe:animate-pulse";
 // outline (not ring), explicit colour
-const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
+export const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 const ALIGN_CLASS = {
   left: "ds:text-start",
@@ -47,7 +48,7 @@ export function columnWidthPx(column: Column): number {
 }
 
 /**
- * Screen only: the `left` offset of each frozen column. The summed widths are exact where it matters:
+ * Screen only: the inline-start offset of each frozen column. The summed widths are exact where it matters:
  * a cell only sticks when the table overflows, and the table is then as wide as its columns ask for.
  */
 export function frozenOffsets(columns: readonly Column[], requested: number | undefined): number[] {
@@ -60,7 +61,7 @@ export function frozenOffsets(columns: readonly Column[], requested: number | un
   return offsets;
 }
 
-/** How much of the left side the frozen columns cover; undefined when nothing is frozen. */
+/** How much of the inline-start side the frozen columns cover; undefined when nothing is frozen. */
 export function frozenWidthPx(
   columns: readonly Column[],
   offsets: readonly number[],
@@ -69,9 +70,19 @@ export function frozenWidthPx(
   return last < 0 ? undefined : offsets[last]! + columnWidthPx(columns[last]!);
 }
 
-/** Attributes of a frozen cell; none for a cell that scrolls. */
-export function frozenAttrs(left: number | undefined) {
-  return left === undefined ? {} : { "data-distill-frozen": "", style: { left } };
+/** Attributes of a frozen cell; none for a cell that scrolls. The offset is logical: it follows `dir`. */
+export function frozenAttrs(offset: number | undefined) {
+  return offset === undefined
+    ? {}
+    : { "data-distill-frozen": "", style: { insetInlineStart: offset } };
+}
+
+/**
+ * The text of a cell. A number is wrapped in `<bdi dir="ltr">` so its digits keep their order in a
+ * right-to-left table (m3.md 3.4); other text is plain.
+ */
+export function CellText({ column, text }: { column: Column; text: string }) {
+  return column.type === "number" && text !== "" ? <bdi dir="ltr">{text}</bdi> : text;
 }
 
 export function cellClass(column: Column): string {
@@ -102,9 +113,9 @@ export interface TableElementProps {
   sortByLabel?: string;
   /** Header stays visible in the inner scroller. */
   sticky?: boolean;
-  /** Total body rows (the total row included), set for virtual rows (`aria-rowcount` counts the header row too). */
+  /** Total body rows, set for virtual rows: the entries of the list (data rows, group headings, an open row's detail) and the total row (`aria-rowcount` counts the header row too). */
   rowCount?: number | undefined;
-  /** Screen only: `left` offsets of the frozen columns (`frozenOffsets`). */
+  /** Screen only: inline-start offsets of the frozen columns (`frozenOffsets`). */
   frozen?: readonly number[] | undefined;
   children: ReactNode;
 }
@@ -199,6 +210,63 @@ export function TableElement({
 // Rows
 // ---------------------------------------------------------------------------------------
 
+/** The expand / collapse button of a row (row detail), drawn in its first cell. */
+export interface DetailToggle {
+  expanded: boolean;
+  /** Id of the detail row it controls (none in a tree without a dom id). */
+  controls: string | undefined;
+  /** Accessible name: `messages.expandRow` / `messages.collapseRow`. */
+  label: string;
+  onToggle: () => void;
+}
+
+function ToggleButton({ toggle, rowHeight }: { toggle: DetailToggle; rowHeight: number }) {
+  return (
+    <button
+      type="button"
+      onClick={toggle.onToggle}
+      aria-expanded={toggle.expanded}
+      aria-controls={toggle.controls}
+      aria-label={toggle.label}
+      className={`ds:absolute ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
+      // The button is as tall as its row and 44px wide: a button taller than the row would overlap the buttons of
+      // the rows above and below, and a tap near a row's edge could open the neighbour. (A 44px square does
+      // not fit a 36px / 29px row; WCAG 2.5.8 asks for 24px.) It is out of the flow (the cell is its containing
+      // block) so that it cannot stretch the row's line box: a 1px taller row than `rowHeightPx` would drift the
+      // virtualizer's offsets (S3).
+      style={{
+        minWidth: MIN_TOUCH_TARGET_PX,
+        height: rowHeight,
+        insetBlockStart: 0,
+        insetInlineStart: 0,
+      }}
+    >
+      <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:text-center">
+        {toggle.expanded ? "▾" : "▸"}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The data bar of a cell or a card line: a tinted strip behind the text, `fraction` (0..1) of the width. The
+ * parent must be positioned (`ds:relative`) and the text keeps its own colour, so the bar is only an aid.
+ */
+export function DataBar({ fraction }: { fraction: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      data-distill-bar=""
+      className="ds:pointer-events-none ds:absolute ds:bg-(--ds-series-1) ds:opacity-25"
+      style={{
+        insetInlineStart: 0,
+        insetBlock: 2,
+        inlineSize: `${Math.round(fraction * 10000) / 100}%`,
+      }}
+    />
+  );
+}
+
 export function DataRow({
   row,
   columns,
@@ -206,6 +274,10 @@ export function DataRow({
   rowIndex,
   print = false,
   frozen,
+  rowHeight = ROW_HEIGHT_PX,
+  formats,
+  blankColumn,
+  toggle,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -214,24 +286,52 @@ export function DataRow({
   rowIndex?: number | undefined;
   print?: boolean;
   frozen?: readonly number[] | undefined;
+  /** The density's row height (`rowHeightPx`); print keeps the default, it ignores density. */
+  rowHeight?: number;
+  /** Compiled conditional formats of the block. */
+  formats?: CompiledFormats | undefined;
+  /** The grouped column whose value is left out because the row above has the same one (ref data). */
+  blankColumn?: string | undefined;
+  /** Row detail: the button drawn in the first cell. */
+  toggle?: DetailToggle | undefined;
 }) {
   return (
     <tr
       aria-rowindex={rowIndex}
       className={print ? "ds:break-inside-avoid" : undefined}
-      style={{ height: ROW_HEIGHT_PX }}
+      style={{ height: rowHeight }}
     >
       {columns.map((column, index) => {
-        const text = format.cell(row[column.key], column);
+        const text = column.key === blankColumn ? "" : format.cell(row[column.key], column);
         const left = frozen?.[index];
+        const look = formats?.cell(row, column.key);
+        const hasToggle = toggle !== undefined && index === 0;
+        const base = bodyCellClass(column, left);
+        const className = [
+          // The toggle sticks out of the row: nothing may clip it, so the text clips itself.
+          hasToggle ? base.replace("ds:truncate", "ds:overflow-visible") : base,
+          look?.tone ? TONE_CLASS[look.tone] : "",
+          (look?.bar !== undefined || hasToggle) && left === undefined ? "ds:relative" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
         return (
           <td
             key={column.key}
-            className={bodyCellClass(column, left)}
+            className={className}
             title={text}
+            data-distill-tone={look?.tone}
             {...frozenAttrs(left)}
           >
-            {text}
+            {look?.bar !== undefined && <DataBar fraction={look.bar} />}
+            {hasToggle && <ToggleButton toggle={toggle} rowHeight={rowHeight} />}
+            {hasToggle ? (
+              <span className="ds:ms-[32px] ds:inline-block ds:max-w-[calc(100%-32px)] ds:truncate ds:align-middle">
+                <CellText column={column} text={text} />
+              </span>
+            ) : (
+              <CellText column={column} text={text} />
+            )}
           </td>
         );
       })}
@@ -243,13 +343,15 @@ export function PendingRow({
   columns,
   rowIndex,
   frozen,
+  rowHeight = ROW_HEIGHT_PX,
 }: {
   columns: readonly Column[];
   rowIndex?: number | undefined;
   frozen?: readonly number[] | undefined;
+  rowHeight?: number;
 }) {
   return (
-    <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: ROW_HEIGHT_PX }}>
+    <tr aria-rowindex={rowIndex} aria-busy="true" style={{ height: rowHeight }}>
       {columns.map((column, index) => (
         // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell, not an interactive control
         <td
@@ -272,14 +374,16 @@ export function FailedRow({
   rowIndex,
   messages,
   onRetry,
+  rowHeight = ROW_HEIGHT_PX,
 }: {
   columnCount: number;
   rowIndex?: number | undefined;
   messages: Messages;
   onRetry: () => void;
+  rowHeight?: number;
 }) {
   return (
-    <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: ROW_HEIGHT_PX }}>
+    <tr aria-rowindex={rowIndex} data-distill-row-state="failed" style={{ height: rowHeight }}>
       {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- false positive: a plain table cell / decoration, not an interactive control */}
       <td colSpan={columnCount} className={`ds:px-3 ds:py-0 ${BORDER}`}>
         <span className="ds:inline-flex ds:items-center ds:gap-3 ds:text-negative">
@@ -292,7 +396,7 @@ export function FailedRow({
             style={{
               minHeight: MIN_TOUCH_TARGET_PX,
               minWidth: MIN_TOUCH_TARGET_PX,
-              marginBlock: (ROW_HEIGHT_PX - MIN_TOUCH_TARGET_PX) / 2,
+              marginBlock: (rowHeight - MIN_TOUCH_TARGET_PX) / 2,
             }}
           >
             {messages.retry}

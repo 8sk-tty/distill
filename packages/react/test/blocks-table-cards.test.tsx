@@ -299,6 +299,86 @@ describe("a card", () => {
   });
 });
 
+describe("conditional formats on a card (m3.md 3.11: the same look as the row view)", () => {
+  const cardProps = (conditionalFormats: Props["conditionalFormats"]): Props => ({
+    mobile: "cards",
+    columns: ["id", "amount", "note"],
+    conditionalFormats,
+  });
+  const toneOf = (html: string) =>
+    [...html.matchAll(/data-distill-tone="(\w+)"/g)].map((m) => m[1]);
+
+  test("a tone rule tones the line of the matching card only; the text stays", () => {
+    const { html } = render(inline(3), {
+      props: cardProps([{ column: "amount", when: { op: "gt", value: 1235 }, tone: "negative" }]),
+    });
+    const [first, second, third] = cardsOf(html);
+    expect(toneOf(first ?? "")).toEqual([]);
+    expect(toneOf(second ?? "")).toEqual([]);
+    expect(toneOf(third ?? "")).toEqual(["negative"]);
+    // the tone lands on the amount's own line, as the cell's does in the row view
+    const line = /<div [^>]*data-distill-tone="negative"[\s\S]*?<\/div>/.exec(third ?? "")?.[0];
+    expect(line).toContain("ds:bg-(--ds-tone-danger-bg)!");
+    expect(line).toContain("ds:text-(--ds-tone-danger-fg)!");
+    expect(textOf(line ?? "")).toEqual(["Amount", "1,236"]);
+  });
+
+  test("the title is the first column: a rule on it tones the title", () => {
+    const { html } = render(inline(2), {
+      props: cardProps([{ column: "id", when: { op: "eq", value: "r1" }, tone: "warning" }]),
+    });
+    const cards = cardsOf(html);
+    expect(toneOf(cards[0] ?? "")).toEqual([]);
+    expect(toneOf(cards[1] ?? "")).toEqual(["warning"]);
+    expect(/<div [^>]*data-distill-tone="warning"[^>]*>r1</.test(cards[1] ?? "")).toBe(true);
+  });
+
+  test("a row rule tones every line of its card, the title included", () => {
+    const { html } = render(inline(2), {
+      props: cardProps([
+        { column: "id", when: { op: "eq", value: "r0" }, tone: "emphasis", target: "row" },
+      ]),
+    });
+    const cards = cardsOf(html);
+    expect(toneOf(cards[0] ?? "")).toEqual(["emphasis", "emphasis", "emphasis"]);
+    expect(toneOf(cards[1] ?? "")).toEqual([]);
+  });
+
+  test("a bar rule draws the bar behind the value, as long as the row view's", () => {
+    const { html } = render(inline(2), {
+      props: cardProps([
+        { column: "amount", style: "bar", max: 2000, when: { op: "gt", value: 0 } },
+      ]),
+    });
+    const cards = cardsOf(html);
+    // 1234 / 2000 = 61.7 %, 1235 / 2000 = 61.75 %
+    expect(cards[0]).toContain('data-distill-bar=""');
+    expect(cards[0]).toContain("inline-size:61.7%");
+    expect(cards[1]).toContain("inline-size:61.75%");
+    expect(count(cards[0] ?? "", /data-distill-bar/g)).toBe(1);
+    expect(toneOf(cards[0] ?? "")).toEqual([]);
+    expect(textOf(cards[0] ?? "")).toEqual(["r0", "Amount", "1,234", "note", "—"]);
+  });
+
+  test("no rules: no tone and no bar at all", () => {
+    const { html } = render(inline(2), { props: cardProps(undefined) });
+    expect(html).not.toContain("data-distill-tone");
+    expect(html).not.toContain("data-distill-bar");
+  });
+
+  test("the total card has no look of its own: a rule never reaches it", () => {
+    const { html } = render(inline(2), {
+      props: {
+        ...cardProps([{ column: "amount", when: { op: "gt", value: 0 }, tone: "negative" }]),
+        totalRow: { label: "Sum", values: { amount: 2469 } },
+      },
+    });
+    const total = /data-distill-total-card=""[\s\S]*$/.exec(html)?.[0] ?? "";
+    expect(total).toContain("Sum");
+    expect(total).not.toContain("data-distill-tone");
+  });
+});
+
 describe("the total card", () => {
   // `id` is the first column: its place holds the label, whatever `values` says for it.
   const totalRow = { label: "Grand total", values: { id: "ignored", amount: 999_999 } };

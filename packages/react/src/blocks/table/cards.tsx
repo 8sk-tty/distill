@@ -1,24 +1,40 @@
-// Card view of the table block (`mobile: "cards"`, narrow tier on screen): one card per row. A card
-// has a fixed height (one line per column), so virtual cards use the same fixed-size windowing and the
-// same two scroll paths as virtual rows. Like the row views it only calls `setSort`, `ensureRange`
-// and `retry`, and never sorts or slices rows. A table with too many cards to scroll through shows
-// its rows instead (`cardListFits`). The total row is one more card, after the list.
-import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+// Card view of the table block (`mobile: "cards"`, narrow tier on screen): one card per row. The list is
+// the entry list of the row view (`model.ts`, `display-rows.ts`): the cards, the group headings of an
+// inline dataset (a group heading is one line) and the detail of the one open row (one more list item,
+// under its card). A card has a fixed height (one line per column) and so has a heading, so virtual cards
+// use the same windowing as virtual rows, and the open detail is measured, as it is there. A line has the
+// look of the cell it shows (conditional tone and bar, `conditional.ts`). Like the row
+// views it only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows. A table with
+// too many cards to scroll through shows its rows instead (`cardListFits`). The total row is one more
+// card, after the list.
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
-import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
+import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages, SpanWidth } from "../../internal/contracts.ts";
 import type {
   Column,
   Formatters,
   InlineDatasetState,
   RefDatasetState,
+  Row,
   SettleStatus,
   SortSpec,
   Tier,
 } from "../../types.ts";
 import { Select } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
+import {
+  compileFormats,
+  TONE_CLASS,
+  type CellFormat,
+  type CompiledFormats,
+  type FormatRule,
+} from "./conditional.ts";
 import { CARD_GAP_PX, CARD_PADDING_PX } from "./constants.ts";
+import { detailId, detailItems, DetailList } from "./detail.tsx";
+import { groupCellBlank, type EntryList, type GroupBySpec } from "./display-rows.ts";
+import { groupText } from "./group.tsx";
+import { useDisplayModel, type DetailState } from "./model.ts";
 import {
   awaitsScrollElement,
   cardHeightPx,
@@ -29,11 +45,16 @@ import {
   rowsToJudge,
   shouldVirtualize,
 } from "./logic.ts";
-import { labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
+import { DataBar, FOCUS, labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
 import type { RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 import { totalLabel, totalValue, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
-import { useHostScrollRows, useInnerScrollRows, useRangeRequest } from "./virtual-rows.ts";
+import {
+  useHostScrollRows,
+  useInnerScrollRows,
+  useRangeRequest,
+  type VirtualWindow,
+} from "./virtual-rows.ts";
 
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
 const CARD_SCROLLER_MAX_HEIGHT_PX = 480;
@@ -55,8 +76,20 @@ export interface CardViewProps {
   loading: ReactNode;
   /** `block.props.totalRow` as written. */
   totalRow?: TotalRowSpec | undefined;
-  /** The block's dataset id: the total is hidden while a filter changes its rows. */
+  /** The block's dataset id: the total and the subtotals are hidden while a filter changes its rows. */
   dataset?: string | undefined;
+  /** Every column of the dataset: the group column and the row detail's columns need not be displayed. */
+  allColumns?: readonly Column[] | undefined;
+  /** `block.props.groupBy` as written. */
+  groupBy?: GroupBySpec | undefined;
+  /** `block.props.conditionalFormats` as written: a card line looks like the row view's cell (tone, bar). */
+  conditionalFormats?: readonly FormatRule[] | undefined;
+  /** `block.props.rowDetail.columns`: present when cards can be expanded. */
+  rowDetailColumns?: readonly string[] | undefined;
+  /** Block id, for what the table reports. */
+  blockId?: string | undefined;
+  /** The block's dom id: the detail's id derives from it. */
+  domId?: string | undefined;
 }
 
 export function CardView({ data, ...props }: CardViewProps) {
@@ -76,6 +109,7 @@ function InlineCards(view: Omit<CardViewProps, "data"> & { data: InlineDatasetSt
   const source: RowSource = {
     kind: "inline",
     total: data.rows.length,
+    rows: data.rows,
     getRow: (index) => {
       const row = data.rows[index];
       return row ? { state: "loaded", row } : { state: "pending" };
@@ -95,7 +129,7 @@ function InlineCards(view: Omit<CardViewProps, "data"> & { data: InlineDatasetSt
         <Message>{messages.empty}</Message>
       ) : (
         <div>
-          <CardList {...view} source={source} requestKey="" resetKey={resetKey} />
+          <CardList {...view} source={source} sort={data.sort} requestKey="" resetKey={resetKey} />
           <TotalCard {...view} source={source} />
         </div>
       )}
@@ -149,6 +183,7 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
         <CardList
           {...view}
           source={source}
+          sort={data.sort}
           requestKey={`${data.status}|${resetKey}`}
           onRange={(next) =>
             setShown((prev) =>
@@ -254,39 +289,87 @@ function SortSelect({
 
 type ListProps = Pick<
   CardViewProps,
-  "columns" | "format" | "messages" | "label" | "scrollElement" | "resetKey"
+  | "columns"
+  | "format"
+  | "messages"
+  | "label"
+  | "scrollElement"
+  | "resetKey"
+  | "allColumns"
+  | "groupBy"
+  | "conditionalFormats"
+  | "rowDetailColumns"
+  | "blockId"
+  | "domId"
+  | "dataset"
 > & {
   source: RowSource;
+  sort: readonly SortSpec[];
   requestKey: string;
   onRange?: ((range: [number, number]) => void) | undefined;
 };
 
+/** What a list's cards are drawn from, on top of the props. */
+type CardsModel = {
+  list: EntryList;
+  detail: DetailState | undefined;
+  groupColumn: Column | undefined;
+  formats: CompiledFormats | undefined;
+};
+
+/** A group heading is one line, with the gap under it as for a card. */
+const HEADING_SLOT_PX = ROW_HEIGHT_PX + CARD_GAP_PX;
+
 function CardList(props: ListProps) {
-  const { source, scrollElement, columns } = props;
+  const { source, scrollElement, columns, groupBy } = props;
+  const allColumns = props.allColumns ?? columns;
+  const { list, detail } = useDisplayModel({
+    source,
+    columns,
+    allColumns,
+    groupBy,
+    dataset: props.dataset,
+    rowDetailColumns: props.rowDetailColumns,
+    requestKey: props.requestKey,
+    sort: props.sort,
+    blockId: props.blockId,
+  });
+  const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
+  const formats = useMemo(
+    () => compileFormats(props.conditionalFormats, allColumns),
+    [props.conditionalFormats, allColumns],
+  );
+  const model = { list, detail, groupColumn, formats };
   if (!shouldVirtualize(source.kind, source.total))
-    return <Cards {...props} indexes={Array.from({ length: source.total }, (_, i) => i)} />;
+    return (
+      <Cards {...props} {...model} indexes={Array.from({ length: list.count }, (_, i) => i)} />
+    );
   // `null` = the host's scroll container is not attached yet: the views wait and never mount this.
   if (scrollElement === null) return null;
   // The virtualiser caches the slot size, so a new card height needs a new instance.
   const key = cardHeightPx(columns.length);
   return scrollElement ? (
-    <HostScrollCards key={key} {...props} scrollElement={scrollElement} />
+    <HostScrollCards key={key} {...props} {...model} scrollElement={scrollElement} />
   ) : (
-    <InnerScrollCards key={key} {...props} />
+    <InnerScrollCards key={key} {...props} {...model} />
   );
 }
 
-function InnerScrollCards(props: ListProps) {
-  const { source, columns, messages } = props;
+function InnerScrollCards(props: ListProps & CardsModel) {
+  const { columns, messages, list } = props;
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const indexes = useInnerScrollRows({
-    count: source.total,
+  const win = useInnerScrollRows({
+    list,
     rowHeight: cardSlotHeightPx(columns.length),
+    headingHeight: HEADING_SLOT_PX,
     scrollerRef,
     scrollMargin: 0, // no header inside the scroller
     initialHeight: CARD_SCROLLER_MAX_HEIGHT_PX,
   });
-  useRangeRequest(props, indexes);
+  useRangeRequest(
+    props,
+    win.indexes.map((i) => list.dataIndexAt(i)),
+  );
   return (
     <ScrollRegion
       label={presentText(props.label) ?? messages.tableRegion}
@@ -294,49 +377,54 @@ function InnerScrollCards(props: ListProps) {
       style={{ maxHeight: CARD_SCROLLER_MAX_HEIGHT_PX }}
       regionRef={scrollerRef}
     >
-      <Cards {...props} indexes={indexes} virtual />
+      <Cards {...props} indexes={win.indexes} win={win} />
     </ScrollRegion>
   );
 }
 
-function HostScrollCards(props: ListProps & { scrollElement: HTMLElement }) {
+function HostScrollCards(props: ListProps & CardsModel & { scrollElement: HTMLElement }) {
   const listRef = useRef<HTMLUListElement>(null);
-  const indexes = useHostScrollRows({
-    count: props.source.total,
+  const { list } = props;
+  const win = useHostScrollRows({
+    list,
     rowHeight: cardSlotHeightPx(props.columns.length),
+    headingHeight: HEADING_SLOT_PX,
     scrollElement: props.scrollElement,
     bodyRef: listRef,
   });
-  useRangeRequest(props, indexes);
-  return <Cards {...props} indexes={indexes} listRef={listRef} virtual />;
+  useRangeRequest(
+    props,
+    win.indexes.map((i) => list.dataIndexAt(i)),
+  );
+  return <Cards {...props} indexes={win.indexes} listRef={listRef} win={win} />;
 }
 
 /** The list element. When virtual, padding stands in for the cards that are not rendered. */
 function Cards({
   indexes,
   listRef,
-  virtual = false,
+  win,
   ...props
-}: ListProps & { indexes: readonly number[]; listRef?: Ref<HTMLUListElement>; virtual?: boolean }) {
-  const { source, columns } = props;
-  const slot = cardSlotHeightPx(columns.length);
-  const first = indexes[0] ?? 0;
-  const last = indexes.at(-1) ?? -1;
+}: ListProps &
+  CardsModel & {
+    indexes: readonly number[];
+    listRef?: Ref<HTMLUListElement>;
+    win?: VirtualWindow;
+  }) {
   return (
     <ul
       ref={listRef}
       className="ds:m-0 ds:flow-root ds:list-none ds:p-0 ds:text-sm"
-      style={
-        virtual
-          ? {
-              paddingTop: first * slot,
-              paddingBottom: Math.max(0, source.total - 1 - last) * slot,
-            }
-          : undefined
-      }
+      style={win ? { paddingTop: win.before, paddingBottom: win.after } : undefined}
     >
-      {indexes.map((index) => (
-        <CardItem key={index} {...props} index={index} virtual={virtual} />
+      {indexes.map((entryIndex) => (
+        <CardItem
+          key={props.list.keyAt(entryIndex)}
+          {...props}
+          entryIndex={entryIndex}
+          virtual={win !== undefined}
+          measure={win?.measure}
+        />
       ))}
     </ul>
   );
@@ -348,11 +436,32 @@ function Cards({
 
 const LINE = { height: ROW_HEIGHT_PX, lineHeight: `${ROW_HEIGHT_PX}px` };
 
+/** The classes a conditional format adds to a card line: the tone, and a positioned box for the bar. */
+function lookClass(look: CellFormat | undefined): string {
+  return [look?.tone ? TONE_CLASS[look.tone] : "", look?.bar !== undefined ? "ds:relative" : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** One label / value pair of a card's `<dl>`. */
-function CardLine({ column, text }: { column: Column; text: string }) {
+function CardLine({
+  column,
+  text,
+  look,
+}: {
+  column: Column;
+  text: string;
+  /** The conditional format of the cell this line shows. */
+  look?: CellFormat | undefined;
+}) {
   const label = labelOf(column);
   return (
-    <div className="ds:flex ds:justify-between ds:gap-3" style={LINE}>
+    <div
+      className={`ds:flex ds:justify-between ds:gap-3 ${lookClass(look)}`.trimEnd()}
+      style={LINE}
+      data-distill-tone={look?.tone}
+    >
+      {look?.bar !== undefined && <DataBar fraction={look.bar} />}
       <dt className="ds:max-w-1/2 ds:shrink-0 ds:truncate ds:text-muted-fg" title={label}>
         {label}
       </dt>
@@ -366,25 +475,133 @@ function CardLine({ column, text }: { column: Column; text: string }) {
   );
 }
 
+/** The expand / collapse button of a card, at the card's top end (the card's lines are shorter than a touch target). */
+function CardToggle({ toggle }: { toggle: NonNullable<CardToggleProps> }) {
+  return (
+    <button
+      type="button"
+      onClick={toggle.onToggle}
+      aria-expanded={toggle.expanded}
+      aria-controls={toggle.controls}
+      aria-label={toggle.label}
+      className={`ds:absolute ds:top-0 ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
+      style={{
+        insetInlineEnd: 0,
+        minHeight: MIN_TOUCH_TARGET_PX,
+        minWidth: MIN_TOUCH_TARGET_PX,
+      }}
+    >
+      <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:text-center">
+        {toggle.expanded ? "▾" : "▸"}
+      </span>
+    </button>
+  );
+}
+
+type CardToggleProps =
+  | {
+      expanded: boolean;
+      controls: string | undefined;
+      label: string;
+      onToggle: () => void;
+    }
+  | undefined;
+
 function CardItem({
   source,
-  index,
+  entryIndex,
   columns,
   format,
   messages,
   virtual,
-}: Pick<ListProps, "source" | "columns" | "format" | "messages"> & {
-  index: number;
-  virtual: boolean;
-}) {
+  measure,
+  list,
+  detail,
+  groupColumn,
+  formats,
+  groupBy,
+  allColumns,
+  domId,
+}: Pick<
+  ListProps,
+  "source" | "columns" | "format" | "messages" | "groupBy" | "allColumns" | "domId"
+> &
+  CardsModel & {
+    entryIndex: number;
+    virtual: boolean;
+    measure?: VirtualWindow["measure"] | undefined;
+  }) {
+  const entry = list.at(entryIndex);
+  const position = {
+    "aria-setsize": virtual ? list.count : undefined,
+    "aria-posinset": virtual ? entryIndex + 1 : undefined,
+  };
+  if (entry.kind === "heading")
+    return (
+      <li
+        data-distill-group-heading=""
+        {...position}
+        className="ds:m-0 ds:truncate ds:font-semibold"
+        style={{ ...LINE, marginBottom: CARD_GAP_PX }}
+      >
+        {groupText(entry.group, groupColumn, format)}
+      </li>
+    );
+  const index = entry.dataIndex;
   const state = source.getRow(index);
+  if (entry.kind === "detail") {
+    if (state.state !== "loaded" || !detail) return null;
+    return (
+      <li
+        id={detailId(domId, index)}
+        ref={virtual ? measure : undefined}
+        data-index={virtual ? entryIndex : undefined}
+        data-distill-row-detail=""
+        {...position}
+        className="ds:m-0 ds:box-border ds:rounded-md ds:border ds:border-solid ds:border-border ds:bg-muted ds:px-3 ds:py-2"
+        style={{ marginBottom: virtual || entryIndex < list.count - 1 ? CARD_GAP_PX : undefined }}
+      >
+        <DetailList
+          items={detailItems(state.row, detail.keys, allColumns ?? columns, format)}
+          messages={messages}
+        />
+      </li>
+    );
+  }
+  const opened = detail?.openIndex === index;
+  // A ref dataset has no heading rows: the group's value shows on the first card of a group only.
+  const blank =
+    groupBy &&
+    source.kind === "ref" &&
+    groupCellBlank(groupBy.field, groupColumn?.type ?? "string", index, source.getRow)
+      ? groupBy.field
+      : undefined;
+  const textOf = (row: Row, column: Column) =>
+    column.key === blank ? "" : format.cell(row[column.key], column);
+  const toggle: CardToggleProps =
+    detail && state.state === "loaded"
+      ? {
+          expanded: opened,
+          controls: detailId(domId, index),
+          label: opened ? messages.collapseRow : messages.expandRow,
+          onToggle: () => detail.toggle(index),
+        }
+      : undefined;
   const [titleColumn, ...otherColumns] = columns;
   let content;
   if (state.state === "loaded") {
-    const title = titleColumn && format.cell(state.row[titleColumn.key], titleColumn);
+    const title = titleColumn && textOf(state.row, titleColumn);
+    const lookOf = (column: Column) => formats?.cell(state.row, column.key);
+    const titleLook = titleColumn && lookOf(titleColumn);
     content = (
       <>
-        <div className="ds:truncate ds:font-semibold" title={title} style={LINE}>
+        <div
+          className={`ds:truncate ds:font-semibold ${lookClass(titleLook)}`.trimEnd()}
+          title={title}
+          data-distill-tone={titleLook?.tone}
+          style={{ ...LINE, paddingInlineEnd: toggle ? MIN_TOUCH_TARGET_PX : undefined }}
+        >
+          {titleLook?.bar !== undefined && <DataBar fraction={titleLook.bar} />}
           {title}
         </div>
         {otherColumns.length > 0 && (
@@ -393,11 +610,13 @@ function CardItem({
               <CardLine
                 key={column.key}
                 column={column}
-                text={format.cell(state.row[column.key], column)}
+                text={textOf(state.row, column)}
+                look={lookOf(column)}
               />
             ))}
           </dl>
         )}
+        {toggle && <CardToggle toggle={toggle} />}
       </>
     );
   } else if (state.state === "failed") {
@@ -424,13 +643,13 @@ function CardItem({
       data-distill-card=""
       data-distill-row-state={state.state === "failed" ? "failed" : undefined}
       aria-busy={state.state === "pending" ? true : undefined}
-      aria-setsize={virtual ? source.total : undefined}
-      aria-posinset={virtual ? index + 1 : undefined}
-      className="ds:m-0 ds:box-border ds:overflow-hidden ds:rounded-md ds:border ds:border-solid ds:border-border ds:px-3"
+      {...position}
+      className="ds:relative ds:m-0 ds:box-border ds:overflow-hidden ds:rounded-md ds:border ds:border-solid ds:border-border ds:px-3"
       style={{
         height: cardHeightPx(columns.length),
         // No gap under the last card, except in a virtual list: there every card fills a whole slot.
-        marginBottom: virtual || index < source.total - 1 ? CARD_GAP_PX : undefined,
+        // An open card is followed by its detail: the gap goes under that.
+        marginBottom: opened ? 0 : virtual || entryIndex < list.count - 1 ? CARD_GAP_PX : undefined,
         paddingBlock: CARD_PADDING_PX,
       }}
     >
