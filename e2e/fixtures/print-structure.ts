@@ -41,6 +41,11 @@ export interface PrintFacts {
   hiddenMarks: number;
   /** The drawn charts, and the print root, in px (the box a chart must stay inside). */
   charts: { left: number; right: number; painted: number }[];
+  /** Per chart: its svg and the x-axis labels it shows (hidden ones left out), in px like `charts` (`xTickViolations`). */
+  xTicks: {
+    svg: { left: number; right: number };
+    labels: { left: number; right: number; text: string }[];
+  }[];
   /** The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`. */
   images: { left: number; right: number; alt: string | null; caption: string | null }[];
   root: { left: number; right: number };
@@ -87,6 +92,20 @@ function installFacts(): void {
           ).length,
         };
       }),
+      xTicks: [...scope.querySelectorAll("svg.recharts-surface")].map((svg) => {
+        const b = svg.getBoundingClientRect();
+        // Recharts draws the labels of an axis in a group of their own (`recharts-xAxis-tick-labels`), not inside `.recharts-xAxis`.
+        const labels = svg.querySelectorAll(".recharts-xAxis-tick-labels text");
+        return {
+          svg: { left: b.left, right: b.right },
+          labels: [...labels]
+            .filter((t) => getComputedStyle(t).visibility !== "hidden")
+            .map((t) => {
+              const r = t.getBoundingClientRect();
+              return { left: r.left, right: r.right, text: (t.textContent ?? "").trim() };
+            }),
+        };
+      }),
       images: [...scope.querySelectorAll("img")].map((img) => {
         const b = img.getBoundingClientRect();
         const caption = img.closest("figure")?.querySelector("figcaption")?.textContent;
@@ -105,6 +124,32 @@ function installFacts(): void {
   window.addEventListener("beforeprint", () => {
     window.__printFacts = collect();
   });
+}
+
+/**
+ * The x-axis labels of the drawn charts that are cut by their svg (`overflow: hidden`) or that run into the label
+ * next to them: what a reader loses on paper, read from the DOM (the PDF text runs of one axis are joined into one
+ * row, see `checkStructure`). `[]` when every label is whole and none touches another.
+ */
+export function xTickViolations(facts: PrintFacts): string[] {
+  const found: string[] = [];
+  const px = (n: number) => n.toFixed(1);
+  facts.xTicks.forEach(({ svg, labels }, c) => {
+    const sorted = [...labels].sort((a, b) => a.left - b.left);
+    for (const l of sorted)
+      if (l.left < svg.left - 0.5 || l.right > svg.right + 0.5)
+        found.push(
+          `chart ${c}: "${l.text}" ${px(l.left)}..${px(l.right)} leaves its svg ${px(svg.left)}..${px(svg.right)}`,
+        );
+    sorted.slice(1).forEach((l, i) => {
+      const before = sorted[i]!;
+      if (before.right > l.left)
+        found.push(
+          `chart ${c}: "${before.text}" runs into "${l.text}" (${px(before.right)} > ${px(l.left)})`,
+        );
+    });
+  });
+  return found;
 }
 
 export interface PrintedSample {
