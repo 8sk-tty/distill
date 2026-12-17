@@ -492,6 +492,55 @@ test.describe("page breaks", () => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// A block's title and description are kept with the block
+// ---------------------------------------------------------------------------------------------------------------
+
+test.describe("a titled and described block is not split from its title", () => {
+  test("title, description and the first row are on one page at every position of the page bottom", async ({
+    page,
+  }) => {
+    test.slow();
+    const TITLE = "Titled ledger";
+    const DESCRIPTION = "Described ledger note.";
+    const ledger = {
+      type: "inline",
+      columns: [
+        { key: "name", label: "Name", type: "string" },
+        { key: "value", label: "Amount", type: "number" },
+      ],
+      rows: Array.from({ length: 4 }, (_, i) => ({ name: `Ledger row ${i + 1}`, value: i + 1 })),
+    };
+    const titledDoc = (fill: number) =>
+      doc(
+        [
+          filler(fill),
+          {
+            id: "ledger",
+            type: "table",
+            title: TITLE,
+            description: DESCRIPTION,
+            dataset: "ledger",
+          },
+        ],
+        { ledger },
+      );
+
+    const titlePages: number[] = [];
+    // About one text line per step across the bottom of page 1.
+    for (let fill = 18; fill <= 34; fill++) {
+      const pages = await printDoc(page, titledDoc(fill));
+      const title = headingPage(pages, TITLE);
+      expect(headingPage(pages, DESCRIPTION), `description after ${fill} filler lines`).toBe(title);
+      expect(firstPage(pages, "Ledger row 1"), `first row after ${fill} filler lines`).toBe(title);
+      titlePages.push(title);
+    }
+    // Not vacuous: the sweep moves the title block from page 1 to page 2.
+    expect(titlePages).toContain(0);
+    expect(titlePages).toContain(1);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
 // Narrow chart columns
 // ---------------------------------------------------------------------------------------------------------------
 

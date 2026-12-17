@@ -27,7 +27,23 @@ test.describe("parseCidWidths", () => {
     expect([em(1), em(2)]).toEqual([0.7, 0.7]);
   });
 
+  test("/DW2 (vertical default metrics) is not mistaken for /DW", () => {
+    const withBoth = parseCidWidths("<< /DW2 [ 880 -1000 ] /DW 600 /W [ 3 [ 250 ] ] >>")!;
+    expect([withBoth(3), withBoth(4)]).toEqual([0.25, 0.6]);
+    // A font with /DW2 and no /DW: the horizontal default is still 1000, not the 880 of /DW2.
+    const only = parseCidWidths("<< /DW2 [ 880 -1000 ] /W [ 3 [ 250 ] ] >>")!;
+    expect([only(3), only(4)]).toEqual([0.25, 1]);
+  });
+
   test("an indirect /W cannot be read: null, so the font counts as zero wide", () => {
     expect(parseCidWidths("<< /Type /Font /DW 600 /W 12 0 R >>")).toBeNull();
+  });
+
+  test("an indirect /DW cannot be read either: null, it is not the object number 12", () => {
+    expect(parseCidWidths("<< /Type /Font /DW 12 0 R /W [ 3 [ 250 ] ] >>")).toBeNull();
+    expect(parseCidWidths("<< /Type /Font /DW 12 0 R >>")).toBeNull();
+    // A direct /DW followed by another number-looking token is still direct.
+    const em = parseCidWidths("<< /DW 600 /Other 1 0 R >>")!;
+    expect(em(1)).toBe(0.6);
   });
 });

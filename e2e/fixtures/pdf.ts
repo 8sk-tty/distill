@@ -145,13 +145,18 @@ export type FontWidths = (code: number) => number;
 /**
  * The `/W` array of a CID font (`c [w1 w2 ...]` and `c1 c2 w` entries; unit 1/1000), with `/DW` (1000 if missing) for
  * the codes it does not list. A CID font with no `/W` key at all is not unreadable: PDF 32000 gives every glyph the
- * `/DW` width, so that is what it returns. `null` only when a `/W` exists in a form this reader cannot parse (an
- * indirect `/W 12 0 R`): the font then counts as zero wide, as the doc comments say, and not as 1 em per glyph.
+ * `/DW` width, so that is what it returns. `null` only when a `/W` or a `/DW` exists in a form this reader cannot
+ * parse (an indirect `/W 12 0 R` or `/DW 12 0 R`): the font then counts as zero wide, as the doc comments say, and
+ * not as 1 em per glyph.
  * `/W [` and `/W[` (no space) are both inline.
  * Exported for the fixture check (tests/fixtures-pdf.spec.ts) only.
  */
 export function parseCidWidths(dict: string): FontWidths | null {
-  const fallback = Number(/\/DW\s*([\d.]+)/.exec(dict)?.[1] ?? 1000);
+  // `/DW` is the key itself, not `/DW2` (a digit after it: the vertical default metrics). `/DW 12 0 R` is an indirect
+  // reference to object 12, not a width of 12: unreadable, the same as an indirect `/W`.
+  const dw = /\/DW(?![A-Za-z0-9])\s*([\d.]+)(\s+\d+\s+R(?![A-Za-z0-9]))?/.exec(dict);
+  if (dw?.[2] !== undefined) return null;
+  const fallback = Number(dw?.[1] ?? 1000);
   // `/W` is the key itself, not `/DW` (a `D` before it) or `/W2` (a digit after it).
   const key = /\/W(?![A-Za-z0-9])/.exec(dict);
   if (key === null) return () => fallback / 1000;

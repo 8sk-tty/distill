@@ -64,9 +64,12 @@ PDF? No pdfjs-dist, no new dependency.
   under 0.05.
 - **Cover and margin text.** `button` and `direct` print the cover and "Internal n / N"; Ctrl+P prints neither. The
   version banner ("This document needs Distill 0.3.0 or later") is drawn on every path until the renderer is bumped.
-- **A table title can end a page.** In `m3-tables`, on all 3 paths, the title "Row detail" is the last row of page 0
-  (baseline 1038) and its table starts on page 1. `base.css` keeps a section heading with the content below it, a block
-  title has no such rule. m3.md section 5 asks for the section heading only, so the spec does not check it.
+- **A table title can end a page (found here; fixed since, 2026-12-17).** In `m3-tables`, on all 3 paths, the title
+  "Row detail" was the last row of page 0 (baseline 1038) and its table started on page 1. `base.css` kept a section
+  heading with the content below it, a block title had no such rule, and m3.md section 5 asks for the section heading
+  only, so the spec did not check it. Now a block's header (title, and description when there is one) is kept with its
+  block (`data-ds-block-title`), `print-structure.spec.ts` checks "Row detail" like a heading on all 3 paths, and the
+  sweep in `pages.spec.ts` covers a titled and described table. The 1038 below is the measurement of that time.
 
 ## Added after the review of b5fbf19 (right edge, margin text)
 
@@ -77,8 +80,9 @@ PDF? No pdfjs-dist, no new dependency.
   array in its CID font: read as well. A font whose widths cannot be read counts as zero wide. `PdfRow.right` is the
   right-most run's end; `left` and `top` stay at the `Tm` origin (a rotated y-axis label is then one row).
 - **Measured on the 21 sample PDFs, body rows.** Right edge at most 748.4 (the "月次レポート" row of
-  `m3-rtl-ar-state`), left edge at least 44.9, lowest baseline 1038 (`m3-tables`, "Row detail"). The content box is
-  45.4..748.3, so `BOX` has 1.5px of slack (left 44, right 750).
+  `m3-rtl-ar-state`), left edge at least 44.9, lowest baseline 1038 (`m3-tables`, "Row detail", as measured then: the
+  title is kept with its table now and no longer ends page 0). The content box is 45.4..748.3, so `BOX` has 1.5px of
+  slack (left 44, right 750).
 - **Margin text.** The footer is the only text in the margin (baseline about 1105): the page counter bottom right and
   the document's confidentiality bottom left (`page-style.ts`; free text, "Internal" in `m3-collapse-report`, "Internal
   use only" in `report-cover`). The runs of one baseline merge and the spaces are lost: "Internal2 / 6", "Internal use

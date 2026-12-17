@@ -143,17 +143,20 @@
       margin-bottom: -160px;
     }
 
-    /* A block's own title (Card, KPI grid: a table's, chart's, markdown's, insight's title) is kept with the block
-       below it the same way. A callout needs no rule: its whole box is break-inside: avoid. The room asked for is
-       smaller than a heading's: a heading above a titled card asks for its 160px counted from its own text, and the
-       card's padding and the title take about 55px of that, so the title's room (the card's gap, the table's header
-       row and its first row) has to fit in what is left, or the heading is left alone when the title does not fit. */
+    /* A block's own header (Card, KPI grid: the title of a table, chart, markdown or insight, and its description when
+       there is one) is kept with the block below it the same way. The header is what is marked, not the title alone:
+       with only the title marked, the title and its description could still end a page together. The room is asked
+       of the header's last line (the title, or the description under it). A callout needs no rule: its whole box is
+       break-inside: avoid. The room asked for is smaller than a heading's: a heading above a titled card asks for
+       its 160px counted from its own text, and the card's padding and the header take about 55px of that, so the
+       header's room (the card's gap, the table's header row and its first row) has to fit in what is left, or the
+       heading is left alone when the header does not fit. */
     .ds-root [data-ds-block-title] {
       break-after: avoid;
       break-inside: avoid;
     }
 
-    .ds-root [data-ds-block-title]::after {
+    .ds-root [data-ds-block-title] > :last-child::after {
       content: "";
       display: block;
       height: 100px;
