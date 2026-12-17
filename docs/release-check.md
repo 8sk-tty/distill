@@ -75,6 +75,25 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 - React 18.3.1 + `@types/react` 18.3.32、React 19.3.1 + `@types/react` 19.3.3 の型は通る
 - `next build` は tarball ではなくワークスペースのビルドで確認した（0.1.0 と同じ）
 
+## 結果（2026-12-18、v0.3.0）
+
+`pnpm release:check`: 20 ok / 0 failed / 0 unverified（終了コード 0）。`pnpm version-packages` 直後のツリー（packages/ はこの後変えていない）で実行。公開・タグ付けはしていない。
+
+| パッケージ | ファイル | 生 | gzip |
+|---|---|---|---|
+| `@8sk-tty/distill` | `dist/index.js` | 531.8 kB | 155.5 kB |
+| `@8sk-tty/distill` | `dist/styles.css` | 28.7 kB | 5.6 kB |
+| `@8sk-tty/distill-schema` | `dist/index.js` | 80.4 kB | 22.4 kB |
+| `@8sk-tty/distill-cli` | `dist/bin.js` | 8.8 kB | 3.4 kB |
+| tarball | `@8sk-tty/distill` | 187.9 kB | |
+| tarball | `@8sk-tty/distill-schema` | 52.8 kB | |
+| tarball | `@8sk-tty/distill-cli` | 6.4 kB | |
+
+- Vite の最小アプリの JS は 1267.6 kB（gzip 369.7 kB）、CSS は 28.9 kB（gzip 5.6 kB）。0.2.0 から JS は約 142.1 kB（gzip 約 42.3 kB）増えた（M3 の部品・グラフ・表の機能）
+- 3 パッケージとも 0.3.0。`pnpm version-packages` で changeset 3 件を消費し、`VERSION` も 0.3.0
+- Renderer が 0.3.0 になり `minRenderer: "0.3.0"` を満たしたので、M3 のサンプル（clean 6 件・props 2 件）の `pending` を外した
+- `pnpm build`、`pnpm --filter @8sk-tty/distill-schema smoke`、`pnpm check:consumers` はいずれも終了コード 0。`next build` はワークスペースのビルドで確認
+
 ## 版を上げるときの手順
 
 `packages/react/src/version.ts` の `VERSION` は文字列リテラルで、`minRenderer` の判定に使われる。`changeset version` は `package.json` の `version` だけを上げるので、そのままだと `VERSION` が古いまま残る。`scripts/sync-version.mjs` が `packages/react/package.json` の `version` を `version.ts` の文字列リテラルに書き込む（コメントは残す。同じ値なら何もしない。`VERSION` の行が見つからなければメッセージを出して終了コード 1）。

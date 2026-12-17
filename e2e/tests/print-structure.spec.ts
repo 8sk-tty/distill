@@ -7,7 +7,7 @@
 // DOM). The reader and its limits: ../fixtures/pdf.ts, ../spike-s4.md. `page.pdf()` is Chromium-only, so nothing here
 // carries `@cross-browser`.
 //
-// Samples (samples/clean, the e2e print page renders them by name although the manifest marks them pending):
+// Samples (samples/clean, rendered by name on the e2e print page):
 //   m3-collapse-report  1 Summary, 2 Open by default, 3 / 4 / 5 closed sections, a page break
 //   m3-insight-edit     1 Evidence (chart + table), 2 Reading (a closed section: insights, callout)
 //   m3-charts           the combo chart with its legend; `hiddenSeries` hides its "cost" series

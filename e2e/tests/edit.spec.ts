@@ -10,7 +10,7 @@
 // `clean/m3-insight-edit` carries `callout-ai` (review status "ai") for the callout suites and the insights `insight-ai`
 // (status "ai", with highlights, concerns and refs), `insight-reviewed` (no original) and `insight-edited` (with an
 // original) for the insight suite. These four sit in a collapsible "Reading" section that starts closed
-// (`defaultOpen: false`), so `open()` expands it first. Both samples are still `pending` in the manifest; the e2e page opens a pending sample by name.
+// (`defaultOpen: false`), so `open()` expands it first.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
