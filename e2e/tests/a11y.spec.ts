@@ -6,7 +6,7 @@
 // its own); page-level rules about it would be about the harness, not the product.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { e2eUrl, manifest, MODES } from "../fixtures/samples.ts";
+import { manifest, manifestSampleUrl, MODES } from "../fixtures/samples.ts";
 
 const WIDTH = 1280;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21aa"];
@@ -15,7 +15,8 @@ const ROOT = "[data-distill-root]";
 test.use({ viewport: { width: WIDTH, height: 900 } });
 
 async function open(page: Page, sample: string, mode: string): Promise<void> {
-  await page.goto(e2eUrl(sample, { mode, width: WIDTH }));
+  // manifestSampleUrl adds cursor=paged for a sample with a cursor dataset, so axe checks the real table.
+  await page.goto(manifestSampleUrl(sample, { mode, width: WIDTH }));
   await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true");
   await page.evaluate(() => document.fonts.ready);
 }
