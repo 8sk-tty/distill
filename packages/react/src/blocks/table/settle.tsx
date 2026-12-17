@@ -1,7 +1,17 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import type { SettleStatus } from "../../types.ts";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { retryOutcomeOf } from "../../data/columns.ts";
+import type { Messages } from "../../internal/contracts.ts";
+import type { DatasetState, SettleStatus } from "../../types.ts";
 import { SETTLED_ATTR } from "./constants.ts";
 import { nextLatch } from "./logic.ts";
+import { FOCUS } from "./parts.tsx";
 
 /**
  * Root element of the table content. Reports the settle status from an effect (never during
@@ -23,6 +33,7 @@ export function TableRoot({
   data,
   width,
   reportSettled,
+  messages,
   children,
 }: {
   next: SettleStatus | undefined;
@@ -31,6 +42,8 @@ export function TableRoot({
   data: unknown;
   width: unknown;
   reportSettled(status: SettleStatus): void;
+  /** For the announcement after a retry (ref tables only). */
+  messages?: Pick<Messages, "loading" | "error"> | undefined;
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -46,5 +59,94 @@ export function TableRoot({
     rootRef.current?.setAttribute(SETTLED_ATTR, status);
     reportSettled(status);
   }, [reportSettled, resetKey, next, data, width]);
-  return <div ref={rootRef}>{children}</div>;
+  const retry = useRetryAnnouncement(rootRef, data, messages);
+  // Only a ref table can fail after it was drawn (m3.md 3.19): the others get no live region.
+  if (!retry) return <div ref={rootRef}>{children}</div>;
+  return (
+    // `ds:relative`: the sr-only note below is `position: absolute`; without a positioned parent it escapes the
+    // preview pane's overflow clip and stretches the page (the playground's two-pane layout scrolled the document).
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegation only: the click bubbles up from a retry <button>, which a key press activates too; the root itself is not a control
+    <div
+      ref={rootRef}
+      className={`${FOCUS} ds:relative`}
+      onClick={retry.onClick}
+      onBlur={retry.onBlur}
+    >
+      {children}
+      <span aria-live="polite" className="ds:sr-only">
+        {retry.note}
+      </span>
+    </div>
+  );
+}
+
+/** What a retry button carries: the table finds it by this, so `parts.tsx` and the cards need no callback. */
+const RETRY_BUTTON = "[data-distill-retry]";
+/** A row whose page failed: what a retry can leave behind on screen. */
+const FAILED_ROW = '[data-distill-row-state="failed"]';
+
+/**
+ * Retry of a ref table (m3.md 3.19): a press on a retry button (whole-table failure or one failed
+ * page) keeps the focus in the table and announces the way to the result with `aria-live="polite"`.
+ * The pressed button leaves the DOM as soon as the rows load again, and the focus would fall back to
+ * the page, so the click (which has already called `retry()` when it reaches the root) moves the focus
+ * to the root of the table. The root is not a tab stop: it gets `tabindex="-1"` for the press only and
+ * loses it when it loses the focus, so a click on a cell is never taken in by it. While the root
+ * holds it, the root shows the same keyboard focus ring as the controls (`FOCUS`: only for a
+ * keyboard press, a mouse press shows none). The note says "loading" until none of the pages the
+ * retry restarted is loading any more (asked of the store, `retryOutcomeOf`: a row that scrolled out
+ * of the rendered range is no longer in the DOM, but its page may still be loading; the trailing
+ * loading row of a cursor table is not one of them), then "could not be displayed" when a restarted
+ * page failed again or a failed row is on screen, or nothing when the rows arrived.
+ * Returns undefined for a dataset that cannot be retried.
+ */
+function useRetryAnnouncement(
+  rootRef: { current: HTMLDivElement | null },
+  data: unknown,
+  messages: Pick<Messages, "loading" | "error"> | undefined,
+):
+  | {
+      note: string;
+      onClick(event: MouseEvent<HTMLElement>): void;
+      onBlur(event: FocusEvent<HTMLElement>): void;
+    }
+  | undefined {
+  const ref = isRef(data);
+  const [note, setNote] = useState("");
+  // `data` of the press: the note is judged on the first state after it, never on the stale failure.
+  const pressed = useRef<{ data: unknown } | null>(null);
+  useEffect(() => {
+    const press = pressed.current;
+    const root = rootRef.current;
+    if (!press || !root || !messages || press.data === data) return;
+    const status = (data as { status?: string }).status;
+    const outcome = retryOutcomeOf(data as DatasetState);
+    const waiting = status === "loading" || outcome === "waiting";
+    if (!waiting) pressed.current = null;
+    const failed = status === "error" || outcome === "failed" || root.querySelector(FAILED_ROW);
+    setNote(waiting ? messages.loading : failed ? messages.error : "");
+  }, [data, messages, rootRef]);
+  if (!ref) return undefined;
+  return {
+    note,
+    onClick(event) {
+      if (!(event.target instanceof Element) || !event.target.closest(RETRY_BUTTON)) return;
+      const root = rootRef.current;
+      if (root) {
+        // The button leaves the DOM with the failure: the root keeps the focus meanwhile.
+        root.setAttribute("tabindex", "-1");
+        root.focus({ preventScroll: true });
+      }
+      pressed.current = { data };
+      if (messages) setNote(messages.loading);
+    },
+    onBlur(event) {
+      // blur bubbles in React: only the root losing the focus itself ends its tabindex.
+      if (event.target === event.currentTarget) event.currentTarget.removeAttribute("tabindex");
+    },
+  };
+}
+
+function isRef(data: unknown): boolean {
+  return typeof data === "object" && data !== null && (data as { kind?: unknown }).kind === "ref";
 }

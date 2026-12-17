@@ -1,10 +1,33 @@
+import type { CSSProperties } from "react";
 import type { ContainerComponentProps } from "../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { planGrid } from "../layout/plan.ts";
+import { hasExtent } from "../layout/span.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { startsPage } from "./section-breaks.ts";
 import { isPageBreak } from "./switch-logic.ts";
+
+/**
+ * The extra style of a cell on the dashboard at medium / wide (`scales`; m3.md 3.16): `grid-row: span N`
+ * for `rowSpan`, and `minHeight` as the cell's minimum height plus `--ds-block-min-height` (set here, on
+ * the cell, and nowhere else; no block or stylesheet reads it yet, so today only the cell's own
+ * `min-height` has an effect). Every cell of such a grid writes the variable (`0px` without a value),
+ * because a custom property inherits and a nested block must not take its parent's. A cell that is taller than its content
+ * becomes a one-track grid so the block frame inside stretches to the cell's height (the frame is a flex
+ * column whose content area grows). Nothing is written when `scales` is false: report, narrow and print
+ * (all three paths) are not touched, and there is no data attribute for either value.
+ */
+function extentStyle(scales: boolean, rowSpan: number, minHeight: number): CSSProperties {
+  if (!scales) return {};
+  const taller = rowSpan > 1 || minHeight > 0;
+  return {
+    ...(rowSpan > 1 ? { gridRow: `span ${rowSpan}` } : {}),
+    ...(minHeight > 0 ? { minHeight: `${minHeight}px` } : {}),
+    ...(taller ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr)" } : {}),
+    ["--ds-block-min-height" as string]: `${minHeight}px`,
+  };
+}
 
 /**
  * Grid container (design ch.3). ONE element tree in every layout: a single grid container with one keyed
@@ -25,6 +48,7 @@ export function Grid({
   const ctx = useRenderContext();
   const env = useBlockEnvironment();
   const plan = planGrid(childNodes, ctx.mode, ctx.tier, env.width);
+  const scales = hasExtent(ctx.mode, ctx.tier);
   // Page breaks alone are not content (`rendersNothing`).
   if (plan.cells.every(({ node }) => isPageBreak(node))) return null;
   return (
@@ -36,7 +60,7 @@ export function Grid({
         minWidth: 0,
       }}
     >
-      {plan.cells.map(({ node, width, span }) =>
+      {plan.cells.map(({ node, width, span, rowSpan, minHeight }) =>
         // In print a page break lives on the block after it; a cell of its own would only add a gap.
         ctx.target === "print" && isPageBreak(node) ? null : (
           <div
@@ -45,6 +69,7 @@ export function Grid({
               // A block that starts a page starts a row too, never the second half of the one before.
               gridColumn: startsPage(ctx, node.path) ? `1 / span ${span}` : `span ${span}`,
               minWidth: 0,
+              ...extentStyle(scales, rowSpan, minHeight),
             }}
           >
             {renderChild(node, width)}

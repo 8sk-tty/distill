@@ -81,9 +81,10 @@ interface SortKey {
 }
 
 function sortKey(value: Row[string]): SortKey {
-  return typeof value === "string" && ISO_DATE.test(value)
-    ? { value, time: instant(value) }
-    : { value };
+  if (typeof value !== "string" || !ISO_DATE.test(value)) return { value };
+  // Looks like a date but is not one ("2026-13-01"): a string, as the Renderer sorts it (instant() would throw).
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? { value } : { value, time };
 }
 
 /** Orders two cells as the Renderer sorts inline rows (packages/react/src/data/compare.ts). */
@@ -233,12 +234,21 @@ export interface CursorResolverResult {
 /** The whole query as received, minus the signal. Anything else the Renderer sends (a `transform`, say) is kept. */
 export type RecordedCursorQuery = Omit<CursorResolverQuery, "signal">;
 
-const CURSOR_PREFIX = "c:";
+/** A short fingerprint of the query shape (sort and filters), so a cursor can be tied to the query it came from. */
+function fingerprint(shape: string): string {
+  let hash = 5381;
+  for (let i = 0; i < shape.length; i++) hash = ((hash * 33) ^ shape.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+}
+
+const CURSOR = /^c:([0-9a-z]+):([0-9]+)$/;
 
 /**
  * A cursor resolver over `rows`, plus the log of its queries (cursor included, in call order).
- * The cursor is opaque to the Renderer; here it is `c:<offset>` into the filtered, sorted rows, and a cursor
- * that is not one this resolver handed out throws. `withTotal: false` leaves `total` out of the answer.
+ * The cursor is opaque to the Renderer; here it is `c:<shape>:<offset>`, the offset into the filtered, sorted rows
+ * of one sort and filter set. A cursor that is not one this resolver handed out for this same sort and filters
+ * throws, so a Renderer that keeps a cursor across a sort or filter change fails loudly (m3.md 3.19: that change
+ * must restart from the first page). `pageSize` must be a positive integer. `withTotal: false` leaves `total` out.
  */
 export function recordedCursorResolver(
   rows: Row[],
@@ -254,20 +264,25 @@ export function recordedCursorResolver(
     ...query
   }: CursorResolverQuery): Promise<CursorResolverResult> => {
     if (signal.aborted) throw new DOMException("aborted", "AbortError");
-    queries.push(structuredClone(query));
     const { cursor, pageSize } = query;
+    // A pageSize of 0 would answer an empty page with a cursor that never moves.
+    if (!Number.isInteger(pageSize) || pageSize < 1)
+      throw new Error(`invalid pageSize: ${pageSize}`);
+    queries.push(structuredClone(query));
     const matched = select(query);
+    // The same JSON the selector keys its cache by: what changes the rows, not the page, purpose or size.
+    const shape = fingerprint(JSON.stringify([query.filters ?? [], query.sort ?? []]));
     let offset = 0;
     if (cursor !== undefined) {
-      const digits = cursor.startsWith(CURSOR_PREFIX) ? cursor.slice(CURSOR_PREFIX.length) : "";
-      offset = /^[0-9]+$/.test(digits) ? Number(digits) : Number.NaN;
+      const parts = CURSOR.exec(cursor);
+      offset = parts && parts[1] === shape ? Number(parts[2]) : Number.NaN;
       if (Number.isNaN(offset) || offset > matched.length)
         throw new Error(`unknown cursor: ${cursor}`);
     }
     const end = offset + pageSize;
     return {
       rows: matched.slice(offset, end),
-      nextCursor: end < matched.length ? `${CURSOR_PREFIX}${end}` : null,
+      nextCursor: end < matched.length ? `c:${shape}:${end}` : null,
       ...(withTotal ? { total: matched.length } : {}),
     };
   };

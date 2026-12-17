@@ -1,7 +1,7 @@
 /**
  * What the frame asks about one block BEFORE it builds the block's props (rev 3 H2):
  * `useBlockOverlay = compose(useBlockNotes, useEditSlot)`. Each part returns its own keys and the
- * result is the union, so T3 (notes) and T6 (edit) change only their own file. There is no `badges`
+ * result is the union, so T3 (notes) and T7 (edit) change only their own file. There is no `badges`
  * key: the review badge is drawn by the block itself (`ui/review-badge.tsx`).
  */
 import type { OkBlockNode } from "@8sk-tty/distill-schema";

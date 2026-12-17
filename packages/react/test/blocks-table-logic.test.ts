@@ -396,7 +396,13 @@ describe("one displayed state for body and settle (review fix 1)", () => {
     expect(displayState({ ...printBase, status: "loading" })).toBe("loading");
     expect(displayState({ ...printBase, status: "error" })).toBe("error");
     expect(displayState(undefined)).toBe("error");
+    // a complete print waits for its rows (the skeleton is on screen)
     expect(decideSettle({ ...printBase, status: "loading" })).toBeUndefined();
+  });
+  test("a Ctrl+P snapshot that is still loading shows the not-loaded note and settles (nothing more will arrive)", () => {
+    const snapshot: PrintDatasetState = { ...printBase, status: "loading", complete: false };
+    expect(displayState(snapshot)).toBe("loading"); // print-table.tsx shows printNotLoaded for it
+    expect(decideSettle(snapshot)).toBe("success");
   });
 });
 

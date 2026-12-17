@@ -49,7 +49,16 @@ declare global {
       ready: boolean;
       errors: number;
       events: unknown[];
-      resolverCalls: { sourceKey: string; page: number; aborted: boolean }[];
+      /**
+       * Every resolver call. A cursor resolver call (cursor=) has no page: its `page` is -1 and `cursor` is the cursor
+       * it carried (null on the first page). `aborted` turns true when the Renderer aborts the call.
+       */
+      resolverCalls: {
+        sourceKey: string;
+        page: number;
+        aborted: boolean;
+        cursor?: string | null;
+      }[];
       // Additive (T2.5)
       /** Successive values of the root's data-distill-ready attribute (MutationObserver; one entry per change; "absent" when removed). */
       readyLog: string[];
@@ -178,6 +187,17 @@ function buildCursor(doc: unknown, fixture: CursorFixture) {
     withTotal: fixture === "paged",
     delayMs: delay,
     log: probe.cursorQueries,
+    track(q) {
+      const call = { sourceKey: q.sourceKey, page: -1, aborted: false, cursor: q.cursor ?? null };
+      probe.resolverCalls.push(call);
+      probe.resolverQueries.push({
+        sort: q.sort ?? null,
+        purpose: q.purpose,
+        filters: q.filters ?? null,
+      });
+      if (q.signal.aborted) call.aborted = true;
+      else q.signal.addEventListener("abort", () => (call.aborted = true), { once: true });
+    },
   });
 }
 
@@ -211,10 +231,9 @@ function App({ loaded }: { loaded: Loaded }) {
     () => (emptyPlainResolvers ? {} : noResolvers ? undefined : buildResolvers(baseDoc)),
     [baseDoc],
   );
-  // TODO(stage 1, m3-tables): once `clean/m3-tables` is no longer pending, render.spec.ts opens it without a `cursor`
-  // parameter and gets the Renderer's `resolver_missing` for its cursor dataset. Give that spec `cursor=paged` (e2eUrl
-  // extra) and have it check that the data layer calls this resolver: `probe.cursorQueries` logs it, but the cursor
-  // resolver does not go through `instrumented`, so it adds nothing to `resolverCalls` / `resolverQueries` yet.
+  // A page that opens a sample with a `paging: "cursor"` dataset needs `cursor=paged` (e2eUrl extra); without it the
+  // Renderer reports `resolver_missing` for that dataset. Each cursor call is logged in `probe.cursorQueries` and
+  // counted in `resolverCalls` / `resolverQueries` (see `buildCursor`).
   const cursorResolvers = useMemo(
     () => (urlProps.cursor ? buildCursor(baseDoc, urlProps.cursor) : undefined),
     [baseDoc],

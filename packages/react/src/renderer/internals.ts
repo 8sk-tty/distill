@@ -32,9 +32,10 @@ export interface RendererInternals {
    */
   themeInput: Omit<ResolveRootThemeInput, "target">;
   /**
-   * Edits the host has been asked to save but has not confirmed yet (block id → edit), cleared
+   * Edits the host has accepted whose document has not arrived yet (block id → edit), cleared
    * whenever `documentVersion` changes. BOTH trees read it: print shows the saved text, the
-   * provisional one included. Written through `setProvisionalEdit` only.
+   * provisional one included. Written through `setProvisionalEdit` only. The edit slot stores, per block, one
+   * entry that stands for every operation accepted so far (edit/registry.ts `chainEdit`).
    */
   provisionalEdits: ReadonlyMap<string, BlockEdit>;
   /** Sets (or, with `undefined`, clears) the provisional edit of a block. */

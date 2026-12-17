@@ -368,7 +368,8 @@ export const descriptions: Readonly<Texts> = {
         }),
         ...fields(`${chartProps}/properties/annotations/items`, {
           x: "注釈を付ける横軸の値",
-          series: "注釈を付ける系列の `field`。省略時は先頭の系列",
+          series:
+            "注釈を付ける系列の `field`。省略時は系列に結び付けず、`x` の位置の帯の上端に付ける",
           text: "注釈の文章（1〜100 文字）",
         }),
         ...fields(series, {
@@ -530,7 +531,7 @@ export const descriptions: Readonly<Texts> = {
         collapsible: "章を開け閉めできるようにする（画面だけ。印刷では常に開く）。既定 `false`",
         defaultOpen: "`collapsible` のときの最初の状態。既定 `true`（開く）",
         accordionGroup:
-          "同じ名前の章は、同時に 1 つだけ開く（1〜50 文字）。`collapsible` のときだけ働く",
+          "同じ名前の章は、同時に 1 つだけ開く。開いた章の内側へ 1 段ずつ入れ子になった同じ名前の章は、一緒に開ける（同じ章の中の兄弟どうしは 1 つだけ。1〜50 文字）。`collapsible` のときだけ働く",
       }),
       ...fields(at, { children: "章の中のブロック" }),
     }),
