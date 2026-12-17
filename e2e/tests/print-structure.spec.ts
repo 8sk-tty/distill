@@ -13,8 +13,8 @@
 // The page also builds cases no sample holds (`variant=`, apps/playground/src/e2e-print/m3-sample.tsx).
 //
 // Margin boxes: the cover and "Internal n / N" exist on `button` and `direct` only; Ctrl+P prints the host's page
-// (ADR 0002), so the page counter is dropped from the body by its text and only where the path prints it
-// (`marginBox: hasMarginBox(path)`); anything else, however low or far right, goes through the box check. The version
+// (ADR 0002), so the page counter is dropped from the body only where the path prints it (`marginBox: hasMarginBox(path)`), and
+// by its position below the content box AND its trailing "n / N"; anything else, however low or far right, goes through the box check. The version
 // banner ("This document needs Distill 0.3.0 or later") is not content (bodyRows skips it).
 import { expect, test, type Page } from "@playwright/test";
 import { CONTENT_PX } from "./support/pdf.ts";
@@ -310,7 +310,7 @@ test.describe("the check fails on a broken print", () => {
   });
 
   // Finding 1 of the review of b5fbf19: body rows were dropped by position (baseline >= 1090), so text that spilled
-  // into the bottom margin was filtered out, not reported. Only the page counter is dropped now, and by its text.
+  // into the bottom margin was filtered out, not reported. Only the page counter is dropped now: a row below the content box that ends in "n / N".
   test("text in the bottom margin is reported; the page counter there is not", async ({ page }) => {
     const pages = copy(await reading(page));
     // The untouched reading has its counters ("Internal2 / 6" at a baseline of about 1105): no violation.
