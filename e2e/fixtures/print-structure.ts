@@ -13,7 +13,7 @@
 // from the page top, left edge, and right edge = start + glyph advances), the colour of each fill and stroke. It
 // does not see an image, text under `opacity < 1` (a
 // Form XObject: a hidden legend label), or the order of Arabic text. Those checks read the DOM instead
-// (`PrintFacts`: legend marks, charts, the images with their alt text and caption), taken from the print tree itself;
+// (`PrintFacts`: legend marks, charts, the images with their place, width, loaded state, alt text and caption), taken from the print tree itself;
 // Arabic is checked by page, count and ASCII markers.
 import type { Page } from "@playwright/test";
 import { parsePdf, type PdfPage, type PdfRow } from "./pdf.ts";
@@ -41,8 +41,18 @@ export interface PrintFacts {
   hiddenMarks: number;
   /** The drawn charts, and the print root, in px (the box a chart must stay inside). */
   charts: { left: number; right: number; painted: number }[];
-  /** The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`. */
-  images: { left: number; right: number; alt: string | null; caption: string | null }[];
+  /**
+   * The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`.
+   * `loaded`: the browser decoded the picture at print time (`complete && naturalWidth > 0`); with `right - left > 0`
+   * it tells an image that prints from one that is in the tree but empty or collapsed.
+   */
+  images: {
+    left: number;
+    right: number;
+    loaded: boolean;
+    alt: string | null;
+    caption: string | null;
+  }[];
   root: { left: number; right: number };
 }
 
@@ -93,6 +103,7 @@ function installFacts(): void {
         return {
           left: b.left,
           right: b.right,
+          loaded: img.complete && img.naturalWidth > 0,
           alt: img.getAttribute("alt"),
           caption: caption === undefined || caption === null ? null : caption.trim(),
         };

@@ -159,7 +159,11 @@ function Frameless({
       {(hasTitle || hasDescription) && (
         <header className="ds:flex ds:flex-col ds:gap-1">
           {hasTitle && (
-            <Heading id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
+            <Heading
+              id={titleId}
+              data-ds-block-title=""
+              className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold"
+            >
               {title}
             </Heading>
           )}
