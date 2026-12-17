@@ -31,7 +31,7 @@
 // that the old px reserves left stranded or split are the ones that failed on the tree before the redesign (see the
 // commit that adds this file). `KWN_PDF` (env): path to write the printed PDF of the cell to. Neither is set in CI.
 import { expect, test, type Page } from "@playwright/test";
-import { bodyRows } from "../fixtures/print-structure.ts";
+import { BOX, bodyRows } from "../fixtures/print-structure.ts";
 import { parsePdf, type PdfPage, type PdfRow } from "../fixtures/pdf.ts";
 
 const ROOT = "[data-distill-root]";
@@ -378,4 +378,211 @@ test.describe("keep with next, the whole matrix", () => {
     for (const titleLines of Object.values(TITLES))
       for (const description of DESCRIPTIONS)
         for (const context of CONTEXTS) matrixCell({ kind, titleLines, description, context });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// A section heading over a grid that PAIRS half-width cells
+// ---------------------------------------------------------------------------------------------------------------
+//
+// A section's blocks are one grid. When every cell is full width the print CSS makes it a flex column (the keep rules
+// hold there); when two half-width cells are paired it stays `display: grid`, which fragments differently in
+// Chromium. The matrix above has no such grid, so these cells put one under the heading:
+//   A  h2, two half-width charts (side by side), then a note in the grid
+//   B  h2, two half-width charts, a titled full-width table (title 1 line), a note in the grid
+//   C  as B, the table's title is 3 lines and it has a 4 line description
+// each in a top-level and in a collapsible section, after a filler of 6 to 30 lines (a half step: a list line), so
+// that the heading, the pair and the table's title each land near the page bottom somewhere in the sweep.
+//
+// Per instance (tokens: H heading, CL / CR the chart titles, UL / UR their x labels, T / D the table's title and
+// description, U / V its rows, ZI the note in the grid, ZO the note after the section):
+//   stranded  no heading or title row (H, CL, CR, T, D) is the last row of a page
+//   together  the heading and both chart titles are on one page, the pair on one baseline; the table's title,
+//             description and first row are on one page
+//   lost      the heading, both chart titles, the table's first and last row and both notes are printed once
+// The number of instances whose heading moved to the next page is reported, not asserted beyond "some do and some
+// do not". `KWN_DEBUG=1` prints the numbers per cell.
+const GRID_KINDS = [
+  "A: h2 + pair",
+  "B: h2 + pair + table",
+  "C: h2 + pair + table, long header",
+] as const;
+type GridKind = (typeof GRID_KINDS)[number];
+const GRID_CONTEXTS = ["top-level", "collapsible"] as const;
+type GridContext = (typeof GRID_CONTEXTS)[number];
+
+const GRID_STEPS = Array.from({ length: 25 }, (_, i) => 6 + i).flatMap((lines) => [
+  { lines, list: 0 },
+  { lines, list: 1 },
+]);
+
+const halfChart = (id: string, i: number, side: "L" | "R") => ({
+  id,
+  type: "chart",
+  dataset: `ds${side}${i}`,
+  title: words(`C${side}${i}`, 2),
+  layout: { colSpan: 6 },
+  props: { chartType: "bar", x: "cat", series: [{ field: "v" }] },
+});
+
+const chartData = (i: number, side: "L" | "R") => ({
+  type: "inline",
+  columns: [
+    { key: "cat", label: "Category", type: "string" },
+    { key: "v", label: "Value", type: "number" },
+  ],
+  rows: ["a", "b", "c", "d"].map((c, n) => ({ cat: `U${side}${i}${c}`, v: n + 1 })),
+});
+
+function buildGridDoc(kind: GridKind, context: GridContext) {
+  const children: unknown[] = [];
+  const datasets: Record<string, unknown> = {};
+  for (const [i, step] of GRID_STEPS.entries()) {
+    const fill = Array.from({ length: step.lines }, (_, n) => `Fill${i}x line ${n + 1}.`).join(
+      "\n\n",
+    );
+    const list = Array.from({ length: step.list }, (_, n) => `- Fill${i}x item ${n + 1}`).join(
+      "\n",
+    );
+    children.push({
+      id: `fill${i}`,
+      type: "markdown",
+      props: { content: list === "" ? fill : `${fill}\n\n${list}` },
+      print: { breakBefore: true },
+    });
+    datasets[`dsL${i}`] = chartData(i, "L");
+    datasets[`dsR${i}`] = chartData(i, "R");
+    const inner: unknown[] = [halfChart(`left${i}`, i, "L"), halfChart(`right${i}`, i, "R")];
+    if (kind !== "A: h2 + pair") {
+      const long = kind === "C: h2 + pair + table, long header";
+      datasets[`dsT${i}`] = {
+        type: "inline",
+        columns: [
+          { key: "name", label: "Name", type: "string" },
+          { key: "value", label: "Amount", type: "number" },
+        ],
+        rows: [
+          { name: `U${i}row`, value: 1 },
+          ...Array.from({ length: 5 }, (_, n) => ({ name: `V${i}row${n + 2}`, value: n + 2 })),
+        ],
+      };
+      inner.push({
+        id: `table${i}`,
+        type: "table",
+        dataset: `dsT${i}`,
+        title: titleText(i, long ? 3 : 1),
+        ...(long ? { description: describe(i, "4 lines") } : {}),
+      });
+    }
+    inner.push({ id: `zin${i}`, type: "markdown", props: { content: `ZI${i}end` } });
+    children.push({
+      id: `chapter${i}`,
+      type: "section",
+      title: words(`H${i}`, 2),
+      children: inner,
+      ...(context === "collapsible" ? { props: { collapsible: true } } : {}),
+      print: { breakBefore: false },
+    });
+    children.push({
+      id: `zout${i}`,
+      type: "markdown",
+      props: { content: `ZO${i}end` },
+      print: { breakBefore: false },
+    });
+  }
+  return {
+    version: "1",
+    meta: {
+      title: "Keep with next, paired grid",
+      locale: "en-US",
+      currency: "USD",
+      timezone: "Asia/Tokyo",
+    },
+    datasets,
+    root: { id: "root", type: "grid", children },
+  };
+}
+
+const GRID_HEADER_TOKEN = /(?:H|CL|CR|T|D)\d+w\d+/;
+
+function gridCell(kind: GridKind, context: GridContext) {
+  const withTable = kind !== "A: h2 + pair";
+  test(`${kind} | ${context}`, async ({ page }) => {
+    test.setTimeout(300_000);
+    const pages = await printCell(page, buildGridDoc(kind, context));
+    const problems: string[] = [];
+    const once = (at: string, pattern: RegExp, what: string) => {
+      const found = rowsWith(pages, pattern);
+      if (found.length !== 1) problems.push(`${at}: ${what} is printed in ${found.length} rows`);
+      return found;
+    };
+
+    let moved = 0;
+    let stayed = 0;
+    let tableNearBottom = 0;
+    for (const [i, step] of GRID_STEPS.entries()) {
+      const at = `#${i} (filler ${step.lines}+${step.list})`;
+      const fill = rowsWith(pages, new RegExp(`Fill${i}x`)).at(-1);
+      const head = once(at, new RegExp(`\\bH${i}w1`), "the heading");
+      if (fill === undefined || head[0] === undefined) {
+        problems.push(`${at}: the filler or the heading is not printed`);
+        continue;
+      }
+      const left = once(at, new RegExp(`CL${i}w1`), "the left chart's title");
+      const right = once(at, new RegExp(`CR${i}w1`), "the right chart's title");
+      once(at, new RegExp(`ZI${i}end`), "the note in the grid");
+      once(at, new RegExp(`ZO${i}end`), "the note after the section");
+      for (const side of ["L", "R"])
+        if (rowsWith(pages, new RegExp(`U${side}${i}[a-d]`)).length === 0)
+          problems.push(`${at}: the ${side} chart has no x label`);
+
+      // Together: the heading and the pair's titles on one page, the pair on one baseline.
+      if (left[0] !== undefined && right[0] !== undefined) {
+        if (
+          left[0].page !== right[0].page ||
+          Math.abs(left[0].row.top - right[0].row.top) > FIT_SLACK
+        )
+          problems.push(`${at}: the pair is split (pages ${left[0].page} and ${right[0].page})`);
+        if (head[0].page !== left[0].page)
+          problems.push(
+            `${at}: the heading is on page ${head[0].page}, the pair's titles on ${left[0].page}`,
+          );
+      }
+      if (head[0].page > fill.page) moved++;
+      else stayed++;
+
+      if (withTable) {
+        const titles = rowsWith(pages, new RegExp(`\\bT${i}w\\d+`));
+        const descriptions = rowsWith(pages, new RegExp(`\\bD${i}w\\d+`));
+        const first = once(at, new RegExp(`\\bU${i}row`), "the table's first row");
+        once(at, new RegExp(`\\bV${i}row6`), "the table's last row");
+        const group = [...titles, ...descriptions, ...first];
+        if (titles.length === 0) problems.push(`${at}: the table's title is not printed`);
+        else if (new Set(group.map((f) => f.page)).size > 1)
+          problems.push(
+            `${at}: the table is cut from its title: pages ${[...new Set(group.map((f) => f.page))].join(",")}`,
+          );
+        if (titles[0] !== undefined && titles[0].row.top > BOX.bottom - 200) tableNearBottom++;
+      }
+    }
+
+    // No heading or title is the last row of a page.
+    for (const [pageIndex, p] of pages.entries()) {
+      const last = bodyRows(p, true).at(-1);
+      if (last !== undefined && GRID_HEADER_TOKEN.test(last.text))
+        problems.push(`page ${pageIndex} ends with "${last.text.slice(0, 40)}"`);
+    }
+
+    if (process.env.KWN_DEBUG)
+      console.log(
+        `[grid ${kind} | ${context}] ${pages.length} pages, heading moved ${moved}, stayed ${stayed}, table title in the last 200px ${tableNearBottom}, problems ${problems.length}\n${problems.slice(0, 12).join("\n")}`,
+      );
+    // Not vacuous: the sweep both moves the heading and leaves it.
+    expect(moved, "instances whose heading moved to the next page").toBeGreaterThan(0);
+    expect(stayed, "instances whose heading stayed").toBeGreaterThan(0);
+    expect(problems, `${moved} moved, ${stayed} stayed`).toEqual([]);
+  });
+}
+
+test.describe("keep with next, a heading over a grid that pairs half-width cells", () => {
+  for (const kind of GRID_KINDS) for (const context of GRID_CONTEXTS) gridCell(kind, context);
 });
