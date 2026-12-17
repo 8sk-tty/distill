@@ -135,6 +135,9 @@ export function TableElement({
     : {};
   return (
     <table
+      // Marks the table block's own table: the print CSS asks for room under a block's title only above this
+      // (or a chart plot), not above a GFM table inside markdown (`styles/print/base.css`, `[data-ds-block-title]`).
+      data-distill-table=""
       className={TABLE_CLASS}
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}

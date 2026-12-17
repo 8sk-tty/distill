@@ -70,6 +70,10 @@ PDF? No pdfjs-dist, no new dependency.
   only, so the spec did not check it. Now a block's header (title, and description when there is one) is kept with its
   block (`data-ds-block-title`), `print-structure.spec.ts` checks "Row detail" like a heading on all 3 paths, and the
   sweep in `pages.spec.ts` covers a titled and described table. The 1038 below is the measurement of that time.
+  Two later fixes (2026-12-17, after the review of the PR head): the 100px room under the header is asked for only
+  above a table block (`data-distill-table`) or a chart plot, so a GFM table in markdown is not moved; and a section
+  heading above a described header asks for 240px instead of 160px (`data-ds-block-title="described"`), because the
+  header, its description and the 100px do not fit in 160px. Both are swept in `pages.spec.ts`.
 
 ## Added after the review of b5fbf19 (right edge, margin text)
 
