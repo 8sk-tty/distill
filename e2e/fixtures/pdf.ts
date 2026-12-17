@@ -141,37 +141,40 @@ function parseCMap(text: string): CMap {
 /** Glyph advances of a font: `em(code)` is the advance of one glyph code in em (multiply by the font size). */
 type FontWidths = (code: number) => number;
 
-/** The `/W` array of a CID font (`c [w1 w2 ...]` and `c1 c2 w` entries; unit 1/1000), with `/DW` for the rest. */
-function parseCidWidths(dict: string): FontWidths {
+/**
+ * The `/W` array of a CID font (`c [w1 w2 ...]` and `c1 c2 w` entries; unit 1/1000), with `/DW` (1000 if missing) for
+ * the codes it does not list. `null` when there is no inline `/W [` (an indirect `/W 12 0 R`, `/W[` without the space,
+ * or none): the font then counts as zero wide, as the doc comments say, and not as 1 em per glyph.
+ */
+function parseCidWidths(dict: string): FontWidths | null {
   const start = dict.indexOf("/W [");
+  if (start === -1) return null;
   const byCode = new Map<number, number>();
-  if (start !== -1) {
-    const tokens = [...dict.slice(start + 3).matchAll(/\[|\]|-?[\d.]+/g)].map((m) => m[0]);
-    let depth = 0;
-    const flat: (number | number[])[] = [];
-    let list: number[] = [];
-    for (const token of tokens) {
-      if (token === "[") {
-        depth++;
-        if (depth === 2) list = [];
-      } else if (token === "]") {
-        depth--;
-        if (depth === 1) flat.push(list);
-        if (depth === 0) break;
-      } else if (depth === 2) list.push(Number(token));
-      else flat.push(Number(token));
-    }
-    for (let i = 0; i < flat.length;) {
-      const first = flat[i] as number;
-      const second = flat[i + 1];
-      if (Array.isArray(second)) {
-        second.forEach((w, k) => byCode.set(first + k, w));
-        i += 2;
-      } else {
-        const width = flat[i + 2] as number;
-        for (let code = first; code <= (second as number); code++) byCode.set(code, width);
-        i += 3;
-      }
+  const tokens = [...dict.slice(start + 3).matchAll(/\[|\]|-?[\d.]+/g)].map((m) => m[0]);
+  let depth = 0;
+  const flat: (number | number[])[] = [];
+  let list: number[] = [];
+  for (const token of tokens) {
+    if (token === "[") {
+      depth++;
+      if (depth === 2) list = [];
+    } else if (token === "]") {
+      depth--;
+      if (depth === 1) flat.push(list);
+      if (depth === 0) break;
+    } else if (depth === 2) list.push(Number(token));
+    else flat.push(Number(token));
+  }
+  for (let i = 0; i < flat.length;) {
+    const first = flat[i] as number;
+    const second = flat[i + 1];
+    if (Array.isArray(second)) {
+      second.forEach((w, k) => byCode.set(first + k, w));
+      i += 2;
+    } else {
+      const width = flat[i + 2] as number;
+      for (let code = first; code <= (second as number); code++) byCode.set(code, width);
+      i += 3;
     }
   }
   const fallback = Number(/\/DW ([\d.]+)/.exec(dict)?.[1] ?? 1000);
@@ -316,12 +319,15 @@ export function parsePdf(buf: Buffer): PdfPage[] {
     let pen = { x: 0, y: 0 };
     // The current transform matrix [a b c d e f] and the saved ones (`q` / `Q`).
     let ctm: Matrix = [1, 0, 0, 1, 0, 0];
-    const saved: Matrix[] = [];
+    // `q` saves the whole graphics state the reader follows (CTM, font and size: `Tf` belongs to it), `Q` restores it.
+    const saved: { ctm: Matrix; font: string | undefined; size: number }[] = [];
     for (const op of stream.matchAll(OPERATORS)) {
       const g = op.groups ?? {};
-      if (g.qq === "q") saved.push(ctm);
-      else if (g.qq === "Q") ctm = saved.pop() ?? ctm;
-      else if (g.cm !== undefined)
+      if (g.qq === "q") saved.push({ ctm, font, size });
+      else if (g.qq === "Q") {
+        const state = saved.pop();
+        if (state) ({ ctm, font, size } = state);
+      } else if (g.cm !== undefined)
         ctm = multiply(g.cm.trim().split(" ").map(Number) as Matrix, ctm);
       else if (g.font) {
         font = g.font;
