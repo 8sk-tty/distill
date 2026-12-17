@@ -13,7 +13,8 @@
 // from the page top, left edge, and right edge = start + glyph advances), the colour of each fill and stroke. It
 // does not see an image, text under `opacity < 1` (a
 // Form XObject: a hidden legend label), or the order of Arabic text. Those checks read the DOM instead
-// (`PrintFacts`), taken from the print tree itself.
+// (`PrintFacts`: legend marks, charts, the images with their alt text and caption), taken from the print tree itself;
+// Arabic is checked by page, count and ASCII markers.
 import type { Page } from "@playwright/test";
 import { parsePdf, type PdfPage, type PdfRow } from "./pdf.ts";
 
@@ -40,6 +41,8 @@ export interface PrintFacts {
   hiddenMarks: number;
   /** The drawn charts, and the print root, in px (the box a chart must stay inside). */
   charts: { left: number; right: number; painted: number }[];
+  /** The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`. */
+  images: { left: number; right: number; alt: string | null; caption: string | null }[];
   root: { left: number; right: number };
 }
 
@@ -82,6 +85,16 @@ function installFacts(): void {
           painted: svg.querySelectorAll(
             ".recharts-bar-rectangle, .recharts-line-curve, .recharts-rectangle, path[fill]:not([fill='none']), path[stroke]",
           ).length,
+        };
+      }),
+      images: [...scope.querySelectorAll("img")].map((img) => {
+        const b = img.getBoundingClientRect();
+        const caption = img.closest("figure")?.querySelector("figcaption")?.textContent;
+        return {
+          left: b.left,
+          right: b.right,
+          alt: img.getAttribute("alt"),
+          caption: caption === undefined || caption === null ? null : caption.trim(),
         };
       }),
       root: { left: rect.left, right: rect.right },

@@ -10,12 +10,15 @@
 //   m3-insight-edit     1 Evidence (chart + table), 2 Reading (a closed section: insights, callout)
 //   m3-charts           the combo chart with its legend; `hiddenSeries` hides its "cost" series
 //   m3-tables           rowDetail with `print: "expanded"`
+//   m3-rtl-ar           an Arabic section and a Japanese one (`dir=rtl`): 2 pages, the ASCII markers, the box
+//   m3-parts            an image with alt text and caption, and a decorative one: placed in the print root (DOM)
 // The page also builds cases no sample holds (`variant=`, apps/playground/src/e2e-print/m3-sample.tsx).
 //
 // Margin boxes: the cover and "Internal n / N" exist on `button` and `direct` only; Ctrl+P prints the host's page
-// (ADR 0002), so the page counter is dropped from the body only where the path prints it (`marginBox: hasMarginBox(path)`), and
-// by its position below the content box AND its trailing "n / N"; anything else, however low or far right, goes through the box check. The version
-// banner ("This document needs Distill 0.3.0 or later") is not content (bodyRows skips it).
+// (ADR 0002), so the page counter is dropped from the body only where the path prints it
+// (`marginBox: hasMarginBox(path)`), and by its position below the content box AND its trailing "n / N"; anything
+// else, however low or far right, goes through the box check. The version banner ("This document needs Distill 0.3.0
+// or later") is not content (bodyRows skips it).
 import { expect, test, type Page } from "@playwright/test";
 import { CONTENT_PX } from "./support/pdf.ts";
 import {
@@ -163,6 +166,58 @@ for (const path of PRINT_PATHS) {
         expect(text, printed).toContain(printed);
       // The refs line numbers its targets with the section they sit in: both are in "1 Evidence".
       expect(text).toContain("Evidence1Salestrend·1Costtable");
+    });
+
+    test("m3-rtl-ar: two pages, the Arabic and the Japanese section each on its own, inside the content box", async ({
+      page,
+    }) => {
+      const { pages, facts } = await printSample(page, {
+        sample: "m3-rtl-ar",
+        path,
+        query: { dir: "rtl" },
+      });
+      const marginBox = hasMarginBox(path);
+      // The Japanese section breaks before itself: the Arabic one is page 0, the Japanese one page 1 (no cover: `cover: false`).
+      expect(pages.length).toBe(2);
+      // The Arabic reads in visual order with stray spaces, so only the ASCII markers, the counts and the box are asserted;
+      // `headings: []` because the PDF has no reliable text to compare the Arabic headings with.
+      expect(checkStructure(pages, { headings: [], marginBox })).toEqual([]);
+      expect(facts.headings.length, "section headings in the print tree").toBe(2);
+      const rows = pages.map((p) => bodyRows(p, marginBox));
+      const marked = (index: number, marker: string) =>
+        rows[index]!.filter((r) => r.text.includes(marker));
+      expect(marked(0, "(PAGE-AR)").length).toBe(1);
+      expect(marked(1, "(PAGE-JA)").length).toBe(1);
+      expect(marked(0, "(PAGE-JA)").length + marked(1, "(PAGE-AR)").length).toBe(0);
+      // Neither section heading is the last row of its page.
+      for (const index of [0, 1]) expect(rows[index]!.at(-1)!.text).not.toMatch(/\(PAGE-(AR|JA)\)/);
+      // The chart is drawn (one, with marks) inside the print root.
+      expect(facts.charts.length).toBe(1);
+      expect(facts.charts[0]!.painted).toBeGreaterThan(0);
+      expect(facts.charts[0]!.left).toBeGreaterThanOrEqual(facts.root.left - 1);
+      expect(facts.charts[0]!.right).toBeLessThanOrEqual(facts.root.right + 1);
+    });
+
+    test("m3-parts: the images are inside the print root with their alt text, the caption is printed in the box", async ({
+      page,
+    }) => {
+      const { pages, facts } = await printSample(page, { sample: "m3-parts", path });
+      const marginBox = hasMarginBox(path);
+      // The DOM is the only place that sees an image (the PDF reader does not): the figure and the decorative one.
+      expect(facts.images.map((i) => [i.alt, i.caption])).toEqual([
+        ["A one pixel brand mark", "Figure 1. Brand mark"],
+        ["", null],
+      ]);
+      for (const image of facts.images) {
+        expect(image.left).toBeGreaterThanOrEqual(facts.root.left - 1);
+        expect(image.right).toBeLessThanOrEqual(facts.root.right + 1);
+      }
+      // The caption is text: in the PDF, once, inside the content box (checkStructure), on the page of its section.
+      const captions = flatRows(pages, marginBox).filter((r) =>
+        r.text.includes("Figure 1. Brand mark"),
+      );
+      expect(captions.length).toBe(1);
+      expect(checkStructure(pages, { headings: ["1 Notes", "2 Goals"], marginBox })).toEqual([]);
     });
 
     test("m3-tables: a row and its expanded detail stay on one page", async ({ page }) => {
