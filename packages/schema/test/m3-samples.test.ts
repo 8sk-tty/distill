@@ -63,12 +63,13 @@ const blocksOf = (d: Doc): Node[] => {
 const isAscii = (s: string) => [...s].every((ch) => ch.charCodeAt(0) < 128);
 
 describe("M3 samples", () => {
-  test("every M3 sample is listed in the manifest, as pending", () => {
+  // The flags were cleared when the packages went to 0.3.0, so the manifest loops now cover these samples.
+  test("every M3 sample is listed in the manifest and no longer pending", () => {
     for (const name of M3) {
       expect(Object.keys(all.clean)).toContain(name);
-      expect(all.clean[name]?.pending).toBe(true);
-      expect(isPending(all, `clean/${name}`)).toBe(true);
-      expect(Object.keys(withoutPending(all).clean)).not.toContain(name);
+      expect(all.clean[name]?.pending).toBeUndefined();
+      expect(isPending(all, `clean/${name}`)).toBe(false);
+      expect(Object.keys(withoutPending(all).clean)).toContain(name);
     }
   });
 
@@ -263,14 +264,14 @@ describe("M3 samples", () => {
 describe("M3 manifest props entries", () => {
   const names = ["m3-charts-hidden-series", "m3-tables-row-detail"];
 
-  test("one props entry per M3 sample the print specs need, pending and with no renderer codes", () => {
+  test("one props entry per M3 sample the print specs need, no longer pending and with no renderer codes", () => {
     for (const name of names) {
       const entry = all.props[name];
       expect(entry).toBeDefined();
-      expect(entry?.pending).toBe(true);
+      expect(entry?.pending).toBeUndefined();
       expect(entry?.renderer).toEqual([]);
-      expect(isPending(all, `props/${name}`)).toBe(true);
-      expect(Object.keys(withoutPending(all).props)).not.toContain(name);
+      expect(isPending(all, `props/${name}`)).toBe(false);
+      expect(Object.keys(withoutPending(all).props)).toContain(name);
     }
   });
 

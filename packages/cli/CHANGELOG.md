@@ -1,5 +1,38 @@
 # @8sk-tty/distill-cli
 
+## 0.3.0
+
+### Minor Changes
+
+- 74349aa: v0.3。表現力の土台と部品を足す。3 パッケージは固定グループで同じ 0.3.0 になる。
+  
+  - 色・文言・向き: 配色（`palette` / `colorScheme` / 文書の `theme`。ライトとダーク、印刷は常にライト）、`messages`（文言の差し替え）、`density`、`dir`（RTL）
+  - 部品: `callout`・`image`・`divider`、出典・注記（`source` / `footnote`）、KPI の比較 3 件・目標と達成率・スパークライン
+  - チャート: pie / donut、複合（棒 + 折れ線）、二軸、参照線、注釈、ツールチップの書式、中央の数値、凡例の切り替え（`state.hiddenSeries`）
+  - テーブル: グループ化（小計つき）、条件付き書式、行の展開（明細）
+  - 折りたたみの section（`collapsible` / `defaultOpen`、`state.openSections`、アコーディオン）。印刷では常に展開する
+  - insight: `format`（text / markdown）、`refs`（章・ブロックへの移動）、確認状態、元の AI の文章に戻す
+  - 代替テキスト、`rowSpan` / `minHeight`、再試行、カーソル型ページング（`cursorResolvers`）、`transform`（filter → sort → limit → pick。集計はしない）
+  - 考察とコールアウトの編集（`editable` / `onBlockEdit`。schema の `applyBlockEdit` で JSON に反映する。永続化は利用側）
+  - schema: `applyBlockEdit`、`applyTransform`、`DocumentTheme`・`PalettePreset` などの型を足す。内部用の `./internal` サブパスを足す（`@internal`。互換の対象外）
+  
+  動かすときに気をつけること。
+  
+  - `minRenderer: "0.3.0"` を、v0.3 の機能を使う文書に書くことを勧める。書いておくと、判定する古い Renderer が開いたときに「Distill 0.3 以上が必要」の案内が出る。書かないと、0.2 の Renderer は新しいブロック種別を代替表示にする
+  - ブロック種別が増えた（`callout` / `image` / `divider`）。ブロック種別を `never` で網羅する `switch` は、既定の枝が要る
+  - `RendererDiagnosticCode` が増えた（`palette_invalid`・`message_invalid`・`image_src_blocked`・`image_load_failed`・`kpi_comparisons_truncated`・`chart_value_skipped`・`chart_annotation_unmatched`・`series_state_invalid`・`section_state_invalid`・`table_group_ref_limited`・`table_subtotal_unmatched`・`cursor_invalid`・`cursor_repeated`・`edit_handler_missing`）。コードで網羅する分岐には既定の枝を置く
+  - schema の診断が増えた: `insight_ref_not_found`・`transform_invalid`・`conditional_format_invalid`・`chart_option_ignored`。4 つとも、寛容な検証では警告で（該当する部分だけが無効になる）、厳格モードではエラー。v0.3 の機能を書いた文書で出る
+  - 画像は、data URI（png / jpeg / webp / gif）か、`imageOrigins` に一致する origin の https だけ表示する。相対パスと http は表示しない
+  - `--ds-chart-N` は `--ds-series-N` の別名になった。`--distill-chart-N` での上書きは今までどおり効く
+  - チャートの内部（軸・系列の並び・ツールチップ）は、`dir="rtl"` でも左から右に描く。タイトル・凡例・注釈の一覧は RTL に従う
+  - `transform` を書いたテーブルの `totalRow` / `subtotals` は、JSON の値のまま変わらない。行を減らした表に合計を出すのは文書の責任
+  - `distill validate`（CLI）は、v0.3 の文書を検証できる。`minRenderer` の助言は v0.2 の機能だけを見る。v0.3 の文書でも、v0.2 の機能（折りたたみの `section` を含む `section` など）を使い `minRenderer` が無ければ、`0.2.0` を勧める `min_renderer_missing` が出る。v0.3 の機能を使う文書は、助言に関わらず `"0.3.0"` を書く
+
+### Patch Changes
+
+- Updated dependencies [74349aa]
+  - @8sk-tty/distill-schema@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
