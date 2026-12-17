@@ -700,8 +700,9 @@ test.describe("a titled and described block is not split from its title", () => 
 });
 
 test.describe("a short titled block that fits is not moved to a new page by keeping its title", () => {
-  // A block that fits where it is must not be pushed over a page boundary for its title: the last block of a
-  // document would then add a page that holds only that block. The reference is the same document with the keep
+  // A block that fits where it is must not be pushed over a page boundary for its title: a block at the end of
+  // its instance (the next instance's filler starts a page, or the document ends) would then add a page that holds
+  // only that block. The reference is the same document with the keep
   // rules off (`NO_KEEP_RULES`), at every position of the page bottom. The two have the same number of pages
   // whenever the block fits, and also when it does not (the title is then left on page 1 with the rules off, and
   // moves with the block with them on: 2 pages either way). A rule that asked for more than the block needs
@@ -762,7 +763,7 @@ test.describe("a short titled block that fits is not moved to a new page by keep
   };
 
   for (const [name, block] of Object.entries(shortBlocks)) {
-    test(`${name}, last in the document, adds no page and does not move`, async ({ page }) => {
+    test(`${name}, followed by a page break, adds no page and does not move`, async ({ page }) => {
       test.setTimeout(120_000);
       const { withRules, withoutRules } = await spansWithAndWithoutRules(
         page,
@@ -901,7 +902,7 @@ test.describe("a titled markdown with a small table that fits is not moved by ke
   // About one text line per step, and 0 to 2 list lines (shorter than a paragraph) between the steps.
   const STEPS = range(18, 38).flatMap((fill) => range(0, 2).map((extra) => ({ fill, extra })));
 
-  test("last in the document, it adds no page and does not move", async ({ page }) => {
+  test("followed by a page break, it adds no page and does not move", async ({ page }) => {
     test.setTimeout(120_000);
     const { withRules, withoutRules } = await spansWithAndWithoutRules(
       page,
