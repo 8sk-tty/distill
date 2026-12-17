@@ -573,7 +573,8 @@ test.describe("a short titled block that fits is not moved to a new page by the 
 
   for (const [name, build] of Object.entries(shortBlocks)) {
     test(`${name}, last in the document, adds no page and does not move`, async ({ page }) => {
-      test.slow();
+      // About 65s alone, so `test.slow()` (90s) is too tight when the whole suite runs: one explicit budget.
+      test.setTimeout(240_000);
       const withRoom: number[] = [];
       const withoutRoom: number[] = [];
       // About one text line per step across the bottom of page 1, and a few lines past it.
@@ -596,7 +597,7 @@ test.describe("a short titled block that fits is not moved to a new page by the 
   }) => {
     // The room is not asked for under a markdown title (no table, no chart plot below it): the keep-with-next
     // break rules alone have to keep the title off the page bottom when the body goes on for pages.
-    test.slow();
+    test.setTimeout(240_000);
     const TITLE = "Long titled note";
     const body = Array.from({ length: 40 }, (_, i) => `Body paragraph ${i + 1}.`).join("\n\n");
     const titlePages: number[] = [];
@@ -616,6 +617,109 @@ test.describe("a short titled block that fits is not moved to a new page by the 
     }
     expect(titlePages).toContain(0);
     expect(titlePages).toContain(1);
+  });
+});
+
+test.describe("a section heading, a titled block under it and the block's first row travel together", () => {
+  // The heading asks for room counted from its own text; the block's header (title and description) and the
+  // room the header asks for have to fit in that, or the heading is left alone at the page bottom while the
+  // header and the table go on. A description of 1, 2 and 3 lines makes the header taller.
+  const ledger = {
+    type: "inline",
+    columns: [
+      { key: "name", label: "Name", type: "string" },
+      { key: "value", label: "Amount", type: "number" },
+    ],
+    rows: Array.from({ length: 6 }, (_, i) => ({ name: `Ledger row ${i + 1}`, value: i + 1 })),
+  };
+  const SENTENCE = "This description is written to wrap over several lines of the printed page.";
+  const descriptions: Record<string, string> = {
+    "a one-line description": "Short note.",
+    "a 2-line description": `${SENTENCE} ${SENTENCE}`,
+    "a 3-line description": `${SENTENCE} ${SENTENCE} ${SENTENCE} ${SENTENCE}`,
+  };
+
+  for (const [name, description] of Object.entries(descriptions)) {
+    test(`${name}: the heading is on the page of the title, the description and the first row`, async ({
+      page,
+    }) => {
+      test.setTimeout(240_000);
+      const HEADING = "Sweep heading";
+      const TITLE = "Sweep ledger";
+      const headingPages: number[] = [];
+      // About one text line per step across the bottom of page 1.
+      for (let fill = 14; fill <= 34; fill++) {
+        const pages = await printDoc(
+          page,
+          doc(
+            [
+              section("chapter", "Sweep chapter", [
+                filler(fill),
+                section("inner", HEADING, [
+                  {
+                    id: "ledger",
+                    type: "table",
+                    title: TITLE,
+                    description,
+                    dataset: "ledger",
+                  },
+                ]),
+              ]),
+            ],
+            { ledger },
+          ),
+        );
+        const heading = headingPage(pages, HEADING);
+        const label = `after ${fill} filler lines`;
+        expect(headingPage(pages, TITLE), `title ${label}`).toBe(heading);
+        expect(firstPage(pages, "Ledger row 1"), `first row ${label}`).toBe(heading);
+        headingPages.push(heading);
+      }
+      // Not vacuous: the sweep moves the heading from page 1 to page 2.
+      expect(headingPages).toContain(0);
+      expect(headingPages).toContain(1);
+    });
+  }
+});
+
+test.describe("a titled markdown with a small table that fits is not moved by the title's room", () => {
+  // A table inside markdown (GFM) is not a table block: the 100px room under a title is for a table block's
+  // header row and first row, or a chart plot. A short markdown with a small table fits where it is, so it must
+  // add no page and not move, compared with the same document with the room taken away.
+  const NO_ROOM =
+    ".ds-root [data-ds-block-title] > :last-child::after { content: none !important; }";
+  const GFM = "| Name | Amount |\n| --- | --- |";
+
+  test("last in the document, it adds no page and does not move", async ({ page }) => {
+    test.setTimeout(240_000);
+    const withRoom: number[] = [];
+    const withoutRoom: number[] = [];
+    // About one text line per step, and 0 to 2 list lines (shorter than a paragraph) between the steps.
+    for (let fill = 18; fill <= 38; fill++) {
+      for (let extra = 0; extra <= 2; extra++) {
+        const titled = doc([
+          filler(fill),
+          ...(extra > 0
+            ? [
+                note(
+                  "lines",
+                  Array.from({ length: extra }, (_, i) => `- Extra ${i + 1}`).join("\n"),
+                ),
+              ]
+            : []),
+          { id: "tail", type: "markdown", title: "Titled GFM note", props: { content: GFM } },
+        ]);
+        withRoom.push((await printDoc(page, titled)).length);
+        await openDoc(page, titled, { mode: "report", target: "print" });
+        await page.addStyleTag({ content: NO_ROOM });
+        withoutRoom.push((await pdf(page)).length);
+      }
+    }
+    expect(withRoom, "pages after 18..38 filler lines and 0..2 list lines, with the room").toEqual(
+      withoutRoom,
+    );
+    // Not vacuous: the sweep crosses the page boundary (one page, then two).
+    expect(new Set(withoutRoom).size).toBeGreaterThan(1);
   });
 });
 

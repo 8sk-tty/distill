@@ -129,7 +129,8 @@
 
     /* A section heading or a switch candidate heading never ends a page. `break-after: avoid` alone
        does not hold Chromium when the block below cannot split, so the heading also asks for room
-       under itself that takes no space. 160px covers a titled table down to its first row. */
+       under itself that takes no space. 160px covers a titled table down to its first row; a block whose
+       header has a description is taller, see the 240px rule under `[data-ds-block-title]` below. */
     .ds-root [data-ds-section-level] > :is(h2, h3, h4, h5, h6),
     .ds-root [data-ds-candidate-heading] {
       break-after: avoid;
@@ -148,26 +149,55 @@
        there is one) is kept with the block below it the same way. The header is what is marked, not the title alone:
        with only the title marked, the title and its description could still end a page together. The room is asked
        of the header's last line (the title, or the description under it). A callout needs no rule: its whole box is
-       break-inside: avoid. The room asked for is smaller than a heading's: a heading above a titled card asks for
-       its 160px counted from its own text, and the card's padding and the header take about 55px of that, so the
-       header's room (the card's gap, the table's header row and its first row) has to fit in what is left, or the
-       heading is left alone when the header does not fit.
-       The room is only asked for when the block below holds a table or a chart plot, whose first rows or plot
-       are taller than it. A short body (a one-line note, a KPI grid with one item, an empty table's message)
-       fits in less than the 100px, and asking for 100px would move a block that fits to a new page, or add a
-       last page that holds only that block. */
+       break-inside: avoid.
+
+       The room (100px) is only asked for when the block below is a table block or holds a chart plot, whose header
+       row and first row, or plot, are taller than it. `[data-distill-table]` is the table block's own table: a GFM
+       table inside markdown or an insight does not count, nor does a short body (a one-line note, a KPI grid with
+       one item, an empty table's message). Asking 100px under those would move a block that fits to a new page, or
+       add a last page that holds only that block.
+
+       A heading above such a block asks for room counted from its own text (160px). The gap and the card's padding
+       (about 33px), the header and the 100px under it have to fit in that, or the heading is left alone when the
+       header does not fit. A title alone fits. A description makes the header taller by a line each, so the heading
+       above a described header asks for 240px, which covers a description of 3 lines. A longer description exceeds
+       it and can still leave the heading alone: CSS cannot measure the header. A Card header with a description has
+       the value "described" (`ui/card.tsx`), and one `:has()` carries the whole chain, because `:has()` cannot be
+       nested in `:has()`. */
     .ds-root [data-ds-block-title] {
       break-after: avoid;
       break-inside: avoid;
     }
 
     .ds-root
-      [data-ds-block-title]:has(~ * :is(table, [data-distill-chart-plot]))
+      [data-ds-block-title]:has(~ * :is([data-distill-table], [data-distill-chart-plot]))
       > :last-child::after {
       content: "";
       display: block;
       height: 100px;
       margin-bottom: -100px;
+    }
+
+    /* The heading's room when the first block under it has a described header (see above): a section heading looks
+       at the first cell of the grid after it, a switch candidate heading at the block that follows it. */
+    .ds-root
+      [data-ds-section-level]
+      > :is(h2, h3, h4, h5, h6):has(
+        + div
+          > :first-child
+          [data-ds-block-title="described"]
+          ~ *
+          :is([data-distill-table], [data-distill-chart-plot])
+      )::after,
+    .ds-root
+      [data-ds-candidate-heading]:has(
+        + *
+          [data-ds-block-title="described"]
+          ~ *
+          :is([data-distill-table], [data-distill-chart-plot])
+      )::after {
+      height: 240px;
+      margin-bottom: -240px;
     }
 
     /* ---- The host page, only while html[data-distill-printing] is set ----------------------------- */
