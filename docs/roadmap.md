@@ -45,16 +45,16 @@ v1.0 の時点で、レポート・ダッシュボード・スライドに必要
 
 ### M3: v0.3 土台と部品
 - 完了条件:
-  - [ ] 色の決まりごと: 系列色の拡張、ライト / ダークのベース色、配色プリセットの口（基本は Renderer の prop、文書ごとの個別指定は JSON の theme で上書き。JSON はプリセット名か検証済みの色だけ受け付け、上書きを無効にする prop もある）、印刷時の色
-  - [ ] messages（文言の差し替え）、表示密度、RTL
-  - [ ] 部品: callout、image、divider、出典・注記、KPI の拡張（比較を 3 件まで、目標と達成率、スパークライン）
-  - [ ] チャート: pie / donut、複合（棒 + 折れ線）、二軸、参照線、注釈。ツールチップの書式、donut / pie 中央の数値（値は JSON から）、凡例の切り替えを各チャートと同時に入れる
-  - [ ] テーブル: グループ化、条件付き書式、行の展開（明細）
-  - [ ] 折りたたみ: section の `collapsible` / `defaultOpen`、1 つだけ開く設定。章の中で折りたたむときは入れ子の section を使う。印刷では常に展開し、閉じた状態から開いたチャート・仮想スクロールの表も正しく描画する
-  - [ ] insight の refs、代替テキスト、rowSpan / minHeight、再試行とカーソル型ページング、transform（範囲は `docs/design/v1/m3.md` の決定表のとおり。transform は表示のための変換だけで、集計はしない）
-  - [ ] 考察とコールアウトの編集: Renderer の `editable` で有効化、Markdown で編集、保存時に `onBlockEdit` で外へ渡し、schema パッケージの `applyBlockEdit` で JSON に反映（永続化は利用側）。印刷 3 経路と発表中は編集 UI を出さない。生 HTML は無効
-  - [ ] insight の `format`（text / markdown、既定 text）。確認状態（AI のまま / 確認済み / 編集済み）を JSON に持ち、印を出すかは Renderer の prop で利用側が選ぶ（既定は出さない）。元の AI 文章に戻せる
-  - [ ] 印刷の構造検査（PDF の中身を自動で確認する仕組み）
+  - [x] 色の決まりごと: 系列色の拡張、ライト / ダークのベース色、配色プリセットの口（基本は Renderer の prop、文書ごとの個別指定は JSON の theme で上書き。JSON はプリセット名か検証済みの色だけ受け付け、上書きを無効にする prop もある）、印刷時の色
+  - [x] messages（文言の差し替え）、表示密度、RTL
+  - [x] 部品: callout、image、divider、出典・注記、KPI の拡張（比較を 3 件まで、目標と達成率、スパークライン）
+  - [x] チャート: pie / donut、複合（棒 + 折れ線）、二軸、参照線、注釈。ツールチップの書式、donut / pie 中央の数値（値は JSON から）、凡例の切り替えを各チャートと同時に入れる
+  - [x] テーブル: グループ化、条件付き書式、行の展開（明細）
+  - [x] 折りたたみ: section の `collapsible` / `defaultOpen`、1 つだけ開く設定。章の中で折りたたむときは入れ子の section を使う。印刷では常に展開し、閉じた状態から開いたチャート・仮想スクロールの表も正しく描画する
+  - [x] insight の refs、代替テキスト、rowSpan / minHeight、再試行とカーソル型ページング、transform（範囲は `docs/design/v1/m3.md` の決定表のとおり。transform は表示のための変換だけで、集計はしない）
+  - [x] 考察とコールアウトの編集: Renderer の `editable` で有効化、Markdown で編集、保存時に `onBlockEdit` で外へ渡し、schema パッケージの `applyBlockEdit` で JSON に反映（永続化は利用側）。印刷 3 経路と発表中は編集 UI を出さない。生 HTML は無効
+  - [x] insight の `format`（text / markdown、既定 text）。確認状態（AI のまま / 確認済み / 編集済み）を JSON に持ち、印を出すかは Renderer の prop で利用側が選ぶ（既定は出さない）。元の AI 文章に戻せる
+  - [x] 印刷の構造検査（PDF の中身を自動で確認する仕組み）
 
 ### M4: v0.4 スライド
 - 完了条件:

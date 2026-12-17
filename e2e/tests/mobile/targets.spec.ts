@@ -1,6 +1,7 @@
 // M3 T1 touch targets (design m3.md 3.3, 6): at 390 px the shared UI (a switch is a native select on a narrow screen;
 // the tabs are measured at 768 px) stays at 44 px or more in both densities, the density only changes the spacing (card padding, grid gap, row height), and print ignores it.
-// Table and KPI targets belong to the table / parts specs.
+// Table and KPI targets belong to the table / parts specs. The chart legend, the collapse toggle and the edit button
+// (M3 X1) are at the end of the file.
 import { expect, type Page, test } from "@playwright/test";
 import { e2eUrl } from "../../fixtures/samples.ts";
 
@@ -96,3 +97,51 @@ test("a switch on a narrow screen is a native select even for tabs", async ({ pa
   await expect(select).toBeVisible();
   expect((await select.boundingBox())!.height).toBeGreaterThanOrEqual(MIN);
 });
+
+// M3 X1: the chart legend entries, the collapse toggle and the edit button are 44 x 44 px or more at 390 px, in both
+// densities (m3.md section 6; the density changes spacing, never a target). The edit button is drawn faintly until
+// its block is hovered or focused, but it has its box (and is in the tab order) at all times.
+for (const density of ["comfortable", "compact"] as const) {
+  test.describe(`M3 targets, density=${density}`, () => {
+    async function sizes(page: Page, selector: string) {
+      return page.locator(selector).evaluateAll((all) =>
+        all.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { w: r.width, h: r.height };
+        }),
+      );
+    }
+
+    test("the legend entries of a chart", async ({ page }) => {
+      await open(page, "clean/m3-charts", density);
+      const boxes = await sizes(page, `${ROOT} [data-distill-legend-item]`);
+      expect(boxes.length, "a chart with a legend").toBeGreaterThan(1);
+      for (const b of boxes) {
+        expect(b.h).toBeGreaterThanOrEqual(MIN);
+        expect(b.w).toBeGreaterThanOrEqual(MIN);
+      }
+    });
+
+    test("the collapse toggle of a section", async ({ page }) => {
+      await open(page, "clean/m3-collapse-report", density);
+      const boxes = await sizes(page, `${ROOT} h2 > button[aria-expanded]`);
+      expect(boxes.length).toBe(4);
+      for (const b of boxes) {
+        expect(b.h).toBeGreaterThanOrEqual(MIN);
+        expect(b.w).toBeGreaterThanOrEqual(MIN);
+      }
+    });
+
+    test("the edit buttons of the callout and the insights", async ({ page }) => {
+      await page.goto(`${e2eUrl("clean/m3-insight-edit")}&density=${density}&editable=1`);
+      await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true");
+      await page.getByRole("button", { name: /Reading/ }).click(); // the section starts closed
+      const boxes = await sizes(page, `${ROOT} [data-distill-edit-button]`);
+      expect(boxes.length, "3 insights and a callout").toBe(4);
+      for (const b of boxes) {
+        expect(b.h).toBeGreaterThanOrEqual(MIN);
+        expect(b.w).toBeGreaterThanOrEqual(MIN);
+      }
+    });
+  });
+}
