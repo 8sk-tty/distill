@@ -276,17 +276,27 @@ export const printedText = (pages: readonly PdfPage[], marginBox: boolean): stri
 export const flatRows = (pages: readonly PdfPage[], marginBox: boolean) =>
   pages.flatMap((p, page) => bodyRows(p, marginBox).map((r) => ({ page, ...r })));
 
+/** sRGB channel (0..1, gamma-encoded) to linear light. */
+const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+
+/** Rectangle fills below this relative luminance count as dark (see `darkFills`). */
+export const DARK_LUMINANCE = 0.05;
+
 /**
- * The dark rectangle fills (a background, a card): a fill of rectangles with relative luminance below 0.1. Measured on
- * the M3 samples (e2e/spike-s4.md): the darkest rectangle fill of a light print is a red callout bar at 0.23 and the
- * series blues are about 0.4; text and icon glyphs are not rectangles (the 10,10,10 text colour is 0.04), so they are
- * not counted.
+ * The dark rectangle fills (a background, a card, a muted or tone box): a fill of rectangles whose relative luminance
+ * (WCAG: the sRGB channels linearised, then weighted 0.2126 / 0.7152 / 0.0722) is below `DARK_LUMINANCE`. Measured on
+ * the M3 samples, light and dark colour scheme, button and Ctrl+P: the darkest rectangle fill of a print is the red
+ * callout bar at 0.109, and the series blues, greens and ambers are 0.12 to 0.18. The dark theme's own fills are far
+ * below: the muted #262626 (oklch 0.269) is 0.019, a tone background such as oklch(0.3 0.05 250) is about 0.03. Text
+ * and icon glyphs are not rectangles (the 10,10,10 text colour is 0.003), so they are not counted.
  */
 export const darkFills = (pages: readonly PdfPage[]) =>
   pages.flatMap((p, page) =>
     p.paints.flatMap((q) => {
       const [r, g, b] = q.colour;
-      const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      return q.kind === "fill" && q.rect && luminance < 0.1 ? [{ page, colour: q.colour }] : [];
+      const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+      return q.kind === "fill" && q.rect && luminance < DARK_LUMINANCE
+        ? [{ page, colour: q.colour }]
+        : [];
     }),
   );

@@ -57,9 +57,11 @@ PDF? No pdfjs-dist, no new dependency.
   in the PDF and names the hidden series from the DOM (`[data-distill-legend-hidden]` in its legend entry). The table
   row above ("`Sales(hidden)` is in the legend") is true, but it does not name the hidden series.
 - **"No dark fills".** Measured on `m3-charts`, `m3-parts`, `m3-collapse-report`, `m3-insight-edit`, `m3-tables`, all
-  3 paths: no rectangle fill has a relative luminance under 0.23 (the red callout bar); series blues are about 0.4. A
-  dark page or card background would be a rectangle fill near 0. The text colour (10,10,10, luminance 0.04) and icon
-  glyphs are fills of curves, not rectangles. The threshold in `darkFills` is rectangle fills under 0.1.
+  3 paths, light and dark colour scheme: no rectangle fill has a relative luminance (sRGB linearised, WCAG weights)
+  under 0.109 (the red callout bar); the series colours are 0.12 to 0.18. The dark theme's own fills are far below: the
+  muted #262626 is 0.019, a dark tone background about 0.03, the card and page near 0. The text colour (10,10,10,
+  luminance 0.003) and icon glyphs are fills of curves, not rectangles. The threshold in `darkFills` is rectangle fills
+  under 0.05.
 - **Cover and margin text.** `button` and `direct` print the cover and "Internal n / N"; Ctrl+P prints neither. The
   version banner ("This document needs Distill 0.3.0 or later") is drawn on every path until the renderer is bumped.
 - **A table title can end a page.** In `m3-tables`, on all 3 paths, the title "Row detail" is the last row of page 0

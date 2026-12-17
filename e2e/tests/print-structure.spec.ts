@@ -474,6 +474,38 @@ test.describe("the check fails on a broken print", () => {
     ];
     expect(darkFills(pages)).toEqual([{ page: 0, colour: [0.02, 0.02, 0.03] }]);
   });
+
+  test("the dark theme's mid-dark fills are found, the light print's darkest fills are not", () => {
+    const fill = (colour: [number, number, number]) => ({
+      kind: "fill" as const,
+      rect: true,
+      colour,
+    });
+    const pages: PdfPage[] = [
+      {
+        width: 595,
+        height: 842,
+        lines: [],
+        rows: [],
+        text: "",
+        paints: [
+          // dark --ds-muted (#262626), a dark blue tone background, a dark card
+          fill([0.149, 0.149, 0.149]),
+          fill([0.1, 0.16, 0.23]),
+          fill([0.2, 0.2, 0.2]),
+          // measured in light prints: the red callout bar, the darkest amber and blue series colours
+          fill([0.7173, 0.0994, 0.1117]),
+          fill([0.555, 0.3301, 0]),
+          fill([0, 0.3956, 0.7061]),
+        ],
+      },
+    ];
+    expect(darkFills(pages).map((f) => f.colour)).toEqual([
+      [0.149, 0.149, 0.149],
+      [0.1, 0.16, 0.23],
+      [0.2, 0.2, 0.2],
+    ]);
+  });
 });
 
 test.describe("an open edit form on the live screen tree, printed by the CSS alone", () => {
