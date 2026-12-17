@@ -13,8 +13,10 @@
 // from the page top, left edge, and right edge = start + glyph advances), the colour of each fill and stroke. It
 // does not see an image, text under `opacity < 1` (a
 // Form XObject: a hidden legend label), or the order of Arabic text. Those checks read the DOM instead
-// (`PrintFacts`: legend marks, charts, the images with their alt text and caption), taken from the print tree itself;
-// Arabic is checked by page, count and ASCII markers.
+// (`PrintFacts`: legend marks, charts, the x-axis labels of each chart, the images with their alt text and caption),
+// taken from the print tree itself; Arabic is checked by page, count and ASCII markers. The x labels
+// (`xTickViolations`): each one whole inside its chart's svg and at least `TICK_GAP` from the next (the PDF reader
+// joins one axis into a single row, so the check reads the DOM).
 import type { Page } from "@playwright/test";
 import { parsePdf, type PdfPage, type PdfRow } from "./pdf.ts";
 
@@ -126,10 +128,14 @@ function installFacts(): void {
   });
 }
 
+/** The space two printed x labels keep between them: the `TICK_GAP` of packages/react/src/blocks/chart/print-tick.tsx (a unit test keeps them equal). */
+const TICK_GAP = 5;
+
 /**
- * The x-axis labels of the drawn charts that are cut by their svg (`overflow: hidden`) or that run into the label
- * next to them: what a reader loses on paper, read from the DOM (the PDF text runs of one axis are joined into one
- * row, see `checkStructure`). `[]` when every label is whole and none touches another.
+ * The x-axis labels of the drawn charts that are cut by their svg (`overflow: hidden`) or that come closer than
+ * `TICK_GAP` to the label next to them (the component hides a label that would): what a reader loses on paper, read
+ * from the DOM (the PDF text runs of one axis are joined into one row, see `checkStructure`). `[]` when every label
+ * is whole and apart.
  */
 export function xTickViolations(facts: PrintFacts): string[] {
   const found: string[] = [];
@@ -143,9 +149,9 @@ export function xTickViolations(facts: PrintFacts): string[] {
         );
     sorted.slice(1).forEach((l, i) => {
       const before = sorted[i]!;
-      if (before.right > l.left)
+      if (l.left - before.right < TICK_GAP)
         found.push(
-          `chart ${c}: "${before.text}" runs into "${l.text}" (${px(before.right)} > ${px(l.left)})`,
+          `chart ${c}: "${before.text}" is ${px(l.left - before.right)}px from "${l.text}" (${px(before.right)}..${px(l.left)}; at least ${TICK_GAP})`,
         );
     });
   });

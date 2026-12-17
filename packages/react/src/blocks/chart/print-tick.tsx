@@ -1,16 +1,18 @@
-// The x-axis tick label of a printed chart (target="print"): the `<Text>` Recharts draws by default (the label is the
-// formatted value followed by the axis unit), kept inside the chart's svg. Recharts moves the first / last label in
-// from the edge using a width it measures in a hidden span in the body's font; the label itself is drawn in the
+// The x-axis tick label of a printed chart (target="print"): the `<Text>` Recharts draws by default, kept inside the
+// chart's svg and apart from its neighbours. Recharts moves the first / last label in from the edge, and picks which
+// labels to show, using widths it measures in a hidden span in the body's font; the label itself is drawn in the
 // document's font (`.ds-root`), and where the two widths differ (Times New Roman against the system sans on Linux:
 // 55.7px estimated, 64.5px drawn for "Jun 1, 2026") the last label overruns the svg's right edge and its final glyph is
-// cut off the page. The drawn width is the one that matters, so the label measures itself and moves in by the overrun;
-// a label that fits is not moved. Moved in, an edge label can land on its neighbour (Recharts chose the visible labels
-// from its narrower estimate): the edge labels are kept (`preserveStartEnd`), and a label between them that comes
-// within `TICK_GAP` of an edge label hides itself. The measure runs again when a web font arrives after the first
-// layout (`watchFonts`). Screen charts keep Recharts' own ticks (a cut there is not a page box).
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
+// cut off the page, and labels Recharts took for apart can touch. The drawn width is the one that matters, so the
+// labels of one axis report to it and `placeTicks` plans them all in one pass: each label inside 0..chart width, the
+// first and the last kept (`preserveStartEnd`), and a label that comes within `TICK_GAP` of the previous kept label or of
+// the last one hidden. A label that is not measured (no layout yet) is never moved or hidden; the pass runs again when
+// a web font arrives after the first layout (`watchFonts`), and from scratch, so a label hidden on one measurement is
+// shown again when the next one says it fits. Screen charts keep Recharts' own ticks (a cut there is not a page box).
+import { useRef, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { Text } from "recharts";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { TICK } from "./logic.ts";
 
 type TextAnchor = "start" | "middle" | "end";
@@ -21,11 +23,8 @@ export interface Span {
   right: number;
 }
 
-/** The space two labels keep between them: the `minTickGap` Recharts itself uses. */
+/** The space two labels keep between them: the `minTickGap` Recharts itself uses (e2e/fixtures/print-structure.ts has the same). */
 export const TICK_GAP = 5;
-
-// useLayoutEffect warns on the server in React 18; effects do not run there anyway.
-const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** How far a label of `width` reaches to the left of its `x`, by its anchor. */
 const reachBefore = (anchor: TextAnchor, width: number): number =>
@@ -56,16 +55,49 @@ export function clampTickX(at: {
   return left < 0 ? before : x;
 }
 
+/** A label as Recharts places it: its `x`, its anchor and the width it is drawn with (0 or NaN: not measured). */
+export interface TickBox {
+  x: number;
+  width: number;
+  anchor: TextAnchor;
+}
+
+/** Where a label ends up: its `x` (inside the chart) and whether it gives way to a neighbour. */
+export interface Placed {
+  x: number;
+  hidden: boolean;
+}
+
+const measured = (width: number): boolean => width > 0 && width < Number.POSITIVE_INFINITY;
+const near = (a: Span, b: Span, gap: number): boolean =>
+  a.left < b.right + gap && b.left < a.right + gap;
+
 /**
- * Which of the `others` the label `kept` comes within `gap` of (their indexes): the labels that have to give way so
- * that `kept`, an edge label that Recharts keeps, stays readable. A box that is not measured (NaN) is never named.
+ * One pass over the labels of an axis, in order. Every label is clamped into 0..`chartWidth` (`clampTickX`). The first
+ * and the last label are kept (even when they touch each other: nothing between them can fix that); a label between
+ * them is hidden when it comes within `gap` of the previous kept label (a hidden label is not measured against) or of
+ * the last one. A label that is not measured is neither moved, hidden, nor measured against.
  */
-export function overlappedTicks(kept: Span, others: readonly Span[], gap = TICK_GAP): number[] {
-  const named: number[] = [];
-  others.forEach((o, i) => {
-    if (o.left < kept.right + gap && kept.left < o.right + gap) named.push(i);
+export function placeTicks(
+  boxes: readonly TickBox[],
+  chartWidth: number,
+  gap = TICK_GAP,
+): Placed[] {
+  const xs = boxes.map((b) => clampTickX({ ...b, chartWidth }));
+  const spans = boxes.map((b, i) =>
+    measured(b.width) ? tickSpan({ x: xs[i]!, width: b.width, anchor: b.anchor }) : undefined,
+  );
+  const last = boxes.length - 1;
+  let kept = spans[0];
+  return boxes.map((_, i) => {
+    const span = spans[i];
+    if (i === 0 || i === last || !span) return { x: xs[i]!, hidden: false };
+    const hidden = [kept, spans[last]].some(
+      (other) => other !== undefined && near(span, other, gap),
+    );
+    if (!hidden) kept = span;
+    return { x: xs[i]!, hidden };
   });
-  return named;
 }
 
 /**
@@ -91,87 +123,102 @@ export function watchFonts(
   };
 }
 
-/** The group that holds every label of one Recharts axis; its first and last `<text>` are the edge labels. */
+/** The group that holds every label of one Recharts axis. */
 const LABELS = ".recharts-cartesian-axis-tick-labels";
 
-/** What is drawn now, read from the `<text>` (in the svg's units; NaN where there is no layout). */
-const drawnSpan = (t: SVGTextElement): Span => {
-  const box = t.getBBox?.();
-  return box ? { left: box.x, right: box.x + box.width } : { left: Number.NaN, right: Number.NaN };
-};
-
-/** Whether `text`, a label of an axis that is not its first or last, comes within `TICK_GAP` of an edge label. */
-function coveredByEdge(text: SVGTextElement): boolean {
-  const all = [...(text.closest(LABELS)?.querySelectorAll("text") ?? [])];
-  const first = all[0];
-  const last = all[all.length - 1];
-  if (!first || !last || text === first || text === last) return false;
-  const mine = drawnSpan(text);
-  return [first, last].some((edge) => overlappedTicks(drawnSpan(edge), [mine]).length > 0);
+/** What a label tells its axis: where Recharts put it, the `<text>` to measure, and how to hand it its place. */
+interface Slot extends Omit<TickBox, "width"> {
+  text: SVGTextElement;
+  chartWidth: number;
+  place: (placed: Placed) => void;
 }
 
-// The labels of one axis tell each other that an edge label has its final place (its `x` is in the DOM): the labels
-// between check themselves against it. A label that mounts anew (Recharts keys them by position) checks itself.
-const listeners = new WeakMap<Element, Set<() => void>>();
-const listen = (axis: Element, fn: () => void): (() => void) => {
-  const set = listeners.get(axis) ?? new Set<() => void>();
-  set.add(fn);
-  listeners.set(axis, set);
-  return () => void set.delete(fn);
-};
-const edgePlaced = (axis: Element | null | undefined): void =>
-  listeners.get(axis!)?.forEach((fn) => fn());
+/** The labels that are drawn now, by their index in the axis (one entry per axis group). */
+const axes = new WeakMap<Element, Map<number, Slot>>();
 
-/** What Recharts hands a function `tick`: the text props, the tick (`payload`), the unit and the formatter; no label. */
+/** The pass: measure every drawn label (not the guess Recharts made), plan them together, and tell each its place. */
+function placeAxis(slots: ReadonlyMap<number, Slot>): void {
+  const ordered = [...slots].sort(([a], [b]) => a - b).map(([, slot]) => slot);
+  if (ordered.length === 0) return;
+  const placed = placeTicks(
+    ordered.map((s) => ({
+      x: s.x,
+      anchor: s.anchor,
+      width: s.text.getComputedTextLength?.() ?? 0,
+    })),
+    ordered[0]!.chartWidth,
+  );
+  placed.forEach((p, i) => ordered[i]!.place(p));
+}
+
+/** What Recharts hands a function `tick`: the text props, the tick (`payload`), its place in the axis and the formatter. */
 interface RechartsTick extends ComponentProps<typeof Text> {
   index: number;
+  visibleTicksCount: number;
   payload: { value: string | number };
   tickFormatter?: (value: string | number, index: number) => string;
-  unit?: string | number;
 }
-type TickProps = ComponentProps<typeof Text> & { chartWidth: number };
+type TickProps = ComponentProps<typeof Text> & {
+  chartWidth: number;
+  index: number;
+  visibleTicksCount: number;
+};
 
-/** The label of one tick; the muted small text of `TICK`, kept inside 0..`chartWidth`, hidden when an edge label covers it. */
-export function PrintTick({ chartWidth, x, ...rest }: TickProps) {
+const same = (a: Placed | undefined, b: Placed): boolean =>
+  a !== undefined && a.x === b.x && a.hidden === b.hidden;
+
+/** The label of one tick; the muted small text of `TICK`, placed by the pass over its axis (`placeTicks`). */
+export function PrintTick({ chartWidth, x, index, visibleTicksCount, ...rest }: TickProps) {
   const ref = useRef<SVGTextElement>(null);
-  const [movedX, setMovedX] = useState<number | undefined>(undefined);
-  const [covered, setCovered] = useState(false);
+  const [placed, setPlaced] = useState<Placed | undefined>(undefined);
   const given = Number(x);
   const anchor: TextAnchor =
     rest.textAnchor === "start" || rest.textAnchor === "end" ? rest.textAnchor : "middle";
+  // The label reports to its axis when what the pass reads from it changes; the one that completes the axis runs the
+  // pass (all the others have reported by then: this runs in tree order, after every cleanup of the commit).
   useIsomorphicLayoutEffect(() => {
     const text = ref.current;
-    if (!text) return;
-    const axis = text.closest(LABELS);
-    const fit = () => {
-      const width = text.getComputedTextLength?.() ?? 0;
-      const next = clampTickX({ x: given, width, anchor, chartWidth });
-      setMovedX(next === given ? undefined : next);
-      setCovered(width > 0 && coveredByEdge(text));
+    const axis = text?.closest(LABELS);
+    if (!text || !axis) return;
+    const slots = axes.get(axis) ?? new Map<number, Slot>();
+    axes.set(axis, slots);
+    const slot: Slot = {
+      text,
+      x: given,
+      anchor,
+      chartWidth,
+      place: (next) => setPlaced((prev) => (same(prev, next) ? prev : next)),
     };
-    fit();
-    // The first layout can be in a fallback font. `flushSync`: the commit is done inside the callback, before the
-    // print pipeline's own wait on `document.fonts.ready` (and its two frames) goes on, so print never sees the old x.
-    const stopFonts = watchFonts(document, () => {
-      flushSync(fit);
-      edgePlaced(axis);
-    });
-    const stopAxis = axis ? listen(axis, () => setCovered(coveredByEdge(text))) : () => {};
+    slots.set(index, slot);
+    if (slots.size === visibleTicksCount) placeAxis(slots);
     return () => {
-      stopFonts();
-      stopAxis();
+      if (slots.get(index) === slot) slots.delete(index);
     };
-  }, [given, anchor, chartWidth, rest.children]);
-  // After this label's own place is final, the labels beside it check themselves against it.
+  }, [index, visibleTicksCount, given, anchor, chartWidth, rest.children]);
+  // One watcher per axis (the first label owns it). The first layout can be in a fallback font. `flushSync`: the commit
+  // is done inside the callback, before the print pipeline's own wait on `document.fonts.ready` (and its two frames)
+  // goes on, so print never sees the old places.
   useIsomorphicLayoutEffect(() => {
-    edgePlaced(ref.current?.closest(LABELS));
-  }, [movedX, given]);
-  return <Text {...rest} ref={ref} x={movedX ?? x} visibility={covered ? "hidden" : undefined} />;
+    const axis = ref.current?.closest(LABELS);
+    if (index !== 0 || !axis) return;
+    return watchFonts(document, () => {
+      const slots = axes.get(axis);
+      if (slots) flushSync(() => placeAxis(slots));
+    });
+  }, [index]);
+  return (
+    <Text
+      {...rest}
+      ref={ref}
+      x={placed?.x ?? x}
+      visibility={placed?.hidden ? "hidden" : undefined}
+    />
+  );
 }
 
 /** `tick` of the print x-axis of a chart `chartWidth` wide (a function Recharts calls, not a component). */
 export const printTick = (chartWidth: number) => (tick: RechartsTick) => (
   <PrintTick {...tick} {...TICK} chartWidth={chartWidth}>
-    {`${tick.tickFormatter ? tick.tickFormatter(tick.payload.value, tick.index) : tick.payload.value}${tick.unit || ""}`}
+    {`${tick.tickFormatter ? tick.tickFormatter(tick.payload.value, tick.index) : tick.payload.value}`}
   </PrintTick>
 );

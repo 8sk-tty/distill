@@ -2,8 +2,10 @@
 // (print button, `target="print"`, Ctrl+P = `beforeprint` on the screen tree) and the PDF is checked for the same
 // structure: A4 pages, text inside the content box, section headings (numbers and order as the screen shows them,
 // never the last row of a page), no edit UI, closed content printed, nothing dark painted, "(hidden)" on a hidden
-// legend entry. The reader and its limits: ../fixtures/pdf.ts, ../spike-s4.md. `page.pdf()` is Chromium-only, so
-// nothing here carries `@cross-browser`.
+// legend entry, and the x-axis labels of every chart (m3-insight-edit, the closed-chart test of m3-collapse-report,
+// the hidden-series test of m3-charts) whole inside their svg and at least 5px apart (`xTickViolations`, read from the
+// DOM). The reader and its limits: ../fixtures/pdf.ts, ../spike-s4.md. `page.pdf()` is Chromium-only, so nothing here
+// carries `@cross-browser`.
 //
 // Samples (samples/clean, the e2e print page renders them by name although the manifest marks them pending):
 //   m3-collapse-report  1 Summary, 2 Open by default, 3 / 4 / 5 closed sections, a page break
@@ -336,7 +338,7 @@ test.describe("the check fails on a broken print", () => {
     expect(checkStructure(await reading(page), opts)).toEqual([]);
   });
 
-  test("an x label cut by its svg, and two x labels that touch, are reported", () => {
+  test("an x label cut by its svg, and two x labels closer than the 5px gap, are reported", () => {
     const whole = {
       svg: { left: 0, right: 702 },
       labels: [] as { left: number; right: number; text: string }[],
@@ -351,6 +353,13 @@ test.describe("the check fails on a broken print", () => {
     expect(
       xTickViolations(facts([label(570, 640, "May 1"), label(638, 702, "Jun 1")])),
     ).toHaveLength(1);
+    // 3px apart is closer than the gap; 5px apart is not.
+    expect(
+      xTickViolations(facts([label(570, 635, "May 1"), label(638, 702, "Jun 1")])),
+    ).toHaveLength(1);
+    expect(xTickViolations(facts([label(570, 633, "May 1"), label(638, 702, "Jun 1")]))).toEqual(
+      [],
+    );
   });
 
   test("a heading left alone at the end of a page", async ({ page }) => {

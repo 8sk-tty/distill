@@ -2,13 +2,18 @@
 // moves the last label in from the edge by a width it measures in the body's font, the label is drawn in the
 // document's font, and where the two differ the drawn label overruns the svg by a few px and is cut. `clampTickX` is
 // the correction from the drawn width (measured by `PrintTick` on the real `<text>`); the numbers are the Linux
-// measurement of the m3-insight-edit chart (svg 702 wide, last label "Jun 1, 2026"). A label that is moved in can land
-// on its neighbour (Recharts chose the visible labels from its narrower estimate): `overlappedTicks` names the ones to
-// hide, never the edge label. `watchFonts` re-measures when a web font arrives after the first layout.
+// measurement of the m3-insight-edit chart (svg 702 wide, last label "Jun 1, 2026"). Recharts also chose which labels
+// to show from its narrower estimate, so the drawn ones can touch (and a clamped edge label can land on its
+// neighbour): `placeTicks` plans a whole axis in one pass, keeps the first and the last label, and hides a label that
+// comes within `TICK_GAP` of the previous kept one or of the last; a box that is not measured is never hidden.
+// `watchFonts` re-measures when a web font arrives after the first layout.
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   clampTickX,
-  overlappedTicks,
+  placeTicks,
+  TICK_GAP,
   tickSpan,
   watchFonts,
 } from "../src/blocks/chart/print-tick.tsx";
@@ -53,30 +58,97 @@ describe("tickSpan", () => {
   });
 });
 
-describe("overlappedTicks", () => {
-  // The last label after the clamp (right edge 702), and labels before it.
-  const last = { left: 637.5, right: 702 };
+describe("placeTicks", () => {
+  // A chart 702 wide; labels 64.5 wide (Linux, "Jun 1, 2026"), drawn centred.
+  const at = (x: number, width = 64.5) => ({ x, width, anchor: "middle" as const });
+  const hiddenOf = (xs: number[], width?: number) =>
+    placeTicks(
+      xs.map((x) => at(x, width)),
+      702,
+    ).map((p) => p.hidden);
 
-  test("a neighbour that the moved label comes too close to is named; one with room is not", () => {
-    const neighbour = { left: 570, right: 635 }; // 2.5px apart: closer than the 5px gap
-    const far = { left: 440, right: 505 };
-    expect(overlappedTicks(last, [far, neighbour])).toEqual([1]);
+  test("labels that are apart are all kept, and each keeps the place Recharts gave it", () => {
+    const placed = placeTicks([at(40), at(200), at(360), at(520), at(660)], 702);
+    expect(placed.map((p) => p.hidden)).toEqual([false, false, false, false, false]);
+    expect(placed.map((p) => p.x)).toEqual([40, 200, 360, 520, 660]);
   });
 
-  test("a gap of 5px or more is not an overlap (the minTickGap of Recharts)", () => {
-    expect(overlappedTicks(last, [{ left: 560, right: 632.5 }])).toEqual([]);
-    expect(overlappedTicks(last, [{ left: 560, right: 633 }])).toEqual([0]);
+  test("the first and the last label are clamped into the chart, and never hidden", () => {
+    // The last one: Linux, x 674.16 drawn 64.5 wide, right edge 706.4 against 702.
+    const placed = placeTicks([at(20), at(300), at(674.1640625)], 702);
+    expect(placed[0]).toEqual({ x: 32.25, hidden: false });
+    expect(placed[2]!.x + 64.5 / 2).toBeCloseTo(702, 6);
+    expect(placed[2]!.hidden).toBe(false);
   });
 
-  test("a neighbour on the other side of a first label is named too", () => {
-    const first = { left: 0, right: 64 };
-    const near = { left: 66, right: 130 };
-    const far = { left: 200, right: 260 };
-    expect(overlappedTicks(first, [near, far])).toEqual([0]);
+  test("two labels in the middle that overlap: the second one is hidden", () => {
+    // Recharts chose them from a ~16% narrower estimate: 50px apart, 64.5px wide.
+    expect(hiddenOf([40, 250, 300, 500, 660])).toEqual([false, false, true, false, false]);
   });
 
-  test("a box that is not measured (NaN) is left alone", () => {
-    expect(overlappedTicks(last, [{ left: Number.NaN, right: Number.NaN }])).toEqual([]);
+  test("a hidden label is not what the next one is measured against: the previous kept label is", () => {
+    // 100 overlaps the first label (hidden); 120 overlaps the hidden 100 but clears the first one (gap 15.5): kept.
+    expect(hiddenOf([40, 100, 120, 400, 660])).toEqual([false, true, false, false, false]);
+    // 105 overlaps the first label itself (gap 0.5): hidden.
+    expect(hiddenOf([40, 100, 105, 400, 660])).toEqual([false, true, true, false, false]);
+  });
+
+  test("a label that comes within the gap of the last label (moved in by the clamp) is hidden", () => {
+    // The last label ends at 702 (left 637.5); the middle one ends at 635: 2.5px.
+    expect(hiddenOf([40, 300, 602.5, 674.16])).toEqual([false, false, true, false]);
+    expect(hiddenOf([40, 300, 590, 674.16])).toEqual([false, false, false, false]);
+  });
+
+  test("the gap is 5px: 5px apart is kept, closer is hidden", () => {
+    // 250 is kept (217.75..282.25); 319.5 starts at 287.25, exactly 5px on.
+    expect(hiddenOf([40, 250, 319.5, 500, 660])[2]).toBe(false);
+    expect(hiddenOf([40, 250, 319.4, 500, 660])[2]).toBe(true);
+  });
+
+  test("the first and the last label are both kept when they overlap each other (a chart narrower than two labels)", () => {
+    expect(placeTicks([at(40), at(100)], 140).map((p) => p.hidden)).toEqual([false, false]);
+  });
+
+  test("a label that is not measured (width 0 or NaN: no layout yet) is never hidden, moved, or measured against", () => {
+    const none = placeTicks([at(40, 0), at(60, 0), at(80, 0), at(700, 0)], 702);
+    expect(none).toEqual([
+      { x: 40, hidden: false },
+      { x: 60, hidden: false },
+      { x: 80, hidden: false },
+      { x: 700, hidden: false },
+    ]);
+    const mixed = placeTicks([at(40), at(60, Number.NaN), at(80, 0), at(400), at(660)], 702);
+    expect(mixed.map((p) => p.hidden)).toEqual([false, false, false, false, false]);
+    // No kept label before it to measure against (the first one is unmeasured): kept.
+    expect(placeTicks([at(40, 0), at(60), at(300), at(660)], 702).map((p) => p.hidden)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  test("when the boxes get measured later, the labels that overlap are hidden then (the plan is made again from scratch)", () => {
+    const xs = [40, 250, 300, 500, 660];
+    expect(hiddenOf(xs, 0)).toEqual([false, false, false, false, false]);
+    expect(hiddenOf(xs, 64.5)[2]).toBe(true);
+    // ...and a label hidden on one measurement is shown again when the next one says it fits (a narrower font).
+    expect(hiddenOf(xs, 40)[2]).toBe(false);
+  });
+
+  test("one label, or none, is fine", () => {
+    expect(placeTicks([], 702)).toEqual([]);
+    expect(placeTicks([at(40)], 702)).toEqual([{ x: 40, hidden: false }]);
+  });
+});
+
+describe("the e2e check uses the same gap", () => {
+  test("e2e/fixtures/print-structure.ts names the TICK_GAP of the component", () => {
+    const fixture = readFileSync(
+      join(import.meta.dir, "../../../e2e/fixtures/print-structure.ts"),
+      "utf8",
+    );
+    expect(/const TICK_GAP = (\d+);/.exec(fixture)?.[1]).toBe(String(TICK_GAP));
   });
 });
 
