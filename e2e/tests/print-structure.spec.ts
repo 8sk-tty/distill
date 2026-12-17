@@ -2,8 +2,10 @@
 // (print button, `target="print"`, Ctrl+P = `beforeprint` on the screen tree) and the PDF is checked for the same
 // structure: A4 pages, text inside the content box, section headings (numbers and order as the screen shows them,
 // never the last row of a page), no edit UI, closed content printed, nothing dark painted, "(hidden)" on a hidden
-// legend entry. The reader and its limits: ../fixtures/pdf.ts, ../spike-s4.md. `page.pdf()` is Chromium-only, so
-// nothing here carries `@cross-browser`.
+// legend entry, and the x-axis labels of every chart (m3-insight-edit, the closed-chart test of m3-collapse-report,
+// the hidden-series test of m3-charts) whole inside their svg and at least 5px apart (`xTickViolations`, read from the
+// DOM). The reader and its limits: ../fixtures/pdf.ts, ../spike-s4.md. `page.pdf()` is Chromium-only, so nothing here
+// carries `@cross-browser`.
 //
 // Samples (samples/clean, the e2e print page renders them by name although the manifest marks them pending):
 //   m3-collapse-report  1 Summary, 2 Open by default, 3 / 4 / 5 closed sections, a page break
@@ -33,6 +35,7 @@ import {
   openSample,
   printSample,
   printedText,
+  xTickViolations,
   type PrintPath,
 } from "../fixtures/print-structure.ts";
 import { parsePdf, type PdfPage } from "../fixtures/pdf.ts";
@@ -123,6 +126,7 @@ for (const path of PRINT_PATHS) {
       expect(chart.left).toBeGreaterThanOrEqual(facts.root.left - 0.5);
       expect(chart.right).toBeLessThanOrEqual(facts.root.right + 0.5);
       expect(chart.right - chart.left).toBeLessThanOrEqual(CONTENT_PX + 0.5);
+      expect(xTickViolations(facts), "x labels whole and apart").toEqual([]);
       // In the PDF: a blue bar on the page that holds the heading of the section, and no toggle.
       const heading = flatRows(pages, hasMarginBox(path)).find(
         (r) => squash(r.text) === squash("2 Open by default"),
@@ -149,6 +153,10 @@ for (const path of PRINT_PATHS) {
         }),
       ).toEqual([]);
       expect(facts.headings.map(squash)).toEqual(HEADINGS["m3-insight-edit"].map(squash));
+      // The chart's last x label is whole (the CI-only failure: on Linux it overran its svg) and touches no other.
+      expect(facts.xTicks.length, "the chart is in the print tree").toBeGreaterThan(0);
+      expect(facts.xTicks[0]!.labels.length, "its x labels were read").toBeGreaterThan(1);
+      expect(xTickViolations(facts)).toEqual([]);
       // No 「編集」/「保存」 in the print tree, none of the words in the PDF (the samples' own text has no such word).
       expect(facts.editUi).toBe(0);
       expect(flatRows(pages, hasMarginBox(path)).filter((r) => EDIT_WORDS.test(r.text))).toEqual(
@@ -268,6 +276,7 @@ for (const path of PRINT_PATHS) {
       // The reader does not see the label of a hidden entry (its opacity makes it a Form XObject): the DOM names it.
       expect(facts.hiddenMarks).toBe(1);
       expect(facts.hiddenLegendLabels).toEqual(["Cost"]);
+      expect(xTickViolations(facts), "x labels whole and apart").toEqual([]);
       expect(
         printedText(pages, hasMarginBox(path)).split("(hidden)").length - 1,
         "(hidden) in the PDF",
@@ -343,6 +352,30 @@ test.describe("the check fails on a broken print", () => {
 
   test("the untouched reading holds", async ({ page }) => {
     expect(checkStructure(await reading(page), opts)).toEqual([]);
+  });
+
+  test("an x label cut by its svg, and two x labels closer than the 5px gap, are reported", () => {
+    const whole = {
+      svg: { left: 0, right: 702 },
+      labels: [] as { left: number; right: number; text: string }[],
+    };
+    const label = (left: number, right: number, text: string) => ({ left, right, text });
+    const facts = (labels: (typeof whole)["labels"]) =>
+      ({ xTicks: [{ ...whole, labels }] }) as Parameters<typeof xTickViolations>[0];
+    expect(xTickViolations(facts([label(0, 64, "Jan 1"), label(638, 702, "Jun 1")]))).toEqual([]);
+    expect(
+      xTickViolations(facts([label(0, 64, "Jan 1"), label(641.9, 706.4, "Jun 1")])),
+    ).toHaveLength(1);
+    expect(
+      xTickViolations(facts([label(570, 640, "May 1"), label(638, 702, "Jun 1")])),
+    ).toHaveLength(1);
+    // 3px apart is closer than the gap; 5px apart is not.
+    expect(
+      xTickViolations(facts([label(570, 635, "May 1"), label(638, 702, "Jun 1")])),
+    ).toHaveLength(1);
+    expect(xTickViolations(facts([label(570, 633, "May 1"), label(638, 702, "Jun 1")]))).toEqual(
+      [],
+    );
   });
 
   test("a heading left alone at the end of a page", async ({ page }) => {

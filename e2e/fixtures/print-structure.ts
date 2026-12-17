@@ -13,8 +13,11 @@
 // from the page top, left edge, and right edge = start + glyph advances), the colour of each fill and stroke. It
 // does not see an image, text under `opacity < 1` (a
 // Form XObject: a hidden legend label), or the order of Arabic text. Those checks read the DOM instead
-// (`PrintFacts`: legend marks, charts, the images with their place, width, loaded state, alt text and caption), taken from the print tree itself;
-// Arabic is checked by page, count and ASCII markers.
+// (`PrintFacts`: legend marks, charts, the x-axis labels of each chart, the images with their place, width, loaded
+// state, alt text and caption), taken from the print tree itself; Arabic is checked by page, count and ASCII markers.
+// The x labels
+// (`xTickViolations`): each one whole inside its chart's svg and at least `TICK_GAP` from the next (the PDF reader
+// joins one axis into a single row, so the check reads the DOM).
 import type { Page } from "@playwright/test";
 import { parsePdf, type PdfPage, type PdfRow } from "./pdf.ts";
 
@@ -41,6 +44,11 @@ export interface PrintFacts {
   hiddenMarks: number;
   /** The drawn charts, and the print root, in px (the box a chart must stay inside). */
   charts: { left: number; right: number; painted: number }[];
+  /** Per chart: its svg and the x-axis labels it shows (hidden ones left out), in px like `charts` (`xTickViolations`). */
+  xTicks: {
+    svg: { left: number; right: number };
+    labels: { left: number; right: number; text: string }[];
+  }[];
   /**
    * The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`.
    * `loaded`: the browser decoded the picture at print time (`complete && naturalWidth > 0`); with `right - left > 0`
@@ -97,6 +105,20 @@ function installFacts(): void {
           ).length,
         };
       }),
+      xTicks: [...scope.querySelectorAll("svg.recharts-surface")].map((svg) => {
+        const b = svg.getBoundingClientRect();
+        // Recharts draws the labels of an axis in a group of their own (`recharts-xAxis-tick-labels`), not inside `.recharts-xAxis`.
+        const labels = svg.querySelectorAll(".recharts-xAxis-tick-labels text");
+        return {
+          svg: { left: b.left, right: b.right },
+          labels: [...labels]
+            .filter((t) => getComputedStyle(t).visibility !== "hidden")
+            .map((t) => {
+              const r = t.getBoundingClientRect();
+              return { left: r.left, right: r.right, text: (t.textContent ?? "").trim() };
+            }),
+        };
+      }),
       images: [...scope.querySelectorAll("img")].map((img) => {
         const b = img.getBoundingClientRect();
         const caption = img.closest("figure")?.querySelector("figcaption")?.textContent;
@@ -116,6 +138,36 @@ function installFacts(): void {
   window.addEventListener("beforeprint", () => {
     window.__printFacts = collect();
   });
+}
+
+/** The space two printed x labels keep between them: the `TICK_GAP` of packages/react/src/blocks/chart/print-tick.tsx (a unit test keeps them equal). */
+const TICK_GAP = 5;
+
+/**
+ * The x-axis labels of the drawn charts that are cut by their svg (`overflow: hidden`) or that come closer than
+ * `TICK_GAP` to the label next to them (the component hides a label that would): what a reader loses on paper, read
+ * from the DOM (the PDF text runs of one axis are joined into one row, see `checkStructure`). `[]` when every label
+ * is whole and apart.
+ */
+export function xTickViolations(facts: PrintFacts): string[] {
+  const found: string[] = [];
+  const px = (n: number) => n.toFixed(1);
+  facts.xTicks.forEach(({ svg, labels }, c) => {
+    const sorted = [...labels].sort((a, b) => a.left - b.left);
+    for (const l of sorted)
+      if (l.left < svg.left - 0.5 || l.right > svg.right + 0.5)
+        found.push(
+          `chart ${c}: "${l.text}" ${px(l.left)}..${px(l.right)} leaves its svg ${px(svg.left)}..${px(svg.right)}`,
+        );
+    sorted.slice(1).forEach((l, i) => {
+      const before = sorted[i]!;
+      if (l.left - before.right < TICK_GAP)
+        found.push(
+          `chart ${c}: "${before.text}" is ${px(l.left - before.right)}px from "${l.text}" (${px(before.right)}..${px(l.left)}; at least ${TICK_GAP})`,
+        );
+    });
+  });
+  return found;
 }
 
 export interface PrintedSample {
