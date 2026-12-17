@@ -537,3 +537,40 @@ describe("without the new props the markup is unchanged", () => {
     );
   });
 });
+
+// The printed table block tells the print CSS when its body cannot split (`data-distill-unsplittable` on its own
+// `<table>`): `base.css` then keeps the whole card on one page, so the title cannot be left alone above it. A GFM table
+// inside markdown is not a table block and never carries it.
+describe("print: the table block marks a body that cannot split", () => {
+  const printed = (rows: number, props: Record<string, unknown> = {}) =>
+    render(print({ rows: makeRows(rows), total: rows }), props as TableProps, { target: "print" });
+  const marked = (html: string) => html.includes("data-distill-unsplittable");
+  const detail = { columns: ["note"], print: "expanded" };
+
+  test("one row: marked, on the table block's own `<table>`", () => {
+    expect(marked(printed(1))).toBe(true);
+    expect(/<table data-distill-table="" data-distill-unsplittable=""/.test(printed(1))).toBe(true);
+  });
+
+  test("two rows split between the rows: not marked", () => {
+    expect(marked(printed(2))).toBe(false);
+    expect(marked(printed(3))).toBe(false);
+  });
+
+  test("one row with its detail expanded (row and detail are one `<tbody>`): marked", () => {
+    expect(marked(printed(1, { columns: ["id", "amount"], rowDetail: detail }))).toBe(true);
+  });
+
+  test("two rows with their details expanded split between the two `<tbody>`: not marked", () => {
+    expect(marked(printed(2, { columns: ["id", "amount"], rowDetail: detail }))).toBe(false);
+  });
+
+  test("one row under a group heading (the heading is kept with the row): marked; two groups: not", () => {
+    expect(marked(printed(1, { groupBy: { field: "note" } }))).toBe(true);
+    expect(marked(printed(2, { groupBy: { field: "id" } }))).toBe(false);
+  });
+
+  test("on screen nothing is marked", () => {
+    expect(marked(render(inline(1)))).toBe(false);
+  });
+});

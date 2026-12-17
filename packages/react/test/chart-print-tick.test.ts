@@ -206,6 +206,52 @@ describe("placeAxis (the pass over the labels that registered)", () => {
   });
 });
 
+describe("replanAxis (the pass when a label has gone: its text became the empty string)", () => {
+  // A label that turns into the empty string on a re-render draws no `<text>` any more, and its effect has nothing to
+  // register: the labels next to it are not re-run (their own inputs are the same), so nobody plans the axis again and a
+  // neighbour that was hidden for the gone label stays hidden. The label that is gone runs the pass instead, from the
+  // slots that are left, as long as every `<text>` the axis still holds has registered.
+  type AxisRecord = Parameters<typeof printTick.replanAxis>[1];
+  const WIDTH = 64.5;
+  const slot = (x: number, told: boolean[]) => ({
+    text: { getComputedTextLength: () => WIDTH },
+    x,
+    anchor: "middle" as const,
+    chartWidth: 702,
+    place: (p: { hidden: boolean }) => told.push(p.hidden),
+  });
+  const fakeAxis = (texts: number) => ({ querySelectorAll: () => ({ length: texts }) }) as never;
+
+  test("the neighbour that was hidden for the gone label is shown again", () => {
+    // "Feb" (index 1, x 250) was drawn next to "Mar" (index 2, x 300), which was hidden. "Feb" is now empty: two
+    // `<text>` are left (index 0 and 2), both registered.
+    const first: boolean[] = [];
+    const third: boolean[] = [];
+    const record = {
+      slots: new Map([
+        [0, slot(40, first)],
+        [2, slot(300, third)],
+      ]),
+      count: 3,
+    } as unknown as AxisRecord;
+    printTick.replanAxis(fakeAxis(2), record);
+    expect(first).toEqual([false]);
+    expect(third).toEqual([false]);
+  });
+
+  test("not while a label that is still drawn has not registered again (its own effect completes the axis)", () => {
+    const told: boolean[] = [];
+    const record = { slots: new Map([[0, slot(40, told)]]), count: 3 } as unknown as AxisRecord;
+    printTick.replanAxis(fakeAxis(2), record);
+    expect(told).toEqual([]);
+  });
+
+  test("an axis with no label left is a no-op", () => {
+    const record = { slots: new Map(), count: 3 } as unknown as AxisRecord;
+    expect(() => printTick.replanAxis(fakeAxis(0), record)).not.toThrow();
+  });
+});
+
 describe("the e2e check uses the same gap", () => {
   test("e2e/fixtures/print-structure.ts names the TICK_GAP of the component", () => {
     const fixture = readFileSync(

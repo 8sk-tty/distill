@@ -2,7 +2,8 @@
 //
 // A section heading, a block's title and its description are kept with the first thing of the block below them: they
 // are never the last content of a page, and a block that fits where it is is not pushed to the next page for them. The
-// matrix is block kind (table, chart, markdown with a small GFM table, KPI grid) x title (1 line, 3 lines) x
+// matrix is block kind (table, a one-row table, a one-row table with its detail expanded, chart, markdown with a
+// small GFM table, KPI grid) x title (1 line, 3 lines) x
 // description (none, 1 line, 4 lines, whitespace only) x context (a top-level section, a collapsible section, a
 // nested heading h2 > h3). Every cell is ONE document: many instances of the case, each on a page of its own (the
 // filler before it starts a page), after a filler of a different length, so the instance starts at a different height
@@ -41,7 +42,14 @@ const FIT_SLACK = 1;
 
 test.use({ viewport: { width: 1000, height: 1200 } });
 
-const KINDS = ["table", "chart", "markdown table", "kpi grid"] as const;
+const KINDS = [
+  "table",
+  "one-row table",
+  "one-row table, expanded detail",
+  "chart",
+  "markdown table",
+  "kpi grid",
+] as const;
 const TITLES = { "1 line": 1, "3 lines": 3 } as const;
 const DESCRIPTIONS = ["none", "1 line", "4 lines", "whitespace only"] as const;
 const CONTEXTS = ["top-level", "collapsible", "nested"] as const;
@@ -85,6 +93,40 @@ function body(kind: Kind, i: number): { block: Record<string, unknown>; dataset?
             { name: `U${i}row`, value: 1 },
             ...Array.from({ length: 5 }, (_, n) => ({ name: `V${i}row${n + 2}`, value: n + 2 })),
           ],
+        },
+      };
+    // A header and ONE body row cannot split, so the title has to move with the whole table.
+    case "one-row table":
+      return {
+        block: { type: "table", dataset: `ds${i}` },
+        dataset: {
+          type: "inline",
+          columns: [
+            { key: "name", label: "Name", type: "string" },
+            { key: "value", label: "Amount", type: "number" },
+          ],
+          rows: [{ name: `U${i}row`, value: 1 }],
+        },
+      };
+    // One row with `rowDetail.print: "expanded"`: the row and its detail are one `<tbody>` that cannot split.
+    case "one-row table, expanded detail":
+      return {
+        block: {
+          type: "table",
+          dataset: `ds${i}`,
+          props: {
+            columns: ["name", "value"],
+            rowDetail: { columns: ["note"], print: "expanded" },
+          },
+        },
+        dataset: {
+          type: "inline",
+          columns: [
+            { key: "name", label: "Name", type: "string" },
+            { key: "value", label: "Amount", type: "number" },
+            { key: "note", label: "Note", type: "string" },
+          ],
+          rows: [{ name: `U${i}row`, value: 1, note: `U${i}detail` }],
         },
       };
     case "chart":

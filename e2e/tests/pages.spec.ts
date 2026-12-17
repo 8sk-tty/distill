@@ -782,6 +782,43 @@ test.describe("a titled markdown with a small table that fits is not moved by ke
   });
 });
 
+test.describe("a tall titled markdown with a one-row GFM table is not pushed by keeping its title", () => {
+  // A GFM table with one body row is not a table block: the card around it splits between the paragraphs, so a tall
+  // markdown that starts low on a page is not moved whole (the title keeps company with its first paragraph).
+  // Pushing it makes page 2 hold the whole card plus what follows (here, a block of 8 lines that fits after the card
+  // only when the card has started on page 1), which adds a third page; with the keep rules off the document is two.
+  const ONE_ROW = "| Name | Amount |\n| --- | --- |\n| Only | 1 |";
+  const tall = Array.from({ length: 22 }, (_, i) => `Tall line ${i + 1}.`).join("\n\n");
+
+  test("followed by 8 lines, the pages are those of the document without the keep rules", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const withRules: number[] = [];
+    const withoutRules: number[] = [];
+    for (let fill = 6; fill <= 20; fill++) {
+      const counts = await pagesWithAndWithoutRules(
+        page,
+        doc([
+          filler(fill),
+          {
+            id: "tail",
+            type: "markdown",
+            title: "Tall titled note",
+            props: { content: `${tall}\n\n${ONE_ROW}` },
+          },
+          note("after", Array.from({ length: 8 }, (_, i) => `After line ${i + 1}.`).join("\n\n")),
+        ]),
+      );
+      withRules.push(counts.withRules);
+      withoutRules.push(counts.withoutRules);
+    }
+    expect(withRules, "pages after 6..20 filler lines, with the keep rules").toEqual(withoutRules);
+    // Not vacuous: the document is two pages whichever way the card splits (a third page is the push).
+    expect(new Set(withoutRules)).toEqual(new Set([2]));
+  });
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Narrow chart columns
 // ---------------------------------------------------------------------------------------------------------------
