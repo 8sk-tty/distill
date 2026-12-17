@@ -87,6 +87,31 @@ describe("Card with a whitespace-only title", () => {
   });
 });
 
+describe("Card with a whitespace-only description", () => {
+  test("it counts as absent, like an empty one: no blank <p>, and no header when there is no title either", () => {
+    for (const description of [" ", "   ", "\t", "\n ", "\u3000"]) {
+      const withTitle = html(
+        <Card title="T" description={description}>
+          body
+        </Card>,
+      );
+      expect(withTitle, JSON.stringify(description)).not.toContain("<p");
+      expect(withTitle).toContain('data-ds-block-title=""');
+      const alone = html(<Card description={description}>body</Card>);
+      expect(alone, JSON.stringify(description)).not.toContain("<header");
+    }
+  });
+  test("a description with text is kept as given, under the title in the marked header", () => {
+    const out = html(
+      <Card title="T" description=" d ">
+        body
+      </Card>,
+    );
+    expect(out).toContain("> d </p>");
+    expect(out).toContain('data-ds-block-title=""');
+  });
+});
+
 describe("Badge", () => {
   test("keeps the children visible and exposes the tone", () => {
     for (const tone of ["positive", "negative", "neutral"] as const) {

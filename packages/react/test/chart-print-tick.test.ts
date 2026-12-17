@@ -10,6 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import * as printTick from "../src/blocks/chart/print-tick.tsx";
 import {
   clampTickX,
   placeTicks,
@@ -139,6 +140,115 @@ describe("placeTicks", () => {
   test("one label, or none, is fine", () => {
     expect(placeTicks([], 702)).toEqual([]);
     expect(placeTicks([at(40)], 702)).toEqual([{ x: 40, hidden: false }]);
+  });
+});
+
+describe("placeAxis (the pass over the labels that registered)", () => {
+  // A label that is the empty string draws no `<text>`, so it never registers with its axis. The axis is planned
+  // from the labels that did, by their index in the full range 0..count-1: the first and the last label of the axis
+  // are the real ones (index 0 and count - 1), not the first and the last that happened to register.
+  type Slots = Parameters<typeof printTick.placeAxis>[0];
+  const WIDTH = 64.5;
+  /** Slots at `xs` (by index; `undefined` = the label did not register); `hidden[i]` is what `place` was told. */
+  const axis = (xs: (number | undefined)[]) => {
+    const hidden: Record<number, boolean> = {};
+    const slots = new Map<number, unknown>();
+    xs.forEach((x, i) => {
+      if (x === undefined) return;
+      slots.set(i, {
+        text: { getComputedTextLength: () => WIDTH },
+        x,
+        anchor: "middle",
+        chartWidth: 702,
+        place: (p: { hidden: boolean }) => (hidden[i] = p.hidden),
+      });
+    });
+    return { slots: slots as Slots, hidden, count: xs.length };
+  };
+
+  test("a label with no `<text>` (an empty-string category) does not stop the others from being planned", () => {
+    // Index 2 is empty. 1 (x 250) and 3 (x 300) overlap each other (64.5 wide), so 3 is hidden.
+    const { slots, hidden, count } = axis([40, 250, undefined, 300, 660]);
+    printTick.placeAxis(slots, count);
+    expect(hidden).toEqual({ 0: false, 1: false, 3: true, 4: false });
+  });
+
+  test("the empty label at the start: the first label that registered is a middle one, and can give way", () => {
+    // Index 0 is empty. 1 (x 40) and 2 (x 60) overlap: 2 is hidden. 1 is not kept as "the first" for its own sake.
+    const { slots, hidden, count } = axis([undefined, 40, 60, 400, 660]);
+    printTick.placeAxis(slots, count);
+    expect(hidden[1]).toBe(false);
+    expect(hidden[2]).toBe(true);
+    // Index 1 is not the real first label, so one that overlaps the real last label gives way too.
+    const nearLast = axis([undefined, 300, 640, 660]);
+    printTick.placeAxis(nearLast.slots, nearLast.count);
+    expect(nearLast.hidden).toEqual({ 1: false, 2: true, 3: false });
+  });
+
+  test("the empty label at the end: the last label that registered is a middle one, and can give way", () => {
+    // Index 3 is empty. 2 (x 300) overlaps the kept 1 (x 250): hidden, although it is the last that registered.
+    const { slots, hidden, count } = axis([40, 250, 300, undefined]);
+    printTick.placeAxis(slots, count);
+    expect(hidden).toEqual({ 0: false, 1: false, 2: true });
+  });
+
+  test("every label that registered is told its place; all of them empty is a no-op", () => {
+    const { slots, hidden, count } = axis([40, undefined, 360, undefined, 660]);
+    printTick.placeAxis(slots, count);
+    expect(Object.keys(hidden)).toEqual(["0", "2", "4"]);
+    expect(() => printTick.placeAxis(new Map(), 5)).not.toThrow();
+  });
+
+  test("a full axis is planned as before", () => {
+    const { slots, hidden, count } = axis([40, 250, 300, 500, 660]);
+    printTick.placeAxis(slots, count);
+    expect(hidden).toEqual({ 0: false, 1: false, 2: true, 3: false, 4: false });
+  });
+});
+
+describe("replanAxis (the pass when a label has gone: its text became the empty string)", () => {
+  // A label that turns into the empty string on a re-render draws no `<text>` any more, and its effect has nothing to
+  // register: the labels next to it are not re-run (their own inputs are the same), so nobody plans the axis again and a
+  // neighbour that was hidden for the gone label stays hidden. The label that is gone runs the pass instead, from the
+  // slots that are left, as long as every `<text>` the axis still holds has registered.
+  type AxisRecord = Parameters<typeof printTick.replanAxis>[1];
+  const WIDTH = 64.5;
+  const slot = (x: number, told: boolean[]) => ({
+    text: { getComputedTextLength: () => WIDTH },
+    x,
+    anchor: "middle" as const,
+    chartWidth: 702,
+    place: (p: { hidden: boolean }) => told.push(p.hidden),
+  });
+  const fakeAxis = (texts: number) => ({ querySelectorAll: () => ({ length: texts }) }) as never;
+
+  test("the neighbour that was hidden for the gone label is shown again", () => {
+    // "Feb" (index 1, x 250) was drawn next to "Mar" (index 2, x 300), which was hidden. "Feb" is now empty: two
+    // `<text>` are left (index 0 and 2), both registered.
+    const first: boolean[] = [];
+    const third: boolean[] = [];
+    const record = {
+      slots: new Map([
+        [0, slot(40, first)],
+        [2, slot(300, third)],
+      ]),
+      count: 3,
+    } as unknown as AxisRecord;
+    printTick.replanAxis(fakeAxis(2), record);
+    expect(first).toEqual([false]);
+    expect(third).toEqual([false]);
+  });
+
+  test("not while a label that is still drawn has not registered again (its own effect completes the axis)", () => {
+    const told: boolean[] = [];
+    const record = { slots: new Map([[0, slot(40, told)]]), count: 3 } as unknown as AxisRecord;
+    printTick.replanAxis(fakeAxis(2), record);
+    expect(told).toEqual([]);
+  });
+
+  test("an axis with no label left is a no-op", () => {
+    const record = { slots: new Map(), count: 3 } as unknown as AxisRecord;
+    expect(() => printTick.replanAxis(fakeAxis(0), record)).not.toThrow();
   });
 });
 

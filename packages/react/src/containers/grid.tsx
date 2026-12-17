@@ -37,6 +37,8 @@ function extentStyle(scales: boolean, rowSpan: number, minHeight: number): CSSPr
  * - Report flow (print, and report on screen): 2 columns, a half cell spans 1 and a full cell spans 2, so
  *   auto placement pairs halves front to back, a full block sits alone and an odd half stays on the left.
  * - A grid that is itself half width (flow) has 1 column: its children are one per row.
+ * - Print, every cell full width: nothing to pair, so the container is a flex column of the same cells (same gap,
+ *   same order), not a grid. A pair keeps the grid. See the comment on `display` below.
  * Everything that decides GEOMETRY is inline, so the layout does not depend on which utilities the CSS
  * build emits; `ds:` classes are for cosmetics only. `minWidth: 0` on every cell keeps wide children
  * (tables, charts) from pushing the page sideways.
@@ -51,14 +53,22 @@ export function Grid({
   const scales = hasExtent(ctx.mode, ctx.tier);
   // Page breaks alone are not content (`rendersNothing`).
   if (plan.cells.every(({ node }) => isPageBreak(node))) return null;
+  // In print a grid whose every cell is full width has nothing to pair: it is a plain column of blocks. A flex
+  // column fragments like the block flow the print CSS relies on to keep a heading with what follows it; a grid
+  // does not (`styles/print/base.css`). A grid that pairs halves stays a grid.
+  const column = ctx.target === "print" && plan.cells.every(({ span }) => span >= plan.columns);
   return (
     <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: `repeat(${plan.columns}, minmax(0, 1fr))`,
-        gap: PAIR_GAP_PX,
-        minWidth: 0,
-      }}
+      style={
+        column
+          ? { display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }
+          : {
+              display: "grid",
+              gridTemplateColumns: `repeat(${plan.columns}, minmax(0, 1fr))`,
+              gap: PAIR_GAP_PX,
+              minWidth: 0,
+            }
+      }
     >
       {plan.cells.map(({ node, width, span, rowSpan, minHeight }) =>
         // In print a page break lives on the block after it; a cell of its own would only add a gap.

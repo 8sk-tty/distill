@@ -108,6 +108,31 @@ async function pdf(page: Page): Promise<PdfPage[]> {
   return parsePdf(await page.pdf(PDF_OPTIONS));
 }
 
+/**
+ * Every keep-with-next rule of `styles/print/base.css` switched off (the headings, the block headers and the
+ * cards, which hold the keep rule of an unsplittable table), and any `::after` under a heading or a block header taken away (a px reserve, the way the
+ * rules worked before), so a page break falls wherever the content puts it. The layout is the same (cards stay
+ * block-level), only the choice of where a page ends differs. A block that fits where it is has the same number of
+ * pages with and without these rules; the sweeps below compare the two, so they fail when a rule (or a px reserve
+ * under a header) pushes a block that fits over a page boundary. Appended after load, unlayered: it beats the layer.
+ */
+const HEADERS =
+  "[data-ds-block-title], [data-ds-section-level] > :is(h2, h3, h4, h5, h6), [data-ds-candidate-heading]";
+const NO_KEEP_RULES =
+  `.ds-root :is(${HEADERS}, [data-ds-card]) { break-after: auto !important; break-inside: auto !important; } ` +
+  `.ds-root :is(${HEADERS})::after, .ds-root :is(${HEADERS}) *::after { content: none !important; }`;
+
+/** The pages of `document` as it prints, and as it prints with the keep rules off (`NO_KEEP_RULES`). */
+async function pagesWithAndWithoutRules(
+  page: Page,
+  document: unknown,
+): Promise<{ withRules: number; withoutRules: number }> {
+  const withRules = (await printDoc(page, document)).length;
+  await openDoc(page, document, { mode: "report", target: "print" });
+  await page.addStyleTag({ content: NO_KEEP_RULES });
+  return { withRules, withoutRules: (await pdf(page)).length };
+}
+
 /** `target="print"` of a sample in report mode. */
 async function printSample(page: Page, name: string): Promise<PdfPage[]> {
   await page.goto(e2eUrl(`clean/${name}`, { mode: "report", target: "print" }));
@@ -540,15 +565,55 @@ test.describe("a titled and described block is not split from its title", () => 
   });
 });
 
-test.describe("a short titled block that fits is not moved to a new page by the title's room", () => {
-  // The room a title asks for is a zero-space `::after` under the header (`[data-ds-block-title]`). A block whose
-  // body is shorter than that room must not be pushed over a page boundary when it fits where it is: the last
-  // block of a document would then add a page that holds only that block. The reference is the same document
-  // with the `::after` taken away (the keep-with-next break rules stay, they ask for no room), at every position
-  // of the page bottom.
-  const NO_ROOM =
-    ".ds-root [data-ds-block-title] > :last-child::after { content: none !important; }";
+test.describe("a short titled block that fits is not moved to a new page by keeping its title", () => {
+  // A block that fits where it is must not be pushed over a page boundary for its title: the last block of a
+  // document would then add a page that holds only that block. The reference is the same document with the keep
+  // rules off (`NO_KEEP_RULES`), at every position of the page bottom. The two have the same number of pages
+  // whenever the block fits, and also when it does not (the title is then left on page 1 with the rules off, and
+  // moves with the block with them on: 2 pages either way). A rule that asked for more than the block needs
+  // (a px reserve under the header, the old `::after`) makes the first count larger and fails the comparison.
+  const oneRow = {
+    one: {
+      type: "inline",
+      columns: [
+        { key: "name", label: "Name", type: "string" },
+        { key: "value", label: "Amount", type: "number" },
+      ],
+      rows: [{ name: "Only row", value: 1 }],
+    },
+    monthly: {
+      type: "inline",
+      columns: [
+        { key: "month", label: "Month", type: "string" },
+        { key: "revenue", label: "Revenue", type: "number" },
+      ],
+      rows: [
+        { month: "Jul", revenue: 101000 },
+        { month: "Aug", revenue: 122000 },
+        { month: "Sep", revenue: 140000 },
+      ],
+    },
+  };
   const shortBlocks: Record<string, (fill: number) => unknown> = {
+    "a titled one-row table": (fill) =>
+      doc(
+        [filler(fill), { id: "tail", type: "table", title: "Short titled table", dataset: "one" }],
+        oneRow,
+      ),
+    "a titled short chart": (fill) =>
+      doc(
+        [
+          filler(fill),
+          {
+            id: "tail",
+            type: "chart",
+            title: "Short titled chart",
+            dataset: "monthly",
+            props: { chartType: "bar", x: "month", series: [{ field: "revenue" }] },
+          },
+        ],
+        oneRow,
+      ),
     "a titled markdown of one line": (fill) =>
       doc([
         filler(fill),
@@ -575,28 +640,26 @@ test.describe("a short titled block that fits is not moved to a new page by the 
     test(`${name}, last in the document, adds no page and does not move`, async ({ page }) => {
       // About 65s alone, so `test.slow()` (90s) is too tight when the whole suite runs: one explicit budget.
       test.setTimeout(240_000);
-      const withRoom: number[] = [];
-      const withoutRoom: number[] = [];
+      const withRules: number[] = [];
+      const withoutRules: number[] = [];
       // About one text line per step across the bottom of page 1, and a few lines past it.
-      for (let fill = 18; fill <= 38; fill++) {
-        const titled = build(fill);
-        const pages = await printDoc(page, titled);
-        withRoom.push(pages.length);
-        await openDoc(page, titled, { mode: "report", target: "print" });
-        await page.addStyleTag({ content: NO_ROOM });
-        withoutRoom.push((await pdf(page)).length);
+      for (let fill = 14; fill <= 38; fill++) {
+        const counts = await pagesWithAndWithoutRules(page, build(fill));
+        withRules.push(counts.withRules);
+        withoutRules.push(counts.withoutRules);
       }
-      expect(withRoom, "pages after 18..38 filler lines, with the room").toEqual(withoutRoom);
+      expect(withRules, "pages after 14..38 filler lines, with the keep rules").toEqual(
+        withoutRules,
+      );
       // Not vacuous: the sweep crosses the page boundary (one page, then two).
-      expect(new Set(withoutRoom).size).toBeGreaterThan(1);
+      expect(new Set(withoutRules).size).toBeGreaterThan(1);
     });
   }
 
   test("a titled markdown with a long body still keeps its title with its first line", async ({
     page,
   }) => {
-    // The room is not asked for under a markdown title (no table, no chart plot below it): the keep-with-next
-    // break rules alone have to keep the title off the page bottom when the body goes on for pages.
+    // The body goes on for pages, so the keep-with-next break rules alone have to keep the title off the page bottom.
     test.setTimeout(240_000);
     const TITLE = "Long titled note";
     const body = Array.from({ length: 40 }, (_, i) => `Body paragraph ${i + 1}.`).join("\n\n");
@@ -621,9 +684,8 @@ test.describe("a short titled block that fits is not moved to a new page by the 
 });
 
 test.describe("a section heading, a titled block under it and the block's first row travel together", () => {
-  // The heading asks for room counted from its own text; the block's header (title and description) and the
-  // room the header asks for have to fit in that, or the heading is left alone at the page bottom while the
-  // header and the table go on. A description of 1, 2 and 3 lines makes the header taller.
+  // The heading, the block's header (title and description) and the first row are one group, whatever the
+  // header's height: a description of 1, 2 and 3 lines makes it taller, and the group has to move as one.
   const ledger = {
     type: "inline",
     columns: [
@@ -682,18 +744,15 @@ test.describe("a section heading, a titled block under it and the block's first 
   }
 });
 
-test.describe("a titled markdown with a small table that fits is not moved by the title's room", () => {
-  // A table inside markdown (GFM) is not a table block: the 100px room under a title is for a table block's
-  // header row and first row, or a chart plot. A short markdown with a small table fits where it is, so it must
-  // add no page and not move, compared with the same document with the room taken away.
-  const NO_ROOM =
-    ".ds-root [data-ds-block-title] > :last-child::after { content: none !important; }";
+test.describe("a titled markdown with a small table that fits is not moved by keeping its title", () => {
+  // A short markdown with a small table (GFM, inside markdown) fits where it is, so it must add no page and not
+  // move, compared with the same document with the keep rules off (`NO_KEEP_RULES`).
   const GFM = "| Name | Amount |\n| --- | --- |";
 
   test("last in the document, it adds no page and does not move", async ({ page }) => {
     test.setTimeout(240_000);
-    const withRoom: number[] = [];
-    const withoutRoom: number[] = [];
+    const withRules: number[] = [];
+    const withoutRules: number[] = [];
     // About one text line per step, and 0 to 2 list lines (shorter than a paragraph) between the steps.
     for (let fill = 18; fill <= 38; fill++) {
       for (let extra = 0; extra <= 2; extra++) {
@@ -709,17 +768,54 @@ test.describe("a titled markdown with a small table that fits is not moved by th
             : []),
           { id: "tail", type: "markdown", title: "Titled GFM note", props: { content: GFM } },
         ]);
-        withRoom.push((await printDoc(page, titled)).length);
-        await openDoc(page, titled, { mode: "report", target: "print" });
-        await page.addStyleTag({ content: NO_ROOM });
-        withoutRoom.push((await pdf(page)).length);
+        const counts = await pagesWithAndWithoutRules(page, titled);
+        withRules.push(counts.withRules);
+        withoutRules.push(counts.withoutRules);
       }
     }
-    expect(withRoom, "pages after 18..38 filler lines and 0..2 list lines, with the room").toEqual(
-      withoutRoom,
-    );
+    expect(
+      withRules,
+      "pages after 18..38 filler lines and 0..2 list lines, with the keep rules",
+    ).toEqual(withoutRules);
     // Not vacuous: the sweep crosses the page boundary (one page, then two).
-    expect(new Set(withoutRoom).size).toBeGreaterThan(1);
+    expect(new Set(withoutRules).size).toBeGreaterThan(1);
+  });
+});
+
+test.describe("a tall titled markdown with a one-row GFM table is not pushed by keeping its title", () => {
+  // A GFM table with one body row is not a table block: the card around it splits between the paragraphs, so a tall
+  // markdown that starts low on a page is not moved whole (the title keeps company with its first paragraph).
+  // Pushing it makes page 2 hold the whole card plus what follows (here, a block of 8 lines that fits after the card
+  // only when the card has started on page 1), which adds a third page; with the keep rules off the document is two.
+  const ONE_ROW = "| Name | Amount |\n| --- | --- |\n| Only | 1 |";
+  const tall = Array.from({ length: 22 }, (_, i) => `Tall line ${i + 1}.`).join("\n\n");
+
+  test("followed by 8 lines, the pages are those of the document without the keep rules", async ({
+    page,
+  }) => {
+    test.setTimeout(240_000);
+    const withRules: number[] = [];
+    const withoutRules: number[] = [];
+    for (let fill = 6; fill <= 20; fill++) {
+      const counts = await pagesWithAndWithoutRules(
+        page,
+        doc([
+          filler(fill),
+          {
+            id: "tail",
+            type: "markdown",
+            title: "Tall titled note",
+            props: { content: `${tall}\n\n${ONE_ROW}` },
+          },
+          note("after", Array.from({ length: 8 }, (_, i) => `After line ${i + 1}.`).join("\n\n")),
+        ]),
+      );
+      withRules.push(counts.withRules);
+      withoutRules.push(counts.withoutRules);
+    }
+    expect(withRules, "pages after 6..20 filler lines, with the keep rules").toEqual(withoutRules);
+    // Not vacuous: the document is two pages whichever way the card splits (a third page is the push).
+    expect(new Set(withoutRules)).toEqual(new Set([2]));
   });
 });
 

@@ -70,10 +70,24 @@ PDF? No pdfjs-dist, no new dependency.
   only, so the spec did not check it. Now a block's header (title, and description when there is one) is kept with its
   block (`data-ds-block-title`), `print-structure.spec.ts` checks "Row detail" like a heading on all 3 paths, and the
   sweep in `pages.spec.ts` covers a titled and described table. The 1038 below is the measurement of that time.
-  Two later fixes (2026-12-17, after the review of the PR head): the 100px room under the header is asked for only
-  above a table block (`data-distill-table`) or a chart plot, so a GFM table in markdown is not moved; and a section
-  heading above a described header asks for 240px instead of 160px (`data-ds-block-title="described"`), because the
-  header, its description and the 100px do not fit in 160px. Both are swept in `pages.spec.ts`.
+  Redesigned (2026-12-17, after three rounds of px reserves of 160 / 100 / 240px under a heading or a header, each
+  with a new stranded heading or blank space found by the next review): no px reserve is left. The cause was the
+  chain of boxes, not the missing room. Chromium breaks between a header and content it cannot split, and even loses
+  the content after a split table, when the Card is a flex container or the Grid above it is a CSS grid. In print the
+  Card is block-level (`data-ds-card`), a Grid whose cells are all full width is a flex column, and the keep rules are the
+  native `break-after: avoid` on the headings and on `[data-ds-block-title]`; a table block whose body is one unit
+  that cannot split (a header and one row) leaves its title behind, so its card gets `break-inside: avoid`. The table
+  block marks itself (`data-distill-unsplittable` on its `<table>`, set by `PrintTable` when its body has one unit: one
+  row, a row with its expanded detail, a group heading with its row); a GFM table in markdown is never marked, so a
+  tall markdown that holds one splits as usual. A markdown block whose whole content is one GFM table with one body row
+  is matched by its structure instead (its wrapper holds only the table's `<div>`), because the markdown block has
+  nothing else that could split. `print-keep-with-next.spec.ts` checks every combination (block kind
+  x title lines x description x context, 144 cells), and the sweeps in `pages.spec.ts` compare the page count with
+  and without the rules. Before the redesign 35 of the first 96 cells failed (table and markdown with a table), see
+  the report of that change. In Chromium the one-row table strands its title without the card rule (16 of its 24
+  cells fail with it off) and the expanded-detail table does not (all 24 pass either way); the marker covers it
+  anyway, as the same unit. Paired (two-column) grids are still grids; the matrix has no such cell. `:has()` is
+  used for the card rule; Firefox and WebKit were not run.
 
 ## Added after the review of b5fbf19 (right edge, margin text)
 
