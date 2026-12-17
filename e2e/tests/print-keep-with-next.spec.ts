@@ -293,7 +293,9 @@ function read(pages: readonly PdfPage[], i: number): Instance {
   const heading = rowsWith(pages, new RegExp(`\\b[HS]${i}w\\d+`));
   const title = rowsWith(pages, new RegExp(`\\bT${i}w\\d+`));
   const description = rowsWith(pages, new RegExp(`\\bD${i}w\\d+`));
-  const unit = rowsWith(pages, new RegExp(`\\bU${i}`));
+  // `(?![0-9])`: the unit tokens (U1row, U1a ...) have no closing delimiter, so without it U1 would also match
+  // U10row, U12a ... of later instances, and the unit's page and bottom would come from another instance.
+  const unit = rowsWith(pages, new RegExp(`\\bU${i}(?![0-9])`));
   expect(fill.length, `filler ${i} is printed`).toBeGreaterThan(0);
   expect(heading.length, `heading ${i} is printed`).toBeGreaterThan(0);
   expect(unit.length, `unit ${i} is printed`).toBeGreaterThan(0);
