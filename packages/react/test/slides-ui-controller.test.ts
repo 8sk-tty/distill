@@ -41,7 +41,7 @@ describe("goToSlide", () => {
     expect(sent).toEqual([]);
   });
 
-  test("passes every move on, also one back to the slide last drawn", () => {
+  test("passes on a move back to the slide last drawn after another move in the same render", () => {
     const { controller, sent } = controllerOf();
     controller.goToSlide(3);
     controller.goToSlide(0);
