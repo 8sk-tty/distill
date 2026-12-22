@@ -9,8 +9,8 @@ export function swipeStep(dx: number, dy: number): -1 | 0 | 1 {
 }
 
 /**
- * Left and right swipes of a finger or a pen on the slide. The element needs `touch-action: pan-y`,
- * or the browser cancels the pointer to scroll.
+ * Left and right swipes of a finger or a pen on the slide, outside an open edit form. The element
+ * needs `touch-action: pan-y`, or the browser cancels the pointer to scroll.
  */
 export function useSwipe(element: HTMLElement | null, move: (step: -1 | 1) => void): void {
   const latest = useRef(move);
@@ -20,6 +20,8 @@ export function useSwipe(element: HTMLElement | null, move: (step: -1 | 1) => vo
     let start: { id: number; x: number; y: number } | undefined;
     const down = (event: PointerEvent) => {
       if (event.pointerType === "mouse" || !event.isPrimary) return;
+      // A drag over a draft (selecting text in it) must not turn the slide and drop it.
+      if ((event.target as Element).closest("[data-distill-edit-form]")) return;
       start = { id: event.pointerId, x: event.clientX, y: event.clientY };
     };
     const up = (event: PointerEvent) => {

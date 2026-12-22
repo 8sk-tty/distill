@@ -124,9 +124,16 @@ test("keys are ignored in inputs, contenteditable and with modifiers", async ({ 
     editable.id = "probe-editable";
     editable.contentEditable = "true";
     editable.textContent = "text";
-    root.append(input, editable);
+    // A switch on a slide: its arrow keys pick a tab.
+    const tabs = document.createElement("div");
+    tabs.setAttribute("role", "tablist");
+    const tab = document.createElement("button");
+    tab.id = "probe-tab";
+    tab.setAttribute("role", "tab");
+    tabs.append(tab);
+    root.append(input, editable, tabs);
   });
-  for (const selector of ["#probe-input", "#probe-editable"]) {
+  for (const selector of ["#probe-input", "#probe-editable", "#probe-tab"]) {
     await page.locator(selector).focus();
     for (const key of ["ArrowRight", "End", "Space", "f", "g", "n"]) {
       await page.keyboard.press(key);
@@ -643,4 +650,35 @@ test("one block has one open form, on the slide or in the notes", async ({ page 
     await expect(stage(page).locator(menuList)).toHaveCount(0);
   }
   await expect(inNotes).toHaveValue("ノートの下書き");
+});
+
+test("an open edit form keeps the slide keys and swipes, on its buttons too", async ({ page }) => {
+  await open(page, {}, "&editable=1");
+  await goTo(page, 1);
+  await stage(page).locator(editButton).click();
+  const field = stage(page).locator(`${form} textarea`).first();
+  await field.fill("書きかけ");
+  await stage(page).locator("[data-distill-edit-cancel]").focus();
+  for (const key of ["ArrowRight", "End", "n"]) await page.keyboard.press(key);
+  await slideIs(page, 1);
+  await expect(notesPanel(page)).toHaveCount(0);
+  await field.evaluate((element) => {
+    const at = { pointerType: "touch", isPrimary: true, pointerId: 1, bubbles: true };
+    element.dispatchEvent(new PointerEvent("pointerdown", { ...at, clientX: 300, clientY: 100 }));
+    element.dispatchEvent(new PointerEvent("pointerup", { ...at, clientX: 100, clientY: 100 }));
+  });
+  await slideIs(page, 1);
+  await expect(field).toHaveValue("書きかけ");
+});
+
+test("while presenting, keys keep working after the focus falls to the body", async ({ page }) => {
+  await stubFullscreen(page);
+  await open(page);
+  await present(page);
+  await page.locator("[data-distill-slide-position]").click();
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.keyboard.press("ArrowRight");
+  await slideIs(page, 1);
+  await page.keyboard.press("Escape");
+  await expect(presenting(page)).toHaveCount(0);
 });

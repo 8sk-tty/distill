@@ -49,3 +49,51 @@ describe("goToSlide", () => {
     expect(sent).toEqual([3, 0, 4]);
   });
 });
+
+// In a shadow root the document names only the host: focus and fullscreen are read from the root's own.
+describe("inside a shadow root", () => {
+  const host = {};
+  const globals = globalThis as { document?: unknown };
+
+  async function withDocument(run: () => unknown): Promise<number> {
+    const before = globals.document;
+    let exits = 0;
+    globals.document = {
+      activeElement: host,
+      fullscreenElement: host,
+      exitFullscreen: async () => void (exits += 1),
+    };
+    try {
+      await run();
+    } finally {
+      globals.document = before;
+    }
+    return exits;
+  }
+
+  test("a move takes the focus from something of the slide to the stage", async () => {
+    const link = {};
+    let focused = 0;
+    const stage = {
+      getRootNode: () => ({ activeElement: link }),
+      contains: (node: unknown) => node === link,
+      focus: () => void (focused += 1),
+    };
+    const rootRef = { current: { querySelector: () => stage } as unknown as HTMLElement };
+    const { controller } = controllerOf({ rootRef });
+    await withDocument(() => controller.goToSlide(1));
+    expect(focused).toBe(1);
+  });
+
+  test("stopping leaves the fullscreen it started", async () => {
+    const root: Record<string, unknown> = { requestFullscreen: async () => {} };
+    root.getRootNode = () => ({ activeElement: null, fullscreenElement: root });
+    const rootRef = { current: root as unknown as HTMLElement };
+    const { controller } = controllerOf({ rootRef });
+    const exits = await withDocument(async () => {
+      await controller.startPresenting();
+      controller.stopPresenting();
+    });
+    expect(exits).toBe(1);
+  });
+});

@@ -3,6 +3,7 @@
 import { createContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { clampSlide } from "../slides/plan/index.ts";
+import { scopeOf } from "../slides/ui/focus-scope.ts";
 
 export type SlidesPanel = "overview" | "notes";
 
@@ -58,7 +59,7 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
     };
     const exitFullscreen = () => {
       const root = latest.current.rootRef.current;
-      if (root && document.fullscreenElement === root) {
+      if (root && scopeOf(root).fullscreenElement === root) {
         void document.exitFullscreen?.()?.catch(() => {});
       }
     };
@@ -72,7 +73,9 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
         const { enabled, rootRef } = latest.current;
         const root = rootRef.current;
         if (!enabled || !root || active.current) return Promise.resolve();
-        restore.current = document.activeElement as HTMLElement | null;
+        // Null there when what has the focus is outside the root's tree (a button of the host page).
+        restore.current = (scopeOf(root).activeElement ??
+          document.activeElement) as HTMLElement | null;
         // Asked for before anything else: the browser wants it inside the user's gesture.
         let request: Promise<void> | undefined;
         try {
@@ -96,7 +99,7 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
           "[data-distill-slide-box]",
         );
         if (stage) {
-          const focused = document.activeElement;
+          const focused = scopeOf(stage).activeElement;
           if (focused !== stage && stage.contains(focused)) stage.focus({ preventScroll: true });
         }
         const next = count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index);
@@ -118,7 +121,7 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
     const onChange = () => {
       const root = latest.current.rootRef.current;
       const was = fullscreen.current;
-      fullscreen.current = root !== null && document.fullscreenElement === root;
+      fullscreen.current = root !== null && scopeOf(root).fullscreenElement === root;
       if (!was || fullscreen.current || !active.current) return;
       if (openPanels.current.overview || openPanels.current.notes) setPanels(CLOSED);
       else methods.stopPresenting();

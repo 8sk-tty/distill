@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { scopeOf } from "./focus-scope.ts";
 
 const FOCUSABLE =
   'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"])';
@@ -23,7 +24,7 @@ export function useFocusTrap(active: boolean, deck: () => Element | null | undef
       const all = [...within.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(reachable);
       if (all.length === 0) return;
       event.preventDefault();
-      const at = all.indexOf(document.activeElement as HTMLElement);
+      const at = all.indexOf(scopeOf(within).activeElement as HTMLElement);
       const step = event.shiftKey ? -1 : 1;
       const next = at < 0 ? (event.shiftKey ? all.length - 1 : 0) : at + step;
       all[(next + all.length) % all.length]!.focus();

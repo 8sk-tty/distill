@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { keyAction, type KeyInput } from "../src/slides/ui/keys.ts";
+import { keyAction, keyContext, type KeyInput } from "../src/slides/ui/keys.ts";
 
 const press = (key: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   key,
@@ -12,7 +12,12 @@ const press = (key: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   defaultPrevented: false,
   ...extra,
 });
-const plain = { editable: false, interactive: false };
+const plain = { editable: false, interactive: false, tablist: false };
+
+/** An element inside something the selector names; `closest` itself is the browser's. */
+const inside = (part: string) => ({
+  closest: (selector: string) => (selector.includes(part) ? ({} as Element) : null),
+});
 
 describe("keyAction", () => {
   test("maps the table of m4.md 3.5", () => {
@@ -38,7 +43,7 @@ describe("keyAction", () => {
   });
 
   test("leaves typing, shortcuts, handled events and compositions alone", () => {
-    expect(keyAction(press("ArrowRight"), { editable: true, interactive: false })).toBeUndefined();
+    expect(keyAction(press("ArrowRight"), { ...plain, editable: true })).toBeUndefined();
     for (const extra of [
       { ctrlKey: true },
       { metaKey: true },
@@ -51,10 +56,25 @@ describe("keyAction", () => {
   });
 
   test("leaves Space to a focused control and does not repeat the toggles", () => {
-    const control = { editable: false, interactive: true };
+    const control = { ...plain, interactive: true };
     expect(keyAction(press(" "), control)).toBeUndefined();
     expect(keyAction(press("ArrowRight"), control)).toBe("next");
     expect(keyAction(press("f", { repeat: true }), plain)).toBeUndefined();
     expect(keyAction(press("ArrowRight", { repeat: true }), plain)).toBe("next");
+  });
+
+  test("leaves every key of an open edit form to the form, its buttons included", () => {
+    const context = keyContext(inside("[data-distill-edit-form]"));
+    for (const key of ["ArrowRight", "End", "f", "n", "Escape"]) {
+      expect(keyAction(press(key), context)).toBeUndefined();
+    }
+  });
+
+  test("leaves a tab its moves and letters, but not Esc", () => {
+    const context = keyContext(inside('[role="tablist"]'));
+    for (const key of ["ArrowRight", "Home", " ", "g"]) {
+      expect(keyAction(press(key), context)).toBeUndefined();
+    }
+    expect(keyAction(press("Escape"), context)).toBe("escape");
   });
 });

@@ -2,14 +2,12 @@ import { useEffect, useRef } from "react";
 import type { SlidesController } from "../../renderer/slides-controller.ts";
 import { useSlidesDeck } from "../context.ts";
 import { clampSlide } from "../plan/index.ts";
-import { keyAction } from "./keys.ts";
-
-const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-const INTERACTIVE = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="radio"]';
+import { keyAction, keyContext } from "./keys.ts";
 
 /**
- * Keys count while focus is inside the Renderer. Listened on the document, so that handlers inside
- * the tree (an edit menu closing on Esc) have run first and can claim the key.
+ * Keys count while focus is inside the Renderer, and while it presents also when the focus has fallen
+ * to the body (a click on the black, or a Safari click on a button). Listened on the document, so that
+ * handlers inside the tree (an edit menu closing on Esc) have run first and can claim the key.
  */
 export function useSlideKeys(controller: SlidesController | undefined): void {
   const { count } = useSlidesDeck();
@@ -20,12 +18,10 @@ export function useSlideKeys(controller: SlidesController | undefined): void {
       const { controller: now, count: total } = latest.current;
       const root = now?.rootRef.current;
       const path = event.composedPath();
-      if (!now || !root || !path.includes(root)) return;
+      if (!now || !root) return;
+      if (!path.includes(root) && !(now.presenting && path[0] === document.body)) return;
       const element = path[0] instanceof Element ? path[0] : null;
-      const action = keyAction(event, {
-        editable: element?.closest(EDITABLE) != null,
-        interactive: element?.closest(INTERACTIVE) != null,
-      });
+      const action = keyAction(event, keyContext(element));
       if (!action) return;
       const index = clampSlide(now.slide, total);
       switch (action) {
