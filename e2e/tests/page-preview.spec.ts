@@ -604,7 +604,8 @@ for (const align of ["center", "end"]) {
         .querySelector('[data-distill-preview-content] [data-distill-block="short"] p')!
         .getBoundingClientRect().top;
       const sheets = [...document.querySelectorAll("[data-distill-preview-paper]")];
-      return sheets.findLastIndex((s) => s.getBoundingClientRect().top < top);
+      // The sheets are in order, so the last one that starts above the paragraph holds it.
+      return sheets.filter((s) => s.getBoundingClientRect().top < top).length - 1;
     });
     await page.goto(page.url().replace("&pagePreview=1", "&target=print"));
     await ready(page);
