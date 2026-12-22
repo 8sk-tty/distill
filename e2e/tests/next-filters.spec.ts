@@ -478,7 +478,8 @@ test.describe("example-next /filters", () => {
     await expect(ui.orders).not.toContainText("East");
 
     await router(page).push("/print");
-    await expect(page).toHaveURL(/\/print$/);
+    // `next dev` compiles the page on its first visit, and the URL changes only after that.
+    await expect(page).toHaveURL(/\/print$/, { timeout: 60_000 });
     await expectReady(page);
     await page.goBack();
     await expect(page).toHaveURL(/\/filters\?f\.region=North/);

@@ -116,8 +116,10 @@ test.describe("ref dataset on a slide (mode=slides, maxRows 200 in the sample)",
     await expect.poll(async () => (await calls(page)).length).toBe(2);
     await settle(page);
     await expectCalls(page, both);
+    // Ctrl+P path: beforeprint stacks every slide, which holds the rows already read
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
     await expect(page.locator("[data-distill-root] tbody tr")).toHaveCount(200);
-    // Ctrl+P path: `page.pdf()` fires beforeprint, and the print copy reads the same rows
+    await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await page.pdf();
     await settle(page);
     await expectCalls(page, both);

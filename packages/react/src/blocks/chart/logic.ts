@@ -377,6 +377,10 @@ const GROUP_SELECTOR: Record<PaintedChartType, string> = {
   area: "g.recharts-area",
   pie: "g.recharts-pie",
   donut: "g.recharts-pie",
+  heatmap: "g.recharts-scatter",
+  funnel: "g.recharts-trapezoids",
+  waterfall: "g.recharts-bar",
+  scatter: "g.recharts-scatter",
 };
 const SHAPE_SELECTOR: Record<PaintedChartType, string> = {
   composed: ".recharts-bar-rectangle, .recharts-line-curve, .recharts-area-area",
@@ -385,6 +389,10 @@ const SHAPE_SELECTOR: Record<PaintedChartType, string> = {
   area: ".recharts-area-area",
   pie: ".recharts-pie-sector",
   donut: ".recharts-pie-sector",
+  heatmap: ".recharts-scatter-symbol",
+  funnel: ".recharts-funnel-trapezoid",
+  waterfall: ".recharts-bar-rectangle",
+  scatter: ".recharts-scatter-symbol",
 };
 
 export interface PaintProbeSurface {

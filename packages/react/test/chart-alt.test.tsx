@@ -60,6 +60,27 @@ describe("chartAltText", () => {
       en.chartTypeDonut,
     ]);
   });
+  test("the scatter, heatmap, funnel and waterfall types are named too", () => {
+    for (const messages of [ja, en]) {
+      const types = {
+        scatter: messages.chartTypeScatter,
+        heatmap: messages.chartTypeHeatmap,
+        funnel: messages.chartTypeFunnel,
+        waterfall: messages.chartTypeWaterfall,
+      };
+      for (const [chartType, typeName] of Object.entries(types)) {
+        const text = chartAltText({
+          messages,
+          chartType,
+          title: undefined,
+          seriesNames: ["s"],
+          rowCount: 1,
+        });
+        expect(text.startsWith(typeName)).toBe(true);
+        expect(typeName).not.toBe(chartType);
+      }
+    }
+  });
   test("props.alt wins, trimmed", () => {
     expect(
       chartAltText({

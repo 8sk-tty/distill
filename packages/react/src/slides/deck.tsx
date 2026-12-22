@@ -1,0 +1,435 @@
+// The body of mode="slides": fetch the tables, plan, then draw the current slide (screen) or all of
+// them (print).
+import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { sectionNumbers } from "../containers/section-numbering.ts";
+import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
+import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
+import { useRenderContext } from "../renderer/context.ts";
+import type { RenderContextValue } from "../internal/contracts.ts";
+import { useInternals } from "../renderer/internals.ts";
+import { currentSlide, SlidesControllerContext } from "../renderer/slides-controller.ts";
+import { buildGenerationKey } from "../renderer/stability.ts";
+import { Skeleton } from "../ui/skeleton.tsx";
+import { SlidesDeckContext, type SlidesDeckValue } from "./context.ts";
+import { applyLate, newKept } from "./late.ts";
+import { holdsCustom, MeasureStage, type MeasureRequest } from "./measure.tsx";
+import { PrepareChartColors } from "./prepare-chart-colors.tsx";
+import { clampSlide, planSlides, rebase, type SlidePlan } from "./plan/index.ts";
+import { SlidePrintPage, SlidesPrintMount } from "./print/index.tsx";
+import { Scaled } from "./scaled.tsx";
+import { followTarget, type LateFollow } from "./follow-slide.ts";
+import { Slide } from "./slide.tsx";
+import { forgetUsedControl, usedControl } from "./switch-control.tsx";
+import { scopeOf } from "./ui/focus-scope.ts";
+import { SlidesUi } from "./ui/index.tsx";
+import { useSlideTables } from "./use-tables.ts";
+import { LateWatchers } from "./watch.tsx";
+
+/**
+ * false plans from computed heights only, with no measuring stage. Kept as a switch because the
+ * verdict of the measuring spike (S5) is provisional.
+ */
+const MEASURE_HEIGHTS = true as boolean;
+/** A measured height can change the layout and ask for new widths; past this, computed ones stand. */
+const MAX_PASSES = 5;
+/** The part of the ready timeout kept back for planning and drawing after the last wait. */
+const DEADLINE_MARGIN = 0.1;
+/** The `performance.now()` that lies `ms` ahead. */
+const fromNow = (ms: number): number => performance.now() + ms;
+
+/** 0 until the fonts are loaded; counts up when more of them arrive. */
+function useFontsEpoch(): number {
+  const [epoch, setEpoch] = useState(0);
+  useEffect(() => {
+    const fonts = typeof document === "undefined" ? undefined : document.fonts;
+    let live = true;
+    // Without the font API there is nothing to wait for.
+    void Promise.resolve(fonts?.ready).then(() => {
+      if (live) setEpoch((n) => n || 1);
+    });
+    const more = () => setEpoch((n) => n + 1);
+    fonts?.addEventListener?.("loadingdone", more);
+    return () => {
+      live = false;
+      fonts?.removeEventListener?.("loadingdone", more);
+    };
+  }, []);
+  return epoch;
+}
+
+type Datasets = ReturnType<typeof useRenderContext>["document"]["datasets"];
+
+/** A measured block must not fetch: no resolver or url data, no images. */
+function measurable(node: BlockNode, datasets: Datasets): boolean {
+  if (node.status !== "ok") return true;
+  const { block } = node;
+  if (block.type === "image") return false;
+  if ("dataset" in block && typeof block.dataset === "string") {
+    const entry = datasets[block.dataset];
+    if (entry?.status === "ok" && entry.dataset.type !== "inline") return false;
+  }
+  return node.children.every((child) => measurable(child, datasets));
+}
+
+/** The parts of the state the blocks of a subtree read. */
+function stateRead(node: BlockNode, state: RenderContextValue["state"]): unknown[] {
+  if (node.status !== "ok") return [];
+  const { id } = node.block;
+  return [
+    "dataset" in node.block ? state.filters : undefined,
+    id === undefined ? undefined : [state.switch[id], state.sort[id], state.hiddenSeries?.[id]],
+    ...node.children.map((child) => stateRead(child, state)),
+  ];
+}
+
+/** What a custom block's height depends on, at any width. */
+function blockReads(
+  node: BlockNode,
+  version: number | string,
+  fonts: number,
+  state: RenderContextValue["state"],
+): string {
+  return JSON.stringify([node.path, version, fonts, ...stateRead(node, state)]);
+}
+
+interface Sizes {
+  inputs: object;
+  values: ReadonlyMap<string, number>;
+  /** The keys of `values` read before their custom blocks had settled. */
+  late: ReadonlySet<string>;
+  passes: number;
+}
+
+const NO_SIZES: ReadonlyMap<string, number> = new Map();
+
+/** The focused element, if it is in the deck. */
+function focusIn(deck: Element | null): Element | undefined {
+  const focused = deck && scopeOf(deck).activeElement;
+  return focused && deck.contains(focused) ? focused : undefined;
+}
+
+export function SlidesDeck(): ReactNode {
+  const ctx = useRenderContext();
+  const internals = useInternals();
+  const controller = useContext(SlidesControllerContext);
+  const { document, mode, state, messages, target, tier, csvExport, report } = ctx;
+  const { documentVersion, provisionalEdits } = internals;
+  const { settled, facts, unread } = useSlideTables(ctx, internals);
+  const fonts = useFontsEpoch();
+
+  // Counts up when a late block turns out to have another height than the one planned with.
+  const [lateRevision, setLateRevision] = useState(0);
+  const [, setWatched] = useState(0);
+
+  // What a plan depends on. Not target, tier or width: a resize and Ctrl+P keep the plan.
+  const key = JSON.stringify([
+    documentVersion,
+    mode,
+    state.switch,
+    state.filters,
+    state.sort,
+    state.hiddenSeries,
+    csvExport,
+    fonts,
+    [...facts],
+  ]);
+  // oxlint-disable-next-line react/exhaustive-deps -- a token whose identity changes with these
+  const inputs = useMemo(() => ({}), [key, messages, provisionalEdits, lateRevision]);
+  const ready = fonts > 0 && settled;
+
+  const [sizes, setSizes] = useState<Sizes>({
+    inputs,
+    values: NO_SIZES,
+    late: new Set(),
+    passes: 0,
+  });
+  const [stored, setStored] = useState<{
+    inputs: object;
+    version: number;
+    plan: SlidePlan;
+    /** The tables that had not loaded when this plan was made. */
+    unread: ReadonlySet<string>;
+    /** The custom blocks this plan read before they had settled. */
+    late: readonly MeasureRequest[];
+    key: string;
+  }>();
+  const current = sizes.inputs === inputs ? sizes : undefined;
+  const root = useRef<HTMLDivElement>(null);
+  /** Late heights asked for a new plan, which is not drawn yet. */
+  const lateAsked = useRef(false);
+  /**
+   * What had the focus in the deck when that plan, or the first one of another document, was drawn,
+   * until its slide is shown.
+   */
+  const held = useRef<{ element: Element; until?: number }>(undefined);
+
+  // A custom block is not asked again (it may call the host) while nothing it reads has changed.
+  const kept = useRef(newKept(0, messages, provisionalEdits));
+  if (kept.current.messages !== messages || kept.current.provisionalEdits !== provisionalEdits)
+    kept.current = newKept(
+      kept.current.epoch + 1,
+      messages,
+      provisionalEdits,
+      kept.current.knownLate,
+    );
+
+  const draft = useMemo(() => {
+    if (!ready || stored?.inputs === inputs) return undefined;
+    const values = current?.values ?? NO_SIZES;
+    const missing = new Map<string, MeasureRequest>();
+    const measuring = MEASURE_HEIGHTS && (current?.passes ?? 0) < MAX_PASSES;
+    const late = new Map<string, MeasureRequest>();
+    const read = (kind: MeasureRequest["kind"], node: BlockNode, width: number) => {
+      const id = `${kind}:${node.path}:${width}`;
+      const block =
+        kind === "block" && holdsCustom(node) ? `${documentVersion}:${node.path}` : undefined;
+      const keepAs =
+        block === undefined
+          ? undefined
+          : `${width}:${blockReads(node, documentVersion, fonts, state)}`;
+      const { values: final, provisional, knownLate } = kept.current;
+      let value = keepAs === undefined ? undefined : final.get(keepAs);
+      if (value === undefined) {
+        value = values.get(id);
+        if (keepAs !== undefined) {
+          if (value === undefined) value = provisional.get(keepAs);
+          // A height read too early is used, and watched until the block settles.
+          else if (current!.late.has(id)) {
+            provisional.set(keepAs, value);
+            knownLate.set(keepAs, block!);
+          } else final.set(keepAs, value);
+          if (provisional.has(keepAs)) late.set(keepAs, { key: keepAs, kind, node, width });
+        }
+      }
+      if (value === undefined) {
+        const noWait = block !== undefined && [...knownLate.values()].includes(block);
+        if (measuring) missing.set(id, { key: id, kind, node, width, noWait });
+        return undefined;
+      }
+      return Number.isNaN(value) ? undefined : value;
+    };
+    const plan = planSlides({
+      document,
+      selection: state.switch,
+      tables: (id) => facts.get(id),
+      ...(MEASURE_HEIGHTS
+        ? {
+            measure: {
+              block: (node: BlockNode, width: number) =>
+                measurable(node, document.datasets) ? read("block", node, width) : undefined,
+              heading: (node: OkBlockNode, width: number) => read("heading", node, width),
+            },
+          }
+        : {}),
+    });
+    return { plan, missing: [...missing.values()], late: [...late.values()] };
+    // `inputs` stands for the document, the state and the facts.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [ready, inputs, current, stored]);
+
+  if (draft && draft.missing.length === 0) {
+    // Read while the old slide is still in the DOM.
+    const replaced = lateAsked.current || (stored && stored.version !== documentVersion);
+    const focused = replaced ? focusIn(root.current) : undefined;
+    held.current = focused && { element: focused };
+    setStored({
+      inputs,
+      version: documentVersion,
+      plan: draft.plan,
+      unread,
+      late: draft.late,
+      key,
+    });
+  }
+
+  const onMeasured = useCallback(
+    (measured: ReadonlyMap<string, number>, late: ReadonlySet<string>) => {
+      setSizes((prev) => {
+        const same = prev.inputs === inputs;
+        return {
+          inputs,
+          values: new Map([...(same ? prev.values : []), ...measured]),
+          late: new Set([...(same ? prev.late : []), ...late]),
+          passes: (same ? prev.passes : 0) + 1,
+        };
+      });
+    },
+    [inputs],
+  );
+
+  useReadinessHold("slides:plan", !ready || stored?.inputs !== inputs);
+
+  // A stale plan stays mounted while its replacement is made (a table refetching after a sort, a
+  // failing resolver). After an edit was saved it is drawn over the blocks of the new document, so
+  // that the forms open on the slide live on; a document without its blocks drops it, and so does print,
+  // which has no forms and must not clip new text in an old layout.
+  const stale = stored !== undefined && stored.version !== documentVersion;
+  const plan = useMemo(() => {
+    if (!stale) return stored?.plan;
+    return target === "print" ? undefined : rebase(stored.plan, document.root);
+  }, [stale, stored, document, target]);
+  const count = plan?.slides.length ?? 0;
+
+  // The renderer's ready timeout restarts with its generation, so the waits of all the measuring
+  // passes together must end before it does.
+  const readiness = buildGenerationKey({ version: documentVersion, mode, target, state, tier });
+  const deadline = useMemo(() => {
+    const timeout = normalizeTimeout(internals.readyTimeout);
+    return { at: fromNow(timeout * (1 - DEADLINE_MARGIN)), end: fromNow(timeout) };
+    // oxlint-disable-next-line react/exhaustive-deps -- `readiness` is what restarts the clock
+  }, [readiness]);
+
+  const announced = useRef<SlidePlan | undefined>(undefined);
+  useEffect(() => {
+    if (!plan || stale || announced.current === plan) return;
+    announced.current = plan;
+    for (const d of plan.diagnostics) report(d);
+  }, [plan, stale, report]);
+  useIsomorphicLayoutEffect(() => {
+    controller?.setSlideCount(count);
+    return () => controller?.setSlideCount(0);
+  }, [controller, count]);
+
+  // Clamped here only: `state.slide` is left as the host set it, except to follow a used control.
+  const asked = controller?.slide ?? currentSlide(state.slide);
+  const index = clampSlide(asked, count);
+  const followedPlan = useRef<SlidePlan | undefined>(undefined);
+  /** What the reader was on when late heights asked for a new plan, until that plan is drawn. */
+  const lateAnchor = useRef<LateFollow & { key: string; epoch: number }>(undefined);
+  const reading = useRef({ plan, index, asked, key: stored?.key });
+  useIsomorphicLayoutEffect(() => {
+    reading.current = { plan, index, asked, key: stored?.key };
+  });
+  const onLate = useCallback((heights: ReadonlyMap<string, number>) => {
+    const { epoch } = kept.current;
+    // As planned with: no new plan, only a render that drops the watchers.
+    if (!applyLate(kept.current, heights)) return setWatched((n) => n + 1);
+    const { plan: shown, index: at, asked: number, key: shownKey } = reading.current;
+    const item = shown?.slides[at]?.items[0];
+    if (item)
+      lateAnchor.current ??= {
+        path: item.node.path,
+        start: item.table?.start,
+        asked: number,
+        key: shownKey!,
+        epoch,
+      };
+    lateAsked.current = true;
+    setLateRevision((n) => n + 1);
+  }, []);
+  // After `setSlideCount` above: `goToSlide` clamps to it.
+  useIsomorphicLayoutEffect(() => {
+    // Nothing was planned yet: what there is to follow waits for the plan of the new document.
+    if (stale) return;
+    const replanned = followedPlan.current !== plan;
+    followedPlan.current = plan;
+    const element = root.current;
+    if (!element || !plan) return;
+    const use = usedControl(element);
+    // A host that did not take the pick, or a slide number that changed by itself: nothing to follow.
+    const live =
+      use && replanned && !use.followed && state.switch[use.id] === use.candidate ? use : undefined;
+    // Only for a plan that late heights alone asked for.
+    const anchor = replanned ? lateAnchor.current : undefined;
+    if (replanned) {
+      lateAnchor.current = undefined;
+      lateAsked.current = false;
+    }
+    const late =
+      target !== "print" && anchor?.key === stored!.key && anchor.epoch === kept.current.epoch
+        ? anchor
+        : undefined;
+    const moved = followTarget(plan.slides, index, asked, live, late);
+    // Against `asked`: a clamp that already draws that slide still has a number to report.
+    if (moved !== undefined && moved !== asked) controller?.goToSlide(moved);
+    if (held.current) held.current.until ??= moved ?? index;
+    // A used switch gives the focus to its new control itself.
+    if (live?.focus) held.current = undefined;
+    if (!use) return;
+    // Kept while the new control is not drawn yet, so that it can take the focus.
+    if (!live || moved === undefined || moved === index) forgetUsedControl(element);
+    else use.followed = true;
+  }, [plan, stale, index]);
+  // Focus that a late re-plan or another document took out of the deck with its element goes to the
+  // stage, so that the keys keep working. Focus that is anywhere else by now stays there. The document
+  // is asked, not the deck's shadow root: that one reads null for focus outside it. Focus lost in
+  // there reads as body.
+  useIsomorphicLayoutEffect(() => {
+    const { element, until } = held.current ?? {};
+    const deck = root.current;
+    if (!element || !deck) return;
+    if (element.isConnected) {
+      if (index === until) held.current = undefined;
+      return;
+    }
+    held.current = undefined;
+    const focused = deck.ownerDocument.activeElement;
+    if (focused && focused !== deck.ownerDocument.body) return;
+    deck.querySelector<HTMLElement>("[data-distill-slide-box]")?.focus({ preventScroll: true });
+  }, [plan, index]);
+  const numbers = sectionNumbers(document.root, mode, tier);
+  const deck = useMemo<SlidesDeckValue | undefined>(
+    () =>
+      plan && count > 0
+        ? { plan, stale, count, index, numbers, unread: stored!.unread }
+        : undefined,
+    [plan, stale, count, index, numbers, stored],
+  );
+
+  return (
+    <div ref={root} data-distill-slides={count} aria-busy={plan === undefined || undefined}>
+      {draft && draft.missing.length > 0 && (
+        <MeasureStage
+          requests={draft.missing}
+          numbers={sectionNumbers(document.root, mode, "wide")}
+          deadline={deadline}
+          onMeasured={onMeasured}
+        />
+      )}
+      {stored?.version === documentVersion && (
+        <LateWatchers
+          // A batch still waiting for its frame goes with the heights it was for.
+          key={kept.current.epoch}
+          // Only blocks still read as they were: a watched block draws the current state.
+          requests={stored.late.filter(
+            (r) =>
+              kept.current.provisional.has(r.key) &&
+              r.key === `${r.width}:${blockReads(r.node, documentVersion, fonts, state)}`,
+          )}
+          numbers={sectionNumbers(document.root, mode, "wide")}
+          onBatch={onLate}
+        />
+      )}
+      <SlidesPrintMount planned={plan !== undefined} />
+      {target !== "print" && <PrepareChartColors />}
+      {plan === undefined && <Skeleton height={320} />}
+      {deck && (
+        <SlidesDeckContext.Provider value={deck}>
+          {target === "print" ? (
+            <SlidePrintPage>
+              {deck.plan.slides.map((_, i) => (
+                <Slide key={i} index={i} />
+              ))}
+            </SlidePrintPage>
+          ) : (
+            <>
+              <Scaled>
+                <Slide key={index} index={index} />
+              </Scaled>
+              <SlidesUi />
+            </>
+          )}
+        </SlidesDeckContext.Provider>
+      )}
+    </div>
+  );
+}

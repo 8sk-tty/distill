@@ -422,6 +422,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     );
     const slides = useSlidesController({
       enabled: mode === "slides" && effectiveTarget === "screen",
+      onScreen: mode === "slides" && target !== "print",
       rootRef,
       slide: state.slide,
       setSlide,
@@ -502,20 +503,20 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       renderPrintTree: () =>
         ctx ? <PrintCopy mode={mode === "slides" ? "slides" : "report"} purpose="print" /> : null,
     });
-    const { startPresenting, stopPresenting, goToSlide } = slides;
+    const { stopPresenting } = slides;
+    const { startPresenting, goToSlide } = slides.handle;
     useImperativeHandle(
       ref,
       () => ({ print: pipeline.print, getState, startPresenting, stopPresenting, goToSlide }),
       [startPresenting, stopPresenting, goToSlide, pipeline.print, getState],
     );
 
-    const generationKey = buildGenerationKey({
-      version,
-      mode,
-      target: effectiveTarget,
-      state,
-      tier,
-    });
+    const pagePreview =
+      props.pagePreview === true && mode === "report" && effectiveTarget === "screen";
+    // Turning the preview on after ready starts a new generation, which waits for its copy.
+    const generationKey =
+      buildGenerationKey({ version, mode, target: effectiveTarget, state, tier }) +
+      (pagePreview ? "|preview" : "");
     // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.
     const retryLabel = messages.retry;
     const uiMessages = useMemo(() => ({ retry: retryLabel }), [retryLabel]);
@@ -524,11 +525,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       ctx && doc ? (
         <>
           <SlidesControllerContext.Provider value={slides}>
-            <PagePreview
-              enabled={
-                props.pagePreview === true && mode === "report" && effectiveTarget === "screen"
-              }
-            >
+            <PagePreview enabled={pagePreview}>
               <RendererBody />
             </PagePreview>
           </SlidesControllerContext.Provider>

@@ -417,10 +417,13 @@ export interface DistillHandle {
   /** Runs the print pipeline (design ch.7). Resolves after the print dialog closes. */
   print(): Promise<void>;
   getState(): DistillState;
-  /** Starts presenting slides (full screen when the browser allows it). `mode: "slides"` only. */
+  /**
+   * Starts presenting slides (full screen when the browser allows it). `mode: "slides"` only.
+   * While an edit form of the deck holds an unsaved draft it focuses the changed field instead.
+   */
   startPresenting(): Promise<void>;
   stopPresenting(): void;
-  /** Moves to a slide (0-based), clamped to the slides there are. */
+  /** Moves to a slide (0-based), clamped to the slides there are. An unsaved draft holds it the same way. */
   goToSlide(index: number): void;
 }
 

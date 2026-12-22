@@ -34,6 +34,7 @@ export function TableRoot({
   width,
   reportSettled,
   messages,
+  retryable,
   children,
 }: {
   next: SettleStatus | undefined;
@@ -44,6 +45,8 @@ export function TableRoot({
   reportSettled(status: SettleStatus): void;
   /** For the announcement after a retry (ref tables only). */
   messages?: Pick<Messages, "loading" | "error"> | undefined;
+  /** A table that offers a retry although its `data` is not of kind "ref" (a slide reads it whole). */
+  retryable?: boolean | undefined;
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -59,7 +62,7 @@ export function TableRoot({
     rootRef.current?.setAttribute(SETTLED_ATTR, status);
     reportSettled(status);
   }, [reportSettled, resetKey, next, data, width]);
-  const retry = useRetryAnnouncement(rootRef, data, messages);
+  const retry = useRetryAnnouncement(rootRef, data, messages, retryable);
   // Only a ref table can fail after it was drawn (m3.md 3.19): the others get no live region.
   if (!retry) return <div ref={rootRef}>{children}</div>;
   return (
@@ -104,6 +107,7 @@ function useRetryAnnouncement(
   rootRef: { current: HTMLDivElement | null },
   data: unknown,
   messages: Pick<Messages, "loading" | "error"> | undefined,
+  retryable: boolean | undefined,
 ):
   | {
       note: string;
@@ -111,7 +115,7 @@ function useRetryAnnouncement(
       onBlur(event: FocusEvent<HTMLElement>): void;
     }
   | undefined {
-  const ref = isRef(data);
+  const ref = retryable || isRef(data);
   const [note, setNote] = useState("");
   // `data` of the press: the note is judged on the first state after it, never on the stale failure.
   const pressed = useRef<{ data: unknown } | null>(null);

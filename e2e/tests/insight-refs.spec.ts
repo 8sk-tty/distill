@@ -1,6 +1,6 @@
 // M3 T6 e2e: the insight's `refs` (m3.md 3.18) are buttons that reveal their target: they open every closed collapsible
 // section on the way (outermost first, accordion siblings closed), scroll, and move focus to the target's heading.
-// The document is built here and served through `docUrl` (like fixtures `unsupportedChartUrl`), so it is not a sample.
+// The document is built here and served through `docUrl` and `page.route`, so it is not a sample.
 //   ins           insight at the top, refs to every target below
 //   outer (closed) > inner (closed) > deep        a nested closed path
 //   acc-a (open, group "g") > ins-acc, acc-a-text   the second insight lives in the member that closes

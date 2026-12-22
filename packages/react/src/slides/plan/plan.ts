@@ -2,7 +2,7 @@
 // facts and the measured heights. `when` (M5) does not exist yet, so no rule depends on it.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { areaHeight, type Pager } from "./paginate.ts";
-import { cellHeight } from "./rows.ts";
+import { cellHeight, controlsHeight } from "./rows.ts";
 import { stackGap } from "./heights.ts";
 import { applyTemplate, paginate } from "./templates.ts";
 import {
@@ -34,12 +34,16 @@ interface Group {
   entries: Entry[];
   /** The section and the wrappers that end with it: their notes go below its last row. */
   tail: OkBlockNode[];
+  /** Switches whose controls go above the section's heading, innermost first. */
+  switches?: OkBlockNode[];
 }
 
 /** How the blocks being walked were reached. */
 interface Walk {
   /** A switch candidate: page breaks do nothing. */
   noBreaks?: boolean;
+  /** Switches that opened the wrapper being walked: the first thing it gives takes their controls. */
+  controls?: OkBlockNode[];
 }
 
 function groupsOf(root: BlockNode, selection: Selection): Group[] {
@@ -68,6 +72,7 @@ function groupsOf(root: BlockNode, selection: Selection): Group[] {
       if (!found) continue;
       const { node, switches } = found;
       const noBreaks = how.noBreaks || switches.length > 0;
+      const opened = how.controls?.splice(0) ?? [];
       if (isSection(node)) {
         close();
         const children = sequence(node.children);
@@ -77,6 +82,7 @@ function groupsOf(root: BlockNode, selection: Selection): Group[] {
             ? children.flatMap((e) => (e === "break" ? [] : { ...e, noBreaks }))
             : children,
           tail: [node, ...switches],
+          switches: [...switches, ...opened],
         });
       } else if (node.status === "ok" && holdsSection(node, selection)) {
         const column = node.block.type === "stack" && !isHorizontal(node);
@@ -95,9 +101,14 @@ function groupsOf(root: BlockNode, selection: Selection): Group[] {
         });
         const groupCount = groups.length;
         const from = loose.length;
-        walk(children, { noBreaks });
+        walk(children, { noBreaks, controls: [...switches, ...opened] });
         footnote([node, ...switches], groups.length > groupCount ? 0 : from);
-      } else loose.push(noBreaks ? { ...entry, noBreaks } : entry);
+      } else
+        loose.push({
+          ...entry,
+          ...(noBreaks ? { noBreaks } : {}),
+          ...(opened.length > 0 ? { switches: opened } : {}),
+        });
     }
   };
   if (isTopDrawn(root)) walk([{ node: root }], {});
@@ -162,14 +173,16 @@ export function planSlides(input: PlanInput): SlidePlan {
   const slides: PlannedSlide[] = [];
   const applied = new Set<BlockNode>();
 
-  for (const [group, { section, entries, tail }] of groupsOf(document.root, selection).entries()) {
+  for (const [group, found] of groupsOf(document.root, selection).entries()) {
+    const { section, entries, tail, switches = [] } = found;
+    const head = controlsHeight(switches);
     const template = section && (templateOf(section) as SlideTemplate | undefined);
     let pager: Pager | false = false;
     if (section && template)
-      pager = applyTemplate(template, section, entries, input, document.meta, tail);
+      pager = applyTemplate(template, section, entries, input, document.meta, tail, head);
     const templated = pager !== false;
     if (templated) applied.add(section!);
-    pager ||= paginate(entries, input, tail);
+    pager ||= paginate(entries, input, tail, head);
     pager.expandCharts();
 
     const drafts = pager.drafts.filter((d, i) => d.items.length > 0 || (i === 0 && !d.titleArea));
@@ -181,7 +194,9 @@ export function planSlides(input: PlanInput): SlidePlan {
         part: i + 1,
         total: drafts.length,
         titleArea: draft.titleArea,
+        ...(i === 0 && switches.length > 0 ? { switches } : {}),
         items: draft.items,
+        ...(draft.items.length === 0 ? { footers: tail } : {}),
       }),
     );
   }
@@ -212,7 +227,7 @@ export function overflowAfterRender(
     plan.slides.flatMap((slide) => slide.items.filter((i) => i.overflow).map((i) => i.node)),
   );
   const clipped = new Map<BlockNode, SlideDiagnostic>();
-  for (const { items, titleArea } of plan.slides)
+  for (const { items, titleArea, switches = [] } of plan.slides)
     for (const item of items) {
       if (reported.has(item.node)) continue;
       const bottom = item.y + actualHeight(item) + item.footerHeight;
@@ -220,7 +235,8 @@ export function overflowAfterRender(
       const under = items.filter(
         (o) => o.y > item.y && o.x < item.x + item.width && item.x < o.x + o.width,
       );
-      const limit = Math.min(areaHeight(titleArea), ...under.map((o) => o.y - o.headingHeight));
+      const area = areaHeight(titleArea, controlsHeight(switches));
+      const limit = Math.min(area, ...under.map((o) => o.y - o.headingHeight));
       if (bottom > limit)
         clipped.set(
           item.node,

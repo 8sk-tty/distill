@@ -10,7 +10,8 @@ import { referenceLineLabel, type AxisId } from "./plan.ts";
 /** Where an annotation's text sits against its mark: it starts / ends at the plot's first / last category. */
 export type TextAnchor = "start" | "middle" | "end";
 
-const halo = (colors: ChartThemeColors) =>
+/** A card-coloured outline that keeps text readable over gridlines and marks. */
+export const halo = (colors: ChartThemeColors) =>
   ({ stroke: colors.card.color, strokeWidth: 3, paintOrder: "stroke" }) as const;
 
 export function referenceLineElements(
@@ -45,7 +46,7 @@ export function referenceLineElements(
       strokeWidth: 1.5,
       // A line outside an explicit min / max never gets here (`planMarks` skips it), so what is left either lies
       // inside the domain or sits beyond the data on an axis side that is open: the axis grows to it. "discard"
-      // would drop a target line above or below the data.
+      // would drop a target line above or below the data. The same goes for x on a scatter, whose x axis is numeric.
       ifOverflow: "extendDomain",
       label,
     } as const;
@@ -76,7 +77,7 @@ interface MarkShape {
 }
 
 /** The mark of an annotation on a series: a ringed dot, with the text above it or a number badge above it. */
-function pointShape({ text, n, anchor, colors }: MarkShape) {
+export function pointShape({ text, n, anchor, colors }: MarkShape) {
   return function PointMark(props: { cx?: number; cy?: number }) {
     const { cx, cy } = props;
     if (cx === undefined || cy === undefined) return <g />;

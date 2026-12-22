@@ -52,7 +52,7 @@ describe("decideChartView with everything hidden", () => {
   test("empty, error and unsupported win over it", () => {
     const empty = { kind: "inline", status: "empty", columns: monthColumns, rows: [] } as never;
     expect(decideChartView({ chartType: "bar", data: empty, allHidden: true }).view).toBe("empty");
-    expect(decideChartView({ chartType: "scatter", data, allHidden: true }).view).toBe("error");
+    expect(decideChartView({ chartType: "radar", data, allHidden: true }).view).toBe("error");
   });
 });
 

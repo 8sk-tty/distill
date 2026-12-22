@@ -1,5 +1,5 @@
-// Printed slides use the 12-column grid (m4.md 3.1), and a printed chart has a fixed pixel size:
-// every chart must be no wider than the cell it is in.
+// Printed slides use the 12-column grid (m4.md 3.1) on the fixed 1280 px stage (3.6), and a printed
+// chart has a fixed pixel size: every chart must be no wider than the cell it is in.
 import { expect, test } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
@@ -61,23 +61,23 @@ const DOC = {
   },
 };
 
-/** The A4 content box the printed charts are sized for (CONTENT_WIDTH_PX in the library). */
-const PAPER_WIDTH = 702;
+/** The slide stage, which is also the printed page (m4.md 3.6). */
+const SLIDE_WIDTH = 1280;
 
-test("charts on a printed slide stay inside their cells at paper width", async ({ page }) => {
+test("charts on a printed slide stay inside their cells", async ({ page }) => {
   await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
-  const url = e2eUrl("clean/pie-chart", { mode: "slides", target: "print", width: PAPER_WIDTH });
+  const url = e2eUrl("clean/pie-chart", { mode: "slides", target: "print", width: SLIDE_WIDTH });
   await page.goto(`${url}&docUrl=${encodeURIComponent(DOC_PATH)}`);
   const root = page.locator("[data-distill-root]");
   await expect(root).toHaveAttribute("data-distill-ready", "true");
-  expect((await root.boundingBox())!.width).toBe(PAPER_WIDTH);
+  expect((await root.boundingBox())!.width).toBe(SLIDE_WIDTH);
   const charts = root.locator("svg.recharts-surface");
   await expect(charts).toHaveCount(17);
   const boxes = await charts.evaluateAll((all) =>
     all.map((svg) => {
       const frame = svg.closest("[data-distill-block]") as HTMLElement;
       const cell = frame.parentElement as HTMLElement;
-      const page = svg.closest("[data-distill-root]") as HTMLElement;
+      const slide = svg.closest("[data-distill-slide]") as HTMLElement;
       const box = svg.getBoundingClientRect();
       return {
         left: box.left,
@@ -85,13 +85,14 @@ test("charts on a printed slide stay inside their cells at paper width", async (
         top: box.top,
         bottom: box.bottom,
         pastCell: box.right - cell.getBoundingClientRect().right,
-        ofCell: box.width / cell.getBoundingClientRect().width,
-        pastRoot: box.right - page.getBoundingClientRect().right,
+        // the card's padding and border take 34 px of the cell
+        filled: box.width / (frame.getBoundingClientRect().width - 34),
+        pastSlide: box.right - slide.getBoundingClientRect().right,
       };
     }),
   );
   expect(Math.max(...boxes.map((b) => Math.round(b.pastCell)))).toBeLessThanOrEqual(0);
-  expect(Math.max(...boxes.map((b) => Math.round(b.pastRoot)))).toBeLessThanOrEqual(0);
+  expect(Math.max(...boxes.map((b) => Math.round(b.pastSlide)))).toBeLessThanOrEqual(0);
   const overlapping = boxes.flatMap((a, i) =>
     boxes
       .slice(i + 1)
@@ -104,6 +105,7 @@ test("charts on a printed slide stay inside their cells at paper width", async (
       ),
   );
   expect(overlapping).toEqual([]);
-  // no chart is much narrower than its cell (rounding a share down to a whole span made it half)
-  expect(Math.min(...boxes.map((b) => b.ofCell))).toBeGreaterThan(0.8);
+  // every chart has the width of its card: not rounded down to a whole span, not the A4 paper width
+  expect(Math.min(...boxes.map((b) => b.filled))).toBeGreaterThan(0.95);
+  expect(Math.max(...boxes.map((b) => b.filled))).toBeLessThan(1.01);
 });

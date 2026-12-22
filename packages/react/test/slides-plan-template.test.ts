@@ -39,6 +39,20 @@ describe("cover", () => {
   });
 });
 
+describe("cover without children", () => {
+  test("the slide keeps the notes of the section and of its wrappers", () => {
+    const cover = section("s", [], { ...template("cover"), source: "a" });
+    const [slide] = plan([stack("w", "vertical", [cover], { source: "b" })]).slides;
+    expect(slide!.items).toEqual([]);
+    expect(slide!.footers!.map(idOf)).toEqual(["s", "w", "root"]);
+  });
+
+  test("notes that go under a child are not on the slide itself", () => {
+    const [slide] = plan([section("s", [md("a")], template("cover"))]).slides;
+    expect(slide!.footers).toBeUndefined();
+  });
+});
+
 describe("hero", () => {
   test("the first child fills the area; the rest go to a default continuation", () => {
     const result = plan(

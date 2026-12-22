@@ -1,6 +1,6 @@
 // Shared by the table tests of M3 (grouping, conditional formats, row detail, density / dir): renders the `Table`
 // block to a string with a hand-made environment and render context, for the three data kinds.
-import type { ComponentProps, ReactElement } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
@@ -37,6 +37,7 @@ export interface TableTestProps {
   conditionalFormats?: unknown[];
   rowDetail?: { columns: readonly string[]; print?: "hide" | "expanded" };
   mobile?: "cards" | "scroll";
+  sparklines?: { key: string; label?: string; columns: string[]; kind?: "line" | "bar" }[];
 }
 
 export interface RenderOptions {
@@ -52,6 +53,12 @@ export interface RenderOptions {
   datasetType?: "inline" | "ref";
   /** Replaces what the render context says about filters (the dataset id that is filtered). */
   filtered?: boolean;
+  /** The developer turned CSV export on. */
+  csvExport?: boolean;
+  /** Grid span of the block (default 12). */
+  span?: number;
+  /** Draws another table component (the slide table) in the same environment. */
+  component?: (props: ComponentProps<typeof Table>) => ReactNode;
 }
 
 export function render(
@@ -60,7 +67,7 @@ export function render(
   options: RenderOptions = {},
 ): string {
   const env: BlockEnvironment = {
-    width: { kind: "grid", span: 12 },
+    width: { kind: "grid", span: options.span ?? 12 },
     scrollElement: options.scrollElement,
     messages: allMessages.en,
     ...ENV_V03_DEFAULTS,
@@ -77,9 +84,10 @@ export function render(
     format,
     reportSettled: () => {},
   };
+  const Component = options.component ?? Table;
   const table: ReactElement = (
     <BlockEnvironmentContext.Provider value={env}>
-      <Table {...(blockProps as unknown as ComponentProps<typeof Table>)} />
+      <Component {...(blockProps as unknown as ComponentProps<typeof Table>)} />
     </BlockEnvironmentContext.Provider>
   );
   const context = {
@@ -94,6 +102,7 @@ export function render(
     },
     state: options.filtered ? { filters: { f: "east" } } : {},
     report: (d: RendererDiagnostic) => options.reported?.push(d),
+    csvExport: options.csvExport === true,
   } as unknown as RenderContextValue;
   return renderToString(<RenderContext.Provider value={context}>{table}</RenderContext.Provider>);
 }

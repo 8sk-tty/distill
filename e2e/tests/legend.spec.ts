@@ -135,7 +135,7 @@ test("axe: the legend and the figure have no violations", async ({ page }) => {
 });
 
 // m3.md 3.10: rows that cannot be slices (null, 0, negative, not a number) are left out and reported once as
-// `chart_value_skipped`. The sample is served with three such rows (docUrl, like fixtures `unsupportedChartUrl`).
+// `chart_value_skipped`. The sample is served with three such rows (`docUrl` and `page.route`).
 test("rows left out of a pie are reported once as chart_value_skipped, and the other slices are still drawn", async ({
   page,
 }) => {
