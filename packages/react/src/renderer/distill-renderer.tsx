@@ -53,6 +53,7 @@ import {
   type StaticEmitState,
   type VersionedReporter,
 } from "./diagnostics.ts";
+import { useChartSupports } from "../blocks/chart/registry.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import type { RendererInternals } from "./internals.ts";
 import { PrintCopy } from "./print-copy.tsx";
@@ -284,10 +285,11 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     );
     const onReady = useCallback((info: { errors: number }) => latest.current.onReady?.(info), []);
 
+    const supports = useChartSupports();
     // R2: parser + capability diagnostics, emitted once per (document, effective mode), in one effect.
     const capability = useMemo(
-      () => (doc ? analyzeCapabilities(doc, mode, registry.custom, tier) : undefined),
-      [doc, mode, registry, tier],
+      () => (doc ? analyzeCapabilities(doc, mode, registry.custom, tier, supports) : undefined),
+      [doc, mode, registry, tier, supports],
     );
     const emittedRef = useRef<StaticEmitState | undefined>(undefined);
     useEffect(() => {

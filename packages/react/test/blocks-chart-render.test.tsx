@@ -144,10 +144,16 @@ describe("chart block markup (server render)", () => {
     expect(html).not.toContain("recharts-bar");
     expect(html).not.toContain('data-distill-settled="success"');
   });
-  test("screen report renders on the server without window access: a fixed-height responsive box, not settled", () => {
+  // The adapter is mounted only once the Renderer has measured the drawing region (m6.md 3.1), so the server sends the
+  // figure, its name and the legend, and no chart. What is drawn is checked in print markup and in e2e.
+  test("screen report renders on the server without window access: the named figure and the legend, no chart, not settled", () => {
     const html = render({ mode: "report", target: "screen", tier: "narrow" });
-    expect(html).toContain("recharts-responsive-container");
-    expect(html).toContain("height:240px");
+    expect(html).toContain("data-distill-chart-plot");
+    expect(html).toContain('role="img"');
+    expect(html).toContain("aria-label=");
+    expect(html).toContain("min-height:240px");
+    expect(html).toContain("売上");
+    expect(html).not.toContain("recharts");
     expect(html).not.toContain("data-distill-settled");
   });
   test("empty data → empty message and data-distill-settled=empty", () => {

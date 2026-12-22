@@ -4,7 +4,8 @@
 // chart filling a frame whose height is definite (the C2 min-height contract). Two axes in a zoomed-out print column are
 // in pages.spec.ts. The numbered list at 390 px is in mobile/charts.spec.ts and
 // the direction of the chart interior in rtl.spec.ts. The rules themselves are unit tests (blocks-chart-*.test.tsx): the
-// print-target markup has no SVG, so what is drawn is only visible here.
+// print-target markup has no SVG, so what is drawn is only visible here. So is the print CSS that scales a chart down in a
+// narrow host page (samples/clean/pie-chart.json too).
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
@@ -281,4 +282,38 @@ test.describe("an axis with only one bound", () => {
     expect(d.values.every((v) => Number.isInteger(v) && v % 10 === 0)).toBe(true);
     expect(d.labels.some((t) => t.includes("."))).toBe(false);
   });
+});
+
+// A host page narrower than the fixed A4 chart width (its own margins or sidebar): styles/print/chart.css scales the
+// drawing down to its box. The rule names the elements between the plot box and the SVG, so only a browser sees it.
+test.describe("print in a narrow host: charts scale down to their box", () => {
+  for (const sample of ["clean/m3-charts", "clean/pie-chart"]) {
+    test(sample, async ({ page }) => {
+      await page.goto(`${e2eUrl(sample, { width: 1280 })}&target=print`);
+      await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
+        timeout: 30_000,
+      });
+      await page.addStyleTag({ content: `${ROOT} { width: 420px !important; }` });
+      await page.emulateMedia({ media: "print" });
+      const charts = await page.locator("[data-distill-chart-plot]").evaluateAll((plots) =>
+        plots.map((plot) => {
+          const svg = plot.querySelector("svg.recharts-surface")!;
+          const drawn = svg.getBoundingClientRect();
+          const view = svg.getAttribute("viewBox")!.split(" ").map(Number);
+          return {
+            overflow: drawn.right - plot.closest("section")!.getBoundingClientRect().right,
+            width: drawn.width,
+            natural: view[2]!,
+            distortion: drawn.width / drawn.height / (view[2]! / view[3]!),
+          };
+        }),
+      );
+      expect(charts.length).toBeGreaterThan(0);
+      for (const chart of charts) {
+        expect(chart.width, "narrower than it was drawn").toBeLessThan(chart.natural);
+        expect(chart.overflow, "inside its card").toBeLessThanOrEqual(0);
+        expect(Math.abs(chart.distortion - 1), "aspect ratio kept").toBeLessThan(0.02);
+      }
+    });
+  }
 });

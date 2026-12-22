@@ -8,7 +8,8 @@ import {
   pieColorIndices,
   pieSkippedDiagnostic,
 } from "../src/blocks/chart/pie-logic.ts";
-import { decideChartView, isSupportedChartType, seriesColor } from "../src/blocks/chart/logic.ts";
+import { decideChartView, seriesColor } from "../src/blocks/chart/logic.ts";
+import { rechartsSupports } from "../src/blocks/chart/registry.ts";
 import { createFormatters, getMessages } from "../src/i18n/index.ts";
 import { legendButtons, regionColumns, regionRows, renderChart } from "./chart-render-helper.tsx";
 
@@ -34,10 +35,10 @@ const donutProps = {
 };
 
 describe("pie / donut are supported chart types", () => {
-  test("isSupportedChartType and decideChartView accept them", () => {
-    expect(isSupportedChartType("pie")).toBe(true);
-    expect(isSupportedChartType("donut")).toBe(true);
-    expect(isSupportedChartType("scatter")).toBe(false);
+  test("the built-in adapter and decideChartView accept them", () => {
+    expect(rechartsSupports("pie")).toBe(true);
+    expect(rechartsSupports("donut")).toBe(true);
+    expect(rechartsSupports("scatter")).toBe(false);
     const data = {
       kind: "inline",
       status: "ready",

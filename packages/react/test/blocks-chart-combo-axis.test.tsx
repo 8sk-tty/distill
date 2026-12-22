@@ -2,6 +2,7 @@
 // axis + type. react-dom/server draws no SVG (A2), so the rules live in a pure plan (`planSeries`) that the plot only
 // renders; the plan is asserted here, and the drawn picture (axes on both sides, the tooltip) in e2e/tests/charts-ii.spec.ts.
 import { describe, expect, test } from "bun:test";
+import { THEME_COLORS } from "../src/blocks/chart/colors.ts";
 import {
   axisOf,
   domainOf,
@@ -244,6 +245,7 @@ describe("the tooltip shows each series with its own format (also on the seconda
       tier: "wide",
       formatX: String,
       formatValue: (v, field) => `${field}=${String(v)}`,
+      colors: THEME_COLORS,
     });
     const formatter = (el.props as { formatter: (v: unknown, n: unknown, item: unknown) => string })
       .formatter;

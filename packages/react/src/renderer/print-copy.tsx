@@ -11,6 +11,7 @@ import {
   type RendererInternals,
 } from "./internals.ts";
 import { RenderContext, useRenderContext } from "./context.ts";
+import { useChartSupports } from "../blocks/chart/registry.ts";
 import { analyzeCapabilities, timeoutDiagnostics } from "./diagnostics.ts";
 import { buildGenerationKey } from "./stability.ts";
 
@@ -80,13 +81,15 @@ export function PrintCopy({ mode, purpose }: PrintCopyProps) {
     },
     [ctx],
   );
+  const supports = useChartSupports();
   // The copy shows blocks that are visible only in its mode, which the screen's diagnostics
   // (computed for its own mode) never saw. report() drops what the screen already sent.
   // oxlint-disable react/exhaustive-deps -- the fields that are read are the dependencies; `ctx` itself is a new object on every render
   useEffect(() => {
-    for (const d of analyzeCapabilities(ctx.document, mode, ctx.registry.custom).diagnostics)
-      ctx.report(d);
-  }, [ctx.document, ctx.registry, ctx.report, mode]);
+    const { custom } = ctx.registry;
+    const found = analyzeCapabilities(ctx.document, mode, custom, undefined, supports);
+    for (const d of found.diagnostics) ctx.report(d);
+  }, [ctx.document, ctx.registry, ctx.report, mode, supports]);
   // oxlint-enable react/exhaustive-deps
   return (
     <div

@@ -4,10 +4,10 @@
 // hidden (`visuallyHidden`), so the text stays in the accessibility tree. Outside the figure box, so it follows the
 // root direction like the legend.
 import type { Messages } from "../../i18n/messages-type.ts";
-import type { AnnotationPlan } from "./plan.ts";
+import type { ChartMarks } from "./adapter.ts";
 
 export function AnnotationList(props: {
-  annotations: readonly AnnotationPlan[];
+  annotations: ChartMarks["annotations"];
   messages: Pick<Messages, "annotationsLabel">;
   /** The figure draws the text itself: keep the list for assistive technology only. */
   visuallyHidden?: boolean;
