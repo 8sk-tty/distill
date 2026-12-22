@@ -68,7 +68,7 @@ export function ScreenToc(): ReactNode {
   }, [press, state, blockDomId]);
   if (items.length === 0) return null;
   return (
-    <nav data-distill-toc="" aria-label={ctx.messages.tocTitle}>
+    <nav data-distill-toc="" className="ds:mb-6" aria-label={ctx.messages.tocTitle}>
       <TocList items={items}>
         {(item) => (
           <button

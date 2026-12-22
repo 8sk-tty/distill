@@ -135,6 +135,16 @@ describe("tocItems", () => {
     expect(items([sw("hide")])).toEqual([]);
   });
 
+  test("a missing switch state (untyped host) falls back to the default candidate", () => {
+    const sw = {
+      id: "sw",
+      type: "switch",
+      props: { control: "tabs", printAs: "current" },
+      children: [section("a", "A", [md("t")])],
+    };
+    expect(items([sw], { switchState: undefined })).toEqual(["1:1 A"]);
+  });
+
   test("sections inside a stack are listed", () => {
     const doc = [{ id: "st", type: "stack", children: [section("a", "A", [md("t")])] }];
     expect(items(doc)).toEqual(["1:1 A"]);

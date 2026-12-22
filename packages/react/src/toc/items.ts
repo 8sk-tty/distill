@@ -29,8 +29,8 @@ export interface TocOptions {
   mode: "report";
   tier: Tier;
   tocDepth: number;
-  /** `state.switch`: the chosen candidate of each switch. */
-  switchState: Readonly<Record<string, string>>;
+  /** `state.switch`: the chosen candidate of each switch. An untyped host may leave it out. */
+  switchState: Readonly<Record<string, string>> | undefined;
 }
 
 export function tocItems(root: BlockNode, options: TocOptions): TocItem[] {
@@ -59,7 +59,8 @@ export function tocItems(root: BlockNode, options: TocOptions): TocItem[] {
         tier,
         isStatic: true,
         props: block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
-        stateId: Object.hasOwn(switchState, block.id) ? switchState[block.id] : undefined,
+        stateId:
+          switchState && Object.hasOwn(switchState, block.id) ? switchState[block.id] : undefined,
       });
       children = output?.plan.cells.map((cell) => cell.candidate.node) ?? [];
     } else if (block.type === "grid" || block.type === "section") {
