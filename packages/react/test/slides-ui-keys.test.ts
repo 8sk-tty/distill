@@ -12,7 +12,7 @@ const press = (key: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   defaultPrevented: false,
   ...extra,
 });
-const plain = { editable: false, interactive: false, tablist: false };
+const plain = { editable: false, interactive: false, tablist: false, scroller: false };
 
 /** An element inside something the selector names; `closest` itself is the browser's. */
 const inside = (part: string) => ({
@@ -53,6 +53,25 @@ describe("keyAction", () => {
     ]) {
       expect(keyAction(press("ArrowRight", extra), plain)).toBeUndefined();
     }
+  });
+
+  test("leaves Left and Right to a box that scrolls sideways", () => {
+    const scroller = { ...plain, scroller: true };
+    expect(keyAction(press("ArrowLeft"), scroller)).toBeUndefined();
+    expect(keyAction(press("ArrowRight"), scroller)).toBeUndefined();
+    expect(keyAction(press("PageDown"), scroller)).toBe("next");
+    expect(keyAction(press("End"), scroller)).toBe("last");
+    const box = (scrollWidth: number, own = true) =>
+      keyContext({
+        closest: () => null,
+        matches: (() => own) as unknown as Element["matches"],
+        scrollWidth,
+        clientWidth: 100,
+      }).scroller;
+    expect(box(200)).toBe(true);
+    // All of it in view, or focus on something else.
+    expect(box(100)).toBe(false);
+    expect(box(200, false)).toBe(false);
   });
 
   test("leaves Space to a focused control and does not repeat the toggles", () => {

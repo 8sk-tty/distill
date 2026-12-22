@@ -1,9 +1,10 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { ATTR, type ContainerComponentProps } from "../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
+import { holdDraft } from "../slides/ui/draft-guard.ts";
 import { breakAttributes, switchCellKey } from "./section-breaks.ts";
 import { useBlockHeadingLevel } from "./section-heading.ts";
 import {
@@ -39,6 +40,7 @@ interface SwitchProps {
 export function Switch({ block, childNodes, renderChild }: ContainerComponentProps<SwitchProps>) {
   const ctx = useRenderContext();
   const env = useBlockEnvironment();
+  const own = useRef<HTMLDivElement>(null);
   // Unique per renderer instance (the offscreen print tree can mount the same block ids): useId + block id.
   const choiceBase = `${useId()}-${block.id}`;
   const Heading = `h${useBlockHeadingLevel()}` as const;
@@ -73,7 +75,12 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
       label,
       items: candidates.map((c) => ({ id: c.id, label: c.label })),
       value: selected.id,
-      onChange: (id: string) => ctx.setSwitch(block.id, id),
+      onChange: (id: string) => {
+        // On a slide another candidate is another plan, which may take an open edit form away.
+        if (ctx.mode === "slides" && holdDraft(own.current?.closest("[data-distill-slides]")))
+          return;
+        ctx.setSwitch(block.id, id);
+      },
     };
     top = plan.top === "tabs" ? <Tabs {...choice} id={choiceBase} /> : <Select {...choice} />;
   } else if (plan.top === "current") {
@@ -86,6 +93,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
 
   return (
     <div
+      ref={own}
       style={{
         display: "flex",
         flexDirection: "column",

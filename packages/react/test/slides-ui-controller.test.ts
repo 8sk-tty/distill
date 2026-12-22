@@ -14,6 +14,7 @@ function controllerOf(args: Partial<SlidesControllerArgs> = {}) {
   const Probe = () => {
     found = useSlidesController({
       enabled: true,
+      onScreen: true,
       rootRef: { current: null },
       slide: 0,
       setSlide: (index) => sent.push(index),

@@ -28,6 +28,8 @@ export interface KeyContext {
   interactive: boolean;
   /** Focus is in a row of tabs (a switch on a slide): the keys the tabs use belong to it. */
   tablist: boolean;
+  /** Focus is on a box that scrolls sideways (a wide heatmap or table): Left and Right scroll it. */
+  scroller: boolean;
 }
 
 // The form's buttons count too: keys inside an open form belong to it, changed or not.
@@ -38,11 +40,21 @@ const INTERACTIVE = 'button, a[href], summary, [role="button"], [role="menuitem"
 // The keys a row of tabs moves with (ui/choice-keys.ts), and Space, which its buttons take.
 const TAB_KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End", " "]);
 
-export function keyContext(element: Pick<Element, "closest"> | null): KeyContext {
+const SCROLLER = "[data-distill-chart-scroller], [data-distill-table-scroller]";
+const SCROLL_KEYS = new Set(["ArrowLeft", "ArrowRight"]);
+
+type Focused = Pick<Element, "closest"> &
+  Partial<Pick<Element, "matches" | "scrollWidth" | "clientWidth">>;
+
+export function keyContext(element: Focused | null): KeyContext {
   return {
     editable: element?.closest(EDITABLE) != null,
     interactive: element?.closest(INTERACTIVE) != null,
     tablist: element?.closest('[role="tablist"]') != null,
+    // The box of a table takes the focus also when all of it is in view.
+    scroller:
+      element?.matches?.(SCROLLER) === true &&
+      (element.scrollWidth ?? 0) > (element.clientWidth ?? 0),
   };
 }
 
@@ -62,6 +74,7 @@ export function keyAction(event: KeyInput, context: KeyContext): KeyAction | und
   if (event.defaultPrevented || event.isComposing || context.editable) return undefined;
   if (event.ctrlKey || event.metaKey || event.altKey) return undefined;
   if (context.tablist && TAB_KEYS.has(event.key)) return undefined;
+  if (context.scroller && SCROLL_KEYS.has(event.key)) return undefined;
   if (event.key === " ") {
     if (context.interactive) return undefined;
     return event.shiftKey ? "prev" : "next";

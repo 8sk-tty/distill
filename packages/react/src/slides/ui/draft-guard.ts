@@ -1,6 +1,6 @@
-// A reader's move, presenting or closing the notes would take an edit form away and lose what was typed
-// in it (M4 assumption A-15). The form says nothing about its draft in the DOM, so the text each field had
-// when the focus first came to its form is what it is compared with.
+// A reader's move, a switch, presenting or closing the notes would take an edit form away and lose what was
+// typed in it (M4 assumption A-15). The form says nothing about its draft in the DOM, so the text each field
+// had when the focus first came to its form is what it is compared with.
 import { useCallback, useEffect } from "react";
 
 const FORM = "form[data-distill-edit-form]";

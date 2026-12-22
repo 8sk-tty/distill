@@ -2,6 +2,7 @@
 // accessibility of all of them (m4.md 3.5).
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { parsePdf } from "../fixtures/pdf.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 const DOC_PATH = "/e2e-fixtures/slides-present.json";
@@ -225,6 +226,39 @@ test("the button and F present and stop, and each change is reported once", asyn
   await expect(presenting(page)).toHaveCount(0);
   await expect(stage(page)).toBeFocused();
   expect(await changes(page)).toEqual([true, false, true, false]);
+});
+
+// The browser sends `fullscreenchange` later than it leaves fullscreen.
+test("presenting again before the last fullscreenchange came in goes on", async ({ page }) => {
+  await page.addInitScript(() => {
+    let element: Element | null = null;
+    Object.defineProperty(document, "fullscreenElement", { get: () => element });
+    const enter = (root: Element) => {
+      element = root;
+    };
+    // Only the first request gets fullscreen; the test sends the events.
+    Element.prototype.requestFullscreen = async function () {
+      enter(this);
+      Element.prototype.requestFullscreen = () => new Promise<void>(() => {});
+    };
+    document.exitFullscreen = async () => {
+      element = null;
+    };
+  });
+  await open(page);
+  const changed = () =>
+    page.evaluate(() => void document.dispatchEvent(new Event("fullscreenchange")));
+  await stage(page).focus();
+  await page.keyboard.press("f");
+  await expect(presenting(page)).toHaveCount(1);
+  await changed();
+  await page.keyboard.press("f");
+  await expect(presenting(page)).toHaveCount(0);
+  await page.keyboard.press("f");
+  await expect(presenting(page)).toHaveCount(1);
+  await changed();
+  await expect.poll(() => changes(page)).toEqual([true, false, true]);
+  await expect(presenting(page)).toHaveCount(1);
 });
 
 test("without fullscreen the handle presents as a fixed overlay and Esc stops", async ({
@@ -993,4 +1027,138 @@ test("@cross-browser the fallback overlay covers the viewport from a scrolled pa
   await present(page);
   await expect(presenting(page)).toHaveCount(1);
   expect(await presenting(page).boundingBox()).toEqual({ x: 0, y: 0, width: 800, height: 600 });
+});
+
+test("Ctrl+P while presenting prints the deck, and the talk goes on", async ({ page }) => {
+  const pdf = async () =>
+    parsePdf(await page.pdf({ preferCSSPageSize: true, printBackground: true })).map((p) =>
+      p.lines.map((l) => l.text),
+    );
+  await stubFullscreen(page);
+  await open(page);
+  await goTo(page, 1);
+  const before = await pdf();
+  // The page of the harness itself comes first.
+  expect(before).toHaveLength(COUNT + 1);
+  await present(page);
+  await expect(presenting(page)).toHaveCount(1);
+  // Real `beforeprint` / `afterprint`.
+  expect(await pdf()).toEqual(before);
+  await expect(presenting(page)).toHaveCount(1);
+  await slideIs(page, 1);
+  expect(await changes(page)).toEqual([true]);
+  await page.keyboard.press("ArrowRight");
+  await slideIs(page, 2);
+});
+
+const HOURS = Array.from({ length: 120 }, (_, i) => `h${i}`);
+const WIDE = {
+  ...DOC,
+  datasets: {
+    grid: {
+      type: "inline",
+      columns: [
+        { key: "col", label: "col", type: "string" },
+        { key: "row", label: "row", type: "string" },
+        { key: "v", label: "v", type: "number" },
+      ],
+      rows: ["a", "b"].flatMap((row) => HOURS.map((col, v) => ({ col, row, v }))),
+    },
+  },
+  root: {
+    ...DOC.root,
+    children: [
+      section("s1", "前", [markdown("m1", "前の本文")]),
+      section("s2", "広い表", [
+        {
+          id: "heat",
+          type: "chart",
+          dataset: "grid",
+          props: { chartType: "heatmap", x: "col", y: "row", series: [{ field: "v" }] },
+        },
+      ]),
+      section("s3", "後", [markdown("m3", "後の本文")]),
+    ],
+  },
+};
+
+test("Left and Right scroll a focused wide heatmap, and the other keys still move the deck", async ({
+  page,
+}) => {
+  await open(page, {}, "", WIDE);
+  await goTo(page, 1);
+  const scroller = stage(page).locator("[data-distill-chart-scroller]");
+  await expect(scroller).toHaveAttribute("tabindex", "0");
+  await scroller.focus();
+  const left = () => scroller.evaluate((el) => el.scrollLeft);
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(left).toBeGreaterThan(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(left).toBe(0);
+  await slideIs(page, 1);
+  await page.keyboard.press("End");
+  await slideIs(page, 2);
+});
+
+/** SWITCHED with a callout below the switch (an open form covers what follows it), or the switch one container deeper. */
+const besideSwitch = (nested: boolean) => {
+  const [before, switched, after] = SWITCHED.root.children;
+  const sw = (switched as unknown as { children: object[] }).children[0]!;
+  const note = { id: "c1", type: "callout", props: { body: "コールアウト本文" } };
+  const children = nested
+    ? [{ id: "g", type: "stack", props: { direction: "horizontal" }, children: [sw] }, note]
+    : [sw, note];
+  return {
+    ...SWITCHED,
+    root: { ...SWITCHED.root, children: [before, section("s2", "切り替え", children), after] },
+  };
+};
+
+for (const nested of [false, true]) {
+  test(`an unsaved draft holds a switch on the slide${nested ? ", nested in a stack" : ""}`, async ({
+    page,
+  }) => {
+    await open(page, {}, "&editable=1", besideSwitch(nested));
+    await goTo(page, 1);
+    await stage(page).locator('[data-distill-block="c1"]').locator(editButton).click();
+    const field = stage(page).locator(`${form} textarea`);
+    await field.fill("下書き");
+    const first = stage(page).getByRole("tab", { name: "甲" });
+    const second = stage(page).getByRole("tab", { name: "乙" });
+    await second.click();
+    await heldAt(page, field, "下書き", 1);
+    await expect(first).toHaveAttribute("aria-selected", "true");
+    await first.focus();
+    await page.keyboard.press("ArrowRight");
+    await heldAt(page, field, "下書き", 1);
+    await expect(first).toHaveAttribute("aria-selected", "true");
+    // Without the draft the same pick goes through.
+    await stage(page).locator("[data-distill-edit-cancel]").click();
+    await stage(page).getByRole("button", { name: "破棄する" }).click();
+    await second.click();
+    await expect(second).toHaveAttribute("aria-selected", "true");
+    await expect(stage(page)).toContainText("乙の本文");
+  });
+}
+
+test("an open edit form is no overflow", async ({ page }) => {
+  await open(page, {}, "&editable=1");
+  await goTo(page, 1);
+  await stage(page).locator(editButton).click();
+  await expect(stage(page).locator(`${form} textarea`).first()).toBeVisible();
+  // As tall as an insight with long lists: taller than the slide.
+  await stage(page)
+    .locator(`${form} textarea`)
+    .first()
+    .evaluate((el) => {
+      el.style.height = "900px";
+    });
+  await page.waitForTimeout(300);
+  await expect(page.locator("[data-distill-slide-overflow]")).toHaveCount(0);
+  const codes = await page.evaluate(() =>
+    (
+      window as unknown as { __distill: { events: { diagnostics?: { code: string }[] }[] } }
+    ).__distill.events.flatMap((e) => (e.diagnostics ?? []).map((d) => d.code)),
+  );
+  expect(codes).not.toContain("slide_block_overflow");
 });

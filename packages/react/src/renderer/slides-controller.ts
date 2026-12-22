@@ -22,8 +22,13 @@ export interface SlidesController {
 }
 
 export interface SlidesControllerArgs {
-  /** False unless mode="slides" on screen. */
+  /** Whether moves and presenting can start: false unless mode="slides" is drawn for the screen. */
   enabled: boolean;
+  /**
+   * Whether the Renderer still shows slides on screen, also while the browser's print dialog has the print
+   * tree drawn (`enabled` is false then). Presenting stops when this turns false.
+   */
+  onScreen: boolean;
   rootRef: RefObject<HTMLElement | null>;
   slide: number | undefined;
   setSlide(index: number): void;
@@ -51,6 +56,7 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
   openPanels.current = panels;
   // Whether presenting, readable before React has rendered it.
   const active = useRef(false);
+  // Whether the browser took the root fullscreen for the talk that is on.
   const fullscreen = useRef(false);
   const restore = useRef<HTMLElement | null>(null);
 
@@ -69,6 +75,8 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
     const stopPresenting = () => {
       if (!active.current) return;
       exitFullscreen();
+      // The browser tells of this exit later, maybe after the next start: it must not end that talk.
+      fullscreen.current = false;
       report(false);
     };
     return {
@@ -138,10 +146,11 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, [methods]);
 
-  const enabled = args.enabled;
+  // Not `enabled`: Ctrl+P during a talk prints, and the talk goes on after the dialog.
+  const onScreen = args.onScreen;
   useEffect(() => {
-    if (!enabled) methods.stopPresenting();
-  }, [enabled, methods]);
+    if (!onScreen) methods.stopPresenting();
+  }, [onScreen, methods]);
   useEffect(() => () => methods.stopPresenting(), [methods]);
 
   // Focus goes back to where it was before presenting.

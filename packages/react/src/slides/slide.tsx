@@ -96,7 +96,8 @@ function Item({
       if (unmounted && reread !== item) return setReread(item);
       // A height drawn with a guessed chrome is not reported: it would look like an overflow.
       if (wrong.size > 0) setChrome(new Map([...chrome, ...wrong]));
-      else onHeight(item, height);
+      // Nor is the height of an open edit form; closing it resizes the item, which reads it again.
+      else if (!el.querySelector("[data-distill-edit-form]")) onHeight(item, height);
     };
     read();
     if (typeof ResizeObserver !== "function") return;

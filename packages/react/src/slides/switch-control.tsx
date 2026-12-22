@@ -14,6 +14,8 @@ import { useRenderContext } from "../renderer/context.ts";
 import { currentSlide, SlidesControllerContext } from "../renderer/slides-controller.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
 import { SWITCH_GAP_PX, SWITCH_SLOT_PX } from "./plan/constants.ts";
+import { holdDraft } from "./ui/draft-guard.ts";
+import { scopeOf } from "./ui/focus-scope.ts";
 
 /** A candidate chosen with a control of the deck, kept until the deck has drawn the replan. */
 export interface UsedControl {
@@ -56,6 +58,7 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
     // Still connected: the control that was used did not move.
     if (last?.path !== node.path || !last.focus || last.focus.isConnected) return;
     last.focus = undefined;
+    // The document, not a shadow root: focus lost inside one reads as body here, focus outside it does not.
     const focused = document.activeElement;
     if (focused && focused !== document.body) return;
     slot.current?.querySelector<HTMLElement>('[aria-selected="true"], select')?.focus();
@@ -83,6 +86,8 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
     onChange: (id: string) => {
       const own = slot.current;
       const deck = own?.closest(DECK);
+      // Another candidate is another plan, and may take the form away.
+      if (holdDraft(deck)) return;
       // Not every browser focuses a button on click: the slide follows either way.
       if (own && deck)
         used.set(deck, {
@@ -90,7 +95,7 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
           id: block.id,
           candidate: id,
           asked: controller?.slide ?? currentSlide(ctx.state.slide),
-          focus: own.contains(document.activeElement) ? own : undefined,
+          focus: own.contains(scopeOf(own).activeElement) ? own : undefined,
           followed: false,
         });
       ctx.setSwitch(block.id, id);

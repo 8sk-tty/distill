@@ -837,6 +837,33 @@ async function openShadow(page: Page, blocks: object[], options: Record<string, 
 const linked = (id: string, chars: number) =>
   markdown(id, `[${id}](https://example.com/${id}):` + "あ".repeat(chars));
 
+test("in a shadow root the focus stays on a tab whose control moves", async ({ page }) => {
+  await open(
+    page,
+    doc({
+      id: "sw",
+      type: "switch",
+      title: "表示",
+      children: [
+        section("s", "章の候補", [markdown("a", "章の本文")]),
+        markdown("b", "ブロックの本文", { title: "ブロックの候補" }),
+      ],
+    }),
+    { shadow: 1 },
+  );
+  const slide = page.locator(SLIDE);
+  for (const [name, text] of [
+    ["ブロックの候補", "ブロックの本文"],
+    ["章の候補", "章の本文"],
+  ] as const) {
+    const tab = slide.getByRole("tab", { name });
+    await tab.focus();
+    await tab.press("Enter");
+    await expect(slide).toContainText(text);
+    await expect(tab).toBeFocused();
+  }
+});
+
 test("R14 a deck in a shadow root leaves focus outside it alone", async ({ page }) => {
   // The block that shrinks moves the first item of slide 1 to slide 0; the host holds back.
   const shrinks = { id: "shrinks", type: "custom", name: "e2e-shrink-settles", props: {} };

@@ -422,6 +422,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     );
     const slides = useSlidesController({
       enabled: mode === "slides" && effectiveTarget === "screen",
+      onScreen: mode === "slides" && target !== "print",
       rootRef,
       slide: state.slide,
       setSlide,
