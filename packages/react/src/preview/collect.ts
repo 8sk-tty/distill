@@ -22,8 +22,11 @@ interface PrintRule {
   inside: string;
 }
 
-/** The `break-*` declarations under `@media print`, in cascade order as written. */
-export function printBreakRules(doc: Document): PrintRule[] {
+/**
+ * The `break-*` declarations under `@media print`, in cascade order as written. `scope` is the document or
+ * the shadow root the tree is in: the document's own stylesheets do not reach into a shadow root.
+ */
+export function printBreakRules(scope: DocumentOrShadowRoot): PrintRule[] {
   const out: PrintRule[] = [];
   const walk = (rules: CSSRuleList, inPrint: boolean) => {
     for (const rule of Array.from(rules)) {
@@ -42,7 +45,7 @@ export function printBreakRules(doc: Document): PrintRule[] {
       if (nested) walk(nested, inPrint || /\bprint\b/.test(media ?? ""));
     }
   };
-  for (const sheet of Array.from(doc.styleSheets)) {
+  for (const sheet of [...Array.from(scope.styleSheets), ...(scope.adoptedStyleSheets ?? [])]) {
     try {
       walk(sheet.cssRules, /\bprint\b/.test(sheet.media.mediaText));
     } catch {
@@ -50,6 +53,12 @@ export function printBreakRules(doc: Document): PrintRule[] {
     }
   }
   return out;
+}
+
+/** A detached tree has no scope of its own: the document's styles stand in. */
+function styleScope(root: Element): DocumentOrShadowRoot {
+  const scope = root.getRootNode();
+  return "styleSheets" in scope ? (scope as Document | ShadowRoot) : root.ownerDocument;
 }
 
 const FORCED = ["page", "always", "left", "right", "recto", "verso"];
@@ -170,7 +179,7 @@ function rows(groups: Piece[][], pageHeight: number): Piece[] {
 }
 
 export function collectUnits(root: Element, pageHeight: number): Collected[] {
-  const rules = printBreakRules(root.ownerDocument);
+  const rules = printBreakRules(styleScope(root));
 
   const walk = (element: Element): Piece[] => {
     const style = getComputedStyle(element);

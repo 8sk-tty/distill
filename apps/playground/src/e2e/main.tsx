@@ -15,7 +15,8 @@
 //   heatmapAdapter=1  register a chart adapter for heatmap that needs resolved colours (none is built in yet)
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
 //   resetSlide=1      (controlled) the parent answers a switch pick with `slide: 0`
-//   shadow=1          mount inside an open shadow root on #root (document styles do not reach it)
+//   shadow=1          mount inside an open shadow root on #root (document styles do not reach it);
+//                     shadow=styled moves the page's stylesheets into that root, as a host that supports it would
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
 // M3 (v0.3) additions, parsed by url-props.ts (the unit test lists every value):
 //   palette= colorScheme= dir= density= editable=1 reviewBadge=1   passed to DistillRenderer when the value is valid; an invalid value is
@@ -388,9 +389,18 @@ async function bootstrap(): Promise<Loaded> {
 
 function container(): HTMLElement {
   const root = document.getElementById("root") as HTMLElement;
-  if (params.get("shadow") !== "1") return root;
+  const shadow = params.get("shadow");
+  if (shadow !== "1" && shadow !== "styled") return root;
   const inner = document.createElement("div");
-  root.attachShadow({ mode: "open" }).append(inner);
+  const scope = root.attachShadow({ mode: "open" });
+  scope.append(inner);
+  if (shadow === "styled") {
+    const sheet = new CSSStyleSheet();
+    const own = Array.from(document.styleSheets);
+    sheet.replaceSync(own.flatMap((s) => Array.from(s.cssRules, (r) => r.cssText)).join("\n"));
+    scope.adoptedStyleSheets = [sheet];
+    for (const s of own) (s.ownerNode as Element | null)?.remove();
+  }
   return inner;
 }
 

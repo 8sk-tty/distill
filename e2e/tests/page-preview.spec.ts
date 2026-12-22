@@ -666,3 +666,23 @@ test("rows in a column that print zooms out move the whole way to their sheet", 
   expect(zoom).toBeLessThan(1);
   expect(await textOutsideSheets(page)).toEqual([]);
 });
+
+test("in a shadow root the page breaks come from the stylesheets of that root", async ({
+  page,
+}) => {
+  // Where each card starts, from the top of the first sheet.
+  const tops = async (extra: string) => {
+    await page.goto(screenUrl("m4-toc", extra));
+    await ready(page);
+    const papers = await page
+      .locator(PAPER)
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
+    const cards = await page
+      .locator("[data-distill-preview-content] [data-ds-card]")
+      .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().top));
+    return { sheets: papers.length, cards: cards.map((top) => Math.round(top - papers[0]!)) };
+  };
+  const plain = await tops("");
+  expect(plain.sheets).toBeGreaterThan(1);
+  expect(await tops("&shadow=styled")).toEqual(plain);
+});
