@@ -13,6 +13,7 @@ export const RECHARTS_CHART_TYPES = [
   "heatmap",
   "funnel",
   "waterfall",
+  "scatter",
 ] as const;
 
 export const rechartsSupports = (chartType: string): boolean =>

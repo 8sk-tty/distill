@@ -19,6 +19,8 @@ function chartTypeName(messages: Messages, chartType: string): string {
       return messages.chartTypeFunnel;
     case "waterfall":
       return messages.chartTypeWaterfall;
+    case "scatter":
+      return messages.chartTypeScatter;
     case "donut":
       return messages.chartTypeDonut;
     default:

@@ -38,7 +38,7 @@ describe("pie / donut are supported chart types", () => {
   test("the built-in adapter and decideChartView accept them", () => {
     expect(rechartsSupports("pie")).toBe(true);
     expect(rechartsSupports("donut")).toBe(true);
-    expect(rechartsSupports("scatter")).toBe(false);
+    expect(rechartsSupports("radar")).toBe(false);
     const data = {
       kind: "inline",
       status: "ready",
@@ -581,7 +581,7 @@ describe("pie / donut markup", () => {
     expect(
       decideChartView({ chartType: "pie", data, nothingToDraw: true, allHidden: true }).view,
     ).toBe("empty");
-    expect(decideChartView({ chartType: "scatter", data, nothingToDraw: true }).view).toBe("error");
+    expect(decideChartView({ chartType: "radar", data, nothingToDraw: true }).view).toBe("error");
   });
 
   test("slices that exist but are all hidden are still 'all hidden' (nothing to draw is only for no slices)", () => {
@@ -596,9 +596,9 @@ describe("pie / donut markup", () => {
     expect(legendButtons(html).length).toBe(4);
   });
 
-  test("unsupported types stay unsupported (scatter)", () => {
+  test("unsupported types stay unsupported (radar)", () => {
     const html = renderChart({
-      props: { chartType: "scatter", x: "region", series: [{ field: "sales" }] },
+      props: { chartType: "radar", x: "region", series: [{ field: "sales" }] },
       columns: regionColumns,
       rows: regionRows,
     });

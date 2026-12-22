@@ -8,6 +8,7 @@ import type { ChartAdapter, ChartAdapterProps } from "./adapter.ts";
 import type { Drawing } from "./adapters/drawing.ts";
 import { funnelDrawing } from "./adapters/funnel.tsx";
 import { waterfallDrawing } from "./adapters/waterfall.tsx";
+import { scatterDrawing } from "./adapters/scatter.tsx";
 import { heatmapDrawing } from "./adapters/heatmap.tsx";
 import { CartesianPlot } from "./cartesian.tsx";
 import {
@@ -35,6 +36,7 @@ const Y_AXIS_IDS = ["primary", "secondary"] as const;
 /** The chart types that are neither a plan of bar / line / area series nor a pie. */
 const DRAWINGS: Partial<Record<string, (p: ChartAdapterProps, plan: SeriesPlan) => Drawing>> = {
   heatmap: heatmapDrawing,
+  scatter: scatterDrawing,
   waterfall: waterfallDrawing,
   funnel: funnelDrawing,
 };

@@ -1,6 +1,7 @@
 // The contract of the chart adapter seam (docs/design/v1/m6.md 3.1), with a plain-SVG adapter that is not Recharts
 // (test-only). The real chart block is mounted with `react-dom/client` on the small DOM of fake-dom.ts: it does no
 // layout and paints nothing, so what Recharts draws stays in e2e/tests/charts*.spec.ts and print*.spec.ts.
+import { hideScatter } from "./helpers/undrawn-scatter.ts";
 import { afterAll, afterEach, beforeEach, beforeAll, describe, expect, test } from "bun:test";
 import { act, useEffect, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
@@ -702,6 +703,12 @@ describe("a chart type only a custom adapter draws, through the renderer", () =>
       ],
     },
   };
+  // The built-in adapter draws scatter too: take it out, so that only the custom adapter does.
+  let restore: () => void;
+  beforeEach(() => {
+    restore = hideScatter();
+  });
+  afterEach(() => restore());
   const render = (custom: ChartAdapter[]) => {
     const errors: string[] = [];
     const element = dom.document.createElement("div");

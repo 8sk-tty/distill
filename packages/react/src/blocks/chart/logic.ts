@@ -380,6 +380,7 @@ const GROUP_SELECTOR: Record<PaintedChartType, string> = {
   heatmap: "g.recharts-scatter",
   funnel: "g.recharts-trapezoids",
   waterfall: "g.recharts-bar",
+  scatter: "g.recharts-scatter",
 };
 const SHAPE_SELECTOR: Record<PaintedChartType, string> = {
   composed: ".recharts-bar-rectangle, .recharts-line-curve, .recharts-area-area",
@@ -391,6 +392,7 @@ const SHAPE_SELECTOR: Record<PaintedChartType, string> = {
   heatmap: ".recharts-scatter-symbol",
   funnel: ".recharts-funnel-trapezoid",
   waterfall: ".recharts-bar-rectangle",
+  scatter: ".recharts-scatter-symbol",
 };
 
 export interface PaintProbeSurface {
