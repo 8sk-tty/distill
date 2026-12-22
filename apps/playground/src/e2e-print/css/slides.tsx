@@ -2,8 +2,9 @@
 //   "slides-screen": a screen-mode deck with a print button (button print and Ctrl+P)
 //   "slides-direct": the same deck as a `target="print"` mount
 //   "slides-two":    two `target="print"` decks on one page
-// URL parameters: hostA4=1 adds a host `@page { size: A4 }` to `<head>`; delay=<ms> delays the resolver of the ref
-// table; slide=<n> opens the screen deck on that slide.
+// URL parameters: hostA4=1 adds a host `@page { size: A4 }` to `<head>`, hostA4=after the same rule to the end of
+// `<body>` (after the renderer); delay=<ms> delays the resolver of the ref table; slide=<n> opens the screen deck on
+// that slide.
 import {
   DistillRenderer,
   useDistillPrint,
@@ -120,16 +121,17 @@ function resolver(delay: number): Resolver {
 const params = () => new URLSearchParams(location.search);
 
 /**
- * The host's own A4 rule, unlayered, in `<head>` where an app's stylesheets are. Not after the renderer in `<body>`:
- * Chromium takes the later of two `@page` rules, named or not.
+ * The host's own A4 rule, unlayered: in `<head>` where an app's stylesheets are, or at the end of `<body>`, after the
+ * renderer's own `@page` (Chromium takes the later of two `@page` rules unless the other is `!important`).
  */
 function useHostA4(ready: boolean) {
   useEffect(() => {
-    if (!ready || params().get("hostA4") !== "1") return;
+    const where = params().get("hostA4");
+    if (!ready || (where !== "1" && where !== "after")) return;
     const style = document.createElement("style");
     style.setAttribute("data-host-a4", "");
     style.textContent = "@page { size: A4; margin: 12mm; }";
-    document.head.appendChild(style);
+    (where === "after" ? document.body : document.head).appendChild(style);
     return () => style.remove();
   }, [ready]);
 }

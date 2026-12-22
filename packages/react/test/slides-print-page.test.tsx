@@ -23,7 +23,7 @@ describe("SlidePrintPage", () => {
     expect(name).toBeDefined();
     const slide = `<div style="page:${name}"></div>`;
     expect(html).toBe(
-      `<style>@page ${name} {\n  size: 1280px 720px;\n  margin: 0;\n}\n</style>${slide}${slide}`,
+      `<style>@page ${name} {\n  size: 1280px 720px !important;\n  margin: 0 !important;\n}\n</style>${slide}${slide}`,
     );
   });
 

@@ -119,9 +119,14 @@ test.describe("slides print", () => {
       expectSlidePages(await print(page, route));
     });
 
-    test(`${route}: a host @page A4 does not win`, async ({ page }) => {
-      expectSlidePages(await print(page, route, "&hostA4=1"));
-    });
+    for (const [where, query] of [
+      ["in <head>", "&hostA4=1"],
+      ["after the renderer", "&hostA4=after"],
+    ] as const) {
+      test(`${route}: a host @page A4 ${where} does not win`, async ({ page }) => {
+        expectSlidePages(await print(page, route, query));
+      });
+    }
   }
 
   test("the screen deck used for this has the overflow mark and edit UI that print drops", async ({
@@ -189,7 +194,9 @@ test.describe("slides print", () => {
     for (const [i, deck] of decks.entries()) {
       expect(names[i]).toMatch(/^distill-slide-[A-Za-z0-9_-]+$/);
       expect(new Set(deck.names)).toEqual(new Set([names[i]]));
-      expect(deck.rules).toEqual([`@page ${names[i]} {\n  size: 1280px 720px;\n  margin: 0;\n}\n`]);
+      expect(deck.rules).toEqual([
+        `@page ${names[i]} {\n  size: 1280px 720px !important;\n  margin: 0 !important;\n}\n`,
+      ]);
     }
     const pdf = parsePdf(await page.pdf(PDF_OPTIONS));
     const total = decks[0]!.names.length + decks[1]!.names.length;

@@ -38,7 +38,7 @@ describe("slidePageName", () => {
 describe("slidePageStyle", () => {
   test.each(HOSTILE_IDS)("%s: the fixed rule and nothing else", (id) => {
     expect(slidePageStyle(id)).toBe(
-      `@page ${slidePageName(id)} {\n  size: 1280px 720px;\n  margin: 0;\n}\n`,
+      `@page ${slidePageName(id)} {\n  size: 1280px 720px !important;\n  margin: 0 !important;\n}\n`,
     );
   });
 });
