@@ -87,9 +87,10 @@ describe("banner and fallbacks", () => {
       expect(out).toContain('data-distill-block="after"');
     }));
   test("url dataset: the table falls back as unsupported", () => {
-    expect(html({ document: sample("reserved/url-dataset") })).toContain(
-      'data-fallback="unsupported"',
-    );
+    // the sample keeps the old shape, without `columns`, which the parser rejects
+    const document = sample("reserved/url-dataset");
+    document.datasets.remote.columns = [{ key: "name", type: "string" }];
+    expect(html({ document })).toContain('data-fallback="unsupported"');
   });
   test("a ref table without a resolver falls back as missing-resolver; with one it does not", () => {
     expect(html({ document: sample("clean/ref-table") })).toContain(

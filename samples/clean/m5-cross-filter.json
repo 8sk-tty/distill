@@ -1,0 +1,132 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.5.0",
+  "meta": {
+    "title": "Cross filter"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "region": "East",
+          "product": "A",
+          "sales": 120
+        },
+        {
+          "region": "East",
+          "product": "B",
+          "sales": 80
+        },
+        {
+          "region": "West",
+          "product": "A",
+          "sales": 95
+        },
+        {
+          "region": "West",
+          "product": "B",
+          "sales": 60
+        },
+        {
+          "region": "North",
+          "product": "A",
+          "sales": 40
+        }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "region",
+      "type": "multi_select",
+      "label": "Region",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "type": "select",
+      "label": "Product",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "product"
+        }
+      ]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "cf-region",
+        "type": "chart",
+        "title": "By region (click to filter)",
+        "dataset": "sales",
+        "props": {
+          "chartType": "bar",
+          "x": "region",
+          "series": [
+            {
+              "field": "sales",
+              "label": "Sales"
+            }
+          ],
+          "crossFilter": {
+            "filter": "region"
+          }
+        }
+      },
+      {
+        "id": "cf-product",
+        "type": "chart",
+        "title": "By product",
+        "dataset": "sales",
+        "props": {
+          "chartType": "bar",
+          "x": "product",
+          "series": [
+            {
+              "field": "sales",
+              "label": "Sales"
+            }
+          ],
+          "crossFilter": {
+            "filter": "product",
+            "field": "product"
+          }
+        }
+      },
+      {
+        "id": "cf-table",
+        "type": "table",
+        "title": "Rows",
+        "dataset": "sales"
+      }
+    ]
+  }
+}

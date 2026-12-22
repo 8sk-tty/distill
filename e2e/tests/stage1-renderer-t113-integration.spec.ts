@@ -209,9 +209,10 @@ test.describe("(b) compat samples render tolerantly", () => {
 // ---------------------------------------------------------------------------------------------
 // (c) reserved samples and the slides prop
 // ---------------------------------------------------------------------------------------------
+// The url sample keeps the old shape (no `columns`), so its table falls back as `invalid`.
 // `unsupported` fallbacks are tolerated by design and do not register for readiness, so errors stay 0.
 const RESERVED: Record<string, { fallbacks: string[]; blocks: string[] }> = {
-  "url-dataset": { fallbacks: ["unsupported:remote"], blocks: ["after"] },
+  "url-dataset": { fallbacks: ["invalid:remote"], blocks: ["after"] },
   "segmented-switch": { fallbacks: [], blocks: ["seg"] },
 };
 
@@ -227,7 +228,7 @@ test.describe("(c) reserved capabilities", () => {
       await waitReady(page);
       const p = await probe(page);
       const want = RESERVED[name]!;
-      expect(codesOf(p.events)).toEqual([...entry.renderer].sort());
+      expect(codesOf(p.events)).toEqual([...(entry.parser ?? []), ...entry.renderer].sort());
       expect(diagnosticsEvents(p.events)).toHaveLength(1);
       expect(await fallbacksOf(page)).toEqual(want.fallbacks);
       const ids = await blockIds(page);

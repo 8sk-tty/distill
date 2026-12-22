@@ -5,7 +5,7 @@ import { safeParseDocument, type DiagnosticCode } from "../src/index.ts";
 import { isPending, withoutPending } from "../../../samples/pending.ts";
 
 // Shared samples (assumption A3): clean → no diagnostics; compat → expected parser diagnostics;
-// reserved → valid v1 with no parser diagnostics (the renderer warns, ADR 0002 C).
+// reserved → the listed parser diagnostics, none by default (the renderer warns, ADR 0002 C).
 const ROOT = join(import.meta.dir, "../../../samples");
 const all = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")) as {
   clean: Record<string, { pending?: boolean }>;
@@ -13,7 +13,7 @@ const all = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8")) as {
     string,
     { parser: DiagnosticCode[]; rendererVersion?: string; parserWithVersion?: DiagnosticCode[] }
   >;
-  reserved: Record<string, unknown>;
+  reserved: Record<string, { parser?: DiagnosticCode[] }>;
 };
 const manifest = withoutPending(all);
 const load = (cat: string, name: string) =>
@@ -40,9 +40,11 @@ describe("samples", () => {
       }
     });
   }
-  for (const name of Object.keys(manifest.reserved)) {
-    test(`reserved/${name}: valid v1, no parser diagnostics`, () => {
-      expect(safeParseDocument(load("reserved", name)).diagnostics).toEqual([]);
+  for (const [name, e] of Object.entries(manifest.reserved)) {
+    test(`reserved/${name}: v1, expected parser diagnostics`, () => {
+      const r = safeParseDocument(load("reserved", name));
+      expect(r.success).toBe(true);
+      expect(codes(r)).toEqual([...(e.parser ?? [])].sort());
     });
   }
 });

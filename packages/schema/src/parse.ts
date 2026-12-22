@@ -8,12 +8,14 @@ import {
   type Block,
   type BlockType,
   type SchemaBlockDefinition,
+  type WhenCondition,
 } from "./blocks/schemas.ts";
 import {
   DATASET_TYPES,
   inlineDatasetSchema,
   isCellValueValid,
   refDatasetSchema,
+  type Column,
   type ColumnType,
   urlDatasetSchema,
   type Dataset,
@@ -83,6 +85,9 @@ export type DiagnosticCode =
   | "transform_invalid"
   | "conditional_format_invalid"
   | "chart_option_ignored"
+  // semantic (M5): a `crossFilter` or `when` that cannot work is dropped; the block stays
+  | "cross_filter_invalid"
+  | "when_invalid"
   // semantic (M4): the same, for the chart types and sparklines of v0.4
   | "chart_props_invalid"
   | "sparkline_invalid";
@@ -169,7 +174,7 @@ export type ParseResult =
  *
  * The schema package validates the v1 shape and is not tied to what a renderer version can draw.
  * Values that are valid v1 but not yet supported by a renderer (reserved `chartType` values, `url`
- * datasets, `filters` before v0.2, `control: "segmented"`, `mode: "slides"`) parse without
+ * datasets before v0.5, `filters` before v0.2, `control: "segmented"`, `mode: "slides"`) parse without
  * diagnostics; the renderer shows the fallback or warning for them.
  */
 export interface ParseOptions {
@@ -235,6 +240,8 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "chart_option_ignored",
   "chart_props_invalid",
   "sparkline_invalid",
+  "cross_filter_invalid",
+  "when_invalid",
 ]);
 
 /** Problems that a newer document can legitimately contain: warnings, errors in strict mode. */
@@ -262,6 +269,8 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "chart_option_ignored",
   "chart_props_invalid",
   "sparkline_invalid",
+  "cross_filter_invalid",
+  "when_invalid",
 ]);
 
 function report(
@@ -390,6 +399,11 @@ function isTransformEntryEnum(path: readonly PropertyKey[]): boolean {
   );
 }
 
+/** The `op` of a `when` condition: a newer operator costs the whole `when`, reported as unknown. */
+function isWhenOp(path: readonly PropertyKey[]): boolean {
+  return path[0] === "when" && path.length === 3 && path[2] === "op";
+}
+
 /**
  * An `invalid_value` issue on a string for an enum with several members: a value a newer document
  * may use. Inside a union (`when` is one of two shapes) the issue comes wrapped in an
@@ -443,6 +457,7 @@ type Repair =
 
 type RepairMode =
   | "default"
+  | "url"
   | "none"
   | "fields"
   | "grid"
@@ -477,6 +492,8 @@ const CONTAINER_DROPPABLE = new Set([
  */
 function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
   if (mode === "none") return undefined;
+  // A newer format of a `url` dataset must not be read as the default one: not repaired.
+  if (mode === "url" && path[0] === "format") return undefined;
   if (mode === "fields")
     return path.length > 0 ? { path: path.slice(0, 1), action: "delete" } : undefined;
   if (path[0] === "rows" && typeof path[1] === "number") {
@@ -498,7 +515,13 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
     typeof path[2] === "number"
   )
     return { path: path.slice(0, 3), action: "delete" };
-  if (path[0] === "source" || path[0] === "footnote" || path[0] === "transform")
+  // `when` is dropped as a whole: keeping some conditions would show the block at other times.
+  if (
+    path[0] === "source" ||
+    path[0] === "footnote" ||
+    path[0] === "transform" ||
+    path[0] === "when"
+  )
     return { path: [path[0]], action: "delete" };
   if (path[0] === "layout" && (path[1] === "rowSpan" || path[1] === "minHeight"))
     return { path: path.slice(0, 2), action: "delete" };
@@ -566,9 +589,10 @@ const CHART_OPTIONS = new Set([
   "conversion",
   "cumulative",
   "totalFlag",
+  "crossFilter",
 ]);
 
-/** Drops an invalid chart display option (v0.3, and the column props of v0.4), or a series' own `type` / `axis`; not `chartType`, `x` or `series`. */
+/** Drops an invalid chart display option (v0.3, the column props of v0.4, `crossFilter` of v0.5), or a series' own `type` / `axis`; not `chartType`, `x` or `series`. */
 function repairChartProp(path: readonly PropertyKey[]): Repair | undefined {
   const option = path[1];
   if (typeof option === "string" && CHART_OPTIONS.has(option))
@@ -673,7 +697,7 @@ function validateUnit<T>(
       // filter op) is `unknown_value`: its entry is the smallest part.
       unknown: its.every(
         (i) =>
-          (i.code === "invalid_union" || isTransformEntryEnum(i.path)) &&
+          (i.code === "invalid_union" || isTransformEntryEnum(i.path) || isWhenOp(i.path)) &&
           isUnknownEnumValue(current, i),
       ),
     }));
@@ -905,7 +929,7 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
     return { status: "invalid", reason: "unknown_dataset_type", message };
   }
   const schema = DATASET_SCHEMAS[type as keyof typeof DATASET_SCHEMAS] as z.ZodType<Dataset>;
-  const r = validateUnit(schema, raw, ctx.strict);
+  const r = validateUnit(schema, raw, ctx.strict, type === "url" ? "url" : "default");
   if (!r.ok || !r.data) {
     const message = `Dataset "${key}" is invalid: ${describeIssues(r.issues)}`;
     const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
@@ -921,27 +945,25 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
   }
   reportRepairs(ctx, path, r);
   const dataset = r.data;
-  if (dataset.type === "inline" || dataset.type === "ref") {
-    const seen = new Set<string>();
-    for (const [i, col] of dataset.columns.entries()) {
-      if (seen.has(col.key)) {
-        const message = `Dataset "${key}" declares column "${col.key}" more than once`;
-        report(ctx, "dataset_invalid", [...path, "columns", i, "key"], message, {
-          category: "semantic",
-        });
-        return { status: "invalid", reason: "dataset_invalid", message };
-      }
-      seen.add(col.key);
+  const seen = new Set<string>();
+  for (const [i, col] of dataset.columns.entries()) {
+    if (seen.has(col.key)) {
+      const message = `Dataset "${key}" declares column "${col.key}" more than once`;
+      report(ctx, "dataset_invalid", [...path, "columns", i, "key"], message, {
+        category: "semantic",
+      });
+      return { status: "invalid", reason: "dataset_invalid", message };
     }
-    for (const [i, col] of dataset.columns.entries()) {
-      if (col.format) {
-        const f = checkFormat(ctx, col.format, [...path, "columns", i, "format"], {
-          currency: meta.currency,
-          columnType: col.type,
-        });
-        if (f) col.format = f;
-        else delete col.format;
-      }
+    seen.add(col.key);
+  }
+  for (const [i, col] of dataset.columns.entries()) {
+    if (col.format) {
+      const f = checkFormat(ctx, col.format, [...path, "columns", i, "format"], {
+        currency: meta.currency,
+        columnType: col.type,
+      });
+      if (f) col.format = f;
+      else delete col.format;
     }
   }
   return { status: "ok", dataset };
@@ -1096,8 +1118,6 @@ function usableBindings(
       if (entry.status === "invalid")
         return { binding, problem: `dataset "${name}" cannot be used` };
       const ds = entry.dataset;
-      // A url dataset declares no columns yet, so there is nothing to check.
-      if (ds.type === "url") return { binding, source: ds.type };
       const column = ds.columns.find((c) => c.key === binding.field);
       if (!column)
         return { binding, problem: `dataset "${name}" has no column "${binding.field}"` };
@@ -1105,12 +1125,12 @@ function usableBindings(
       return problem ? { binding, problem } : { binding, source: ds.type };
     },
   );
-  // Without written options the choices come from the data, which a ref dataset does not carry.
+  // Without written options the choices come from the data, which only an inline dataset carries.
   const needsRows =
     (filter.type === "select" || filter.type === "multi_select") && !filter.options?.length;
   if (needsRows && !checked.some((c) => c.source === "inline")) {
     for (const c of checked)
-      if (c.source === "ref")
+      if (c.source === "ref" || c.source === "url")
         c.problem = "a filter without options needs a binding to an inline dataset";
   }
   const out: Filter["bindings"] = [];
@@ -1618,18 +1638,64 @@ interface SparklineColumns {
   typeOf: ReadonlyMap<string, ColumnType>;
 }
 
+/** Why a `when` condition cannot be used, or undefined when it can (m5.md §3.2). */
+function whenProblem(condition: WhenCondition, filters: readonly Filter[]): string | undefined {
+  const { op, value } = condition;
+  const filter = filters.find((f) => f.id === condition.filter);
+  if (!filter) return `there is no filter "${condition.filter}"`;
+  if (op === "set" || op === "unset")
+    return value === undefined ? undefined : `op "${op}" takes no value`;
+  if (filter.type === "date_range" || filter.type === "search")
+    return `a ${filter.type} filter takes only "set" or "unset"`;
+  if (op === "eq") return typeof value === "string" ? undefined : `op "eq" takes a string`;
+  return Array.isArray(value) && value.length >= 1 && value.length <= 50
+    ? undefined
+    : `op "in" takes 1 to 50 strings`;
+}
+
+/** Drops the whole `when` of a block when one of its conditions cannot be used. */
+function checkWhen(
+  ctx: Ctx,
+  b: { id: string; when?: WhenCondition[] },
+  p: DiagnosticPath,
+  filters: readonly Filter[],
+): void {
+  for (const [i, condition] of (b.when ?? []).entries()) {
+    const problem = whenProblem(condition, filters);
+    if (problem === undefined) continue;
+    report(ctx, "when_invalid", [...p, "when", i], `Block "${b.id}": ${problem}; when ignored`, {
+      blockId: b.id,
+    });
+    delete b.when;
+    return;
+  }
+}
+
+/** Why a chart's `crossFilter` cannot work, or undefined when it can (m5.md §3.1). */
+function crossFilterProblem(
+  crossFilter: { filter: string; field?: string },
+  filters: readonly Filter[],
+  column: string,
+  columns: readonly Column[] | undefined,
+): string | undefined {
+  const filter = filters.find((f) => f.id === crossFilter.filter);
+  if (!filter) return `there is no filter "${crossFilter.filter}"`;
+  if (filter.type !== "select" && filter.type !== "multi_select")
+    return `filter "${filter.id}" is a ${filter.type} filter, not select or multi_select`;
+  if (filter.bindings.length === 0) return `filter "${filter.id}" is bound to no dataset`;
+  if (columns && !columns.some((c) => c.key === column)) return `unknown column ${column}`;
+  return undefined;
+}
+
 /**
  * Sparklines (m4.md 3.10): one that cannot be drawn is dropped on its own, with `sparkline_invalid`,
- * reported at its index in the written JSON. Returns the keys of the ones that stay. The column
- * count and a repeated key need no column list, so they are checked for every dataset; `cols` is
- * undefined for a dataset that has none (a `url` dataset), and the checks against the columns are
- * left out then.
+ * reported at its index in the written JSON. Returns the keys of the ones that stay.
  */
 function checkSparklines(
   ctx: Ctx,
   b: TableBlock,
   p: DiagnosticPath,
-  cols: SparklineColumns | undefined,
+  cols: SparklineColumns,
 ): Set<string> {
   const kept = new Set<string>();
   const props = b.props;
@@ -1658,15 +1724,14 @@ function checkSparklines(
 /** Why a sparkline cannot be drawn, or undefined when it can. */
 function sparklineProblem(
   sparkline: Sparkline,
-  cols: SparklineColumns | undefined,
+  cols: SparklineColumns,
   taken: ReadonlySet<string>,
 ): string | undefined {
-  if (cols?.known.has(sparkline.key)) return "its key is a column of the dataset";
+  if (cols.known.has(sparkline.key)) return "its key is a column of the dataset";
   if (taken.has(sparkline.key)) return "its key is used by another sparkline";
   const count = sparkline.columns.length;
   if (count < SPARKLINE_COLUMNS.min || count > SPARKLINE_COLUMNS.max)
     return `it reads ${count} column(s), not ${SPARKLINE_COLUMNS.min} to ${SPARKLINE_COLUMNS.max}`;
-  if (!cols) return undefined;
   const { shown, typeOf } = cols;
   for (const key of sparkline.columns) {
     const type = typeOf.get(key);
@@ -1682,6 +1747,7 @@ function checkTree(
   ctx: Ctx,
   root: BlockNode,
   datasets: Record<string, DatasetEntry>,
+  filters: readonly Filter[],
   meta: Meta,
 ): BlockNode {
   const counts = new Map<string, number>();
@@ -1742,6 +1808,8 @@ function checkTree(
       return undefined;
     };
 
+    checkWhen(ctx, b, p, filters);
+
     if ((counts.get(b.id) ?? 0) > 1) {
       // ADR 0002 A-8: both blocks fall back (renderer state is keyed by id). Only the root is kept.
       if (n !== root)
@@ -1777,7 +1845,7 @@ function checkTree(
     // Children first, so that checks on a container see which candidates actually fell back.
     n.children = n.children.map(visit);
     const ds = entry?.status === "ok" ? entry.dataset : undefined;
-    const columns = ds && (ds.type === "inline" || ds.type === "ref") ? ds.columns : undefined;
+    const columns = ds?.columns;
     const columnType = (key: string) => columns?.find((c) => c.key === key)?.type;
 
     // transform (m3.md 3.14): only on a block that reads an inline dataset. Without a dataset it is
@@ -1923,8 +1991,27 @@ function checkTree(
             ...chartProblem.path,
           ]);
         }
+        const { crossFilter } = b.props;
+        if (crossFilter) {
+          const problem = crossFilterProblem(
+            crossFilter,
+            filters,
+            crossFilter.field ?? b.props.x,
+            columns,
+          );
+          if (problem !== undefined) {
+            report(
+              ctx,
+              "cross_filter_invalid",
+              [...p, "props", "crossFilter"],
+              `Chart "${b.id}": ${problem}; crossFilter ignored`,
+              { blockId: b.id },
+            );
+            delete b.props.crossFilter;
+          }
+        }
         // A chart reads only the columns of a non-empty `pick` (m3.md 3.14), so a `pick` without its
-        // `x`, a series field or the `percentField` of a pie / donut (when it is a dataset column;
+        // `x`, a series field, the `crossFilter` field or the `percentField` of a pie / donut (when it is a dataset column;
         // no other chart reads it) would leave it without data. The `pick` alone is
         // dropped (the filters, `sort` and `limit` stay): a chart ignores the columns it does not
         // use, so dropping it costs nothing, where falling back (as for an unknown column) would
@@ -1936,6 +2023,7 @@ function checkTree(
           const needed = [
             b.props.x,
             ...b.props.series.map((s) => s.field),
+            ...(b.props.crossFilter?.field === undefined ? [] : [b.props.crossFilter.field]),
             ...CHART_COLUMN_PROPS.flatMap((key) => {
               const column = b.props[key];
               return column !== undefined && columnType(column) !== undefined ? [column] : [];
@@ -1974,8 +2062,6 @@ function checkTree(
         break;
       }
       case "table": {
-        // No column list (a `url` dataset): the sparkline checks that need none still run.
-        if (!columns && b.props) checkSparklines(ctx, b, p, undefined);
         if (columns && b.props) {
           const keys = columns.map((c) => c.key);
           const known = new Set(keys);
@@ -2179,7 +2265,7 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
   const filters = parseFilters(ctx, input.filters, datasets);
   const reportOptions = parseReport(ctx, input.report);
   const theme = parseTheme(ctx, input.theme);
-  const root = checkTree(ctx, walk(ctx, input.root, ["root"]), datasets, meta);
+  const root = checkTree(ctx, walk(ctx, input.root, ["root"]), datasets, filters, meta);
 
   const document: ParsedDocument = { version: "1", meta, datasets, filters, root };
   if (reportOptions !== undefined) document.report = reportOptions;

@@ -104,6 +104,13 @@ export const annotationSchema = z.strictObject({
 // on a pie); `series[].type` is only for bar, line and area. Each ignored option gives `chart_option_ignored`.
 export const chartPropsSchema = z.strictObject({
   chartType: z.enum(CHART_TYPES),
+  /**
+   * A click on a data point selects its value in this filter (m5.md §3.1). `field` is the column
+   * the value is taken from (default `x`).
+   */
+  crossFilter: z
+    .strictObject({ filter: z.string().min(1), field: z.string().min(1).optional() })
+    .optional(),
   x: z.string().min(1),
   series: z
     .array(

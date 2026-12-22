@@ -126,7 +126,13 @@ function block(
   common: Texts = {},
 ): Texts {
   return kind(type, text, (at) => ({
+    ...fields(`${at}/properties/when/items`, {
+      filter: "見るフィルタの `id`",
+      op: "条件。`set` は空でない値がある、`unset` は値が無いか空、`eq` はその値と等しい（`multi_select` はその値を含む）、`in` は配列のどれか（`multi_select` は選んだ値のどれかが配列に含まれる）。`date_range` と `search` には `set` と `unset` だけを使える。知らない値は `when` 全体を無視して `unknown_value` を出す",
+      value: "`eq` は文字列、`in` は 1〜50 個の文字列の配列。`set` と `unset` には書かない",
+    }),
     ...fields(at, {
+      when: 'このブロックを表示する条件（1〜8 個で、すべて満たすときに表示）。フィルタが無い、`op` と `value` の形が合わないなどの場合は、`when` 全体を無視してブロックを表示し、`when_invalid` を出す（厳格モードではエラー）。見せ方の切り替えで、認可ではない（隠れたブロックの中身も JSON に入っている）。v0.4 以前の Renderer は無視して表示するので、使う文書には `minRenderer: "0.5.0"` を勧める',
       id: "ブロックの id。文書内で一意にする。重複すると、同じ id のブロックはどれも代替表示になる（root だけは代替表示にせず、重複を知らせる）",
       type: "ブロックの種類",
       title: "見出し",
@@ -232,8 +238,16 @@ export const descriptions: Readonly<Texts> = {
   ),
   ...kind(
     "url",
-    "予約の種類で、まだ使えない。このデータセットを参照するブロックは代替表示になる。",
-    (at) => fields(at, { type: "データセットの種類" }),
+    "行を URL から取得するデータセット。ライブラリは取得せず、利用者が渡す `urlHandler` が、許可リスト（`allowedUrls`）を通った URL だけを取得する。chart と table のどちらからも参照できる。",
+    (at) => ({
+      ...fields(at, {
+        type: "データセットの種類",
+        url: "取得先の絶対 URL（`http://` か `https://`、スキームは小文字、空白と制御文字は使えない、2048 文字まで）",
+        format: "`urlHandler` に渡す目印。省略時は `json`。CSV の解析はホストの関数が行う",
+        columns: "列定義。行を JSON に持たないデータセットでも必須",
+      }),
+      ...column(`${at}/properties/columns/items`),
+    }),
   ),
 
   ...fields(filter, {
@@ -241,7 +255,7 @@ export const descriptions: Readonly<Texts> = {
     type: "フィルタの種類。`select` は 1 つ選んで一致、`multi_select` は複数選んでどれかに一致、`date_range` は両端を含む期間、`search` は大文字と小文字を区別しない部分一致",
     label: "フィルタの表示名",
     options:
-      "`select` と `multi_select` の選択肢。省略時と空の配列は、結びついた inline のデータセットの値から作る（ref だけに結びつける場合は省略できない）。number の列には数値を表す文字列を書く",
+      "`select` と `multi_select` の選択肢。省略時と空の配列は、結びついた inline のデータセットの値から作る（ref と url だけに結びつける場合は省略できない）。number の列には数値を表す文字列を書く",
     defaultValue:
       "最初の値。`select` と `search` は文字列、`multi_select` は文字列の配列、`date_range` は `{ from, to }`。`type` に合わない値、`options` に無い値（`options` を書いた場合）、暦に無い日付、`from` が `to` より後の期間があると、`defaultValue` 全体を取り除いて `filter_default_invalid` を出す（厳格モードではエラー）",
     bindings:
@@ -328,6 +342,8 @@ export const descriptions: Readonly<Texts> = {
           series:
             "系列。縦軸の整形は先頭の系列で決まる。`pie` と `donut` は先頭の 1 系列だけを使い、あとの系列は無視して `chart_option_ignored` を出す",
           stacked: "系列を積み上げる。既定 `false`",
+          crossFilter:
+            "棒・点・扇形を選ぶと、その行の値をフィルタに書き込む指定（クロスフィルタ）。フィルタが無い、`select` か `multi_select` でない、どのデータセットにも結びついていない、`field` が列に無い場合は、この指定だけ取り除いて `cross_filter_invalid` を出す（厳格モードではエラー）。v0.4 以前の Renderer は無視する",
           axes: "2 つの軸の設定。`secondary` を使うには、系列の `axis` に `secondary` を書く",
           referenceLines:
             "基準線（10 本まで）。`pie` と `donut` では無視して `chart_option_ignored` を出す",
@@ -348,6 +364,10 @@ export const descriptions: Readonly<Texts> = {
             "`waterfall` の棒の上に出す累計の列の `key`（number）。バッチ処理で計算して書く。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す",
           totalFlag:
             "`waterfall` で、その行を 0 から値までの「合計の棒」にする列の `key`（boolean）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す",
+        }),
+        ...fields(`${chartProps}/properties/crossFilter`, {
+          filter: "書き込むフィルタの `id`。`select` か `multi_select`",
+          field: "書き込む値を取る列の `key`。省略時は `x`",
         }),
         ...fields(`${chartProps}/properties/centerValue`, {
           value: "中央の値。欠損は `null`",
@@ -395,7 +415,10 @@ export const descriptions: Readonly<Texts> = {
         ...format(`${series}/properties/format`),
       };
     },
-    { dataset: "グラフにするデータセット（`datasets` のキー）。inline のデータセットだけを使える" },
+    {
+      dataset:
+        "グラフにするデータセット（`datasets` のキー）。inline か url のデータセットを使える（ref は使えない）",
+    },
   ),
 
   ...block(

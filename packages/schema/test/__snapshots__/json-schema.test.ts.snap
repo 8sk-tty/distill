@@ -297,6 +297,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
           },
           "type": "array",
         },
+        "when": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "filter": {
+                "minLength": 1,
+                "type": "string",
+              },
+              "op": {
+                "enum": [
+                  "set",
+                  "unset",
+                  "eq",
+                  "in",
+                ],
+                "type": "string",
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                  },
+                  {
+                    "items": {
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
+                ],
+              },
+            },
+            "required": [
+              "filter",
+              "op",
+            ],
+            "type": "object",
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array",
+        },
       },
       "required": [
         "id",
@@ -624,6 +665,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                   ],
                   "type": "string",
                 },
+                "type": "array",
+              },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
                 "type": "array",
               },
             },
@@ -1239,6 +1321,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 },
                 "type": "array",
               },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+              },
             },
             "required": [
               "id",
@@ -1725,6 +1848,23 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                     "minLength": 1,
                     "type": "string",
                   },
+                  "crossFilter": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "field": {
+                        "minLength": 1,
+                        "type": "string",
+                      },
+                      "filter": {
+                        "minLength": 1,
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "filter",
+                    ],
+                    "type": "object",
+                  },
                   "cumulative": {
                     "minLength": 1,
                     "type": "string",
@@ -2033,6 +2173,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                   ],
                   "type": "string",
                 },
+                "type": "array",
+              },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
                 "type": "array",
               },
             },
@@ -2617,6 +2798,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 },
                 "type": "array",
               },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+              },
             },
             "required": [
               "id",
@@ -3062,6 +3284,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 },
                 "type": "array",
               },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+              },
             },
             "required": [
               "id",
@@ -3361,6 +3624,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                   ],
                   "type": "string",
                 },
+                "type": "array",
+              },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
                 "type": "array",
               },
             },
@@ -3686,6 +3990,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 },
                 "type": "array",
               },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+              },
             },
             "required": [
               "id",
@@ -4004,6 +4349,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 },
                 "type": "array",
               },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+              },
             },
             "required": [
               "id",
@@ -4291,6 +4677,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                   ],
                   "type": "string",
                 },
+                "type": "array",
+              },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
                 "type": "array",
               },
             },
@@ -4637,6 +5064,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 },
                 "type": "array",
               },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+              },
             },
             "required": [
               "id",
@@ -4961,6 +5429,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 },
                 "type": "array",
               },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+              },
             },
             "required": [
               "id",
@@ -5261,6 +5770,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 },
                 "type": "array",
               },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
+                "type": "array",
+              },
             },
             "required": [
               "id",
@@ -5552,6 +6102,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                   ],
                   "type": "string",
                 },
+                "type": "array",
+              },
+              "when": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "filter": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "op": {
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in",
+                      ],
+                      "type": "string",
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                        },
+                        {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                      ],
+                    },
+                  },
+                  "required": [
+                    "filter",
+                    "op",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 8,
+                "minItems": 1,
                 "type": "array",
               },
             },
@@ -5873,15 +6464,147 @@ exports[`toJSONSchema matches the snapshot 1`] = `
             "type": "object",
           },
           {
-            "additionalProperties": {},
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {},
+            },
             "properties": {
+              "columns": {
+                "items": {
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^x-": {},
+                  },
+                  "properties": {
+                    "align": {
+                      "enum": [
+                        "left",
+                        "center",
+                        "right",
+                      ],
+                      "type": "string",
+                    },
+                    "format": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "currency": {
+                          "pattern": "^[A-Z]{3}$",
+                          "type": "string",
+                        },
+                        "dateStyle": {
+                          "enum": [
+                            "full",
+                            "long",
+                            "medium",
+                            "short",
+                          ],
+                          "type": "string",
+                        },
+                        "maximumFractionDigits": {
+                          "maximum": 20,
+                          "minimum": 0,
+                          "type": "integer",
+                        },
+                        "minimumFractionDigits": {
+                          "maximum": 20,
+                          "minimum": 0,
+                          "type": "integer",
+                        },
+                        "notation": {
+                          "enum": [
+                            "standard",
+                            "compact",
+                          ],
+                          "type": "string",
+                        },
+                        "signDisplay": {
+                          "enum": [
+                            "auto",
+                            "always",
+                            "exceptZero",
+                            "never",
+                          ],
+                          "type": "string",
+                        },
+                        "style": {
+                          "enum": [
+                            "decimal",
+                            "percent",
+                            "currency",
+                            "unit",
+                          ],
+                          "type": "string",
+                        },
+                        "timeStyle": {
+                          "enum": [
+                            "full",
+                            "long",
+                            "medium",
+                            "short",
+                          ],
+                          "type": "string",
+                        },
+                        "unit": {
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                        "useGrouping": {
+                          "type": "boolean",
+                        },
+                      },
+                      "type": "object",
+                    },
+                    "key": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "label": {
+                      "type": "string",
+                    },
+                    "type": {
+                      "enum": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "date",
+                        "datetime",
+                      ],
+                      "type": "string",
+                    },
+                    "unit": {
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "key",
+                    "type",
+                  ],
+                  "type": "object",
+                },
+                "type": "array",
+              },
+              "format": {
+                "enum": [
+                  "json",
+                  "csv",
+                ],
+                "type": "string",
+              },
               "type": {
                 "const": "url",
+                "type": "string",
+              },
+              "url": {
+                "maxLength": 2048,
+                "minLength": 1,
+                "pattern": "^https?:\\/\\/[^\\s\\u0000-\\u001F\\u007F-\\u009F/?#][^\\s\\u0000-\\u001F\\u007F-\\u009F]*$",
                 "type": "string",
               },
             },
             "required": [
               "type",
+              "url",
+              "columns",
             ],
             "type": "object",
           },
@@ -6378,6 +7101,47 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
+              "type": "array",
+            },
+            "when": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "filter": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "op": {
+                    "enum": [
+                      "set",
+                      "unset",
+                      "eq",
+                      "in",
+                    ],
+                    "type": "string",
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                      },
+                      {
+                        "items": {
+                          "type": "string",
+                        },
+                        "type": "array",
+                      },
+                    ],
+                  },
+                },
+                "required": [
+                  "filter",
+                  "op",
+                ],
+                "type": "object",
+              },
+              "maxItems": 8,
+              "minItems": 1,
               "type": "array",
             },
           },

@@ -47,7 +47,16 @@
     "m4-page-filters": {},
     "m4-page-long-table": {},
     "m4-page-half-width": {},
-    "m4-page-nested": {}
+    "m4-page-nested": {},
+    "m5-cross-filter": {
+      "pending": true
+    },
+    "m5-when": {
+      "pending": true
+    },
+    "m5-url-dataset": {
+      "pending": true
+    }
   },
   "compat": {
     "unknown-block": {
@@ -93,9 +102,11 @@
   },
   "reserved": {
     "url-dataset": {
-      "renderer": [
-        "unsupported_dataset"
-      ]
+      "parser": [
+        "dataset_invalid",
+        "dataset_unusable"
+      ],
+      "renderer": []
     },
     "segmented-switch": {
       "renderer": [

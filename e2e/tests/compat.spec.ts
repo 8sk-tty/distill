@@ -132,9 +132,9 @@ test.describe("compat samples", () => {
 // reserved samples
 // ---------------------------------------------------------------------------------------------
 // Reserved capabilities are parsed but not implemented: the renderer reports the manifest's `renderer`
-// codes, shows a block-level fallback only where a block cannot be drawn, and keeps rendering the rest.
+// codes (and the parser its `parser` codes: the url sample keeps the old shape, without columns), shows a block-level fallback only where a block cannot be drawn, and keeps rendering the rest.
 const RESERVED: Record<string, { fallbacks: string[]; survivors: string[] }> = {
-  "url-dataset": { fallbacks: ["unsupported:remote"], survivors: ["after"] },
+  "url-dataset": { fallbacks: ["invalid:remote"], survivors: ["after"] },
   "segmented-switch": { fallbacks: [], survivors: ["seg"] },
 };
 
@@ -150,9 +150,9 @@ test.describe("reserved samples", () => {
       const want = RESERVED[name]!;
       const p = await probe(page);
 
-      // One diagnostics event with exactly the manifest's renderer codes (read from the events, not the DOM).
+      // One diagnostics event with exactly the manifest's codes (read from the events, not the DOM).
       expect(codesOf(p.events), `events: ${JSON.stringify(p.events)}`).toEqual(
-        [...entry.renderer].sort(),
+        [...(entry.parser ?? []), ...entry.renderer].sort(),
       );
       expect(p.events.filter((e) => e.kind === "diagnostics")).toHaveLength(1);
       expect(p.events.filter((e) => e.kind === "fatal" || e.kind === "render")).toEqual([]);

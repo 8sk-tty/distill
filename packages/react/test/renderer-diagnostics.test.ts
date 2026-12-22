@@ -26,7 +26,7 @@ const all = JSON.parse(readFileSync(join(SAMPLES, "manifest.json"), "utf8")) as 
     string,
     { parser: string[]; rendererVersion?: string; parserWithVersion?: string[] }
   >;
-  reserved: Record<string, { renderer: string[] }>;
+  reserved: Record<string, { renderer: string[]; parser?: string[] }>;
   props: Record<
     string,
     { sample: string; mode: string; renderer: string[]; state?: Record<string, unknown> }
@@ -55,6 +55,17 @@ function loadReservedChart() {
   if (!r.success) throw new Error("the reserved chart document did not parse");
   return r;
 }
+/**
+ * `reserved/url-dataset` keeps the old shape, without `columns`, so the parser rejects it. This is
+ * the same document with columns: a url dataset that this Renderer reads and does not draw yet.
+ */
+function loadUrlDataset() {
+  const input = JSON.parse(readFileSync(join(SAMPLES, "reserved/url-dataset.json"), "utf8"));
+  input.datasets.remote.columns = [{ key: "name", type: "string" }];
+  const r = safeParseDocument(input, { rendererVersion: VERSION });
+  if (!r.success) throw new Error("the url dataset document did not parse");
+  return r;
+}
 const codes = (ds: { code: string }[]) => [...new Set(ds.map((d) => d.code))].sort();
 type OkRoot = Extract<ParsedDocument["root"], { status: "ok" }>;
 
@@ -77,7 +88,7 @@ describe("capability diagnostics (every manifest entry)", () => {
   for (const [name, expected] of Object.entries(manifest.reserved)) {
     test(`reserved/${name}`, () => {
       const r = load(`reserved/${name}`);
-      expect(codes(r.diagnostics)).toEqual([]);
+      expect(codes(r.diagnostics)).toEqual([...(expected.parser ?? [])].sort());
       const { diagnostics } = analyzeCapabilities(r.document, "dashboard", new Set());
       expect(codes(diagnostics)).toEqual([...expected.renderer].sort());
       for (const d of diagnostics) expect(d.severity).toBe("warning");
@@ -124,7 +135,7 @@ describe("capability fallbacks (per node path)", () => {
       const pie = loadReservedChart().document;
       expect(fallbackAt(pie, "root.children[0]")).toEqual({ kind: "unsupported" });
       expect(fallbackAt(pie, "root.children[1]")).toBeUndefined();
-      const url = load("reserved/url-dataset").document;
+      const url = loadUrlDataset().document;
       expect(fallbackAt(url, "root.children[0]")).toEqual({ kind: "unsupported" });
       expect(fallbackAt(url, "root.children[1]")).toBeUndefined();
     }));
@@ -159,7 +170,7 @@ describe("capability fallbacks (per node path)", () => {
         new Set(),
       ).diagnostics[0]!;
       expect(s.path).toEqual(["root", "children", 0, "props", "control"]);
-      const u = analyzeCapabilities(load("reserved/url-dataset").document, "dashboard", new Set())
+      const u = analyzeCapabilities(loadUrlDataset().document, "dashboard", new Set())
         .diagnostics[0]!;
       expect(u.path).toEqual(["datasets", "remote"]);
     }));
