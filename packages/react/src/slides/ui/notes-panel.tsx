@@ -1,11 +1,12 @@
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
-import type { ReactNode } from "react";
 import { InsightDetails } from "../../blocks/insight/index.tsx";
+import { useRef, type ReactNode } from "react";
 import { useRenderContext } from "../../renderer/context.ts";
 import { useEditSlot } from "../../renderer/edit-slot.tsx";
 import { useSlidesDeck } from "../context.ts";
 import { EditEnvironment } from "./edit-environment.tsx";
 import { slideNotes } from "./notes.ts";
+import { useReturnFocus } from "./use-return-focus.ts";
 
 type InsightProps = Parameters<typeof InsightDetails>[0];
 
@@ -46,8 +47,11 @@ export function NotesPanel({
   const { document, state, messages } = useRenderContext();
   const { plan } = useSlidesDeck();
   const { paragraphs, insights } = slideNotes(document.root, plan.slides[index]!, state.switch);
+  const panel = useRef<HTMLElement>(null);
+  useReturnFocus(panel, "notes");
   return (
     <section
+      ref={panel}
       aria-label={messages.slideNotes}
       tabIndex={0}
       data-distill-slide-notes=""

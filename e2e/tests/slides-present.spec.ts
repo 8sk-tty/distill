@@ -449,3 +449,109 @@ test("there is no edit UI while presenting", async ({ page }) => {
   await goTo(page, 2);
   await expect(page.locator(editButton)).toHaveCount(0);
 });
+
+const overview = (page: Page) => page.locator("[data-distill-slide-overview]");
+const choices = (page: Page) => overview(page).getByRole("button");
+const thumbnails = (page: Page) => overview(page).locator("[data-distill-slide]");
+
+// Enough slides that the list scrolls; a chart with rows from the host on the third.
+const MANY = {
+  ...DOC,
+  datasets: {
+    monthly: {
+      type: "ref",
+      sourceKey: "monthly",
+      columns: [
+        { key: "name", label: "Name", type: "string" },
+        { key: "amount", label: "Amount", type: "number" },
+      ],
+    },
+  },
+  root: {
+    ...DOC.root,
+    children: Array.from({ length: 40 }, (_, i) =>
+      section(`p${i}`, `ページ ${i + 1}`, [
+        i === 2
+          ? {
+              id: "chart",
+              type: "chart",
+              title: "chart",
+              dataset: "monthly",
+              props: { chartType: "bar", x: "name", series: [{ field: "amount" }] },
+            }
+          : markdown(`t${i}`, `本文 ${i + 1}`),
+      ]),
+    ),
+  },
+};
+
+async function openMany(page: Page) {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: MANY }));
+  await page.goto(
+    e2eUrl("clean/pie-chart", { mode: "slides", rows: 5 }) +
+      `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}`,
+  );
+  await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true");
+}
+
+const calls = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __distill: { resolverCalls: unknown[] } }).__distill.resolverCalls,
+  );
+
+test("the overview draws the thumbnails in view, and choosing one moves there", async ({
+  page,
+}) => {
+  await openMany(page);
+  await stage(page).focus();
+  await page.keyboard.press("g");
+  await expect(choices(page)).toHaveCount(40);
+  await expect(choices(page).first()).toHaveAttribute("aria-current", "true");
+  await expect(thumbnails(page).first()).toContainText("本文 1");
+  const drawn = await thumbnails(page).count();
+  expect(drawn).toBeLessThan(40);
+  const box = (await thumbnails(page).first().boundingBox())!;
+  expect(box.width).toBeCloseTo(192, 0);
+
+  await choices(page).last().scrollIntoViewIfNeeded();
+  await expect(overview(page)).toContainText("本文 40");
+
+  await choices(page).nth(11).click();
+  await slideIs(page, 11);
+  await expect(overview(page)).toHaveCount(0);
+  await expect(stage(page)).toBeFocused();
+});
+
+test("thumbnails are inert: no ids twice, no fetch of their own, the root stays ready", async ({
+  page,
+}) => {
+  await openMany(page);
+  const before = (await calls(page)).length;
+  await button(page, "一覧").click();
+  await expect(thumbnails(page).nth(2)).toContainText("chart");
+  await expect(thumbnails(page).first()).toContainText("本文 1");
+  await expect(overview(page).locator("[inert] [data-distill-slide]").first()).toBeAttached();
+  await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true");
+  const twice = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
+    return ids.filter((id, i) => ids.indexOf(id) !== i);
+  });
+  expect(twice).toEqual([]);
+  expect((await calls(page)).length).toBe(before);
+});
+
+test("Esc closes the overview before it stops presenting, and focus goes back", async ({
+  page,
+}) => {
+  await stubFullscreen(page);
+  await open(page);
+  await present(page);
+  await button(page, "一覧").click();
+  await choices(page).nth(1).focus();
+  await page.keyboard.press("Escape");
+  await expect(overview(page)).toHaveCount(0);
+  await expect(button(page, "一覧")).toBeFocused();
+  await expect(presenting(page)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(presenting(page)).toHaveCount(0);
+});

@@ -6,6 +6,7 @@ import { clampSlide } from "../plan/index.ts";
 import { useFocusTrap } from "./focus-trap.ts";
 import { LiveRegion } from "./live.tsx";
 import { NotesPanel } from "./notes-panel.tsx";
+import { Overview } from "./overview.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { useSlideKeys } from "./use-keys.ts";
 
@@ -24,6 +25,20 @@ export function SlidesUi(): ReactNode {
       <Toolbar controller={controller} />
       {controller.panels.notes ? (
         <NotesPanel index={index} presenting={controller.presenting} />
+      ) : null}
+      {controller.panels.overview ? (
+        <Overview
+          index={index}
+          presenting={controller.presenting}
+          onChoose={(slide) => {
+            // The slide first: the panel gives the focus to its button if it still holds it.
+            controller.rootRef.current
+              ?.querySelector<HTMLElement>("[data-distill-slide-box]")
+              ?.focus({ preventScroll: true });
+            controller.goToSlide(slide);
+            controller.setPanel("overview", false);
+          }}
+        />
       ) : null}
       <LiveRegion index={index} />
     </div>

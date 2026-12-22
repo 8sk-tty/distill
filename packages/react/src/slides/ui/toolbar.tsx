@@ -15,6 +15,8 @@ function Control(props: {
   onClick: () => void;
   disabled?: boolean;
   pressed?: boolean;
+  /** Marks the button a panel gives the focus back to. */
+  toggle?: "overview" | "notes";
 }): ReactNode {
   return (
     <button
@@ -24,6 +26,7 @@ function Control(props: {
       // Not `disabled`: at the first and last slide the focus stays on the button.
       aria-disabled={props.disabled || undefined}
       aria-pressed={props.pressed}
+      data-distill-slides-toggle={props.toggle}
       onClick={props.disabled ? undefined : props.onClick}
     >
       {props.label}
@@ -83,11 +86,13 @@ export function Toolbar({ controller }: { controller: SlidesController }): React
       <Control
         label={messages.slideOverview}
         pressed={panels.overview}
+        toggle="overview"
         onClick={() => controller.setPanel("overview", !panels.overview)}
       />
       <Control
         label={messages.slideNotes}
         pressed={panels.notes}
+        toggle="notes"
         onClick={() => controller.setPanel("notes", !panels.notes)}
       />
     </div>
