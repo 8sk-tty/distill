@@ -46,7 +46,7 @@ export function referenceLineElements(
       strokeWidth: 1.5,
       // A line outside an explicit min / max never gets here (`planMarks` skips it), so what is left either lies
       // inside the domain or sits beyond the data on an axis side that is open: the axis grows to it. "discard"
-      // would drop a target line above or below the data.
+      // would drop a target line above or below the data. The same goes for x on a scatter, whose x axis is numeric.
       ifOverflow: "extendDomain",
       label,
     } as const;

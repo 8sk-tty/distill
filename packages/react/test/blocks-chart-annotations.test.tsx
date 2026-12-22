@@ -75,7 +75,7 @@ describe("planMarks: reference lines", () => {
       marks({ referenceLines: [{ axis: "primary", value: "7" }] }).referenceLines,
     ).toHaveLength(1);
   });
-  test("an x line is drawn only on an x value that is in the rows, and keeps the row's own x", () => {
+  test("on a category axis an x line is drawn only on an x value that is in the rows, and keeps the row's own x", () => {
     const m = marks({
       referenceLines: [
         { axis: "x", value: "2026-02-01", label: "値上げ" },
@@ -83,6 +83,15 @@ describe("planMarks: reference lines", () => {
       ],
     });
     expect(m.referenceLines.map((l) => [l.axis, l.value])).toEqual([["x", "2026-02-01"]]);
+  });
+  test("on a scatter an x line needs a number, not a row", () => {
+    const at = (value: unknown) =>
+      marks({ chartType: "scatter", referenceLines: [{ axis: "x", value }] }).referenceLines.map(
+        (l) => [l.axis, l.value],
+      );
+    expect(at(120)).toEqual([["x", 120]]);
+    expect(at("120")).toEqual([["x", 120]]);
+    expect(at("high")).toEqual([]);
   });
   test("the default label is the value, formatted with the axis format (x: with the x format)", () => {
     const format = createFormatters({ locale: "en-US", meta: { title: "t" } as never });

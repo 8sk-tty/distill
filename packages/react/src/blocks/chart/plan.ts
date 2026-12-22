@@ -248,7 +248,8 @@ const withinSummedBounds = (axis: AxisPlan, value: number, scale: number): boole
 /**
  * Which reference lines and annotations are drawn. A line or an annotation point outside an explicit min / max (an
  * axis with no bound on that side follows the data and the lines, so it never skips), on an axis that is not drawn,
- * or on an x that no row has is skipped without a warning (the author set the range). An annotation that matches no
+ * or on an x that no row has is skipped without a warning (the author set the range). The x axis of a scatter is
+ * numeric, so a line there needs no row: the axis grows to it. An annotation that matches no
  * row or no value of its series is `unmatched`, except when there are no rows at all: nothing is compared then (an
  * empty or loading dataset), the same as the pie / donut state check.
  * `rows` carry the series' own values (a cumulative key beside them is ignored).
@@ -272,6 +273,12 @@ export function planMarks(input: {
   const referenceLines: ReferenceLinePlan[] = [];
   cp.referenceLines.forEach((line, index) => {
     if (line.axis === "x") {
+      if (cp.chartType === "scatter") {
+        const at = toFiniteNumber(line.value);
+        if (at !== undefined)
+          referenceLines.push({ index, axis: "x", value: at, label: line.label, tone: line.tone });
+        return;
+      }
       const row = rows.find((r) => sameX(r[X_KEY], line.value));
       const x = row === undefined ? undefined : xOf(row);
       if (row === undefined || x === undefined) return;
