@@ -13,7 +13,6 @@ import { tipTooltip } from "./tip.tsx";
 
 /** px² of a bubble with radius 4 and with radius 16 (`bubbleRadius`). */
 const AREA: [number, number] = [Math.PI * 4 * 4, Math.PI * 16 * 16];
-const POINT_AREA = Math.PI * 4 * 4;
 
 export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing {
   const sets = scatterSeries({

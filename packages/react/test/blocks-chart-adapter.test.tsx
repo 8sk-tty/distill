@@ -1,3 +1,4 @@
+import { safeParseDocument } from "@8sk-tty/distill-schema";
 // The contract of the chart adapter seam (docs/design/v1/m6.md 3.1), with a plain-SVG adapter that is not Recharts
 // (test-only). The real chart block is mounted with `react-dom/client` on the small DOM of fake-dom.ts: it does no
 // layout and paints nothing, so what Recharts draws stays in e2e/tests/charts*.spec.ts and print*.spec.ts.
@@ -755,6 +756,47 @@ describe("the chart types that draw one series", () => {
       expect(last().series.map((s) => [s.key, s.hidden])).toEqual([["sales", false]]);
       expect(view.text()).not.toContain("原価");
       expect(view.element.find((el) => el.tagName === "BUTTON")).toHaveLength(0);
+      const names = view.element.find((el) => el.hasAttribute("aria-label"));
+      expect(names.map((el) => el.getAttribute("aria-label")).join(" ")).not.toContain("原価");
+    });
+
+    test(`${chartType}: the parser says the second series is ignored`, () => {
+      const parsed = safeParseDocument(
+        {
+          version: "1",
+          meta: { title: "t" },
+          datasets: {
+            d: {
+              type: "inline",
+              columns: ["x", "y", "a", "b"].map((key) => ({
+                key,
+                label: key,
+                type: key === "a" || key === "b" ? "number" : "string",
+              })),
+              rows: [{ x: "1", y: "1", a: 1, b: 2 }],
+            },
+          },
+          root: {
+            id: "r",
+            type: "grid",
+            children: [
+              {
+                id: "c",
+                type: "chart",
+                dataset: "d",
+                props: {
+                  chartType,
+                  x: "x",
+                  ...(chartType === "heatmap" ? { y: "y" } : {}),
+                  series: [{ field: "a" }, { field: "b" }],
+                },
+              },
+            ],
+          },
+        },
+        { rendererVersion: "0.4.0" },
+      );
+      expect(parsed.diagnostics.map((d) => d.code)).toContain("chart_option_ignored");
     });
   }
 
