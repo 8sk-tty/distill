@@ -329,3 +329,207 @@ test("every table row is drawn inside the margins of a sheet", async ({ page }) 
   });
   expect(rows).toEqual({ total: 140, outside: 0 });
 });
+
+/** Opens a report that is built here (no sample), with the preview on. `extra` picks the resolver behaviour. */
+async function openInline(page: Page, document: unknown, extra = "") {
+  await page.route("**/preview-doc.json", (route) => route.fulfill({ json: document }));
+  await page.goto(
+    `${screenUrl("ref-table", extra)}&docUrl=${encodeURIComponent("/preview-doc.json")}`,
+  );
+}
+
+const report = (children: unknown[], datasets: Record<string, unknown> = {}) => ({
+  version: "1",
+  meta: { title: "Inline preview report", locale: "en-US", timezone: "UTC" },
+  datasets,
+  root: { id: "root", type: "grid", children },
+});
+
+const prose = (id: string, paragraphs: number) => ({
+  id,
+  type: "markdown",
+  props: {
+    content: Array.from(
+      { length: paragraphs },
+      (_, i) => `${id} paragraph ${i + 1}: the quarterly figures held up against the plan.`,
+    ).join("\n\n"),
+  },
+});
+
+const rowsDataset = (rows: number) => ({
+  type: "inline",
+  columns: [{ key: "name", type: "string", label: "Name" }],
+  rows: Array.from({ length: rows }, (_, i) => ({ name: `Row ${i + 1}` })),
+});
+
+const HIDE = "[data-distill-root] { display: none !important; }";
+
+test("mounted hidden: no error from the preview, and the sheets are laid out once shown", async ({
+  page,
+}) => {
+  const doc = report([prose("first", 40), prose("second", 40)]);
+  await openInline(page, doc);
+  await ready(page);
+  const shown = await page.locator(PAPER).count();
+  expect(shown).toBeGreaterThan(1);
+
+  await page.addInitScript((css) => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.id = "hide";
+      style.textContent = css;
+      document.head.append(style);
+    });
+  }, HIDE);
+  await page.reload();
+  await ready(page);
+  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-errors", "0");
+  const events = await page.evaluate(() =>
+    JSON.stringify((window as unknown as { __distill: { events: unknown[] } }).__distill.events),
+  );
+  expect(events).not.toContain("ready_timeout");
+  await page.evaluate(() => document.getElementById("hide")!.remove());
+  await expect(page.locator(PAPER)).toHaveCount(shown);
+  expect(await textOutsideSheets(page)).toEqual([]);
+});
+
+test("a resolver that never answers is one error, on the block, after the pages are laid out", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    const seen: number[] = [];
+    (window as unknown as { __papersAtReady: number[] }).__papersAtReady = seen;
+    new MutationObserver((records) => {
+      for (const r of records) {
+        const el = r.target as Element;
+        if (el.matches("[data-distill-root]") && el.getAttribute("data-distill-ready") === "true")
+          seen.push(document.querySelectorAll("[data-distill-preview-paper]").length);
+      }
+    }).observe(document, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-distill-ready"],
+    });
+  });
+  const orders = { type: "ref", sourceKey: "orders", columns: rowsDataset(0).columns };
+  const table = { id: "orders", type: "table", dataset: "orders" };
+  await openInline(page, report([prose("first", 40), table], { orders }), "&delay=600000");
+  await ready(page);
+  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-errors", "1");
+  const timeouts = await page.evaluate(() =>
+    (
+      window as unknown as {
+        __distill: { events: { diagnostics?: { code: string }[] }[] };
+      }
+    ).__distill.events
+      .flatMap((e) => e.diagnostics ?? [])
+      .filter((d) => d.code === "ready_timeout"),
+  );
+  expect(timeouts).toHaveLength(1);
+  expect(JSON.stringify(timeouts)).not.toContain("page-preview");
+  const papers = await page.evaluate(
+    () => (window as unknown as { __papersAtReady: number[] }).__papersAtReady,
+  );
+  expect(papers[0]).toBeGreaterThan(1);
+});
+
+test("blocks after one taller than a page stay inside the margins", async ({ page }) => {
+  const tall = {
+    id: "tall",
+    type: "markdown",
+    props: { content: "one long paragraph that cannot be cut. ".repeat(900) },
+  };
+  await openInline(page, report([tall, prose("after", 60)]));
+  await ready(page);
+  expect(await page.locator(PAPER).count()).toBeGreaterThan(3);
+  // The tall paragraph itself runs across the margins; everything after it must not.
+  const outside = await textOutsideSheets(page);
+  expect(outside.filter((t) => t.startsWith("after"))).toEqual([]);
+});
+
+test("a source line in a horizontal stack does not glue the row to the block above", async ({
+  page,
+}) => {
+  const beside = {
+    id: "beside",
+    type: "stack",
+    props: { direction: "horizontal" },
+    children: [
+      { id: "left", type: "table", dataset: "rows", source: "Source of the left column" },
+      prose("right", 12),
+    ],
+  };
+  await openInline(
+    page,
+    report([prose("top", 4), prose("lead", 8), beside], { rows: rowsDataset(12) }),
+  );
+  await ready(page);
+  const tops = await page.evaluate(() => {
+    const box = (id: string) =>
+      document
+        .querySelector(`[data-distill-preview-content] [data-distill-block="${id}"]`)!
+        .getBoundingClientRect();
+    const second = document.querySelectorAll("[data-distill-preview-paper]")[1]!;
+    return {
+      lead: box("lead").bottom,
+      row: box("left").top,
+      second: second.getBoundingClientRect().top,
+    };
+  });
+  expect(tops.lead).toBeLessThan(tops.second);
+  expect(tops.row).toBeGreaterThan(tops.second);
+});
+
+test("a dark host theme keeps text readable on the sheets, with margins of the same paper", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const style = document.createElement("style");
+      style.textContent = ":root { --distill-bg: #111; --distill-fg: #eee; }";
+      document.head.append(style);
+    });
+  });
+  await openInline(page, report([prose("first", 40), prose("second", 40)]));
+  await ready(page);
+  const colors = await page.evaluate(() => {
+    const get = (s: string) => getComputedStyle(document.querySelector(s)!);
+    return {
+      paper: get("[data-distill-preview-paper]").backgroundColor,
+      mask: get("[data-distill-preview-mask]").backgroundImage,
+      label: get("[data-distill-preview-label]").color,
+    };
+  });
+  // The contrast of a paragraph against what is painted behind it: the first opaque background up from it.
+  const contrast = await page.evaluate(() => {
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    const luminance = (color: string): number | null => {
+      canvas.clearRect(0, 0, 1, 1);
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      const [r, g, b, alpha] = canvas.getImageData(0, 0, 1, 1).data;
+      if (alpha! < 255) return null;
+      const linear = (c: number) =>
+        c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4;
+      return 0.2126 * linear(r!) + 0.7152 * linear(g!) + 0.0722 * linear(b!);
+    };
+    const paragraph = document.querySelector(
+      "[data-distill-preview-content] [data-distill-block] p",
+    )!;
+    let behind: number | null = null;
+    for (let el: Element | null = paragraph; el && behind === null; el = el.parentElement)
+      behind = luminance(getComputedStyle(el).backgroundColor);
+    // Nothing opaque up to the content: the sheet is what is behind.
+    behind ??= luminance(
+      getComputedStyle(document.querySelector("[data-distill-preview-paper]")!).backgroundColor,
+    );
+    const text = luminance(getComputedStyle(paragraph).color)!;
+    return (Math.max(text, behind!) + 0.05) / (Math.min(text, behind!) + 0.05);
+  });
+  expect(colors.paper).toBe("rgb(17, 17, 17)");
+  expect(colors.mask).toContain("rgb(17, 17, 17)");
+  expect(colors.mask).not.toContain("rgb(255, 255, 255)");
+  expect(colors.label).toBe("rgb(238, 238, 238)");
+  expect(contrast).toBeGreaterThan(4.5);
+});

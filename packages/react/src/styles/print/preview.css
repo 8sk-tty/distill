@@ -49,7 +49,8 @@
     .ds-root [data-distill-preview-paper] {
       position: absolute;
       inset-inline: 0;
-      background: #fff;
+      /* The paper of a real print: white, unless the host theme sets its own background (base.css). */
+      background: var(--distill-bg, #fff);
     }
 
     /* The edge of each sheet, above the masks: they paint the gap and would cover a shadow on the paper. */
@@ -57,7 +58,10 @@
       position: absolute;
       inset-inline: 0;
       pointer-events: none;
-      box-shadow: 0 1px 8px rgb(0 0 0 / 0.25);
+      /* The ring keeps the edge visible where paper and page background are the same colour. */
+      box-shadow:
+        0 0 0 1px var(--ds-border),
+        0 1px 8px rgb(0 0 0 / 0.25);
     }
 
     .ds-root [data-distill-preview-content] {
@@ -72,9 +76,9 @@
       position: absolute;
       inset-inline: 0;
       background: linear-gradient(
-        #fff var(--ds-preview-margin),
+        var(--distill-bg, #fff) var(--ds-preview-margin),
         var(--ds-bg) var(--ds-preview-margin) calc(100% - var(--ds-preview-margin)),
-        #fff calc(100% - var(--ds-preview-margin))
+        var(--distill-bg, #fff) calc(100% - var(--ds-preview-margin))
       );
     }
 
@@ -82,7 +86,7 @@
       position: absolute;
       inset-inline-end: 12mm;
       padding-top: 2mm;
-      color: #555;
+      color: var(--distill-fg, #555);
       font-size: 12px;
     }
 

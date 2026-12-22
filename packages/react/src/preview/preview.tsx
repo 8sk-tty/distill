@@ -1,6 +1,9 @@
 // The A4 page preview (m4.md 3.7): the print tree of the report drawn on screen over sheets of paper.
 // Paper frames are drawn behind the one live tree, and the block that starts a page is pushed down to it.
+// The margins and gaps between sheets are masked: a block taller than a page cannot be moved apart, so the strip
+// of it that falls under a mask is not shown.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import { ATTR } from "../internal/contracts.ts";
 import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
 import { useReadinessHold } from "../ready/index.tsx";
@@ -22,7 +25,6 @@ import {
   PAPER_HEIGHT_PX,
   PAPER_WIDTH_PX,
   paperTop,
-  type Sheets,
 } from "./sheets.ts";
 
 export function Preview(): ReactNode {
@@ -32,7 +34,7 @@ export function Preview(): ReactNode {
   const stageRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(PAPER_WIDTH_PX);
-  const [sheets, setSheets] = useState<Sheets>({ pages: 1, breaks: [] });
+  const [pages, setPages] = useState(1);
   // The same key as the copy's readiness generation; the screen root waits until this one is paginated.
   const key = buildGenerationKey({
     version: internals.documentVersion,
@@ -42,6 +44,7 @@ export function Preview(): ReactNode {
   });
   const [paginated, setPaginated] = useState<string>();
   useReadinessHold(`page-preview:${key}`, paginated !== key);
+  const scheduleRef = useRef<() => void>(undefined);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -53,9 +56,13 @@ export function Preview(): ReactNode {
       // The copy marks itself once its blocks, fonts and charts have settled.
       const copy = content.querySelector(`[${PRINT_COPY_ATTR}]`);
       if (!copy?.hasAttribute(ATTR.ready)) return;
-      const next = layoutSheets(stage, content);
-      // Keep the old object when nothing moved, so that an unchanged run does not render again.
-      setSheets((old) => (sameSheets(old, next) ? old : next));
+      // Not displayed (an inactive tab): there is nothing to measure, and holding until the panel is shown would
+      // time out. Release the hold and keep the last layout; showing the panel runs this again.
+      if (content.getClientRects().length === 0) {
+        setPaginated(key);
+        return;
+      }
+      setPages(layoutSheets(stage, content));
       setPaginated(key);
     };
     // One run per task, however many mutations: a run can itself make the drawn tree change.
@@ -70,6 +77,7 @@ export function Preview(): ReactNode {
       characterData: true,
       attributeFilter: [ATTR.ready],
     });
+    scheduleRef.current = schedule;
     schedule();
     return () => {
       observer.disconnect();
@@ -80,16 +88,28 @@ export function Preview(): ReactNode {
   useEffect(() => {
     const outer = outerRef.current;
     if (!outer || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setWidth(outer.clientWidth));
+    let shown = outer.clientWidth > 0;
+    const observer = new ResizeObserver(() => {
+      setWidth(outer.clientWidth);
+      // Shown after being hidden: what was not measured then is measured now.
+      if (!shown && outer.clientWidth > 0) scheduleRef.current?.();
+      shown = outer.clientWidth > 0;
+    });
     observer.observe(outer);
     return () => observer.disconnect();
   }, []);
 
+  // The copy gives up on a block that never settles before the root does, so that the root does not expire the
+  // preview's own hold: the timeout is reported once, against the block, and the pages are laid out before ready.
+  const copyInternals = useMemo<RendererInternals>(
+    () => ({ ...internals, readyTimeout: earlierTimeout(internals.readyTimeout) }),
+    [internals],
+  );
   // One element, so that a new page count does not render the whole tree again.
   const copy = useMemo(() => <PrintCopy mode="report" purpose="screen" />, []);
   const scale = Math.min(1, width / PAPER_WIDTH_PX) || 1;
-  const height = paperTop(sheets.pages) - GAP_PX;
-  const papers = Array.from({ length: sheets.pages }, (_, i) => i);
+  const height = paperTop(pages) - GAP_PX;
+  const papers = Array.from({ length: pages }, (_, i) => i);
   return (
     <div ref={outerRef} data-distill-page-preview="">
       <p data-distill-preview-notice="">{ctx.messages.pagePreviewNotice}</p>
@@ -114,9 +134,9 @@ export function Preview(): ReactNode {
           ))}
           <div ref={contentRef} data-distill-preview-content="">
             <PreviewCover />
-            {copy}
+            <InternalsContext.Provider value={copyInternals}>{copy}</InternalsContext.Provider>
           </div>
-          {sheets.breaks.map((paper) => (
+          {papers.slice(1).map((paper) => (
             <div
               key={paper}
               aria-hidden="true"
@@ -153,8 +173,11 @@ export function Preview(): ReactNode {
   );
 }
 
-const sameSheets = (a: Sheets, b: Sheets): boolean =>
-  a.pages === b.pages && a.breaks.join() === b.breaks.join();
+/** The root's deadline (normalised as the readiness provider does) less up to a second. */
+function earlierTimeout(ms: number): number {
+  const timeout = Number.isFinite(ms) && ms >= 0 ? ms : DEFAULT_READY_TIMEOUT_MS;
+  return timeout - Math.min(1000, timeout / 2);
+}
 
 /**
  * The report cover, which the print copy draws only for a real print. Drawn here as part of the preview,

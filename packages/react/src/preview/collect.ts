@@ -98,11 +98,28 @@ const rendered = (element: Element): element is HTMLElement => {
   return style.display !== "none" && style.position !== "absolute" && style.position !== "fixed";
 };
 
+/** The children that have boxes: a `display: contents` wrapper has none, so its own children stand in for it. */
+function boxes(element: Element): Element[] {
+  return Array.from(element.children).flatMap((child) => {
+    if (contents(child)) return boxes(child);
+    return rendered(child) ? [child] : [];
+  });
+}
+
+const contents = (element: Element): boolean => getComputedStyle(element).display === "contents";
+
+/** Text that is laid out directly in the element, through any `display: contents` wrappers. */
+const hasOwnText = (element: Element): boolean =>
+  Array.from(element.childNodes).some((node) =>
+    node.nodeType === Node.TEXT_NODE
+      ? Boolean(node.textContent?.trim())
+      : node instanceof Element && contents(node) && hasOwnText(node),
+  );
+
 /** Whether the element can be cut between its children. */
 function divisible(element: Element, children: Element[], style: CSSStyleDeclaration): boolean {
   if (element instanceof SVGElement || style.display === "table-row") return false;
-  for (const node of Array.from(element.childNodes))
-    if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) return false;
+  if (hasOwnText(element)) return false;
   return (
     children.length > 0 && children.every((c) => !getComputedStyle(c).display.startsWith("inline"))
   );
@@ -114,16 +131,18 @@ function rows(groups: Piece[][]): Piece[] {
   let row: { cells: Piece[][]; top: number; bottom: number } | undefined;
   const flush = () => {
     if (!row) return;
-    const all = row.cells.flat();
-    if (row.cells.length === 1) out.push(...all);
-    else
+    if (row.cells.length === 1) out.push(...row.cells[0]!);
+    else {
+      // Only what starts a cell speaks for the row: a source line further down must not glue the row to what is above.
+      const firsts = row.cells.map((cell) => cell[0]!);
       out.push({
         top: row.top,
         bottom: row.bottom,
-        elements: row.cells.flatMap((cell) => cell[0]!.elements),
-        force: all.some((p) => p.force),
-        glue: all.some((p) => p.glue),
+        elements: firsts.flatMap((piece) => piece.elements),
+        force: firsts.some((piece) => piece.force),
+        glue: firsts.some((piece) => piece.glue),
       });
+    }
     row = undefined;
   };
   for (const group of groups) {
@@ -149,7 +168,7 @@ export function collectUnits(root: Element, pageHeight: number): Collected[] {
     const style = getComputedStyle(element);
     const rect = element.getBoundingClientRect();
     const breaks = breaksOf(element, style, rules);
-    const children = Array.from(element.children).filter(rendered);
+    const children = boxes(element);
     const whole: Piece = {
       top: rect.top,
       bottom: rect.bottom,

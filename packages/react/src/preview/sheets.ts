@@ -1,5 +1,5 @@
-// The sheets of paper of the page preview: their geometry, and the push that moves each page's first
-// block to the top of its sheet. The document stays one tree; nothing is copied per page.
+// The sheets of paper of the page preview: their geometry, and the push that moves a block to its place
+// on a sheet (the first block of each page, and what follows a block taller than a page). The document stays one tree; nothing is copied per page.
 import { CONTENT_HEIGHT_PX, PAGE } from "../internal/geometry.ts";
 import { collectUnits, type Collected } from "./collect.ts";
 import { paginate } from "./paginate.ts";
@@ -11,12 +11,6 @@ export const MARGIN_PX = PAGE.marginMm * PX_PER_MM;
 export const GAP_PX = 16;
 
 export const paperTop = (paper: number): number => paper * (PAPER_HEIGHT_PX + GAP_PX);
-
-export interface Sheets {
-  pages: number;
-  /** Papers that start after a break; the gap above them is masked. */
-  breaks: number[];
-}
 
 const restores = new WeakMap<Element, (() => void)[]>();
 
@@ -61,21 +55,20 @@ function push(unit: Collected, offset: () => number, target: number, undo: (() =
 }
 
 /**
- * Paginates the drawn tree inside `content`, a child of `stage`. Measured without the stage's scale.
+ * Paginates the drawn tree inside `content`, a child of `stage`, and returns the number of sheets.
+ * Measured without the stage's scale.
  */
-export function layoutSheets(stage: HTMLElement, content: HTMLElement): Sheets {
+export function layoutSheets(stage: HTMLElement, content: HTMLElement): number {
   const transform = stage.style.transform;
   stage.style.transform = "none";
   clear(content);
   const units = collectUnits(content, CONTENT_HEIGHT_PX);
-  const { starts, pages } = paginate(units, CONTENT_HEIGHT_PX);
+  const { places, pages } = paginate(units, CONTENT_HEIGHT_PX);
   const undo: (() => void)[] = [];
   const offset = () => stage.getBoundingClientRect().top;
-  for (const { unit, paper } of starts) {
-    const start = units[unit]!;
-    push(start, offset, paperTop(paper) + MARGIN_PX + (start.repeat ?? 0), undo);
-  }
+  for (const { unit, paper, offset: down } of places)
+    push(unit, offset, paperTop(paper) + MARGIN_PX + down, undo);
   restores.set(content, undo);
   stage.style.transform = transform;
-  return { pages, breaks: starts.map((s) => s.paper) };
+  return pages;
 }

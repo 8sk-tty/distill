@@ -18,7 +18,7 @@ const starts = (units: Unit[]) => paginate(units, PAGE_H).starts.map((s) => s.un
 
 describe("paginate", () => {
   test("no units is one page", () => {
-    expect(paginate([], PAGE_H)).toEqual({ starts: [], pages: 1 });
+    expect(paginate([], PAGE_H)).toEqual({ starts: [], places: [], pages: 1 });
   });
 
   test("units that fit stay on one page", () => {
@@ -59,5 +59,24 @@ describe("paginate", () => {
       { top: 600, bottom: 1100 },
     ];
     expect(starts(units)).toEqual([1]);
+  });
+});
+
+/** Where every moved unit goes, as [unit, paper, offset from the top margin]. */
+const places = (units: Unit[]): unknown[][] =>
+  paginate(units, PAGE_H).places.map((p) => [p.unit, p.paper, p.offset]);
+
+describe("paginate: after a unit taller than a page", () => {
+  test("the next unit is placed where it falls on the last sheet", () => {
+    const units = stack(100, 2500, 100);
+    expect(places(units)).toEqual([
+      [units[1], 1, 0],
+      [units[2], 3, 500],
+    ]);
+  });
+
+  test("a later glued break replaces that place, so a unit is placed once", () => {
+    const units = stack(2500, 100, { h: 600, glue: true });
+    expect(places(units)).toEqual([[units[1], 3, 0]]);
   });
 });
