@@ -333,6 +333,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
       marks: { ...marks, referenceLines: marks.referenceLines.map(painted) },
       ...(slices !== undefined ? { slices: slices.map(painted) } : {}),
       colorCount,
+      ...(cp.chartType === "waterfall"
+        ? { toneStyles: { increase: {}, decrease: {}, total: {} } }
+        : {}),
       themeColors: Object.fromEntries(
         Object.entries(THEME_COLORS).map(([name, color]) => [name, painted(color)]),
       ) as unknown as ChartThemeColors,

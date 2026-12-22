@@ -269,6 +269,13 @@ describe("colours and colour scheme", () => {
     expect(last().slices?.map((s) => s.style)).toEqual([{}, {}, {}]);
   });
 
+  test("waterfall: each series carries its Format, and each kind of bar a style besides colour", () => {
+    const format = { type: "number", signDisplay: "exceptZero" };
+    mount({ props: { chartType: "waterfall", series: [{ field: "sales", format }] } });
+    expect(last().series[0]?.formatSpec).toEqual(format as never);
+    expect(last().toneStyles).toEqual({ increase: {}, decrease: {}, total: {} });
+  });
+
   test("needsResolvedColor: series, reference lines and theme colours carry #rrggbb", () => {
     mount({
       adapter: fake({ needsResolvedColor: true }),
