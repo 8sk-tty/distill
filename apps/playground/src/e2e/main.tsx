@@ -8,6 +8,7 @@
 //                     shared-source | proto-key (key=<sourceKey>) | missing-resolver | missing-resolver-proto | throwing-block |
 //                     async-block | hidden-blocks | timezone | controlled | rerender
 //                     (custom blocks e2e-throws / e2e-never-settles are registered for every scenario)
+//   readyTimeout=<ms> passed to DistillRenderer
 //   failResolvers=1   every page resolver rejects
 //   failPage=<n>      every page resolver rejects page n (0-based) and answers the others
 //   noResolvers=1     register no resolver at all (implied by missing-resolver; missing-resolver-proto passes a plain {})
@@ -164,6 +165,7 @@ if (scenario || docUrl) {
 }
 
 const failResolvers = params.get("failResolvers") === "1";
+const readyTimeout = params.has("readyTimeout") ? Number(params.get("readyTimeout")) : undefined;
 const failPage = params.has("failPage") ? Number(params.get("failPage")) : undefined;
 
 function instrumented(inner: Resolver, sourceKey: string): Resolver {
@@ -311,6 +313,7 @@ function App({ loaded }: { loaded: Loaded }) {
       ) : null}
       <ChartAdaptersContext.Provider value={adapters}>
         <DistillRenderer
+          {...(readyTimeout === undefined ? {} : { readyTimeout })}
           ref={handle}
           document={doc}
           mode={mode}

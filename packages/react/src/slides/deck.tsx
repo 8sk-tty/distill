@@ -17,6 +17,7 @@ import { useRenderContext } from "../renderer/context.ts";
 import type { RenderContextValue } from "../internal/contracts.ts";
 import { useInternals } from "../renderer/internals.ts";
 import { currentSlide, SlidesControllerContext } from "../renderer/slides-controller.ts";
+import { buildGenerationKey } from "../renderer/stability.ts";
 import { Skeleton } from "../ui/skeleton.tsx";
 import { SlidesDeckContext, type SlidesDeckValue } from "./context.ts";
 import { holdsCustom, MeasureStage, type MeasureRequest } from "./measure.tsx";
@@ -35,6 +36,10 @@ import { useSlideTables } from "./use-tables.ts";
 const MEASURE_HEIGHTS = true as boolean;
 /** A measured height can change the layout and ask for new widths; past this, computed ones stand. */
 const MAX_PASSES = 5;
+/** The part of the ready timeout kept back for planning and drawing after the last wait. */
+const DEADLINE_MARGIN = 0.1;
+/** The `performance.now()` that lies `ms` ahead. */
+const fromNow = (ms: number): number => performance.now() + ms;
 
 /** 0 until the fonts are loaded; counts up when more of them arrive. */
 function useFontsEpoch(): number {
@@ -84,6 +89,8 @@ function stateRead(node: BlockNode, state: RenderContextValue["state"]): unknown
 interface Sizes {
   inputs: object;
   values: ReadonlyMap<string, number>;
+  /** The keys of `values` read before their custom blocks had settled. */
+  late: ReadonlySet<string>;
   passes: number;
 }
 
@@ -114,7 +121,12 @@ export function SlidesDeck(): ReactNode {
   const inputs = useMemo(() => ({}), [key, messages, provisionalEdits]);
   const ready = fonts > 0 && settled;
 
-  const [sizes, setSizes] = useState<Sizes>({ inputs, values: NO_SIZES, passes: 0 });
+  const [sizes, setSizes] = useState<Sizes>({
+    inputs,
+    values: NO_SIZES,
+    late: new Set(),
+    passes: 0,
+  });
   const [stored, setStored] = useState<{
     inputs: object;
     version: number;
@@ -141,7 +153,9 @@ export function SlidesDeck(): ReactNode {
           ? `${id}:${JSON.stringify([documentVersion, fonts, ...stateRead(node, state)])}`
           : undefined;
       const value = values.get(id) ?? (keepAs ? kept.current.values.get(keepAs) : undefined);
-      if (value !== undefined && keepAs) kept.current.values.set(keepAs, value);
+      // A height read too early is used for this plan only: the next one measures again.
+      if (value !== undefined && keepAs && !current?.late.has(id))
+        kept.current.values.set(keepAs, value);
       if (value === undefined) {
         if (measuring) missing.set(id, { key: id, kind, node, width });
         return undefined;
@@ -171,12 +185,13 @@ export function SlidesDeck(): ReactNode {
     setStored({ inputs, version: documentVersion, plan: draft.plan, unread });
 
   const onMeasured = useCallback(
-    (measured: ReadonlyMap<string, number>) => {
+    (measured: ReadonlyMap<string, number>, late: ReadonlySet<string>) => {
       setSizes((prev) => {
         const same = prev.inputs === inputs;
         return {
           inputs,
           values: new Map([...(same ? prev.values : []), ...measured]),
+          late: new Set([...(same ? prev.late : []), ...late]),
           passes: (same ? prev.passes : 0) + 1,
         };
       });
@@ -190,6 +205,15 @@ export function SlidesDeck(): ReactNode {
   // failing resolver); only another document drops it.
   const plan = stored?.version === documentVersion ? stored.plan : undefined;
   const count = plan?.slides.length ?? 0;
+
+  // The renderer's ready timeout restarts with its generation. Until there is a slide to show, all
+  // the measuring passes together must end before it does.
+  const readiness = buildGenerationKey({ version: documentVersion, mode, target, state, tier });
+  const deadline = useMemo(
+    () => fromNow(internals.readyTimeout * (1 - DEADLINE_MARGIN)),
+    // oxlint-disable-next-line react/exhaustive-deps -- `readiness` is what restarts the clock
+    [readiness],
+  );
 
   const announced = useRef<SlidePlan | undefined>(undefined);
   useEffect(() => {
@@ -216,6 +240,7 @@ export function SlidesDeck(): ReactNode {
         <MeasureStage
           requests={draft.missing}
           numbers={sectionNumbers(document.root, mode, "wide")}
+          deadline={plan === undefined ? deadline : undefined}
           onMeasured={onMeasured}
         />
       )}

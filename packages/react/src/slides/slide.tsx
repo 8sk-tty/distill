@@ -29,6 +29,7 @@ import {
 import type { Frame, PlannedItem, PlannedSlide, SlidePlan } from "./plan/index.ts";
 import { areaHeight } from "./plan/paginate.ts";
 import { overflowAfterRender } from "./plan/plan.ts";
+import { footersHeight } from "./plan/rows.ts";
 import { slidePrintStyle } from "./print/index.tsx";
 import { spanFor } from "./span.ts";
 import { SwitchControls } from "./switch-control.tsx";
@@ -70,6 +71,8 @@ function Item({
   const body = useRef<HTMLDivElement>(null);
   const charts = useMemo(() => chartsIn(node), [node]);
   const [chrome, setChrome] = useState<ReadonlyMap<OkBlockNode, number>>(new Map());
+  /** The item that was already given a second read for a chart without its plot. */
+  const [reread, setReread] = useState<PlannedItem>();
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
@@ -77,15 +80,20 @@ function Item({
       // Layout sizes: the stage is scaled on screen.
       const height = el.offsetHeight;
       const wrong = new Map<OkBlockNode, number>();
+      let unmounted = false;
       for (const chart of charts) {
         const frame = el.querySelector<HTMLElement>(
           `[data-distill-block="${CSS.escape(chart.block.id)}"]`,
         );
         const plot = frame?.querySelector<HTMLElement>("[data-distill-chart-plot]");
+        if (frame && !plot) unmounted = true;
         if (!frame || !plot || plot.offsetHeight === 0) continue;
         const real = frame.offsetHeight - plot.offsetHeight;
         if (real !== (chrome.get(chart) ?? guessedChrome(chart))) wrong.set(chart, real);
       }
+      // A chart in a printed container mounts one render after its frame. That render is part of
+      // the same flush as this one, so reading once more still comes before the page is printed.
+      if (unmounted && reread !== item) return setReread(item);
       // A height drawn with a guessed chrome is not reported: it would look like an overflow.
       if (wrong.size > 0) setChrome(new Map([...chrome, ...wrong]));
       else onHeight(item, height);
@@ -95,7 +103,7 @@ function Item({
     const observer = new ResizeObserver(read);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [item, charts, chrome, onHeight]);
+  }, [item, charts, chrome, reread, onHeight]);
 
   const start = table?.start;
   const end = table?.end;
@@ -140,6 +148,42 @@ interface Group {
   /** The row the box is drawn above (headings) or below (notes). */
   edge: number;
   frames: Map<OkBlockNode, Frame>;
+}
+
+/** The height reserved under an item: its own footers and those of the wrappers ending there. */
+const bottomOf = (item: PlannedItem): number => item.y + item.height + item.footerHeight;
+
+const noted = (item: PlannedItem) => item.footers.filter((f) => !isSwitch(f));
+
+/**
+ * The boxes of the container and section notes. A wrapper's notes go under the lowest item it ends
+ * at: in a two-column slide the wrappers of one column can end above the section around both, whose
+ * notes then take the space the plan left for them under that column.
+ */
+function noteGroups(items: readonly PlannedItem[]): Group[] {
+  const ends = new Map<OkBlockNode, PlannedItem>();
+  for (const item of items)
+    for (const node of noted(item)) {
+      const end = ends.get(node);
+      if (!end || bottomOf(item) > bottomOf(end)) ends.set(node, item);
+    }
+  const endOf = (node: OkBlockNode) => bottomOf(ends.get(node)!);
+  return [...new Set([...ends.keys()].map(endOf))].flatMap((bottom) =>
+    grouped(
+      items,
+      (i) => noted(i).filter((f) => endOf(f) === bottom),
+      (nodes) => nodes.at(-1)!,
+      // Wrappers that end lower sit under this box.
+      (i) =>
+        bottom -
+        footersHeight(
+          noted(i)
+            .filter((f) => endOf(f) > bottom)
+            .map((node) => ({ node, x: 0, width: i.frames?.get(node)?.width ?? i.width })),
+        ),
+      Math.max,
+    ),
+  );
 }
 
 /**
@@ -225,13 +269,7 @@ function Content({
     Math.min,
   );
   // A switch's notes are one item's own; container and section notes are shared.
-  const notes = grouped(
-    slide.items,
-    (i) => i.footers.filter((f) => !isSwitch(f)),
-    (nodes) => nodes.at(-1)!,
-    (i) => i.y + i.height + i.footerHeight,
-    Math.max,
-  );
+  const notes = noteGroups(slide.items);
   return (
     <>
       {headings.map((group) => (
