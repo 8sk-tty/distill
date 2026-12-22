@@ -25,7 +25,9 @@ import { PrepareChartColors } from "./prepare-chart-colors.tsx";
 import { clampSlide, planSlides, type SlidePlan } from "./plan/index.ts";
 import { SlidePrintPage, SlidesPrintMount } from "./print/index.tsx";
 import { Scaled } from "./scaled.tsx";
+import { followSlide, holdsSwitch } from "./follow-slide.ts";
 import { Slide } from "./slide.tsx";
+import { forgetUsedControl, usedControl } from "./switch-control.tsx";
 import { SlidesUi } from "./ui/index.tsx";
 import { useSlideTables } from "./use-tables.ts";
 
@@ -226,8 +228,27 @@ export function SlidesDeck(): ReactNode {
     return () => controller?.setSlideCount(0);
   }, [controller, count]);
 
-  // Clamped here only: `state.slide` is left as the host set it.
-  const index = clampSlide(controller?.slide ?? currentSlide(state.slide), count);
+  // Clamped here only: `state.slide` is left as the host set it, except to follow a used control.
+  const asked = controller?.slide ?? currentSlide(state.slide);
+  const index = clampSlide(asked, count);
+  const root = useRef<HTMLDivElement>(null);
+  const followedPlan = useRef<SlidePlan | undefined>(undefined);
+  // After `setSlideCount` above: `goToSlide` clamps to it.
+  useIsomorphicLayoutEffect(() => {
+    const replanned = followedPlan.current !== plan;
+    followedPlan.current = plan;
+    const element = root.current;
+    const use = element ? usedControl(element) : undefined;
+    if (!element || !use || !plan) return;
+    // A host that did not take the pick, or a slide number that changed by itself: nothing to follow.
+    const follows = replanned && !use.followed && state.switch[use.id] === use.candidate;
+    const moved = follows ? followSlide(plan.slides, index, holdsSwitch(use.path)) : undefined;
+    // Against `asked`: a clamp that already draws that slide still has a number to report.
+    if (moved !== undefined && moved !== asked) controller?.goToSlide(moved);
+    // Kept while the new control is not drawn yet, so that it can take the focus.
+    if (moved === undefined || moved === index) forgetUsedControl(element);
+    else use.followed = true;
+  }, [plan, index]);
   const numbers = sectionNumbers(document.root, mode, tier);
   const deck = useMemo<SlidesDeckValue | undefined>(
     () => (plan && count > 0 ? { plan, count, index, numbers, unread: stored!.unread } : undefined),
@@ -235,7 +256,7 @@ export function SlidesDeck(): ReactNode {
   );
 
   return (
-    <div data-distill-slides={count} aria-busy={plan === undefined || undefined}>
+    <div ref={root} data-distill-slides={count} aria-busy={plan === undefined || undefined}>
       {draft && draft.missing.length > 0 && (
         <MeasureStage
           requests={draft.missing}
