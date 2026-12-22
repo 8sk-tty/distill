@@ -1,6 +1,6 @@
 // Shared by the table tests of M3 (grouping, conditional formats, row detail, density / dir): renders the `Table`
 // block to a string with a hand-made environment and render context, for the three data kinds.
-import type { ComponentProps, ReactElement } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
@@ -58,7 +58,7 @@ export interface RenderOptions {
   /** Grid span of the block (default 12). */
   span?: number;
   /** Draws another table component (the slide table) in the same environment. */
-  component?: typeof Table;
+  component?: (props: ComponentProps<typeof Table>) => ReactNode;
 }
 
 export function render(
