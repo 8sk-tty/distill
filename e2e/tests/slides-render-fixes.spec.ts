@@ -306,7 +306,7 @@ test("#7 goToSlide before the plan exists is kept", async ({ page }) => {
   await expect(page.locator('[data-distill-slide="2"]')).toBeVisible();
 });
 
-// A slides table is one request (m5.md 3.5), so its only page is the one that fails.
+// A slides table of up to 500 rows is one request (m5.md 3.5), so its only page is the one that fails.
 test("#8 a failed table prints the same fallback as the screen", async ({ page }) => {
   const body = doc(section("s", "明細", [bigTable]));
   await open(page, body, { rows: 250, failPage: 0 });

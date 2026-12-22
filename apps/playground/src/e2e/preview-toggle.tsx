@@ -1,6 +1,6 @@
 // Turns `pagePreview` on and off after the report is ready (e2e/tests/page-preview-toggle.spec.ts).
 // The resolver serves page 0 only, so the error of the next page is met by the preview's copy, which reads every
-// row, and not by the screen table. `window.previewToggle` switches the prop and logs each onReady.
+// row up to print.maxRows (above the 500 rows of one request), and not by the screen table. `window.previewToggle` switches the prop and logs each onReady.
 import { DistillRenderer, type Resolver } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
 import { useEffect, useState } from "react";
@@ -25,7 +25,7 @@ const document_ = {
   root: {
     id: "root",
     type: "grid",
-    children: [{ id: "orders", type: "table", dataset: "orders" }],
+    children: [{ id: "orders", type: "table", dataset: "orders", print: { maxRows: 1200 } }],
   },
 };
 

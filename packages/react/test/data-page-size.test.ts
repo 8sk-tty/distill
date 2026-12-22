@@ -1,9 +1,14 @@
 // m5.md 3.5: the page size belongs to the consumer and its request group. A slides ref table
-// (`complete` on screen) asks for its `print.maxRows` rows in one request; every other request still
+// (`complete` on screen) asks for its `print.maxRows` rows in one request of at most
+// MAX_REQUEST_PAGE_SIZE rows, and for the rest in further pages of that size; every other request still
 // asks for pages of REF_PAGE_SIZE (CSV export: data-collect.test.tsx).
 import { describe, expect, test } from "bun:test";
 import { fullRetryOf } from "../src/data/columns.ts";
-import { REF_PAGE_SIZE } from "../src/internal/constants.ts";
+import {
+  completePageSize,
+  MAX_REQUEST_PAGE_SIZE,
+  REF_PAGE_SIZE,
+} from "../src/internal/constants.ts";
 import type { CursorResolverQuery, PrintDatasetState, RefDatasetState } from "../src/types.ts";
 import {
   harness,
@@ -35,7 +40,7 @@ const mount = (h: Harness, r: ReturnType<typeof request>) => {
 const sizes = (h: Harness) => h.fake.calls.map((x) => [x.page, x.query.pageSize]);
 const read = (c: ReturnType<typeof mount>) => c.read() as PrintDatasetState;
 
-describe("a complete request on screen asks for maxRows rows in one request", () => {
+describe("a complete request on screen asks for up to 500 rows in one request", () => {
   test("a table with more than 100 rows arrives in one request (screen and preview)", async () => {
     const h = harness({ total: 160 });
     const c = mount(h, complete({ maxRows: 500 }));
@@ -131,6 +136,52 @@ describe("a complete request on screen asks for maxRows rows in one request", ()
       [0, 250],
       [0, 250],
     ]);
+  });
+});
+
+describe("one request holds at most 500 rows", () => {
+  test("completePageSize: maxRows up to the cap, else the cap; no usable maxRows is 100", () => {
+    expect(MAX_REQUEST_PAGE_SIZE).toBe(500);
+    expect([1, 40, 500, 501, 1200, 1_000_000].map(completePageSize)).toEqual([
+      1, 40, 500, 500, 500, 500,
+    ]);
+    expect([0, Number.POSITIVE_INFINITY].map(completePageSize)).toEqual([
+      REF_PAGE_SIZE,
+      REF_PAGE_SIZE,
+    ]);
+  });
+
+  for (const [maxRows, total, pages] of [
+    [500, 2000, 1],
+    [501, 2000, 2],
+    [1200, 2000, 3],
+    [1200, 700, 2],
+    [1200, 300, 1],
+  ] as const) {
+    test(`maxRows ${maxRows}, total ${total}: ${pages} request(s) of 500`, async () => {
+      const h = harness({ total });
+      const c = mount(h, complete({ maxRows }));
+      await resolveAll(h);
+      expect(sizes(h)).toEqual(Array.from({ length: pages }, (_, page) => [page, 500]));
+      const shown = Math.min(maxRows, total);
+      expect([read(c).status, read(c).rows.length, read(c).omitted]).toEqual([
+        "ready",
+        shown,
+        total - shown,
+      ]);
+      expect(read(c).rows).toEqual(makeRows(0, shown));
+    });
+  }
+
+  test("a short later page is an error against the cap", async () => {
+    const h = harness({ total: 2000 });
+    const c = mount(h, complete({ maxRows: 1200 }));
+    h.fake.calls[0]!.resolve();
+    await tick();
+    h.fake.calls[1]!.resolve({ rows: makeRows(500, 600) });
+    await tick();
+    expect(read(c).status).toBe("error");
+    expect(String(read(c).error)).toContain("requires 500");
   });
 });
 

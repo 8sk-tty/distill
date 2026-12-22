@@ -9,8 +9,9 @@
 //   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort, filters, paging mode: cursor or page,
 //   page size), so a sort or filter change is a new consumer in another group and the old requests are aborted.
 // - The page size belongs to the consumer and so to its group (m5.md 3.5): a "full" consumer of a page
-//   dataset asks for its maxRows rows in one request (when that is a finite number > 0); everyone else,
-//   cursor datasets and the CSV export included, asks for REF_PAGE_SIZE.
+//   dataset asks for `completePageSize(maxRows)` rows a request: its maxRows rows in one request up to
+//   MAX_REQUEST_PAGE_SIZE, further pages of that size above it; everyone else, cursor datasets and the
+//   CSV export included, asks for REF_PAGE_SIZE.
 // - A request is aborted only when no consumer still needs its page. Eviction keeps the UNION of
 //   every consumer's window +- KEPT_PAGES_AROUND and runs only inside `ensureRange`.
 // - Subscribing attaches a consumer (this is what `useSyncExternalStore` calls in an effect).
@@ -42,7 +43,12 @@ import {
   type Row,
   type Transform,
 } from "@8sk-tty/distill-schema";
-import { KEPT_PAGES_AROUND, MAX_CURSOR_LENGTH, REF_PAGE_SIZE } from "../internal/constants.ts";
+import {
+  completePageSize,
+  KEPT_PAGES_AROUND,
+  MAX_CURSOR_LENGTH,
+  REF_PAGE_SIZE,
+} from "../internal/constants.ts";
 import {
   filtersKey,
   type CollectRows,
@@ -387,8 +393,7 @@ class Consumer implements DatasetConsumer {
     this.transformKey = transformKey(this.transform);
     this.maxRows = normalizeMaxRows(request.maxRows);
     const whole = this.kind === "full" && !cursor;
-    this.pageSize =
-      whole && this.maxRows > 0 && Number.isFinite(this.maxRows) ? this.maxRows : REF_PAGE_SIZE;
+    this.pageSize = whole ? completePageSize(this.maxRows) : REF_PAGE_SIZE;
     this.purpose = request.purpose;
     const setSort = request.setSort;
     this.setSortFn = (s) => setSort(s);
