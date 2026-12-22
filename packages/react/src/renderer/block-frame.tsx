@@ -182,6 +182,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     purpose: internals.dataPurpose,
     state: ctx.state,
     setSort: ctx.setSort,
+    completeTables: internals.completeTables,
   });
   const data = useDataset(request);
 

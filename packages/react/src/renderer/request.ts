@@ -38,6 +38,8 @@ export function buildDataRequest(input: {
   purpose: DataRequest["purpose"];
   state: DistillState;
   setSort(blockId: string, sort: SortSpec[]): void;
+  /** Tables ask for every row up to `print.maxRows` (`DataRequest.complete`): slides. */
+  completeTables?: boolean | undefined;
 }): DataRequest | undefined {
   const b = input.node.block;
   if (b.dataset === undefined) return undefined;
@@ -57,6 +59,7 @@ export function buildDataRequest(input: {
     setSort: (sort) => input.setSort(b.id, sort),
   };
   // Optional fields are set only when they matter, so a v0.2 request keeps its exact shape.
+  if (input.completeTables && b.type === "table") request.complete = true;
   if (prefix.length > 0) request.sortPrefix = prefix;
   if (ds?.type === "ref" && ds.paging === "cursor") request.cursor = true;
   // transform is for inline datasets only; ref / url blocks ignore it (resolveEffectiveSort too)

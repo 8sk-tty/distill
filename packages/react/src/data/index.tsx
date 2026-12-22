@@ -11,9 +11,10 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import type { CollectRows, DataStoreOptions, UseDataset } from "../internal/contracts.ts";
+import type { CollectRows, DataRequest, DataStoreOptions, UseDataset } from "../internal/contracts.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import type { SortSpec } from "../types.ts";
+import { bulkDatasets, NO_DATASETS, type BulkDatasets } from "./bulk.ts";
 import { consumerKey } from "./keys.ts";
 import { resolveStore, type DataStore } from "./store.ts";
 
@@ -25,6 +26,7 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 const noopUnsubscribe = () => {};
 const noopSubscribe = () => noopUnsubscribe;
 const noState = () => undefined;
+const noDatasets = () => NO_DATASETS;
 
 /**
  * One store per `datasets` object identity (= per parsed document). `resolvers`,
@@ -108,3 +110,19 @@ export const useDataset: UseDataset = (request) => {
 
   return state;
 };
+
+/**
+ * The pre-plan bulk fetch (./bulk.ts): holds one consumer per request while mounted. Keyed by
+ * value like `useDataset`; `setSort` of the requests is never called.
+ */
+export function useBulkDataset(requests: readonly DataRequest[]): BulkDatasets {
+  const store = useContext(DataContext);
+  const key = JSON.stringify(requests.map((r) => [r.purpose, consumerKey(r)]));
+  const bulk = useMemo(
+    () => (store && requests.length > 0 ? bulkDatasets(store, requests) : null),
+    [store, key],
+  );
+  const subscribe = bulk?.subscribe ?? noopSubscribe;
+  const getSnapshot = bulk?.getSnapshot ?? noDatasets;
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}

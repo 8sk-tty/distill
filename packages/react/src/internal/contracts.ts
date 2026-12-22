@@ -457,6 +457,11 @@ export interface DataRequest {
   /** print.maxRows (default 500; 0 = no rows, only the count). */
   maxRows: number;
   /**
+   * Every row up to `maxRows`, read as a `PrintDatasetState`, while the resolver is still asked
+   * with `purpose` (slide tables on screen, m4.md 3.2). No effect when `purpose` is "print".
+   */
+  complete?: boolean;
+  /**
    * The user part of the effective sort (what the table shows and `data.sort` reports):
    * sanitized `state.sort[id] ?? defaultSort ?? transform.sort`. See `ResolveEffectiveSort`.
    */

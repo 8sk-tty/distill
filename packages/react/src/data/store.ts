@@ -361,7 +361,7 @@ class Consumer implements DatasetConsumer {
     private readonly store: Store,
     request: DataRequest,
   ) {
-    this.kind = consumerKind(request.purpose);
+    this.kind = consumerKind(request.purpose, request.complete);
     this.blockId = request.blockId;
     this.datasetKey = request.datasetKey;
     this.sort = request.sort.map((s) => ({ ...s }));
@@ -420,8 +420,9 @@ class Consumer implements DatasetConsumer {
   readonly getRow = (index: number): RowState => this.store.getRow(this, index);
 
   read(purpose?: Purpose, maxRows?: number): DatasetState | undefined {
+    // A "full" consumer reads like print in every purpose, so a snapshot keeps its rows.
     const p: Purpose =
-      this.kind === "print"
+      this.kind !== "paged"
         ? "print"
         : (purpose ?? this.purpose) === "screen"
           ? "screen"
@@ -966,7 +967,7 @@ class Store implements DataStore {
    */
   private reachable(g: Group, chain: CursorChain, pages: number[]): number[] {
     const tail = chain.starts.length - 1;
-    if (g.kind === "print") return pages.filter((p) => p <= tail);
+    if (g.kind !== "paged") return pages.filter((p) => p <= tail);
     const out = pages.filter((p) => p < tail);
     for (const c of g.consumers) {
       if (c.demand && c.windowPages().last >= tail) {
@@ -1005,7 +1006,7 @@ class Store implements DataStore {
   private initiator(g: Group, page: number): string {
     for (const c of g.consumers) {
       if (!c.demand) continue;
-      if (g.kind === "print") {
+      if (g.kind !== "paged") {
         if (page < this.printNeed(c, g.total)) return c.blockId;
         continue;
       }
@@ -1034,7 +1035,7 @@ class Store implements DataStore {
       }
     }
     for (const page of wanted) {
-      if (g.kind === "print") {
+      if (g.kind !== "paged") {
         let loading = 0;
         for (const e of g.entries.values()) if (e.status === "loading") loading++;
         if (loading >= PRINT_FETCH_CONCURRENCY) break;
@@ -1167,7 +1168,7 @@ class Store implements DataStore {
     g.total = cursorTotal(chain);
     for (const [datasetKey, m] of this.members(g))
       this.validateRows(datasetKey, m.columns, parsed.rows, m.blockId);
-    if (g.kind === "print" && !this.needsRows(g, page)) entry.rows = undefined;
+    if (g.kind !== "paged" && !this.needsRows(g, page)) entry.rows = undefined;
     this.bump(g);
     const entering = this.walkAhead(g);
     if (entering.size > 0) this.evict(g);
@@ -1210,7 +1211,7 @@ class Store implements DataStore {
     // Pages are shared per sourceKey, but cells are checked against EACH dataset's own columns.
     for (const [datasetKey, m] of this.members(g))
       this.validateRows(datasetKey, m.columns, parsed.rows, m.blockId);
-    if (g.kind === "print" && !this.needsRows(g, page)) entry.rows = undefined; // only the total was wanted
+    if (g.kind !== "paged" && !this.needsRows(g, page)) entry.rows = undefined; // only the total was wanted
     this.bump(g);
     this.pump(g);
     this.notify(g);
@@ -1219,7 +1220,7 @@ class Store implements DataStore {
   private onFailure(g: Group, page: number, entry: PageEntry, error: unknown): void {
     if (!this.isCurrent(g, page, entry)) return; // aborted requests are never failures
     this.fail(g, page, entry, error);
-    if (g.kind === "print") this.pump(g); // pages nobody healthy needs any more are aborted
+    if (g.kind !== "paged") this.pump(g); // pages nobody healthy needs any more are aborted
     this.notify(g);
   }
 
