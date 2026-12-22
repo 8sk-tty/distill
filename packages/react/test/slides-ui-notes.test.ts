@@ -22,6 +22,17 @@ function collect(children: Parameters<typeof parse>[0], selection = {}) {
 }
 
 describe("slideNotes", () => {
+  test("reads the notes of a cover that has nothing under its title", () => {
+    const [cover] = collect([
+      section("c", [], {
+        layout: { slides: { template: "cover" } },
+        props: { notes: "Welcome everyone" },
+      }),
+      section("b", [md("m1")]),
+    ]);
+    expect(cover).toEqual({ paragraphs: ["Welcome everyone"], insights: [] });
+  });
+
   test("takes the sections of the slide, outer first, and splits on a line feed", () => {
     const [first, second] = collect([
       section(

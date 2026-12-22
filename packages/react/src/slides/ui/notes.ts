@@ -20,7 +20,9 @@ export function slideNotes(root: BlockNode, slide: PlannedSlide, selection: Sele
   // Whether anything of the node is on this slide: its own notes count then.
   const visit = (node: BlockNode, whole: boolean): boolean => {
     const content = resolveNode(node, selection);
-    if (content?.status !== "ok" || !isDrawn(content)) return false;
+    if (content?.status !== "ok") return false;
+    // The slide's own section counts even with nothing under it: a title-only cover is a slide.
+    if (content !== slide.section && !isDrawn(content)) return false;
     const taken = whole || placed.has(content) || content === slide.section;
     const at = found.paragraphs.length;
     if (taken && content.block.type === "insight") found.insights.push(content);
