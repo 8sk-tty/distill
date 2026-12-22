@@ -1,7 +1,8 @@
 // The table on a slide (m4.md 3.4): the rows the plan gave this slide, the header on every slide, the
 // total row and the omitted line on the last one. No virtual scroll, sort controls or frozen columns;
-// the columns are of equal width and cells end in an ellipsis. A table without a slice (a composite
-// cell) is drawn whole.
+// the columns are of equal width, except that sparkline columns keep their figure's width where that
+// leaves the data columns enough room, and cells end in an ellipsis. A table without a slice (a
+// composite cell) is drawn whole.
 // A failed resolver offers a retry on screen.
 import { useContext, useMemo, type ReactNode } from "react";
 import { allColumnsOf, fullRetryOf, omittedUnknownOf } from "../../data/columns.ts";
@@ -9,6 +10,9 @@ import { interpolate } from "../../i18n/index.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { SlidesDeckContext } from "../../slides/context.ts";
+import { onlySparklineColumns } from "../../slides/table-columns.ts";
+import { slideSpanOf } from "../../slides/table-width.ts";
+import { CARD_CHROME_PX, COLUMNS, CONTENT_WIDTH_PX, GAP_PX } from "../../slides/plan/constants.ts";
 import { slideTableEntries } from "../../slides/table-entries.ts";
 import type { PrintDatasetState } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
@@ -18,20 +22,52 @@ import { groupCellBlank } from "./display-rows.ts";
 import { HeadingRow, useSubtotalsShown } from "./group.tsx";
 import { Table } from "./index.tsx";
 import { decideSettle, displayedColumns, displayState, settleResetKey } from "./logic.ts";
-import { DataRow, Message, RetryButton, TABLE_CLASS, TableElement } from "./parts.tsx";
+import {
+  DataRow,
+  Message,
+  RetryButton,
+  SparklineColgroup,
+  sparklineColumnsCrowded,
+  TABLE_CLASS,
+  TableElement,
+} from "./parts.tsx";
 import { TableRoot } from "./settle.tsx";
 import { SlideGroupDiagnostics } from "./slide-table.tsx";
+import { sparklineOf } from "./sparkline/column.ts";
 import { TableToolbar } from "./toolbar.tsx";
 import { TotalBody, useShownTotalRow } from "./total.tsx";
 
 type Props = Parameters<typeof Table>[0];
 
+/** The px width of the table in a slide block that takes this many of the 12 columns. */
+const tableWidthPx = (span: number): number =>
+  ((CONTENT_WIDTH_PX + GAP_PX) * Math.max(1, span)) / COLUMNS - GAP_PX - CARD_CHROME_PX;
+
 function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const { block, data, mode, target, tier, format, reportSettled } = props;
   const { messages, width, slide } = useBlockEnvironment();
-  const columns = displayedColumns(block.props?.columns, data.columns);
   const allColumns = allColumnsOf(data);
-  const document = useContext(RenderContext)?.document;
+  const columns = displayedColumns(
+    block.props?.columns,
+    data.columns,
+    block.props?.sparklines,
+    allColumns,
+  );
+  const ctx = useContext(RenderContext);
+  const document = ctx?.document;
+  // The share of the slide the table is drawn in, from the document: the block's own span says too much for a
+  // table in a nested grid on screen. Where the document does not say, the given span in whole columns (a
+  // printed row in a stack gives its exact share, the screen and the measuring stage a whole column).
+  const share =
+    block.id === undefined || !document?.root
+      ? undefined
+      : slideSpanOf(document.root, block.id, ctx?.state?.switch ?? {});
+  const availableWidth =
+    width.kind === "grid" ? tableWidthPx(share ?? Math.floor(width.span)) : undefined;
+  const tightSparklines = sparklineColumnsCrowded(columns, availableWidth);
+  // Sparkline columns have no value of their own, so CSV leaves them out, as on the dashboard.
+  const csvColumns = columns.filter((column) => !sparklineOf(column));
+  const onlySparklines = onlySparklineColumns(columns);
   const source = block.dataset === undefined ? undefined : document?.datasets[block.dataset];
   const refData = source?.status === "ok" && source.dataset.type === "ref";
   const groupBy = block.props?.groupBy;
@@ -88,7 +124,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
     };
     return (
       <>
-        <TableElement columns={columns}>
+        <TableElement columns={columns} availableWidth={availableWidth}>
           <tbody>
             {entries.slice(start, end).map((entry) => {
               if (entry.kind === "heading")
@@ -125,6 +161,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
                   formats={formats}
                   blankColumn={blank ? groupBy.field : undefined}
                   print
+                  tightSparklines={tightSparklines}
                 />
               );
             })}
@@ -138,8 +175,9 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
           </p>
         )}
         {last && totalRow !== undefined && (
-          // A table of its own, as in print: both split the width equally, so the columns line up.
+          // A table of its own, as in print: both get the same column widths, so the columns line up.
           <table className={TABLE_CLASS}>
+            <SparklineColgroup columns={columns} availableWidth={availableWidth} />
             <TotalBody totalRow={totalRow} columns={columns} format={format} messages={messages} />
           </table>
         )}
@@ -154,14 +192,16 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
 
   return (
     <Card title={block.title} description={presentText(block.description)}>
-      <TableToolbar
-        block={block}
-        target={target}
-        columns={columns}
-        messages={messages}
-        format={format}
-        data={data}
-      />
+      {!onlySparklines && (
+        <TableToolbar
+          block={block}
+          target={target}
+          columns={csvColumns}
+          messages={messages}
+          format={format}
+          data={data}
+        />
+      )}
       <TableRoot
         next={decideSettle(data)}
         resetKey={settleResetKey({
