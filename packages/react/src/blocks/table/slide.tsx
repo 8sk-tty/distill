@@ -10,6 +10,7 @@ import { interpolate } from "../../i18n/index.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { SlidesDeckContext } from "../../slides/context.ts";
+import { onlySparklineColumns } from "../../slides/table-columns.ts";
 import { CARD_CHROME_PX, COLUMNS, CONTENT_WIDTH_PX, GAP_PX } from "../../slides/plan/constants.ts";
 import { slideTableEntries } from "../../slides/table-entries.ts";
 import type { PrintDatasetState } from "../../types.ts";
@@ -59,7 +60,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const tightSparklines = sparklineColumnsCrowded(columns, availableWidth);
   // Sparkline columns have no value of their own, so CSV leaves them out, as on the dashboard.
   const csvColumns = columns.filter((column) => !sparklineOf(column));
-  const onlySparklines = columns.length > 0 && csvColumns.length === 0;
+  const onlySparklines = onlySparklineColumns(columns);
   const document = useContext(RenderContext)?.document;
   const source = block.dataset === undefined ? undefined : document?.datasets[block.dataset];
   const refData = source?.status === "ok" && source.dataset.type === "ref";

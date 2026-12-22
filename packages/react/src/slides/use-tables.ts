@@ -1,6 +1,7 @@
 // The pre-plan fetch (m4.md 3.1): every table the deck shows is read before it is planned, because the
 // number of its slides depends on its rows.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import { displayedColumns } from "../blocks/table/logic.ts";
 import { allColumnsOf } from "../data/columns.ts";
 import { isDatasetFiltered } from "../data/filtered.ts";
 import { useBulkDataset } from "../data/index.tsx";
@@ -9,6 +10,7 @@ import type { RendererInternals } from "../renderer/internals.ts";
 import { buildDataRequest, detectMissingResolver } from "../renderer/request.ts";
 import type { TableFacts } from "./plan/index.ts";
 import { isDrawn, resolveNode } from "./plan/tree.ts";
+import { onlySparklineColumns } from "./table-columns.ts";
 import { slideTableEntries, slideTableFacts } from "./table-entries.ts";
 
 const noSort = () => {};
@@ -58,16 +60,19 @@ export function useSlideTables(
     const refData = entry?.status === "ok" && entry.dataset.type === "ref";
     const groupBy = block.props?.groupBy;
     const filtered = isDatasetFiltered(request.datasetKey, ctx);
+    const allColumns = allColumnsOf(data);
+    const { columns, sparklines } = block.props ?? {};
+    const displayed = displayedColumns(columns, data.columns, sparklines, allColumns);
     const entries = slideTableEntries({
       rows: data.rows,
-      columns: allColumnsOf(data),
+      columns: allColumns,
       groupBy: refData ? undefined : groupBy,
       showSubtotals: !refData && !filtered && (groupBy?.subtotals?.length ?? 0) > 0,
     });
     facts.set(block.id, {
       ...slideTableFacts(entries, { omitted: data.kind === "print" ? data.omitted : 0 }, filtered),
       // The CSV button of the screen table; print plans with it too, so both split alike.
-      toolbar: ctx.csvExport && block.props?.csv !== false,
+      toolbar: ctx.csvExport && block.props?.csv !== false && !onlySparklineColumns(displayed),
     });
   }
   const unread = new Set(fetched.map((f) => f.node.block.id).filter((id) => !facts.has(id)));
