@@ -1,0 +1,315 @@
+// Blocks → rows of the 12-column grid (the unit that is never divided), and their heights.
+import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import { HEADER_HEIGHT_PX } from "../../blocks/table/constants.ts";
+import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
+import {
+  CARD_CHROME_PX,
+  COLUMNS,
+  CONTENT_WIDTH_PX,
+  GAP_PX,
+  HEADING_FONT_PX,
+  HEADING_LINE_PX,
+  HEADING_PX,
+  TABLE_OMITTED_PX,
+} from "./constants.ts";
+import { presentText } from "../../blocks/present-text.ts";
+import { blockHeight, descriptionHeight, notesHeight, stackGap, titleHeight } from "./heights.ts";
+import { textHeight } from "./text.ts";
+import {
+  isDrawn,
+  isHorizontal,
+  resolveNode,
+  sequence,
+  spanOf,
+  unwrap,
+  type BlockEntry,
+  type Entry,
+} from "./tree.ts";
+import type { PlanInput, PlannedItem, TableFacts, TableSlice } from "./types.ts";
+
+export type Context = Pick<PlanInput, "selection" | "tables" | "measure">;
+
+export interface Cell {
+  /** The block drawn (a switch is already its selected candidate). */
+  node: BlockNode;
+  x: number;
+  width: number;
+  /** Never divided into rows. */
+  atomic: boolean;
+  /** Switches with a source / footnote, drawn under this cell, innermost first. */
+  footers: OkBlockNode[];
+}
+
+/** A heading or a container's notes, with the width of that container. */
+export interface Framed {
+  node: OkBlockNode;
+  width: number;
+}
+
+export interface Row {
+  cells: Cell[];
+  headings: Framed[];
+  /** Containers whose source / footnote are drawn below this row, innermost first. */
+  footers: Framed[];
+  /** Space above, unless the row is the first of its slide. */
+  gap: number;
+  breakBefore: boolean;
+}
+
+const hasNotes = (node: OkBlockNode) => notesHeight(node.block, CONTENT_WIDTH_PX) > 0;
+
+/** Adds containers that end at the last row and have notes. */
+export function addFooters(rows: readonly Row[], nodes: readonly OkBlockNode[], width: number) {
+  rows.at(-1)?.footers.push(...nodes.filter(hasNotes).map((node) => ({ node, width })));
+}
+
+export class Rows {
+  readonly rows: Row[] = [];
+  pendingBreak = false;
+  headings: Framed[] = [];
+  /** The gap of the rows pushed next. */
+  gap = GAP_PX;
+  /** Page breaks do nothing (under a horizontal stack, or in a switch candidate). */
+  noBreaks = false;
+
+  push(cells: Cell[]): void {
+    // Before the first row there is nothing to break from.
+    const breakBefore = this.pendingBreak && this.rows.length > 0;
+    const { headings, gap } = this;
+    this.rows.push({ cells, headings, footers: [], gap, breakBefore });
+    this.pendingBreak = false;
+    this.headings = [];
+  }
+}
+
+const spanWidth = (span: number, width: number): number => {
+  const unit = (width - GAP_PX * (COLUMNS - 1)) / COLUMNS;
+  return Math.round(unit * span + GAP_PX * (span - 1));
+};
+
+/** Places entries as CSS grid auto placement does: a block that does not fit starts a new row. */
+export function place(
+  entries: readonly Entry[],
+  into: Rows,
+  ctx: Context,
+  x = 0,
+  width = CONTENT_WIDTH_PX,
+): void {
+  let cells: Cell[] = [];
+  let members: BlockEntry[] = [];
+  let column = 0;
+  const close = () => {
+    if (cells.length === 0) return;
+    const [gap, noBreaks] = [into.gap, into.noBreaks];
+    into.gap = members[0]!.gap ?? gap;
+    into.noBreaks = noBreaks || members.some((m) => m.noBreaks === true);
+    if (cells.length !== 1 || !flatten(cells[0]!, into, ctx)) into.push(cells);
+    into.gap = gap;
+    into.noBreaks = noBreaks;
+    addFooters(
+      into.rows,
+      members.flatMap((m) => m.footers ?? []),
+      width,
+    );
+    cells = [];
+    members = [];
+    column = 0;
+  };
+  for (const entry of entries) {
+    if (entry === "break") {
+      if (into.noBreaks) continue;
+      close();
+      into.pendingBreak = true;
+      continue;
+    }
+    const cell = cellOf(entry.node, ctx);
+    if (!cell) continue;
+    const span = entry.full ? COLUMNS : spanOf(entry.node);
+    if (column + span > COLUMNS) close();
+    cells.push({
+      ...cell,
+      x: x + (column === 0 ? 0 : spanWidth(column, width) + GAP_PX),
+      width: spanWidth(span, width),
+    });
+    members.push(entry);
+    column += span;
+    // The wrapper's notes end its row: later blocks must not join it above them.
+    if (entry.footers?.some(hasNotes)) close();
+  }
+  close();
+}
+
+/** A container alone on its row gives its own rows, so breaks and tables work inside it. */
+function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
+  const { node, atomic } = cell;
+  if (atomic || node.status !== "ok") return false;
+  const { type } = node.block;
+  if (type !== "grid" && type !== "stack" && type !== "section") return false;
+  let entries = sequence(node.children);
+  if (isHorizontal(node)) {
+    // A row of its own; only a single child leaves nothing side by side (page breaks do nothing).
+    entries = entries.filter((e) => e !== "break");
+    if (entries.length !== 1) return false;
+    entries = oneColumn(entries);
+    into.noBreaks = true;
+  } else if (type === "stack") entries = oneColumn(entries);
+  if (type === "section" && presentText(node.block.title) !== undefined)
+    into.headings = [...into.headings, { node, width: cell.width }];
+  // The first row keeps the gap around the container; a vertical stack sets the gap between its own.
+  const outer = into.gap;
+  const before = into.rows.length;
+  into.gap = type === "stack" && !isHorizontal(node) ? stackGap(node) : GAP_PX;
+  place(entries, into, ctx, cell.x, cell.width);
+  into.gap = outer;
+  const first = into.rows[before];
+  if (first) {
+    first.gap = outer;
+    addFooters(into.rows, [node], cell.width);
+  }
+  return true;
+}
+
+/** A vertical stack is one column: the spans of its children do not apply. */
+export const oneColumn = (entries: readonly Entry[]): Entry[] =>
+  entries.map((e) => (e === "break" ? e : { ...e, full: true }));
+
+/** A switch is one block (m4.md §3.1): a container it selects is not divided into rows. */
+export function cellOf(raw: BlockNode, ctx: Context) {
+  const found = unwrap(raw, ctx.selection ?? {});
+  return (
+    found && {
+      node: found.node,
+      atomic: found.node !== raw,
+      footers: found.switches.filter(hasNotes),
+    }
+  );
+}
+
+export const headingsHeight = (headings: readonly Framed[], ctx: Context): number =>
+  headings.reduce((sum, { node, width }) => {
+    const measured = ctx.measure?.heading?.(node, width);
+    if (measured !== undefined) return sum + measured;
+    const title = presentText(node.block.title) ?? "";
+    const lines = textHeight([title], width, HEADING_FONT_PX, HEADING_LINE_PX);
+    return sum + HEADING_PX + lines - HEADING_LINE_PX;
+  }, 0);
+
+export const footersHeight = (footers: readonly Framed[]): number =>
+  footers.reduce((sum, f) => sum + notesHeight(f.node.block, f.width), 0);
+
+/** The notes of the switches a cell was reached through, at its width. */
+export const cellNotes = (footers: readonly OkBlockNode[], width: number): number =>
+  footersHeight(footers.map((node) => ({ node, width })));
+
+export const factsOf = (node: BlockNode, ctx: Context): TableFacts | undefined =>
+  node.status === "ok" && node.block.type === "table" ? ctx.tables?.(node.block.id) : undefined;
+
+/** `chrome` is drawn with every part of a split table, notes included. */
+export function tableParts(node: OkBlockNode, facts: TableFacts, width: number) {
+  const hasTotal = (node.block as { props?: { totalRow?: unknown } }).props?.totalRow !== undefined;
+  const showTotal = hasTotal && !facts.filtered;
+  return {
+    showTotal,
+    totalHidden: hasTotal && facts.filtered,
+    chrome:
+      CARD_CHROME_PX +
+      titleHeight(node.block, width - CARD_CHROME_PX) +
+      descriptionHeight(node.block, width - CARD_CHROME_PX) +
+      notesHeight(node.block, width) +
+      HEADER_HEIGHT_PX,
+    footer: (facts.omitted > 0 ? TABLE_OMITTED_PX : 0) + (showTotal ? ROW_HEIGHT_PX : 0),
+  };
+}
+
+/** The `table` field of a table drawn whole; nothing for other blocks or without facts. */
+export function wholeTable(node: BlockNode, width: number, ctx: Context): { table?: TableSlice } {
+  const facts = factsOf(node, ctx);
+  if (node.status !== "ok" || !facts) return {};
+  const { showTotal, totalHidden } = tableParts(node, facts, width);
+  const { rows: end, omitted } = facts;
+  return { table: { start: 0, end, last: true, showTotal, totalHidden, omitted } };
+}
+
+/** Charts and tables are never measured (m4.md §3.1), nor is a container that holds one. */
+function unmeasured(raw: BlockNode, ctx: Context): boolean {
+  const node = resolveNode(raw, ctx.selection ?? {});
+  if (!node || node.status !== "ok") return false;
+  const { type } = node.block;
+  if (type === "chart" || type === "table") return true;
+  return node.children.some((child) => isDrawn(child) && unmeasured(child, ctx));
+}
+
+/** The height of one block at a width, containers included. */
+export function cellHeight(node: BlockNode, width: number, ctx: Context): number {
+  const facts = factsOf(node, ctx);
+  if (node.status === "ok" && facts) {
+    const { chrome, footer } = tableParts(node, facts, width);
+    // An empty table keeps one line (the "no data" message).
+    return chrome + Math.max(facts.rows, 1) * ROW_HEIGHT_PX + footer;
+  }
+  const measured = unmeasured(node, ctx) ? undefined : ctx.measure?.block?.(node, width);
+  if (measured !== undefined) return measured;
+  if (node.status !== "ok") return blockHeight(node, width);
+  const { type } = node.block;
+  if (type !== "grid" && type !== "stack" && type !== "section") return blockHeight(node, width);
+
+  const heading =
+    type === "section" && presentText(node.block.title) !== undefined
+      ? headingsHeight([{ node, width }], ctx)
+      : 0;
+  const notes = notesHeight(node.block, width);
+  if (isHorizontal(node)) {
+    const children = node.children.filter(isDrawn);
+    const gap = stackGap(node);
+    const each = (width - gap * (children.length - 1)) / children.length;
+    const tallest = Math.max(
+      0,
+      ...children.map((child) => {
+        const cell = cellOf(child, ctx);
+        const at = Math.floor(each);
+        return cell ? cellHeight(cell.node, at, ctx) + cellNotes(cell.footers, at) : 0;
+      }),
+    );
+    return tallest + notes;
+  }
+  const inner = new Rows();
+  // Nothing measured here is divided into slides, so page breaks do nothing.
+  inner.noBreaks = true;
+  if (type === "stack") inner.gap = stackGap(node);
+  const entries = sequence(node.children);
+  place(type === "stack" ? oneColumn(entries) : entries, inner, ctx, 0, width);
+  return inner.rows.reduce(
+    (sum, row, i) => sum + (i > 0 ? row.gap : 0) + rowHeight(row, ctx).total,
+    heading + notes,
+  );
+}
+
+export function rowHeight(row: Row, ctx: Context) {
+  const heading = headingsHeight(row.headings, ctx);
+  const footer = footersHeight(row.footers);
+  const heights = row.cells.map((c) => cellHeight(c.node, c.width, ctx));
+  const notes = row.cells.map((c) => cellNotes(c.footers, c.width));
+  const tallest = Math.max(...heights.map((h, i) => h + notes[i]!));
+  return { heading, heights, notes, footer, total: heading + tallest + footer };
+}
+
+/** The items of a row whose top (its headings included) is at `y`. */
+export function itemsOf(row: Row, ctx: Context, y = 0): PlannedItem[] {
+  const { heading, heights, notes, footer } = rowHeight(row, ctx);
+  return row.cells.map((cell, i) => ({
+    node: cell.node,
+    x: cell.x,
+    y: y + heading,
+    width: cell.width,
+    height: heights[i]!,
+    headings: row.headings.map((h) => h.node),
+    headingHeight: heading,
+    footers: [...cell.footers, ...row.footers.map((f) => f.node)],
+    footerHeight: notes[i]! + footer,
+    ...wholeTable(cell.node, cell.width, ctx),
+  }));
+}
+
+/** Whether a row is a single table that can be divided by rows. */
+export const splittable = (row: Row, ctx: Context): boolean =>
+  row.cells.length === 1 && factsOf(row.cells[0]!.node, ctx) !== undefined;
