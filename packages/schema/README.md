@@ -76,7 +76,7 @@ v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・
 
 v0.3 の機能（`callout`・`image`・`divider`、チャート・テーブルの追加フィールド、折りたたみの `section`、`transform`、`paging: "cursor"`、insight の `format` / `refs`、文書の `theme` など）を使う文書には、`"minRenderer": "0.3.0"` を書くことを勧める。0.2 の Renderer では、新しいブロック種別が代替表示になる。
 
-v0.4 の機能（チャートの `scatter` / `heatmap` / `funnel` / `waterfall`、テーブルの `sparklines`、`report.toc`、section の `notes`、`layout.slides.template` など）を使う文書には、`"minRenderer": "0.4.0"` を書くことを勧める。v0.4 で増えた診断は、`chart_props_invalid`（必要な列が無い・列の型が合わないチャートを、まるごと代替表示にする）と `sparkline_invalid`（描けないスパークラインを 1 つずつ捨てる）。種類に合わないチャートの指定は `chart_option_ignored`。どれも厳格モードではエラーになる。
+v0.4 の機能（チャートの `scatter` / `heatmap` / `funnel` / `waterfall`、テーブルの `sparklines`、`report.toc`、section の `notes`、`layout.slides.template` など）を使う文書には、`"minRenderer": "0.4.0"` を書くことを勧める。v0.4 で増えた診断は、`chart_props_invalid`（heatmap に `y` の指定が無い・列の型が合わないチャートを、まるごと代替表示にする。表に無い列の指定はこれまでどおり `column_not_found`）と `sparkline_invalid`（描けないスパークラインを 1 つずつ捨てる）。種類に合わないチャートの指定は `chart_option_ignored`。どれも厳格モードではエラーになる。
 
 ## 関連
 
