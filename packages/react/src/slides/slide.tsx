@@ -358,11 +358,13 @@ function CoverHeader({ slide }: { slide: PlannedSlide }): ReactNode {
 /** Slide `index` of the deck around it. */
 export function Slide({ index }: { index: number }): ReactNode {
   const { document, messages, report, target, presenting } = useRenderContext();
-  const { plan, count, numbers } = useSlidesDeck();
+  const { plan, stale, count, numbers } = useSlidesDeck();
   const slide = plan.slides[index]!;
   const [clipped, setClipped] = useState(false);
   const onOverflow = useCallback(
     (diagnostics: SlidePlan["diagnostics"], now: boolean) => {
+      // The new blocks in the old layout: what does not fit there says nothing about the document.
+      if (stale) return;
       const done = reported.get(plan) ?? new Set<number>();
       reported.set(plan, done);
       if (!done.has(index) && diagnostics.length > 0) {
@@ -371,7 +373,7 @@ export function Slide({ index }: { index: number }): ReactNode {
       }
       setClipped(now);
     },
-    [plan, index, report],
+    [plan, stale, index, report],
   );
   const title = slideTitle(slide, numbers, messages);
   const cover = !slide.titleArea;

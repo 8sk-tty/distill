@@ -1162,3 +1162,83 @@ test("an open edit form is no overflow", async ({ page }) => {
   );
   expect(codes).not.toContain("slide_block_overflow");
 });
+
+/** Two editable blocks on the second slide. */
+const TWO_NOTES = {
+  ...DOC,
+  root: {
+    ...DOC.root,
+    children: [
+      section("s1", "概要", [markdown("m1", "一枚目")]),
+      section("s2", "注意", [
+        {
+          id: "g",
+          type: "grid",
+          props: { columns: 12 },
+          children: ["c1", "c2"].map((id) => ({
+            id,
+            type: "callout",
+            layout: { span: 6 },
+            props: { body: `${id}の本文` },
+          })),
+        },
+      ]),
+    ],
+  },
+};
+
+const noteBlock = (page: Page, id: string) => stage(page).locator(`[data-distill-block="${id}"]`);
+
+/** Edits the first note and saves it; the host answers later. */
+async function saveFirstNote(page: Page) {
+  await noteBlock(page, "c1").locator(editButton).click();
+  const field = noteBlock(page, "c1").locator(`${form} textarea`);
+  await field.fill("保存した本文");
+  // By key: the open form of the note below can lie over the button.
+  await field.press("Control+Enter");
+}
+
+test("a save keeps the draft of another block on the slide", async ({ page }) => {
+  await open(page, {}, "&editable=1&editDelayMs=300", TWO_NOTES);
+  await goTo(page, 1);
+  await noteBlock(page, "c2").locator(editButton).click();
+  const field = noteBlock(page, "c2").locator(`${form} textarea`);
+  await field.fill("二つ目の下書き");
+  const node = await field.elementHandle();
+  await saveFirstNote(page);
+  await expect(noteBlock(page, "c1").locator(form)).toHaveCount(0);
+  await expect(noteBlock(page, "c1")).toContainText("保存した本文");
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+  await expect(field).toHaveValue("二つ目の下書き");
+  expect(await node!.evaluate((el) => el.isConnected)).toBe(true);
+});
+
+test("a save redraws the slide in place: no gap, no old text, and the focus on the edit button", async ({
+  page,
+}) => {
+  await open(page, {}, "&editable=1&editDelayMs=300", TWO_NOTES);
+  await goTo(page, 1);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { __seen: string[] }).__seen = seen;
+    const deck = document.querySelector("[data-distill-slides]")!;
+    new MutationObserver(() => {
+      const note = deck.querySelector('[data-distill-block="c1"]');
+      const now = !note
+        ? "gap"
+        : note.querySelector("[data-distill-edit-form]")
+          ? "form"
+          : note.textContent!.includes("保存した本文")
+            ? "new"
+            : "old";
+      if (seen.at(-1) !== now) seen.push(now);
+    }).observe(deck, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  await saveFirstNote(page);
+  await expect(noteBlock(page, "c1").locator(form)).toHaveCount(0);
+  await expect(noteBlock(page, "c1")).toContainText("保存した本文");
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+  await expect(noteBlock(page, "c1").locator(editButton)).toBeFocused();
+  const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+  expect(seen.slice(seen.indexOf("form"))).toEqual(["form", "new"]);
+});

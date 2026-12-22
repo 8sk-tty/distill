@@ -23,7 +23,7 @@ import { SlidesDeckContext, type SlidesDeckValue } from "./context.ts";
 import { applyLate, newKept } from "./late.ts";
 import { holdsCustom, MeasureStage, type MeasureRequest } from "./measure.tsx";
 import { PrepareChartColors } from "./prepare-chart-colors.tsx";
-import { clampSlide, planSlides, type SlidePlan } from "./plan/index.ts";
+import { clampSlide, planSlides, rebase, type SlidePlan } from "./plan/index.ts";
 import { SlidePrintPage, SlidesPrintMount } from "./print/index.tsx";
 import { Scaled } from "./scaled.tsx";
 import { followTarget, type LateFollow } from "./follow-slide.ts";
@@ -166,7 +166,10 @@ export function SlidesDeck(): ReactNode {
   const root = useRef<HTMLDivElement>(null);
   /** Late heights asked for a new plan, which is not drawn yet. */
   const lateAsked = useRef(false);
-  /** What had the focus in the deck when that plan was drawn, until its slide is shown. */
+  /**
+   * What had the focus in the deck when that plan, or the first one of another document, was drawn,
+   * until its slide is shown.
+   */
   const held = useRef<{ element: Element; until?: number }>(undefined);
 
   // A custom block is not asked again (it may call the host) while nothing it reads has changed.
@@ -235,7 +238,8 @@ export function SlidesDeck(): ReactNode {
 
   if (draft && draft.missing.length === 0) {
     // Read while the old slide is still in the DOM.
-    const focused = lateAsked.current ? focusIn(root.current) : undefined;
+    const replaced = lateAsked.current || (stored && stored.version !== documentVersion);
+    const focused = replaced ? focusIn(root.current) : undefined;
     held.current = focused && { element: focused };
     setStored({
       inputs,
@@ -265,8 +269,14 @@ export function SlidesDeck(): ReactNode {
   useReadinessHold("slides:plan", !ready || stored?.inputs !== inputs);
 
   // A stale plan stays mounted while its replacement is made (a table refetching after a sort, a
-  // failing resolver); only another document drops it.
-  const plan = stored?.version === documentVersion ? stored.plan : undefined;
+  // failing resolver). After an edit was saved it is drawn over the blocks of the new document, so
+  // that the forms open on the slide live on; a document without its blocks drops it, and so does print,
+  // which has no forms and must not clip new text in an old layout.
+  const stale = stored !== undefined && stored.version !== documentVersion;
+  const plan = useMemo(() => {
+    if (!stale) return stored?.plan;
+    return target === "print" ? undefined : rebase(stored.plan, document.root);
+  }, [stale, stored, document, target]);
   const count = plan?.slides.length ?? 0;
 
   // The renderer's ready timeout restarts with its generation, so the waits of all the measuring
@@ -280,10 +290,10 @@ export function SlidesDeck(): ReactNode {
 
   const announced = useRef<SlidePlan | undefined>(undefined);
   useEffect(() => {
-    if (!plan || announced.current === plan) return;
+    if (!plan || stale || announced.current === plan) return;
     announced.current = plan;
     for (const d of plan.diagnostics) report(d);
-  }, [plan, report]);
+  }, [plan, stale, report]);
   useIsomorphicLayoutEffect(() => {
     controller?.setSlideCount(count);
     return () => controller?.setSlideCount(0);
@@ -318,6 +328,8 @@ export function SlidesDeck(): ReactNode {
   }, []);
   // After `setSlideCount` above: `goToSlide` clamps to it.
   useIsomorphicLayoutEffect(() => {
+    // Nothing was planned yet: what there is to follow waits for the plan of the new document.
+    if (stale) return;
     const replanned = followedPlan.current !== plan;
     followedPlan.current = plan;
     const element = root.current;
@@ -346,10 +358,11 @@ export function SlidesDeck(): ReactNode {
     // Kept while the new control is not drawn yet, so that it can take the focus.
     if (!live || moved === undefined || moved === index) forgetUsedControl(element);
     else use.followed = true;
-  }, [plan, index]);
-  // Focus that a late re-plan took out of the deck with its element goes to the stage, so that the
-  // keys keep working. Focus that is anywhere else by now stays there. The document is asked, not the
-  // deck's shadow root: that one reads null for focus outside it. Focus lost in there reads as body.
+  }, [plan, stale, index]);
+  // Focus that a late re-plan or another document took out of the deck with its element goes to the
+  // stage, so that the keys keep working. Focus that is anywhere else by now stays there. The document
+  // is asked, not the deck's shadow root: that one reads null for focus outside it. Focus lost in
+  // there reads as body.
   useIsomorphicLayoutEffect(() => {
     const { element, until } = held.current ?? {};
     const deck = root.current;
@@ -365,8 +378,11 @@ export function SlidesDeck(): ReactNode {
   }, [plan, index]);
   const numbers = sectionNumbers(document.root, mode, tier);
   const deck = useMemo<SlidesDeckValue | undefined>(
-    () => (plan && count > 0 ? { plan, count, index, numbers, unread: stored!.unread } : undefined),
-    [plan, count, index, numbers, stored],
+    () =>
+      plan && count > 0
+        ? { plan, stale, count, index, numbers, unread: stored!.unread }
+        : undefined,
+    [plan, stale, count, index, numbers, stored],
   );
 
   return (
