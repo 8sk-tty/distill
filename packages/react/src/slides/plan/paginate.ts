@@ -88,6 +88,7 @@ export class Pager {
         height: heights[i]!,
         headings: row.headings,
         footers: row.footers,
+        footerHeight: footer,
         ...wholeTable(cell.node, cell.width, this.ctx),
         ...(heading + heights[i]! + footer > area ? { overflow: true } : {}),
       })),
@@ -150,6 +151,7 @@ export class Pager {
             height,
             headings: start === 0 ? headings : [],
             footers: last ? row.footers : [],
+            footerHeight: last ? below : 0,
             table: {
               start,
               end: start + take,
@@ -170,13 +172,16 @@ export class Pager {
     }
   }
 
-  /** A chart row alone on its slide reaches the bottom. */
+  /** A chart row alone on its slide reaches the bottom, less the space for its footers. */
   expandCharts(): void {
     for (const draft of this.drafts) {
       if (draft.rows !== 1) continue;
       for (const item of draft.items)
         if (item.node.status === "ok" && item.node.block.type === "chart")
-          item.height = Math.max(item.height, areaHeight(draft.titleArea) - item.y);
+          item.height = Math.max(
+            item.height,
+            areaHeight(draft.titleArea) - item.y - item.footerHeight,
+          );
     }
   }
 }

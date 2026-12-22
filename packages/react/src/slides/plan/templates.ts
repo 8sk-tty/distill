@@ -95,6 +95,7 @@ function hero(entries: readonly Entry[], ctx: Context): Pager | false {
           height,
           headings: [],
           footers: [],
+          footerHeight: 0,
           ...(total > CONTENT_HEIGHT_PX ? { overflow: true } : {}),
         },
       ],
@@ -138,7 +139,7 @@ function twoColumn(entries: readonly Entry[], ctx: Context): Pager | false {
 
   const putRight = () => {
     for (const { row, y } of right) {
-      const { heading, heights } = rowHeight(row, ctx);
+      const { heading, heights, footer } = rowHeight(row, ctx);
       pager.drafts[0]!.items.push(
         ...row.cells.map((cell, i) => ({
           node: cell.node,
@@ -148,6 +149,7 @@ function twoColumn(entries: readonly Entry[], ctx: Context): Pager | false {
           height: heights[i]!,
           headings: row.headings,
           footers: row.footers,
+          footerHeight: footer,
           ...wholeTable(cell.node, cell.width, ctx),
         })),
       );

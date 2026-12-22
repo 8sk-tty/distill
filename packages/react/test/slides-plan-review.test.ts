@@ -89,6 +89,21 @@ describe("#2 source and footnote", () => {
     expect(footers.slice(0, -1).flat()).toEqual([]);
   });
 
+  test("a chart that fills its slide leaves room for the notes below it", () => {
+    const lone = plan([grid("g", [chart("c")], notes)]);
+    expect(lone.slides[0]!.items[0]!.height).toBe(536 - 57);
+    expect(lone.slides[0]!.items[0]!.footers.map(idOf)).toEqual(["g"]);
+    const beside = plan([grid("g", [chart("c", half), md("a", half)], notes)]);
+    const item = beside.slides[0]!.items[0]!;
+    expect(item.y + item.height + item.footerHeight).toBe(536);
+  });
+
+  test("after rendering, the notes below a block count too", () => {
+    const result = plan([grid("g", [md("a")], notes)], { heights: { a: 100 } });
+    expect(overflowAfterRender(result, () => 500)).toHaveLength(1);
+    expect(overflowAfterRender(result, () => 400)).toEqual([]);
+  });
+
   test("a container kept whole counts its notes", () => {
     const box = (extra: Raw) => grid("g", [md("a")], extra);
     expect(heightOf(box(notes)) - heightOf(box({}))).toBe(6 + 3 * 17);

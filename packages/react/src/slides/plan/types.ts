@@ -65,6 +65,8 @@ export interface PlannedItem {
   headings: OkBlockNode[];
   /** Opened containers whose source / footnote are drawn below this item's row, innermost first. */
   footers: OkBlockNode[];
+  /** Height reserved for `footers` under the item; not part of `height`. */
+  footerHeight: number;
   table?: TableSlice;
   /** Does not fit in the content area; it is clipped. */
   overflow?: boolean;

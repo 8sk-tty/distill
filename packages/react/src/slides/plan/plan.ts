@@ -166,7 +166,7 @@ export function overflowAfterRender(
   const reported = new Set(items.filter((i) => i.item.overflow).map((i) => i.item.node));
   const clipped = new Map<BlockNode, SlideDiagnostic>();
   for (const { item, area } of items)
-    if (!reported.has(item.node) && item.y + actualHeight(item) > area)
+    if (!reported.has(item.node) && item.y + actualHeight(item) + item.footerHeight > area)
       clipped.set(item.node, overflowDiagnostic(item.node));
   return [...clipped.values()];
 }
