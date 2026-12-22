@@ -328,9 +328,11 @@ export function planMarks(input: {
     if (cp.chartType === "waterfall") {
       const values = rows.map((r) => toFiniteNumber(r[target.field]) ?? null);
       const steps = waterfallSteps(values, totals);
-      const step = steps[rows.indexOf(row)];
+      const at = rows.indexOf(row);
+      const step = steps[at];
       if (step !== undefined) y = Math.max(step.start, step.end);
-      scale = Math.max(...steps.map((s) => Math.abs(s?.end ?? 0)));
+      // Only the running totals up to this bar made its value: a later one must not widen the tolerance.
+      scale = Math.max(...steps.slice(0, at + 1).map((s) => Math.abs(s?.end ?? 0)));
     }
     // An explicit bound clips the axis, so a point outside it would be drawn over the legend or the title.
     const axis = series.axes[target.axis];

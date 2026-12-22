@@ -1,5 +1,5 @@
 // The heatmap's text and height rules (m4.md 3.9): a value or a row name that fits is written whole, and on screen the
-// chart grows until every row is at least as high as a cell may be.
+// chart grows until every row is at least as high as a cell may be, up to a drawing height of 960 px.
 import { describe, expect, test } from "bun:test";
 import * as heat from "../src/blocks/chart/adapters/heatmap-logic.ts";
 import { readChartProps, toChartRows } from "../src/blocks/chart/logic.ts";
@@ -53,22 +53,37 @@ describe("heatmap screen height", () => {
   test("few rows keep the height the chart has anyway", () => {
     expect(minHeight(5)).toBe(minHeight(1));
   });
-  test("40 rows are each at least 24 px high, on top of what is not cell area", () => {
-    expect(minHeight(40)).toBe(40 * 24 + 34);
+  test("38 rows are each at least 24 px high, on top of what is not cell area", () => {
+    expect(minHeight(38)).toBe(38 * 24 + 34);
+  });
+  test("the drawing is not made taller than 960 px", () => {
+    expect([minHeight(39), minHeight(100)]).toEqual([960, 960]);
+  });
+  test("the cap never makes a figure lower than the height it has anyway", () => {
+    expect(heat.heatmapScreenHeight(320, 100)).toBe(960);
+    expect(heat.heatmapScreenHeight(1200, 100)).toBe(1200);
+    expect(heat.heatmapScreenHeight(320, 1)).toBe(320);
+  });
+  test("rows of a capped drawing are lower than their labels, which are thinned", () => {
+    expect(heat.rowLabelInterval(100, heat.heatmapScreenHeight(320, 100))).toBeGreaterThan(0);
   });
   test("slides keep their height", () => {
-    expect(minHeight(40, { mode: "slides" })).toBe(minHeight(5, { mode: "slides" }));
+    expect(minHeight(100, { mode: "slides" })).toBe(minHeight(5, { mode: "slides" }));
   });
 });
 
 describe("annotation bounds check with float noise", () => {
-  const drawn = (values: number[], bound: { min?: number; max?: number }) => {
+  const drawn = (
+    values: number[],
+    bound: { min?: number; max?: number },
+    at = values.length - 1,
+  ) => {
     const cp = readChartProps({
       x: "x",
       chartType: "waterfall",
       series: [{ field: "v" }],
       axes: { primary: bound },
-      annotations: [{ x: String(values.length - 1), series: "v", text: "t" }],
+      annotations: [{ x: String(at), series: "v", text: "t" }],
     });
     const rows = values.map((v, i) => ({ x: String(i), v }));
     return planMarks({
@@ -100,6 +115,10 @@ describe("annotation bounds check with float noise", () => {
     const series = planSeries({ cp, hidden: [], columns: [] });
     expect(planMarks({ cp, series, rows }).annotations.length).toBe(1);
   });
+  test("a huge value after the annotated bar does not widen its tolerance", () =>
+    expect(drawn([12, 1e11], { max: 10 }, 0)).toBe(0));
+  test("a huge running total before the annotated bar is part of what made its value", () =>
+    expect(drawn([1e11, -1e11, 12], { max: 10 })).toBe(1));
   test("a value really above the max stays out", () =>
     expect(drawn([0.1, 0.200001], { max: 0.3 })).toBe(0));
   test("a value really below the min stays out", () =>
