@@ -55,6 +55,10 @@ export interface RenderOptions {
   filtered?: boolean;
   /** The developer turned CSV export on. */
   csvExport?: boolean;
+  /** Grid span of the block (default 12). */
+  span?: number;
+  /** Draws another table component (the slide table) in the same environment. */
+  component?: typeof Table;
 }
 
 export function render(
@@ -63,7 +67,7 @@ export function render(
   options: RenderOptions = {},
 ): string {
   const env: BlockEnvironment = {
-    width: { kind: "grid", span: 12 },
+    width: { kind: "grid", span: options.span ?? 12 },
     scrollElement: options.scrollElement,
     messages: allMessages.en,
     ...ENV_V03_DEFAULTS,
@@ -80,9 +84,10 @@ export function render(
     format,
     reportSettled: () => {},
   };
+  const Component = options.component ?? Table;
   const table: ReactElement = (
     <BlockEnvironmentContext.Provider value={env}>
-      <Table {...(blockProps as unknown as ComponentProps<typeof Table>)} />
+      <Component {...(blockProps as unknown as ComponentProps<typeof Table>)} />
     </BlockEnvironmentContext.Provider>
   );
   const context = {

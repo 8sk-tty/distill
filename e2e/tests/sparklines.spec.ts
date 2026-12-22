@@ -150,23 +150,21 @@ for (const [name, columns] of [
   ["5 data columns and 2 sparklines", ["name", "c1", "c2", "c3", "c4", "trend", "bars"]],
   ["every column", undefined],
 ] as const) {
-  for (const mode of ["dashboard", "slides"]) {
-    test(`half-width print (${mode}), ${name}: figures shrink and data columns keep their share`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
-      await page.emulateMedia({ media: "print" });
-      await openWide(page, { target: "print", mode }, variant(columns ? { columns } : {}, HALF));
-      const table = block(page, "wide-table");
-      const own = table.locator("table[data-distill-table]");
-      expect(Math.round((await own.boundingBox())!.width)).toBe(HALF_WIDTH);
-      await expectShrunkFigures(table);
-      const widths = await table
-        .locator("thead th")
-        .evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().width));
-      expect(Math.min(...widths)).toBeGreaterThan(HALF_WIDTH / widths.length - 1);
-    });
-  }
+  test(`half-width print (dashboard), ${name}: figures shrink and data columns keep their share`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
+    await page.emulateMedia({ media: "print" });
+    await openWide(page, { target: "print" }, variant(columns ? { columns } : {}, HALF));
+    const table = block(page, "wide-table");
+    const own = table.locator("table[data-distill-table]");
+    expect(Math.round((await own.boundingBox())!.width)).toBe(HALF_WIDTH);
+    await expectShrunkFigures(table);
+    const widths = await table
+      .locator("thead th")
+      .evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().width));
+    expect(Math.min(...widths)).toBeGreaterThan(HALF_WIDTH / widths.length - 1);
+  });
 }
 
 test("half-width print: figures keep their size when the widths fit", async ({ page }) => {
@@ -254,3 +252,82 @@ for (const [name, doc] of [
     );
   });
 }
+
+// Half a slide is wider than half an A4 page: (1168 + 16) / 2 - 16, less the card around the table.
+const SLIDE_HALF_WIDTH = 542;
+// The 12 rows do not fit one slide.
+const SLIDE_ROWS = [9, 3];
+
+const slideTables = (page: Page) =>
+  block(page, "wide-table").locator("table[data-distill-table]:visible");
+const widthsOf = (table: Locator) =>
+  table
+    .locator("thead th")
+    .evaluateAll((cells) => cells.map((c) => (c as HTMLElement).offsetWidth));
+
+async function openSlides(page: Page, target: "print" | "screen", columns?: readonly string[]) {
+  await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
+  if (target === "print") await page.emulateMedia({ media: "print" });
+  const doc = variant(columns ? { columns } : {}, HALF);
+  await openWide(page, { mode: "slides", ...(target === "print" ? { target } : {}) }, doc);
+}
+
+/** Every slide has its rows with whole figures; the total table is on the last one and lines up. */
+async function expectSlideParts(page: Page) {
+  const tables = slideTables(page);
+  await expect(tables).toHaveCount(SLIDE_ROWS.length);
+  for (const [i, rows] of SLIDE_ROWS.entries()) {
+    const own = tables.nth(i);
+    await expect(own.locator("tbody tr")).toHaveCount(rows);
+    await expect(figures(own)).toHaveCount(rows * 2);
+    expect(await own.evaluate((t) => (t as HTMLElement).offsetWidth)).toBe(SLIDE_HALF_WIDTH);
+    const fits = await own.evaluate((t) => {
+      const slide = t.closest("[data-distill-slide]")!.getBoundingClientRect();
+      const card = t.closest("[data-distill-block]")!.getBoundingClientRect();
+      return card.bottom <= slide.bottom + 0.5 && card.right <= slide.right + 0.5;
+    });
+    expect(fits).toBe(true);
+  }
+  await expectShrunkFigures(block(page, "wide-table"));
+  const total = block(page, "wide-table").locator("table:not([data-distill-table])");
+  await expect(total).toHaveCount(1);
+  const lefts = (cells: Locator) =>
+    cells.evaluateAll((all) => all.map((c) => Math.round(c.getBoundingClientRect().left)));
+  expect(await lefts(total.locator("tr > *"))).toEqual(
+    await lefts(tables.last().locator("thead th")),
+  );
+}
+
+test("half-width print (slides), 5 data columns: fixed sparkline widths on every slide and the total", async ({
+  page,
+}) => {
+  const columns = ["name", "c1", "c2", "c3", "c4", "trend", "bars"];
+  await openSlides(page, "print", columns);
+  await expectSlideParts(page);
+  const widths = await widthsOf(slideTables(page).first());
+  expect(widths.slice(-2)).toEqual([120, 120]);
+  expect(Math.min(...widths)).toBeGreaterThanOrEqual(48);
+  expect(await widthsOf(slideTables(page).last())).toEqual(widths);
+  // The slide on screen, and so the measured one, has the same columns.
+  await openSlides(page, "screen", columns);
+  expect(await widthsOf(slideTables(page).first())).toEqual(widths);
+});
+
+test("half-width print (slides), every column: figures shrink and data columns keep their share", async ({
+  page,
+}) => {
+  await openSlides(page, "print");
+  await expectSlideParts(page);
+  const widths = await widthsOf(slideTables(page).first());
+  expect(widths).toHaveLength(11);
+  expect(Math.min(...widths)).toBeGreaterThan(SLIDE_HALF_WIDTH / widths.length - 1);
+  expect(Math.max(...widths)).toBeLessThan(SLIDE_HALF_WIDTH / widths.length + 1);
+});
+
+test("the CSV of a slide table has the data columns and no sparkline column", async ({ page }) => {
+  await openWide(page, { mode: "slides", csvExport: "1" });
+  const button = block(page, "wide-table").getByRole("button", { name: /Export CSV/ });
+  const file = await download(page, () => button.first().click());
+  const header = file.bytes.toString("utf8").split("\r\n")[0];
+  expect(header).toBe("\uFEFFName,C1,C2,C3,C4,C5,C6,C7,C8");
+});
