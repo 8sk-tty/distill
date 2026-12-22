@@ -37,9 +37,12 @@ function Control(props: {
 
 export function Toolbar({
   controller,
+  holdDraft,
   onHeight,
 }: {
   controller: SlidesController;
+  /** True when an unsaved draft holds the deck where it is; the draft has the focus then. */
+  holdDraft(): boolean;
   /** The height the controls take, padding included: they wrap on a narrow screen. */
   onHeight(px: number): void;
 }): ReactNode {
@@ -48,6 +51,9 @@ export function Toolbar({
   const index = clampSlide(controller.slide, count);
   const { presenting, panels } = controller;
   const bar = useRef<HTMLDivElement>(null);
+  const move = (to: number) => {
+    if (!holdDraft()) controller.goToSlide(to);
+  };
   const { hidden, show, swallow } = useAutoHide(presenting, bar);
   useIsomorphicLayoutEffect(() => {
     const element = bar.current;
@@ -82,11 +88,7 @@ export function Toolbar({
       onBlur={presenting ? show : undefined}
       onClickCapture={presenting ? swallow : undefined}
     >
-      <Control
-        label={messages.slidePrev}
-        disabled={index === 0}
-        onClick={() => controller.goToSlide(index - 1)}
-      />
+      <Control label={messages.slidePrev} disabled={index === 0} onClick={() => move(index - 1)} />
       <span
         data-distill-slide-position=""
         className={presenting ? "ds:rounded-(--ds-radius) ds:bg-(--ds-card) ds:px-2" : undefined}
@@ -96,13 +98,13 @@ export function Toolbar({
       <Control
         label={messages.slideNext}
         disabled={index === count - 1}
-        onClick={() => controller.goToSlide(index + 1)}
+        onClick={() => move(index + 1)}
       />
       <Control
         label={presenting ? messages.slidePresentExit : messages.slidePresent}
         onClick={() => {
           if (presenting) controller.stopPresenting();
-          else void controller.startPresenting();
+          else if (!holdDraft()) void controller.startPresenting();
         }}
       />
       <Control
@@ -115,7 +117,9 @@ export function Toolbar({
         label={messages.slideNotes}
         pressed={panels.notes}
         toggle="notes"
-        onClick={() => controller.setPanel("notes", !panels.notes)}
+        onClick={() => {
+          if (!panels.notes || !holdDraft()) controller.setPanel("notes", !panels.notes);
+        }}
       />
     </div>
   );
