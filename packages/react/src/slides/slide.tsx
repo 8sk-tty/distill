@@ -30,7 +30,7 @@ import type { Frame, PlannedItem, PlannedSlide, SlidePlan } from "./plan/index.t
 import { areaHeight } from "./plan/paginate.ts";
 import { overflowAfterRender } from "./plan/plan.ts";
 import { controlsHeight, footersHeight } from "./plan/rows.ts";
-import { slidePrintStyle } from "./print/index.tsx";
+import { useSlidePrintStyle } from "./print/index.tsx";
 import { spanFor } from "./span.ts";
 import { SwitchControls } from "./switch-control.tsx";
 import { slideTitle } from "./titles.ts";
@@ -386,7 +386,7 @@ export function Slide({ index }: { index: number }): ReactNode {
         width: SLIDE_WIDTH_PX,
         height: SLIDE_HEIGHT_PX,
         overflow: "hidden",
-        ...slidePrintStyle(index),
+        ...useSlidePrintStyle(),
       }}
     >
       <div style={{ position: "absolute", left: SIDE_PX, top: EDGE_PX, width: CONTENT_WIDTH_PX }}>

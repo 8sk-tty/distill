@@ -23,7 +23,7 @@ import { SlidesDeckContext, type SlidesDeckValue } from "./context.ts";
 import { holdsCustom, MeasureStage, type MeasureRequest } from "./measure.tsx";
 import { PrepareChartColors } from "./prepare-chart-colors.tsx";
 import { clampSlide, planSlides, type SlidePlan } from "./plan/index.ts";
-import { SlidesPrintMount } from "./print/index.tsx";
+import { SlidePrintPage, SlidesPrintMount } from "./print/index.tsx";
 import { Scaled } from "./scaled.tsx";
 import { followSlide, holdsSwitch } from "./follow-slide.ts";
 import { Slide } from "./slide.tsx";
@@ -271,7 +271,11 @@ export function SlidesDeck(): ReactNode {
       {deck && (
         <SlidesDeckContext.Provider value={deck}>
           {target === "print" ? (
-            deck.plan.slides.map((_, i) => <Slide key={i} index={i} />)
+            <SlidePrintPage>
+              {deck.plan.slides.map((_, i) => (
+                <Slide key={i} index={i} />
+              ))}
+            </SlidePrintPage>
           ) : (
             <>
               <Scaled>
