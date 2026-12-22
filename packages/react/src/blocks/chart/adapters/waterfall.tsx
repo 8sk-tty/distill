@@ -2,7 +2,7 @@
 // increase is the positive colour, a decrease the negative one, a total the first palette colour, each with the cue
 // besides colour of `toneStyles`. Above a bar: its increment (a total: its value) and, above that, the document's
 // cumulative value.
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, usePlotArea, XAxis } from "recharts";
 import type { Row } from "@8sk-tty/distill-schema";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
@@ -36,7 +36,9 @@ function Step({
   height = 0,
   payload,
   p,
-}: StepProps & { p: ChartAdapterProps }) {
+  count,
+}: StepProps & { p: ChartAdapterProps; count: number }) {
+  const plot = usePlotArea();
   if (payload === undefined || payload.kind === undefined) return null;
   const { themeColors } = p;
   const color =
@@ -46,8 +48,10 @@ function Step({
   const style = p.toneStyles?.[payload.kind];
   const top = Math.min(y, y + height);
   const centre = x + width / 2;
-  // A label wider than its slot would run into the neighbours' (the tooltip still has it).
-  const fits = (text: string) => textWidth(text, FONT_SIZE) <= width * 1.25;
+  // A label is centred on its bar: wider than the bar's category slot, it would run into the neighbours' (the tooltip
+  // still has it). The slot, not the bar, which `maxBarSize` caps.
+  const slot = Math.max(width, (plot?.width ?? p.width) / count);
+  const fits = (text: string) => textWidth(text, FONT_SIZE) <= slot;
   const text = { x: centre, textAnchor: "middle", fontSize: FONT_SIZE } as const;
   return (
     <g data-distill-waterfall-step={payload.kind}>
@@ -155,7 +159,7 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
           maxBarSize={48}
           isAnimationActive={animate}
           animationDuration={ANIMATION_MS}
-          shape={(props: StepProps) => <Step {...props} p={p} />}
+          shape={(props: StepProps) => <Step {...props} p={p} count={data.length} />}
         />
         {referenceLineElements(marks.referenceLines, {
           formatX,

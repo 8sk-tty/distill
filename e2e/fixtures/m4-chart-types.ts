@@ -1,5 +1,6 @@
-// The document the M4 chart-type spec serves through `docUrl`: a heatmap with more columns than a narrow screen has
-// room for, one empty cell, and a second series that must not be drawn.
+// The documents the M4 chart-type spec serves through `docUrl`: a heatmap with more columns than a narrow screen has
+// room for (one empty cell, a second series that must not be drawn), and one-chart documents for what the sample
+// does not show (`serveChart`).
 import type { Page } from "@playwright/test";
 
 export const WIDE_HEATMAP_URL = "/m4-wide-heatmap.json";
@@ -52,6 +53,37 @@ export async function serveWideHeatmap(page: Page): Promise<void> {
     },
   };
   await page.route(`**${WIDE_HEATMAP_URL}`, (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(document) }),
+  );
+}
+
+export const CHART_URL = "/m4-chart.json";
+
+/** A document with one chart (id `one`). `columns`: key to type and label. */
+export async function serveChart(
+  page: Page,
+  chart: {
+    columns: Record<string, [type: "string" | "number", label: string]>;
+    rows: Record<string, string | number | null>[];
+    props: Record<string, unknown>;
+  },
+): Promise<void> {
+  const columns = Object.entries(chart.columns).map(([key, [type, label]]) => ({
+    key,
+    type,
+    label,
+  }));
+  const document = {
+    version: "1",
+    meta: { title: "One chart", locale: "en-US", timezone: "UTC" },
+    datasets: { d: { type: "inline", columns, rows: chart.rows } },
+    root: {
+      type: "grid",
+      id: "root",
+      children: [{ type: "chart", id: "one", title: "One", dataset: "d", props: chart.props }],
+    },
+  };
+  await page.route(`**${CHART_URL}`, (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(document) }),
   );
 }

@@ -1,9 +1,12 @@
 // M4 chart types on the real components (samples/clean/m4-charts.json, docs/design/v1/m4.md 3.9): what is only
 // visible in a browser. The heatmap: cell sizes and labels, the empty cell, the horizontal scroll of the figure frame,
-// text contrast in both colour schemes, tooltips, and axe. The numbers each type draws are unit tests (chart-*.test.ts).
+// text contrast in both colour schemes; waterfall steps and labels, funnel stages, scatter bubbles and the legend;
+// tooltips and axe. The numbers each type draws are unit tests (chart-*.test.ts).
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
+  CHART_URL,
+  serveChart,
   serveWideHeatmap,
   WIDE_COLUMNS,
   WIDE_HEATMAP_URL,
@@ -37,6 +40,26 @@ async function openWide(page: Page, width: number, extra = "") {
   );
   return settled(page, "wide");
 }
+
+async function openOne(page: Page, chart: Parameters<typeof serveChart>[1]) {
+  await serveChart(page, chart);
+  await page.goto(`${e2eUrl("one", { width: 1280 })}&docUrl=${encodeURIComponent(CHART_URL)}`);
+  return settled(page, "one");
+}
+
+const waterfallRows = (values: number[]) => ({
+  columns: {
+    item: ["string", "Item"] as ["string", string],
+    change: ["number", "Change"] as ["number", string],
+    other: ["number", "Other series"] as ["number", string],
+  },
+  rows: values.map((change, i) => ({ item: `Step ${i + 1}`, change, other: 1 })),
+  props: {
+    chartType: "waterfall",
+    x: "item",
+    series: [{ field: "change" }, { field: "other" }],
+  },
+});
 
 const cellSizes = (b: Locator) =>
   b.locator(`${CELL} rect:first-child`).evaluateAll((els) =>
@@ -153,6 +176,29 @@ test.describe("heatmap", () => {
 test.describe("waterfall", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
+  test("steps across zero stand between the running totals", async ({ page }) => {
+    const b = await openOne(page, waterfallRows([200, -500, 100]));
+    const [up, down, back] = await b
+      .locator("[data-distill-waterfall-step] rect")
+      .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+    // 0 to 200, then 200 to -300, then -300 to -200
+    expect(Math.abs(down!.top - up!.top)).toBeLessThan(1);
+    expect(down!.height / up!.height).toBeCloseTo(2.5, 1);
+    expect(Math.abs(back!.bottom - down!.bottom)).toBeLessThan(1);
+    expect(back!.height / up!.height).toBeCloseTo(0.5, 1);
+  });
+
+  test("a long increment is written when its slot has room; a second series is not drawn", async ({
+    page,
+  }) => {
+    const b = await openOne(page, waterfallRows([1_250_000_000, -310_000_000]));
+    await expect(b).toContainText("+1,250,000,000");
+    await expect(b).toContainText("-310,000,000");
+    await expect(b.locator("[data-distill-waterfall-step]")).toHaveCount(2);
+    await expect(b.locator(".recharts-legend-wrapper, [data-distill-legend]")).toHaveCount(0);
+    expect(await b.innerHTML()).not.toContain("Other series");
+  });
+
   for (const target of [undefined, "print"] as const) {
     test(`steps float on the running total (${target ?? "screen"})`, async ({ page }) => {
       const b = await openSample(page, "ch-waterfall", target ? { target } : {});
@@ -188,6 +234,28 @@ test.describe("waterfall", () => {
 test.describe("funnel", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
+  test("a second series is not drawn", async ({ page }) => {
+    const b = await openOne(page, {
+      columns: {
+        stage: ["string", "Stage"],
+        users: ["number", "Users"],
+        other: ["number", "Other series"],
+      },
+      rows: [
+        { stage: "Visit", users: 100, other: 7 },
+        { stage: "Buy", users: 10, other: 3 },
+      ],
+      props: {
+        chartType: "funnel",
+        x: "stage",
+        series: [{ field: "users" }, { field: "other" }],
+      },
+    });
+    await expect(b.locator("[data-distill-funnel-stage]")).toHaveCount(2);
+    await expect(b.locator(".recharts-legend-wrapper, [data-distill-legend]")).toHaveCount(0);
+    expect(await b.innerHTML()).not.toContain("Other series");
+  });
+
   for (const target of [undefined, "print"] as const) {
     test(`stages narrow, with names, values and rates (${target ?? "screen"})`, async ({
       page,
@@ -211,4 +279,63 @@ test.describe("funnel", () => {
     const results = await new AxeBuilder({ page }).include(ROOT).withTags(AXE_TAGS).analyze();
     expect(results.violations).toEqual([]);
   });
+});
+
+test.describe("scatter and bubble", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  const SYMBOL = ".recharts-scatter-symbol path";
+
+  for (const target of [undefined, "print"] as const) {
+    test(`bubble radius follows the size column (${target ?? "screen"})`, async ({ page }) => {
+      const b = await openSample(page, "ch-scatter", target ? { target } : {});
+      const widths = await b
+        .locator(SYMBOL)
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+      expect(widths.length).toBeGreaterThan(2);
+      // radius 4 to 16 px
+      expect(Math.min(...widths)).toBeCloseTo(8, 0);
+      expect(Math.max(...widths)).toBeCloseTo(32, 0);
+    });
+  }
+
+  test("tooltip and axe", async ({ page }) => {
+    const b = await openSample(page, "ch-scatter");
+    await b.locator(SYMBOL).first().hover({ force: true });
+    const tip = b.locator(".recharts-tooltip-wrapper");
+    for (const text of ["Price", "Units", "Margin"]) await expect(tip).toContainText(text);
+    const results = await new AxeBuilder({ page }).include(ROOT).withTags(AXE_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test("two series: a legend, and a switched-off series settles without its points", async ({
+    page,
+  }) => {
+    const b = await openOne(page, {
+      columns: { a: ["number", "A"], b: ["number", "First"], c: ["number", "Second"] },
+      rows: [
+        { a: 1, b: 2, c: 5 },
+        { a: 2, b: 3, c: 4 },
+      ],
+      props: { chartType: "scatter", x: "a", series: [{ field: "b" }, { field: "c" }] },
+    });
+    await expect(b.locator(SYMBOL)).toHaveCount(4);
+    await b.getByRole("button", { name: "Second" }).click();
+    await expect(b.locator(SYMBOL)).toHaveCount(2);
+    await settled(page, "one");
+  });
+});
+
+// Gated by E2E_BASELINES=1 like print.spec.ts; the baselines are darwin-only and committed.
+test.describe("screenshots of the new types", () => {
+  test.skip(!process.env.E2E_BASELINES, "screenshots run only with E2E_BASELINES=1");
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  for (const id of ["ch-scatter", "ch-heatmap", "ch-funnel", "ch-waterfall"]) {
+    for (const target of [undefined, "print"] as const) {
+      test(`${id} (${target ?? "screen"})`, async ({ page }) => {
+        const b = await openSample(page, id, target ? { target } : {});
+        await expect(b).toHaveScreenshot(`${id}-${target ?? "screen"}.png`);
+      });
+    }
+  }
 });
