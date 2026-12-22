@@ -1,5 +1,6 @@
 // Tables on slides read their rows as a complete print (m4.md 3.1), but on screen they keep what a
-// screen table has: the CSV export with every row (ADR 0002 D-6) and the grouping diagnostics.
+// screen table has: the CSV export with every row (ADR 0002 D-6) and the grouping diagnostics. A
+// Ctrl+P before the rows are in says they are not.
 import { expect, test, type Page } from "@playwright/test";
 import { download } from "../fixtures/download.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
@@ -111,4 +112,15 @@ test("a slide table on screen reports its grouping problems", async ({ page }) =
 test("a printed slide table has no button", async ({ page }) => {
   await open(page, { target: "print" });
   await expect(page.getByRole("button", { name: /CSV/ })).toHaveCount(0);
+});
+
+test("Ctrl+P before a slide table's rows arrive prints the not-loaded notice", async ({ page }) => {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
+  const url = e2eUrl("clean/ref-table", { mode: "slides", rows: 40, delay: 60_000 });
+  await page.goto(`${url}&docUrl=${encodeURIComponent(DOC_PATH)}`);
+  await expect(page.locator('[data-distill-block="ref"]')).toBeVisible();
+  const notice = page.getByText("The rows of this table were not loaded");
+  await expect(notice).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  await expect(notice.first()).toBeAttached();
 });

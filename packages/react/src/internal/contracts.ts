@@ -362,7 +362,8 @@ export type UseBlockEnvironment = () => BlockEnvironment;
 
 /**
  * Width of a block. Screen grids use 12 columns; the report flow (print, and report on
- * medium / wide screens) uses full or half width (design ch.9 table).
+ * medium / wide screens) uses full or half width (design ch.9 table). On printed slides the span of
+ * a nested block can be a fraction of a column (layout/span.ts).
  */
 export type SpanWidth = { kind: "grid"; span: number } | { kind: "flow"; width: "full" | "half" };
 
