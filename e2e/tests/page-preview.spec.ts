@@ -583,19 +583,28 @@ test("a dark host theme keeps text readable on the sheets, with margins of the s
   expect(contrast).toBeGreaterThan(4.5);
 });
 
-for (const align of ["center", "end"]) {
-  test(`a short block aligned to the ${align} of a long table keeps a place of its own, as in the PDF`, async ({
+// Each case puts the short block elsewhere: within a page, across a break, on the first page, before the table.
+for (const [align, rows, order] of [
+  ["center", 90, "after"],
+  ["end", 90, "after"],
+  ["center", 40, "after"],
+  ["center", 100, "after"],
+  ["center", 40, "before"],
+  ["end", 72, "before"],
+] as const) {
+  test(`a short block ${order} a ${rows}-row table, aligned to the ${align}, keeps a place as in the PDF`, async ({
     page,
   }) => {
+    const long = { id: "long", type: "table", title: "Long", dataset: "rows" };
     const beside = {
       id: "beside",
       type: "stack",
       props: { direction: "horizontal", align },
-      children: [{ id: "long", type: "table", title: "Long", dataset: "rows" }, prose("short", 2)],
+      children: order === "after" ? [long, prose("short", 2)] : [prose("short", 2), long],
     };
     await openInline(
       page,
-      report([prose("lead", 3), beside, prose("after", 3)], { rows: rowsDataset(90) }),
+      report([prose("lead", 3), beside, prose("after", 3)], { rows: rowsDataset(rows) }),
     );
     await ready(page);
     expect(await textOutsideSheets(page)).toEqual([]);

@@ -121,14 +121,14 @@ function flow(
 }
 
 /** The cells that start at the top of the row. Centred or bottom-aligned cells start further down. */
-function topLanes(lanes: readonly Unit[][]): readonly Unit[][] {
+export function topLanes(lanes: readonly Unit[][]): readonly Unit[][] {
   const top = Math.min(...lanes.map((lane) => lane[0]!.top));
   return lanes.filter((lane) => lane[0]!.top - top <= 1);
 }
 
 /**
  * The page a cell that starts further down the row begins on: the one its first piece falls on, or the next when
- * the head would be cut there. A cell that leaves the row's page gets a place of its own.
+ * the head would be cut there. It always gets a place of its own: the sheets take its alignment away.
  */
 function lowerStart(lane: readonly Unit[], pageHeight: number, from: Page, placed: Placed): Page {
   const head = lane[0]!;
@@ -141,7 +141,7 @@ function lowerStart(lane: readonly Unit[], pageHeight: number, from: Page, place
     origin = head.top - repeat;
   }
   const page = { paper: from.paper + skipped, origin };
-  if (skipped > 0) placed.set(head, { paper: page.paper, offset: head.top - origin });
+  placed.set(head, { paper: page.paper, offset: head.top - origin });
   return page;
 }
 

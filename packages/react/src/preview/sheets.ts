@@ -2,7 +2,7 @@
 // on a sheet (the first block of each page, and what follows a block taller than a page). The document stays one tree; nothing is copied per page.
 import { CONTENT_HEIGHT_PX, PAGE } from "../internal/geometry.ts";
 import { collectUnits, type Collected } from "./collect.ts";
-import { paginate } from "./paginate.ts";
+import { paginate, topLanes } from "./paginate.ts";
 
 const PX_PER_MM = 96 / 25.4;
 export const PAPER_WIDTH_PX = PAGE.widthMm * PX_PER_MM;
@@ -69,6 +69,26 @@ function push(
 }
 
 /**
+ * Puts the cells of a cut row at its top, when one is centred or bottom-aligned: every push changes the height of
+ * the row, and the alignment would move the cells again. The place of each lower cell puts it back.
+ */
+function unalign(units: readonly Collected[], undo: (() => void)[]): void {
+  for (const unit of units) {
+    const lanes = unit.lanes?.filter((lane) => lane.length > 0);
+    if (!lanes?.length) continue;
+    if (topLanes(lanes).length < lanes.length) {
+      for (const lane of lanes) {
+        const cell = lane[0]!.elements[0]!;
+        const before = cell.style.getPropertyValue("align-self");
+        undo.push(() => cell.style.setProperty("align-self", before));
+        cell.style.setProperty("align-self", "start");
+      }
+    }
+    for (const lane of lanes) unalign(lane, undo);
+  }
+}
+
+/**
  * Paginates the drawn tree inside `content`, a child of `stage`, and returns the number of sheets.
  * Measured without the stage's scale.
  */
@@ -79,6 +99,7 @@ export function layoutSheets(stage: HTMLElement, content: HTMLElement): number {
   const units = collectUnits(content, CONTENT_HEIGHT_PX);
   const { places, pages } = paginate(units, CONTENT_HEIGHT_PX);
   const undo: (() => void)[] = [];
+  unalign(units, undo);
   const offset = () => stage.getBoundingClientRect().top;
   for (const { unit, paper, offset: down } of places)
     push(content, unit, offset, paperTop(paper) + MARGIN_PX + down, undo);

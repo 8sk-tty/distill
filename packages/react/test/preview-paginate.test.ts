@@ -97,7 +97,9 @@ describe("paginate: a row taller than a page", () => {
     // Centred and bottom-aligned cells: inside a later page, and across a page break.
     const middle = short(2300);
     const straddling = short(1980);
-    table.lanes!.push([middle], [straddling]);
+    // On the row's own page too: the cell is held where it was measured.
+    const first = short(940);
+    table.lanes!.push([middle], [straddling], [first]);
     const units = [{ top: 0, bottom: 900 }, table];
     const layout = paginate(units, PAGE_H);
     expect(layout.starts).toEqual([]);
@@ -105,6 +107,7 @@ describe("paginate: a row taller than a page", () => {
     expect(at(table)).toBeUndefined();
     expect(at(middle)).toEqual({ unit: middle, paper: 2, offset: 300 });
     expect(at(straddling)).toEqual({ unit: straddling, paper: 2, offset: 0 });
+    expect(at(first)).toEqual({ unit: first, paper: 0, offset: 940 });
   });
 
   test("a cell with no pieces is left out", () => {
