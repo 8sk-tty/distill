@@ -77,10 +77,10 @@ function flow(
   let ran = false;
   for (let i = 0; i < units.length; i++) {
     const unit = units[i]!;
-    // A row that can be cut only has to start on the page: the head of every cell that starts at the row's top.
+    // A row that can be cut only has to start on the page.
     // A cell with nothing to see has no pieces.
     const lanes = unit.lanes?.filter((lane) => lane.length > 0);
-    const bottom = lanes?.length ? Math.max(...topLanes(lanes).map(headBottom)) : unit.bottom;
+    const bottom = lanes?.length ? rowStartBottom(lanes) : unit.bottom;
     const over = bottom - origin > pageHeight;
     if (i > first && (unit.force || over)) {
       let at = i;
@@ -133,7 +133,11 @@ export function topLanes(lanes: readonly Unit[][]): readonly Unit[][] {
 function lowerStart(lane: readonly Unit[], pageHeight: number, from: Page, placed: Placed): Page {
   const head = lane[0]!;
   const repeat = head.repeat ?? 0;
-  const bottom = headBottom(lane);
+  // Nothing breaks before a cell's first piece: where the head ends with a row that can be cut, the heads in
+  // that row are what must not be cut here, not the whole row.
+  const end = headEnd(lane);
+  const inner = end.lanes?.filter((cell) => cell.length > 0);
+  const bottom = inner?.length ? rowStartBottom(inner) : end.bottom;
   let skipped = Math.max(Math.floor((head.top - from.origin) / pageHeight), 0);
   let origin = from.origin + skipped * pageHeight;
   if (bottom - origin > pageHeight && bottom - head.top + repeat <= pageHeight) {
@@ -147,9 +151,18 @@ function lowerStart(lane: readonly Unit[], pageHeight: number, from: Page, place
 
 /** The end of a cell's head: its first piece and what is glued to it (a title, a table header, the first row). */
 function headBottom(lane: readonly Unit[]): number {
+  return headEnd(lane).bottom;
+}
+
+function headEnd(lane: readonly Unit[]): Unit {
   let end = 0;
   while (lane[end + 1]?.glue) end++;
-  return lane[end]!.bottom;
+  return lane[end]!;
+}
+
+/** What has to share a page with the start of a row that can be cut: the heads of the cells at its top. */
+function rowStartBottom(lanes: readonly Unit[][]): number {
+  return Math.max(...topLanes(lanes).map(headBottom));
 }
 
 /** Flows each cell on its own; the row ends where the cell that reaches furthest down does. */

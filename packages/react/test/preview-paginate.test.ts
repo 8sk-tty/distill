@@ -110,6 +110,20 @@ describe("paginate: a row taller than a page", () => {
     expect(at(first)).toEqual({ unit: first, paper: 0, offset: 940 });
   });
 
+  test("a lower cell that begins with a tall row moves when the heads of that row would be cut", () => {
+    const table = sideBySide(0, [900, 900, 900]);
+    // A row just over a page long, whose cells have 50px heads that cross the end of the second page.
+    const nested = sideBySide(1980, [50, 960], [50, 960]);
+    table.lanes!.push([nested]);
+    table.bottom = nested.bottom;
+    const layout = paginate([table], PAGE_H);
+    expect(layout.places.find((p) => p.unit === nested)).toEqual({
+      unit: nested,
+      paper: 2,
+      offset: 0,
+    });
+  });
+
   test("a cell with no pieces is left out", () => {
     const table = sideBySide(0, [600, 600]);
     table.lanes!.push([]);
