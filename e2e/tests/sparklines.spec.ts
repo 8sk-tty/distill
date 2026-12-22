@@ -267,7 +267,7 @@ const widthsOf = (table: Locator) =>
 
 async function openSlides(page: Page, target: "print" | "screen", columns?: readonly string[]) {
   await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
-  if (target === "print") await page.emulateMedia({ media: "print" });
+  await page.emulateMedia({ media: target });
   const doc = variant(columns ? { columns } : {}, HALF);
   await openWide(page, { mode: "slides", ...(target === "print" ? { target } : {}) }, doc);
 }
@@ -310,7 +310,12 @@ test("half-width print (slides), 5 data columns: fixed sparkline widths on every
   expect(await widthsOf(slideTables(page).last())).toEqual(widths);
   // The slide on screen, and so the measured one, has the same columns.
   await openSlides(page, "screen", columns);
-  expect(await widthsOf(slideTables(page).first())).toEqual(widths);
+  await expect(slideTables(page)).toHaveCount(1);
+  const shown = slideTables(page);
+  await expect(shown.locator("tbody tr")).toHaveCount(SLIDE_ROWS[0]!);
+  await expect(figures(shown)).toHaveCount(SLIDE_ROWS[0]! * 2);
+  expect(await shown.evaluate((t) => (t as HTMLElement).offsetWidth)).toBe(SLIDE_HALF_WIDTH);
+  expect(await widthsOf(shown)).toEqual(widths);
 });
 
 test("half-width print (slides), every column: figures shrink and data columns keep their share", async ({
@@ -330,4 +335,12 @@ test("the CSV of a slide table has the data columns and no sparkline column", as
   const file = await download(page, () => button.first().click());
   const header = file.bytes.toString("utf8").split("\r\n")[0];
   expect(header).toBe("\uFEFFName,C1,C2,C3,C4,C5,C6,C7,C8");
+});
+
+test("a slide table of sparklines only has no CSV button", async ({ page }) => {
+  const doc = variant({ columns: ["trend", "bars"] });
+  await openWide(page, { mode: "slides", csvExport: "1" }, doc);
+  const table = block(page, "wide-table");
+  await expect(figures(table).first()).toBeVisible();
+  await expect(table.getByRole("button", { name: /Export CSV/ })).toHaveCount(0);
 });
