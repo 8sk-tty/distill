@@ -712,3 +712,159 @@ test("late settle: a block still watched adds no page to the print", async ({ pa
   expect(host!.text).not.toContain("まだ読み込み中");
   expect(slides).toHaveLength(count);
 });
+
+// Follow-up R10, R9, R14, R8.
+
+test("R10 a block that settles while the deck is hidden is measured once it is shown", async ({
+  page,
+}) => {
+  await setLateMs(page, 2500);
+  await open(page, doc(section("s", "非表示", [slow, after])), { readyTimeout: 1000 });
+  const display = (value: string) =>
+    page.evaluate((next) => {
+      document.getElementById("root")!.style.display = next;
+    }, value);
+  await display("none");
+  // Past the block's load and the batch that follows it.
+  await page.waitForTimeout(3500);
+  await display("");
+  await expect(page.locator(SLIDE)).toContainText("読み込み完了");
+  await expect.poll(() => overlaps(page)).toBe(false);
+});
+
+test("R9 a block known never to settle does not delay the measuring of another", async ({
+  page,
+}) => {
+  await open(
+    page,
+    doc(
+      section("s", "非同期", [
+        {
+          id: "sw",
+          type: "switch",
+          title: "表示",
+          children: [
+            markdown("a", "候補Aの本文", { title: "A" }),
+            markdown("b", "候補Bの本文", { title: "B" }),
+          ],
+        },
+        never,
+        { id: "late", type: "custom", name: "e2e-late-settles", props: {} },
+      ]),
+    ),
+    // A wait per pass is half of this; the other block takes 600ms.
+    { readyTimeout: 4000 },
+  );
+  // One change both custom blocks read, so both are measured again.
+  await page.evaluate(() =>
+    (window as unknown as { __distillParent: Parent }).__distillParent.setState({
+      switch: { sw: "b" },
+      sort: {
+        never: [{ field: "amount", direction: "desc" }],
+        late: [{ field: "amount", direction: "desc" }],
+      },
+    }),
+  );
+  await expect(page.locator(SLIDE)).toContainText("候補Bの本文", { timeout: 1500 });
+});
+
+/** Two late blocks over linked paragraphs: the plan that follows them moves what slide 1 showed. */
+async function openLinked(page: Page) {
+  await setLateMs(page, 2500);
+  const linked = Array.from({ length: 14 }, (_, i) =>
+    markdown(`p${i}`, `[段落${i}](https://example.com/${i}):` + "あ".repeat(70)),
+  );
+  await open(page, doc(section("s", "長文", [slow, { ...slow, id: "slow2" }, ...linked])), {
+    readyTimeout: 1000,
+  });
+  await page.evaluate(() =>
+    (window as unknown as { __distillParent: Parent }).__distillParent.goToSlide(1),
+  );
+  await expect(page.locator('[data-distill-slide="1"]')).toBeVisible();
+}
+const replanned = (page: Page) =>
+  expect(page.locator('[data-distill-slide="1"]')).toHaveCount(0, { timeout: 15_000 });
+const shownSlide = async (page: Page) =>
+  Number(await page.locator(SLIDE).getAttribute("data-distill-slide"));
+
+test("R14 focus in the block that moved stays in the deck after a late re-plan", async ({
+  page,
+}) => {
+  await openLinked(page);
+  await page.locator(SLIDE).getByRole("link").first().focus();
+  await replanned(page);
+  await expect(page.locator("[data-distill-slide-box]")).toBeFocused();
+  const at = await shownSlide(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(`[data-distill-slide="${at + 1}"]`)).toBeVisible();
+});
+
+test("R14 a late re-plan leaves focus outside the deck alone", async ({ page }) => {
+  await openLinked(page);
+  await page.getByTestId("parent-rerender").focus();
+  await replanned(page);
+  await expect(page.getByTestId("parent-rerender")).toBeFocused();
+});
+
+test("R14 a late re-plan leaves focus on a toolbar button", async ({ page }) => {
+  await openLinked(page);
+  const notes = page.locator('[data-distill-slides-toggle="notes"]');
+  await notes.focus();
+  await replanned(page);
+  await expect(notes).toBeFocused();
+});
+
+test("R8 ready is not told while a late re-plan is due", async ({ page }) => {
+  // Past the stage's wait (3s), so the first plan uses a height read too early.
+  await setLateMs(page, 5000);
+  await page.addInitScript(() => {
+    const seen = window as { __atReady?: { overlap: boolean; slides: number } };
+    new MutationObserver(() => {
+      const root = document.querySelector('[data-distill-ready="true"]');
+      if (!root || seen.__atReady) return;
+      const slides = [...document.querySelectorAll("[data-distill-slide]")];
+      const overlap = slides.some((slide) => {
+        const boxes = [...slide.querySelectorAll("[data-distill-slide-item]")].map((item) =>
+          item.getBoundingClientRect(),
+        );
+        return boxes.some((a, i) => boxes.slice(i + 1).some((b) => b.top < a.bottom - 1));
+      });
+      seen.__atReady = { overlap, slides: slides.length };
+    }).observe(document, { subtree: true, attributes: true });
+  });
+  await visit(page, doc(section("s", "印刷", [slow, after])), {
+    target: "print",
+    readyTimeout: 20_000,
+  });
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true", {
+    timeout: 20_000,
+  });
+  const atReady = await page.evaluate(
+    () => (window as { __atReady?: { overlap: boolean; slides: number } }).__atReady!,
+  );
+  expect(atReady.overlap).toBe(false);
+  // Nothing moves afterwards.
+  await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(0);
+  await expect(page.locator(SLIDE)).toHaveCount(atReady.slides);
+});
+
+test("R8 the hold ends: an unchanged height, and a block that never settles", async ({ page }) => {
+  await setLateMs(page, 5000);
+  const root = page.locator(ROOT).first();
+  // As tall as its minimum, which is what the early read used.
+  await visit(
+    page,
+    doc(section("s", "同じ高さ", [{ ...slow, layout: { minHeight: 400 } }, after])),
+    {
+      target: "print",
+      readyTimeout: 30_000,
+    },
+  );
+  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 15_000 });
+  await expect(root).toHaveAttribute("data-distill-errors", "0");
+  await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(0);
+
+  await visit(page, doc(section("s", "終わらない", [never, after])), { readyTimeout: 4000 });
+  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 6000 });
+  await expect(root).toHaveAttribute("data-distill-errors", "1");
+});
