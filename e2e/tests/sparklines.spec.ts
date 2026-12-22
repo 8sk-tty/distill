@@ -255,6 +255,8 @@ for (const [name, doc] of [
 
 // Half a slide is wider than half an A4 page: (1168 + 16) / 2 - 16, less the card around the table.
 const SLIDE_HALF_WIDTH = 542;
+// A half of that half: (576 + 16) / 2 - 16, less the card.
+const NESTED_WIDTH = 246;
 // The 12 rows do not fit one slide.
 const SLIDE_ROWS = [9, 3];
 
@@ -343,4 +345,42 @@ test("a slide table of sparklines only has no CSV button", async ({ page }) => {
   const table = block(page, "wide-table");
   await expect(figures(table).first()).toBeVisible();
   await expect(table.getByRole("button", { name: /Export CSV/ })).toHaveCount(0);
+});
+
+// A grid beside another block is not opened by the planner: the table gets a share of a share.
+test("slides, a table in a nested grid: screen and print use its real width", async ({ page }) => {
+  const doc = structuredClone(WIDE_DOC);
+  const table = doc.root.children[0]!;
+  Object.assign(table.props, { columns: ["name", "c1", "c2", "c3", "c4", "trend", "bars"] });
+  Object.assign(table, { layout: HALF });
+  const inner = { id: "inner", type: "grid", layout: HALF, children: [table] };
+  const beside = { ...chartOf(0), layout: HALF };
+  Object.assign(doc.root, { children: [inner, beside] });
+  const measured = [];
+  for (const media of ["screen", "print"] as const) {
+    await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
+    await page.emulateMedia({ media });
+    await openWide(
+      page,
+      { mode: "slides", ...(media === "print" ? { target: "print" } : {}) },
+      doc,
+    );
+    const own = slideTables(page).first();
+    // Seven columns share 246px: the figures shrink (their end dot with them) but stay in their cells.
+    const outside = await figures(own).evaluateAll((svgs) =>
+      svgs.filter((svg) => {
+        const box = svg.getBoundingClientRect();
+        const cell = (svg.closest("td") as HTMLElement).getBoundingClientRect();
+        return box.left < cell.left - 0.5 || box.right > cell.right + 0.5;
+      }),
+    );
+    expect(outside, media).toEqual([]);
+    const width = await own.evaluate((t) => (t as HTMLElement).offsetWidth);
+    const columns = await widthsOf(own);
+    // Half of the half slide, less the card around the table.
+    expect(width, media).toBe(NESTED_WIDTH);
+    expect(Math.min(...columns), media).toBeGreaterThanOrEqual(Math.floor(width / 7) - 1);
+    measured.push(columns);
+  }
+  expect(measured[0]).toEqual(measured[1]);
 });

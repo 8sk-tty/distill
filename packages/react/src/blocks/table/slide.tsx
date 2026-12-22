@@ -11,6 +11,7 @@ import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { SlidesDeckContext } from "../../slides/context.ts";
 import { onlySparklineColumns } from "../../slides/table-columns.ts";
+import { slideSpanOf } from "../../slides/table-width.ts";
 import { CARD_CHROME_PX, COLUMNS, CONTENT_WIDTH_PX, GAP_PX } from "../../slides/plan/constants.ts";
 import { slideTableEntries } from "../../slides/table-entries.ts";
 import type { PrintDatasetState } from "../../types.ts";
@@ -38,13 +39,9 @@ import { TotalBody, useShownTotalRow } from "./total.tsx";
 
 type Props = Parameters<typeof Table>[0];
 
-/**
- * The px width of the table in a slide block of this grid span. The span is floored: a printed slide
- * gives a row in a stack its exact share, while the plan was measured (and the screen is drawn) with a
- * whole column, and both must choose the same column widths.
- */
+/** The px width of the table in a slide block that takes this many of the 12 columns. */
 const tableWidthPx = (span: number): number =>
-  ((CONTENT_WIDTH_PX + GAP_PX) * Math.max(1, Math.floor(span))) / COLUMNS - GAP_PX - CARD_CHROME_PX;
+  ((CONTENT_WIDTH_PX + GAP_PX) * Math.max(1, span)) / COLUMNS - GAP_PX - CARD_CHROME_PX;
 
 function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const { block, data, mode, target, tier, format, reportSettled } = props;
@@ -56,12 +53,21 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
     block.props?.sparklines,
     allColumns,
   );
-  const availableWidth = width.kind === "grid" ? tableWidthPx(width.span) : undefined;
+  const ctx = useContext(RenderContext);
+  const document = ctx?.document;
+  // The share of the slide the table is drawn in, from the document: the block's own span says too much for a
+  // table in a nested grid on screen. Where the document does not say, the given span in whole columns (a
+  // printed row in a stack gives its exact share, the screen and the measuring stage a whole column).
+  const share =
+    block.id === undefined || !document?.root
+      ? undefined
+      : slideSpanOf(document.root, block.id, ctx?.state?.switch ?? {});
+  const availableWidth =
+    width.kind === "grid" ? tableWidthPx(share ?? Math.floor(width.span)) : undefined;
   const tightSparklines = sparklineColumnsCrowded(columns, availableWidth);
   // Sparkline columns have no value of their own, so CSV leaves them out, as on the dashboard.
   const csvColumns = columns.filter((column) => !sparklineOf(column));
   const onlySparklines = onlySparklineColumns(columns);
-  const document = useContext(RenderContext)?.document;
   const source = block.dataset === undefined ? undefined : document?.datasets[block.dataset];
   const refData = source?.status === "ok" && source.dataset.type === "ref";
   const groupBy = block.props?.groupBy;
