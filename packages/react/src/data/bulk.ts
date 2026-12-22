@@ -45,9 +45,11 @@ export function bulkDatasets(store: DataStore, requests: readonly DataRequest[])
     },
     /** The same object until a state changes (`useSyncExternalStore`). */
     getSnapshot(): BulkDatasets {
-      const states = consumers.map(({ consumer, request }, i) =>
-        consumer.read(purposes[i]!, request.maxRows),
-      );
+      const states = consumers.map(({ consumer, request }, i) => {
+        // A complete request waits for every row, also while a Ctrl+P snapshot is on.
+        const purpose = request.complete && purposes[i] === "snapshot" ? "screen" : purposes[i]!;
+        return consumer.read(purpose, request.maxRows);
+      });
       if (states.length === last.states.length && states.every((s, i) => s === last.states[i]))
         return last;
       last = {

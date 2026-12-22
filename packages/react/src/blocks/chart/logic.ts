@@ -88,8 +88,8 @@ const SLIDE_ROW_GAP = 24;
 
 /**
  * The print size of a chart on a slide. Slides print on the 12-column grid, so a chart takes the
- * width of its span (rounded down, so charts that share a row never overlap); a size the slide
- * scope gives wins.
+ * width of its span, which can be a fraction (pixels rounded down, so charts that share a row never
+ * overlap); a size the slide scope gives wins.
  */
 export function slidesPrintChartSize(
   width: SpanWidth,
@@ -97,7 +97,10 @@ export function slidesPrintChartSize(
 ): { width: number; height: number } {
   const spanWidth =
     width.kind === "grid"
-      ? Math.floor((width.span * (CONTENT_WIDTH_PX + SLIDE_ROW_GAP)) / 12 - SLIDE_ROW_GAP)
+      ? Math.max(
+          1,
+          Math.floor((width.span * (CONTENT_WIDTH_PX + SLIDE_ROW_GAP)) / 12 - SLIDE_ROW_GAP),
+        )
       : printChartSize(width).width;
   const w = slide?.width ?? spanWidth;
   const size = w <= HALF_WIDTH_PX ? PRINT_CHART.half : PRINT_CHART.full;

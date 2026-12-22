@@ -57,6 +57,12 @@ describe("print chart size on slides", () => {
     expect(narrow.height).toBe(240);
   });
 
+  test("a fractional span keeps its width, and is never less than a pixel", () => {
+    const column = (CONTENT_WIDTH_PX - 24 * 6) / 7;
+    expect(slidesPrintChartSize(grid(12 / 7), undefined).width).toBe(Math.floor(column));
+    expect(slidesPrintChartSize(grid(0.25), undefined).width).toBe(1);
+  });
+
   test("the slide's own size wins", () => {
     expect(slidesPrintChartSize(grid(3), { width: 500 })).toEqual({ width: 500, height: 300 });
     expect(slidesPrintChartSize(grid(12), { width: 200, height: 180 })).toEqual({
@@ -72,7 +78,8 @@ describe("print chart size on slides", () => {
   test("a grid inside a cell takes its share of the cell, only on printed slides", () => {
     expect(nestedWidth(grid(6), grid(12), "slides", "print")).toEqual(grid(6));
     expect(nestedWidth(grid(6), grid(6), "slides", "print")).toEqual(grid(3));
-    expect(nestedWidth(grid(3), grid(2), "slides", "print")).toEqual(grid(1));
+    expect(nestedWidth(grid(3), grid(2), "slides", "print")).toEqual(grid(0.5));
+    expect(nestedWidth(grid(3), grid(6), "slides", "print")).toEqual(grid(1.5));
     expect(nestedWidth(grid(6), grid(12), "slides", "screen")).toEqual(grid(12));
     expect(nestedWidth(grid(6), grid(12), "dashboard", "print")).toEqual(grid(12));
   });

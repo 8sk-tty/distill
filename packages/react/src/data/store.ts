@@ -422,14 +422,16 @@ class Consumer implements DatasetConsumer {
   readonly getRow = (index: number): RowState => this.store.getRow(this, index);
 
   read(purpose?: Purpose, maxRows?: number): DatasetState | undefined {
-    // A "full" consumer reads like print in every purpose, so a snapshot keeps its rows.
+    // A "full" consumer reads like print in every purpose, so a snapshot keeps its rows. Its
+    // snapshot of rows that are not all in says so (`complete: false`), as a paged one does.
+    const partial = this.kind === "full" && (purpose ?? this.purpose) === "snapshot";
     const p: Purpose =
       this.kind !== "paged"
         ? "print"
         : (purpose ?? this.purpose) === "screen"
           ? "screen"
           : "snapshot";
-    return this.store.read(this, p, normalizeMaxRows(maxRows ?? this.maxRows));
+    return this.store.read(this, p, normalizeMaxRows(maxRows ?? this.maxRows), partial);
   }
 
   /** Returns the cached value while `key` is element-wise equal (Object.is), else builds it. */
@@ -1431,12 +1433,12 @@ class Store implements DataStore {
   // reading states (pure: no fetching, no reporting)
   // -------------------------------------------------------------------------
 
-  read(c: Consumer, purpose: Purpose, maxRows: number): DatasetState | undefined {
+  read(c: Consumer, purpose: Purpose, maxRows: number, partial = false): DatasetState | undefined {
     const ds = this.dataset(c.datasetKey);
     if (!ds) return undefined;
     return ds.type === "inline"
       ? this.readInline(c, ds, purpose, maxRows)
-      : this.readRef(c, ds, purpose, maxRows);
+      : this.readRef(c, ds, purpose, maxRows, partial);
   }
 
   private sortedInline(c: Consumer, ds: { columns: Column[]; rows: Row[] }): InlineResult {
@@ -1518,6 +1520,7 @@ class Store implements DataStore {
     ds: { columns: Column[]; sourceKey: string },
     purpose: Purpose,
     maxRows: number,
+    partial: boolean,
   ): DatasetState {
     const g = this.groupOf(c);
     if (purpose === "screen") {
@@ -1554,8 +1557,12 @@ class Store implements DataStore {
         this.snapshotState(g, ds.columns, limit),
       ) as DatasetState;
     }
-    return c.memo(`print:${limit}`, [g?.version ?? 0], () =>
+    const printed = c.memo(`print:${limit}`, [g?.version ?? 0], () =>
       this.printState(g, ds.columns, limit),
+    ) as PrintDatasetState;
+    if (!partial || printed.status === "ready" || printed.status === "empty") return printed;
+    return c.memo(`partial:${limit}`, [g?.version ?? 0], () =>
+      this.snapshotState(g, ds.columns, limit),
     ) as DatasetState;
   }
 

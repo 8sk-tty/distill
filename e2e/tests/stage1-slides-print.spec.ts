@@ -45,6 +45,18 @@ const DOC = {
         children: [chart("s1", 12), chart("s2", 12), chart("s3", 12)],
       },
       { id: "cell", type: "grid", layout: { colSpan: 6 }, children: [chart("nested", 12)] },
+      {
+        id: "seven",
+        type: "stack",
+        props: { direction: "horizontal" },
+        children: [1, 2, 3, 4, 5, 6, 7].map((i) => chart(`w${i}`, 12)),
+      },
+      {
+        id: "quarter",
+        type: "grid",
+        layout: { colSpan: 3 },
+        children: [chart("h1", 6), chart("h2", 6)],
+      },
     ],
   },
 };
@@ -60,7 +72,7 @@ test("charts on a printed slide stay inside their cells at paper width", async (
   await expect(root).toHaveAttribute("data-distill-ready", "true");
   expect((await root.boundingBox())!.width).toBe(PAPER_WIDTH);
   const charts = root.locator("svg.recharts-surface");
-  await expect(charts).toHaveCount(8);
+  await expect(charts).toHaveCount(17);
   const boxes = await charts.evaluateAll((all) =>
     all.map((svg) => {
       const frame = svg.closest("[data-distill-block]") as HTMLElement;
@@ -73,6 +85,7 @@ test("charts on a printed slide stay inside their cells at paper width", async (
         top: box.top,
         bottom: box.bottom,
         pastCell: box.right - cell.getBoundingClientRect().right,
+        ofCell: box.width / cell.getBoundingClientRect().width,
         pastRoot: box.right - page.getBoundingClientRect().right,
       };
     }),
@@ -91,4 +104,6 @@ test("charts on a printed slide stay inside their cells at paper width", async (
       ),
   );
   expect(overlapping).toEqual([]);
+  // no chart is much narrower than its cell (rounding a share down to a whole span made it half)
+  expect(Math.min(...boxes.map((b) => b.ofCell))).toBeGreaterThan(0.8);
 });

@@ -105,7 +105,8 @@ export function extentFor(layout: Layout | undefined, mode: EffectiveMode, tier:
 /**
  * The width a grid gives a cell's content. A span is a share of the grid it is in, so on printed
  * slides, where a chart is drawn that many pixels wide, a grid inside a cell takes its share of
- * the cell (rounded down, at least 1).
+ * the cell. The share can be a fraction of a column: rounding it would draw the chart far narrower
+ * than its cell.
  */
 export function nestedWidth(
   parent: SpanWidth,
@@ -115,5 +116,5 @@ export function nestedWidth(
 ): SpanWidth {
   if (mode !== "slides" || target !== "print" || parent.kind !== "grid" || child.kind !== "grid")
     return child;
-  return { kind: "grid", span: Math.max(1, Math.floor((parent.span * child.span) / 12)) };
+  return { kind: "grid", span: (parent.span * child.span) / 12 };
 }

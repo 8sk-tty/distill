@@ -28,10 +28,14 @@ const ALIGN = {
   stretch: "stretch",
 } as const;
 
-/** The width each of `count` children gets in a row. `resolveSpan` returns shared objects. */
-function rowWidth(own: SpanWidth, count: number): SpanWidth {
+/**
+ * The width each of `count` children gets in a row. `resolveSpan` returns shared objects. On printed
+ * slides (`exact`) the share is not rounded to a column: charts are drawn that many pixels wide.
+ */
+function rowWidth(own: SpanWidth, count: number, exact: boolean): SpanWidth {
   if (count < 2) return own;
   if (own.kind === "flow") return FLOW_HALF;
+  if (exact) return { kind: "grid", span: own.span / count };
   const colSpan = Math.max(1, Math.floor(own.span / count));
   return resolveSpan({ colSpan }, "dashboard", "wide");
 }
@@ -77,7 +81,8 @@ export function Stack({
   if (shown.every(isPageBreak)) return null;
 
   const row = direction === "horizontal" && ctx.tier !== "narrow";
-  const childWidth = row ? rowWidth(width, shown.length) : width;
+  const exact = ctx.mode === "slides" && ctx.target === "print";
+  const childWidth = row ? rowWidth(width, shown.length, exact) : width;
   const fit =
     row && ctx.target === "print" && ctx.mode !== "slides"
       ? printFit(width, shown.length, GAP_PX[gap])

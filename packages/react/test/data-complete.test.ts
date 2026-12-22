@@ -191,3 +191,37 @@ describe("the bulk fetch and a purpose change", () => {
     expect(h.fake.calls).toHaveLength(3);
   });
 });
+
+describe("a Ctrl+P snapshot of a complete table", () => {
+  test("is incomplete until every page is loaded, with the loaded rows", async () => {
+    const h = harness({ total: 1000 });
+    const c = mount(h, complete());
+    await tick();
+    const none = c.read("snapshot") as PrintDatasetState;
+    expect([none.status, none.complete, none.rows.length]).toEqual(["loading", false, 0]);
+    h.fake.calls[0]!.resolve();
+    await tick();
+    const some = c.read("snapshot") as PrintDatasetState;
+    expect([some.status, some.complete, some.rows.length]).toEqual(["ready", false, 100]);
+    // on screen it still waits for the rest
+    expect((c.read("screen") as PrintDatasetState).status).toBe("loading");
+    const calls = h.fake.calls.length;
+    c.setPurpose("snapshot");
+    await tick();
+    expect(h.fake.calls).toHaveLength(calls);
+    await resolveAll(h);
+    const all = c.read("snapshot") as PrintDatasetState;
+    expect([all.status, all.complete, all.rows.length]).toEqual(["ready", true, 250]);
+  });
+
+  test("the bulk fetch keeps waiting through it", async () => {
+    const h = harness({ total: 1000 });
+    const bulk = bulkDatasets(h.store, [complete()]);
+    bulk.subscribe(() => {});
+    await tick();
+    h.fake.calls[0]!.resolve();
+    await tick();
+    bulk.setPurposes(["snapshot"]);
+    expect(bulk.getSnapshot().settled).toBe(false);
+  });
+});
