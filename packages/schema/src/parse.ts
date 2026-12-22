@@ -82,7 +82,10 @@ export type DiagnosticCode =
   | "insight_ref_not_found"
   | "transform_invalid"
   | "conditional_format_invalid"
-  | "chart_option_ignored";
+  | "chart_option_ignored"
+  // semantic (M4): the same, for the chart types and sparklines of v0.4
+  | "chart_props_invalid"
+  | "sparkline_invalid";
 
 export type DiagnosticSeverity = "error" | "warning";
 export type DiagnosticCategory = "structural" | "semantic";
@@ -230,6 +233,8 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "transform_invalid",
   "conditional_format_invalid",
   "chart_option_ignored",
+  "chart_props_invalid",
+  "sparkline_invalid",
 ]);
 
 /** Problems that a newer document can legitimately contain: warnings, errors in strict mode. */
@@ -255,6 +260,8 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "transform_invalid",
   "conditional_format_invalid",
   "chart_option_ignored",
+  "chart_props_invalid",
+  "sparkline_invalid",
 ]);
 
 function report(
@@ -514,8 +521,8 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
 
 /**
  * Drops the smallest invalid part of a table option: `totalRow`, `frozenColumns`, `mobile`, `csv`,
- * `groupBy`, `conditionalFormats` or `rowDetail`. A conditional format costs only its own entry;
- * a subtotal value only itself (so the subtotals keep their positions).
+ * `groupBy`, `conditionalFormats`, `sparklines` or `rowDetail`. A conditional format costs only its own entry;
+ * a sparkline only its own entry; a subtotal value only itself (so the subtotals keep their positions).
  */
 function repairTableProp(path: readonly PropertyKey[]): Repair | undefined {
   switch (path[1]) {
@@ -525,6 +532,7 @@ function repairTableProp(path: readonly PropertyKey[]): Repair | undefined {
     case "rowDetail":
       return { path: path.slice(0, 2), action: "delete" };
     case "conditionalFormats":
+    case "sparklines":
       return {
         path: path.slice(0, typeof path[2] === "number" ? 3 : 2),
         action: "delete",
@@ -552,9 +560,15 @@ const CHART_OPTIONS = new Set([
   "percentField",
   "centerValue",
   "alt",
+  "y",
+  "size",
+  "pointLabel",
+  "conversion",
+  "cumulative",
+  "totalFlag",
 ]);
 
-/** Drops an invalid chart display option (v0.3), or a series' own `type` / `axis`; not `chartType`, `x` or `series`. */
+/** Drops an invalid chart display option (v0.3, and the column props of v0.4), or a series' own `type` / `axis`; not `chartType`, `x` or `series`. */
 function repairChartProp(path: readonly PropertyKey[]): Repair | undefined {
   const option = path[1];
   if (typeof option === "string" && CHART_OPTIONS.has(option))
@@ -1310,9 +1324,10 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
   }
   if (type === "table") {
     restoreTotalValues(ctx, raw, data, path);
-    const rules = getAt(data, ["props", "conditionalFormats"]);
-    if (Array.isArray(rules)) {
-      const gone = r.removed.get(JSON.stringify(["props", "conditionalFormats"]));
+    for (const key of ["conditionalFormats", "sparklines"]) {
+      const rules = getAt(data, ["props", key]);
+      if (!Array.isArray(rules)) continue;
+      const gone = r.removed.get(JSON.stringify(["props", key]));
       rules.forEach((rule, i) => {
         if (typeof rule === "object" && rule !== null) ctx.ruleIndex.set(rule, inputIndex(gone, i));
       });
@@ -1386,6 +1401,8 @@ function ignoreChartOptions(ctx: Ctx, b: ChartBlock, p: DiagnosticPath): void {
   const props = b.props;
   const base = [...p, "props"];
   const round = props.chartType === "pie" || props.chartType === "donut";
+  // The chart types that show one series: the first is kept (m3.md 3.10, m4.md 3.9).
+  const single = round || SINGLE_SERIES.has(props.chartType);
   const ignore = (path: DiagnosticPath, what: string) =>
     report(
       ctx,
@@ -1394,7 +1411,7 @@ function ignoreChartOptions(ctx: Ctx, b: ChartBlock, p: DiagnosticPath): void {
       `Chart "${b.id}": ${what} does not apply to a ${props.chartType} chart; ignored`,
       { blockId: b.id },
     );
-  if (round && props.series.length > 1) {
+  if (single && props.series.length > 1) {
     for (let i = 1; i < props.series.length; i++)
       ignore(["series", i], `series ${i + 1} (a ${props.chartType} chart shows one series)`);
     props.series = props.series.slice(0, 1);
@@ -1423,6 +1440,83 @@ function ignoreChartOptions(ctx: Ctx, b: ChartBlock, p: DiagnosticPath): void {
     ignore(["centerValue"], "centerValue");
     delete props.centerValue;
   }
+  // The v0.4 column props each belong to one chart type.
+  for (const key of CHART_COLUMN_PROPS) {
+    if (props[key] === undefined || CHART_COLUMN_PROP_TYPES[key] === props.chartType) continue;
+    ignore([key], `"${key}"`);
+    delete props[key];
+  }
+}
+
+const SINGLE_SERIES = new Set<string>(["heatmap", "funnel", "waterfall"]);
+
+/** The v0.4 chart props that name a column, and the one chart type each is for (m4.md 3.9). */
+const CHART_COLUMN_PROP_TYPES = {
+  y: "heatmap",
+  size: "scatter",
+  pointLabel: "scatter",
+  conversion: "funnel",
+  cumulative: "waterfall",
+  totalFlag: "waterfall",
+} as const;
+const CHART_COLUMN_PROPS = Object.keys(
+  CHART_COLUMN_PROP_TYPES,
+) as (keyof typeof CHART_COLUMN_PROP_TYPES)[];
+
+/** The column props that only add a display: a missing column drops the prop, not the chart. */
+const DISPLAY_COLUMN_PROPS = ["pointLabel", "conversion", "cumulative", "totalFlag"] as const;
+
+/** The column types each chart type reads (m4.md 3.9). */
+const CHART_COLUMN_TYPES: Record<string, { x: ColumnType[]; series: ColumnType[] }> = {
+  scatter: { x: ["number"], series: ["number"] },
+  heatmap: { x: ["string", "date"], series: ["number"] },
+  funnel: { x: ["string"], series: ["number"] },
+  waterfall: { x: ["string"], series: ["number"] },
+};
+const CHART_EXTRA_COLUMN_TYPES: Record<(typeof CHART_COLUMN_PROPS)[number], ColumnType[]> = {
+  y: ["string", "date"],
+  size: ["number"],
+  pointLabel: ["string"],
+  conversion: ["number"],
+  cumulative: ["number"],
+  totalFlag: ["boolean"],
+};
+
+/**
+ * What a chart of a v0.4 type cannot do with its props and columns, or undefined when it is fine:
+ * a heatmap needs `y`, and every column must have the type the chart type reads. The first problem
+ * found, with the part of `props` it is about.
+ */
+function chartColumnProblem(
+  props: ChartBlock["props"],
+  typeOf: (key: string) => ColumnType | undefined,
+): { message: string; path: DiagnosticPath } | undefined {
+  const types = CHART_COLUMN_TYPES[props.chartType];
+  if (types === undefined) return undefined;
+  if (props.chartType === "heatmap" && props.y === undefined)
+    return { message: 'a heatmap needs "y", the column of its rows', path: [] };
+  const mismatch = (what: string, path: DiagnosticPath, key: string, allowed: ColumnType[]) => {
+    const type = typeOf(key);
+    return type === undefined || allowed.includes(type)
+      ? undefined
+      : {
+          message: `${what} "${key}" is a ${type} column; a ${props.chartType} chart reads ${allowed.join(" or ")}`,
+          path,
+        };
+  };
+  const found = [
+    mismatch('"x"', ["x"], props.x, types.x),
+    ...props.series.map((s, i) =>
+      mismatch(`series ${i + 1}`, ["series", i, "field"], s.field, types.series),
+    ),
+    ...CHART_COLUMN_PROPS.map((key) => {
+      const column = props[key];
+      return column === undefined
+        ? undefined
+        : mismatch(`"${key}"`, [key], column, CHART_EXTRA_COLUMN_TYPES[key]);
+    }),
+  ];
+  return found.find((f) => f !== undefined);
 }
 
 /** Why a conditional format cannot apply to a column of `type`, or undefined when it can (m3.md 3.11). */
@@ -1508,6 +1602,72 @@ function checkTableOptions(
       delete subtotal.values[key];
     }
   });
+}
+
+/** The fewest and the most columns a sparkline reads (m4.md 3.10). */
+const SPARKLINE_COLUMNS = { min: 2, max: 60 };
+
+type Sparkline = NonNullable<NonNullable<TableBlock["props"]>["sparklines"]>[number];
+
+/**
+ * Sparklines against the table's columns (m4.md 3.10): one that cannot be drawn is dropped on its
+ * own, with `sparkline_invalid`, reported at its index in the written JSON. Returns the keys of the
+ * ones that stay. `known` is every key of the dataset, `shown` the columns the table can read (a
+ * transform's `pick` leaves the others out).
+ */
+function checkSparklines(
+  ctx: Ctx,
+  b: TableBlock,
+  p: DiagnosticPath,
+  known: ReadonlySet<string>,
+  shown: ReadonlySet<string>,
+  columns: readonly { key: string; type: ColumnType }[],
+): Set<string> {
+  const kept = new Set<string>();
+  const props = b.props;
+  const sparklines = props?.sparklines;
+  if (!props || sparklines === undefined) return kept;
+  const typeOf = new Map(columns.map((c) => [c.key, c.type] as const));
+  const survivors = sparklines.filter((sparkline, i) => {
+    const problem = sparklineProblem(sparkline, known, shown, typeOf, kept);
+    if (problem === undefined) {
+      kept.add(sparkline.key);
+      return true;
+    }
+    report(
+      ctx,
+      "sparkline_invalid",
+      [...p, "props", "sparklines", ctx.ruleIndex.get(sparkline) ?? i],
+      `Table "${b.id}": sparkline ${sparkline.key} dropped: ${problem}`,
+      { blockId: b.id },
+    );
+    return false;
+  });
+  if (survivors.length === 0) delete props.sparklines;
+  else if (survivors.length < sparklines.length) props.sparklines = survivors;
+  return kept;
+}
+
+/** Why a sparkline cannot be drawn, or undefined when it can. */
+function sparklineProblem(
+  sparkline: Sparkline,
+  known: ReadonlySet<string>,
+  shown: ReadonlySet<string>,
+  typeOf: ReadonlyMap<string, ColumnType>,
+  taken: ReadonlySet<string>,
+): string | undefined {
+  if (known.has(sparkline.key)) return "its key is a column of the dataset";
+  if (taken.has(sparkline.key)) return "its key is used by another sparkline";
+  const count = sparkline.columns.length;
+  if (count < SPARKLINE_COLUMNS.min || count > SPARKLINE_COLUMNS.max)
+    return `it reads ${count} column(s), not ${SPARKLINE_COLUMNS.min} to ${SPARKLINE_COLUMNS.max}`;
+  for (const key of sparkline.columns) {
+    const type = typeOf.get(key);
+    if (type === undefined) return `unknown column ${key}`;
+    if (!shown.has(key)) return `column ${key} is left out by the transform's pick`;
+    if (type !== "number") return `column ${key} is a ${type} column, not number`;
+  }
+  return undefined;
 }
 
 /** Semantic checks over the validated tree. Returns the (possibly replaced) node. */
@@ -1718,9 +1878,12 @@ function checkTree(
         ignoreChartOptions(ctx, b, p);
         if (columns) {
           const keys = new Set(columns.map((c) => c.key));
-          const missing = [b.props.x, ...b.props.series.map((s) => s.field)].filter(
-            (f) => !keys.has(f),
-          );
+          const missing = [
+            b.props.x,
+            ...b.props.series.map((s) => s.field),
+            ...(b.props.y === undefined ? [] : [b.props.y]),
+            ...(b.props.size === undefined ? [] : [b.props.size]),
+          ].filter((f) => !keys.has(f));
           if (missing.length > 0) {
             return toInvalid(
               n,
@@ -1729,6 +1892,29 @@ function checkTree(
               [...p, "props"],
             );
           }
+          // A column that only adds a display (a name, a rate, a running total) costs only itself.
+          for (const key of DISPLAY_COLUMN_PROPS) {
+            const column = b.props[key];
+            if (column === undefined || keys.has(column)) continue;
+            report(
+              ctx,
+              "column_not_found",
+              [...p, "props", key],
+              `Chart "${b.id}": ${key} refers to unknown column ${column}; dropped`,
+              { blockId: b.id, forward: true },
+            );
+            delete b.props[key];
+          }
+        }
+        // The chart types of v0.4 read columns of one type each (m4.md 3.9); without a dataset
+        // there is no type to check, but a heatmap still needs its `y`.
+        const chartProblem = chartColumnProblem(b.props, columnType);
+        if (chartProblem !== undefined) {
+          return toInvalid(n, "chart_props_invalid", `Chart "${b.id}": ${chartProblem.message}`, [
+            ...p,
+            "props",
+            ...chartProblem.path,
+          ]);
         }
         // A chart reads only the columns of a non-empty `pick` (m3.md 3.14), so a `pick` without its
         // `x`, a series field or the `percentField` of a pie / donut (when it is a dataset column;
@@ -1743,6 +1929,10 @@ function checkTree(
           const needed = [
             b.props.x,
             ...b.props.series.map((s) => s.field),
+            ...CHART_COLUMN_PROPS.flatMap((key) => {
+              const column = b.props[key];
+              return column !== undefined && columnType(column) !== undefined ? [column] : [];
+            }),
             ...(round && percentField !== undefined && columnType(percentField) !== undefined
               ? [percentField]
               : []),
@@ -1785,6 +1975,9 @@ function checkTree(
           // transform was checked above, so `pick` only names columns of the dataset.
           const base = b.transform?.pick && b.transform.pick.length > 0 ? b.transform.pick : keys;
           const shown = new Set(base);
+          // A sparkline is a column of the display only (m4.md 3.10): `props.columns` may name it,
+          // a sort may not.
+          const sparkKeys = checkSparklines(ctx, b, p, known, shown, columns);
           // `props.columns` picks from that set; with none left, the whole set is displayed.
           let displayed = base;
           if (b.props.columns !== undefined) {
@@ -1792,7 +1985,7 @@ function checkTree(
             const kept: string[] = [];
             const removed: string[] = [];
             for (const c of b.props.columns) {
-              if (!shown.has(c) || seen.has(c)) removed.push(c);
+              if (!(shown.has(c) || sparkKeys.has(c)) || seen.has(c)) removed.push(c);
               else {
                 seen.add(c);
                 kept.push(c);
@@ -1811,7 +2004,10 @@ function checkTree(
             if (kept.length > 0) displayed = kept;
           }
           if (b.props.defaultSort !== undefined) {
-            const s = sanitizeTableSort(displayed, b.props.defaultSort);
+            const s = sanitizeTableSort(
+              displayed.filter((c) => !sparkKeys.has(c)),
+              b.props.defaultSort,
+            );
             if (s.removed.length > 0) {
               report(
                 ctx,

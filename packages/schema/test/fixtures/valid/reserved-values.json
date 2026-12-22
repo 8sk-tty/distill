@@ -36,7 +36,7 @@
         "dataset": "m",
         "props": {
           "chartType": "waterfall",
-          "x": "month",
+          "x": "step",
           "series": [
             {
               "field": "sales"
@@ -79,16 +79,22 @@
         {
           "key": "sales",
           "type": "number"
+        },
+        {
+          "key": "step",
+          "type": "string"
         }
       ],
       "rows": [
         {
           "month": "2026-10-01",
-          "sales": 100
+          "sales": 100,
+          "step": "start"
         },
         {
           "month": "2026-11-01",
-          "sales": 120
+          "sales": 120,
+          "step": "end"
         }
       ]
     },

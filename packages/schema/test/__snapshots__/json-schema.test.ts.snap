@@ -1721,7 +1721,19 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                     ],
                     "type": "string",
                   },
+                  "conversion": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "cumulative": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
                   "percentField": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "pointLabel": {
                     "minLength": 1,
                     "type": "string",
                   },
@@ -1871,10 +1883,22 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                     "minItems": 1,
                     "type": "array",
                   },
+                  "size": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
                   "stacked": {
                     "type": "boolean",
                   },
+                  "totalFlag": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
                   "x": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "y": {
                     "minLength": 1,
                     "type": "string",
                   },
@@ -2403,6 +2427,42 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                       "columns",
                     ],
                     "type": "object",
+                  },
+                  "sparklines": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "columns": {
+                          "items": {
+                            "type": "string",
+                          },
+                          "type": "array",
+                        },
+                        "key": {
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                        "kind": {
+                          "enum": [
+                            "line",
+                            "bar",
+                          ],
+                          "type": "string",
+                        },
+                        "label": {
+                          "maxLength": 50,
+                          "minLength": 1,
+                          "type": "string",
+                        },
+                      },
+                      "required": [
+                        "key",
+                        "columns",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 10,
+                    "type": "array",
                   },
                   "totalRow": {
                     "additionalProperties": false,
@@ -3806,6 +3866,12 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                   },
                   "defaultOpen": {
                     "type": "boolean",
+                  },
+                  "notes": {
+                    "maxLength": 2000,
+                    "minLength": 1,
+                    "pattern": "^[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                    "type": "string",
                   },
                   "numbered": {
                     "type": "boolean",
@@ -5982,6 +6048,14 @@ exports[`toJSONSchema matches the snapshot 1`] = `
         },
         "pageNumbers": {
           "type": "boolean",
+        },
+        "toc": {
+          "type": "boolean",
+        },
+        "tocDepth": {
+          "maximum": 3,
+          "minimum": 1,
+          "type": "integer",
         },
       },
       "type": "object",

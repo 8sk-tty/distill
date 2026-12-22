@@ -12,6 +12,10 @@ const ONE_LINE = /^[^\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u
 const MULTI_LINE =
   /^(?:[^\u0000-\u0009\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]|\u000D(?=\u000A))*$/u;
 
+/** Like `ONE_LINE`, but a line feed (U+000A) is allowed and nothing else is: no CR, no CRLF. */
+const LF_ONLY =
+  /^[^\u0000-\u0009\u000B-\u001F\u007F-\u009F\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]*$/u;
+
 interface Limit {
   min: number;
   max: number;
@@ -63,6 +67,18 @@ export function multiLineText(max: number) {
     min: 1,
     max,
     pattern: { regex: MULTI_LINE, message: "Control and bidi characters are not allowed" },
+  });
+}
+
+/** 1 to `max` characters over several lines (`section.props.notes`): line feeds are the only control character allowed (a CR, even in a CRLF, is rejected). */
+export function lineFeedText(max: number) {
+  return limitedText({
+    min: 1,
+    max,
+    pattern: {
+      regex: LF_ONLY,
+      message: "Control (except line feed) and bidi characters are not allowed",
+    },
   });
 }
 
