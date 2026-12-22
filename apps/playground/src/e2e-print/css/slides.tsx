@@ -2,8 +2,8 @@
 //   "slides-screen": a screen-mode deck with a print button (button print and Ctrl+P)
 //   "slides-direct": the same deck as a `target="print"` mount
 //   "slides-two":    two `target="print"` decks on one page
-// URL parameters: hostA4=1 appends a host `@page { size: A4 }` once the renderers are up; delay=<ms> delays the
-// resolver of the ref table; slide=<n> opens the screen deck on that slide.
+// URL parameters: hostA4=1 adds a host `@page { size: A4 }` to `<head>`; delay=<ms> delays the resolver of the ref
+// table; slide=<n> opens the screen deck on that slide.
 import {
   DistillRenderer,
   useDistillPrint,
