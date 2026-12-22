@@ -486,9 +486,10 @@ test.describe("labels stay readable", () => {
   });
 
   for (const width of [1280, 390]) {
-    test(`a heatmap with many rows grows until each is 24px high (${width})`, async ({ page }) => {
+    test(`a heatmap with 38 rows grows until each is 24px high (${width})`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
-      const names = Array.from({ length: 40 }, (_, i) => `Store ${i + 1}`);
+      // The most rows that fit under the 960 px cap on the drawing height.
+      const names = Array.from({ length: 38 }, (_, i) => `Store ${i + 1}`);
       await serveChart(
         page,
         grid(names, (x, y) => x + y),
@@ -499,7 +500,7 @@ test.describe("labels stay readable", () => {
       // The drawn rect leaves a gap inside its 24px row.
       expect(cell!.bottom - cell!.top).toBeGreaterThanOrEqual(22);
       const svg = (await b.locator("svg.recharts-surface").boundingBox())!;
-      expect(svg.height).toBeGreaterThanOrEqual(40 * 24);
+      expect(svg.height).toBeGreaterThanOrEqual(38 * 24);
       const scrolled = await b
         .locator("[data-distill-chart-scroller]")
         .evaluateAll((els) => els.filter((el) => el.scrollHeight > el.clientHeight).length);

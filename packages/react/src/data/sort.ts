@@ -22,7 +22,9 @@ export const resolveEffectiveSort: ResolveEffectiveSort = (
   // `displayedColumns` (blocks/table/logic.ts) shows: the base is a non-empty `transform.pick`, else
   // every dataset column; `props.columns` picks from the base and the sparkline keys (a key outside
   // them is dropped); with nothing left of it, the base without the sparklines' source columns is
-  // displayed. A sparkline column itself is never sorted.
+  // displayed. A sparkline column itself is never sorted. One exception: `transform.sort` orders the
+  // rows by a hidden sparkline source too (there is no header for it), only `defaultSort` and the
+  // user's sort drop it.
   const base = nonEmpty(transform?.pick) ? transform.pick : keys;
   const shown = new Set(base);
   // A sparkline whose key is a column of the data is not drawn.
@@ -36,10 +38,12 @@ export const resolveEffectiveSort: ResolveEffectiveSort = (
   const sortable = nonEmpty(kept)
     ? kept.filter((c) => !figureKeys.has(c))
     : base.filter((c) => !sources.has(c));
-  const user = sanitizeTableSort(
-    sortable,
-    stateSort ?? props?.defaultSort ?? transform?.sort ?? [],
-  ).sort;
+  const chosen = stateSort ?? props?.defaultSort;
+  // The store re-sorts by the user part: a source dropped here would give the next key priority.
+  const user =
+    chosen !== undefined
+      ? sanitizeTableSort(sortable, chosen).sort
+      : sanitizeTableSort([...sortable, ...sources], transform?.sort ?? []).sort;
   // The group field is checked against the dataset's columns: it may be a column that is not shown.
   const group = props?.groupBy;
   // A sort on the group column itself decides the group's direction (the user's first field only),

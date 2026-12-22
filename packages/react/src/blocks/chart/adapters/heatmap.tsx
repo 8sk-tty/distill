@@ -1,8 +1,8 @@
 // The heatmap plot (docs/design/v1/m4.md 3.9): a scatter chart on two category axes with one custom-shape cell per
 // (x, y). Density is the first series' colour over the background; an empty cell is hatched; the value is written in
 // cells that are large enough for its text, in the theme colour that contrasts with what is painted. Row labels are
-// thinned when rows are lower than the text (print and slides: elsewhere the chart block grows to keep the rows
-// high enough), and cut to their share of the width in print.
+// thinned when rows are lower than the text (print and slides, and on screen past the height cap: up to it the chart
+// block grows to keep the rows high enough), and cut to their share of the width in print.
 import { useId } from "react";
 import { Scatter, ScatterChart, usePlotArea, XAxis, YAxis } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";

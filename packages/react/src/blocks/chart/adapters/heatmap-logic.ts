@@ -154,12 +154,19 @@ export const fitRowLabel = (text: string, chartWidth: number): string =>
 const ROW_LABEL_HEIGHT = 14;
 const X_AXIS_AND_MARGIN = 34;
 
-/** The lowest drawing that still gives every row `CELL_MIN` above the x axis (the screen; paper and slides are fixed). */
+/** The lowest drawing that still gives every row `CELL_MIN` above the x axis. */
 export const heatmapMinHeight = (rows: number): number => rows * CELL_MIN + X_AXIS_AND_MARGIN;
+
+/** The tallest drawing the rows of a heatmap ask for: beyond it they get lower and their labels are thinned. */
+const SCREEN_HEIGHT_CAP = 960;
+
+/** The drawing height on screen outside slides: it grows to hold the rows up to the cap, never below `screenHeight`. */
+export const heatmapScreenHeight = (screenHeight: number, rows: number): number =>
+  Math.max(screenHeight, Math.min(heatmapMinHeight(rows), SCREEN_HEIGHT_CAP));
 
 /**
  * Recharts' `interval` for the row labels: 0 (all of them) unless the rows are lower than a label, which
- * happens where the height is fixed (print, slides).
+ * happens where the height is fixed (print, slides) or capped (`heatmapScreenHeight`).
  */
 export function rowLabelInterval(rows: number, chartHeight: number): number {
   const rowHeight = Math.max(1, (chartHeight - X_AXIS_AND_MARGIN) / Math.max(1, rows));

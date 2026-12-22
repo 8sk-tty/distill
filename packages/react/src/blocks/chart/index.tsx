@@ -20,7 +20,7 @@ import type {
   ResolvedField,
 } from "./adapter.ts";
 import { AdapterBoundary } from "./adapter-boundary.tsx";
-import { heatmapGrid, heatmapMinHeight, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
+import { heatmapGrid, heatmapScreenHeight, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
 import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
 import { funnelSkippedDiagnostic } from "./adapters/models.ts";
 import { AnnotationList } from "./annotation-list.tsx";
@@ -318,7 +318,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // oxlint-enable react/exhaustive-deps, react/use-memo
 
   // A heatmap does not shrink its cells below `CELL_MIN`: on screen its figure gets this width and scrolls,
-  // and outside slides it grows to hold its rows.
+  // and outside slides it grows to hold its rows, up to the cap of `heatmapScreenHeight`.
   const rowField = cp.chartType === "heatmap" ? extra["y"] : undefined;
   const valueKey = cp.series[0]?.field;
   let minWidth: number | undefined;
@@ -329,7 +329,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       grid.xs.length,
       grid.ys.map((v) => rowField.format(v)),
     );
-    if (mode !== "slides") drawHeight = Math.max(screenHeight, heatmapMinHeight(grid.ys.length));
+    if (mode !== "slides") drawHeight = heatmapScreenHeight(screenHeight, grid.ys.length);
   }
 
   // Size: print has its own from the start; on screen the drawing region is measured, and nothing is drawn before.
