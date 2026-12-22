@@ -21,6 +21,7 @@ import { allColumnsOf } from "../../data/columns.ts";
 import { presentText } from "../present-text.ts";
 import { SCROLL_ELEMENT_GRACE_MS, scrollerMaxHeightPx } from "./constants.ts";
 import {
+  printWidthPx,
   awaitsScrollElement,
   cardListFits,
   knownRowCount,
@@ -236,14 +237,14 @@ export function Table({
   } else {
     content = <InlineView {...view} data={data} />;
   }
+  // The CSV has no sparkline columns (m4.md §3.10): they are pictures of other columns.
+  const csvColumns = view.columns.filter((column) => !sparklineOf(column));
+  // With nothing but sparklines the file would be empty, so there is no button. (No columns at all is a
+  // dataset still loading: the toolbar stays, or a running export would be dropped.)
+  const onlySparklines = view.columns.length > 0 && csvColumns.length === 0;
   return (
     <Card title={block.title} description={presentText(block.description)}>
-      {/* The CSV has no sparkline columns (m4.md §3.10): they are pictures of other columns. */}
-      <TableToolbarSlot
-        {...view}
-        columns={view.columns.filter((column) => !sparklineOf(column))}
-        data={data}
-      />
+      {!onlySparklines && <TableToolbarSlot {...view} columns={csvColumns} data={data} />}
       {tableView === "cards" ? <TableCardViewSlot {...view} data={data} /> : content}
     </Card>
   );
@@ -319,6 +320,10 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
           groupBy={view.block.props?.groupBy}
           conditionalFormats={view.block.props?.conditionalFormats}
           rowDetail={view.block.props?.rowDetail}
+          // A slide page is another size, which only the slide view knows.
+          availableWidth={
+            view.target === "print" && view.mode !== "slides" ? printWidthPx(width) : undefined
+          }
         />
       )}
     </TableRoot>

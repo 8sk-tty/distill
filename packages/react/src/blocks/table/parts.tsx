@@ -1,4 +1,5 @@
 // Markup shared by the screen and print variants of the table block.
+import { CONTENT_WIDTH_PX } from "../../internal/geometry.ts";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import { interpolate } from "../../i18n/index.ts";
@@ -88,21 +89,35 @@ export function CellText({ column, text }: { column: Column; text: string }) {
   return column.type === "number" && text !== "" ? <bdi dir="ltr">{text}</bdi> : text;
 }
 
-/** The figure and the cell's side padding. */
+/** A column with a fixed width: the figure and the cell's side padding. */
 const SPARKLINE_CELL_PX = SPARKLINE_WIDTH + 24;
-/** The table width on an A4 portrait page, and the narrowest data column that still shows some text. */
-const PRINT_TABLE_PX = 700;
+/** The narrowest data column that still shows some text. */
 const MIN_DATA_COLUMN_PX = 48;
 
-/**
- * Without sort buttons (print) the columns split the width equally, which could clip a sparkline: its
- * column gets a fixed width, unless that would squeeze the data columns too far (then the widths stay
- * equal). A second table that must line up (the print total row) needs the same one.
- */
-export function SparklineColgroup({ columns }: { columns: readonly Column[] }) {
+/** Whether fixed sparkline columns would squeeze the data columns too far in a table this wide. */
+export function sparklineColumnsCrowded(
+  columns: readonly Column[],
+  availableWidth: number = CONTENT_WIDTH_PX,
+): boolean {
   const count = columns.filter(sparklineOf).length;
   const needed = count * SPARKLINE_CELL_PX + (columns.length - count) * MIN_DATA_COLUMN_PX;
-  if (count === 0 || needed > PRINT_TABLE_PX) return null;
+  return count > 0 && needed > availableWidth;
+}
+
+/**
+ * Without sort buttons (print) the columns split the width equally, which would shrink a sparkline: its
+ * column gets a fixed width. In a table too narrow for that (`availableWidth`, px; an A4 portrait page
+ * when left out) the widths stay equal and the figures shrink to their cells. A second table that must
+ * line up (the print total row) needs the same one.
+ */
+export function SparklineColgroup({
+  columns,
+  availableWidth,
+}: {
+  columns: readonly Column[];
+  availableWidth?: number | undefined;
+}) {
+  if (!columns.some(sparklineOf) || sparklineColumnsCrowded(columns, availableWidth)) return null;
   return (
     <colgroup>
       {columns.map((column) => (
@@ -149,6 +164,8 @@ export interface TableElementProps {
   frozen?: readonly number[] | undefined;
   /** Print only: the body is one unit that cannot split (`PrintTable` decides); the print CSS keeps the whole card on one page. */
   unsplittable?: boolean;
+  /** Print only: the width the table gets, px (`SparklineColgroup`). */
+  availableWidth?: number | undefined;
   children: ReactNode;
 }
 
@@ -161,6 +178,7 @@ export function TableElement({
   rowCount,
   frozen,
   unsplittable = false,
+  availableWidth,
   children,
 }: TableElementProps) {
   const style: CSSProperties = onSort
@@ -184,7 +202,7 @@ export function TableElement({
           ))}
         </colgroup>
       ) : (
-        <SparklineColgroup columns={columns} />
+        <SparklineColgroup columns={columns} availableWidth={availableWidth} />
       )}
       <thead className="ds:table-header-group">
         <tr
@@ -320,6 +338,7 @@ export function DataRow({
   formats,
   blankColumn,
   toggle,
+  tightSparklines = false,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -336,6 +355,8 @@ export function DataRow({
   blankColumn?: string | undefined;
   /** Row detail: the button drawn in the first cell. */
   toggle?: DetailToggle | undefined;
+  /** Sparkline cells give up most of their side padding, for a table with no room for fixed widths. */
+  tightSparklines?: boolean;
 }) {
   return (
     <tr
@@ -356,7 +377,8 @@ export function DataRow({
         const left = frozen?.[index];
         const look = formats?.cell(row, column.key);
         const hasToggle = toggle !== undefined && index === 0;
-        const base = bodyCellClass(column, left);
+        const padded = bodyCellClass(column, left);
+        const base = sparkline && tightSparklines ? padded.replace("ds:px-3", "ds:px-1") : padded;
         const className = [
           // The toggle sticks out of the row: nothing may clip it, so the text clips itself.
           hasToggle ? base.replace("ds:truncate", "ds:overflow-visible") : base,

@@ -37,6 +37,46 @@ async function expectWholeFigures(scope: Locator) {
   expect(clipped).toEqual([]);
 }
 
+/**
+ * Every figure lies inside its cell and inside whatever clips within the cell (the text wrapper beside a
+ * row detail toggle), and its end dot is big enough to see. It may be smaller than 96px.
+ */
+async function expectShrunkFigures(scope: Locator) {
+  const bad = await figures(scope).evaluateAll((svgs) =>
+    svgs.flatMap((svg) => {
+      const cell = svg.closest("td") as HTMLElement;
+      const dot = svg.querySelector("circle");
+      const boxes = [svg, ...(dot ? [dot] : [])].map((e) => e.getBoundingClientRect());
+      const clips: Element[] = [];
+      for (let e = svg.parentElement; e && e !== cell.parentElement; e = e.parentElement)
+        if (e === cell || getComputedStyle(e).overflowX !== "visible") clips.push(e);
+      const outside = clips.some((clip) => {
+        const c = clip.getBoundingClientRect();
+        return boxes.some((b) => b.left < c.left - 0.5 || b.right > c.right + 0.5);
+      });
+      const hidden = dot !== null && (boxes[1]?.width ?? 0) < 0.9;
+      return outside || hidden
+        ? [{ outside, dot: boxes[1]?.width, svg: boxes[0]?.width, cell: cell.clientWidth }]
+        : [];
+    }),
+  );
+  expect(bad).toEqual([]);
+}
+
+/** The wide document with other table props and layout. */
+function variant(props: object, layout?: object) {
+  const doc = structuredClone(WIDE_DOC);
+  const table = doc.root.children[0]!;
+  Object.assign(table.props, props);
+  if (layout) Object.assign(table, { layout });
+  return doc;
+}
+
+const HALF = { colSpan: 6 };
+/** The printable width of A4 portrait, and of a half-width cell on it. */
+const PAGE_WIDTH = 703;
+const HALF_WIDTH = 343;
+
 // WCAG rules on the block itself: the bare e2e page has no landmarks or level-one heading.
 const axe = async (page: Page, id: string) =>
   (
@@ -104,6 +144,46 @@ test("print draws every figure whole, with the total row aligned", async ({ page
       .locator(selector)
       .evaluateAll((cells) => cells.map((c) => Math.round(c.getBoundingClientRect().left)));
   expect(await lefts("table:not([data-distill-table]) tr > *")).toEqual(await lefts("thead th"));
+});
+
+for (const [name, columns] of [
+  ["5 data columns and 2 sparklines", ["name", "c1", "c2", "c3", "c4", "trend", "bars"]],
+  ["every column", undefined],
+] as const) {
+  test(`half-width print, ${name}: figures shrink and data columns keep their share`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
+    await page.emulateMedia({ media: "print" });
+    await openWide(page, { target: "print" }, variant(columns ? { columns } : {}, HALF));
+    const table = block(page, "wide-table");
+    const own = table.locator("table[data-distill-table]");
+    expect(Math.round((await own.boundingBox())!.width)).toBe(HALF_WIDTH);
+    await expectShrunkFigures(table);
+    const widths = await table
+      .locator("thead th")
+      .evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().width));
+    expect(Math.min(...widths)).toBeGreaterThan(HALF_WIDTH / widths.length - 1);
+  });
+}
+
+test("half-width print: figures keep their size when the widths fit", async ({ page }) => {
+  await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
+  await page.emulateMedia({ media: "print" });
+  const doc = variant({ columns: ["name", "c1", "c2", "c3", "trend"] }, HALF);
+  await openWide(page, { target: "print" }, doc);
+  await expectWholeFigures(block(page, "wide-table"));
+});
+
+test("a first-column sparkline beside a row detail toggle is not clipped", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // Enough columns that the table scrolls, so that each one is at its 120px minimum.
+  const columns = ["trend", "name", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"];
+  const doc = variant({ columns, rowDetail: { columns: ["m1"] } });
+  await openWide(page, {}, doc);
+  const table = block(page, "wide-table");
+  await expect(table.locator("tbody button[aria-expanded]")).toHaveCount(12);
+  await expectShrunkFigures(table);
 });
 
 test("narrow screen: cards show `label: figure` and pass axe", async ({ page }) => {

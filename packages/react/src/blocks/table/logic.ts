@@ -6,6 +6,8 @@ import {
   CARD_PADDING_PX,
   INITIAL_REQUEST_END,
 } from "./constants.ts";
+import { CONTENT_WIDTH_PX, HALF_WIDTH_PX, PAIR_GAP_PX } from "../../internal/geometry.ts";
+import type { SpanWidth } from "../../internal/contracts.ts";
 import {
   DOM_ROW_MARGIN,
   OVERSCAN_ROWS,
@@ -363,4 +365,10 @@ export function effectiveScrollElement(
   fellBack: boolean,
 ): HTMLElement | null | undefined {
   return fellBack ? undefined : scrollElement;
+}
+
+/** The width a block gets on the printed A4 portrait page, px (a printed card has no side padding). */
+export function printWidthPx(width: SpanWidth): number {
+  if (width.kind === "flow") return width.width === "half" ? HALF_WIDTH_PX : CONTENT_WIDTH_PX;
+  return Math.floor(((CONTENT_WIDTH_PX + PAIR_GAP_PX) * width.span) / 12 - PAIR_GAP_PX);
 }

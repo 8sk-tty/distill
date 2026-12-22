@@ -29,7 +29,7 @@ function Figure({ row, column, sparkline, format }: FigureProps) {
       width={SPARKLINE_WIDTH}
       height={SPARKLINE_HEIGHT}
       viewBox={`0 0 ${SPARKLINE_WIDTH} ${SPARKLINE_HEIGHT}`}
-      className="ds:inline-block ds:shrink-0 ds:align-middle"
+      className="ds:inline-block ds:max-w-full ds:shrink-0 ds:align-middle"
     >
       {line ? (
         <>

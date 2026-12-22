@@ -7,6 +7,9 @@ import {
   SPARKLINE_WIDTH,
   sparklineValues,
 } from "../src/blocks/table/sparkline/scale.ts";
+import { renderToString } from "react-dom/server";
+import { SparklineColgroup } from "../src/blocks/table/parts.tsx";
+import { sparklineColumn } from "../src/blocks/table/sparkline/column.ts";
 import type { Column, Row } from "../src/types.ts";
 import { inline, print, render, type TableTestProps } from "./table-harness.tsx";
 
@@ -181,5 +184,43 @@ describe("table with sparklines", () => {
     );
     expect(figures(html)).toHaveLength(1);
     expect(html.match(/<dt/g)).toHaveLength(2);
+  });
+  test("a figure shrinks with its cell instead of being clipped", () => {
+    const html = render(data, { sparklines });
+    for (const figure of figures(html)) expect(figure).toContain("ds:max-w-full");
+  });
+  test("narrow side padding only where no fixed width can be given", () => {
+    const cell = (html: string) => html.match(/<td[^>]*>(?=<svg)/)?.[0];
+    expect(cell(render(printData, { sparklines }, { target: "print" }))).toContain("ds:px-3");
+    const many = Array.from({ length: 6 }, (_, i) => ({ key: `s${i}`, columns: ["m1", "m2"] }));
+    const crowded = cell(render(printData, { sparklines: many }, { target: "print" }));
+    expect(crowded).toContain("ds:px-1");
+    expect(crowded).not.toContain("ds:px-3");
+  });
+  test("the CSV button is left out when no data column is displayed", () => {
+    const options = { csvExport: true };
+    expect(render(data, { sparklines, columns: ["trend", "recent"] }, options)).not.toContain(
+      "Export CSV",
+    );
+    expect(render(data, { sparklines, columns: ["name", "trend"] }, options)).toContain(
+      "Export CSV",
+    );
+  });
+});
+
+describe("SparklineColgroup", () => {
+  const table = (dataCount: number, sparkCount: number): Column[] => [
+    ...Array.from({ length: dataCount }, (_, i): Column => ({ key: `c${i}`, type: "number" })),
+    ...Array.from({ length: sparkCount }, (_, i) =>
+      sparklineColumn({ key: `s${i}`, columns: ["c0", "c1"] }, []),
+    ),
+  ];
+  const draw = (all: Column[], availableWidth?: number) =>
+    renderToString(<SparklineColgroup columns={all} availableWidth={availableWidth} />);
+
+  test("fixed widths only when they fit the width the table gets", () => {
+    expect(draw(table(5, 2))).toContain("<colgroup>");
+    expect(draw(table(5, 2), 343)).toBe("");
+    expect(draw(table(4, 1), 343)).toContain("<colgroup>");
   });
 });
