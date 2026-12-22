@@ -15,9 +15,6 @@
 - worktree ごとに `pnpm install --frozen-lockfile --prefer-offline`（`node_modules` は共有・シンボリックリンクにしない）
 - パッケージの追加はユーザーの承認後（子 Agent は提案だけ）。承認済みの一覧は `docs/status.md`
 
-## Slack
-- 報告の送信先: 既定の `claude-dev`
-
 ## 検証コマンド（すべて実行確認済みのものだけ書く）
 - テスト: `pnpm test`（e2e を除く各パッケージで `bun test`。react パッケージは `--conditions=distill-source` でソースを参照。Playwright は起動しない）
 - 型: `pnpm typecheck`
@@ -34,13 +31,13 @@
 
 ## ドメイン
 - 用語: `GLOSSARY.md`
-- 決定記録: `docs/adr/`。仕様の正本は `docs/design/distill-design.html`（ADR と食い違ったら ADR を優先し、設計書を直す）
+- 決定記録: `docs/adr/`。範囲と版は `docs/roadmap.md`、M3 以降の詳細設計は `docs/design/v1/`、それ以外の仕様は `docs/design/distill-design.html`（食い違ったら ADR を優先し、設計書を直す。版の表記は `docs/roadmap.md` を優先する）
 - 境界（並列化の単位）: `packages/schema` / `packages/react` / `packages/cli` / `registry` / `apps/playground` / `apps/example-next` / `e2e`（M10 から `apps/docs` も）
 
 ## プロジェクト固有の注意
 - `packages/schema` は zod 以外に依存しない（React を import しない）。サーバーで使う関数は schema パッケージからだけ出す
 - `"use client"` はライブラリのパッケージのうち react パッケージの出力にだけ付ける（`packages/schema` と `packages/cli` には付けない）。利用者のアプリ（`apps/example-next` など）は、自分の client コンポーネントに自分で付ける
-- スキーマ v1 の中で許す変更は、省略可能なフィールドの追加・新しいブロック種別の追加・列挙値の追加だけ（ADR 0002 A-6）
+- スキーマ v1 の中で許す変更は、省略可能なフィールドの追加・新しいブロック種別の追加・列挙値の追加・既存フィールドで受け付ける値を広げる変更だけ（ADR 0002 A-6）
 - 未知のブロック・不正なブロックは代替表示にして、文書全体を失敗させない
 - AI が書いた文章を HTML として描画しない（markdown の生 HTML は無効）
 - ライブラリ内で集計・LLM 呼び出し・サーバー側 PDF 生成をしない（ADR 0001）
@@ -65,6 +62,7 @@ sensitive: schema/*
 sensitive: .changeset/*
 sensitive: docs/design/*
 ```
+- 例外: GitHub Actions が課金の理由で起動しない間は、`.github/workflows/ci.yml` の全手順を PR の head でローカルに実行し、すべて通れば GitHub のチェックの代わりにする（Firefox は 1.0 の前にまとめて確認するので待たない）。証拠は PR の「確認」に書く。ほかの条件は変えない。Actions が復旧したら GitHub のチェックに戻す
 
 ## ユーザー確認が必要な操作
 - npm への公開、`.env*` の読み取り、依存パッケージの追加、ADR の承認（例外: 上の自動マージの条件を満たした PR の main へのマージは事前承認済み。npm への公開は含まない）
