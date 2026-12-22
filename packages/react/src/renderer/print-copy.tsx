@@ -19,8 +19,9 @@ export interface PrintCopyProps {
   mode: "report" | "slides";
   purpose: DataRequest["purpose"];
   /**
-   * Called when the copy is ready, with the keys of its failed and timed-out blocks. Given by a tree
-   * that joins the copy to the root's readiness (the page preview).
+   * Called when the copy is ready, with the keys of its failed and timed-out blocks, and again whenever
+   * the failing blocks change. Given by a tree that joins the copy to the root's readiness (the page
+   * preview).
    */
   onErrorKeys?(keys: readonly string[]): void;
 }

@@ -28,9 +28,13 @@
  *   but never changes the result.
  * - Child trees (`join`): the page preview's copy of the document. A child is not a registration:
  *   the generation waits for it until it settles, but the timer never expires it (the child has
- *   a timeout of its own, which bounds the wait). The error keys it hands over are kept until it
- *   reopens or leaves, so later generations count them too. With a child, `errors` is the union
- *   of this tree's failed keys and the children's: a block that fails in both counts once.
+ *   a timeout of its own, which bounds the wait). The error keys it hands over are counted by
+ *   later generations too, until it replaces them (`update`), reopens or leaves. With a child,
+ *   `errors` is the union of this tree's failed keys and the children's: a block that fails in
+ *   both counts once.
+ * - A tree that is a child replaces its keys through `onErrorKeysChange` once its generation is
+ *   finished: a block that recovers is dropped. A failed or timed-out block stays in them until
+ *   it settles again without an error or unregisters.
  * - Nothing here is module-level state: the screen root and each print copy own a core. The print
  *   pipeline's copy does not join, so the root never sees it.
  */
@@ -60,6 +64,11 @@ export interface ReadinessCoreOptions {
   /** `errorKeys`: the keys of the blocks of this tree that failed or timed out. */
   onReady(info: ReadyInfo, errorKeys: string[]): void;
   onTimeout(blockKeys: string[]): void;
+  /**
+   * The keys of the blocks that are failing now, whenever they differ from the ones last handed
+   * over (by `onReady` or by this) while the generation is finished.
+   */
+  onErrorKeysChange?(errorKeys: string[]): void;
   /** Mirror of the root attributes: pending (`ready: false`) or finished (`ready: true`). */
   onStateChange(state: { ready: boolean; errors: number }): void;
 }
@@ -119,6 +128,8 @@ interface Entry {
   inputs: readonly unknown[];
   epoch: number;
   status: SettleStatus | undefined;
+  /** Failed or timed out, and not settled without an error since (new inputs do not clear it). */
+  failed: boolean;
 }
 
 type Phase = "waiting" | "painting" | "done";
@@ -159,6 +170,8 @@ export interface Registration extends SettleHandle {
 export interface ChildTree {
   /** The child is ready: the keys of its failed and timed-out blocks. */
   settle(errorKeys: Iterable<string>): void;
+  /** The keys of a child that has settled changed. Does nothing for a child that is not ready. */
+  update(errorKeys: Iterable<string>): void;
   /** The child is working again; its earlier errors are dropped. */
   reopen(): void;
   leave(): void;
@@ -176,6 +189,8 @@ export class ReadinessCore implements ReadinessController {
   private gen: Generation | null = null;
   private genKey: unknown;
   private active = false;
+  /** The error keys last handed over. */
+  private handed: ReadonlySet<string> = new Set();
 
   constructor(private readonly options: ReadinessCoreOptions) {
     this.env = options.env ?? browserEnv;
@@ -183,7 +198,14 @@ export class ReadinessCore implements ReadinessController {
 
   /** `ReadinessController.register`: also takes the block's inputs (default: none). */
   register(key: string, inputs: readonly unknown[] = []): Registration {
-    const entry: Entry = { id: this.nextId++, key, inputs, epoch: 0, status: undefined };
+    const entry: Entry = {
+      id: this.nextId++,
+      key,
+      inputs,
+      epoch: 0,
+      status: undefined,
+      failed: false,
+    };
     this.entries.set(entry.id, entry);
     this.interruptPaint(); // a new pending block delays ready
     this.scheduleRecheck();
@@ -236,6 +258,10 @@ export class ReadinessCore implements ReadinessController {
         if (!this.children.has(child)) return;
         child.errorKeys = new Set(keys);
         this.evaluate();
+      },
+      update: (keys) => {
+        if (!this.children.has(child) || child.errorKeys === undefined) return;
+        child.errorKeys = new Set(keys);
       },
       reopen: () => {
         if (!this.children.has(child)) return;
@@ -299,6 +325,7 @@ export class ReadinessCore implements ReadinessController {
   private resume(gen: Generation): void {
     if (gen.phase === "done") {
       this.options.onStateChange({ ready: true, errors: gen.result });
+      this.reportErrorKeys(); // blocks that changed while stopped
       return;
     }
     if (gen.expired) this.expirePending(gen); // blocks that registered while stopped
@@ -408,7 +435,10 @@ export class ReadinessCore implements ReadinessController {
   private expirePending(gen: Generation): void {
     const pending = this.pendingEntries(gen);
     if (pending.length === 0) return;
-    for (const e of pending) gen.timedOut.set(e.id, e.key);
+    for (const e of pending) {
+      gen.timedOut.set(e.id, e.key);
+      e.failed = true;
+    }
     this.options.onTimeout([...new Set(pending.map((e) => e.key))]);
   }
 
@@ -418,16 +448,32 @@ export class ReadinessCore implements ReadinessController {
     const errors = this.errorCount(gen);
     gen.result = errors;
     this.options.onStateChange({ ready: true, errors });
-    this.options.onReady({ errors }, [...gen.errorIds.values(), ...gen.timedOut.values()]);
+    const keys = [...gen.errorIds.values(), ...gen.timedOut.values()];
+    this.handed = new Set(keys);
+    this.options.onReady({ errors }, keys);
+    this.reportErrorKeys(); // a timed-out block may have settled before the gate ended
+  }
+
+  /** Hands over the failing blocks' keys when they differ from the last ones (finished generations only). */
+  private reportErrorKeys(): void {
+    const report = this.options.onErrorKeysChange;
+    if (report === undefined || !this.active || this.gen?.phase !== "done") return;
+    const keys = new Set<string>();
+    for (const e of this.entries.values()) if (e.failed) keys.add(e.key);
+    if (keys.size === this.handed.size && [...keys].every((key) => this.handed.has(key))) return;
+    this.handed = keys;
+    report([...keys]);
   }
 
   private settle(entry: Entry, epoch: number, status: SettleStatus): void {
     if (this.entries.get(entry.id) !== entry || entry.epoch !== epoch) return; // stale handle
     if (entry.status !== undefined) return; // the first status of an epoch wins
     entry.status = status;
+    entry.failed = status === "error";
     const gen = this.gen;
     if (gen !== null && gen.phase !== "done" && status === "error" && !gen.timedOut.has(entry.id))
       gen.errorIds.set(entry.id, entry.key);
+    this.reportErrorKeys();
     this.evaluate();
   }
 
@@ -452,6 +498,7 @@ export class ReadinessCore implements ReadinessController {
     // its ready_timeout was already reported, so errors stays equal to those events (over-counting
     // is the safe side for PDF automation). Whether both readings are right is an open decision.
     if (this.gen !== null && this.gen.phase !== "done") this.gen.errorIds.delete(entry.id);
+    this.reportErrorKeys();
     this.evaluate();
   }
 }

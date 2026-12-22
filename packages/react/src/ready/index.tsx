@@ -6,15 +6,7 @@
 //     `data-distill-errors` are REMOVED (absent = not ready);
 //   - ready: `data-distill-errors="<n>"` is set first, then `data-distill-ready="true"`, then `onReady`.
 // Automation waits for `[data-distill-ready="true"]` and reads `data-distill-errors`.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import type { ReadinessProviderProps, UseBlockSettle } from "../internal/contracts.ts";
 import { ATTR } from "../internal/contracts.ts";
@@ -52,7 +44,10 @@ export function ReadinessProvider({
   onErrorKeys,
   children,
 }: ReadinessProviderProps & {
-  /** Called before `onReady` with the keys of the blocks that failed or timed out. */
+  /**
+   * Called before `onReady` with the keys of the blocks that failed or timed out, and again after it
+   * whenever the failing blocks change.
+   */
   onErrorKeys?(keys: readonly string[]): void;
 }) {
   // Callbacks and the timeout are read through a ref: a new identity never starts a generation.
@@ -66,6 +61,7 @@ export function ReadinessProvider({
           latest.current.onReady(info);
         },
         onTimeout: (keys) => latest.current.onTimeout(keys),
+        onErrorKeysChange: (keys) => latest.current.onErrorKeys?.(keys),
         onStateChange: (state) => writeAttributes(latest.current.rootRef.current, state),
       }),
   );
@@ -108,9 +104,10 @@ export function useReadinessHold(key: string, held: boolean): void {
 
 /**
  * Joins a child tree to this one for each `key` (`ReadinessCore.join`): the tree is not ready until
- * the returned function hands over the child's error keys.
+ * `settle` hands over the child's error keys; `update` replaces them afterwards. The returned object
+ * is stable.
  */
-export function useChildTree(key: string): (errorKeys: readonly string[]) => void {
+export function useChildTree(key: string): Pick<ChildTree, "settle" | "update"> {
   const core = useContext(ReadinessContext);
   const child = useRef<ChildTree | null>(null);
   useEffect(() => {
@@ -122,7 +119,11 @@ export function useChildTree(key: string): (errorKeys: readonly string[]) => voi
       joined.leave();
     };
   }, [core, key]);
-  return useCallback((errorKeys) => child.current?.settle(errorKeys), []);
+  const [handle] = useState<Pick<ChildTree, "settle" | "update">>(() => ({
+    settle: (errorKeys) => child.current?.settle(errorKeys),
+    update: (errorKeys) => child.current?.update(errorKeys),
+  }));
+  return handle;
 }
 
 export const useBlockSettle: UseBlockSettle = (key, async, inputs) => {

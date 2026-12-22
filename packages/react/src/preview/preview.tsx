@@ -3,7 +3,8 @@
 // The margins and gaps between sheets are masked: a block taller than a page cannot be moved apart, so the strip
 // of it that falls under a mask is not shown.
 // The copy has its own readiness. The preview joins it to the root's: the root is ready once the copy is ready
-// and laid out, and counts the copy's errors with its own (a block that failed in both counts once).
+// and laid out, and counts the copy's errors with its own (a block that failed in both counts once). A block
+// that recovers in the copy later is dropped from the root's next count.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ATTR } from "../internal/contracts.ts";
 import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
@@ -43,7 +44,7 @@ export function Preview(): ReactNode {
     target: "print",
     state: ctx.state,
   });
-  const settleRoot = useChildTree(key);
+  const inRoot = useChildTree(key);
   const copyErrorKeys = useRef<readonly string[]>([]);
   const scheduleRef = useRef<() => void>(undefined);
 
@@ -60,14 +61,14 @@ export function Preview(): ReactNode {
       // Not displayed (an inactive tab): there is nothing to measure, and holding until the panel is shown would
       // time out. Release the hold and keep the last layout; showing the panel runs this again.
       if (content.getClientRects().length === 0) {
-        settleRoot(copyErrorKeys.current);
+        inRoot.settle(copyErrorKeys.current);
         return;
       }
       // The root's timeout does not end this wait, so a failed layout must not leave it open.
       try {
         setPages(layoutSheets(stage, content));
       } finally {
-        settleRoot(copyErrorKeys.current);
+        inRoot.settle(copyErrorKeys.current);
       }
     };
     // One run per task, however many mutations: a run can itself make the drawn tree change.
@@ -88,7 +89,7 @@ export function Preview(): ReactNode {
       observer.disconnect();
       clearTimeout(queued);
     };
-  }, [key, settleRoot]);
+  }, [key, inRoot]);
 
   useEffect(() => {
     const outer = outerRef.current;
@@ -112,10 +113,12 @@ export function Preview(): ReactNode {
         purpose="screen"
         onErrorKeys={(keys) => {
           copyErrorKeys.current = keys;
+          // Before the preview is laid out this does nothing: the layout hands the keys over.
+          inRoot.update(keys);
         }}
       />
     ),
-    [],
+    [inRoot],
   );
   const scale = Math.min(1, width / PAPER_WIDTH_PX) || 1;
   const height = paperTop(pages) - GAP_PX;
