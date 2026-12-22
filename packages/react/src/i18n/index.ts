@@ -293,7 +293,8 @@ export const messages: Record<"ja" | "en", Messages> = {
     slidePrev: "Previous",
     slideNext: "Next",
     slideOverflow: "Some content does not fit on this slide",
-    pagePreviewNotice: "Page breaks shown here are an estimate. They vary with the browser and paper settings.",
+    pagePreviewNotice:
+      "Page breaks shown here are an estimate. They vary with the browser and paper settings.",
     pagePreviewPage: "p. {n} (estimate)",
     heatmapNoValue: "No value",
   },

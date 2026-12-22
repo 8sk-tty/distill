@@ -28,18 +28,29 @@ function gridSpan(span: number): GridWidth {
 }
 
 /**
+ * Whether blocks are laid out as the report flow (halves pair up) instead of the 12-column grid.
+ * Not the same question as "is the output static" (`isStaticOutput`): a printed slide is static and
+ * still a grid.
+ */
+export function isFlowLayout(mode: EffectiveMode, tier: Tier): boolean {
+  return mode === "report" || (tier === "print" && mode !== "slides");
+}
+
+/**
  * Design ch.9 table. Precedence (ADR 0002): narrow / medium overrides > mode overrides
  * (`layout.dashboard` / `layout.report`) > base `colSpan` > 12. This function does not read the
  * narrow / medium overrides: blocks get their width from `widthFor`; only the root, which has no
- * layout of its own, comes here. `layout.slides` is accepted but not applied.
+ * layout of its own, comes here.
  *
  * - print tier is always a flow (the print tree and `target="print"` ignore the viewport) and always
  *   uses `layout.report` (design ch.9 lists print under the report row), even with `mode="dashboard"`
- *   (decided by the orchestrator).
+ *   (decided by the orchestrator). Slides are the exception: see below.
  * - report is a flow on screen too: colSpan 1-6 half, 7-12 full; narrow is one full column.
+ * - slides: a grid at every tier, `layout.slides.colSpan` over the base colSpan.
  * - dashboard: wide uses colSpan as is; medium maps 1-6 to 6 of 12 and 7-12 to 12; narrow is 12.
  */
 export const resolveSpan: ResolveSpan = (layout, mode, tier) => {
+  if (mode === "slides") return gridSpan(layout?.slides?.colSpan ?? layout?.colSpan ?? 12);
   // print is the report row of the table (design ch.9): it uses layout.report whatever the mode prop is.
   const override =
     mode === "dashboard" && tier !== "print" ? layout?.dashboard?.colSpan : layout?.report?.colSpan;
@@ -58,7 +69,7 @@ export const resolveSpan: ResolveSpan = (layout, mode, tier) => {
  */
 export function widthFor(layout: Layout | undefined, mode: EffectiveMode, tier: Tier): SpanWidth {
   const { span } = resolveLayout(layout, mode, tier);
-  if (mode === "report" || tier === "print") return span <= 6 ? FLOW_HALF : FLOW_FULL;
+  if (isFlowLayout(mode, tier)) return span <= 6 ? FLOW_HALF : FLOW_FULL;
   return gridSpan(span);
 }
 

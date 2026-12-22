@@ -45,7 +45,7 @@ export type {
 // Modes, targets, tiers
 // ---------------------------------------------------------------------------
 
-/** "slides" is reserved for v0.4: until then it renders as "report" and warns (`unsupported_mode`). */
+/** "slides": 16:9 slides (m4.md). */
 export type Mode = "dashboard" | "report" | "slides";
 /** "print" renders the same tree as the print pipeline (used for automated PDF). */
 export type Target = "screen" | "print";
@@ -286,7 +286,7 @@ export interface BlockDefinition<S extends z.ZodType = z.ZodType> extends Schema
 
 /** Diagnostic codes added by the renderer (capabilities of this version, runtime problems). */
 export type RendererDiagnosticCode =
-  | "unsupported_mode" // mode="slides" before v0.4 → report
+  | "unsupported_mode" // no longer emitted (mode="slides" before v0.4); kept: codes are only added
   | "unsupported_dataset" // url dataset before v0.5 → blocks fall back
   | "unsupported_chart_type" // reserved chartType → block falls back
   | "unsupported_control" // control "segmented" → tabs

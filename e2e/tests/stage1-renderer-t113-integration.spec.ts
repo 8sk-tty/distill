@@ -265,8 +265,8 @@ test.describe("(c) reserved capabilities", () => {
     await waitReady(page);
     const p = await probe(page);
     expect(codesOf(p.events)).toEqual([...entry.renderer].sort());
-    expect(diagnosticsEvents(p.events)).toHaveLength(1);
-    await expect(root(page)).toHaveAttribute("data-distill-mode", "report");
+    expect(diagnosticsEvents(p.events)).toHaveLength(0);
+    await expect(root(page)).toHaveAttribute("data-distill-mode", "slides");
     await expect(root(page)).toHaveAttribute("data-distill-errors", "0");
     expect(consoleErrors).toEqual([]);
   });

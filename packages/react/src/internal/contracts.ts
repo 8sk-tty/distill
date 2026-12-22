@@ -75,8 +75,8 @@ import type { Messages } from "../i18n/messages-type.ts";
 // Renderer context (T1.1)
 // ---------------------------------------------------------------------------
 
-/** Mode after capability fallback: "slides" is rendered as "report" in v0.1. */
-export type EffectiveMode = Exclude<Mode, "slides">;
+/** The mode a tree is rendered in. Every value of the `mode` prop is rendered as itself. */
+export type EffectiveMode = Mode;
 
 export type LeafBlockType =
   | "kpi_grid"

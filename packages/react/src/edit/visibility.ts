@@ -10,11 +10,5 @@ export interface EditUiConditions {
 }
 
 export function editUiVisible(c: EditUiConditions): boolean {
-  return (
-    c.editable &&
-    c.hasHandler &&
-    (c.mode === "report" || c.mode === "dashboard") &&
-    c.target !== "print" &&
-    !c.presenting
-  );
+  return c.editable && c.hasHandler && c.target !== "print" && !c.presenting;
 }

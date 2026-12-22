@@ -79,7 +79,9 @@ export function Stack({
   const row = direction === "horizontal" && ctx.tier !== "narrow";
   const childWidth = row ? rowWidth(width, shown.length) : width;
   const fit =
-    row && ctx.target === "print" ? printFit(width, shown.length, GAP_PX[gap]) : undefined;
+    row && ctx.target === "print" && ctx.mode !== "slides"
+      ? printFit(width, shown.length, GAP_PX[gap])
+      : undefined;
 
   return (
     <div

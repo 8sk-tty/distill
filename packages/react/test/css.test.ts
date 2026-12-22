@@ -938,7 +938,17 @@ describe("print stylesheet (T2.2)", () => {
 // ---------------------------------------------------------------------------
 
 describe("print partials (styles/print/*.css)", () => {
-  const PARTIALS = ["base", "parts", "chart", "table", "section", "edit", "slides", "preview", "toc"] as const;
+  const PARTIALS = [
+    "base",
+    "parts",
+    "chart",
+    "table",
+    "section",
+    "edit",
+    "slides",
+    "preview",
+    "toc",
+  ] as const;
   const read = (rel: string) => readFileSync(join(PKG_DIR, "src/styles", rel), "utf8");
 
   test("print.css imports exactly these partials, in cascade order, and holds no rule of its own", () => {

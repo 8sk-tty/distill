@@ -127,9 +127,7 @@
     "mode-slides": {
       "sample": "clean/monthly-report",
       "mode": "slides",
-      "renderer": [
-        "unsupported_mode"
-      ]
+      "renderer": []
     },
     "m3-charts-hidden-series": {
       "sample": "clean/m3-charts",

@@ -133,9 +133,12 @@ export function chooseControl(control: Control, tier: Tier): "tabs" | "select" {
   return "tabs";
 }
 
-/** Report (also on screen) and every print target have nothing to operate: `printAs` applies. */
+/**
+ * Report (also on screen) and every print target have nothing to operate: `printAs` applies. Slides
+ * are the exception, in print too: a switch is one block showing its selected candidate (m4.md 3.1).
+ */
 export function isStaticOutput(mode: EffectiveMode, target: Target): boolean {
-  return mode === "report" || target === "print";
+  return mode === "report" || (target === "print" && mode !== "slides");
 }
 
 const LEAF_TYPES: ReadonlySet<string> = new Set([
@@ -230,7 +233,9 @@ export function rendersNothing(
 ): boolean {
   if (node.status !== "ok") return false;
   if (visibleNodes([node], mode, tier).length === 0) return true;
-  if (node.block.type === "page_break") return mode === "dashboard" && tier !== "print";
+  // Slides draw no page break: the slide planner reads it from the node list (`orderWithBreaks`).
+  if (node.block.type === "page_break")
+    return mode === "slides" || (mode === "dashboard" && tier !== "print");
   if (node.block.type === "grid" || node.block.type === "stack" || node.block.type === "section") {
     // ADR 0002 D-4; a fallback child is content.
     return !node.children.some(
@@ -240,7 +245,9 @@ export function rendersNothing(
   if (node.block.type !== "switch") return false;
   if (offeredCandidates(node.children, mode, isStatic, tier).length === 0) return true;
   // The default is never "hide".
-  return isStatic && (node.block.props as { printAs?: PrintAs }).printAs === "hide";
+  return (
+    isStatic && mode !== "slides" && (node.block.props as { printAs?: PrintAs }).printAs === "hide"
+  );
 }
 
 /**
@@ -254,7 +261,8 @@ export function holdsPageBreak(node: BlockNode, mode: EffectiveMode, tier?: Tier
   if (type === "page_break") return true;
   if (type === "grid" || type === "stack" || type === "section")
     return node.children.some((child) => holdsPageBreak(child, mode, tier));
-  if (type !== "switch") return false;
+  // On slides a break inside a switch candidate does nothing (m4.md 3.1).
+  if (type !== "switch" || mode === "slides") return false;
   const props = node.block.props as { control: Control; printAs?: PrintAs };
   return (
     effectivePrintAs(props, node.children, mode, true) === "all" &&

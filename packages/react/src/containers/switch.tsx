@@ -61,7 +61,14 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
 
   const label = switchLabel(props.label, block.title, block.id);
   let top = null;
-  if (plan.top === "tabs" || plan.top === "select") {
+  if (ctx.mode === "slides" && ctx.target === "print") {
+    // Nothing to operate on paper: the slide names the candidate it shows.
+    top = (
+      <p className="ds:text-sm">
+        {currentCandidateText(env.messages.currentCandidate, selected.label)}
+      </p>
+    );
+  } else if (plan.top === "tabs" || plan.top === "select") {
     const choice = {
       label,
       items: candidates.map((c) => ({ id: c.id, label: c.label })),
@@ -90,7 +97,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
       {plan.cells.map(({ candidate, panel, heading }) => (
         <div
           key={candidate.node.path}
-          {...(panel && plan.top === "tabs"
+          {...(panel && plan.top === "tabs" && !(ctx.mode === "slides" && ctx.target === "print")
             ? {
                 role: "tabpanel",
                 id: choicePanelId(choiceBase, candidate.id),
