@@ -2,15 +2,18 @@
 // settle keys (a readiness provider of its own), no render events or diagnostics, no DOM ids, not in
 // the accessibility tree, and gone once the plan exists. A custom block may still be loading when it
 // mounts, so requests holding one are read when the stage's own readiness says so, or after a
-// bounded wait.
+// bounded wait. A block still unsettled then is watched by a stage of its own (`background`), which
+// stays until it settles: for good, if it never does.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SectionNumbers } from "../containers/section-numbering.ts";
-import { ReadinessProvider } from "../ready/index.tsx";
+import { MAX_TIMER_MS } from "../ready/controller.ts";
+import { normalizeTimeout, ReadinessProvider } from "../ready/index.tsx";
 import { BlockFrame } from "../renderer/block-frame.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { InternalsContext, useInternals } from "../renderer/internals.ts";
 import { SlideHeading } from "./heading.tsx";
+import { unsettledLog } from "./late.ts";
 import { spanFor } from "./span.ts";
 
 export interface MeasureRequest {
@@ -18,6 +21,8 @@ export interface MeasureRequest {
   node: BlockNode;
   kind: "block" | "heading";
   width: number;
+  /** A custom block that was late before: read at once, not waited for. */
+  noWait?: boolean;
 }
 
 const noop = () => {};
@@ -26,9 +31,17 @@ const STAGE_WIDTH_PX = 1280;
 /** The longest one wait for a custom block to settle; the deck's deadline bounds all of them. */
 const SETTLE_WAIT_MS = 3000;
 
-/** The milliseconds until a `performance.now()` deadline; endless without one. */
-const timeLeft = (deadline: number | undefined): number =>
-  deadline === undefined ? Infinity : deadline - performance.now();
+/** `performance.now()` times: the last moment to wait to, and when the renderer's timeout fires. */
+export interface Deadline {
+  at: number;
+  end: number;
+}
+
+/** The milliseconds left to wait; endless without a deadline, or once the renderer has given up. */
+function timeLeft(deadline: Deadline | undefined): number {
+  const now = performance.now();
+  return !deadline || now >= deadline.end ? Infinity : deadline.at - now;
+}
 
 /** Whether the block is, or holds, a custom block: its height may arrive after it mounts. */
 export function holdsCustom(node: BlockNode): boolean {
@@ -39,13 +52,16 @@ export function MeasureStage({
   requests,
   numbers,
   deadline,
+  background = false,
   onMeasured,
 }: {
   requests: readonly MeasureRequest[];
   /** Section numbers, for the headings. */
   numbers: SectionNumbers;
-  /** The `performance.now()` past which nothing is waited for. */
-  deadline: number | undefined;
+  /** Past `at` nothing is waited for, unless the renderer's timeout has fired too. */
+  deadline?: Deadline;
+  /** Waits for as long as the blocks take, and reports only once they have settled. */
+  background?: boolean;
   /**
    * NaN for a height that could not be read (no layout). `late` names the requests read before
    * their custom blocks had settled.
@@ -56,17 +72,18 @@ export function MeasureStage({
   const internals = useInternals();
   const stage = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLElement | null>(null);
-  /** The paths of the blocks still unsettled when the wait ran out. */
-  const unsettled = useRef<readonly string[]>([]);
+  /** The blocks still unsettled when the wait ran out. */
+  const [unsettled] = useState(unsettledLog);
   // Every set of requests is a generation of its own: blocks that stay mounted carry their status.
   const generations = useRef(0);
   // How long this set may wait: what is left until the deadline, at most.
   const { generation, wait, expired } = useMemo(() => {
     const left = timeLeft(deadline);
+    const half = normalizeTimeout(internals.readyTimeout) / 2;
     return {
       generation: `slides-measure-${++generations.current}`,
-      wait: Math.max(0, Math.min(SETTLE_WAIT_MS, internals.readyTimeout / 2, left)),
-      expired: left <= 0,
+      wait: background ? MAX_TIMER_MS : Math.max(0, Math.min(SETTLE_WAIT_MS, half, left)),
+      expired: !background && left <= 0,
     };
     // Fixed for one set of requests: a deadline or a clock that moves on restarts nothing.
     // oxlint-disable-next-line react/exhaustive-deps
@@ -105,21 +122,22 @@ export function MeasureStage({
       const early =
         kind === "block" &&
         holdsCustom(node) &&
-        (expired ||
-          unsettled.current.some((path) => path === node.path || path.startsWith(`${node.path}.`)));
+        (expired || requests[i]!.noWait || unsettled.covers(node.path));
       if (early && node.status === "ok") {
         height = Math.max(height, node.block.layout?.minHeight ?? 0);
         late.add(key);
       }
       values.set(key, height);
     }
-    onMeasured(values, late);
-  }, [requests, expired, onMeasured]);
-  const waits = !expired && requests.some((r) => r.kind === "block" && holdsCustom(r.node));
+    // A watched block that timed out after all (the longest timer ends too) has no height to report.
+    if (!background || late.size === 0) onMeasured(values, late);
+  }, [requests, expired, background, unsettled, onMeasured]);
+  const waits =
+    !expired && requests.some((r) => r.kind === "block" && !r.noWait && holdsCustom(r.node));
   useLayoutEffect(() => {
-    unsettled.current = [];
+    unsettled.reset();
     if (!waits) read();
-  }, [waits, read]);
+  }, [waits, read, unsettled]);
 
   return (
     <div
@@ -140,9 +158,7 @@ export function MeasureStage({
         onReady={() => {
           if (waits) read();
         }}
-        onTimeout={(keys) => {
-          unsettled.current = keys;
-        }}
+        onTimeout={unsettled.add}
       >
         <InternalsContext.Provider value={silent}>
           <RenderContext.Provider value={measuring}>
