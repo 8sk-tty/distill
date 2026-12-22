@@ -119,10 +119,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // A slide may ask for its own size (`BlockEnvironment.slide`).
   const screenHeight = slide?.height ?? screenChartHeight(tier);
   const basePrintSize = target === "print" ? printChartSize(width) : undefined;
-  const printSize = basePrintSize && {
-    width: slide?.width ?? basePrintSize.width,
-    height: slide?.height ?? basePrintSize.height,
-  };
+  // Without a slide size this stays the shared constant, so its identity does not change per render.
+  const printSize =
+    basePrintSize && (slide?.width !== undefined || slide?.height !== undefined)
+      ? {
+          width: slide.width ?? basePrintSize.width,
+          height: slide.height ?? basePrintSize.height,
+        }
+      : basePrintSize;
 
   // every column of the dataset: `transform.pick` narrows `data.columns` to what a table shows, a chart reads fields from the rows
   const columns = useStableArray<Column>(allColumnsOf(data) as Column[]);
