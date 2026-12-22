@@ -23,14 +23,12 @@ const mount = (h: Harness, r: ReturnType<typeof request>) => {
 };
 
 describe("complete requests", () => {
-  test("fetch every page up to maxRows with purpose screen", async () => {
+  test("fetch every row up to maxRows in one request with purpose screen", async () => {
     const h = harness({ total: 1000 });
     const c = mount(h, complete());
     await resolveAll(h);
-    expect(h.fake.calls.map((x) => [x.page, x.purpose])).toEqual([
-      [0, "screen"],
-      [1, "screen"],
-      [2, "screen"],
+    expect(h.fake.calls.map((x) => [x.page, x.query.pageSize, x.purpose])).toEqual([
+      [0, 250, "screen"],
     ]);
     const s = c.read() as PrintDatasetState;
     expect([s.kind, s.status, s.rows.length, s.omitted, s.complete]).toEqual([
@@ -68,7 +66,7 @@ describe("complete requests", () => {
     c.setPurpose("screen");
     expect(c.read("screen")).toBe(before);
     await tick();
-    expect(h.fake.calls).toHaveLength(3);
+    expect(h.fake.calls).toHaveLength(1);
   });
 
   test("inline rows are cut at maxRows", () => {
@@ -134,7 +132,7 @@ describe("a failed page of a complete request on screen", () => {
   test("is asked again when a consumer attaches", async () => {
     const h = harness({ total: 1000 });
     const first = mount(h, complete());
-    await failPages(h, [1]);
+    await failPages(h, [0]);
     expect((first.read() as PrintDatasetState).status).toBe("error");
     const second = mount(h, complete());
     await resolveAll(h);
@@ -178,24 +176,23 @@ describe("the bulk fetch and a purpose change", () => {
     const h = harness({ total: 250 });
     const bulk = bulkDatasets(h.store, [complete()]);
     bulk.subscribe(() => {});
-    h.fake.calls[0]!.resolve();
     await tick();
-    const calls = h.fake.calls.length;
     bulk.setPurposes(["snapshot"]);
     h.scheduler.flush();
     await tick();
     expect(h.fake.calls.some((c) => c.aborted)).toBe(false);
-    expect(h.fake.calls).toHaveLength(calls);
+    expect(h.fake.calls).toHaveLength(1);
     await resolveAll(h);
     expect(bulk.getSnapshot().settled).toBe(true);
-    expect(h.fake.calls).toHaveLength(3);
+    expect(h.fake.calls).toHaveLength(1);
   });
 });
 
 describe("a Ctrl+P snapshot of a complete table", () => {
+  // A finite maxRows is one page; maxRows Infinity keeps several, so some rows can be in.
   test("is incomplete until every page is loaded, with the loaded rows", async () => {
-    const h = harness({ total: 1000 });
-    const c = mount(h, complete());
+    const h = harness({ total: 250 });
+    const c = mount(h, complete({ maxRows: Number.POSITIVE_INFINITY }));
     await tick();
     const none = c.read("snapshot") as PrintDatasetState;
     expect([none.status, none.complete, none.rows.length]).toEqual(["loading", false, 0]);
@@ -219,9 +216,9 @@ describe("a Ctrl+P snapshot of a complete table", () => {
     const bulk = bulkDatasets(h.store, [complete()]);
     bulk.subscribe(() => {});
     await tick();
-    h.fake.calls[0]!.resolve();
-    await tick();
     bulk.setPurposes(["snapshot"]);
     expect(bulk.getSnapshot().settled).toBe(false);
+    await resolveAll(h);
+    expect(bulk.getSnapshot().settled).toBe(true);
   });
 });
