@@ -185,3 +185,75 @@ test("coming back to the slide later does not take the focus", async ({ page }) 
   await expect(tab).toBeVisible();
   await expect(tab).not.toBeFocused();
 });
+
+// A switch of a section and a block moves its control to another slide, in either direction: the
+// section starts a slide of its own, the block joins the loose blocks before it.
+const MIXED = [
+  markdown("before", "前の本文"),
+  {
+    id: "sw",
+    type: "switch",
+    title: "表示",
+    children: [
+      section("s", "章の候補", [markdown("a", "章の本文")]),
+      markdown("b", "ブロックの本文", { title: "ブロックの候補" }),
+    ],
+  },
+];
+const AFTER = section("after", "後の章", [markdown("c", "後の本文")]);
+
+const changes = (page: Page) =>
+  page.evaluate(
+    () =>
+      (window as unknown as { __distill: { stateChanges: { slide?: number }[] } }).__distill
+        .stateChanges,
+  );
+
+const settled = (page: Page) =>
+  expect(page.locator("[data-distill-ready]").first()).toHaveAttribute(
+    "data-distill-ready",
+    "true",
+  );
+
+/** Picks the tab, checks what is shown, and returns the `slide` of each state reported since. */
+async function pick(page: Page, name: string, text: string, slide: number) {
+  const tab = page.locator(SLIDE).getByRole("tab", { name });
+  await tab.focus();
+  const before = (await changes(page)).length;
+  await tab.press("Enter");
+  await expect(page.locator(`[data-distill-slide="${slide}"]`)).toContainText(text);
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(tab).toBeFocused();
+  await settled(page);
+  return (await changes(page)).slice(before).map((s) => s.slide ?? 0);
+}
+
+for (const [name, children] of [
+  ["a section after it", [...MIXED, AFTER]],
+  ["nothing after it", MIXED],
+] as const) {
+  test(`section to block shows the control's slide, with ${name}`, async ({ page }) => {
+    await open(page, doc(...children));
+    await setState(page, { switch: {}, slide: 1 });
+    await expect(page.locator(SLIDE)).toContainText("章の本文");
+    expect(await pick(page, "ブロックの候補", "ブロックの本文", 0)).toEqual([1, 0]);
+  });
+}
+
+test("block to section shows the control's slide", async ({ page }) => {
+  await open(page, doc(...MIXED, AFTER));
+  await setState(page, { switch: { sw: "b" }, slide: 0 });
+  await expect(page.locator(SLIDE)).toContainText("ブロックの本文");
+  expect(await pick(page, "章の候補", "章の本文", 1)).toEqual([0, 1]);
+});
+
+test("a candidate chosen by the host keeps the slide number", async ({ page }) => {
+  await open(page, doc(...MIXED, AFTER));
+  await setState(page, { switch: {}, slide: 1 });
+  await expect(page.locator(SLIDE)).toContainText("章の本文");
+  const before = (await changes(page)).length;
+  await setState(page, { switch: { sw: "b" }, slide: 1 });
+  await expect(page.locator('[data-distill-slide="1"]')).toContainText("後の本文");
+  await settled(page);
+  expect((await changes(page)).length).toBe(before);
+});

@@ -32,7 +32,7 @@ import { overflowAfterRender } from "./plan/plan.ts";
 import { controlsHeight, footersHeight } from "./plan/rows.ts";
 import { slidePrintStyle } from "./print/index.tsx";
 import { spanFor } from "./span.ts";
-import { SwitchControls, forgetUsedControl } from "./switch-control.tsx";
+import { SwitchControls } from "./switch-control.tsx";
 import { slideTitle } from "./titles.ts";
 
 export const SLIDE_WIDTH_PX = 1280;
@@ -360,10 +360,6 @@ export function Slide({ index }: { index: number }): ReactNode {
   const { plan, count, numbers } = useSlidesDeck();
   const slide = plan.slides[index]!;
   const [clipped, setClipped] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (root.current) forgetUsedControl(root.current);
-  }, [plan]);
   const onOverflow = useCallback(
     (diagnostics: SlidePlan["diagnostics"], now: boolean) => {
       const done = reported.get(plan) ?? new Set<number>();
@@ -382,7 +378,6 @@ export function Slide({ index }: { index: number }): ReactNode {
   const height = areaHeight(slide.titleArea, controlsHeight(controls));
   return (
     <div
-      ref={root}
       data-distill-slide={index}
       data-distill-slide-title={title ?? ""}
       className="ds:bg-bg ds:text-fg"

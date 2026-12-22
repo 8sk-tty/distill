@@ -14,21 +14,32 @@ import { useRenderContext } from "../renderer/context.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
 import { SWITCH_GAP_PX, SWITCH_SLOT_PX } from "./plan/constants.ts";
 
-/**
- * Deck element → the control that was used, by switch path. A switch that mixes a section and a block
- * moves its control between the slide and the block on a change, which mounts a new one: it takes the
- * focus back.
- */
-const used = new WeakMap<Element, { path: string; element: Element }>();
-const DECK = "[data-distill-slides]";
+/** A candidate chosen with a control of the deck, kept until the deck has drawn the replan. */
+export interface UsedControl {
+  /** The switch. */
+  path: string;
+  id: string;
+  candidate: string;
+  /** The control's slot, while the focus it had is still to be given to a new one. */
+  focus?: Element;
+  /** The deck has asked for the slide the control moved to. */
+  followed: boolean;
+}
 
 /**
- * A use lasts for one replan: a new control has taken the focus by the time its slide calls this (a
- * child's layout effects run first). Kept longer, it would take the focus on a later visit.
+ * Deck element → the control that was used. A replan can move a control (a switch that mixes a
+ * section and a block): the deck then shows its slide, and the new control takes the focus back.
  */
-export function forgetUsedControl(slide: Element): void {
-  const deck = slide.closest(DECK);
-  if (deck) used.delete(deck);
+const used = new WeakMap<Element, UsedControl>();
+const DECK = "[data-distill-slides]";
+
+export function usedControl(deck: Element): UsedControl | undefined {
+  return used.get(deck);
+}
+
+/** Kept longer than the replan, a use would move the slide or the focus at some later change. */
+export function forgetUsedControl(deck: Element): void {
+  used.delete(deck);
 }
 
 /** Tabs or a select on screen, the 「表示中」 line in print, in a slot of the planned height. */
@@ -39,8 +50,8 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
     const deck = slot.current?.closest(DECK);
     const last = deck && used.get(deck);
     // Still connected: the control that was used did not move.
-    if (!deck || last?.path !== node.path || last.element.isConnected) return;
-    used.delete(deck);
+    if (last?.path !== node.path || !last.focus || last.focus.isConnected) return;
+    last.focus = undefined;
     const focused = document.activeElement;
     if (focused && focused !== document.body) return;
     slot.current?.querySelector<HTMLElement>('[aria-selected="true"], select')?.focus();
@@ -66,10 +77,17 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
     items: candidates.map((c) => ({ id: c.id, label: c.label })),
     value: selected.id,
     onChange: (id: string) => {
-      const element = document.activeElement;
-      const deck = slot.current?.closest(DECK);
-      if (deck && element && slot.current?.contains(element))
-        used.set(deck, { path: node.path, element });
+      const own = slot.current;
+      const deck = own?.closest(DECK);
+      // Not every browser focuses a button on click: the slide follows either way.
+      if (own && deck)
+        used.set(deck, {
+          path: node.path,
+          id: block.id,
+          candidate: id,
+          focus: own.contains(document.activeElement) ? own : undefined,
+          followed: false,
+        });
       ctx.setSwitch(block.id, id);
     },
   };
