@@ -4,6 +4,7 @@
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import type { Formatters } from "../../types.ts";
 import type { BlockDiagnosticInput } from "../diagnostic-path.ts";
+import { waterfallSteps } from "./derived.ts";
 import {
   stackDataKey,
   toFiniteNumber,
@@ -148,7 +149,8 @@ export function planSeries(input: {
     const k = kinds[index] ?? "bar";
     const axis = axisOf(s);
     const isHidden = hidden.includes(s.field);
-    const stackGroup = cp.stacked ? `${axis}:${k}` : undefined;
+    // Scatter points stand at their own values: `stacked` does not move them (nor their marks).
+    const stackGroup = cp.stacked && cp.chartType !== "scatter" ? `${axis}:${k}` : undefined;
     if (stackGroup !== undefined && k === "line" && !isHidden) {
       lineGroups.set(stackGroup, [...(lineGroups.get(stackGroup) ?? []), s.field]);
     }
@@ -237,13 +239,17 @@ const withinBounds = (axis: AxisPlan, value: number): boolean =>
  * row or no value of its series is `unmatched`, except when there are no rows at all: nothing is compared then (an
  * empty or loading dataset), the same as the pie / donut state check.
  * `rows` carry the series' own values (a cumulative key beside them is ignored).
+ * Waterfall: the mark sits on the top of the row's bar between the running totals (`totals`: which rows are
+ * totals), and that is what the bounds are checked against. Scatter: several rows may share an x, so the mark takes
+ * the first of them that has a value for the series.
  */
 export function planMarks(input: {
   cp: ChartProps;
   series: SeriesPlan;
   rows: readonly ChartRow[];
+  totals?: readonly boolean[];
 }): MarksPlan {
-  const { cp, series, rows } = input;
+  const { cp, series, rows, totals = [] } = input;
 
   const anchorAxis: AxisId =
     series.axes.primary === undefined && series.axes.secondary !== undefined
@@ -269,7 +275,12 @@ export function planMarks(input: {
   const unmatched: number[] = [];
   cp.annotations.forEach((a, index) => {
     if (rows.length === 0) return; // nothing to match against: not drawn, not reported
-    const row = rows.find((r) => sameX(r[X_KEY], a.x));
+    const atX = (r: ChartRow) => sameX(r[X_KEY], a.x);
+    const valued =
+      cp.chartType === "scatter" && a.series !== undefined
+        ? rows.find((r) => atX(r) && typeof r[a.series as string] === "number")
+        : undefined;
+    const row = valued ?? rows.find(atX);
     const raw = row === undefined ? undefined : xOf(row);
     if (row === undefined || raw === undefined) return void unmatched.push(index);
     if (a.series === undefined) {
@@ -297,6 +308,11 @@ export function planMarks(input: {
         const v = row[s.field];
         if (typeof v === "number") y += v;
       }
+    }
+    if (cp.chartType === "waterfall") {
+      const values = rows.map((r) => toFiniteNumber(r[target.field]) ?? null);
+      const step = waterfallSteps(values, totals)[rows.indexOf(row)];
+      if (step !== undefined) y = Math.max(step.start, step.end);
     }
     // An explicit bound clips the axis, so a point outside it would be drawn over the legend or the title.
     const axis = series.axes[target.axis];

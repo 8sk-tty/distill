@@ -1,7 +1,6 @@
 // Shared e2e fixtures (owner: T0.4). Sample names follow samples/manifest.json.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
 import { withoutPending } from "../../samples/pending.ts";
 
 export const SAMPLES_DIR = join(import.meta.dirname, "../../samples");
@@ -73,28 +72,4 @@ export function hasCursorDataset(sample: string): boolean {
 export function manifestSampleUrl(sample: string, options: PageOptions = {}): string {
   const url = e2eUrl(sample, options);
   return hasCursorDataset(sample) ? `${url}&cursor=paged` : url;
-}
-
-// A document with a chart type the renderer does not draw.
-// pie / donut are drawn since M3, so the old `reserved/pie-chart` sample is `clean/pie-chart` now. The specs that need
-// an unsupported chart (a block-level `unsupported` fallback and the `unsupported_chart_type` diagnostic) serve the same
-// file with its chartType changed to `scatter` (and x / series to number columns, which scatter requires since M4),
-// through the e2e page's `docUrl` parameter. The block id stays "pie".
-const UNSUPPORTED_CHART_PATH = "/e2e-doc/unsupported-chart.json";
-
-/**
- * Serves `clean/pie-chart` with `chartType: "scatter"` and returns the e2e page URL that loads it. Call it before
- * `page.goto`. (A `docUrl` page also records the readiness history; what is drawn is the same.)
- */
-export async function unsupportedChartUrl(page: Page, options: PageOptions = {}): Promise<string> {
-  const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, "clean/pie-chart.json"), "utf8")) as {
-    root: { children: { props: { chartType: string; x: string; series: { field: string }[] } }[] };
-  };
-  const props = doc.root.children[0]!.props;
-  props.chartType = "scatter";
-  // a scatter chart reads number columns (since M4 the parser checks it), as the react tests do
-  props.x = "sales";
-  props.series = [{ field: "new" }];
-  await page.route(`**${UNSUPPORTED_CHART_PATH}`, (route) => route.fulfill({ json: doc }));
-  return `${e2eUrl("clean/pie-chart", options)}&docUrl=${encodeURIComponent(UNSUPPORTED_CHART_PATH)}`;
 }
