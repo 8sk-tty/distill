@@ -5,7 +5,6 @@ import {
   decideChartView,
   isInteractionMutation,
   isPainted,
-  isSupportedChartType,
   legendPlacement,
   maxVisibleTicks,
   measureZoomedAxisWidth,
@@ -27,6 +26,7 @@ import {
   yAxisClass,
   zoomedAxisWidth,
 } from "../src/blocks/chart/logic.ts";
+import { rechartsSupports } from "../src/blocks/chart/registry.ts";
 import { PRINT_CHART } from "../src/internal/geometry.ts";
 import type { DatasetState } from "../src/types.ts";
 
@@ -260,9 +260,9 @@ describe("decideChartView (what the block shows and settles with)", () => {
       settle: undefined,
     });
   });
-  test("isSupportedChartType", () => {
-    expect(["bar", "line", "area", "pie", "donut"].every(isSupportedChartType)).toBe(true);
-    expect(["scatter", "", "BAR"].some(isSupportedChartType)).toBe(false);
+  test("the built-in adapter's chart types", () => {
+    expect(["bar", "line", "area", "pie", "donut"].every(rechartsSupports)).toBe(true);
+    expect(["scatter", "", "BAR"].some(rechartsSupports)).toBe(false);
   });
 });
 

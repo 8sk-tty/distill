@@ -132,7 +132,7 @@ const kindOf = (s: ConfiguredSeries, chartType: string): SeriesKind => {
  * in the legend never swaps the class (which would remount the plot); an axis is drawn only for a series that is drawn.
  */
 export function planSeries(input: {
-  cp: ChartProps;
+  cp: Pick<ChartProps, "chartType" | "stacked" | "series" | "axes">;
   hidden: readonly string[];
   columns: readonly Column[];
 }): SeriesPlan {
@@ -212,6 +212,8 @@ export interface AnnotationPlan {
 export interface MarksPlan {
   referenceLines: ReferenceLinePlan[];
   annotations: AnnotationPlan[];
+  /** A drawn y axis (primary when none is drawn): x reference lines and annotations without a series hang on it. */
+  anchorAxis: AxisId;
   /** Indices (in `props.annotations`) of annotations that match no row / no series value: reported, not drawn. */
   unmatched: number[];
 }
@@ -243,6 +245,11 @@ export function planMarks(input: {
 }): MarksPlan {
   const { cp, series, rows } = input;
 
+  const anchorAxis: AxisId =
+    series.axes.primary === undefined && series.axes.secondary !== undefined
+      ? "secondary"
+      : "primary";
+
   const referenceLines: ReferenceLinePlan[] = [];
   cp.referenceLines.forEach((line, index) => {
     if (line.axis === "x") {
@@ -272,7 +279,7 @@ export function planMarks(input: {
         x: raw,
         series: undefined,
         y: undefined,
-        axis: "primary",
+        axis: anchorAxis,
         text: a.text,
       });
       return;
@@ -304,13 +311,17 @@ export function planMarks(input: {
       text: a.text,
     });
   });
-  return { referenceLines, annotations, unmatched };
+  return { referenceLines, annotations, anchorAxis, unmatched };
 }
 
 /** The label of a reference line: the document's, else the value formatted with the axis format (x: the x format). */
 export function referenceLineLabel(
-  line: Pick<ReferenceLinePlan, "axis" | "value" | "label">,
-  fmt: { format: Formatters; axisFormat: Format | undefined; formatX: (v: unknown) => string },
+  line: Pick<ReferenceLinePlan, "axis" | "value"> & { label?: string | undefined },
+  fmt: {
+    format: Pick<Formatters, "number">;
+    axisFormat: Format | undefined;
+    formatX: (v: unknown) => string;
+  },
 ): string {
   if (line.label !== undefined) return line.label;
   if (line.axis === "x") return fmt.formatX(line.value);

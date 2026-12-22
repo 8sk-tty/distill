@@ -1,9 +1,10 @@
-// The box a chart is drawn in (cartesian and pie / donut share it): the `role="img"` figure that holds the SVG, and how
-// it takes its size. Print has a fixed A4 size. On screen the box grows into the room the frame gives the block
-// (m3.md 3.16: the frame's content area is `flex: 1; min-height: 0`, the grid cell sets `--ds-block-min-height`) and
-// never gets below the tier's own height, so in flow, in a report or on a narrow screen it is exactly that height.
-import type { CSSProperties, ReactElement, RefObject } from "react";
-import { ResponsiveContainer } from "recharts";
+// The box a chart is drawn in, owned by the Renderer whatever the adapter (docs/design/v1/m6.md 3.1): the `role="img"`
+// figure and the size it gives the adapter. Print has a fixed A4 size. On screen the box grows into the room the frame
+// gives the block (m3.md 3.16: the frame's content area is `flex: 1; min-height: 0`, the grid cell sets
+// `--ds-block-min-height`) and never gets below the tier's own height, so in flow, in a report or on a narrow screen it
+// is exactly that height. The box is measured on the client: a server render has the figure and its name, but no plot.
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 
 export interface PlotSize {
   width: number;
@@ -16,14 +17,43 @@ export function plotBoxStyle(printSize: PlotSize | undefined, screenHeight: numb
   return { position: "relative", width: "100%", flex: "1 1 auto", minHeight: screenHeight };
 }
 
+/**
+ * The content size of an element in whole CSS px, followed with a `ResizeObserver`. Undefined until both sides are
+ * above 0; a later collapse to 0 (a hidden section) keeps the last size, so the plot is not remounted.
+ */
+export function useMeasuredSize(element: HTMLElement | null): PlotSize | undefined {
+  const [size, setSize] = useState<PlotSize | undefined>(undefined);
+  useIsomorphicLayoutEffect(() => {
+    if (element === null) {
+      setSize(undefined);
+      return;
+    }
+    const measure = () => {
+      const width = Math.round(element.clientWidth);
+      const height = Math.round(element.clientHeight);
+      if (width <= 0 || height <= 0) return;
+      setSize((prev) =>
+        prev?.width === width && prev.height === height ? prev : { width, height },
+      );
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return size;
+}
+
 export function PlotBox(props: {
-  plotRef: RefObject<HTMLDivElement | null>;
   label: string;
   describedBy?: string | undefined;
   printSize: PlotSize | undefined;
   screenHeight: number;
-  /** The Recharts chart; print gives its fixed size, screen none (the container measures the box). */
-  chart: (size?: PlotSize) => ReactElement;
+  /** Screen only: the element whose size is the drawing's (`useMeasuredSize`). */
+  measureRef: (element: HTMLDivElement | null) => void;
+  /** The drawing: nothing on screen until the size is known. */
+  children: ReactNode;
 }) {
   const { printSize } = props;
   return (
@@ -31,7 +61,6 @@ export function PlotBox(props: {
     // (m3.md 7-2a fallback); the title, the legend and the notes keep the root direction.
     // role="img" wraps the plot only: the legend (real text) stays outside so it is not made presentational.
     <div
-      ref={props.plotRef}
       dir="ltr"
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen: a `div` with `role="img"` wraps the SVG plot; `<img>` cannot contain it
       role="img"
@@ -41,13 +70,12 @@ export function PlotBox(props: {
       style={plotBoxStyle(printSize, props.screenHeight)}
     >
       {printSize ? (
-        props.chart(printSize)
+        props.children
       ) : (
-        // Absolute, so the measured chart never adds to the box's own height (it would only ever grow).
-        <div style={{ position: "absolute", inset: 0 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            {props.chart()}
-          </ResponsiveContainer>
+        // Absolute, and the drawing hangs from a zero-size box, so the measured chart never adds to the box's own
+        // height (it would only ever grow).
+        <div ref={props.measureRef} style={{ position: "absolute", inset: 0 }}>
+          <div style={{ width: 0, height: 0, overflow: "visible" }}>{props.children}</div>
         </div>
       )}
     </div>

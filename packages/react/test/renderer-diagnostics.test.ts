@@ -10,9 +10,9 @@ import {
   nodePathToDiagnosticPath,
   planStaticEmit,
   reporterForVersion,
-  SUPPORTED_CHART_TYPES,
   timeoutDiagnostics,
 } from "../src/renderer/diagnostics.ts";
+import { RECHARTS_CHART_TYPES } from "../src/blocks/chart/registry.ts";
 import { EMPTY_STATE, sanitizeStateExtras } from "../src/renderer/state.ts";
 import type { DistillState, Mode, RendererDiagnostic } from "../src/types.ts";
 import { VERSION } from "../src/version.ts";
@@ -131,8 +131,8 @@ describe("capability fallbacks (per node path)", () => {
       fallbackAt(load("reserved/segmented-switch").document, "root.children[0]"),
     ).toBeUndefined();
   });
-  test("the supported chart types are exactly bar / line / area / pie / donut", () => {
-    expect([...SUPPORTED_CHART_TYPES].sort()).toEqual(["area", "bar", "donut", "line", "pie"]);
+  test("the supported chart types are exactly bar / line / area / pie / donut (the chart registry)", () => {
+    expect([...RECHARTS_CHART_TYPES].sort()).toEqual(["area", "bar", "donut", "line", "pie"]);
   });
   test("diagnostic paths point into the input document", () => {
     const d = analyzeCapabilities(loadReservedChart().document, "dashboard", new Set())

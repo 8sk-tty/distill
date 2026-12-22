@@ -4,6 +4,7 @@
 // HTML and is asserted on the server render; the picture itself is in e2e/tests/charts-ii.spec.ts.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { THEME_COLORS, TONE_COLOR } from "../src/blocks/chart/colors.ts";
 import { readChartProps, toChartRows, withLineStacks } from "../src/blocks/chart/logic.ts";
 import { bandShape, referenceLineElements } from "../src/blocks/chart/marks.tsx";
 import {
@@ -314,6 +315,7 @@ describe("planMarks: annotations against explicit axis bounds and against no row
     expect(planMarks({ cp, series, rows: [] })).toEqual({
       referenceLines: [],
       annotations: [],
+      anchorAxis: "primary",
       unmatched: [],
     });
   });
@@ -331,8 +333,10 @@ describe("referenceLineElements: a line the plan kept extends an open axis", () 
     });
     const series = planSeries({ cp, hidden: [], columns: monthColumns });
     const m = planMarks({ cp, series, rows: rowsOf(["sales"]) });
-    return referenceLineElements(m.referenceLines, {
-      format,
+    const lines = m.referenceLines.map((l) => ({ ...l, color: TONE_COLOR[l.tone] }));
+    return referenceLineElements(lines, {
+      colors: THEME_COLORS,
+      formatNumber: (v, spec) => format.number(v, spec),
       formatX: String,
       axisFormats: {},
       anchorAxis: "primary",
@@ -463,7 +467,12 @@ describe("the annotation list (visible at narrow widths, visually hidden elsewhe
 // of the plot and y2 = the top, so the label has to hang from the smaller of the two, never from y1.
 describe("bandShape: the label sits at the top of the band", () => {
   const render = (shape: { text?: string; n: number }, props: object) => {
-    const Mark = bandShape({ text: shape.text, n: shape.n, anchor: "middle" });
+    const Mark = bandShape({
+      text: shape.text,
+      n: shape.n,
+      anchor: "middle",
+      colors: THEME_COLORS,
+    });
     return renderToStaticMarkup(<Mark {...props} />);
   };
   const textY = (html: string) => Number(/<text[^>]* y="([\d.]+)"/.exec(html)?.[1]);

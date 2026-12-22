@@ -1,27 +1,32 @@
-import type { Column } from "@8sk-tty/distill-schema";
-import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { flushSync } from "react-dom";
-import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
+// The chart block, the Renderer side of the adapter seam (docs/design/v1/m6.md 3.1): it decides what is drawn (series,
+// colours, marks, slices, formatting, size), draws the card, the figure, the legend and the notes, and hands the
+// drawing region to the first adapter that supports the chart type.
+import type { Column, Format } from "@8sk-tty/distill-schema";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { allColumnsOf } from "../../data/columns.ts";
+import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
-import type { BlockComponentProps, SettleStatus } from "../../types.ts";
+import type { BlockComponentProps } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
+import type { ChartAdapterProps, ChartMarks, ChartOptions, ResolvedField } from "./adapter.ts";
 import { AnnotationList } from "./annotation-list.tsx";
-import { CartesianPlot } from "./cartesian.tsx";
 import { chartAltText } from "./alt.ts";
+import { CentredPlot } from "./centred-plot.tsx";
+import { THEME_COLORS, TONE_COLOR } from "./colors.ts";
+import { drawKey, useDraw } from "./draw.ts";
+import { valueFormat, xFormat } from "./fields.ts";
 import { ChartLegend, type LegendItem } from "./legend.tsx";
 import { isAllHidden, toggleHidden } from "./legend-logic.ts";
-import { PiePlot } from "./pie.tsx";
 import { buildPieSlices, pieSkippedDiagnostic, pieStateDiagnostics } from "./pie-logic.ts";
-import { annotationUnmatchedDiagnostics, planMarks, planSeries, type AxisId } from "./plan.ts";
+import { annotationUnmatchedDiagnostics, planMarks, planSeries, seriesFormatOf } from "./plan.ts";
+import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
+import { rechartsAdapter } from "./recharts-adapter.tsx";
+import { ChartAdaptersContext, selectChartAdapter } from "./registry.ts";
 import {
   decideChartView,
-  isInteractionMutation,
-  isPainted,
   legendPlacement,
-  measureZoomedAxisWidths,
   printChartSize,
   readChartProps,
   screenChartHeight,
@@ -31,17 +36,7 @@ import {
   shouldAnimate,
   toChartRows,
   withLineStacks,
-  type PaintedChartType,
-  type SupportedChartType,
 } from "./logic.ts";
-
-/**
- * The chart counts as final once its DOM has not changed for this long: longer than a layout pass
- * (the Y axis re-measures its labels right after mounting) and than the gap between animation frames.
- */
-const QUIET_MS = 150;
-/** If the animation frame has not run this long after it was queued (hidden tab), check anyway. */
-const RAF_FALLBACK_MS = 100;
 
 /** Keeps the previous array while its elements are identical (data layers may hand out a new array every render). */
 function useStableArray<T>(next: readonly T[]): readonly T[] {
@@ -73,47 +68,32 @@ function useReducedMotion(): boolean | undefined {
   return reduced;
 }
 
-const Y_AXIS_IDS = ["primary", "secondary"] as const;
-
-/**
- * An explicit width per y axis for a printed chart that is zoomed out; an axis without an entry stays automatic.
- * It is applied as soon as the tick labels appear (a mutation observer, so before the browser lays
- * out a Ctrl+P page), and the change restarts the settle timer, so readiness waits for it.
- */
-function useZoomedAxisWidths(
-  plotRef: React.RefObject<HTMLDivElement | null>,
-  token: object,
-  enabled: boolean,
-): Partial<Record<AxisId, number>> | undefined {
-  const [axes, setAxes] = useState<
-    { token: object; widths: Partial<Record<AxisId, number>> } | undefined
-  >(undefined);
-  useIsomorphicLayoutEffect(() => {
-    const plot = plotRef.current;
-    if (!enabled || !plot) return;
-    let applied = "";
-    const correct = (apply: (change: () => void) => void) => {
-      const widths = measureZoomedAxisWidths(plot, Y_AXIS_IDS);
-      const key = JSON.stringify(widths);
-      if (key === "{}" || key === applied) return;
-      applied = key;
-      apply(() => setAxes({ token, widths }));
-    };
-    const observer = new MutationObserver(() => correct(flushSync));
-    observer.observe(plot, { subtree: true, childList: true, characterData: true });
-    correct((change) => change());
-    return () => observer.disconnect();
-  }, [plotRef, token, enabled]);
-  return axes?.token === token ? axes.widths : undefined;
-}
-
-type Settled = { token: object; status: SettleStatus };
+/** The props of `chart.props` that name a column an adapter reads besides `x` and the series. */
+const EXTRA_FIELDS = [
+  "y",
+  "size",
+  "pointLabel",
+  "conversion",
+  "cumulative",
+  "totalFlag",
+  "percentField",
+] as const;
 
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
   const { width, messages, hiddenSeries, setHiddenSeries, palette } = useBlockEnvironment();
   const cp = readChartProps(block.props);
-  const chartType = cp.chartType as SupportedChartType;
+  const adapter = selectChartAdapter(
+    useContext(ChartAdaptersContext),
+    rechartsAdapter,
+    cp.chartType,
+  );
+  const meta = useContext(RenderContext)?.document.meta;
+  // The formatter is replaced on every render of the frame; its text depends only on these, so the format functions an
+  // adapter compares by identity are remade only when one of them changes.
+  const formatKey = JSON.stringify([format.locale, format.timeZone, meta]);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- a restart key: the memo body reads none of it
+  const stableFormat = useMemo(() => format, [formatKey]);
   const isPie = cp.chartType === "pie" || cp.chartType === "donut";
   const colorCount = seriesColorCount(palette);
 
@@ -125,8 +105,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // repeated category gets a row-index suffix). A name that matches nothing is never written back (the state layer
   // owns it): a cartesian chart ignores it here, a pie / donut reports it (`series_state_invalid`, `pieStateDiagnostics`).
   const hidden = useStableArray<string>(hiddenSeries);
-  const visibleFields = fields.filter((f) => !hidden.includes(f));
-  // Which Recharts chart, series, axes and stacks are drawn (plan.ts); pie / donut do not use it.
+  // Which series, axes and stacks are drawn (plan.ts): the marks hang on these axes; pie / donut do not use it.
   const plan = planSeries({ cp, hidden, columns });
   // oxlint-disable react/exhaustive-deps, react/use-memo -- `.join(...)` / `JSON.stringify` are stable value keys for the series list and the stack groups (fresh arrays on every render)
   const chartRows = useMemo(() => {
@@ -135,14 +114,17 @@ export function Chart(props: BlockComponentProps<unknown>) {
     return withLineStacks(rows, plan.lineStackGroups);
   }, [sourceRows, cp.x, fields.join("\u0000"), JSON.stringify(plan.lineStackGroups)]);
   // oxlint-enable react/exhaustive-deps, react/use-memo
-  // A series without any value draws no geometry (and may render no group), so only series with data are probed.
-  const seriesWithPoints = visibleFields.filter((f) => chartRows.some((r) => r[f] !== null)).length;
   // Reference lines and annotations that are drawn, and the annotations that match nothing (pie / donut have none).
-  const marks = isPie
-    ? { referenceLines: [], annotations: [], unmatched: [] }
+  const planned = isPie
+    ? { referenceLines: [], annotations: [], anchorAxis: "primary" as const, unmatched: [] }
     : planMarks({ cp, series: plan, rows: chartRows });
   // A narrow screen draws numbers in the figure and the text in a list below it; print and wider tiers draw the text.
   const numberedMarks = tier === "narrow" && target !== "print";
+  const marks: ChartMarks = {
+    ...planned,
+    referenceLines: planned.referenceLines.map((l) => ({ ...l, color: TONE_COLOR[l.tone] })),
+    numbered: numberedMarks,
+  };
 
   // pie / donut: one slice per row with a value above 0 (the rest is not drawn); the legend lists these.
   const pieSeries = cp.series[0];
@@ -155,7 +137,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           field: pieSeries.field,
           percentField: cp.percentField,
           hidden,
-          format,
+          format: stableFormat,
           valueFormat: pieSeries.format,
           colorCount,
         })
@@ -178,6 +160,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     : isAllHidden(fields, hidden);
   const decision = decideChartView({
     chartType: cp.chartType,
+    supported: adapter !== undefined,
     data,
     allHidden,
     nothingToDraw: isPie && pie.slices.length === 0,
@@ -200,11 +183,6 @@ export function Chart(props: BlockComponentProps<unknown>) {
   useEffect(() => {
     for (const d of JSON.parse(reportsKey) as typeof reports) diagnose(d);
   }, [reportsKey, diagnose]);
-  // What the settle check waits for: one Recharts group per drawn series (pie / donut: the one pie group).
-  const paintedGroups = isPie ? (drawnSlices.length > 0 ? 1 : 0) : seriesWithPoints;
-  // Which groups they are: the plain chart's own kind, or any of bar / line / area for a composed chart.
-  const paintedType: PaintedChartType = isPie ? chartType : plan.kind;
-
   // Motion: only a dashboard on screen can animate, and only once the preference is known.
   const reducedMotion = useReducedMotion();
   const needsMotionPreference = mode === "dashboard" && target === "screen";
@@ -212,134 +190,143 @@ export function Chart(props: BlockComponentProps<unknown>) {
     decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
   const animate = shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
 
-  // Everything the painted output depends on, as primitives / stable identities (the data layer
-  // and the frame hand out fresh objects on every render; those must not restart settling).
-  const widthKey = width.kind === "flow" ? `flow:${width.width}` : `grid:${width.span}`;
-  const propsKey = JSON.stringify(cp);
-  const token = useMemo(
-    () => ({}),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      decision.view,
-      waitingForMotion,
-      propsKey,
-      hidden,
+  const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));
+
+  // The fields an adapter reads, formatted here. Memoized on what their text and colour depend on, because a new
+  // format function starts a new draw.
+  const columnOf = (key: string) => columns.find((c) => c.key === key);
+  const fieldOf = (key: string, label: string, spec: Format | undefined): ResolvedField => ({
+    key,
+    label,
+    type: columnOf(key)?.type,
+    format: key === cp.x ? xFormat(stableFormat, columnOf(key)) : valueFormat(stableFormat, spec),
+    ...(spec !== undefined ? { formatSpec: spec } : {}),
+  });
+  const extraNames = EXTRA_FIELDS.flatMap((name) => {
+    const key = (block.props as Record<string, unknown> | undefined)?.[name];
+    return typeof key === "string" ? [[name, key] as const] : [];
+  });
+  const fieldsKey = JSON.stringify([cp.x, cp.series, extraNames, columns]);
+  // oxlint-disable react/exhaustive-deps, react/use-memo -- `fieldsKey` covers everything the bodies read besides `stableFormat`
+  const x = useMemo(
+    () => fieldOf(cp.x, columnOf(cp.x)?.label ?? cp.x, columnOf(cp.x)?.format),
+    [stableFormat, fieldsKey],
+  );
+  const resolvedSeries = useMemo(
+    () =>
+      cp.series.map((s, i) =>
+        fieldOf(s.field, seriesLabels[i] ?? s.field, seriesFormatOf(cp, columns, s.field)),
+      ),
+    [stableFormat, fieldsKey],
+  );
+  const extra = useMemo(
+    () =>
+      Object.fromEntries(
+        extraNames.map(([name, key]) => [
+          name,
+          fieldOf(key, columnOf(key)?.label ?? key, columnOf(key)?.format),
+        ]),
+      ),
+    [stableFormat, fieldsKey],
+  );
+  const formatNumber = useMemo(
+    () => (value: number | null, spec?: Format) => stableFormat.number(value, spec),
+    [stableFormat],
+  );
+  // oxlint-enable react/exhaustive-deps, react/use-memo
+
+  // Size: print has its own from the start; on screen the drawing region is measured, and nothing is drawn before.
+  const [measureElement, setMeasureElement] = useState<HTMLDivElement | null>(null);
+  const measured = useMeasuredSize(measureElement);
+  const printSize = target === "print" ? printChartSize(width) : undefined;
+  const size = printSize ?? measured;
+
+  let drawProps: Omit<ChartAdapterProps, "onSettled"> | undefined;
+  if (decision.view === "chart" && !waitingForMotion && size !== undefined) {
+    const { referenceLines: _lines, annotations: _notes, ...options } = cp;
+    drawProps = {
+      blockId,
+      chartType: cp.chartType,
+      x,
+      // pie / donut: only the first series.
+      series: (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => ({
+        ...field,
+        color: seriesColor(i, colorCount),
+        hidden: hidden.includes(field.key),
+        style: {},
+      })),
+      extra,
+      options: {
+        ...(block.props as Record<string, unknown>),
+        ...options,
+        referenceLines: undefined,
+        annotations: undefined,
+      } as ChartOptions,
+      marks,
+      ...(isPie
+        ? {
+            slices: pie.slices.map((sl) => ({
+              ...sl,
+              color: seriesColor(sl.colorIndex, colorCount),
+              style: {},
+            })),
+          }
+        : {}),
       colorCount,
-      widthKey,
+      themeColors: THEME_COLORS,
+      stacked: cp.stacked,
+      rows: sourceRows,
+      axisFormat: {
+        ...(plan.axes.primary?.format ? { primary: plan.axes.primary.format } : {}),
+        ...(plan.axes.secondary?.format ? { secondary: plan.axes.secondary.format } : {}),
+      },
+      formatNumber,
+      width: size.width,
+      height: size.height,
       mode,
       target,
       tier,
       animate,
-      sourceRows,
-      columns,
-    ],
+      colorScheme: "light",
+      labels: { empty: messages.empty, noValue: formatNumber(null) },
+    };
+  }
+
+  const { draw, status: drawnStatus } = useDraw(
+    drawProps === undefined ? undefined : drawKey(drawProps),
   );
 
-  const [settled, setSettled] = useState<Settled | undefined>(undefined);
-  const [animationOffFor, setAnimationOff] = useState<object | undefined>(undefined);
-  const plotRef = useRef<HTMLDivElement>(null);
-  const yAxisWidths = useZoomedAxisWidths(
-    plotRef,
-    token,
-    target === "print" && decision.view === "chart" && !waitingForMotion,
-  );
   // reportSettled is a fresh closure on most renders: read it through a ref, never as a dependency.
   const reportRef = useRef(reportSettled);
   useEffect(() => {
     reportRef.current = reportSettled;
   });
-
-  // Settle: always from an effect, again whenever the inputs change, never before the paint.
-  // "Painted" is not enough: Recharts re-lays out after its first paint (the Y axis measures its
-  // tick labels) and an animated series keeps rewriting its geometry. So the chart settles
-  // "success" once it is painted AND its subtree has been quiet for QUIET_MS, checked in a frame.
-  // Recharts also replays its animation on any re-render (even the one that shows
-  // data-distill-settled), so an animated chart first turns the animation off, waits for quiet
-  // again, and only then reports.
-  // oxlint-disable react/exhaustive-deps -- the settle effect runs once per `token` (one per set of rendering inputs); everything else is read when it runs
-  useEffect(() => {
-    if (decision.settle !== undefined) {
-      reportRef.current(decision.settle);
-      return;
-    }
-    // loading / waiting for the motion preference: not on screen as a chart yet, so nothing to report.
-    if (decision.view !== "chart" || waitingForMotion) return;
-    const plot = plotRef.current;
-    if (!plot) return;
-    let cancelled = false;
-    let done = false;
-    let animationOff = !animate;
-    let frame = 0;
-    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
-    let quietTimer: ReturnType<typeof setTimeout> | undefined;
-    const finish = (status: SettleStatus) => {
-      if (cancelled || done) return;
-      done = true;
-      setSettled({ token, status });
-      reportRef.current(status);
-    };
-    const check = () => {
-      if (cancelled || done) return;
-      if (!isPainted(plot, paintedType, paintedGroups, paintedGroups > 0)) return schedule(); // not in the DOM yet
-      if (!animationOff) {
-        animationOff = true;
-        setAnimationOff(token);
-        return schedule(); // the re-render may touch the SVG once more: wait for quiet again
-      }
-      finish("success");
-    };
-    const schedule = () => {
-      if (quietTimer !== undefined) clearTimeout(quietTimer);
-      quietTimer = setTimeout(() => {
-        // Check in a frame, but race it with a short timer: rAF never runs in a hidden tab, including a
-        // tab that became hidden after the frame was queued (a PDF run, a background tab).
-        const run = () => {
-          cancelAnimationFrame(frame);
-          if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
-          check();
-        };
-        frame = requestAnimationFrame(run);
-        fallbackTimer = setTimeout(run, RAF_FALLBACK_MS);
-      }, QUIET_MS);
-    };
-    // Pointer-driven changes (tooltip box, cursor, active dot) are not "the chart still moving".
-    const observer = new MutationObserver((records) => {
-      if (records.some((r) => !isInteractionMutation(r))) schedule();
-    });
-    observer.observe(plot, {
-      subtree: true,
-      attributes: true,
-      childList: true,
-      characterData: true,
-    });
-    // No self-timeout: a good chart never becomes a permanent error because it was slow to go quiet;
-    // readyTimeout is the only backstop.
-    schedule();
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
-      if (quietTimer !== undefined) clearTimeout(quietTimer);
-    };
-  }, [token]);
-  // oxlint-enable react/exhaustive-deps
-
-  // Carry-over (contract: useBlockSettle compares the frame's raw inputs with Object.is). The
-  // frame hands out fresh objects (width, data) on re-render; the readiness then resets this
-  // block to "unsettled" although nothing visible changed (our token did not). Re-send the
-  // current status for exactly those raw inputs, with the CURRENT reporter. `settled` / `token` are
-  // deps so it also re-sends right after setSettled. No state is set here, so this cannot loop.
-  // oxlint-disable react/exhaustive-deps -- `decision.settle` is derived from the listed inputs
+  // Sends the current status: when it arrives, and again when the frame's raw inputs change. The frame hands out fresh
+  // objects (width, data) on re-render and then resets the block to "unsettled" (useBlockSettle compares them with
+  // Object.is) although nothing visible changed. No state is set here, so this cannot loop.
+  // oxlint-disable react/exhaustive-deps -- the frame's inputs are listed so that the status is sent again for them
   useEffect(() => {
     if (decision.settle !== undefined) reportRef.current(decision.settle);
-    else if (settled !== undefined && settled.token === token) reportRef.current(settled.status);
-  }, [data, width, block.props, mode, target, tier, settled, token, reportSettled]);
+    else if (drawnStatus !== undefined) reportRef.current(drawnStatus);
+  }, [
+    data,
+    width,
+    block.props,
+    mode,
+    target,
+    tier,
+    hidden,
+    colorCount,
+    drawnStatus,
+    draw,
+    reportSettled,
+    decision.settle,
+  ]);
   // oxlint-enable react/exhaustive-deps
 
-  const settledAttr = decision.settle ?? (settled?.token === token ? settled.status : undefined);
+  const settledAttr = decision.settle ?? drawnStatus;
   const rootProps = {
-    "data-distill-chart": chartType,
+    "data-distill-chart": cp.chartType,
     "data-distill-settled": settledAttr,
     // A flex column of the frame's full height: the card grows with it and the plot takes what is left (plot-box.tsx).
     // `height: 100%` resolves only when the frame's content area has a definite height (a grid cell that is
@@ -350,7 +337,6 @@ export function Chart(props: BlockComponentProps<unknown>) {
     style: { contain: "inline-size" } as const,
   };
 
-  const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));
   // The figure's name lists the series that are drawn: a switched-off series is not in the picture.
   const visibleLabels = seriesLabels.filter((_, i) => !hidden.includes(cp.series[i]?.field ?? ""));
   // On screen the figure's name is the automatic alt text (or `props.alt`); in print it stays the title /
@@ -425,49 +411,40 @@ export function Chart(props: BlockComponentProps<unknown>) {
       />
     );
   } else {
-    const common = {
-      cp,
-      format,
-      tier,
-      // Recharts replays its animation whenever the chart re-renders for any reason, so the animation
-      // is only on for the first paint of each input set (see the settle effect).
-      animate: animate && animationOffFor !== token,
-      printSize: target === "print" ? printChartSize(width) : undefined,
-      screenHeight: screenChartHeight(tier),
-      plotRef,
-      colorCount,
-    };
     const placement = legendPlacement(tier);
-    let plot: ReactElement;
-    if (isPie) {
-      plot = (
-        <PiePlot
-          {...common}
-          chartType={chartType as "pie" | "donut"}
-          drawn={drawnSlices}
-          label={figureName(seriesLabels.slice(0, 1))}
-          centerValueName={messages.centerValueLabel}
-        />
-      );
-    } else {
-      plot = (
-        <CartesianPlot
-          {...common}
-          plan={plan}
-          marks={marks}
-          numberedMarks={numberedMarks}
-          columns={columns}
-          rows={chartRows}
-          labels={seriesLabels}
-          label={figureName(visibleLabels)}
-          yAxisWidths={yAxisWidths}
-        />
-      );
-    }
+    const c = cp.centerValue;
+    const centre =
+      cp.chartType === "donut" && c !== undefined
+        ? { value: format.number(c.value, c.format), label: c.label }
+        : undefined;
+    const Adapter = adapter?.component;
+    const figure = (describedBy: string | undefined) => (
+      <PlotBox
+        label={figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)}
+        describedBy={describedBy}
+        printSize={printSize}
+        screenHeight={screenChartHeight(tier)}
+        measureRef={setMeasureElement}
+      >
+        {Adapter !== undefined && drawProps !== undefined && draw !== undefined && (
+          <Adapter {...drawProps} onSettled={draw.onSettled} />
+        )}
+      </PlotBox>
+    );
     body = (
       <div className="ds:flex ds:min-h-0 ds:flex-1 ds:flex-col ds:gap-2">
         {placement === "top" && legendFor()}
-        {plot}
+        {isPie ? (
+          <CentredPlot
+            printed={target === "print"}
+            centre={centre}
+            centerValueName={messages.centerValueLabel}
+          >
+            {figure}
+          </CentredPlot>
+        ) : (
+          figure(undefined)
+        )}
         {placement === "bottom" && legendFor()}
         {!isPie && (
           <AnnotationList

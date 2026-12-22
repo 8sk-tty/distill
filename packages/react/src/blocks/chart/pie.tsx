@@ -1,51 +1,25 @@
-// The pie / donut plot of the chart block (m3.md 3.10): one sector per drawn slice, a tooltip with the category,
-// the value and the percent, and the donut's centre value. The percent is only what `percentField` holds (R1).
+// The pie / donut drawing of the Recharts adapter (m3.md 3.10): one sector per drawn slice and a tooltip with the
+// category, the value and the percent. The percent is only what `percentField` holds (R1).
 import { Pie, PieChart, Tooltip } from "recharts";
-import type { Formatters, Tier } from "../../types.ts";
-import { useId } from "react";
-import { ANIMATION_MS, GRID, seriesColor, type ChartProps } from "./logic.ts";
-import { pieTooltipLines, type PieSlice } from "./pie-logic.ts";
-import { PlotBox } from "./plot-box.tsx";
-
-export interface PiePlotProps {
-  chartType: "pie" | "donut";
-  cp: ChartProps;
-  /** The slices to draw: the hidden ones are already left out (angles are redrawn without them). */
-  drawn: readonly PieSlice[];
-  colorCount: number;
-  format: Formatters;
-  tier: Tier;
-  animate: boolean;
-  /** Set only for target="print": the chart then has this fixed size. */
-  printSize: { width: number; height: number } | undefined;
-  screenHeight: number;
-  /** The name of the figure (`aria-label`). */
-  label: string;
-  /** What a screen reader hears for a centre value that has no label of its own (`messages.centerValueLabel`). */
-  centerValueName: string;
-  plotRef: React.RefObject<HTMLDivElement | null>;
-}
-
-/** The text in the middle of a donut, or undefined (pie, or no centerValue). */
-function centerText(p: PiePlotProps): { value: string; label: string | undefined } | undefined {
-  const c = p.cp.centerValue;
-  if (p.chartType !== "donut" || c === undefined) return undefined;
-  return { value: p.format.number(c.value, c.format), label: c.label };
-}
+import type { Tier } from "../../types.ts";
+import type { ChartSlice, ChartThemeColors } from "./adapter.ts";
+import { ANIMATION_MS } from "./logic.ts";
+import { pieTooltipLines } from "./pie-logic.ts";
 
 function PieTooltipContent(props: {
   active?: boolean;
   payload?: readonly { payload?: unknown }[];
+  colors: ChartThemeColors;
 }) {
-  const slice = props.active ? (props.payload?.[0]?.payload as PieSlice | undefined) : undefined;
+  const slice = props.active ? (props.payload?.[0]?.payload as ChartSlice | undefined) : undefined;
   if (slice === undefined) return null;
   const [category, value, percent] = pieTooltipLines(slice);
   return (
     <div
       style={{
-        background: "var(--ds-card)",
-        color: "var(--ds-card-fg)",
-        border: `1px solid ${GRID}`,
+        background: props.colors.card.color,
+        color: props.colors.cardFg.color,
+        border: `1px solid ${props.colors.border.color}`,
         borderRadius: "var(--ds-radius)",
         fontSize: 12,
         padding: "6px 10px",
@@ -58,22 +32,38 @@ function PieTooltipContent(props: {
   );
 }
 
-export function PiePlot(p: PiePlotProps) {
-  const { printSize, animate, tier } = p;
-  const centreId = useId();
-  const data = p.drawn.map((s) => ({ ...s, fill: seriesColor(s.colorIndex, p.colorCount) }));
-  const chart = (size?: { width: number; height: number }) => (
+export function PieDrawing(p: {
+  chartType: "pie" | "donut";
+  /** The slices to draw: the hidden ones are already left out (angles are redrawn without them). */
+  slices: readonly ChartSlice[];
+  tier: Tier;
+  animate: boolean;
+  size: { width: number; height: number };
+  printed: boolean;
+  themeColors: ChartThemeColors;
+}) {
+  // Recharts spreads a datum onto its sector, so only what the sector and the tooltip read goes in.
+  const data = p.slices.map((s) => ({
+    key: s.key,
+    label: s.label,
+    value: s.value,
+    valueText: s.valueText,
+    percentText: s.percentText,
+    fill: s.color,
+  }));
+  return (
     <PieChart
-      {...(size ? { width: size.width, height: size.height } : {})}
+      width={p.size.width}
+      height={p.size.height}
       margin={{ top: 8, right: 8, bottom: 8, left: 8 }}
       accessibilityLayer={false}
     >
-      {printSize === undefined && (
+      {!p.printed && (
         <Tooltip
           key="tooltip"
-          trigger={tier === "narrow" ? "click" : "hover"}
+          trigger={p.tier === "narrow" ? "click" : "hover"}
           isAnimationActive={false}
-          content={PieTooltipContent}
+          content={<PieTooltipContent colors={p.themeColors} />}
         />
       )}
       <Pie
@@ -86,51 +76,11 @@ export function PiePlot(p: PiePlotProps) {
         outerRadius="85%"
         startAngle={90}
         endAngle={-270}
-        stroke="var(--ds-card)"
-        isAnimationActive={animate}
+        stroke={p.themeColors.card.color}
+        isAnimationActive={p.animate}
         animationDuration={ANIMATION_MS}
         label={false}
       />
     </PieChart>
-  );
-  const centre = centerText(p);
-  return (
-    // The centre value is a sibling of the figure: text inside `role="img"` would be flattened into its name.
-    // On screen this box grows with the figure (see plot-box.tsx), so the centre stays over the middle of the pie.
-    <div
-      style={
-        printSize === undefined
-          ? { position: "relative", display: "flex", flexDirection: "column", flex: "1 1 auto" }
-          : { position: "relative" }
-      }
-    >
-      {/* The figure is pinned left-to-right (m3.md 7-2a fallback, see PlotBox). The centre value below is centred, so
-          it keeps the root direction like the legend. The centre sits outside the figure; the description links it
-          back, so it is read with the figure. */}
-      <PlotBox
-        plotRef={p.plotRef}
-        label={p.label}
-        describedBy={centre !== undefined ? centreId : undefined}
-        printSize={printSize}
-        screenHeight={p.screenHeight}
-        chart={chart}
-      />
-      {centre !== undefined && (
-        <div
-          id={centreId}
-          data-distill-chart-center=""
-          className="ds:pointer-events-none ds:absolute ds:inset-0 ds:flex ds:flex-col ds:items-center ds:justify-center ds:text-center"
-        >
-          {/* With a label, the label says what the number is; without one, the number is named for a screen reader. */}
-          {centre.label === undefined && <span className="ds:sr-only">{p.centerValueName}</span>}
-          <span className="ds:text-xl ds:font-semibold ds:text-(color:--ds-card-fg)">
-            {centre.value}
-          </span>
-          {centre.label !== undefined && (
-            <span className="ds:text-xs ds:text-muted-fg">{centre.label}</span>
-          )}
-        </div>
-      )}
-    </div>
   );
 }

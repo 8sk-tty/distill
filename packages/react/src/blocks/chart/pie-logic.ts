@@ -25,6 +25,8 @@ export interface PieSlice {
   percentText: string | undefined;
   /** Position among the slices that can be drawn, hidden ones included (stable while slices are toggled). */
   index: number;
+  /** `rows[rowIndex]` is the row of this slice (rows that cannot be slices are skipped). */
+  rowIndex: number;
   /**
    * Which colour (0-based, over the colour count) the slice takes: see `pieColorIndices`. Legend and plot both use it.
    * It follows `index`, except that the last drawn slice may move when slices are hidden (the closing seam).
@@ -120,6 +122,7 @@ export function buildPieSlices(input: BuildPieSlicesInput): {
           ? format.number(raw, percentColumn?.format)
           : undefined,
       index: slices.length,
+      rowIndex,
       colorIndex: 0, // set once the slices and which are drawn are known (below)
       hidden: hidden.includes(key),
     });
@@ -181,7 +184,9 @@ export function pieStateDiagnostics(
 }
 
 /** The lines of a pie / donut tooltip: the category, the value, and the percent when there is one. */
-export function pieTooltipLines(slice: PieSlice): string[] {
+export function pieTooltipLines(
+  slice: Pick<PieSlice, "label" | "valueText"> & { percentText?: string | undefined },
+): string[] {
   return slice.percentText === undefined
     ? [slice.label, slice.valueText]
     : [slice.label, slice.valueText, slice.percentText];
