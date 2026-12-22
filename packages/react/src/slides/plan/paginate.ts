@@ -8,6 +8,8 @@ import {
   footersHeight,
   headingsHeight,
   itemsOf,
+  controlsHeight,
+  drawnAround,
   rowHeight,
   splittable,
   tableParts,
@@ -18,11 +20,14 @@ import type { PlannedItem, TableFacts } from "./types.ts";
 
 const MIN_ROWS = 3;
 
-export const areaHeight = (titleArea: boolean): number =>
-  titleArea ? CONTENT_HEIGHT_PX : CONTENT_HEIGHT_PX + TITLE_AREA_PX;
+/** The content area of a slide; `head` is what controls above its heading take. */
+export const areaHeight = (titleArea: boolean, head = 0): number =>
+  (titleArea ? CONTENT_HEIGHT_PX : CONTENT_HEIGHT_PX + TITLE_AREA_PX) - head;
 
 interface Draft {
   titleArea: boolean;
+  /** Taken by the controls above the heading. */
+  head: number;
   items: PlannedItem[];
   /** Height in use. */
   used: number;
@@ -36,9 +41,12 @@ export class Pager {
     private readonly ctx: Context,
     /** A cover starts below its own heading, without a title area. */
     cover?: { headerHeight: number },
+    /** What the controls above the section's heading take off the first slide. */
+    head = 0,
   ) {
     this.drafts.push({
       titleArea: !cover,
+      head,
       items: [],
       used: cover?.headerHeight ?? 0,
       rows: 0,
@@ -51,12 +59,12 @@ export class Pager {
 
   /** What is left under a row placed `gap` below the last one. */
   private space(gap: number): number {
-    const { titleArea, used } = this.current;
-    return areaHeight(titleArea) - used - (used > 0 ? gap : 0);
+    const { titleArea, head, used } = this.current;
+    return areaHeight(titleArea, head) - used - (used > 0 ? gap : 0);
   }
 
   next(): void {
-    this.drafts.push({ titleArea: true, items: [], used: 0, rows: 0 });
+    this.drafts.push({ titleArea: true, head: 0, items: [], used: 0, rows: 0 });
   }
 
   /** Adds cells as one row; headings and footers are already part of `total`. */
@@ -79,7 +87,7 @@ export class Pager {
     }
     const { total } = rowHeight(row, this.ctx);
     if (total > this.space(row.gap) && this.current.used > 0) this.next();
-    const area = areaHeight(this.current.titleArea);
+    const area = areaHeight(this.current.titleArea, this.current.head);
     this.put(
       itemsOf(row, this.ctx).map((item) =>
         item.y + item.height + item.footerHeight > area ? { ...item, overflow: true } : item,
@@ -98,7 +106,9 @@ export class Pager {
     const cell = row.cells[0]!;
     const node = cell.node as OkBlockNode;
     const parts = tableParts(node, facts, cell.width);
-    const { chrome, showTotal, totalHidden } = parts;
+    const { showTotal, totalHidden } = parts;
+    // A switch's control is drawn with every part.
+    const chrome = parts.chrome + controlsHeight(cell.switches);
     const below = cellNotes(cell.footers, cell.width) + footersHeight(row.footers);
     const footer = parts.footer + below;
     const headingHeight = headingsHeight(headings, this.ctx);
@@ -144,6 +154,7 @@ export class Pager {
             headings: start === 0 ? headings.map((h) => h.node) : [],
             headingHeight: above,
             footers: last ? [...cell.footers, ...row.footers.map((f) => f.node)] : [],
+            ...drawnAround(cell, start === 0 ? headings : [], last ? row.footers : []),
             footerHeight: last ? below : 0,
             table: {
               start,
@@ -173,7 +184,7 @@ export class Pager {
         if (item.node.status === "ok" && item.node.block.type === "chart")
           item.height = Math.max(
             item.height,
-            areaHeight(draft.titleArea) - item.y - item.footerHeight,
+            areaHeight(draft.titleArea, draft.head) - item.y - item.footerHeight,
           );
     }
   }

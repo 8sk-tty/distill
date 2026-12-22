@@ -31,7 +31,7 @@ function writeAttributes(
 // useLayoutEffect warns on the server in React 18; effects do not run there anyway.
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-function normalizeTimeout(ms: number): number {
+export function normalizeTimeout(ms: number): number {
   return Number.isFinite(ms) && ms >= 0 ? ms : DEFAULT_READY_TIMEOUT_MS;
 }
 

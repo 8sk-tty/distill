@@ -64,9 +64,16 @@ export const KPI_MIN_WIDTH_PX = 144;
 export const KPI_GAP_PX = 8;
 
 export const TABLE_OMITTED_PX = 29;
+/** The CSV export bar over a table: a 44px button and its bottom padding. */
+export const TABLE_TOOLBAR_PX = 52;
 
 export const COVER_TITLE_PX = 56;
 export const COVER_LINE_PX = 32;
 /** Assumed font sizes of the cover title and meta lines, to estimate how they wrap. */
 export const COVER_TITLE_FONT_PX = 48;
 export const COVER_FONT_PX = 20;
+
+/** The control slot of a switch drawn on a slide, and the gap under it (the switch's own). */
+export const SWITCH_SLOT_PX = 45;
+export const SWITCH_GAP_PX = 12;
+export const SWITCH_CONTROL_PX = SWITCH_SLOT_PX + SWITCH_GAP_PX;

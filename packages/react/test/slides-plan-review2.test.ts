@@ -1,5 +1,6 @@
 /** Second review round: notes of sections and wrappers, breaks, wrapping, overlap after rendering. */
 import { describe, expect, test } from "bun:test";
+import { SWITCH_CONTROL_PX } from "../src/slides/plan/constants.ts";
 import { computedHeight, overflowAfterRender } from "../src/slides/plan/index.ts";
 import {
   codes,
@@ -162,7 +163,8 @@ describe("#5 breaks that do nothing in slides", () => {
     const inner = grid("g", [md("a", half), pageBreak("p"), md("b", half)]);
     const at = (children: Raw[]) =>
       plan(children, { heights: { a: 100, b: 100, c: 50 } }).slides[0]!.items[0]!.height;
-    expect(at([switchOf("sw", [inner])])).toBe(100);
+    // The switch's control keeps its own slot above the candidate (SL1b review #4).
+    expect(at([switchOf("sw", [inner])])).toBe(SWITCH_CONTROL_PX + 100);
     expect(at([stack("h", "horizontal", [inner, md("c")])])).toBe(100);
   });
 
