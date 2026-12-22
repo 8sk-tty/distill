@@ -1,0 +1,284 @@
+// mode="slides" on screen: keys, swipe, presenting, overview, speaker notes, editing and the
+// accessibility of all of them (m4.md 3.5).
+import { expect, test, type Page } from "@playwright/test";
+import { e2eUrl } from "../fixtures/samples.ts";
+
+const DOC_PATH = "/e2e-fixtures/slides-present.json";
+const ROOT = "[data-distill-ready]";
+const STAGE = "[data-distill-slide-box]";
+
+const markdown = (id: string, content: string) => ({ id, type: "markdown", props: { content } });
+
+const section = (id: string, title: string, children: object[], props?: object) => ({
+  id,
+  type: "section",
+  title,
+  ...(props ? { props } : {}),
+  children,
+});
+
+const DOC = {
+  version: "1",
+  meta: { title: "Slides present", locale: "ja" },
+  datasets: {},
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      section("s1", "概要", [markdown("m1", "一枚目")], { notes: "一行目のノート\n二行目のノート" }),
+      section(
+        "s2",
+        "考察",
+        [
+          {
+            id: "i1",
+            type: "insight",
+            props: {
+              summary: "要約の文章",
+              highlights: [{ text: "良い点の文章" }],
+              concerns: [{ text: "懸念の文章" }],
+            },
+          },
+        ],
+        { notes: "<b>タグは文字のまま</b>" },
+      ),
+      section("s3", "注意", [{ id: "c1", type: "callout", props: { body: "コールアウト本文" } }]),
+      section("s4", "四枚目", [markdown("m4", "四")]),
+      section("s5", "五枚目", [markdown("m5", "五")]),
+    ],
+  },
+};
+const COUNT = DOC.root.children.length;
+
+interface Parent {
+  startPresenting(): Promise<void>;
+  stopPresenting(): void;
+  goToSlide(index: number): void;
+}
+type Win = {
+  __distillParent: Parent;
+  __distill: { presentingChanges: boolean[] };
+};
+
+const changes = (page: Page) =>
+  page.evaluate(() => (window as unknown as Win).__distill.presentingChanges);
+
+/** No Fullscreen API at all, so presenting is the fixed overlay and Esc is an ordinary key. */
+const stubFullscreen = (page: Page) =>
+  page.addInitScript(() => {
+    for (const name of ["requestFullscreen", "webkitRequestFullscreen"]) {
+      Object.defineProperty(Element.prototype, name, { configurable: true, value: undefined });
+    }
+  });
+
+async function open(page: Page, options: Record<string, string | number> = {}, extra = "") {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
+  await page.goto(
+    e2eUrl("clean/pie-chart", { mode: "slides", rows: 30, ...options }) +
+      `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}${extra}`,
+  );
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+}
+
+const slideIs = (page: Page, index: number) =>
+  expect(page.locator(`${STAGE} [data-distill-slide="${index}"]`)).toBeAttached();
+
+const stage = (page: Page) => page.locator(STAGE);
+const button = (page: Page, name: string) =>
+  page.locator("[data-distill-slides]").getByRole("button", { name, exact: true });
+const presenting = (page: Page) => page.locator("[data-distill-presenting]");
+
+test("keys move between slides while focus is inside the renderer", async ({ page }) => {
+  await open(page);
+  // Focus outside: nothing happens.
+  await page.keyboard.press("ArrowRight");
+  await slideIs(page, 0);
+  await stage(page).focus();
+  for (const [key, index] of [
+    ["ArrowRight", 1],
+    ["PageDown", 2],
+    ["Space", 3],
+    ["ArrowLeft", 2],
+    ["PageUp", 1],
+    ["Shift+Space", 0],
+    ["End", COUNT - 1],
+    ["ArrowRight", COUNT - 1],
+    ["Home", 0],
+    ["ArrowLeft", 0],
+  ] as const) {
+    await page.keyboard.press(key);
+    await slideIs(page, index);
+  }
+});
+
+test("keys are ignored in inputs, contenteditable and with modifiers", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const root = document.querySelector("[data-distill-slides]")!;
+    const input = document.createElement("input");
+    input.id = "probe-input";
+    const editable = document.createElement("div");
+    editable.id = "probe-editable";
+    editable.contentEditable = "true";
+    editable.textContent = "text";
+    root.append(input, editable);
+  });
+  for (const selector of ["#probe-input", "#probe-editable"]) {
+    await page.locator(selector).focus();
+    for (const key of ["ArrowRight", "End", "Space", "f", "g", "n"]) {
+      await page.keyboard.press(key);
+    }
+    await slideIs(page, 0);
+    await expect(presenting(page)).toHaveCount(0);
+  }
+  await stage(page).focus();
+  await page.keyboard.press("Control+ArrowRight");
+  await page.keyboard.press("Alt+ArrowRight");
+  await slideIs(page, 0);
+});
+
+test("the buttons under the slide move and show the position", async ({ page }) => {
+  await open(page);
+  const position = page.locator("[data-distill-slide-position]");
+  await expect(position).toHaveText(`1 / ${COUNT}`);
+  await button(page, "次へ").click();
+  await slideIs(page, 1);
+  await expect(position).toHaveText(`2 / ${COUNT}`);
+  await button(page, "前へ").click();
+  await slideIs(page, 0);
+  // At the ends the button stays focusable and does nothing.
+  await button(page, "前へ").click({ force: true });
+  await slideIs(page, 0);
+});
+
+test("the button and F present and stop, and each change is reported once", async ({ page }) => {
+  await open(page);
+  await button(page, "発表").click();
+  await expect(presenting(page)).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await button(page, "発表を終了").click();
+  await expect(presenting(page)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expect(button(page, "発表")).toBeFocused();
+
+  await stage(page).focus();
+  await page.keyboard.press("f");
+  await expect(presenting(page)).toHaveCount(1);
+  await page.keyboard.press("f");
+  await expect(presenting(page)).toHaveCount(0);
+  await expect(stage(page)).toBeFocused();
+  expect(await changes(page)).toEqual([true, false, true, false]);
+});
+
+test("without fullscreen the handle presents as a fixed overlay and Esc stops", async ({ page }) => {
+  await stubFullscreen(page);
+  await open(page);
+  await page.evaluate(() => (window as unknown as Win).__distillParent.startPresenting());
+  await expect(presenting(page)).toHaveCSS("position", "fixed");
+  const box = (await presenting(page).boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box).toEqual({ x: 0, y: 0, width: viewport.width, height: viewport.height });
+  await expect(stage(page)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await slideIs(page, 1);
+  await page.keyboard.press("Escape");
+  await expect(presenting(page)).toHaveCount(0);
+
+  await page.evaluate(() => (window as unknown as Win).__distillParent.startPresenting());
+  await page.evaluate(() => (window as unknown as Win).__distillParent.stopPresenting());
+  await expect(presenting(page)).toHaveCount(0);
+  expect(await changes(page)).toEqual([true, false, true, false]);
+});
+
+test("leaving native fullscreen stops presenting", async ({ page }) => {
+  await open(page);
+  await button(page, "発表").click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(presenting(page)).toHaveCount(0);
+  expect(await changes(page)).toEqual([true, false]);
+});
+
+test("print renders none of the screen UI", async ({ page }) => {
+  await open(page, { target: "print" });
+  await expect(page.locator("[data-distill-slides-ui]")).toHaveCount(0);
+});
+
+const controls = (page: Page) => page.locator("[data-distill-slides-toolbar]");
+const present = (page: Page) =>
+  page.evaluate(() => (window as unknown as Win).__distillParent.startPresenting());
+
+test("while presenting the controls hide after 3 s and come back with the pointer", async ({
+  page,
+}) => {
+  await stubFullscreen(page);
+  await open(page);
+  await present(page);
+  await expect(controls(page)).toHaveCSS("opacity", "1");
+  await expect(controls(page)).toHaveCSS("opacity", "0", { timeout: 6000 });
+  // Hidden controls take no clicks: a tap at their place only shows them.
+  await expect(controls(page)).toHaveCSS("pointer-events", "none");
+  await page.mouse.move(100, 100);
+  await expect(controls(page)).toHaveCSS("opacity", "1");
+  await button(page, "次へ").click();
+  await slideIs(page, 1);
+  // Focus inside the controls keeps them.
+  await button(page, "次へ").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(button(page, "次へ")).toBeFocused();
+  await page.waitForTimeout(3500);
+  await expect(controls(page)).toHaveCSS("opacity", "1");
+  await button(page, "発表を終了").click();
+  await expect(presenting(page)).toHaveCount(0);
+  await expect(controls(page)).toHaveCSS("opacity", "1");
+});
+
+test("the overlay keeps Tab inside and focus stays in place on moves", async ({ page }) => {
+  await stubFullscreen(page);
+  await open(page);
+  await present(page);
+  const inside = () =>
+    page.evaluate(() => document.activeElement?.closest("[data-distill-slides]") != null);
+  for (const key of ["Tab", "Shift+Tab"]) {
+    for (let i = 0; i < 9; i++) {
+      await page.keyboard.press(key);
+      expect(await inside()).toBe(true);
+    }
+  }
+  await button(page, "次へ").focus();
+  await page.keyboard.press("Enter");
+  await slideIs(page, 1);
+  await expect(button(page, "次へ")).toBeFocused();
+  // Focus on something of the slide that leaves with it goes to the stage, so keys go on working.
+  await page.evaluate(() => {
+    const own = document.createElement("button");
+    own.id = "probe-in-slide";
+    document.querySelector("[data-distill-slide]")!.append(own);
+    own.focus();
+  });
+  await page.keyboard.press("ArrowRight");
+  await slideIs(page, 2);
+  await expect(stage(page)).toBeFocused();
+});
+
+test("the slide is labelled and a move is announced, not the first view", async ({ page }) => {
+  await open(page);
+  await expect(stage(page)).toHaveAttribute("role", "group");
+  await expect(stage(page)).toHaveAttribute("aria-roledescription", "スライド");
+  await expect(stage(page)).toHaveAttribute("aria-label", `スライド 1 / ${COUNT}: 1 概要`);
+  const live = page.locator("[data-distill-slides-live]");
+  await expect(live).toHaveAttribute("aria-live", "polite");
+  await expect(live).toHaveText("");
+  await button(page, "次へ").click();
+  await expect(live).toHaveText(`スライド 2 / ${COUNT}: 2 考察`);
+});
+
+test("every control is at least 44 by 44", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page);
+  for (const control of await controls(page).getByRole("button").all()) {
+    const box = (await control.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
+});

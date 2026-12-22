@@ -1,40 +1,90 @@
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
+import { useRenderContext } from "../renderer/context.ts";
+import { interpolate } from "../i18n/index.ts";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
+import { SlidesControllerContext } from "../renderer/slides-controller.ts";
+import { useSlidesDeck } from "./context.ts";
+import { clampSlide } from "./plan/index.ts";
 import { SLIDE_HEIGHT_PX, SLIDE_WIDTH_PX } from "./slide.tsx";
+import { slideTitle } from "./titles.ts";
 
-/** A slide scaled to the width of its place, 16:9 (screen only). */
+/**
+ * The place of the slide on screen: scaled to its width at 16:9, or, while presenting, a fixed layer
+ * over the whole viewport with the slide as large as fits. The same elements in both, so no block
+ * remounts. It carries the ARIA of the slide, and takes the focus when presenting starts.
+ */
 export function Scaled({ children }: { children: ReactNode }): ReactNode {
+  const controller = useContext(SlidesControllerContext);
+  const presenting = controller?.presenting ?? false;
+  const { messages } = useRenderContext();
+  const { plan, count, numbers } = useSlidesDeck();
+  const index = clampSlide(controller?.slide ?? 0, count);
+  const title = slideTitle(plan.slides[index]!, numbers, messages);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
-  const [scale, setScale] = useState(1);
+  const [view, setView] = useState({ scale: 1, left: 0, top: 0 });
   useIsomorphicLayoutEffect(() => {
     if (!box) return;
     const read = () => {
       // A hidden box keeps the last scale.
-      if (box.clientWidth > 0) setScale(box.clientWidth / SLIDE_WIDTH_PX);
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      if (width <= 0 || height <= 0) return;
+      if (!presenting) return setView({ scale: width / SLIDE_WIDTH_PX, left: 0, top: 0 });
+      const scale = Math.min(width / SLIDE_WIDTH_PX, height / SLIDE_HEIGHT_PX);
+      setView({
+        scale,
+        left: (width - SLIDE_WIDTH_PX * scale) / 2,
+        top: (height - SLIDE_HEIGHT_PX * scale) / 2,
+      });
     };
     read();
     if (typeof ResizeObserver !== "function") return;
     const observer = new ResizeObserver(read);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [box]);
+  }, [box, presenting]);
+  useIsomorphicLayoutEffect(() => {
+    if (presenting) box?.focus({ preventScroll: true });
+  }, [presenting, box]);
   return (
     <div
       ref={setBox}
-      className="ds:border ds:border-border"
-      style={{
-        position: "relative",
-        width: "100%",
-        aspectRatio: `${SLIDE_WIDTH_PX} / ${SLIDE_HEIGHT_PX}`,
-        overflow: "hidden",
-      }}
+      className={presenting ? undefined : "ds:border ds:border-border"}
+      role="group"
+      aria-roledescription={messages.slideRoleDescription}
+      aria-label={interpolate(title ? messages.slideLabel : messages.slideLabelUntitled, {
+        n: index + 1,
+        total: count,
+        title: title ?? "",
+      })}
+      tabIndex={-1}
+      data-distill-slide-box=""
+      data-distill-presenting={presenting ? "" : undefined}
+      style={
+        presenting
+          ? {
+              position: "fixed",
+              inset: 0,
+              zIndex: 2147483000,
+              overflow: "hidden",
+              background: "#000",
+            }
+          : {
+              position: "relative",
+              width: "100%",
+              aspectRatio: `${SLIDE_WIDTH_PX} / ${SLIDE_HEIGHT_PX}`,
+              overflow: "hidden",
+              // Vertical scrolling stays with the page; a horizontal swipe is ours.
+              touchAction: "pan-y pinch-zoom",
+            }
+      }
     >
       <div
         style={{
           position: "absolute",
-          left: 0,
-          top: 0,
-          transform: `scale(${scale})`,
+          left: view.left,
+          top: view.top,
+          transform: `scale(${view.scale})`,
           transformOrigin: "top left",
         }}
       >

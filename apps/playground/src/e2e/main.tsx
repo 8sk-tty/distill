@@ -84,8 +84,13 @@ declare global {
       cursorQueries: Record<string, RecordedCursorQuery[]>;
       /** Every edit the onBlockEdit host (editable=1) received; `ok` is false when it rejected. */
       edits: EditRecord[];
+      // Additive (M4)
+      /** Every value `onPresentingChange` reported, in order. */
+      presentingChanges: boolean[];
     };
     __distillParent?: {
+      startPresenting(): Promise<void> | undefined;
+      stopPresenting(): void;
       rerender(): void;
       setState(state: DistillState): void;
       renders(): number;
@@ -141,6 +146,7 @@ const probe: NonNullable<Window["__distill"]> = {
   // no prototype: a sourceKey such as `__proto__` is a plain key
   cursorQueries: Object.create(null) as Record<string, RecordedCursorQuery[]>,
   edits: [],
+  presentingChanges: [],
 };
 window.__distill = probe;
 // Only scenarios and docUrl pages record the readiness history; the plain page installs nothing extra.
@@ -286,6 +292,8 @@ function App({ loaded }: { loaded: Loaded }) {
   const handle = useRef<DistillHandle>(null);
   // oxlint-disable-next-line react/immutability -- e2e harness: publishes a handle on `window` for the tests
   window.__distillParent = {
+    startPresenting: () => handle.current?.startPresenting(),
+    stopPresenting: () => handle.current?.stopPresenting(),
     goToSlide: (index: number) => handle.current?.goToSlide(index),
     rerender: () => setRenders((n) => n + 1),
     setState,
@@ -312,6 +320,7 @@ function App({ loaded }: { loaded: Loaded }) {
       <ChartAdaptersContext.Provider value={adapters}>
         <DistillRenderer
           ref={handle}
+          onPresentingChange={(presenting) => probe.presentingChanges.push(presenting)}
           document={doc}
           mode={mode}
           target={target}
