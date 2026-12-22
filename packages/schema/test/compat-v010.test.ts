@@ -23,6 +23,12 @@ const added = Object.keys(manifest.clean).filter((name) => !IN_V010.includes(nam
 /** What an older parser may say about a newer document. */
 const ALLOWED = ["unknown_key", "unknown_block_type", "unknown_value"];
 
+/**
+ * More, for one sample: `columns` may place a sparkline by its key (v0.4). An older parser knows no such
+ * column, so it drops that one with a warning and keeps the rest of the table.
+ */
+const ALLOWED_IN: Record<string, string[]> = { "m4-sparklines": ["table_reference_removed"] };
+
 describe("v0.1.0 accepts the samples added since", () => {
   test("covers every sample added since v0.1.0", () => {
     expect(added).toEqual(
@@ -42,9 +48,10 @@ describe("v0.1.0 accepts the samples added since", () => {
     test(`clean/${name}: parses, with forward-compatibility warnings only`, () => {
       const input: unknown = JSON.parse(readFileSync(join(ROOT, "clean", `${name}.json`), "utf8"));
       const result = safeParseDocument(input);
+      const allowed = [...ALLOWED, ...(ALLOWED_IN[name] ?? [])];
       expect(result.success).toBe(true);
       expect(
-        result.diagnostics.filter((d) => d.severity !== "warning" || !ALLOWED.includes(d.code)),
+        result.diagnostics.filter((d) => d.severity !== "warning" || !allowed.includes(d.code)),
       ).toEqual([]);
     });
   }

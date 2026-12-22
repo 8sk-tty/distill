@@ -1,5 +1,31 @@
 # @8sk-tty/distill
 
+## 0.4.0
+
+### Minor Changes
+
+- 2c4aed7: v0.4。スライドを足す。3 パッケージは固定グループで同じ 0.4.0 になる。
+  
+  - スライド（`mode="slides"`）: 16:9 の 1 枚に自動で分け、入りきらない中身は「続き」へ送る。発表（全画面、キー、スワイプ、発表者ノート、一覧）、テンプレート 4 種（`layout.slides.template`）、`target="print"` と Ctrl+P で 1 枚 = 1 ページ
+  - `DistillRenderer`: `pagePreview`（A4 の改ページ表示）、`onPresentingChange`、`state.slide`、`DistillHandle` の `startPresenting()` / `stopPresenting()` / `goToSlide()`
+  - 目次（`report.toc` / `tocDepth`）。画面ではリンク、印刷ではページ番号なし
+  - チャート: scatter（バブル）/ heatmap / funnel / waterfall。率と累計は文書に書いた値を出す
+  - テーブル: 行ごとのスパークライン（`sparklines`）
+  
+  動かすときに気をつけること。
+  
+  - `minRenderer: "0.4.0"` を、v0.4 の機能を使う文書に書くことを勧める。`distill validate` の助言は、v0.4 の機能を見ない
+  - `mode="slides"` は、0.3 までの「report として描いて `unsupported_mode` を出す」動きから、スライドの描画に変わる。`unsupported_mode` は型に残るが、もう出ない
+  - `scatter` / `heatmap` / `funnel` / `waterfall` は、代替表示から実際の描画に変わる。0.3 の厳格モードを通っていた文書も、必要な列が無い・型が合わない（`chart_props_invalid`）、種類に合わない指定がある（`chart_option_ignored`）と落ちることがある
+  - schema の診断に `sparkline_invalid` が増えた。厳格モードではエラー、寛容な検証では警告
+  - `RendererDiagnosticCode` が増えた（`slide_block_overflow`・`slide_template_ignored`・`chart_adapter_error`・`chart_option_unsupported`）。コードで網羅する分岐には既定の枝を置く
+  - スライドを Ctrl+P で印刷する間だけ、Renderer を包むホストの要素の margin と padding を 0 にする
+
+### Patch Changes
+
+- Updated dependencies [2c4aed7]
+  - @8sk-tty/distill-schema@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes

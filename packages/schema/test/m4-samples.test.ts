@@ -57,12 +57,13 @@ const rowsOf = (d: Doc, id: string) => {
 };
 
 describe("M4 samples", () => {
-  test("every M4 sample is listed in the manifest, as pending", () => {
+  // The flags were cleared when the packages went to 0.4.0, so the manifest loops now cover these samples.
+  test("every M4 sample is listed in the manifest and no longer pending", () => {
     for (const name of M4) {
       expect(Object.keys(all.clean)).toContain(name);
-      expect(all.clean[name]?.pending).toBe(true);
-      expect(isPending(all, `clean/${name}`)).toBe(true);
-      expect(Object.keys(withoutPending(all).clean)).not.toContain(name);
+      expect(all.clean[name]?.pending).toBeUndefined();
+      expect(isPending(all, `clean/${name}`)).toBe(false);
+      expect(Object.keys(withoutPending(all).clean)).toContain(name);
     }
   });
 
