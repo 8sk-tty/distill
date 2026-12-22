@@ -319,7 +319,9 @@ export type RendererDiagnosticCode =
   | "cursor_repeated" // the resolver returned a cursor that repeats any earlier cursor in the chain
   | "edit_handler_missing" // `editable` without `onBlockEdit`
   | "slide_block_overflow" // a block taller than a slide
-  | "slide_template_ignored"; // `layout.slides.template` that does not fit its blocks
+  | "slide_template_ignored" // `layout.slides.template` that does not fit its blocks
+  | "chart_adapter_error" // the chart adapter threw, or its colours could not be resolved → fallback
+  | "chart_option_unsupported"; // an option or mark the chart adapter cannot draw → ignored
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
   code: RendererDiagnosticCode;

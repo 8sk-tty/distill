@@ -90,9 +90,8 @@ const EXTRA_FIELDS = [
   "percentField",
 ] as const;
 
-// TODO(parent): add the two codes to `RendererDiagnosticCode` (types.ts is owned by another task) and drop the casts.
-const ADAPTER_ERROR = "chart_adapter_error" as RendererDiagnosticCode;
-const OPTION_UNSUPPORTED = "chart_option_unsupported" as RendererDiagnosticCode;
+const ADAPTER_ERROR: RendererDiagnosticCode = "chart_adapter_error";
+const OPTION_UNSUPPORTED: RendererDiagnosticCode = "chart_option_unsupported";
 
 /** Props the adapter is not asked about: the data fields, what the Renderer draws itself, and the planned marks. */
 const NOT_ADAPTER_OPTIONS = new Set([
