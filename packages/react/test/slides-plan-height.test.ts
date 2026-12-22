@@ -17,8 +17,8 @@ describe("computed heights", () => {
     const chart = {
       id: "c",
       type: "chart",
-      data: { dataset: "d" },
-      props: { kind: "bar", x: { field: "n" }, series: [{ field: "n" }] },
+      dataset: "d",
+      props: { chartType: "bar", x: "n", series: [{ field: "n" }] },
     };
     expect(heightOf(chart)).toBe(320);
   });
@@ -43,7 +43,7 @@ describe("computed heights", () => {
     const insight = {
       id: "i",
       type: "insight",
-      props: { summary: "s", highlights: ["h".repeat(500)], concerns: ["c"] },
+      props: { summary: "s", highlights: [{ text: "h".repeat(500) }], concerns: [{ text: "c" }] },
     };
     expect(heightOf(insight)).toBe(34 + 26);
   });
@@ -71,7 +71,7 @@ describe("computed heights", () => {
   });
 
   test("other blocks use layout.minHeight, else 240", () => {
-    const custom = { id: "x", type: "custom", props: { name: "n" } };
+    const custom = { id: "x", type: "custom", name: "n" };
     expect(heightOf(custom)).toBe(240);
     expect(heightOf({ ...custom, layout: { minHeight: 90 } })).toBe(90);
   });

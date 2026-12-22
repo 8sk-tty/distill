@@ -1,0 +1,85 @@
+// Local input and output types of the slide plan. Nothing here is part of the public API.
+import type { BlockNode, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
+
+export type SlideTemplate = "cover" | "hero" | "two-column" | "kpi-chart";
+
+/** What the data layer knows about a table once its rows have settled. */
+export interface TableFacts {
+  /** Rows drawn, display entries included (`groupBy` headings). */
+  rows: number;
+  /** Rows cut by `print.maxRows`; shown as 「他 N 件」 on the last slide. */
+  omitted: number;
+  /** A bound filter is on: the total row is hidden (D-5). */
+  filtered: boolean;
+}
+
+/** Heights read from the DOM. `undefined` (or no function) → the computed height. */
+export interface Measure {
+  block?(node: BlockNode, widthPx: number): number | undefined;
+  heading?(section: OkBlockNode, widthPx: number): number | undefined;
+}
+
+export interface PlanInput {
+  document: Pick<ParsedDocument, "meta" | "root">;
+  /** `DistillState.switch`: switch block id → chosen candidate. */
+  selection?: Readonly<Record<string, string>>;
+  /** By block id. `undefined`: not loaded (failed), planned at the fallback height and never split. */
+  tables?(blockId: string): TableFacts | undefined;
+  measure?: Measure;
+}
+
+export interface SlideDiagnostic {
+  code: "slide_block_overflow" | "slide_template_ignored";
+  severity: "warning";
+  category: "semantic";
+  path: (string | number)[];
+  message: string;
+  blockId?: string;
+}
+
+/** The part of a split table that one slide shows. */
+export interface TableSlice {
+  /** Row entries `[start, end)`. */
+  start: number;
+  end: number;
+  last: boolean;
+  showTotal: boolean;
+  /** The table has a total row that a filter hides. */
+  totalHidden: boolean;
+  /** Omitted rows to announce (0 except on the last slide). */
+  omitted: number;
+}
+
+export interface PlannedItem {
+  /** The block to draw; for a switch, its selected candidate. */
+  node: BlockNode;
+  /** Position in the content area. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Nested sections whose headings are drawn above this item's row, outermost first. */
+  headings: OkBlockNode[];
+  table?: TableSlice;
+  /** Does not fit in the content area; it is clipped. */
+  overflow?: boolean;
+}
+
+export interface PlannedSlide {
+  /** Index of the group (top-level section, or run of blocks outside sections). */
+  group: number;
+  section?: OkBlockNode;
+  /** Set on the slide the template draws (the group's first). */
+  template?: SlideTemplate;
+  /** 1-based, within the group; `total > 1` → the title gets 「続き part/total」 from the renderer. */
+  part: number;
+  total: number;
+  /** False on a cover: the content starts where the title area would. */
+  titleArea: boolean;
+  items: PlannedItem[];
+}
+
+export interface SlidePlan {
+  slides: PlannedSlide[];
+  diagnostics: SlideDiagnostic[];
+}

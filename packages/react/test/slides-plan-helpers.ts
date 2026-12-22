@@ -1,4 +1,5 @@
-import { parseDocument, type ParsedDocument } from "@8sk-tty/distill-schema";
+import { defineSchemaBlock, parseDocument, type ParsedDocument } from "@8sk-tty/distill-schema";
+import { z } from "zod";
 import { planSlides, type PlanInput, type SlidePlan } from "../src/slides/plan/index.ts";
 
 export type Raw = Record<string, unknown>;
@@ -30,11 +31,11 @@ export const stack = (
 ): Raw => box("stack", id, children, { props: { direction }, ...extra });
 export const switchOf = (id: string, children: Raw[], extra: Extra = {}): Raw =>
   box("switch", id, children, { props: { control: "tabs" }, ...extra });
-export const pageBreak = (id: string): Raw => ({ id, type: "page_break", props: {} });
+export const pageBreak = (id: string): Raw => ({ id, type: "page_break" });
 export const table = (id: string, extra: Extra = {}, props: Raw = {}): Raw => ({
   id,
   type: "table",
-  data: { dataset: "d" },
+  dataset: "d",
   props,
   ...extra,
 });
@@ -45,15 +46,19 @@ export const kpis = (id: string, count: number, extra: Extra = {}): Raw => ({
   ...extra,
 });
 
+const custom = defineSchemaBlock({ name: "n", props: z.unknown() });
+
 export const parse = (children: Raw[]): ParsedDocument =>
-  parseDocument({
-    version: "1",
-    meta: { title: "Deck" },
-    datasets: {
-      d: { type: "inline", columns: [{ key: "n", type: "number", label: "N" }], rows: [{ n: 1 }] },
-    },
-    root: { id: "root", type: "grid", children },
-  });
+  parseDocument(buildDocument(children), { blocks: [custom] });
+
+const buildDocument = (children: Raw[]) => ({
+  version: "1",
+  meta: { title: "Deck" },
+  datasets: {
+    d: { type: "inline", columns: [{ key: "n", type: "number", label: "N" }], rows: [{ n: 1 }] },
+  },
+  root: { id: "root", type: "grid", children },
+});
 
 export interface Options extends Omit<PlanInput, "document" | "measure"> {
   /** Block id → measured height. Blocks not listed use the computed height. */
