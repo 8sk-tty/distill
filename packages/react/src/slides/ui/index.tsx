@@ -37,6 +37,11 @@ export function SlidesUi(): ReactNode {
           presenting={controller.presenting}
           barHeight={barHeight}
           onChoose={(slide) => {
+            // Closed all the same when a draft holds the deck: the panel would cover the focused form.
+            if (slide !== index && holdDraft()) {
+              controller.setPanel("overview", false);
+              return;
+            }
             // The slide first: the panel gives the focus to its button if it still holds it.
             controller.rootRef.current
               ?.querySelector<HTMLElement>("[data-distill-slide-box]")

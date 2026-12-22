@@ -383,6 +383,15 @@ test.describe("on a phone", () => {
     await slideIs(page, 0);
   });
 
+  test("an unsaved draft holds a swipe", async ({ page }) => {
+    await open(page, {}, "&editable=1");
+    // In the notes: a drag that starts inside a form is ignored whatever the draft.
+    const field = await draftInNotes(page);
+    await stage(page).scrollIntoViewIfNeeded();
+    await drag(page, -120, 10);
+    await heldAt(page, field, "ノートの下書き", 1);
+  });
+
   test("a swipe also moves while presenting", async ({ page }) => {
     await stubFullscreen(page);
     await open(page);
@@ -602,6 +611,81 @@ test("an unsaved draft holds the toolbar's moves and the closing of the notes", 
   const inNotes = notesPanel(page).locator(`${form} textarea`).nth(1);
   await inNotes.fill("ノートの下書き");
   await blocked(inNotes, "ノートの下書き", 1);
+});
+
+/** Types into the form of the callout, the third slide, and leaves it unconfirmed. */
+async function draftOnSlide(page: Page) {
+  await stubFullscreen(page);
+  await open(page, {}, "&editable=1");
+  await goTo(page, 2);
+  await stage(page).locator(editButton).click();
+  const field = stage(page).locator(`${form} textarea`);
+  await field.fill("下書き");
+  return field;
+}
+
+/** Types into the notes form of the second slide, and leaves it unconfirmed. */
+async function draftInNotes(page: Page) {
+  await goTo(page, 1);
+  await button(page, "ノート").click();
+  await notesPanel(page).locator(editButton).click();
+  const field = notesPanel(page).locator(`${form} textarea`).nth(1);
+  await field.fill("ノートの下書き");
+  return field;
+}
+
+async function heldAt(page: Page, field: Locator, text: string, index: number) {
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(text);
+  await slideIs(page, index);
+}
+
+test("an unsaved draft holds the slide keys", async ({ page }) => {
+  const field = await draftOnSlide(page);
+  const keys = [
+    "ArrowRight",
+    "ArrowLeft",
+    "PageDown",
+    "PageUp",
+    "Home",
+    "End",
+    "Space",
+    "Shift+Space",
+  ];
+  for (const key of keys) {
+    // From the slide itself, outside the form.
+    await stage(page).press(key);
+    await heldAt(page, field, "下書き", 2);
+  }
+});
+
+test("an unsaved draft holds F", async ({ page }) => {
+  const field = await draftOnSlide(page);
+  await stage(page).press("f");
+  await heldAt(page, field, "下書き", 2);
+  await expect(presenting(page)).toHaveCount(0);
+});
+
+test("Esc leaves the notes open while they hold an unsaved draft", async ({ page }) => {
+  await open(page, {}, "&editable=1");
+  const field = await draftInNotes(page);
+  await button(page, "一覧").press("Escape");
+  await expect(notesPanel(page)).toHaveCount(1);
+  await heldAt(page, field, "ノートの下書き", 1);
+});
+
+test("an unsaved draft holds the choice of another slide in the overview", async ({ page }) => {
+  const field = await draftOnSlide(page);
+  // The slide already shown takes nothing away: the overview just closes.
+  await button(page, "一覧").click();
+  await choices(page).nth(2).click();
+  await expect(overview(page)).toHaveCount(0);
+  await expect(field).toHaveValue("下書き");
+
+  await button(page, "一覧").click();
+  await choices(page).nth(4).click();
+  await expect(overview(page)).toHaveCount(0);
+  await heldAt(page, field, "下書き", 2);
 });
 
 const overview = (page: Page) => page.locator("[data-distill-slide-overview]");

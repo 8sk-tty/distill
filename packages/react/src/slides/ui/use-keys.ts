@@ -27,22 +27,26 @@ export function useSlideKeys(
       const action = keyAction(event, keyContext(element));
       if (!action) return;
       const index = clampSlide(now.slide, total);
+      // A move that stays where it is takes no form away.
+      const move = (to: number) => {
+        if (clampSlide(to, total) === index || !holdDraft()) now.goToSlide(to);
+      };
       switch (action) {
         case "next":
-          now.goToSlide(index + 1);
+          move(index + 1);
           break;
         case "prev":
-          now.goToSlide(index - 1);
+          move(index - 1);
           break;
         case "first":
-          now.goToSlide(0);
+          move(0);
           break;
         case "last":
-          now.goToSlide(total - 1);
+          move(total - 1);
           break;
         case "present":
           if (now.presenting) now.stopPresenting();
-          else void now.startPresenting();
+          else if (!holdDraft()) void now.startPresenting();
           break;
         case "overview":
           now.setPanel("overview", !now.panels.overview);
@@ -52,8 +56,9 @@ export function useSlideKeys(
           break;
         case "escape":
           if (now.panels.overview) now.setPanel("overview", false);
-          else if (now.panels.notes) now.setPanel("notes", false);
-          else if (now.presenting) now.stopPresenting();
+          else if (now.panels.notes) {
+            if (!holdDraft()) now.setPanel("notes", false);
+          } else if (now.presenting) now.stopPresenting();
           else return;
           break;
       }

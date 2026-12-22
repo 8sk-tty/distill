@@ -1,29 +1,28 @@
-// A move, presenting or closing the notes would take an edit form away and lose what was typed in it
-// (M4 assumption A-15). The form says nothing about its draft in the DOM, so the text each field had when
-// the focus first came to its form is what it is compared with.
-import { useEffect, useState } from "react";
+// A reader's move, presenting or closing the notes would take an edit form away and lose what was typed
+// in it (M4 assumption A-15). The form says nothing about its draft in the DOM, so the text each field had
+// when the focus first came to its form is what it is compared with.
+import { useCallback, useEffect } from "react";
 
 const FORM = "form[data-distill-edit-form]";
 
-/** The returned function focuses the first changed field of the deck's forms; false when there is none. */
+// By field, not by deck: the swipe on the slide asks from outside the component that records them.
+const opened = new WeakMap<HTMLTextAreaElement, string>();
+
+/** Focuses the first changed field of the deck's forms; false when there is none. */
+export function holdDraft(deck: Element | null | undefined): boolean {
+  const fields = deck?.querySelectorAll<HTMLTextAreaElement>(`${FORM} textarea`) ?? [];
+  for (const field of fields) {
+    const before = opened.get(field);
+    if (before === undefined || field.value === before) continue;
+    // Never hidden behind a preview tab: slides on screen always lay the form out wide.
+    field.focus();
+    return true;
+  }
+  return false;
+}
+
+/** Records the text of the deck's forms, and returns `holdDraft` for this deck. */
 export function useDraftGuard(deck: () => Element | null | undefined): () => boolean {
-  const [{ opened, hold }] = useState(() => {
-    const texts = new WeakMap<HTMLTextAreaElement, string>();
-    return {
-      opened: texts,
-      hold(): boolean {
-        const fields = deck()?.querySelectorAll<HTMLTextAreaElement>(`${FORM} textarea`) ?? [];
-        for (const field of fields) {
-          const before = texts.get(field);
-          if (before === undefined || field.value === before) continue;
-          // Never hidden behind a preview tab: slides on screen always lay the form out wide.
-          field.focus();
-          return true;
-        }
-        return false;
-      },
-    };
-  });
   useEffect(() => {
     const root = deck();
     if (!root) return;
@@ -35,6 +34,6 @@ export function useDraftGuard(deck: () => Element | null | undefined): () => boo
     };
     root.addEventListener("focusin", onFocus);
     return () => root.removeEventListener("focusin", onFocus);
-  }, [deck, opened]);
-  return hold;
+  }, [deck]);
+  return useCallback(() => holdDraft(deck()), [deck]);
 }
