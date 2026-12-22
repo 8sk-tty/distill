@@ -1,34 +1,34 @@
 /**
- * The one pending jump of a table of contents. A newer choice, a document with other content or
- * unmounting cancels it. A host may pass an equal document as a new object on every render, so a new
- * identity alone cancels nothing.
+ * The one pending jump of a table of contents. A newer choice or unmounting cancels it, and so does a
+ * document in which the chosen section no longer has the same DOM id. Any other new document leaves it
+ * waiting. The cancels run in layout effects, so no frame can run between a replacing commit and them.
  */
-import type { ParsedDocument } from "@8sk-tty/distill-schema";
-import { useEffect, useRef } from "react";
-import { stableStringify } from "../renderer/state.ts";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { jumpWhenOpen } from "./jump.ts";
 
+// useLayoutEffect warns on the server in React 18; effects do not run there anyway.
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
 export function useTocJump(
-  document: ParsedDocument,
-): (root: Pick<Document, "getElementById">, domId: string | undefined) => void {
-  const pending = useRef<{ document: ParsedDocument; cancel: () => void } | undefined>(undefined);
-  useEffect(() => {
+  blockDomId: (sectionId: string) => string | undefined,
+): (root: Pick<Document, "getElementById">, sectionId: string) => void {
+  const pending = useRef<{ sectionId: string; domId: string; cancel: () => void } | undefined>(
+    undefined,
+  );
+  useIsomorphicLayoutEffect(() => {
     const jump = pending.current;
-    if (!jump || jump.document === document) return;
-    // Compared only while a jump waits: serialising a large document is not free.
-    if (stableStringify(jump.document) === stableStringify(document)) jump.document = document;
-    else {
-      jump.cancel();
-      pending.current = undefined;
-    }
-  }, [document]);
-  useEffect(() => () => pending.current?.cancel(), []);
-  return (root, domId) => {
+    if (!jump || blockDomId(jump.sectionId) === jump.domId) return;
+    jump.cancel();
+    pending.current = undefined;
+  }, [blockDomId]);
+  useIsomorphicLayoutEffect(() => () => pending.current?.cancel(), []);
+  return (root, sectionId) => {
     pending.current?.cancel();
+    const domId = blockDomId(sectionId);
     if (domId === undefined) return;
     const done = () => {
       pending.current = undefined;
     };
-    pending.current = { document, cancel: jumpWhenOpen(root, domId, done) };
+    pending.current = { sectionId, domId, cancel: jumpWhenOpen(root, domId, done) };
   };
 }

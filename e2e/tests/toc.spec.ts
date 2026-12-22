@@ -9,7 +9,7 @@ import { SAMPLES_DIR } from "../fixtures/samples.ts";
 declare global {
   interface Window {
     /** `apps/playground/src/e2e/toc-host.tsx`. */
-    tocHost: { allow(): void; replaceDocument(): void };
+    tocHost: { allow(): void; replaceDocument(): void; onCommit?: () => void };
   }
 }
 
@@ -194,16 +194,29 @@ test("axe: the report with its table of contents has no WCAG 2.1 A/AA violations
   expect(results.passes.length).toBeGreaterThan(0);
 });
 
-async function openHost(page: Page, host: "late" | "veto" | "shadow" | "rebuild"): Promise<void> {
+type Host = "late" | "slow" | "veto" | "shadow" | "rebuild" | "stamp" | "bigint";
+
+async function openHost(page: Page, host: Host): Promise<void> {
   await open(page, `/toc-host.html?host=${host}`);
 }
 
-/** Longer than a late host takes and than a pending jump waits (30 frames). */
-const outlastJump = (page: Page) =>
+const frames = (page: Page) =>
   page.evaluate(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    for (let i = 0; i < 40; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
   });
+
+/**
+ * Lets a late host apply its change, then moves the page's clock past the longest a pending jump
+ * waits (`DEFAULT_READY_TIMEOUT_MS`, 10s).
+ */
+async function outlastJump(page: Page): Promise<void> {
+  await page.waitForTimeout(300);
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    performance.now = () => now() + 10_000;
+  });
+  await frames(page);
+}
 
 test("a late host: the jump scrolls once the section is open", async ({ page }) => {
   await openHost(page, "late");
@@ -260,26 +273,74 @@ test("a newer choice replaces the pending jump", async ({ page }) => {
   await expect(heading(page, "1.1 Plain child")).toBeFocused();
 });
 
-test("a host that rebuilds the same document on every render: the jump still works", async ({
+for (const [host, what] of [
+  ["rebuild", "a host that rebuilds the same document on every render"],
+  ["stamp", "a host that stamps meta.generatedAt on every render"],
+  ["bigint", "a custom block with a BigInt prop, rebuilt on every render"],
+] as const) {
+  test(`${what}: the jump still works`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await openHost(page, host);
+    await entry(page, "2 Last").click();
+    await expect(heading(page, "2 Last")).toBeFocused();
+    await expect(heading(page, "2 Last")).toBeInViewport();
+    expect(errors).toEqual([]);
+  });
+}
+
+test("a slow host: the jump still happens when the section opens after many frames", async ({
   page,
 }) => {
-  await openHost(page, "rebuild");
+  await openHost(page, "slow");
   await entry(page, "2 Last").click();
   await expect(heading(page, "2 Last")).toBeFocused();
   await expect(heading(page, "2 Last")).toBeInViewport();
 });
 
-test("a new document cancels the pending jump", async ({ page }) => {
+test("a document that moves the chosen section cancels the pending jump", async ({ page }) => {
   await openHost(page, "late");
   await page.evaluate(() => {
     const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-distill-toc] button")];
     buttons.find((b) => b.textContent === "2 Last")?.click();
     window.tocHost.replaceDocument();
   });
-  await expect(page.getByRole("button", { name: "2 Last", expanded: true })).toHaveCount(1);
-  await outlastJump(page);
-  await expect(heading(page, "2 Last")).not.toBeFocused();
+  // "Other" is section 2 now, so "Last" is section 3.
+  await expect(page.getByRole("button", { name: "3 Last", expanded: true })).toHaveCount(1);
+  await frames(page);
+  await expect(heading(page, "3 Last")).not.toBeFocused();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("a frame right after the replacing commit does not focus the section now in that place", async ({
+  page,
+}) => {
+  await openHost(page, "veto");
+  // Frames run by hand, one of them between the commit and its passive effects.
+  await page.evaluate(() => {
+    const queue = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    window.requestAnimationFrame = (run) => {
+      queue.set(++id, run);
+      return id;
+    };
+    window.cancelAnimationFrame = (handle) => void queue.delete(handle);
+    (window as unknown as { dueFrames: () => void }).dueFrames = () => {
+      const due = [...queue.values()];
+      queue.clear();
+      for (const run of due) run(performance.now());
+    };
+  });
+  await entry(page, "2 Last").click();
+  await page.evaluate(() => {
+    window.tocHost.onCommit = () => {
+      window.tocHost.onCommit = undefined;
+      (window as unknown as { dueFrames: () => void }).dueFrames();
+    };
+    window.tocHost.replaceDocument();
+  });
+  await expect(heading(page, "2 Other")).toHaveCount(1);
+  await expect(heading(page, "2 Other")).not.toBeFocused();
 });
 
 test("inside a shadow root the jump still scrolls and focuses", async ({ page }) => {

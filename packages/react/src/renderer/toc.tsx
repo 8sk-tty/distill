@@ -54,7 +54,7 @@ function TocList({
 export function ScreenToc(): ReactNode {
   const ctx = useRenderContext();
   const items = useTocItems();
-  const jumpTo = useTocJump(ctx.document);
+  const jumpTo = useTocJump(ctx.blockDomId);
   if (items.length === 0) return null;
   return (
     <nav data-distill-toc="" className="ds:mb-6" aria-label={ctx.messages.tocTitle}>
@@ -66,7 +66,7 @@ export function ScreenToc(): ReactNode {
             onClick={(event) => {
               const root = event.currentTarget.getRootNode() as Document | ShadowRoot;
               openSectionPath(ctx, item.id);
-              jumpTo(root, ctx.blockDomId(item.id));
+              jumpTo(root, item.id);
             }}
           >
             {item.label}

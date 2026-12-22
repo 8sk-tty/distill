@@ -1,11 +1,11 @@
 /**
  * The wait of a table of contents jump: scroll to and focus a section's heading once the section is
- * drawn open. A controlled host may apply the opening late, or never, so the wait is bounded by animation
- * frames like the insight jump (`blocks/insight/reveal.ts`): after `MAX_REVEAL_FRAMES` it gives up, and no
- * later change moves the page.
+ * drawn open. It looks once per animation frame. A controlled host may apply the opening late, or never, so
+ * the wait is bounded by elapsed time: `DEFAULT_READY_TIMEOUT_MS` after the press it gives up, and no later
+ * change moves the page. The host's `readyTimeout` is not used: 0 would give up on every late host.
  */
-import { MAX_REVEAL_FRAMES } from "../blocks/insight/reveal.ts";
 import { focusSectionHeading } from "../containers/section-jump.ts";
+import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 
 /** A closed ancestor mounts nothing, so only the section's own toggle is left to read. */
 function isDrawnOpen(frame: Element): boolean {
@@ -23,16 +23,20 @@ export function jumpWhenOpen(
   onEnd: () => void,
 ): () => void {
   let request = 0;
-  const attempt = (framesLeft: number): void => {
-    const frame = root.getElementById(domId);
-    if (frame && isDrawnOpen(frame)) focusSectionHeading(frame);
-    else if (framesLeft > 0) {
-      request = requestAnimationFrame(() => attempt(framesLeft - 1));
-      return;
+  const deadline = performance.now() + DEFAULT_READY_TIMEOUT_MS;
+  const attempt = (): void => {
+    // Time first: frames stop in a background tab, and the first one back may be long after.
+    if (performance.now() < deadline) {
+      const frame = root.getElementById(domId);
+      if (!frame || !isDrawnOpen(frame)) {
+        request = requestAnimationFrame(attempt);
+        return;
+      }
+      focusSectionHeading(frame);
     }
     onEnd();
   };
   // From the next frame: a synchronous host has committed the opening by then.
-  request = requestAnimationFrame(() => attempt(MAX_REVEAL_FRAMES));
+  request = requestAnimationFrame(attempt);
   return () => cancelAnimationFrame(request);
 }
