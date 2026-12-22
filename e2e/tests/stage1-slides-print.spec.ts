@@ -49,19 +49,46 @@ const DOC = {
   },
 };
 
-test("charts on a printed slide stay inside their cells", async ({ page }) => {
+/** The A4 content box the printed charts are sized for (CONTENT_WIDTH_PX in the library). */
+const PAPER_WIDTH = 702;
+
+test("charts on a printed slide stay inside their cells at paper width", async ({ page }) => {
   await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
-  const url = e2eUrl("clean/pie-chart", { mode: "slides", target: "print" });
+  const url = e2eUrl("clean/pie-chart", { mode: "slides", target: "print", width: PAPER_WIDTH });
   await page.goto(`${url}&docUrl=${encodeURIComponent(DOC_PATH)}`);
-  await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
-  const charts = page.locator("[data-distill-root] svg.recharts-surface");
+  const root = page.locator("[data-distill-root]");
+  await expect(root).toHaveAttribute("data-distill-ready", "true");
+  expect((await root.boundingBox())!.width).toBe(PAPER_WIDTH);
+  const charts = root.locator("svg.recharts-surface");
   await expect(charts).toHaveCount(8);
-  const overflow = await charts.evaluateAll((all) =>
+  const boxes = await charts.evaluateAll((all) =>
     all.map((svg) => {
       const frame = svg.closest("[data-distill-block]") as HTMLElement;
       const cell = frame.parentElement as HTMLElement;
-      return Math.round(svg.getBoundingClientRect().right - cell.getBoundingClientRect().right);
+      const page = svg.closest("[data-distill-root]") as HTMLElement;
+      const box = svg.getBoundingClientRect();
+      return {
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom,
+        pastCell: box.right - cell.getBoundingClientRect().right,
+        pastRoot: box.right - page.getBoundingClientRect().right,
+      };
     }),
   );
-  expect(Math.max(...overflow)).toBeLessThanOrEqual(0);
+  expect(Math.max(...boxes.map((b) => Math.round(b.pastCell)))).toBeLessThanOrEqual(0);
+  expect(Math.max(...boxes.map((b) => Math.round(b.pastRoot)))).toBeLessThanOrEqual(0);
+  const overlapping = boxes.flatMap((a, i) =>
+    boxes
+      .slice(i + 1)
+      .filter(
+        (b) =>
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5,
+      ),
+  );
+  expect(overlapping).toEqual([]);
 });
