@@ -1,0 +1,6 @@
+/*
+ * Print rules for the page preview (m4.md, pagePreview). Owner: the M4 report task.
+ * Empty until then. Keep every rule inside @layer distill.base and under .ds-root (ADR 0003).
+ */
+@layer distill.base {
+}
