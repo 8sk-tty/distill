@@ -34,12 +34,26 @@ function rowHeight(row: string, width: number): number {
   return MD_ROW_PX + text - SMALL_LINE_PX;
 }
 
-function partsOf(markdown: string, width: number): Part[] {
-  const lines = markdown.split("\n").map((l) => l.trim());
+export interface MarkdownStyle {
+  fontPx: number;
+  linePx: number;
+  /** The `headingsAsParagraph` variant (callouts). */
+  headingsAsParagraph?: boolean;
+}
+
+const BODY: MarkdownStyle = { fontPx: BODY_FONT_PX, linePx: BODY_LINE_PX };
+
+/** Two trailing spaces, or a backslash: the line ends here (`<br>`). */
+const HARD_BREAK = /( {2}|\\)\r?$/;
+
+function partsOf(markdown: string, width: number, style: MarkdownStyle): Part[] {
+  const raw = markdown.split("\n");
+  const hard = raw.map((l) => HARD_BREAK.test(l));
+  const lines = raw.map((l, i) => (hard[i] ? l.replace(/\\\r?$/, "") : l).trim());
   const parts: Part[] = [];
-  const body = (text: string) => textHeight([text], width, BODY_FONT_PX, BODY_LINE_PX);
-  /** The paragraph or list item that following lines continue. */
-  let open: { part: Part; text: string } | undefined;
+  const body = (text: string) => textHeight([text], width, style.fontPx, style.linePx);
+  /** The paragraph or list item that following lines continue; one segment per drawn line break. */
+  let open: { part: Part; segments: string[]; broken: boolean } | undefined;
   const add = (kind: Part["kind"], height: number, top = 8, bottom = 8) => {
     const part = { kind, height, top, bottom };
     parts.push(part);
@@ -49,7 +63,7 @@ function partsOf(markdown: string, width: number): Part[] {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     const fence = FENCE.exec(line)?.[1];
-    const level = HEADING.exec(line)?.[1]!.length;
+    const level = style.headingsAsParagraph ? undefined : HEADING.exec(line)?.[1]!.length;
     if (fence) {
       // Every line up to the closing fence (or the end) is code, blank and "#" lines included.
       const code: string[] = [];
@@ -67,18 +81,24 @@ function partsOf(markdown: string, width: number): Part[] {
       add("heading", body(line), level < 3 ? 16 : 12, bottom);
     } else if (ITEM.test(line) || !open) {
       const part = add(ITEM.test(line) ? "item" : "paragraph", body(line));
-      open = { part, text: line };
+      open = { part, segments: [line], broken: hard[i]! };
     } else {
-      open.text += ` ${line}`;
-      open.part.height = body(open.text);
+      if (open.broken) open.segments.push(line);
+      else open.segments[open.segments.length - 1] += ` ${line}`;
+      open.broken = hard[i]!;
+      open.part.height = open.segments.reduce((sum, s) => sum + body(s), 0);
     }
   }
   return parts;
 }
 
 /** Margins between neighbours collapse; the first and last have none outside the block. */
-export function markdownHeight(markdown: string, width: number): number {
-  const parts = partsOf(markdown, width);
+export function markdownHeight(
+  markdown: string,
+  width: number,
+  style: MarkdownStyle = BODY,
+): number {
+  const parts = partsOf(markdown, width, style);
   return parts.reduce((sum, part, i) => {
     const prev = parts[i - 1];
     if (!prev) return part.height;

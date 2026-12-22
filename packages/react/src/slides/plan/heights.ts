@@ -29,6 +29,10 @@ import {
   NOTES_PADDING_PX,
   SMALL_FONT_PX,
   SMALL_LINE_PX,
+  KPI_LABEL_FONT_PX,
+  KPI_LABEL_LINE_PX,
+  TITLE_FONT_PX,
+  TITLE_LINE_PX,
 } from "./constants.ts";
 import { markdownHeight } from "./markdown.ts";
 import { textHeight } from "./text.ts";
@@ -37,6 +41,13 @@ export const stackGap = (node: OkBlockNode): number => {
   const gap = (node.block as { props?: { gap?: string } }).props?.gap;
   return { none: 0, sm: 8, md: 16, lg: 24 }[gap ?? "md"] ?? 16;
 };
+
+/** A block title, wrapped, with the gap under it; 0 without one. */
+export function titleHeight(block: Block, width: number): number {
+  const text = presentText(block.title);
+  if (text === undefined) return 0;
+  return BLOCK_TITLE_PX + textHeight([text], width, TITLE_FONT_PX, TITLE_LINE_PX) - TITLE_LINE_PX;
+}
 
 /** The description under a block title; 0 without one. */
 export function descriptionHeight(block: Block, width: number): number {
@@ -63,12 +74,16 @@ export function notesHeight(block: Block, width: number): number {
 }
 
 /** Every card of a grid is planned as tall as the card of its fullest item. */
-function kpiCardHeight(items: readonly KpiItem[]): number {
+function kpiCardHeight(items: readonly KpiItem[], width: number): number {
+  const label = (item: KpiItem) =>
+    textHeight([String(item.label)], width, KPI_LABEL_FONT_PX, KPI_LABEL_LINE_PX) -
+    KPI_LABEL_LINE_PX;
   return Math.max(
     KPI_CARD_PX,
     ...items.map(
       (item) =>
         KPI_CARD_BASE_PX +
+        label(item) +
         pickComparisons(item).length * KPI_COMPARISON_PX +
         (item.target ? KPI_TARGET_PX : 0) +
         (item.target?.achievement === undefined ? 0 : KPI_BAR_PX) +
@@ -83,11 +98,10 @@ export function blockHeight(node: BlockNode, width: number): number {
   // A chart is this tall with everything it draws.
   if (block.type === "chart") return CHART_HEIGHT_PX;
   const props = (block as { props?: Record<string, unknown> }).props ?? {};
-  const title = presentText(block.title) === undefined ? 0 : BLOCK_TITLE_PX;
   const notes = notesHeight(block, width);
   const inner = width - CARD_CHROME_PX;
   const card = (content: number) =>
-    CARD_CHROME_PX + title + descriptionHeight(block, inner) + content + notes;
+    CARD_CHROME_PX + titleHeight(block, inner) + descriptionHeight(block, inner) + content + notes;
   const plain = (text: string) => textHeight([text], inner, BODY_FONT_PX, BODY_LINE_PX);
 
   switch (block.type) {
@@ -97,19 +111,23 @@ export function blockHeight(node: BlockNode, width: number): number {
       const summary = String(props.summary ?? "");
       return card(props.format === "markdown" ? markdownHeight(summary, inner) : plain(summary));
     }
-    case "callout":
+    case "callout": {
+      const body = String(props.body ?? "");
+      const bodyWidth = width - CALLOUT_INSET_PX;
       return (
         CALLOUT_PADDING_PX +
-        title +
-        descriptionHeight(block, width - CALLOUT_INSET_PX) +
-        textHeight(
-          String(props.body ?? "").split("\n"),
-          width - CALLOUT_INSET_PX,
-          CALLOUT_FONT_PX,
-          CALLOUT_LINE_PX,
-        ) +
+        titleHeight(block, bodyWidth) +
+        descriptionHeight(block, bodyWidth) +
+        (props.format === "markdown"
+          ? markdownHeight(body, bodyWidth, {
+              fontPx: CALLOUT_FONT_PX,
+              linePx: CALLOUT_LINE_PX,
+              headingsAsParagraph: true,
+            })
+          : textHeight(body.split("\n"), bodyWidth, CALLOUT_FONT_PX, CALLOUT_LINE_PX)) +
         notes
       );
+    }
     case "kpi_grid": {
       const items = Array.isArray(props.items) ? (props.items as KpiItem[]) : [];
       const columns = Math.max(
@@ -117,19 +135,21 @@ export function blockHeight(node: BlockNode, width: number): number {
         Math.floor((width + KPI_GAP_PX) / (KPI_MIN_WIDTH_PX + KPI_GAP_PX)),
       );
       const rows = Math.max(1, Math.ceil(items.length / columns));
+      const cardWidth = Math.floor((width - KPI_GAP_PX * (columns - 1)) / columns) - CARD_CHROME_PX;
       return (
-        title +
+        titleHeight(block, width) +
         descriptionHeight(block, width) +
-        rows * kpiCardHeight(items) +
+        rows * kpiCardHeight(items, cardWidth) +
         (rows - 1) * KPI_GAP_PX +
         notes
       );
     }
     case "image": {
       const { width: w, height: h } = props;
+      // Never enlarged (`min(100%, width)`), and the block draws no title.
       const picture =
         typeof w === "number" && typeof h === "number" && w > 0
-          ? title + Math.round((width * h) / w)
+          ? Math.round((Math.min(width, w) * h) / w)
           : FALLBACK_HEIGHT_PX;
       const text = presentText(props.caption as string | undefined);
       const caption =

@@ -63,7 +63,12 @@ export interface PlannedItem {
   height: number;
   /** Nested sections whose headings are drawn above this item's row, outermost first. */
   headings: OkBlockNode[];
-  /** Opened containers whose source / footnote are drawn below this item's row, innermost first. */
+  /** Height reserved for `headings` above `y`. */
+  headingHeight: number;
+  /**
+   * Wrappers whose source / footnote are drawn below, innermost first: the switches this item was
+   * reached through, then the opened containers and the top-level section that end at its row.
+   */
   footers: OkBlockNode[];
   /** Height reserved for `footers` under the item; not part of `height`. */
   footerHeight: number;

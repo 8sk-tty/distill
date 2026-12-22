@@ -15,8 +15,10 @@ export const FALLBACK_HEIGHT_PX = 240;
 
 /** Card padding (16 × 2) and border (1 × 2): taken from the height and from the text width. */
 export const CARD_CHROME_PX = 34;
-/** A block title line and the gap under it. */
+/** A block title line and the gap under it; each further line adds `TITLE_LINE_PX`. */
 export const BLOCK_TITLE_PX = 34;
+export const TITLE_FONT_PX = 16;
+export const TITLE_LINE_PX = 22;
 /** A description of one line with the gap under it. */
 export const BLOCK_DESCRIPTION_PX = 32;
 /** `text-sm` lines: descriptions, captions, markdown table cells. */
@@ -29,8 +31,13 @@ export const NOTES_FONT_PX = 12;
 export const NOTES_LINE_PX = 17;
 /** The gap above an image caption. */
 export const CAPTION_GAP_PX = 6;
-/** The heading of a nested section, with the gap under it. */
+/** A one-line heading of a nested section, with the gap under it, and its wrapped lines. */
 export const HEADING_PX = 36;
+export const HEADING_FONT_PX = 20;
+export const HEADING_LINE_PX = 28;
+/** `text-xs` KPI labels. */
+export const KPI_LABEL_FONT_PX = 12;
+export const KPI_LABEL_LINE_PX = 16;
 
 export const BODY_FONT_PX = 16;
 export const BODY_LINE_PX = 26;

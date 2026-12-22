@@ -3,15 +3,16 @@ import type { OkBlockNode } from "@8sk-tty/distill-schema";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import { CONTENT_HEIGHT_PX, TITLE_AREA_PX } from "./constants.ts";
 import {
+  cellNotes,
   factsOf,
   footersHeight,
   headingsHeight,
+  itemsOf,
   rowHeight,
   splittable,
   tableParts,
   type Context,
   type Row,
-  wholeTable,
 } from "./rows.ts";
 import type { PlannedItem, TableFacts } from "./types.ts";
 
@@ -76,22 +77,13 @@ export class Pager {
       this.table(row, factsOf(row.cells[0]!.node, this.ctx)!);
       return;
     }
-    const { heading, heights, footer, total } = rowHeight(row, this.ctx);
+    const { total } = rowHeight(row, this.ctx);
     if (total > this.space(row.gap) && this.current.used > 0) this.next();
     const area = areaHeight(this.current.titleArea);
     this.put(
-      row.cells.map((cell, i) => ({
-        node: cell.node,
-        x: cell.x,
-        y: heading,
-        width: cell.width,
-        height: heights[i]!,
-        headings: row.headings,
-        footers: row.footers,
-        footerHeight: footer,
-        ...wholeTable(cell.node, cell.width, this.ctx),
-        ...(heading + heights[i]! + footer > area ? { overflow: true } : {}),
-      })),
+      itemsOf(row, this.ctx).map((item) =>
+        item.y + item.height + item.footerHeight > area ? { ...item, overflow: true } : item,
+      ),
       total,
       row.gap,
     );
@@ -99,7 +91,7 @@ export class Pager {
 
   /**
    * Places a table, divided by rows when it does not fit one slide: at least 3 rows on each, the
-   * total row, the omitted count and the notes of opened containers on the last only.
+   * total row, the omitted count and the notes of its wrappers on the last only.
    */
   table(row: Row, facts: TableFacts): void {
     const { headings, gap } = row;
@@ -107,9 +99,9 @@ export class Pager {
     const node = cell.node as OkBlockNode;
     const parts = tableParts(node, facts, cell.width);
     const { chrome, showTotal, totalHidden } = parts;
-    const below = footersHeight(row.footers, cell.width);
+    const below = cellNotes(cell.footers, cell.width) + footersHeight(row.footers);
     const footer = parts.footer + below;
-    const headingHeight = headingsHeight(headings, cell.width, this.ctx);
+    const headingHeight = headingsHeight(headings, this.ctx);
     const count = facts.rows;
     const whole = chrome + Math.max(count, 1) * ROW_HEIGHT_PX + footer;
     if (headingHeight + whole > this.space(gap) && this.current.used > 0) {
@@ -135,7 +127,7 @@ export class Pager {
             continue;
           }
           take = Math.min(MIN_ROWS, left);
-          overflow = true;
+          overflow = chrome + take * ROW_HEIGHT_PX > space;
         }
         last = take >= left;
         if (last) overflow = true;
@@ -149,8 +141,9 @@ export class Pager {
             y: above,
             width: cell.width,
             height,
-            headings: start === 0 ? headings : [],
-            footers: last ? row.footers : [],
+            headings: start === 0 ? headings.map((h) => h.node) : [],
+            headingHeight: above,
+            footers: last ? [...cell.footers, ...row.footers.map((f) => f.node)] : [],
             footerHeight: last ? below : 0,
             table: {
               start,

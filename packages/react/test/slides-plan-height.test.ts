@@ -83,11 +83,12 @@ describe("real height over the estimate", () => {
   const result = plan([md("a"), md("b")], { heights: { a: 100, b: 100 } });
 
   test("content that leaves the slide is reported, content that still fits is not", () => {
-    expect(overflowAfterRender(result, (item) => item.height + 321)).toHaveLength(1);
-    expect(overflowAfterRender(result, (item) => item.height + 100)).toEqual([]);
-    expect(overflowAfterRender(result, () => 500)[0]).toMatchObject({
-      code: "slide_block_overflow",
-      blockId: "b",
-    });
+    const alone = plan([md("a")], { heights: { a: 100 } });
+    expect(overflowAfterRender(alone, (item) => item.height + 437)).toHaveLength(1);
+    expect(overflowAfterRender(alone, (item) => item.height + 436)).toEqual([]);
+    expect(overflowAfterRender(result, () => 500)).toMatchObject([
+      { code: "slide_block_overflow", blockId: "a" },
+      { code: "slide_block_overflow", blockId: "b" },
+    ]);
   });
 });

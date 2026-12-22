@@ -3,14 +3,19 @@
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { areaHeight, type Pager } from "./paginate.ts";
 import { cellHeight } from "./rows.ts";
+import { stackGap } from "./heights.ts";
 import { applyTemplate, paginate } from "./templates.ts";
 import {
   holdsSection,
   isDrawn,
+  isHorizontal,
   isSection,
+  isTopDrawn,
   resolveNode,
   sequence,
   templateOf,
+  unwrap,
+  type BlockEntry,
   type Entry,
   type Selection,
 } from "./tree.ts";
@@ -27,34 +32,75 @@ import type {
 interface Group {
   section?: OkBlockNode;
   entries: Entry[];
+  /** The section and the wrappers that end with it: their notes go below its last row. */
+  tail: OkBlockNode[];
+}
+
+/** How the blocks being walked were reached. */
+interface Walk {
+  /** A switch candidate: page breaks do nothing. */
+  noBreaks?: boolean;
 }
 
 function groupsOf(root: BlockNode, selection: Selection): Group[] {
   const groups: Group[] = [];
   let loose: Entry[] = [];
   const close = () => {
-    if (loose.length > 0) groups.push({ entries: loose });
+    if (loose.length > 0) groups.push({ entries: loose, tail: [] });
     loose = [];
   };
-  const walk = (entries: readonly Entry[]) => {
+  /** Puts a wrapper's notes on the last thing it gave: a loose block, or a section. */
+  const footnote = (nodes: readonly OkBlockNode[], from: number) => {
+    const last = loose
+      .slice(from)
+      .reverse()
+      .find((e): e is BlockEntry => e !== "break");
+    if (last) last.footers = [...(last.footers ?? []), ...nodes];
+    else groups.at(-1)?.tail.push(...nodes);
+  };
+  const walk = (entries: readonly Entry[], how: Walk) => {
     for (const entry of entries) {
       if (entry === "break") {
-        loose.push(entry);
+        if (!how.noBreaks) loose.push(entry);
         continue;
       }
-      const node = resolveNode(entry.node, selection);
-      if (!node) continue;
+      const found = unwrap(entry.node, selection);
+      if (!found) continue;
+      const { node, switches } = found;
+      const noBreaks = how.noBreaks || switches.length > 0;
       if (isSection(node)) {
         close();
-        groups.push({ section: node, entries: sequence(node.children) });
-      } else if (node.status === "ok" && holdsSection(node, selection)) {
         const children = sequence(node.children);
-        const column = node.block.type === "stack";
-        walk(column ? children.map((e) => (e === "break" ? e : { ...e, full: true })) : children);
-      } else loose.push(entry);
+        groups.push({
+          section: node,
+          entries: noBreaks
+            ? children.flatMap((e) => (e === "break" ? [] : { ...e, noBreaks }))
+            : children,
+          tail: [node, ...switches],
+        });
+      } else if (node.status === "ok" && holdsSection(node, selection)) {
+        const column = node.block.type === "stack" && !isHorizontal(node);
+        const gap = column ? stackGap(node) : undefined;
+        let first = true;
+        const children = sequence(node.children, isTopDrawn).map((e): Entry => {
+          if (e === "break") return e;
+          // The first block keeps the gap above the wrapper.
+          const above = first ? entry.gap : gap;
+          first = false;
+          return {
+            ...e,
+            ...(column ? { full: true } : {}),
+            ...(above === undefined ? {} : { gap: above }),
+          };
+        });
+        const groupCount = groups.length;
+        const from = loose.length;
+        walk(children, { noBreaks });
+        footnote([node, ...switches], groups.length > groupCount ? 0 : from);
+      } else loose.push(noBreaks ? { ...entry, noBreaks } : entry);
     }
   };
-  if (isDrawn(root)) walk([{ node: root }]);
+  if (isTopDrawn(root)) walk([{ node: root }], {});
   close();
   return groups;
 }
@@ -116,13 +162,14 @@ export function planSlides(input: PlanInput): SlidePlan {
   const slides: PlannedSlide[] = [];
   const applied = new Set<BlockNode>();
 
-  for (const [group, { section, entries }] of groupsOf(document.root, selection).entries()) {
+  for (const [group, { section, entries, tail }] of groupsOf(document.root, selection).entries()) {
     const template = section && (templateOf(section) as SlideTemplate | undefined);
     let pager: Pager | false = false;
-    if (section && template) pager = applyTemplate(template, section, input, document.meta);
+    if (section && template)
+      pager = applyTemplate(template, section, entries, input, document.meta, tail);
     const templated = pager !== false;
     if (templated) applied.add(section!);
-    pager ||= paginate(entries, input);
+    pager ||= paginate(entries, input, tail);
     pager.expandCharts();
 
     const drafts = pager.drafts.filter((d, i) => d.items.length > 0 || (i === 0 && !d.titleArea));
@@ -153,20 +200,36 @@ export const computedHeight = (node: BlockNode, widthPx: number): number =>
   cellHeight(node, widthPx, {});
 
 /**
- * Blocks whose real height leaves the slide although the plan placed them inside it. One per block;
- * a block `planSlides` already reported (on any slide) is left out.
+ * Blocks whose real height leaves the slide, or runs into the block (or heading) under them, although
+ * the plan placed them clear. `actualHeight` excludes footers. One diagnostic per block; a block
+ * `planSlides` already reported (on any slide) is left out.
  */
 export function overflowAfterRender(
   plan: SlidePlan,
   actualHeight: (item: PlannedItem) => number,
 ): SlideDiagnostic[] {
-  const items = plan.slides.flatMap((slide) =>
-    slide.items.map((item) => ({ item, area: areaHeight(slide.titleArea) })),
+  const reported = new Set(
+    plan.slides.flatMap((slide) => slide.items.filter((i) => i.overflow).map((i) => i.node)),
   );
-  const reported = new Set(items.filter((i) => i.item.overflow).map((i) => i.item.node));
   const clipped = new Map<BlockNode, SlideDiagnostic>();
-  for (const { item, area } of items)
-    if (!reported.has(item.node) && item.y + actualHeight(item) + item.footerHeight > area)
-      clipped.set(item.node, overflowDiagnostic(item.node));
+  for (const { items, titleArea } of plan.slides)
+    for (const item of items) {
+      if (reported.has(item.node)) continue;
+      const bottom = item.y + actualHeight(item) + item.footerHeight;
+      // Only what is under it: the other column of a template may be beside it.
+      const under = items.filter(
+        (o) => o.y > item.y && o.x < item.x + item.width && item.x < o.x + o.width,
+      );
+      const limit = Math.min(areaHeight(titleArea), ...under.map((o) => o.y - o.headingHeight));
+      if (bottom > limit)
+        clipped.set(
+          item.node,
+          diagnostic(
+            "slide_block_overflow",
+            item.node,
+            "The block is taller than the space planned for it: it is clipped or overlaps the next.",
+          ),
+        );
+    }
   return [...clipped.values()];
 }

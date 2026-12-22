@@ -127,7 +127,7 @@ describe("#3 an empty cover", () => {
   });
 
   test("not when hidden or below another section", () => {
-    const hidden = section("c", [], { layout: { hidden: true, slides: { template: "cover" } } });
+    const hidden = section("c", [], { visibility: ["dashboard"], ...template("cover") });
     expect(plan([hidden]).slides).toEqual([]);
     expect(plan([section("s", [md("a"), cover()])]).slides).toHaveLength(1);
   });
