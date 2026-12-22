@@ -4,7 +4,9 @@ import { presentText } from "../../blocks/present-text.ts";
 import {
   CONTENT_HEIGHT_PX,
   CONTENT_WIDTH_PX,
+  COVER_FONT_PX,
   COVER_LINE_PX,
+  COVER_TITLE_FONT_PX,
   COVER_TITLE_PX,
   GAP_PX,
 } from "./constants.ts";
@@ -19,6 +21,7 @@ import {
   type Context,
   type Row,
 } from "./rows.ts";
+import { textHeight } from "./text.ts";
 import { resolveNode, sequence, type Entry } from "./tree.ts";
 import type { SlideTemplate } from "./types.ts";
 
@@ -51,11 +54,20 @@ function rest(entries: readonly Entry[], pager: Pager, ctx: Context): Pager {
 export const paginate = (entries: readonly Entry[], ctx: Context): Pager =>
   paged(rowsOf(entries, ctx), new Pager(ctx));
 
-function cover(entries: readonly Entry[], ctx: Context, meta: ParsedDocument["meta"]): Pager {
-  const lines = [meta.subtitle, meta.author, meta.confidentiality].filter(
-    (text) => presentText(text) !== undefined,
-  ).length;
-  const headerHeight = COVER_TITLE_PX + (lines + (meta.period ? 1 : 0)) * COVER_LINE_PX;
+function cover(
+  entries: readonly Entry[],
+  section: OkBlockNode,
+  ctx: Context,
+  meta: ParsedDocument["meta"],
+): Pager {
+  const title = presentText(section.block.title) ?? meta.title;
+  const texts = [meta.subtitle, meta.author, meta.confidentiality].flatMap(
+    (text) => presentText(text) ?? [],
+  );
+  const headerHeight =
+    textHeight([title], CONTENT_WIDTH_PX, COVER_TITLE_FONT_PX, COVER_TITLE_PX) +
+    textHeight(texts, CONTENT_WIDTH_PX, COVER_FONT_PX, COVER_LINE_PX) +
+    (meta.period ? COVER_LINE_PX : 0);
   return paged(rowsOf(entries, ctx), new Pager(ctx, { headerHeight }));
 }
 
@@ -68,7 +80,7 @@ function hero(entries: readonly Entry[], ctx: Context): Pager | false {
   if (!node) return false;
   const pager = new Pager(ctx);
   const cell = { node, x: 0, width: CONTENT_WIDTH_PX, atomic: true };
-  const row: Row = { cells: [cell], headings: [], breakBefore: false };
+  const row: Row = { cells: [cell], headings: [], footers: [], gap: GAP_PX, breakBefore: false };
   if (splittable(row, ctx)) pager.add(row);
   else {
     const { total } = rowHeight(row, ctx);
@@ -82,10 +94,12 @@ function hero(entries: readonly Entry[], ctx: Context): Pager | false {
           width: CONTENT_WIDTH_PX,
           height,
           headings: [],
+          footers: [],
           ...(total > CONTENT_HEIGHT_PX ? { overflow: true } : {}),
         },
       ],
       height,
+      GAP_PX,
     );
   }
   return rest(entries.slice(index + 1), pager, ctx);
@@ -113,7 +127,7 @@ function twoColumn(entries: readonly Entry[], ctx: Context): Pager | false {
     const rows = rowsOf([{ ...entry, full: true }], ctx, HALF_WIDTH_PX + GAP_PX, HALF_WIDTH_PX);
     let end = used;
     const placed = rows.map((row) => {
-      const y = end + (end > 0 ? GAP_PX : 0);
+      const y = end + (end > 0 ? row.gap : 0);
       end = y + rowHeight(row, ctx).total;
       return { row, y };
     });
@@ -133,26 +147,27 @@ function twoColumn(entries: readonly Entry[], ctx: Context): Pager | false {
           width: cell.width,
           height: heights[i]!,
           headings: row.headings,
-          ...wholeTable(cell.node, ctx),
+          footers: row.footers,
+          ...wholeTable(cell.node, cell.width, ctx),
         })),
       );
     }
   };
 
+  const leftRow: Row = {
+    cells: [{ node: left, x: 0, width: HALF_WIDTH_PX, atomic: true }],
+    headings: [],
+    footers: [],
+    gap: GAP_PX,
+    breakBefore: false,
+  };
   const facts = factsOf(left, ctx);
   if (facts) {
-    pager.table({ node: left, x: 0, width: HALF_WIDTH_PX, atomic: true }, [], facts);
+    pager.table(leftRow, facts);
     // The parts after the first use the full width.
     for (const draft of pager.drafts.slice(1))
       for (const item of draft.items) item.width = CONTENT_WIDTH_PX;
-  } else {
-    const row: Row = {
-      cells: [{ node: left, x: 0, width: HALF_WIDTH_PX, atomic: true }],
-      headings: [],
-      breakBefore: false,
-    };
-    pager.add(row);
-  }
+  } else pager.add(leftRow);
   putRight();
   const first = pager.drafts[0]!;
   first.used = Math.max(first.used, used);
@@ -162,12 +177,14 @@ function twoColumn(entries: readonly Entry[], ctx: Context): Pager | false {
 
 /** The first `kpi_grid` on top across the width, the rest below. */
 function kpiChart(entries: readonly Entry[], ctx: Context): Pager | false {
-  const index = entries.findIndex(
-    (e) => isBlock(e) && e.node.status === "ok" && e.node.block.type === "kpi_grid",
-  );
-  if (index < 0) return false;
-  const kpi = { ...(entries[index] as Block), full: true };
-  return paginate([kpi, ...entries.filter((_, i) => i !== index)], ctx);
+  const grid = entries.filter(isBlock).find((entry) => {
+    const node = resolveNode(entry.node, ctx.selection ?? {});
+    return node?.status === "ok" && node.block.type === "kpi_grid";
+  });
+  if (!grid) return false;
+  // Breaks before the first block do nothing: dropped before the grid moves in front of them.
+  const others = entries.slice(entries.findIndex(isBlock)).filter((entry) => entry !== grid);
+  return paginate([{ ...grid, full: true }, ...others], ctx);
 }
 
 export function applyTemplate(
@@ -179,7 +196,7 @@ export function applyTemplate(
   const entries = sequence(section.children);
   switch (template) {
     case "cover":
-      return cover(entries, ctx, meta);
+      return cover(entries, section, ctx, meta);
     case "hero":
       return hero(entries, ctx);
     case "two-column":

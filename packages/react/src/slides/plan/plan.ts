@@ -152,14 +152,21 @@ export function planSlides(input: PlanInput): SlidePlan {
 export const computedHeight = (node: BlockNode, widthPx: number): number =>
   cellHeight(node, widthPx, {});
 
-/** Blocks whose real height leaves the slide although the plan placed them inside it. */
+/**
+ * Blocks whose real height leaves the slide although the plan placed them inside it. One per block;
+ * a block `planSlides` already reported (on any slide) is left out.
+ */
 export function overflowAfterRender(
   plan: SlidePlan,
   actualHeight: (item: PlannedItem) => number,
 ): SlideDiagnostic[] {
-  return plan.slides.flatMap((slide) =>
-    slide.items
-      .filter((item) => item.y + actualHeight(item) > areaHeight(slide.titleArea))
-      .map((item) => overflowDiagnostic(item.node)),
+  const items = plan.slides.flatMap((slide) =>
+    slide.items.map((item) => ({ item, area: areaHeight(slide.titleArea) })),
   );
+  const reported = new Set(items.filter((i) => i.item.overflow).map((i) => i.item.node));
+  const clipped = new Map<BlockNode, SlideDiagnostic>();
+  for (const { item, area } of items)
+    if (!reported.has(item.node) && item.y + actualHeight(item) > area)
+      clipped.set(item.node, overflowDiagnostic(item.node));
+  return [...clipped.values()];
 }

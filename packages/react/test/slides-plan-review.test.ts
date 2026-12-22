@@ -210,7 +210,7 @@ describe("#11 full KPI cards", () => {
     const full = {
       label: "l",
       value: 1,
-      comparisons: [{ value: 1 }, { value: 2 }, { value: 3 }],
+      comparisons: [1, 2, 3].map((value) => ({ value, kind: "absolute" })),
       target: { value: 2, achievement: 0.5 },
       sparkline: { values: [1, 2] },
     };

@@ -3,7 +3,6 @@ import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { HEADER_HEIGHT_PX } from "../../blocks/table/constants.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import {
-  BLOCK_DESCRIPTION_PX,
   BLOCK_TITLE_PX,
   CARD_CHROME_PX,
   COLUMNS,
@@ -13,7 +12,7 @@ import {
   TABLE_OMITTED_PX,
 } from "./constants.ts";
 import { presentText } from "../../blocks/present-text.ts";
-import { blockHeight, stackGap } from "./heights.ts";
+import { blockHeight, descriptionHeight, notesHeight, stackGap } from "./heights.ts";
 import { isDrawn, isHorizontal, resolveNode, sequence, spanOf, type Entry } from "./tree.ts";
 import type { PlanInput, TableFacts, TableSlice } from "./types.ts";
 
@@ -31,6 +30,10 @@ export interface Cell {
 export interface Row {
   cells: Cell[];
   headings: OkBlockNode[];
+  /** Opened containers whose source / footnote are drawn below this row, innermost first. */
+  footers: OkBlockNode[];
+  /** Space above, unless the row is the first of its slide. */
+  gap: number;
   breakBefore: boolean;
 }
 
@@ -38,11 +41,14 @@ export class Rows {
   readonly rows: Row[] = [];
   pendingBreak = false;
   headings: OkBlockNode[] = [];
+  /** The gap of the rows pushed next. */
+  gap = GAP_PX;
 
   push(cells: Cell[]): void {
     // Before the first row there is nothing to break from.
     const breakBefore = this.pendingBreak && this.rows.length > 0;
-    this.rows.push({ cells, headings: this.headings, breakBefore });
+    const { headings, gap } = this;
+    this.rows.push({ cells, headings, footers: [], gap, breakBefore });
     this.pendingBreak = false;
     this.headings = [];
   }
@@ -62,14 +68,12 @@ export function place(
   width = CONTENT_WIDTH_PX,
 ): void {
   let cells: Cell[] = [];
-  let spans: number[] = [];
   let column = 0;
   const close = () => {
-    if (cells.length === 1 && spans[0] === COLUMNS && flatten(cells[0]!, into, ctx)) {
+    if (cells.length === 1 && flatten(cells[0]!, into, ctx)) {
       // Its rows are in `into`.
     } else if (cells.length > 0) into.push(cells);
     cells = [];
-    spans = [];
     column = 0;
   };
   for (const entry of entries) {
@@ -87,13 +91,12 @@ export function place(
       x: x + (column === 0 ? 0 : spanWidth(column, width) + GAP_PX),
       width: spanWidth(span, width),
     });
-    spans.push(span);
     column += span;
   }
   close();
 }
 
-/** A container alone on a full-width row gives its own rows, so breaks and tables work inside it. */
+/** A container alone on its row gives its own rows, so breaks and tables work inside it. */
 function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
   const { node, atomic } = cell;
   if (atomic || node.status !== "ok") return false;
@@ -108,7 +111,17 @@ function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
   } else if (type === "stack") entries = oneColumn(entries);
   if (type === "section" && presentText(node.block.title) !== undefined)
     into.headings = [...into.headings, node];
+  // The first row keeps the gap around the container; a vertical stack sets the gap between its own.
+  const outer = into.gap;
+  const before = into.rows.length;
+  into.gap = type === "stack" && !isHorizontal(node) ? stackGap(node) : GAP_PX;
   place(entries, into, ctx, cell.x, cell.width);
+  into.gap = outer;
+  const first = into.rows[before];
+  if (first) {
+    first.gap = outer;
+    if (notesHeight(node.block, cell.width) > 0) into.rows.at(-1)!.footers.push(node);
+  }
   return true;
 }
 
@@ -128,12 +141,14 @@ export const headingsHeight = (
   ctx: Context,
 ): number => headings.reduce((sum, h) => sum + (ctx.measure?.heading?.(h, width) ?? HEADING_PX), 0);
 
-// Tables are never measured (m4.md §3.1).
+export const footersHeight = (footers: readonly OkBlockNode[], width: number): number =>
+  footers.reduce((sum, f) => sum + notesHeight(f.block, width), 0);
 
 export const factsOf = (node: BlockNode, ctx: Context): TableFacts | undefined =>
   node.status === "ok" && node.block.type === "table" ? ctx.tables?.(node.block.id) : undefined;
 
-export function tableParts(node: OkBlockNode, facts: TableFacts) {
+/** `chrome` is drawn with every part of a split table, notes included. */
+export function tableParts(node: OkBlockNode, facts: TableFacts, width: number) {
   const hasTotal = (node.block as { props?: { totalRow?: unknown } }).props?.totalRow !== undefined;
   const showTotal = hasTotal && !facts.filtered;
   return {
@@ -142,33 +157,40 @@ export function tableParts(node: OkBlockNode, facts: TableFacts) {
     chrome:
       CARD_CHROME_PX +
       (presentText(node.block.title) === undefined ? 0 : BLOCK_TITLE_PX) +
-      (presentText(node.block.description) === undefined ? 0 : BLOCK_DESCRIPTION_PX) +
+      descriptionHeight(node.block, width - CARD_CHROME_PX) +
+      notesHeight(node.block, width) +
       HEADER_HEIGHT_PX,
     footer: (facts.omitted > 0 ? TABLE_OMITTED_PX : 0) + (showTotal ? ROW_HEIGHT_PX : 0),
   };
 }
 
 /** The `table` field of a table drawn whole; nothing for other blocks or without facts. */
-export function wholeTable(node: BlockNode, ctx: Context): { table?: TableSlice } {
+export function wholeTable(node: BlockNode, width: number, ctx: Context): { table?: TableSlice } {
   const facts = factsOf(node, ctx);
   if (node.status !== "ok" || !facts) return {};
-  const { showTotal, totalHidden } = tableParts(node, facts);
+  const { showTotal, totalHidden } = tableParts(node, facts, width);
   const { rows: end, omitted } = facts;
   return { table: { start: 0, end, last: true, showTotal, totalHidden, omitted } };
+}
+
+/** Charts and tables are never measured (m4.md §3.1), nor is a container that holds one. */
+function unmeasured(raw: BlockNode, ctx: Context): boolean {
+  const node = resolveNode(raw, ctx.selection ?? {});
+  if (!node || node.status !== "ok") return false;
+  const { type } = node.block;
+  if (type === "chart" || type === "table") return true;
+  return node.children.some((child) => isDrawn(child) && unmeasured(child, ctx));
 }
 
 /** The height of one block at a width, containers included. */
 export function cellHeight(node: BlockNode, width: number, ctx: Context): number {
   const facts = factsOf(node, ctx);
   if (node.status === "ok" && facts) {
-    const { chrome, footer } = tableParts(node, facts);
+    const { chrome, footer } = tableParts(node, facts, width);
     // An empty table keeps one line (the "no data" message).
     return chrome + Math.max(facts.rows, 1) * ROW_HEIGHT_PX + footer;
   }
-  const measured =
-    node.status === "ok" && node.block.type === "table"
-      ? undefined
-      : ctx.measure?.block?.(node, width);
+  const measured = unmeasured(node, ctx) ? undefined : ctx.measure?.block?.(node, width);
   if (measured !== undefined) return measured;
   if (node.status !== "ok") return blockHeight(node, width);
   const { type } = node.block;
@@ -178,32 +200,36 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
     type === "section" && presentText(node.block.title) !== undefined
       ? headingsHeight([node], width, ctx)
       : 0;
+  const notes = notesHeight(node.block, width);
   if (isHorizontal(node)) {
     const children = node.children.filter(isDrawn);
     const gap = stackGap(node);
     const each = (width - gap * (children.length - 1)) / children.length;
-    return Math.max(
+    const tallest = Math.max(
       0,
       ...children.map((child) => {
         const content = resolveNode(child, ctx.selection ?? {});
         return content ? cellHeight(content, Math.floor(each), ctx) : 0;
       }),
     );
+    return tallest + notes;
   }
   const inner = new Rows();
+  if (type === "stack") inner.gap = stackGap(node);
   const entries = sequence(node.children);
   place(type === "stack" ? oneColumn(entries) : entries, inner, ctx, 0, width);
-  return (
-    heading +
-    inner.rows.reduce((sum, row, i) => sum + (i > 0 ? GAP_PX : 0) + rowHeight(row, ctx).total, 0)
+  return inner.rows.reduce(
+    (sum, row, i) => sum + (i > 0 ? row.gap : 0) + rowHeight(row, ctx).total,
+    heading + notes,
   );
 }
 
 export function rowHeight(row: Row, ctx: Context) {
   const width = Math.max(...row.cells.map((c) => c.width));
   const heading = headingsHeight(row.headings, width, ctx);
+  const footer = footersHeight(row.footers, width);
   const heights = row.cells.map((c) => cellHeight(c.node, c.width, ctx));
-  return { heading, heights, total: heading + Math.max(...heights) };
+  return { heading, heights, footer, total: heading + Math.max(...heights) + footer };
 }
 
 /** Whether a row is a single table that can be divided by rows. */

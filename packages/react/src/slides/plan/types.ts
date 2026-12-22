@@ -13,7 +13,10 @@ export interface TableFacts {
   filtered: boolean;
 }
 
-/** Heights read from the DOM. `undefined` (or no function) → the computed height. */
+/**
+ * Heights read from the DOM. `undefined` (or no function) → the computed height. `block` is the whole
+ * frame, source and footnote included; it is not asked for charts, tables or containers holding them.
+ */
 export interface Measure {
   block?(node: BlockNode, widthPx: number): number | undefined;
   heading?(section: OkBlockNode, widthPx: number): number | undefined;
@@ -60,6 +63,8 @@ export interface PlannedItem {
   height: number;
   /** Nested sections whose headings are drawn above this item's row, outermost first. */
   headings: OkBlockNode[];
+  /** Opened containers whose source / footnote are drawn below this item's row, innermost first. */
+  footers: OkBlockNode[];
   table?: TableSlice;
   /** Does not fit in the content area; it is clipped. */
   overflow?: boolean;
