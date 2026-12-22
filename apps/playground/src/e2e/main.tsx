@@ -15,6 +15,7 @@
 //   heatmapAdapter=1  register a chart adapter for heatmap that needs resolved colours (none is built in yet)
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
 //   resetSlide=1      (controlled) the parent answers a switch pick with `slide: 0`
+//   shadow=1          mount inside an open shadow root on #root (document styles do not reach it)
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
 // M3 (v0.3) additions, parsed by url-props.ts (the unit test lists every value):
 //   palette= colorScheme= dir= density= editable=1 reviewBadge=1   passed to DistillRenderer when the value is valid; an invalid value is
@@ -385,8 +386,16 @@ async function bootstrap(): Promise<Loaded> {
   return loaded;
 }
 
+function container(): HTMLElement {
+  const root = document.getElementById("root") as HTMLElement;
+  if (params.get("shadow") !== "1") return root;
+  const inner = document.createElement("div");
+  root.attachShadow({ mode: "open" }).append(inner);
+  return inner;
+}
+
 const mount = (loaded: Loaded) =>
-  createRoot(document.getElementById("root") as HTMLElement).render(
+  createRoot(container()).render(
     <StrictMode>
       <App loaded={loaded} />
     </StrictMode>,

@@ -814,6 +814,65 @@ test("R14 a late re-plan leaves focus on a toolbar button", async ({ page }) => 
   await expect(notes).toBeFocused();
 });
 
+/** A deck in a shadow root, uncontrolled by the URL, on slide 1 with the last link there focused. */
+async function openShadow(page: Page, blocks: object[], options: Record<string, number> = {}) {
+  await setLateMs(page, 2500);
+  await open(page, doc(section("s", "長文", blocks)), {
+    readyTimeout: 1000,
+    shadow: 1,
+    ...options,
+  });
+  await page.evaluate(() =>
+    (window as unknown as { __distillParent: Parent }).__distillParent.setState({
+      switch: {},
+      sort: {},
+      slide: 1,
+    }),
+  );
+  await expect(page.locator('[data-distill-slide="1"]')).toBeVisible();
+  const link = page.locator(SLIDE).getByRole("link").last();
+  await link.focus();
+}
+
+const linked = (id: string, chars: number) =>
+  markdown(id, `[${id}](https://example.com/${id}):` + "あ".repeat(chars));
+
+test("R14 a deck in a shadow root leaves focus outside it alone", async ({ page }) => {
+  // The block that shrinks moves the first item of slide 1 to slide 0; the host holds back.
+  const shrinks = { id: "shrinks", type: "custom", name: "e2e-shrink-settles", props: {} };
+  const paragraphs = Array.from({ length: 40 }, (_, i) => linked(`p${i}`, 100));
+  await openShadow(page, [shrinks, ...paragraphs], { lock: 1 });
+  // The deck asked for slide 0, and put the focus on its stage for the move.
+  await expect(page.locator("[data-distill-slide-box]")).toBeFocused({ timeout: 15_000 });
+  await page.evaluate(() => {
+    const input = document.createElement("input");
+    input.id = "outside";
+    document.body.prepend(input);
+    input.focus();
+    const app = window as unknown as {
+      __distillParent: Parent;
+      __distill: { stateChanges: object[] };
+    };
+    app.__distillParent.setState(app.__distill.stateChanges.at(-1)!);
+  });
+  await expect(page.locator('[data-distill-slide="1"]')).toHaveCount(0);
+  await expect(page.locator("#outside")).toBeFocused();
+});
+
+test("R14 a deck in a shadow root takes back focus that was lost inside it", async ({ page }) => {
+  // The block that grows sits on slide 1, before the link: the slide stays, the link leaves it.
+  const slow = { id: "slow", type: "custom", name: "e2e-slow-settles", props: {} };
+  await openShadow(page, [
+    markdown("fill", "あ".repeat(1500)),
+    markdown("first", "い".repeat(100)),
+    slow,
+    linked("gone", 500),
+  ]);
+  await expect(page.locator(SLIDE).getByRole("link")).toHaveCount(0, { timeout: 15_000 });
+  await expect(page.locator('[data-distill-slide="1"]')).toBeVisible();
+  await expect(page.locator("[data-distill-slide-box]")).toBeFocused();
+});
+
 test("R8 ready is not told while a late re-plan is due", async ({ page }) => {
   // Past the stage's wait (3s), so the first plan uses a height read too early.
   await setLateMs(page, 5000);
