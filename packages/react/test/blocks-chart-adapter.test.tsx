@@ -179,10 +179,17 @@ function adapters(adapter: ChartAdapter = defaultAdapter): ChartAdapter[] {
   return lists.get(adapter)!;
 }
 
-function mount(o: Options = {}) {
-  const container = dom.document.createElement("div");
-  container.setAttribute("class", "ds-root");
-  dom.document.body.appendChild(container);
+/** A render root of its own, or, with `sharedRoot`, one that several charts are mounted under. */
+function renderRoot(parent = dom.document.body) {
+  const element = dom.document.createElement("div");
+  element.setAttribute("class", "ds-root");
+  parent.appendChild(element);
+  return element;
+}
+
+function mount(o: Options = {}, sharedRoot?: ReturnType<typeof renderRoot>) {
+  const container = sharedRoot ? dom.document.createElement("div") : renderRoot();
+  sharedRoot?.appendChild(container);
   // React logs every caught error; the tests assert on `caught` instead
   const root = createRoot(container as unknown as Element, { onCaughtError: () => {} });
   roots.push(root);
@@ -399,7 +406,7 @@ describe("colours and colour scheme", () => {
     expect(diagnostics).toEqual([]);
   });
 
-  test("beforeprint: colours the screen did not use (more slices, another palette count) are prepared", () => {
+  test("beforeprint: colours the screen did not use (more slices) are prepared", () => {
     dom.paint = () => "#102030";
     const adapter = fake({ needsResolvedColor: true });
     const pie = { chartType: "pie", series: [{ field: "sales" }] };
@@ -408,6 +415,20 @@ describe("colours and colour scheme", () => {
     view.update({ adapter, props: pie, palette, target: "print", snapshot: true, instance: 1 });
     expect(last().slices).toHaveLength(3);
     expect(last().slices?.map((s) => s.resolvedColor)).toEqual(["#102030", "#102030", "#102030"]);
+    expect(diagnostics).toEqual([]);
+  });
+
+  test("beforeprint: a chart that needs fewer colours does not erase another chart's reading", () => {
+    dom.paint = () => "#102030";
+    const shared = renderRoot();
+    const adapter = fake({ needsResolvedColor: true });
+    const view = mount({ adapter }, shared);
+    mount({ props: { chartType: "heatmap" } }, shared);
+    view.update({ adapter, target: "print", snapshot: true, instance: 1 });
+    expect(last().target).toBe("print");
+    expect(last().series[0]?.resolvedColor).toBe("#102030");
+    expect(last().themeColors.mutedFg.resolvedColor).toBe("#102030");
+    expect(view.settled()).toBe("success");
     expect(diagnostics).toEqual([]);
   });
 

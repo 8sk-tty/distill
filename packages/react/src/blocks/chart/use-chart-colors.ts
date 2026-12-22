@@ -175,7 +175,10 @@ export function useChartColors(input: ChartColorsInput): ChartColors {
     const all = [...new Set([...prepare, ...colors])];
     const lightColors = readLightColors(host, printStyle, all);
     const ofRoot = lightReadings.get(root) ?? new Map<string, Map<string, string | null>>();
-    lightReadings.set(root, ofRoot.set(printKey, new Map(Object.entries(lightColors))));
+    // merged: another chart under this root may have prepared colours this one does not ask for
+    const ready = ofRoot.get(printKey) ?? new Map<string, string | null>();
+    for (const [css, hex] of Object.entries(lightColors)) ready.set(css, hex);
+    lightReadings.set(root, ofRoot.set(printKey, ready));
     const prepared: Reading = {
       scheme: "light",
       key,
