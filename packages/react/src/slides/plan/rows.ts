@@ -11,6 +11,7 @@ import {
   HEADING_LINE_PX,
   HEADING_PX,
   TABLE_OMITTED_PX,
+  TABLE_TOOLBAR_PX,
 } from "./constants.ts";
 import { presentText } from "../../blocks/present-text.ts";
 import { blockHeight, descriptionHeight, notesHeight, stackGap, titleHeight } from "./heights.ts";
@@ -216,6 +217,7 @@ export function tableParts(node: OkBlockNode, facts: TableFacts, width: number) 
       titleHeight(node.block, width - CARD_CHROME_PX) +
       descriptionHeight(node.block, width - CARD_CHROME_PX) +
       notesHeight(node.block, width) +
+      (facts.toolbar ? TABLE_TOOLBAR_PX : 0) +
       HEADER_HEIGHT_PX,
     footer: (facts.omitted > 0 ? TABLE_OMITTED_PX : 0) + (showTotal ? ROW_HEIGHT_PX : 0),
   };

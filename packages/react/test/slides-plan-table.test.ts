@@ -19,6 +19,11 @@ describe("table height and placement", () => {
     );
   });
 
+  test("the CSV button bar of a screen table takes 52px of the slide", () => {
+    const result = plan([table("t")], facts(5, { toolbar: true }));
+    expect(result.slides[0]!.items[0]!.height).toBe(34 + 44 + 5 * 36 + 52);
+  });
+
   test("a table that fits a fresh slide moves whole", () => {
     const result = plan([md("a"), table("t")], { heights: { a: 300 }, ...facts(10) });
     expect(ids(result)).toEqual([["a"], ["t"]]);

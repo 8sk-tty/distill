@@ -65,8 +65,26 @@ const DOC = {
 async function open(page: Page, options: { target?: "screen" | "print" } = {}) {
   await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
   const url = e2eUrl("clean/ref-table", { mode: "slides", rows: 40, ...options });
-  await page.goto(`${url}&csvExport=1&docUrl=${encodeURIComponent(DOC_PATH)}`);
+  await page.goto(`${url}&csvExport=1&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}`);
   await expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
+}
+
+/** The screen draws one slide at a time: walk on to the first one that holds the "ref" table. */
+async function showRefSlide(page: Page) {
+  const count = Number(
+    await page.locator("[data-distill-slides]").getAttribute("data-distill-slides"),
+  );
+  const rows = page.locator('[data-distill-block="ref"] tbody tr');
+  for (let next = 1; next < count && (await rows.count()) === 0; next++) {
+    await page.evaluate(
+      (slide) =>
+        (
+          window as never as { __distillParent: { setState(state: object): void } }
+        ).__distillParent.setState({ switch: {}, sort: {}, slide }),
+      next,
+    );
+  }
+  await expect(rows.first()).toBeVisible();
 }
 
 const button = (page: Page, title: string) =>
@@ -83,6 +101,7 @@ test("the CSV button of a slide table exports every row in the order on screen",
   expect(inlineLines).toHaveLength(31);
   // grouped by g, then the transform's sort
   expect(inlineLines.slice(1, 3)).toEqual(["early,24", "early,23"]);
+  await showRefSlide(page);
   const ref = await download(page, () => button(page, "ref").click());
   const refLines = lines(ref.bytes);
   expect(refLines).toHaveLength(41);
@@ -101,8 +120,10 @@ test("a slide table on screen reports its grouping problems", async ({ page }) =
     page.evaluate(() =>
       JSON.stringify((window as never as { __distill: { events: unknown } }).__distill.events),
     );
-  await expect.poll(reported).toContain("table_group_ref_limited");
   await expect.poll(reported).toContain("table_subtotal_unmatched");
+  // a table reports when its slide is drawn
+  await showRefSlide(page);
+  await expect.poll(reported).toContain("table_group_ref_limited");
   // "late" is past the print limit but has rows; only "none" is unmatched
   const text = await reported();
   expect(text).toContain("none");
@@ -118,7 +139,8 @@ test("Ctrl+P before a slide table's rows arrive prints the not-loaded notice", a
   await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
   const url = e2eUrl("clean/ref-table", { mode: "slides", rows: 40, delay: 60_000 });
   await page.goto(`${url}&docUrl=${encodeURIComponent(DOC_PATH)}`);
-  await expect(page.locator('[data-distill-block="ref"]')).toBeVisible();
+  // the deck is not planned until every table's rows are in
+  await expect(page.locator('[data-distill-slides="0"]')).toBeVisible();
   const notice = page.getByText("The rows of this table were not loaded");
   await expect(notice).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));

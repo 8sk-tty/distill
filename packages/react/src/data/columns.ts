@@ -57,3 +57,16 @@ export function registerRetryProbe(state: DatasetState, probe: () => RetryOutcom
 export function retryOutcomeOf(state: DatasetState | undefined): RetryOutcome | undefined {
   return state === undefined ? undefined : retryProbes.get(state)?.();
 }
+
+// A `complete` table on screen reads in the print shape, which has no `retry()`. The slide table gets
+// it from here, for an error state only.
+const fullRetries = new WeakMap<object, () => void>();
+
+/** Called by the store for the error state of a "full" consumer. */
+export function registerFullRetry(state: DatasetState, retry: () => void): void {
+  fullRetries.set(state, retry);
+}
+
+export function fullRetryOf(state: DatasetState): (() => void) | undefined {
+  return fullRetries.get(state);
+}

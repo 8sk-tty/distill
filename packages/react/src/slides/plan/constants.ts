@@ -64,6 +64,8 @@ export const KPI_MIN_WIDTH_PX = 144;
 export const KPI_GAP_PX = 8;
 
 export const TABLE_OMITTED_PX = 29;
+/** The CSV export bar over a table: a 44px button and its bottom padding. */
+export const TABLE_TOOLBAR_PX = 52;
 
 export const COVER_TITLE_PX = 56;
 export const COVER_LINE_PX = 32;

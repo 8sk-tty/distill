@@ -1,12 +1,199 @@
-import type { ReactNode } from "react";
+// The table on a slide (m4.md 3.4): the rows the plan gave this slide, the header on every slide, the
+// total row and the omitted line on the last one. No virtual scroll, sort controls or frozen columns;
+// the columns are of equal width and cells end in an ellipsis. A table without a slice (a composite
+// cell) is drawn whole.
+// A failed resolver offers a retry on screen.
+import { useContext, useMemo, type ReactNode } from "react";
+import { allColumnsOf, fullRetryOf, omittedUnknownOf } from "../../data/columns.ts";
+import { interpolate } from "../../i18n/index.ts";
+import { RenderContext } from "../../renderer/context.ts";
+import { useBlockEnvironment } from "../../renderer/environment.ts";
+import { slideTableEntries } from "../../slides/table-entries.ts";
+import type { PrintDatasetState } from "../../types.ts";
+import { Card, Skeleton } from "../../ui/index.tsx";
+import { presentText } from "../present-text.ts";
+import { compileFormats } from "./conditional.ts";
+import { groupCellBlank } from "./display-rows.ts";
+import { HeadingRow, useSubtotalsShown } from "./group.tsx";
 import { Table } from "./index.tsx";
+import { decideSettle, displayedColumns, displayState, settleResetKey } from "./logic.ts";
+import { DataRow, Message, RetryButton, TABLE_CLASS, TableElement } from "./parts.tsx";
+import { TableRoot } from "./settle.tsx";
+import { SlideGroupDiagnostics } from "./slide-table.tsx";
+import { TableToolbar } from "./toolbar.tsx";
+import { TotalBody, useShownTotalRow } from "./total.tsx";
 
-/** The table on a slide. A stub: the normal rendering. `BlockEnvironment.slide` says which part. */
-export function TableSlide(props: Parameters<typeof Table>[0]): ReactNode {
-  return <Table {...props} />;
+type Props = Parameters<typeof Table>[0];
+
+function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
+  const { block, data, mode, target, tier, format, reportSettled } = props;
+  const { messages, width, slide } = useBlockEnvironment();
+  const columns = displayedColumns(block.props?.columns, data.columns);
+  const allColumns = allColumnsOf(data);
+  const document = useContext(RenderContext)?.document;
+  const source = block.dataset === undefined ? undefined : document?.datasets[block.dataset];
+  const refData = source?.status === "ok" && source.dataset.type === "ref";
+  const groupBy = block.props?.groupBy;
+  const showSubtotals = useSubtotalsShown(groupBy, block.dataset);
+  const totalRow = useShownTotalRow(block.props?.totalRow, block.dataset);
+  const conditionalFormats = block.props?.conditionalFormats;
+  const formats = useMemo(
+    () => compileFormats(conditionalFormats, allColumns),
+    [conditionalFormats, allColumns],
+  );
+  const entries = useMemo(
+    () =>
+      slideTableEntries({
+        rows: data.rows,
+        columns: allColumns,
+        groupBy: refData ? undefined : groupBy,
+        showSubtotals: showSubtotals && !refData,
+      }),
+    [data.rows, allColumns, groupBy, refData, showSubtotals],
+  );
+  const state = displayState(data);
+  const last = slide?.last ?? true;
+  const [start, end] = slide?.rows ?? [0, entries.length];
+  const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
+
+  const body = (): ReactNode => {
+    if (state === "error") {
+      // Screen only: print never retries (m4.md 3.6).
+      const retry = target === "screen" ? fullRetryOf(data) : undefined;
+      return (
+        <>
+          <Message>{messages.error}</Message>
+          {retry && <RetryButton onClick={retry}>{messages.retry}</RetryButton>}
+        </>
+      );
+    }
+    if (state === "loading")
+      return data.complete ? (
+        <div aria-busy="true">
+          <Skeleton height={120} />
+        </div>
+      ) : (
+        <Message>{messages.printNotLoaded}</Message>
+      );
+    if (state === "empty") return <Message>{messages.empty}</Message>;
+    const getRow = (index: number) => {
+      const row = data.rows[index];
+      return row ? ({ state: "loaded", row } as const) : ({ state: "pending" } as const);
+    };
+    return (
+      <>
+        <TableElement columns={columns}>
+          <tbody>
+            {entries.slice(start, end).map((entry) => {
+              if (entry.kind === "heading")
+                return (
+                  <HeadingRow
+                    key={entry.key}
+                    entry={entry}
+                    columns={columns}
+                    groupColumn={groupColumn}
+                    format={format}
+                    print
+                  />
+                );
+              if (entry.kind === "detail") return null;
+              const row = data.rows[entry.dataIndex];
+              if (!row) return null;
+              // As in print: a ref dataset shows the group value on the first row of a group only.
+              const blank =
+                refData &&
+                groupBy !== undefined &&
+                data.complete &&
+                groupCellBlank(
+                  groupBy.field,
+                  groupColumn?.type ?? "string",
+                  entry.dataIndex,
+                  getRow,
+                );
+              return (
+                <DataRow
+                  key={"r:" + entry.dataIndex}
+                  row={row}
+                  columns={columns}
+                  format={format}
+                  formats={formats}
+                  blankColumn={blank ? groupBy.field : undefined}
+                  print
+                />
+              );
+            })}
+          </tbody>
+        </TableElement>
+        {last && data.omitted > 0 && (
+          <p className="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">
+            {omittedUnknownOf(data)
+              ? messages.rowsOmittedUnknown
+              : interpolate(messages.omittedRows, { count: format.number(data.omitted) })}
+          </p>
+        )}
+        {last && totalRow !== undefined && (
+          // A table of its own, as in print: both split the width equally, so the columns line up.
+          <table className={TABLE_CLASS}>
+            <TotalBody totalRow={totalRow} columns={columns} format={format} messages={messages} />
+          </table>
+        )}
+        {last && !data.complete && (
+          <p className="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">
+            {messages.printLoadedRowsOnly}
+          </p>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <Card title={block.title} description={presentText(block.description)}>
+      <TableToolbar
+        block={block}
+        target={target}
+        columns={columns}
+        messages={messages}
+        format={format}
+        data={data}
+      />
+      <TableRoot
+        next={decideSettle(data)}
+        resetKey={settleResetKey({
+          dataset: block.dataset,
+          sort: [],
+          mode,
+          target,
+          tier,
+          view: "rows",
+          kind: data.kind,
+          status: `${data.status}|${state}|${start}-${end}`,
+        })}
+        data={data}
+        width={width}
+        reportSettled={reportSettled}
+        messages={messages}
+      >
+        {groupBy !== undefined && target === "screen" && (
+          <SlideGroupDiagnostics
+            blockId={block.id}
+            dataset={block.dataset}
+            columns={allColumns}
+            groupBy={groupBy}
+          />
+        )}
+        {body()}
+      </TableRoot>
+    </Card>
+  );
+}
+
+export function TableSlide(props: Props): ReactNode {
+  const { data } = props;
+  // Slides read every table complete (the print shape); anything else is the normal table's case.
+  return data?.kind === "print" ? <SlideTable {...props} data={data} /> : <Table {...props} />;
 }
 
 /** What the registry mounts for `table`. */
-export function TableByMode(props: Parameters<typeof Table>[0]): ReactNode {
+export function TableByMode(props: Props): ReactNode {
   return props.mode === "slides" ? <TableSlide {...props} /> : <Table {...props} />;
 }

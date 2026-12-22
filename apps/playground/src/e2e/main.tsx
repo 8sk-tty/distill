@@ -8,6 +8,7 @@
 //                     shared-source | proto-key (key=<sourceKey>) | missing-resolver | missing-resolver-proto | throwing-block |
 //                     async-block | hidden-blocks | timezone | controlled | rerender
 //                     (custom blocks e2e-throws / e2e-never-settles are registered for every scenario)
+//   failResolvers=1   every page resolver rejects
 //   noResolvers=1     register no resolver at all (implied by missing-resolver; missing-resolver-proto passes a plain {})
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
@@ -136,6 +137,8 @@ if (scenario || docUrl) {
   });
 }
 
+const failResolvers = params.get("failResolvers") === "1";
+
 function instrumented(inner: Resolver, sourceKey: string): Resolver {
   return async (q) => {
     const call = { sourceKey, page: q.page, aborted: false };
@@ -147,6 +150,9 @@ function instrumented(inner: Resolver, sourceKey: string): Resolver {
     });
     q.signal.addEventListener("abort", () => (call.aborted = true));
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+    // A spec sets `window.__distillHeal` to let the next call succeed.
+    if (failResolvers && !(window as { __distillHeal?: boolean }).__distillHeal)
+      throw new Error("e2e: resolver fails");
     return inner(q);
   };
 }

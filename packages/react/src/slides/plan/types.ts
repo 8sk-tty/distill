@@ -11,6 +11,8 @@ export interface TableFacts {
   omitted: number;
   /** A bound filter is on: the total row is hidden (D-5). */
   filtered: boolean;
+  /** The table has a CSV button over its rows. */
+  toolbar?: boolean;
 }
 
 /**

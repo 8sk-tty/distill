@@ -31,7 +31,12 @@ describe("slideTableEntries", () => {
 
 describe("slideTableFacts", () => {
   test("rows are the entry count; omitted and filtered pass through", () => {
-    const entries = slideTableEntries({ rows, columns, groupBy: { field: "g" }, showSubtotals: false });
+    const entries = slideTableEntries({
+      rows,
+      columns,
+      groupBy: { field: "g" },
+      showSubtotals: false,
+    });
     const data = { omitted: 4, complete: true };
     expect(slideTableFacts(entries, data, true)).toEqual({ rows: 5, omitted: 4, filtered: true });
   });

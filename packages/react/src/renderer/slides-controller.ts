@@ -1,4 +1,5 @@
-import { createContext, useState, type RefObject } from "react";
+import { createContext, useMemo, useRef, useState, type RefObject } from "react";
+import { clampSlide } from "../slides/plan/index.ts";
 
 /** The presenting and navigation side of `mode: "slides"` (m4.md 3.5). */
 export interface SlidesController {
@@ -31,18 +32,24 @@ export function currentSlide(slide: number | undefined): number {
   return Number.isInteger(slide) && slide! >= 0 ? slide! : 0;
 }
 
-const NOOP_METHODS = {
-  startPresenting: () => Promise.resolve(),
-  stopPresenting: () => {},
-  goToSlide: () => {},
-  setSlideCount: () => {},
-};
-
-/** A stub: nothing presents or moves. The methods keep their identity between renders. */
+/** Navigation; presenting is not built yet. The methods keep their identity between renders. */
 export function useSlidesController(args: SlidesControllerArgs): SlidesController {
   const slide = currentSlide(args.slide);
-  const [methods] = useState(() => NOOP_METHODS);
-  return { ...methods, presenting: false, slide };
+  const latest = useRef(args);
+  latest.current = args;
+  const count = useRef(0);
+  const [methods] = useState(() => ({
+    startPresenting: () => Promise.resolve(),
+    stopPresenting: () => {},
+    goToSlide(index: number) {
+      if (latest.current.enabled && Number.isInteger(index))
+        latest.current.setSlide(clampSlide(index, count.current));
+    },
+    setSlideCount(next: number) {
+      count.current = next;
+    },
+  }));
+  return useMemo(() => ({ ...methods, presenting: false, slide }), [methods, slide]);
 }
 
 /** For the stage and its controls; undefined outside a renderer. */
