@@ -46,6 +46,9 @@ function load(name: string, rendererVersion = VERSION) {
 function loadReservedChart() {
   const input = JSON.parse(readFileSync(join(SAMPLES, "clean/pie-chart.json"), "utf8"));
   input.root.children[0].props.chartType = "scatter";
+  // a scatter chart reads number columns (since M4 the parser checks it)
+  input.root.children[0].props.x = "sales";
+  input.root.children[0].props.series = [{ field: "new" }];
   const r = safeParseDocument(input, { rendererVersion: VERSION });
   if (!r.success) throw new Error("the reserved chart document did not parse");
   return r;
