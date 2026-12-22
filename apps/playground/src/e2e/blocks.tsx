@@ -45,7 +45,8 @@ function SlowSettles({ reportSettled }: BlockComponentProps<z.output<typeof noPr
   useEffect(() => {
     if (done) reportSettled("success");
   }, [done, reportSettled]);
-  return done ? <div style={{ height: 400 }}>読み込み完了</div> : <p>読み込み中のブロック</p>;
+  const height = (window as { __distillLateHeight?: number }).__distillLateHeight ?? 400;
+  return done ? <div style={{ height }}>読み込み完了</div> : <p>読み込み中のブロック</p>;
 }
 
 export const e2eBlocks = [

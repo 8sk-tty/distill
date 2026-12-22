@@ -21,12 +21,10 @@ function Watch({
 export function LateWatchers({
   requests,
   numbers,
-  epoch,
   onBatch,
 }: {
   requests: readonly MeasureRequest[];
   numbers: SectionNumbers;
-  epoch: number;
   /** The heights of the blocks that settled in the same frame, together. */
   onBatch(settled: ReadonlyMap<string, number>): void;
 }): ReactNode {
@@ -44,6 +42,6 @@ export function LateWatchers({
     return () => cancelAnimationFrame(frame);
   }, [arrived, onBatch]);
   return requests.map((r) => (
-    <Watch key={`${epoch}:${r.key}`} request={r} numbers={numbers} onSettled={onSettled} />
+    <Watch key={r.key} request={r} numbers={numbers} onSettled={onSettled} />
   ));
 }

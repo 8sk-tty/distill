@@ -90,6 +90,16 @@ function stateRead(node: BlockNode, state: RenderContextValue["state"]): unknown
   ];
 }
 
+/** What a custom block's height depends on, at any width. */
+function blockReads(
+  node: BlockNode,
+  version: number | string,
+  fonts: number,
+  state: RenderContextValue["state"],
+): string {
+  return JSON.stringify([node.path, version, fonts, ...stateRead(node, state)]);
+}
+
 interface Sizes {
   inputs: object;
   values: ReadonlyMap<string, number>;
@@ -135,9 +145,6 @@ export function SlidesDeck(): ReactNode {
     late: new Set(),
     passes: 0,
   });
-  /** The key of the plan inputs as last rendered. */
-  const latest = useRef(key);
-  latest.current = key;
   const [stored, setStored] = useState<{
     inputs: object;
     version: number;
@@ -153,7 +160,12 @@ export function SlidesDeck(): ReactNode {
   // A custom block is not asked again (it may call the host) while nothing it reads has changed.
   const kept = useRef(newKept(0, messages, provisionalEdits));
   if (kept.current.messages !== messages || kept.current.provisionalEdits !== provisionalEdits)
-    kept.current = newKept(kept.current.epoch + 1, messages, provisionalEdits);
+    kept.current = newKept(
+      kept.current.epoch + 1,
+      messages,
+      provisionalEdits,
+      kept.current.knownLate,
+    );
 
   const draft = useMemo(() => {
     if (!ready || stored?.inputs === inputs) return undefined;
@@ -163,12 +175,12 @@ export function SlidesDeck(): ReactNode {
     const late = new Map<string, MeasureRequest>();
     const read = (kind: MeasureRequest["kind"], node: BlockNode, width: number) => {
       const id = `${kind}:${node.path}:${width}`;
-      // What a custom block's height depends on, at any width.
-      const reads =
-        kind === "block" && holdsCustom(node)
-          ? JSON.stringify([node.path, documentVersion, fonts, ...stateRead(node, state)])
-          : undefined;
-      const keepAs = reads === undefined ? undefined : `${width}:${reads}`;
+      const block =
+        kind === "block" && holdsCustom(node) ? `${documentVersion}:${node.path}` : undefined;
+      const keepAs =
+        block === undefined
+          ? undefined
+          : `${width}:${blockReads(node, documentVersion, fonts, state)}`;
       const { values: final, provisional, knownLate } = kept.current;
       let value = keepAs === undefined ? undefined : final.get(keepAs);
       if (value === undefined) {
@@ -178,13 +190,13 @@ export function SlidesDeck(): ReactNode {
           // A height read too early is used, and watched until the block settles.
           else if (current!.late.has(id)) {
             provisional.set(keepAs, value);
-            knownLate.add(reads!);
+            knownLate.set(keepAs, block!);
           } else final.set(keepAs, value);
           if (provisional.has(keepAs)) late.set(keepAs, { key: keepAs, kind, node, width });
         }
       }
       if (value === undefined) {
-        const noWait = reads !== undefined && knownLate.has(reads);
+        const noWait = block !== undefined && [...knownLate.values()].includes(block);
         if (measuring) missing.set(id, { key: id, kind, node, width, noWait });
         return undefined;
       }
@@ -268,22 +280,22 @@ export function SlidesDeck(): ReactNode {
   const followedPlan = useRef<SlidePlan | undefined>(undefined);
   /** What the reader was on when late heights asked for a new plan, until that plan is drawn. */
   const lateAnchor = useRef<LateFollow & { key: string; epoch: number }>(undefined);
-  const reading = useRef({ plan, index, asked });
+  const reading = useRef({ plan, index, asked, key: stored?.key });
   useIsomorphicLayoutEffect(() => {
-    reading.current = { plan, index, asked };
+    reading.current = { plan, index, asked, key: stored?.key };
   });
   const onLate = useCallback((heights: ReadonlyMap<string, number>) => {
     const { epoch } = kept.current;
     // As planned with: no new plan, only a render that drops the watchers.
     if (!applyLate(kept.current, heights)) return setWatched((n) => n + 1);
-    const { plan: shown, index: at, asked: number } = reading.current;
+    const { plan: shown, index: at, asked: number, key: shownKey } = reading.current;
     const item = shown?.slides[at]?.items[0];
     if (item)
       lateAnchor.current ??= {
         path: item.node.path,
         start: item.table?.start,
         asked: number,
-        key: latest.current,
+        key: shownKey!,
         epoch,
       };
     setLateRevision((n) => n + 1);
@@ -331,9 +343,15 @@ export function SlidesDeck(): ReactNode {
       )}
       {stored?.version === documentVersion && (
         <LateWatchers
-          requests={stored.late.filter((r) => kept.current.provisional.has(r.key))}
+          // A batch still waiting for its frame goes with the heights it was for.
+          key={kept.current.epoch}
+          // Only blocks still read as they were: a watched block draws the current state.
+          requests={stored.late.filter(
+            (r) =>
+              kept.current.provisional.has(r.key) &&
+              r.key === `${r.width}:${blockReads(r.node, documentVersion, fonts, state)}`,
+          )}
           numbers={sectionNumbers(document.root, mode, "wide")}
-          epoch={kept.current.epoch}
           onBatch={onLate}
         />
       )}

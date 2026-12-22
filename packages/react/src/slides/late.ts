@@ -11,18 +11,26 @@ export interface Kept<M = unknown, E = unknown> {
   values: Map<string, number>;
   /** By request key: read too early, and watched until the block settles. */
   provisional: Map<string, number>;
-  /** Blocks that were late once (block and what it reads, any width): no plan waits for them again. */
-  knownLate: Set<string>;
+  /**
+   * The block behind each request key that was late, until a key of that block settles. No plan waits
+   * for a block in here, whatever it reads by then, so one that never settles is waited for once.
+   */
+  knownLate: Map<string, string>;
 }
 
-export function newKept<M, E>(epoch: number, messages: M, provisionalEdits: E): Kept<M, E> {
+export function newKept<M, E>(
+  epoch: number,
+  messages: M,
+  provisionalEdits: E,
+  knownLate = new Map<string, string>(),
+): Kept<M, E> {
   return {
     epoch,
     messages,
     provisionalEdits,
     values: new Map(),
     provisional: new Map(),
-    knownLate: new Set(),
+    knownLate,
   };
 }
 
@@ -33,6 +41,8 @@ export function applyLate(kept: Kept, settled: ReadonlyMap<string, number>): boo
     if (!Object.is(kept.provisional.get(key), height)) changed = true;
     kept.provisional.delete(key);
     kept.values.set(key, height);
+    const block = kept.knownLate.get(key);
+    for (const [other, its] of kept.knownLate) if (its === block) kept.knownLate.delete(other);
   }
   return changed;
 }

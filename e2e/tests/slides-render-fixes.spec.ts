@@ -1,6 +1,7 @@
 // mode="slides", one test per finding of the review rounds (#1-#11: first, N2-N5: second): what a slide
 // draws must be what was planned, on screen and in print, and its controls must stay usable.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { parsePdf } from "../fixtures/pdf.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 const DOC_PATH = "/e2e-fixtures/slides-render-fixes.json";
@@ -598,6 +599,14 @@ test("F3 a block that never settles does not delay later changes", async ({ page
   await pickTab("A");
   await pickTab("B");
   expect(await mounts()).toBe(before);
+  // Nor may a change that the never-settling block itself reads bring the wait back.
+  await page.evaluate(() =>
+    (window as unknown as { __distillParent: Parent }).__distillParent.setState({
+      switch: { sw: "a" },
+      sort: { never: [{ field: "amount", direction: "desc" }] },
+    }),
+  );
+  await expect(page.locator(SLIDE)).toContainText("候補Aの本文", { timeout: 1500 });
 });
 
 test("F5 an endless readyTimeout is read the way the renderer reads it", async ({ page }) => {
@@ -651,4 +660,55 @@ test("late settle: a reader who does not move gets no second onReady", async ({ 
   await expect.poll(() => overlaps(page)).toBe(false);
   await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(0);
   expect(await readyCount(page)).toBe(before);
+});
+
+test("late settle: a height read under a newer state is not kept for the older one", async ({
+  page,
+}) => {
+  test.slow();
+  await setLateMs(page, 6000);
+  await visit(page, doc(section("s", "状態", [slow, after, bigTable])), {
+    delay: 3000,
+    readyTimeout: 20_000,
+  });
+  const root = page.locator(ROOT).first();
+  // Not `ready`: the drawn copy of the slow block holds that until the watched one has settled too.
+  await expect(page.locator(SLIDE)).toBeVisible({ timeout: 15_000 });
+  const set = (height: number, state: object) =>
+    page.evaluate(
+      ([px, next]) => {
+        (window as { __distillLateHeight?: number }).__distillLateHeight = px as number;
+        (window as unknown as { __distillParent: Parent }).__distillParent.setState(next as object);
+      },
+      [height, state] as const,
+    );
+  // The watched block settles while the new state is still fetching its table.
+  await page.waitForTimeout(4500);
+  await set(200, {
+    switch: {},
+    sort: { bigTable: [{ field: "amount", direction: "desc" }], slow: [] },
+  });
+  await page.waitForTimeout(500);
+  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 15_000 });
+  await set(400, { switch: {}, sort: {} });
+  // The refetch (3s), then a watched block (6s); no stage is mounted during the first of the two.
+  await page.waitForTimeout(12_000);
+  await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.locator(SLIDE)).toContainText("読み込み完了");
+  await expect.poll(() => overlaps(page)).toBe(false);
+});
+
+test("late settle: a block still watched adds no page to the print", async ({ page }) => {
+  await open(page, doc(section("s", "印刷", [never, after])), { readyTimeout: 4000 });
+  await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(1);
+  const count = Number(
+    await page.locator("[data-distill-slides]").getAttribute("data-distill-slides"),
+  );
+  // The first page is the test host's own button; every other one is a slide.
+  const [host, ...slides] = parsePdf(
+    await page.pdf({ preferCSSPageSize: true, printBackground: true }),
+  );
+  expect(host!.text).toContain("parent re-render");
+  expect(host!.text).not.toContain("まだ読み込み中");
+  expect(slides).toHaveLength(count);
 });
