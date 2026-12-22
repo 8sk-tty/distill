@@ -6,6 +6,13 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { parsePdf } from "../fixtures/pdf.ts";
 import { SAMPLES_DIR } from "../fixtures/samples.ts";
 
+declare global {
+  interface Window {
+    /** `apps/playground/src/e2e/toc-host.tsx`. */
+    tocHost: { allow(): void; replaceDocument(): void };
+  }
+}
+
 const DOC_URL = "/__e2e__/toc.json";
 const ROOT = "[data-distill-root]";
 const READY = `${ROOT}[data-distill-ready="true"]`;
@@ -185,4 +192,107 @@ test("axe: the report with its table of contents has no WCAG 2.1 A/AA violations
     .analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
   expect(results.passes.length).toBeGreaterThan(0);
+});
+
+async function openHost(page: Page, host: "late" | "veto" | "shadow"): Promise<void> {
+  await open(page, `/toc-host.html?host=${host}`);
+}
+
+/** Longer than a late host takes and than a pending jump waits (30 frames). */
+const outlastJump = (page: Page) =>
+  page.evaluate(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    for (let i = 0; i < 40; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+
+test("a late host: the jump scrolls once the section is open", async ({ page }) => {
+  await openHost(page, "late");
+  await entry(page, "2 Last").click();
+  await expect(page.getByRole("button", { name: "2 Last", expanded: true })).toHaveCount(1);
+  const target = heading(page, "2 Last");
+  await expect(target).toBeFocused();
+  // At the top of the viewport: only possible after its content was drawn.
+  await expect.poll(async () => (await target.boundingBox())?.y).toBeLessThan(50);
+});
+
+test("a late host: the jump waits for every closed section on the way", async ({ page }) => {
+  await openHost(page, "late");
+  await entry(page, "1.1 Plain child").click();
+  await expect(heading(page, "1.1 Plain child")).toBeFocused();
+  await expect(heading(page, "1.1 Plain child")).toBeInViewport();
+});
+
+for (const name of ["1.1 Plain child", "2 Last"]) {
+  test(`a host that refuses: a later change does not move to "${name}"`, async ({ page }) => {
+    await openHost(page, "veto");
+    await entry(page, name).click();
+    await outlastJump(page);
+    const scrollY = await page.evaluate(() => window.scrollY);
+    await expect(entry(page, name)).toBeFocused();
+    expect(scrollY).toBe(0);
+
+    await page.evaluate(() => window.tocHost.allow());
+    // Opened by hand, without scrolling the page to the toggle first.
+    const toggle = page.getByRole("button", { name: name === "2 Last" ? name : "1 Parent" });
+    await toggle.last().evaluate((el: HTMLElement) => {
+      el.focus({ preventScroll: true });
+      el.click();
+    });
+    await expect(toggle.last()).toHaveAttribute("aria-expanded", "true");
+    await outlastJump(page);
+    await expect(toggle.last()).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+  });
+}
+
+test("a newer choice replaces the pending jump", async ({ page }) => {
+  await openHost(page, "late");
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-distill-toc] button")];
+    for (const name of ["2 Last", "1.1 Plain child"])
+      buttons.find((b) => b.textContent === name)?.click();
+  });
+  await expect(heading(page, "1.1 Plain child")).toBeFocused();
+  await outlastJump(page);
+  await expect(heading(page, "1.1 Plain child")).toBeFocused();
+});
+
+test("a new document cancels the pending jump", async ({ page }) => {
+  await openHost(page, "late");
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-distill-toc] button")];
+    buttons.find((b) => b.textContent === "2 Last")?.click();
+    window.tocHost.replaceDocument();
+  });
+  await expect(page.getByRole("button", { name: "2 Last", expanded: true })).toHaveCount(1);
+  await outlastJump(page);
+  await expect(heading(page, "2 Last")).not.toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test("inside a shadow root the jump still scrolls and focuses", async ({ page }) => {
+  await openHost(page, "shadow");
+  await entry(page, "2 Last").click();
+  await expect(heading(page, "2 Last")).toBeFocused();
+  await expect(heading(page, "2 Last")).toBeInViewport();
+});
+
+test("a long unbroken title wraps in a narrow container", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  const title = "Unbroken".repeat(30);
+  const doc = {
+    ...nestedClosed,
+    root: {
+      id: "root",
+      type: "grid",
+      children: [{ id: "long", type: "section", title, children: [filler("text")] }],
+    },
+  };
+  await openDoc(page, doc, { mode: "report" });
+  const overflow = await page.locator(TOC).evaluate((nav) => {
+    const right = nav.getBoundingClientRect().right;
+    const items = [...nav.querySelectorAll("li, button")];
+    return Math.max(...items.map((el) => el.getBoundingClientRect().right - right));
+  });
+  expect(overflow).toBeLessThanOrEqual(0.5);
 });

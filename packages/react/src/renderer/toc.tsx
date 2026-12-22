@@ -2,9 +2,10 @@
  * The table of contents of a report (`report.toc` / `report.tocDepth`, m4.md 3.8): buttons on screen,
  * plain text in print. `RendererBody` mounts these in report mode only; the items are `toc/items.ts`.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { focusSectionHeading, openSectionPath } from "../containers/section-jump.ts";
+import { useEffect, useRef, type ReactNode } from "react";
+import { openSectionPath } from "../containers/section-jump.ts";
 import { tocItems, type TocItem } from "../toc/items.ts";
+import { jumpWhenOpen } from "../toc/jump.ts";
 import { useRenderContext } from "./context.ts";
 
 const DEFAULT_DEPTH = 2;
@@ -37,7 +38,7 @@ function TocList({
       </p>
       <ol className="ds:m-0 ds:list-none ds:p-0">
         {items.map((item) => (
-          <li key={item.path} className={`ds:break-words ${INDENT[item.depth - 1]}`}>
+          <li key={item.path} className={`ds:wrap-anywhere ${INDENT[item.depth - 1]}`}>
             {children(item)}
           </li>
         ))}
@@ -53,19 +54,9 @@ function TocList({
 export function ScreenToc(): ReactNode {
   const ctx = useRenderContext();
   const items = useTocItems();
-  // The section still to focus. `press` runs the effect again when nothing else changes.
-  const pending = useRef<string | undefined>(undefined);
-  const [press, setPress] = useState(0);
-  const { blockDomId, state } = ctx;
-  // Runs after the commit that opened the section (a controlled host may commit it later).
-  useEffect(() => {
-    if (pending.current === undefined) return;
-    const domId = blockDomId(pending.current);
-    const frame = domId === undefined ? null : document.getElementById(domId);
-    if (!frame) return;
-    pending.current = undefined;
-    focusSectionHeading(frame);
-  }, [press, state, blockDomId]);
+  // Cancels the jump still waiting: a newer choice, a new document or unmounting drops it.
+  const cancel = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => cancel.current?.(), [ctx.document]);
   if (items.length === 0) return null;
   return (
     <nav data-distill-toc="" className="ds:mb-6" aria-label={ctx.messages.tocTitle}>
@@ -74,10 +65,12 @@ export function ScreenToc(): ReactNode {
           <button
             type="button"
             className="ds:min-h-11 ds:cursor-pointer ds:border-0 ds:bg-transparent ds:p-0 ds:text-start ds:[font:inherit] ds:text-inherit ds:underline ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)"
-            onClick={() => {
+            onClick={(event) => {
+              cancel.current?.();
+              const root = event.currentTarget.getRootNode() as Document | ShadowRoot;
               openSectionPath(ctx, item.id);
-              pending.current = item.id;
-              setPress((n) => n + 1);
+              const domId = ctx.blockDomId(item.id);
+              cancel.current = domId === undefined ? undefined : jumpWhenOpen(root, domId);
             }}
           >
             {item.label}
