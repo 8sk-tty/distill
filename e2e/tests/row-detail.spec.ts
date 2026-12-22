@@ -17,6 +17,11 @@ const block = (page: Page, id: string) => page.locator(`[data-distill-block="${i
 const ready = (page: Page) =>
   expect(page.locator("[data-distill-root]")).toHaveAttribute("data-distill-ready", "true");
 const toggles = (scope: Locator) => scope.locator("tbody button[aria-expanded]");
+/** The toggle of one data row (0-based) of a virtual table. `aria-rowindex` is 1-based and the header is row 1. */
+const toggleOfRow = (scope: Locator, row: number) =>
+  scope.locator(`tbody tr[aria-rowindex="${row + 2}"] button[aria-expanded]`);
+/** The row each S3 test opens: the 5th from the top of its window. */
+const OPEN_OFFSET = 4;
 
 test.describe("row detail on a table (screen)", () => {
   test.beforeEach(async ({ page }) => {
@@ -209,8 +214,9 @@ async function openRefTable(page: Page) {
     scroller,
     scrollTo: (row: number) =>
       scroller.evaluate((el, y) => (el.scrollTop = y), row * ROW_HEIGHT_PX),
-    // A row's button exists only once the row is loaded: the first one on screen means the window's page is in.
-    windowLoaded: () => expect(toggles(scroller).first()).toBeVisible(),
+    // A row's button exists only once the row is loaded. The wait names the row: right after a scroll, the rows of
+    // the previous window are still drawn, so "some button is visible" says nothing about the new window.
+    windowLoaded: (top: number) => expect(toggleOfRow(scroller, top + OPEN_OFFSET)).toBeVisible(),
   };
 }
 
@@ -218,7 +224,7 @@ test.describe("S3: an open row on a ref table", () => {
   test("the toggle does not make rows taller than the density's row height", async ({ page }) => {
     // A 37px row against the virtualizer's 36px estimate drifts every offset below it (found by S3).
     const { scroller, windowLoaded } = await openRefTable(page);
-    await windowLoaded();
+    await windowLoaded(0);
     const heights = await scroller.evaluate((el) =>
       [...el.querySelectorAll("tbody tr[aria-rowindex]")].map(
         (r) => r.getBoundingClientRect().height,
@@ -232,9 +238,10 @@ test.describe("S3: an open row on a ref table", () => {
     test(`keeps its place while pages load ${c.name} it`, async ({ page }, testInfo) => {
       const { scroller, scrollTo, windowLoaded } = await openRefTable(page);
       await scrollTo(c.openAtRow);
-      await windowLoaded();
+      await windowLoaded(c.openAtRow);
       // The button is found once and then by its id: the rendered window shifts as pages arrive.
-      const detailId = (await toggles(scroller).nth(4).getAttribute("aria-controls"))!;
+      const target = toggleOfRow(scroller, c.openAtRow + OPEN_OFFSET);
+      const detailId = (await target.getAttribute("aria-controls"))!;
       const button = scroller.locator(`button[aria-controls="${detailId}"]`);
       await button.click();
       await expect(button).toHaveAttribute("aria-expanded", "true");
@@ -253,7 +260,7 @@ test.describe("S3: an open row on a ref table", () => {
 
       await scrollTo(c.awayRow);
       await expect(detail).toHaveCount(0); // out of the rendered window
-      await windowLoaded(); // the pages around the open row are loaded or loading now
+      await windowLoaded(c.awayRow); // the pages around the open row are loaded or loading now
       await scrollTo(c.openAtRow);
       await expect(detail).toBeVisible();
       await expect(button).toHaveAttribute("aria-expanded", "true");
@@ -273,17 +280,17 @@ test.describe("S3: an open row on a ref table", () => {
     page,
   }) => {
     const { scroller, scrollTo, windowLoaded } = await openRefTable(page);
-    await windowLoaded();
-    const detailId = (await toggles(scroller).nth(4).getAttribute("aria-controls"))!;
+    await windowLoaded(0);
+    const detailId = (await toggleOfRow(scroller, OPEN_OFFSET).getAttribute("aria-controls"))!;
     const button = scroller.locator(`button[aria-controls="${detailId}"]`);
     await button.click();
     await expect(button).toHaveAttribute("aria-expanded", "true");
 
     await scrollTo(800); // page 8: page 0 is out of the kept pages
     await expect(page.locator(`[id="${detailId}"]`)).toHaveCount(0);
-    await windowLoaded();
+    await windowLoaded(800);
     await scrollTo(0);
-    await windowLoaded();
+    await windowLoaded(0);
     await expect(button).toHaveAttribute("aria-expanded", "false");
     await expect(scroller.locator("[data-distill-row-detail]")).toHaveCount(0);
   });
