@@ -6,25 +6,41 @@ import {
   CARD_PADDING_PX,
   INITIAL_REQUEST_END,
 } from "./constants.ts";
+import { CONTENT_WIDTH_PX, HALF_WIDTH_PX, PAIR_GAP_PX } from "../../internal/geometry.ts";
+import type { SpanWidth } from "../../internal/contracts.ts";
 import {
   DOM_ROW_MARGIN,
   OVERSCAN_ROWS,
   ROW_HEIGHT_PX,
   VIRTUALIZE_ABOVE_ROWS,
 } from "../../internal/constants.ts";
+import { sparklineColumn, type SparklineSpec } from "./sparkline/column.ts";
 import type { Column, DatasetState, RowState, SettleStatus, SortSpec } from "../../types.ts";
 
 /**
  * Displayed columns: `props.columns` (already sanitized) in that order, else every available column.
  * `available` is `data.columns`, which the data layer already narrows to the transform's `pick`, so
  * a table without `props.columns` shows exactly the picked columns (A-3).
+ *
+ * A sparkline (m4.md §3.10) sits where `props.columns` names its key; without `props.columns` the
+ * sparklines go last, in written order, and the columns they read are not shown. `described` is every
+ * column of the dataset (their formats); a data column wins over a sparkline with the same key.
  */
 export function displayedColumns(
   selected: readonly string[] | undefined,
   available: readonly Column[],
+  sparklines: readonly SparklineSpec[] = [],
+  described: readonly Column[] = available,
 ): Column[] {
-  if (!selected || selected.length === 0) return [...available];
   const byKey = new Map(available.map((c) => [c.key, c] as const));
+  const figures = sparklines
+    .filter((spec) => !byKey.has(spec.key))
+    .map((spec) => sparklineColumn(spec, described));
+  if (!selected || selected.length === 0) {
+    const sources = new Set(figures.flatMap((f) => f.sparkline.columns.map((c) => c.key)));
+    return [...available.filter((c) => !sources.has(c.key)), ...figures];
+  }
+  for (const figure of figures) byKey.set(figure.key, figure);
   const out: Column[] = [];
   for (const key of selected) {
     const column = byKey.get(key);
@@ -349,4 +365,10 @@ export function effectiveScrollElement(
   fellBack: boolean,
 ): HTMLElement | null | undefined {
   return fellBack ? undefined : scrollElement;
+}
+
+/** The width a block gets on the printed A4 portrait page, px (a printed card has no side padding). */
+export function printWidthPx(width: SpanWidth): number {
+  if (width.kind === "flow") return width.width === "half" ? HALF_WIDTH_PX : CONTENT_WIDTH_PX;
+  return Math.floor(((CONTENT_WIDTH_PX + PAIR_GAP_PX) * width.span) / 12 - PAIR_GAP_PX);
 }

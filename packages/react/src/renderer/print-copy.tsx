@@ -18,6 +18,12 @@ import { buildGenerationKey } from "./stability.ts";
 export interface PrintCopyProps {
   mode: "report" | "slides";
   purpose: DataRequest["purpose"];
+  /**
+   * Called when the copy is ready, with the keys of its failed and timed-out blocks, and again whenever
+   * the failing blocks change. Given by a tree that joins the copy to the root's readiness (the page
+   * preview).
+   */
+  onErrorKeys?(keys: readonly string[]): void;
 }
 
 const NO_DOM_ID = (): undefined => undefined;
@@ -25,15 +31,15 @@ const NO_DOM_ID = (): undefined => undefined;
 /**
  * The document as the print pipeline renders it (seam decision 6): target print, tier print, same
  * data store and state, inside its OWN element with its OWN readiness
- * provider. The screen root's readiness and error count never see this copy, and
- * `data-distill-ready` / `data-distill-errors` appear on this wrapper when the copy settled.
- * Mounted only while the pipeline asks for it (`pipeline.portal`).
+ * provider; `data-distill-ready` / `data-distill-errors` appear on this wrapper when the copy settled.
+ * The print pipeline mounts it only while it asks for it (`pipeline.portal`), and the screen root
+ * never sees that one. The page preview gets its errors through `onErrorKeys` and counts them.
  *
  * `mode` is "report" (also for a dashboard) or "slides". `purpose` is "print" for a real print; a
  * tree drawn on screen (the page preview) passes "screen", which also makes tables fetch every row
  * they print (m4.md 3.2).
  */
-export function PrintCopy({ mode, purpose }: PrintCopyProps) {
+export function PrintCopy({ mode, purpose, onErrorKeys }: PrintCopyProps) {
   const ctx = useRenderContext();
   const internals = useInternals();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -113,8 +119,10 @@ export function PrintCopy({ mode, purpose }: PrintCopyProps) {
             rootRef={rootRef}
             onReady={onReady}
             onTimeout={onTimeout}
+            onErrorKeys={onErrorKeys}
           >
-            <RendererBody />
+            {/* The dashboard's printout has no table of contents (m4.md 3.8). */}
+            <RendererBody toc={ctx.mode !== "dashboard"} />
           </ReadinessProvider>
         </InternalsContext.Provider>
       </RenderContext.Provider>

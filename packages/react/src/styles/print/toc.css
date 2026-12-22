@@ -1,6 +1,15 @@
 /*
- * Print rules for the table of contents (m4.md, report.toc). Owner: the M4 report task.
- * Empty until then. Keep every rule inside @layer distill.base and under .ds-root (ADR 0003).
+ * Print rules for the table of contents (m4.md 3.8): the page ends after it, and its title stays with
+ * the first items. Keep every rule inside @layer distill.base and under .ds-root (ADR 0003).
  */
 @layer distill.base {
+  @media print {
+    .ds-root [data-distill-toc-title] {
+      break-after: avoid;
+    }
+
+    .ds-root div[data-distill-toc] {
+      break-after: page;
+    }
+  }
 }

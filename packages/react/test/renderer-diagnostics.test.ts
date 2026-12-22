@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { withoutScatter } from "./helpers/undrawn-scatter.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument, type ParsedDocument } from "@8sk-tty/distill-schema";
@@ -41,7 +42,8 @@ function load(name: string, rendererVersion = VERSION) {
 }
 /**
  * A document whose only chart has a reserved type. pie / donut are drawn since M3, so the
- * `clean/pie-chart` document is read with its chartType changed to scatter (the block id stays "pie").
+ * `clean/pie-chart` document is read with its chartType changed to scatter (the block id stays "pie"). Read it under
+ * `withoutScatter`: the built-in adapter draws scatter.
  */
 function loadReservedChart() {
   const input = JSON.parse(readFileSync(join(SAMPLES, "clean/pie-chart.json"), "utf8"));
@@ -117,38 +119,50 @@ describe("capability diagnostics (every manifest entry)", () => {
 });
 
 describe("capability fallbacks (per node path)", () => {
-  test("a reserved chart type (scatter) and a url dataset fall back as unsupported; siblings do not", () => {
-    const pie = loadReservedChart().document;
-    expect(fallbackAt(pie, "root.children[0]")).toEqual({ kind: "unsupported" });
-    expect(fallbackAt(pie, "root.children[1]")).toBeUndefined();
-    const url = load("reserved/url-dataset").document;
-    expect(fallbackAt(url, "root.children[0]")).toEqual({ kind: "unsupported" });
-    expect(fallbackAt(url, "root.children[1]")).toBeUndefined();
-  });
+  test("a reserved chart type (scatter) and a url dataset fall back as unsupported; siblings do not", () =>
+    withoutScatter(() => {
+      const pie = loadReservedChart().document;
+      expect(fallbackAt(pie, "root.children[0]")).toEqual({ kind: "unsupported" });
+      expect(fallbackAt(pie, "root.children[1]")).toBeUndefined();
+      const url = load("reserved/url-dataset").document;
+      expect(fallbackAt(url, "root.children[0]")).toEqual({ kind: "unsupported" });
+      expect(fallbackAt(url, "root.children[1]")).toBeUndefined();
+    }));
   test("filters and segmented do not make a block fall back", () => {
     expect(fallbackAt(load("clean/filters").document, "root.children[0]")).toBeUndefined();
     expect(
       fallbackAt(load("reserved/segmented-switch").document, "root.children[0]"),
     ).toBeUndefined();
   });
-  test("the supported chart types are exactly bar / line / area / pie / donut (the chart registry)", () => {
-    expect([...RECHARTS_CHART_TYPES].sort()).toEqual(["area", "bar", "donut", "line", "pie"]);
+  test("the supported chart types are every type of the schema (the chart registry)", () => {
+    expect([...RECHARTS_CHART_TYPES].sort()).toEqual([
+      "area",
+      "bar",
+      "donut",
+      "funnel",
+      "heatmap",
+      "line",
+      "pie",
+      "scatter",
+      "waterfall",
+    ]);
   });
-  test("diagnostic paths point into the input document", () => {
-    const d = analyzeCapabilities(loadReservedChart().document, "dashboard", new Set())
-      .diagnostics[0]!;
-    expect(d.path).toEqual(["root", "children", 0, "props", "chartType"]);
-    expect(d.blockId).toBe("pie");
-    const s = analyzeCapabilities(
-      load("reserved/segmented-switch").document,
-      "dashboard",
-      new Set(),
-    ).diagnostics[0]!;
-    expect(s.path).toEqual(["root", "children", 0, "props", "control"]);
-    const u = analyzeCapabilities(load("reserved/url-dataset").document, "dashboard", new Set())
-      .diagnostics[0]!;
-    expect(u.path).toEqual(["datasets", "remote"]);
-  });
+  test("diagnostic paths point into the input document", () =>
+    withoutScatter(() => {
+      const d = analyzeCapabilities(loadReservedChart().document, "dashboard", new Set())
+        .diagnostics[0]!;
+      expect(d.path).toEqual(["root", "children", 0, "props", "chartType"]);
+      expect(d.blockId).toBe("pie");
+      const s = analyzeCapabilities(
+        load("reserved/segmented-switch").document,
+        "dashboard",
+        new Set(),
+      ).diagnostics[0]!;
+      expect(s.path).toEqual(["root", "children", 0, "props", "control"]);
+      const u = analyzeCapabilities(load("reserved/url-dataset").document, "dashboard", new Set())
+        .diagnostics[0]!;
+      expect(u.path).toEqual(["datasets", "remote"]);
+    }));
   test("each filter binding to a url dataset is reported at the binding", () => {
     const parsed = load("clean/filters").document;
     const month = { dataset: "m", field: "month" };
@@ -225,25 +239,26 @@ describe("capability fallbacks (per node path)", () => {
       analyzeCapabilities(fake, "dashboard", new Set()).diagnostics.map((d) => d.code),
     ).not.toContain("unsupported_dataset");
   });
-  test("hidden blocks (R3) produce no diagnostics for the effective mode", () => {
-    const doc = loadReservedChart().document;
-    const root = doc.root as OkRoot;
-    const hidden: ParsedDocument = {
-      ...doc,
-      root: {
-        ...root,
-        children: root.children.map((c) =>
-          c.status === "ok" && c.block.type === "chart"
-            ? { ...c, block: { ...c.block, visibility: ["report" as const] } }
-            : c,
-        ),
-      },
-    };
-    expect(analyzeCapabilities(hidden, "dashboard", new Set()).diagnostics).toEqual([]);
-    expect(codes(analyzeCapabilities(hidden, "report", new Set()).diagnostics)).toEqual([
-      "unsupported_chart_type",
-    ]);
-  });
+  test("hidden blocks (R3) produce no diagnostics for the effective mode", () =>
+    withoutScatter(() => {
+      const doc = loadReservedChart().document;
+      const root = doc.root as OkRoot;
+      const hidden: ParsedDocument = {
+        ...doc,
+        root: {
+          ...root,
+          children: root.children.map((c) =>
+            c.status === "ok" && c.block.type === "chart"
+              ? { ...c, block: { ...c.block, visibility: ["report" as const] } }
+              : c,
+          ),
+        },
+      };
+      expect(analyzeCapabilities(hidden, "dashboard", new Set()).diagnostics).toEqual([]);
+      expect(codes(analyzeCapabilities(hidden, "report", new Set()).diagnostics)).toEqual([
+        "unsupported_chart_type",
+      ]);
+    }));
   test("mode slides raises no unsupported_mode", () => {
     const doc = load("clean/monthly-report").document;
     const { diagnostics } = analyzeCapabilities(doc, "slides", new Set());
@@ -336,7 +351,8 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
   const ok = load("compat/unknown-block");
   const cap: RendererDiagnostic[] = [];
   const pie = loadReservedChart();
-  const capOf = (mode: Mode) => analyzeCapabilities(pie.document, mode, new Set()).diagnostics;
+  const capOf = (mode: Mode) =>
+    withoutScatter(() => analyzeCapabilities(pie.document, mode, new Set()).diagnostics);
   const sent = (e: ReturnType<typeof planStaticEmit>["event"]) =>
     e && "diagnostics" in e ? codes(e.diagnostics) : null;
 
@@ -436,14 +452,15 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
 });
 
 describe("ready_timeout diagnostics", () => {
-  test("one per timed-out block path, mapped back to the block id", () => {
-    const doc = loadReservedChart().document;
-    const out = timeoutDiagnostics(doc, ["root.children[0]", "root.children[1]", "gone"]);
-    expect(out.map((d) => [d.code, d.blockId, d.path])).toEqual([
-      ["ready_timeout", "pie", ["root", "children", 0]],
-      ["ready_timeout", "after", ["root", "children", 1]],
-      ["ready_timeout", undefined, ["gone"]],
-    ]);
-    for (const d of out) expect(d.severity).toBe("error");
-  });
+  test("one per timed-out block path, mapped back to the block id", () =>
+    withoutScatter(() => {
+      const doc = loadReservedChart().document;
+      const out = timeoutDiagnostics(doc, ["root.children[0]", "root.children[1]", "gone"]);
+      expect(out.map((d) => [d.code, d.blockId, d.path])).toEqual([
+        ["ready_timeout", "pie", ["root", "children", 0]],
+        ["ready_timeout", "after", ["root", "children", 1]],
+        ["ready_timeout", undefined, ["gone"]],
+      ]);
+      for (const d of out) expect(d.severity).toBe("error");
+    }));
 });

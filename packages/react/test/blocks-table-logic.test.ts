@@ -21,6 +21,7 @@ import {
   visibleRowCount,
   windowRows,
 } from "../src/blocks/table/logic.ts";
+import { sparklineOf } from "../src/blocks/table/sparkline/column.ts";
 import {
   DOM_ROW_MARGIN,
   OVERSCAN_ROWS,
@@ -52,6 +53,57 @@ describe("displayedColumns", () => {
   });
   test("a key that is not in the data is skipped (the parser already removes these)", () => {
     expect(displayedColumns(["a", "zz"], cols).map((c) => c.key)).toEqual(["a"]);
+  });
+});
+
+describe("displayedColumns with sparklines (m4 §3.10)", () => {
+  const all: Column[] = [
+    { key: "a", type: "string" },
+    { key: "b", type: "number", format: { maximumFractionDigits: 0 } },
+    { key: "c", type: "date" },
+    { key: "d", type: "number" },
+  ];
+  const trend = { key: "trend", label: "Trend", columns: ["b", "d"] };
+  const recent = { key: "recent", columns: ["d", "b"], kind: "bar" as const };
+  const keys = (list: readonly Column[]) => list.map((c) => c.key);
+
+  test("a sparkline key in props.columns places the column there", () => {
+    expect(keys(displayedColumns(["a", "trend", "c"], all, [trend]))).toEqual(["a", "trend", "c"]);
+  });
+  test("without props.columns: sources are hidden and sparklines go last, in written order", () => {
+    expect(keys(displayedColumns(undefined, all, [trend, recent]))).toEqual([
+      "a",
+      "c",
+      "trend",
+      "recent",
+    ]);
+    expect(keys(displayedColumns([], all, [recent, trend]))).toEqual(["a", "c", "recent", "trend"]);
+  });
+  test("a source column listed in props.columns is shown too", () => {
+    expect(keys(displayedColumns(["b", "trend"], all, [trend]))).toEqual(["b", "trend"]);
+  });
+  test("a sparkline not listed in props.columns is not shown", () => {
+    expect(keys(displayedColumns(["a"], all, [trend]))).toEqual(["a"]);
+  });
+  test("source columns keep their format when `pick` narrowed them away", () => {
+    const [column] = displayedColumns(["trend"], all.slice(0, 1), [trend], all);
+    expect(sparklineOf(column as Column)).toEqual({ kind: "line", columns: [all[1]!, all[3]!] });
+    expect(column?.label).toBe("Trend");
+  });
+  test("a source column the dataset does not describe (url data) is read as a number", () => {
+    const [column] = displayedColumns(["recent"], [], [recent], []);
+    expect(sparklineOf(column as Column)).toEqual({
+      kind: "bar",
+      columns: [
+        { key: "d", type: "number" },
+        { key: "b", type: "number" },
+      ],
+    });
+  });
+  test("a data column wins over a sparkline with the same key", () => {
+    const columns = displayedColumns(undefined, all, [{ key: "a", columns: ["b", "d"] }]);
+    expect(keys(columns)).toEqual(["a", "b", "c", "d"]);
+    expect(sparklineOf(columns[0] as Column)).toBeUndefined();
   });
 });
 
