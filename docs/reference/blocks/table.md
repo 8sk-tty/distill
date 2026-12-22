@@ -27,6 +27,7 @@
 | `groupBy` | object |  |  | 行を列の値でまとめて見出しを付ける。並びは `field` の列で並べ替えたあと、`defaultSort` を各グループの中に使う |
 | `conditionalFormats` | object[] |  | 20 件以下 | セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。列が無い規則は `column_not_found`、列の型に合わない条件・`tone` の無い `tone` 形式・`max` の無い、`min` が `max` 以上の、`target` が `row` の `bar` 形式は `conditional_format_invalid` を出して、その規則だけ取り除く（厳格モードではエラー） |
 | `rowDetail` | object |  |  | 行を開くと出す詳細。`columns` の列を縦に並べる。ref のデータセットでは使えない |
+| `sparklines` | object[] |  | 10 件以下 | 行の数値から作る、セル内の小さなグラフの列（10 個まで）。`key` が表示だけの列になり、`props.columns` に書くと並べられる（並べ替えには使えない）。描けないもの（列が 2〜60 個でない、列が無い・number でない、`key` がデータセットの列か別の sparkline と重なる）は `sparkline_invalid` を出して、その 1 つだけ取り除く |
 
 ## `props.defaultSort[]`
 
@@ -89,3 +90,12 @@
 | --- | --- | --- | --- | --- |
 | `columns` | string[] | ✓ | 1〜20 件 | 詳細に出す列の `key`（1〜20 件）。列に無いキーは取り除いて `column_not_found` を出す（厳格モードではエラー）。すべて無ければ `rowDetail` ごと取り除く |
 | `print` | `"hide"` \| `"expanded"` |  |  | 印刷での扱い。`hide` は出さない、`expanded` はすべての行を開いて出す。省略時は `hide` |
+
+## `props.sparklines[]`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `key` | string | ✓ | 1 文字以上 | この列の `key`。データセットの列の `key` や、ほかの sparkline の `key` と重ねられない |
+| `label` | string |  | 1〜50 文字 | 列の見出し。省略時は `key`（1〜50 文字） |
+| `columns` | string[] | ✓ |  | 左から右へ読む number の列の `key`（2〜60 個）。`transform.pick` で見えなくなった列は読めない |
+| `kind` | `"line"` \| `"bar"` |  |  | グラフの形。`line` は折れ線、`bar` は棒。省略時は Renderer が決める（`line`） |

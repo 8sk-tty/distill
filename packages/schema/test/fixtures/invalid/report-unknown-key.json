@@ -5,7 +5,7 @@
   },
   "report": {
     "cover": true,
-    "toc": true
+    "watermark": true
   },
   "root": {
     "id": "root",

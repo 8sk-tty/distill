@@ -203,6 +203,9 @@ export const descriptions: Readonly<Texts> = {
     cover: "印刷の先頭に、`meta` から作る表紙を付ける。既定 `false`",
     pageNumbers:
       "印刷の各ページにページ番号を出す。表紙には出さないが、総ページ数には含める。既定 `false`。ブラウザが対応していない場合と、画面に描画したまま Ctrl+P で印刷する場合は出ない",
+    toc: "章の見出しの一覧（目次）を出す。既定 `false`（スキーマに既定値は無く、Renderer が決める）",
+    tocDepth:
+      "目次に載せる章の深さ（1〜3）。`1` は最上位の章だけ。既定 2（スキーマに既定値は無く、Renderer が決める）",
   }),
 
   ...kind("inline", "行を JSON に直接書くデータセット。", (at) => ({
@@ -335,6 +338,16 @@ export const descriptions: Readonly<Texts> = {
           centerValue:
             "`donut` だけが使う、中央に出す値。`pie` では無視して `chart_option_ignored` を出す",
           alt: "グラフが見えない読み手のための説明文（1〜1000 文字）",
+          y: "`heatmap` の行の列の `key`（string か date）。`x` が列になる。`heatmap` では必須で、無いと `chart_props_invalid`。ほかの種類では無視して `chart_option_ignored` を出す",
+          size: "`scatter` の点の大きさの列の `key`（number）。ほかの種類では無視して `chart_option_ignored` を出す",
+          pointLabel:
+            "`scatter` のツールチップに出す点の名前の列の `key`（string）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す",
+          conversion:
+            "`funnel` の段どうしの転換率の列の `key`（number）。バッチ処理で計算して書く（ライブラリは計算しない）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す",
+          cumulative:
+            "`waterfall` の棒の上に出す累計の列の `key`（number）。バッチ処理で計算して書く。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す",
+          totalFlag:
+            "`waterfall` で、その行を 0 から値までの「合計の棒」にする列の `key`（boolean）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す",
         }),
         ...fields(`${chartProps}/properties/centerValue`, {
           value: "中央の値。欠損は `null`",
@@ -407,6 +420,15 @@ export const descriptions: Readonly<Texts> = {
             "セルや行を値に応じて色付けする（20 件まで）。先に書いたものが優先。列が無い規則は `column_not_found`、列の型に合わない条件・`tone` の無い `tone` 形式・`max` の無い、`min` が `max` 以上の、`target` が `row` の `bar` 形式は `conditional_format_invalid` を出して、その規則だけ取り除く（厳格モードではエラー）",
           rowDetail:
             "行を開くと出す詳細。`columns` の列を縦に並べる。ref のデータセットでは使えない",
+          sparklines:
+            "行の数値から作る、セル内の小さなグラフの列（10 個まで）。`key` が表示だけの列になり、`props.columns` に書くと並べられる（並べ替えには使えない）。描けないもの（列が 2〜60 個でない、列が無い・number でない、`key` がデータセットの列か別の sparkline と重なる）は `sparkline_invalid` を出して、その 1 つだけ取り除く",
+        }),
+        ...fields(`${table}/properties/sparklines/items`, {
+          key: "この列の `key`。データセットの列の `key` や、ほかの sparkline の `key` と重ねられない",
+          label: "列の見出し。省略時は `key`（1〜50 文字）",
+          columns:
+            "左から右へ読む number の列の `key`（2〜60 個）。`transform.pick` で見えなくなった列は読めない",
+          kind: "グラフの形。`line` は折れ線、`bar` は棒。省略時は Renderer が決める（`line`）",
         }),
         ...fields(`${table}/properties/groupBy`, {
           field: "まとめる列の `key`",
@@ -532,6 +554,8 @@ export const descriptions: Readonly<Texts> = {
         defaultOpen: "`collapsible` のときの最初の状態。既定 `true`（開く）",
         accordionGroup:
           "同じ名前の章は、同時に 1 つだけ開く。開いた章の内側へ 1 段ずつ入れ子になった同じ名前の章は、一緒に開ける（同じ章の中の兄弟どうしは 1 つだけ。1〜50 文字）。`collapsible` のときだけ働く",
+        notes:
+          "スライドにしたときの発表者ノート（1〜2000 文字のプレーンテキスト）。段落は改行（LF）で区切る。HTML としても Markdown としても描画しない。制御文字は LF だけ使える（CR・CRLF・タブ・双方向制御は不可）",
       }),
       ...fields(at, { children: "章の中のブロック" }),
     }),

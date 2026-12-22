@@ -77,6 +77,9 @@ describe("banner and fallbacks", () => {
     // pie is drawn since M3: the same document with a reserved type (scatter)
     const document = sample("clean/pie-chart");
     document.root.children[0].props.chartType = "scatter";
+    // a scatter chart reads number columns (since M4 the parser checks it)
+    document.root.children[0].props.x = "sales";
+    document.root.children[0].props.series = [{ field: "new" }];
     const out = html({ document });
     expect(out).toContain('data-fallback="unsupported"');
     expect(out).toContain('data-distill-block="after"');

@@ -28,6 +28,12 @@
 | `percentField` | string |  | 1 文字以上 | `pie` と `donut` の割合の列の `key`。割合はバッチ処理で計算して書く（ライブラリは計算しない） |
 | `centerValue` | object |  |  | `donut` だけが使う、中央に出す値。`pie` では無視して `chart_option_ignored` を出す |
 | `alt` | string |  | 1〜1000 文字 | グラフが見えない読み手のための説明文（1〜1000 文字） |
+| `y` | string |  | 1 文字以上 | `heatmap` の行の列の `key`（string か date）。`x` が列になる。`heatmap` では必須で、無いと `chart_props_invalid`。ほかの種類では無視して `chart_option_ignored` を出す |
+| `size` | string |  | 1 文字以上 | `scatter` の点の大きさの列の `key`（number）。ほかの種類では無視して `chart_option_ignored` を出す |
+| `pointLabel` | string |  | 1 文字以上 | `scatter` のツールチップに出す点の名前の列の `key`（string）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す |
+| `conversion` | string |  | 1 文字以上 | `funnel` の段どうしの転換率の列の `key`（number）。バッチ処理で計算して書く（ライブラリは計算しない）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す |
+| `cumulative` | string |  | 1 文字以上 | `waterfall` の棒の上に出す累計の列の `key`（number）。バッチ処理で計算して書く。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す |
+| `totalFlag` | string |  | 1 文字以上 | `waterfall` で、その行を 0 から値までの「合計の棒」にする列の `key`（boolean）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す |
 
 ## `props.series[]`
 

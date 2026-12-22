@@ -38,6 +38,10 @@ export type Meta = z.output<typeof metaSchema>;
 export const reportSchema = z.strictObject({
   cover: z.boolean().optional(),
   pageNumbers: z.boolean().optional(),
+  /** A table of contents of the section headings (m4.md §3.8). The renderer's default is `false`. */
+  toc: z.boolean().optional(),
+  /** How deep the table of contents goes, 1 to 3. The renderer's default is 2. */
+  tocDepth: z.int().min(1).max(3).optional(),
 });
 
 export type ReportOptions = z.output<typeof reportSchema>;

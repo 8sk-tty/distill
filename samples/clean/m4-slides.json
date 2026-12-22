@@ -1,0 +1,652 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.4.0",
+  "meta": {
+    "title": "M4 slides",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "UTC",
+    "generatedAt": "2026-12-01T00:00:00Z"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date",
+          "label": "Month",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "region",
+          "type": "string",
+          "label": "Region"
+        },
+        {
+          "key": "sales",
+          "type": "number",
+          "label": "Sales",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "cost",
+          "type": "number",
+          "label": "Cost",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "rate",
+          "type": "number",
+          "label": "Rate",
+          "format": {
+            "style": "percent",
+            "maximumFractionDigits": 1
+          }
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "region": "North",
+          "sales": 90000,
+          "cost": 60000,
+          "rate": 0.2
+        },
+        {
+          "month": "2026-02-01",
+          "region": "South",
+          "sales": 99000,
+          "cost": 64000,
+          "rate": 0.215
+        },
+        {
+          "month": "2026-03-01",
+          "region": "East",
+          "sales": 108000,
+          "cost": 68000,
+          "rate": 0.23
+        },
+        {
+          "month": "2026-04-01",
+          "region": "West",
+          "sales": 117000,
+          "cost": 72000,
+          "rate": 0.245
+        },
+        {
+          "month": "2026-05-01",
+          "region": "North",
+          "sales": 126000,
+          "cost": 76000,
+          "rate": 0.26
+        },
+        {
+          "month": "2026-06-01",
+          "region": "South",
+          "sales": 135000,
+          "cost": 80000,
+          "rate": 0.275
+        },
+        {
+          "month": "2026-07-01",
+          "region": "East",
+          "sales": 133000,
+          "cost": 84000,
+          "rate": 0.29
+        },
+        {
+          "month": "2026-08-01",
+          "region": "West",
+          "sales": 142000,
+          "cost": 88000,
+          "rate": 0.305
+        },
+        {
+          "month": "2026-09-01",
+          "region": "North",
+          "sales": 151000,
+          "cost": 92000,
+          "rate": 0.32
+        },
+        {
+          "month": "2026-10-01",
+          "region": "South",
+          "sales": 160000,
+          "cost": 96000,
+          "rate": 0.335
+        },
+        {
+          "month": "2026-11-01",
+          "region": "East",
+          "sales": 169000,
+          "cost": 100000,
+          "rate": 0.35
+        },
+        {
+          "month": "2026-12-01",
+          "region": "West",
+          "sales": 167000,
+          "cost": 104000,
+          "rate": 0.365
+        }
+      ]
+    },
+    "orders": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "id",
+          "type": "string",
+          "label": "Order"
+        },
+        {
+          "key": "customer",
+          "type": "string",
+          "label": "Customer"
+        },
+        {
+          "key": "amount",
+          "type": "number",
+          "label": "Amount",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "status",
+          "type": "string",
+          "label": "Status"
+        }
+      ],
+      "rows": [
+        {
+          "id": "ORD-1000",
+          "customer": "Customer 1",
+          "amount": 100,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1001",
+          "customer": "Customer 2",
+          "amount": 137,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1002",
+          "customer": "Customer 3",
+          "amount": 174,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1003",
+          "customer": "Customer 4",
+          "amount": 211,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1004",
+          "customer": "Customer 5",
+          "amount": 248,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1005",
+          "customer": "Customer 6",
+          "amount": 285,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1006",
+          "customer": "Customer 7",
+          "amount": 322,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1007",
+          "customer": "Customer 8",
+          "amount": 359,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1008",
+          "customer": "Customer 9",
+          "amount": 396,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1009",
+          "customer": "Customer 10",
+          "amount": 433,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1010",
+          "customer": "Customer 11",
+          "amount": 470,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1011",
+          "customer": "Customer 12",
+          "amount": 507,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1012",
+          "customer": "Customer 13",
+          "amount": 544,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1013",
+          "customer": "Customer 14",
+          "amount": 581,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1014",
+          "customer": "Customer 15",
+          "amount": 618,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1015",
+          "customer": "Customer 16",
+          "amount": 655,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1016",
+          "customer": "Customer 17",
+          "amount": 692,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1017",
+          "customer": "Customer 1",
+          "amount": 729,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1018",
+          "customer": "Customer 2",
+          "amount": 766,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1019",
+          "customer": "Customer 3",
+          "amount": 803,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1020",
+          "customer": "Customer 4",
+          "amount": 840,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1021",
+          "customer": "Customer 5",
+          "amount": 877,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1022",
+          "customer": "Customer 6",
+          "amount": 914,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1023",
+          "customer": "Customer 7",
+          "amount": 951,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1024",
+          "customer": "Customer 8",
+          "amount": 988,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1025",
+          "customer": "Customer 9",
+          "amount": 125,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1026",
+          "customer": "Customer 10",
+          "amount": 162,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1027",
+          "customer": "Customer 11",
+          "amount": 199,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1028",
+          "customer": "Customer 12",
+          "amount": 236,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1029",
+          "customer": "Customer 13",
+          "amount": 273,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1030",
+          "customer": "Customer 14",
+          "amount": 310,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1031",
+          "customer": "Customer 15",
+          "amount": 347,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1032",
+          "customer": "Customer 16",
+          "amount": 384,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1033",
+          "customer": "Customer 17",
+          "amount": 421,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1034",
+          "customer": "Customer 1",
+          "amount": 458,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1035",
+          "customer": "Customer 2",
+          "amount": 495,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1036",
+          "customer": "Customer 3",
+          "amount": 532,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1037",
+          "customer": "Customer 4",
+          "amount": 569,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1038",
+          "customer": "Customer 5",
+          "amount": 606,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1039",
+          "customer": "Customer 6",
+          "amount": 643,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1040",
+          "customer": "Customer 7",
+          "amount": 680,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1041",
+          "customer": "Customer 8",
+          "amount": 717,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1042",
+          "customer": "Customer 9",
+          "amount": 754,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1043",
+          "customer": "Customer 10",
+          "amount": 791,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1044",
+          "customer": "Customer 11",
+          "amount": 828,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1045",
+          "customer": "Customer 12",
+          "amount": 865,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1046",
+          "customer": "Customer 13",
+          "amount": 902,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1047",
+          "customer": "Customer 14",
+          "amount": 939,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1048",
+          "customer": "Customer 15",
+          "amount": 976,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1049",
+          "customer": "Customer 16",
+          "amount": 113,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1050",
+          "customer": "Customer 17",
+          "amount": 150,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1051",
+          "customer": "Customer 1",
+          "amount": 187,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1052",
+          "customer": "Customer 2",
+          "amount": 224,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1053",
+          "customer": "Customer 3",
+          "amount": 261,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1054",
+          "customer": "Customer 4",
+          "amount": 298,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1055",
+          "customer": "Customer 5",
+          "amount": 335,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1056",
+          "customer": "Customer 6",
+          "amount": 372,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1057",
+          "customer": "Customer 7",
+          "amount": 409,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1058",
+          "customer": "Customer 8",
+          "amount": 446,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1059",
+          "customer": "Customer 9",
+          "amount": 483,
+          "status": "refunded"
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "sl-summary",
+        "type": "section",
+        "title": "Summary",
+        "children": [
+          {
+            "id": "sl-kpi",
+            "type": "kpi_grid",
+            "props": {
+              "items": [
+                {
+                  "label": "Sales",
+                  "value": 1240000,
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  }
+                },
+                {
+                  "label": "Cost",
+                  "value": 820000,
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  }
+                },
+                {
+                  "label": "Margin",
+                  "value": 420000,
+                  "format": {
+                    "style": "currency",
+                    "maximumFractionDigits": 0
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "sl-long",
+            "type": "markdown",
+            "props": {
+              "content": "Paragraph 1. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 2. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 3. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 4. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 5. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 6. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 7. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 8. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 9. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 10. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 11. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 12. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 13. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage.\n\nParagraph 14. This paragraph is long on purpose so that the markdown block cannot fit into one 16:9 slide. It repeats a plain sentence about sales, cost and rate for the month of the review, with enough words to take several lines on the stage."
+            }
+          },
+          {
+            "id": "sl-break",
+            "type": "page_break"
+          },
+          {
+            "id": "sl-after-break",
+            "type": "markdown",
+            "props": {
+              "content": "Text after the page break starts on a new slide."
+            }
+          }
+        ],
+        "props": {
+          "notes": "Open with the margin.\nThen walk through the long text.\n\nAsk for questions."
+        }
+      },
+      {
+        "id": "sl-table",
+        "type": "section",
+        "title": "Orders",
+        "children": [
+          {
+            "id": "sl-orders",
+            "type": "table",
+            "dataset": "orders"
+          }
+        ],
+        "props": {
+          "notes": "The table is longer than one slide and continues on the next ones."
+        }
+      },
+      {
+        "id": "sl-close",
+        "type": "section",
+        "title": "Closing",
+        "children": [
+          {
+            "id": "sl-chart",
+            "type": "chart",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "line",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                },
+                {
+                  "field": "cost"
+                }
+              ]
+            },
+            "title": "Sales and cost"
+          },
+          {
+            "id": "sl-thanks",
+            "type": "markdown",
+            "props": {
+              "content": "Thank you."
+            }
+          }
+        ],
+        "props": {
+          "notes": "Close the session."
+        }
+      }
+    ]
+  }
+}
