@@ -77,10 +77,10 @@ function flow(
   let ran = false;
   for (let i = 0; i < units.length; i++) {
     const unit = units[i]!;
-    // A row that can be cut only has to start on the page: the head of every cell.
+    // A row that can be cut only has to start on the page: the head of every cell that starts at the row's top.
     // A cell with nothing to see has no pieces.
     const lanes = unit.lanes?.filter((lane) => lane.length > 0);
-    const bottom = lanes?.length ? Math.max(...lanes.map(headBottom)) : unit.bottom;
+    const bottom = lanes?.length ? Math.max(...topLanes(lanes).map(headBottom)) : unit.bottom;
     const over = bottom - origin > pageHeight;
     if (i > first && (unit.force || over)) {
       let at = i;
@@ -120,6 +120,31 @@ function flow(
   return { paper, origin };
 }
 
+/** The cells that start at the top of the row. Centred or bottom-aligned cells start further down. */
+function topLanes(lanes: readonly Unit[][]): readonly Unit[][] {
+  const top = Math.min(...lanes.map((lane) => lane[0]!.top));
+  return lanes.filter((lane) => lane[0]!.top - top <= 1);
+}
+
+/**
+ * The page a cell that starts further down the row begins on: the one its first piece falls on, or the next when
+ * the head would be cut there. A cell that leaves the row's page gets a place of its own.
+ */
+function lowerStart(lane: readonly Unit[], pageHeight: number, from: Page, placed: Placed): Page {
+  const head = lane[0]!;
+  const repeat = head.repeat ?? 0;
+  const bottom = headBottom(lane);
+  let skipped = Math.max(Math.floor((head.top - from.origin) / pageHeight), 0);
+  let origin = from.origin + skipped * pageHeight;
+  if (bottom - origin > pageHeight && bottom - head.top + repeat <= pageHeight) {
+    skipped++;
+    origin = head.top - repeat;
+  }
+  const page = { paper: from.paper + skipped, origin };
+  if (skipped > 0) placed.set(head, { paper: page.paper, offset: head.top - origin });
+  return page;
+}
+
 /** The end of a cell's head: its first piece and what is glued to it (a title, a table header, the first row). */
 function headBottom(lane: readonly Unit[]): number {
   let end = 0;
@@ -137,8 +162,10 @@ function flowLanes(
 ): Page {
   let paper = from.paper;
   let down = -Infinity;
+  const atTop = new Set(topLanes(lanes));
   for (const lane of lanes) {
-    const end = flow(lane, pageHeight, from, placed);
+    const start = atTop.has(lane) ? from : lowerStart(lane, pageHeight, from, placed);
+    const end = flow(lane, pageHeight, start, placed);
     const reach = lane[lane.length - 1]!.bottom - end.origin;
     if (end.paper > paper || (end.paper === paper && reach > down)) {
       paper = end.paper;

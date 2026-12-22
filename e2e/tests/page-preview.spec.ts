@@ -582,3 +582,34 @@ test("a dark host theme keeps text readable on the sheets, with margins of the s
   expect(colors.label).toBe("rgb(238, 238, 238)");
   expect(contrast).toBeGreaterThan(4.5);
 });
+
+for (const align of ["center", "end"]) {
+  test(`a short block aligned to the ${align} of a long table keeps a place of its own, as in the PDF`, async ({
+    page,
+  }) => {
+    const beside = {
+      id: "beside",
+      type: "stack",
+      props: { direction: "horizontal", align },
+      children: [{ id: "long", type: "table", title: "Long", dataset: "rows" }, prose("short", 2)],
+    };
+    await openInline(
+      page,
+      report([prose("lead", 3), beside, prose("after", 3)], { rows: rowsDataset(90) }),
+    );
+    await ready(page);
+    expect(await textOutsideSheets(page)).toEqual([]);
+    const sheet = await page.evaluate(() => {
+      const top = document
+        .querySelector('[data-distill-preview-content] [data-distill-block="short"] p')!
+        .getBoundingClientRect().top;
+      const sheets = [...document.querySelectorAll("[data-distill-preview-paper]")];
+      return sheets.findLastIndex((s) => s.getBoundingClientRect().top < top);
+    });
+    await page.goto(page.url().replace("&pagePreview=1", "&target=print"));
+    await ready(page);
+    const pdf = await pageTexts(page);
+    const printed = pdf.findIndex((texts) => texts.join(" ").includes("short paragraph 1"));
+    expect({ sheet }).toEqual({ sheet: printed });
+  });
+}
