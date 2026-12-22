@@ -731,3 +731,39 @@ test("R10 a block that settles while the deck is hidden is measured once it is s
   await expect(page.locator(SLIDE)).toContainText("読み込み完了");
   await expect.poll(() => overlaps(page)).toBe(false);
 });
+
+test("R9 a block known never to settle does not delay the measuring of another", async ({
+  page,
+}) => {
+  await open(
+    page,
+    doc(
+      section("s", "非同期", [
+        {
+          id: "sw",
+          type: "switch",
+          title: "表示",
+          children: [
+            markdown("a", "候補Aの本文", { title: "A" }),
+            markdown("b", "候補Bの本文", { title: "B" }),
+          ],
+        },
+        never,
+        { id: "late", type: "custom", name: "e2e-late-settles", props: {} },
+      ]),
+    ),
+    // A wait per pass is half of this; the other block takes 600ms.
+    { readyTimeout: 4000 },
+  );
+  // One change both custom blocks read, so both are measured again.
+  await page.evaluate(() =>
+    (window as unknown as { __distillParent: Parent }).__distillParent.setState({
+      switch: { sw: "b" },
+      sort: {
+        never: [{ field: "amount", direction: "desc" }],
+        late: [{ field: "amount", direction: "desc" }],
+      },
+    }),
+  );
+  await expect(page.locator(SLIDE)).toContainText("候補Bの本文", { timeout: 1500 });
+});

@@ -4,7 +4,8 @@
 // mounts, so requests holding one are read when the stage's own readiness says so, or after a
 // bounded wait. A block still unsettled then is watched by a stage of its own (`background`), which
 // stays until it has settled and can be read: for good, if it never does, and while the deck is
-// hidden.
+// hidden. A block already known to be late has a readiness provider to itself, so that no pass waits
+// for it on behalf of another block.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SectionNumbers } from "../containers/section-numbering.ts";
@@ -22,7 +23,7 @@ export interface MeasureRequest {
   node: BlockNode;
   kind: "block" | "heading";
   width: number;
-  /** A custom block that was late before: read at once, not waited for. */
+  /** A custom block that was late before: read without waiting for it. */
   noWait?: boolean;
 }
 
@@ -42,6 +43,22 @@ export interface Deadline {
 function timeLeft(deadline: Deadline | undefined): number {
   const now = performance.now();
   return !deadline || now >= deadline.end ? Infinity : deadline.at - now;
+}
+
+/** Keeps what it holds out of the stage's readiness. */
+function Unwaited({ children }: { children: ReactNode }): ReactNode {
+  const root = useRef<HTMLElement>(null);
+  return (
+    <ReadinessProvider
+      generationKey="slides-unwaited"
+      timeout={MAX_TIMER_MS}
+      rootRef={root}
+      onReady={noop}
+      onTimeout={noop}
+    >
+      {children}
+    </ReadinessProvider>
+  );
 }
 
 /** Whether the block is, or holds, a custom block: its height may arrive after it mounts. */
@@ -182,6 +199,10 @@ export function MeasureStage({
                 <div key={r.key} style={{ width: r.width, display: "flow-root" }}>
                   {r.kind === "heading" ? (
                     <SlideHeading section={r.node as OkBlockNode} numbers={numbers} />
+                  ) : r.noWait ? (
+                    <Unwaited>
+                      <BlockFrame node={r.node} width={{ kind: "grid", span: spanFor(r.width) }} />
+                    </Unwaited>
                   ) : (
                     <BlockFrame node={r.node} width={{ kind: "grid", span: spanFor(r.width) }} />
                   )}
