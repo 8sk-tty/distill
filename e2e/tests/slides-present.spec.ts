@@ -74,8 +74,13 @@ const stubFullscreen = (page: Page) =>
     }
   });
 
-async function open(page: Page, options: Record<string, string | number> = {}, extra = "") {
-  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
+async function open(
+  page: Page,
+  options: Record<string, string | number> = {},
+  extra = "",
+  doc: object = DOC,
+) {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: doc }));
   await page.goto(
     e2eUrl("clean/pie-chart", { mode: "slides", rows: 30, ...options }) +
       `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}${extra}`,
@@ -124,16 +129,9 @@ test("keys are ignored in inputs, contenteditable and with modifiers", async ({ 
     editable.id = "probe-editable";
     editable.contentEditable = "true";
     editable.textContent = "text";
-    // A switch on a slide: its arrow keys pick a tab.
-    const tabs = document.createElement("div");
-    tabs.setAttribute("role", "tablist");
-    const tab = document.createElement("button");
-    tab.id = "probe-tab";
-    tab.setAttribute("role", "tab");
-    tabs.append(tab);
-    root.append(input, editable, tabs);
+    root.append(input, editable);
   });
-  for (const selector of ["#probe-input", "#probe-editable", "#probe-tab"]) {
+  for (const selector of ["#probe-input", "#probe-editable"]) {
     await page.locator(selector).focus();
     for (const key of ["ArrowRight", "End", "Space", "f", "g", "n"]) {
       await page.keyboard.press(key);
@@ -145,6 +143,52 @@ test("keys are ignored in inputs, contenteditable and with modifiers", async ({ 
   await page.keyboard.press("Control+ArrowRight");
   await page.keyboard.press("Alt+ArrowRight");
   await slideIs(page, 0);
+});
+
+// Between two other slides, so that an arrow taken as a slide key would leave this one.
+const SWITCHED = {
+  ...DOC,
+  root: {
+    ...DOC.root,
+    children: [
+      section("s1", "前", [markdown("m1", "前の本文")]),
+      section("s2", "切り替え", [
+        {
+          id: "sw",
+          type: "switch",
+          title: "表示",
+          children: [
+            { ...markdown("a", "甲の本文"), title: "甲" },
+            { ...markdown("b", "乙の本文"), title: "乙" },
+          ],
+        },
+      ]),
+      section("s3", "後", [markdown("m3", "後の本文")]),
+    ],
+  },
+};
+
+test("on a switch's tabs the arrows pick a tab, not a slide, and Esc stops presenting", async ({
+  page,
+}) => {
+  await stubFullscreen(page);
+  await open(page, {}, "", SWITCHED);
+  await goTo(page, 1);
+  await present(page);
+  const first = stage(page).getByRole("tab", { name: "甲" });
+  const second = stage(page).getByRole("tab", { name: "乙" });
+  await first.focus();
+  for (const [key, tab] of [
+    ["ArrowRight", second],
+    ["ArrowLeft", first],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(tab).toBeFocused();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await slideIs(page, 1);
+  }
+  await page.keyboard.press("Escape");
+  await expect(presenting(page)).toHaveCount(0);
 });
 
 test("the buttons under the slide move and show the position", async ({ page }) => {
