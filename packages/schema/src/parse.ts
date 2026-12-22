@@ -1609,27 +1609,34 @@ const SPARKLINE_COLUMNS = { min: 2, max: 60 };
 
 type Sparkline = NonNullable<NonNullable<TableBlock["props"]>["sparklines"]>[number];
 
+/** What a sparkline is checked against when the dataset lists its columns. */
+interface SparklineColumns {
+  /** Every key of the dataset. */
+  known: ReadonlySet<string>;
+  /** The columns the table can read (a transform's `pick` leaves the others out). */
+  shown: ReadonlySet<string>;
+  typeOf: ReadonlyMap<string, ColumnType>;
+}
+
 /**
- * Sparklines against the table's columns (m4.md 3.10): one that cannot be drawn is dropped on its
- * own, with `sparkline_invalid`, reported at its index in the written JSON. Returns the keys of the
- * ones that stay. `known` is every key of the dataset, `shown` the columns the table can read (a
- * transform's `pick` leaves the others out).
+ * Sparklines (m4.md 3.10): one that cannot be drawn is dropped on its own, with `sparkline_invalid`,
+ * reported at its index in the written JSON. Returns the keys of the ones that stay. The column
+ * count and a repeated key need no column list, so they are checked for every dataset; `cols` is
+ * undefined for a dataset that has none (a `url` dataset), and the checks against the columns are
+ * left out then.
  */
 function checkSparklines(
   ctx: Ctx,
   b: TableBlock,
   p: DiagnosticPath,
-  known: ReadonlySet<string>,
-  shown: ReadonlySet<string>,
-  columns: readonly { key: string; type: ColumnType }[],
+  cols: SparklineColumns | undefined,
 ): Set<string> {
   const kept = new Set<string>();
   const props = b.props;
   const sparklines = props?.sparklines;
   if (!props || sparklines === undefined) return kept;
-  const typeOf = new Map(columns.map((c) => [c.key, c.type] as const));
   const survivors = sparklines.filter((sparkline, i) => {
-    const problem = sparklineProblem(sparkline, known, shown, typeOf, kept);
+    const problem = sparklineProblem(sparkline, cols, kept);
     if (problem === undefined) {
       kept.add(sparkline.key);
       return true;
@@ -1651,16 +1658,16 @@ function checkSparklines(
 /** Why a sparkline cannot be drawn, or undefined when it can. */
 function sparklineProblem(
   sparkline: Sparkline,
-  known: ReadonlySet<string>,
-  shown: ReadonlySet<string>,
-  typeOf: ReadonlyMap<string, ColumnType>,
+  cols: SparklineColumns | undefined,
   taken: ReadonlySet<string>,
 ): string | undefined {
-  if (known.has(sparkline.key)) return "its key is a column of the dataset";
+  if (cols?.known.has(sparkline.key)) return "its key is a column of the dataset";
   if (taken.has(sparkline.key)) return "its key is used by another sparkline";
   const count = sparkline.columns.length;
   if (count < SPARKLINE_COLUMNS.min || count > SPARKLINE_COLUMNS.max)
     return `it reads ${count} column(s), not ${SPARKLINE_COLUMNS.min} to ${SPARKLINE_COLUMNS.max}`;
+  if (!cols) return undefined;
+  const { shown, typeOf } = cols;
   for (const key of sparkline.columns) {
     const type = typeOf.get(key);
     if (type === undefined) return `unknown column ${key}`;
@@ -1967,6 +1974,8 @@ function checkTree(
         break;
       }
       case "table": {
+        // No column list (a `url` dataset): the sparkline checks that need none still run.
+        if (!columns && b.props) checkSparklines(ctx, b, p, undefined);
         if (columns && b.props) {
           const keys = columns.map((c) => c.key);
           const known = new Set(keys);
@@ -1977,7 +1986,11 @@ function checkTree(
           const shown = new Set(base);
           // A sparkline is a column of the display only (m4.md 3.10): `props.columns` may name it,
           // a sort may not.
-          const sparkKeys = checkSparklines(ctx, b, p, known, shown, columns);
+          const sparkKeys = checkSparklines(ctx, b, p, {
+            known,
+            shown,
+            typeOf: new Map(columns.map((c) => [c.key, c.type] as const)),
+          });
           // `props.columns` picks from that set; with none left, the whole set is displayed.
           let displayed = base;
           if (b.props.columns !== undefined) {
