@@ -71,18 +71,36 @@ describe("inside a shadow root", () => {
     return exits;
   }
 
-  test("a move takes the focus from something of the slide to the stage", async () => {
+  /** A move to `index` with slide `drawn` on the stage and the focus on something of it. */
+  async function focusTaken(drawn: number, index: number): Promise<number> {
     const link = {};
     let focused = 0;
+    const slide = {
+      getAttribute: (name: string) => (name === "data-distill-slide" ? `${drawn}` : null),
+    };
     const stage = {
       getRootNode: () => ({ activeElement: link }),
       contains: (node: unknown) => node === link,
+      querySelector: () => slide,
       focus: () => void (focused += 1),
     };
     const rootRef = { current: { querySelector: () => stage } as unknown as HTMLElement };
     const { controller } = controllerOf({ rootRef });
-    await withDocument(() => controller.goToSlide(1));
-    expect(focused).toBe(1);
+    await withDocument(() => controller.goToSlide(index));
+    return focused;
+  }
+
+  test("a move takes the focus from something of the slide to the stage", async () => {
+    expect(await focusTaken(0, 1)).toBe(1);
+  });
+
+  // The deck follows a switch to the slide that is already drawn: the control keeps the focus.
+  test("a move to the slide already drawn leaves the focus", async () => {
+    expect(await focusTaken(1, 1)).toBe(0);
+  });
+
+  test("a move past the last slide, from the last slide, leaves the focus", async () => {
+    expect(await focusTaken(4, 99)).toBe(0);
   });
 
   test("stopping leaves the fullscreen it started", async () => {

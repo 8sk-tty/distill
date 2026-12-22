@@ -94,15 +94,17 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
       stopPresenting,
       goToSlide(index: number) {
         if (!latest.current.enabled || !Number.isInteger(index)) return;
-        // Focus on something of the slide would leave with it: the stage keeps it.
+        const next = count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index);
+        // Focus on something of the slide would leave with it: the stage keeps it. A move to the
+        // slide already drawn takes nothing away (the deck follows a switch that way).
         const stage = latest.current.rootRef.current?.querySelector<HTMLElement>(
           "[data-distill-slide-box]",
         );
-        if (stage) {
+        const drawn = stage?.querySelector("[data-distill-slide]");
+        if (stage && drawn?.getAttribute("data-distill-slide") !== `${next}`) {
           const focused = scopeOf(stage).activeElement;
           if (focused !== stage && stage.contains(focused)) stage.focus({ preventScroll: true });
         }
-        const next = count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index);
         // The state itself drops a move to where it is; the slide last drawn may be behind it.
         latest.current.setSlide(next);
       },
