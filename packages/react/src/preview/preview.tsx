@@ -1,0 +1,191 @@
+// The A4 page preview (m4.md 3.7): the print tree of the report drawn on screen over sheets of paper.
+// Paper frames are drawn behind the one live tree, and the block that starts a page is pushed down to it.
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ATTR } from "../internal/contracts.ts";
+import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
+import { useReadinessHold } from "../ready/index.tsx";
+import { useRenderContext } from "../renderer/context.ts";
+import {
+  InternalsContext,
+  PRINT_COPY_ATTR,
+  useInternals,
+  type RendererInternals,
+} from "../renderer/internals.ts";
+import { PrintCopy } from "../renderer/print-copy.tsx";
+import { rootAttributes } from "../renderer/root.ts";
+import { buildGenerationKey } from "../renderer/stability.ts";
+import { resolveRootTheme, useColorScheme } from "../theme/index.ts";
+import {
+  GAP_PX,
+  layoutSheets,
+  MARGIN_PX,
+  PAPER_HEIGHT_PX,
+  PAPER_WIDTH_PX,
+  paperTop,
+  type Sheets,
+} from "./sheets.ts";
+
+export function Preview(): ReactNode {
+  const ctx = useRenderContext();
+  const internals = useInternals();
+  const outerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(PAPER_WIDTH_PX);
+  const [sheets, setSheets] = useState<Sheets>({ pages: 1, breaks: [] });
+  // The same key as the copy's readiness generation; the screen root waits until this one is paginated.
+  const key = buildGenerationKey({
+    version: internals.documentVersion,
+    mode: "report",
+    target: "print",
+    state: ctx.state,
+  });
+  const [paginated, setPaginated] = useState<string>();
+  useReadinessHold(`page-preview:${key}`, paginated !== key);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const content = contentRef.current;
+    if (!stage || !content) return;
+    let queued: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      queued = undefined;
+      // The copy marks itself once its blocks, fonts and charts have settled.
+      const copy = content.querySelector(`[${PRINT_COPY_ATTR}]`);
+      if (!copy?.hasAttribute(ATTR.ready)) return;
+      const next = layoutSheets(stage, content);
+      // Keep the old object when nothing moved, so that an unchanged run does not render again.
+      setSheets((old) => (sameSheets(old, next) ? old : next));
+      setPaginated(key);
+    };
+    // One run per task, however many mutations: a run can itself make the drawn tree change.
+    const schedule = () => {
+      queued ??= setTimeout(run);
+    };
+    const observer = new MutationObserver(schedule);
+    // Not `style`: the pushes of the pagination itself must not start it again.
+    observer.observe(content, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: [ATTR.ready],
+    });
+    schedule();
+    return () => {
+      observer.disconnect();
+      clearTimeout(queued);
+    };
+  }, [key]);
+
+  useEffect(() => {
+    const outer = outerRef.current;
+    if (!outer || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setWidth(outer.clientWidth));
+    observer.observe(outer);
+    return () => observer.disconnect();
+  }, []);
+
+  // One element, so that a new page count does not render the whole tree again.
+  const copy = useMemo(() => <PrintCopy mode="report" purpose="screen" />, []);
+  const scale = Math.min(1, width / PAPER_WIDTH_PX) || 1;
+  const height = paperTop(sheets.pages) - GAP_PX;
+  const papers = Array.from({ length: sheets.pages }, (_, i) => i);
+  return (
+    <div ref={outerRef} data-distill-page-preview="">
+      <p data-distill-preview-notice="">{ctx.messages.pagePreviewNotice}</p>
+      <div data-distill-preview-viewport="" style={{ height: height * scale }}>
+        <div
+          ref={stageRef}
+          data-distill-preview-stage=""
+          style={{
+            width: PAPER_WIDTH_PX,
+            height,
+            left: Math.max(0, (width - PAPER_WIDTH_PX) / 2),
+            transform: scale < 1 ? `scale(${scale})` : "none",
+          }}
+        >
+          {papers.map((i) => (
+            <div
+              key={i}
+              aria-hidden="true"
+              data-distill-preview-paper=""
+              style={{ top: paperTop(i), height: PAPER_HEIGHT_PX }}
+            />
+          ))}
+          <div ref={contentRef} data-distill-preview-content="">
+            <PreviewCover />
+            {copy}
+          </div>
+          {sheets.breaks.map((paper) => (
+            <div
+              key={paper}
+              aria-hidden="true"
+              data-distill-preview-mask=""
+              style={
+                {
+                  top: paperTop(paper) - GAP_PX - MARGIN_PX,
+                  height: MARGIN_PX * 2 + GAP_PX,
+                  "--ds-preview-margin": `${MARGIN_PX}px`,
+                } as CSSProperties
+              }
+            />
+          ))}
+          {papers.map((i) => (
+            <span
+              key={i}
+              data-distill-preview-label=""
+              style={{ top: paperTop(i) + PAPER_HEIGHT_PX - MARGIN_PX }}
+            >
+              {ctx.messages.pagePreviewPage.replace("{n}", String(i + 1))}
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const sameSheets = (a: Sheets, b: Sheets): boolean =>
+  a.pages === b.pages && a.breaks.join() === b.breaks.join();
+
+/**
+ * The report cover, which the print copy draws only for a real print. Drawn here as part of the preview,
+ * without the page-number stylesheet (`@page` rules belong to a print, not to the page on screen).
+ */
+function PreviewCover(): ReactNode {
+  const ctx = useRenderContext();
+  const internals = useInternals();
+  const theme = useMemo(
+    () => resolveRootTheme({ ...internals.themeInput, target: "print" }),
+    [internals.themeInput],
+  );
+  const scheme = useColorScheme(theme.colorScheme);
+  const asPrint = useMemo<RendererInternals>(
+    () => ({ ...internals, dataPurpose: "print" }),
+    [internals],
+  );
+  const report = ctx.document.report;
+  if (!report?.cover) return null;
+  return (
+    <div
+      className="ds-root"
+      style={theme.style as CSSProperties}
+      {...{
+        [ATTR.mode]: "report",
+        [ATTR.target]: "print",
+        [ATTR.tier]: "print",
+        [ATTR.theme]: ctx.theme,
+        ...rootAttributes({ dir: ctx.dir, density: "comfortable", scheme }),
+      }}
+    >
+      <InternalsContext.Provider value={asPrint}>
+        <ReportCoverSlot
+          meta={ctx.document.meta}
+          report={{ ...report, pageNumbers: false }}
+          formatters={ctx.formatters}
+          messages={ctx.messages}
+        />
+      </InternalsContext.Provider>
+    </div>
+  );
+}
