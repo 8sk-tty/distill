@@ -3,7 +3,8 @@
 // the accessibility tree, and gone once the plan exists. A custom block may still be loading when it
 // mounts, so requests holding one are read when the stage's own readiness says so, or after a
 // bounded wait. A block still unsettled then is watched by a stage of its own (`background`), which
-// stays until it settles: for good, if it never does.
+// stays until it has settled and can be read: for good, if it never does, and while the deck is
+// hidden.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SectionNumbers } from "../containers/section-numbering.ts";
@@ -60,7 +61,7 @@ export function MeasureStage({
   numbers: SectionNumbers;
   /** Past `at` nothing is waited for, unless the renderer's timeout has fired too. */
   deadline?: Deadline;
-  /** Waits for as long as the blocks take, and reports only once they have settled. */
+  /** Waits for as long as the blocks take, and reports only settled heights it could read. */
   background?: boolean;
   /**
    * NaN for a height that could not be read (no layout). `late` names the requests read before
@@ -72,6 +73,8 @@ export function MeasureStage({
   const internals = useInternals();
   const stage = useRef<HTMLDivElement>(null);
   const rootRef = useRef<HTMLElement | null>(null);
+  /** A watched block settled while the stage had no layout. */
+  const [unread, setUnread] = useState(false);
   /** The blocks still unsettled when the wait ran out. */
   const [unsettled] = useState(unsettledLog);
   // Every set of requests is a generation of its own: blocks that stay mounted carry their status.
@@ -113,6 +116,8 @@ export function MeasureStage({
     // A transformed ancestor scales the rectangles; the layout width does not.
     const shown = root.getBoundingClientRect().width;
     const scale = shown > 0 ? root.offsetWidth / shown : 0;
+    // A hidden deck: a watched block has no height to report until the deck is shown.
+    if (background && scale === 0) return setUnread(true);
     const values = new Map<string, number>();
     const late = new Set<string>();
     for (const [i, el] of Array.from(root.children).entries()) {
@@ -132,6 +137,15 @@ export function MeasureStage({
     // A watched block that timed out after all (the longest timer ends too) has no height to report.
     if (!background || late.size === 0) onMeasured(values, late);
   }, [requests, expired, background, unsettled, onMeasured]);
+  useLayoutEffect(() => {
+    const root = stage.current;
+    if (!unread || !root || typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(() => {
+      if (root.offsetWidth > 0) read();
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [unread, read]);
   const waits =
     !expired && requests.some((r) => r.kind === "block" && !r.noWait && holdsCustom(r.node));
   useLayoutEffect(() => {

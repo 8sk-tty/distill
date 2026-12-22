@@ -712,3 +712,22 @@ test("late settle: a block still watched adds no page to the print", async ({ pa
   expect(host!.text).not.toContain("まだ読み込み中");
   expect(slides).toHaveLength(count);
 });
+
+// Follow-up R10, R9, R14, R8.
+
+test("R10 a block that settles while the deck is hidden is measured once it is shown", async ({
+  page,
+}) => {
+  await setLateMs(page, 2500);
+  await open(page, doc(section("s", "非表示", [slow, after])), { readyTimeout: 1000 });
+  const display = (value: string) =>
+    page.evaluate((next) => {
+      document.getElementById("root")!.style.display = next;
+    }, value);
+  await display("none");
+  // Past the block's load and the batch that follows it.
+  await page.waitForTimeout(3500);
+  await display("");
+  await expect(page.locator(SLIDE)).toContainText("読み込み完了");
+  await expect.poll(() => overlaps(page)).toBe(false);
+});
