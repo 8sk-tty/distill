@@ -78,7 +78,9 @@ function flow(
   for (let i = 0; i < units.length; i++) {
     const unit = units[i]!;
     // A row that can be cut only has to start on the page: the head of every cell.
-    const bottom = unit.lanes ? Math.max(...unit.lanes.map(headBottom)) : unit.bottom;
+    // A cell with nothing to see has no pieces.
+    const lanes = unit.lanes?.filter((lane) => lane.length > 0);
+    const bottom = lanes?.length ? Math.max(...lanes.map(headBottom)) : unit.bottom;
     const over = bottom - origin > pageHeight;
     if (i > first && (unit.force || over)) {
       let at = i;
@@ -99,8 +101,8 @@ function flow(
     }
     if (ran) placed.set(unit, { paper, offset: unit.top - origin });
     ran = false;
-    if (unit.lanes) {
-      const end = flowLanes(unit, unit.lanes, pageHeight, { paper, origin }, placed);
+    if (lanes?.length) {
+      const end = flowLanes(unit, lanes, pageHeight, { paper, origin }, placed);
       if (end.paper > paper) {
         first = i;
         ran = true;

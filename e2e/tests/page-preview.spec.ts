@@ -464,6 +464,39 @@ test("a long table beside a short block is cut between its rows", async ({ page 
   expect(await textOutsideSheets(page)).toEqual([]);
 });
 
+const half = (block: object) => ({ ...block, layout: { colSpan: 6 } });
+const longTable = half({ id: "long", type: "table", title: "Long", dataset: "rows" });
+
+test("a half-width table beside a chart is cut between its rows, as in the PDF", async ({
+  page,
+}) => {
+  const chart = half({
+    id: "chart",
+    type: "chart",
+    title: "Beside",
+    dataset: "rows",
+    props: { chartType: "bar", x: "name", series: [{ field: "size" }] },
+  });
+  const rows = {
+    type: "inline",
+    columns: [
+      { key: "name", type: "string", label: "Name" },
+      { key: "size", type: "number", label: "Size" },
+    ],
+    rows: Array.from({ length: 90 }, (_, i) => ({ name: `Row ${i + 1}`, size: i })),
+  };
+  await openInline(page, report([prose("lead", 3), longTable, chart], { rows }));
+  await ready(page);
+  const title = await page.locator(`${PREVIEW} h3`, { hasText: "Long" }).boundingBox();
+  const first = await page.locator(PAPER).first().boundingBox();
+  expect(title!.y).toBeLessThan(first!.y + first!.height);
+  expect(await textOutsideSheets(page)).toEqual([]);
+  const sheets = await page.locator(PAPER).count();
+  await page.goto(page.url().replace("&pagePreview=1", "&target=print"));
+  await ready(page);
+  expect(Math.abs((await pageTexts(page)).length - sheets)).toBeLessThanOrEqual(1);
+});
+
 test("a source line in a horizontal stack does not glue the row to the block above", async ({
   page,
 }) => {

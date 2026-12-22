@@ -91,6 +91,13 @@ function sideBySide(top: number, ...heights: number[][]): Unit {
 }
 
 describe("paginate: a row taller than a page", () => {
+  test("a cell with no pieces is left out", () => {
+    const table = sideBySide(0, [600, 600]);
+    table.lanes!.push([]);
+    const cut = paginate([table], PAGE_H);
+    expect(cut.places.map((p) => p.unit)).toEqual([table.lanes![0]![1]!]);
+  });
+
   test("is cut between the pieces of its long cell, and what follows comes after the longest cell", () => {
     const table = sideBySide(100, [300, 300, 300, 300, 300, 300], [200]);
     const units = [{ top: 0, bottom: 100 }, table, { top: 1900, bottom: 2000 }];
