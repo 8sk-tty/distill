@@ -1,6 +1,177 @@
 /*
- * Print rules for the page preview (m4.md, pagePreview). Owner: the M4 report task.
- * Empty until then. Keep every rule inside @layer distill.base and under .ds-root (ADR 0003).
+ * The page preview (m4.md 3.7, pagePreview). Owner: the M4 report task.
+ * On screen: sheets of paper, the print tree laid out as base.css lays it out under `@media print` (its
+ * rules do not apply on screen), and the body of the report hidden behind the preview. In print: nothing.
+ * Every rule stays inside @layer distill.base and under .ds-root (ADR 0003).
  */
 @layer distill.base {
+  /* Kept away from the print rule at the end: the minifier would join the two, and this one is gated. */
+  @media print {
+    /* The button print keeps every ancestor of a print root. The preview's copy is one, so hide the wrappers
+       that hold nothing else to print: an empty box before the named page adds a blank sheet. */
+    html[data-distill-printing]
+      body
+      *:has([data-distill-page-preview]):not(
+        :has(.ds-root[data-distill-target="print"]:not([data-distill-page-preview] *))
+      ):not(:has([data-distill-print-portal])) {
+      display: none !important;
+    }
+  }
+
+  @media screen {
+    /* The body stays laid out, unseen: its charts still size themselves, and Ctrl+P prints it. */
+    .ds-root [data-distill-page-preview] ~ * {
+      position: absolute !important;
+      inset-inline: 0;
+      height: 0 !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+      visibility: hidden;
+    }
+
+    .ds-root [data-distill-preview-notice] {
+      margin: 0 0 12px;
+      color: var(--ds-muted-fg);
+    }
+
+    .ds-root [data-distill-preview-viewport] {
+      position: relative;
+      overflow: hidden;
+      direction: ltr;
+    }
+
+    .ds-root [data-distill-preview-stage] {
+      position: absolute;
+      top: 0;
+      transform-origin: top left;
+    }
+
+    .ds-root [data-distill-preview-paper] {
+      position: absolute;
+      inset-inline: 0;
+      /* The paper of a real print: white, unless the host theme sets its own background (base.css). */
+      background: var(--distill-bg, #fff);
+    }
+
+    /* The edge of each sheet, above the masks: they paint the gap and would cover a shadow on the paper. */
+    .ds-root [data-distill-preview-frame] {
+      position: absolute;
+      inset-inline: 0;
+      pointer-events: none;
+      /* The ring keeps the edge visible where paper and page background are the same colour. */
+      box-shadow:
+        0 0 0 1px var(--ds-border),
+        0 1px 8px rgb(0 0 0 / 0.25);
+    }
+
+    .ds-root [data-distill-preview-content] {
+      position: relative;
+      box-sizing: border-box;
+      width: 210mm;
+      padding: 12mm;
+    }
+
+    /* Hides what a box cut by a page break would draw across the margins and the gap. */
+    .ds-root [data-distill-preview-mask] {
+      position: absolute;
+      inset-inline: 0;
+      background: linear-gradient(
+        var(--distill-bg, #fff) var(--ds-preview-margin),
+        var(--ds-bg) var(--ds-preview-margin) calc(100% - var(--ds-preview-margin)),
+        var(--distill-bg, #fff) calc(100% - var(--ds-preview-margin))
+      );
+    }
+
+    .ds-root [data-distill-preview-label] {
+      position: absolute;
+      inset-inline-end: 12mm;
+      padding-top: 2mm;
+      color: var(--distill-fg, #555);
+      font-size: 12px;
+    }
+
+    /* The print tree inside the preview: the values base.css gives it under print. */
+    .ds-root [data-distill-preview-content] .ds-root[data-distill-target="print"] {
+      width: auto;
+      max-width: 186mm;
+      margin: 0;
+      background: transparent;
+      color-scheme: light !important;
+      --ds-bg: var(--distill-bg, oklch(1 0 0)) !important;
+      --ds-fg: var(--distill-fg, oklch(0.145 0 0)) !important;
+      --ds-card: var(--distill-card, oklch(1 0 0)) !important;
+      --ds-card-fg: var(--distill-card-fg, oklch(0.145 0 0)) !important;
+      --ds-muted: var(--distill-muted, oklch(0.97 0 0)) !important;
+      --ds-muted-fg: var(--distill-muted-fg, oklch(0.45 0 0)) !important;
+      --ds-border: var(--distill-border, oklch(0.9 0 0)) !important;
+      --ds-primary: var(--distill-primary, oklch(0.205 0 0)) !important;
+      --ds-primary-fg: var(--distill-primary-fg, oklch(0.985 0 0)) !important;
+      --ds-ring: var(--distill-ring, oklch(0.55 0.19 260)) !important;
+      --ds-positive: var(--distill-positive, oklch(0.5 0.13 150)) !important;
+      --ds-negative: var(--distill-negative, oklch(0.5 0.19 27)) !important;
+      --ds-warning: var(--distill-warning, oklch(0.5 0.12 70)) !important;
+      --ds-info: var(--distill-info, oklch(0.5 0.15 250)) !important;
+      --ds-preset-1: oklch(0.55 0.17 255) !important;
+      --ds-preset-2: oklch(0.67 0.15 55) !important;
+      --ds-preset-3: oklch(0.6 0.13 165) !important;
+      --ds-preset-4: oklch(0.6 0.2 330) !important;
+      --ds-preset-5: oklch(0.65 0.12 95) !important;
+      --ds-preset-6: oklch(0.6 0.13 215) !important;
+      --ds-preset-7: oklch(0.55 0.17 295) !important;
+      --ds-preset-8: oklch(0.55 0.12 25) !important;
+      --ds-series-1: var(--distill-chart-1, var(--ds-preset-1));
+      --ds-series-2: var(--distill-chart-2, var(--ds-preset-2));
+      --ds-series-3: var(--distill-chart-3, var(--ds-preset-3));
+      --ds-series-4: var(--distill-chart-4, var(--ds-preset-4));
+      --ds-series-5: var(--distill-chart-5, var(--ds-preset-5));
+      --ds-series-6: var(--distill-chart-6, var(--ds-preset-6));
+      --ds-series-7: var(--distill-chart-7, var(--ds-preset-7));
+      --ds-series-8: var(--distill-chart-8, var(--ds-preset-8));
+      --ds-tone-info-bg: var(--distill-tone-info-bg, oklch(0.95 0.03 250)) !important;
+      --ds-tone-info-fg: var(--distill-tone-info-fg, var(--ds-fg)) !important;
+      --ds-tone-success-bg: var(--distill-tone-success-bg, oklch(0.95 0.04 150)) !important;
+      --ds-tone-success-fg: var(--distill-tone-success-fg, var(--ds-fg)) !important;
+      --ds-tone-warning-bg: var(--distill-tone-warning-bg, oklch(0.96 0.05 80)) !important;
+      --ds-tone-warning-fg: var(--distill-tone-warning-fg, var(--ds-fg)) !important;
+      --ds-tone-danger-bg: var(--distill-tone-danger-bg, oklch(0.95 0.03 25)) !important;
+      --ds-tone-danger-fg: var(--distill-tone-danger-fg, var(--ds-fg)) !important;
+      --ds-tone-neutral-bg: var(--distill-tone-neutral-bg, var(--ds-muted)) !important;
+      --ds-tone-neutral-fg: var(--distill-tone-neutral-fg, var(--ds-fg)) !important;
+      --ds-tone-emphasis-bg: var(--distill-tone-emphasis-bg, oklch(0.94 0.01 260)) !important;
+      --ds-tone-emphasis-fg: var(--distill-tone-emphasis-fg, var(--ds-fg)) !important;
+      --ds-radius: var(--distill-radius, 0.5rem) !important;
+      --ds-font-sans: var(
+        --distill-font-sans,
+        ui-sans-serif,
+        system-ui,
+        sans-serif,
+        "Apple Color Emoji",
+        "Segoe UI Emoji"
+      ) !important;
+      --ds-space-unit: 1mm;
+      --ds-card-padding: 3mm;
+      --ds-grid-gap: 4mm;
+      --ds-row-height: 36px;
+    }
+
+    .ds-root [data-distill-preview-content] [data-ds-card] {
+      display: block !important;
+    }
+
+    .ds-root [data-distill-preview-content] [data-ds-card] > [data-ds-block-title] {
+      margin-bottom: 12px;
+    }
+
+    .ds-root [data-distill-preview-content] [data-ds-card] > :not([data-ds-block-title]) + * {
+      margin-top: 12px;
+    }
+  }
+
+  @media print {
+    /* Repeated attribute: outranks the rule that keeps the ancestors of print roots on the button print. */
+    .ds-root
+      [data-distill-page-preview][data-distill-page-preview][data-distill-page-preview][data-distill-page-preview] {
+      display: none !important;
+    }
+  }
 }

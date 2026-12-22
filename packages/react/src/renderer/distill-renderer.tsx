@@ -509,13 +509,12 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       [startPresenting, stopPresenting, goToSlide, pipeline.print, getState],
     );
 
-    const generationKey = buildGenerationKey({
-      version,
-      mode,
-      target: effectiveTarget,
-      state,
-      tier,
-    });
+    const pagePreview =
+      props.pagePreview === true && mode === "report" && effectiveTarget === "screen";
+    // Turning the preview on after ready starts a new generation, which waits for its copy.
+    const generationKey =
+      buildGenerationKey({ version, mode, target: effectiveTarget, state, tier }) +
+      (pagePreview ? "|preview" : "");
     // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.
     const retryLabel = messages.retry;
     const uiMessages = useMemo(() => ({ retry: retryLabel }), [retryLabel]);
@@ -524,11 +523,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       ctx && doc ? (
         <>
           <SlidesControllerContext.Provider value={slides}>
-            <PagePreview
-              enabled={
-                props.pagePreview === true && mode === "report" && effectiveTarget === "screen"
-              }
-            >
+            <PagePreview enabled={pagePreview}>
               <RendererBody />
             </PagePreview>
           </SlidesControllerContext.Provider>

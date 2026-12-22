@@ -992,3 +992,196 @@ describe("BlockBinding (what useBlockSettle does, without React)", () => {
     expect(ready).toEqual([{ errors: 0 }]);
   });
 });
+
+describe("a child tree (the page preview's copy) joins the root", () => {
+  /** Root and copy on one clock; the copy hands its error keys to the root when it is ready. */
+  function pair(timeout = 10_000) {
+    const fake = fakeEnv();
+    const ready: ReadyInfo[] = [];
+    const timeouts: string[][] = [];
+    const make = (
+      onReady: (info: ReadyInfo, errorKeys: string[]) => void,
+      onErrorKeysChange?: (errorKeys: string[]) => void,
+    ) =>
+      new ReadinessCore({
+        env: fake.env,
+        timeout: () => timeout,
+        onReady,
+        onErrorKeysChange,
+        onTimeout: (keys) => timeouts.push(keys),
+        onStateChange: () => {},
+      });
+    const root = make((info) => ready.push(info));
+    const joined = root.join();
+    const copy = make(
+      (_, errorKeys) => joined.settle(errorKeys),
+      (errorKeys) => joined.update(errorKeys),
+    );
+    /** Ends every "fonts + 2 frames" wait, the copy's before the root's. */
+    const paintAll = () => {
+      for (let i = 0; i < 3; i++) fake.paint();
+    };
+    return { root, copy, joined, fake, ready, timeouts, paintAll };
+  }
+
+  test("the root waits for the child to settle, past its own deadline, without counting it", () => {
+    const { root, copy, fake, ready, timeouts, paintAll } = pair();
+    root.register("a").settle("success");
+    root.start("k1");
+    fake.advance(10);
+    const late = copy.register("a");
+    copy.start("copy");
+    paintAll();
+    fake.advance(9_995);
+    expect(ready).toEqual([]);
+    late.settle("success");
+    paintAll();
+    expect(ready).toEqual([{ errors: 0 }]);
+    expect(timeouts).toEqual([]);
+  });
+
+  test("a block that never settles in either tree is one error, and the root still becomes ready", () => {
+    const { root, copy, fake, ready, timeouts, paintAll } = pair();
+    root.register("stuck");
+    root.start("k1");
+    fake.advance(10);
+    copy.register("stuck");
+    copy.start("copy");
+    fake.advance(9_990); // the root's deadline; the child has 10 ms left
+    paintAll();
+    expect(ready).toEqual([]);
+    fake.advance(10);
+    paintAll();
+    expect(ready).toEqual([{ errors: 1 }]);
+    expect(timeouts).toEqual([["stuck"], ["stuck"]]);
+  });
+
+  test("a block that fails in both trees counts once, one that fails in the child only counts too", () => {
+    const { root, copy, ready, paintAll } = pair();
+    root.register("both").settle("error");
+    copy.register("both").settle("error");
+    copy.register("copy-only").settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    expect(ready).toEqual([{ errors: 2 }]);
+  });
+
+  test("the child's errors are still counted in a later generation of the root", () => {
+    const { root, copy, ready, paintAll } = pair();
+    copy.register("copy-only").settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    root.start("k2"); // a tier change: the copy does not start again
+    paintAll();
+    expect(ready).toEqual([{ errors: 1 }, { errors: 1 }]);
+  });
+
+  test("a child that reopens delays ready, and one that leaves takes its errors with it", () => {
+    const { root, copy, joined, ready, paintAll } = pair();
+    copy.register("copy-only").settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    joined.reopen();
+    root.start("k2");
+    paintAll();
+    expect(ready).toEqual([{ errors: 1 }]);
+    joined.leave();
+    paintAll();
+    expect(ready).toEqual([{ errors: 1 }, { errors: 0 }]);
+  });
+
+  /** Another generation of the root alone (a tier change). */
+  function tierChange({ root, paintAll }: ReturnType<typeof pair>) {
+    root.start("k2");
+    paintAll();
+  }
+
+  test("a timed-out block that loads later is not counted in the root's next generation", () => {
+    const trees = pair(1_000);
+    const { root, copy, fake, ready, paintAll } = trees;
+    const own = root.register("slow");
+    const copied = copy.register("slow");
+    root.start("k1");
+    copy.start("copy");
+    fake.advance(1_000);
+    paintAll();
+    own.settle("success");
+    copied.settle("success");
+    tierChange(trees);
+    expect(ready).toEqual([{ errors: 1 }, { errors: 0 }]);
+  });
+
+  test("a timed-out block that loads before the copy is painted is not counted afterwards", () => {
+    const trees = pair(1_000);
+    const { root, copy, fake, ready, paintAll } = trees;
+    const copied = copy.register("slow");
+    copy.start("copy");
+    root.start("k1");
+    fake.advance(1_000);
+    copied.settle("success"); // the copy's "fonts + 2 frames" wait is still open
+    paintAll();
+    tierChange(trees);
+    expect(ready.at(-1)).toEqual({ errors: 0 });
+    expect(root.generation).toBe(2);
+  });
+
+  test("an error that recovers with new inputs (a resolver supplied later) is dropped", () => {
+    const trees = pair();
+    const { root, copy, ready, paintAll } = trees;
+    const copied = copy.register("table", ["no resolver"]);
+    copied.settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    copied.update(["resolver"]);
+    copied.settle("success");
+    tierChange(trees);
+    expect(ready).toEqual([{ errors: 1 }, { errors: 0 }]);
+  });
+
+  test("an error of a fallback replaced by a new registration (a resolver supplied later) is dropped", () => {
+    const trees = pair();
+    const { root, copy, ready, paintAll } = trees;
+    const fallback = root.register("table");
+    const copiedFallback = copy.register("table");
+    fallback.settle("error");
+    copiedFallback.settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    // The fallback unmounts and the block it stood for registers under the same key.
+    fallback.unregister();
+    copiedFallback.unregister();
+    root.register("table").settle("success");
+    copy.register("table").settle("success");
+    tierChange(trees);
+    expect(ready).toEqual([{ errors: 1 }, { errors: 0 }]);
+  });
+
+  test("a failed block with new inputs stays counted until it settles, and one that goes away does not", () => {
+    const trees = pair();
+    const { root, copy, ready, paintAll } = trees;
+    const retried = copy.register("retried", [1]);
+    const removed = copy.register("removed");
+    retried.settle("error");
+    removed.settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    retried.update([2]);
+    removed.unregister();
+    tierChange(trees);
+    expect(ready).toEqual([{ errors: 2 }, { errors: 1 }]);
+  });
+
+  test("changed error keys of a child that has not settled do not release the root", () => {
+    const { root, joined, ready, paintAll } = pair();
+    root.start("k1");
+    joined.update([]);
+    paintAll();
+    expect(ready).toEqual([]);
+  });
+});

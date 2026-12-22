@@ -3,7 +3,7 @@
 // Renderer gets its own default; the same goes for JSON entries of the wrong shape.
 //
 //   palette=default            colorScheme=light|dark|auto   dir=ltr|rtl|auto   density=comfortable|compact
-//   editable=1                 reviewBadge=1
+//   editable=1                 reviewBadge=1        pagePreview=1
 //   hiddenSeries=<json>        {"<chart block id>":["<series>"]}   -> defaultState.hiddenSeries
 //   openSections=<json>        {"<section id>":true|false}         -> defaultState.openSections
 //                              (the same shapes as `state` in samples/manifest.json `props`)
@@ -36,7 +36,14 @@ export interface UrlProps {
   /** Spread onto `DistillRenderer`; a key is present only when the URL gave a valid value. */
   props: Pick<
     DistillRendererProps,
-    "palette" | "colorScheme" | "dir" | "density" | "editable" | "reviewBadge" | "defaultState"
+    | "palette"
+    | "colorScheme"
+    | "dir"
+    | "density"
+    | "editable"
+    | "reviewBadge"
+    | "pagePreview"
+    | "defaultState"
   >;
   /** null = no cursor resolver. */
   cursor: CursorFixture | null;
@@ -103,6 +110,7 @@ export function readUrlProps(search: string): UrlProps {
   if (density) props.density = density;
   if (p.get("editable") === "1") props.editable = true;
   if (p.get("reviewBadge") === "1") props.reviewBadge = true;
+  if (p.get("pagePreview") === "1") props.pagePreview = true;
 
   const hiddenSeries = pick(p.get("hiddenSeries"), isStringArray);
   const openSections = pick(p.get("openSections"), isBoolean);
