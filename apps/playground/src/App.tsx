@@ -8,6 +8,7 @@ import {
 } from "@8sk-tty/distill";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyze, validate } from "./analyze.ts";
+import { CsvImport } from "./csv/CsvImport.tsx";
 import { ParseErrors, RendererDiagnostics, SchemaDiagnostics } from "./diagnostics.tsx";
 import { mockCursorResolver } from "./mock-cursor.ts";
 import { lineColumn, type Range } from "./position.ts";
@@ -192,6 +193,13 @@ export function App() {
 
       <main className="pg-main">
         <div className="pg-left" data-testid="pane-left">
+          <CsvImport
+            text={text}
+            onImport={(next) => {
+              setText(next);
+              setCommitted(next);
+            }}
+          />
           <label className="pg-editor-label" htmlFor="pg-editor">
             Document JSON
           </label>
