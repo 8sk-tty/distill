@@ -85,7 +85,9 @@ function Thumbnail({ index }: { index: number }): ReactNode {
     <div ref={place} style={{ width: WIDTH, height: HEIGHT, overflow: "hidden" }}>
       {visible && (
         <div ref={inert} aria-hidden="true">
-          <div style={{ width: SLIDE_WIDTH_PX, transform: `scale(${SCALE})`, transformOrigin: "0 0" }}>
+          <div
+            style={{ width: SLIDE_WIDTH_PX, transform: `scale(${SCALE})`, transformOrigin: "0 0" }}
+          >
             <Slide index={index} />
           </div>
         </div>

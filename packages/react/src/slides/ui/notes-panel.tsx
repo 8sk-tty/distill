@@ -53,6 +53,7 @@ export function NotesPanel({
     <section
       ref={panel}
       aria-label={messages.slideNotes}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the panel scrolls, so the keyboard has to reach it
       tabIndex={0}
       data-distill-slide-notes=""
       className="ds:mt-2 ds:grid ds:gap-2 ds:overflow-y-auto ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-3 ds:text-fg"

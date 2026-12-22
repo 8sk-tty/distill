@@ -62,6 +62,7 @@ export function Scaled({ children }: { children: ReactNode }): ReactNode {
     <div
       ref={setBox}
       className={presenting ? undefined : `ds:border ds:border-border ${EDITING}`}
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a slide is a group with its own role description (m4.md 3.5); no element says that
       role="group"
       aria-roledescription={messages.slideRoleDescription}
       aria-label={interpolate(title ? messages.slideLabel : messages.slideLabelUntitled, {

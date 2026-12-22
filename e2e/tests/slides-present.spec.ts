@@ -1,5 +1,6 @@
 // mode="slides" on screen: keys, swipe, presenting, overview, speaker notes, editing and the
 // accessibility of all of them (m4.md 3.5).
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
@@ -206,6 +207,15 @@ test("leaving native fullscreen stops presenting", async ({ page }) => {
 test("print renders none of the screen UI", async ({ page }) => {
   await open(page, { target: "print" });
   await expect(page.locator("[data-distill-slides-ui]")).toHaveCount(0);
+});
+
+test("the browser print shows none of the screen UI", async ({ page }) => {
+  await open(page);
+  await button(page, "ノート").click();
+  await button(page, "一覧").click();
+  await page.emulateMedia({ media: "print" });
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  await expect(page.locator("[data-distill-slides-ui]:visible")).toHaveCount(0);
 });
 
 const controls = (page: Page) => page.locator("[data-distill-slides-toolbar]");
@@ -496,7 +506,8 @@ async function openMany(page: Page) {
 
 const calls = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __distill: { resolverCalls: unknown[] } }).__distill.resolverCalls,
+    () =>
+      (window as unknown as { __distill: { resolverCalls: unknown[] } }).__distill.resolverCalls,
   );
 
 test("the overview draws the thumbnails in view, and choosing one moves there", async ({
@@ -554,4 +565,51 @@ test("Esc closes the overview before it stops presenting, and focus goes back", 
   await expect(presenting(page)).toHaveCount(1);
   await page.keyboard.press("Escape");
   await expect(presenting(page)).toHaveCount(0);
+});
+
+for (const presented of [false, true]) {
+  test(`axe finds nothing ${presented ? "while presenting" : "on the screen"}, panels open`, async ({
+    page,
+  }) => {
+    await stubFullscreen(page);
+    await open(page, {}, "&editable=1");
+    if (presented) await present(page);
+    const scan = async () => (await new AxeBuilder({ page }).include(ROOT).analyze()).violations;
+    expect(await scan()).toEqual([]);
+    await button(page, "ノート").click();
+    await expect(notesPanel(page)).toBeVisible();
+    expect(await scan()).toEqual([]);
+    await button(page, "一覧").click();
+    await expect(thumbnails(page).first()).toBeVisible();
+    expect(await scan()).toEqual([]);
+  });
+}
+
+test("@cross-browser without fullscreen an iPhone presents on a fixed overlay", async ({
+  page,
+}) => {
+  await stubFullscreen(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page);
+  await button(page, "発表").click();
+  await expect(presenting(page)).toHaveCount(1);
+  expect(await page.evaluate(() => document.fullscreenElement ?? null)).toBeNull();
+  const box = (await presenting(page).boundingBox())!;
+  expect(box).toEqual({ x: 0, y: 0, width: 375, height: 667 });
+  const slide = (await presenting(page).locator("[data-distill-slide]").boundingBox())!;
+  expect(slide.width).toBeCloseTo(375, 0);
+  expect(slide.y + slide.height / 2).toBeCloseTo(333.5, 0);
+  await button(page, "次へ").click();
+  await slideIs(page, 1);
+  await button(page, "発表を終了").click();
+  await expect(presenting(page)).toHaveCount(0);
+});
+
+test("the slide number can be read on the black around a presented slide", async ({ page }) => {
+  await stubFullscreen(page);
+  await open(page);
+  await present(page);
+  // It has a ground of its own, like the buttons beside it.
+  const position = page.locator("[data-distill-slide-position]");
+  await expect(position).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });

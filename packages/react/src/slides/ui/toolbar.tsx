@@ -68,7 +68,10 @@ export function Toolbar({ controller }: { controller: SlidesController }): React
         disabled={index === 0}
         onClick={() => controller.goToSlide(index - 1)}
       />
-      <span data-distill-slide-position="" className={presenting ? "ds:text-white" : undefined}>
+      <span
+        data-distill-slide-position=""
+        className={presenting ? "ds:rounded-(--ds-radius) ds:bg-(--ds-card) ds:px-2" : undefined}
+      >
         {index + 1} / {count}
       </span>
       <Control
