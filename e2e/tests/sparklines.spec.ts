@@ -75,7 +75,7 @@ test("compact density keeps the 29px row", async ({ page }) => {
   expect((await first.boundingBox())?.height).toBe(29);
 });
 
-test("the CSV has the source columns and no sparkline column", async ({ page }) => {
+test("the CSV has the displayed data columns and no sparkline column", async ({ page }) => {
   await openWide(page, { csvExport: "1" });
   const table = block(page, "wide-table");
   // Without `props.columns`: the sources (M1..M4) are not shown and the sparklines go last.

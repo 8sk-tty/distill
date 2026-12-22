@@ -147,6 +147,21 @@ describe("table with sparklines", () => {
     expect(figures(printed)).toEqual(figures(render(data, props)));
     expect(printed.match(/<colgroup>/g)).toHaveLength(2);
   });
+  test("print keeps equal widths when fixed sparklines would squeeze the data columns", () => {
+    const many: Column[] = Array.from({ length: 9 }, (_, i) => ({ key: `c${i}`, type: "number" }));
+    const keys = ["s0", "s1", "s2"];
+    const wide = (count: number) =>
+      render(
+        print(rows, { columns: [...columns, ...many] }),
+        {
+          columns: [...many.map((c) => c.key), ...keys.slice(0, count)],
+          sparklines: keys.map((key) => ({ key, columns: ["m1", "m2"] })),
+        },
+        { target: "print" },
+      );
+    expect(wide(2)).toContain("<colgroup>");
+    expect(wide(3)).not.toContain("<colgroup>");
+  });
   test("print without sparklines still has no colgroup", () => {
     expect(render(printData, {}, { target: "print" })).not.toContain("<colgroup>");
   });

@@ -90,16 +90,19 @@ export function CellText({ column, text }: { column: Column; text: string }) {
 
 /** The figure and the cell's side padding. */
 const SPARKLINE_CELL_PX = SPARKLINE_WIDTH + 24;
-/** More fixed columns than this would push the table past the printed page: the widths stay equal. */
-const MAX_FIXED_SPARKLINES = 5;
+/** The table width on an A4 portrait page, and the narrowest data column that still shows some text. */
+const PRINT_TABLE_PX = 700;
+const MIN_DATA_COLUMN_PX = 48;
 
 /**
  * Without sort buttons (print) the columns split the width equally, which could clip a sparkline: its
- * column gets a fixed width. A second table that must line up (the print total row) needs the same one.
+ * column gets a fixed width, unless that would squeeze the data columns too far (then the widths stay
+ * equal). A second table that must line up (the print total row) needs the same one.
  */
 export function SparklineColgroup({ columns }: { columns: readonly Column[] }) {
   const count = columns.filter(sparklineOf).length;
-  if (count === 0 || count > MAX_FIXED_SPARKLINES) return null;
+  const needed = count * SPARKLINE_CELL_PX + (columns.length - count) * MIN_DATA_COLUMN_PX;
+  if (count === 0 || needed > PRINT_TABLE_PX) return null;
   return (
     <colgroup>
       {columns.map((column) => (
@@ -133,7 +136,7 @@ function bodyCellClass(column: Column, left: number | undefined): string {
 
 export interface TableElementProps {
   columns: readonly Column[];
-  /** Screen only: with `onSort` the headers are sort buttons. Print passes neither. */
+  /** Screen only: with `onSort` the headers are sort buttons, except sparkline columns. Print passes neither. */
   sort?: readonly SortSpec[];
   onSort?: (field: string) => void;
   /** Screen only: `messages.sortBy`, the template of a sort button's name (`{label}` = the column label). */
