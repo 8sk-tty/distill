@@ -3,13 +3,48 @@
  * Keep every rule inside @layer distill.base and under .ds-root (ADR 0003).
  */
 @layer distill.base {
+  /* One slide is one page (m4.md 3.6). The page size itself is the runtime <style> of slides/print.
+     The break goes between slides only: one after the last slide printed a blank page on Ctrl+P. */
+  @media print {
+    .ds-root[data-distill-target="print"] [data-distill-slide] ~ [data-distill-slide] {
+      break-before: page;
+    }
+  }
+
+  /* The filter summary and the `minRenderer` banner are drawn before the slides: together they are one page of their
+     own, without a number. Nothing to break from when there is no slide yet (the notice of an early Ctrl+P). The
+     page has no margin, so they keep the inset themselves (`!important`: the summary's `ds:m-0` is a utility). */
+  @media print {
+    .ds-root[data-distill-target="print"]
+      > :is([data-tone], [data-distill-filter-summary])
+      ~ [data-distill-slides]:has([data-distill-slide]) {
+      break-before: page;
+    }
+
+    .ds-root[data-distill-target="print"]:has([data-distill-slide])
+      > :is([data-tone], [data-distill-filter-summary]) {
+      margin: 2rem 2rem 0 !important;
+    }
+  }
+
+  /* print/base.css keeps a print tree within the A4 text width; a slide is 1280px wide. */
+  .ds-root[data-distill-target="print"]:has([data-distill-slides]) {
+    max-width: none;
+  }
+
   /* Screen and print must split the same (m4.md 3.6): a card on a slide, and on the stage that measures for
      it, has the screen geometry in the print tree too. It undoes the print rules of ui/card.tsx (utility
-     variants) and print/base.css, so every declaration is `!important`: that beats the later utilities layer. */
+     variants) and print/base.css, so every declaration is `!important`: that beats the later utilities layer.
+     The border box goes to `ui/card.tsx` cards only (`ds:border`), not to the KPI grid's frameless wrapper. */
   .ds-root[data-distill-target="print"]
     :is([data-distill-slide], [data-distill-slide-stage])
     [data-ds-card] {
     display: flex !important;
+  }
+
+  .ds-root[data-distill-target="print"]
+    :is([data-distill-slide], [data-distill-slide-stage])
+    [data-ds-card].ds\:border {
     border-radius: var(--ds-radius) !important;
     border-inline-width: 1px !important;
     padding-inline: 1rem !important;
