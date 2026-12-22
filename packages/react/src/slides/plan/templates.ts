@@ -69,8 +69,7 @@ export const paginate = (
   ctx: Context,
   tail: Tail = [],
   head = 0,
-): Pager =>
-  paged(rowsOf(entries, ctx, 0, CONTENT_WIDTH_PX, tail), new Pager(ctx, undefined, head));
+): Pager => paged(rowsOf(entries, ctx, 0, CONTENT_WIDTH_PX, tail), new Pager(ctx, undefined, head));
 
 function cover(
   entries: readonly Entry[],

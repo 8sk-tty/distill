@@ -51,7 +51,16 @@ describe("a top-level switch between sections", () => {
 
   test("a chart alone on the first slide expands up to what is left", () => {
     const result = plan([
-      switchOf("sw", [section("s", [{ id: "c", type: "chart", dataset: "d", props: { chartType: "bar", x: "n", series: [{ field: "n" }] } }])]),
+      switchOf("sw", [
+        section("s", [
+          {
+            id: "c",
+            type: "chart",
+            dataset: "d",
+            props: { chartType: "bar", x: "n", series: [{ field: "n" }] },
+          },
+        ]),
+      ]),
     ]);
     expect(result.slides[0]!.items[0]!.height).toBe(UNDER);
   });
@@ -101,9 +110,7 @@ describe("a top-level switch between sections", () => {
   });
 
   test("a candidate that gives a block before its first section: the control is on the block", () => {
-    const result = plan([
-      switchOf("sw", [grid("g", [md("a"), section("s", [md("b")])])]),
-    ]);
+    const result = plan([switchOf("sw", [grid("g", [md("a"), section("s", [md("b")])])])]);
     expect(controls(result)).toEqual([[], []]);
     expect(itemControls(result)).toEqual([["sw"], []]);
   });
