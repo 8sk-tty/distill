@@ -7,6 +7,7 @@ import { useSlidesDeck } from "./context.ts";
 import { clampSlide } from "./plan/index.ts";
 import { SLIDE_HEIGHT_PX, SLIDE_WIDTH_PX } from "./slide.tsx";
 import { slideTitle } from "./titles.ts";
+import { useSwipe } from "./ui/swipe.ts";
 
 /**
  * The place of the slide on screen: scaled to its width at 16:9, or, while presenting, a fixed layer
@@ -46,6 +47,7 @@ export function Scaled({ children }: { children: ReactNode }): ReactNode {
   useIsomorphicLayoutEffect(() => {
     if (presenting) box?.focus({ preventScroll: true });
   }, [presenting, box]);
+  useSwipe(box, (step) => controller?.goToSlide(index + step));
   return (
     <div
       ref={setBox}

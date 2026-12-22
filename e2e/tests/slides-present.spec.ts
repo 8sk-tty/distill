@@ -282,3 +282,49 @@ test("every control is at least 44 by 44", async ({ page }) => {
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
   }
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 667 }, hasTouch: true });
+
+  async function drag(page: Page, dx: number, dy: number) {
+    const box = (await stage(page).boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: string, points: { x: number; y: number }[]) =>
+      cdp.send("Input.dispatchTouchEvent", { type: type as "touchStart", touchPoints: points });
+    await touch("touchStart", [{ x, y }]);
+    for (let step = 1; step <= 4; step++) {
+      await touch("touchMove", [{ x: x + (dx * step) / 4, y: y + (dy * step) / 4 }]);
+    }
+    await touch("touchEnd", []);
+    await cdp.detach();
+  }
+
+  test("a horizontal swipe moves; a short or vertical one does not", async ({ page }) => {
+    await open(page);
+    const slide = (await stage(page).boundingBox())!;
+    expect(slide.width).toBeLessThanOrEqual(375);
+    await drag(page, -120, 10);
+    await slideIs(page, 1);
+    await drag(page, -30, 0);
+    await drag(page, -60, 90);
+    await page.waitForTimeout(200);
+    await slideIs(page, 1);
+    await drag(page, 120, -10);
+    await slideIs(page, 0);
+  });
+
+  test("presenting in landscape shows one slide as large as the screen allows", async ({
+    page,
+  }) => {
+    await stubFullscreen(page);
+    await page.setViewportSize({ width: 667, height: 375 });
+    await open(page);
+    await present(page);
+    const slide = (await stage(page).locator("[data-distill-slide]").boundingBox())!;
+    expect(Math.abs(slide.height - 375)).toBeLessThanOrEqual(1);
+    expect(Math.abs(slide.x + slide.width / 2 - 333.5)).toBeLessThanOrEqual(1);
+    await expect(page.locator(`${STAGE} [data-distill-slide]`)).toHaveCount(1);
+  });
+});
