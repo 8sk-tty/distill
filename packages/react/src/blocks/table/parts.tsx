@@ -12,6 +12,9 @@ import {
 } from "./constants.ts";
 import { TONE_CLASS, type CompiledFormats } from "./conditional.ts";
 import { ariaSortFor, frozenColumnCount } from "./logic.ts";
+import { sparklineOf } from "./sparkline/column.ts";
+import { SparklineFigure } from "./sparkline/figure.tsx";
+import { SPARKLINE_WIDTH } from "./sparkline/scale.ts";
 
 export const TABLE_CLASS = "ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm";
 const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
@@ -85,6 +88,30 @@ export function CellText({ column, text }: { column: Column; text: string }) {
   return column.type === "number" && text !== "" ? <bdi dir="ltr">{text}</bdi> : text;
 }
 
+/** The figure and the cell's side padding. */
+const SPARKLINE_CELL_PX = SPARKLINE_WIDTH + 24;
+/** More fixed columns than this would push the table past the printed page: the widths stay equal. */
+const MAX_FIXED_SPARKLINES = 5;
+
+/**
+ * Without sort buttons (print) the columns split the width equally, which could clip a sparkline: its
+ * column gets a fixed width. A second table that must line up (the print total row) needs the same one.
+ */
+export function SparklineColgroup({ columns }: { columns: readonly Column[] }) {
+  const count = columns.filter(sparklineOf).length;
+  if (count === 0 || count > MAX_FIXED_SPARKLINES) return null;
+  return (
+    <colgroup>
+      {columns.map((column) => (
+        <col
+          key={column.key}
+          style={sparklineOf(column) ? { width: SPARKLINE_CELL_PX } : undefined}
+        />
+      ))}
+    </colgroup>
+  );
+}
+
 export function cellClass(column: Column): string {
   return [
     "ds:truncate ds:px-3 ds:py-0",
@@ -147,12 +174,14 @@ export function TableElement({
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}
     >
-      {onSort && (
+      {onSort ? (
         <colgroup>
           {columns.map((column) => (
             <col key={column.key} style={{ width: columnWidthPx(column) }} />
           ))}
         </colgroup>
+      ) : (
+        <SparklineColgroup columns={columns} />
       )}
       <thead className="ds:table-header-group">
         <tr
@@ -162,7 +191,9 @@ export function TableElement({
           {columns.map((column, index) => {
             const label = labelOf(column);
             const left = frozen?.[index];
-            const dir = onSort ? ariaSortFor(sort, column.key) : "none";
+            // A sparkline cannot be sorted by: a plain heading on screen too.
+            const sortable = onSort !== undefined && !sparklineOf(column);
+            const dir = sortable ? ariaSortFor(sort, column.key) : "none";
             const thClass = [
               "ds:font-semibold",
               BORDER,
@@ -172,7 +203,7 @@ export function TableElement({
                   ? "ds:sticky ds:top-0 ds:z-10 ds:bg-card"
                   : ""
                 : `ds:sticky ds:z-20 ds:bg-card${sticky ? " ds:top-0" : ""}`,
-              onSort ? "ds:p-0" : "ds:truncate ds:px-3 ds:py-0",
+              sortable ? "ds:p-0" : "ds:truncate ds:px-3 ds:py-0",
             ]
               .filter(Boolean)
               .join(" ");
@@ -181,11 +212,11 @@ export function TableElement({
                 key={column.key}
                 scope="col"
                 className={thClass}
-                aria-sort={onSort ? dir : undefined}
-                title={onSort ? undefined : label}
+                aria-sort={sortable ? dir : undefined}
+                title={sortable ? undefined : label}
                 {...frozenAttrs(left)}
               >
-                {onSort ? (
+                {sortable ? (
                   <button
                     type="button"
                     onClick={() => onSort(column.key)}
@@ -310,7 +341,15 @@ export function DataRow({
       style={{ height: rowHeight }}
     >
       {columns.map((column, index) => {
-        const text = column.key === blankColumn ? "" : format.cell(row[column.key], column);
+        const sparkline = sparklineOf(column);
+        // A sparkline cell has no text of its own (and so no tooltip): the figure is named by its values.
+        const text =
+          sparkline || column.key === blankColumn ? "" : format.cell(row[column.key], column);
+        const content = sparkline ? (
+          <SparklineFigure row={row} column={column} sparkline={sparkline} format={format} />
+        ) : (
+          <CellText column={column} text={text} />
+        );
         const left = frozen?.[index];
         const look = formats?.cell(row, column.key);
         const hasToggle = toggle !== undefined && index === 0;
@@ -327,7 +366,7 @@ export function DataRow({
           <td
             key={column.key}
             className={className}
-            title={text}
+            title={sparkline ? undefined : text}
             data-distill-tone={look?.tone}
             {...frozenAttrs(left)}
           >
@@ -335,10 +374,10 @@ export function DataRow({
             {hasToggle && <ToggleButton toggle={toggle} rowHeight={rowHeight} />}
             {hasToggle ? (
               <span className="ds:ms-[32px] ds:inline-block ds:max-w-[calc(100%-32px)] ds:truncate ds:align-middle">
-                <CellText column={column} text={text} />
+                {content}
               </span>
             ) : (
-              <CellText column={column} text={text} />
+              content
             )}
           </td>
         );

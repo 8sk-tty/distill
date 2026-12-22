@@ -14,7 +14,7 @@ import { detailItems, DetailRow } from "./detail.tsx";
 import { buildInlineEntries, groupCellBlank, type GroupBySpec } from "./display-rows.ts";
 import { HeadingRow, useSubtotalsShown } from "./group.tsx";
 import { displayState } from "./logic.ts";
-import { DataRow, Message, TABLE_CLASS, TableElement } from "./parts.tsx";
+import { DataRow, Message, SparklineColgroup, TABLE_CLASS, TableElement } from "./parts.tsx";
 import { TotalBody, TotalRowGate, type TotalRowSpec } from "./total.tsx";
 
 /** Whether the block's dataset is a ref dataset; reads the context without requiring it. */
@@ -159,14 +159,15 @@ export function PrintTable({
           }
         </p>
       )}
-      {/* After the omitted line, because it covers every row. A table of its own: without a
-          <colgroup> both tables split the width equally, so the columns line up. No page break
+      {/* After the omitted line, because it covers every row. A table of its own: both tables split
+          the width the same way (equally, or with the same sparkline widths), so the columns line up. No page break
           before it (nor before the omitted line), so it never starts a page without rows. */}
       {totalRow !== undefined && (
         <TotalRowGate totalRow={totalRow} dataset={dataset}>
           {(total) =>
             total && (
               <table className={`${TABLE_CLASS} ds:break-before-avoid`}>
+                <SparklineColgroup columns={columns} />
                 <TotalBody totalRow={total} columns={columns} format={format} messages={messages} />
               </table>
             )

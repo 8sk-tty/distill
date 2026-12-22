@@ -9,6 +9,7 @@ import { RenderContext } from "../../renderer/context.ts";
 import type { Column, Formatters } from "../../types.ts";
 import { presentText } from "../present-text.ts";
 import { CellText, cellClass, frozenAttrs } from "./parts.tsx";
+import { sparklineOf } from "./sparkline/column.ts";
 
 export type TotalRowSpec = NonNullable<NonNullable<TableBlock["props"]>["totalRow"]>;
 
@@ -41,7 +42,8 @@ export function totalValue(
   column: Column,
   format: Formatters,
 ): string | undefined {
-  if (!Object.hasOwn(totalRow.values, column.key)) return undefined;
+  // A sparkline column has no total (m4.md §3.10).
+  if (sparklineOf(column) || !Object.hasOwn(totalRow.values, column.key)) return undefined;
   return format.cell(totalRow.values[column.key], column);
 }
 

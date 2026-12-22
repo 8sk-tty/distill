@@ -37,6 +37,7 @@ export interface TableTestProps {
   conditionalFormats?: unknown[];
   rowDetail?: { columns: readonly string[]; print?: "hide" | "expanded" };
   mobile?: "cards" | "scroll";
+  sparklines?: { key: string; label?: string; columns: string[]; kind?: "line" | "bar" }[];
 }
 
 export interface RenderOptions {

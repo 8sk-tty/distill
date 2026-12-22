@@ -39,6 +39,7 @@ import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { SlideGroupDiagnostics } from "./slide-table.tsx";
 import { TableRoot } from "./settle.tsx";
+import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
 
@@ -187,7 +188,15 @@ export function Table({
   const env = useBlockEnvironment();
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
-  const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
+  // `data.columns` is what a transform's `pick` leaves; the group column, conditional formats, row
+  // detail, subtotals and sparklines still read every column of the dataset.
+  const allColumns = allColumnsOf(data);
+  const columns = displayedColumns(
+    block.props?.columns,
+    data?.columns ?? [],
+    block.props?.sparklines,
+    allColumns ?? data?.columns,
+  );
   const rowCount = useKnownRowCount(block.dataset, data);
   const tableView = tableViewOf(data, tier, target, block.props?.mobile, rowCount, columns.length);
   const view: ViewProps = {
@@ -199,9 +208,7 @@ export function Table({
     format,
     messages,
     columns,
-    // `data.columns` is what a transform's `pick` leaves; the group column, conditional formats, row
-    // detail and subtotals still read every column of the dataset.
-    allColumns: allColumnsOf(data),
+    allColumns,
     domId: env.domId,
     scrollElement,
     width,
@@ -231,7 +238,12 @@ export function Table({
   }
   return (
     <Card title={block.title} description={presentText(block.description)}>
-      <TableToolbarSlot {...view} data={data} />
+      {/* The CSV has no sparkline columns (m4.md §3.10): they are pictures of other columns. */}
+      <TableToolbarSlot
+        {...view}
+        columns={view.columns.filter((column) => !sparklineOf(column))}
+        data={data}
+      />
       {tableView === "cards" ? <TableCardViewSlot {...view} data={data} /> : content}
     </Card>
   );
