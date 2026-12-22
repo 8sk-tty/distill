@@ -38,6 +38,7 @@ import {
   decideChartView,
   legendPlacement,
   printChartSize,
+  slidesPrintChartSize,
   readChartProps,
   screenChartHeight,
   seriesColor,
@@ -106,7 +107,7 @@ const NOT_ADAPTER_OPTIONS = new Set([
 
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
-  const { width, messages, hiddenSeries, setHiddenSeries, palette } = useBlockEnvironment();
+  const { width, messages, hiddenSeries, setHiddenSeries, palette, slide } = useBlockEnvironment();
   const cp = readChartProps(block.props);
   const adapter = selectChartAdapter(
     useContext(ChartAdaptersContext),
@@ -121,6 +122,25 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const stableFormat = useMemo(() => format, [formatKey]);
   const isPie = cp.chartType === "pie" || cp.chartType === "donut";
   const colorCount = seriesColorCount(palette);
+  // A slide may ask for its own size (`BlockEnvironment.slide`).
+  const screenHeight = slide?.height ?? screenChartHeight(tier);
+  // On slides the size follows the grid span, or the size the slide gives.
+  const sized =
+    target !== "print"
+      ? undefined
+      : mode === "slides" || slide?.width !== undefined || slide?.height !== undefined
+        ? slidesPrintChartSize(width, slide)
+        : printChartSize(width);
+  const printWidth = sized?.width;
+  const printHeight = sized?.height;
+  // the same object while the size is the same: it goes to the renderers below
+  const printSize = useMemo(
+    () =>
+      printWidth === undefined || printHeight === undefined
+        ? undefined
+        : { width: printWidth, height: printHeight },
+    [printWidth, printHeight],
+  );
 
   // every column of the dataset: `transform.pick` narrows `data.columns` to what a table shows, a chart reads fields from the rows
   const columns = useStableArray<Column>(allColumnsOf(data) as Column[]);
@@ -272,7 +292,6 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Size: print has its own from the start; on screen the drawing region is measured, and nothing is drawn before.
   const [measureElement, setMeasureElement] = useState<HTMLDivElement | null>(null);
   const measured = useMeasuredSize(measureElement);
-  const printSize = target === "print" ? printChartSize(width) : undefined;
   const size = printSize ?? measured;
 
   // Colours and colour scheme. The inputs of the theme are optional: a block rendered on its own has none.
@@ -445,6 +464,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     mode,
     target,
     tier,
+    slide,
     hidden,
     colorCount,
     status,
@@ -535,11 +555,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       </div>
     );
   } else if (decision.view === "loading" || waitingForMotion) {
-    body = (
-      <Skeleton
-        height={target === "print" ? printChartSize(width).height : screenChartHeight(tier)}
-      />
-    );
+    body = <Skeleton height={printSize?.height ?? screenHeight} />;
   } else {
     const placement = legendPlacement(tier);
     const c = cp.centerValue;
@@ -553,7 +569,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         label={figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)}
         describedBy={describedBy}
         printSize={printSize}
-        screenHeight={screenChartHeight(tier)}
+        screenHeight={screenHeight}
         measureRef={setMeasureElement}
       >
         {Adapter !== undefined && drawProps !== undefined && draw !== undefined && (

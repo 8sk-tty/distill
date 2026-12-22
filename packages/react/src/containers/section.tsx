@@ -13,7 +13,8 @@
  * which counts only the members that render at this mode / tier / switch selection).
  * In print (all three paths have `target === "print"`) every section is open and the heading is plain
  * text with no button; the wrapper keeps its shape so the tree does not remount between screen and print.
- * A collapsible section with no title has nothing to click, so it is always open. The heading stays a
+ * A collapsible section with no title has nothing to click, so it is always open. Slides have
+ * nothing to open either: every section there is open, with a plain heading. The heading stays a
  * direct child of the `<section>` (print CSS selects `[data-ds-section-level] > h2..h6`).
  */
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
@@ -83,7 +84,9 @@ export function Section(
 
   const level = sectionHeadingLevel(outer.depth);
   const Heading = `h${level}` as const;
-  const collapsible = block.props?.collapsible === true && title !== undefined;
+  // A slide is fixed material: nothing on it opens or closes.
+  const collapsible =
+    block.props?.collapsible === true && title !== undefined && ctx.mode !== "slides";
   const printing = ctx.target === "print";
   const open =
     !collapsible ||

@@ -79,6 +79,18 @@ export function ReadinessProvider({
 
 const NOOP = () => {};
 
+/**
+ * Keeps the current generation from becoming ready while `held` (e.g. until the slides are planned:
+ * the blocks mounted then are what `ready` waits for).
+ */
+export function useReadinessHold(key: string, held: boolean): void {
+  const core = useContext(ReadinessContext);
+  useEffect(() => {
+    if (!core || !held) return;
+    return core.hold(key);
+  }, [core, key, held]);
+}
+
 export const useBlockSettle: UseBlockSettle = (key, async, inputs) => {
   const core = useContext(ReadinessContext);
   const [binding] = useState(() => new BlockBinding());

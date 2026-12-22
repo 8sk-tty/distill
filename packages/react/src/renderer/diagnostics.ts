@@ -28,10 +28,6 @@ export interface CapabilityAnalysis {
   diagnostics: RendererDiagnostic[];
 }
 
-export function effectiveModeOf(mode: Mode): EffectiveMode {
-  return mode === "slides" ? "report" : mode;
-}
-
 /** "root.children[2]" → ["root", "children", 2] (the shape of parser diagnostic paths). */
 export function nodePathToDiagnosticPath(path: string): DiagnosticPath {
   const out: DiagnosticPath = [];
@@ -92,24 +88,19 @@ function firstUndrawnNodes(root: BlockNode): Map<string, { path: string; blockId
 
 /**
  * Capability checks: what this renderer version cannot draw (url datasets, reserved chart types,
- * `control: "segmented"`, filters bound to url datasets, `mode: "slides"`). Hidden blocks (R3) are
+ * `control: "segmented"`, filters bound to url datasets). Hidden blocks (R3) are
  * skipped.
  * `_customNames` is unused: the parser already reports an unregistered name
  * (`unknown_custom_block`). The parameter stays so that callers do not change.
  */
 export function analyzeCapabilities(
   document: ParsedDocument,
-  rawMode: Mode,
+  mode: Mode,
   _customNames: { has(name: string): boolean },
   tier?: Tier,
 ): CapabilityAnalysis {
-  const mode = effectiveModeOf(rawMode);
   const diagnostics: RendererDiagnostic[] = [];
 
-  if (rawMode === "slides")
-    diagnostics.push(
-      warn("unsupported_mode", [], 'mode "slides" is not supported yet; rendered as "report"'),
-    );
   document.filters.forEach((filter, i) => {
     filter.bindings.forEach(({ dataset: key }, j) => {
       const entry = Object.hasOwn(document.datasets, key) ? document.datasets[key] : undefined;

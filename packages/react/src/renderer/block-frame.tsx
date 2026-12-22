@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -33,6 +34,7 @@ import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
 import { nodeFallback } from "./diagnostics.ts";
 import { BlockEnvironmentContext } from "./environment.ts";
+import { SlideScopeContext } from "./slide-scope.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import { useInternals } from "./internals.ts";
 import { isAsyncBlock } from "./registry-core.ts";
@@ -182,10 +184,12 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     purpose: internals.dataPurpose,
     state: ctx.state,
     setSort: ctx.setSort,
+    completeTables: internals.completeTables,
   });
   const data = useDataset(request);
 
   const isAsync = isAsyncBlock(ctx.registry, node, data);
+  const slide = useContext(SlideScopeContext)?.(node);
   const inputs = settleInputs({
     block: b,
     datasetKey: request?.datasetKey,
@@ -196,6 +200,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     mode: ctx.mode,
     target: ctx.target,
     tier: ctx.tier,
+    slide,
   });
   const rawSettle = useBlockSettle(node.path, isAsync, inputs);
   const { attach, reportSettled } = useSettleMirror(rawSettle, isAsync, inputs);
@@ -238,6 +243,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       reviewBadge: ctx.reviewBadge,
       hiddenSeries,
       setHiddenSeries,
+      slide,
     }),
     [
       widthKey,
@@ -251,6 +257,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       ctx.reviewBadge,
       hiddenSeries,
       setHiddenSeries,
+      slide,
     ],
   );
   // oxlint-enable react/exhaustive-deps

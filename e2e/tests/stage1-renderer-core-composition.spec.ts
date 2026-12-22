@@ -200,12 +200,12 @@ test.describe("root element", () => {
       expect(await root.evaluate((el) => getComputedStyle(el).containerType)).toBe("inline-size");
     });
   }
-  test('mode "slides" is rendered as report', async ({ page }) => {
+  test('mode "slides" is rendered as slides', async ({ page }) => {
     await page.goto(e2eUrl("clean/kpi-dashboard", { mode: "slides" }));
     await mounted(page);
     await expect(page.locator("[data-distill-root]")).toHaveAttribute(
       "data-distill-mode",
-      "report",
+      "slides",
     );
   });
   test('target="print": tier print and no container-type', async ({ page }) => {

@@ -214,7 +214,8 @@ type BreakContext = Pick<RenderContextValue, "document" | "mode" | "target" | "s
 
 /** The `data-ds-break` value of an element; always undefined on screen. */
 function breakHint(ctx: BreakContext, key: string): string | undefined {
-  if (ctx.target !== "print") return undefined;
+  // Slides have their own page per slide: no A4 break hints.
+  if (ctx.target !== "print" || ctx.mode === "slides") return undefined;
   const { root } = ctx.document;
   const selection = ctx.state.switch;
   let bySelection = cache.get(root);

@@ -65,7 +65,6 @@ describe("editUiVisible: the conditions of m3.md 3.17", () => {
   test.each([
     ["not editable", { editable: false }],
     ["no handler", { hasHandler: false }],
-    ["slides mode", { mode: "slides" }],
     ["print target", { target: "print" }],
     ["presenting", { presenting: true }],
   ] as const)("hidden: %s", (_name, change) => {

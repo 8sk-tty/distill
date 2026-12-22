@@ -93,6 +93,8 @@ interface Options {
   /** A different value mounts the chart anew. */
   instance?: number;
   columns?: typeof monthColumns;
+  /** `BlockEnvironment.slide`. */
+  slide?: { last: boolean; width?: number; height?: number };
 }
 
 const report = (d: { code: string; message: string }) => {
@@ -162,6 +164,7 @@ function tree(o: Options): ReactNode {
             ...ENV_V03_DEFAULTS,
             palette: o.palette ?? ENV_V03_DEFAULTS.palette,
             hiddenSeries: ENV_V03_DEFAULTS.hiddenSeries,
+            ...(o.slide ? { slide: o.slide } : {}),
           }}
         >
           <ChartAdaptersContext.Provider value={adapters(o.adapter)}>
@@ -270,6 +273,13 @@ describe("one draw, one settle", () => {
     expect(last().animate).toBe(false);
     expect(last().colorScheme).toBe("light");
     expect(mount({ target: "print", rows: [] }).settled()).toBe("empty");
+  });
+});
+
+describe("size on a slide", () => {
+  test("print: the adapter gets the size the slide gives", () => {
+    mount({ target: "print", slide: { last: true, width: 500, height: 333 } });
+    expect([last().width, last().height]).toEqual([500, 333]);
   });
 });
 

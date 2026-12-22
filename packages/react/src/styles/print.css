@@ -1,7 +1,8 @@
 /*
  * Print stylesheet entry (ADR 0003): imports the partials in cascade order. Imported by index.css. Each partial wraps its
  * own rules in `@layer distill.base` (never an `@import ... layer()` around them: that would nest a layer).
- * Owners: base T1, parts T2, chart T3a/T3b, table T4, section T5, edit T7.
+ * Owners: base T1, parts T2, chart T3a/T3b, table T4, section T5, edit T7;
+ * slides, preview, toc: M4.
  */
 @import "./print/base.css";
 @import "./print/parts.css";
@@ -9,3 +10,6 @@
 @import "./print/table.css";
 @import "./print/section.css";
 @import "./print/edit.css";
+@import "./print/slides.css";
+@import "./print/preview.css";
+@import "./print/toc.css";

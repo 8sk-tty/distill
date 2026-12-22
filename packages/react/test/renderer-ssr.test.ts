@@ -36,9 +36,9 @@ describe("root element", () => {
     expect(out).toContain('data-distill-tier="print"');
     expect(out).not.toContain("container-type");
   });
-  test('mode "slides" is rendered as report', () => {
+  test('mode "slides" is rendered as slides', () => {
     expect(html({ document: sample("clean/kpi-dashboard"), mode: "slides" })).toContain(
-      'data-distill-mode="report"',
+      'data-distill-mode="slides"',
     );
   });
   test("the print copy is not mounted eagerly", () => {

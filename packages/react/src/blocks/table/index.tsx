@@ -37,6 +37,7 @@ import {
 import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
+import { SlideGroupDiagnostics } from "./slide-table.tsx";
 import { TableRoot } from "./settle.tsx";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
@@ -274,6 +275,7 @@ function Loading({
 
 function PrintView(view: ViewProps & { data: PrintDatasetState }) {
   const { data, messages, columns, format, width, reportSettled } = view;
+  const groupBy = view.block.props?.groupBy;
   return (
     <TableRoot
       next={decideSettle(data)}
@@ -283,6 +285,14 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
       reportSettled={reportSettled}
       messages={messages}
     >
+      {groupBy !== undefined && view.mode === "slides" && view.target === "screen" && (
+        <SlideGroupDiagnostics
+          blockId={view.block.id}
+          dataset={view.block.dataset}
+          columns={view.allColumns ?? columns}
+          groupBy={groupBy}
+        />
+      )}
       {displayState(data) === "loading" && data.complete ? (
         <Loading messages={messages} />
       ) : (

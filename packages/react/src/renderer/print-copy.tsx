@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from "react";
-import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
+import { ATTR, type DataRequest, type RenderContextValue } from "../internal/contracts.ts";
 import { ReadinessProvider } from "../ready/index.tsx";
 import { resolveRootTheme, useColorScheme } from "../theme/index.ts";
 import { rootAttributes } from "./root.ts";
@@ -14,16 +14,25 @@ import { RenderContext, useRenderContext } from "./context.ts";
 import { analyzeCapabilities, timeoutDiagnostics } from "./diagnostics.ts";
 import { buildGenerationKey } from "./stability.ts";
 
+export interface PrintCopyProps {
+  mode: "report" | "slides";
+  purpose: DataRequest["purpose"];
+}
+
 const NO_DOM_ID = (): undefined => undefined;
 
 /**
- * The document as the print pipeline renders it (seam decision 6): mode report, target print,
- * tier print, same data store and state, inside its OWN element with its OWN readiness
+ * The document as the print pipeline renders it (seam decision 6): target print, tier print, same
+ * data store and state, inside its OWN element with its OWN readiness
  * provider. The screen root's readiness and error count never see this copy, and
  * `data-distill-ready` / `data-distill-errors` appear on this wrapper when the copy settled.
  * Mounted only while the pipeline asks for it (`pipeline.portal`).
+ *
+ * `mode` is "report" (also for a dashboard) or "slides". `purpose` is "print" for a real print; a
+ * tree drawn on screen (the page preview) passes "screen", which also makes tables fetch every row
+ * they print (m4.md 3.2).
  */
-export function PrintCopy() {
+export function PrintCopy({ mode, purpose }: PrintCopyProps) {
   const ctx = useRenderContext();
   const internals = useInternals();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -38,7 +47,7 @@ export function PrintCopy() {
   const copyCtx = useMemo<RenderContextValue>(
     () => ({
       ...ctx,
-      mode: "report",
+      mode,
       target: "print",
       tier: "print",
       palette: printTheme.palette,
@@ -48,15 +57,19 @@ export function PrintCopy() {
       onBlockEdit: undefined,
       blockDomId: NO_DOM_ID,
     }),
-    [ctx, printTheme],
+    [ctx, mode, printTheme],
   );
   const copyInternals = useMemo<RendererInternals>(
-    () => ({ ...internals, dataPurpose: "print" }),
-    [internals],
+    () => ({
+      ...internals,
+      dataPurpose: purpose,
+      completeTables: internals.completeTables || purpose === "screen",
+    }),
+    [internals, purpose],
   );
   const generationKey = buildGenerationKey({
     version: internals.documentVersion,
-    mode: "report",
+    mode,
     target: "print",
     state: ctx.state,
   });
@@ -67,13 +80,13 @@ export function PrintCopy() {
     },
     [ctx],
   );
-  // The copy shows blocks that are visible only in report mode, which the screen's diagnostics
+  // The copy shows blocks that are visible only in its mode, which the screen's diagnostics
   // (computed for its own mode) never saw. report() drops what the screen already sent.
   // oxlint-disable react/exhaustive-deps -- the fields that are read are the dependencies; `ctx` itself is a new object on every render
   useEffect(() => {
-    for (const d of analyzeCapabilities(ctx.document, "report", ctx.registry.custom).diagnostics)
+    for (const d of analyzeCapabilities(ctx.document, mode, ctx.registry.custom).diagnostics)
       ctx.report(d);
-  }, [ctx.document, ctx.registry, ctx.report]);
+  }, [ctx.document, ctx.registry, ctx.report, mode]);
   // oxlint-enable react/exhaustive-deps
   return (
     <div
@@ -82,7 +95,7 @@ export function PrintCopy() {
       style={printTheme.style as CSSProperties}
       {...{
         [PRINT_COPY_ATTR]: "",
-        [ATTR.mode]: "report",
+        [ATTR.mode]: mode,
         [ATTR.target]: "print",
         [ATTR.tier]: "print",
         [ATTR.theme]: ctx.theme,

@@ -87,6 +87,26 @@ const M3_KEYS = [
   "chartAltSeriesSeparator",
 ];
 
+const M4_KEYS = [
+  "tocTitle",
+  "slideContinued",
+  "slideLabel",
+  "slideLabelUntitled",
+  "slideRoleDescription",
+  "slideAnnouncement",
+  "slideNotes",
+  "slidePresent",
+  "slidePresentExit",
+  "slideOverview",
+  "slideOverviewClose",
+  "slidePrev",
+  "slideNext",
+  "slideOverflow",
+  "pagePreviewNotice",
+  "pagePreviewPage",
+  "heatmapNoValue",
+];
+
 /** Placeholders each template must carry (the renderer fills these). */
 const PLACEHOLDERS: Record<string, string[]> = {
   legendToggle: ["name"],
@@ -95,6 +115,11 @@ const PLACEHOLDERS: Record<string, string[]> = {
   itemsOver: ["max"],
   chartAltWithTitle: ["count", "series", "title", "type"],
   chartAltNoTitle: ["count", "series", "type"],
+  slideContinued: ["n", "total"],
+  slideLabel: ["n", "title", "total"],
+  slideLabelUntitled: ["n", "total"],
+  slideAnnouncement: ["n", "title", "total"],
+  pagePreviewPage: ["n"],
 };
 
 describe("messages coverage", () => {
@@ -135,6 +160,10 @@ describe("messages coverage", () => {
 
   test("the M3 keys exist in the interface (named exactly as the design names them)", () => {
     for (const key of M3_KEYS) expect(keys, key).toContain(key);
+  });
+
+  test("the M4 keys exist in the interface", () => {
+    for (const key of M4_KEYS) expect(keys, key).toContain(key);
   });
 
   test("templates carry the placeholders the renderer will fill", () => {
