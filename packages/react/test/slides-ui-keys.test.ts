@@ -70,11 +70,19 @@ describe("keyAction", () => {
     }
   });
 
-  test("leaves a tab its moves and letters, but not Esc", () => {
+  test("leaves a tab only the keys the tablist uses", () => {
     const context = keyContext(inside('[role="tablist"]'));
-    for (const key of ["ArrowRight", "Home", " ", "g"]) {
+    for (const key of ["ArrowRight", "ArrowLeft", "Home", "End", " "]) {
       expect(keyAction(press(key), context)).toBeUndefined();
     }
-    expect(keyAction(press("Escape"), context)).toBe("escape");
+    const kept = ["PageDown", "PageUp", "f", "g", "n", "Escape"];
+    expect(kept.map((key) => keyAction(press(key), context))).toEqual([
+      "next",
+      "prev",
+      "present",
+      "overview",
+      "notes",
+      "escape",
+    ]);
   });
 });

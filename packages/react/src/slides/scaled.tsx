@@ -7,6 +7,7 @@ import { useSlidesDeck } from "./context.ts";
 import { clampSlide } from "./plan/index.ts";
 import { SLIDE_HEIGHT_PX, SLIDE_WIDTH_PX } from "./slide.tsx";
 import { slideTitle } from "./titles.ts";
+import { holdDraft } from "./ui/draft-guard.ts";
 import { useSwipe } from "./ui/swipe.ts";
 
 // An open edit form is taller than its place on the fixed-size slide. Nothing between it and the
@@ -59,7 +60,11 @@ export function Scaled({ children }: { children: ReactNode }): ReactNode {
   useIsomorphicLayoutEffect(() => {
     if (presenting) box?.focus({ preventScroll: true });
   }, [presenting, box]);
-  useSwipe(box, (step) => controller?.goToSlide(index + step));
+  useSwipe(box, (step) => {
+    const to = index + step;
+    if (clampSlide(to, count) !== index && holdDraft(box?.closest("[data-distill-slides]"))) return;
+    controller?.goToSlide(to);
+  });
   return (
     <div
       ref={setBox}

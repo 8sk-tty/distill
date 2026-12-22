@@ -41,6 +41,9 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
   const slide = currentSlide(args.slide);
   const latest = useRef(args);
   latest.current = args;
+  // Whether a move has been passed on since this render: `latest.current.slide` is behind it then.
+  const moved = useRef(false);
+  moved.current = false;
   const count = useRef(0);
   const [presenting, setPresenting] = useState(false);
   const [panels, setPanels] = useState(CLOSED);
@@ -105,7 +108,10 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
           const focused = scopeOf(stage).activeElement;
           if (focused !== stage && stage.contains(focused)) stage.focus({ preventScroll: true });
         }
-        // The state itself drops a move to where it is; the slide last drawn may be behind it.
+        // A move to where the state already is reports nothing, also when the state names no slide.
+        // After a move in the same render, the state itself has to tell.
+        if (!moved.current && next === currentSlide(latest.current.slide)) return;
+        moved.current = true;
         latest.current.setSlide(next);
       },
       setPanel(panel: SlidesPanel, open: boolean) {

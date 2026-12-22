@@ -20,7 +20,7 @@ export function useSwipe(element: HTMLElement | null, move: (step: -1 | 1) => vo
     let start: { id: number; x: number; y: number } | undefined;
     const down = (event: PointerEvent) => {
       if (event.pointerType === "mouse" || !event.isPrimary) return;
-      // A drag over a draft (selecting text in it) must not turn the slide and drop it.
+      // A drag inside an open form (selecting text) belongs to the form, changed or not.
       if ((event.target as Element).closest("[data-distill-edit-form]")) return;
       start = { id: event.pointerId, x: event.clientX, y: event.clientY };
     };
