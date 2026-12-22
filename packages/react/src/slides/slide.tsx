@@ -29,8 +29,8 @@ import {
 import type { Frame, PlannedItem, PlannedSlide, SlidePlan } from "./plan/index.ts";
 import { areaHeight } from "./plan/paginate.ts";
 import { overflowAfterRender } from "./plan/plan.ts";
-import { footersHeight } from "./plan/rows.ts";
-import { slidePrintStyle } from "./print/index.tsx";
+import { controlsHeight, footersHeight } from "./plan/rows.ts";
+import { useSlidePrintStyle } from "./print/index.tsx";
 import { spanFor } from "./span.ts";
 import { SwitchControls } from "./switch-control.tsx";
 import { slideTitle } from "./titles.ts";
@@ -374,7 +374,8 @@ export function Slide({ index }: { index: number }): ReactNode {
   );
   const title = slideTitle(slide, numbers, messages);
   const cover = !slide.titleArea;
-  const height = areaHeight(slide.titleArea);
+  const controls = slide.switches ?? NO_SWITCHES;
+  const height = areaHeight(slide.titleArea, controlsHeight(controls));
   return (
     <div
       data-distill-slide={index}
@@ -385,35 +386,42 @@ export function Slide({ index }: { index: number }): ReactNode {
         width: SLIDE_WIDTH_PX,
         height: SLIDE_HEIGHT_PX,
         overflow: "hidden",
-        ...slidePrintStyle(index),
+        ...useSlidePrintStyle(),
       }}
     >
-      {!cover && title !== undefined && (
-        <h2
-          className="ds:m-0 ds:truncate ds:text-3xl ds:font-bold"
-          style={{
-            position: "absolute",
-            left: SIDE_PX,
-            top: EDGE_PX,
-            width: CONTENT_WIDTH_PX,
-            lineHeight: `${TITLE_AREA_PX - GAP_PX}px`,
-          }}
-        >
-          {title}
-        </h2>
-      )}
-      <div
-        style={{
-          position: "absolute",
-          left: SIDE_PX,
-          top: EDGE_PX + (cover ? 0 : TITLE_AREA_PX),
-          width: CONTENT_WIDTH_PX,
-          height,
-          overflow: "hidden",
-        }}
-      >
-        {cover && <CoverHeader slide={slide} />}
-        <Content slide={slide} height={height} onOverflow={onOverflow} />
+      <div style={{ position: "absolute", left: SIDE_PX, top: EDGE_PX, width: CONTENT_WIDTH_PX }}>
+        {/* The controls of a switch between sections are above the heading, in its panel. */}
+        <SwitchControls switches={controls}>
+          <div style={{ position: "relative", height: (cover ? 0 : TITLE_AREA_PX) + height }}>
+            {!cover && title !== undefined && (
+              <h2
+                className="ds:m-0 ds:truncate ds:text-3xl ds:font-bold"
+                style={{
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  width: CONTENT_WIDTH_PX,
+                  lineHeight: `${TITLE_AREA_PX - GAP_PX}px`,
+                }}
+              >
+                {title}
+              </h2>
+            )}
+            <div
+              style={{
+                position: "absolute",
+                left: 0,
+                top: cover ? 0 : TITLE_AREA_PX,
+                width: CONTENT_WIDTH_PX,
+                height,
+                overflow: "hidden",
+              }}
+            >
+              {cover && <CoverHeader slide={slide} />}
+              <Content slide={slide} height={height} onOverflow={onOverflow} />
+            </div>
+          </div>
+        </SwitchControls>
       </div>
       {clipped && target === "screen" && !presenting && (
         <p
