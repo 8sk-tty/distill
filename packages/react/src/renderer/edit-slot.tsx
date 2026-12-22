@@ -11,23 +11,60 @@
  * Which block types are editable, and how, is edit/registry.ts (a block with no adapter gets nothing). Hooks run
  * in a fixed order for every block; the early returns come after all of them.
  *
+ * The form's print preview is a second copy of the block, drawn wherever the overlay lands, which may be
+ * outside the frame's block environment (a slide block, the notes panel of the slides): PreviewEnvironment
+ * lends it one there.
+ *
  * Also reports (useEditHandlerMissing) `edit_handler_missing` once per document version when `editable` is set without `onBlockEdit`
  * (screen tree only).
  */
 import type { BlockEdit, OkBlockNode } from "@8sk-tty/distill-schema";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { presentText } from "../blocks/present-text.ts";
 import { EditActions, type MenuAction } from "../edit/edit-actions.tsx";
 import { EditForm } from "../edit/edit-form.tsx";
 import { closedForm, escapeActs, formReducer, liveForm, openForm } from "../edit/machine.ts";
 import { chainEdit, editAdapterFor, overrideOf } from "../edit/registry.ts";
 import { editUiVisible } from "../edit/visibility.ts";
-import type { BlockOverlay } from "../internal/contracts.ts";
+import type { BlockEnvironment, BlockOverlay } from "../internal/contracts.ts";
 import { useRenderContext } from "./context.ts";
+import { BlockEnvironmentContext } from "./environment.ts";
 import { useInternals } from "./internals.ts";
 
 const NO_PROPS: Readonly<Record<string, unknown>> = Object.freeze({});
 const NOOP = (): void => {};
+const NOTHING_HIDDEN: readonly string[] = [];
+
+/** The environment the frame supplies, or a full-width one where there is none. */
+function PreviewEnvironment({ children }: { children: ReactNode }): ReactNode {
+  const inherited = useContext(BlockEnvironmentContext);
+  const ctx = useRenderContext();
+  const env: BlockEnvironment = inherited ?? {
+    width: { kind: "grid", span: 12 },
+    scrollElement: ctx.scrollElement,
+    messages: ctx.messages,
+    dir: ctx.dir,
+    density: ctx.density,
+    domId: undefined,
+    palette: ctx.palette,
+    imageOrigins: ctx.imageOrigins,
+    reviewBadge: ctx.reviewBadge,
+    hiddenSeries: NOTHING_HIDDEN,
+    setHiddenSeries: NOOP,
+  };
+  return (
+    <BlockEnvironmentContext.Provider value={env}>{children}</BlockEnvironmentContext.Provider>
+  );
+}
 
 /**
  * Reports `edit_handler_missing` (`editable` without `onBlockEdit`, screen tree only) once per document version.
@@ -227,14 +264,16 @@ export function useEditSlot(
               blockId={blockId}
               busy={sending}
               printed={
-                <adapter.View
-                  block={{ ...block, props: shown }}
-                  mode={mode}
-                  target="print"
-                  tier="print"
-                  format={formatters}
-                  reportSettled={NOOP}
-                />
+                <PreviewEnvironment>
+                  <adapter.View
+                    block={{ ...block, props: shown }}
+                    mode={mode}
+                    target="print"
+                    tier="print"
+                    format={formatters}
+                    reportSettled={NOOP}
+                  />
+                </PreviewEnvironment>
               }
               onChange={(index, value) => dispatch({ type: "change", index, value })}
               onSave={() => void save()}

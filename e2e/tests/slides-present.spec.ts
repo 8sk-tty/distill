@@ -613,3 +613,34 @@ test("the slide number can be read on the black around a presented slide", async
   const position = page.locator("[data-distill-slide-position]");
   await expect(position).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 });
+
+const menuButton = "[data-distill-edit-menu]";
+const menuList = "[data-distill-edit-menu-list]";
+
+test("one block has one open form, on the slide or in the notes", async ({ page }) => {
+  await open(page, {}, "&editable=1");
+  await goTo(page, 1);
+  await button(page, "ノート").click();
+
+  await stage(page).locator(editButton).click();
+  const onSlide = stage(page).locator(`${form} textarea`).first();
+  await onSlide.fill("スライドの下書き");
+  for (const selector of [editButton, menuButton]) {
+    await notesPanel(page).locator(selector).click();
+    await expect(notesPanel(page).locator(form)).toHaveCount(0);
+    await expect(notesPanel(page).locator(menuList)).toHaveCount(0);
+    await expect(onSlide).toBeFocused();
+  }
+  await stage(page).locator("[data-distill-edit-cancel]").click();
+  await stage(page).getByRole("button", { name: "破棄する" }).click();
+
+  await notesPanel(page).locator(editButton).click();
+  const inNotes = notesPanel(page).locator(`${form} textarea`).nth(1);
+  await inNotes.fill("ノートの下書き");
+  for (const selector of [editButton, menuButton]) {
+    await stage(page).locator(selector).click();
+    await expect(stage(page).locator(form)).toHaveCount(0);
+    await expect(stage(page).locator(menuList)).toHaveCount(0);
+  }
+  await expect(inNotes).toHaveValue("ノートの下書き");
+});

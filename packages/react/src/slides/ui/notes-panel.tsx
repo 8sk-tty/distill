@@ -4,7 +4,6 @@ import { useRef, type ReactNode } from "react";
 import { useRenderContext } from "../../renderer/context.ts";
 import { useEditSlot } from "../../renderer/edit-slot.tsx";
 import { useSlidesDeck } from "../context.ts";
-import { EditEnvironment } from "./edit-environment.tsx";
 import { slideNotes } from "./notes.ts";
 import { useReturnFocus } from "./use-return-focus.ts";
 
@@ -21,7 +20,10 @@ function InsightNotes({ node }: { node: OkBlockNode }): ReactNode {
   if (!props.highlights?.length && !props.concerns?.length && !slot.replaceContent) return null;
   return (
     // The edit button is shown: a panel has no block to hover.
-    <div className="ds:[&_[data-distill-edit-actions]]:opacity-100">
+    <div
+      data-distill-notes-block={node.block.id}
+      className="ds:[&_[data-distill-edit-actions]]:opacity-100"
+    >
       {slot.actions}
       {slot.replaceContent ?? (
         <InsightDetails
@@ -75,11 +77,9 @@ export function NotesPanel({
           {paragraph.text}
         </p>
       ))}
-      <EditEnvironment>
-        {insights.map((node) => (
-          <InsightNotes key={node.path} node={node} />
-        ))}
-      </EditEnvironment>
+      {insights.map((node) => (
+        <InsightNotes key={node.path} node={node} />
+      ))}
     </section>
   );
 }

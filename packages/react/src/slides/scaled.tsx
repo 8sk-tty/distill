@@ -8,7 +8,6 @@ import { clampSlide } from "./plan/index.ts";
 import { SLIDE_HEIGHT_PX, SLIDE_WIDTH_PX } from "./slide.tsx";
 import { slideTitle } from "./titles.ts";
 import { useSwipe } from "./ui/swipe.ts";
-import { EditEnvironment } from "./ui/edit-environment.tsx";
 
 // An open edit form is taller than its place on the fixed-size slide. Nothing between it and the
 // stage clips meanwhile (no scroll offset to undo afterwards), and its item lies over the others.
@@ -101,7 +100,7 @@ export function Scaled({ children }: { children: ReactNode }): ReactNode {
           transformOrigin: "top left",
         }}
       >
-        <EditEnvironment>{children}</EditEnvironment>
+        {children}
       </div>
     </div>
   );

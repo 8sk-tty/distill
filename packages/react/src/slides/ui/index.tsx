@@ -6,6 +6,7 @@ import { clampSlide } from "../plan/index.ts";
 import { useFocusTrap } from "./focus-trap.ts";
 import { LiveRegion } from "./live.tsx";
 import { NotesPanel } from "./notes-panel.tsx";
+import { useOneEditForm } from "./one-edit-form.ts";
 import { Overview } from "./overview.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { useSlideKeys } from "./use-keys.ts";
@@ -18,6 +19,7 @@ export function SlidesUi(): ReactNode {
     () => () => controller?.rootRef.current?.querySelector("[data-distill-slides]"),
   );
   useFocusTrap(controller?.presenting ?? false, deck);
+  useOneEditForm(deck);
   if (!controller) return null;
   const index = clampSlide(controller.slide, count);
   return (
