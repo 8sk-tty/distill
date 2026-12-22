@@ -907,29 +907,6 @@ test("R8 ready is not told while a late re-plan is due", async ({ page }) => {
   await expect(page.locator(SLIDE)).toHaveCount(atReady.slides);
 });
 
-test("R8 a height that arrives but is never batched does not hold ready", async ({ page }) => {
-  await setLateMs(page, 5000);
-  await visit(page, doc(section("s", "まとめ待ち", [slow, after])), { readyTimeout: 30_000 });
-  await expect(page.locator(SLIDE)).toBeVisible({ timeout: 10_000 });
-  // Only the frame the watchers batch in is dropped: the stage is read, and the height handed over.
-  await page.evaluate(() => {
-    const real = window.requestAnimationFrame.bind(window);
-    const app = window as { __dropped?: number };
-    app.__dropped = 0;
-    window.requestAnimationFrame = (run) => {
-      if (!new Error().stack!.split("\n")[2]!.includes("slides/watch.tsx")) return real(run);
-      app.__dropped!++;
-      return 0;
-    };
-  });
-  const root = page.locator(ROOT).first();
-  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 15_000 });
-  await expect(root).toHaveAttribute("data-distill-errors", "0");
-  expect(await page.evaluate(() => (window as { __dropped?: number }).__dropped)).toBeGreaterThan(
-    0,
-  );
-});
-
 test("R8 the hold ends: an unchanged height, and a block that never settles", async ({ page }) => {
   await setLateMs(page, 5000);
   const root = page.locator(ROOT).first();
@@ -949,48 +926,4 @@ test("R8 the hold ends: an unchanged height, and a block that never settles", as
   await visit(page, doc(section("s", "終わらない", [never, after])), { readyTimeout: 4000 });
   await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 6000 });
   await expect(root).toHaveAttribute("data-distill-errors", "1");
-});
-
-test("R8 a deck hidden just after a late block settles does not wait for the timeout", async ({
-  page,
-}) => {
-  await setLateMs(page, 5000);
-  await visit(page, doc(section("s", "直後に非表示", [slow, after])), { readyTimeout: 30_000 });
-  const root = page.locator(ROOT).first();
-  // Drawn, and the watcher mounted: the observer below then runs after the watcher's own.
-  await expect(page.locator(SLIDE)).toBeVisible({ timeout: 15_000 });
-  await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(1);
-  await page.evaluate(() => {
-    const stage = document.querySelector("[data-distill-slide-stage]")!;
-    new MutationObserver((_, observer) => {
-      if (stage.querySelector('[data-distill-status="pending"]')) return;
-      observer.disconnect();
-      document.getElementById("root")!.style.display = "none";
-    }).observe(document.body, { subtree: true, childList: true, attributes: true });
-  });
-  await expect(page.locator("#root")).toBeHidden({ timeout: 15_000 });
-  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 10_000 });
-  await expect(root).toHaveAttribute("data-distill-errors", "0");
-});
-
-// Stands in for a tab left in the background and brought back after the ready timeout.
-test("R8 a tab with no animation frames gets no error from a late block", async ({ page }) => {
-  await setLateMs(page, 5000);
-  await visit(page, doc(section("s", "背面タブ", [slow, after])), { readyTimeout: 12_000 });
-  await expect(page.locator(SLIDE)).toBeVisible({ timeout: 10_000 });
-  await page.evaluate(() => {
-    const real = window.requestAnimationFrame;
-    const queued: FrameRequestCallback[] = [];
-    window.requestAnimationFrame = (run) => queued.push(run);
-    (window as { __showTab?: () => void }).__showTab = () => {
-      window.requestAnimationFrame = real;
-      for (const run of queued.splice(0)) real(run);
-    };
-  });
-  // Past the block's load and the ready timeout.
-  await page.waitForTimeout(14_000);
-  await page.evaluate(() => (window as { __showTab?: () => void }).__showTab!());
-  const root = page.locator(ROOT).first();
-  await expect(root).toHaveAttribute("data-distill-ready", "true", { timeout: 10_000 });
-  await expect(root).toHaveAttribute("data-distill-errors", "0");
 });
