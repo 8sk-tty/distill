@@ -53,7 +53,13 @@ function snapshot(args: { scope: string; forbidden: string; kept?: boolean }): S
 
 const url = (fixture: string, query = "") => `/e2e-print.html?fixture=${fixture}${query}`;
 
-async function print(page: Page, route: Route, query = ""): Promise<Printed> {
+/** `host` changes the page as a host app would, once the deck is ready and before anything prints. */
+async function print(
+  page: Page,
+  route: Route,
+  query = "",
+  host?: (page: Page) => Promise<unknown>,
+): Promise<Printed> {
   await page.addInitScript(() => {
     const w = window as unknown as { __printCalls: number };
     w.__printCalls = 0;
@@ -61,6 +67,7 @@ async function print(page: Page, route: Route, query = ""): Promise<Printed> {
   });
   await page.goto(url(route === "direct" ? "slides-direct" : "slides-screen", query));
   await expect(page.locator(READY)).toHaveCount(1, { timeout: 30_000 });
+  await host?.(page);
   if (route === "ctrl-p") {
     // added after React's own listener, so it sees the committed print tree
     await page.evaluate(() => {
@@ -111,6 +118,53 @@ function expectSlidePages({ pdf, dom }: Printed) {
   expect(dom.forbidden).toBe(0);
 }
 
+/**
+ * The filter summary and the `minRenderer` banner go together on one page of their own before slide 1, with no number;
+ * the slides keep "1 / N" to "N / N".
+ */
+function expectIntroPage({ pdf, dom }: Printed, intro: { summary: boolean; banner: boolean }) {
+  const count = dom.titles.length;
+  expect(count).toBeGreaterThan(5);
+  expect(sizes(pdf)).toEqual(Array.from({ length: count + 1 }, () => PAGE_POINTS));
+  const [first, ...slides] = pdf.map((p) => p.text.replace(/\s/g, "")) as [string, ...string[]];
+  expect(first.includes("SUMMARY-LABEL")).toBe(intro.summary);
+  expect(first.includes("99.0.0")).toBe(intro.banner);
+  expect(first).not.toMatch(/\d+\/\d+/);
+  for (const [i, text] of slides.entries()) {
+    expect(text, `page ${i + 2}`).toContain(`${i + 1}/${count}`);
+    expect(text, `page ${i + 2}`).not.toContain("SUMMARY-LABEL");
+    expect(text, `page ${i + 2}`).not.toContain("99.0.0");
+  }
+}
+
+const INTROS = [
+  { name: "a filter summary", query: "&summary=1", summary: true, banner: false },
+  { name: "the minRenderer banner", query: "&banner=1", summary: false, banner: true },
+  {
+    name: "a filter summary and the banner, host @page A4 after the renderer",
+    query: "&summary=1&banner=1&hostA4=after",
+    summary: true,
+    banner: true,
+  },
+];
+
+/** A host's own box styles around and on the renderer. */
+const HOST_BOXES = [
+  {
+    name: "the browser's default body margin",
+    apply: (page: Page) => page.evaluate(() => document.body.removeAttribute("style")),
+  },
+  {
+    name: "a padded wrapper",
+    apply: (page: Page) => page.addStyleTag({ content: "#root { margin: 10px; padding: 24px }" }),
+  },
+  {
+    name: "a padded root className",
+    apply: (page: Page) =>
+      page.addStyleTag({ content: ".host-root { margin: 16px; padding: 24px }" }),
+  },
+];
+
 test.describe("slides print", () => {
   for (const route of ROUTES) {
     test(`${route}: one slide is one 1280×720 page, without notes, controls or edit UI`, async ({
@@ -128,6 +182,32 @@ test.describe("slides print", () => {
       });
     }
   }
+
+  for (const route of ROUTES) {
+    for (const intro of INTROS) {
+      test(`${route}: an extra first page for ${intro.name}`, async ({ page }) => {
+        expectIntroPage(await print(page, route, intro.query), intro);
+      });
+    }
+
+    for (const box of HOST_BOXES) {
+      test(`${route}: ${box.name} does not break the paging`, async ({ page }) => {
+        expectSlidePages(await print(page, route, "", box.apply));
+      });
+    }
+  }
+
+  test("Ctrl+P before ready: the summary, the banner and the notice share one page", async ({
+    page,
+  }) => {
+    await page.goto(url("slides-screen", "&delay=6000&summary=1&banner=1"));
+    await expect(page.locator("[data-distill-slides][aria-busy]")).toBeAttached();
+    const pdf = parsePdf(await page.pdf(PDF_OPTIONS));
+    expect(pdf).toHaveLength(1);
+    const text = pdf[0]!.text.replace(/\s/g, "");
+    for (const part of ["SUMMARY-LABEL", "99.0.0", NOT_LOADED.replace(/\s/g, "")])
+      expect(text).toContain(part);
+  });
 
   test("the screen deck used for this has the overflow mark and edit UI that print drops", async ({
     page,
@@ -177,12 +257,13 @@ test.describe("slides print", () => {
   });
 
   test("two renderers on one page print under distinct page names", async ({ page }) => {
-    await page.goto(url("slides-two", "&hostA4=1"));
+    await page.goto(url("slides-two", "&hostA4=1&summary=1&banner=1"));
     await expect(page.locator(READY)).toHaveCount(2, { timeout: 30_000 });
     await page.emulateMedia({ media: "print" });
     const decks = await page.evaluate(() =>
       [...document.querySelectorAll("[data-distill-slides]")].map((deck) => ({
         rules: [...deck.querySelectorAll("style")].map((s) => s.textContent ?? ""),
+        root: getComputedStyle(deck.closest(".ds-root")!).getPropertyValue("page"),
         names: [...deck.querySelectorAll<HTMLElement>("[data-distill-slide]")].map((s) =>
           s.style.getPropertyValue("page"),
         ),
@@ -194,13 +275,16 @@ test.describe("slides print", () => {
     for (const [i, deck] of decks.entries()) {
       expect(names[i]).toMatch(/^distill-slide-[A-Za-z0-9_-]+$/);
       expect(new Set(deck.names)).toEqual(new Set([names[i]]));
-      expect(deck.rules).toEqual([
-        `@page ${names[i]} {\n  size: 1280px 720px !important;\n  margin: 0 !important;\n}\n`,
-      ]);
+      // the summary and the banner sit in the root, outside the slides
+      expect(deck.root).toBe(names[i]);
+      expect(deck.rules).toHaveLength(1);
+      expect(deck.rules[0]).toContain(`@page ${names[i]} {`);
     }
     const pdf = parsePdf(await page.pdf(PDF_OPTIONS));
     const total = decks[0]!.names.length + decks[1]!.names.length;
-    expect(sizes(pdf)).toEqual(Array.from({ length: total }, () => PAGE_POINTS));
+    expect(sizes(pdf)).toEqual(Array.from({ length: total + 2 }, () => PAGE_POINTS));
+    for (const page of [0, decks[0]!.names.length + 1])
+      expect(pdf[page]!.text, `page ${page + 1}`).toContain("SUMMARY-LABEL");
   });
 
   test("Ctrl+P before ready prints the loading state and the notice, then the screen returns", async ({

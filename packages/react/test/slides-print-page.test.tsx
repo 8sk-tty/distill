@@ -2,6 +2,8 @@
 // The id comes from useId(), whose prefix the host controls, so a hostile prefix goes through the component.
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { slidePageStyle } from "../src/print/cover/slide-page-style.ts";
+import { useId } from "react";
 import { SlidePrintPage, useSlidePrintStyle } from "../src/slides/print/index.tsx";
 
 function Probe() {
@@ -11,7 +13,14 @@ function Probe() {
 const PREFIXES = ["", ":r0:", "«r0»", '"} body { display: none } </style><script>'];
 
 describe("SlidePrintPage", () => {
-  test.each(PREFIXES)("prefix %p: one fixed rule, and the slides name its page", (prefix) => {
+  test.each(PREFIXES)("prefix %p: one fixed sheet, and the slides name its page", (prefix) => {
+    let id = "";
+    function Id() {
+      id = useId();
+      return null;
+    }
+    // the same tree position as SlidePrintPage, so the same useId value
+    renderToStaticMarkup(<Id />, { identifierPrefix: prefix });
     const html = renderToStaticMarkup(
       <SlidePrintPage>
         <Probe />
@@ -23,7 +32,7 @@ describe("SlidePrintPage", () => {
     expect(name).toBeDefined();
     const slide = `<div style="page:${name}"></div>`;
     expect(html).toBe(
-      `<style>@page ${name} {\n  size: 1280px 720px !important;\n  margin: 0 !important;\n}\n</style>${slide}${slide}`,
+      `<style data-distill-slide-sheet="${name}">${slidePageStyle(id)}</style>${slide}${slide}`,
     );
   });
 

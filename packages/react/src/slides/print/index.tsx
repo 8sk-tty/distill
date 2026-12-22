@@ -1,6 +1,10 @@
 import { createContext, useContext, useId } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { slidePageName, slidePageStyle } from "../../print/cover/slide-page-style.ts";
+import {
+  SLIDE_SHEET_ATTR,
+  slidePageName,
+  slidePageStyle,
+} from "../../print/cover/slide-page-style.ts";
 import { useRenderContext } from "../../renderer/context.ts";
 import { useInternals } from "../../renderer/internals.ts";
 
@@ -17,12 +21,16 @@ export function SlidesPrintMount({ planned }: { planned: boolean }): ReactNode {
 
 const PageName = createContext<string | undefined>(undefined);
 
-/** Around the stacked slides of a print tree: the `@page` rule of this tree, and its name for them. */
+/** Around the stacked slides of a print tree: the runtime stylesheet of this tree, and its page name for them. */
 export function SlidePrintPage({ children }: { children: ReactNode }): ReactNode {
   const id = useId();
+  const name = slidePageName(id);
   return (
-    <PageName.Provider value={slidePageName(id)}>
-      <style dangerouslySetInnerHTML={{ __html: slidePageStyle(id) }} />
+    <PageName.Provider value={name}>
+      <style
+        {...{ [SLIDE_SHEET_ATTR]: name }}
+        dangerouslySetInnerHTML={{ __html: slidePageStyle(id) }}
+      />
       {children}
     </PageName.Provider>
   );

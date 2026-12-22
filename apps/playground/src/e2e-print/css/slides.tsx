@@ -4,7 +4,9 @@
 //   "slides-two":    two `target="print"` decks on one page
 // URL parameters: hostA4=1 adds a host `@page { size: A4 }` to `<head>`, hostA4=after the same rule to the end of
 // `<body>` (after the renderer); delay=<ms> delays the resolver of the ref table; slide=<n> opens the screen deck on
-// that slide.
+// that slide; summary=1 applies a filter (a filter summary in print); banner=1 asks for a newer renderer (the
+// `minRenderer` banner); summary=<n> with n > 1 applies n values, for a summary taller than a page. Every deck has
+// the class `host-root`, for a spec to style as a host would.
 import {
   DistillRenderer,
   useDistillPrint,
@@ -108,6 +110,32 @@ const deckDocument = {
   },
 };
 
+/** The document with what the URL asks for above the deck: a filter summary, the `minRenderer` banner. */
+function introDocument() {
+  const values = Number(params().get("summary") ?? 0);
+  return {
+    ...deckDocument,
+    ...(params().get("banner") === "1" ? { minRenderer: "99.0.0" } : {}),
+    // bound to no dataset: the summary shows and no row changes
+    ...(values > 0
+      ? {
+          filters: [
+            {
+              id: "area",
+              type: "multi_select",
+              label: "SUMMARY-LABEL",
+              options: filterValues(values),
+              defaultValue: filterValues(values),
+              bindings: [],
+            },
+          ],
+        }
+      : {}),
+  };
+}
+
+const filterValues = (n: number) => Array.from({ length: n }, (_, i) => `value-${i + 1}`);
+
 function resolver(delay: number): Resolver {
   return async ({ page, pageSize }) => {
     if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
@@ -138,10 +166,12 @@ function useHostA4(ready: boolean) {
 
 function Deck({ target, handle }: { target: Target; handle?: React.Ref<DistillHandle> }) {
   const resolvers = useMemo(() => ({ big: resolver(Number(params().get("delay") ?? 0)) }), []);
+  const doc = useMemo(introDocument, []);
   return (
     <DistillRenderer
       ref={handle}
-      document={deckDocument}
+      className="host-root"
+      document={doc}
       mode="slides"
       target={target}
       resolvers={resolvers}

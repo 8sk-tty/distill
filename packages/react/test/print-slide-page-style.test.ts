@@ -1,5 +1,5 @@
 // The runtime <style> naming the slide page (m4.md 3.6). Same security boundary as page-style.ts:
-// only the escaped useId() value varies.
+// only the escaped useId() value varies, in the page rule and in the two selectors.
 import { describe, expect, test } from "bun:test";
 import { pageNames } from "../src/print/cover/page-style.ts";
 import { slidePageName, slidePageStyle } from "../src/print/cover/slide-page-style.ts";
@@ -36,9 +36,24 @@ describe("slidePageName", () => {
 });
 
 describe("slidePageStyle", () => {
-  test.each(HOSTILE_IDS)("%s: the fixed rule and nothing else", (id) => {
+  test.each(HOSTILE_IDS)("%s: the fixed rules and nothing else", (id) => {
+    const name = slidePageName(id);
+    const tree = `style[data-distill-slide-sheet="${name}"]`;
     expect(slidePageStyle(id)).toBe(
-      `@page ${slidePageName(id)} {\n  size: 1280px 720px !important;\n  margin: 0 !important;\n}\n`,
+      `@page ${name} {
+  size: 1280px 720px !important;
+  margin: 0 !important;
+}
+.ds-root:has(> [data-distill-slides] > ${tree}) {
+  page: ${name};
+}
+@media print {
+  :is(html, body, body *):has(${tree}) {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+}
+`,
     );
   });
 });
