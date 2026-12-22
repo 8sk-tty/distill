@@ -90,16 +90,18 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
       },
       stopPresenting,
       goToSlide(index: number) {
+        if (!latest.current.enabled || !Number.isInteger(index)) return;
         // Focus on something of the slide would leave with it: the stage keeps it.
         const stage = latest.current.rootRef.current?.querySelector<HTMLElement>(
           "[data-distill-slide-box]",
         );
-        const focused = document.activeElement;
-        if (stage && focused !== stage && stage.contains(focused)) {
-          stage.focus({ preventScroll: true });
+        if (stage) {
+          const focused = document.activeElement;
+          if (focused !== stage && stage.contains(focused)) stage.focus({ preventScroll: true });
         }
         const next = count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index);
-        if (next !== currentSlide(latest.current.slide)) latest.current.setSlide(next);
+        // The state itself drops a move to where it is; the slide last drawn may be behind it.
+        latest.current.setSlide(next);
       },
       setPanel(panel: SlidesPanel, open: boolean) {
         setPanels((now) => (now[panel] === open ? now : { ...now, [panel]: open }));
