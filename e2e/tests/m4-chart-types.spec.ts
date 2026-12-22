@@ -150,6 +150,41 @@ test.describe("heatmap", () => {
   }
 });
 
+test.describe("waterfall", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  for (const target of [undefined, "print"] as const) {
+    test(`steps float on the running total (${target ?? "screen"})`, async ({ page }) => {
+      const b = await openSample(page, "ch-waterfall", target ? { target } : {});
+      const steps = b.locator("[data-distill-waterfall-step]");
+      await expect(steps).toHaveCount(6);
+      const boxes = await steps.locator("rect").evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom };
+        }),
+      );
+      const [start, added, , churn] = boxes;
+      // "New" stands on top of "Start"; "Churn" hangs down from "Upsell".
+      expect(Math.abs(added!.bottom - start!.top)).toBeLessThan(1);
+      expect(churn!.top).toBeLessThan(start!.top);
+      await expect(b).toContainText("+320");
+      await expect(b).toContainText("-210");
+      await expect(b.locator("[data-distill-waterfall-cumulative]")).toHaveCount(6);
+      await expect(b.locator(".recharts-legend-wrapper")).toHaveCount(0);
+    });
+  }
+
+  test("tooltip and axe", async ({ page }) => {
+    const b = await openSample(page, "ch-waterfall");
+    await b.locator("[data-distill-waterfall-step] rect").nth(1).hover();
+    await expect(b.locator(".recharts-tooltip-wrapper")).toContainText("Change: +320");
+    await expect(b.locator(".recharts-tooltip-wrapper")).not.toContainText("base");
+    const results = await new AxeBuilder({ page }).include(ROOT).withTags(AXE_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+});
+
 test.describe("funnel", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 

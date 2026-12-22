@@ -7,6 +7,7 @@ import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import type { ChartAdapter, ChartAdapterProps } from "./adapter.ts";
 import type { Drawing } from "./adapters/drawing.ts";
 import { funnelDrawing } from "./adapters/funnel.tsx";
+import { waterfallDrawing } from "./adapters/waterfall.tsx";
 import { heatmapDrawing } from "./adapters/heatmap.tsx";
 import { CartesianPlot } from "./cartesian.tsx";
 import {
@@ -18,7 +19,7 @@ import {
   type PaintedChartType,
 } from "./logic.ts";
 import { PieDrawing } from "./pie.tsx";
-import { planSeries, type AxisId } from "./plan.ts";
+import { planSeries, type AxisId, type SeriesPlan } from "./plan.ts";
 import { rechartsSupports } from "./registry.ts";
 
 /**
@@ -32,8 +33,9 @@ const RAF_FALLBACK_MS = 100;
 const Y_AXIS_IDS = ["primary", "secondary"] as const;
 
 /** The chart types that are neither a plan of bar / line / area series nor a pie. */
-const DRAWINGS: Partial<Record<string, (p: ChartAdapterProps) => Drawing>> = {
+const DRAWINGS: Partial<Record<string, (p: ChartAdapterProps, plan: SeriesPlan) => Drawing>> = {
   heatmap: heatmapDrawing,
+  waterfall: waterfallDrawing,
   funnel: funnelDrawing,
 };
 
@@ -94,7 +96,7 @@ export function RechartsChart(p: ChartAdapterProps) {
     plan.lineStackGroups,
   );
   const drawn = (p.slices ?? []).filter((s) => !s.hidden);
-  const drawing = DRAWINGS[chartType]?.(p);
+  const drawing = DRAWINGS[chartType]?.(p, plan);
   // A series without any value draws no geometry (and may render no group), so only series with data are probed.
   const paintedGroups = drawing
     ? drawing.groups

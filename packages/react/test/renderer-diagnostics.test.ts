@@ -131,7 +131,7 @@ describe("capability fallbacks (per node path)", () => {
       fallbackAt(load("reserved/segmented-switch").document, "root.children[0]"),
     ).toBeUndefined();
   });
-  test("the supported chart types are exactly bar / line / area / pie / donut / heatmap / funnel (the chart registry)", () => {
+  test("the supported chart types are exactly bar / line / area / pie / donut / heatmap / funnel / waterfall (the chart registry)", () => {
     expect([...RECHARTS_CHART_TYPES].sort()).toEqual([
       "area",
       "bar",
@@ -140,6 +140,7 @@ describe("capability fallbacks (per node path)", () => {
       "heatmap",
       "line",
       "pie",
+      "waterfall",
     ]);
   });
   test("diagnostic paths point into the input document", () => {

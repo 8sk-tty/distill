@@ -262,7 +262,9 @@ describe("decideChartView (what the block shows and settles with)", () => {
   });
   test("the built-in adapter's chart types", () => {
     expect(
-      ["bar", "line", "area", "pie", "donut", "heatmap", "funnel"].every(rechartsSupports),
+      ["bar", "line", "area", "pie", "donut", "heatmap", "funnel", "waterfall"].every(
+        rechartsSupports,
+      ),
     ).toBe(true);
     expect(["radar", "", "BAR"].some(rechartsSupports)).toBe(false);
   });
