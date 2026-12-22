@@ -28,27 +28,16 @@
     "section-print-long": {},
     "section-print-many": {},
     "pie-chart": {},
-    "m3-parts": {
-      "pending": true
-    },
-    "m3-charts": {
-      "pending": true
-    },
+    "m3-parts": {},
+    "m3-charts": {},
     "m3-tables": {
-      "pending": true,
       "resolvers": [
         "audit-log"
       ]
     },
-    "m3-collapse-report": {
-      "pending": true
-    },
-    "m3-rtl-ar": {
-      "pending": true
-    },
-    "m3-insight-edit": {
-      "pending": true
-    }
+    "m3-collapse-report": {},
+    "m3-rtl-ar": {},
+    "m3-insight-edit": {}
   },
   "compat": {
     "unknown-block": {
@@ -122,14 +111,12 @@
             "cost"
           ]
         }
-      },
-      "pending": true
+      }
     },
     "m3-tables-row-detail": {
       "sample": "clean/m3-tables",
       "mode": "report",
-      "renderer": [],
-      "pending": true
+      "renderer": []
     }
   }
 }

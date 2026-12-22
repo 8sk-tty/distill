@@ -4,7 +4,14 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { e2eUrl, manifest, MODES, unsupportedChartUrl, WIDTHS } from "../fixtures/samples.ts";
+import {
+  e2eUrl,
+  manifest,
+  manifestSampleUrl,
+  MODES,
+  unsupportedChartUrl,
+  WIDTHS,
+} from "../fixtures/samples.ts";
 
 const EVIDENCE = join(import.meta.dirname, "../../.devflow/evidence");
 mkdirSync(EVIDENCE, { recursive: true });
@@ -40,7 +47,8 @@ async function open(
   options: Parameters<typeof e2eUrl>[1] = {},
 ) {
   await page.setViewportSize({ width, height: 900 });
-  await page.goto(e2eUrl(sample, { ...options, width }));
+  // a sample with a `paging: "cursor"` dataset gets the cursor fixture (manifestSampleUrl)
+  await page.goto(manifestSampleUrl(sample, { ...options, width }));
 }
 
 const root = (page: Page) => page.locator("[data-distill-root]");

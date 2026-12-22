@@ -1,6 +1,7 @@
 import {
   DistillRenderer,
   VERSION,
+  type CursorResolver,
   type DistillErrorEvent,
   type Mode,
   type Resolver,
@@ -8,10 +9,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyze, validate } from "./analyze.ts";
 import { ParseErrors, RendererDiagnostics, SchemaDiagnostics } from "./diagnostics.tsx";
+import { mockCursorResolver } from "./mock-cursor.ts";
 import { lineColumn, type Range } from "./position.ts";
 import { refColumnsBySourceKey } from "./ref-columns.ts";
 import { entriesFromEvent, mergeEntries, type RendererEntry } from "./renderer-events.ts";
-import { mockResolver, samples } from "./samples.ts";
+import { mockResolver, mockRowAt, samples } from "./samples.ts";
 import { MODES, readUrlState, WIDTHS, writeUrlState, type Width } from "./url-state.ts";
 
 const DEBOUNCE_MS = 200;
@@ -21,13 +23,26 @@ const LINE_HEIGHT_PX = 18;
 const sampleNames = Object.keys(samples).sort();
 const toText = (name: string) => JSON.stringify(samples[name], null, 2);
 
-/** One mock resolver per sourceKey, served from the ref datasets' own column definitions. */
+/** Rows a `paging: "cursor"` dataset serves in the preview (a print reads them all, so fewer than `mockResolver`'s). */
+const CURSOR_ROWS = 1_000;
+
+/** One mock resolver per sourceKey, served from the ref datasets' own column definitions (cursor datasets aside). */
 function resolversFor(doc: unknown): Record<string, Resolver> {
   // fromEntries defines own properties, so a sourceKey like "__proto__" is a key, not the prototype setter.
   return Object.fromEntries(
     Array.from(refColumnsBySourceKey(doc), ([sourceKey, columns]) => [
       sourceKey,
       mockResolver(columns),
+    ]),
+  );
+}
+
+/** One mock cursor resolver per sourceKey of the `paging: "cursor"` datasets. */
+function cursorResolversFor(doc: unknown): Record<string, CursorResolver> {
+  return Object.fromEntries(
+    Array.from(refColumnsBySourceKey(doc, { cursor: true }), ([sourceKey, columns]) => [
+      sourceKey,
+      mockCursorResolver(mockRowAt(columns), CURSOR_ROWS),
     ]),
   );
 }
@@ -63,6 +78,7 @@ export function App() {
 
   const schema = useMemo(() => (analysis.ok ? validate(analysis, strict) : []), [analysis, strict]);
   const resolvers = useMemo(() => resolversFor(last?.value), [last]);
+  const cursorResolvers = useMemo(() => cursorResolversFor(last?.value), [last]);
 
   // Renderer events belong to one (document, mode). Reset while rendering, so that events the new
   // renderer emits in its effects after this commit are kept.
@@ -224,6 +240,7 @@ export function App() {
                       document={last.value}
                       mode={mode}
                       resolvers={resolvers}
+                      cursorResolvers={cursorResolvers}
                       onError={onError}
                     />
                   </div>

@@ -37,6 +37,11 @@ export function mockRows(columns: Column[], total = 100_000): Row[] {
   );
 }
 
+/** Row `i` of the generated rows (the same values `mockResolver` serves), for the cursor mock (mock-cursor.ts). */
+export function mockRowAt(columns: Column[]): (i: number) => Row {
+  return (i) => Object.fromEntries(columns.map((c) => [c.key, mockValue(c, i)]));
+}
+
 /** Resolver that serves `total` generated rows for any ref dataset (Playground preview). */
 export function mockResolver(columns: Column[], total = 100_000): Resolver {
   return async ({ page, pageSize, signal }) => {

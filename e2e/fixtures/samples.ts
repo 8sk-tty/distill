@@ -58,6 +58,23 @@ export function e2eUrl(sample: string, options: PageOptions = {}): string {
   return `/e2e.html?${p}`;
 }
 
+/** Whether a sample (`clean/m3-tables`) has a `paging: "cursor"` dataset. */
+export function hasCursorDataset(sample: string): boolean {
+  const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${sample}.json`), "utf8")) as {
+    datasets?: Record<string, { paging?: string }>;
+  };
+  return Object.values(doc.datasets ?? {}).some((ds) => ds.paging === "cursor");
+}
+
+/**
+ * `e2eUrl` plus `cursor=paged` when the sample has a `paging: "cursor"` dataset: the e2e page serves those only when
+ * asked (main.tsx), so a spec that loops over the manifest opens every sample through this.
+ */
+export function manifestSampleUrl(sample: string, options: PageOptions = {}): string {
+  const url = e2eUrl(sample, options);
+  return hasCursorDataset(sample) ? `${url}&cursor=paged` : url;
+}
+
 // A document with a chart type the renderer does not draw.
 // pie / donut are drawn since M3, so the old `reserved/pie-chart` sample is `clean/pie-chart` now. The specs that need
 // an unsupported chart (a block-level `unsupported` fallback and the `unsupported_chart_type` diagnostic) serve the same

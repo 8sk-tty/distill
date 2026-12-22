@@ -21,7 +21,7 @@
 // Snapshots land in e2e/tests/render.spec.ts-snapshots/ (not committed). Locale ja-JP, time zone
 // Asia/Tokyo and the diff tolerance come from e2e/playwright.config.ts.
 import { expect, test, type Page } from "@playwright/test";
-import { e2eUrl, manifest, MODES, WIDTHS } from "../fixtures/samples.ts";
+import { manifest, manifestSampleUrl, MODES, WIDTHS } from "../fixtures/samples.ts";
 
 interface Probe {
   ready: boolean;
@@ -48,10 +48,10 @@ function watchConsole(page: Page): string[] {
   return errors;
 }
 
-/** The viewport AND the renderer box get the same width. */
+/** The viewport AND the renderer box get the same width. A sample with a cursor dataset gets the cursor fixture. */
 async function open(page: Page, sample: string, mode: string, width: number) {
   await page.setViewportSize({ width, height: 900 });
-  await page.goto(e2eUrl(sample, { mode, width }));
+  await page.goto(manifestSampleUrl(sample, { mode, width }));
 }
 
 /** Chart settle: the root is ready (blocks registered and settled), then two animation frames. */

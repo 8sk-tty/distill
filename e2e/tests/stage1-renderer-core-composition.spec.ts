@@ -10,6 +10,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   e2eUrl,
   manifest,
+  manifestSampleUrl,
   MODES,
   type PageOptions,
   unsupportedChartUrl,
@@ -76,13 +77,14 @@ test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)
       // the entry's start state goes in as the URL params url-props.ts reads
       const state = entry.state as Pick<PageOptions, "hiddenSeries" | "openSections"> | undefined;
       await page.goto(
-        e2eUrl(entry.sample, {
+        manifestSampleUrl(entry.sample, {
           mode: entry.mode,
           hiddenSeries: state?.hiddenSeries,
           openSections: state?.openSections,
         }),
       );
-      const events = await eventsSettledAt(page, 1);
+      // An entry with no renderer codes emits no diagnostics event at all.
+      const events = await eventsSettledAt(page, entry.renderer.length > 0 ? 1 : 0);
       expect(codes(events[0])).toEqual([...entry.renderer].sort());
     });
   }
