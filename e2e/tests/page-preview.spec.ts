@@ -79,7 +79,6 @@ for (const sample of SAMPLES) {
     await ready(page);
     const frames = await page.locator(PAPER).count();
     test.info().annotations.push({ type: "pages", description: `preview ${frames}, pdf ${pdf}` });
-    console.log(`${sample}: preview ${frames}, pdf ${pdf}`);
     expect(Math.abs(frames - pdf)).toBeLessThanOrEqual(1);
     expect(await textOutsideSheets(page)).toEqual([]);
   });
@@ -93,10 +92,6 @@ test("the notice and a page label on every sheet", async ({ page }) => {
   const labels = page.locator("[data-distill-preview-label]");
   await expect(labels).toHaveCount(frames);
   await expect(labels.first()).toHaveText("p. 1 (estimate)");
-  await page.screenshot({
-    path: "../.devflow/evidence/page-preview-long-table.png",
-    fullPage: true,
-  });
 });
 
 test("the block after a page break starts inside the next sheet", async ({ page }) => {
@@ -111,7 +106,6 @@ test("the block after a page break starts inside the next sheet", async ({ page 
   // The cover takes sheet 1; the first block is at the top margin (12mm) of sheet 2 or just under it.
   expect(tops.block - tops.second).toBeGreaterThanOrEqual(45);
   expect(tops.block - tops.second).toBeLessThan(200);
-  await page.screenshot({ path: "../.devflow/evidence/page-preview-cover.png", fullPage: true });
 });
 
 test("a narrow screen scales the sheets to the container", async ({ page }) => {
@@ -203,6 +197,11 @@ for (const sample of SAMPLES) {
       await printReady(page);
       await page.locator("#print-button").click();
       await expect(page.locator("body[data-printed]")).toHaveCount(1, { timeout: 30_000 });
+      // The button print itself must be in effect: without it a plain print of the page could match.
+      await expect(page.locator("html[data-distill-printing]")).toHaveCount(1);
+      await expect(
+        page.locator("[data-distill-print-portal] [data-distill-print-copy]"),
+      ).toHaveCount(1);
       pdfs.push(await pageTexts(page));
     }
     expect(pdfs[1]).toEqual(pdfs[0]);
@@ -250,16 +249,59 @@ test("ready only after the preview has its rows and pages", async ({ page }) => 
   expect(atReady[0]).toEqual({ papers: frames, copies: 1 });
 });
 
-test("axe finds no violations with the preview on", async ({ page }) => {
-  test.setTimeout(90_000);
-  await page.goto(screenUrl("m4-page-long-table"));
+for (const [sample, extra] of [
+  ["m4-page-long-table", ""],
+  ["kpi-dashboard", "&colorScheme=dark"],
+  ["m3-parts", "&colorScheme=dark"],
+] as const) {
+  test(`axe finds no violations with the preview on: ${sample}${extra}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto(screenUrl(sample, extra));
+    await ready(page);
+    const results = await new AxeBuilder({ page })
+      .include("[data-distill-page-preview]")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target.join(" "))])).toEqual(
+      [],
+    );
+    expect(results.passes.length).toBeGreaterThan(0);
+  });
+}
+
+test("no id inside the preview is used anywhere else", async ({ page }) => {
+  await page.goto(screenUrl("m3-parts"));
   await ready(page);
-  const results = await new AxeBuilder({ page })
-    .include("[data-distill-root]")
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
-  expect(results.violations.map((v) => [v.id, v.nodes.map((n) => n.target.join(" "))])).toEqual([]);
-  expect(results.passes.length).toBeGreaterThan(0);
+  const repeated = await page.evaluate(() => {
+    const preview = document.querySelector("[data-distill-page-preview]")!;
+    const ids = [...document.querySelectorAll("[id]")];
+    const outside = new Set(ids.filter((e) => !preview.contains(e)).map((e) => e.id));
+    return ids.filter((e) => preview.contains(e) && outside.has(e.id)).map((e) => e.id);
+  });
+  expect(repeated).toEqual([]);
+});
+
+test("a state change holds ready again until the preview is redrawn", async ({ page }) => {
+  await page.goto("/e2e.html?scenario=controlled&mode=report&pagePreview=1");
+  await ready(page);
+  const changes = await page.evaluate(async () => {
+    const root = document.querySelector("[data-distill-root]")!;
+    const seen: { ready: string | null; first: string }[] = [];
+    const firstName = () =>
+      document.querySelector("[data-distill-preview-content] tbody td")?.textContent ?? "";
+    new MutationObserver(() =>
+      seen.push({ ready: root.getAttribute("data-distill-ready"), first: firstName() }),
+    ).observe(root, { attributes: true, attributeFilter: ["data-distill-ready"] });
+    const w = window as unknown as { __distillParent: { setState(state: unknown): void } };
+    w.__distillParent.setState({
+      switch: {},
+      sort: { "people-table": [{ field: "age", dir: "asc" }] },
+    });
+    await new Promise((r) => setTimeout(r, 2000));
+    return seen;
+  });
+  expect(changes[0]?.ready).not.toBe("true");
+  expect(changes.at(-1)).toEqual({ ready: "true", first: "Bob" });
 });
 
 test("every table row is drawn inside the margins of a sheet", async ({ page }) => {

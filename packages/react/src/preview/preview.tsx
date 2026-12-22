@@ -131,6 +131,14 @@ export function Preview(): ReactNode {
             />
           ))}
           {papers.map((i) => (
+            <div
+              key={i}
+              aria-hidden="true"
+              data-distill-preview-frame=""
+              style={{ top: paperTop(i), height: PAPER_HEIGHT_PX }}
+            />
+          ))}
+          {papers.map((i) => (
             <span
               key={i}
               data-distill-preview-label=""
