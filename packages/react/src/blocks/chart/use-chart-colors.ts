@@ -30,6 +30,8 @@ export interface ChartColorsInput {
   themeKey: string;
   /** The style (`--ds-series-*`) of the print theme's root, for the light reading. */
   printStyle: Readonly<Record<string, string>>;
+  /** Every colour a chart can be asked to draw with, all prepared for Ctrl+P. */
+  prepare: readonly string[];
 }
 
 export interface ChartColors {
@@ -40,8 +42,12 @@ export interface ChartColors {
 
 const ATTRIBUTES = ["class", "data-theme", "style", "data-ds-scheme"];
 
-/** The light readings per render root: the print tree can mount a chart anew, which has no state of its own yet. */
-const lightReadings = new WeakMap<Element, Map<string, Record<string, string | null>>>();
+/**
+ * The light readings per render root and print palette, one entry per CSS colour. The print tree can mount a chart
+ * anew, which has no state of its own yet, and can ask for other colours than the screen did (other rows, so other
+ * slices or reference lines): every colour a chart can get is prepared, not only those on screen.
+ */
+const lightReadings = new WeakMap<Element, Map<string, Map<string, string | null>>>();
 
 /** `#rrggbb` of a CSS colour as the browser paints it, or null when the canvas cannot take it. Alpha is dropped. */
 function paintedHex(context: CanvasRenderingContext2D, value: string): string | null {
@@ -58,22 +64,40 @@ function paintedHex(context: CanvasRenderingContext2D, value: string): string | 
   return `#${[0, 1, 2].map((i) => (data[i] ?? 0).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** Resolves every colour with a probe element inside `root` (computed `color`, so variables and `oklch()` work). */
+/** Two text colours no palette is likely to use: a probe that takes its parent's colour differs between them. */
+const SENTINELS = ["#010203", "#040506"];
+
+/**
+ * The computed `color` of `css` under `root`, or null when the browser cannot use it. A missing or invalid variable
+ * is accepted as a string and then inherits the parent's colour, so the value is read under two different parents.
+ * New elements each time: a host's CSS transition cannot delay what is read.
+ */
+function computedColor(root: Element, css: string): string | null {
+  const read = SENTINELS.map((sentinel) => {
+    const parent = root.ownerDocument.createElement("span");
+    const probe = root.ownerDocument.createElement("span");
+    parent.style.color = sentinel;
+    probe.style.color = css;
+    if (probe.style.color === "") return null;
+    parent.appendChild(probe);
+    root.appendChild(parent);
+    const value = getComputedStyle(probe).color;
+    root.removeChild(parent);
+    return value;
+  });
+  return read[0] !== null && read[0] === read[1] ? (read[0] ?? null) : null;
+}
+
+/** Resolves every colour (computed `color`, so variables and `oklch()` work) to `#rrggbb`. */
 function readColors(root: Element, colors: readonly string[]): Record<string, string | null> {
-  const doc = root.ownerDocument;
-  const context = doc.createElement("canvas").getContext?.("2d", { willReadFrequently: true });
-  const probe = doc.createElement("span");
-  root.appendChild(probe);
+  const context = root.ownerDocument
+    .createElement("canvas")
+    .getContext?.("2d", { willReadFrequently: true });
   const out: Record<string, string | null> = {};
   for (const css of colors) {
-    probe.style.color = "";
-    probe.style.color = css;
-    out[css] =
-      context && probe.style.color !== ""
-        ? paintedHex(context, getComputedStyle(probe).color)
-        : null;
+    const value = context ? computedColor(root, css) : null;
+    out[css] = context && value !== null ? paintedHex(context, value) : null;
   }
-  root.removeChild(probe);
   return out;
 }
 
@@ -101,7 +125,8 @@ function readLightColors(
 const same = (a: Reading | undefined, b: Reading) => JSON.stringify(a) === JSON.stringify(b);
 
 export function useChartColors(input: ChartColorsInput): ChartColors {
-  const { host, setting, print, snapshot, colors, themeKey, printStyle } = input;
+  const { host, setting, print, snapshot, colors, themeKey, printStyle, prepare } = input;
+  const printKey = JSON.stringify(printStyle);
   const key = JSON.stringify([colors, themeKey]);
   // Bumped when a host switches its theme: an attribute of the root or an ancestor, or the OS scheme.
   const [tick, setTick] = useState(0);
@@ -123,15 +148,16 @@ export function useChartColors(input: ChartColorsInput): ChartColors {
     };
   }, [host]);
 
-  // oxlint-disable react/exhaustive-deps -- `key` stands for `colors`, `themeKey` for `printStyle`; `tick` only re-runs the reading
+  // oxlint-disable react/exhaustive-deps -- `key` stands for `colors`, `themeKey` for `printStyle` and `prepare`; `tick` only re-runs the reading
   useIsomorphicLayoutEffect(() => {
     if (host === null) return;
     const root = host.closest(".ds-root") ?? host;
     if (snapshot) {
-      // nothing prepared: every colour counts as not resolvable
-      const colorsRead =
-        lightReadings.get(root)?.get(key) ?? Object.fromEntries(colors.map((css) => [css, null]));
-      if (colors.length > 0) setLight({ scheme: "light", key, colors: colorsRead });
+      if (colors.length === 0) return;
+      const ready = lightReadings.get(root)?.get(printKey);
+      // not prepared: the colour counts as not resolvable
+      const read = Object.fromEntries(colors.map((css) => [css, ready?.get(css) ?? null]));
+      setLight({ scheme: "light", key, colors: read });
       return;
     }
     let next: Scheme = "light";
@@ -146,13 +172,15 @@ export function useChartColors(input: ChartColorsInput): ChartColors {
     const reading: Reading = { scheme: next, key, colors: readColors(root, colors) };
     setLive((prev) => (same(prev, reading) ? prev : reading));
     if (print) return;
+    const all = [...new Set([...prepare, ...colors])];
+    const lightColors = readLightColors(host, printStyle, all);
+    const ofRoot = lightReadings.get(root) ?? new Map<string, Map<string, string | null>>();
+    lightReadings.set(root, ofRoot.set(printKey, new Map(Object.entries(lightColors))));
     const prepared: Reading = {
       scheme: "light",
       key,
-      colors: readLightColors(host, printStyle, colors),
+      colors: Object.fromEntries(colors.map((css) => [css, lightColors[css] ?? null])),
     };
-    const ofRoot = lightReadings.get(root) ?? new Map<string, Record<string, string | null>>();
-    lightReadings.set(root, ofRoot.set(key, prepared.colors));
     setLight((prev) => (same(prev, prepared) ? prev : prepared));
   }, [host, setting, print, snapshot, key, tick]);
   // oxlint-enable react/exhaustive-deps

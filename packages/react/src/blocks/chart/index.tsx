@@ -93,6 +93,17 @@ const EXTRA_FIELDS = [
 const ADAPTER_ERROR = "chart_adapter_error" as RendererDiagnosticCode;
 const OPTION_UNSUPPORTED = "chart_option_unsupported" as RendererDiagnosticCode;
 
+/** Props the adapter is not asked about: the data fields, what the Renderer draws itself, and the planned marks. */
+const NOT_ADAPTER_OPTIONS = new Set([
+  "chartType",
+  "x",
+  "series",
+  "alt",
+  "centerValue",
+  "referenceLines",
+  "annotations",
+]);
+
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
   const { width, messages, hiddenSeries, setHiddenSeries, palette } = useBlockEnvironment();
@@ -298,6 +309,13 @@ export function Chart(props: BlockComponentProps<unknown>) {
     colors: [...new Set(toResolve)],
     themeKey: JSON.stringify([themeInput, palette]),
     printStyle: themeInput ? resolveRootTheme({ ...themeInput, target: "print" }).style : {},
+    prepare: needsColors
+      ? [
+          ...Array.from({ length: colorCount }, (_, i) => seriesColor(i, colorCount)),
+          ...Object.values(THEME_COLORS).map((t) => t.color),
+          ...Object.values(TONE_COLOR),
+        ]
+      : [],
   });
   // No mount without the colours; with one that cannot be resolved (or none prepared for Ctrl+P), the fallback.
   const colorsPending = toResolve.length > 0 && resolved === undefined;
@@ -359,10 +377,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   // What the document asks for and this adapter cannot draw: reported, then drawn without it.
   const usedOptions = [
+    ...Object.entries((block.props ?? {}) as Record<string, unknown>)
+      .filter(([name, v]) => !NOT_ADAPTER_OPTIONS.has(name) && v !== undefined && v !== false)
+      .map(([name]) => name),
+    // only what is left to draw after the plan
     ...(marks.referenceLines.length > 0 ? ["referenceLines"] : []),
     ...(marks.annotations.length > 0 ? ["annotations"] : []),
-    ...(cp.axes !== undefined && Object.keys(cp.axes).length > 0 ? ["axes"] : []),
-    ...(cp.stacked ? ["stacked"] : []),
   ];
   const unsupported =
     decision.view === "chart" && adapter?.supportsOption !== undefined

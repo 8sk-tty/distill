@@ -189,8 +189,8 @@ export interface FakeDom {
   mutate(): void;
   /** The computed `color-scheme` of every element. */
   computed: Record<string, string>;
-  /** What an element's `color` computes to (the browser's part of resolving a variable). */
-  paint: (css: string) => string;
+  /** What a `color` computes to; null: invalid at computed-value time, so the parent's colour is inherited. */
+  paint: (css: string) => string | null;
   restore(): void;
 }
 
@@ -220,10 +220,7 @@ export function installFakeDom(): FakeDom {
     Element: FakeElement,
     ResizeObserver: observer(resizers),
     MutationObserver: observer(mutators),
-    getComputedStyle: (el: FakeElement) => ({
-      ...computed,
-      color: dom.paint(String(el.style.color ?? "")),
-    }),
+    getComputedStyle: (el: FakeElement) => ({ ...computed, color: computedColor(el) }),
     matchMedia: (query: string) => ({
       matches: query.includes("reduced-motion"),
       addEventListener() {},
@@ -238,10 +235,15 @@ export function installFakeDom(): FakeDom {
   );
   for (const [key, value] of Object.entries(globals))
     Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  const computedColor = (el: FakeElement | null): string => {
+    if (el === null) return "#000000";
+    const own = String(el.style.color ?? "");
+    return (own === "" ? null : dom.paint(own)) ?? computedColor(el.parentElement);
+  };
   const dom: FakeDom = {
     document,
     computed,
-    paint: () => "#336699",
+    paint: (css) => (css.startsWith("#") ? css : "#336699"),
     resize(width, height) {
       document.box = { width, height };
       for (const run of resizers) run();

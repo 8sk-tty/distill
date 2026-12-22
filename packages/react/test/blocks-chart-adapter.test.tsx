@@ -35,6 +35,8 @@ let reports: SettleStatus[] = [];
 let diagnostics: { code: string; message: string }[] = [];
 let caught: unknown[] = [];
 const roots: Root[] = [];
+/** A browser that resolves every variable to one colour and takes a hex as it is. */
+const defaultPaint = (css: string) => (css.startsWith("#") ? css : "#336699");
 
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
@@ -44,7 +46,7 @@ afterEach(() => {
   diagnostics = [];
   caught = [];
   dom.computed.colorScheme = "light";
-  dom.paint = () => "#336699";
+  dom.paint = defaultPaint;
 });
 
 function FakeChart(props: ChartAdapterProps) {
@@ -79,6 +81,8 @@ interface Options {
   rows?: typeof monthRows;
   snapshot?: boolean;
   colorScheme?: "light" | "dark";
+  timeZone?: string;
+  palette?: string[];
   /** A different value mounts the chart anew. */
   instance?: number;
 }
@@ -90,7 +94,6 @@ const documentNode = {
   meta: { title: "t" },
   root: { status: "ok", block: { id: "c1" }, path: "root", children: [] },
 };
-const renderContext = { document: documentNode, report } as never;
 const data = (rows: typeof monthRows, print: boolean) =>
   ({
     kind: print ? "print" : "inline",
@@ -102,6 +105,14 @@ const data = (rows: typeof monthRows, print: boolean) =>
   }) as unknown as DatasetState;
 const datasets = new Map<string, DatasetState>();
 const blockProps = new Map<string, Record<string, unknown>>();
+const metas = new Map<string, Record<string, unknown>>();
+
+const contexts = new Map<object, never>();
+function contextOf(meta: object): never {
+  if (!contexts.has(meta))
+    contexts.set(meta, { document: { ...documentNode, meta }, report } as never);
+  return contexts.get(meta)!;
+}
 
 function tree(o: Options): ReactNode {
   const locale = o.locale ?? "en-US";
@@ -113,13 +124,17 @@ function tree(o: Options): ReactNode {
   const given = { chartType: "bar", x: "month", series: [{ field: "sales" }], ...o.props };
   const propsKey = JSON.stringify(given);
   if (!blockProps.has(propsKey)) blockProps.set(propsKey, given);
+  const metaKey = o.timeZone ?? "";
+  if (!metas.has(metaKey))
+    metas.set(metaKey, { ...documentNode.meta, ...(o.timeZone ? { timezone: o.timeZone } : {}) });
+  const meta = metas.get(metaKey)!;
   const props: BlockComponentProps<unknown> = {
     block: { id: "c1", type: "chart", dataset: "d", props: blockProps.get(propsKey)! },
     data: datasets.get(dataKey)!,
     mode: "report",
     target,
     tier: target === "print" ? "print" : "wide",
-    format: createFormatters({ locale, meta: documentNode.meta as never }),
+    format: createFormatters({ locale, meta: meta as never }),
     reportSettled: (status) => {
       reports.push(status);
     },
@@ -129,7 +144,7 @@ function tree(o: Options): ReactNode {
     dataPurpose: o.snapshot ? "snapshot" : target === "print" ? "print" : "screen",
   } as never;
   return (
-    <RenderContext.Provider value={renderContext}>
+    <RenderContext.Provider value={contextOf(meta)}>
       <InternalsContext.Provider value={internals}>
         <BlockEnvironmentContext.Provider
           value={{
@@ -137,6 +152,7 @@ function tree(o: Options): ReactNode {
             scrollElement: undefined,
             messages: getMessages(locale),
             ...ENV_V03_DEFAULTS,
+            palette: o.palette ?? ENV_V03_DEFAULTS.palette,
             hiddenSeries: ENV_V03_DEFAULTS.hiddenSeries,
           }}
         >
@@ -210,6 +226,16 @@ describe("one draw, one settle", () => {
     expect(view.settled()).toBe("success");
   });
 
+  test("a change of the document meta alone starts a new draw with new format functions", () => {
+    const view = mount();
+    view.update({ timeZone: "Asia/Tokyo" });
+    expect(draws).toHaveLength(2);
+    const [first, second] = draws as [ChartAdapterProps, ChartAdapterProps];
+    expect(second.onSettled).not.toBe(first.onSettled);
+    expect(second.formatNumber).not.toBe(first.formatNumber);
+    expect(second.x.format).not.toBe(first.x.format);
+  });
+
   test("a late settle of draw 1 does not mark draw 2 settled", () => {
     settlesItself = false;
     const view = mount({ locale: "en-US" });
@@ -246,6 +272,21 @@ describe("a failing adapter", () => {
     expect(caught).toEqual([boom]);
     expect(diagnostics.map((d) => d.code)).toContain("chart_adapter_error");
     expect(diagnostics[0]?.message).toContain('"fake-svg"');
+  });
+
+  test("a written field option the adapter rejects is reported; what the Renderer draws is not asked", () => {
+    const asked: string[] = [];
+    mount({
+      adapter: fake({
+        supportsOption: (name) => {
+          asked.push(name);
+          return false;
+        },
+      }),
+      props: { chartType: "waterfall", cumulative: "sales", stacked: false, alt: "text" },
+    });
+    expect([...new Set(asked)]).toEqual(["cumulative"]);
+    expect(diagnostics.map((d) => d.code)).toEqual(["chart_option_unsupported"]);
   });
 
   test("an option the adapter cannot draw is reported by name, and the chart is still drawn", () => {
@@ -288,7 +329,8 @@ describe("colours and colour scheme", () => {
   });
 
   test("needsResolvedColor: a colour that cannot be resolved → not mounted, fallback, error, chart_adapter_error", () => {
-    dom.paint = () => "color(unknown)";
+    // the series variable is missing: the probe takes its parent's colour
+    dom.paint = (css) => (css === "var(--ds-series-1)" ? null : defaultPaint(css));
     const view = mount({ adapter: fake({ needsResolvedColor: true }) });
     expect(draws).toEqual([]);
     expect(view.has("data-fake-chart")).toBe(false);
@@ -354,6 +396,18 @@ describe("colours and colour scheme", () => {
     expect(last().target).toBe("print");
     expect(last().series[0]?.resolvedColor).toBe("#102030");
     expect(view.settled()).toBe("success");
+    expect(diagnostics).toEqual([]);
+  });
+
+  test("beforeprint: colours the screen did not use (more slices, another palette count) are prepared", () => {
+    dom.paint = () => "#102030";
+    const adapter = fake({ needsResolvedColor: true });
+    const pie = { chartType: "pie", series: [{ field: "sales" }] };
+    const palette = ["#111111", "#222222", "#333333", "#444444"];
+    const view = mount({ adapter, props: pie, palette, rows: monthRows.slice(0, 1) });
+    view.update({ adapter, props: pie, palette, target: "print", snapshot: true, instance: 1 });
+    expect(last().slices).toHaveLength(3);
+    expect(last().slices?.map((s) => s.resolvedColor)).toEqual(["#102030", "#102030", "#102030"]);
     expect(diagnostics).toEqual([]);
   });
 
