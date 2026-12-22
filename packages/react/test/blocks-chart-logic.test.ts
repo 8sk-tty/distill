@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CHART_TYPES } from "@8sk-tty/distill-schema";
 import {
   DEFAULT_SERIES_COLOR_COUNT,
   seriesColorCount,
@@ -267,6 +268,10 @@ describe("decideChartView (what the block shows and settles with)", () => {
       ),
     ).toBe(true);
     expect(["radar", "", "BAR"].some(rechartsSupports)).toBe(false);
+  });
+  // `unsupported_chart_type` needs a schema chartType that no adapter draws; any other string fails the schema first.
+  test("draws every chart type of the schema", () => {
+    expect(CHART_TYPES.filter((t) => !rechartsSupports(t))).toEqual([]);
   });
 });
 
