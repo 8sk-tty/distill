@@ -1,8 +1,19 @@
-import type { BlockNode, DiagnosticPath } from "@8sk-tty/distill-schema";
+import type { BlockNode, DiagnosticPath, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useCallback, useContext } from "react";
 import { RenderContext } from "../renderer/context.ts";
 import { nodePathToDiagnosticPath } from "../renderer/diagnostics.ts";
 import type { RendererDiagnostic, RendererDiagnosticCode } from "../types.ts";
+
+/** The first block with this id: a leaf block is not told its node. */
+export function findBlockNode(node: BlockNode, blockId: string): OkBlockNode | undefined {
+  if (node.status !== "ok") return undefined;
+  if (node.block.id === blockId) return node;
+  for (const child of node.children) {
+    const found = findBlockNode(child, blockId);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
 
 /**
  * The diagnostic path of a field of one block: the node's structural path, then the field
@@ -18,16 +29,7 @@ export function blockFieldPath(
   blockId: string,
   ...field: (string | number)[]
 ): DiagnosticPath {
-  const visit = (node: BlockNode): string | undefined => {
-    if (node.status !== "ok") return undefined;
-    if (node.block.id === blockId) return node.path;
-    for (const child of node.children) {
-      const found = visit(child);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  };
-  const path = visit(root);
+  const path = findBlockNode(root, blockId)?.path;
   return [...(path === undefined ? [] : nodePathToDiagnosticPath(path)), ...field];
 }
 

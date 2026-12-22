@@ -219,6 +219,7 @@ function Refs({
                 onClick={(event) =>
                   revealBlock(view.blockId, {
                     document: context.document,
+                    mode: context.mode,
                     setOpenSection: context.setOpenSection,
                     domId: context.blockDomId(view.blockId, view.path),
                     root: event.currentTarget.getRootNode() as Document | ShadowRoot,

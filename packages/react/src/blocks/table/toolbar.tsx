@@ -13,6 +13,7 @@ import type {
   DatasetState,
   Formatters,
   InlineDatasetState,
+  PrintDatasetState,
   RefDatasetState,
 } from "../../types.ts";
 import { presentText } from "../present-text.ts";
@@ -28,6 +29,7 @@ import {
   type InlineFailure,
 } from "./csv-export.ts";
 import { csvFileName, toCsv, type CsvFile } from "./csv.ts";
+import { useSlideTableData } from "./slide-table.tsx";
 
 const BUTTON =
   "ds:inline-flex ds:min-w-[44px] ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:py-0 ds:text-sm ds:text-(color:--ds-fg) ds:[font-family:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:aria-disabled:cursor-not-allowed ds:aria-disabled:opacity-50 ds:aria-disabled:hover:bg-(--ds-card)";
@@ -181,7 +183,8 @@ function RefExport({
   columns: readonly Column[];
   messages: Messages;
   format: Formatters;
-  data: RefDatasetState;
+  /** The sort on screen and the dataset's columns. */
+  data: Pick<RefDatasetState, "sort" | "columns">;
 }) {
   const collectRows = useCollectRows();
   const [status, setStatus] = useState<"idle" | "exporting" | "done" | "truncated" | "failed">(
@@ -251,6 +254,49 @@ function RefExport({
   );
 }
 
+/**
+ * The button of a slide table on screen. Its own data is read like print and cut at `print.maxRows`,
+ * so the file is made from what the same table would have in another mode.
+ */
+function SlideExport({
+  datasetId,
+  ...props
+}: {
+  context: RenderContextValue;
+  block: TableBlockOf;
+  datasetId: string;
+  columns: readonly Column[];
+  messages: Messages;
+  format: Formatters;
+  data: PrintDatasetState;
+}) {
+  const { context, block, columns, messages, format, data } = props;
+  const { request, isRef, rows } = useSlideTableData(context, block.id);
+  if (!isRef) {
+    return rows ? (
+      <InlineExport
+        context={context}
+        block={block}
+        columns={columns}
+        messages={messages}
+        data={rows}
+      />
+    ) : null;
+  }
+  return request ? (
+    <RefExport
+      key={datasetId}
+      context={context}
+      block={block}
+      datasetId={datasetId}
+      columns={columns}
+      messages={messages}
+      format={format}
+      data={{ sort: request.sort, columns: data.columns }}
+    />
+  ) : null;
+}
+
 export function TableToolbar({
   block,
   target,
@@ -279,6 +325,19 @@ export function TableToolbar({
         block={block}
         columns={columns}
         messages={messages}
+        data={data}
+      />
+    );
+  }
+  if (data?.kind === "print" && context.mode === "slides" && block.dataset !== undefined) {
+    return (
+      <SlideExport
+        context={context}
+        block={block}
+        datasetId={block.dataset}
+        columns={columns}
+        messages={messages}
+        format={format}
         data={data}
       />
     );

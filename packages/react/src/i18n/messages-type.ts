@@ -213,4 +213,27 @@ export interface Messages {
   toneInfo: string;
   toneWarning: string;
   toneSuccess: string;
+  // ----- M4: table of contents, slides, page preview, heatmap -----
+  tocTitle: string;
+  /** Title suffix of a continuation slide (not `continuedPage`, which marks a block over pages). */
+  slideContinued: string;
+  /** Accessible name of one slide; the second form is for a slide without a title. */
+  slideLabel: string;
+  slideLabelUntitled: string;
+  slideRoleDescription: string;
+  /** Live-region text after a move. */
+  slideAnnouncement: string;
+  slideNotes: string;
+  slidePresent: string;
+  slidePresentExit: string;
+  slideOverview: string;
+  slideOverviewClose: string;
+  slidePrev: string;
+  slideNext: string;
+  /** Mark on a slide whose content is cut off. */
+  slideOverflow: string;
+  pagePreviewNotice: string;
+  pagePreviewPage: string;
+  /** Tooltip of a heatmap cell without a value. */
+  heatmapNoValue: string;
 }

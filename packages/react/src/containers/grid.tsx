@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { ContainerComponentProps } from "../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { planGrid } from "../layout/plan.ts";
-import { hasExtent } from "../layout/span.ts";
+import { hasExtent, nestedWidth } from "../layout/span.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { startsPage } from "./section-breaks.ts";
@@ -82,7 +82,7 @@ export function Grid({
               ...extentStyle(scales, rowSpan, minHeight),
             }}
           >
-            {renderChild(node, width)}
+            {renderChild(node, nestedWidth(env.width, width, ctx.mode, ctx.target))}
           </div>
         ),
       )}

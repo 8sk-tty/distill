@@ -244,11 +244,10 @@ describe("capability fallbacks (per node path)", () => {
       "unsupported_chart_type",
     ]);
   });
-  test("mode slides is rendered as report and warns once", () => {
+  test("mode slides raises no unsupported_mode", () => {
     const doc = load("clean/monthly-report").document;
     const { diagnostics } = analyzeCapabilities(doc, "slides", new Set());
-    expect(diagnostics.map((d) => d.code)).toEqual(["unsupported_mode"]);
-    expect(analyzeCapabilities(doc, "report", new Set()).diagnostics).toEqual([]);
+    expect(diagnostics).toEqual([]);
   });
 });
 
@@ -391,26 +390,16 @@ describe("planStaticEmit (R2, StrictMode safe)", () => {
     expect(planStaticEmit(a.state, ok, cap, 2, "dashboard").event).toBeDefined();
     expect(planStaticEmit(a.state, ok, cap, 1, "report").event).toBeDefined();
   });
-  test("report → slides (same effective mode) sends only the NEW unsupported_mode diagnostic", () => {
-    const rep = planStaticEmit(undefined, pie, capOf("report"), 1, "report");
-    expect(sent(rep.event)).toEqual(["unsupported_chart_type"]);
-    const slides = planStaticEmit(rep.state, pie, capOf("slides"), 1, "report");
-    expect(slides.event?.kind).toBe("diagnostics");
-    expect(sent(slides.event)).toEqual(["unsupported_mode"]);
-    // slides → report: nothing new; report → slides again: already emitted in this scope
-    const back = planStaticEmit(slides.state, pie, capOf("report"), 1, "report");
-    expect(back.event).toBeUndefined();
-    expect(planStaticEmit(back.state, pie, capOf("slides"), 1, "report").event).toBeUndefined();
-  });
   test("each code + path is emitted at most once within a document and effective mode", () => {
     const out: string[] = [];
     let state: ReturnType<typeof planStaticEmit>["state"] | undefined;
-    for (const mode of ["report", "slides", "report", "slides", "report"] as const) {
-      const plan = planStaticEmit(state, pie, capOf(mode), 1, "report");
+    for (let i = 0; i < 3; i++) {
+      const plan = planStaticEmit(state, pie, capOf("report"), 1, "report");
       state = plan.state;
       if (plan.event && "diagnostics" in plan.event)
         out.push(...plan.event.diagnostics.map(diagnosticKey));
     }
+    expect(out.length).toBeGreaterThan(0);
     expect(out.length).toBe(new Set(out).size);
   });
   test("a changed effective mode forgets what was emitted (dashboard → report → dashboard re-emits)", () => {

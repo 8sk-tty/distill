@@ -240,3 +240,22 @@ describe("readiness", () => {
     expect(ready).toBe(2);
   });
 });
+
+describe("completeTables (slides)", () => {
+  const table = (document.root as OkBlockNode).children[1] as OkBlockNode;
+  const completeOf = (type: string, completeTables?: boolean) =>
+    buildDataRequest({
+      node: { ...table, block: { ...table.block, type } } as OkBlockNode,
+      document,
+      purpose: "screen",
+      state: state({}),
+      setSort: () => {},
+      completeTables,
+    })!.complete;
+
+  test("only a table is marked, and only when asked", () => {
+    expect(completeOf("table", true)).toBe(true);
+    expect(completeOf("chart", true)).toBeUndefined();
+    expect(completeOf("table")).toBeUndefined();
+  });
+});

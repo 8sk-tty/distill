@@ -23,6 +23,7 @@ import {
   legendPlacement,
   measureZoomedAxisWidths,
   printChartSize,
+  slidesPrintChartSize,
   readChartProps,
   screenChartHeight,
   seriesColor,
@@ -111,11 +112,30 @@ type Settled = { token: object; status: SettleStatus };
 
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
-  const { width, messages, hiddenSeries, setHiddenSeries, palette } = useBlockEnvironment();
+  const { width, messages, hiddenSeries, setHiddenSeries, palette, slide } = useBlockEnvironment();
   const cp = readChartProps(block.props);
   const chartType = cp.chartType as SupportedChartType;
   const isPie = cp.chartType === "pie" || cp.chartType === "donut";
   const colorCount = seriesColorCount(palette);
+  // A slide may ask for its own size (`BlockEnvironment.slide`).
+  const screenHeight = slide?.height ?? screenChartHeight(tier);
+  // On slides the size follows the grid span, or the size the slide gives.
+  const sized =
+    target !== "print"
+      ? undefined
+      : mode === "slides" || slide?.width !== undefined || slide?.height !== undefined
+        ? slidesPrintChartSize(width, slide)
+        : printChartSize(width);
+  const printWidth = sized?.width;
+  const printHeight = sized?.height;
+  // the same object while the size is the same: it goes to the renderers below
+  const printSize = useMemo(
+    () =>
+      printWidth === undefined || printHeight === undefined
+        ? undefined
+        : { width: printWidth, height: printHeight },
+    [printWidth, printHeight],
+  );
 
   // every column of the dataset: `transform.pick` narrows `data.columns` to what a table shows, a chart reads fields from the rows
   const columns = useStableArray<Column>(allColumnsOf(data) as Column[]);
@@ -232,6 +252,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
       animate,
       sourceRows,
       columns,
+      screenHeight,
+      printWidth,
+      printHeight,
     ],
   );
 
@@ -419,11 +442,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       </div>
     );
   } else if (decision.view === "loading" || waitingForMotion) {
-    body = (
-      <Skeleton
-        height={target === "print" ? printChartSize(width).height : screenChartHeight(tier)}
-      />
-    );
+    body = <Skeleton height={printSize?.height ?? screenHeight} />;
   } else {
     const common = {
       cp,
@@ -432,8 +451,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
       // Recharts replays its animation whenever the chart re-renders for any reason, so the animation
       // is only on for the first paint of each input set (see the settle effect).
       animate: animate && animationOffFor !== token,
-      printSize: target === "print" ? printChartSize(width) : undefined,
-      screenHeight: screenChartHeight(tier),
+      printSize,
+      screenHeight,
       plotRef,
       colorCount,
     };

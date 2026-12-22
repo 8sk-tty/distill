@@ -8,6 +8,7 @@ import {
   type DataRequest,
   type EffectiveMode,
   type SpanWidth,
+  type SlideScope,
 } from "../internal/contracts.ts";
 import type {
   DatasetState,
@@ -38,6 +39,8 @@ export function buildDataRequest(input: {
   purpose: DataRequest["purpose"];
   state: DistillState;
   setSort(blockId: string, sort: SortSpec[]): void;
+  /** Tables ask for every row up to `print.maxRows` (`DataRequest.complete`): slides. */
+  completeTables?: boolean | undefined;
 }): DataRequest | undefined {
   const b = input.node.block;
   if (b.dataset === undefined) return undefined;
@@ -57,6 +60,7 @@ export function buildDataRequest(input: {
     setSort: (sort) => input.setSort(b.id, sort),
   };
   // Optional fields are set only when they matter, so a v0.2 request keeps its exact shape.
+  if (input.completeTables && b.type === "table") request.complete = true;
   if (prefix.length > 0) request.sortPrefix = prefix;
   if (ds?.type === "ref" && ds.paging === "cursor") request.cursor = true;
   // transform is for inline datasets only; ref / url blocks ignore it (resolveEffectiveSort too)
@@ -113,7 +117,12 @@ export function settleInputs(input: {
   mode: EffectiveMode;
   target: Target;
   tier: Tier;
+  /** The block's slide scope. Only a chart takes it: see below. */
+  slide?: SlideScope | undefined;
 }): unknown[] {
+  // Only a block whose report effect runs again when the frame unsettles it may have these as
+  // inputs; markdown, KPI and insight would stay pending. The chart is the one that draws the size.
+  const slide = input.block.type === "chart" ? input.slide : undefined;
   const d = input.data;
   const isRef = d?.kind === "ref";
   return [
@@ -133,5 +142,7 @@ export function settleInputs(input: {
     input.mode,
     input.target,
     input.tier,
+    slide?.height ?? -1,
+    slide?.width ?? -1,
   ];
 }

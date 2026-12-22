@@ -1,0 +1,6 @@
+/*
+ * Print rules for slides (m4.md 3.4, 3.6). Owner: the M4 slides task.
+ * Empty until then. Keep every rule inside @layer distill.base and under .ds-root (ADR 0003).
+ */
+@layer distill.base {
+}

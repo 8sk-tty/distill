@@ -41,11 +41,12 @@ import type {
 import { UiMessagesProvider } from "../ui/index.tsx";
 import { VERSION } from "../version.ts";
 import { RendererBody } from "./body.tsx";
+import { PagePreview } from "./page-preview.tsx";
+import { SlidesControllerContext, useSlidesController } from "./slides-controller.ts";
 import { dataPurpose } from "./data-purpose.ts";
 import { createRenderEventGuard } from "./boundary-state.ts";
 import {
   analyzeCapabilities,
-  effectiveModeOf,
   planStaticEmit,
   reporterForVersion,
   timeoutDiagnostics,
@@ -223,6 +224,14 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       (id: string, value: FilterValue) => setFilters([[id, value]]),
       [setFilters],
     );
+    const setSlide = useCallback(
+      (slide: number) => update((s) => (s.slide === slide ? s : { ...s, slide })),
+      [update],
+    );
+    const onPresentingChange = useCallback(
+      (presenting: boolean) => latest.current.onPresentingChange?.(presenting),
+      [],
+    );
     const setSwitch = useCallback(
       (id: string, candidate: string) => update((s) => applySwitch(s, id, candidate)),
       [update],
@@ -248,8 +257,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     // Target: `target="print"` and the Ctrl+P snapshot both render the print tree.
     const browserPrint = useBrowserPrintSnapshot();
     const effectiveTarget = target === "print" || browserPrint ? "print" : "screen";
-    const effectiveMode = effectiveModeOf(mode);
-    const tier = useTier(rootRef, effectiveTarget);
+    const measuredTier = useTier(rootRef, effectiveTarget);
+    // A slide is a fixed 1280 px stage, whatever the container measures (m4.md 3.4).
+    const tier = mode === "slides" && effectiveTarget === "screen" ? "wide" : measuredTier;
     usePrintingMarker(target === "print");
 
     // R2: runtime diagnostics go through report(), deduplicated by code + path per document.
@@ -286,14 +296,14 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         result,
         capability?.diagnostics ?? [],
         version,
-        effectiveMode,
+        mode,
       );
       emittedRef.current = plan.state;
       if (plan.event) emit(plan.event);
       // Anything the static event carried is a repeat for report() (the print copy re-checks in report mode).
       if (plan.event?.kind === "diagnostics")
         for (const d of plan.event.diagnostics) reporterRef.current?.reporter.mark(d);
-    }, [result, capability, version, effectiveMode, emit]);
+    }, [result, capability, version, mode, emit]);
 
     // Filter values that do not fit the document: one event per change that discards some.
     const controlled = controlledFilters(props.state);
@@ -382,6 +392,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const internals = useMemo<RendererInternals>(
       () => ({
         dataPurpose: purpose,
+        // a slide plan needs every row of a table, not the pages a scroller would ask for
+        completeTables: mode === "slides",
         resolverKeys,
         documentVersion: version,
         readyTimeout,
@@ -394,6 +406,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       }),
       [
         purpose,
+        mode,
         resolverKeys,
         version,
         readyTimeout,
@@ -405,12 +418,19 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         setProvisionalEdit,
       ],
     );
+    const slides = useSlidesController({
+      enabled: mode === "slides" && effectiveTarget === "screen",
+      rootRef,
+      slide: state.slide,
+      setSlide,
+      onPresentingChange,
+    });
     const ctx = useMemo<RenderContextValue | undefined>(
       () =>
         doc && formatters
           ? {
               document: doc,
-              mode: effectiveMode,
+              mode,
               target: effectiveTarget,
               theme,
               tier,
@@ -429,7 +449,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
               palette: rootTheme.palette,
               dir,
               density,
-              presenting: false,
+              presenting: slides.presenting,
               imageOrigins,
               editable,
               onBlockEdit: hasBlockEditHandler ? onBlockEdit : undefined,
@@ -444,7 +464,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       [
         doc,
         formatters,
-        effectiveMode,
+        mode,
         effectiveTarget,
         theme,
         tier,
@@ -471,21 +491,25 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         openSectionFor,
         blockDomId,
         messages,
+        slides.presenting,
       ],
     );
 
     const pipeline = usePrintPipeline({
       rootRef,
-      renderPrintTree: () => (ctx ? <PrintCopy /> : null),
+      renderPrintTree: () =>
+        ctx ? <PrintCopy mode={mode === "slides" ? "slides" : "report"} purpose="print" /> : null,
     });
-    useImperativeHandle(ref, () => ({ print: pipeline.print, getState }), [
-      pipeline.print,
-      getState,
-    ]);
+    const { startPresenting, stopPresenting, goToSlide } = slides;
+    useImperativeHandle(
+      ref,
+      () => ({ print: pipeline.print, getState, startPresenting, stopPresenting, goToSlide }),
+      [startPresenting, stopPresenting, goToSlide, pipeline.print, getState],
+    );
 
     const generationKey = buildGenerationKey({
       version,
-      mode: effectiveMode,
+      mode,
       target: effectiveTarget,
       state,
       tier,
@@ -497,7 +521,15 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const body =
       ctx && doc ? (
         <>
-          <RendererBody />
+          <SlidesControllerContext.Provider value={slides}>
+            <PagePreview
+              enabled={
+                props.pagePreview === true && mode === "report" && effectiveTarget === "screen"
+              }
+            >
+              <RendererBody />
+            </PagePreview>
+          </SlidesControllerContext.Provider>
           {/* The print copy mounts only while the pipeline asks for it. */}
           {pipeline.portal}
         </>
@@ -532,7 +564,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         style={{ ...rootStyle(effectiveTarget), ...rootTheme.style } as CSSProperties}
         {...{
           [ATTR.root]: "",
-          [ATTR.mode]: effectiveMode,
+          [ATTR.mode]: mode,
           [ATTR.target]: effectiveTarget,
           [ATTR.tier]: tier,
           [ATTR.theme]: theme,

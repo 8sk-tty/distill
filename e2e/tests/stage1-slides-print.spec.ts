@@ -1,0 +1,109 @@
+// Printed slides use the 12-column grid (m4.md 3.1), and a printed chart has a fixed pixel size:
+// every chart must be no wider than the cell it is in.
+import { expect, test } from "@playwright/test";
+import { e2eUrl } from "../fixtures/samples.ts";
+
+const DOC_PATH = "/e2e-fixtures/slides-narrow-charts.json";
+
+const chart = (id: string, colSpan: number) => ({
+  id,
+  type: "chart",
+  title: id,
+  dataset: "d",
+  layout: { colSpan },
+  props: { chartType: "bar", x: "k", series: [{ field: "v", label: "v" }] },
+});
+
+const DOC = {
+  version: "1",
+  meta: { title: "narrow charts" },
+  datasets: {
+    d: {
+      type: "inline",
+      columns: [
+        { key: "k", type: "string" },
+        { key: "v", type: "number" },
+      ],
+      rows: [
+        { k: "a", v: 1 },
+        { k: "b", v: 2 },
+      ],
+    },
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      chart("q1", 3),
+      chart("q2", 3),
+      chart("q3", 3),
+      chart("q4", 3),
+      {
+        id: "row",
+        type: "stack",
+        props: { direction: "horizontal", gap: "lg" },
+        children: [chart("s1", 12), chart("s2", 12), chart("s3", 12)],
+      },
+      { id: "cell", type: "grid", layout: { colSpan: 6 }, children: [chart("nested", 12)] },
+      {
+        id: "seven",
+        type: "stack",
+        props: { direction: "horizontal" },
+        children: [1, 2, 3, 4, 5, 6, 7].map((i) => chart(`w${i}`, 12)),
+      },
+      {
+        id: "quarter",
+        type: "grid",
+        layout: { colSpan: 3 },
+        children: [chart("h1", 6), chart("h2", 6)],
+      },
+    ],
+  },
+};
+
+/** The A4 content box the printed charts are sized for (CONTENT_WIDTH_PX in the library). */
+const PAPER_WIDTH = 702;
+
+test("charts on a printed slide stay inside their cells at paper width", async ({ page }) => {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
+  const url = e2eUrl("clean/pie-chart", { mode: "slides", target: "print", width: PAPER_WIDTH });
+  await page.goto(`${url}&docUrl=${encodeURIComponent(DOC_PATH)}`);
+  const root = page.locator("[data-distill-root]");
+  await expect(root).toHaveAttribute("data-distill-ready", "true");
+  expect((await root.boundingBox())!.width).toBe(PAPER_WIDTH);
+  const charts = root.locator("svg.recharts-surface");
+  await expect(charts).toHaveCount(17);
+  const boxes = await charts.evaluateAll((all) =>
+    all.map((svg) => {
+      const frame = svg.closest("[data-distill-block]") as HTMLElement;
+      const cell = frame.parentElement as HTMLElement;
+      const page = svg.closest("[data-distill-root]") as HTMLElement;
+      const box = svg.getBoundingClientRect();
+      return {
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom,
+        pastCell: box.right - cell.getBoundingClientRect().right,
+        ofCell: box.width / cell.getBoundingClientRect().width,
+        pastRoot: box.right - page.getBoundingClientRect().right,
+      };
+    }),
+  );
+  expect(Math.max(...boxes.map((b) => Math.round(b.pastCell)))).toBeLessThanOrEqual(0);
+  expect(Math.max(...boxes.map((b) => Math.round(b.pastRoot)))).toBeLessThanOrEqual(0);
+  const overlapping = boxes.flatMap((a, i) =>
+    boxes
+      .slice(i + 1)
+      .filter(
+        (b) =>
+          a.left < b.right - 0.5 &&
+          b.left < a.right - 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          b.top < a.bottom - 0.5,
+      ),
+  );
+  expect(overlapping).toEqual([]);
+  // no chart is much narrower than its cell (rounding a share down to a whole span made it half)
+  expect(Math.min(...boxes.map((b) => b.ofCell))).toBeGreaterThan(0.8);
+});
