@@ -2,7 +2,7 @@
 // on a sheet (the first block of each page, and what follows a block taller than a page). The document stays one tree; nothing is copied per page.
 import { CONTENT_HEIGHT_PX, PAGE } from "../internal/geometry.ts";
 import { collectUnits, type Collected } from "./collect.ts";
-import { paginate } from "./paginate.ts";
+import { paginate, topLanes } from "./paginate.ts";
 
 const PX_PER_MM = 96 / 25.4;
 export const PAPER_WIDTH_PX = PAGE.widthMm * PX_PER_MM;
@@ -33,7 +33,21 @@ function targets(element: HTMLElement): { node: HTMLElement; property: string }[
   return [{ node: element, property: "margin-top" }];
 }
 
-function push(unit: Collected, offset: () => number, target: number, undo: (() => void)[]): void {
+/** How much a length written on `node` shrinks on screen: print CSS zooms a narrow column with a chart. */
+function zoomOf(node: Element, content: Element): number {
+  let zoom = 1;
+  for (let el: Element | null = node; el && el !== content; el = el.parentElement)
+    zoom *= parseFloat(getComputedStyle(el).getPropertyValue("zoom")) || 1;
+  return zoom;
+}
+
+function push(
+  content: Element,
+  unit: Collected,
+  offset: () => number,
+  target: number,
+  undo: (() => void)[],
+): void {
   for (const element of unit.elements) {
     const nodes = targets(element);
     for (const { node, property } of nodes) {
@@ -48,9 +62,29 @@ function push(unit: Collected, offset: () => number, target: number, undo: (() =
       if (Math.abs(delta) < 0.5) break;
       for (const { node, property } of nodes) {
         const now = parseFloat(getComputedStyle(node).getPropertyValue(property)) || 0;
-        node.style.setProperty(property, `${Math.max(0, now + delta)}px`);
+        node.style.setProperty(property, `${Math.max(0, now + delta / zoomOf(node, content))}px`);
       }
     }
+  }
+}
+
+/**
+ * Puts the cells of a cut row at its top, when one is centred or bottom-aligned: every push changes the height of
+ * the row, and the alignment would move the cells again. The place of each lower cell puts it back.
+ */
+function unalign(units: readonly Collected[], undo: (() => void)[]): void {
+  for (const unit of units) {
+    const lanes = unit.lanes?.filter((lane) => lane.length > 0);
+    if (!lanes?.length) continue;
+    if (topLanes(lanes).length < lanes.length) {
+      for (const lane of lanes) {
+        const cell = lane[0]!.elements[0]!;
+        const before = cell.style.getPropertyValue("align-self");
+        undo.push(() => cell.style.setProperty("align-self", before));
+        cell.style.setProperty("align-self", "start");
+      }
+    }
+    for (const lane of lanes) unalign(lane, undo);
   }
 }
 
@@ -65,9 +99,10 @@ export function layoutSheets(stage: HTMLElement, content: HTMLElement): number {
   const units = collectUnits(content, CONTENT_HEIGHT_PX);
   const { places, pages } = paginate(units, CONTENT_HEIGHT_PX);
   const undo: (() => void)[] = [];
+  unalign(units, undo);
   const offset = () => stage.getBoundingClientRect().top;
   for (const { unit, paper, offset: down } of places)
-    push(unit, offset, paperTop(paper) + MARGIN_PX + down, undo);
+    push(content, unit, offset, paperTop(paper) + MARGIN_PX + down, undo);
   restores.set(content, undo);
   stage.style.transform = transform;
   return pages;

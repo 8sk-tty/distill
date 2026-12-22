@@ -2,11 +2,12 @@
 // Paper frames are drawn behind the one live tree, and the block that starts a page is pushed down to it.
 // The margins and gaps between sheets are masked: a block taller than a page cannot be moved apart, so the strip
 // of it that falls under a mask is not shown.
+// The copy has its own readiness. The preview joins it to the root's: the root is ready once the copy is ready
+// and laid out, and counts the copy's errors with its own (a block that failed in both counts once).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import { ATTR } from "../internal/contracts.ts";
 import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
-import { useReadinessHold } from "../ready/index.tsx";
+import { useChildTree } from "../ready/index.tsx";
 import { useRenderContext } from "../renderer/context.ts";
 import {
   InternalsContext,
@@ -35,15 +36,15 @@ export function Preview(): ReactNode {
   const contentRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(PAPER_WIDTH_PX);
   const [pages, setPages] = useState(1);
-  // The same key as the copy's readiness generation; the screen root waits until this one is paginated.
+  // The same key as the copy's readiness generation.
   const key = buildGenerationKey({
     version: internals.documentVersion,
     mode: "report",
     target: "print",
     state: ctx.state,
   });
-  const [paginated, setPaginated] = useState<string>();
-  useReadinessHold(`page-preview:${key}`, paginated !== key);
+  const settleRoot = useChildTree(key);
+  const copyErrorKeys = useRef<readonly string[]>([]);
   const scheduleRef = useRef<() => void>(undefined);
 
   useEffect(() => {
@@ -59,11 +60,15 @@ export function Preview(): ReactNode {
       // Not displayed (an inactive tab): there is nothing to measure, and holding until the panel is shown would
       // time out. Release the hold and keep the last layout; showing the panel runs this again.
       if (content.getClientRects().length === 0) {
-        setPaginated(key);
+        settleRoot(copyErrorKeys.current);
         return;
       }
-      setPages(layoutSheets(stage, content));
-      setPaginated(key);
+      // The root's timeout does not end this wait, so a failed layout must not leave it open.
+      try {
+        setPages(layoutSheets(stage, content));
+      } finally {
+        settleRoot(copyErrorKeys.current);
+      }
     };
     // One run per task, however many mutations: a run can itself make the drawn tree change.
     const schedule = () => {
@@ -83,7 +88,7 @@ export function Preview(): ReactNode {
       observer.disconnect();
       clearTimeout(queued);
     };
-  }, [key]);
+  }, [key, settleRoot]);
 
   useEffect(() => {
     const outer = outerRef.current;
@@ -99,14 +104,19 @@ export function Preview(): ReactNode {
     return () => observer.disconnect();
   }, []);
 
-  // The copy gives up on a block that never settles before the root does, so that the root does not expire the
-  // preview's own hold: the timeout is reported once, against the block, and the pages are laid out before ready.
-  const copyInternals = useMemo<RendererInternals>(
-    () => ({ ...internals, readyTimeout: earlierTimeout(internals.readyTimeout) }),
-    [internals],
-  );
   // One element, so that a new page count does not render the whole tree again.
-  const copy = useMemo(() => <PrintCopy mode="report" purpose="screen" />, []);
+  const copy = useMemo(
+    () => (
+      <PrintCopy
+        mode="report"
+        purpose="screen"
+        onErrorKeys={(keys) => {
+          copyErrorKeys.current = keys;
+        }}
+      />
+    ),
+    [],
+  );
   const scale = Math.min(1, width / PAPER_WIDTH_PX) || 1;
   const height = paperTop(pages) - GAP_PX;
   const papers = Array.from({ length: pages }, (_, i) => i);
@@ -134,7 +144,7 @@ export function Preview(): ReactNode {
           ))}
           <div ref={contentRef} data-distill-preview-content="">
             <PreviewCover />
-            <InternalsContext.Provider value={copyInternals}>{copy}</InternalsContext.Provider>
+            {copy}
           </div>
           {papers.slice(1).map((paper) => (
             <div
@@ -171,12 +181,6 @@ export function Preview(): ReactNode {
       </div>
     </div>
   );
-}
-
-/** The root's deadline (normalised as the readiness provider does) less up to a second. */
-function earlierTimeout(ms: number): number {
-  const timeout = Number.isFinite(ms) && ms >= 0 ? ms : DEFAULT_READY_TIMEOUT_MS;
-  return timeout - Math.min(1000, timeout / 2);
 }
 
 /**

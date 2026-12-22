@@ -157,6 +157,8 @@ function rows(groups: Piece[][], pageHeight: number): Piece[] {
     const bottom = Math.max(...group.map((p) => p.bottom));
     if (row && top < row.bottom - 1) {
       row.cells.push(group);
+      // A centred or bottom-aligned cell can come first and start below the next one.
+      row.top = Math.min(row.top, top);
       row.bottom = Math.max(row.bottom, bottom);
     } else {
       flush();

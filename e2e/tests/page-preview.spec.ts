@@ -582,3 +582,87 @@ test("a dark host theme keeps text readable on the sheets, with margins of the s
   expect(colors.label).toBe("rgb(238, 238, 238)");
   expect(contrast).toBeGreaterThan(4.5);
 });
+
+// Each case puts the short block elsewhere: within a page, across a break, on the first page, before the table.
+for (const [align, rows, order] of [
+  ["center", 90, "after"],
+  ["end", 90, "after"],
+  ["center", 40, "after"],
+  ["center", 100, "after"],
+  ["center", 40, "before"],
+  ["end", 72, "before"],
+] as const) {
+  test(`a short block ${order} a ${rows}-row table, aligned to the ${align}, keeps a place as in the PDF`, async ({
+    page,
+  }) => {
+    const long = { id: "long", type: "table", title: "Long", dataset: "rows" };
+    const beside = {
+      id: "beside",
+      type: "stack",
+      props: { direction: "horizontal", align },
+      children: order === "after" ? [long, prose("short", 2)] : [prose("short", 2), long],
+    };
+    await openInline(
+      page,
+      report([prose("lead", 3), beside, prose("after", 3)], { rows: rowsDataset(rows) }),
+    );
+    await ready(page);
+    expect(await textOutsideSheets(page)).toEqual([]);
+    const sheet = await page.evaluate(() => {
+      const top = document
+        .querySelector('[data-distill-preview-content] [data-distill-block="short"] p')!
+        .getBoundingClientRect().top;
+      const sheets = [...document.querySelectorAll("[data-distill-preview-paper]")];
+      // The sheets are in order, so the last one that starts above the paragraph holds it.
+      return sheets.filter((s) => s.getBoundingClientRect().top < top).length - 1;
+    });
+    await page.goto(page.url().replace("&pagePreview=1", "&target=print"));
+    await ready(page);
+    const pdf = await pageTexts(page);
+    const printed = pdf.findIndex((texts) => texts.join(" ").includes("short paragraph 1"));
+    expect({ sheet }).toEqual({ sheet: printed });
+  });
+}
+
+test("rows in a column that print zooms out move the whole way to their sheet", async ({
+  page,
+}) => {
+  const zoomed = {
+    id: "zoomed",
+    type: "stack",
+    children: [
+      { id: "long", type: "table", title: "Long", dataset: "rows" },
+      {
+        id: "chart",
+        type: "chart",
+        dataset: "rows",
+        props: { chartType: "bar", x: "name", series: [{ field: "size" }] },
+      },
+    ],
+  };
+  const beside = {
+    id: "beside",
+    type: "stack",
+    props: { direction: "horizontal" },
+    children: [zoomed, prose("middle", 1), prose("right", 1)],
+  };
+  const rows = {
+    type: "inline",
+    columns: [
+      { key: "name", type: "string", label: "Name" },
+      { key: "size", type: "number", label: "Size" },
+    ],
+    rows: Array.from({ length: 120 }, (_, i) => ({ name: `Row ${i + 1}`, size: i })),
+  };
+  await openInline(page, report([prose("lead", 3), beside, prose("after", 3)], { rows }));
+  await ready(page);
+  expect(await page.locator(PAPER).count()).toBeGreaterThan(2);
+  const zoom = await page.evaluate(() => {
+    let el = document.querySelector('[data-distill-preview-content] [data-distill-block="long"]');
+    let product = 1;
+    for (; el; el = el.parentElement) product *= Number(getComputedStyle(el).zoom) || 1;
+    return product;
+  });
+  expect(zoom).toBeLessThan(1);
+  expect(await textOutsideSheets(page)).toEqual([]);
+});
