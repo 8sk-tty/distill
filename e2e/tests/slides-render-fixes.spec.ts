@@ -1,6 +1,6 @@
-// mode="slides", one test per finding of the first review round: what a slide draws must be what was
-// planned, on screen and in print, and its controls must stay usable.
-import { expect, test, type Page } from "@playwright/test";
+// mode="slides", one test per finding of the review rounds (#1-#11: first, N2-N5: second): what a slide
+// draws must be what was planned, on screen and in print, and its controls must stay usable.
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 const DOC_PATH = "/e2e-fixtures/slides-render-fixes.json";
@@ -364,4 +364,142 @@ test("#11 retry on a slide table keeps keyboard focus and announces the result",
   expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   // The resolver keeps failing: the second failure is announced too.
   await expect(slide.locator('[aria-live="polite"]')).toHaveText("表示できませんでした");
+});
+
+/** Whether any two planned items of a slide cover each other. */
+const overlaps = (page: Page) =>
+  page.locator(SLIDE).evaluateAll((slides) =>
+    slides.some((slide) => {
+      const boxes = [...slide.querySelectorAll("[data-distill-slide-item]")].map((item) =>
+        item.getBoundingClientRect(),
+      );
+      return boxes.some((a, i) =>
+        boxes
+          .slice(i + 1)
+          .some((b) => b.top < a.bottom - 1 && b.left < a.right - 1 && a.left < b.right - 1),
+      );
+    }),
+  );
+
+test("N2 a height read after the wait ran out is measured again", async ({ page }) => {
+  await visit(
+    page,
+    doc(
+      section("s", "非同期", [
+        { id: "slow", type: "custom", name: "e2e-slow-settles", props: {} },
+        markdown("after", "後ろの本文", { title: "after" }),
+      ]),
+    ),
+  );
+  await expect(page.locator(SLIDE)).toContainText("読み込み完了", { timeout: 15_000 });
+  await page.evaluate(() => {
+    (window as { __distillLateMs?: number }).__distillLateMs = 100;
+    // A change the block does not read plans again.
+    (window as unknown as { __distillParent: Parent }).__distillParent.setState({
+      switch: {},
+      sort: { none: [{ field: "amount", direction: "asc" }] },
+    });
+  });
+  await expect.poll(() => overlaps(page)).toBe(false);
+});
+
+test("N3 a nested section's source stays under its own column", async ({ page }) => {
+  const lines = Array.from({ length: 10 }, (_, i) => `左の段落 ${i + 1}`).join("\n\n");
+  await open(
+    page,
+    doc(
+      section(
+        "s",
+        "二段",
+        [
+          markdown("left", lines),
+          section("n", "右の節", [markdown("right", "右の本文")], { source: "子の出典" }),
+        ],
+        { layout: { slides: { template: "two-column" } }, footnote: "親の注記" },
+      ),
+    ),
+  );
+  const box = async (locator: Locator) => (await locator.boundingBox())!;
+  const slide = page.locator(SLIDE);
+  const item = (text: string) => slide.locator(ITEM).filter({ hasText: text });
+  const left = await box(item("左の段落 1"));
+  const right = await box(item("右の本文"));
+  const source = await box(slide.getByText("子の出典"));
+  const footnote = await box(slide.getByText("親の注記"));
+  expect(source.y - (right.y + right.height)).toBeGreaterThanOrEqual(0);
+  expect(source.y - (right.y + right.height)).toBeLessThan(30);
+  expect(footnote.y).toBeGreaterThanOrEqual(left.y + left.height);
+});
+
+test("N4 ready waits for the first slide, however long the block takes", async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen = window as { __slidesAtReady?: number };
+    new MutationObserver(() => {
+      const root = document.querySelector('[data-distill-ready="true"]');
+      if (!root || seen.__slidesAtReady !== undefined) return;
+      seen.__slidesAtReady = document.querySelectorAll("[data-distill-slide]").length;
+    }).observe(document, { subtree: true, attributes: true });
+  });
+  await visit(
+    page,
+    doc(
+      section("s", "明細", [
+        bigTable,
+        { id: "never", type: "custom", name: "e2e-never-settles", props: {} },
+      ]),
+    ),
+    { rows: 30, delay: 3000, readyTimeout: 4000 },
+  );
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true", {
+    timeout: 15_000,
+  });
+  expect(
+    await page.evaluate(() => (window as { __slidesAtReady?: number }).__slidesAtReady),
+  ).toBeGreaterThan(0);
+});
+
+test("N5 Ctrl+P keeps charts inside a container at their planned height", async ({ page }) => {
+  const titled = (id: string) =>
+    chart(id, {
+      title: `グラフ ${id}`,
+      description: "この期間の推移を二つの系列で比べたもの",
+      source: "社内の集計",
+      props: {
+        chartType: "bar",
+        x: "k",
+        series: [
+          { field: "v", label: "今期" },
+          { field: "v", label: "前期" },
+        ],
+      },
+    });
+  await open(
+    page,
+    doc(
+      section("s", "比較", [
+        {
+          id: "row",
+          type: "stack",
+          props: { direction: "horizontal" },
+          children: [titled("a"), titled("b")],
+        },
+        markdown("after", "後ろの本文", { title: "after" }),
+      ]),
+    ),
+  );
+  // Read in the same task: a ResizeObserver would correct the size afterwards.
+  const printed = await page.evaluate(() => {
+    window.dispatchEvent(new Event("beforeprint"));
+    const items = [...document.querySelectorAll<HTMLElement>("[data-distill-slide-item]")];
+    return {
+      plots: document.querySelectorAll("[data-distill-chart-plot]").length,
+      frames: ["a", "b"].map(
+        (id) => document.querySelector<HTMLElement>(`[data-distill-block="${id}"]`)!.offsetHeight,
+      ),
+      overlap: items[0]!.offsetTop + items[0]!.offsetHeight > items[1]!.offsetTop,
+    };
+  });
+  expect(printed.plots).toBe(2);
+  expect(Math.max(...printed.frames)).toBeLessThanOrEqual(320);
+  expect(printed.overlap).toBe(false);
 });

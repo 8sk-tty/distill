@@ -29,7 +29,22 @@ function LateSettles({ reportSettled }: BlockComponentProps<z.output<typeof noPr
   return done ? <div style={{ height: 400 }}>読み込み完了</div> : <p>読み込み中のブロック</p>;
 }
 
+/** Takes `window.__distillLateMs` (default 4s) to load, then is 400px tall. */
+function SlowSettles({ reportSettled }: BlockComponentProps<z.output<typeof noProps>>) {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    const ms = (window as { __distillLateMs?: number }).__distillLateMs ?? 4000;
+    const timer = setTimeout(() => setDone(true), ms);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (done) reportSettled("success");
+  }, [done, reportSettled]);
+  return done ? <div style={{ height: 400 }}>読み込み完了</div> : <p>読み込み中のブロック</p>;
+}
+
 export const e2eBlocks = [
+  defineBlock({ name: "e2e-slow-settles", props: noProps, component: SlowSettles, async: true }),
   defineBlock({ name: "e2e-throws", props: noProps, component: Throws }),
   defineBlock({ name: "e2e-never-settles", props: noProps, component: NeverSettles, async: true }),
   defineBlock({ name: "e2e-late-settles", props: noProps, component: LateSettles, async: true }),
