@@ -1,13 +1,21 @@
 // The heatmap plot (docs/design/v1/m4.md 3.9): a scatter chart on two category axes with one custom-shape cell per
 // (x, y). Density is the first series' colour over the background; an empty cell is hatched; the value is written in
-// cells that are large enough, in the theme colour that contrasts with what is painted.
+// cells that are large enough for its text, in the theme colour that contrasts with what is painted. Row labels are
+// thinned when rows are lower than the text, and cut to their share of the width in print.
 import { useId } from "react";
 import { Scatter, ScatterChart, usePlotArea, XAxis, YAxis } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { ANIMATION_MS, yAxisClass } from "../logic.ts";
 import { printTick } from "../print-tick.tsx";
 import type { Drawing } from "./drawing.ts";
-import { CELL_LABEL_MIN, cellDensity, cellTextRole, heatmapGrid } from "./heatmap-logic.ts";
+import {
+  cellDensity,
+  cellLabelShown,
+  cellTextRole,
+  fitRowLabel,
+  heatmapGrid,
+  rowLabelInterval,
+} from "./heatmap-logic.ts";
 import { tipTooltip } from "./tip.tsx";
 
 interface Datum {
@@ -48,7 +56,7 @@ function HeatmapCell({ cx, cy, payload, columns, lines, hatch, color, themeColor
         <rect {...box} fill={color} fillOpacity={payload.density} />
       )}
       <rect {...box} fill="none" stroke={themeColors.card.color} />
-      {payload.text !== undefined && width >= CELL_LABEL_MIN && height >= CELL_LABEL_MIN && (
+      {payload.text !== undefined && cellLabelShown(payload.text, width, height) && (
         <text
           x={cx}
           y={cy}
@@ -124,8 +132,11 @@ function HeatmapPlot({
         tick={{ ...tick, className: yAxisClass("primary") }}
         tickLine={false}
         axisLine={false}
-        interval={0}
-        tickFormatter={(v: string) => formatRow?.(v) ?? v}
+        interval={rowLabelInterval(lines, p.height)}
+        tickFormatter={(v: string) => {
+          const label = formatRow?.(v) ?? v;
+          return printed ? fitRowLabel(label, p.width) : label;
+        }}
       />
       {!printed && tipTooltip(p.tier, themeColors)}
       <Scatter

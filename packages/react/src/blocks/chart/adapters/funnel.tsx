@@ -1,26 +1,17 @@
 // The funnel plot (docs/design/v1/m4.md 3.9): one trapezoid per stage in the first series' colour, the stage name on
 // its left, its value on its right, and the document's own conversion rate on the right of the boundary that leads
-// into the stage. A label that does not fit its column is cut short; the tooltip has it in full.
+// into the stage. A label that does not fit its column is cut short; the tooltip has it in full. A stage of zero has
+// its texts and no shape.
 import { Funnel, FunnelChart } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { ANIMATION_MS } from "../logic.ts";
 import type { Drawing } from "./drawing.ts";
-import { textWidth } from "./heatmap-logic.ts";
+import { fitText, SIDE_MAX, textWidth } from "./heatmap-logic.ts";
 import { funnelStages, type FunnelStage } from "./models.ts";
 import { tipTooltip } from "./tip.tsx";
 
 const FONT_SIZE = 12;
 const GAP = 8;
-/** The most of the chart's width one label column may take. */
-const SIDE_MAX = 0.3;
-
-function fit(text: string, max: number): string {
-  if (textWidth(text, FONT_SIZE) <= max) return text;
-  let cut = [...text];
-  while (cut.length > 1 && textWidth(`${cut.join("")}…`, FONT_SIZE) > max) cut = cut.slice(0, -1);
-  return `${cut.join("")}…`;
-}
-
 const columnWidth = (texts: string[], chartWidth: number) =>
   Math.ceil(
     Math.min(chartWidth * SIDE_MAX, Math.max(0, ...texts.map((t) => textWidth(t, FONT_SIZE)))),
@@ -57,16 +48,19 @@ function Stage({
   const text = { fontSize: FONT_SIZE, dominantBaseline: "central" } as const;
   return (
     <g data-distill-funnel-stage="">
-      <path
-        d={`M${x} ${y}h${upperWidth}L${x + inset + lowerWidth} ${y + height}h${-lowerWidth}Z`}
-        fill={color}
-        stroke={themeColors.card.color}
-      />
+      {/* Recharts would still widen a zero stage towards the next one */}
+      {payload.value > 0 && (
+        <path
+          d={`M${x} ${y}h${upperWidth}L${x + inset + lowerWidth} ${y + height}h${-lowerWidth}Z`}
+          fill={color}
+          stroke={themeColors.card.color}
+        />
+      )}
       <text {...text} x={columns.left} y={middle} textAnchor="end" fill={themeColors.fg.color}>
-        {fit(payload.name, columns.left)}
+        {fitText(payload.name, columns.left)}
       </text>
       <text {...text} x={rightX + GAP} y={middle} fill={themeColors.fg.color}>
-        {fit(payload.valueText, columns.right)}
+        {fitText(payload.valueText, columns.right)}
       </text>
       {payload.conversionText !== undefined && (
         <text
@@ -76,7 +70,7 @@ function Stage({
           y={y}
           fill={themeColors.mutedFg.color}
         >
-          {fit(payload.conversionText, columns.right)}
+          {fitText(payload.conversionText, columns.right)}
         </text>
       )}
     </g>

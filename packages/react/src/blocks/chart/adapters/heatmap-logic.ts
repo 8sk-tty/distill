@@ -108,6 +108,35 @@ export function textWidth(text: string, fontSize = 12): number {
   return Math.ceil(em * fontSize);
 }
 
+/** A value is written when the cell is large enough on both sides and the text is no wider than the cell. */
+export const cellLabelShown = (text: string, width: number, height: number): boolean =>
+  width >= CELL_LABEL_MIN && height >= CELL_LABEL_MIN && textWidth(text, 11) <= width;
+
+/** `text`, cut with an ellipsis when it is wider than `max` at `fontSize`. */
+export function fitText(text: string, max: number, fontSize = 12): string {
+  if (textWidth(text, fontSize) <= max) return text;
+  let cut = [...text];
+  while (cut.length > 1 && textWidth(`${cut.join("")}…`, fontSize) > max) cut = cut.slice(0, -1);
+  return `${cut.join("")}…`;
+}
+
+/** The most of a chart's width one column of labels may take (funnel sides, printed heatmap rows). */
+export const SIDE_MAX = 0.3;
+
+/** A printed row label: paper does not scroll, so a long name is cut rather than squeezing the cells. */
+export const fitRowLabel = (text: string, chartWidth: number): string =>
+  fitText(text, chartWidth * SIDE_MAX);
+
+/** The height of a row label, and what the x axis and the top margin take from the chart's height. */
+const ROW_LABEL_HEIGHT = 14;
+const X_AXIS_AND_MARGIN = 34;
+
+/** Recharts' `interval` for the row labels: 0 (all of them) unless the rows are lower than a label. */
+export function rowLabelInterval(rows: number, chartHeight: number): number {
+  const rowHeight = Math.max(1, (chartHeight - X_AXIS_AND_MARGIN) / Math.max(1, rows));
+  return Math.max(0, Math.ceil(ROW_LABEL_HEIGHT / rowHeight) - 1);
+}
+
 /** The tick gap of the row labels and the plot margins around the cells. */
 const AXIS_AND_MARGINS = 32;
 

@@ -22,6 +22,7 @@ import type {
 import { AdapterBoundary } from "./adapter-boundary.tsx";
 import { heatmapGrid, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
 import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
+import { funnelSkippedDiagnostic } from "./adapters/models.ts";
 import { AnnotationList } from "./annotation-list.tsx";
 import { chartAltText } from "./alt.ts";
 import { CentredPlot } from "./centred-plot.tsx";
@@ -110,6 +111,12 @@ const NOT_ADAPTER_OPTIONS = new Set([
 const SINGLE_SERIES = new Set(["heatmap", "funnel", "waterfall"]);
 const NOTHING_HIDDEN: readonly string[] = [];
 
+/** Which rows the column named by `totalFlag` marks as totals (the waterfall's marks stand on the running total). */
+function totalsOf(props: unknown, rows: readonly Readonly<Record<string, unknown>>[]): boolean[] {
+  const key = (props as { totalFlag?: unknown } | null | undefined)?.totalFlag;
+  return typeof key === "string" ? rows.map((row) => row[key] === true) : [];
+}
+
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
   const { width, messages, hiddenSeries, setHiddenSeries, palette, slide } = useBlockEnvironment();
@@ -170,7 +177,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Reference lines and annotations that are drawn, and the annotations that match nothing (pie / donut have none).
   const planned = isPie
     ? { referenceLines: [], annotations: [], anchorAxis: "primary" as const, unmatched: [] }
-    : planMarks({ cp, series: plan, rows: chartRows });
+    : planMarks({ cp, series: plan, rows: chartRows, totals: totalsOf(block.props, sourceRows) });
   // A narrow screen draws numbers in the figure and the text in a list below it; print and wider tiers draw the text.
   const numberedMarks = tier === "narrow" && target !== "print";
   const marks: ChartMarks = {
@@ -206,6 +213,19 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const d = pieSkippedDiagnostic(blockId, pieSkipped);
     if (d !== undefined) diagnose(d);
   }, [blockId, pieSkipped, diagnose]);
+  // A funnel reports its own rows that are no stage; with no stage above 0 there is nothing to draw.
+  const funnelKey = cp.chartType === "funnel" ? cp.series[0]?.field : undefined;
+  useEffect(() => {
+    if (funnelKey === undefined) return;
+    const d = funnelSkippedDiagnostic(blockId, sourceRows, funnelKey);
+    if (d !== undefined) diagnose(d);
+  }, [blockId, funnelKey, sourceRows, diagnose]);
+  const noStage =
+    funnelKey !== undefined &&
+    !sourceRows.some((row) => {
+      const v = row[funnelKey];
+      return typeof v === "number" && Number.isFinite(v) && v > 0;
+    });
   // Everything is switched off: the figure gives way to a message. A pie / donut with no slice at all (no
   // row has a value above 0) has nothing switched off, so it is an empty chart, not an all-hidden one.
   const allHidden = isPie
@@ -216,7 +236,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     supported: adapter !== undefined,
     data,
     allHidden,
-    nothingToDraw: isPie && pie.slices.length === 0,
+    nothingToDraw: (isPie && pie.slices.length === 0) || noStage,
   });
   // Two more reports from the rows, same path and same rules as `chart_value_skipped` (an effect, one per value and
   // document):

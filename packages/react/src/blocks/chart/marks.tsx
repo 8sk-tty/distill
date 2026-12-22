@@ -77,7 +77,7 @@ interface MarkShape {
 }
 
 /** The mark of an annotation on a series: a ringed dot, with the text above it or a number badge above it. */
-function pointShape({ text, n, anchor, colors }: MarkShape) {
+export function pointShape({ text, n, anchor, colors }: MarkShape) {
   return function PointMark(props: { cx?: number; cy?: number }) {
     const { cx, cy } = props;
     if (cx === undefined || cy === undefined) return <g />;

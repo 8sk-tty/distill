@@ -341,3 +341,149 @@ test.describe("screenshots of the new types", () => {
     }
   }
 });
+
+/** Boxes of the elements, as the browser laid them out. */
+const boxes = (l: Locator) =>
+  l.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect));
+const overlap = (a: DOMRect, b: DOMRect) =>
+  a.left < b.right - 0.5 &&
+  b.left < a.right - 0.5 &&
+  a.top < b.bottom - 0.5 &&
+  b.top < a.bottom - 0.5;
+
+test.describe("labels stay readable", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  const running = (extra: Record<string, unknown>) => ({
+    columns: {
+      item: ["string", "Item"] as ["string", string],
+      change: ["number", "Change"] as ["number", string],
+      total: ["number", "Running"] as ["number", string],
+    },
+    rows: [
+      { item: "Start", change: 1000, total: 1000 },
+      { item: "New", change: 500, total: 1500 },
+      { item: "Churn", change: -200, total: 1300 },
+    ],
+    props: {
+      chartType: "waterfall",
+      x: "item",
+      series: [{ field: "change" }],
+      cumulative: "total",
+      ...extra,
+    },
+  });
+  const LABEL = "[data-distill-waterfall-value], [data-distill-waterfall-cumulative]";
+
+  test("an annotation sits above the waterfall bar's numbers", async ({ page }) => {
+    const b = await openOne(
+      page,
+      running({ annotations: [{ x: "New", series: "change", text: "Campaign" }] }),
+    );
+    await expect(b.locator("[data-distill-waterfall-cumulative]")).toHaveCount(3);
+    const note = await boxes(b.locator("[data-distill-chart-annotation] :is(circle, text)"));
+    const labels = await boxes(b.locator(LABEL));
+    const [svg] = await boxes(b.locator("svg.recharts-surface"));
+    expect(note).toHaveLength(2);
+    expect(labels).toHaveLength(6);
+    for (const n of note) {
+      expect(n.top).toBeGreaterThanOrEqual(svg!.top);
+      for (const l of labels) expect(overlap(n, l)).toBe(false);
+    }
+  });
+
+  test("the numbers above the tallest bar are not clipped when the axis has a min", async ({
+    page,
+  }) => {
+    const b = await openOne(page, running({ axes: { primary: { min: 0 } } }));
+    await expect(b.locator("[data-distill-waterfall-cumulative]")).toHaveCount(3);
+    const clipped = await b
+      .locator("[data-distill-waterfall-cumulative]")
+      .evaluateAll((els) => els.filter((el) => el.closest("[clip-path]")).length);
+    expect(clipped).toBe(0);
+  });
+
+  const grid = (rowNames: string[], value: (x: number, y: number) => number, columns = 24) => ({
+    columns: {
+      col: ["string", "Col"] as ["string", string],
+      row: ["string", "Row"] as ["string", string],
+      v: ["number", "Value"] as ["number", string],
+    },
+    rows: rowNames.flatMap((row, y) =>
+      Array.from({ length: columns }, (_, x) => ({ col: `c${x}`, row, v: value(x, y) })),
+    ),
+    props: { chartType: "heatmap", x: "col", y: "row", series: [{ field: "v" }] },
+  });
+
+  test("a heatmap value wider than its cell is not written", async ({ page }) => {
+    const b = await openOne(
+      page,
+      grid(["Mon", "Tue"], (x) => 1_250_000 + x),
+    );
+    await expect(b.locator(CELL)).toHaveCount(48);
+    const spill = await b.locator(CELL).evaluateAll(
+      (cells) =>
+        cells.filter((c) => {
+          const text = c.querySelector("text");
+          const rect = c.querySelector("rect")!.getBoundingClientRect();
+          return text !== null && text.getBoundingClientRect().width > rect.width;
+        }).length,
+    );
+    expect(spill).toBe(0);
+  });
+
+  test("the row labels of a heatmap with many rows do not overlap", async ({ page }) => {
+    const names = Array.from({ length: 40 }, (_, i) => `Store ${i + 1}`);
+    const b = await openOne(
+      page,
+      grid(names, (x, y) => x + y, 3),
+    );
+    await expect(b.locator(CELL)).toHaveCount(120);
+    const ticks = await boxes(b.locator(".recharts-yAxis-tick-labels text"));
+    expect(ticks.length).toBeGreaterThan(5);
+    ticks.sort((a, c) => a.top - c.top);
+    for (let i = 1; i < ticks.length; i++) expect(overlap(ticks[i - 1]!, ticks[i]!)).toBe(false);
+  });
+
+  test("long row names leave a printed heatmap its cells", async ({ page }) => {
+    const chart = grid(["A long store name ".repeat(5), "B"], (x, y) => x + y, 6);
+    await serveChart(page, chart);
+    await page.goto(
+      `${e2eUrl("one", { width: 1280, target: "print" })}&docUrl=${encodeURIComponent(CHART_URL)}`,
+    );
+    const b = await settled(page, "one");
+    const [svg] = await boxes(b.locator("svg.recharts-surface"));
+    const [cell] = await boxes(b.locator(`${CELL} rect:first-child`).first());
+    expect(cell!.width * 6).toBeGreaterThan(svg!.width * 0.55);
+  });
+
+  test("a zero stage has its name and value but no shape; a null row is reported", async ({
+    page,
+  }) => {
+    const b = await openOne(page, {
+      columns: { stage: ["string", "Stage"], users: ["number", "Users"] },
+      rows: [
+        { stage: "Visit", users: 1000 },
+        { stage: "Trial", users: 0 },
+        { stage: "Again", users: 50 },
+        { stage: "Paid", users: 0 },
+        { stage: "Lost", users: null },
+      ],
+      props: { chartType: "funnel", x: "stage", series: [{ field: "users" }] },
+    });
+    const stages = b.locator("[data-distill-funnel-stage]");
+    await expect(stages).toHaveCount(4);
+    await expect(stages.locator("path")).toHaveCount(2);
+    await expect(stages.nth(3)).toContainText("Paid");
+    type Probe = { events: { kind: string; diagnostics?: { code: string; blockId?: string }[] }[] };
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          (window as unknown as { __distill: Probe }).__distill.events
+            .flatMap((e) => (e.kind === "diagnostics" ? (e.diagnostics ?? []) : []))
+            .filter((d) => d.code === "chart_value_skipped")
+            .map((d) => d.blockId),
+        ),
+      )
+      .toEqual(["one"]);
+  });
+});
