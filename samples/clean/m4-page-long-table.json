@@ -1,0 +1,911 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.4.0",
+  "meta": {
+    "title": "M4 page preview with a long table",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "UTC",
+    "generatedAt": "2026-12-01T00:00:00Z"
+  },
+  "datasets": {
+    "orders": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "id",
+          "type": "string",
+          "label": "Order"
+        },
+        {
+          "key": "customer",
+          "type": "string",
+          "label": "Customer"
+        },
+        {
+          "key": "amount",
+          "type": "number",
+          "label": "Amount",
+          "format": {
+            "style": "currency",
+            "maximumFractionDigits": 0
+          }
+        },
+        {
+          "key": "status",
+          "type": "string",
+          "label": "Status"
+        }
+      ],
+      "rows": [
+        {
+          "id": "ORD-1000",
+          "customer": "Customer 1",
+          "amount": 100,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1001",
+          "customer": "Customer 2",
+          "amount": 137,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1002",
+          "customer": "Customer 3",
+          "amount": 174,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1003",
+          "customer": "Customer 4",
+          "amount": 211,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1004",
+          "customer": "Customer 5",
+          "amount": 248,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1005",
+          "customer": "Customer 6",
+          "amount": 285,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1006",
+          "customer": "Customer 7",
+          "amount": 322,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1007",
+          "customer": "Customer 8",
+          "amount": 359,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1008",
+          "customer": "Customer 9",
+          "amount": 396,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1009",
+          "customer": "Customer 10",
+          "amount": 433,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1010",
+          "customer": "Customer 11",
+          "amount": 470,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1011",
+          "customer": "Customer 12",
+          "amount": 507,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1012",
+          "customer": "Customer 13",
+          "amount": 544,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1013",
+          "customer": "Customer 14",
+          "amount": 581,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1014",
+          "customer": "Customer 15",
+          "amount": 618,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1015",
+          "customer": "Customer 16",
+          "amount": 655,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1016",
+          "customer": "Customer 17",
+          "amount": 692,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1017",
+          "customer": "Customer 1",
+          "amount": 729,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1018",
+          "customer": "Customer 2",
+          "amount": 766,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1019",
+          "customer": "Customer 3",
+          "amount": 803,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1020",
+          "customer": "Customer 4",
+          "amount": 840,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1021",
+          "customer": "Customer 5",
+          "amount": 877,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1022",
+          "customer": "Customer 6",
+          "amount": 914,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1023",
+          "customer": "Customer 7",
+          "amount": 951,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1024",
+          "customer": "Customer 8",
+          "amount": 988,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1025",
+          "customer": "Customer 9",
+          "amount": 125,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1026",
+          "customer": "Customer 10",
+          "amount": 162,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1027",
+          "customer": "Customer 11",
+          "amount": 199,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1028",
+          "customer": "Customer 12",
+          "amount": 236,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1029",
+          "customer": "Customer 13",
+          "amount": 273,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1030",
+          "customer": "Customer 14",
+          "amount": 310,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1031",
+          "customer": "Customer 15",
+          "amount": 347,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1032",
+          "customer": "Customer 16",
+          "amount": 384,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1033",
+          "customer": "Customer 17",
+          "amount": 421,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1034",
+          "customer": "Customer 1",
+          "amount": 458,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1035",
+          "customer": "Customer 2",
+          "amount": 495,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1036",
+          "customer": "Customer 3",
+          "amount": 532,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1037",
+          "customer": "Customer 4",
+          "amount": 569,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1038",
+          "customer": "Customer 5",
+          "amount": 606,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1039",
+          "customer": "Customer 6",
+          "amount": 643,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1040",
+          "customer": "Customer 7",
+          "amount": 680,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1041",
+          "customer": "Customer 8",
+          "amount": 717,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1042",
+          "customer": "Customer 9",
+          "amount": 754,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1043",
+          "customer": "Customer 10",
+          "amount": 791,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1044",
+          "customer": "Customer 11",
+          "amount": 828,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1045",
+          "customer": "Customer 12",
+          "amount": 865,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1046",
+          "customer": "Customer 13",
+          "amount": 902,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1047",
+          "customer": "Customer 14",
+          "amount": 939,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1048",
+          "customer": "Customer 15",
+          "amount": 976,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1049",
+          "customer": "Customer 16",
+          "amount": 113,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1050",
+          "customer": "Customer 17",
+          "amount": 150,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1051",
+          "customer": "Customer 1",
+          "amount": 187,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1052",
+          "customer": "Customer 2",
+          "amount": 224,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1053",
+          "customer": "Customer 3",
+          "amount": 261,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1054",
+          "customer": "Customer 4",
+          "amount": 298,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1055",
+          "customer": "Customer 5",
+          "amount": 335,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1056",
+          "customer": "Customer 6",
+          "amount": 372,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1057",
+          "customer": "Customer 7",
+          "amount": 409,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1058",
+          "customer": "Customer 8",
+          "amount": 446,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1059",
+          "customer": "Customer 9",
+          "amount": 483,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1060",
+          "customer": "Customer 10",
+          "amount": 520,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1061",
+          "customer": "Customer 11",
+          "amount": 557,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1062",
+          "customer": "Customer 12",
+          "amount": 594,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1063",
+          "customer": "Customer 13",
+          "amount": 631,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1064",
+          "customer": "Customer 14",
+          "amount": 668,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1065",
+          "customer": "Customer 15",
+          "amount": 705,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1066",
+          "customer": "Customer 16",
+          "amount": 742,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1067",
+          "customer": "Customer 17",
+          "amount": 779,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1068",
+          "customer": "Customer 1",
+          "amount": 816,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1069",
+          "customer": "Customer 2",
+          "amount": 853,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1070",
+          "customer": "Customer 3",
+          "amount": 890,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1071",
+          "customer": "Customer 4",
+          "amount": 927,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1072",
+          "customer": "Customer 5",
+          "amount": 964,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1073",
+          "customer": "Customer 6",
+          "amount": 101,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1074",
+          "customer": "Customer 7",
+          "amount": 138,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1075",
+          "customer": "Customer 8",
+          "amount": 175,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1076",
+          "customer": "Customer 9",
+          "amount": 212,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1077",
+          "customer": "Customer 10",
+          "amount": 249,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1078",
+          "customer": "Customer 11",
+          "amount": 286,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1079",
+          "customer": "Customer 12",
+          "amount": 323,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1080",
+          "customer": "Customer 13",
+          "amount": 360,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1081",
+          "customer": "Customer 14",
+          "amount": 397,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1082",
+          "customer": "Customer 15",
+          "amount": 434,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1083",
+          "customer": "Customer 16",
+          "amount": 471,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1084",
+          "customer": "Customer 17",
+          "amount": 508,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1085",
+          "customer": "Customer 1",
+          "amount": 545,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1086",
+          "customer": "Customer 2",
+          "amount": 582,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1087",
+          "customer": "Customer 3",
+          "amount": 619,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1088",
+          "customer": "Customer 4",
+          "amount": 656,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1089",
+          "customer": "Customer 5",
+          "amount": 693,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1090",
+          "customer": "Customer 6",
+          "amount": 730,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1091",
+          "customer": "Customer 7",
+          "amount": 767,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1092",
+          "customer": "Customer 8",
+          "amount": 804,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1093",
+          "customer": "Customer 9",
+          "amount": 841,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1094",
+          "customer": "Customer 10",
+          "amount": 878,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1095",
+          "customer": "Customer 11",
+          "amount": 915,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1096",
+          "customer": "Customer 12",
+          "amount": 952,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1097",
+          "customer": "Customer 13",
+          "amount": 989,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1098",
+          "customer": "Customer 14",
+          "amount": 126,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1099",
+          "customer": "Customer 15",
+          "amount": 163,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1100",
+          "customer": "Customer 16",
+          "amount": 200,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1101",
+          "customer": "Customer 17",
+          "amount": 237,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1102",
+          "customer": "Customer 1",
+          "amount": 274,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1103",
+          "customer": "Customer 2",
+          "amount": 311,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1104",
+          "customer": "Customer 3",
+          "amount": 348,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1105",
+          "customer": "Customer 4",
+          "amount": 385,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1106",
+          "customer": "Customer 5",
+          "amount": 422,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1107",
+          "customer": "Customer 6",
+          "amount": 459,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1108",
+          "customer": "Customer 7",
+          "amount": 496,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1109",
+          "customer": "Customer 8",
+          "amount": 533,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1110",
+          "customer": "Customer 9",
+          "amount": 570,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1111",
+          "customer": "Customer 10",
+          "amount": 607,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1112",
+          "customer": "Customer 11",
+          "amount": 644,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1113",
+          "customer": "Customer 12",
+          "amount": 681,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1114",
+          "customer": "Customer 13",
+          "amount": 718,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1115",
+          "customer": "Customer 14",
+          "amount": 755,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1116",
+          "customer": "Customer 15",
+          "amount": 792,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1117",
+          "customer": "Customer 16",
+          "amount": 829,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1118",
+          "customer": "Customer 17",
+          "amount": 866,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1119",
+          "customer": "Customer 1",
+          "amount": 903,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1120",
+          "customer": "Customer 2",
+          "amount": 940,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1121",
+          "customer": "Customer 3",
+          "amount": 977,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1122",
+          "customer": "Customer 4",
+          "amount": 114,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1123",
+          "customer": "Customer 5",
+          "amount": 151,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1124",
+          "customer": "Customer 6",
+          "amount": 188,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1125",
+          "customer": "Customer 7",
+          "amount": 225,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1126",
+          "customer": "Customer 8",
+          "amount": 262,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1127",
+          "customer": "Customer 9",
+          "amount": 299,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1128",
+          "customer": "Customer 10",
+          "amount": 336,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1129",
+          "customer": "Customer 11",
+          "amount": 373,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1130",
+          "customer": "Customer 12",
+          "amount": 410,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1131",
+          "customer": "Customer 13",
+          "amount": 447,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1132",
+          "customer": "Customer 14",
+          "amount": 484,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1133",
+          "customer": "Customer 15",
+          "amount": 521,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1134",
+          "customer": "Customer 16",
+          "amount": 558,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1135",
+          "customer": "Customer 17",
+          "amount": 595,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1136",
+          "customer": "Customer 1",
+          "amount": 632,
+          "status": "pending"
+        },
+        {
+          "id": "ORD-1137",
+          "customer": "Customer 2",
+          "amount": 669,
+          "status": "refunded"
+        },
+        {
+          "id": "ORD-1138",
+          "customer": "Customer 3",
+          "amount": 706,
+          "status": "paid"
+        },
+        {
+          "id": "ORD-1139",
+          "customer": "Customer 4",
+          "amount": 743,
+          "status": "pending"
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "pl-intro",
+        "type": "markdown",
+        "props": {
+          "content": "A long table follows; it runs over more than one page."
+        }
+      },
+      {
+        "id": "pl-table",
+        "type": "table",
+        "dataset": "orders",
+        "title": "Orders"
+      },
+      {
+        "id": "pl-after",
+        "type": "markdown",
+        "props": {
+          "content": "Text after the table."
+        }
+      }
+    ]
+  }
+}
