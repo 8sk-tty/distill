@@ -1,9 +1,50 @@
-import type { ReactNode } from "react";
+// Mount point of the screen controls, inside the deck context (m4.md 3.5).
+import { useContext, useState, type ReactNode } from "react";
+import { SlidesControllerContext } from "../../renderer/slides-controller.ts";
+import { useSlidesDeck } from "../context.ts";
+import { clampSlide } from "../plan/index.ts";
+import { useFocusTrap } from "./focus-trap.ts";
+import { LiveRegion } from "./live.tsx";
+import { NotesPanel } from "./notes-panel.tsx";
+import { useOneEditForm } from "./one-edit-form.ts";
+import { Overview } from "./overview.tsx";
+import { Toolbar } from "./toolbar.tsx";
+import { useSlideKeys } from "./use-keys.ts";
 
-/**
- * Mount point of the screen controls, inside the deck context: toolbar, notes panel, keys and swipe,
- * overview, live region and the ARIA of the slide (m4.md 3.5).
- */
 export function SlidesUi(): ReactNode {
-  return null;
+  const controller = useContext(SlidesControllerContext);
+  const { count } = useSlidesDeck();
+  useSlideKeys(controller);
+  const [deck] = useState(
+    () => () => controller?.rootRef.current?.querySelector("[data-distill-slides]"),
+  );
+  useFocusTrap(controller?.presenting ?? false, deck);
+  useOneEditForm(deck);
+  const [barHeight, setBarHeight] = useState(0);
+  if (!controller) return null;
+  const index = clampSlide(controller.slide, count);
+  return (
+    <div data-distill-slides-ui="">
+      <Toolbar controller={controller} onHeight={setBarHeight} />
+      {controller.panels.notes ? (
+        <NotesPanel index={index} presenting={controller.presenting} barHeight={barHeight} />
+      ) : null}
+      {controller.panels.overview ? (
+        <Overview
+          index={index}
+          presenting={controller.presenting}
+          barHeight={barHeight}
+          onChoose={(slide) => {
+            // The slide first: the panel gives the focus to its button if it still holds it.
+            controller.rootRef.current
+              ?.querySelector<HTMLElement>("[data-distill-slide-box]")
+              ?.focus({ preventScroll: true });
+            controller.goToSlide(slide);
+            controller.setPanel("overview", false);
+          }}
+        />
+      ) : null}
+      <LiveRegion index={index} />
+    </div>
+  );
 }
