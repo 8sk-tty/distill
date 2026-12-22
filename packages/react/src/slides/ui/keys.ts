@@ -30,7 +30,7 @@ export interface KeyContext {
   tablist: boolean;
 }
 
-// The form's buttons count too: a move from them would drop the draft.
+// The form's buttons count too: keys inside an open form belong to it, changed or not.
 const EDITABLE =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-distill-edit-form]';
 const INTERACTIVE = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="radio"]';
