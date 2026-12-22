@@ -29,6 +29,7 @@ import { Scaled } from "./scaled.tsx";
 import { followTarget, type LateFollow } from "./follow-slide.ts";
 import { Slide } from "./slide.tsx";
 import { forgetUsedControl, usedControl } from "./switch-control.tsx";
+import { scopeOf } from "./ui/focus-scope.ts";
 import { SlidesUi } from "./ui/index.tsx";
 import { useSlideTables } from "./use-tables.ts";
 import { LateWatchers } from "./watch.tsx";
@@ -110,6 +111,12 @@ interface Sizes {
 
 const NO_SIZES: ReadonlyMap<string, number> = new Map();
 
+/** The focused element, if it is in the deck. */
+function focusIn(deck: Element | null): Element | undefined {
+  const focused = deck && scopeOf(deck).activeElement;
+  return focused && deck.contains(focused) ? focused : undefined;
+}
+
 export function SlidesDeck(): ReactNode {
   const ctx = useRenderContext();
   const internals = useInternals();
@@ -156,6 +163,11 @@ export function SlidesDeck(): ReactNode {
     key: string;
   }>();
   const current = sizes.inputs === inputs ? sizes : undefined;
+  const root = useRef<HTMLDivElement>(null);
+  /** Late heights asked for a new plan, which is not drawn yet. */
+  const lateAsked = useRef(false);
+  /** What had the focus in the deck when that plan was drawn, until its slide is shown. */
+  const held = useRef<{ element: Element; until?: number }>(undefined);
 
   // A custom block is not asked again (it may call the host) while nothing it reads has changed.
   const kept = useRef(newKept(0, messages, provisionalEdits));
@@ -221,7 +233,10 @@ export function SlidesDeck(): ReactNode {
     // oxlint-disable-next-line react/exhaustive-deps
   }, [ready, inputs, current, stored]);
 
-  if (draft && draft.missing.length === 0)
+  if (draft && draft.missing.length === 0) {
+    // Read while the old slide is still in the DOM.
+    const focused = lateAsked.current ? focusIn(root.current) : undefined;
+    held.current = focused && { element: focused };
     setStored({
       inputs,
       version: documentVersion,
@@ -230,6 +245,7 @@ export function SlidesDeck(): ReactNode {
       late: draft.late,
       key,
     });
+  }
 
   const onMeasured = useCallback(
     (measured: ReadonlyMap<string, number>, late: ReadonlySet<string>) => {
@@ -276,7 +292,6 @@ export function SlidesDeck(): ReactNode {
   // Clamped here only: `state.slide` is left as the host set it, except to follow a used control.
   const asked = controller?.slide ?? currentSlide(state.slide);
   const index = clampSlide(asked, count);
-  const root = useRef<HTMLDivElement>(null);
   const followedPlan = useRef<SlidePlan | undefined>(undefined);
   /** What the reader was on when late heights asked for a new plan, until that plan is drawn. */
   const lateAnchor = useRef<LateFollow & { key: string; epoch: number }>(undefined);
@@ -298,6 +313,7 @@ export function SlidesDeck(): ReactNode {
         key: shownKey!,
         epoch,
       };
+    lateAsked.current = true;
     setLateRevision((n) => n + 1);
   }, []);
   // After `setSlideCount` above: `goToSlide` clamps to it.
@@ -312,7 +328,10 @@ export function SlidesDeck(): ReactNode {
       use && replanned && !use.followed && state.switch[use.id] === use.candidate ? use : undefined;
     // Only for a plan that late heights alone asked for.
     const anchor = replanned ? lateAnchor.current : undefined;
-    if (replanned) lateAnchor.current = undefined;
+    if (replanned) {
+      lateAnchor.current = undefined;
+      lateAsked.current = false;
+    }
     const late =
       target !== "print" && anchor?.key === stored!.key && anchor.epoch === kept.current.epoch
         ? anchor
@@ -320,10 +339,28 @@ export function SlidesDeck(): ReactNode {
     const moved = followTarget(plan.slides, index, asked, live, late);
     // Against `asked`: a clamp that already draws that slide still has a number to report.
     if (moved !== undefined && moved !== asked) controller?.goToSlide(moved);
+    if (held.current) held.current.until ??= moved ?? index;
+    // A used switch gives the focus to its new control itself.
+    if (live?.focus) held.current = undefined;
     if (!use) return;
     // Kept while the new control is not drawn yet, so that it can take the focus.
     if (!live || moved === undefined || moved === index) forgetUsedControl(element);
     else use.followed = true;
+  }, [plan, index]);
+  // Focus that a late re-plan took out of the deck with its element goes to the stage, so that the
+  // keys keep working. Focus that is anywhere else by now stays there.
+  useIsomorphicLayoutEffect(() => {
+    const { element, until } = held.current ?? {};
+    const deck = root.current;
+    if (!element || !deck) return;
+    if (element.isConnected) {
+      if (index === until) held.current = undefined;
+      return;
+    }
+    held.current = undefined;
+    const focused = scopeOf(deck).activeElement;
+    if (focused && focused !== deck.ownerDocument.body) return;
+    deck.querySelector<HTMLElement>("[data-distill-slide-box]")?.focus({ preventScroll: true });
   }, [plan, index]);
   const numbers = sectionNumbers(document.root, mode, tier);
   const deck = useMemo<SlidesDeckValue | undefined>(

@@ -767,3 +767,49 @@ test("R9 a block known never to settle does not delay the measuring of another",
   );
   await expect(page.locator(SLIDE)).toContainText("候補Bの本文", { timeout: 1500 });
 });
+
+/** Two late blocks over linked paragraphs: the plan that follows them moves what slide 1 showed. */
+async function openLinked(page: Page) {
+  await setLateMs(page, 2500);
+  const linked = Array.from({ length: 14 }, (_, i) =>
+    markdown(`p${i}`, `[段落${i}](https://example.com/${i}):` + "あ".repeat(70)),
+  );
+  await open(page, doc(section("s", "長文", [slow, { ...slow, id: "slow2" }, ...linked])), {
+    readyTimeout: 1000,
+  });
+  await page.evaluate(() =>
+    (window as unknown as { __distillParent: Parent }).__distillParent.goToSlide(1),
+  );
+  await expect(page.locator('[data-distill-slide="1"]')).toBeVisible();
+}
+const replanned = (page: Page) =>
+  expect(page.locator('[data-distill-slide="1"]')).toHaveCount(0, { timeout: 15_000 });
+const shownSlide = async (page: Page) =>
+  Number(await page.locator(SLIDE).getAttribute("data-distill-slide"));
+
+test("R14 focus in the block that moved stays in the deck after a late re-plan", async ({
+  page,
+}) => {
+  await openLinked(page);
+  await page.locator(SLIDE).getByRole("link").first().focus();
+  await replanned(page);
+  await expect(page.locator("[data-distill-slide-box]")).toBeFocused();
+  const at = await shownSlide(page);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(`[data-distill-slide="${at + 1}"]`)).toBeVisible();
+});
+
+test("R14 a late re-plan leaves focus outside the deck alone", async ({ page }) => {
+  await openLinked(page);
+  await page.getByTestId("parent-rerender").focus();
+  await replanned(page);
+  await expect(page.getByTestId("parent-rerender")).toBeFocused();
+});
+
+test("R14 a late re-plan leaves focus on a toolbar button", async ({ page }) => {
+  await openLinked(page);
+  const notes = page.locator('[data-distill-slides-toggle="notes"]');
+  await notes.focus();
+  await replanned(page);
+  await expect(notes).toBeFocused();
+});
