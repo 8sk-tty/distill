@@ -1,0 +1,376 @@
+// The contract of the chart adapter seam (docs/design/v1/m6.md 3.1), with a plain-SVG adapter that is not Recharts
+// (test-only). The real chart block is mounted with `react-dom/client` on the small DOM of fake-dom.ts: it does no
+// layout and paints nothing, so what Recharts draws stays in e2e/tests/charts*.spec.ts and print*.spec.ts.
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { act, useEffect, type ReactNode } from "react";
+import type { Root } from "react-dom/client";
+import type { ChartAdapter, ChartAdapterProps } from "../src/blocks/chart/adapter.ts";
+import { Chart } from "../src/blocks/chart/index.tsx";
+import { ChartAdaptersContext } from "../src/blocks/chart/registry.ts";
+import { createFormatters, getMessages } from "../src/i18n/index.ts";
+import { BlockBoundary } from "../src/renderer/block-boundary.tsx";
+import { RenderContext } from "../src/renderer/context.ts";
+import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
+import { InternalsContext } from "../src/renderer/internals.ts";
+import type { Cell } from "@8sk-tty/distill-schema";
+import type { BlockComponentProps, DatasetState, SettleStatus, Target } from "../src/types.ts";
+import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
+import { monthColumns, monthRows } from "./chart-render-helper.tsx";
+import { installFakeDom, type FakeDom } from "./fake-dom.ts";
+
+let dom: FakeDom;
+let createRoot: typeof import("react-dom/client").createRoot;
+
+beforeAll(async () => {
+  dom = installFakeDom();
+  createRoot = (await import("react-dom/client")).createRoot;
+});
+afterAll(() => dom.restore());
+
+/** Every draw the fake adapter was given: its props, once per `onSettled`. */
+let draws: ChartAdapterProps[] = [];
+/** false: the adapter keeps its `onSettled` for the test to call. */
+let settlesItself = true;
+let reports: SettleStatus[] = [];
+let diagnostics: { code: string; message: string }[] = [];
+let caught: unknown[] = [];
+const roots: Root[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  draws = [];
+  settlesItself = true;
+  reports = [];
+  diagnostics = [];
+  caught = [];
+  dom.computed.colorScheme = "light";
+  dom.paint = () => "#336699";
+});
+
+function FakeChart(props: ChartAdapterProps) {
+  const { onSettled } = props;
+  // one draw = one `onSettled`, so the effect is keyed on it
+  useEffect(() => {
+    draws.push(props);
+    if (settlesItself) onSettled(props.rows.length === 0 ? "empty" : "success");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onSettled]);
+  return (
+    <svg width={props.width} height={props.height} data-fake-chart="">
+      {props.series.map((s) => (
+        <text key={s.key}>{s.label}</text>
+      ))}
+    </svg>
+  );
+}
+
+const fake = (more: Partial<ChartAdapter> = {}): ChartAdapter => ({
+  name: "fake-svg",
+  supports: () => true,
+  component: FakeChart,
+  ...more,
+});
+
+interface Options {
+  adapter?: ChartAdapter;
+  props?: Record<string, unknown>;
+  locale?: string;
+  target?: Target;
+  rows?: typeof monthRows;
+  snapshot?: boolean;
+  colorScheme?: "light" | "dark";
+  /** A different value mounts the chart anew. */
+  instance?: number;
+}
+
+const report = (d: { code: string; message: string }) => {
+  diagnostics.push(d);
+};
+const documentNode = {
+  meta: { title: "t" },
+  root: { status: "ok", block: { id: "c1" }, path: "root", children: [] },
+};
+const renderContext = { document: documentNode, report } as never;
+const data = (rows: typeof monthRows, print: boolean) =>
+  ({
+    kind: print ? "print" : "inline",
+    status: rows.length === 0 ? "empty" : "ready",
+    columns: monthColumns,
+    rows,
+    total: rows.length,
+    ...(print ? { omitted: 0, complete: true } : { sort: [], setSort: () => {} }),
+  }) as unknown as DatasetState;
+const datasets = new Map<string, DatasetState>();
+const blockProps = new Map<string, Record<string, unknown>>();
+
+function tree(o: Options): ReactNode {
+  const locale = o.locale ?? "en-US";
+  const target = o.target ?? "screen";
+  const rows = o.rows ?? monthRows;
+  // the frame keeps these objects between renders that change nothing; so does this
+  const dataKey = JSON.stringify([rows, target]);
+  if (!datasets.has(dataKey)) datasets.set(dataKey, data(rows, target === "print"));
+  const given = { chartType: "bar", x: "month", series: [{ field: "sales" }], ...o.props };
+  const propsKey = JSON.stringify(given);
+  if (!blockProps.has(propsKey)) blockProps.set(propsKey, given);
+  const props: BlockComponentProps<unknown> = {
+    block: { id: "c1", type: "chart", dataset: "d", props: blockProps.get(propsKey)! },
+    data: datasets.get(dataKey)!,
+    mode: "report",
+    target,
+    tier: target === "print" ? "print" : "wide",
+    format: createFormatters({ locale, meta: documentNode.meta as never }),
+    reportSettled: (status) => {
+      reports.push(status);
+    },
+  };
+  const internals = {
+    themeInput: { allowDocumentTheme: true, colorScheme: o.colorScheme },
+    dataPurpose: o.snapshot ? "snapshot" : target === "print" ? "print" : "screen",
+  } as never;
+  return (
+    <RenderContext.Provider value={renderContext}>
+      <InternalsContext.Provider value={internals}>
+        <BlockEnvironmentContext.Provider
+          value={{
+            width: { kind: "grid", span: 12 },
+            scrollElement: undefined,
+            messages: getMessages(locale),
+            ...ENV_V03_DEFAULTS,
+            hiddenSeries: ENV_V03_DEFAULTS.hiddenSeries,
+          }}
+        >
+          <ChartAdaptersContext.Provider value={adapters(o.adapter)}>
+            <BlockBoundary
+              resetKey={0}
+              onCatch={(error) => caught.push(error)}
+              fallback={<p data-block-fallback="">fallback</p>}
+            >
+              <Chart key={o.instance ?? 0} {...props} />
+            </BlockBoundary>
+            <p data-sibling="">sibling</p>
+          </ChartAdaptersContext.Provider>
+        </BlockEnvironmentContext.Provider>
+      </InternalsContext.Provider>
+    </RenderContext.Provider>
+  );
+}
+
+const lists = new Map<ChartAdapter, ChartAdapter[]>();
+const defaultAdapter = fake();
+function adapters(adapter: ChartAdapter = defaultAdapter): ChartAdapter[] {
+  if (!lists.has(adapter)) lists.set(adapter, [adapter]);
+  return lists.get(adapter)!;
+}
+
+function mount(o: Options = {}) {
+  const container = dom.document.createElement("div");
+  container.setAttribute("class", "ds-root");
+  dom.document.body.appendChild(container);
+  // React logs every caught error; the tests assert on `caught` instead
+  const root = createRoot(container as unknown as Element, { onCaughtError: () => {} });
+  roots.push(root);
+  act(() => root.render(tree(o)));
+  return {
+    update: (next: Options) => act(() => root.render(tree(next))),
+    has: (attribute: string) => container.find((el) => el.hasAttribute(attribute)).length > 0,
+    settled: () =>
+      container
+        .find((el) => el.hasAttribute("data-distill-chart"))[0]
+        ?.getAttribute("data-distill-settled") ?? undefined,
+    text: () => container.textContent,
+  };
+}
+
+const last = () => draws.at(-1)!;
+
+describe("one draw, one settle", () => {
+  test("a draw settles once; a re-render that changes nothing starts no new one", () => {
+    const view = mount();
+    expect(view.has("data-fake-chart")).toBe(true);
+    view.update({});
+    view.update({});
+    expect(draws).toHaveLength(1);
+    expect(view.settled()).toBe("success");
+    expect(new Set(reports)).toEqual(new Set(["success"]));
+  });
+
+  test("a locale change starts a new draw with new format functions and number text", () => {
+    const view = mount({ locale: "en-US" });
+    view.update({ locale: "de-DE" });
+    expect(draws).toHaveLength(2);
+    const [first, second] = draws as [ChartAdapterProps, ChartAdapterProps];
+    expect(second.onSettled).not.toBe(first.onSettled);
+    expect(second.formatNumber).not.toBe(first.formatNumber);
+    expect([first.formatNumber(1234.5), second.formatNumber(1234.5)]).toEqual([
+      "1,234.5",
+      "1.234,5",
+    ]);
+    expect(second.x.format("2026-01-01" as Cell)).not.toBe(first.x.format("2026-01-01" as Cell));
+    expect(view.settled()).toBe("success");
+  });
+
+  test("a late settle of draw 1 does not mark draw 2 settled", () => {
+    settlesItself = false;
+    const view = mount({ locale: "en-US" });
+    view.update({ locale: "de-DE" });
+    expect(draws).toHaveLength(2);
+    act(() => draws[0]!.onSettled("success"));
+    expect(view.settled()).toBeUndefined();
+    expect(reports).toEqual([]);
+    act(() => draws[1]!.onSettled("success"));
+    expect(view.settled()).toBe("success");
+    act(() => draws[0]!.onSettled("error"));
+    expect(view.settled()).toBe("success");
+  });
+
+  test("print always settles: a drawn chart, and no rows (nothing to mount)", () => {
+    expect(mount({ target: "print" }).settled()).toBe("success");
+    expect(last().animate).toBe(false);
+    expect(last().colorScheme).toBe("light");
+    expect(mount({ target: "print", rows: [] }).settled()).toBe("empty");
+  });
+});
+
+describe("a failing adapter", () => {
+  test("a throw shows the block fallback, reports chart_adapter_error and leaves the document", () => {
+    const boom = new Error("boom");
+    const adapter = fake({
+      component: () => {
+        throw boom;
+      },
+    });
+    const view = mount({ adapter });
+    expect(view.has("data-block-fallback")).toBe(true);
+    expect(view.has("data-sibling")).toBe(true);
+    expect(caught).toEqual([boom]);
+    expect(diagnostics.map((d) => d.code)).toContain("chart_adapter_error");
+    expect(diagnostics[0]?.message).toContain('"fake-svg"');
+  });
+
+  test("an option the adapter cannot draw is reported by name, and the chart is still drawn", () => {
+    const view = mount({
+      adapter: fake({ supportsOption: (name) => name !== "referenceLines" }),
+      props: { referenceLines: [{ value: 11 }] },
+    });
+    expect(view.settled()).toBe("success");
+    expect(diagnostics.map((d) => d.code)).toEqual(["chart_option_unsupported"]);
+    expect(diagnostics[0]?.message).toContain('"referenceLines"');
+    expect(diagnostics[0]?.message).toContain('"fake-svg"');
+  });
+});
+
+describe("colours and colour scheme", () => {
+  test("theme colours are always passed, without resolvedColor for an adapter that reads variables", () => {
+    mount({ props: { chartType: "pie", series: [{ field: "sales" }] } });
+    expect(last().themeColors.positive).toEqual({ color: "var(--ds-positive)" });
+    expect(last().themeColors.negative).toEqual({ color: "var(--ds-negative)" });
+    expect(last().series[0]?.resolvedColor).toBeUndefined();
+    expect(last().slices?.map((s) => s.style)).toEqual([{}, {}, {}]);
+  });
+
+  test("needsResolvedColor: series, reference lines and theme colours carry #rrggbb", () => {
+    mount({
+      adapter: fake({ needsResolvedColor: true }),
+      props: { referenceLines: [{ value: 11 }] },
+    });
+    expect(draws).toHaveLength(1);
+    expect(last().series[0]?.resolvedColor).toBe("#336699");
+    expect(last().marks.referenceLines[0]?.resolvedColor).toBe("#336699");
+    expect(last().themeColors.mutedFg.resolvedColor).toBe("#336699");
+  });
+
+  test("needsResolvedColor: a colour that cannot be resolved → not mounted, fallback, error, chart_adapter_error", () => {
+    dom.paint = () => "color(unknown)";
+    const view = mount({ adapter: fake({ needsResolvedColor: true }) });
+    expect(draws).toEqual([]);
+    expect(view.has("data-fake-chart")).toBe(false);
+    expect(view.settled()).toBe("error");
+    expect(reports).toContain("error");
+    expect(diagnostics.map((d) => d.code)).toContain("chart_adapter_error");
+  });
+
+  test("heatmap: fg, bg and the first series colour are resolved for every adapter", () => {
+    mount({ props: { chartType: "heatmap" } });
+    expect(last().themeColors.fg.resolvedColor).toBe("#336699");
+    expect(last().themeColors.bg.resolvedColor).toBe("#336699");
+    expect(last().series[0]?.resolvedColor).toBe("#336699");
+    expect(last().themeColors.card.resolvedColor).toBeUndefined();
+  });
+
+  test("without a colorScheme prop the root's computed color-scheme is followed, for every adapter", () => {
+    const view = mount();
+    expect(last().colorScheme).toBe("light");
+    dom.computed.colorScheme = "dark";
+    act(() => dom.mutate());
+    expect(last().colorScheme).toBe("dark");
+    expect(draws).toHaveLength(2);
+    expect(view.settled()).toBe("success");
+  });
+
+  test("the prop wins over the computed value", () => {
+    dom.computed.colorScheme = "dark";
+    mount({ colorScheme: "light" });
+    expect(last().colorScheme).toBe("light");
+  });
+
+  test("needsResolvedColor: an ancestor change re-reads; the same colours start no new draw", () => {
+    mount({ adapter: fake({ needsResolvedColor: true }) });
+    act(() => dom.mutate());
+    expect(draws).toHaveLength(1);
+    dom.paint = () => "#000001";
+    act(() => dom.mutate());
+    expect(draws).toHaveLength(2);
+    expect(last().series[0]?.resolvedColor).toBe("#000001");
+  });
+
+  test("beforeprint: the light reading taken on screen is passed, nothing is read again", () => {
+    dom.computed.colorScheme = "dark";
+    dom.paint = () => "#102030";
+    const adapter = fake({ needsResolvedColor: true });
+    const view = mount({ adapter });
+    expect(last().colorScheme).toBe("dark");
+    dom.paint = () => "#ffffff";
+    view.update({ adapter, target: "print", snapshot: true });
+    expect(last().target).toBe("print");
+    expect(last().colorScheme).toBe("light");
+    expect(last().series[0]?.resolvedColor).toBe("#102030");
+    expect(view.settled()).toBe("success");
+  });
+
+  test("beforeprint: a chart the print tree mounts anew gets the prepared reading too", () => {
+    dom.paint = () => "#102030";
+    const adapter = fake({ needsResolvedColor: true });
+    const view = mount({ adapter });
+    dom.paint = () => "#ffffff";
+    view.update({ adapter, target: "print", snapshot: true, instance: 1 });
+    expect(last().target).toBe("print");
+    expect(last().series[0]?.resolvedColor).toBe("#102030");
+    expect(view.settled()).toBe("success");
+    expect(diagnostics).toEqual([]);
+  });
+
+  test("beforeprint with no prepared reading → fallback, chart_adapter_error", () => {
+    const view = mount({
+      adapter: fake({ needsResolvedColor: true }),
+      target: "print",
+      snapshot: true,
+    });
+    expect(draws).toEqual([]);
+    expect(view.settled()).toBe("error");
+    expect(diagnostics.map((d) => d.code)).toContain("chart_adapter_error");
+  });
+});
+
+describe("series-less annotation", () => {
+  test("hangs on an axis that is drawn (the plan's anchorAxis)", () => {
+    mount({
+      props: {
+        series: [{ field: "sales", axis: "secondary" }],
+        annotations: [{ x: "2026-02-01", text: "note" }],
+      },
+    });
+    expect(last().marks.anchorAxis).toBe("secondary");
+    expect(last().marks.annotations[0]?.axis).toBe("secondary");
+  });
+});

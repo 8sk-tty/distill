@@ -6,17 +6,27 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } f
 import { allColumnsOf } from "../../data/columns.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
+import { InternalsContext } from "../../renderer/internals.ts";
+import { resolveRootTheme } from "../../theme/index.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
-import type { BlockComponentProps } from "../../types.ts";
+import type { BlockComponentProps, RendererDiagnosticCode } from "../../types.ts";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
-import type { ChartAdapterProps, ChartMarks, ChartOptions, ResolvedField } from "./adapter.ts";
+import type {
+  ChartAdapterProps,
+  ChartMarks,
+  ChartOptions,
+  ChartThemeColors,
+  ResolvedField,
+} from "./adapter.ts";
+import { AdapterBoundary } from "./adapter-boundary.tsx";
 import { AnnotationList } from "./annotation-list.tsx";
 import { chartAltText } from "./alt.ts";
 import { CentredPlot } from "./centred-plot.tsx";
 import { THEME_COLORS, TONE_COLOR } from "./colors.ts";
 import { drawKey, useDraw } from "./draw.ts";
 import { valueFormat, xFormat } from "./fields.ts";
+import { useChartColors } from "./use-chart-colors.ts";
 import { ChartLegend, type LegendItem } from "./legend.tsx";
 import { isAllHidden, toggleHidden } from "./legend-logic.ts";
 import { buildPieSlices, pieSkippedDiagnostic, pieStateDiagnostics } from "./pie-logic.ts";
@@ -78,6 +88,10 @@ const EXTRA_FIELDS = [
   "totalFlag",
   "percentField",
 ] as const;
+
+// TODO(parent): add the two codes to `RendererDiagnosticCode` (types.ts is owned by another task) and drop the casts.
+const ADAPTER_ERROR = "chart_adapter_error" as RendererDiagnosticCode;
+const OPTION_UNSUPPORTED = "chart_option_unsupported" as RendererDiagnosticCode;
 
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
@@ -241,20 +255,74 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const printSize = target === "print" ? printChartSize(width) : undefined;
   const size = printSize ?? measured;
 
+  // Colours and colour scheme. The inputs of the theme are optional: a block rendered on its own has none.
+  const internals = useContext(InternalsContext);
+  const themeInput = internals?.themeInput;
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const series = (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => ({
+    ...field,
+    color: seriesColor(i, colorCount),
+    hidden: hidden.includes(field.key),
+    style: {},
+  }));
+  const slices = isPie
+    ? pie.slices.map((sl) => ({ ...sl, color: seriesColor(sl.colorIndex, colorCount), style: {} }))
+    : undefined;
+  const needsColors = adapter?.needsResolvedColor === true;
+  // A heatmap picks each cell's text colour by contrast, so every adapter gets these three as numbers.
+  const contrastColors = cp.chartType === "heatmap";
+  const toResolve =
+    decision.view !== "chart"
+      ? []
+      : needsColors
+        ? [
+            ...series.map((sr) => sr.color),
+            ...(slices ?? []).map((sl) => sl.color),
+            ...marks.referenceLines.map((l) => l.color),
+            ...Object.values(THEME_COLORS).map((t) => t.color),
+          ]
+        : contrastColors
+          ? [
+              THEME_COLORS.fg.color,
+              THEME_COLORS.bg.color,
+              ...series.slice(0, 1).map((sr) => sr.color),
+            ]
+          : [];
+  const screenTheme = themeInput && resolveRootTheme({ ...themeInput, target: "screen" });
+  const snapshot = internals?.dataPurpose === "snapshot";
+  const { colorScheme, resolved } = useChartColors({
+    host,
+    setting: screenTheme?.colorScheme,
+    print: target === "print",
+    snapshot,
+    colors: [...new Set(toResolve)],
+    themeKey: JSON.stringify([themeInput, palette]),
+    printStyle: themeInput ? resolveRootTheme({ ...themeInput, target: "print" }).style : {},
+  });
+  // No mount without the colours; with one that cannot be resolved (or none prepared for Ctrl+P), the fallback.
+  const colorsPending = toResolve.length > 0 && resolved === undefined;
+  const colorsFailed =
+    needsColors && resolved !== undefined && toResolve.some((css) => resolved[css] === null);
+  const painted = <T extends { color: string }>(item: T): T & { resolvedColor?: string } => {
+    const hex = resolved?.[item.color];
+    return typeof hex === "string" ? { ...item, resolvedColor: hex } : item;
+  };
+
   let drawProps: Omit<ChartAdapterProps, "onSettled"> | undefined;
-  if (decision.view === "chart" && !waitingForMotion && size !== undefined) {
+  if (
+    decision.view === "chart" &&
+    !waitingForMotion &&
+    !colorsFailed &&
+    !colorsPending &&
+    size !== undefined
+  ) {
     const { referenceLines: _lines, annotations: _notes, ...options } = cp;
     drawProps = {
       blockId,
       chartType: cp.chartType,
       x,
       // pie / donut: only the first series.
-      series: (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => ({
-        ...field,
-        color: seriesColor(i, colorCount),
-        hidden: hidden.includes(field.key),
-        style: {},
-      })),
+      series: series.map(painted),
       extra,
       options: {
         ...(block.props as Record<string, unknown>),
@@ -262,18 +330,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
         referenceLines: undefined,
         annotations: undefined,
       } as ChartOptions,
-      marks,
-      ...(isPie
-        ? {
-            slices: pie.slices.map((sl) => ({
-              ...sl,
-              color: seriesColor(sl.colorIndex, colorCount),
-              style: {},
-            })),
-          }
-        : {}),
+      marks: { ...marks, referenceLines: marks.referenceLines.map(painted) },
+      ...(slices !== undefined ? { slices: slices.map(painted) } : {}),
       colorCount,
-      themeColors: THEME_COLORS,
+      themeColors: Object.fromEntries(
+        Object.entries(THEME_COLORS).map(([name, color]) => [name, painted(color)]),
+      ) as unknown as ChartThemeColors,
       stacked: cp.stacked,
       rows: sourceRows,
       axisFormat: {
@@ -287,10 +349,46 @@ export function Chart(props: BlockComponentProps<unknown>) {
       target,
       tier,
       animate,
-      colorScheme: "light",
+      colorScheme,
       labels: { empty: messages.empty, noValue: formatNumber(null) },
     };
   }
+
+  // What the document asks for and this adapter cannot draw: reported, then drawn without it.
+  const usedOptions = [
+    ...(marks.referenceLines.length > 0 ? ["referenceLines"] : []),
+    ...(marks.annotations.length > 0 ? ["annotations"] : []),
+    ...(cp.axes !== undefined && Object.keys(cp.axes).length > 0 ? ["axes"] : []),
+    ...(cp.stacked ? ["stacked"] : []),
+  ];
+  const unsupported =
+    decision.view === "chart" && adapter?.supportsOption !== undefined
+      ? usedOptions.filter((name) => adapter.supportsOption?.(name) === false)
+      : [];
+  const adapterName = adapter?.name ?? "";
+  const unsupportedKey = JSON.stringify(unsupported);
+  useEffect(() => {
+    for (const name of JSON.parse(unsupportedKey) as string[])
+      diagnose({
+        code: OPTION_UNSUPPORTED,
+        field: ["props", name],
+        message: `The chart adapter "${adapterName}" cannot draw the option "${name}".`,
+      });
+  }, [unsupportedKey, adapterName, diagnose]);
+  const adapterError = {
+    code: ADAPTER_ERROR,
+    field: ["props"],
+    message: `The chart adapter "${adapterName}" could not draw this chart.`,
+  };
+  const reportAdapterError = () => diagnose(adapterError);
+  useEffect(() => {
+    if (colorsFailed)
+      diagnose({
+        code: ADAPTER_ERROR,
+        field: ["props"],
+        message: `The chart adapter "${adapterName}" could not resolve its colours.`,
+      });
+  }, [colorsFailed, adapterName, diagnose]);
 
   const { draw, status: drawnStatus } = useDraw(
     drawProps === undefined ? undefined : drawKey(drawProps),
@@ -305,9 +403,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // objects (width, data) on re-render and then resets the block to "unsettled" (useBlockSettle compares them with
   // Object.is) although nothing visible changed. No state is set here, so this cannot loop.
   // oxlint-disable react/exhaustive-deps -- the frame's inputs are listed so that the status is sent again for them
+  const status = decision.settle ?? (colorsFailed ? "error" : drawnStatus);
   useEffect(() => {
-    if (decision.settle !== undefined) reportRef.current(decision.settle);
-    else if (drawnStatus !== undefined) reportRef.current(drawnStatus);
+    if (status !== undefined) reportRef.current(status);
   }, [
     data,
     width,
@@ -317,17 +415,15 @@ export function Chart(props: BlockComponentProps<unknown>) {
     tier,
     hidden,
     colorCount,
-    drawnStatus,
+    status,
     draw,
     reportSettled,
-    decision.settle,
   ]);
   // oxlint-enable react/exhaustive-deps
 
-  const settledAttr = decision.settle ?? drawnStatus;
   const rootProps = {
     "data-distill-chart": cp.chartType,
-    "data-distill-settled": settledAttr,
+    "data-distill-settled": status,
     // A flex column of the frame's full height: the card grows with it and the plot takes what is left (plot-box.tsx).
     // `height: 100%` resolves only when the frame's content area has a definite height (a grid cell that is
     // stretched, `--ds-block-min-height`); in flow, in a report and in print it is auto, so nothing changes there.
@@ -394,6 +490,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
         blockId={block.id}
       />
     );
+  } else if (colorsFailed) {
+    body = <Fallback kind="render-error" message={messages.error} blockId={block.id} />;
   } else if (decision.view === "empty") {
     body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>;
   } else if (decision.view === "all-hidden") {
@@ -427,7 +525,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
         measureRef={setMeasureElement}
       >
         {Adapter !== undefined && drawProps !== undefined && draw !== undefined && (
-          <Adapter {...drawProps} onSettled={draw.onSettled} />
+          <AdapterBoundary onThrow={reportAdapterError}>
+            <Adapter {...drawProps} onSettled={draw.onSettled} />
+          </AdapterBoundary>
         )}
       </PlotBox>
     );
@@ -458,7 +558,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   }
 
   return (
-    <div {...rootProps}>
+    <div ref={setHost} {...rootProps}>
       <Card title={block.title} description={presentText(block.description)}>
         {body}
       </Card>
