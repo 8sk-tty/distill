@@ -257,3 +257,46 @@ test("a candidate chosen by the host keeps the slide number", async ({ page }) =
   await settled(page);
   expect((await changes(page)).length).toBe(before);
 });
+
+// R3: a host that sets its own slide when it takes a pick wins. A deck of charts plans again with
+// nothing to measure; one of texts measures first.
+const chartBlock = (id: string) => ({
+  id,
+  type: "chart",
+  title: id,
+  dataset: "d",
+  props: { chartType: "bar", x: "k", series: [{ field: "v", label: "v" }] },
+});
+const DATA = {
+  d: {
+    type: "inline",
+    columns: [
+      { key: "k", type: "string" },
+      { key: "v", type: "number" },
+    ],
+    rows: [{ k: "a", v: 1 }],
+  },
+};
+for (const [name, block] of [
+  ["charts", chartBlock],
+  ["texts", (id: string) => markdown(id, `${id} の本文`, { title: id })],
+] as const) {
+  test(`a host's own slide wins over following the control (${name})`, async ({ page }) => {
+    const body = doc(section("intro", "はじめ", [block("i")]), {
+      id: "sw",
+      type: "switch",
+      title: "表示",
+      children: [section("s", "章の候補", [block("a")]), { ...block("b"), title: "B" }],
+    });
+    await open(page, { ...body, datasets: DATA }, { resetSlide: "1" });
+    await setState(page, { switch: { sw: "b" }, slide: 1 });
+    await expect(page.locator('[data-distill-slide="1"]')).toBeVisible();
+    await settled(page);
+    await page.locator(SLIDE).getByRole("tab", { name: "章の候補" }).click();
+    await expect(page.locator('[data-distill-slide="0"]')).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.locator('[data-distill-slide="0"]')).toBeVisible();
+    // Only the pick: the deck asks for no other slide after it.
+    expect(await changes(page)).toHaveLength(1);
+  });
+}

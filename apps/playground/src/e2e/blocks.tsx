@@ -11,6 +11,11 @@ function Throws(_props: BlockComponentProps<z.output<typeof noProps>>): never {
 
 function NeverSettles({ block }: BlockComponentProps<z.output<typeof noProps>>) {
   // An async block must call `reportSettled`; this one never does.
+  // A host is asked again for every mount: `window.__distillNeverMounts` counts them.
+  useEffect(() => {
+    const seen = window as { __distillNeverMounts?: number };
+    seen.__distillNeverMounts = (seen.__distillNeverMounts ?? 0) + 1;
+  }, []);
   return <p data-testid={`never-settles-${block.id}`}>まだ読み込み中のブロック</p>;
 }
 
