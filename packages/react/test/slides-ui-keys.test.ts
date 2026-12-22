@@ -38,9 +38,7 @@ describe("keyAction", () => {
   });
 
   test("leaves typing, shortcuts, handled events and compositions alone", () => {
-    expect(
-      keyAction(press("ArrowRight"), { editable: true, interactive: false }),
-    ).toBeUndefined();
+    expect(keyAction(press("ArrowRight"), { editable: true, interactive: false })).toBeUndefined();
     for (const extra of [
       { ctrlKey: true },
       { metaKey: true },

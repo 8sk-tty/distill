@@ -5,6 +5,7 @@ import { useSlidesDeck } from "../context.ts";
 import { clampSlide } from "../plan/index.ts";
 import { useFocusTrap } from "./focus-trap.ts";
 import { LiveRegion } from "./live.tsx";
+import { NotesPanel } from "./notes-panel.tsx";
 import { Toolbar } from "./toolbar.tsx";
 import { useSlideKeys } from "./use-keys.ts";
 
@@ -17,10 +18,14 @@ export function SlidesUi(): ReactNode {
   );
   useFocusTrap(controller?.presenting ?? false, deck);
   if (!controller) return null;
+  const index = clampSlide(controller.slide, count);
   return (
     <div data-distill-slides-ui="">
       <Toolbar controller={controller} />
-      <LiveRegion index={clampSlide(controller.slide, count)} />
+      {controller.panels.notes ? (
+        <NotesPanel index={index} presenting={controller.presenting} />
+      ) : null}
+      <LiveRegion index={index} />
     </div>
   );
 }

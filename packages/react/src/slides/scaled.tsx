@@ -8,6 +8,16 @@ import { clampSlide } from "./plan/index.ts";
 import { SLIDE_HEIGHT_PX, SLIDE_WIDTH_PX } from "./slide.tsx";
 import { slideTitle } from "./titles.ts";
 import { useSwipe } from "./ui/swipe.ts";
+import { EditEnvironment } from "./ui/edit-environment.tsx";
+
+// An open edit form is taller than its place on the fixed-size slide. Nothing between it and the
+// stage clips meanwhile (no scroll offset to undo afterwards), and its item lies over the others.
+const EDITING = [
+  "ds:[&:has([data-distill-edit-form])]:overflow-visible!",
+  "ds:[&_:has([data-distill-edit-form])]:overflow-visible!",
+  "ds:[&_[data-distill-slide-item]:has([data-distill-edit-form])]:z-10",
+  "ds:[&_[data-distill-slide-item]:has([data-distill-edit-form])]:bg-(--ds-bg)",
+].join(" ");
 
 /**
  * The place of the slide on screen: scaled to its width at 16:9, or, while presenting, a fixed layer
@@ -51,7 +61,7 @@ export function Scaled({ children }: { children: ReactNode }): ReactNode {
   return (
     <div
       ref={setBox}
-      className={presenting ? undefined : "ds:border ds:border-border"}
+      className={presenting ? undefined : `ds:border ds:border-border ${EDITING}`}
       role="group"
       aria-roledescription={messages.slideRoleDescription}
       aria-label={interpolate(title ? messages.slideLabel : messages.slideLabelUntitled, {
@@ -90,7 +100,7 @@ export function Scaled({ children }: { children: ReactNode }): ReactNode {
           transformOrigin: "top left",
         }}
       >
-        {children}
+        <EditEnvironment>{children}</EditEnvironment>
       </div>
     </div>
   );

@@ -1,0 +1,80 @@
+import type { OkBlockNode } from "@8sk-tty/distill-schema";
+import type { ReactNode } from "react";
+import { InsightDetails } from "../../blocks/insight/index.tsx";
+import { useRenderContext } from "../../renderer/context.ts";
+import { useEditSlot } from "../../renderer/edit-slot.tsx";
+import { useSlidesDeck } from "../context.ts";
+import { EditEnvironment } from "./edit-environment.tsx";
+import { slideNotes } from "./notes.ts";
+
+type InsightProps = Parameters<typeof InsightDetails>[0];
+
+/** The highlights and concerns of one insight, edited here while not presenting (m3.md 3.17). */
+function InsightNotes({ node }: { node: OkBlockNode }): ReactNode {
+  const { messages, target } = useRenderContext();
+  const slot = useEditSlot(node);
+  const props = {
+    ...(node.block as { props: object }).props,
+    ...slot.propsOverride,
+  } as Pick<InsightProps, "highlights" | "concerns"> & { format?: string };
+  if (!props.highlights?.length && !props.concerns?.length && !slot.replaceContent) return null;
+  return (
+    // The edit button is shown: a panel has no block to hover.
+    <div className="ds:[&_[data-distill-edit-actions]]:opacity-100">
+      {slot.actions}
+      {slot.replaceContent ?? (
+        <InsightDetails
+          highlights={props.highlights}
+          concerns={props.concerns}
+          messages={messages}
+          markdown={props.format === "markdown"}
+          target={target}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Below the slide; over it while presenting. Notes are plain text: never HTML, never markdown. */
+export function NotesPanel({
+  index,
+  presenting,
+}: {
+  index: number;
+  presenting: boolean;
+}): ReactNode {
+  const { document, state, messages } = useRenderContext();
+  const { plan } = useSlidesDeck();
+  const { paragraphs, insights } = slideNotes(document.root, plan.slides[index]!, state.switch);
+  return (
+    <section
+      aria-label={messages.slideNotes}
+      tabIndex={0}
+      data-distill-slide-notes=""
+      className="ds:mt-2 ds:grid ds:gap-2 ds:overflow-y-auto ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-3 ds:text-fg"
+      // Above the overlay and clear of the controls at its bottom.
+      style={
+        presenting
+          ? {
+              position: "fixed",
+              insetInline: 8,
+              bottom: 64,
+              maxHeight: "40vh",
+              zIndex: 2147483001,
+            }
+          : undefined
+      }
+    >
+      {paragraphs.map((paragraph) => (
+        <p key={paragraph.key} dir="auto" className="ds:m-0 ds:wrap-anywhere">
+          {paragraph.text}
+        </p>
+      ))}
+      <EditEnvironment>
+        {insights.map((node) => (
+          <InsightNotes key={node.path} node={node} />
+        ))}
+      </EditEnvironment>
+    </section>
+  );
+}

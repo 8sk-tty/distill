@@ -25,7 +25,9 @@ const DOC = {
     id: "root",
     type: "grid",
     children: [
-      section("s1", "概要", [markdown("m1", "一枚目")], { notes: "一行目のノート\n二行目のノート" }),
+      section("s1", "概要", [markdown("m1", "一枚目")], {
+        notes: "一行目のノート\n二行目のノート",
+      }),
       section(
         "s2",
         "考察",
@@ -170,7 +172,9 @@ test("the button and F present and stop, and each change is reported once", asyn
   expect(await changes(page)).toEqual([true, false, true, false]);
 });
 
-test("without fullscreen the handle presents as a fixed overlay and Esc stops", async ({ page }) => {
+test("without fullscreen the handle presents as a fixed overlay and Esc stops", async ({
+  page,
+}) => {
   await stubFullscreen(page);
   await open(page);
   await page.evaluate(() => (window as unknown as Win).__distillParent.startPresenting());
@@ -327,4 +331,121 @@ test.describe("on a phone", () => {
     expect(Math.abs(slide.x + slide.width / 2 - 333.5)).toBeLessThanOrEqual(1);
     await expect(page.locator(`${STAGE} [data-distill-slide]`)).toHaveCount(1);
   });
+});
+
+const notesPanel = (page: Page) => page.locator("[data-distill-slide-notes]");
+const stopHandle = (page: Page) =>
+  page.evaluate(() => (window as unknown as Win).__distillParent.stopPresenting());
+const goTo = async (page: Page, index: number) => {
+  await page.evaluate((at) => (window as unknown as Win).__distillParent.goToSlide(at), index);
+  await slideIs(page, index);
+};
+
+test("the notes panel shows the section notes as plain text, then the insight lists", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(notesPanel(page)).toHaveCount(0);
+  await button(page, "ノート").click();
+  await expect(notesPanel(page).locator("p")).toHaveText(["一行目のノート", "二行目のノート"]);
+  await goTo(page, 1);
+  await expect(notesPanel(page).locator("p").first()).toHaveText("<b>タグは文字のまま</b>");
+  await expect(notesPanel(page).locator("b")).toHaveCount(0);
+  await expect(notesPanel(page).locator("[data-distill-insight-list] li")).toContainText([
+    "良い点の文章",
+    "懸念の文章",
+  ]);
+  await expect(stage(page)).not.toContainText("良い点の文章");
+});
+
+test("Esc closes the notes panel before it stops presenting", async ({ page }) => {
+  await stubFullscreen(page);
+  await open(page);
+  await present(page);
+  await page.keyboard.press("n");
+  await expect(notesPanel(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(notesPanel(page)).toHaveCount(0);
+  await expect(presenting(page)).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(presenting(page)).toHaveCount(0);
+});
+
+test("leaving native fullscreen with notes open closes them and goes on presenting", async ({
+  page,
+}) => {
+  await open(page);
+  await button(page, "発表").click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await page.keyboard.press("n");
+  await expect(notesPanel(page)).toBeVisible();
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(notesPanel(page)).toHaveCount(0);
+  await expect(presenting(page)).toHaveCount(1);
+  await stopHandle(page);
+});
+
+const editButton = "[data-distill-edit-button]";
+const form = "[data-distill-edit-form]";
+
+test("the insight summary and a callout are edited on the slide, the lists in the notes", async ({
+  page,
+}) => {
+  await open(page, {}, "&editable=1");
+  await goTo(page, 1);
+  await stage(page).locator(editButton).click();
+  const save = stage(page).locator("[data-distill-edit-save]");
+  await stage(page).locator(`${form} textarea`).first().fill("直した要約");
+  // The form is taller than its place on the slide: nothing of it may be clipped away.
+  await save.scrollIntoViewIfNeeded();
+  const hit = await save.evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+  expect(hit).toBe(true);
+  await save.click();
+  await expect(stage(page)).toContainText("直した要約");
+  await expect(stage(page).locator(form)).toHaveCount(0);
+  // The slide is where it was: the heading did not scroll out of the clipped stage.
+  const top = (await stage(page).boundingBox())!.y;
+  expect((await stage(page).locator("h2").boundingBox())!.y).toBeGreaterThan(top);
+
+  await button(page, "ノート").click();
+  await notesPanel(page).locator(editButton).click();
+  await notesPanel(page).locator(`${form} textarea`).nth(1).fill("直した良い点");
+  await notesPanel(page).locator("[data-distill-edit-save]").click();
+  await expect(notesPanel(page)).toContainText("直した良い点");
+  await expect(notesPanel(page).locator(form)).toHaveCount(0);
+
+  await goTo(page, 2);
+  await stage(page).locator(editButton).click();
+  await stage(page).locator(`${form} textarea`).fill("直したコールアウト");
+  await stage(page).locator("[data-distill-edit-save]").click();
+  await expect(stage(page)).toContainText("直したコールアウト");
+});
+
+test("a confirmed edit plans the deck again", async ({ page }) => {
+  await open(page, {}, "&editable=1");
+  await goTo(page, 2);
+  const deck = page.locator("[data-distill-slides]");
+  await expect(deck).toHaveAttribute("data-distill-slides", String(COUNT));
+  await stage(page).locator(editButton).click();
+  const long = Array.from({ length: 60 }, (_, i) => `長い本文の ${i + 1} 行目`).join("\n\n");
+  await stage(page).locator(`${form} textarea`).fill(long);
+  await stage(page).locator("[data-distill-edit-save]").click();
+  await expect(stage(page).locator(form)).toHaveCount(0);
+  await expect(stage(page).locator("[data-distill-slide-overflow]")).toBeVisible();
+});
+
+test("there is no edit UI while presenting", async ({ page }) => {
+  await stubFullscreen(page);
+  await open(page, {}, "&editable=1");
+  await goTo(page, 1);
+  await button(page, "ノート").click();
+  await expect(page.locator(editButton)).toHaveCount(2);
+  await present(page);
+  await expect(page.locator(editButton)).toHaveCount(0);
+  await expect(notesPanel(page)).toContainText("良い点の文章");
+  await goTo(page, 2);
+  await expect(page.locator(editButton)).toHaveCount(0);
 });
