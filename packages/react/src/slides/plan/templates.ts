@@ -9,7 +9,16 @@ import {
   GAP_PX,
 } from "./constants.ts";
 import { Pager } from "./paginate.ts";
-import { factsOf, place, rowHeight, Rows, splittable, type Context, type Row } from "./rows.ts";
+import {
+  factsOf,
+  place,
+  rowHeight,
+  Rows,
+  splittable,
+  wholeTable,
+  type Context,
+  type Row,
+} from "./rows.ts";
 import { resolveNode, sequence, type Entry } from "./tree.ts";
 import type { SlideTemplate } from "./types.ts";
 
@@ -124,6 +133,7 @@ function twoColumn(entries: readonly Entry[], ctx: Context): Pager | false {
           width: cell.width,
           height: heights[i]!,
           headings: row.headings,
+          ...wholeTable(cell.node, ctx),
         })),
       );
     }

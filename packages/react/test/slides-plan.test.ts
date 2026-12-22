@@ -192,3 +192,22 @@ describe("state.slide", () => {
     expect(clampSlide(4, 0)).toBe(0);
   });
 });
+
+describe("widths and chart height", () => {
+  test("the only child of a horizontal stack takes the whole width", () => {
+    const result = plan([stack("h", "horizontal", [md("a", half)])]);
+    expect(result.slides[0]!.items[0]!.width).toBe(1168);
+  });
+
+  test("a chart beside a taller block still reaches the bottom", () => {
+    const chart = {
+      id: "c",
+      type: "chart",
+      dataset: "d",
+      props: { chartType: "bar", x: "n", series: [{ field: "n" }] },
+      ...half,
+    };
+    const result = plan([chart, md("a", half)], { heights: { c: 320, a: 400 } });
+    expect(result.slides[0]!.items[0]!.height).toBe(536);
+  });
+});

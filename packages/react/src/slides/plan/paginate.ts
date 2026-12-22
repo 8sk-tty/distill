@@ -11,6 +11,7 @@ import {
   type Cell,
   type Context,
   type Row,
+  wholeTable,
 } from "./rows.ts";
 import type { PlannedItem, TableFacts } from "./types.ts";
 
@@ -85,6 +86,7 @@ export class Pager {
         width: cell.width,
         height: heights[i]!,
         headings: row.headings,
+        ...wholeTable(cell.node, this.ctx),
         ...(heading + heights[i]! > area ? { overflow: true } : {}),
       })),
       total,
@@ -158,13 +160,13 @@ export class Pager {
     }
   }
 
-  /** A chart alone on its slide takes the rest of the height. */
+  /** A chart row alone on its slide reaches the bottom. */
   expandCharts(): void {
     for (const draft of this.drafts) {
-      const rest = areaHeight(draft.titleArea) - draft.used;
-      if (draft.rows !== 1 || rest <= 0) continue;
+      if (draft.rows !== 1) continue;
       for (const item of draft.items)
-        if (item.node.status === "ok" && item.node.block.type === "chart") item.height += rest;
+        if (item.node.status === "ok" && item.node.block.type === "chart")
+          item.height = Math.max(item.height, areaHeight(draft.titleArea) - item.y);
     }
   }
 }

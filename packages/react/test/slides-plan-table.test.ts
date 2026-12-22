@@ -85,6 +85,30 @@ describe("table height and placement", () => {
     expect(codes(result)).toEqual(["slide_block_overflow:t"]);
   });
 
+  test("a table that is not split still carries its flags", () => {
+    const half = { layout: { colSpan: 6 } };
+    const filtered = facts(2, { filtered: true, omitted: 4 });
+    const slice = {
+      start: 0,
+      end: 2,
+      last: true,
+      showTotal: false,
+      totalHidden: true,
+      omitted: 4,
+    };
+    const shared = plan([table("t", half, total), md("a", half)], filtered);
+    expect(ranges(shared)).toEqual([slice]);
+    const columns = plan(
+      [
+        section("s", [md("a"), table("t", {}, total)], {
+          layout: { slides: { template: "two-column" } },
+        }),
+      ],
+      filtered,
+    );
+    expect(ranges(columns)).toEqual([slice]);
+  });
+
   test("splits inside a nested section and as the selected switch candidate", () => {
     const nested = plan([section("s", [section("n", [table("t")])])], facts(30));
     expect(nested.slides.length).toBeGreaterThan(1);

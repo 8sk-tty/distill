@@ -15,7 +15,7 @@ import {
 import { presentText } from "../../blocks/present-text.ts";
 import { blockHeight, stackGap } from "./heights.ts";
 import { isDrawn, isHorizontal, resolveNode, sequence, spanOf, type Entry } from "./tree.ts";
-import type { PlanInput, TableFacts } from "./types.ts";
+import type { PlanInput, TableFacts, TableSlice } from "./types.ts";
 
 export type Context = Pick<PlanInput, "selection" | "tables" | "measure">;
 
@@ -104,6 +104,7 @@ function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
     // A row of its own; only a single child leaves nothing side by side (page breaks do nothing).
     entries = entries.filter((e) => e !== "break");
     if (entries.length !== 1) return false;
+    entries = oneColumn(entries);
   } else if (type === "stack") entries = oneColumn(entries);
   if (type === "section" && presentText(node.block.title) !== undefined)
     into.headings = [...into.headings, node];
@@ -145,6 +146,15 @@ export function tableParts(node: OkBlockNode, facts: TableFacts) {
       HEADER_HEIGHT_PX,
     footer: (facts.omitted > 0 ? TABLE_OMITTED_PX : 0) + (showTotal ? ROW_HEIGHT_PX : 0),
   };
+}
+
+/** The `table` field of a table drawn whole; nothing for other blocks or without facts. */
+export function wholeTable(node: BlockNode, ctx: Context): { table?: TableSlice } {
+  const facts = factsOf(node, ctx);
+  if (node.status !== "ok" || !facts) return {};
+  const { showTotal, totalHidden } = tableParts(node, facts);
+  const { rows: end, omitted } = facts;
+  return { table: { start: 0, end, last: true, showTotal, totalHidden, omitted } };
 }
 
 /** The height of one block at a width, containers included. */
