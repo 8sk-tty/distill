@@ -15,7 +15,9 @@
  *    html[data-distill-printing] and carries !important: an `!important` rule in a layer beats the host's
  *    unlayered rules and the inline style of the print portal. Without the marker (Ctrl+P, or a page
  *    without Distill) nothing here changes the host's print.
- *  - `@page` is the NAMED page `distill-a4`; no unnamed @page, so the host's own pages are never touched.
+ *  - `@page` here is the NAMED page `distill-a4`; no unnamed @page, so a host page never takes it. Slide decks
+ *    add their own named pages, and reset the margins of the host elements around them while they print
+ *    (print/cover/slide-page-style.ts).
  * A4 values come from internal/geometry.ts (PAGE); css.test.ts keeps both in sync.
  */
 @layer distill.base {

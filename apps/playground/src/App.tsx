@@ -156,7 +156,7 @@ export function App() {
           >
             {MODES.map((m) => (
               <option key={m} value={m}>
-                {m === "slides" ? "slides (reserved)" : m}
+                {m}
               </option>
             ))}
           </select>

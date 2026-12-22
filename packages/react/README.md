@@ -2,7 +2,7 @@
 
 集計済みデータと AI の考察テキストを 1 つの JSON で受け取り、ダッシュボードと A4 レポートを毎回同じ結果で描画する React ライブラリ。集計・LLM の呼び出し・サーバー側の PDF 生成はしない（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）。
 
-- v0.3 の内容を書く。スライド（`mode="slides"`）は v0.4 で入る予定で、いまは `report` として描画して警告（`unsupported_mode`）を出す
+- v0.4 の内容を書く。スライド（`mode="slides"`）は[スライド](#スライド)
 - ESM 専用。`"use client"` はこのパッケージの出力に付く（`@8sk-tty/distill-schema` と CLI には付かない）
 - サーバー側で使う関数（`parseDocument` など）は [`@8sk-tty/distill-schema`](../schema/README.md) から import する
 
@@ -36,7 +36,7 @@ export function Report({ document }: { document: unknown }) {
 
 | 名前 | 内容 |
 |---|---|
-| `DistillRenderer` | 描画コンポーネント。`ref` は `DistillHandle`（`print()` / `getState()`） |
+| `DistillRenderer` | 描画コンポーネント。`ref` は `DistillHandle`（`print()` / `getState()`。v0.4 で、スライドの `startPresenting()` / `stopPresenting()` / `goToSlide(index)`） |
 | `useDistillPrint(ref)` | 印刷ボタン用フック。`{ print, status }`（`status` は `"idle" \| "preparing" \| "printing"`） |
 | `defineBlock({ name, props, component, async? })` | カスタムブロックの定義 |
 | `VERSION` | このパッケージの版（`minRenderer` の判定に使う） |
@@ -54,7 +54,7 @@ export function Report({ document }: { document: unknown }) {
 | `resolvers` | `Record<string, Resolver>` | 省略可 | `ref` データセットの取得関数（`sourceKey` で引く） |
 | `blocks` | `BlockDefinition[]` | 省略可 | カスタムブロック |
 | `locale` | `string` | 省略可 | `meta.locale` より優先 |
-| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）、チャートの凡例で隠した系列（`hiddenSeries`）、折りたたみの section の開閉（`openSections`）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される。`hiddenSeries` と `openSections` の、文書に無い id や形の合わない値は捨てられ、`series_state_invalid` / `section_state_invalid` で通知される |
+| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）、チャートの凡例で隠した系列（`hiddenSeries`）、折りたたみの section の開閉（`openSections`）、スライドの現在の番号（`slide`。0 から。v0.4）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される。`hiddenSeries` と `openSections` の、文書に無い id や形の合わない値は捨てられ、`series_state_invalid` / `section_state_invalid` で通知される |
 | `csvExport` | `boolean` | 省略可 | `true` で表に CSV の書き出しボタンを出す。既定は `false`（[CSV の書き出し](#csv-の書き出し)） |
 | `onReady` / `onError` | 関数 | 省略可 | 描画完了（`{ errors }`）と診断・エラーの通知。`DistillErrorEvent.kind` の値は後の版で増えうるので、`kind` で分岐する `switch` には既定の枝を置く |
 | `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000 |
@@ -70,6 +70,8 @@ export function Report({ document }: { document: unknown }) {
 | `cursorResolvers` | `Record<string, CursorResolver>` | 省略可 | v0.3。`paging: "cursor"` の `ref` データセットの取得関数（`sourceKey` で引く）。[既知の制約](#既知の制約)の 11 |
 | `editable` / `onBlockEdit` | `boolean` / 関数 | 省略可 | v0.3。`editable` を `true` にすると、画面の insight と callout に編集の UI が出る（印刷では出ない）。`onBlockEdit` に、保存された編集（`BlockEdit`）が渡る。`@8sk-tty/distill-schema` の `applyBlockEdit` で JSON に反映する。保存は利用側の仕事。`onBlockEdit` が無いと `edit_handler_missing` |
 | `reviewBadge` | `boolean` | 省略可 | v0.3。`true` で、`reviewStatus`（`ai` / `reviewed` / `edited`）を持つ insight と callout に文字のバッジを出す。既定は `false` |
+| `pagePreview` | `boolean` | 省略可 | v0.4。`true` で、`mode="report"` の画面に A4 の改ページの位置を出す。既定は `false`（[改ページ表示](#改ページ表示)） |
+| `onPresentingChange` | `(presenting: boolean) => void` | 省略可 | v0.4。スライドの発表が始まった・終わったときに呼ばれる |
 
 描画の完了は、ルート要素の `data-distill-ready="true"` と `onReady` で分かる（自動 PDF はこれを待つ）。
 
@@ -102,9 +104,9 @@ import "@8sk-tty/distill/styles.css";
 | `root` | 必須 | `grid` または `switch` のブロック。`stack` と `section` は置けない |
 | `datasets` | 省略可 | データセット名 → データセット |
 | `filters` | 省略可 | 絞り込み（[フィルタ](#フィルタ)） |
-| `report` | 省略可 | 印刷の表紙とページ番号: `cover`、`pageNumbers`（どちらも既定 `false`）。[表紙とページ番号](#表紙とページ番号) |
+| `report` | 省略可 | 表紙・ページ番号・目次: `cover`、`pageNumbers`、`toc`（v0.4。どれも既定 `false`）、`tocDepth`（目次に載せる section の深さ。1〜3。v0.4）。目次は画面ではリンクになる。印刷の目次にページ番号は出ない。[表紙とページ番号](#表紙とページ番号) |
 | `theme` | 省略可 | v0.3。`{ palette?, colorScheme? }`。チャートの系列の色（プリセット名か `#rgb` / `#rrggbb` の 1〜12 色）と配色（`light` / `dark` / `auto`）。[テーマ](#テーマ) |
-| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.3 の機能を使う文書には `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
+| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.4 の機能を使う文書には `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
 | `$schema` | 省略可 | JSON Schema の場所 |
 | `x-*` | 省略可 | 文書・ブロック・データセット・列に置ける拡張キー。無視される |
 
@@ -116,12 +118,12 @@ import "@8sk-tty/distill/styles.css";
 |---|---|---|
 | `grid` | 12 列のグリッド（コンテナ） | `columns`（`12` のみ、省略可）。`children` が必須 |
 | `stack` | 縦または横に並べる（コンテナ） | `direction`（`vertical` / `horizontal`、既定 `vertical`）、`gap`（`none` / `sm` / `md` / `lg`、既定 `md`）、`align`（`start` / `center` / `end` / `stretch`、既定 `stretch`）。`children` が必須。子の `colSpan` は無視する |
-| `section` | 見出し付きのまとまり（コンテナ） | `numbered`（既定 `true`）、`collapsible`（画面で開閉できる。v0.3）、`defaultOpen`（`collapsible` のときの初期状態。既定 `true`）、`accordionGroup`（同じ名前の `collapsible` な section は、並んだものどうしで 1 つだけ開く。開いた section の内側に入れ子になった同じ名前の section は、親と同時に開ける。1〜50 文字）。見出しは `title`。子は `grid` と同じ 12 列で並ぶ。`children` が必須。印刷では常に開く（[stack と section](#stack-と-section)） |
+| `section` | 見出し付きのまとまり（コンテナ） | `numbered`（既定 `true`）、`collapsible`（画面で開閉できる。v0.3）、`defaultOpen`（`collapsible` のときの初期状態。既定 `true`）、`accordionGroup`（同じ名前の `collapsible` な section は、並んだものどうしで 1 つだけ開く。開いた section の内側に入れ子になった同じ名前の section は、親と同時に開ける。1〜50 文字）。`notes`（スライドの発表者ノート。2000 文字まで。v0.4）。見出しは `title`。子は `grid` と同じ 12 列で並ぶ。`children` が必須。印刷では常に開く（[stack と section](#stack-と-section)） |
 | `page_break` | 印刷の改ページ | `props` は無い |
 | `switch` | 切り替え（コンテナ） | `control`（必須: `tabs` / `select` / `segmented`。`segmented` は警告つきで `tabs` として描く）、`label`、`printAs`（`all` / `current` / `hide`）、`defaultValue`。`children` が必須 |
 | `kpi_grid` | KPI タイル | `items`（必須）: `label`、`value`（数値または `null`）、`format`、`sentiment`、`comparisons`（`label`・`value`・`kind`（`relative` / `absolute`）・`format`・`sentiment`。3 件まで表示し、超えた分は `kpi_comparisons_truncated`）、`target`（`value`・`label`・`format`・`achievement`。達成率は文書に書く。ライブラリは計算しない）、`sparkline`（`values`: 2〜366 件の数値または `null`） |
-| `chart` | チャート | `chartType`、`x`、`series`（1 件以上: `field`、`label`、`format`、`type`（複合: `bar` / `line` / `area`）、`axis`（二軸: `primary` / `secondary`））、`stacked`、`axes`（`primary` / `secondary` の `label`・`format`・`min`・`max`）、`referenceLines`（10 件まで）、`annotations`（20 件まで）、`percentField`・`centerValue`（pie / donut）、`alt`。`dataset` が必須。pie / donut は最初の系列だけを使い、使えない指定（二軸・参照線・注釈など）は `chart_option_ignored` を出して無視する |
-| `table` | 表 | `columns`（表示する列のキー）、`defaultSort`（`field`、`dir`）、`totalRow`、`frozenColumns`、`mobile`、`csv`、`groupBy`（グループ化と小計。v0.3）、`conditionalFormats`（条件付き書式。20 件まで。v0.3）、`rowDetail`（行の展開。v0.3）（[表の機能](#表の機能)）。`dataset` が必須 |
+| `chart` | チャート | `chartType`、`x`、`series`（1 件以上: `field`、`label`、`format`、`type`（複合: `bar` / `line` / `area`）、`axis`（二軸: `primary` / `secondary`））、`stacked`、`axes`（`primary` / `secondary` の `label`・`format`・`min`・`max`）、`referenceLines`（10 件まで）、`annotations`（20 件まで）、`percentField`・`centerValue`（pie / donut）、`alt`、`y`（heatmap の行の列。必須）、`size`・`pointLabel`（scatter の点の大きさと名前）、`conversion`（funnel の段の間の率）、`cumulative`・`totalFlag`（waterfall の累計と、合計の棒の印）。`y` 以降は v0.4 で、値は文書に書く（ライブラリは計算しない）。`dataset` が必須。pie / donut / heatmap / funnel / waterfall は最初の系列だけを使い、使えない指定（pie / donut の二軸・参照線・注釈、種類に合わない列の指定など）は `chart_option_ignored` を出して無視する。heatmap / funnel の参照線・注釈は描かず、`chart_option_unsupported` を出す |
+| `table` | 表 | `columns`（表示する列のキー）、`defaultSort`（`field`、`dir`）、`totalRow`、`frozenColumns`、`mobile`、`csv`、`groupBy`（グループ化と小計。v0.3）、`conditionalFormats`（条件付き書式。20 件まで。v0.3）、`rowDetail`（行の展開。v0.3）、`sparklines`（行ごとの小さな折れ線・棒。`key`・`label`・`columns`（数値の列 2〜60）・`kind`（`line` / `bar`）。10 件まで。v0.4）（[表の機能](#表の機能)）。`dataset` が必須 |
 | `insight` | AI の考察 | `summary`（必須）、`highlights`、`concerns`（各 `{ text }` の配列、省略または `null`）、`format`（`text` / `markdown`。v0.3）、`refs`（根拠にしたブロックの `blockId`。10 件まで。v0.3）、`reviewStatus`（`ai` / `reviewed` / `edited`。v0.3）、`original`（人が直す前の AI の文章。v0.3） |
 | `markdown` | Markdown | `content`（必須）。生の HTML は無効 |
 | `callout` | 注意書きの枠（v0.3） | `body`（必須。1〜10,000 文字）、`tone`（`info` / `warning` / `success`）、`format`（`text` / `markdown`）、`reviewStatus`、`original` |
@@ -129,8 +131,8 @@ import "@8sk-tty/distill/styles.css";
 | `divider` | 区切り線（v0.3） | `label`（1〜100 文字） |
 | `custom` | 利用者定義 | `name`（必須）と、`defineBlock` で決めた `props` |
 
-- `layout`: `colSpan`（1〜12）、`rowSpan`（dashboard で占める行数。1〜6。v0.3）、`minHeight`（枠の最小の高さ。px、0〜1200。v0.3）、モード別の上書き（`layout.dashboard` / `layout.report` の `colSpan` と `order`）、画面幅別の上書き（`layout.narrow` / `layout.medium` の `colSpan`・`order`・`hidden`）が反映される。`layout.slides` は受け付けるが反映しない
-- `chartType` の値: `bar` / `line` / `area` / `pie` / `donut` / `scatter` / `heatmap` / `funnel` / `waterfall`。描けるのは `bar` / `line` / `area` と、v0.3 で入った `pie` / `donut` で、残り（`scatter` / `heatmap` / `funnel` / `waterfall`）は予約値（代替表示と警告 `unsupported_chart_type`）
+- `layout`: `colSpan`（1〜12）、`rowSpan`（dashboard で占める行数。1〜6。v0.3）、`minHeight`（枠の最小の高さ。px、0〜1200。v0.3）、モード別の上書き（`layout.dashboard` / `layout.report` / `layout.slides` の `colSpan` と `order`）、画面幅別の上書き（`layout.narrow` / `layout.medium` の `colSpan`・`order`・`hidden`）が反映される。section の `layout.slides.template`（`cover` / `hero` / `two-column` / `kpi-chart`。v0.4）は、スライドの並べ方を選ぶ。中身が合わなければ `slide_template_ignored` を出して、通常の並びで描く
+- `chartType` の値: `bar` / `line` / `area`、v0.3 から `pie` / `donut`、v0.4 から `scatter` / `heatmap` / `funnel` / `waterfall`。scatter の `x` は数値の列
 - `insight` を LLM に書かせるときは `@8sk-tty/distill-schema` の `insightSchema`（全キー必須、無いものは `null`）を厳格な構造化出力に使う。`{ id, type: "insight", props }` で包んで文書に入れる
 
 **ブロック種別と列挙値は v1 の中で増えることがある。網羅的な分岐には既定の枝を置く。**
@@ -301,15 +303,33 @@ v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・
 
 v0.3 の機能（`callout`・`image`・`divider`、チャートの `pie` / 複合 / 二軸 / 参照線 / 注釈、テーブルの `groupBy` / 条件付き書式 / 行の展開、折りたたみの `section`、`transform`、`ref` の `paging: "cursor"`、insight の `format` / `refs`、文書の `theme` など）を使う文書には、`"minRenderer": "0.3.0"` を書くことを勧める。0.2 の Renderer が開くと「Distill 0.3 以上が必要」の案内が出る（判定する Renderer の場合）。書かないと、0.2 の Renderer では新しいブロック種別が代替表示になる。CLI は v0.3 の機能を見ない。v0.2 の機能（`section` なら折りたたみのものも含む）を使い `minRenderer` が無い文書には、勧める版として `0.2.0` が出る。v0.3 の機能を使う文書は、助言に関わらず `"0.3.0"` を書く。`0.2.0` 以上を書いた文書には、CLI は何も出さない。
 
+v0.4 の機能（`mode="slides"` 向けの `layout.slides.template` と section の `notes`、`report.toc`、チャートの `scatter` / `heatmap` / `funnel` / `waterfall`、テーブルの `sparklines` など）を使う文書には、`"minRenderer": "0.4.0"` を書くことを勧める。CLI は v0.4 の機能も見ない。
+
+## スライド
+
+`mode="slides"` は、同じ文書を 16:9（1280×720）のスライドとして描く（v0.4）。
+
+- **分け方**: トップレベルの section ごとに新しい 1 枚を始める。1 枚に収まらない中身は次の 1 枚へ送り、タイトルに「続き 2/3」のように出す。ブロックの途中で分けるのは表だけ（行で分ける）。文章などのブロックが 1 枚より高いときは、はみ出した分を切り取り、`slide_block_overflow` を出す。長い文章は、複数のブロックに分けて渡す。`page_break` は次の 1 枚へ送る
+- **操作**: ツールバー、キー（→ / PageDown / Space で次、← / PageUp / Shift+Space で前、Home / End、F で発表、G で一覧、N でノート、Esc）、左右のスワイプ。キーは、フォーカスが Renderer の中にあるか発表中のときだけ効く
+- **発表**: ツールバーか `startPresenting()` で始める。全画面にできないブラウザでは、ページの表示領域いっぱいに出す。`startPresenting()` はクリックなどの操作の中で呼ぶ（ブラウザが全画面にする条件）
+- **編集との関係**: 編集フォームに未保存の下書きがある間は、移動（一覧で別の 1 枚を選ぶ操作を含む）・発表の開始・ノートを閉じる操作・switch の切り替えを止め、入力欄にフォーカスを戻す。`ref` の `startPresenting()` と `goToSlide()` も同じ。`state.slide` で指定した移動は止めない
+- **印刷**: 印刷ボタン・`target="print"`・Ctrl+P のどれでも、1 枚が 16:9 の 1 ページになる。A4 のレポートを印刷するときは、`mode="report"` で描く。フィルタがかかっているときは、その一覧だけのページが先頭に 1 枚入る
+
+## 改ページ表示
+
+`mode="report"` で `pagePreview` を渡すと、印刷したときの A4 のページの切れ目を画面に出す（v0.4）。表示中は、フィルタの帯とツールバーを隠す。切れ目は見積もりで、実際の印刷とずれることがある（[既知の制約](#既知の制約)の 17）。
+
 ## 印刷
 
 3 通りで印刷できる。A4 のレイアウトの規則（改ページ・見出し・分割）は 3 経路で同じ。違うのは、描画するモードと、表紙・ページ番号・余白の文字が出るかどうか。
 
 | 経路 | 描画するモード | 表紙・ページ番号・余白の文字 |
 |---|---|---|
-| 印刷ボタン | 常に report | 出る |
+| 印刷ボタン | report（`mode="slides"` のときは slides） | 出る |
 | `target="print"` | `DistillRenderer` の `mode` | 出る |
 | Ctrl+P | `DistillRenderer` の `mode` | 出ない |
+
+スライドの印刷では、どの経路でも表紙・ページ番号・余白の文字は出ない。代わりに、1 枚ごとの番号「n / N」が出る。
 
 `visibility` は、その経路のモードで判定される。そのため `mode="dashboard"` の Renderer で `visibility` を使う文書は、印刷ボタンとほかの 2 経路とで、印刷されるブロックが違うことがある（そこから決まる section の番号や既定の改ページの数も変わる）。
 
@@ -333,7 +353,7 @@ v0.3 の機能（`callout`・`image`・`divider`、チャートの `pie` / 複�
    }
    ```
 
-2. **`target="print"`**: 印刷用の木をそのまま画面に出す。サーバー側で Playwright などの `page.pdf()` に渡す用途（`data-distill-ready="true"` を待ってから PDF にする）
+2. **`target="print"`**: 印刷用の木をそのまま画面に出す。サーバー側で Playwright などの `page.pdf()` に渡す用途（`data-distill-ready="true"` を待ち、`data-distill-errors` が `0` であることを確かめてから PDF にする）
 3. **Ctrl+P（ブラウザ標準の印刷）**: ホストの画面は隠さず、Distill の部分だけが `beforeprint` で印刷向けに描き直され、`afterprint` で元に戻る。ホストのページも一緒に印刷されて総ページ数が合わなくなるため、表紙とページ番号は出さない
 
 印刷の規則:
@@ -363,8 +383,11 @@ v0.3 の機能（`callout`・`image`・`divider`、チャートの `pie` / 複�
 12. **編集（`editable`）と IME**: 考察・コールアウトの編集フォームは、変換中の Esc と Ctrl+Enter を無視する。実際の日本語入力などでは確かめておらず、合成イベントのテストだけ。入力方式によっては、確定のキーが保存として扱われないか確認してほしい
 13. **チャートの範囲外の注釈・参照線**: 軸の `min` / `max` を指定したとき、範囲の外にある注釈・参照線は診断なしで描かない。どの x の値・系列にも合わない注釈は `chart_annotation_unmatched`
 14. **軸の片側だけの指定**: 軸の `min` と `max` の片方だけを指定すると、指定した側の端は指定した値のまま、もう片側はきりのよい値になる。目盛りは指定した値の内側のきりのよい値に付くので、指定した側の端の値は、きりのよい値でない限り目盛りの数字として出ない。端の数字が要るときは、きりのよい値を指定する
-15. **編集の画面は `slides` でも出る**: 編集（`editable` と `onBlockEdit`）の画面は、M4 で `presenting`（発表中）が入るまで、`mode="slides"`（今は report と同じ描画）でも出る。スライドで出したくないときは、`editable` を渡さない
+15. **スライドの遅い中身**: カスタムブロックの中身が `readyTimeout` を過ぎて届くと、枚数と番号が後から変わる。画面は、見ていた 1 枚の先頭のブロックに追従する。`ref` の表は、すべての行の取得が終わるまでスライドを 1 枚も描かない。取得が `readyTimeout` を過ぎると、スライドが無いまま `data-distill-ready` が `true` になり、`data-distill-errors` が 1 以上になる。自動 PDF では `data-distill-errors` が `0` であることも確かめる
 16. **編集フォームの印刷用コピーの番号**: 編集フォームの印刷用コピーは、画面の木を基に章に番号を振る。閉じた折りたたみ（`collapsible` の section）の中の参照先にも番号が付く（印刷では折りたたみは常に開く）
+17. **改ページ表示は見積もり**: 画面で測った高さから切れ目を決めるので、印刷のページ数・位置と一致しないことがある。resolver が `purpose` によって違う行を返すと、さらにずれる
+18. **チャートのキーボード操作**: チャートの点や棒をキーボードで辿る操作は無い。値は `alt` かテーブルで補う
+19. **スライドの印刷とホストの余白**: スライドを印刷する間だけ（3 経路とも）、Renderer を包むホストの要素（`html`・`body` を含む）の margin と padding を 0 にし、`@page` の大きさと余白に `!important` を付ける。16:9 の 1 枚をちょうど 1 ページに収めるため
 
 ## 関連
 

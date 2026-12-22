@@ -38,36 +38,16 @@
     "m3-collapse-report": {},
     "m3-rtl-ar": {},
     "m3-insight-edit": {},
-    "m4-slides": {
-      "pending": true
-    },
-    "m4-slides-templates": {
-      "pending": true
-    },
-    "m4-toc": {
-      "pending": true
-    },
-    "m4-charts": {
-      "pending": true
-    },
-    "m4-sparklines": {
-      "pending": true
-    },
-    "m4-page-cover": {
-      "pending": true
-    },
-    "m4-page-filters": {
-      "pending": true
-    },
-    "m4-page-long-table": {
-      "pending": true
-    },
-    "m4-page-half-width": {
-      "pending": true
-    },
-    "m4-page-nested": {
-      "pending": true
-    }
+    "m4-slides": {},
+    "m4-slides-templates": {},
+    "m4-toc": {},
+    "m4-charts": {},
+    "m4-sparklines": {},
+    "m4-page-cover": {},
+    "m4-page-filters": {},
+    "m4-page-long-table": {},
+    "m4-page-half-width": {},
+    "m4-page-nested": {}
   },
   "compat": {
     "unknown-block": {
