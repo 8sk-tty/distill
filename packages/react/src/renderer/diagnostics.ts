@@ -18,8 +18,11 @@ import type { DistillErrorEvent, Mode, RendererDiagnostic, Tier } from "../types
 import { isUndrawnType } from "./registry-pending.ts";
 
 /** Values of the schema enum that no adapter draws yet (ADR 0002); the supported ones come from the chart registry. */
-const isReservedChartType = (chartType: string): boolean =>
-  (CHART_TYPES as readonly string[]).includes(chartType) && !rechartsSupports(chartType);
+/** Whether an adapter of the tree draws the type (`useChartSupports`); the built-in list without one. */
+type Supports = (chartType: string) => boolean;
+
+const isReservedChartType = (chartType: string, supports: Supports): boolean =>
+  (CHART_TYPES as readonly string[]).includes(chartType) && !supports(chartType);
 
 export type CapabilityFallback = { kind: "unsupported" } | { kind: "data-error" };
 
@@ -56,13 +59,14 @@ export function nodeFallback(
   document: ParsedDocument,
   node: BlockNode,
   customNames: { has(name: string): boolean },
+  supports: Supports = rechartsSupports,
 ): CapabilityFallback | undefined {
   if (node.status !== "ok") return undefined;
   const b = node.block;
   if (isUndrawnType(b.type)) return { kind: "unsupported" };
   // Unreachable through DistillRenderer, which re-parses with the same `blocks`; a safe fallback.
   if (b.type === "custom" && !customNames.has(b.name)) return { kind: "unsupported" };
-  if (b.type === "chart" && !rechartsSupports(b.props.chartType)) return { kind: "unsupported" };
+  if (b.type === "chart" && !supports(b.props.chartType)) return { kind: "unsupported" };
   if (b.dataset !== undefined) {
     const entry = Object.hasOwn(document.datasets, b.dataset)
       ? document.datasets[b.dataset]
@@ -98,6 +102,7 @@ export function analyzeCapabilities(
   mode: Mode,
   _customNames: { has(name: string): boolean },
   tier?: Tier,
+  supports: Supports = rechartsSupports,
 ): CapabilityAnalysis {
   const diagnostics: RendererDiagnostic[] = [];
 
@@ -154,7 +159,7 @@ export function analyzeCapabilities(
       }
       return; // nothing below it is mounted, so nothing below it is reported
     }
-    if (b.type === "chart" && isReservedChartType(b.props.chartType)) {
+    if (b.type === "chart" && isReservedChartType(b.props.chartType, supports)) {
       diagnostics.push(
         warn(
           "unsupported_chart_type",

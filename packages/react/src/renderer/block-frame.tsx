@@ -32,6 +32,7 @@ import { BlockBoundary } from "./block-boundary.tsx";
 import { useBlockOverlay } from "./block-overlay.tsx";
 import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
+import { useChartSupports } from "../blocks/chart/registry.ts";
 import { nodeFallback } from "./diagnostics.ts";
 import { BlockEnvironmentContext } from "./environment.ts";
 import { SlideScopeContext } from "./slide-scope.ts";
@@ -121,7 +122,8 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const internals = useInternals();
   const messages = ctx.messages;
   const b = node.block;
-  const fb = nodeFallback(ctx.document, node, ctx.registry.custom);
+  const supports = useChartSupports();
+  const fb = nodeFallback(ctx.document, node, ctx.registry.custom, supports);
   if (fb?.kind === "unsupported")
     return (
       <BreakTarget path={node.path} blockId={b.id}>

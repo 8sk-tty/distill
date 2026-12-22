@@ -186,7 +186,8 @@ export interface FakeDom {
   document: FakeDocument;
   /** The `ResizeObserver` and `MutationObserver` callbacks that are connected. */
   resize(width: number, height: number): void;
-  mutate(): void;
+  /** Runs the `MutationObserver`s whose `attributeFilter` has the attribute. */
+  mutate(attribute?: string): void;
   /** The computed `color-scheme` of every element. */
   computed: Record<string, string>;
   /** What a `color` computes to; null: invalid at computed-value time, so the parent's colour is inherited. */
@@ -198,8 +199,20 @@ export interface FakeDom {
 export function installFakeDom(): FakeDom {
   const document = new FakeDocument();
   const resizers = new Set<() => void>();
-  const mutators = new Set<() => void>();
+  const mutators = new Map<() => void, Set<string>>();
   const computed: Record<string, string> = { colorScheme: "light" };
+  const mutationObserver = class {
+    private readonly run: () => void;
+    constructor(callback: (entries: never[]) => void) {
+      this.run = () => callback([]);
+    }
+    observe(_target: unknown, options: { attributeFilter: string[] }): void {
+      mutators.set(this.run, new Set(options.attributeFilter));
+    }
+    disconnect(): void {
+      mutators.delete(this.run);
+    }
+  };
   const observer = (set: Set<() => void>) =>
     class {
       private readonly run: () => void;
@@ -219,7 +232,7 @@ export function installFakeDom(): FakeDom {
     HTMLIFrameElement: FakeText,
     Element: FakeElement,
     ResizeObserver: observer(resizers),
-    MutationObserver: observer(mutators),
+    MutationObserver: mutationObserver,
     getComputedStyle: (el: FakeElement) => ({ ...computed, color: computedColor(el) }),
     matchMedia: (query: string) => ({
       matches: query.includes("reduced-motion"),
@@ -248,8 +261,8 @@ export function installFakeDom(): FakeDom {
       document.box = { width, height };
       for (const run of resizers) run();
     },
-    mutate() {
-      for (const run of mutators) run();
+    mutate(attribute = "class") {
+      for (const [run, filter] of mutators) if (filter.has(attribute)) run();
     },
     restore() {
       for (const [key, descriptor] of before) {

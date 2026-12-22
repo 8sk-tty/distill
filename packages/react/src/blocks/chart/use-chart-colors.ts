@@ -40,7 +40,7 @@ export interface ChartColors {
   resolved: Readonly<Record<string, string | null>> | undefined;
 }
 
-const ATTRIBUTES = ["class", "data-theme", "style", "data-ds-scheme"];
+const ATTRIBUTES = ["class", "data-theme", "style", "data-ds-scheme", "data-ds-theme"];
 
 /**
  * The light readings per render root and print palette, one entry per CSS colour. The print tree can mount a chart
@@ -138,8 +138,8 @@ export function useChartColors(input: ChartColorsInput): ChartColors {
   const [scheme, setScheme] = useState<Scheme>("light");
   const [live, setLive] = useState<Reading | undefined>(undefined);
   const [light, setLight] = useState<Reading | undefined>(undefined);
-  // Looks again, for the observer below: a host switched its theme (an attribute of the root or an ancestor, or the
-  // OS scheme). State changes only when what is found differs, because any re-render restarts a chart's animation.
+  // Looks again, for the observer below: a host switched its theme (an attribute of the root or an ancestor, the
+  // renderer's own `data-ds-theme` among them, or the OS scheme). State changes only when what is found differs, because any re-render restarts a chart's animation.
   const again = useRef<() => void>(undefined);
 
   useEffect(() => {

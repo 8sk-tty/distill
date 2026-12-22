@@ -345,7 +345,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
         ]
       : [],
   });
-  // No mount without the colours; with one that cannot be resolved (or none prepared for Ctrl+P), the fallback.
+  // No first mount without the colours; while they are read again, a mounted adapter keeps its drawing (below).
+  // With a colour that cannot be resolved (or none prepared for Ctrl+P), the fallback.
   const colorsPending = toResolve.length > 0 && resolved === undefined;
   const colorsFailed =
     needsColors && resolved !== undefined && toResolve.some((css) => resolved[css] === null);
@@ -354,16 +355,13 @@ export function Chart(props: BlockComponentProps<unknown>) {
     return typeof hex === "string" ? { ...item, resolvedColor: hex } : item;
   };
 
-  let drawProps: Omit<ChartAdapterProps, "onSettled"> | undefined;
-  if (
-    decision.view === "chart" &&
-    !waitingForMotion &&
-    !colorsFailed &&
-    !colorsPending &&
-    size !== undefined
-  ) {
+  const drawable =
+    decision.view === "chart" && !waitingForMotion && !colorsFailed && size !== undefined;
+  let nextProps: Omit<ChartAdapterProps, "onSettled"> | undefined;
+  // The first two repeat `drawable`, for the type checker.
+  if (decision.view === "chart" && size !== undefined && drawable && !colorsPending) {
     const { referenceLines: _lines, annotations: _notes, ...options } = cp;
-    drawProps = {
+    nextProps = {
       blockId,
       chartType: cp.chartType,
       x,
@@ -441,9 +439,23 @@ export function Chart(props: BlockComponentProps<unknown>) {
       });
   }, [colorsFailed, adapterName, diagnose]);
 
-  const { draw, status: drawnStatus } = useDraw(
-    drawProps === undefined ? undefined : drawKey(drawProps),
-  );
+  // Another set of colours (a series hidden, another scheme) takes one commit to read. Dropping the adapter for it
+  // would mount it anew, so the whole previous drawing stays, unless the adapter or the chart type changed.
+  const nextKey = nextProps === undefined ? undefined : drawKey(nextProps);
+  const [kept, setKept] = useState<
+    { key: string; adapter: typeof adapter; props: NonNullable<typeof nextProps> } | undefined
+  >(undefined);
+  if (nextProps !== undefined && nextKey !== undefined) {
+    if (kept?.key !== nextKey || kept.adapter !== adapter)
+      setKept({ key: nextKey, adapter, props: nextProps });
+  } else if (!drawable && kept !== undefined) setKept(undefined);
+  const held =
+    drawable && colorsPending && kept?.adapter === adapter && kept?.props.chartType === cp.chartType
+      ? kept
+      : undefined;
+  const drawProps = held?.props ?? nextProps;
+
+  const { draw, status: drawnStatus } = useDraw(held?.key ?? nextKey);
 
   // reportSettled is a fresh closure on most renders: read it through a ref, never as a dependency.
   const reportRef = useRef(reportSettled);
@@ -454,7 +466,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // objects (width, data) on re-render and then resets the block to "unsettled" (useBlockSettle compares them with
   // Object.is) although nothing visible changed. No state is set here, so this cannot loop.
   // oxlint-disable react/exhaustive-deps -- the frame's inputs are listed so that the status is sent again for them
-  const status = decision.settle ?? (colorsFailed ? "error" : drawnStatus);
+  // A kept drawing is not the current one: nothing is settled while the colours are read.
+  const status =
+    decision.settle ?? (colorsFailed ? "error" : colorsPending ? undefined : drawnStatus);
   useEffect(() => {
     if (status !== undefined) reportRef.current(status);
   }, [

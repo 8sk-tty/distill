@@ -10,6 +10,7 @@ import { ChartAdaptersContext } from "../src/blocks/chart/registry.ts";
 import { createFormatters, getMessages } from "../src/i18n/index.ts";
 import { BlockBoundary } from "../src/renderer/block-boundary.tsx";
 import { RenderContext } from "../src/renderer/context.ts";
+import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
 import { InternalsContext } from "../src/renderer/internals.ts";
 import type { Cell } from "@8sk-tty/distill-schema";
@@ -95,6 +96,7 @@ interface Options {
   columns?: typeof monthColumns;
   /** `BlockEnvironment.slide`. */
   slide?: { last: boolean; width?: number; height?: number };
+  hiddenSeries?: readonly string[];
 }
 
 const report = (d: { code: string; message: string }) => {
@@ -163,7 +165,7 @@ function tree(o: Options): ReactNode {
             messages: getMessages(locale),
             ...ENV_V03_DEFAULTS,
             palette: o.palette ?? ENV_V03_DEFAULTS.palette,
-            hiddenSeries: ENV_V03_DEFAULTS.hiddenSeries,
+            hiddenSeries: o.hiddenSeries ?? ENV_V03_DEFAULTS.hiddenSeries,
             ...(o.slide ? { slide: o.slide } : {}),
           }}
         >
@@ -213,6 +215,8 @@ function mount(o: Options = {}, sharedRoot?: ReturnType<typeof renderRoot>) {
         .find((el) => el.hasAttribute("data-distill-chart"))[0]
         ?.getAttribute("data-distill-settled") ?? undefined,
     text: () => container.textContent,
+    /** The `.ds-root` the chart is mounted under (without `sharedRoot`). */
+    element: container,
   };
 }
 
@@ -548,4 +552,132 @@ describe("an ancestor attribute changes and nothing to draw with does", () => {
       expect(last().colorScheme).toBe("dark");
     });
   }
+});
+
+describe("the host switches the renderer's theme", () => {
+  test("needsResolvedColor: a data-ds-theme change reads the colours again", () => {
+    let themed = "#111111";
+    dom.paint = (css) => (css.startsWith("#") ? css : themed);
+    const chart = mount({ adapter: fake({ needsResolvedColor: true }) });
+    themed = "#222222";
+    chart.element.setAttribute("data-ds-theme", "shadcn");
+    act(() => dom.mutate("data-ds-theme"));
+    expect(last().series[0]?.resolvedColor).toBe("#222222");
+    expect(last().themeColors.fg.resolvedColor).toBe("#222222");
+  });
+});
+
+describe("the set of colours changes under a needsResolvedColor adapter", () => {
+  let mounts = 0;
+  let unmounts = 0;
+  function Kept(props: ChartAdapterProps) {
+    useEffect(() => {
+      mounts += 1;
+      return () => {
+        unmounts += 1;
+      };
+    }, []);
+    return <FakeChart {...props} />;
+  }
+  const kept = fake({ needsResolvedColor: true, component: Kept });
+  const twoAxes = {
+    series: [{ field: "sales" }, { field: "cost", axis: "secondary" }],
+    referenceLines: [{ value: 5, axis: "secondary", tone: "warning" }],
+  };
+  const cases: [string, Options, Options, string][] = [
+    [
+      "the only secondary series, with its warning line, is hidden",
+      { props: twoAxes },
+      { props: twoAxes, hiddenSeries: ["cost"] },
+      "#111111",
+    ],
+    [
+      "colorScheme goes from light to dark",
+      { colorScheme: "light" },
+      { colorScheme: "dark" },
+      "#222222",
+    ],
+  ];
+  for (const [name, before, after, hex] of cases) {
+    test(`${name}: the adapter stays mounted and settles only the new draw`, () => {
+      mounts = 0;
+      unmounts = 0;
+      let themed = "#111111";
+      dom.paint = (css) => (css.startsWith("#") ? css : themed);
+      const chart = mount({ adapter: kept, ...before });
+      expect(chart.settled()).toBe("success");
+      settlesItself = false;
+      reports = [];
+      themed = hex;
+      chart.update({ adapter: kept, ...after });
+      expect([mounts, unmounts]).toEqual([1, 0]);
+      expect(last().series[0]?.resolvedColor).toBe(hex);
+      expect(reports).toEqual([]);
+      expect(chart.settled()).toBeUndefined();
+      act(() => last().onSettled("success"));
+      expect(chart.settled()).toBe("success");
+    });
+  }
+});
+
+describe("a chart type only a custom adapter draws, through the renderer", () => {
+  const scatter = {
+    version: "1",
+    meta: { title: "t" },
+    datasets: {
+      d: {
+        type: "inline",
+        columns: [
+          { key: "a", label: "A", type: "number" },
+          { key: "b", label: "B", type: "number" },
+        ],
+        rows: [{ a: 1, b: 2 }],
+      },
+    },
+    root: {
+      id: "s1",
+      type: "grid",
+      children: [
+        {
+          id: "c1",
+          type: "chart",
+          dataset: "d",
+          props: { chartType: "scatter", x: "a", series: [{ field: "b" }] },
+        },
+      ],
+    },
+  };
+  const render = (custom: ChartAdapter[]) => {
+    const errors: string[] = [];
+    const element = dom.document.createElement("div");
+    dom.document.body.appendChild(element);
+    const root = createRoot(element as unknown as Element);
+    roots.push(root);
+    act(() =>
+      root.render(
+        <ChartAdaptersContext.Provider value={custom}>
+          <DistillRenderer
+            document={scatter}
+            onError={(event) => {
+              if (event.kind === "diagnostics")
+                errors.push(...event.diagnostics.map((d) => d.code));
+            }}
+          />
+        </ChartAdaptersContext.Provider>,
+      ),
+    );
+    return errors;
+  };
+
+  test("the frame asks the adapters: it is mounted and nothing is reported", () => {
+    const errors = render(adapters());
+    expect(draws.at(-1)?.chartType).toBe("scatter");
+    expect(errors).not.toContain("unsupported_chart_type");
+  });
+
+  test("without that adapter the unsupported fallback and its diagnostic stay", () => {
+    const errors = render([]);
+    expect(draws).toEqual([]);
+    expect(errors).toContain("unsupported_chart_type");
+  });
 });
