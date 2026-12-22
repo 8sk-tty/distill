@@ -13,7 +13,7 @@
 // from the page top, left edge, and right edge = start + glyph advances), the colour of each fill and stroke. It
 // does not see an image, text under `opacity < 1` (a
 // Form XObject: a hidden legend label), or the order of Arabic text. Those checks read the DOM instead
-// (`PrintFacts`: legend marks, charts, the x-axis labels of each chart, the images with their place, width, loaded
+// (`PrintFacts`: legend marks, charts, the x-axis labels of each chart, the images with their place, size, loaded
 // state, alt text and caption), taken from the print tree itself; Arabic is checked by page, count and ASCII markers.
 // The x labels
 // (`xTickViolations`): each one whole inside its chart's svg and at least `TICK_GAP` from the next (the PDF reader
@@ -50,13 +50,14 @@ export interface PrintFacts {
     labels: { left: number; right: number; text: string }[];
   }[];
   /**
-   * The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`.
-   * `loaded`: the browser decoded the picture at print time (`complete && naturalWidth > 0`); with `right - left > 0`
-   * it tells an image that prints from one that is in the tree but empty or collapsed.
+   * The images (`<img>`) with their alt text and the caption of their `<figure>`; `left` / `right` in px like `charts`,
+   * `height` the drawn height. `loaded`: the browser decoded the picture at print time (`complete && naturalWidth > 0`);
+   * with `imageSizeViolations` it tells an image that prints from one that is in the tree but empty or collapsed.
    */
   images: {
     left: number;
     right: number;
+    height: number;
     loaded: boolean;
     alt: string | null;
     caption: string | null;
@@ -125,6 +126,7 @@ function installFacts(): void {
         return {
           left: b.left,
           right: b.right,
+          height: b.height,
           loaded: img.complete && img.naturalWidth > 0,
           alt: img.getAttribute("alt"),
           caption: caption === undefined || caption === null ? null : caption.trim(),
@@ -182,6 +184,18 @@ export interface PrintOptions {
   query?: Record<string, string>;
   /** Runs on the ready screen page before anything prints (click a legend entry, open a section...). */
   beforePrint?: (page: Page) => Promise<void>;
+}
+
+/** The smallest side an image a reader can see is drawn with, in px. A 1px box is a picture nobody gets. */
+export const MIN_IMAGE_SIDE = 16;
+
+/** The images drawn narrower or lower than `MIN_IMAGE_SIDE`. `[]` when every image can be seen. */
+export function imageSizeViolations(images: PrintFacts["images"]): string[] {
+  return images.flatMap(({ left, right, height, alt }) =>
+    right - left < MIN_IMAGE_SIDE || height < MIN_IMAGE_SIDE
+      ? [`image "${alt}" is drawn ${right - left}x${height}px (at least ${MIN_IMAGE_SIDE} a side)`]
+      : [],
+  );
 }
 
 export const sampleUrl = ({ sample, path, query = {} }: Omit<PrintOptions, "beforePrint">) =>

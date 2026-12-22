@@ -13,7 +13,8 @@
 //   m3-charts           the combo chart with its legend; `hiddenSeries` hides its "cost" series
 //   m3-tables           rowDetail with `print: "expanded"`; its title "Row detail" is kept with the table (never ends a page)
 //   m3-rtl-ar           an Arabic section and a Japanese one (`dir=rtl`): 2 pages, the ASCII markers, the box
-//   m3-parts            an image with alt text and caption, and a decorative one: in the print root, wider than 0, loaded (DOM)
+//   m3-parts            an image with alt text and caption, and a decorative one: in the print root, at least 16px a side, loaded (DOM)
+//                       (the sample's pictures are 1x1, so the test declares a size for them)
 // The page also builds cases no sample holds (`variant=`, apps/playground/src/e2e-print/m3-sample.tsx).
 //
 // Margin boxes: the cover and "Internal n / N" exist on `button` and `direct` only; Ctrl+P prints the host's page
@@ -21,6 +22,7 @@
 // (`marginBox: hasMarginBox(path)`), and by its position below the content box AND its trailing "n / N"; anything
 // else, however low or far right, goes through the box check. The version banner ("This document needs Distill 0.3.0
 // or later") is not content (bodyRows skips it).
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { CONTENT_PX } from "./support/pdf.ts";
 import {
@@ -32,6 +34,7 @@ import {
   darkFills,
   flatRows,
   hasMarginBox,
+  imageSizeViolations,
   openSample,
   printSample,
   printedText,
@@ -72,6 +75,27 @@ test.describe("the expected headings are the screen's", () => {
       expect(screen.map((h) => squash(h).replace(/[▸▾]/g, ""))).toEqual(headings.map(squash));
     });
 });
+
+/**
+ * The two pictures of m3-parts are 1x1 data URIs. This serves the sample with `width` / `height` declared on them,
+ * so each is drawn at a real size. A request it does not catch leaves them 1px, which `imageSizeViolations` reports.
+ */
+async function declareImageSize(page: Page): Promise<void> {
+  const sample = JSON.parse(
+    readFileSync(new URL("../../samples/clean/m3-parts.json", import.meta.url), "utf8"),
+  ) as { root: unknown };
+  const resize = (node: { type?: string; props?: object; children?: unknown[] }): void => {
+    if (node.type === "image") Object.assign(node.props!, { width: 120, height: 80 });
+    node.children?.forEach((child) => resize(child as typeof node));
+  };
+  resize(sample.root as Parameters<typeof resize>[0]);
+  await page.route(/\/samples\/clean\/m3-parts\.json/, (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `export default ${JSON.stringify(sample)};`,
+    }),
+  );
+}
 
 for (const path of PRINT_PATHS) {
   test.describe(`print path: ${path}`, () => {
@@ -209,6 +233,7 @@ for (const path of PRINT_PATHS) {
     test("m3-parts: the images are inside the print root, drawn and loaded, with their alt text, the caption is printed in the box", async ({
       page,
     }) => {
+      await declareImageSize(page);
       const { pages, facts } = await printSample(page, { sample: "m3-parts", path });
       const marginBox = hasMarginBox(path);
       // The DOM is the only place that sees an image (the PDF reader does not): the figure and the decorative one.
@@ -219,10 +244,11 @@ for (const path of PRINT_PATHS) {
       for (const image of facts.images) {
         expect(image.left).toBeGreaterThanOrEqual(facts.root.left - 1);
         expect(image.right).toBeLessThanOrEqual(facts.root.right + 1);
-        // Laid out (not collapsed to 0px) and decoded at print time: what is in the tree really prints.
-        expect(image.right - image.left, `${image.alt}: width`).toBeGreaterThan(0);
+        // Decoded at print time: what is in the tree really prints.
         expect(image.loaded, `${image.alt}: loaded`).toBe(true);
       }
+      // Drawn large enough to be seen (not collapsed to nothing or to a dot).
+      expect(imageSizeViolations(facts.images)).toEqual([]);
       // The caption is text: in the PDF, once, inside the content box (checkStructure), on the page of its section.
       const captions = flatRows(pages, marginBox).filter((r) =>
         r.text.includes("Figure 1. Brand mark"),
@@ -649,4 +675,18 @@ test.describe("an open edit form on the live screen tree, printed by the CSS alo
       .innerText();
     expect(refs).not.toMatch(/\d/);
   });
+});
+
+test("an image drawn as a dot is reported, a picture of a real size is not", () => {
+  const image = (width: number, height: number) => ({
+    left: 0,
+    right: width,
+    height,
+    loaded: true,
+    alt: "x",
+    caption: null,
+  });
+  expect(imageSizeViolations([image(120, 80), image(16, 16)])).toEqual([]);
+  expect(imageSizeViolations([image(1, 1)])).toHaveLength(1);
+  expect(imageSizeViolations([image(120, 1), image(1, 80), image(0, 0)])).toHaveLength(3);
 });
