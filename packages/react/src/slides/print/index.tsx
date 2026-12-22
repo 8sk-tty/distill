@@ -15,11 +15,6 @@ export function SlidesPrintMount({ planned }: { planned: boolean }): ReactNode {
   ) : null;
 }
 
-/** Still what `slides/slide.tsx` calls; goes when it moves to `useSlidePrintStyle`. */
-export function slidePrintStyle(_index: number): CSSProperties {
-  return {};
-}
-
 const PageName = createContext<string | undefined>(undefined);
 
 /** Around the stacked slides of a print tree: the `@page` rule of this tree, and its name for them. */
