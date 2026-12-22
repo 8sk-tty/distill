@@ -1,0 +1,91 @@
+/** Computed heights (m4.md §3.1 「計算だけの高さ」) and the overflow check against real ones. */
+import { describe, expect, test } from "bun:test";
+import { computedHeight, overflowAfterRender } from "../src/slides/plan/index.ts";
+import { kpis, md, parse, plan, type Raw } from "./slides-plan-helpers.ts";
+
+const heightOf = (block: Raw, width = 1168) => {
+  const { root } = parse([block]);
+  if (root.status !== "ok") throw new Error("root");
+  return computedHeight(root.children[0]!, width);
+};
+
+// markdown: card 34 + lines × 26, with (width - 34) / 16 characters a line.
+const perLine = Math.floor((1168 - 34) / 16);
+
+describe("computed heights", () => {
+  test("chart is 320", () => {
+    const chart = {
+      id: "c",
+      type: "chart",
+      data: { dataset: "d" },
+      props: { kind: "bar", x: { field: "n" }, series: [{ field: "n" }] },
+    };
+    expect(heightOf(chart)).toBe(320);
+  });
+
+  test("text wraps by code points: surrogate pairs and full-width count once", () => {
+    for (const char of ["a", "あ", "𠮷", "😀"]) {
+      expect(heightOf(md("m", {}, char.repeat(perLine)))).toBe(34 + 26);
+      expect(heightOf(md("m", {}, char.repeat(perLine + 1)))).toBe(34 + 52);
+    }
+  });
+
+  test("paragraphs, headings and list items each take their own lines", () => {
+    expect(heightOf(md("m", {}, "one\ntwo\n\nthree\n# head\n- a\n- b"))).toBe(34 + 5 * 26);
+  });
+
+  test("a narrower column has fewer characters a line", () => {
+    const text = "a".repeat(perLine);
+    expect(heightOf(md("m", {}, text), 576)).toBe(34 + 3 * 26);
+  });
+
+  test("insight uses the summary only", () => {
+    const insight = {
+      id: "i",
+      type: "insight",
+      props: { summary: "s", highlights: ["h".repeat(500)], concerns: ["c"] },
+    };
+    expect(heightOf(insight)).toBe(34 + 26);
+  });
+
+  test("callout counts its body with the smaller font", () => {
+    const callout = { id: "c", type: "callout", props: { body: "x\ny" } };
+    expect(heightOf(callout)).toBe(24 + 2 * 23);
+  });
+
+  test("kpi_grid: card height × rows, columns from the width", () => {
+    // (1168 + 8) / 152 → 7 columns.
+    const one = heightOf(kpis("k", 7));
+    expect(heightOf(kpis("k", 8)) - one).toBe(128 + 8);
+    expect(heightOf(kpis("k", 2), 144)).toBe(2 * 128 + 8);
+  });
+
+  test("image keeps its ratio, else 240", () => {
+    const image = (props: Raw) => ({
+      id: "i",
+      type: "image",
+      props: { src: "https://example.com/a.png", alt: "a", ...props },
+    });
+    expect(heightOf(image({ width: 2336, height: 600 }))).toBe(300);
+    expect(heightOf(image({}))).toBe(240);
+  });
+
+  test("other blocks use layout.minHeight, else 240", () => {
+    const custom = { id: "x", type: "custom", props: { name: "n" } };
+    expect(heightOf(custom)).toBe(240);
+    expect(heightOf({ ...custom, layout: { minHeight: 90 } })).toBe(90);
+  });
+});
+
+describe("real height over the estimate", () => {
+  const result = plan([md("a"), md("b")], { heights: { a: 100, b: 100 } });
+
+  test("content that leaves the slide is reported, content that still fits is not", () => {
+    expect(overflowAfterRender(result, (item) => item.height + 321)).toHaveLength(1);
+    expect(overflowAfterRender(result, (item) => item.height + 100)).toEqual([]);
+    expect(overflowAfterRender(result, () => 500)[0]).toMatchObject({
+      code: "slide_block_overflow",
+      blockId: "b",
+    });
+  });
+});
