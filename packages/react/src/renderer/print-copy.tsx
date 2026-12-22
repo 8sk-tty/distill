@@ -120,7 +120,8 @@ export function PrintCopy({ mode, purpose, onErrorKeys }: PrintCopyProps) {
             onTimeout={onTimeout}
             onErrorKeys={onErrorKeys}
           >
-            <RendererBody />
+            {/* The dashboard's printout has no table of contents (m4.md 3.8). */}
+            <RendererBody toc={ctx.mode !== "dashboard"} />
           </ReadinessProvider>
         </InternalsContext.Provider>
       </RenderContext.Provider>
