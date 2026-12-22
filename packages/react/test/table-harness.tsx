@@ -37,6 +37,7 @@ export interface TableTestProps {
   conditionalFormats?: unknown[];
   rowDetail?: { columns: readonly string[]; print?: "hide" | "expanded" };
   mobile?: "cards" | "scroll";
+  sparklines?: { key: string; label?: string; columns: string[]; kind?: "line" | "bar" }[];
 }
 
 export interface RenderOptions {
@@ -52,6 +53,8 @@ export interface RenderOptions {
   datasetType?: "inline" | "ref";
   /** Replaces what the render context says about filters (the dataset id that is filtered). */
   filtered?: boolean;
+  /** The developer turned CSV export on. */
+  csvExport?: boolean;
 }
 
 export function render(
@@ -94,6 +97,7 @@ export function render(
     },
     state: options.filtered ? { filters: { f: "east" } } : {},
     report: (d: RendererDiagnostic) => options.reported?.push(d),
+    csvExport: options.csvExport === true,
   } as unknown as RenderContextValue;
   return renderToString(<RenderContext.Provider value={context}>{table}</RenderContext.Provider>);
 }

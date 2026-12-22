@@ -1,59 +1,157 @@
-import { createContext, useMemo, useRef, useState, type RefObject } from "react";
+// mode="slides": what outlives the slide on screen — the current index (part of the Renderer's state),
+// presenting and the two panels (never part of it).
+import { createContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { clampSlide } from "../slides/plan/index.ts";
+import { scopeOf } from "../slides/ui/focus-scope.ts";
 
-/** The presenting and navigation side of `mode: "slides"` (m4.md 3.5). */
+export type SlidesPanel = "overview" | "notes";
+
 export interface SlidesController {
   readonly presenting: boolean;
-  /** The current slide, 0-based. */
   readonly slide: number;
-  /** Call it synchronously in the click handler: full screen needs the user's gesture. */
+  readonly panels: Readonly<Record<SlidesPanel, boolean>>;
+  /** The Renderer's root: keys count only while focus is inside it, and it is what goes fullscreen. */
+  readonly rootRef: RefObject<HTMLElement | null>;
+  /** Fullscreen where the browser has it; otherwise the fixed overlay the stage draws either way. */
   startPresenting(): Promise<void>;
   stopPresenting(): void;
   goToSlide(index: number): void;
-  /** The stage reports how many slides the plan has (0 without one); `goToSlide` clamps to it. */
+  setPanel(panel: SlidesPanel, open: boolean): void;
   setSlideCount(count: number): void;
 }
 
 export interface SlidesControllerArgs {
-  /** `mode: "slides"` on screen. */
+  /** False unless mode="slides" on screen. */
   enabled: boolean;
-  /** The renderer's root element. */
   rootRef: RefObject<HTMLElement | null>;
-  /** `state.slide` as given. */
   slide: number | undefined;
-  /** Writes `state.slide` (stable identity). */
   setSlide(index: number): void;
-  /** Read at call time. */
-  onPresentingChange(presenting: boolean): void;
+  onPresentingChange?: ((presenting: boolean) => void) | undefined;
 }
 
-/** What `state.slide` means: anything but a non-negative integer is 0, without `onStateChange`. */
+/** The index in the state as given: the deck clamps it to its own count. */
 export function currentSlide(slide: number | undefined): number {
   return Number.isInteger(slide) && slide! >= 0 ? slide! : 0;
 }
 
-/** Navigation; presenting is not built yet. The methods keep their identity between renders. */
+const CLOSED = { overview: false, notes: false };
+
 export function useSlidesController(args: SlidesControllerArgs): SlidesController {
   const slide = currentSlide(args.slide);
   const latest = useRef(args);
   latest.current = args;
   const count = useRef(0);
-  const [methods] = useState(() => ({
-    startPresenting: () => Promise.resolve(),
-    stopPresenting: () => {},
-    goToSlide(index: number) {
-      if (latest.current.enabled && Number.isInteger(index))
-        // Without a plan the number is kept as asked: the deck clamps it when it draws.
-        latest.current.setSlide(
-          count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index),
+  const [presenting, setPresenting] = useState(false);
+  const [panels, setPanels] = useState(CLOSED);
+  const openPanels = useRef(panels);
+  openPanels.current = panels;
+  // Whether presenting, readable before React has rendered it.
+  const active = useRef(false);
+  const fullscreen = useRef(false);
+  const restore = useRef<HTMLElement | null>(null);
+
+  const [methods] = useState(() => {
+    const report = (next: boolean) => {
+      active.current = next;
+      setPresenting(next);
+      latest.current.onPresentingChange?.(next);
+    };
+    const exitFullscreen = () => {
+      const root = latest.current.rootRef.current;
+      if (root && scopeOf(root).fullscreenElement === root) {
+        void document.exitFullscreen?.()?.catch(() => {});
+      }
+    };
+    const stopPresenting = () => {
+      if (!active.current) return;
+      exitFullscreen();
+      report(false);
+    };
+    return {
+      startPresenting(): Promise<void> {
+        const { enabled, rootRef } = latest.current;
+        const root = rootRef.current;
+        if (!enabled || !root || active.current) return Promise.resolve();
+        // Null there when what has the focus is outside the root's tree (a button of the host page).
+        restore.current = (scopeOf(root).activeElement ??
+          document.activeElement) as HTMLElement | null;
+        // Asked for before anything else: the browser wants it inside the user's gesture.
+        let request: Promise<void> | undefined;
+        try {
+          request = root.requestFullscreen?.();
+        } catch {
+          request = undefined;
+        }
+        report(true);
+        return Promise.resolve(request).then(
+          () => {
+            if (!active.current) exitFullscreen();
+          },
+          () => {},
         );
-    },
-    setSlideCount(next: number) {
-      count.current = next;
-    },
-  }));
-  return useMemo(() => ({ ...methods, presenting: false, slide }), [methods, slide]);
+      },
+      stopPresenting,
+      goToSlide(index: number) {
+        if (!latest.current.enabled || !Number.isInteger(index)) return;
+        const next = count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index);
+        // Focus on something of the slide would leave with it: the stage keeps it. A move to the
+        // slide already drawn takes nothing away (the deck follows a switch that way).
+        const stage = latest.current.rootRef.current?.querySelector<HTMLElement>(
+          "[data-distill-slide-box]",
+        );
+        const drawn = stage?.querySelector("[data-distill-slide]");
+        if (stage && drawn?.getAttribute("data-distill-slide") !== `${next}`) {
+          const focused = scopeOf(stage).activeElement;
+          if (focused !== stage && stage.contains(focused)) stage.focus({ preventScroll: true });
+        }
+        // The state itself drops a move to where it is; the slide last drawn may be behind it.
+        latest.current.setSlide(next);
+      },
+      setPanel(panel: SlidesPanel, open: boolean) {
+        setPanels((now) => (now[panel] === open ? now : { ...now, [panel]: open }));
+      },
+      setSlideCount(next: number) {
+        count.current = next;
+      },
+    };
+  });
+
+  // The browser leaves fullscreen on Esc without a key event: an open panel closes first and
+  // presenting goes on in the overlay, otherwise presenting ends.
+  useEffect(() => {
+    const onChange = () => {
+      const root = latest.current.rootRef.current;
+      const was = fullscreen.current;
+      fullscreen.current = root !== null && scopeOf(root).fullscreenElement === root;
+      if (!was || fullscreen.current || !active.current) return;
+      if (openPanels.current.overview || openPanels.current.notes) setPanels(CLOSED);
+      else methods.stopPresenting();
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [methods]);
+
+  const enabled = args.enabled;
+  useEffect(() => {
+    if (!enabled) methods.stopPresenting();
+  }, [enabled, methods]);
+  useEffect(() => () => methods.stopPresenting(), [methods]);
+
+  // Focus goes back to where it was before presenting.
+  const wasPresenting = useRef(false);
+  useIsomorphicLayoutEffect(() => {
+    if (wasPresenting.current && !presenting) {
+      const target = restore.current;
+      if (target?.isConnected && target !== document.body) target.focus({ preventScroll: true });
+    }
+    wasPresenting.current = presenting;
+  }, [presenting]);
+
+  return useMemo(
+    () => ({ ...methods, presenting, panels, slide, rootRef: args.rootRef }),
+    [methods, presenting, panels, slide, args.rootRef],
+  );
 }
 
-/** For the stage and its controls; undefined outside a renderer. */
 export const SlidesControllerContext = createContext<SlidesController | undefined>(undefined);

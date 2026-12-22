@@ -180,3 +180,13 @@ describe("controlledProps: a controlled parent owns the state", () => {
     expect(props.defaultState).toEqual({ hiddenSeries: { c: ["a"] } });
   });
 });
+
+describe("readUrlProps: pagePreview", () => {
+  test("pagePreview=1 turns the prop on", () => {
+    expect(readUrlProps("?pagePreview=1").props).toEqual({ pagePreview: true });
+  });
+
+  test.each(["0", "", "true"])("pagePreview=%p is off", (v) => {
+    expect(readUrlProps(`?pagePreview=${v}`).props).toEqual({});
+  });
+});

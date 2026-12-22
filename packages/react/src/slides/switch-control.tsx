@@ -1,7 +1,8 @@
-// The controls of the switches a slide item was reached through: the planner puts the selected
-// candidate on the slide in the switch's place, so the switch container is not mounted for it.
+// The controls of the switches a slide item (or a whole section of a slide) was reached through: the
+// planner puts the selected candidate on the slide in the switch's place, so the switch container is
+// not mounted for it.
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
-import { useId, type ReactNode } from "react";
+import { useContext, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   currentCandidateText,
   isStaticOutput,
@@ -10,12 +11,55 @@ import {
 } from "../containers/switch-logic.ts";
 import { visibleNodes } from "../layout/visible.ts";
 import { useRenderContext } from "../renderer/context.ts";
+import { currentSlide, SlidesControllerContext } from "../renderer/slides-controller.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
 import { SWITCH_GAP_PX, SWITCH_SLOT_PX } from "./plan/constants.ts";
+
+/** A candidate chosen with a control of the deck, kept until the deck has drawn the replan. */
+export interface UsedControl {
+  /** The switch. */
+  path: string;
+  id: string;
+  candidate: string;
+  /** The slide number asked for when it was picked. */
+  asked: number;
+  /** The control's slot, while the focus it had is still to be given to a new one. */
+  focus?: Element;
+  /** The deck has asked for the slide the control moved to. */
+  followed: boolean;
+}
+
+/**
+ * Deck element → the control that was used. A replan can move a control (a switch that mixes a
+ * section and a block): the deck then shows its slide, and the new control takes the focus back.
+ */
+const used = new WeakMap<Element, UsedControl>();
+const DECK = "[data-distill-slides]";
+
+export function usedControl(deck: Element): UsedControl | undefined {
+  return used.get(deck);
+}
+
+/** Kept longer than the replan, a use would move the slide or the focus at some later change. */
+export function forgetUsedControl(deck: Element): void {
+  used.delete(deck);
+}
 
 /** Tabs or a select on screen, the 「表示中」 line in print, in a slot of the planned height. */
 function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactNode }): ReactNode {
   const ctx = useRenderContext();
+  const controller = useContext(SlidesControllerContext);
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const deck = slot.current?.closest(DECK);
+    const last = deck && used.get(deck);
+    // Still connected: the control that was used did not move.
+    if (last?.path !== node.path || !last.focus || last.focus.isConnected) return;
+    last.focus = undefined;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    slot.current?.querySelector<HTMLElement>('[aria-selected="true"], select')?.focus();
+  }, [node.path]);
   const block = node.block as Extract<OkBlockNode["block"], { type: "switch" }>;
   const base = `${useId()}-${block.id}`;
   const props = block.props as Parameters<typeof resolveSwitch>[0]["props"] & { label?: string };
@@ -36,11 +80,25 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
     label: switchLabel(props.label, block.title, block.id),
     items: candidates.map((c) => ({ id: c.id, label: c.label })),
     value: selected.id,
-    onChange: (id: string) => ctx.setSwitch(block.id, id),
+    onChange: (id: string) => {
+      const own = slot.current;
+      const deck = own?.closest(DECK);
+      // Not every browser focuses a button on click: the slide follows either way.
+      if (own && deck)
+        used.set(deck, {
+          path: node.path,
+          id: block.id,
+          candidate: id,
+          asked: controller?.slide ?? currentSlide(ctx.state.slide),
+          focus: own.contains(document.activeElement) ? own : undefined,
+          followed: false,
+        });
+      ctx.setSwitch(block.id, id);
+    },
   };
   return (
     <>
-      <div style={{ height: SWITCH_SLOT_PX, marginBottom: SWITCH_GAP_PX }}>
+      <div ref={slot} style={{ height: SWITCH_SLOT_PX, marginBottom: SWITCH_GAP_PX }}>
         {print ? (
           <p className="ds:m-0 ds:text-sm">
             {currentCandidateText(ctx.messages.currentCandidate, selected.label)}

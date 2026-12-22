@@ -14,6 +14,7 @@
 //   noResolvers=1     register no resolver at all (implied by missing-resolver; missing-resolver-proto passes a plain {})
 //   heatmapAdapter=1  register a chart adapter for heatmap that needs resolved colours (none is built in yet)
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
+//   resetSlide=1      (controlled) the parent answers a switch pick with `slide: 0`
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
 // M3 (v0.3) additions, parsed by url-props.ts (the unit test lists every value):
 //   palette= colorScheme= dir= density= editable=1 reviewBadge=1   passed to DistillRenderer when the value is valid; an invalid value is
@@ -85,8 +86,13 @@ declare global {
       cursorQueries: Record<string, RecordedCursorQuery[]>;
       /** Every edit the onBlockEdit host (editable=1) received; `ok` is false when it rejected. */
       edits: EditRecord[];
+      // Additive (M4)
+      /** Every value `onPresentingChange` reported, in order. */
+      presentingChanges: boolean[];
     };
     __distillParent?: {
+      startPresenting(): Promise<void> | undefined;
+      stopPresenting(): void;
       rerender(): void;
       setState(state: DistillState): void;
       renders(): number;
@@ -108,6 +114,7 @@ const noResolvers = params.get("noResolvers") === "1" || scenario === "missing-r
 // missing-resolver-proto hands the renderer a plain `{}` (what an app writes), with no resolver for "toString".
 const emptyPlainResolvers = scenario === "missing-resolver-proto";
 const lock = params.get("lock") === "1";
+const resetSlide = params.get("resetSlide") === "1";
 function Heatmap(box: { width: number; height: number; onSettled(status: "success"): void }) {
   const { onSettled } = box;
   useEffect(() => onSettled("success"), [onSettled]);
@@ -142,6 +149,7 @@ const probe: NonNullable<Window["__distill"]> = {
   // no prototype: a sourceKey such as `__proto__` is a plain key
   cursorQueries: Object.create(null) as Record<string, RecordedCursorQuery[]>,
   edits: [],
+  presentingChanges: [],
 };
 window.__distill = probe;
 // Only scenarios and docUrl pages record the readiness history; the plain page installs nothing extra.
@@ -288,6 +296,8 @@ function App({ loaded }: { loaded: Loaded }) {
   const handle = useRef<DistillHandle>(null);
   // oxlint-disable-next-line react/immutability -- e2e harness: publishes a handle on `window` for the tests
   window.__distillParent = {
+    startPresenting: () => handle.current?.startPresenting(),
+    stopPresenting: () => handle.current?.stopPresenting(),
     goToSlide: (index: number) => handle.current?.goToSlide(index),
     rerender: () => setRenders((n) => n + 1),
     setState,
@@ -315,6 +325,7 @@ function App({ loaded }: { loaded: Loaded }) {
         <DistillRenderer
           {...(readyTimeout === undefined ? {} : { readyTimeout })}
           ref={handle}
+          onPresentingChange={(presenting) => probe.presentingChanges.push(presenting)}
           document={doc}
           mode={mode}
           target={target}
@@ -330,7 +341,9 @@ function App({ loaded }: { loaded: Loaded }) {
                 state,
                 onStateChange: (next: DistillState) => {
                   probe.stateChanges.push(next);
-                  if (!lock) setState(next);
+                  if (lock) return;
+                  const picked = JSON.stringify(next.switch) !== JSON.stringify(state.switch);
+                  setState(resetSlide && picked ? { ...next, slide: 0 } : next);
                 },
               }
             : {})}

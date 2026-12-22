@@ -13,7 +13,6 @@ import {
   manifestSampleUrl,
   MODES,
   type PageOptions,
-  unsupportedChartUrl,
 } from "../fixtures/samples.ts";
 
 interface Probe {
@@ -103,20 +102,10 @@ test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)
       }
     });
   }
-  // pie / donut are drawn since M3, so an unsupported chart type is `clean/pie-chart` served as scatter
-  // (fixtures/samples.ts `unsupportedChartUrl`); it is not a manifest `reserved` entry any more.
-  test("an unsupported chartType (clean/pie-chart served as scatter): one event", async ({
-    page,
-  }) => {
-    await page.goto(await unsupportedChartUrl(page));
-    const events = await eventsSettledAt(page, 1);
-    expect(events[0]?.kind).toBe("diagnostics");
-    expect(codes(events[0])).toEqual(["unsupported_chart_type"]);
-  });
   test("report mode: the combined list is one event too", async ({ page }) => {
-    await page.goto(await unsupportedChartUrl(page, { mode: "report" }));
+    await page.goto(e2eUrl("reserved/url-dataset", { mode: "report" }));
     const events = await eventsSettledAt(page, 1);
-    expect(codes(events[0])).toEqual(["unsupported_chart_type"]);
+    expect(codes(events[0])).toEqual([...manifest.reserved["url-dataset"]!.renderer].sort());
   });
   test("a clean sample without charts or ref tables emits nothing", async ({ page }) => {
     await page.goto(e2eUrl("clean/kpi-dashboard"));
@@ -157,16 +146,6 @@ test.describe("fallbacks and the version banner", () => {
     await expect(page.locator("[data-fallback]")).toHaveCount(1);
     await expect(page.locator('[data-fallback="invalid"]')).toHaveCount(1);
     await expect(page.locator("[data-distill-block]")).toHaveCount(0);
-  });
-
-  test("an unsupported chartType (clean/pie-chart served as scatter): that block falls back, the sibling renders", async ({
-    page,
-  }) => {
-    await page.goto(await unsupportedChartUrl(page));
-    await mounted(page);
-    await expect(page.locator('[data-fallback="unsupported"]')).toHaveCount(1);
-    await expect(page.locator("[data-distill-block=after]")).toHaveCount(1);
-    await expect(page.locator("[data-distill-block=pie]")).toHaveCount(0);
   });
 
   test("a url dataset: the table falls back as unsupported, the sibling renders", async ({

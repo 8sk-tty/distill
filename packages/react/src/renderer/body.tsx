@@ -45,11 +45,12 @@ export function ConditionSummarySlot(props: ConditionSummarySlotProps): ReactNod
 
 /**
  * The document as one tree: the report cover (print only, not slides), the table of contents
- * (report only), the `minRenderer` banner, the filter bar or its summary, then the root frames (`SlidesView` in slides). The screen root and the print copy both render this, each
- * under its own `RenderContext` (mode / target / tier), so what `target="print"` shows is what the
- * print pipeline shows.
+ * (report only; `toc={false}` leaves the printed one out), the `minRenderer` banner, the filter bar
+ * or its summary, then the root frames (`SlidesView` in slides). The screen root and the print copy
+ * both render this, each under its own `RenderContext` (mode / target / tier), so what
+ * `target="print"` shows is what the print pipeline shows.
  */
-export function RendererBody() {
+export function RendererBody({ toc = true }: { toc?: boolean }) {
   const ctx = useRenderContext();
   const { minRendererNeeded } = useInternals();
   const messages = ctx.messages;
@@ -64,7 +65,7 @@ export function RendererBody() {
           messages={messages}
         />
       )}
-      {ctx.mode === "report" && ctx.target === "print" && <PrintToc />}
+      {toc && ctx.mode === "report" && ctx.target === "print" && <PrintToc />}
       {minRendererNeeded !== undefined && (
         <Banner tone="warning">
           {messages.rendererTooOld.replace("{version}", minRendererNeeded)}

@@ -55,6 +55,8 @@ import {
   useRangeRequest,
   type VirtualWindow,
 } from "./virtual-rows.ts";
+import { sparklineOf } from "./sparkline/column.ts";
+import { SparklineFigure } from "./sparkline/figure.tsx";
 
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
 const CARD_SCROLLER_MAX_HEIGHT_PX = 480;
@@ -259,8 +261,9 @@ function SortSelect({
   // Ids use the column's position: a column key may contain any character.
   const choices: { id: string; label: string; sort: SortSpec[] }[] = [
     { id: "default", label: messages.sortDefault, sort: [] },
+    // A sparkline cannot be sorted by.
     ...columns.flatMap((column, position) =>
-      (["asc", "desc"] as const).map((dir) => ({
+      (sparklineOf(column) ? [] : (["asc", "desc"] as const)).map((dir) => ({
         id: `${dir}:${position}`,
         label: interpolate(dir === "asc" ? messages.sortAscending : messages.sortDescending, {
           label: labelOf(column),
@@ -449,17 +452,23 @@ function CardLine({
   column,
   text,
   look,
+  figure,
+  endPadding,
 }: {
   column: Column;
   text: string;
   /** The conditional format of the cell this line shows. */
   look?: CellFormat | undefined;
+  /** A sparkline column: drawn instead of the text. */
+  figure?: ReactNode;
+  /** Room for the toggle of the card, when this line is the top one. */
+  endPadding?: number | undefined;
 }) {
   const label = labelOf(column);
   return (
     <div
       className={`ds:flex ds:justify-between ds:gap-3 ${lookClass(look)}`.trimEnd()}
-      style={LINE}
+      style={endPadding === undefined ? LINE : { ...LINE, paddingInlineEnd: endPadding }}
       data-distill-tone={look?.tone}
     >
       {look?.bar !== undefined && <DataBar fraction={look.bar} />}
@@ -468,9 +477,9 @@ function CardLine({
       </dt>
       <dd
         className={`ds:m-0 ds:min-w-0 ds:truncate ds:p-0${column.type === "number" ? " ds:[font-variant-numeric:tabular-nums]" : ""}`}
-        title={text}
+        title={figure === undefined ? text : undefined}
       >
-        {text}
+        {figure ?? text}
       </dd>
     </div>
   );
@@ -588,7 +597,10 @@ function CardItem({
           onToggle: () => detail.toggle(index),
         }
       : undefined;
-  const [titleColumn, ...otherColumns] = columns;
+  // A sparkline in the first column is no title: the card then has one `label: figure` line per column.
+  const titled = columns[0] !== undefined && !sparklineOf(columns[0]);
+  const titleColumn = titled ? columns[0] : undefined;
+  const lineColumns = titled ? columns.slice(1) : columns;
   let content;
   if (state.state === "loaded") {
     const title = titleColumn && textOf(state.row, titleColumn);
@@ -596,25 +608,41 @@ function CardItem({
     const titleLook = titleColumn && lookOf(titleColumn);
     content = (
       <>
-        <div
-          className={`ds:truncate ds:font-semibold ${lookClass(titleLook)}`.trimEnd()}
-          title={title}
-          data-distill-tone={titleLook?.tone}
-          style={{ ...LINE, paddingInlineEnd: toggle ? MIN_TOUCH_TARGET_PX : undefined }}
-        >
-          {titleLook?.bar !== undefined && <DataBar fraction={titleLook.bar} />}
-          {title}
-        </div>
-        {otherColumns.length > 0 && (
+        {titled && (
+          <div
+            className={`ds:truncate ds:font-semibold ${lookClass(titleLook)}`.trimEnd()}
+            title={title}
+            data-distill-tone={titleLook?.tone}
+            style={{ ...LINE, paddingInlineEnd: toggle ? MIN_TOUCH_TARGET_PX : undefined }}
+          >
+            {titleLook?.bar !== undefined && <DataBar fraction={titleLook.bar} />}
+            {title}
+          </div>
+        )}
+        {lineColumns.length > 0 && (
           <dl className="ds:m-0 ds:p-0">
-            {otherColumns.map((column) => (
-              <CardLine
-                key={column.key}
-                column={column}
-                text={textOf(state.row, column)}
-                look={lookOf(column)}
-              />
-            ))}
+            {lineColumns.map((column, line) => {
+              const sparkline = sparklineOf(column);
+              return (
+                <CardLine
+                  key={column.key}
+                  column={column}
+                  text={textOf(state.row, column)}
+                  look={lookOf(column)}
+                  figure={
+                    sparkline && (
+                      <SparklineFigure
+                        row={state.row}
+                        column={column}
+                        sparkline={sparkline}
+                        format={format}
+                      />
+                    )
+                  }
+                  endPadding={!titled && toggle && line === 0 ? MIN_TOUCH_TARGET_PX : undefined}
+                />
+              );
+            })}
           </dl>
         )}
         {toggle && <CardToggle toggle={toggle} />}
