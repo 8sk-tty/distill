@@ -1,5 +1,6 @@
-// The controls of the switches a slide item was reached through: the planner puts the selected
-// candidate on the slide in the switch's place, so the switch container is not mounted for it.
+// The controls of the switches a slide item (or a whole section of a slide) was reached through: the
+// planner puts the selected candidate on the slide in the switch's place, so the switch container is
+// not mounted for it.
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
 import { useId, type ReactNode } from "react";
 import {

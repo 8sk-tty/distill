@@ -18,6 +18,8 @@ export interface BlockEntry {
   gap?: number;
   /** Opened wrappers whose source / footnote are drawn below this block, innermost first. */
   footers?: OkBlockNode[];
+  /** Switches that opened a wrapper around this block, which is the first it gave. */
+  switches?: OkBlockNode[];
   /** Inside a switch candidate: page breaks under this block do nothing (m4.md §3.1). */
   noBreaks?: boolean;
 }

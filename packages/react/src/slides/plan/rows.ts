@@ -135,6 +135,7 @@ export function place(
     }
     const cell = cellOf(entry.node, ctx);
     if (!cell) continue;
+    if (entry.switches) cell.switches = [...cell.switches, ...entry.switches];
     const span = entry.full ? COLUMNS : spanOf(entry.node);
     if (column + span > COLUMNS) close();
     cells.push({
@@ -164,6 +165,15 @@ function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
     entries = oneColumn(entries);
     into.noBreaks = true;
   } else if (type === "stack") entries = oneColumn(entries);
+  // Controls handed down by an opened switch candidate go on to the first block of this one.
+  if (cell.switches.length > 0) {
+    const first = entries.findIndex((e) => e !== "break");
+    entries = entries.map((e, i) =>
+      i !== first || e === "break"
+        ? e
+        : { ...e, switches: [...(e.switches ?? []), ...cell.switches] },
+    );
+  }
   if (type === "section" && presentText(node.block.title) !== undefined)
     into.headings = [...into.headings, { node, x: cell.x, width: cell.width }];
   // The first row keeps the gap around the container; a vertical stack sets the gap between its own.

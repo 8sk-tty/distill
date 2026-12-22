@@ -64,8 +64,13 @@ function rest(entries: readonly Entry[], pager: Pager, ctx: Context, tail: Tail)
 }
 
 /** Pages a section as usual; this is also the fallback when a template's condition is not met. */
-export const paginate = (entries: readonly Entry[], ctx: Context, tail: Tail = []): Pager =>
-  paged(rowsOf(entries, ctx, 0, CONTENT_WIDTH_PX, tail), new Pager(ctx));
+export const paginate = (
+  entries: readonly Entry[],
+  ctx: Context,
+  tail: Tail = [],
+  head = 0,
+): Pager =>
+  paged(rowsOf(entries, ctx, 0, CONTENT_WIDTH_PX, tail), new Pager(ctx, undefined, head));
 
 function cover(
   entries: readonly Entry[],
@@ -73,6 +78,7 @@ function cover(
   ctx: Context,
   meta: ParsedDocument["meta"],
   tail: Tail,
+  head: number,
 ): Pager {
   const title = presentText(section.block.title) ?? meta.title;
   const texts = [meta.subtitle, meta.author, meta.confidentiality].flatMap(
@@ -89,17 +95,18 @@ function cover(
     textHeight([title], CONTENT_WIDTH_PX, COVER_TITLE_FONT_PX, COVER_TITLE_PX) +
     textHeight(texts, CONTENT_WIDTH_PX, COVER_FONT_PX, COVER_LINE_PX) +
     (meta.period ? COVER_LINE_PX : 0);
-  return paged(rows, new Pager(ctx, { headerHeight }));
+  return paged(rows, new Pager(ctx, { headerHeight }, head));
 }
 
 /** The first child takes the whole area; a table there is split as usual. */
-function hero(entries: readonly Entry[], ctx: Context, tail: Tail): Pager | false {
+function hero(entries: readonly Entry[], ctx: Context, tail: Tail, head: number): Pager | false {
   const index = entries.findIndex(isBlock);
   if (index < 0) return false;
   const found = cellOf((entries[index] as Block).node, ctx);
   if (!found) return false;
   const others = entries.slice(index + 1);
-  const pager = new Pager(ctx);
+  const pager = new Pager(ctx, undefined, head);
+  const area = CONTENT_HEIGHT_PX - head;
   const cell = { ...found, x: 0, width: CONTENT_WIDTH_PX, atomic: true };
   const row: Row = { cells: [cell], headings: [], footers: [], gap: GAP_PX, breakBefore: false };
   if (!others.some(isBlock)) addFooters([row], tail, CONTENT_WIDTH_PX);
@@ -107,22 +114,28 @@ function hero(entries: readonly Entry[], ctx: Context, tail: Tail): Pager | fals
   else {
     const { total } = rowHeight(row, ctx);
     const item = itemsOf(row, ctx)[0]!;
-    item.height = Math.max(item.height, CONTENT_HEIGHT_PX - item.footerHeight);
-    if (total > CONTENT_HEIGHT_PX) item.overflow = true;
+    item.height = Math.max(item.height, area - item.footerHeight);
+    if (total > area) item.overflow = true;
     pager.put([item], item.height + item.footerHeight, GAP_PX);
   }
   return rest(others, pager, ctx, tail);
 }
 
 /** First child in the left half, the others stacked in the right half. */
-function twoColumn(entries: readonly Entry[], ctx: Context, tail: Tail): Pager | false {
+function twoColumn(
+  entries: readonly Entry[],
+  ctx: Context,
+  tail: Tail,
+  head: number,
+): Pager | false {
   const index = entries.findIndex(isBlock);
   const others = entries.slice(index + 1);
   // A break right after the first child leaves nothing to put beside it.
   if (index < 0 || !others[0] || !isBlock(others[0])) return false;
   const left = cellOf((entries[index] as Block).node, ctx);
   if (!left) return false;
-  const pager = new Pager(ctx);
+  const pager = new Pager(ctx, undefined, head);
+  const area = CONTENT_HEIGHT_PX - head;
 
   // The right column first: what fits next to the left one.
   const fill = (limit: number) => {
@@ -150,10 +163,9 @@ function twoColumn(entries: readonly Entry[], ctx: Context, tail: Tail): Pager |
   };
   const notes = footersHeight(tail.map((node) => ({ node, x: 0, width: CONTENT_WIDTH_PX })));
   const done = ({ next }: { next: number }) => !others.slice(next).some(isBlock);
-  let column = fill(CONTENT_HEIGHT_PX);
+  let column = fill(area);
   // The section's notes go under both columns: make room for them, or push blocks to the rest.
-  if (done(column) && column.used + notes > CONTENT_HEIGHT_PX)
-    column = fill(CONTENT_HEIGHT_PX - notes);
+  if (done(column) && column.used + notes > area) column = fill(area - notes);
   const { right, next } = column;
   const last = done(column);
   const used = column.used + (last ? notes : 0);
@@ -188,7 +200,12 @@ function twoColumn(entries: readonly Entry[], ctx: Context, tail: Tail): Pager |
 }
 
 /** The first `kpi_grid` on top across the width, the rest below. */
-function kpiChart(entries: readonly Entry[], ctx: Context, tail: Tail): Pager | false {
+function kpiChart(
+  entries: readonly Entry[],
+  ctx: Context,
+  tail: Tail,
+  head: number,
+): Pager | false {
   const grid = entries.filter(isBlock).find((entry) => {
     const node = resolveNode(entry.node, ctx.selection ?? {});
     return node?.status === "ok" && node.block.type === "kpi_grid";
@@ -196,7 +213,7 @@ function kpiChart(entries: readonly Entry[], ctx: Context, tail: Tail): Pager | 
   if (!grid) return false;
   // Breaks before the first block do nothing: dropped before the grid moves in front of them.
   const others = entries.slice(entries.findIndex(isBlock)).filter((entry) => entry !== grid);
-  return paginate([{ ...grid, full: true }, ...others], ctx, tail);
+  return paginate([{ ...grid, full: true }, ...others], ctx, tail, head);
 }
 
 export function applyTemplate(
@@ -206,16 +223,17 @@ export function applyTemplate(
   ctx: Context,
   meta: ParsedDocument["meta"],
   tail: Tail,
+  head: number,
 ): Pager | false {
   switch (template) {
     case "cover":
-      return cover(entries, section, ctx, meta, tail);
+      return cover(entries, section, ctx, meta, tail, head);
     case "hero":
-      return hero(entries, ctx, tail);
+      return hero(entries, ctx, tail, head);
     case "two-column":
-      return twoColumn(entries, ctx, tail);
+      return twoColumn(entries, ctx, tail, head);
     case "kpi-chart":
-      return kpiChart(entries, ctx, tail);
+      return kpiChart(entries, ctx, tail, head);
     default:
       return false;
   }

@@ -87,7 +87,8 @@ export interface PlannedItem {
   frames?: ReadonlyMap<OkBlockNode, Frame>;
   /**
    * The switches this item was reached through, innermost first: their controls are drawn on top of
-   * the item, inside `height`.
+   * the item, inside `height`. The switches that chose a whole top-level section are on its slide
+   * (`PlannedSlide.switches`).
    */
   switches?: OkBlockNode[];
   /** Height reserved for `footers` under the item; not part of `height`. */
@@ -108,6 +109,11 @@ export interface PlannedSlide {
   total: number;
   /** False on a cover: the content starts where the title area would. */
   titleArea: boolean;
+  /**
+   * The switches that chose this section, innermost first: their controls are drawn above its
+   * heading. On the candidate's first slide only; the content area is that much lower.
+   */
+  switches?: OkBlockNode[];
   items: PlannedItem[];
 }
 
