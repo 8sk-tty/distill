@@ -666,6 +666,57 @@ test("an unsaved draft holds F", async ({ page }) => {
   await expect(presenting(page)).toHaveCount(0);
 });
 
+/** Holds `key` down past the press that the draft takes: the repeats, then the release. */
+async function holdKey(page: Page, key: string, repeats = 2) {
+  await page.evaluate(() => {
+    const seen: boolean[] = [];
+    Object.assign(window, { __repeats: seen });
+    window.addEventListener("keydown", (event) => seen.push(event.repeat), true);
+  });
+  for (let press = 0; press <= repeats; press++) await page.keyboard.down(key);
+  expect(
+    await page.evaluate(() => (window as unknown as { __repeats: boolean[] }).__repeats),
+  ).toEqual([false, ...Array<boolean>(repeats).fill(true)]);
+  await page.keyboard.up(key);
+}
+
+for (const { key, typed } of [
+  { key: "f", typed: "f" },
+  { key: "Space", typed: " " },
+]) {
+  test(`a held ${key} types nothing into the draft it was stopped by`, async ({ page }) => {
+    const field = await draftOnSlide(page);
+    await stage(page).focus();
+    await holdKey(page, key);
+    await heldAt(page, field, "下書き", 2);
+    // Released: the key types again.
+    await page.keyboard.press(key);
+    await expect.poll(() => field.inputValue()).toContain(typed);
+    expect(await field.inputValue()).toHaveLength(4);
+  });
+}
+
+test("a held Esc goes no further than the draft it was stopped by", async ({ page }) => {
+  await open(page, {}, "&editable=1");
+  const field = await draftInNotes(page);
+  await field.evaluate((element) => {
+    Object.assign(window, { __reached: 0 });
+    element.addEventListener(
+      "keydown",
+      () => (window as unknown as { __reached: number }).__reached++,
+    );
+  });
+  await button(page, "一覧").focus();
+  await holdKey(page, "Escape");
+  await expect(notesPanel(page)).toHaveCount(1);
+  await heldAt(page, field, "ノートの下書き", 1);
+  const reached = () => page.evaluate(() => (window as unknown as { __reached: number }).__reached);
+  expect(await reached()).toBe(0);
+  // Released: the field hears the key again.
+  await page.keyboard.press("Escape");
+  expect(await reached()).toBe(1);
+});
+
 test("Esc leaves the notes open while they hold an unsaved draft", async ({ page }) => {
   await open(page, {}, "&editable=1");
   const field = await draftInNotes(page);
