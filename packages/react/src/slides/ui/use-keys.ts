@@ -22,9 +22,11 @@ export function useSlideKeys(
   const stopped = useRef<string>(undefined);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      // A fresh press ends it too, so that a lost keyup leaves no key dead.
+      if (event.code !== stopped.current) return;
+      // A fresh press of it ends it too, so that a lost keyup leaves no key dead. Another key does
+      // not: this one is still down.
       if (!event.repeat) stopped.current = undefined;
-      else if (event.code === stopped.current) {
+      else {
         event.preventDefault();
         event.stopPropagation();
       }

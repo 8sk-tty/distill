@@ -696,6 +696,21 @@ for (const { key, typed } of [
   });
 }
 
+test("a held key stays stopped while another key is pressed", async ({ page }) => {
+  const field = await draftOnSlide(page);
+  await stage(page).focus();
+  await page.keyboard.down("f");
+  await page.keyboard.down("Shift");
+  await page.keyboard.down("f");
+  await page.keyboard.up("Shift");
+  await page.keyboard.down("f");
+  await page.keyboard.up("f");
+  await heldAt(page, field, "下書き", 2);
+  // Released: the key types again.
+  await page.keyboard.press("f");
+  await expect(field).toHaveValue(/f/);
+});
+
 test("a held Esc goes no further than the draft it was stopped by", async ({ page }) => {
   await open(page, {}, "&editable=1");
   const field = await draftInNotes(page);
