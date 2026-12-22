@@ -390,7 +390,6 @@ export function SlidesDeck(): ReactNode {
               r.key === `${r.width}:${blockReads(r.node, documentVersion, fonts, state)}`,
           )}
           numbers={sectionNumbers(document.root, mode, "wide")}
-          holdBefore={deadline.at}
           onBatch={onLate}
         />
       )}

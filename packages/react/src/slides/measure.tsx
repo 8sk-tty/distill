@@ -9,7 +9,6 @@
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { SectionNumbers } from "../containers/section-numbering.ts";
-import { ATTR } from "../internal/contracts.ts";
 import { MAX_TIMER_MS } from "../ready/controller.ts";
 import { normalizeTimeout, ReadinessProvider } from "../ready/index.tsx";
 import { BlockFrame } from "../renderer/block-frame.tsx";
@@ -72,7 +71,6 @@ export function MeasureStage({
   numbers,
   deadline,
   background = false,
-  onSettling,
   onMeasured,
 }: {
   requests: readonly MeasureRequest[];
@@ -82,8 +80,6 @@ export function MeasureStage({
   deadline?: Deadline;
   /** Waits for as long as the blocks take, and reports only settled heights it could read. */
   background?: boolean;
-  /** A background stage's blocks have all settled, and the stage can be read: heights follow. */
-  onSettling?(): void;
   /**
    * NaN for a height that could not be read (no layout). `late` names the requests read before
    * their custom blocks had settled.
@@ -167,19 +163,6 @@ export function MeasureStage({
     observer.observe(root);
     return () => observer.disconnect();
   }, [unread, read]);
-  // Ahead of `onMeasured`, which the stage's own readiness puts two frames later.
-  useLayoutEffect(() => {
-    const root = stage.current;
-    if (!onSettling || !root) return;
-    const check = () => {
-      if (root.offsetWidth > 0 && !root.querySelector(`[${ATTR.blockStatus}="pending"]`))
-        onSettling();
-    };
-    const observer = new MutationObserver(check);
-    observer.observe(root, { subtree: true, attributeFilter: [ATTR.blockStatus] });
-    check();
-    return () => observer.disconnect();
-  }, [onSettling]);
   const waits =
     !expired && requests.some((r) => r.kind === "block" && !r.noWait && holdsCustom(r.node));
   useLayoutEffect(() => {
