@@ -48,6 +48,24 @@ describe("goToSlide", () => {
     controller.goToSlide(9);
     expect(sent).toEqual([3, 0, 4]);
   });
+
+  // Home, Left and PageUp on the first slide of a deck whose state names no slide.
+  test("sends nothing for a move that does not change the slide", () => {
+    const first = controllerOf({ slide: undefined });
+    first.controller.goToSlide(0);
+    first.controller.goToSlide(-1);
+    expect(first.sent).toEqual([]);
+    const last = controllerOf({ slide: 4 });
+    last.controller.goToSlide(9);
+    expect(last.sent).toEqual([]);
+  });
+
+  // The deck reports the number it draws for one that is out of range.
+  test("sends the number drawn in place of one past the end", () => {
+    const { controller, sent } = controllerOf({ slide: 99 });
+    controller.goToSlide(4);
+    expect(sent).toEqual([4]);
+  });
 });
 
 // In a shadow root the document names only the host: focus and fullscreen are read from the root's own.

@@ -9,7 +9,10 @@ import { keyAction, keyContext } from "./keys.ts";
  * to the body (a click on the black, or a Safari click on a button). Listened on the document, so that
  * handlers inside the tree (an edit menu closing on Esc) have run first and can claim the key.
  */
-export function useSlideKeys(controller: SlidesController | undefined): void {
+export function useSlideKeys(
+  controller: SlidesController | undefined,
+  holdDraft: () => boolean,
+): void {
   const { count } = useSlidesDeck();
   const latest = useRef({ controller, count });
   latest.current = { controller, count };
@@ -45,7 +48,7 @@ export function useSlideKeys(controller: SlidesController | undefined): void {
           now.setPanel("overview", !now.panels.overview);
           break;
         case "notes":
-          now.setPanel("notes", !now.panels.notes);
+          if (!now.panels.notes || !holdDraft()) now.setPanel("notes", !now.panels.notes);
           break;
         case "escape":
           if (now.panels.overview) now.setPanel("overview", false);
@@ -58,5 +61,5 @@ export function useSlideKeys(controller: SlidesController | undefined): void {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [holdDraft]);
 }

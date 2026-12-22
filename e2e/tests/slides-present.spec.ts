@@ -1,7 +1,7 @@
 // mode="slides" on screen: keys, swipe, presenting, overview, speaker notes, editing and the
 // accessibility of all of them (m4.md 3.5).
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 const DOC_PATH = "/e2e-fixtures/slides-present.json";
@@ -187,6 +187,9 @@ test("on a switch's tabs the arrows pick a tab, not a slide, and Esc stops prese
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await slideIs(page, 1);
   }
+  // A key the tabs do not use still moves the deck.
+  await page.keyboard.press("PageDown");
+  await slideIs(page, 2);
   await page.keyboard.press("Escape");
   await expect(presenting(page)).toHaveCount(0);
 });
@@ -551,6 +554,54 @@ test("there is no edit UI while presenting", async ({ page }) => {
   await expect(notesPanel(page)).toContainText("良い点の文章");
   await goTo(page, 2);
   await expect(page.locator(editButton)).toHaveCount(0);
+});
+
+test("an unsaved draft holds the toolbar's moves and the closing of the notes", async ({
+  page,
+}) => {
+  await stubFullscreen(page);
+  await open(page, {}, "&editable=1");
+  await goTo(page, 2);
+  await button(page, "ノート").click();
+
+  // A form with nothing changed holds nothing.
+  await stage(page).locator(editButton).click();
+  await button(page, "次へ").click();
+  await slideIs(page, 3);
+
+  const blocked = async (field: Locator, text: string, index: number) => {
+    for (const act of [
+      () => button(page, "次へ").click(),
+      () => button(page, "前へ").click(),
+      () => button(page, "発表").click(),
+      () => button(page, "ノート").click(),
+      // N from a control outside the form.
+      () => button(page, "一覧").press("n"),
+    ]) {
+      await act();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue(text);
+      await slideIs(page, index);
+      await expect(notesPanel(page)).toHaveCount(1);
+      await expect(presenting(page)).toHaveCount(0);
+    }
+  };
+
+  // On the slide: the callout, whose form leaves the toolbar free.
+  await goTo(page, 2);
+  await stage(page).locator(editButton).click();
+  const onSlide = stage(page).locator(`${form} textarea`);
+  await onSlide.fill("スライドの下書き");
+  await blocked(onSlide, "スライドの下書き", 2);
+  await stage(page).locator("[data-distill-edit-cancel]").click();
+  await stage(page).getByRole("button", { name: "破棄する" }).click();
+
+  // In the notes, and not the field the form opened on.
+  await goTo(page, 1);
+  await notesPanel(page).locator(editButton).click();
+  const inNotes = notesPanel(page).locator(`${form} textarea`).nth(1);
+  await inNotes.fill("ノートの下書き");
+  await blocked(inNotes, "ノートの下書き", 1);
 });
 
 const overview = (page: Page) => page.locator("[data-distill-slide-overview]");
