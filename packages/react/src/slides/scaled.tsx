@@ -18,6 +18,9 @@ const EDITING = [
   "ds:[&_[data-distill-slide-item]:has([data-distill-edit-form])]:bg-(--ds-bg)",
 ].join(" ");
 
+// Vertical scrolling stays with the page; a horizontal swipe is ours, presenting or not.
+const TOUCH_ACTION = "pan-y pinch-zoom";
+
 /**
  * The place of the slide on screen: scaled to its width at 16:9, or, while presenting, a fixed layer
  * over the whole viewport with the slide as large as fits. The same elements in both, so no block
@@ -80,14 +83,14 @@ export function Scaled({ children }: { children: ReactNode }): ReactNode {
               zIndex: 2147483000,
               overflow: "hidden",
               background: "#000",
+              touchAction: TOUCH_ACTION,
             }
           : {
               position: "relative",
               width: "100%",
               aspectRatio: `${SLIDE_WIDTH_PX} / ${SLIDE_HEIGHT_PX}`,
               overflow: "hidden",
-              // Vertical scrolling stays with the page; a horizontal swipe is ours.
-              touchAction: "pan-y pinch-zoom",
+              touchAction: TOUCH_ACTION,
             }
       }
     >

@@ -42,9 +42,11 @@ function InsightNotes({ node }: { node: OkBlockNode }): ReactNode {
 export function NotesPanel({
   index,
   presenting,
+  barHeight,
 }: {
   index: number;
   presenting: boolean;
+  barHeight: number;
 }): ReactNode {
   const { document, state, messages } = useRenderContext();
   const { plan } = useSlidesDeck();
@@ -65,7 +67,7 @@ export function NotesPanel({
           ? {
               position: "fixed",
               insetInline: 8,
-              bottom: 64,
+              bottom: barHeight,
               maxHeight: "40vh",
               zIndex: 2147483001,
             }

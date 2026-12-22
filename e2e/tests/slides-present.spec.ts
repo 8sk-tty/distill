@@ -336,6 +336,48 @@ test.describe("on a phone", () => {
     await slideIs(page, 0);
   });
 
+  test("a swipe also moves while presenting", async ({ page }) => {
+    await stubFullscreen(page);
+    await open(page);
+    await present(page);
+    await expect(stage(page)).toHaveCSS("touch-action", "pan-y pinch-zoom");
+    await drag(page, -120, 10);
+    await slideIs(page, 1);
+  });
+
+  test("the tap that brings hidden controls back presses none of them", async ({ page }) => {
+    await stubFullscreen(page);
+    await open(page);
+    await present(page);
+    const next = (await button(page, "次へ").boundingBox())!;
+    const tap = () => page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2);
+    await expect(controls(page)).toHaveCSS("opacity", "0", { timeout: 6000 });
+    await tap();
+    await expect(controls(page)).toHaveCSS("opacity", "1");
+    await page.waitForTimeout(200);
+    await slideIs(page, 0);
+    await tap();
+    await slideIs(page, 1);
+    await page.waitForTimeout(200);
+    await slideIs(page, 1);
+  });
+
+  test("the panels of a presentation stay clear of the wrapped controls", async ({ page }) => {
+    await stubFullscreen(page);
+    await open(page);
+    await present(page);
+    for (const [name, panel] of [
+      ["ノート", notesPanel(page)],
+      ["一覧", overview(page)],
+    ] as const) {
+      await button(page, name).click();
+      const bar = (await controls(page).boundingBox())!;
+      const box = (await panel.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+      await button(page, name).click();
+    }
+  });
+
   test("presenting in landscape shows one slide as large as the screen allows", async ({
     page,
   }) => {

@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from "react";
+import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { useRenderContext } from "../../renderer/context.ts";
 import type { SlidesController } from "../../renderer/slides-controller.ts";
 import { useSlidesDeck } from "../context.ts";
@@ -34,19 +35,36 @@ function Control(props: {
   );
 }
 
-export function Toolbar({ controller }: { controller: SlidesController }): ReactNode {
+export function Toolbar({
+  controller,
+  onHeight,
+}: {
+  controller: SlidesController;
+  /** The height the controls take, padding included: they wrap on a narrow screen. */
+  onHeight(px: number): void;
+}): ReactNode {
   const { messages } = useRenderContext();
   const { count } = useSlidesDeck();
   const index = clampSlide(controller.slide, count);
   const { presenting, panels } = controller;
   const bar = useRef<HTMLDivElement>(null);
-  const { hidden, show } = useAutoHide(presenting, bar);
+  const { hidden, show, swallow } = useAutoHide(presenting, bar);
+  useIsomorphicLayoutEffect(() => {
+    const element = bar.current;
+    if (!element) return;
+    const read = () => onHeight(Math.ceil(element.getBoundingClientRect().height));
+    read();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(read);
+    observer.observe(element, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [presenting, onHeight]);
   return (
     <div
       ref={bar}
       data-distill-slides-toolbar=""
       className="ds:flex ds:flex-wrap ds:items-center ds:justify-center ds:gap-2 ds:pt-2"
-      // Above the overlay while presenting; hidden ones take no taps, so a tap only shows them.
+      // Above the overlay while presenting; hidden ones let the pointer through to the slide.
       style={
         presenting
           ? {
@@ -62,6 +80,7 @@ export function Toolbar({ controller }: { controller: SlidesController }): React
       }
       onFocus={presenting ? show : undefined}
       onBlur={presenting ? show : undefined}
+      onClickCapture={presenting ? swallow : undefined}
     >
       <Control
         label={messages.slidePrev}

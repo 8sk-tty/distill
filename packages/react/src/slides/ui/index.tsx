@@ -20,18 +20,20 @@ export function SlidesUi(): ReactNode {
   );
   useFocusTrap(controller?.presenting ?? false, deck);
   useOneEditForm(deck);
+  const [barHeight, setBarHeight] = useState(0);
   if (!controller) return null;
   const index = clampSlide(controller.slide, count);
   return (
     <div data-distill-slides-ui="">
-      <Toolbar controller={controller} />
+      <Toolbar controller={controller} onHeight={setBarHeight} />
       {controller.panels.notes ? (
-        <NotesPanel index={index} presenting={controller.presenting} />
+        <NotesPanel index={index} presenting={controller.presenting} barHeight={barHeight} />
       ) : null}
       {controller.panels.overview ? (
         <Overview
           index={index}
           presenting={controller.presenting}
+          barHeight={barHeight}
           onChoose={(slide) => {
             // The slide first: the panel gives the focus to its button if it still holds it.
             controller.rootRef.current

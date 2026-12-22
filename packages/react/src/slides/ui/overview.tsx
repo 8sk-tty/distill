@@ -99,10 +99,12 @@ function Thumbnail({ index }: { index: number }): ReactNode {
 export function Overview({
   index,
   presenting,
+  barHeight,
   onChoose,
 }: {
   index: number;
   presenting: boolean;
+  barHeight: number;
   onChoose(slide: number): void;
 }): ReactNode {
   const { document, messages } = useRenderContext();
@@ -122,7 +124,7 @@ export function Overview({
       // Over the slide and the notes, clear of the controls at its bottom.
       style={
         presenting
-          ? { position: "fixed", inset: 8, bottom: 64, zIndex: 2147483002 }
+          ? { position: "fixed", inset: 8, bottom: barHeight, zIndex: 2147483002 }
           : { maxHeight: "70vh" }
       }
     >
