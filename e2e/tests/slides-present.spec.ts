@@ -774,6 +774,30 @@ test("Esc leaves the notes open while they hold an unsaved draft", async ({ page
   await heldAt(page, field, "ノートの下書き", 1);
 });
 
+test("an unsaved draft holds the host's own moves and start", async ({ page }) => {
+  const field = await draftOnSlide(page);
+  const host = (act: "start" | number) =>
+    page.evaluate((what) => {
+      const parent = (window as unknown as Win).__distillParent;
+      return what === "start" ? parent.startPresenting() : parent.goToSlide(what);
+    }, act);
+  for (const act of [4, 0, "start"] as const) {
+    await stage(page).focus();
+    await host(act);
+    await heldAt(page, field, "下書き", 2);
+    await expect(presenting(page)).toHaveCount(0);
+  }
+  // The slide already shown takes nothing away, so the focus is left alone.
+  await stage(page).focus();
+  await host(2);
+  await expect(stage(page)).toBeFocused();
+
+  await stage(page).locator("[data-distill-edit-cancel]").click();
+  await stage(page).getByRole("button", { name: "破棄する" }).click();
+  await host(4);
+  await slideIs(page, 4);
+});
+
 test("an unsaved draft holds the choice of another slide in the overview", async ({ page }) => {
   const field = await draftOnSlide(page);
   // The slide already shown takes nothing away: the overview just closes.
@@ -1092,7 +1116,15 @@ test("Left and Right scroll a focused wide heatmap, and the other keys still mov
   await scroller.focus();
   const left = () => scroller.evaluate((el) => el.scrollLeft);
   await page.keyboard.press("ArrowRight");
-  await expect.poll(left).toBeGreaterThan(0);
+  // The browser scrolls with an animation, and a key pressed during it can be lost: at rest first.
+  let last = 0;
+  await expect
+    .poll(async () => {
+      const before = last;
+      last = await left();
+      return last > 0 && last === before;
+    })
+    .toBe(true);
   await page.keyboard.press("ArrowLeft");
   await expect.poll(left).toBe(0);
   await slideIs(page, 1);

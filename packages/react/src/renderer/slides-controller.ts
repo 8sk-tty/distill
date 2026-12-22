@@ -3,6 +3,7 @@
 import { createContext, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { clampSlide } from "../slides/plan/index.ts";
+import { holdDraft } from "../slides/ui/draft-guard.ts";
 import { scopeOf } from "../slides/ui/focus-scope.ts";
 
 export type SlidesPanel = "overview" | "notes";
@@ -19,6 +20,11 @@ export interface SlidesController {
   goToSlide(index: number): void;
   setPanel(panel: SlidesPanel, open: boolean): void;
   setSlideCount(count: number): void;
+  /**
+   * The host's `startPresenting` and `goToSlide`: an unsaved draft holds them like the deck's own
+   * controls, which ask before they call the methods above.
+   */
+  readonly handle: Pick<SlidesController, "startPresenting" | "goToSlide">;
 }
 
 export interface SlidesControllerArgs {
@@ -60,7 +66,7 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
   const fullscreen = useRef(false);
   const restore = useRef<HTMLElement | null>(null);
 
-  const [methods] = useState(() => {
+  const [{ methods, handle }] = useState(() => {
     const report = (next: boolean) => {
       active.current = next;
       setPresenting(next);
@@ -79,7 +85,9 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
       fullscreen.current = false;
       report(false);
     };
-    return {
+    const clamped = (index: number) =>
+      count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index);
+    const methods = {
       startPresenting(): Promise<void> {
         const { enabled, rootRef } = latest.current;
         const root = rootRef.current;
@@ -105,7 +113,7 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
       stopPresenting,
       goToSlide(index: number) {
         if (!latest.current.enabled || !Number.isInteger(index)) return;
-        const next = count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index);
+        const next = clamped(index);
         // Focus on something of the slide would leave with it: the stage keeps it. A move to the
         // slide already drawn takes nothing away (the deck follows a switch that way).
         const stage = latest.current.rootRef.current?.querySelector<HTMLElement>(
@@ -129,6 +137,21 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
         count.current = next;
       },
     };
+    const handle = {
+      startPresenting(): Promise<void> {
+        const { enabled, rootRef } = latest.current;
+        if (enabled && !active.current && holdDraft(rootRef.current)) return Promise.resolve();
+        return methods.startPresenting();
+      },
+      goToSlide(index: number) {
+        const { enabled, rootRef, slide: shown } = latest.current;
+        if (!enabled || !Number.isInteger(index)) return;
+        // The slide already shown takes nothing away.
+        if (clamped(index) !== clamped(currentSlide(shown)) && holdDraft(rootRef.current)) return;
+        methods.goToSlide(index);
+      },
+    };
+    return { methods, handle };
   });
 
   // The browser leaves fullscreen on Esc without a key event: an open panel closes first and
@@ -164,8 +187,8 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
   }, [presenting]);
 
   return useMemo(
-    () => ({ ...methods, presenting, panels, slide, rootRef: args.rootRef }),
-    [methods, presenting, panels, slide, args.rootRef],
+    () => ({ ...methods, handle, presenting, panels, slide, rootRef: args.rootRef }),
+    [methods, handle, presenting, panels, slide, args.rootRef],
   );
 }
 

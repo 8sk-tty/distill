@@ -196,6 +196,7 @@ export function planSlides(input: PlanInput): SlidePlan {
         titleArea: draft.titleArea,
         ...(i === 0 && switches.length > 0 ? { switches } : {}),
         items: draft.items,
+        ...(draft.items.length === 0 ? { footers: tail } : {}),
       }),
     );
   }

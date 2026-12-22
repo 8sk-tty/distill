@@ -228,6 +228,28 @@ async function pick(page: Page, name: string, text: string, slide: number) {
   return (await changes(page)).slice(before).map((s) => s.slide ?? 0);
 }
 
+test("the control keeps the focus while the overview shows a copy of it", async ({ page }) => {
+  // High enough for the slide and the list under it: a thumbnail is drawn only while it is in view.
+  await page.setViewportSize({ width: 1280, height: 2000 });
+  await open(page, doc(...MIXED, AFTER));
+  await page.getByRole("button", { name: "一覧" }).click();
+  const copies = page.locator(`[data-distill-slide-overview] ${SLIDE}`);
+  await expect(copies).toHaveCount(3);
+  const stage = page.locator("[data-distill-slide-box]");
+  const pickOnStage = async (name: string, slide: number) => {
+    const tab = stage.getByRole("tab", { name });
+    await tab.focus();
+    await tab.press("Enter");
+    await expect(stage.locator(`[data-distill-slide="${slide}"]`)).toBeVisible();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(tab).toBeFocused();
+    await expect(copies.nth(slide).getByRole("tab", { includeHidden: true })).toHaveCount(2);
+  };
+  await setState(page, { switch: { sw: "s" }, slide: 1 });
+  await pickOnStage("ブロックの候補", 0);
+  await pickOnStage("章の候補", 1);
+});
+
 for (const [name, children] of [
   ["a section after it", [...MIXED, AFTER]],
   ["nothing after it", MIXED],

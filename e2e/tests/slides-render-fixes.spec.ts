@@ -432,6 +432,24 @@ test("N3 a nested section's source stays under its own column", async ({ page })
   expect(footnote.y).toBeGreaterThanOrEqual(left.y + left.height);
 });
 
+test("a cover without children draws the notes of the wrappers around it", async ({ page }) => {
+  const cover = section("s", "表紙", [], {
+    source: "章の出典",
+    layout: { slides: { template: "cover" } },
+  });
+  const wrapped = {
+    id: "w",
+    type: "stack",
+    source: "外側の出典",
+    footnote: "外側の注記",
+    children: [cover],
+  };
+  await open(page, doc(wrapped));
+  const slide = page.locator(SLIDE);
+  for (const text of ["章の出典", "外側の出典", "外側の注記"])
+    await expect(slide.getByText(text)).toHaveCount(1);
+});
+
 test("N4 ready waits for the first slide, however long the block takes", async ({ page }) => {
   await page.addInitScript(() => {
     const seen = window as { __slidesAtReady?: number };

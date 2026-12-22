@@ -503,7 +503,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       renderPrintTree: () =>
         ctx ? <PrintCopy mode={mode === "slides" ? "slides" : "report"} purpose="print" /> : null,
     });
-    const { startPresenting, stopPresenting, goToSlide } = slides;
+    const { stopPresenting } = slides;
+    const { startPresenting, goToSlide } = slides.handle;
     useImperativeHandle(
       ref,
       () => ({ print: pipeline.print, getState, startPresenting, stopPresenting, goToSlide }),

@@ -12,7 +12,7 @@ import {
 import { presentText } from "../blocks/present-text.ts";
 import type { SlideScope } from "../internal/contracts.ts";
 import { BlockFrame } from "../renderer/block-frame.tsx";
-import { BlockNotes, useBlockNotes } from "../renderer/block-notes.tsx";
+import { useBlockNotes } from "../renderer/block-notes.tsx";
 import { useRenderContext } from "../renderer/context.ts";
 import { SlideScopeContext } from "../renderer/slide-scope.ts";
 import { useSlidesDeck } from "./context.ts";
@@ -314,7 +314,7 @@ function Content({
 
 /** The header of a cover: the content area of a cover slide starts with it. */
 function CoverHeader({ slide }: { slide: PlannedSlide }): ReactNode {
-  const { document, formatters, messages } = useRenderContext();
+  const { document, formatters } = useRenderContext();
   const { meta } = document;
   const { period, author, subtitle, confidentiality } = meta;
   const section = slide.section;
@@ -344,13 +344,11 @@ function CoverHeader({ slide }: { slide: PlannedSlide }): ReactNode {
           {line}
         </p>
       ))}
-      {bare && section && (
-        <BlockNotes
-          source={presentText(section.block.source)}
-          footnote={presentText(section.block.footnote)}
-          messages={messages}
-        />
-      )}
+      {slide.footers
+        ?.filter((f) => !isSwitch(f))
+        .map((f) => (
+          <Notes key={f.path} node={f} />
+        ))}
     </div>
   );
 }

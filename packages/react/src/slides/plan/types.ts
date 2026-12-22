@@ -115,6 +115,8 @@ export interface PlannedSlide {
    */
   switches?: OkBlockNode[];
   items: PlannedItem[];
+  /** On a cover without items only: the section and the wrappers whose notes its header ends with. */
+  footers?: OkBlockNode[];
 }
 
 export interface SlidePlan {

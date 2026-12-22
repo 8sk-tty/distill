@@ -53,7 +53,9 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
   const controller = useContext(SlidesControllerContext);
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const deck = slot.current?.closest(DECK);
+    // Not a copy in the overview: it cannot take the focus, and would use up what the real control is owed.
+    if (!slot.current?.closest("[data-distill-slide-box]")) return;
+    const deck = slot.current.closest(DECK);
     const last = deck && used.get(deck);
     // Still connected: the control that was used did not move.
     if (last?.path !== node.path || !last.focus || last.focus.isConnected) return;
