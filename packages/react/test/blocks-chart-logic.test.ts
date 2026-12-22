@@ -170,7 +170,7 @@ describe("x formatter choice", () => {
 describe("decideChartView (what the block shows and settles with)", () => {
   const rows = [{ m: "a", v: 1 }];
   test("unsupported chartType → error, even with good data", () => {
-    for (const t of ["scatter", "heatmap", "funnel", "waterfall", "radar", ""]) {
+    for (const t of ["radar", "treemap", ""]) {
       expect(decideChartView({ chartType: t, data: inline(rows) })).toEqual({
         view: "error",
         reason: "unsupported",
@@ -261,8 +261,8 @@ describe("decideChartView (what the block shows and settles with)", () => {
     });
   });
   test("the built-in adapter's chart types", () => {
-    expect(["bar", "line", "area", "pie", "donut"].every(rechartsSupports)).toBe(true);
-    expect(["scatter", "", "BAR"].some(rechartsSupports)).toBe(false);
+    expect(["bar", "line", "area", "pie", "donut", "heatmap"].every(rechartsSupports)).toBe(true);
+    expect(["radar", "", "BAR"].some(rechartsSupports)).toBe(false);
   });
 });
 

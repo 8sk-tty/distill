@@ -172,7 +172,7 @@ describe("chart block markup (server render)", () => {
     expect(html).not.toContain("recharts");
   });
   test("unsupported chartType → nothing chart-like, settled=error, no throw", () => {
-    for (const chartType of ["scatter", "heatmap", "funnel", "waterfall", "nonsense"]) {
+    for (const chartType of ["radar", "treemap", "nonsense"]) {
       const html = render({ chartType });
       expect(html).toContain('data-distill-settled="error"');
       expect(html).not.toContain("recharts");

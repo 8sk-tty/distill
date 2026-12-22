@@ -1,0 +1,118 @@
+// The pure parts of the heatmap (docs/design/v1/m4.md 3.9): which cells exist, how dense each is, which text colour it
+// takes, and the width below which the chart scrolls instead of shrinking. No React and no chart library: the
+// Renderer (width, colour strip) and the adapter (cells) share it.
+import type { Cell, Row } from "@8sk-tty/distill-schema";
+
+/** A cell narrower than this makes the chart scroll horizontally. */
+export const CELL_MIN = 24;
+/** A value is written in a cell only when both sides are at least this. */
+export const CELL_LABEL_MIN = 28;
+
+/** Density (opacity of the first palette colour): linear from a visible minimum to 100%; min = max is one density. */
+export const DENSITY_MIN = 0.15;
+const DENSITY_FLAT = 0.6;
+
+export function cellDensity(value: number, min: number, max: number): number {
+  if (!(max > min)) return DENSITY_FLAT;
+  return DENSITY_MIN + (1 - DENSITY_MIN) * ((value - min) / (max - min));
+}
+
+export interface HeatmapCell {
+  x: string;
+  y: string;
+  value: number | null;
+}
+
+export interface HeatmapGrid {
+  /** Raw column values as text, in order of first appearance. */
+  xs: string[];
+  ys: string[];
+  /** One per (x, y) that a row has; the first row wins. */
+  cells: HeatmapCell[];
+  min: number;
+  max: number;
+}
+
+const category = (v: Cell | undefined): string | undefined =>
+  v === null || v === undefined ? undefined : String(v);
+
+export function heatmapGrid(
+  rows: readonly Readonly<Row>[],
+  xKey: string,
+  yKey: string,
+  valueKey: string,
+): HeatmapGrid {
+  const xs = new Set<string>();
+  const ys = new Set<string>();
+  const cells = new Map<string, HeatmapCell>();
+  for (const row of rows) {
+    const x = category(row[xKey]);
+    const y = category(row[yKey]);
+    if (x === undefined || y === undefined) continue;
+    xs.add(x);
+    ys.add(y);
+    const key = JSON.stringify([x, y]);
+    if (cells.has(key)) continue;
+    const v = row[valueKey];
+    cells.set(key, { x, y, value: typeof v === "number" && Number.isFinite(v) ? v : null });
+  }
+  const values = [...cells.values()].flatMap((c) => (c.value === null ? [] : [c.value]));
+  return {
+    xs: [...xs],
+    ys: [...ys],
+    cells: [...cells.values()],
+    min: values.reduce((a, b) => Math.min(a, b), Infinity),
+    max: values.reduce((a, b) => Math.max(a, b), -Infinity),
+  };
+}
+
+type Rgb = [number, number, number];
+const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
+
+function luminance(c: Rgb): number {
+  const [r, g, b] = c.map((v) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  }) as Rgb;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+/**
+ * The theme colour a cell's text takes: the one with the larger contrast against what is painted, which is `fill` at
+ * `density` over `bg` (the cell paints `bg` under the fill). Colours that could not be resolved: by density alone.
+ */
+export function cellTextRole(
+  fill: string | undefined,
+  fg: string | undefined,
+  bg: string | undefined,
+  density: number,
+): "fg" | "bg" {
+  if (fill === undefined || fg === undefined || bg === undefined)
+    return density < 0.5 ? "fg" : "bg";
+  const under = rgb(bg);
+  const painted = luminance(
+    rgb(fill).map((v, i) => v * density + (under[i] ?? 0) * (1 - density)) as Rgb,
+  );
+  return contrast(luminance(rgb(fg)), painted) >= contrast(luminance(under), painted) ? "fg" : "bg";
+}
+
+/**
+ * An upper estimate of the width of `text` at `fontSize`: full-width characters one em, others 0.7 em. An estimate
+ * because the Renderer needs a width before anything is in the DOM to measure.
+ */
+export function textWidth(text: string, fontSize = 12): number {
+  let em = 0;
+  for (const ch of text) em += (ch.codePointAt(0) ?? 0) >= 0x2e80 ? 1 : 0.7;
+  return Math.ceil(em * fontSize);
+}
+
+/** The tick gap of the row labels and the plot margins around the cells. */
+const AXIS_AND_MARGINS = 32;
+
+/** The narrowest drawing that still gives every column `CELL_MIN` beside row labels `yLabels`. */
+export function heatmapMinWidth(columns: number, yLabels: readonly string[]): number {
+  const labels = yLabels.reduce((a, label) => Math.max(a, textWidth(label)), 0);
+  return columns * CELL_MIN + labels + AXIS_AND_MARGINS;
+}

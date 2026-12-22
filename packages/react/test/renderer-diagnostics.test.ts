@@ -131,8 +131,15 @@ describe("capability fallbacks (per node path)", () => {
       fallbackAt(load("reserved/segmented-switch").document, "root.children[0]"),
     ).toBeUndefined();
   });
-  test("the supported chart types are exactly bar / line / area / pie / donut (the chart registry)", () => {
-    expect([...RECHARTS_CHART_TYPES].sort()).toEqual(["area", "bar", "donut", "line", "pie"]);
+  test("the supported chart types are exactly bar / line / area / pie / donut / heatmap (the chart registry)", () => {
+    expect([...RECHARTS_CHART_TYPES].sort()).toEqual([
+      "area",
+      "bar",
+      "donut",
+      "heatmap",
+      "line",
+      "pie",
+    ]);
   });
   test("diagnostic paths point into the input document", () => {
     const d = analyzeCapabilities(loadReservedChart().document, "dashboard", new Set())

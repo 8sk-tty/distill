@@ -13,6 +13,8 @@ function chartTypeName(messages: Messages, chartType: string): string {
       return messages.chartTypeArea;
     case "pie":
       return messages.chartTypePie;
+    case "heatmap":
+      return messages.chartTypeHeatmap;
     case "donut":
       return messages.chartTypeDonut;
     default:

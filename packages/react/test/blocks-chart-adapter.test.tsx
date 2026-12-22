@@ -736,3 +736,90 @@ describe("a chart type only a custom adapter draws, through the renderer", () =>
     expect(errors).toContain("unsupported_chart_type");
   });
 });
+
+describe("the chart types that draw one series", () => {
+  const two = [{ field: "sales" }, { field: "cost" }];
+  for (const chartType of ["heatmap", "funnel", "waterfall"]) {
+    test(`${chartType}: the adapter gets the first series only, no legend, a switched-off name is ignored`, () => {
+      const view = mount({
+        props: { chartType, series: two, y: "cost" },
+        hiddenSeries: ["sales"],
+      });
+      expect(last().series.map((s) => [s.key, s.hidden])).toEqual([["sales", false]]);
+      expect(view.text()).not.toContain("原価");
+      expect(view.element.find((el) => el.tagName === "BUTTON")).toHaveLength(0);
+    });
+  }
+
+  test("a heatmap says 値なし for an empty cell", () => {
+    mount({ props: { chartType: "heatmap", y: "cost" }, locale: "ja-JP" });
+    expect(last().labels.noValue).toBe("値なし");
+  });
+});
+
+describe("a heatmap with more columns than the frame has room for", () => {
+  const columns = [
+    { key: "month", label: "月", type: "string" },
+    { key: "sales", label: "売上", type: "number" },
+    { key: "cost", label: "原価", type: "string" },
+  ] as unknown as typeof monthColumns;
+  const rowsOf = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      month: `c${i}`,
+      sales: i,
+      cost: "r",
+    })) as unknown as typeof monthRows;
+  const heatmap = (n: number): Options => ({
+    props: { chartType: "heatmap", y: "cost" },
+    rows: rowsOf(n),
+    columns,
+  });
+  type View = ReturnType<typeof mount>;
+  const plot = (view: View) => view.element.find((el) => el.getAttribute("role") === "img")[0]!;
+  const minWidthOf = (view: View) => parseFloat(String(plot(view).style["minWidth"]));
+  const scroller = (view: View) =>
+    view.element.find((el) => el.hasAttribute("data-distill-chart-scroller"))[0];
+
+  test("the figure is as wide as its cells need, in a scroll container that takes the focus", () => {
+    const view = mount(heatmap(40));
+    expect(minWidthOf(view)).toBeGreaterThan(40 * 24);
+    const wrapper = scroller(view)!;
+    expect(wrapper.getAttribute("tabindex")).toBe("0");
+    expect(wrapper.getAttribute("aria-label")).toBe(plot(view).getAttribute("aria-label"));
+    expect(wrapper.getAttribute("role")).toBe("group");
+    // the focusable element is around the picture, not inside it
+    expect(plot(view).parentNode).toBe(wrapper);
+    expect(view.settled()).toBe("success");
+  });
+
+  test("with room for every column nothing takes the focus", () => {
+    const view = mount(heatmap(3));
+    expect(scroller(view)!.hasAttribute("tabindex")).toBe(false);
+    expect(scroller(view)!.hasAttribute("role")).toBe(false);
+  });
+
+  test("another number of columns is another width and a new draw", () => {
+    settlesItself = false;
+    const view = mount(heatmap(40));
+    const first = draws.at(-1)!;
+    const before = minWidthOf(view);
+    view.update(heatmap(50));
+    expect(minWidthOf(view)).toBeGreaterThan(before);
+    act(() => first.onSettled("success"));
+    expect(view.settled()).toBeUndefined();
+  });
+
+  test("print has no scroll container and keeps the placement width", () => {
+    const view = mount({ ...heatmap(40), target: "print" });
+    expect(scroller(view)).toBeUndefined();
+    expect(plot(view).style["minWidth"]).toBeUndefined();
+    expect(last().width).toBeLessThan(40 * 24);
+  });
+
+  test("a colour strip without numbers", () => {
+    const view = mount(heatmap(3));
+    const strip = view.element.find((el) => el.hasAttribute("data-distill-heatmap-scale"))[0]!;
+    expect(strip.getAttribute("aria-hidden")).toBe("true");
+    expect(strip.textContent).toBe("");
+  });
+});

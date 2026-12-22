@@ -1,10 +1,12 @@
 // The built-in chart adapter (docs/design/v1/m6.md 3.1): Recharts, drawn from the adapter props alone. It plans the
-// series and axes (`plan.ts`), draws the cartesian or the pie plot, and owns the detection of "the drawing has
+// series and axes (`plan.ts`), draws the cartesian or the pie plot or one of the plots of `adapters/`, and owns the detection of "the drawing has
 // stopped", which reads Recharts' own DOM. `onSettled` is one function per draw, so it is also the draw's token.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import type { ChartAdapter, ChartAdapterProps } from "./adapter.ts";
+import type { Drawing } from "./adapters/drawing.ts";
+import { heatmapDrawing } from "./adapters/heatmap.tsx";
 import { CartesianPlot } from "./cartesian.tsx";
 import {
   isInteractionMutation,
@@ -27,6 +29,11 @@ const QUIET_MS = 150;
 const RAF_FALLBACK_MS = 100;
 
 const Y_AXIS_IDS = ["primary", "secondary"] as const;
+
+/** The chart types that are neither a plan of bar / line / area series nor a pie. */
+const DRAWINGS: Partial<Record<string, (p: ChartAdapterProps) => Drawing>> = {
+  heatmap: heatmapDrawing,
+};
 
 /**
  * An explicit width per y axis for a printed chart that is zoomed out; an axis without an entry stays automatic.
@@ -85,14 +92,18 @@ export function RechartsChart(p: ChartAdapterProps) {
     plan.lineStackGroups,
   );
   const drawn = (p.slices ?? []).filter((s) => !s.hidden);
+  const drawing = DRAWINGS[chartType]?.(p);
   // A series without any value draws no geometry (and may render no group), so only series with data are probed.
-  const paintedGroups = isPie
-    ? drawn.length > 0
-      ? 1
-      : 0
-    : series.filter((s) => !s.hidden && chartRows.some((r) => r[s.key] !== null)).length;
+  const paintedGroups = drawing
+    ? drawing.groups
+    : isPie
+      ? drawn.length > 0
+        ? 1
+        : 0
+      : series.filter((s) => !s.hidden && chartRows.some((r) => r[s.key] !== null)).length;
   // Which groups they are: the plain chart's own kind, or any of bar / line / area for a composed chart.
-  const paintedType: PaintedChartType = isPie ? (chartType as "pie" | "donut") : plan.kind;
+  const paintedType: PaintedChartType =
+    drawing || isPie ? (chartType as PaintedChartType) : plan.kind;
 
   // Recharts replays its animation whenever the chart re-renders for any reason, so it is on only for the first
   // paint of each set of drawn values. A new size alone is not one: a resize does not animate again.
@@ -185,7 +196,9 @@ export function RechartsChart(p: ChartAdapterProps) {
   const size = { width, height };
   return (
     <div ref={plotRef} style={size}>
-      {isPie ? (
+      {drawing ? (
+        drawing.render({ animate, yAxisWidths })
+      ) : isPie ? (
         <PieDrawing
           chartType={chartType as "pie" | "donut"}
           slices={drawn}

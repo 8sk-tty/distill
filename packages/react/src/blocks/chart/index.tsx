@@ -20,6 +20,8 @@ import type {
   ResolvedField,
 } from "./adapter.ts";
 import { AdapterBoundary } from "./adapter-boundary.tsx";
+import { heatmapGrid, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
+import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
 import { AnnotationList } from "./annotation-list.tsx";
 import { chartAltText } from "./alt.ts";
 import { CentredPlot } from "./centred-plot.tsx";
@@ -104,10 +106,16 @@ const NOT_ADAPTER_OPTIONS = new Set([
   "annotations",
 ]);
 
+/** The chart types that draw the first series and no other (m4.md 3.9; the schema warns `chart_option_ignored`). */
+const SINGLE_SERIES = new Set(["heatmap", "funnel", "waterfall"]);
+const NOTHING_HIDDEN: readonly string[] = [];
+
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
   const { width, messages, hiddenSeries, setHiddenSeries, palette, slide } = useBlockEnvironment();
-  const cp = readChartProps(block.props);
+  const read = readChartProps(block.props);
+  const singleSeries = SINGLE_SERIES.has(read.chartType);
+  const cp = singleSeries ? { ...read, series: read.series.slice(0, 1) } : read;
   const adapter = selectChartAdapter(
     useContext(ChartAdaptersContext),
     rechartsAdapter,
@@ -148,7 +156,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Switched-off names (`hiddenSeries[blockId]`): series fields, or slice keys for pie / donut (the category text; a
   // repeated category gets a row-index suffix). A name that matches nothing is never written back (the state layer
   // owns it): a cartesian chart ignores it here, a pie / donut reports it (`series_state_invalid`, `pieStateDiagnostics`).
-  const hidden = useStableArray<string>(hiddenSeries);
+  // A type with one series has no legend to switch it back on with, so a stored name does not switch it off.
+  const hidden = useStableArray<string>(singleSeries ? NOTHING_HIDDEN : hiddenSeries);
   // Which series, axes and stacks are drawn (plan.ts): the marks hang on these axes; pie / donut do not use it.
   const plan = planSeries({ cp, hidden, columns });
   // oxlint-disable react/exhaustive-deps, react/use-memo -- `.join(...)` / `JSON.stringify` are stable value keys for the series list and the stack groups (fresh arrays on every render)
@@ -288,6 +297,18 @@ export function Chart(props: BlockComponentProps<unknown>) {
   );
   // oxlint-enable react/exhaustive-deps, react/use-memo
 
+  // A heatmap does not shrink its cells below `CELL_MIN`: on screen its figure gets this width and scrolls.
+  const rowField = cp.chartType === "heatmap" ? extra["y"] : undefined;
+  const valueKey = cp.series[0]?.field;
+  let minWidth: number | undefined;
+  if (printSize === undefined && rowField !== undefined && valueKey !== undefined) {
+    const grid = heatmapGrid(sourceRows, cp.x, rowField.key, valueKey);
+    minWidth = heatmapMinWidth(
+      grid.xs.length,
+      grid.ys.map((v) => rowField.format(v)),
+    );
+  }
+
   // Size: print has its own from the start; on screen the drawing region is measured, and nothing is drawn before.
   const [measureElement, setMeasureElement] = useState<HTMLDivElement | null>(null);
   // What the frame and the slide give the block. On screen the size is measured, so a change of these counts only once
@@ -297,6 +318,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     width.kind === "flow" ? width.width : width.span,
     screenHeight,
     slide?.width,
+    minWidth,
   ]);
   const measured = useMeasuredSize(measureElement, assigned);
   const size = printSize ?? measured;
@@ -406,7 +428,10 @@ export function Chart(props: BlockComponentProps<unknown>) {
       tier,
       animate,
       colorScheme,
-      labels: { empty: messages.empty, noValue: formatNumber(null) },
+      labels: {
+        empty: messages.empty,
+        noValue: cp.chartType === "heatmap" ? messages.heatmapNoValue : formatNumber(null),
+      },
     };
   }
 
@@ -419,9 +444,16 @@ export function Chart(props: BlockComponentProps<unknown>) {
     ...(marks.referenceLines.length > 0 ? ["referenceLines"] : []),
     ...(marks.annotations.length > 0 ? ["annotations"] : []),
   ];
+  // The built-in heatmap and funnel have no place for a reference line or an annotation.
+  const noMarks =
+    adapter === rechartsAdapter && (cp.chartType === "heatmap" || cp.chartType === "funnel");
   const unsupported =
-    decision.view === "chart" && adapter?.supportsOption !== undefined
-      ? usedOptions.filter((name) => adapter.supportsOption?.(name) === false)
+    decision.view === "chart"
+      ? usedOptions.filter(
+          (name) =>
+            (noMarks && (name === "referenceLines" || name === "annotations")) ||
+            adapter?.supportsOption?.(name) === false,
+        )
       : [];
   const adapterName = adapter?.name ?? "";
   const unsupportedKey = JSON.stringify(unsupported);
@@ -599,6 +631,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         describedBy={describedBy}
         printSize={printSize}
         screenHeight={screenHeight}
+        minWidth={minWidth}
         measureRef={setMeasureElement}
       >
         {Adapter !== undefined && drawProps !== undefined && draw !== undefined && (
@@ -621,6 +654,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
           </CentredPlot>
         ) : (
           figure(undefined)
+        )}
+        {cp.chartType === "heatmap" && series[0] !== undefined && (
+          <HeatmapScale color={series[0].color} />
         )}
         {placement === "bottom" && legendFor()}
         {!isPie && (
