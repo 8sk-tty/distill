@@ -31,7 +31,7 @@ describe("computed heights", () => {
   });
 
   test("paragraphs, headings and list items each take their own lines", () => {
-    expect(heightOf(md("m", {}, "one\ntwo\n\nthree\n# head\n- a\n- b"))).toBe(34 + 5 * 26);
+    expect(heightOf(md("m", {}, "one\ntwo\n\nthree\n# head\n- a\n- b"))).toBe(34 + 5 * 26 + 8 + 16 + 8 + 2);
   });
 
   test("a narrower column has fewer characters a line", () => {

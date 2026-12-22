@@ -207,7 +207,7 @@ describe("widths and chart height", () => {
       props: { chartType: "bar", x: "n", series: [{ field: "n" }] },
       ...half,
     };
-    const result = plan([chart, md("a", half)], { heights: { c: 320, a: 400 } });
+    const result = plan([chart, md("a", half)], { heights: { a: 400 } });
     expect(result.slides[0]!.items[0]!.height).toBe(536);
   });
 });
