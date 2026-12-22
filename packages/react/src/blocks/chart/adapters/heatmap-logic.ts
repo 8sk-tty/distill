@@ -135,6 +135,12 @@ export function shownWidth(text: string, fontSize = 12): number {
 export const cellLabelShown = (text: string, width: number, height: number): boolean =>
   width >= CELL_LABEL_MIN && height >= CELL_LABEL_MIN && shownWidth(text, 11) <= width;
 
+/** The 1 px outline between cells is painted over them, so a cell lower or narrower than this goes without it. */
+const CELL_OUTLINE_MIN = 4;
+
+export const cellOutlined = (width: number, height: number): boolean =>
+  width >= CELL_OUTLINE_MIN && height >= CELL_OUTLINE_MIN;
+
 /** `text`, cut with an ellipsis when it is wider than `max` at `fontSize`. */
 export function fitText(text: string, max: number, fontSize = 12, widthOf = textWidth): string {
   if (widthOf(text, fontSize) <= max) return text;

@@ -2,7 +2,8 @@
 // (x, y). Density is the first series' colour over the background; an empty cell is hatched; the value is written in
 // cells that are large enough for its text, in the theme colour that contrasts with what is painted. Row labels are
 // thinned when rows are lower than the text (print and slides, and on screen past the height cap: up to it the chart
-// block grows to keep the rows high enough), and cut to their share of the width in print.
+// block grows to keep the rows high enough), and cut to their share of the width in print. Cells are separated by an
+// outline in the card colour unless they are only a few pixels wide or high.
 import { useId } from "react";
 import { Scatter, ScatterChart, usePlotArea, XAxis, YAxis } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
@@ -12,6 +13,7 @@ import type { Drawing } from "./drawing.ts";
 import {
   cellDensity,
   cellLabelShown,
+  cellOutlined,
   cellTextRole,
   fitRowLabel,
   heatmapGrid,
@@ -56,7 +58,7 @@ function HeatmapCell({ cx, cy, payload, columns, lines, hatch, color, themeColor
       ) : (
         <rect {...box} fill={color} fillOpacity={payload.density} />
       )}
-      <rect {...box} fill="none" stroke={themeColors.card.color} />
+      {cellOutlined(width, height) && <rect {...box} fill="none" stroke={themeColors.card.color} />}
       {payload.text !== undefined && cellLabelShown(payload.text, width, height) && (
         <text
           x={cx}

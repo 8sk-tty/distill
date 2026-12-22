@@ -521,6 +521,24 @@ test.describe("labels stay readable", () => {
     for (let i = 1; i < ticks.length; i++) expect(overlap(ticks[i - 1]!, ticks[i]!)).toBe(false);
   });
 
+  // The 1px outline between cells is painted over them: on rows a few pixels high it would hide the colours.
+  for (const [rows, outlined] of [
+    [40, true],
+    [600, false],
+  ] as const) {
+    test(`a heatmap with ${rows} rows ${outlined ? "has" : "drops"} the outline between cells`, async ({
+      page,
+    }) => {
+      const names = Array.from({ length: rows }, (_, i) => `Store ${i + 1}`);
+      const b = await openOne(
+        page,
+        grid(names, (x, y) => x + y, 2),
+      );
+      await expect(b.locator(CELL)).toHaveCount(rows * 2);
+      await expect(b.locator(`${CELL} rect[stroke]`)).toHaveCount(outlined ? rows * 2 : 0);
+    });
+  }
+
   test("long row names leave a printed heatmap its cells", async ({ page }) => {
     const chart = grid(["A long store name ".repeat(5), "B"], (x, y) => x + y, 6);
     await serveChart(page, chart);

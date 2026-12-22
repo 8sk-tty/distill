@@ -1,5 +1,6 @@
 // The heatmap's text and height rules (m4.md 3.9): a value or a row name that fits is written whole, and on screen the
-// chart grows until every row is at least as high as a cell may be, up to a drawing height of 960 px.
+// chart grows until every row is at least as high as a cell may be, up to a drawing height of 960 px. Cells only a few
+// pixels wide or high have no outline.
 import { describe, expect, test } from "bun:test";
 import * as heat from "../src/blocks/chart/adapters/heatmap-logic.ts";
 import { readChartProps, toChartRows } from "../src/blocks/chart/logic.ts";
@@ -69,6 +70,17 @@ describe("heatmap screen height", () => {
   });
   test("slides keep their height", () => {
     expect(minHeight(100, { mode: "slides" })).toBe(minHeight(5, { mode: "slides" }));
+  });
+});
+
+describe("heatmap cell outline", () => {
+  test.each([
+    [40, 24, true],
+    [40, 4, true],
+    [40, 3.9, false],
+    [2, 24, false],
+  ])("a cell of %f x %f px: outlined %p", (width, height, outlined) => {
+    expect(heat.cellOutlined(width, height)).toBe(outlined);
   });
 });
 
