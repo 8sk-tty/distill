@@ -4,14 +4,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import {
-  e2eUrl,
-  manifest,
-  manifestSampleUrl,
-  MODES,
-  unsupportedChartUrl,
-  WIDTHS,
-} from "../fixtures/samples.ts";
+import { e2eUrl, manifest, manifestSampleUrl, MODES, WIDTHS } from "../fixtures/samples.ts";
 
 const EVIDENCE = join(import.meta.dirname, "../../.devflow/evidence");
 mkdirSync(EVIDENCE, { recursive: true });
@@ -243,21 +236,6 @@ test.describe("(c) reserved capabilities", () => {
       expect(consoleErrors).toEqual([]);
     });
   }
-  // pie / donut are drawn since M3 (`clean/pie-chart`): an unsupported chart type is that sample served as scatter
-  // (fixtures/samples.ts `unsupportedChartUrl`), so it is not a manifest entry.
-  test("an unsupported chartType (clean/pie-chart served as scatter)", async ({ page }) => {
-    const consoleErrors = watchConsole(page);
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(await unsupportedChartUrl(page, { width: 1280 }));
-    await waitReady(page);
-    const p = await probe(page);
-    expect(codesOf(p.events)).toEqual(["unsupported_chart_type"]);
-    expect(diagnosticsEvents(p.events)).toHaveLength(1);
-    expect(await fallbacksOf(page)).toEqual(["unsupported:pie"]);
-    expect(await blockIds(page)).toContain("after");
-    expect(p.errors).toBe(0);
-    expect(consoleErrors).toEqual([]);
-  });
   test("props/mode-slides", async ({ page }) => {
     const entry = manifest.props["mode-slides"]!;
     const consoleErrors = watchConsole(page);

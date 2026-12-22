@@ -18,19 +18,32 @@ export const resolveEffectiveSort: ResolveEffectiveSort = (
   // `transform` is read by inline datasets only (a ref / url block ignores it): its `pick` and
   // `sort` count for an inline table and for nobody else.
   const transform = datasetType === "inline" ? block.transform : undefined;
-  // Displayed columns, the same rule as the schema parser (parse.ts, table case): the base is a
-  // non-empty `transform.pick`, else every dataset column; `props.columns` picks from the base
-  // (a key outside it is dropped); with nothing left of it, the base is displayed.
+  // Sortable columns, the same rule as the schema parser (parse.ts, table case) and what
+  // `displayedColumns` (blocks/table/logic.ts) shows: the base is a non-empty `transform.pick`, else
+  // every dataset column; `props.columns` picks from the base and the sparkline keys (a key outside
+  // them is dropped); with nothing left of it, the base without the sparklines' source columns is
+  // displayed. A sparkline column itself is never sorted. One exception: `transform.sort` orders the
+  // rows by a hidden sparkline source too (there is no header for it), only `defaultSort` and the
+  // user's sort drop it.
   const base = nonEmpty(transform?.pick) ? transform.pick : keys;
   const shown = new Set(base);
+  // A sparkline whose key is a column of the data is not drawn.
+  const figures = (props?.sparklines ?? []).filter((s) => !shown.has(s.key));
+  const figureKeys = new Set(figures.map((s) => s.key));
+  const sources = new Set(figures.flatMap((s) => s.columns));
   // A url dataset declares no columns (`keys` is empty): `props.columns` is taken as given.
   const wanted = props?.columns ?? [];
-  const kept = datasetType === "url" ? wanted : wanted.filter((c) => shown.has(c));
-  const displayed = nonEmpty(kept) ? kept : base;
-  const user = sanitizeTableSort(
-    displayed,
-    stateSort ?? props?.defaultSort ?? transform?.sort ?? [],
-  ).sort;
+  const kept =
+    datasetType === "url" ? wanted : wanted.filter((c) => shown.has(c) || figureKeys.has(c));
+  const sortable = nonEmpty(kept)
+    ? kept.filter((c) => !figureKeys.has(c))
+    : base.filter((c) => !sources.has(c));
+  const chosen = stateSort ?? props?.defaultSort;
+  // The store re-sorts by the user part: a source dropped here would give the next key priority.
+  const user =
+    chosen !== undefined
+      ? sanitizeTableSort(sortable, chosen).sort
+      : sanitizeTableSort([...sortable, ...sources], transform?.sort ?? []).sort;
   // The group field is checked against the dataset's columns: it may be a column that is not shown.
   const group = props?.groupBy;
   // A sort on the group column itself decides the group's direction (the user's first field only),
