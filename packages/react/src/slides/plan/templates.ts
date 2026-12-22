@@ -81,7 +81,9 @@ function cover(
   const rows = rowsOf(entries, ctx, 0, CONTENT_WIDTH_PX, tail);
   // Without a child there is no item to hang the notes on: they are part of the header.
   const notes =
-    rows.length > 0 ? 0 : footersHeight(tail.map((node) => ({ node, width: CONTENT_WIDTH_PX })));
+    rows.length > 0
+      ? 0
+      : footersHeight(tail.map((node) => ({ node, x: 0, width: CONTENT_WIDTH_PX })));
   const headerHeight =
     notes +
     textHeight([title], CONTENT_WIDTH_PX, COVER_TITLE_FONT_PX, COVER_TITLE_PX) +
@@ -146,7 +148,7 @@ function twoColumn(entries: readonly Entry[], ctx: Context, tail: Tail): Pager |
     }
     return { right, used, next };
   };
-  const notes = footersHeight(tail.map((node) => ({ node, width: CONTENT_WIDTH_PX })));
+  const notes = footersHeight(tail.map((node) => ({ node, x: 0, width: CONTENT_WIDTH_PX })));
   const done = ({ next }: { next: number }) => !others.slice(next).some(isBlock);
   let column = fill(CONTENT_HEIGHT_PX);
   // The section's notes go under both columns: make room for them, or push blocks to the rest.

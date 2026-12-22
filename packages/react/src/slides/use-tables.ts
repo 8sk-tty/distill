@@ -29,7 +29,7 @@ function tablesOf(root: BlockNode, selection: Readonly<Record<string, string>>):
 export function useSlideTables(
   ctx: RenderContextValue,
   internals: RendererInternals,
-): { settled: boolean; facts: ReadonlyMap<string, TableFacts> } {
+): { settled: boolean; facts: ReadonlyMap<string, TableFacts>; unread: ReadonlySet<string> } {
   const { document, state } = ctx;
   const fetched: { node: OkBlockNode; request: DataRequest }[] = [];
   for (const node of tablesOf(document.root, state.switch)) {
@@ -70,5 +70,6 @@ export function useSlideTables(
       toolbar: ctx.csvExport && block.props?.csv !== false,
     });
   }
-  return { settled: bulk.settled, facts };
+  const unread = new Set(fetched.map((f) => f.node.block.id).filter((id) => !facts.has(id)));
+  return { settled: bulk.settled, facts, unread };
 }

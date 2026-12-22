@@ -1,6 +1,14 @@
 // One slide at its own size, 1280×720 (m4.md 3.4): title area, the planned blocks, footer band.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { presentText } from "../blocks/present-text.ts";
 import type { SlideScope } from "../internal/contracts.ts";
 import { BlockFrame } from "../renderer/block-frame.tsx";
@@ -12,15 +20,18 @@ import { SlideHeading } from "./heading.tsx";
 import {
   BLOCK_TITLE_PX,
   CARD_CHROME_PX,
+  CHART_HEIGHT_PX,
   CONTENT_WIDTH_PX,
   GAP_PX,
+  SWITCH_CONTROL_PX,
   TITLE_AREA_PX,
 } from "./plan/constants.ts";
-import type { PlannedItem, PlannedSlide, SlidePlan } from "./plan/index.ts";
+import type { Frame, PlannedItem, PlannedSlide, SlidePlan } from "./plan/index.ts";
 import { areaHeight } from "./plan/paginate.ts";
 import { overflowAfterRender } from "./plan/plan.ts";
 import { slidePrintStyle } from "./print/index.tsx";
 import { spanFor } from "./span.ts";
+import { SwitchControls } from "./switch-control.tsx";
 import { slideTitle } from "./titles.ts";
 
 export const SLIDE_WIDTH_PX = 1280;
@@ -31,12 +42,21 @@ const BAND_PX = 32;
 
 /** Slides of a plan whose overflow was reported: a slide is drawn again on every visit. */
 const reported = new WeakMap<SlidePlan, Set<number>>();
+const NO_SWITCHES: readonly OkBlockNode[] = [];
 
-const isChart = (node: BlockNode): boolean => node.status === "ok" && node.block.type === "chart";
+const chartsIn = (node: BlockNode): OkBlockNode[] => {
+  if (node.status !== "ok") return [];
+  return node.block.type === "chart" ? [node] : node.children.flatMap(chartsIn);
+};
+
+/** What a chart's frame adds around its plot, before it has been read from the DOM. */
+const guessedChrome = (node: OkBlockNode): number =>
+  CARD_CHROME_PX + (presentText(node.block.title) ? BLOCK_TITLE_PX : 0);
 
 /**
  * One planned item. A chart's size is that of its plot, so what the frame adds around the plot is
- * read from the DOM and taken off the planned height.
+ * read from the DOM and taken off the planned height: the item's for a chart, the planner's fixed
+ * chart height for a chart inside a container.
  */
 function Item({
   item,
@@ -46,41 +66,54 @@ function Item({
   onHeight(item: PlannedItem, height: number): void;
 }): ReactNode {
   const { node, table } = item;
+  const switches = item.switches ?? NO_SWITCHES;
   const body = useRef<HTMLDivElement>(null);
-  const chart = isChart(node);
-  const [chrome, setChrome] = useState(
-    () =>
-      CARD_CHROME_PX + (node.status === "ok" && presentText(node.block.title) ? BLOCK_TITLE_PX : 0),
-  );
+  const charts = useMemo(() => chartsIn(node), [node]);
+  const [chrome, setChrome] = useState<ReadonlyMap<OkBlockNode, number>>(new Map());
   useLayoutEffect(() => {
     const el = body.current;
     if (!el) return;
     const read = () => {
       // Layout sizes: the stage is scaled on screen.
       const height = el.offsetHeight;
-      const plot = chart ? el.querySelector<HTMLElement>("[data-distill-chart-plot]") : null;
-      if (plot && plot.offsetHeight > 0) setChrome(height - plot.offsetHeight);
-      onHeight(item, height);
+      const wrong = new Map<OkBlockNode, number>();
+      for (const chart of charts) {
+        const frame = el.querySelector<HTMLElement>(
+          `[data-distill-block="${CSS.escape(chart.block.id)}"]`,
+        );
+        const plot = frame?.querySelector<HTMLElement>("[data-distill-chart-plot]");
+        if (!frame || !plot || plot.offsetHeight === 0) continue;
+        const real = frame.offsetHeight - plot.offsetHeight;
+        if (real !== (chrome.get(chart) ?? guessedChrome(chart))) wrong.set(chart, real);
+      }
+      // A height drawn with a guessed chrome is not reported: it would look like an overflow.
+      if (wrong.size > 0) setChrome(new Map([...chrome, ...wrong]));
+      else onHeight(item, height);
     };
     read();
     if (typeof ResizeObserver !== "function") return;
     const observer = new ResizeObserver(read);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [item, chart, onHeight]);
+  }, [item, charts, chrome, onHeight]);
 
   const start = table?.start;
   const end = table?.end;
   const last = table?.last ?? true;
-  const height = chart ? Math.max(1, item.height - chrome) : undefined;
-  const width = chart ? item.width - CARD_CHROME_PX : undefined;
-  // The same object for the same input: the chart's settle token reads it.
-  const scope = useMemo<SlideScope | undefined>(() => {
-    if (start !== undefined && end !== undefined) return { rows: [start, end], last };
-    if (height !== undefined && width !== undefined) return { height, width, last: true };
-    return undefined;
-  }, [start, end, last, height, width]);
-  const lookup = useCallback((n: BlockNode) => (n === node ? scope : undefined), [node, scope]);
+  const own = item.height - switches.length * SWITCH_CONTROL_PX;
+  // The same objects for the same input: the settle tokens read them.
+  const scopes = useMemo(() => {
+    const made = new Map<BlockNode, SlideScope>();
+    if (start !== undefined && end !== undefined) made.set(node, { rows: [start, end], last });
+    for (const chart of charts) {
+      const whole = chart === node ? own : CHART_HEIGHT_PX;
+      const height = Math.max(1, whole - (chrome.get(chart) ?? guessedChrome(chart)));
+      const width = chart === node ? item.width - CARD_CHROME_PX : undefined;
+      made.set(chart, { height, ...(width === undefined ? {} : { width }), last: true });
+    }
+    return made;
+  }, [node, start, end, last, charts, chrome, own, item.width]);
+  const lookup = useCallback((n: BlockNode) => scopes.get(n), [scopes]);
 
   return (
     <div
@@ -89,7 +122,9 @@ function Item({
     >
       <div ref={body} style={{ display: "flow-root" }}>
         <SlideScopeContext.Provider value={lookup}>
-          <BlockFrame node={node} width={{ kind: "grid", span: spanFor(item.width) }} />
+          <SwitchControls switches={switches}>
+            <BlockFrame node={node} width={{ kind: "grid", span: spanFor(item.width) }} />
+          </SwitchControls>
         </SlideScopeContext.Provider>
       </div>
     </div>
@@ -100,44 +135,61 @@ function Notes({ node }: { node: OkBlockNode }): ReactNode {
   return useBlockNotes(node).notes;
 }
 
-interface Placed {
-  node: OkBlockNode;
-  left: number;
-  right: number;
-  /** The row the wrapper is drawn above (headings) or below (notes). */
+/** Headings, or container notes, drawn in one box. */
+interface Group {
+  /** The row the box is drawn above (headings) or below (notes). */
   edge: number;
+  frames: Map<OkBlockNode, Frame>;
 }
 
-/** A wrapper listed by several items is drawn once, over all of them. */
-function spread(
+/**
+ * A wrapper listed by several items is drawn once, at its own place. Those under the same outermost
+ * wrapper stack in one box, so they cannot run into each other.
+ */
+function grouped(
   items: readonly PlannedItem[],
   pick: (item: PlannedItem) => readonly OkBlockNode[],
+  outermost: (nodes: readonly OkBlockNode[]) => OkBlockNode,
   edge: (item: PlannedItem) => number,
   combine: (a: number, b: number) => number,
-): Placed[] {
-  const placed = new Map<OkBlockNode, Placed>();
-  for (const item of items)
-    for (const node of pick(item)) {
-      const at = placed.get(node);
-      if (!at)
-        placed.set(node, { node, left: item.x, right: item.x + item.width, edge: edge(item) });
-      else {
-        at.left = Math.min(at.left, item.x);
-        at.right = Math.max(at.right, item.x + item.width);
-        at.edge = combine(at.edge, edge(item));
-      }
-    }
-  return [...placed.values()];
-}
-
-/** Wrappers that share their bounds stack in one box. */
-function stacked(placed: readonly Placed[]): Placed[][] {
-  const groups = new Map<string, Placed[]>();
-  for (const p of placed) {
-    const key = `${p.left}:${p.right}:${p.edge}`;
-    groups.set(key, [...(groups.get(key) ?? []), p]);
+): Group[] {
+  const groups = new Map<OkBlockNode, Group>();
+  // The longest list first: the others are parts of it, and it sets the order.
+  for (const item of [...items].sort((a, b) => pick(b).length - pick(a).length)) {
+    const nodes = pick(item);
+    if (nodes.length === 0) continue;
+    const key = outermost(nodes);
+    const group = groups.get(key) ?? { edge: edge(item), frames: new Map() };
+    groups.set(key, group);
+    group.edge = combine(group.edge, edge(item));
+    for (const node of nodes)
+      group.frames.set(node, item.frames?.get(node) ?? { x: item.x, width: item.width });
   }
   return [...groups.values()];
+}
+
+/** The box around a group and the place of each wrapper in it. */
+function Stack({
+  group,
+  style,
+  children,
+}: {
+  group: Group;
+  style: CSSProperties;
+  children(node: OkBlockNode): ReactNode;
+}): ReactNode {
+  const frames = [...group.frames];
+  const left = Math.min(...frames.map(([, f]) => f.x));
+  const right = Math.max(...frames.map(([, f]) => f.x + f.width));
+  return (
+    <div style={{ position: "absolute", left, width: right - left, ...style }}>
+      {frames.map(([node, f]) => (
+        <div key={node.path} style={{ marginLeft: f.x - left, width: f.width }}>
+          {children(node)}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 const isSwitch = (node: OkBlockNode) => node.block.type === "switch";
@@ -151,7 +203,7 @@ function Content({
   height: number;
   onOverflow(diagnostics: SlidePlan["diagnostics"], clipped: boolean): void;
 }): ReactNode {
-  const { plan } = useSlidesDeck();
+  const { plan, numbers } = useSlidesDeck();
   const heights = useRef(new Map<PlannedItem, number>());
   const onHeight = useCallback(
     (item: PlannedItem, measured: number) => {
@@ -165,42 +217,30 @@ function Content({
     },
     [slide, plan, onOverflow],
   );
-  const headings = stacked(
-    spread(
-      slide.items,
-      (i) => i.headings,
-      (i) => i.y - i.headingHeight,
-      Math.min,
-    ),
+  const headings = grouped(
+    slide.items,
+    (i) => i.headings,
+    (nodes) => nodes[0]!,
+    (i) => i.y - i.headingHeight,
+    Math.min,
   );
   // A switch's notes are one item's own; container and section notes are shared.
-  const notes = stacked(
-    spread(
-      slide.items,
-      (i) => i.footers.filter((f) => !isSwitch(f)),
-      (i) => i.y + i.height + i.footerHeight,
-      Math.max,
-    ),
+  const notes = grouped(
+    slide.items,
+    (i) => i.footers.filter((f) => !isSwitch(f)),
+    (nodes) => nodes.at(-1)!,
+    (i) => i.y + i.height + i.footerHeight,
+    Math.max,
   );
   return (
     <>
       {headings.map((group) => (
-        <div
-          key={group[0]!.node.path}
-          style={{
-            position: "absolute",
-            left: group[0]!.left,
-            width: group[0]!.right - group[0]!.left,
-            top: group[0]!.edge,
-          }}
-        >
-          {group.map((p) => (
-            <SlideHeading key={p.node.path} section={p.node} />
-          ))}
-        </div>
+        <Stack key={[...group.frames.keys()][0]!.path} group={group} style={{ top: group.edge }}>
+          {(node) => <SlideHeading section={node} numbers={numbers} />}
+        </Stack>
       ))}
       {slide.items.map((item) => (
-        <Item key={item.node.path} item={item} onHeight={onHeight} />
+        <Item key={(item.switches?.at(-1) ?? item.node).path} item={item} onHeight={onHeight} />
       ))}
       {slide.items.map((item) =>
         item.footers.some(isSwitch) ? (
@@ -221,19 +261,13 @@ function Content({
       )}
       {notes.map((group) => (
         // Anchored by its bottom edge: the planned footer height ends there.
-        <div
-          key={"n:" + group[0]!.node.path}
-          style={{
-            position: "absolute",
-            left: group[0]!.left,
-            width: group[0]!.right - group[0]!.left,
-            bottom: height - Math.min(height, group[0]!.edge),
-          }}
+        <Stack
+          key={"n:" + [...group.frames.keys()][0]!.path}
+          group={group}
+          style={{ bottom: height - Math.min(height, group.edge) }}
         >
-          {group.map((p) => (
-            <Notes key={p.node.path} node={p.node} />
-          ))}
-        </div>
+          {(node) => <Notes node={node} />}
+        </Stack>
       ))}
     </>
   );

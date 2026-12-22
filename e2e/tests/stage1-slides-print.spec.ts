@@ -105,6 +105,7 @@ test("charts on a printed slide stay inside their cells", async ({ page }) => {
       ),
   );
   expect(overlapping).toEqual([]);
-  // no chart is much narrower than its card (rounding a share down to a whole span made it half)
+  // every chart has the width of its card: not rounded down to a whole span, not the A4 paper width
   expect(Math.min(...boxes.map((b) => b.filled))).toBeGreaterThan(0.95);
+  expect(Math.max(...boxes.map((b) => b.filled))).toBeLessThan(1.01);
 });

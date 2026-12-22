@@ -72,3 +72,8 @@ export const COVER_LINE_PX = 32;
 /** Assumed font sizes of the cover title and meta lines, to estimate how they wrap. */
 export const COVER_TITLE_FONT_PX = 48;
 export const COVER_FONT_PX = 20;
+
+/** The control slot of a switch drawn directly on a slide, and the gap under it (the switch's own). */
+export const SWITCH_SLOT_PX = 45;
+export const SWITCH_GAP_PX = 12;
+export const SWITCH_CONTROL_PX = SWITCH_SLOT_PX + SWITCH_GAP_PX;

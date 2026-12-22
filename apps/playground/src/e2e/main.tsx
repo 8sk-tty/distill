@@ -9,7 +9,9 @@
 //                     async-block | hidden-blocks | timezone | controlled | rerender
 //                     (custom blocks e2e-throws / e2e-never-settles are registered for every scenario)
 //   failResolvers=1   every page resolver rejects
+//   failPage=<n>      every page resolver rejects page n (0-based) and answers the others
 //   noResolvers=1     register no resolver at all (implied by missing-resolver; missing-resolver-proto passes a plain {})
+//   heatmapAdapter=1  register a chart adapter for heatmap that needs resolved colours (none is built in yet)
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
 // M3 (v0.3) additions, parsed by url-props.ts (the unit test lists every value):
@@ -27,6 +29,7 @@
 // with data-testid parent-rerender / parent-renders / parent-state.
 import {
   DistillRenderer,
+  type DistillHandle,
   type DistillState,
   type Mode,
   type Resolver,
@@ -35,8 +38,10 @@ import {
 } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
 import type { Column } from "@8sk-tty/distill-schema";
-import { StrictMode, useMemo, useRef, useState } from "react";
+import { type ContextType, StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+// Adapters have no public registration yet: the same module the library reads it from.
+import { ChartAdaptersContext } from "../../../../packages/react/src/blocks/chart/registry.ts";
 import type { RecordedCursorQuery } from "../../../../e2e/fixtures/resolver.ts";
 import { allSamples, mockResolver, mockRows } from "../samples.ts";
 import type { e2eBlocks as E2eBlocks } from "./blocks.tsx";
@@ -80,7 +85,12 @@ declare global {
       /** Every edit the onBlockEdit host (editable=1) received; `ok` is false when it rejected. */
       edits: EditRecord[];
     };
-    __distillParent?: { rerender(): void; setState(state: DistillState): void; renders(): number };
+    __distillParent?: {
+      rerender(): void;
+      setState(state: DistillState): void;
+      renders(): number;
+      goToSlide(index: number): void;
+    };
   }
 }
 
@@ -97,6 +107,22 @@ const noResolvers = params.get("noResolvers") === "1" || scenario === "missing-r
 // missing-resolver-proto hands the renderer a plain `{}` (what an app writes), with no resolver for "toString".
 const emptyPlainResolvers = scenario === "missing-resolver-proto";
 const lock = params.get("lock") === "1";
+function Heatmap(box: { width: number; height: number; onSettled(status: "success"): void }) {
+  const { onSettled } = box;
+  useEffect(() => onSettled("success"), [onSettled]);
+  return <div data-e2e-heatmap="" style={{ width: box.width, height: box.height }} />;
+}
+const adapters: ContextType<typeof ChartAdaptersContext> =
+  params.get("heatmapAdapter") === "1"
+    ? [
+        {
+          name: "e2e-heatmap",
+          supports: (type) => type === "heatmap",
+          needsResolvedColor: true,
+          component: Heatmap,
+        },
+      ]
+    : [];
 const csvExport = params.get("csvExport") === "1";
 const urlProps = readUrlProps(location.search);
 const docUrl = params.get("docUrl");
@@ -138,6 +164,7 @@ if (scenario || docUrl) {
 }
 
 const failResolvers = params.get("failResolvers") === "1";
+const failPage = params.has("failPage") ? Number(params.get("failPage")) : undefined;
 
 function instrumented(inner: Resolver, sourceKey: string): Resolver {
   return async (q) => {
@@ -153,6 +180,7 @@ function instrumented(inner: Resolver, sourceKey: string): Resolver {
     // A spec sets `window.__distillHeal` to let the next call succeed.
     if (failResolvers && !(window as { __distillHeal?: boolean }).__distillHeal)
       throw new Error("e2e: resolver fails");
+    if (q.page === failPage) throw new Error("e2e: resolver fails on this page");
     return inner(q);
   };
 }
@@ -255,8 +283,10 @@ function App({ loaded }: { loaded: Loaded }) {
   const [state, setState] = useState<DistillState>(initialState);
   const rendersRef = useRef(0);
   rendersRef.current = renders;
+  const handle = useRef<DistillHandle>(null);
   // oxlint-disable-next-line react/immutability -- e2e harness: publishes a handle on `window` for the tests
   window.__distillParent = {
+    goToSlide: (index: number) => handle.current?.goToSlide(index),
     rerender: () => setRenders((n) => n + 1),
     setState,
     renders: () => rendersRef.current,
@@ -279,33 +309,36 @@ function App({ loaded }: { loaded: Loaded }) {
           <output data-testid="parent-state">{JSON.stringify(state)}</output>
         </div>
       ) : null}
-      <DistillRenderer
-        document={doc}
-        mode={mode}
-        target={target}
-        theme={theme}
-        {...(resolvers ? { resolvers } : {})}
-        {...(csvExport ? { csvExport } : {})}
-        {...rendererProps}
-        {...(cursorResolvers ? { cursorResolvers } : {})}
-        {...(urlProps.props.editable ? { onBlockEdit } : {})}
-        {...(loaded.blocks ? { blocks: loaded.blocks } : {})}
-        {...(controlled
-          ? {
-              state,
-              onStateChange: (next: DistillState) => {
-                probe.stateChanges.push(next);
-                if (!lock) setState(next);
-              },
-            }
-          : {})}
-        onReady={({ errors }) => {
-          probe.readyCount += 1;
-          probe.readyAt ??= performance.now();
-          Object.assign(probe, { ready: true, errors });
-        }}
-        onError={(e) => probe.events.push(e)}
-      />
+      <ChartAdaptersContext.Provider value={adapters}>
+        <DistillRenderer
+          ref={handle}
+          document={doc}
+          mode={mode}
+          target={target}
+          theme={theme}
+          {...(resolvers ? { resolvers } : {})}
+          {...(csvExport ? { csvExport } : {})}
+          {...rendererProps}
+          {...(cursorResolvers ? { cursorResolvers } : {})}
+          {...(urlProps.props.editable ? { onBlockEdit } : {})}
+          {...(loaded.blocks ? { blocks: loaded.blocks } : {})}
+          {...(controlled
+            ? {
+                state,
+                onStateChange: (next: DistillState) => {
+                  probe.stateChanges.push(next);
+                  if (!lock) setState(next);
+                },
+              }
+            : {})}
+          onReady={({ errors }) => {
+            probe.readyCount += 1;
+            probe.readyAt ??= performance.now();
+            Object.assign(probe, { ready: true, errors });
+          }}
+          onError={(e) => probe.events.push(e)}
+        />
+      </ChartAdaptersContext.Provider>
     </div>
   );
 }

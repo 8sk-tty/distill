@@ -8,6 +8,8 @@ import {
   footersHeight,
   headingsHeight,
   itemsOf,
+  controlsHeight,
+  drawnAround,
   rowHeight,
   splittable,
   tableParts,
@@ -98,7 +100,9 @@ export class Pager {
     const cell = row.cells[0]!;
     const node = cell.node as OkBlockNode;
     const parts = tableParts(node, facts, cell.width);
-    const { chrome, showTotal, totalHidden } = parts;
+    const { showTotal, totalHidden } = parts;
+    // A switch's control is drawn with every part.
+    const chrome = parts.chrome + controlsHeight(cell.switches);
     const below = cellNotes(cell.footers, cell.width) + footersHeight(row.footers);
     const footer = parts.footer + below;
     const headingHeight = headingsHeight(headings, this.ctx);
@@ -144,6 +148,7 @@ export class Pager {
             headings: start === 0 ? headings.map((h) => h.node) : [],
             headingHeight: above,
             footers: last ? [...cell.footers, ...row.footers.map((f) => f.node)] : [],
+            ...drawnAround(cell, start === 0 ? headings : [], last ? row.footers : []),
             footerHeight: last ? below : 0,
             table: {
               start,

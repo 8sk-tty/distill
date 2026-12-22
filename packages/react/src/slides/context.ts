@@ -10,6 +10,8 @@ export interface SlidesDeckValue {
   /** The slide on screen, 0-based and clamped. */
   index: number;
   numbers: SectionNumbers;
+  /** The tables that had not loaded when the plan was made: they print their fallback too. */
+  unread: ReadonlySet<string>;
 }
 
 export const SlidesDeckContext = createContext<SlidesDeckValue | null>(null);

@@ -10,7 +10,7 @@ export interface SlidesController {
   startPresenting(): Promise<void>;
   stopPresenting(): void;
   goToSlide(index: number): void;
-  /** The stage reports how many slides the plan has; `goToSlide` clamps to it. */
+  /** The stage reports how many slides the plan has (0 without one); `goToSlide` clamps to it. */
   setSlideCount(count: number): void;
 }
 
@@ -43,7 +43,10 @@ export function useSlidesController(args: SlidesControllerArgs): SlidesControlle
     stopPresenting: () => {},
     goToSlide(index: number) {
       if (latest.current.enabled && Number.isInteger(index))
-        latest.current.setSlide(clampSlide(index, count.current));
+        // Without a plan the number is kept as asked: the deck clamps it when it draws.
+        latest.current.setSlide(
+          count.current > 0 ? clampSlide(index, count.current) : Math.max(0, index),
+        );
     },
     setSlideCount(next: number) {
       count.current = next;

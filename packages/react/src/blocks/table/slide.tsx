@@ -8,6 +8,7 @@ import { allColumnsOf, fullRetryOf, omittedUnknownOf } from "../../data/columns.
 import { interpolate } from "../../i18n/index.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
+import { SlidesDeckContext } from "../../slides/context.ts";
 import { slideTableEntries } from "../../slides/table-entries.ts";
 import type { PrintDatasetState } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
@@ -51,7 +52,12 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
       }),
     [data.rows, allColumns, groupBy, refData, showSubtotals],
   );
-  const state = displayState(data);
+  // Rows that arrived after a failed load (the Ctrl+P snapshot holds the loaded pages) are not what
+  // the screen shows, and the slide was not planned for them (m4.md 3.6).
+  const unread = useContext(SlidesDeckContext)?.unread.has(block.id ?? "") ?? false;
+  const shown = displayState(data);
+  // Print only: on screen the new rows are planned right after they arrive.
+  const state = target === "print" && unread && shown === "table" ? "error" : shown;
   const last = slide?.last ?? true;
   const [start, end] = slide?.rows ?? [0, entries.length];
   const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
@@ -172,6 +178,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
         width={width}
         reportSettled={reportSettled}
         messages={messages}
+        retryable={target === "screen" && refData}
       >
         {groupBy !== undefined && target === "screen" && (
           <SlideGroupDiagnostics
