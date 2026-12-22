@@ -41,6 +41,7 @@ const defaultPaint = (css: string) => (css.startsWith("#") ? css : "#336699");
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   draws = [];
+  renders = 0;
   settlesItself = true;
   reports = [];
   diagnostics = [];
@@ -49,7 +50,13 @@ afterEach(() => {
   dom.paint = defaultPaint;
 });
 
+let renders = 0;
+const countRender = () => {
+  renders += 1;
+};
+
 function FakeChart(props: ChartAdapterProps) {
+  countRender();
   const { onSettled } = props;
   // one draw = one `onSettled`, so the effect is keyed on it
   useEffect(() => {
@@ -85,6 +92,7 @@ interface Options {
   palette?: string[];
   /** A different value mounts the chart anew. */
   instance?: number;
+  columns?: typeof monthColumns;
 }
 
 const report = (d: { code: string; message: string }) => {
@@ -94,11 +102,11 @@ const documentNode = {
   meta: { title: "t" },
   root: { status: "ok", block: { id: "c1" }, path: "root", children: [] },
 };
-const data = (rows: typeof monthRows, print: boolean) =>
+const data = (rows: typeof monthRows, print: boolean, columns = monthColumns) =>
   ({
     kind: print ? "print" : "inline",
     status: rows.length === 0 ? "empty" : "ready",
-    columns: monthColumns,
+    columns,
     rows,
     total: rows.length,
     ...(print ? { omitted: 0, complete: true } : { sort: [], setSort: () => {} }),
@@ -119,8 +127,8 @@ function tree(o: Options): ReactNode {
   const target = o.target ?? "screen";
   const rows = o.rows ?? monthRows;
   // the frame keeps these objects between renders that change nothing; so does this
-  const dataKey = JSON.stringify([rows, target]);
-  if (!datasets.has(dataKey)) datasets.set(dataKey, data(rows, target === "print"));
+  const dataKey = JSON.stringify([rows, target, o.columns]);
+  if (!datasets.has(dataKey)) datasets.set(dataKey, data(rows, target === "print", o.columns));
   const given = { chartType: "bar", x: "month", series: [{ field: "sales" }], ...o.props };
   const propsKey = JSON.stringify(given);
   if (!blockProps.has(propsKey)) blockProps.set(propsKey, given);
@@ -455,4 +463,79 @@ describe("series-less annotation", () => {
     expect(last().marks.anchorAxis).toBe("secondary");
     expect(last().marks.annotations[0]?.axis).toBe("secondary");
   });
+});
+
+describe("field formats", () => {
+  const columns = [
+    { key: "store", label: "Store", type: "string" },
+    { key: "opened", label: "Opened", type: "date" },
+    { key: "isTotal", label: "Total", type: "boolean" },
+    { key: "price", label: "Price", type: "number" },
+  ] as unknown as typeof monthColumns;
+  const rows = [
+    { store: "Shibuya", opened: "2026-01-05", isTotal: true, price: 1200 },
+  ] as unknown as typeof monthRows;
+
+  test("extra fields are formatted by their column's type, not as numbers", () => {
+    mount({
+      columns,
+      rows,
+      props: {
+        chartType: "scatter",
+        x: "price",
+        series: [{ field: "price" }],
+        pointLabel: "store",
+        y: "opened",
+        totalFlag: "isTotal",
+      },
+    });
+    const { extra } = last();
+    expect(extra.pointLabel?.format("Shibuya" as Cell)).toBe("Shibuya");
+    expect(extra.totalFlag?.format(true as Cell)).toBe("true");
+    expect(extra.y?.format("2026-01-05" as Cell)).toContain("2026");
+    expect(extra.pointLabel?.format(null)).toBe(last().labels.noValue);
+  });
+
+  test("a series on the x column keeps its own format", () => {
+    const currency = { style: "currency", currency: "USD" };
+    mount({ columns, rows, props: { x: "price", series: [{ field: "price", format: currency }] } });
+    expect(last().series[0]?.format(1200 as Cell)).toBe("$1,200.00");
+    expect(last().x.format(1200 as Cell)).toBe("1,200");
+  });
+});
+
+/** Dark while the page is in screen media, light under the off-screen light root (theme.css). */
+const darkHost: FakeDom["paint"] = (css, el) => {
+  if (css.startsWith("#")) return css;
+  for (let e: typeof el | null = el; e; e = e.parentElement)
+    if (e.getAttribute("data-ds-scheme") === "light") return "#111111";
+  return "#eeeeee";
+};
+
+describe("print under a dark host", () => {
+  test("needsResolvedColor: a print tree (not the beforeprint one) gets the light colours", () => {
+    dom.computed.colorScheme = "dark";
+    dom.paint = darkHost;
+    mount({ adapter: fake({ needsResolvedColor: true }), target: "print" });
+    expect(last().colorScheme).toBe("light");
+    expect(last().series[0]?.resolvedColor).toBe("#111111");
+    expect(last().themeColors.fg.resolvedColor).toBe("#111111");
+  });
+});
+
+describe("an ancestor attribute changes and nothing to draw with does", () => {
+  for (const needsResolvedColor of [false, true]) {
+    test(`no re-render (needsResolvedColor: ${needsResolvedColor}); a new scheme still draws`, () => {
+      mount({ adapter: fake({ needsResolvedColor }) });
+      const before = renders;
+      act(() => dom.mutate());
+      act(() => dom.mutate());
+      act(() => dom.mutate());
+      expect(renders).toBe(before);
+      dom.computed.colorScheme = "dark";
+      act(() => dom.mutate());
+      expect(renders).toBeGreaterThan(before);
+      expect(last().colorScheme).toBe("dark");
+    });
+  }
 });

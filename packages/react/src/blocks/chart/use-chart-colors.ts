@@ -2,7 +2,7 @@
 // the render root: the computed `color-scheme` when the `colorScheme` prop is omitted, and, for an adapter that cannot
 // read CSS variables, each colour painted on a 1px canvas. Ctrl+P (`beforeprint`) leaves no time to read, so a light
 // reading is prepared while the screen is shown and passed as it is.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { subscribeSystem, systemColorScheme } from "../../theme/index.ts";
 import type { ColorSchemeSetting } from "../../internal/contracts.ts";
@@ -124,22 +124,30 @@ function readLightColors(
 
 const same = (a: Reading | undefined, b: Reading) => JSON.stringify(a) === JSON.stringify(b);
 
+/** What one look at the page finds. `ready`: every prepared colour, light (empty in print). */
+interface Look {
+  scheme: Scheme;
+  colors: Record<string, string | null>;
+  ready: Record<string, string | null>;
+}
+
 export function useChartColors(input: ChartColorsInput): ChartColors {
   const { host, setting, print, snapshot, colors, themeKey, printStyle, prepare } = input;
   const printKey = JSON.stringify(printStyle);
   const key = JSON.stringify([colors, themeKey]);
-  // Bumped when a host switches its theme: an attribute of the root or an ancestor, or the OS scheme.
-  const [tick, setTick] = useState(0);
   const [scheme, setScheme] = useState<Scheme>("light");
   const [live, setLive] = useState<Reading | undefined>(undefined);
   const [light, setLight] = useState<Reading | undefined>(undefined);
+  // Looks again, for the observer below: a host switched its theme (an attribute of the root or an ancestor, or the
+  // OS scheme). State changes only when what is found differs, because any re-render restarts a chart's animation.
+  const again = useRef<() => void>(undefined);
 
   useEffect(() => {
     if (host === null) return;
-    const bump = () => setTick((n) => n + 1);
-    const unsubscribe = subscribeSystem(bump);
+    const check = () => again.current?.();
+    const unsubscribe = subscribeSystem(check);
     if (typeof MutationObserver !== "function") return unsubscribe;
-    const observer = new MutationObserver(bump);
+    const observer = new MutationObserver(check);
     for (let el: Element | null = host.closest(".ds-root") ?? host; el; el = el.parentElement)
       observer.observe(el, { attributes: true, attributeFilter: ATTRIBUTES });
     return () => {
@@ -148,8 +156,9 @@ export function useChartColors(input: ChartColorsInput): ChartColors {
     };
   }, [host]);
 
-  // oxlint-disable react/exhaustive-deps -- `key` stands for `colors`, `themeKey` for `printStyle` and `prepare`; `tick` only re-runs the reading
+  // oxlint-disable react/exhaustive-deps -- `key` stands for `colors`, `themeKey` for `printStyle` and `prepare`
   useIsomorphicLayoutEffect(() => {
+    again.current = undefined;
     if (host === null) return;
     const root = host.closest(".ds-root") ?? host;
     if (snapshot) {
@@ -160,32 +169,51 @@ export function useChartColors(input: ChartColorsInput): ChartColors {
       setLight({ scheme: "light", key, colors: read });
       return;
     }
-    let next: Scheme = "light";
-    if (!print) {
-      if (setting === "light" || setting === "dark") next = setting;
-      else if (setting === "auto") next = systemColorScheme() ?? "light";
-      else if (typeof getComputedStyle === "function")
-        next = getComputedStyle(root).colorScheme?.trim() === "dark" ? "dark" : "light";
-    }
-    setScheme(next);
-    if (colors.length === 0) return;
-    const reading: Reading = { scheme: next, key, colors: readColors(root, colors) };
-    setLive((prev) => (same(prev, reading) ? prev : reading));
-    if (print) return;
-    const all = [...new Set([...prepare, ...colors])];
-    const lightColors = readLightColors(host, printStyle, all);
-    const ofRoot = lightReadings.get(root) ?? new Map<string, Map<string, string | null>>();
-    // merged: another chart under this root may have prepared colours this one does not ask for
-    const ready = ofRoot.get(printKey) ?? new Map<string, string | null>();
-    for (const [css, hex] of Object.entries(lightColors)) ready.set(css, hex);
-    lightReadings.set(root, ofRoot.set(printKey, ready));
-    const prepared: Reading = {
-      scheme: "light",
-      key,
-      colors: Object.fromEntries(colors.map((css) => [css, lightColors[css] ?? null])),
+    const look = (): Look => {
+      let next: Scheme = "light";
+      if (!print) {
+        if (setting === "light" || setting === "dark") next = setting;
+        else if (setting === "auto") next = systemColorScheme() ?? "light";
+        else if (typeof getComputedStyle === "function")
+          next = getComputedStyle(root).colorScheme?.trim() === "dark" ? "dark" : "light";
+      }
+      if (colors.length === 0) return { scheme: next, colors: {}, ready: {} };
+      // A print tree is shown light, but in screen media a dark host still makes its root dark (theme.css pins light
+      // only inside `@media print`), so print reads under the light root as the Ctrl+P preparation does.
+      if (print)
+        return { scheme: next, colors: readLightColors(host, printStyle, colors), ready: {} };
+      return {
+        scheme: next,
+        colors: readColors(root, colors),
+        ready: readLightColors(host, printStyle, [...new Set([...prepare, ...colors])]),
+      };
     };
-    setLight((prev) => (same(prev, prepared) ? prev : prepared));
-  }, [host, setting, print, snapshot, key, tick]);
+    let seen = "";
+    const apply = () => {
+      const found = look();
+      const text = JSON.stringify(found);
+      if (text === seen) return;
+      seen = text;
+      setScheme(found.scheme);
+      if (colors.length === 0) return;
+      const reading: Reading = { scheme: found.scheme, key, colors: found.colors };
+      setLive((prev) => (same(prev, reading) ? prev : reading));
+      if (print) return;
+      const ofRoot = lightReadings.get(root) ?? new Map<string, Map<string, string | null>>();
+      // merged: another chart under this root may have prepared colours this one does not ask for
+      const ready = ofRoot.get(printKey) ?? new Map<string, string | null>();
+      for (const [css, hex] of Object.entries(found.ready)) ready.set(css, hex);
+      lightReadings.set(root, ofRoot.set(printKey, ready));
+      const prepared: Reading = {
+        scheme: "light",
+        key,
+        colors: Object.fromEntries(colors.map((css) => [css, found.ready[css] ?? null])),
+      };
+      setLight((prev) => (same(prev, prepared) ? prev : prepared));
+    };
+    apply();
+    again.current = apply;
+  }, [host, setting, print, snapshot, key]);
   // oxlint-enable react/exhaustive-deps
 
   const colorScheme: Scheme = print

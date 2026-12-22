@@ -190,7 +190,7 @@ export interface FakeDom {
   /** The computed `color-scheme` of every element. */
   computed: Record<string, string>;
   /** What a `color` computes to; null: invalid at computed-value time, so the parent's colour is inherited. */
-  paint: (css: string) => string | null;
+  paint: (css: string, el: FakeElement) => string | null;
   restore(): void;
 }
 
@@ -238,7 +238,7 @@ export function installFakeDom(): FakeDom {
   const computedColor = (el: FakeElement | null): string => {
     if (el === null) return "#000000";
     const own = String(el.style.color ?? "");
-    return (own === "" ? null : dom.paint(own)) ?? computedColor(el.parentElement);
+    return (own === "" ? null : dom.paint(own, el)) ?? computedColor(el.parentElement);
   };
   const dom: FakeDom = {
     document,

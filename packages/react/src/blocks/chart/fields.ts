@@ -4,7 +4,7 @@ import type { Cell, Column, Format } from "@8sk-tty/distill-schema";
 import type { Formatters } from "../../types.ts";
 import { toFiniteNumber, xFormatterKind } from "./logic.ts";
 
-/** The x categories and ticks, by the column's type; an empty value reads like a missing number. */
+/** The x categories and ticks, and the fields that are not series, by the column's type; an empty value reads like a missing number. */
 export function xFormat(format: Formatters, column: Column | undefined): (value: Cell) => string {
   const kind = xFormatterKind(column?.type);
   return (v) => {

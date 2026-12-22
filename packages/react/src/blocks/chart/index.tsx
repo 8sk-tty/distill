@@ -220,11 +220,18 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // The fields an adapter reads, formatted here. Memoized on what their text and colour depend on, because a new
   // format function starts a new draw.
   const columnOf = (key: string) => columns.find((c) => c.key === key);
-  const fieldOf = (key: string, label: string, spec: Format | undefined): ResolvedField => ({
+  // The formatter goes by the field's role, not its name (a series may plot the x column): a series is a number with its
+  // own `Format`, `x` and the other fields are formatted by their column's type.
+  const fieldOf = (
+    key: string,
+    label: string,
+    spec: Format | undefined,
+    text = xFormat(stableFormat, columnOf(key)),
+  ): ResolvedField => ({
     key,
     label,
     type: columnOf(key)?.type,
-    format: key === cp.x ? xFormat(stableFormat, columnOf(key)) : valueFormat(stableFormat, spec),
+    format: text,
     ...(spec !== undefined ? { formatSpec: spec } : {}),
   });
   const extraNames = EXTRA_FIELDS.flatMap((name) => {
@@ -239,9 +246,11 @@ export function Chart(props: BlockComponentProps<unknown>) {
   );
   const resolvedSeries = useMemo(
     () =>
-      cp.series.map((s, i) =>
-        fieldOf(s.field, seriesLabels[i] ?? s.field, seriesFormatOf(cp, columns, s.field)),
-      ),
+      cp.series.map((s, i) => {
+        const spec = seriesFormatOf(cp, columns, s.field);
+        const label = seriesLabels[i] ?? s.field;
+        return fieldOf(s.field, label, spec, valueFormat(stableFormat, spec));
+      }),
     [stableFormat, fieldsKey],
   );
   const extra = useMemo(
