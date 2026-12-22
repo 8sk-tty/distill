@@ -992,3 +992,97 @@ describe("BlockBinding (what useBlockSettle does, without React)", () => {
     expect(ready).toEqual([{ errors: 0 }]);
   });
 });
+
+describe("a child tree (the page preview's copy) joins the root", () => {
+  /** Root and copy on one clock; the copy hands its error keys to the root when it is ready. */
+  function pair(timeout = 10_000) {
+    const fake = fakeEnv();
+    const ready: ReadyInfo[] = [];
+    const timeouts: string[][] = [];
+    const make = (onReady: (info: ReadyInfo, errorKeys: string[]) => void) =>
+      new ReadinessCore({
+        env: fake.env,
+        timeout: () => timeout,
+        onReady,
+        onTimeout: (keys) => timeouts.push(keys),
+        onStateChange: () => {},
+      });
+    const root = make((info) => ready.push(info));
+    const joined = root.join();
+    const copy = make((_, errorKeys) => joined.settle(errorKeys));
+    /** Ends every "fonts + 2 frames" wait, the copy's before the root's. */
+    const paintAll = () => {
+      for (let i = 0; i < 3; i++) fake.paint();
+    };
+    return { root, copy, joined, fake, ready, timeouts, paintAll };
+  }
+
+  test("the root waits for the child to settle, past its own deadline, without counting it", () => {
+    const { root, copy, fake, ready, timeouts, paintAll } = pair();
+    root.register("a").settle("success");
+    root.start("k1");
+    fake.advance(10);
+    const late = copy.register("a");
+    copy.start("copy");
+    paintAll();
+    fake.advance(9_995);
+    expect(ready).toEqual([]);
+    late.settle("success");
+    paintAll();
+    expect(ready).toEqual([{ errors: 0 }]);
+    expect(timeouts).toEqual([]);
+  });
+
+  test("a block that never settles in either tree is one error, and the root still becomes ready", () => {
+    const { root, copy, fake, ready, timeouts, paintAll } = pair();
+    root.register("stuck");
+    root.start("k1");
+    fake.advance(10);
+    copy.register("stuck");
+    copy.start("copy");
+    fake.advance(9_990); // the root's deadline; the child has 10 ms left
+    paintAll();
+    expect(ready).toEqual([]);
+    fake.advance(10);
+    paintAll();
+    expect(ready).toEqual([{ errors: 1 }]);
+    expect(timeouts).toEqual([["stuck"], ["stuck"]]);
+  });
+
+  test("a block that fails in both trees counts once, one that fails in the child only counts too", () => {
+    const { root, copy, ready, paintAll } = pair();
+    root.register("both").settle("error");
+    copy.register("both").settle("error");
+    copy.register("copy-only").settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    expect(ready).toEqual([{ errors: 2 }]);
+  });
+
+  test("the child's errors are still counted in a later generation of the root", () => {
+    const { root, copy, ready, paintAll } = pair();
+    copy.register("copy-only").settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    root.start("k2"); // a tier change: the copy does not start again
+    paintAll();
+    expect(ready).toEqual([{ errors: 1 }, { errors: 1 }]);
+  });
+
+  test("a child that reopens delays ready, and one that leaves takes its errors with it", () => {
+    const { root, copy, joined, ready, paintAll } = pair();
+    copy.register("copy-only").settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    joined.reopen();
+    root.start("k2");
+    paintAll();
+    expect(ready).toEqual([{ errors: 1 }]);
+    joined.leave();
+    paintAll();
+    expect(ready).toEqual([{ errors: 1 }, { errors: 0 }]);
+  });
+});

@@ -26,7 +26,13 @@
  *   that never settles cannot keep the generation waiting for blocks. (The fonts + 2 frames gate
  *   itself has no bound: a contract-level question, not decided here.) The deadline is kept across `stop()` / `start()`. A late settle of a timed-out block is recorded (for carry-over)
  *   but never changes the result.
- * - Nothing here is module-level state: the screen root and the print copy each own a core.
+ * - Child trees (`join`): the page preview's copy of the document. A child is not a registration:
+ *   the generation waits for it until it settles, but the timer never expires it (the child has
+ *   a timeout of its own, which bounds the wait). The error keys it hands over are kept until it
+ *   reopens or leaves, so later generations count them too. With a child, `errors` is the union
+ *   of this tree's failed keys and the children's: a block that fails in both counts once.
+ * - Nothing here is module-level state: the screen root and each print copy own a core. The print
+ *   pipeline's copy does not join, so the root never sees it.
  */
 import type { ReadyInfo, SettleStatus } from "../types.ts";
 import type { ReadinessController, SettleHandle } from "../internal/contracts.ts";
@@ -51,7 +57,8 @@ export interface ReadinessCoreOptions {
   env?: ReadinessEnv;
   /** Read at the start of every generation. */
   timeout(): number;
-  onReady(info: ReadyInfo): void;
+  /** `errorKeys`: the keys of the blocks of this tree that failed or timed out. */
+  onReady(info: ReadyInfo, errorKeys: string[]): void;
   onTimeout(blockKeys: string[]): void;
   /** Mirror of the root attributes: pending (`ready: false`) or finished (`ready: true`). */
   onStateChange(state: { ready: boolean; errors: number }): void;
@@ -125,10 +132,12 @@ interface Generation {
   /** A deferred re-check is already scheduled. */
   recheck: boolean;
   cancelPaint: (() => void) | undefined;
-  /** Registrations (ids) that settled with "error" in this generation (carried-over ones included). */
-  errorIds: Set<number>;
-  /** Registrations (ids) that were still pending when the timer fired (or later, once expired). */
-  timedOut: Set<number>;
+  /** Registrations (id -> key) that settled with "error" in this generation (carried-over ones included). */
+  errorIds: Map<number, string>;
+  /** Registrations (id -> key) that were still pending when the timer fired (or later, once expired). */
+  timedOut: Map<number, string>;
+  /** The count `finish` reported; a child that changes later does not alter a finished generation. */
+  result: number;
   /** The timer has fired: anything still pending is timed out immediately. */
   expired: boolean;
 }
@@ -146,6 +155,15 @@ export interface Registration extends SettleHandle {
   update(inputs: readonly unknown[]): void;
 }
 
+/** A readiness tree inside this one, as its parent sees it. */
+export interface ChildTree {
+  /** The child is ready: the keys of its failed and timed-out blocks. */
+  settle(errorKeys: Iterable<string>): void;
+  /** The child is working again; its earlier errors are dropped. */
+  reopen(): void;
+  leave(): void;
+}
+
 export class ReadinessCore implements ReadinessController {
   /** Number of the current generation (0 before the first `start`). */
   generation = 0;
@@ -153,6 +171,8 @@ export class ReadinessCore implements ReadinessController {
   private readonly env: ReadinessEnv;
   private readonly entries = new Map<number, Entry>();
   private nextId = 1;
+  /** Child trees; `errorKeys` is undefined while the child is not ready. */
+  private readonly children = new Set<{ errorKeys: ReadonlySet<string> | undefined }>();
   private gen: Generation | null = null;
   private genKey: unknown;
   private active = false;
@@ -206,6 +226,28 @@ export class ReadinessCore implements ReadinessController {
     return () => registration.unregister();
   }
 
+  /** A child tree joins, not ready yet. */
+  join(): ChildTree {
+    const child: { errorKeys: ReadonlySet<string> | undefined } = { errorKeys: undefined };
+    this.children.add(child);
+    this.interruptPaint();
+    return {
+      settle: (keys) => {
+        if (!this.children.has(child)) return;
+        child.errorKeys = new Set(keys);
+        this.evaluate();
+      },
+      reopen: () => {
+        if (!this.children.has(child)) return;
+        child.errorKeys = undefined;
+        this.interruptPaint();
+      },
+      leave: () => {
+        if (this.children.delete(child)) this.evaluate();
+      },
+    };
+  }
+
   /**
    * Starts a generation when `key` differs (`Object.is`) from the current one. Calling it again
    * with the same key is a no-op, except after `stop()`: then the same generation resumes
@@ -242,11 +284,12 @@ export class ReadinessCore implements ReadinessController {
       deadline: this.env.now() + this.timeoutMs(),
       recheck: false,
       cancelPaint: undefined,
-      errorIds: new Set(),
-      timedOut: new Set(),
+      errorIds: new Map(),
+      timedOut: new Map(),
+      result: 0,
       expired: false,
     };
-    for (const e of this.entries.values()) if (e.status === "error") gen.errorIds.add(e.id);
+    for (const e of this.entries.values()) if (e.status === "error") gen.errorIds.set(e.id, e.key);
     this.gen = gen;
     this.options.onStateChange({ ready: false, errors: 0 });
     this.armTimer(gen);
@@ -255,7 +298,7 @@ export class ReadinessCore implements ReadinessController {
 
   private resume(gen: Generation): void {
     if (gen.phase === "done") {
-      this.options.onStateChange({ ready: true, errors: this.errorCount(gen) });
+      this.options.onStateChange({ ready: true, errors: gen.result });
       return;
     }
     if (gen.expired) this.expirePending(gen); // blocks that registered while stopped
@@ -291,15 +334,24 @@ export class ReadinessCore implements ReadinessController {
     return out;
   }
 
-  private errorCount(gen: Generation): number {
-    return gen.errorIds.size + gen.timedOut.size;
+  private childPending(): boolean {
+    for (const child of this.children) if (child.errorKeys === undefined) return true;
+    return false;
   }
 
-  /** Arms the "fonts + 2 frames" gate as soon as nothing is pending. */
+  private errorCount(gen: Generation): number {
+    // Without a child, per registration (keys may repeat).
+    if (this.children.size === 0) return gen.errorIds.size + gen.timedOut.size;
+    const keys = new Set([...gen.errorIds.values(), ...gen.timedOut.values()]);
+    for (const child of this.children) for (const key of child.errorKeys ?? []) keys.add(key);
+    return keys.size;
+  }
+
+  /** Arms the "fonts + 2 frames" gate as soon as no block and no child is pending. */
   private evaluate(): void {
     const gen = this.gen;
     if (gen === null || !this.active || gen.phase !== "waiting") return;
-    if (this.pendingEntries(gen).length > 0) return;
+    if (this.pendingEntries(gen).length > 0 || this.childPending()) return;
     gen.phase = "painting";
     const cancel = this.env.afterPaint(() => this.onPainted(gen));
     if (gen.phase === "painting") gen.cancelPaint = cancel;
@@ -317,7 +369,7 @@ export class ReadinessCore implements ReadinessController {
   private onPainted(gen: Generation): void {
     if (this.gen !== gen || gen.phase !== "painting") return;
     gen.cancelPaint = undefined;
-    if (this.pendingEntries(gen).length > 0) {
+    if (this.pendingEntries(gen).length > 0 || this.childPending()) {
       // Something registered, or its inputs changed, while the gate was open: wait again.
       gen.phase = "waiting";
       this.evaluate();
@@ -356,7 +408,7 @@ export class ReadinessCore implements ReadinessController {
   private expirePending(gen: Generation): void {
     const pending = this.pendingEntries(gen);
     if (pending.length === 0) return;
-    for (const e of pending) gen.timedOut.add(e.id);
+    for (const e of pending) gen.timedOut.set(e.id, e.key);
     this.options.onTimeout([...new Set(pending.map((e) => e.key))]);
   }
 
@@ -364,8 +416,9 @@ export class ReadinessCore implements ReadinessController {
     gen.phase = "done";
     this.cancelWork(gen);
     const errors = this.errorCount(gen);
+    gen.result = errors;
     this.options.onStateChange({ ready: true, errors });
-    this.options.onReady({ errors });
+    this.options.onReady({ errors }, [...gen.errorIds.values(), ...gen.timedOut.values()]);
   }
 
   private settle(entry: Entry, epoch: number, status: SettleStatus): void {
@@ -374,7 +427,7 @@ export class ReadinessCore implements ReadinessController {
     entry.status = status;
     const gen = this.gen;
     if (gen !== null && gen.phase !== "done" && status === "error" && !gen.timedOut.has(entry.id))
-      gen.errorIds.add(entry.id);
+      gen.errorIds.set(entry.id, entry.key);
     this.evaluate();
   }
 

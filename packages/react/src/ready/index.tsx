@@ -6,11 +6,19 @@
 //     `data-distill-errors` are REMOVED (absent = not ready);
 //   - ready: `data-distill-errors="<n>"` is set first, then `data-distill-ready="true"`, then `onReady`.
 // Automation waits for `[data-distill-ready="true"]` and reads `data-distill-errors`.
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import type { ReadinessProviderProps, UseBlockSettle } from "../internal/contracts.ts";
 import { ATTR } from "../internal/contracts.ts";
-import { BlockBinding, ReadinessCore } from "./controller.ts";
+import { BlockBinding, type ChildTree, ReadinessCore } from "./controller.ts";
 
 const ReadinessContext = createContext<ReadinessCore | null>(null);
 
@@ -41,15 +49,22 @@ export function ReadinessProvider({
   rootRef,
   onReady,
   onTimeout,
+  onErrorKeys,
   children,
-}: ReadinessProviderProps) {
+}: ReadinessProviderProps & {
+  /** Called before `onReady` with the keys of the blocks that failed or timed out. */
+  onErrorKeys?(keys: readonly string[]): void;
+}) {
   // Callbacks and the timeout are read through a ref: a new identity never starts a generation.
-  const latest = useRef({ timeout, rootRef, onReady, onTimeout });
+  const latest = useRef({ timeout, rootRef, onReady, onTimeout, onErrorKeys });
   const [core] = useState(
     () =>
       new ReadinessCore({
         timeout: () => normalizeTimeout(latest.current.timeout),
-        onReady: (info) => latest.current.onReady(info),
+        onReady: (info, errorKeys) => {
+          latest.current.onErrorKeys?.(errorKeys);
+          latest.current.onReady(info);
+        },
         onTimeout: (keys) => latest.current.onTimeout(keys),
         onStateChange: (state) => writeAttributes(latest.current.rootRef.current, state),
       }),
@@ -58,7 +73,7 @@ export function ReadinessProvider({
   // blocks' registration / settle effects (and a timeout they trigger) already see the latest
   // callbacks. The core reads them at call time (see "callbacks are read at call time" test).
   useIsomorphicLayoutEffect(() => {
-    latest.current = { timeout, rootRef, onReady, onTimeout };
+    latest.current = { timeout, rootRef, onReady, onTimeout, onErrorKeys };
   });
   // The generation key changed (or unmount): stop the old generation and clear the root attributes
   // in the same commit, BEFORE paint, so a stale data-distill-ready="true" is never visible next to
@@ -89,6 +104,25 @@ export function useReadinessHold(key: string, held: boolean): void {
     if (!core || !held) return;
     return core.hold(key);
   }, [core, key, held]);
+}
+
+/**
+ * Joins a child tree to this one for each `key` (`ReadinessCore.join`): the tree is not ready until
+ * the returned function hands over the child's error keys.
+ */
+export function useChildTree(key: string): (errorKeys: readonly string[]) => void {
+  const core = useContext(ReadinessContext);
+  const child = useRef<ChildTree | null>(null);
+  useEffect(() => {
+    if (!core) return;
+    const joined = core.join();
+    child.current = joined;
+    return () => {
+      child.current = null;
+      joined.leave();
+    };
+  }, [core, key]);
+  return useCallback((errorKeys) => child.current?.settle(errorKeys), []);
 }
 
 export const useBlockSettle: UseBlockSettle = (key, async, inputs) => {
