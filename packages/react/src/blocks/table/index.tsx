@@ -320,10 +320,8 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
           groupBy={view.block.props?.groupBy}
           conditionalFormats={view.block.props?.conditionalFormats}
           rowDetail={view.block.props?.rowDetail}
-          // A slide page is another size, which only the slide view knows.
-          availableWidth={
-            view.target === "print" && view.mode !== "slides" ? printWidthPx(width) : undefined
-          }
+          // A printed slide page may be wider: taking A4 portrait is then on the safe side.
+          availableWidth={view.target === "print" ? printWidthPx(width) : undefined}
         />
       )}
     </TableRoot>

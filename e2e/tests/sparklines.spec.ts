@@ -74,7 +74,7 @@ function variant(props: object, layout?: object) {
 
 const HALF = { colSpan: 6 };
 /** The printable width of A4 portrait, and of a half-width cell on it. */
-const PAGE_WIDTH = 703;
+const PAGE_WIDTH = 702;
 const HALF_WIDTH = 343;
 
 // WCAG rules on the block itself: the bare e2e page has no landmarks or level-one heading.
@@ -150,21 +150,23 @@ for (const [name, columns] of [
   ["5 data columns and 2 sparklines", ["name", "c1", "c2", "c3", "c4", "trend", "bars"]],
   ["every column", undefined],
 ] as const) {
-  test(`half-width print, ${name}: figures shrink and data columns keep their share`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
-    await page.emulateMedia({ media: "print" });
-    await openWide(page, { target: "print" }, variant(columns ? { columns } : {}, HALF));
-    const table = block(page, "wide-table");
-    const own = table.locator("table[data-distill-table]");
-    expect(Math.round((await own.boundingBox())!.width)).toBe(HALF_WIDTH);
-    await expectShrunkFigures(table);
-    const widths = await table
-      .locator("thead th")
-      .evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().width));
-    expect(Math.min(...widths)).toBeGreaterThan(HALF_WIDTH / widths.length - 1);
-  });
+  for (const mode of ["dashboard", "slides"]) {
+    test(`half-width print (${mode}), ${name}: figures shrink and data columns keep their share`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
+      await page.emulateMedia({ media: "print" });
+      await openWide(page, { target: "print", mode }, variant(columns ? { columns } : {}, HALF));
+      const table = block(page, "wide-table");
+      const own = table.locator("table[data-distill-table]");
+      expect(Math.round((await own.boundingBox())!.width)).toBe(HALF_WIDTH);
+      await expectShrunkFigures(table);
+      const widths = await table
+        .locator("thead th")
+        .evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().width));
+      expect(Math.min(...widths)).toBeGreaterThan(HALF_WIDTH / widths.length - 1);
+    });
+  }
 }
 
 test("half-width print: figures keep their size when the widths fit", async ({ page }) => {

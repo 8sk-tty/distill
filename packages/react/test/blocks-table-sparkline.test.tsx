@@ -9,6 +9,7 @@ import {
 } from "../src/blocks/table/sparkline/scale.ts";
 import { renderToString } from "react-dom/server";
 import { SparklineColgroup } from "../src/blocks/table/parts.tsx";
+import { printWidthPx } from "../src/blocks/table/logic.ts";
 import { sparklineColumn } from "../src/blocks/table/sparkline/column.ts";
 import type { Column, Row } from "../src/types.ts";
 import { inline, print, render, type TableTestProps } from "./table-harness.tsx";
@@ -223,4 +224,11 @@ describe("SparklineColgroup", () => {
     expect(draw(table(5, 2), 343)).toBe("");
     expect(draw(table(4, 1), 343)).toContain("<colgroup>");
   });
+});
+
+test("printWidthPx: the A4 portrait width of a full or half block, in a grid or the report flow", () => {
+  expect(printWidthPx({ kind: "flow", width: "full" })).toBe(702);
+  expect(printWidthPx({ kind: "flow", width: "half" })).toBe(343);
+  expect(printWidthPx({ kind: "grid", span: 12 })).toBe(702);
+  expect(printWidthPx({ kind: "grid", span: 6 })).toBe(343);
 });

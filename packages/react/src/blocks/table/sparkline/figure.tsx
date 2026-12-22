@@ -1,5 +1,6 @@
-// The inline SVG of one sparkline cell (m4.md §3.10): the same figure and size on screen, in print and on a
-// card. No visible numbers: the values are its accessible name.
+// The inline SVG of one sparkline cell (m4.md §3.10): the same figure on screen, in print and on a card, at
+// one size, except that a cell narrower than the figure scales it down. No visible numbers: the values are
+// its accessible name.
 import { memo } from "react";
 import { useBlockEnvironment } from "../../../renderer/environment.ts";
 import type { Column, Formatters, Row } from "../../../types.ts";
