@@ -488,6 +488,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         openSectionFor,
         blockDomId,
         messages,
+        slides.presenting,
       ],
     );
 
