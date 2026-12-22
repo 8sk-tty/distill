@@ -283,8 +283,8 @@ test.describe("slides print", () => {
     const pdf = parsePdf(await page.pdf(PDF_OPTIONS));
     const total = decks[0]!.names.length + decks[1]!.names.length;
     expect(sizes(pdf)).toEqual(Array.from({ length: total + 2 }, () => PAGE_POINTS));
-    for (const page of [0, decks[0]!.names.length + 1])
-      expect(pdf[page]!.text, `page ${page + 1}`).toContain("SUMMARY-LABEL");
+    for (const at of [0, decks[0]!.names.length + 1])
+      expect(pdf[at]!.text, `page ${at + 1}`).toContain("SUMMARY-LABEL");
   });
 
   test("Ctrl+P before ready prints the loading state and the notice, then the screen returns", async ({

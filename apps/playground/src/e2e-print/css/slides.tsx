@@ -166,7 +166,7 @@ function useHostA4(ready: boolean) {
 
 function Deck({ target, handle }: { target: Target; handle?: React.Ref<DistillHandle> }) {
   const resolvers = useMemo(() => ({ big: resolver(Number(params().get("delay") ?? 0)) }), []);
-  const doc = useMemo(introDocument, []);
+  const doc = useMemo(() => introDocument(), []);
   return (
     <DistillRenderer
       ref={handle}

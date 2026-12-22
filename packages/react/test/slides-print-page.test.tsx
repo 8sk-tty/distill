@@ -14,9 +14,9 @@ const PREFIXES = ["", ":r0:", "«r0»", '"} body { display: none } </style><scri
 
 describe("SlidePrintPage", () => {
   test.each(PREFIXES)("prefix %p: one fixed sheet, and the slides name its page", (prefix) => {
-    let id = "";
+    const ids: string[] = [];
     function Id() {
-      id = useId();
+      ids.push(useId());
       return null;
     }
     // the same tree position as SlidePrintPage, so the same useId value
@@ -32,7 +32,7 @@ describe("SlidePrintPage", () => {
     expect(name).toBeDefined();
     const slide = `<div style="page:${name}"></div>`;
     expect(html).toBe(
-      `<style data-distill-slide-sheet="${name}">${slidePageStyle(id)}</style>${slide}${slide}`,
+      `<style data-distill-slide-sheet="${name}">${slidePageStyle(ids[0]!)}</style>${slide}${slide}`,
     );
   });
 
