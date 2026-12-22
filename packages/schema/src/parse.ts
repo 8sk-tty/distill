@@ -1991,8 +1991,10 @@ function checkTree(
             shown,
             typeOf: new Map(columns.map((c) => [c.key, c.type] as const)),
           });
-          // `props.columns` picks from that set; with none left, the whole set is displayed.
-          let displayed = base;
+          // `props.columns` picks from that set and the sparklines; with none left, the set without
+          // the sparklines' source columns is displayed (`displayedColumns` in the react package).
+          const sources = new Set(b.props.sparklines?.flatMap((s) => s.columns));
+          let displayed = base.filter((c) => !sources.has(c));
           if (b.props.columns !== undefined) {
             const seen = new Set<string>();
             const kept: string[] = [];
@@ -2014,13 +2016,10 @@ function checkTree(
               );
             }
             b.props.columns = kept;
-            if (kept.length > 0) displayed = kept;
+            if (kept.length > 0) displayed = kept.filter((c) => !sparkKeys.has(c));
           }
           if (b.props.defaultSort !== undefined) {
-            const s = sanitizeTableSort(
-              displayed.filter((c) => !sparkKeys.has(c)),
-              b.props.defaultSort,
-            );
+            const s = sanitizeTableSort(displayed, b.props.defaultSort);
             if (s.removed.length > 0) {
               report(
                 ctx,

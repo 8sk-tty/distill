@@ -206,7 +206,7 @@ describe("heatmap labels", () => {
     const long = "a".repeat(45);
     const cut = h.fitRowLabel(long, 343);
     expect(cut.endsWith("…")).toBe(true);
-    expect(heat.textWidth(cut)).toBeLessThanOrEqual(343 * 0.3);
+    expect(heat.shownWidth(cut)).toBeLessThanOrEqual(343 * 0.3);
     expect(h.fitRowLabel("Mon", 343)).toBe("Mon");
   });
 });

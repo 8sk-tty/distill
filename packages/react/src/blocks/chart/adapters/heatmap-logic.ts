@@ -100,7 +100,8 @@ export function cellTextRole(
 
 /**
  * An upper estimate of the width of `text` at `fontSize`: full-width characters one em, others 0.7 em. An estimate
- * because the Renderer needs a width before anything is in the DOM to measure.
+ * because the Renderer needs a width before anything is in the DOM to measure. It reserves room (the scroller's
+ * minimum width, the funnel's columns); whether a text is left out or cut uses the closer `shownWidth`.
  */
 export function textWidth(text: string, fontSize = 12): number {
   let em = 0;
@@ -108,15 +109,37 @@ export function textWidth(text: string, fontSize = 12): number {
   return Math.ceil(em * fontSize);
 }
 
+/**
+ * Advance widths in em by character class, a little above those of the system UI fonts: digits and separators
+ * are much narrower than `textWidth` assumes. The first class that matches wins; full-width characters are one em.
+ */
+const CLASS_WIDTHS: readonly (readonly [RegExp, number])[] = [
+  [/[0-9]/, 0.64],
+  [/[ ,.:;'|!iIjl]/, 0.32],
+  [/[()tfr\-/]/, 0.42],
+  [/[mwMW@%…]/, 1],
+  [/\p{Lu}/u, 0.75],
+];
+
+/** The closer estimate of the width of `text` at `fontSize`, for deciding what is written and what is cut. */
+export function shownWidth(text: string, fontSize = 12): number {
+  let em = 0;
+  for (const ch of text) {
+    if ((ch.codePointAt(0) ?? 0) >= 0x2e80) em += 1;
+    else em += CLASS_WIDTHS.find(([pattern]) => pattern.test(ch))?.[1] ?? 0.62;
+  }
+  return em * fontSize;
+}
+
 /** A value is written when the cell is large enough on both sides and the text is no wider than the cell. */
 export const cellLabelShown = (text: string, width: number, height: number): boolean =>
-  width >= CELL_LABEL_MIN && height >= CELL_LABEL_MIN && textWidth(text, 11) <= width;
+  width >= CELL_LABEL_MIN && height >= CELL_LABEL_MIN && shownWidth(text, 11) <= width;
 
 /** `text`, cut with an ellipsis when it is wider than `max` at `fontSize`. */
-export function fitText(text: string, max: number, fontSize = 12): string {
-  if (textWidth(text, fontSize) <= max) return text;
+export function fitText(text: string, max: number, fontSize = 12, widthOf = textWidth): string {
+  if (widthOf(text, fontSize) <= max) return text;
   let cut = [...text];
-  while (cut.length > 1 && textWidth(`${cut.join("")}…`, fontSize) > max) cut = cut.slice(0, -1);
+  while (cut.length > 1 && widthOf(`${cut.join("")}…`, fontSize) > max) cut = cut.slice(0, -1);
   return `${cut.join("")}…`;
 }
 
@@ -125,13 +148,19 @@ export const SIDE_MAX = 0.3;
 
 /** A printed row label: paper does not scroll, so a long name is cut rather than squeezing the cells. */
 export const fitRowLabel = (text: string, chartWidth: number): string =>
-  fitText(text, chartWidth * SIDE_MAX);
+  fitText(text, chartWidth * SIDE_MAX, 12, shownWidth);
 
 /** The height of a row label, and what the x axis and the top margin take from the chart's height. */
 const ROW_LABEL_HEIGHT = 14;
 const X_AXIS_AND_MARGIN = 34;
 
-/** Recharts' `interval` for the row labels: 0 (all of them) unless the rows are lower than a label. */
+/** The lowest drawing that still gives every row `CELL_MIN` above the x axis (the screen; paper and slides are fixed). */
+export const heatmapMinHeight = (rows: number): number => rows * CELL_MIN + X_AXIS_AND_MARGIN;
+
+/**
+ * Recharts' `interval` for the row labels: 0 (all of them) unless the rows are lower than a label, which
+ * happens where the height is fixed (print, slides).
+ */
 export function rowLabelInterval(rows: number, chartHeight: number): number {
   const rowHeight = Math.max(1, (chartHeight - X_AXIS_AND_MARGIN) / Math.max(1, rows));
   return Math.max(0, Math.ceil(ROW_LABEL_HEIGHT / rowHeight) - 1);

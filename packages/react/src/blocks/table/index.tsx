@@ -2,7 +2,7 @@
 // Print: native table with a repeated header. Sorting and row loading belong to the data layer:
 // this block only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows.
 import type { TableBlock } from "@8sk-tty/distill-schema";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { Messages, SpanWidth } from "../../internal/contracts.ts";
 import type {
@@ -18,6 +18,7 @@ import type {
 } from "../../types.ts";
 import { Card, Skeleton } from "../../ui/index.tsx";
 import { allColumnsOf } from "../../data/columns.ts";
+import { PrintColumnWidth } from "../../internal/print-width.ts";
 import { presentText } from "../present-text.ts";
 import { SCROLL_ELEMENT_GRACE_MS, scrollerMaxHeightPx } from "./constants.ts";
 import {
@@ -289,6 +290,8 @@ function Loading({
 function PrintView(view: ViewProps & { data: PrintDatasetState }) {
   const { data, messages, columns, format, width, reportSettled } = view;
   const groupBy = view.block.props?.groupBy;
+  // A stack's column may be narrower than the block's width says (containers/stack.tsx).
+  const column = useContext(PrintColumnWidth);
   return (
     <TableRoot
       next={decideSettle(data)}
@@ -321,7 +324,11 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
           conditionalFormats={view.block.props?.conditionalFormats}
           rowDetail={view.block.props?.rowDetail}
           // A printed slide page may be wider: taking A4 portrait is then on the safe side.
-          availableWidth={view.target === "print" ? printWidthPx(width) : undefined}
+          availableWidth={
+            view.target === "print"
+              ? Math.min(printWidthPx(width), column ?? Number.POSITIVE_INFINITY)
+              : undefined
+          }
         />
       )}
     </TableRoot>
