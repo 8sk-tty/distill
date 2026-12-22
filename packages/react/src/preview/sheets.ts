@@ -33,7 +33,21 @@ function targets(element: HTMLElement): { node: HTMLElement; property: string }[
   return [{ node: element, property: "margin-top" }];
 }
 
-function push(unit: Collected, offset: () => number, target: number, undo: (() => void)[]): void {
+/** How much a length written on `node` shrinks on screen: print CSS zooms a narrow column with a chart. */
+function zoomOf(node: Element, content: Element): number {
+  let zoom = 1;
+  for (let el: Element | null = node; el && el !== content; el = el.parentElement)
+    zoom *= parseFloat(getComputedStyle(el).getPropertyValue("zoom")) || 1;
+  return zoom;
+}
+
+function push(
+  content: Element,
+  unit: Collected,
+  offset: () => number,
+  target: number,
+  undo: (() => void)[],
+): void {
   for (const element of unit.elements) {
     const nodes = targets(element);
     for (const { node, property } of nodes) {
@@ -48,7 +62,7 @@ function push(unit: Collected, offset: () => number, target: number, undo: (() =
       if (Math.abs(delta) < 0.5) break;
       for (const { node, property } of nodes) {
         const now = parseFloat(getComputedStyle(node).getPropertyValue(property)) || 0;
-        node.style.setProperty(property, `${Math.max(0, now + delta)}px`);
+        node.style.setProperty(property, `${Math.max(0, now + delta / zoomOf(node, content))}px`);
       }
     }
   }
@@ -67,7 +81,7 @@ export function layoutSheets(stage: HTMLElement, content: HTMLElement): number {
   const undo: (() => void)[] = [];
   const offset = () => stage.getBoundingClientRect().top;
   for (const { unit, paper, offset: down } of places)
-    push(unit, offset, paperTop(paper) + MARGIN_PX + down, undo);
+    push(content, unit, offset, paperTop(paper) + MARGIN_PX + down, undo);
   restores.set(content, undo);
   stage.style.transform = transform;
   return pages;

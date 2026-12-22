@@ -613,3 +613,48 @@ for (const align of ["center", "end"]) {
     expect({ sheet }).toEqual({ sheet: printed });
   });
 }
+
+test("rows in a column that print zooms out move the whole way to their sheet", async ({
+  page,
+}) => {
+  const zoomed = {
+    id: "zoomed",
+    type: "stack",
+    children: [
+      { id: "long", type: "table", title: "Long", dataset: "rows" },
+      {
+        id: "chart",
+        type: "chart",
+        dataset: "rows",
+        props: { chartType: "bar", x: "name", series: [{ field: "size" }] },
+      },
+    ],
+  };
+  const beside = {
+    id: "beside",
+    type: "stack",
+    props: { direction: "horizontal" },
+    children: [zoomed, prose("middle", 1), prose("right", 1)],
+  };
+  const rows = {
+    type: "inline",
+    columns: [
+      { key: "name", type: "string", label: "Name" },
+      { key: "size", type: "number", label: "Size" },
+    ],
+    rows: Array.from({ length: 120 }, (_, i) => ({ name: `Row ${i + 1}`, size: i })),
+  };
+  await openInline(page, report([prose("lead", 3), beside, prose("after", 3)], { rows }));
+  await ready(page);
+  expect(await page.locator(PAPER).count()).toBeGreaterThan(2);
+  const zoom = await page.evaluate(() => {
+    let el = document.querySelector('[data-distill-preview-content] [data-distill-block="long"]');
+    let product = 1;
+    for (; el; el = el.parentElement) product *= Number(getComputedStyle(el).zoom) || 1;
+    return product;
+  });
+  expect(zoom).toBeLessThan(1);
+  // The chart's axis labels are SVG text; the rows and paragraphs are what the masks can hide.
+  const outside = await textOutsideSheets(page);
+  expect(outside.filter((text) => /^Row \d+$|paragraph/.test(text))).toEqual([]);
+});
