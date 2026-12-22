@@ -10,6 +10,11 @@ export interface Unit {
   glue?: boolean;
   /** Height repeated at the top of a page that starts with this unit (a table header). */
   repeat?: number;
+  /**
+   * A row of cells side by side that is taller than a page: the pieces of each cell, which are cut on their own.
+   * Without this the unit is one piece.
+   */
+  lanes?: Unit[][];
 }
 
 export interface PageStart {
@@ -31,8 +36,9 @@ export interface Layout<U extends Unit = Unit> {
   /** The units that start a page after a break, in order. */
   starts: PageStart[];
   /**
-   * The units to move, in order: the ones that start a page, and the ones that follow a unit taller than a page,
-   * since on screen nothing tells them about the margins and gaps that it ran across. Each unit is here once.
+   * The units to move, in order: the ones that start a page (of the document or of a cell), and the ones that
+   * follow a unit that ran onto further sheets, since on screen nothing tells them about the margins and gaps
+   * that it ran across. Each unit is here once.
    */
   places: Place<U>[];
   /** Sheets of paper, counting every sheet that a unit taller than a page runs over. */
@@ -41,16 +47,39 @@ export interface Layout<U extends Unit = Unit> {
 
 export function paginate<U extends Unit>(units: readonly U[], pageHeight: number): Layout<U> {
   const starts: PageStart[] = [];
-  const placed = new Map<number, { paper: number; offset: number }>();
+  const placed: Placed = new Map();
+  const from = { paper: 0, origin: units[0]?.top ?? 0 };
+  const { paper } = flow(units, pageHeight, from, placed, starts);
+  const places = [...placed].map(([unit, place]) => ({ unit: unit as U, ...place }));
+  return { starts, places, pages: paper + 1 };
+}
+
+type Placed = Map<Unit, { paper: number; offset: number }>;
+
+/** A page: the sheet, and the flow position of its top edge. */
+interface Page {
+  paper: number;
+  origin: number;
+}
+
+/** Flows units from a page position on, and returns the page position where they end. */
+function flow(
+  units: readonly Unit[],
+  pageHeight: number,
+  from: Page,
+  placed: Placed,
+  starts?: PageStart[],
+): Page {
+  let { paper, origin } = from;
+  // The unit that started the current page.
+  let first = 0;
   // Set after a unit that ran onto further sheets.
   let ran = false;
-  let paper = 0;
-  // The unit that started the current page, and the flow position of that page's top edge.
-  let first = 0;
-  let origin = units[0]?.top ?? 0;
   for (let i = 0; i < units.length; i++) {
     const unit = units[i]!;
-    const over = unit.bottom - origin > pageHeight;
+    // A row that can be cut only has to start on the page: the head of every cell.
+    const bottom = unit.lanes ? Math.max(...unit.lanes.map(headBottom)) : unit.bottom;
+    const over = bottom - origin > pageHeight;
     if (i > first && (unit.force || over)) {
       let at = i;
       if (!unit.force) {
@@ -58,28 +87,63 @@ export function paginate<U extends Unit>(units: readonly U[], pageHeight: number
         if (at === first) at = i;
       }
       paper++;
-      starts.push({ unit: at, paper });
+      starts?.push({ unit: at, paper });
       // Moving back for a glued unit drops the places from there on; they are worked out again.
-      for (const index of placed.keys()) if (index >= at) placed.delete(index);
-      placed.set(at, { paper, offset: units[at]!.repeat ?? 0 });
+      for (const moved of units.slice(at, i)) placed.delete(moved);
+      placed.set(units[at]!, { paper, offset: units[at]!.repeat ?? 0 });
       ran = false;
       first = at;
       origin = units[at]!.top - (units[at]!.repeat ?? 0);
       i = at - 1;
       continue;
     }
-    if (ran) placed.set(i, { paper, offset: unit.top - origin });
-    ran = over;
-    if (over) {
+    if (ran) placed.set(unit, { paper, offset: unit.top - origin });
+    ran = false;
+    if (unit.lanes) {
+      const end = flowLanes(unit, unit.lanes, pageHeight, { paper, origin }, placed);
+      if (end.paper > paper) {
+        first = i;
+        ran = true;
+      }
+      ({ paper, origin } = end);
+    } else if (over) {
       // Taller than a page: it runs over the following sheets, and what comes next shares its last one.
       const extra = Math.ceil((unit.bottom - origin) / pageHeight) - 1;
       paper += extra;
       origin += extra * pageHeight;
       first = i;
+      ran = true;
     }
   }
-  const places = [...placed]
-    .sort(([a], [b]) => a - b)
-    .map(([index, place]) => ({ unit: units[index]!, ...place }));
-  return { starts, places, pages: paper + 1 };
+  return { paper, origin };
+}
+
+/** The end of a cell's head: its first piece and what is glued to it (a title, a table header, the first row). */
+function headBottom(lane: readonly Unit[]): number {
+  let end = 0;
+  while (lane[end + 1]?.glue) end++;
+  return lane[end]!.bottom;
+}
+
+/** Flows each cell on its own; the row ends where the cell that reaches furthest down does. */
+function flowLanes(
+  row: Unit,
+  lanes: readonly Unit[][],
+  pageHeight: number,
+  from: Page,
+  placed: Placed,
+): Page {
+  let paper = from.paper;
+  let down = -Infinity;
+  for (const lane of lanes) {
+    const end = flow(lane, pageHeight, from, placed);
+    const reach = lane[lane.length - 1]!.bottom - end.origin;
+    if (end.paper > paper || (end.paper === paper && reach > down)) {
+      paper = end.paper;
+      down = reach;
+    }
+  }
+  // What the row has below its longest cell (padding, borders) stays below the cell that reaches furthest.
+  const tail = row.bottom - Math.max(...lanes.map((lane) => lane[lane.length - 1]!.bottom));
+  return { paper, origin: row.bottom - down - tail };
 }

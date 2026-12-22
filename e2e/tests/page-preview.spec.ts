@@ -448,6 +448,22 @@ test("blocks after one taller than a page stay inside the margins", async ({ pag
   expect(outside.filter((t) => t.startsWith("after"))).toEqual([]);
 });
 
+test("a long table beside a short block is cut between its rows", async ({ page }) => {
+  const beside = {
+    id: "beside",
+    type: "stack",
+    props: { direction: "horizontal" },
+    children: [{ id: "long", type: "table", title: "Long", dataset: "rows" }, prose("short", 2)],
+  };
+  await openInline(
+    page,
+    report([prose("lead", 3), beside, prose("after", 3)], { rows: rowsDataset(90) }),
+  );
+  await ready(page);
+  expect(await page.locator(PAPER).count()).toBeGreaterThan(2);
+  expect(await textOutsideSheets(page)).toEqual([]);
+});
+
 test("a source line in a horizontal stack does not glue the row to the block above", async ({
   page,
 }) => {

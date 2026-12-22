@@ -80,3 +80,44 @@ describe("paginate: after a unit taller than a page", () => {
     expect(places(units)).toEqual([[units[1], 3, 0]]);
   });
 });
+
+/** A row of cells side by side: it starts at `top` and ends with its longest cell. */
+function sideBySide(top: number, ...heights: number[][]): Unit {
+  const lanes = heights.map((cell) => {
+    let y = top;
+    return cell.map((h): Unit => ({ top: y, bottom: (y += h) }));
+  });
+  return { top, bottom: Math.max(...lanes.map((l) => l.at(-1)!.bottom)), lanes };
+}
+
+describe("paginate: a row taller than a page", () => {
+  test("is cut between the pieces of its long cell, and what follows comes after the longest cell", () => {
+    const table = sideBySide(100, [300, 300, 300, 300, 300, 300], [200]);
+    const units = [{ top: 0, bottom: 100 }, table, { top: 1900, bottom: 2000 }];
+    const layout = paginate(units, PAGE_H);
+    expect(layout.starts).toEqual([]);
+    expect(layout.pages).toBe(2);
+    expect(places(units)).toEqual([
+      [table.lanes![0]![3], 1, 0],
+      [units[2], 1, 900],
+    ]);
+  });
+
+  test("each long cell is cut on its own", () => {
+    const table = sideBySide(0, [600, 600], [400, 400, 400]);
+    expect(places([table])).toEqual([
+      [table.lanes![0]![1], 1, 0],
+      [table.lanes![1]![2], 1, 0],
+    ]);
+  });
+
+  test("moves whole when the head of a cell does not fit the page it would start on", () => {
+    const table = sideBySide(900, [200, 400, 500], [100]);
+    const units = [{ top: 0, bottom: 900 }, table];
+    expect(paginate(units, PAGE_H).starts).toEqual([{ unit: 1, paper: 1 }]);
+    expect(places(units)).toEqual([
+      [table, 1, 0],
+      [table.lanes![0]![2], 2, 0],
+    ]);
+  });
+});

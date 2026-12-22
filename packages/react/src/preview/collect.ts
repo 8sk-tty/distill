@@ -5,6 +5,7 @@ import type { Unit } from "./paginate.ts";
 
 /** A unit and the elements to push down when it starts a page. */
 export interface Collected extends Unit {
+  lanes?: Collected[][];
   elements: HTMLElement[];
 }
 
@@ -125,8 +126,11 @@ function divisible(element: Element, children: Element[], style: CSSStyleDeclara
   );
 }
 
-/** The pieces of children that stand side by side (a grid row) move as one: the first element of each. */
-function rows(groups: Piece[][]): Piece[] {
+/**
+ * The pieces of children that stand side by side (a grid row) move as one: the first element of each. A row taller
+ * than a page also keeps the pieces of each cell, so that the cells can be cut.
+ */
+function rows(groups: Piece[][], pageHeight: number): Piece[] {
   const out: Piece[] = [];
   let row: { cells: Piece[][]; top: number; bottom: number } | undefined;
   const flush = () => {
@@ -135,7 +139,9 @@ function rows(groups: Piece[][]): Piece[] {
     else {
       // Only what starts a cell speaks for the row: a source line further down must not glue the row to what is above.
       const firsts = row.cells.map((cell) => cell[0]!);
+      const cut = row.bottom - row.top > pageHeight && row.cells.some((cell) => cell.length > 1);
       out.push({
+        ...(cut && { lanes: row.cells.map(settle) }),
         top: row.top,
         bottom: row.bottom,
         elements: firsts.flatMap((piece) => piece.elements),
@@ -181,7 +187,7 @@ export function collectUnits(root: Element, pageHeight: number): Collected[] {
       const beside =
         style.display === "grid" ||
         (style.display === "flex" && !style.flexDirection.startsWith("column"));
-      pieces = beside ? rows(children.map(walk)) : children.flatMap(walk);
+      pieces = beside ? rows(children.map(walk), pageHeight) : children.flatMap(walk);
       if (element.matches("table")) repeatHeader(element, pieces);
       if (pieces.length === 0 && rect.height > 0) pieces = [whole];
     }
@@ -201,10 +207,15 @@ export function collectUnits(root: Element, pageHeight: number): Collected[] {
     return pieces;
   };
 
+  return settle(walk(root));
+}
+
+/** The pieces that can be seen, each with the breaks asked for around it. */
+function settle(pieces: readonly Piece[]): Piece[] {
   const units: Piece[] = [];
   let force = false;
   let glue = false;
-  for (const piece of walk(root)) {
+  for (const piece of pieces) {
     force ||= piece.force === true;
     glue ||= piece.glue === true;
     // Nothing to see (a page break marker): its break passes to what follows.
