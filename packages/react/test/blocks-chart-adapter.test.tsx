@@ -757,6 +757,7 @@ describe("the chart types that draw one series", () => {
       expect(view.text()).not.toContain("原価");
       expect(view.element.find((el) => el.tagName === "BUTTON")).toHaveLength(0);
       const names = view.element.find((el) => el.hasAttribute("aria-label"));
+      expect(names.length).toBeGreaterThan(0);
       expect(names.map((el) => el.getAttribute("aria-label")).join(" ")).not.toContain("原価");
     });
 

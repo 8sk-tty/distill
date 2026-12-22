@@ -7,7 +7,7 @@ import type { Row } from "@8sk-tty/distill-schema";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
 import { ANIMATION_MS } from "../logic.ts";
-import { annotationElements, referenceLineElements, type TextAnchor } from "../marks.tsx";
+import { halo, annotationElements, referenceLineElements, type TextAnchor } from "../marks.tsx";
 import type { SeriesPlan } from "../plan.ts";
 import { printTick } from "../print-tick.tsx";
 import type { Drawing } from "./drawing.ts";
@@ -64,13 +64,14 @@ function Step({
         {...(style?.dash ? { stroke: color, strokeDasharray: style.dash } : {})}
       />
       {payload.valueText !== undefined && fits(payload.valueText) && (
-        <text {...text} y={top - 4} fill={themeColors.fg.color}>
+        <text {...text} {...halo(themeColors)} y={top - 4} fill={themeColors.fg.color}>
           {payload.valueText}
         </text>
       )}
       {payload.cumulativeText !== undefined && fits(payload.cumulativeText) && (
         <text
           {...text}
+          {...halo(themeColors)}
           data-distill-waterfall-cumulative=""
           y={top - 18}
           fill={themeColors.mutedFg.color}

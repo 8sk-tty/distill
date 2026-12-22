@@ -10,7 +10,8 @@ import { referenceLineLabel, type AxisId } from "./plan.ts";
 /** Where an annotation's text sits against its mark: it starts / ends at the plot's first / last category. */
 export type TextAnchor = "start" | "middle" | "end";
 
-const halo = (colors: ChartThemeColors) =>
+/** A card-coloured outline that keeps text readable over gridlines and marks. */
+export const halo = (colors: ChartThemeColors) =>
   ({ stroke: colors.card.color, strokeWidth: 3, paintOrder: "stroke" }) as const;
 
 export function referenceLineElements(

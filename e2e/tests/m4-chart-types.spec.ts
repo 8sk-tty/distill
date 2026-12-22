@@ -303,6 +303,8 @@ test.describe("scatter and bubble", () => {
     await b.locator(SYMBOL).first().hover({ force: true });
     const tip = b.locator(".recharts-tooltip-wrapper");
     for (const text of ["Price", "Units", "Margin"]) await expect(tip).toContainText(text);
+    // pointLabel: the hovered point is named by its `product` value.
+    await expect(tip).toContainText(/Product \d+/);
     const results = await new AxeBuilder({ page }).include(ROOT).withTags(AXE_TAGS).analyze();
     expect(results.violations).toEqual([]);
   });
