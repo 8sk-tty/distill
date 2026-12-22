@@ -41,6 +41,8 @@ import type {
 import { UiMessagesProvider } from "../ui/index.tsx";
 import { VERSION } from "../version.ts";
 import { RendererBody } from "./body.tsx";
+import { PagePreview } from "./page-preview.tsx";
+import { SlidesControllerContext, useSlidesController } from "./slides-controller.ts";
 import { dataPurpose } from "./data-purpose.ts";
 import { createRenderEventGuard } from "./boundary-state.ts";
 import {
@@ -221,6 +223,14 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const setFilter = useCallback(
       (id: string, value: FilterValue) => setFilters([[id, value]]),
       [setFilters],
+    );
+    const setSlide = useCallback(
+      (slide: number) => update((s) => (s.slide === slide ? s : { ...s, slide })),
+      [update],
+    );
+    const onPresentingChange = useCallback(
+      (presenting: boolean) => latest.current.onPresentingChange?.(presenting),
+      [],
     );
     const setSwitch = useCallback(
       (id: string, candidate: string) => update((s) => applySwitch(s, id, candidate)),
@@ -405,6 +415,13 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         setProvisionalEdit,
       ],
     );
+    const slides = useSlidesController({
+      enabled: mode === "slides" && effectiveTarget === "screen",
+      rootRef,
+      slide: state.slide,
+      setSlide,
+      onPresentingChange,
+    });
     const ctx = useMemo<RenderContextValue | undefined>(
       () =>
         doc && formatters
@@ -429,7 +446,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
               palette: rootTheme.palette,
               dir,
               density,
-              presenting: false,
+              presenting: slides.presenting,
               imageOrigins,
               editable,
               onBlockEdit: hasBlockEditHandler ? onBlockEdit : undefined,
@@ -476,12 +493,15 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
 
     const pipeline = usePrintPipeline({
       rootRef,
-      renderPrintTree: () => (ctx ? <PrintCopy /> : null),
+      renderPrintTree: () =>
+        ctx ? <PrintCopy mode={mode === "slides" ? "slides" : "report"} purpose="print" /> : null,
     });
-    useImperativeHandle(ref, () => ({ print: pipeline.print, getState }), [
-      pipeline.print,
-      getState,
-    ]);
+    const { startPresenting, stopPresenting, goToSlide } = slides;
+    useImperativeHandle(
+      ref,
+      () => ({ print: pipeline.print, getState, startPresenting, stopPresenting, goToSlide }),
+      [startPresenting, stopPresenting, goToSlide, pipeline.print, getState],
+    );
 
     const generationKey = buildGenerationKey({
       version,
@@ -497,7 +517,15 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const body =
       ctx && doc ? (
         <>
-          <RendererBody />
+          <SlidesControllerContext.Provider value={slides}>
+            <PagePreview
+              enabled={
+                props.pagePreview === true && mode === "report" && effectiveTarget === "screen"
+              }
+            >
+              <RendererBody />
+            </PagePreview>
+          </SlidesControllerContext.Provider>
           {/* The print copy mounts only while the pipeline asks for it. */}
           {pipeline.portal}
         </>

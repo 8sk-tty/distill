@@ -9,6 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -33,6 +34,7 @@ import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
 import { nodeFallback } from "./diagnostics.ts";
 import { BlockEnvironmentContext } from "./environment.ts";
+import { SlideScopeContext } from "./slide-scope.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import { useInternals } from "./internals.ts";
 import { isAsyncBlock } from "./registry-core.ts";
@@ -225,6 +227,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     (names: readonly string[]) => setHiddenSeriesOf(b.id, names),
     [setHiddenSeriesOf, b.id],
   );
+  const slide = useContext(SlideScopeContext)?.(node);
   // oxlint-disable react/exhaustive-deps -- `width` is a fresh object per call; `widthKey` is its value
   const env = useMemo<BlockEnvironment>(
     () => ({
@@ -239,6 +242,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       reviewBadge: ctx.reviewBadge,
       hiddenSeries,
       setHiddenSeries,
+      slide,
     }),
     [
       widthKey,
@@ -252,6 +256,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       ctx.reviewBadge,
       hiddenSeries,
       setHiddenSeries,
+      slide,
     ],
   );
   // oxlint-enable react/exhaustive-deps

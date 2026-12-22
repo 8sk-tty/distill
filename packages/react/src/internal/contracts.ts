@@ -261,7 +261,23 @@ export interface SectionContext {
  * What built-in blocks may read besides `BlockComponentProps` (custom blocks get only the
  * public props). Provided by the BlockFrame from the container's `renderChild` width.
  */
+/** What one slide asks of a block it shows (m4.md 3.1 / 3.2). */
+export interface SlideScope {
+  /** Table rows of this slide: `[start, end)` of the rows in display order. */
+  readonly rows?: readonly [start: number, end: number];
+  /** The last slide of this block: the omitted-rows note and the total row go here. */
+  readonly last: boolean;
+  /** Size in px to draw a chart at, over its usual size. A print chart needs both. */
+  readonly height?: number;
+  readonly width?: number;
+}
+
+/** The scope of a node on the slide being drawn. Return the same object for the same input. */
+export type SlideScopeLookup = (node: BlockNode) => SlideScope | undefined;
+
 export interface BlockEnvironment {
+  /** Set only inside a slide (`SlideScopeContext`). */
+  readonly slide?: SlideScope | undefined;
   /** Width given by the container; the chart picks `PRINT_CHART.full / half` from it. */
   width: SpanWidth;
   scrollElement: HTMLElement | null | undefined;

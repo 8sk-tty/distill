@@ -111,11 +111,18 @@ type Settled = { token: object; status: SettleStatus };
 
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
-  const { width, messages, hiddenSeries, setHiddenSeries, palette } = useBlockEnvironment();
+  const { width, messages, hiddenSeries, setHiddenSeries, palette, slide } = useBlockEnvironment();
   const cp = readChartProps(block.props);
   const chartType = cp.chartType as SupportedChartType;
   const isPie = cp.chartType === "pie" || cp.chartType === "donut";
   const colorCount = seriesColorCount(palette);
+  // A slide may ask for its own size (`BlockEnvironment.slide`).
+  const screenHeight = slide?.height ?? screenChartHeight(tier);
+  const basePrintSize = target === "print" ? printChartSize(width) : undefined;
+  const printSize = basePrintSize && {
+    width: slide?.width ?? basePrintSize.width,
+    height: slide?.height ?? basePrintSize.height,
+  };
 
   // every column of the dataset: `transform.pick` narrows `data.columns` to what a table shows, a chart reads fields from the rows
   const columns = useStableArray<Column>(allColumnsOf(data) as Column[]);
@@ -419,11 +426,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       </div>
     );
   } else if (decision.view === "loading" || waitingForMotion) {
-    body = (
-      <Skeleton
-        height={target === "print" ? printChartSize(width).height : screenChartHeight(tier)}
-      />
-    );
+    body = <Skeleton height={printSize?.height ?? screenHeight} />;
   } else {
     const common = {
       cp,
@@ -432,8 +435,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
       // Recharts replays its animation whenever the chart re-renders for any reason, so the animation
       // is only on for the first paint of each input set (see the settle effect).
       animate: animate && animationOffFor !== token,
-      printSize: target === "print" ? printChartSize(width) : undefined,
-      screenHeight: screenChartHeight(tier),
+      printSize,
+      screenHeight,
       plotRef,
       colorCount,
     };

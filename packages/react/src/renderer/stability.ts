@@ -34,7 +34,10 @@ export function buildGenerationKey(input: {
 }): string {
   const { version, mode, target, state, tier } = input;
   const at = tier === undefined ? "" : `|${tier}`;
-  return `${version}|${mode}|${target}${at}|${stableStringify(state)}`;
+  // Only slides on screen draw by `state.slide`; elsewhere it must not restart readiness.
+  const { slide: _slide, ...rest } = state;
+  const drawn = mode === "slides" && target !== "print" ? state : rest;
+  return `${version}|${mode}|${target}${at}|${stableStringify(drawn)}`;
 }
 
 /**
