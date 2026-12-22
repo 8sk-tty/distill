@@ -194,7 +194,7 @@ test("axe: the report with its table of contents has no WCAG 2.1 A/AA violations
   expect(results.passes.length).toBeGreaterThan(0);
 });
 
-async function openHost(page: Page, host: "late" | "veto" | "shadow"): Promise<void> {
+async function openHost(page: Page, host: "late" | "veto" | "shadow" | "rebuild"): Promise<void> {
   await open(page, `/toc-host.html?host=${host}`);
 }
 
@@ -247,14 +247,26 @@ for (const name of ["1.1 Plain child", "2 Last"]) {
 
 test("a newer choice replaces the pending jump", async ({ page }) => {
   await openHost(page, "late");
+  // Open the parent first, so the newer jump finishes before the older one could.
+  await entry(page, "1.1 Plain child").click();
+  await expect(heading(page, "1.1 Plain child")).toBeFocused();
   await page.evaluate(() => {
     const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-distill-toc] button")];
     for (const name of ["2 Last", "1.1 Plain child"])
       buttons.find((b) => b.textContent === name)?.click();
   });
-  await expect(heading(page, "1.1 Plain child")).toBeFocused();
+  await expect(page.getByRole("button", { name: "2 Last", expanded: true })).toHaveCount(1);
   await outlastJump(page);
   await expect(heading(page, "1.1 Plain child")).toBeFocused();
+});
+
+test("a host that rebuilds the same document on every render: the jump still works", async ({
+  page,
+}) => {
+  await openHost(page, "rebuild");
+  await entry(page, "2 Last").click();
+  await expect(heading(page, "2 Last")).toBeFocused();
+  await expect(heading(page, "2 Last")).toBeInViewport();
 });
 
 test("a new document cancels the pending jump", async ({ page }) => {

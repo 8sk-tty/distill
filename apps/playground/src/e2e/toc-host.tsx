@@ -2,6 +2,7 @@
 //   late    controlled state, applied 150ms after each change
 //   veto    controlled state, changes ignored until `window.tocHost.allow()`; it still re-renders
 //   shadow  uncontrolled, the renderer inside a shadow root
+//   rebuild controlled state applied at once, a new document object (same content) on every render
 // `window.tocHost.replaceDocument()` passes the renderer a new document.
 import { DistillRenderer, type DistillState } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
@@ -68,11 +69,12 @@ function App() {
   if (host === "shadow") return <DistillRenderer document={document} mode="report" />;
   return (
     <DistillRenderer
-      document={document}
+      document={host === "rebuild" ? makeDocument("Hosts") : document}
       mode="report"
       state={state}
       onStateChange={(next) => {
-        if (host === "late") setTimeout(() => setState(next), 150);
+        if (host === "rebuild") setState(next);
+        else if (host === "late") setTimeout(() => setState(next), 150);
         else if (allowed) setState(next);
         // The renderer takes the parent's state again on the next render.
         else setRefused((n) => n + 1);

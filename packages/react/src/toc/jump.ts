@@ -15,14 +15,22 @@ function isDrawnOpen(frame: Element): boolean {
 
 /**
  * Waits for the section frame `domId` in `root` (the document or shadow root of the pressed button) and
- * focuses its heading. Returns the function that cancels the wait.
+ * focuses its heading. `onEnd` runs when the wait ends by itself. Returns the function that cancels it.
  */
-export function jumpWhenOpen(root: Pick<Document, "getElementById">, domId: string): () => void {
+export function jumpWhenOpen(
+  root: Pick<Document, "getElementById">,
+  domId: string,
+  onEnd: () => void,
+): () => void {
   let request = 0;
   const attempt = (framesLeft: number): void => {
     const frame = root.getElementById(domId);
-    if (frame && isDrawnOpen(frame)) return focusSectionHeading(frame);
-    if (framesLeft > 0) request = requestAnimationFrame(() => attempt(framesLeft - 1));
+    if (frame && isDrawnOpen(frame)) focusSectionHeading(frame);
+    else if (framesLeft > 0) {
+      request = requestAnimationFrame(() => attempt(framesLeft - 1));
+      return;
+    }
+    onEnd();
   };
   // From the next frame: a synchronous host has committed the opening by then.
   request = requestAnimationFrame(() => attempt(MAX_REVEAL_FRAMES));
