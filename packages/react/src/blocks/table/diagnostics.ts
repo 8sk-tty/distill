@@ -28,6 +28,8 @@ export interface GroupDiagnosticsInput {
  * What the table reports about its grouping, at the node path of its own props
  * (["root", "children", 2, "props", "groupBy"]). Print data reports nothing: the screen tree of the same
  * document reports the same thing, and the two share the path, so `report` would drop the copy anyway.
+ * A slide table draws print data on screen too; ./slide-table.tsx reports for it, with the dataset's
+ * own kind.
  */
 export function groupDiagnostics(input: GroupDiagnosticsInput): RendererDiagnostic[] {
   const { blockId, root, kind, grouped, unmatched } = input;

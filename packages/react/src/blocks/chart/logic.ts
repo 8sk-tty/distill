@@ -4,16 +4,9 @@
  */
 import type { Column, ColumnType, Format, Row } from "@8sk-tty/distill-schema";
 import type { SpanWidth } from "../../internal/contracts.ts";
-import { PRINT_CHART } from "../../internal/geometry.ts";
+import { PRINT_CHART, CONTENT_WIDTH_PX, HALF_WIDTH_PX } from "../../internal/geometry.ts";
 import type { DatasetState, Mode, SettleStatus, Target, Tier } from "../../types.ts";
-
-export const SUPPORTED_CHART_TYPES = ["bar", "line", "area", "pie", "donut"] as const;
-export type SupportedChartType = (typeof SUPPORTED_CHART_TYPES)[number];
-
-/** Reserved values (scatter, heatmap, funnel, waterfall) and anything unknown are not supported. */
-export function isSupportedChartType(value: unknown): value is SupportedChartType {
-  return typeof value === "string" && (SUPPORTED_CHART_TYPES as readonly string[]).includes(value);
-}
+import { rechartsSupports, type RECHARTS_CHART_TYPES } from "./registry.ts";
 
 // ---------------------------------------------------------------------------
 // Ticks
@@ -81,6 +74,30 @@ export function printSizeKey(width: SpanWidth): "full" | "half" {
 
 export function printChartSize(width: SpanWidth): { width: number; height: number } {
   return PRINT_CHART[printSizeKey(width)];
+}
+
+/** The widest gap between blocks that share a row (a horizontal stack with `gap: "lg"`). */
+const SLIDE_ROW_GAP = 24;
+
+/**
+ * The print size of a chart on a slide. Slides print on the 12-column grid, so a chart takes the
+ * width of its span, which can be a fraction (pixels rounded down, so charts that share a row never
+ * overlap); a size the slide scope gives wins.
+ */
+export function slidesPrintChartSize(
+  width: SpanWidth,
+  slide: { width?: number; height?: number } | undefined,
+): { width: number; height: number } {
+  const spanWidth =
+    width.kind === "grid"
+      ? Math.max(
+          1,
+          Math.floor((width.span * (CONTENT_WIDTH_PX + SLIDE_ROW_GAP)) / 12 - SLIDE_ROW_GAP),
+        )
+      : printChartSize(width).width;
+  const w = slide?.width ?? spanWidth;
+  const size = w <= HALF_WIDTH_PX ? PRINT_CHART.half : PRINT_CHART.full;
+  return { width: w, height: slide?.height ?? size.height };
 }
 
 /** Distance from a y tick label to the plot: Recharts' default `tickSize` + `tickMargin`. */
@@ -228,13 +245,15 @@ export type ChartView =
  */
 export function decideChartView(input: {
   chartType: string;
+  /** Some adapter draws this type (registry.ts). Left out: the built-in adapter is the only one. */
+  supported?: boolean;
   data: DatasetState | undefined;
   allHidden?: boolean;
   /** Pie / donut: no row can become a slice (all null / 0 / negative / not a number). Nothing was switched off, so it is empty. */
   nothingToDraw?: boolean;
 }): ChartView {
   const { chartType, data } = input;
-  if (!isSupportedChartType(chartType))
+  if (!(input.supported ?? rechartsSupports(chartType)))
     return { view: "error", reason: "unsupported", settle: "error" };
   if (data === undefined) return { view: "loading", settle: undefined };
   // The parser rejects chart on ref datasets; if one arrives anyway it cannot be drawn.
@@ -349,7 +368,7 @@ export function isInteractionMutation(record: {
 // ---------------------------------------------------------------------------
 
 /** What `isPainted` looks for: a plain chart type, or `composed` (bar, line and area series together, m3.md 3.10). */
-export type PaintedChartType = SupportedChartType | "composed";
+export type PaintedChartType = (typeof RECHARTS_CHART_TYPES)[number] | "composed";
 
 const GROUP_SELECTOR: Record<PaintedChartType, string> = {
   composed: "g.recharts-bar, g.recharts-line, g.recharts-area",

@@ -1,0 +1,235 @@
+// The slide plan (m4.md §3.1–3.3): a pure function of the document, the switch selection, the table
+// facts and the measured heights. `when` (M5) does not exist yet, so no rule depends on it.
+import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import { areaHeight, type Pager } from "./paginate.ts";
+import { cellHeight } from "./rows.ts";
+import { stackGap } from "./heights.ts";
+import { applyTemplate, paginate } from "./templates.ts";
+import {
+  holdsSection,
+  isDrawn,
+  isHorizontal,
+  isSection,
+  isTopDrawn,
+  resolveNode,
+  sequence,
+  templateOf,
+  unwrap,
+  type BlockEntry,
+  type Entry,
+  type Selection,
+} from "./tree.ts";
+import type {
+  PlanInput,
+  PlannedItem,
+  PlannedSlide,
+  SlideDiagnostic,
+  SlidePlan,
+  SlideTemplate,
+} from "./types.ts";
+
+/** A top-level section, or a run of blocks outside sections. */
+interface Group {
+  section?: OkBlockNode;
+  entries: Entry[];
+  /** The section and the wrappers that end with it: their notes go below its last row. */
+  tail: OkBlockNode[];
+}
+
+/** How the blocks being walked were reached. */
+interface Walk {
+  /** A switch candidate: page breaks do nothing. */
+  noBreaks?: boolean;
+}
+
+function groupsOf(root: BlockNode, selection: Selection): Group[] {
+  const groups: Group[] = [];
+  let loose: Entry[] = [];
+  const close = () => {
+    if (loose.length > 0) groups.push({ entries: loose, tail: [] });
+    loose = [];
+  };
+  /** Puts a wrapper's notes on the last thing it gave: a loose block, or a section. */
+  const footnote = (nodes: readonly OkBlockNode[], from: number) => {
+    const last = loose
+      .slice(from)
+      .reverse()
+      .find((e): e is BlockEntry => e !== "break");
+    if (last) last.footers = [...(last.footers ?? []), ...nodes];
+    else groups.at(-1)?.tail.push(...nodes);
+  };
+  const walk = (entries: readonly Entry[], how: Walk) => {
+    for (const entry of entries) {
+      if (entry === "break") {
+        if (!how.noBreaks) loose.push(entry);
+        continue;
+      }
+      const found = unwrap(entry.node, selection);
+      if (!found) continue;
+      const { node, switches } = found;
+      const noBreaks = how.noBreaks || switches.length > 0;
+      if (isSection(node)) {
+        close();
+        const children = sequence(node.children);
+        groups.push({
+          section: node,
+          entries: noBreaks
+            ? children.flatMap((e) => (e === "break" ? [] : { ...e, noBreaks }))
+            : children,
+          tail: [node, ...switches],
+        });
+      } else if (node.status === "ok" && holdsSection(node, selection)) {
+        const column = node.block.type === "stack" && !isHorizontal(node);
+        const gap = column ? stackGap(node) : undefined;
+        let first = true;
+        const children = sequence(node.children, isTopDrawn).map((e): Entry => {
+          if (e === "break") return e;
+          // The first block keeps the gap above the wrapper.
+          const above = first ? entry.gap : gap;
+          first = false;
+          return {
+            ...e,
+            ...(column ? { full: true } : {}),
+            ...(above === undefined ? {} : { gap: above }),
+          };
+        });
+        const groupCount = groups.length;
+        const from = loose.length;
+        walk(children, { noBreaks });
+        footnote([node, ...switches], groups.length > groupCount ? 0 : from);
+      } else loose.push(noBreaks ? { ...entry, noBreaks } : entry);
+    }
+  };
+  if (isTopDrawn(root)) walk([{ node: root }], {});
+  close();
+  return groups;
+}
+
+/** "root.children[2]" → ["root", "children", 2], the shape of parser diagnostic paths. */
+const diagnosticPath = (path: string): (string | number)[] =>
+  [...path.matchAll(/([^.[\]]+)|\[(\d+)\]/g)].map((m) =>
+    m[2] !== undefined ? Number(m[2]) : m[1]!,
+  );
+
+const blockIdOf = (node: BlockNode): string | undefined =>
+  node.status === "ok" ? node.block.id : node.id;
+
+function diagnostic(
+  code: SlideDiagnostic["code"],
+  node: BlockNode,
+  message: string,
+): SlideDiagnostic {
+  const blockId = blockIdOf(node);
+  return {
+    code,
+    severity: "warning",
+    category: "semantic",
+    path: diagnosticPath(node.path),
+    message,
+    ...(blockId === undefined ? {} : { blockId }),
+  };
+}
+
+const overflowDiagnostic = (node: BlockNode) =>
+  diagnostic("slide_block_overflow", node, "The block does not fit on one slide and is clipped.");
+
+/** `layout.slides.template` on a drawn block that is not a section whose template was applied. */
+function ignoredTemplates(
+  node: BlockNode,
+  applied: ReadonlySet<BlockNode>,
+  selection: Selection,
+  out: SlideDiagnostic[],
+): void {
+  if (!isDrawn(node)) return;
+  if (templateOf(node) !== undefined && !applied.has(node))
+    out.push(
+      diagnostic(
+        "slide_template_ignored",
+        node,
+        "The slide template applies only to a top-level section that meets its condition.",
+      ),
+    );
+  if (node.status !== "ok") return;
+  if (node.block.type === "switch") {
+    const selected = resolveNode(node, selection);
+    if (selected) ignoredTemplates(selected, applied, selection, out);
+  } else for (const child of node.children) ignoredTemplates(child, applied, selection, out);
+}
+
+export function planSlides(input: PlanInput): SlidePlan {
+  const { document } = input;
+  const selection = input.selection ?? {};
+  const slides: PlannedSlide[] = [];
+  const applied = new Set<BlockNode>();
+
+  for (const [group, { section, entries, tail }] of groupsOf(document.root, selection).entries()) {
+    const template = section && (templateOf(section) as SlideTemplate | undefined);
+    let pager: Pager | false = false;
+    if (section && template)
+      pager = applyTemplate(template, section, entries, input, document.meta, tail);
+    const templated = pager !== false;
+    if (templated) applied.add(section!);
+    pager ||= paginate(entries, input, tail);
+    pager.expandCharts();
+
+    const drafts = pager.drafts.filter((d, i) => d.items.length > 0 || (i === 0 && !d.titleArea));
+    drafts.forEach((draft, i) =>
+      slides.push({
+        group,
+        ...(section ? { section } : {}),
+        ...(templated && i === 0 ? { template } : {}),
+        part: i + 1,
+        total: drafts.length,
+        titleArea: draft.titleArea,
+        items: draft.items,
+      }),
+    );
+  }
+
+  const diagnostics: SlideDiagnostic[] = [];
+  ignoredTemplates(document.root, applied, selection, diagnostics);
+  const clipped = new Map<BlockNode, SlideDiagnostic>();
+  for (const slide of slides)
+    for (const item of slide.items)
+      if (item.overflow) clipped.set(item.node, overflowDiagnostic(item.node));
+  return { slides, diagnostics: [...diagnostics, ...clipped.values()] };
+}
+
+/** The height a block is planned at when nothing is measured. */
+export const computedHeight = (node: BlockNode, widthPx: number): number =>
+  cellHeight(node, widthPx, {});
+
+/**
+ * Blocks whose real height leaves the slide, or runs into the block (or heading) under them, although
+ * the plan placed them clear. `actualHeight` excludes footers. One diagnostic per block; a block
+ * `planSlides` already reported (on any slide) is left out.
+ */
+export function overflowAfterRender(
+  plan: SlidePlan,
+  actualHeight: (item: PlannedItem) => number,
+): SlideDiagnostic[] {
+  const reported = new Set(
+    plan.slides.flatMap((slide) => slide.items.filter((i) => i.overflow).map((i) => i.node)),
+  );
+  const clipped = new Map<BlockNode, SlideDiagnostic>();
+  for (const { items, titleArea } of plan.slides)
+    for (const item of items) {
+      if (reported.has(item.node)) continue;
+      const bottom = item.y + actualHeight(item) + item.footerHeight;
+      // Only what is under it: the other column of a template may be beside it.
+      const under = items.filter(
+        (o) => o.y > item.y && o.x < item.x + item.width && item.x < o.x + o.width,
+      );
+      const limit = Math.min(areaHeight(titleArea), ...under.map((o) => o.y - o.headingHeight));
+      if (bottom > limit)
+        clipped.set(
+          item.node,
+          diagnostic(
+            "slide_block_overflow",
+            item.node,
+            "The block is taller than the space planned for it: it is clipped or overlaps the next.",
+          ),
+        );
+    }
+  return [...clipped.values()];
+}

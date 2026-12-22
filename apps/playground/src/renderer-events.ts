@@ -29,6 +29,10 @@ const RENDERER_CODES = [
   "cursor_invalid",
   "cursor_repeated",
   "edit_handler_missing",
+  "slide_block_overflow",
+  "slide_template_ignored",
+  "chart_adapter_error",
+  "chart_option_unsupported",
 ] as const satisfies readonly RendererDiagnosticCode[];
 const allRendererCodesListed: [
   Exclude<RendererDiagnosticCode, (typeof RENDERER_CODES)[number]>,

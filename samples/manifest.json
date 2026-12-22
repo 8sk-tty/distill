@@ -37,7 +37,37 @@
     },
     "m3-collapse-report": {},
     "m3-rtl-ar": {},
-    "m3-insight-edit": {}
+    "m3-insight-edit": {},
+    "m4-slides": {
+      "pending": true
+    },
+    "m4-slides-templates": {
+      "pending": true
+    },
+    "m4-toc": {
+      "pending": true
+    },
+    "m4-charts": {
+      "pending": true
+    },
+    "m4-sparklines": {
+      "pending": true
+    },
+    "m4-page-cover": {
+      "pending": true
+    },
+    "m4-page-filters": {
+      "pending": true
+    },
+    "m4-page-long-table": {
+      "pending": true
+    },
+    "m4-page-half-width": {
+      "pending": true
+    },
+    "m4-page-nested": {
+      "pending": true
+    }
   },
   "compat": {
     "unknown-block": {
@@ -97,9 +127,7 @@
     "mode-slides": {
       "sample": "clean/monthly-report",
       "mode": "slides",
-      "renderer": [
-        "unsupported_mode"
-      ]
+      "renderer": []
     },
     "m3-charts-hidden-series": {
       "sample": "clean/m3-charts",

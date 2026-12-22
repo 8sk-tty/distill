@@ -5,23 +5,25 @@
 // vanished from the published file and every consumer's production build kept logging it. Tests that
 // run on the source (`bun test --conditions=distill-source`) cannot see that, so this reads the output.
 //
-// What it checks, on the `warnInvalidImageOrigins` function as it stands in dist:
+// What it checks, on the `warnInvalidImageOrigins` function as it stands in dist (cut out by
+// extract-function.mjs, which does not depend on the layout of the build output):
 //   1. the literal `process.env.NODE_ENV` is still there (an app bundler can still replace it);
 //   2. replaced by "production" (what an app bundler does) it is silent;
 //   3. replaced by "development" it warns;
 //   4. nothing replaced and no `process` (a browser) it does not throw and it warns.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { extractFunction } from "./extract-function.mjs";
 
 const distFile = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 const source = readFileSync(distFile, "utf8");
 
-const start = source.indexOf("function warnInvalidImageOrigins(");
-if (start === -1) fail("function warnInvalidImageOrigins is not in dist/index.js");
-// The function ends at the first closing brace in column 0 (the formatter of the build output).
-const end = source.indexOf("\n}", start);
-if (end === -1) fail("the end of warnInvalidImageOrigins was not found");
-const fn = source.slice(start, end + 2);
+let fn;
+try {
+  fn = extractFunction(source, "warnInvalidImageOrigins");
+} catch (error) {
+  fail(`dist/index.js: ${error.message}`);
+}
 
 const LITERAL = "process.env.NODE_ENV";
 if (!fn.includes(LITERAL))

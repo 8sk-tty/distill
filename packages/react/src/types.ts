@@ -45,7 +45,7 @@ export type {
 // Modes, targets, tiers
 // ---------------------------------------------------------------------------
 
-/** "slides" is reserved for v0.4: until then it renders as "report" and warns (`unsupported_mode`). */
+/** "slides": 16:9 slides (m4.md). */
 export type Mode = "dashboard" | "report" | "slides";
 /** "print" renders the same tree as the print pipeline (used for automated PDF). */
 export type Target = "screen" | "print";
@@ -69,6 +69,8 @@ export interface SortSpec {
 export type FilterState = Record<string, FilterValue>;
 
 export interface DistillState {
+  /** Current slide (0-based) of `mode: "slides"`; absent means 0. Other modes ignore it. */
+  slide?: number;
   /** switch block id → selected candidate id */
   switch: Record<string, string>;
   /** table block id → sort order (sanitized with `sanitizeTableSort` before use) */
@@ -286,7 +288,7 @@ export interface BlockDefinition<S extends z.ZodType = z.ZodType> extends Schema
 
 /** Diagnostic codes added by the renderer (capabilities of this version, runtime problems). */
 export type RendererDiagnosticCode =
-  | "unsupported_mode" // mode="slides" before v0.4 → report
+  | "unsupported_mode" // no longer emitted (mode="slides" before v0.4); kept: codes are only added
   | "unsupported_dataset" // url dataset before v0.5 → blocks fall back
   | "unsupported_chart_type" // reserved chartType → block falls back
   | "unsupported_control" // control "segmented" → tabs
@@ -315,7 +317,11 @@ export type RendererDiagnosticCode =
   | "table_subtotal_unmatched" // a `subtotals` group that no row has
   | "cursor_invalid" // a `nextCursor` that is not a string or is over 4,096 characters
   | "cursor_repeated" // the resolver returned a cursor that repeats any earlier cursor in the chain
-  | "edit_handler_missing"; // `editable` without `onBlockEdit`
+  | "edit_handler_missing" // `editable` without `onBlockEdit`
+  | "slide_block_overflow" // a block taller than a slide
+  | "slide_template_ignored" // `layout.slides.template` that does not fit its blocks
+  | "chart_adapter_error" // the chart adapter threw, or its colours could not be resolved → fallback
+  | "chart_option_unsupported"; // an option or mark the chart adapter cannot draw → ignored
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
   code: RendererDiagnosticCode;
@@ -397,6 +403,13 @@ export interface DistillRendererProps {
   onBlockEdit?: (edit: BlockEdit) => void | Promise<void>;
   /** Shows a text badge for `reviewStatus` ("AI" / reviewed / edited). Default false. */
   reviewBadge?: boolean;
+
+  // ----- v1 (M4) -----
+
+  /** Shows where A4 pages break in a report on screen. Default false. */
+  pagePreview?: boolean;
+  /** Called when presenting slides starts or ends. */
+  onPresentingChange?: (presenting: boolean) => void;
 }
 
 /** Imperative handle (`ref` of `DistillRenderer`). */
@@ -404,6 +417,11 @@ export interface DistillHandle {
   /** Runs the print pipeline (design ch.7). Resolves after the print dialog closes. */
   print(): Promise<void>;
   getState(): DistillState;
+  /** Starts presenting slides (full screen when the browser allows it). `mode: "slides"` only. */
+  startPresenting(): Promise<void>;
+  stopPresenting(): void;
+  /** Moves to a slide (0-based), clamped to the slides there are. */
+  goToSlide(index: number): void;
 }
 
 export type PrintStatus = "idle" | "preparing" | "printing";

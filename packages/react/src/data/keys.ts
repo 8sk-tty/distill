@@ -5,7 +5,7 @@ import type { Transform } from "@8sk-tty/distill-schema";
 import { filtersKey, type DataRequest } from "../internal/contracts.ts";
 import type { SortSpec } from "../types.ts";
 
-export type ConsumerKind = "paged" | "print";
+export type ConsumerKind = "paged" | "print" | "full";
 
 /** Stable string of an effective sort (order matters; field names cannot collide). */
 export function sortKey(sort: readonly SortSpec[]): string {
@@ -14,10 +14,12 @@ export function sortKey(sort: readonly SortSpec[]): string {
 
 /**
  * "screen" and "snapshot" share one consumer (a snapshot is a read-only view over the screen
- * consumer, cross-part decision 8); "print" is its own consumer.
+ * consumer, cross-part decision 8); "print" is its own consumer. "full" is a `complete` request
+ * that is not for print: it fetches like print, and the resolver still sees "screen".
  */
-export function consumerKind(purpose: DataRequest["purpose"]): ConsumerKind {
-  return purpose === "print" ? "print" : "paged";
+export function consumerKind(purpose: DataRequest["purpose"], complete?: boolean): ConsumerKind {
+  if (purpose === "print") return "print";
+  return complete ? "full" : "paged";
 }
 
 /**
@@ -35,12 +37,12 @@ export function normalizeMaxRows(maxRows: number): number {
  * changes the row order), the filters, the `transform` (it changes which rows and columns there are) and
  * whether the dataset is read with `request.cursor` (cursor paging has its own pages and its own chain of
  * cursors, so the same block on a page request and on a cursor request must not share a subscription).
- * `maxRows` only matters for print (it drives fetching).
+ * `maxRows` only matters for print and `complete` requests (it drives fetching).
  */
 export function consumerKey(request: DataRequest): string {
-  const kind = consumerKind(request.purpose);
+  const kind = consumerKind(request.purpose, request.complete);
   const normalized = normalizeMaxRows(request.maxRows);
-  const max = kind === "print" ? (Number.isFinite(normalized) ? String(normalized) : "inf") : "";
+  const max = kind !== "paged" ? (Number.isFinite(normalized) ? String(normalized) : "inf") : "";
   return JSON.stringify([
     kind,
     request.blockId,

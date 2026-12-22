@@ -1,0 +1,129 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.4.0",
+  "meta": {
+    "title": "M4 table of contents",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "UTC",
+    "generatedAt": "2026-12-01T00:00:00Z"
+  },
+  "report": {
+    "cover": true,
+    "pageNumbers": true,
+    "toc": true,
+    "tocDepth": 3
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "toc-1",
+        "type": "section",
+        "title": "Overview",
+        "children": [
+          {
+            "id": "toc-1-text",
+            "type": "markdown",
+            "props": {
+              "content": "Overview text."
+            }
+          },
+          {
+            "id": "toc-1-1",
+            "type": "section",
+            "title": "Background",
+            "children": [
+              {
+                "id": "toc-1-1-text",
+                "type": "markdown",
+                "props": {
+                  "content": "Background text."
+                }
+              },
+              {
+                "id": "toc-1-1-1",
+                "type": "section",
+                "title": "Details",
+                "children": [
+                  {
+                    "id": "toc-1-1-1-text",
+                    "type": "markdown",
+                    "props": {
+                      "content": "Deep details."
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "toc-1-2",
+            "type": "section",
+            "title": "Unnumbered part",
+            "children": [
+              {
+                "id": "toc-1-2-text",
+                "type": "markdown",
+                "props": {
+                  "content": "No number here."
+                }
+              }
+            ],
+            "props": {
+              "numbered": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "toc-2",
+        "type": "section",
+        "title": "Results",
+        "children": [
+          {
+            "id": "toc-2-1",
+            "type": "section",
+            "title": "Closed by default",
+            "children": [
+              {
+                "id": "toc-2-1-text",
+                "type": "markdown",
+                "props": {
+                  "content": "Hidden until opened."
+                }
+              }
+            ],
+            "props": {
+              "collapsible": true,
+              "defaultOpen": false
+            }
+          },
+          {
+            "id": "toc-2-2",
+            "type": "section",
+            "title": "Empty part",
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "toc-3",
+        "type": "section",
+        "title": "Appendix",
+        "children": [
+          {
+            "id": "toc-3-text",
+            "type": "markdown",
+            "props": {
+              "content": "Appendix text."
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

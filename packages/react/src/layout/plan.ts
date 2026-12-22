@@ -4,7 +4,14 @@ import type { EffectiveMode, SpanWidth } from "../internal/contracts.ts";
 import type { Tier } from "../types.ts";
 import { applyOrder, orderInPlace } from "./order.ts";
 import { pairForReport } from "./pair.ts";
-import { type CellExtent, extentFor, FLOW_FULL, FLOW_HALF, widthFor } from "./span.ts";
+import {
+  type CellExtent,
+  extentFor,
+  FLOW_FULL,
+  FLOW_HALF,
+  widthFor,
+  isFlowLayout,
+} from "./span.ts";
 
 type GridWidth = Extract<SpanWidth, { kind: "grid" }>;
 type FlowWidth = Extract<SpanWidth, { kind: "flow" }>;
@@ -49,16 +56,16 @@ export function shownInOrder(
   mode: EffectiveMode,
   tier: Tier,
 ): BlockNode[] {
-  const isFlow = mode === "report" || tier === "print";
+  const isStatic = mode === "report" || tier === "print";
   return applyOrder(
-    nodes.filter((node) => !rendersNothing(node, mode, isFlow, tier)),
+    nodes.filter((node) => !rendersNothing(node, mode, isStatic, tier)),
     mode,
     tier,
   );
 }
 
 /**
- * `shownInOrder` plus, in the flow, the containers that show nothing but hold a page break. The page
+ * `shownInOrder` plus, in the flow and on slides, the containers that show nothing but hold a page break. The page
  * break calculation walks this list. Such a container moves nothing: its own `order` is ignored, and
  * it comes after as many shown blocks as are written before it (`orderInPlace`, the rule a switch
  * uses too). What is shown is decided by the output (`isFlow`), whereas a switch decides it by the
@@ -70,9 +77,10 @@ export function orderWithBreaks(
   mode: EffectiveMode,
   tier: Tier,
 ): BlockNode[] {
-  const isFlow = mode === "report" || tier === "print";
-  if (!isFlow) return shownInOrder(nodes, mode, tier);
-  const isShown = (node: BlockNode) => !rendersNothing(node, mode, isFlow, tier);
+  const isStatic = mode === "report" || tier === "print";
+  // Slides need the breaks on screen too: the slide planner starts a new slide at each.
+  if (!isStatic && mode !== "slides") return shownInOrder(nodes, mode, tier);
+  const isShown = (node: BlockNode) => !rendersNothing(node, mode, isStatic, tier);
   return orderInPlace(nodes, isShown, mode, tier).filter(
     (node) => isShown(node) || holdsPageBreak(node, mode, tier),
   );
@@ -80,7 +88,7 @@ export function orderWithBreaks(
 
 /**
  * How a grid places its children (already filtered for the mode): a 12-column grid on screen, or the
- * report flow (print, and report on screen) where halves pair up. Invalid nodes have no layout: full width.
+ * report flow (`isFlowLayout`) where halves pair up. Invalid nodes have no layout: full width.
  * Only the nodes of `shownInOrder` get a cell, so a dropped one neither leaves an empty slot nor shifts
  * the pairs; the order applies before halves are paired. A `page_break` is full width in the flow
  * whatever its `colSpan` says, so it ends a pair.
@@ -95,7 +103,7 @@ export function planGrid(
   tier: Tier,
   ownWidth?: SpanWidth,
 ): GridPlan {
-  const isFlow = mode === "report" || tier === "print";
+  const isFlow = isFlowLayout(mode, tier);
   const shown = shownInOrder(nodes, mode, tier);
   if (isFlow) {
     if (ownWidth?.kind === "flow" && ownWidth.width === "half") {

@@ -86,6 +86,22 @@ function setup(timeout: number | (() => number) = 10_000) {
 }
 
 describe("ready = every block settled, then fonts, then two frames", () => {
+  test("a hold keeps ready back; releasing it waits for a block registered in the same step", () => {
+    const { core, fake, ready } = setup();
+    const release = core.hold("plan");
+    core.start("k1");
+    fake.paint();
+    expect(ready).toEqual([]);
+    const block = core.register("a");
+    release();
+    fake.flush();
+    fake.paint();
+    expect(ready).toEqual([]);
+    block.settle("success");
+    fake.paint();
+    expect(ready).toEqual([{ errors: 0 }]);
+  });
+
   test("waits for blocks, then for the paint gate; onReady fires once", () => {
     const { core, fake, ready } = setup();
     const a = core.register("a");

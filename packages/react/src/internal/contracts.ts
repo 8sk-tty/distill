@@ -75,8 +75,8 @@ import type { Messages } from "../i18n/messages-type.ts";
 // Renderer context (T1.1)
 // ---------------------------------------------------------------------------
 
-/** Mode after capability fallback: "slides" is rendered as "report" in v0.1. */
-export type EffectiveMode = Exclude<Mode, "slides">;
+/** The mode a tree is rendered in. Every value of the `mode` prop is rendered as itself. */
+export type EffectiveMode = Mode;
 
 export type LeafBlockType =
   | "kpi_grid"
@@ -261,7 +261,23 @@ export interface SectionContext {
  * What built-in blocks may read besides `BlockComponentProps` (custom blocks get only the
  * public props). Provided by the BlockFrame from the container's `renderChild` width.
  */
+/** What one slide asks of a block it shows (m4.md 3.1 / 3.2). */
+export interface SlideScope {
+  /** Table rows of this slide: `[start, end)` of the rows in display order. */
+  readonly rows?: readonly [start: number, end: number];
+  /** The last slide of this block: the omitted-rows note and the total row go here. */
+  readonly last: boolean;
+  /** Size in px to draw a chart at, over its usual size. A print chart needs both. */
+  readonly height?: number;
+  readonly width?: number;
+}
+
+/** The scope of a node on the slide being drawn. Return the same object for the same input. */
+export type SlideScopeLookup = (node: BlockNode) => SlideScope | undefined;
+
 export interface BlockEnvironment {
+  /** Set only inside a slide (`SlideScopeContext`). */
+  readonly slide?: SlideScope | undefined;
   /** Width given by the container; the chart picks `PRINT_CHART.full / half` from it. */
   width: SpanWidth;
   scrollElement: HTMLElement | null | undefined;
@@ -346,7 +362,8 @@ export type UseBlockEnvironment = () => BlockEnvironment;
 
 /**
  * Width of a block. Screen grids use 12 columns; the report flow (print, and report on
- * medium / wide screens) uses full or half width (design ch.9 table).
+ * medium / wide screens) uses full or half width (design ch.9 table). On printed slides the span of
+ * a nested block can be a fraction of a column (layout/span.ts).
  */
 export type SpanWidth = { kind: "grid"; span: number } | { kind: "flow"; width: "full" | "half" };
 
@@ -456,6 +473,11 @@ export interface DataRequest {
   purpose: "screen" | "print" | "snapshot";
   /** print.maxRows (default 500; 0 = no rows, only the count). */
   maxRows: number;
+  /**
+   * Every row up to `maxRows`, read as a `PrintDatasetState`, while the resolver is still asked
+   * with `purpose` (slide tables on screen, m4.md 3.2). No effect when `purpose` is "print".
+   */
+  complete?: boolean;
   /**
    * The user part of the effective sort (what the table shows and `data.sort` reports):
    * sanitized `state.sort[id] ?? defaultSort ?? transform.sort`. See `ResolveEffectiveSort`.

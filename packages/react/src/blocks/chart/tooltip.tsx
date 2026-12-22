@@ -1,7 +1,8 @@
 // The hover / tap tooltip of the cartesian plot. Split out of `index.tsx` (M3 T3a).
 import { Tooltip } from "recharts";
 import type { Tier } from "../../types.ts";
-import { CURSOR_FILL, GRID, STACK_PREFIX, type ChartRow } from "./logic.ts";
+import type { ChartThemeColors } from "./adapter.ts";
+import { CURSOR_FILL, STACK_PREFIX, type ChartRow } from "./logic.ts";
 
 /**
  * The `<Tooltip>` element of a bar / line / area chart. A function that returns the element (not a
@@ -12,8 +13,9 @@ export function chartTooltip(opts: {
   tier: Tier;
   formatX: (v: unknown) => string;
   formatValue: (v: unknown, field: string) => string;
+  colors: ChartThemeColors;
 }) {
-  const { tier, formatX, formatValue } = opts;
+  const { tier, formatX, formatValue, colors } = opts;
   return (
     <Tooltip
       key="tooltip"
@@ -28,15 +30,15 @@ export function chartTooltip(opts: {
         return formatValue(own ?? value, field);
       }}
       contentStyle={{
-        background: "var(--ds-card)",
-        color: "var(--ds-card-fg)",
-        border: `1px solid ${GRID}`,
+        background: colors.card.color,
+        color: colors.cardFg.color,
+        border: `1px solid ${colors.border.color}`,
         borderRadius: "var(--ds-radius)",
         fontSize: 12,
       }}
-      labelStyle={{ color: "var(--ds-card-fg)" }}
-      itemStyle={{ color: "var(--ds-card-fg)" }}
-      cursor={{ fill: CURSOR_FILL, stroke: GRID }}
+      labelStyle={{ color: colors.cardFg.color }}
+      itemStyle={{ color: colors.cardFg.color }}
+      cursor={{ fill: CURSOR_FILL, stroke: colors.border.color }}
     />
   );
 }

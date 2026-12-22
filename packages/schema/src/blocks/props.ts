@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { formatSchema } from "../format.ts";
-import { limitedText } from "../header-text.ts";
+import { limitedText, lineFeedText } from "../header-text.ts";
 
 /** Free text of `min` to `max` characters, counted as code points (the JSON Schema count). */
 const text = (min: number, max: number) => limitedText({ min, max });
@@ -23,6 +23,8 @@ export const sectionPropsSchema = z.strictObject({
   defaultOpen: z.boolean().optional(),
   /** Sections with the same group have one open at a time. */
   accordionGroup: text(1, 50).optional(),
+  /** Speaker notes of the slide this section makes: plain text, paragraphs split on a line feed (m4.md §3.5). */
+  notes: lineFeedText(2000).optional(),
 });
 
 export const switchPropsSchema = z.strictObject({
@@ -137,6 +139,18 @@ export const chartPropsSchema = z.strictObject({
     .optional(),
   /** Text for readers who cannot see the chart. */
   alt: text(1, 1000).optional(),
+  /** heatmap: the column of the rows (string or date); `x` is the columns. */
+  y: z.string().min(1).optional(),
+  /** scatter: the column (number) that sizes each point. */
+  size: z.string().min(1).optional(),
+  /** scatter: the column (string) with the name shown in the tooltip. */
+  pointLabel: z.string().min(1).optional(),
+  /** funnel: the column (number) of the rate between steps, written by the batch job. */
+  conversion: z.string().min(1).optional(),
+  /** waterfall: the column (number) of the running total shown on each bar, written by the batch job. */
+  cumulative: z.string().min(1).optional(),
+  /** waterfall: the column (boolean) that marks a bar as a total (it starts at 0). */
+  totalFlag: z.string().min(1).optional(),
 });
 
 /** A total computed by the batch job; the renderer never adds rows up (ADR 0001). */
@@ -178,6 +192,18 @@ export const rowDetailSchema = z.strictObject({
   print: z.enum(["hide", "expanded"]).optional(),
 });
 
+/** A column made of a row's numbers, drawn as a small chart in each row (m4.md §3.10). Which columns it reads is checked when the document is read. */
+export const tableSparklineSchema = z.strictObject({
+  /** The key of the column it makes; it must not be a key of the dataset. */
+  key: z.string().min(1),
+  /** The heading; `key` when it is left out. */
+  label: text(1, 50).optional(),
+  /** Number columns, left to right: 2 to 60. */
+  columns: z.array(z.string()),
+  /** The renderer's default is "line". */
+  kind: z.enum(["line", "bar"]).optional(),
+});
+
 export const tablePropsSchema = z.strictObject({
   columns: z.array(z.string()).optional(),
   defaultSort: z.array(sortItem).optional(),
@@ -193,6 +219,7 @@ export const tablePropsSchema = z.strictObject({
   groupBy: groupBySchema.optional(),
   conditionalFormats: z.array(conditionalFormatSchema).max(20).optional(),
   rowDetail: rowDetailSchema.optional(),
+  sparklines: z.array(tableSparklineSchema).max(10).optional(),
 });
 
 const textItem = z.strictObject({ text: z.string() });

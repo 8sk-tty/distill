@@ -7,6 +7,8 @@ import type { DataRequest, ResolveRootThemeInput } from "../internal/contracts.t
 import type { BlockEdit } from "../types.ts";
 
 export interface RendererInternals {
+  /** Tables fetch every row up to `print.maxRows` (`DataRequest.complete`): slides. */
+  completeTables?: boolean;
   /** Seam decision 8: the data purpose of this tree (see `dataPurpose()`). */
   dataPurpose: DataRequest["purpose"];
   /** Names of the resolvers the host gave (by name, not identity). */

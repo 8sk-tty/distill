@@ -1,11 +1,11 @@
 import { Callout } from "../blocks/callout/index.tsx";
-import { Chart } from "../blocks/chart/index.tsx";
+import { ChartByMode } from "../blocks/chart/slide.tsx";
 import { Divider } from "../blocks/divider/index.tsx";
 import { Image } from "../blocks/image/index.tsx";
-import { Insight } from "../blocks/insight/index.tsx";
+import { InsightByMode } from "../blocks/insight/slide.tsx";
 import { KpiGrid } from "../blocks/kpi-grid/index.tsx";
 import { Markdown } from "../blocks/markdown/index.tsx";
-import { Table } from "../blocks/table/index.tsx";
+import { TableByMode } from "../blocks/table/slide.tsx";
 import { tableSettlesItself } from "../blocks/table/logic.ts";
 import { Grid } from "../containers/grid.tsx";
 import { Switch } from "../containers/switch.tsx";
@@ -19,9 +19,9 @@ export function createRegistry(custom: readonly BlockDefinition[] = []): BlockRe
   return {
     leaves: {
       kpi_grid: { component: KpiGrid, async: false },
-      chart: { component: Chart, async: true },
-      table: { component: Table, async: (_node, data) => tableSettlesItself(data) },
-      insight: { component: Insight, async: false },
+      chart: { component: ChartByMode, async: true },
+      table: { component: TableByMode, async: (_node, data) => tableSettlesItself(data) },
+      insight: { component: InsightByMode, async: false },
       markdown: { component: Markdown, async: false },
       callout: { component: Callout, async: false },
       // image settles itself (at once on screen; on load / error / decode in print), like chart

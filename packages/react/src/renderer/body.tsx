@@ -8,6 +8,8 @@ import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
 import type { DistillState, Formatters, Tier } from "../types.ts";
 import { Banner } from "../ui/index.tsx";
 import { BlockFrame } from "./block-frame.tsx";
+import { SlidesView } from "./slides-view.tsx";
+import { PrintToc, ScreenToc } from "./toc.tsx";
 import { useRenderContext } from "./context.ts";
 import { useInternals } from "./internals.ts";
 import { rootWidth } from "./root.ts";
@@ -42,8 +44,8 @@ export function ConditionSummarySlot(props: ConditionSummarySlotProps): ReactNod
 }
 
 /**
- * The document as one tree: the report cover (print only), the `minRenderer` banner, the filter bar
- * or its summary, then the root frames. The screen root and the print copy both render this, each
+ * The document as one tree: the report cover (print only, not slides), the table of contents
+ * (report only), the `minRenderer` banner, the filter bar or its summary, then the root frames (`SlidesView` in slides). The screen root and the print copy both render this, each
  * under its own `RenderContext` (mode / target / tier), so what `target="print"` shows is what the
  * print pipeline shows.
  */
@@ -54,7 +56,7 @@ export function RendererBody() {
   const summaryReplacesBar = ctx.mode === "report" || ctx.target === "print";
   return (
     <>
-      {ctx.target === "print" && (
+      {ctx.target === "print" && ctx.mode !== "slides" && (
         <ReportCoverSlot
           meta={ctx.document.meta}
           report={ctx.document.report}
@@ -62,6 +64,7 @@ export function RendererBody() {
           messages={messages}
         />
       )}
+      {ctx.mode === "report" && ctx.target === "print" && <PrintToc />}
       {minRendererNeeded !== undefined && (
         <Banner tone="warning">
           {messages.rendererTooOld.replace("{version}", minRendererNeeded)}
@@ -85,10 +88,15 @@ export function RendererBody() {
           messages={messages}
         />
       )}
+      {ctx.mode === "report" && ctx.target === "screen" && <ScreenToc />}
       {/* R3: the root is filtered too, so a hidden root never mounts a frame. */}
-      {visibleNodes([ctx.document.root], ctx.mode, ctx.tier).map((n) => (
-        <BlockFrame key={n.path} node={n} width={rootWidth(ctx.mode, ctx.tier)} />
-      ))}
+      {ctx.mode === "slides" ? (
+        <SlidesView nodes={visibleNodes([ctx.document.root], ctx.mode, ctx.tier)} />
+      ) : (
+        visibleNodes([ctx.document.root], ctx.mode, ctx.tier).map((n) => (
+          <BlockFrame key={n.path} node={n} width={rootWidth(ctx.mode, ctx.tier)} />
+        ))
+      )}
     </>
   );
 }

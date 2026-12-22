@@ -200,6 +200,12 @@ export class ReadinessCore implements ReadinessController {
     };
   }
 
+  /** A pending registration that stands for no block: not ready until the returned release is called. */
+  hold(key: string): () => void {
+    const registration = this.register(key);
+    return () => registration.unregister();
+  }
+
   /**
    * Starts a generation when `key` differs (`Object.is`) from the current one. Calling it again
    * with the same key is a no-op, except after `stop()`: then the same generation resumes

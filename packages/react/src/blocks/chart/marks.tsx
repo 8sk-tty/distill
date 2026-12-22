@@ -4,45 +4,31 @@
 import type { Format } from "@8sk-tty/distill-schema";
 import { ReferenceDot, ReferenceLine } from "recharts";
 import type { Formatters } from "../../types.ts";
-import { GRID, MUTED } from "./logic.ts";
-import {
-  referenceLineLabel,
-  type AnnotationPlan,
-  type AxisId,
-  type ReferenceLinePlan,
-} from "./plan.ts";
-
-const TONE_COLOR: Record<ReferenceLinePlan["tone"], string> = {
-  neutral: "var(--ds-tone-neutral-fg)",
-  positive: "var(--ds-tone-success-fg)",
-  negative: "var(--ds-tone-danger-fg)",
-  warning: "var(--ds-tone-warning-fg)",
-};
+import type { ChartMarks, ChartThemeColors } from "./adapter.ts";
+import { referenceLineLabel, type AxisId } from "./plan.ts";
 
 /** Where an annotation's text sits against its mark: it starts / ends at the plot's first / last category. */
 export type TextAnchor = "start" | "middle" | "end";
 
-const HALO = {
-  stroke: "var(--ds-card)",
-  strokeWidth: 3,
-  paintOrder: "stroke",
-} as const;
+const halo = (colors: ChartThemeColors) =>
+  ({ stroke: colors.card.color, strokeWidth: 3, paintOrder: "stroke" }) as const;
 
 export function referenceLineElements(
-  lines: readonly ReferenceLinePlan[],
+  lines: ChartMarks["referenceLines"],
   fmt: {
-    format: Formatters;
     formatX: (v: unknown) => string;
+    formatNumber: Formatters["number"];
     /** The format of each drawn y axis (what its ticks are written with). */
-    axisFormats: Partial<Record<AxisId, Format | undefined>>;
+    axisFormats: Readonly<Partial<Record<AxisId, Format | undefined>>>;
     /** A drawn Y axis: a vertical line has no axis of its own, but Recharts looks one up by id to know its length. */
     anchorAxis: AxisId;
+    colors: ChartThemeColors;
   },
 ) {
   return lines.map((line) => {
-    const color = TONE_COLOR[line.tone];
+    const { color } = line;
     const text = referenceLineLabel(line, {
-      format: fmt.format,
+      format: { number: fmt.formatNumber },
       formatX: fmt.formatX,
       axisFormat: line.axis === "x" ? undefined : fmt.axisFormats[line.axis],
     });
@@ -51,7 +37,7 @@ export function referenceLineElements(
       position: line.axis === "secondary" ? "insideTopRight" : "insideTopLeft",
       fill: color,
       fontSize: 12,
-      ...HALO,
+      ...halo(fmt.colors),
     } as const;
     const common = {
       stroke: color,
@@ -86,20 +72,35 @@ interface MarkShape {
   text: string | undefined;
   n: number;
   anchor: TextAnchor;
+  colors: ChartThemeColors;
 }
 
 /** The mark of an annotation on a series: a ringed dot, with the text above it or a number badge above it. */
-function pointShape({ text, n, anchor }: MarkShape) {
+function pointShape({ text, n, anchor, colors }: MarkShape) {
   return function PointMark(props: { cx?: number; cy?: number }) {
     const { cx, cy } = props;
     if (cx === undefined || cy === undefined) return <g />;
     return (
       <g data-distill-chart-annotation={n}>
-        <circle cx={cx} cy={cy} r={4} fill="var(--ds-card)" stroke="var(--ds-fg)" strokeWidth={2} />
+        <circle
+          cx={cx}
+          cy={cy}
+          r={4}
+          fill={colors.card.color}
+          stroke={colors.fg.color}
+          strokeWidth={2}
+        />
         {text === undefined ? (
-          <Badge x={cx} y={cy - 14} n={n} />
+          <Badge x={cx} y={cy - 14} n={n} colors={colors} />
         ) : (
-          <text x={cx} y={cy - 10} textAnchor={anchor} fontSize={12} fill="var(--ds-fg)" {...HALO}>
+          <text
+            x={cx}
+            y={cy - 10}
+            textAnchor={anchor}
+            fontSize={12}
+            fill={colors.fg.color}
+            {...halo(colors)}
+          >
             {text}
           </text>
         )}
@@ -113,18 +114,33 @@ function pointShape({ text, n, anchor }: MarkShape) {
  * Recharts gives a vertical ReferenceLine shape `y1` = the bottom of the plot and `y2` = the top, so the label hangs
  * from `min(y1, y2)` (the top), never from `y1`. Exported for the render test.
  */
-export function bandShape({ text, n, anchor }: MarkShape) {
+export function bandShape({ text, n, anchor, colors }: MarkShape) {
   return function BandMark(props: { x1?: number; x2?: number; y1?: number; y2?: number }) {
     const { x1, y1, y2 } = props;
     if (x1 === undefined || y1 === undefined || y2 === undefined) return <g />;
     const top = Math.min(y1, y2);
     return (
       <g data-distill-chart-annotation={n}>
-        <line x1={x1} x2={x1} y1={y1} y2={y2} stroke={GRID} strokeWidth={1} strokeDasharray="2 3" />
+        <line
+          x1={x1}
+          x2={x1}
+          y1={y1}
+          y2={y2}
+          stroke={colors.border.color}
+          strokeWidth={1}
+          strokeDasharray="2 3"
+        />
         {text === undefined ? (
-          <Badge x={x1} y={top + 10} n={n} />
+          <Badge x={x1} y={top + 10} n={n} colors={colors} />
         ) : (
-          <text x={x1} y={top + 12} textAnchor={anchor} fontSize={12} fill="var(--ds-fg)" {...HALO}>
+          <text
+            x={x1}
+            y={top + 12}
+            textAnchor={anchor}
+            fontSize={12}
+            fill={colors.fg.color}
+            {...halo(colors)}
+          >
             {text}
           </text>
         )}
@@ -133,17 +149,17 @@ export function bandShape({ text, n, anchor }: MarkShape) {
   };
 }
 
-function Badge(p: { x: number; y: number; n: number }) {
+function Badge(p: { x: number; y: number; n: number; colors: ChartThemeColors }) {
   return (
     <g>
-      <circle cx={p.x} cy={p.y} r={8} fill="var(--ds-fg)" />
+      <circle cx={p.x} cy={p.y} r={8} fill={p.colors.fg.color} />
       <text
         x={p.x}
         y={p.y}
         textAnchor="middle"
         dominantBaseline="central"
         fontSize={11}
-        fill="var(--ds-card)"
+        fill={p.colors.card.color}
       >
         {p.n}
       </text>
@@ -157,16 +173,18 @@ function Badge(p: { x: number; y: number; n: number }) {
  * keep the text inside the figure).
  */
 export function annotationElements(
-  annotations: readonly AnnotationPlan[],
+  annotations: ChartMarks["annotations"],
   numbered: boolean,
   anchorOf: (x: string | number) => TextAnchor,
   anchorAxis: AxisId,
+  colors: ChartThemeColors,
 ) {
   return annotations.map((a) => {
     const shape = {
       text: numbered ? undefined : a.text,
       n: a.n,
       anchor: anchorOf(a.x),
+      colors,
     };
     return a.y === undefined || a.series === undefined ? (
       <ReferenceLine
@@ -174,7 +192,7 @@ export function annotationElements(
         x={a.x}
         yAxisId={anchorAxis}
         ifOverflow="visible"
-        stroke={MUTED}
+        stroke={colors.mutedFg.color}
         shape={bandShape(shape)}
       />
     ) : (
