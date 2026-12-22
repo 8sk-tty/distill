@@ -655,7 +655,5 @@ test("rows in a column that print zooms out move the whole way to their sheet", 
     return product;
   });
   expect(zoom).toBeLessThan(1);
-  // The chart's axis labels are SVG text; the rows and paragraphs are what the masks can hide.
-  const outside = await textOutsideSheets(page);
-  expect(outside.filter((text) => /^Row \d+$|paragraph/.test(text))).toEqual([]);
+  expect(await textOutsideSheets(page)).toEqual([]);
 });
