@@ -229,7 +229,7 @@ test.describe("slides print", () => {
       const slide = grid.closest("[data-distill-slide]")!;
       const block = grid.closest<HTMLElement>("[data-distill-block]")!;
       // the screen geometry: the grid has no card chrome, so it fills its block
-      const print = { grid: grid.offsetWidth, block: block.offsetWidth };
+      const sizes = { grid: grid.offsetWidth, block: block.offsetWidth };
       // the same markup on the measuring stage
       const stage = document.createElement("div");
       stage.setAttribute("data-distill-slide-stage", "");
@@ -238,7 +238,7 @@ test.describe("slides print", () => {
       stage.style.width = `${block.offsetWidth}px`;
       const staged = stage.querySelector<HTMLElement>("ul")!.offsetWidth;
       stage.remove();
-      return { ...print, staged };
+      return { ...sizes, staged };
     }, KPI);
     expect(measured.grid).toBe(measured.block);
     expect(measured.staged).toBe(measured.block);
