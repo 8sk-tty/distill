@@ -11,6 +11,8 @@ import {
   HEADING_LINE_PX,
   HEADING_PX,
   TABLE_OMITTED_PX,
+  TABLE_TOOLBAR_PX,
+  SWITCH_CONTROL_PX,
 } from "./constants.ts";
 import { presentText } from "../../blocks/present-text.ts";
 import { blockHeight, descriptionHeight, notesHeight, stackGap, titleHeight } from "./heights.ts";
@@ -38,11 +40,14 @@ export interface Cell {
   atomic: boolean;
   /** Switches with a source / footnote, drawn under this cell, innermost first. */
   footers: OkBlockNode[];
+  /** Every switch the cell was reached through, innermost first: each has a control on top. */
+  switches: OkBlockNode[];
 }
 
-/** A heading or a container's notes, with the width of that container. */
+/** A heading or a container's notes, with the place of that container. */
 export interface Framed {
   node: OkBlockNode;
+  x: number;
   width: number;
 }
 
@@ -59,8 +64,13 @@ export interface Row {
 const hasNotes = (node: OkBlockNode) => notesHeight(node.block, CONTENT_WIDTH_PX) > 0;
 
 /** Adds containers that end at the last row and have notes. */
-export function addFooters(rows: readonly Row[], nodes: readonly OkBlockNode[], width: number) {
-  rows.at(-1)?.footers.push(...nodes.filter(hasNotes).map((node) => ({ node, width })));
+export function addFooters(
+  rows: readonly Row[],
+  nodes: readonly OkBlockNode[],
+  width: number,
+  x = 0,
+) {
+  rows.at(-1)?.footers.push(...nodes.filter(hasNotes).map((node) => ({ node, x, width })));
 }
 
 export class Rows {
@@ -110,6 +120,7 @@ export function place(
       into.rows,
       members.flatMap((m) => m.footers ?? []),
       width,
+      x,
     );
     cells = [];
     members = [];
@@ -154,7 +165,7 @@ function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
     into.noBreaks = true;
   } else if (type === "stack") entries = oneColumn(entries);
   if (type === "section" && presentText(node.block.title) !== undefined)
-    into.headings = [...into.headings, { node, width: cell.width }];
+    into.headings = [...into.headings, { node, x: cell.x, width: cell.width }];
   // The first row keeps the gap around the container; a vertical stack sets the gap between its own.
   const outer = into.gap;
   const before = into.rows.length;
@@ -164,7 +175,7 @@ function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
   const first = into.rows[before];
   if (first) {
     first.gap = outer;
-    addFooters(into.rows, [node], cell.width);
+    addFooters(into.rows, [node], cell.width, cell.x);
   }
   return true;
 }
@@ -181,9 +192,14 @@ export function cellOf(raw: BlockNode, ctx: Context) {
       node: found.node,
       atomic: found.node !== raw,
       footers: found.switches.filter(hasNotes),
+      switches: found.switches,
     }
   );
 }
+
+/** What the controls of a cell's switches take above its block. */
+export const controlsHeight = (switches: readonly OkBlockNode[]): number =>
+  switches.length * SWITCH_CONTROL_PX;
 
 export const headingsHeight = (headings: readonly Framed[], ctx: Context): number =>
   headings.reduce((sum, { node, width }) => {
@@ -199,7 +215,7 @@ export const footersHeight = (footers: readonly Framed[]): number =>
 
 /** The notes of the switches a cell was reached through, at its width. */
 export const cellNotes = (footers: readonly OkBlockNode[], width: number): number =>
-  footersHeight(footers.map((node) => ({ node, width })));
+  footersHeight(footers.map((node) => ({ node, x: 0, width })));
 
 export const factsOf = (node: BlockNode, ctx: Context): TableFacts | undefined =>
   node.status === "ok" && node.block.type === "table" ? ctx.tables?.(node.block.id) : undefined;
@@ -216,6 +232,7 @@ export function tableParts(node: OkBlockNode, facts: TableFacts, width: number) 
       titleHeight(node.block, width - CARD_CHROME_PX) +
       descriptionHeight(node.block, width - CARD_CHROME_PX) +
       notesHeight(node.block, width) +
+      (facts.toolbar ? TABLE_TOOLBAR_PX : 0) +
       HEADER_HEIGHT_PX,
     footer: (facts.omitted > 0 ? TABLE_OMITTED_PX : 0) + (showTotal ? ROW_HEIGHT_PX : 0),
   };
@@ -255,7 +272,7 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
 
   const heading =
     type === "section" && presentText(node.block.title) !== undefined
-      ? headingsHeight([{ node, width }], ctx)
+      ? headingsHeight([{ node, x: 0, width }], ctx)
       : 0;
   const notes = notesHeight(node.block, width);
   if (isHorizontal(node)) {
@@ -267,7 +284,9 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
       ...children.map((child) => {
         const cell = cellOf(child, ctx);
         const at = Math.floor(each);
-        return cell ? cellHeight(cell.node, at, ctx) + cellNotes(cell.footers, at) : 0;
+        if (!cell) return 0;
+        const above = controlsHeight(cell.switches);
+        return above + cellHeight(cell.node, at, ctx) + cellNotes(cell.footers, at);
       }),
     );
     return tallest + notes;
@@ -287,7 +306,9 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
 export function rowHeight(row: Row, ctx: Context) {
   const heading = headingsHeight(row.headings, ctx);
   const footer = footersHeight(row.footers);
-  const heights = row.cells.map((c) => cellHeight(c.node, c.width, ctx));
+  const heights = row.cells.map(
+    (c) => controlsHeight(c.switches) + cellHeight(c.node, c.width, ctx),
+  );
   const notes = row.cells.map((c) => cellNotes(c.footers, c.width));
   const tallest = Math.max(...heights.map((h, i) => h + notes[i]!));
   return { heading, heights, notes, footer, total: heading + tallest + footer };
@@ -307,7 +328,23 @@ export function itemsOf(row: Row, ctx: Context, y = 0): PlannedItem[] {
     footers: [...cell.footers, ...row.footers.map((f) => f.node)],
     footerHeight: notes[i]! + footer,
     ...wholeTable(cell.node, cell.width, ctx),
+    ...drawnAround(cell, row.headings, row.footers),
   }));
+}
+
+/** The `frames` and `switches` of an item; each only when it has one. */
+export function drawnAround(
+  cell: Cell,
+  headings: readonly Framed[],
+  footers: readonly Framed[],
+): Pick<PlannedItem, "frames" | "switches"> {
+  const framed = [...headings, ...footers];
+  return {
+    ...(framed.length > 0
+      ? { frames: new Map(framed.map(({ node, x, width }) => [node, { x, width }])) }
+      : {}),
+    ...(cell.switches.length > 0 ? { switches: cell.switches } : {}),
+  };
 }
 
 /** Whether a row is a single table that can be divided by rows. */

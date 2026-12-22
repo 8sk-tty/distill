@@ -1,6 +1,24 @@
 /*
  * Print rules for slides (m4.md 3.4, 3.6). Owner: the M4 slides task.
- * Empty until then. Keep every rule inside @layer distill.base and under .ds-root (ADR 0003).
+ * Keep every rule inside @layer distill.base and under .ds-root (ADR 0003).
  */
 @layer distill.base {
+  /* Screen and print must split the same (m4.md 3.6): a card on a slide, and on the stage that measures for
+     it, has the screen geometry in the print tree too. It undoes the print rules of ui/card.tsx (utility
+     variants) and print/base.css, so every declaration is `!important`: that beats the later utilities layer. */
+  .ds-root[data-distill-target="print"]
+    :is([data-distill-slide], [data-distill-slide-stage])
+    [data-ds-card] {
+    display: flex !important;
+    border-radius: var(--ds-radius) !important;
+    border-inline-width: 1px !important;
+    padding-inline: 1rem !important;
+  }
+
+  .ds-root[data-distill-target="print"]
+    :is([data-distill-slide], [data-distill-slide-stage])
+    [data-ds-card]
+    > * {
+    margin-block: 0 !important;
+  }
 }

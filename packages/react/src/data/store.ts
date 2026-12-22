@@ -30,7 +30,7 @@
 // - Failed pages are retried when the page NEWLY enters a consumer's window (scrolling back), on
 //   `retry()`, and when a consumer attaches. A "full" group (a `complete` table on screen) lives as
 //   long as the screen: a consumer that attaches asks for its failed pages again (its state has no
-//   `retry()`). Print never retries. The same window asked again does not retry, so a
+//   `retry()` field; `fullRetryOf` gives it for an error state). Print never retries. The same window asked again does not retry, so a
 //   failing resolver is not hammered by re-renders.
 import {
   applyTransform,
@@ -62,6 +62,7 @@ import type {
 } from "../types.ts";
 import {
   registerAllColumns,
+  registerFullRetry,
   registerOmittedUnknown,
   registerRetryProbe,
   type RetryOutcome,
@@ -1371,9 +1372,16 @@ class Store implements DataStore {
   }
 
   retry(c: Consumer): void {
-    if (c.kind !== "paged" || c.purpose !== "screen") return;
+    if (c.kind === "print" || c.purpose !== "screen") return;
     const g = this.liveGroup(c);
     if (!g) return;
+    if (c.kind === "full") {
+      // As on attach: forget the failed pages it needs, so the pump asks for them again.
+      this.dropFailed(g, c);
+      this.pump(g, this.windowSet(c));
+      this.notify(g);
+      return;
+    }
     const pages = this.windowSet(c);
     if (g.total === undefined) pages.add(0);
     const failed: number[] = [];
@@ -1557,9 +1565,11 @@ class Store implements DataStore {
         this.snapshotState(g, ds.columns, limit),
       ) as DatasetState;
     }
-    const printed = c.memo(`print:${limit}`, [g?.version ?? 0], () =>
-      this.printState(g, ds.columns, limit),
-    ) as PrintDatasetState;
+    const printed = c.memo(`print:${limit}`, [g?.version ?? 0], () => {
+      const state = this.printState(g, ds.columns, limit);
+      if (c.kind === "full" && state.status === "error") registerFullRetry(state, c.retry);
+      return state;
+    }) as PrintDatasetState;
     if (!partial || printed.status === "ready" || printed.status === "empty") return printed;
     return c.memo(`partial:${limit}`, [g?.version ?? 0], () =>
       this.snapshotState(g, ds.columns, limit),

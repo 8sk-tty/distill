@@ -1,5 +1,6 @@
 // Custom blocks for the e2e scenarios (T2.5). Module-level constants: `blocks` keeps one identity (R1).
 import { defineBlock, type BlockComponentProps } from "@8sk-tty/distill";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 
 const noProps = z.object({});
@@ -13,7 +14,23 @@ function NeverSettles({ block }: BlockComponentProps<z.output<typeof noProps>>) 
   return <p data-testid={`never-settles-${block.id}`}>まだ読み込み中のブロック</p>;
 }
 
+/** Small at first, 400px tall once its "request" is in; `window.__distillLateMounts` counts requests. */
+function LateSettles({ reportSettled }: BlockComponentProps<z.output<typeof noProps>>) {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    const counter = window as { __distillLateMounts?: number };
+    counter.__distillLateMounts = (counter.__distillLateMounts ?? 0) + 1;
+    const timer = setTimeout(() => setDone(true), 600);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (done) reportSettled("success");
+  }, [done, reportSettled]);
+  return done ? <div style={{ height: 400 }}>読み込み完了</div> : <p>読み込み中のブロック</p>;
+}
+
 export const e2eBlocks = [
   defineBlock({ name: "e2e-throws", props: noProps, component: Throws }),
   defineBlock({ name: "e2e-never-settles", props: noProps, component: NeverSettles, async: true }),
+  defineBlock({ name: "e2e-late-settles", props: noProps, component: LateSettles, async: true }),
 ];

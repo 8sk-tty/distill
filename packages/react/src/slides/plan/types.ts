@@ -11,6 +11,8 @@ export interface TableFacts {
   omitted: number;
   /** A bound filter is on: the total row is hidden (D-5). */
   filtered: boolean;
+  /** The table has a CSV button over its rows. */
+  toolbar?: boolean;
 }
 
 /**
@@ -53,6 +55,11 @@ export interface TableSlice {
   omitted: number;
 }
 
+export interface Frame {
+  x: number;
+  width: number;
+}
+
 export interface PlannedItem {
   /** The block to draw; for a switch, its selected candidate. */
   node: BlockNode;
@@ -73,6 +80,16 @@ export interface PlannedItem {
    * columns.
    */
   footers: OkBlockNode[];
+  /**
+   * Where each section and container in `headings` / `footers` is drawn: its own place in the
+   * content area, which can be wider than this item.
+   */
+  frames?: ReadonlyMap<OkBlockNode, Frame>;
+  /**
+   * The switches this item was reached through, innermost first: their controls are drawn on top of
+   * the item, inside `height`.
+   */
+  switches?: OkBlockNode[];
   /** Height reserved for `footers` under the item; not part of `height`. */
   footerHeight: number;
   table?: TableSlice;
