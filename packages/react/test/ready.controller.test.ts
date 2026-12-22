@@ -1142,6 +1142,25 @@ describe("a child tree (the page preview's copy) joins the root", () => {
     expect(ready).toEqual([{ errors: 1 }, { errors: 0 }]);
   });
 
+  test("an error of a fallback replaced by a new registration (a resolver supplied later) is dropped", () => {
+    const trees = pair();
+    const { root, copy, ready, paintAll } = trees;
+    const fallback = root.register("table");
+    const copiedFallback = copy.register("table");
+    fallback.settle("error");
+    copiedFallback.settle("error");
+    copy.start("copy");
+    root.start("k1");
+    paintAll();
+    // The fallback unmounts and the block it stood for registers under the same key.
+    fallback.unregister();
+    copiedFallback.unregister();
+    root.register("table").settle("success");
+    copy.register("table").settle("success");
+    tierChange(trees);
+    expect(ready).toEqual([{ errors: 1 }, { errors: 0 }]);
+  });
+
   test("a failed block with new inputs stays counted until it settles, and one that goes away does not", () => {
     const trees = pair();
     const { root, copy, ready, paintAll } = trees;
