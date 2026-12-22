@@ -23,6 +23,7 @@ import {
   legendPlacement,
   measureZoomedAxisWidths,
   printChartSize,
+  slidesPrintChartSize,
   readChartProps,
   screenChartHeight,
   seriesColor,
@@ -118,15 +119,23 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const colorCount = seriesColorCount(palette);
   // A slide may ask for its own size (`BlockEnvironment.slide`).
   const screenHeight = slide?.height ?? screenChartHeight(tier);
-  const basePrintSize = target === "print" ? printChartSize(width) : undefined;
-  // Without a slide size this stays the shared constant, so its identity does not change per render.
-  const printSize =
-    basePrintSize && (slide?.width !== undefined || slide?.height !== undefined)
-      ? {
-          width: slide.width ?? basePrintSize.width,
-          height: slide.height ?? basePrintSize.height,
-        }
-      : basePrintSize;
+  // On slides the size follows the grid span, or the size the slide gives.
+  const sized =
+    target !== "print"
+      ? undefined
+      : mode === "slides" || slide?.width !== undefined || slide?.height !== undefined
+        ? slidesPrintChartSize(width, slide)
+        : printChartSize(width);
+  const printWidth = sized?.width;
+  const printHeight = sized?.height;
+  // the same object while the size is the same: it goes to the renderers below
+  const printSize = useMemo(
+    () =>
+      printWidth === undefined || printHeight === undefined
+        ? undefined
+        : { width: printWidth, height: printHeight },
+    [printWidth, printHeight],
+  );
 
   // every column of the dataset: `transform.pick` narrows `data.columns` to what a table shows, a chart reads fields from the rows
   const columns = useStableArray<Column>(allColumnsOf(data) as Column[]);
@@ -243,6 +252,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
       animate,
       sourceRows,
       columns,
+      screenHeight,
+      printWidth,
+      printHeight,
     ],
   );
 

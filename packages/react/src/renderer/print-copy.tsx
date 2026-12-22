@@ -60,7 +60,11 @@ export function PrintCopy({ mode, purpose }: PrintCopyProps) {
     [ctx, mode, printTheme],
   );
   const copyInternals = useMemo<RendererInternals>(
-    () => ({ ...internals, dataPurpose: purpose, completeTables: purpose === "screen" }),
+    () => ({
+      ...internals,
+      dataPurpose: purpose,
+      completeTables: internals.completeTables || purpose === "screen",
+    }),
     [internals, purpose],
   );
   const generationKey = buildGenerationKey({

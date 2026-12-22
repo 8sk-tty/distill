@@ -19,7 +19,7 @@ import type {
 } from "../internal/contracts.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import type { SortSpec } from "../types.ts";
-import { bulkDatasets, NO_DATASETS, type BulkDatasets } from "./bulk.ts";
+import { bulkDatasets, bulkKey, NO_DATASETS, type BulkDatasets } from "./bulk.ts";
 import { consumerKey } from "./keys.ts";
 import { resolveStore, type DataStore } from "./store.ts";
 
@@ -122,7 +122,7 @@ export const useDataset: UseDataset = (request) => {
  */
 export function useBulkDataset(requests: readonly DataRequest[]): BulkDatasets {
   const store = useContext(DataContext);
-  const key = JSON.stringify(requests.map((r) => [r.purpose, consumerKey(r)]));
+  const key = bulkKey(requests);
   // `requests` is a new array each render; `key` is its value.
   /* oxlint-disable react-hooks/exhaustive-deps */
   const bulk = useMemo(
@@ -130,6 +130,7 @@ export function useBulkDataset(requests: readonly DataRequest[]): BulkDatasets {
     [store, key],
   );
   /* oxlint-enable react-hooks/exhaustive-deps */
+  useEffect(() => bulk?.setPurposes(requests.map((r) => r.purpose)));
   const subscribe = bulk?.subscribe ?? noopSubscribe;
   const getSnapshot = bulk?.getSnapshot ?? noDatasets;
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);

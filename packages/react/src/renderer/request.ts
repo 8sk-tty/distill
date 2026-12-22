@@ -8,6 +8,7 @@ import {
   type DataRequest,
   type EffectiveMode,
   type SpanWidth,
+  type SlideScope,
 } from "../internal/contracts.ts";
 import type {
   DatasetState,
@@ -116,7 +117,12 @@ export function settleInputs(input: {
   mode: EffectiveMode;
   target: Target;
   tier: Tier;
+  /** The block's slide scope. Only a chart takes it: see below. */
+  slide?: SlideScope | undefined;
 }): unknown[] {
+  // Only a block whose report effect runs again when the frame unsettles it may have these as
+  // inputs; markdown, KPI and insight would stay pending. The chart is the one that draws the size.
+  const slide = input.block.type === "chart" ? input.slide : undefined;
   const d = input.data;
   const isRef = d?.kind === "ref";
   return [
@@ -136,5 +142,7 @@ export function settleInputs(input: {
     input.mode,
     input.target,
     input.tier,
+    slide?.height ?? -1,
+    slide?.width ?? -1,
   ];
 }

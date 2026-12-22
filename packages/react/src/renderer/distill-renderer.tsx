@@ -392,6 +392,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const internals = useMemo<RendererInternals>(
       () => ({
         dataPurpose: purpose,
+        // a slide plan needs every row of a table, not the pages a scroller would ask for
+        completeTables: mode === "slides",
         resolverKeys,
         documentVersion: version,
         readyTimeout,
@@ -404,6 +406,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       }),
       [
         purpose,
+        mode,
         resolverKeys,
         version,
         readyTimeout,

@@ -11,7 +11,7 @@
  */
 import type { ParsedDocument } from "@8sk-tty/distill-schema";
 import { openPathFor } from "../../containers/section-open.ts";
-import { ATTR } from "../../internal/contracts.ts";
+import { ATTR, type EffectiveMode } from "../../internal/contracts.ts";
 
 /** How many animation frames to wait for the target's element to be drawn after its sections opened. */
 export const MAX_REVEAL_FRAMES = 30;
@@ -19,6 +19,7 @@ export const MAX_REVEAL_FRAMES = 30;
 /** What the renderer gives, as much as this needs. */
 export interface RevealContext {
   document: ParsedDocument;
+  mode: EffectiveMode;
   setOpenSection: (id: string, open: boolean) => void;
   /** The DOM id of the target's element, or undefined when there is none. */
   domId: string | undefined;
@@ -65,8 +66,9 @@ export function focusBlockElement(element: HTMLElement): void {
 
 /** Open the sections on the way to `blockId`, then focus the block once its element is drawn. */
 export function revealBlock(blockId: string, context: RevealContext): void {
-  const { document, setOpenSection, domId, root } = context;
-  const toOpen = openPathFor(document, blockId);
+  const { document, mode, setOpenSection, domId, root } = context;
+  // Slides draw every section open: writing the state would only change the other modes.
+  const toOpen = mode === "slides" ? [] : openPathFor(document, blockId);
   for (const id of toOpen) setOpenSection(id, true);
   if (domId === undefined) return;
   const attempt = (framesLeft: number): void => {

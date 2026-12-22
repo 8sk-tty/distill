@@ -2,7 +2,7 @@
 // colSpan / order over the base values, and no tier overrides (the stage is a fixed 1280 px).
 import { describe, expect, test } from "bun:test";
 import type { Layout } from "@8sk-tty/distill-schema";
-import { isStaticOutput, rendersNothing } from "../src/containers/switch-logic.ts";
+import { holdsPageBreak, isStaticOutput, rendersNothing } from "../src/containers/switch-logic.ts";
 import { editUiVisible } from "../src/edit/visibility.ts";
 import { resolveLayout } from "../src/internal/resolve-layout.ts";
 import { orderWithBreaks } from "../src/layout/plan.ts";
@@ -100,4 +100,12 @@ test("a switch on slides is never static, and printAs hide does not drop it", ()
   const sw = leaf("sw", "switch", { control: "tabs", printAs: "hide" }, [leaf("a")]);
   expect(rendersNothing(sw, "slides", true, "print")).toBe(false);
   expect(rendersNothing(sw, "dashboard", true, "print")).toBe(true);
+});
+
+test("a break inside a horizontal stack is no boundary on slides (m4.md 3.1)", () => {
+  const row = leaf("s", "stack", { direction: "horizontal" }, [leaf("p", "page_break")]);
+  const column = leaf("c", "stack", { direction: "vertical" }, [leaf("p", "page_break")]);
+  expect(holdsPageBreak(row, "slides", "wide")).toBe(false);
+  expect(holdsPageBreak(column, "slides", "wide")).toBe(true);
+  expect(holdsPageBreak(row, "report", "wide")).toBe(true);
 });

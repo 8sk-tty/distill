@@ -259,9 +259,15 @@ export function holdsPageBreak(node: BlockNode, mode: EffectiveMode, tier?: Tier
   if (node.status !== "ok" || visibleNodes([node], mode, tier).length === 0) return false;
   const { type } = node.block;
   if (type === "page_break") return true;
+  // On slides a break inside a horizontal stack or a switch candidate does nothing (m4.md 3.1).
+  if (
+    mode === "slides" &&
+    type === "stack" &&
+    (node.block.props as { direction?: string } | undefined)?.direction === "horizontal"
+  )
+    return false;
   if (type === "grid" || type === "stack" || type === "section")
     return node.children.some((child) => holdsPageBreak(child, mode, tier));
-  // On slides a break inside a switch candidate does nothing (m4.md 3.1).
   if (type !== "switch" || mode === "slides") return false;
   const props = node.block.props as { control: Control; printAs?: PrintAs };
   return (

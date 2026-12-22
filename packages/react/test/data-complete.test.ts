@@ -1,7 +1,7 @@
 // `DataRequest.complete` (m4.md 3.1 / 3.2): every row up to maxRows, like print, while the resolver
 // still sees the request's own purpose; and the bulk fetch that runs before a slide plan exists.
 import { describe, expect, test } from "bun:test";
-import { bulkDatasets } from "../src/data/bulk.ts";
+import { bulkDatasets, bulkKey } from "../src/data/bulk.ts";
 import { consumerKey } from "../src/data/keys.ts";
 import type { PrintDatasetState } from "../src/types.ts";
 import { harness, inlineEntry, makeRows, request, tick, type Harness } from "./data-helpers.ts";
@@ -116,5 +116,78 @@ describe("bulkDatasets", () => {
   test("no tables: settled at once", () => {
     const h = harness();
     expect(bulkDatasets(h.store, []).getSnapshot()).toEqual({ settled: true, states: [] });
+  });
+});
+
+describe("a failed page of a complete request on screen", () => {
+  /** Settles every open call; those of `pages` fail. */
+  async function failPages(h: Harness, pages: readonly number[]) {
+    for (let i = 0; i < h.fake.calls.length; i++) {
+      const call = h.fake.calls[i]!;
+      if (call.settled || call.aborted) continue;
+      if (pages.includes(call.page)) call.reject();
+      else call.resolve();
+      await tick();
+    }
+  }
+
+  test("is asked again when a consumer attaches", async () => {
+    const h = harness({ total: 1000 });
+    const first = mount(h, complete());
+    await failPages(h, [1]);
+    expect((first.read() as PrintDatasetState).status).toBe("error");
+    const second = mount(h, complete());
+    await resolveAll(h);
+    expect((second.read() as PrintDatasetState).status).toBe("ready");
+    expect((first.read() as PrintDatasetState).rows).toHaveLength(250);
+  });
+
+  test("is asked again on attach, also with more failed pages than run at once", async () => {
+    const h = harness({ total: 1000 });
+    mount(h, complete({ maxRows: 1000 }));
+    // page 0 tells the total; the others run four at a time and fail one by one
+    await failPages(h, [1, 2, 3, 4, 5]);
+    // (the first failure stops the pages still in flight, as in print)
+    const before = h.fake.calls.length;
+    const c = mount(h, complete({ maxRows: 1000 }));
+    await resolveAll(h);
+    const s2 = c.read() as PrintDatasetState;
+    expect([s2.status, s2.rows.length]).toEqual(["ready", 1000]);
+    expect(h.fake.calls.slice(before).some((x) => x.aborted)).toBe(false);
+  });
+
+  test("print has no retry", async () => {
+    const h = harness({ total: 1000 });
+    mount(h, request({ purpose: "print", maxRows: 250 }));
+    await failPages(h, [1]);
+    const calls = h.fake.calls.length;
+    mount(h, request({ purpose: "print", maxRows: 250 }));
+    await tick();
+    expect(h.fake.calls).toHaveLength(calls);
+  });
+});
+
+describe("the bulk fetch and a purpose change", () => {
+  test("screen and snapshot share one key, print does not", () => {
+    expect(bulkKey([complete()])).toBe(bulkKey([complete({ purpose: "snapshot" })]));
+    expect(bulkKey([request()])).toBe(bulkKey([request({ purpose: "snapshot" })]));
+    expect(bulkKey([complete()])).not.toBe(bulkKey([complete({ purpose: "print" })]));
+  });
+
+  test("screen -> snapshot mid-flight aborts nothing and fetches nothing again", async () => {
+    const h = harness({ total: 250 });
+    const bulk = bulkDatasets(h.store, [complete()]);
+    bulk.subscribe(() => {});
+    h.fake.calls[0]!.resolve();
+    await tick();
+    const calls = h.fake.calls.length;
+    bulk.setPurposes(["snapshot"]);
+    h.scheduler.flush();
+    await tick();
+    expect(h.fake.calls.some((c) => c.aborted)).toBe(false);
+    expect(h.fake.calls).toHaveLength(calls);
+    await resolveAll(h);
+    expect(bulk.getSnapshot().settled).toBe(true);
+    expect(h.fake.calls).toHaveLength(3);
   });
 });

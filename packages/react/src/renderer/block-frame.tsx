@@ -189,6 +189,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   const data = useDataset(request);
 
   const isAsync = isAsyncBlock(ctx.registry, node, data);
+  const slide = useContext(SlideScopeContext)?.(node);
   const inputs = settleInputs({
     block: b,
     datasetKey: request?.datasetKey,
@@ -199,6 +200,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     mode: ctx.mode,
     target: ctx.target,
     tier: ctx.tier,
+    slide,
   });
   const rawSettle = useBlockSettle(node.path, isAsync, inputs);
   const { attach, reportSettled } = useSettleMirror(rawSettle, isAsync, inputs);
@@ -227,7 +229,6 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     (names: readonly string[]) => setHiddenSeriesOf(b.id, names),
     [setHiddenSeriesOf, b.id],
   );
-  const slide = useContext(SlideScopeContext)?.(node);
   // oxlint-disable react/exhaustive-deps -- `width` is a fresh object per call; `widthKey` is its value
   const env = useMemo<BlockEnvironment>(
     () => ({

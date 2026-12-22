@@ -28,7 +28,9 @@
 //   pageSize rows and no page holds more; a page that breaks this fails, on screen, in print and in the
 //   CSV export alike.
 // - Failed pages are retried when the page NEWLY enters a consumer's window (scrolling back), on
-//   `retry()`, and when a consumer attaches. The same window asked again does not retry, so a
+//   `retry()`, and when a consumer attaches. A "full" group (a `complete` table on screen) lives as
+//   long as the screen: a consumer that attaches asks for its failed pages again (its state has no
+//   `retry()`). Print never retries. The same window asked again does not retry, so a
 //   failing resolver is not hammered by re-renders.
 import {
   applyTransform,
@@ -768,6 +770,7 @@ class Store implements DataStore {
       c.window = this.clampToTail(g, c.asked);
     }
     if (c.demand) {
+      if (c.kind === "full") this.dropFailed(g, c);
       this.pump(g, this.windowSet(c));
       this.notify(g);
     }
@@ -946,7 +949,7 @@ class Store implements DataStore {
         const w = this.windowIn(g, c);
         for (let p = w.first; p <= w.last; p++) out.add(p);
       } else {
-        // Print has no retry: a consumer whose pages include a failed one stays in error and
+        // No retry from here: a consumer whose pages include a failed one stays in error and
         // asks for nothing more; healthy consumers keep fetching what THEY need.
         if (!this.printHealthy(g, c)) continue;
         for (let p = 0, n = this.printNeed(c, g.total); p < n; p++) out.add(p);
@@ -983,6 +986,19 @@ class Store implements DataStore {
   /** Pages a print consumer needs: page 0 (the total) plus those covering its normalised maxRows. */
   private printNeed(c: Consumer, total: number | undefined): number {
     return Math.max(1, this.printPages(c, total));
+  }
+
+  /**
+   * Forgets the failed pages a "full" consumer needs, so that the next pump asks for them again.
+   * Removing them (not only restarting them) leaves the consumer healthy, so the pages that do not
+   * fit in one round of PRINT_FETCH_CONCURRENCY are asked for later instead of aborting the round.
+   */
+  private dropFailed(g: Group, c: Consumer): void {
+    const dropped: number[] = [];
+    const need = this.printNeed(c, g.total);
+    for (const [page, e] of g.entries) if (page < need && e.status === "failed") dropped.push(page);
+    for (const page of dropped) g.entries.delete(page);
+    if (dropped.length > 0) this.bump(g);
   }
 
   private printHealthy(g: Group, c: Consumer): boolean {

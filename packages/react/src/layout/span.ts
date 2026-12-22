@@ -1,7 +1,7 @@
 import type { Layout } from "@8sk-tty/distill-schema";
 import type { EffectiveMode, ResolveSpan, SpanWidth } from "../internal/contracts.ts";
 import { resolveLayout } from "../internal/resolve-layout.ts";
-import type { Tier } from "../types.ts";
+import type { Target, Tier } from "../types.ts";
 
 type GridWidth = Extract<SpanWidth, { kind: "grid" }>;
 type FlowWidth = Extract<SpanWidth, { kind: "flow" }>;
@@ -100,4 +100,20 @@ export function extentFor(layout: Layout | undefined, mode: EffectiveMode, tier:
   if (!hasExtent(mode, tier)) return NO_EXTENT;
   const { rowSpan, minHeight } = resolveLayout(layout, mode, tier);
   return { rowSpan: wholeIn(rowSpan, 1, 6, 1), minHeight: wholeIn(minHeight, 0, 1200, 0) };
+}
+
+/**
+ * The width a grid gives a cell's content. A span is a share of the grid it is in, so on printed
+ * slides, where a chart is drawn that many pixels wide, a grid inside a cell takes its share of
+ * the cell (rounded down, at least 1).
+ */
+export function nestedWidth(
+  parent: SpanWidth,
+  child: SpanWidth,
+  mode: EffectiveMode,
+  target: Target,
+): SpanWidth {
+  if (mode !== "slides" || target !== "print" || parent.kind !== "grid" || child.kind !== "grid")
+    return child;
+  return { kind: "grid", span: Math.max(1, Math.floor((parent.span * child.span) / 12)) };
 }

@@ -4,7 +4,8 @@
 // reads the rows from the shared cache.
 import type { DataRequest } from "../internal/contracts.ts";
 import type { DatasetState } from "../types.ts";
-import type { DataStore } from "./store.ts";
+import { consumerKey } from "./keys.ts";
+import type { DataStore, Purpose } from "./store.ts";
 
 export interface BulkDatasets {
   /** Every request has a state that is not "loading" (a failed table is settled: "error"). */
@@ -15,13 +16,27 @@ export interface BulkDatasets {
 
 export const NO_DATASETS: BulkDatasets = { settled: true, states: [] };
 
+/**
+ * The identity of a set of requests. `purpose` is left out unless `consumerKey` has it (print):
+ * a screen <-> snapshot switch must keep the consumers, or their pages in flight are aborted.
+ */
+export function bulkKey(requests: readonly DataRequest[]): string {
+  return JSON.stringify(requests.map(consumerKey));
+}
+
 export function bulkDatasets(store: DataStore, requests: readonly DataRequest[]) {
   const consumers = requests.map((request) => ({
     consumer: store.createConsumer(request),
     request,
   }));
   let last: BulkDatasets = NO_DATASETS;
+  let purposes: readonly Purpose[] = requests.map((r) => r.purpose);
   return {
+    /** The purposes now, in the order of the requests (same `bulkKey`, so same consumers). */
+    setPurposes(next: readonly Purpose[]): void {
+      purposes = next;
+      consumers.forEach(({ consumer }, i) => consumer.setPurpose(next[i]!));
+    },
     subscribe(listener: () => void): () => void {
       const offs = consumers.map(({ consumer }) => consumer.subscribe(listener));
       return () => {
@@ -30,8 +45,8 @@ export function bulkDatasets(store: DataStore, requests: readonly DataRequest[])
     },
     /** The same object until a state changes (`useSyncExternalStore`). */
     getSnapshot(): BulkDatasets {
-      const states = consumers.map(({ consumer, request }) =>
-        consumer.read(request.purpose, request.maxRows),
+      const states = consumers.map(({ consumer, request }, i) =>
+        consumer.read(purposes[i]!, request.maxRows),
       );
       if (states.length === last.states.length && states.every((s, i) => s === last.states[i]))
         return last;
