@@ -2,7 +2,7 @@
 // planner puts the selected candidate on the slide in the switch's place, so the switch container is
 // not mounted for it.
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useContext, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   currentCandidateText,
   isStaticOutput,
@@ -11,6 +11,7 @@ import {
 } from "../containers/switch-logic.ts";
 import { visibleNodes } from "../layout/visible.ts";
 import { useRenderContext } from "../renderer/context.ts";
+import { currentSlide, SlidesControllerContext } from "../renderer/slides-controller.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
 import { SWITCH_GAP_PX, SWITCH_SLOT_PX } from "./plan/constants.ts";
 
@@ -20,6 +21,8 @@ export interface UsedControl {
   path: string;
   id: string;
   candidate: string;
+  /** The slide number asked for when it was picked. */
+  asked: number;
   /** The control's slot, while the focus it had is still to be given to a new one. */
   focus?: Element;
   /** The deck has asked for the slide the control moved to. */
@@ -45,6 +48,7 @@ export function forgetUsedControl(deck: Element): void {
 /** Tabs or a select on screen, the 「表示中」 line in print, in a slot of the planned height. */
 function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactNode }): ReactNode {
   const ctx = useRenderContext();
+  const controller = useContext(SlidesControllerContext);
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const deck = slot.current?.closest(DECK);
@@ -85,6 +89,7 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
           path: node.path,
           id: block.id,
           candidate: id,
+          asked: controller?.slide ?? currentSlide(ctx.state.slide),
           focus: own.contains(document.activeElement) ? own : undefined,
           followed: false,
         });
