@@ -22,6 +22,15 @@ import { SWITCH_GAP_PX, SWITCH_SLOT_PX } from "./plan/constants.ts";
 const used = new WeakMap<Element, { path: string; element: Element }>();
 const DECK = "[data-distill-slides]";
 
+/**
+ * A use lasts for one replan: a new control has taken the focus by the time its slide calls this (a
+ * child's layout effects run first). Kept longer, it would take the focus on a later visit.
+ */
+export function forgetUsedControl(slide: Element): void {
+  const deck = slide.closest(DECK);
+  if (deck) used.delete(deck);
+}
+
 /** Tabs or a select on screen, the 「表示中」 line in print, in a slot of the planned height. */
 function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactNode }): ReactNode {
   const ctx = useRenderContext();

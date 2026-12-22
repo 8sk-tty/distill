@@ -170,3 +170,18 @@ test("nested switches draw the outer control on top", async ({ page }) => {
   expect(outer.y + outer.height).toBeLessThanOrEqual(inner.y);
   expect(inner.y + inner.height).toBeLessThanOrEqual(heading.y);
 });
+
+test("coming back to the slide later does not take the focus", async ({ page }) => {
+  await open(page, SECTIONS);
+  await setState(page, { switch: { sw: "short" } });
+  await expect(page.locator(DECK)).toHaveAttribute("data-distill-slides", "1");
+  const tab = page.locator(SLIDE).getByRole("tab", { name: "長い候補" });
+  await tab.focus();
+  await tab.press("Enter");
+  await expect(page.locator(DECK)).not.toHaveAttribute("data-distill-slides", "1");
+  await setState(page, { switch: { sw: "long" }, slide: 1 });
+  await expect(page.locator('[data-distill-slide="1"]')).toBeVisible();
+  await setState(page, { switch: { sw: "long" }, slide: 0 });
+  await expect(tab).toBeVisible();
+  await expect(tab).not.toBeFocused();
+});
