@@ -68,10 +68,10 @@
 // compares their text page by page. A sweep over filler lines moves the pair and the nested heading across the
 // bottom of page 1.
 //
-// The other sweeps (a block moved across the bottom of a page by 1 line of filler at a time) are each ONE document
-// of independent instances, every one starting a page of its own, printed once (twice when compared with the
-// document without the keep rules): see "Sweeps: many instances in ONE document" below. Printing one document per
-// filler length took minutes on the CI runner.
+// Every sweep (a block moved across the bottom of a page by 1 line of filler at a time), this one included, is ONE
+// document of independent instances, every one starting a page of its own, printed once (twice when compared with
+// the document without the keep rules): see "Sweeps: many instances in ONE document" below. Printing one document
+// per filler length took minutes on the CI runner.
 //
 // Headings are found by their title, never by their section number.
 import { readFileSync } from "node:fs";
@@ -1140,6 +1140,8 @@ const LEDGER_HEADER = "EntryTeamAmount";
 const LEDGER_ROWS = 48;
 const NOTE_LINE = /^Review note (\d{2}):/;
 const NOTES = 22;
+/** The longest filler of the sweep across the page bottom (one copy of the chapter per length, 0 included). */
+const FILL_MAX = 24;
 
 /** The lines of a page that are inside its content box (the chart plots are hidden or ignored, the rest is text). */
 const textLines = (p: PdfPage) => p.lines.filter((l) => l.y > 0 && l.y <= PAGE_STRIDE);
@@ -1406,39 +1408,72 @@ test.describe("one long section on the 3 print paths", () => {
   });
 });
 
+/** An id-suffixed copy of a node and its subtree, so that many copies can sit in one document. */
+const suffixIds = (node: unknown, suffix: string): unknown => {
+  const { id, children, ...rest } = node as { id: string; children?: unknown[] };
+  return {
+    ...rest,
+    id: `${id}-${suffix}`,
+    ...(children ? { children: children.map((child) => suffixIds(child, suffix)) } : {}),
+  };
+};
+
+/**
+ * The sample's chapter once per entry of `fills`, each with that many filler lines at its top. Each copy is a
+ * top-level section, so it starts a page by the default section breaks, and what one copy does never moves another.
+ * A copy ends with the nested section: the sweep asserts nothing about what follows it.
+ */
+function chapterSweep(fills: number[]) {
+  const sample = manySample();
+  const chapter = sample.root.children[0]!;
+  const nested = chapter.children.findIndex((c) => (c as { title?: string }).title === NESTED);
+  expect(nested, "the sample has the nested section").toBeGreaterThan(0);
+  const copies = fills.map((fill) => ({
+    ...chapter,
+    children: [...(fill > 0 ? [filler(fill)] : []), ...chapter.children.slice(0, nested + 1)],
+  }));
+  return {
+    ...sample,
+    root: { ...sample.root, children: copies.map((copy, i) => suffixIds(copy, tag(i))) },
+  };
+}
+
+/**
+ * The pages of each of the `count` copies of a `chapterSweep`: from the page of its chapter heading to the next
+ * copy's. A copy starts a page, so its pages read like the PDF of a document that held it alone.
+ */
+function chapterPages(pages: PdfPage[], count: number): PdfPage[][] {
+  const starts = headingLines(pages, CHAPTER).map((heading) => heading.page);
+  expect(starts, "one chapter heading per copy").toHaveLength(count);
+  expect(new Set(starts).size, `every copy starts a page of its own: ${starts}`).toBe(count);
+  return starts.map((start, i) => pages.slice(start, starts[i + 1] ?? pages.length));
+}
+
 test.describe("one long section moves its pair and its nested heading across a page bottom", () => {
   test("the pair stays whole and no heading ends a page at any position", async ({ page }) => {
-    // 25 sequential prints take ~45s: one explicit budget (not `test.slow()`, which `setTimeout` would override).
-    test.setTimeout(240_000);
-    const seen: {
-      fill: number;
-      pair: number;
-      nested: number;
-      introGap: number;
-      trendsGap: number;
-    }[] = [];
+    test.setTimeout(120_000);
     // About one text line per step, from the sample as it is to past the first page bottom.
-    for (let fill = 0; fill <= 24; fill++) {
-      const sample = manySample();
-      if (fill > 0) sample.root.children[0]!.children.unshift(filler(fill));
-      // Chart axis labels are left out, so they never count as body text under a heading.
-      await openDoc(page, sample, { mode: "report", target: "print" });
-      const pages = await printWithoutCharts(page);
+    const fills = range(0, FILL_MAX);
+    await openDoc(page, chapterSweep(fills), { mode: "report", target: "print" });
+    // Chart axis labels are left out, so they never count as body text under a heading.
+    const copies = chapterPages(await printWithoutCharts(page), fills.length);
 
+    const seen = copies.map((pages, i) => {
+      const fill = fills[i]!;
       expectHeadingsHaveTextBelow(pages, [CHAPTER, NESTED]);
       const pair = expectPairTogether(pages, `after ${fill} filler lines`);
 
       const intro = lineOf(pages, "ENDSUMMARY");
       const trends = lineOf(pages, "ENDTRENDS");
-      seen.push({
+      return {
         fill,
         pair,
         nested: headingPage(pages, NESTED),
         // Room left under the block before the moved element.
         introGap: pair > intro.page ? PAGE_STRIDE - intro.y : 0,
         trendsGap: headingPage(pages, NESTED) > trends.page ? PAGE_STRIDE - trends.y : 0,
-      });
-    }
+      };
+    });
 
     // Not vacuous: the fillers push the pair, and then the nested heading, over the page-1 bottom. A gap above 0
     // means the element went to the next page although the block before it ended on the page before.
