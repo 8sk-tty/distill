@@ -348,7 +348,8 @@ export function SlidesDeck(): ReactNode {
     else use.followed = true;
   }, [plan, index]);
   // Focus that a late re-plan took out of the deck with its element goes to the stage, so that the
-  // keys keep working. Focus that is anywhere else by now stays there.
+  // keys keep working. Focus that is anywhere else by now stays there. The document is asked, not the
+  // deck's shadow root: that one reads null for focus outside it. Focus lost in there reads as body.
   useIsomorphicLayoutEffect(() => {
     const { element, until } = held.current ?? {};
     const deck = root.current;
@@ -358,7 +359,7 @@ export function SlidesDeck(): ReactNode {
       return;
     }
     held.current = undefined;
-    const focused = scopeOf(deck).activeElement;
+    const focused = deck.ownerDocument.activeElement;
     if (focused && focused !== deck.ownerDocument.body) return;
     deck.querySelector<HTMLElement>("[data-distill-slide-box]")?.focus({ preventScroll: true });
   }, [plan, index]);
@@ -389,7 +390,6 @@ export function SlidesDeck(): ReactNode {
               r.key === `${r.width}:${blockReads(r.node, documentVersion, fonts, state)}`,
           )}
           numbers={sectionNumbers(document.root, mode, "wide")}
-          holdBefore={deadline.at}
           onBatch={onLate}
         />
       )}
