@@ -142,12 +142,12 @@ describe("a failed page of a complete request on screen", () => {
 
   test("is asked again on attach, also with more failed pages than run at once", async () => {
     const h = harness({ total: 1000 });
-    mount(h, complete({ maxRows: 1000 }));
+    mount(h, complete({ maxRows: Number.POSITIVE_INFINITY }));
     // page 0 tells the total; the others run four at a time and fail one by one
     await failPages(h, [1, 2, 3, 4, 5]);
     // (the first failure stops the pages still in flight, as in print)
     const before = h.fake.calls.length;
-    const c = mount(h, complete({ maxRows: 1000 }));
+    const c = mount(h, complete({ maxRows: Number.POSITIVE_INFINITY }));
     await resolveAll(h);
     const s2 = c.read() as PrintDatasetState;
     expect([s2.status, s2.rows.length]).toEqual(["ready", 1000]);
