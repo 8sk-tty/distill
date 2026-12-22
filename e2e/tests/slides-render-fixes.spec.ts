@@ -362,4 +362,6 @@ test("#11 retry on a slide table keeps keyboard focus and announces the result",
   await expect(slide.locator('[aria-live="polite"]').filter({ hasText: /\S/ })).toBeAttached();
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  // The resolver keeps failing: the second failure is announced too.
+  await expect(slide.locator('[aria-live="polite"]')).toHaveText("表示できませんでした");
 });
