@@ -51,6 +51,53 @@ export interface CartesianPlotProps {
   yAxisWidths: Partial<Record<AxisId, number>> | undefined;
 }
 
+/**
+ * The `<YAxis>` element of a value axis, with the document's bounds and label. Also the value axis of the scatter and
+ * waterfall plots (`adapters/`). A function that returns the element (not a component): Recharts reads its props.
+ */
+export function valueAxis(p: {
+  id: AxisId;
+  axis: NonNullable<SeriesPlan["axes"][AxisId]>;
+  axisFormat: ChartAdapterProps["axisFormat"];
+  formatNumber: ChartAdapterProps["formatNumber"];
+  themeColors: ChartAdapterProps["themeColors"];
+  /** Zoomed-out print only; automatic when absent. */
+  width?: number | undefined;
+}) {
+  const { id, axis, themeColors } = p;
+  const secondary = id === "secondary";
+  const axisFormat: Format | undefined = p.axisFormat[id];
+  return (
+    <YAxis
+      key={`y:${id}`}
+      yAxisId={id}
+      orientation={secondary ? "right" : "left"}
+      width={p.width ?? "auto"}
+      // The class on each label lets the print zoom correction measure this axis on its own (`yAxisClass`).
+      tick={{ fill: themeColors.mutedFg.color, fontSize: 12, className: yAxisClass(id) }}
+      tickLine={false}
+      axisLine={false}
+      domain={domainOf(axis)}
+      // One bound given: the domain is already round (`domainOf`), so the ticks are the round values inside it, not
+      // Recharts' outward rounding (which widens past the given bound).
+      {...(isOneSided(axis) ? { niceTicks: "none" as const } : {})}
+      // A bound that the document gave is the bound: data past it is clipped, not stretched to.
+      allowDataOverflow={axis.min !== undefined || axis.max !== undefined}
+      tickFormatter={(v: unknown) => p.formatNumber(typeof v === "number" ? v : null, axisFormat)}
+      {...(axis.label !== undefined
+        ? {
+            label: {
+              value: axis.label,
+              angle: secondary ? 90 : -90,
+              position: secondary ? "insideRight" : "insideLeft",
+              style: { fill: themeColors.mutedFg.color, fontSize: 12, textAnchor: "middle" },
+            } as const,
+          }
+        : {})}
+    />
+  );
+}
+
 export function CartesianPlot(p: CartesianPlotProps) {
   const { plan, marks, rows, tier, animate, themeColors } = p;
   const formatX = (v: unknown): string => p.x.format(v as Row[string]);
@@ -82,37 +129,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
   const yAxes = (["primary", "secondary"] as const).flatMap((id: AxisId) => {
     const axis = plan.axes[id];
     if (axis === undefined) return [];
-    const secondary = id === "secondary";
-    const axisFormat: Format | undefined = p.axisFormat[id];
-    return [
-      <YAxis
-        key={`y:${id}`}
-        yAxisId={id}
-        orientation={secondary ? "right" : "left"}
-        width={p.yAxisWidths?.[id] ?? "auto"}
-        // The class on each label lets the print zoom correction measure this axis on its own (`yAxisClass`).
-        tick={{ ...tick, className: yAxisClass(id) }}
-        tickLine={false}
-        axisLine={false}
-        domain={domainOf(axis)}
-        // One bound given: the domain is already round (`domainOf`), so the ticks are the round values inside it, not
-        // Recharts' outward rounding (which widens past the given bound).
-        {...(isOneSided(axis) ? { niceTicks: "none" as const } : {})}
-        // A bound that the document gave is the bound: data past it is clipped, not stretched to.
-        allowDataOverflow={axis.min !== undefined || axis.max !== undefined}
-        tickFormatter={(v: unknown) => p.formatNumber(typeof v === "number" ? v : null, axisFormat)}
-        {...(axis.label !== undefined
-          ? {
-              label: {
-                value: axis.label,
-                angle: secondary ? 90 : -90,
-                position: secondary ? "insideRight" : "insideLeft",
-                style: { fill: themeColors.mutedFg.color, fontSize: 12, textAnchor: "middle" },
-              } as const,
-            }
-          : {})}
-      />,
-    ];
+    return [valueAxis({ ...p, id, axis, width: p.yAxisWidths?.[id] })];
   });
 
   const seriesElements = plan.series.map((s) => {

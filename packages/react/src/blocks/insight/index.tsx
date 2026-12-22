@@ -85,7 +85,8 @@ function List({
   );
 }
 
-function Details({
+/** The two lists. The speaker notes of a slide show them without the summary (m4.md 3.5). */
+export function InsightDetails({
   highlights,
   concerns,
   messages,
@@ -277,7 +278,7 @@ export function InsightView({
       <div data-distill-settled="success">
         {badge}
         <Summary summary={summary} markdown={markdown} target={target} />
-        <Details
+        <InsightDetails
           highlights={highlights}
           concerns={concerns}
           messages={messages}
@@ -339,7 +340,7 @@ export function InsightView({
         {expanded && (
           <>
             {markdown && <Summary summary={summary} markdown target={target} />}
-            <Details
+            <InsightDetails
               highlights={highlights}
               concerns={concerns}
               messages={messages}

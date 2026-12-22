@@ -1,9 +1,10 @@
 /** R4 (rev 3 M1): the one owner of a table's effective sort, including the group prefix. */
 import { describe, expect, test } from "bun:test";
-import type { OkBlockNode } from "@8sk-tty/distill-schema";
+import type { OkBlockNode, Row } from "@8sk-tty/distill-schema";
 import { joinEffectiveSort, resolveEffectiveSort } from "../src/data/sort.ts";
 import { nextSort } from "../src/blocks/table/logic.ts";
-import type { SortSpec } from "../src/types.ts";
+import type { InlineDatasetState, SortSpec } from "../src/types.ts";
+import { harness, inlineEntry, request } from "./data-helpers.ts";
 
 type AnyBlock = OkBlockNode["block"];
 
@@ -257,5 +258,91 @@ describe("resolveEffectiveSort: other blocks and defaults", () => {
     const state = [asc("note"), asc("amount")];
     resolveEffectiveSort(table({ columns: ["amount"] }), cols, state, "inline");
     expect(state).toEqual([asc("note"), asc("amount")]);
+  });
+});
+
+describe("resolveEffectiveSort: sparkline sources are hidden columns", () => {
+  const spark = { key: "trend", columns: ["month", "amount"] };
+  const sorted = (props: Record<string, unknown>, kind: "inline" | "url" = "inline") =>
+    resolveEffectiveSort(
+      table({ sparklines: [spark], ...props }),
+      kind === "url" ? [] : cols,
+      [asc("amount"), asc("trend"), asc("region")],
+      kind,
+    ).user;
+
+  test("without props.columns a source column takes no sort", () => {
+    expect(sorted({})).toEqual([asc("region")]);
+  });
+  test("props.columns that empties falls back to the same columns", () => {
+    expect(sorted({ columns: ["nope"] })).toEqual([asc("region")]);
+  });
+  test("a source column that props.columns lists is shown and sortable", () => {
+    expect(sorted({ columns: ["amount", "trend"] })).toEqual([asc("amount")]);
+  });
+  test("props.columns with sparklines only leaves nothing to sort", () => {
+    expect(sorted({ columns: ["trend"] })).toEqual([]);
+  });
+  test("a sparkline of a url dataset takes no sort", () => {
+    expect(sorted({ columns: ["region", "trend"] }, "url")).toEqual([asc("region")]);
+  });
+});
+
+describe("transform.sort on a hidden sparkline source keeps ordering the rows", () => {
+  const spark = { key: "trend", columns: ["m1", "m2"] };
+  const columns = [
+    { key: "id", label: "id", type: "string" as const },
+    { key: "team", label: "team", type: "string" as const },
+    { key: "m1", label: "m1", type: "number" as const },
+    { key: "m2", label: "m2", type: "number" as const },
+  ];
+  // Ordered by m1 then id: b d a c. Ordered by id alone: a b c d. m1 ties inside (b, d) and (a, c).
+  const rows: Row[] = [
+    { id: "c", team: "x", m1: 2, m2: 0 },
+    { id: "a", team: "y", m1: 2, m2: 0 },
+    { id: "d", team: "x", m1: 1, m2: 0 },
+    { id: "b", team: "y", m1: 1, m2: 0 },
+  ];
+  const both = [asc("m1"), asc("id")];
+  const read = (
+    transform: Record<string, unknown>,
+    props: Record<string, unknown> = {},
+    state?: SortSpec[],
+  ) => {
+    const block = table({ sparklines: [spark], ...props }, { transform });
+    const { prefix, user } = resolveEffectiveSort(block, columns, state, "inline");
+    const h = harness({ datasets: { d: inlineEntry(rows, columns) } });
+    const data = h.store
+      .createConsumer(
+        request({
+          datasetKey: "d",
+          sort: user,
+          sortPrefix: prefix,
+          transform: transform as NonNullable<ReturnType<typeof request>["transform"]>,
+        }),
+      )
+      .read() as InlineDatasetState;
+    return { user, ids: data.rows.map((r) => r.id).join("") };
+  };
+
+  test("a single hidden key orders the rows", () => {
+    expect(read({ sort: [asc("m1")] }).ids).toBe("dbca");
+  });
+  test("a hidden first key stays primary over a visible second key", () => {
+    expect(read({ sort: both }).ids).toBe("bdac");
+  });
+  test("with props.columns that leaves the source out", () => {
+    expect(read({ sort: both }, { columns: ["id", "trend"] }).ids).toBe("bdac");
+  });
+  test("with limit", () => {
+    expect(read({ sort: both, limit: 3 }).ids).toBe("bda");
+  });
+  test("with groupBy: the group first, then the hidden key, then the visible one", () => {
+    // team x: d(1) c(2); team y: b(1) a(2)
+    expect(read({ sort: both }, { groupBy: { field: "team" } }).ids).toBe("dcba");
+  });
+  test("defaultSort and the user sort still drop the hidden column", () => {
+    expect(read({}, { defaultSort: both }).user).toEqual([asc("id")]);
+    expect(read({ sort: both }, {}, both).user).toEqual([asc("id")]);
   });
 });
