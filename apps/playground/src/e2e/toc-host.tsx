@@ -28,7 +28,7 @@ const blocks = [
   defineBlock({
     name: "e2e-total",
     props: z.object({ total: z.bigint() }),
-    component: ({ props }) => <p>Total {String(props.total)}</p>,
+    component: () => <p>Total</p>,
   }),
 ];
 
@@ -72,7 +72,7 @@ second.root.children.splice(3, 0, {
   type: "section",
   title: "Other",
   children: [filler("in-other")],
-});
+} as never);
 let allowed = false;
 let stamp = 0;
 
