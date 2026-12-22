@@ -26,14 +26,17 @@ export interface KeyContext {
   editable: boolean;
   /** Focus is on a control that Space activates. */
   interactive: boolean;
-  /** Focus is in a row of tabs (a switch on a slide): every key but Esc belongs to it. */
+  /** Focus is in a row of tabs (a switch on a slide): the keys the tabs use belong to it. */
   tablist: boolean;
 }
 
-// The form's buttons count too: a move from them would drop the draft.
+// The form's buttons count too: keys inside an open form belong to it, changed or not.
 const EDITABLE =
   'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-distill-edit-form]';
 const INTERACTIVE = 'button, a[href], summary, [role="button"], [role="menuitem"], [role="radio"]';
+
+// The keys a row of tabs moves with (ui/choice-keys.ts), and Space, which its buttons take.
+const TAB_KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End", " "]);
 
 export function keyContext(element: Pick<Element, "closest"> | null): KeyContext {
   return {
@@ -58,7 +61,7 @@ const TOGGLES: Record<string, KeyAction> = { f: "present", g: "overview", n: "no
 export function keyAction(event: KeyInput, context: KeyContext): KeyAction | undefined {
   if (event.defaultPrevented || event.isComposing || context.editable) return undefined;
   if (event.ctrlKey || event.metaKey || event.altKey) return undefined;
-  if (context.tablist && event.key !== "Escape") return undefined;
+  if (context.tablist && TAB_KEYS.has(event.key)) return undefined;
   if (event.key === " ") {
     if (context.interactive) return undefined;
     return event.shiftKey ? "prev" : "next";
