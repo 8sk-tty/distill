@@ -402,6 +402,43 @@ test.describe("labels stay readable", () => {
     expect(clipped).toBe(0);
   });
 
+  for (const [name, items] of [
+    ["a null category", ["A", null, "C", "D"]],
+    ["a null and a repeated category", ["A", null, "B", "A"]],
+  ] as const) {
+    test(`waterfall numbers and annotations stand over their bars with ${name}`, async ({
+      page,
+    }) => {
+      const change = [100, 50, -30, 20];
+      const b = await openOne(page, {
+        columns: { item: ["string", "Item"], change: ["number", "Change"] },
+        rows: items.map((item, i) => ({ item, change: change[i]! })),
+        props: {
+          chartType: "waterfall",
+          x: "item",
+          series: [{ field: "change" }],
+          annotations: [{ x: "C", series: "change", text: "Note" }].map((a) => ({
+            ...a,
+            x: items[2]!,
+          })),
+        },
+      });
+      const bars = await boxes(b.locator("[data-distill-waterfall-step] rect"));
+      // A repeated category gives every row its own slot, the null one too; otherwise a null row has none.
+      expect(bars.length).toBeGreaterThanOrEqual(3);
+      const centres = (all: { left: number; right: number }[]) =>
+        all.map((r) => (r.left + r.right) / 2).sort((a, c) => a - c);
+      const values = await boxes(b.locator("[data-distill-waterfall-value]"));
+      expect(values).toHaveLength(bars.length);
+      const want = centres(bars);
+      for (const [i, x] of centres(values).entries())
+        expect(Math.abs(x - want[i]!)).toBeLessThanOrEqual(1);
+      // The annotation is on the third row, which is the last drawn bar but one.
+      const [dot] = await boxes(b.locator("[data-distill-chart-annotation] circle"));
+      expect(Math.abs((dot!.left + dot!.right) / 2 - want.at(-2)!)).toBeLessThanOrEqual(1);
+    });
+  }
+
   const grid = (rowNames: string[], value: (x: number, y: number) => number, columns = 24) => ({
     columns: {
       col: ["string", "Col"] as ["string", string],
@@ -430,6 +467,45 @@ test.describe("labels stay readable", () => {
     );
     expect(spill).toBe(0);
   });
+
+  test("a heatmap value that fits its cell is written, inside it", async ({ page }) => {
+    const b = await openOne(
+      page,
+      grid(["Mon", "Tue"], (x) => (x % 2 ? 1250 : -4.2), 34),
+    );
+    await expect(b.locator(CELL)).toHaveCount(68);
+    const cells = await b.locator(CELL).evaluateAll((all) =>
+      all.map((c) => ({
+        cell: c.querySelector("rect")!.getBoundingClientRect().width,
+        text: c.querySelector("text")?.getBoundingClientRect().width,
+      })),
+    );
+    expect(cells[0]!.cell).toBeLessThan(38);
+    expect(cells.filter((c) => c.text === undefined)).toEqual([]);
+    expect(cells.filter((c) => c.text! > c.cell)).toEqual([]);
+  });
+
+  for (const width of [1280, 390]) {
+    test(`a heatmap with many rows grows until each is 24px high (${width})`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const names = Array.from({ length: 40 }, (_, i) => `Store ${i + 1}`);
+      await serveChart(
+        page,
+        grid(names, (x, y) => x + y),
+      );
+      await page.goto(`${e2eUrl("one", { width })}&docUrl=${encodeURIComponent(CHART_URL)}`);
+      const b = await settled(page, "one");
+      const [cell] = await boxes(b.locator(`${CELL} rect:first-child`).first());
+      // The drawn rect leaves a gap inside its 24px row.
+      expect(cell!.bottom - cell!.top).toBeGreaterThanOrEqual(22);
+      const svg = (await b.locator("svg.recharts-surface").boundingBox())!;
+      expect(svg.height).toBeGreaterThanOrEqual(40 * 24);
+      const scrolled = await b
+        .locator("[data-distill-chart-scroller]")
+        .evaluateAll((els) => els.filter((el) => el.scrollHeight > el.clientHeight).length);
+      expect(scrolled).toBe(0);
+    });
+  }
 
   test("the row labels of a heatmap with many rows do not overlap", async ({ page }) => {
     const names = Array.from({ length: 40 }, (_, i) => `Store ${i + 1}`);

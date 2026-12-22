@@ -233,6 +233,19 @@ const withinBounds = (axis: AxisPlan, value: number): boolean =>
   (axis.min === undefined || value >= axis.min) && (axis.max === undefined || value <= axis.max);
 
 /**
+ * `withinBounds` for a value that was added up: float noise (0.1 + 0.2 against a max of 0.3) is not
+ * outside. The tolerance is relative to `scale`, the size of the numbers that made the value, so a sum
+ * that should be 0 still counts as 0. Nothing is rounded.
+ */
+const withinSummedBounds = (axis: AxisPlan, value: number, scale: number): boolean => {
+  const slack = (bound: number) => 1e-9 * Math.max(Math.abs(bound), scale);
+  return (
+    (axis.min === undefined || value >= axis.min - slack(axis.min)) &&
+    (axis.max === undefined || value <= axis.max + slack(axis.max))
+  );
+};
+
+/**
  * Which reference lines and annotations are drawn. A line or an annotation point outside an explicit min / max (an
  * axis with no bound on that side follows the data and the lines, so it never skips), on an axis that is not drawn,
  * or on an x that no row has is skipped without a warning (the author set the range). An annotation that matches no
@@ -301,6 +314,7 @@ export function planMarks(input: {
     if (target.hidden) return; // switched off: not in the picture, and nothing is wrong with it
     // The mark sits on the top of what is drawn for the series: a stack adds up the drawn series up to it.
     let y = own;
+    let scale = Math.abs(own);
     if (target.stackGroup !== undefined) {
       y = 0;
       for (const s of series.series) {
@@ -311,12 +325,14 @@ export function planMarks(input: {
     }
     if (cp.chartType === "waterfall") {
       const values = rows.map((r) => toFiniteNumber(r[target.field]) ?? null);
-      const step = waterfallSteps(values, totals)[rows.indexOf(row)];
+      const steps = waterfallSteps(values, totals);
+      const step = steps[rows.indexOf(row)];
       if (step !== undefined) y = Math.max(step.start, step.end);
+      scale = Math.max(...steps.map((s) => Math.abs(s?.end ?? 0)));
     }
     // An explicit bound clips the axis, so a point outside it would be drawn over the legend or the title.
     const axis = series.axes[target.axis];
-    if (axis !== undefined && !withinBounds(axis, y)) return;
+    if (axis !== undefined && !withinSummedBounds(axis, y, scale)) return;
     annotations.push({
       n: annotations.length + 1,
       index,

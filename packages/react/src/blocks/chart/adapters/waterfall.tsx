@@ -9,6 +9,7 @@ import {
   CartesianGrid,
   DefaultZIndexes,
   usePlotArea,
+  useXAxisScale,
   useYAxisScale,
   XAxis,
   ZIndexLayer,
@@ -79,7 +80,20 @@ function Step({
   );
 }
 
-/** The numbers above the bars and the annotations on them, placed by category slot and axis value. */
+/**
+ * The places of the rows on the category axis, as Recharts lays it out: a row with a null category has none.
+ * With a repeated category the axis goes by row instead, so every row, a null one too, has its own place.
+ * `values` is what the axis scale takes for each row, `positions` the row's place among the `count` places.
+ */
+function categoryPlaces(data: readonly Datum[]) {
+  const named = data.map((d) => d.at).filter((at) => at !== null && at !== undefined);
+  const byRow = new Set(named).size < named.length;
+  const positions = data.map((d, i) => (byRow ? i : named.indexOf(d.at as (typeof named)[number])));
+  const values = data.map((d, i) => (byRow ? i : d.at));
+  return { count: byRow ? data.length : named.length, positions, values };
+}
+
+/** The numbers above the bars and the annotations on them, placed by the two axis scales. */
 function AboveBars({
   p,
   data,
@@ -97,12 +111,17 @@ function AboveBars({
 }) {
   const plot = usePlotArea();
   const scale = useYAxisScale(axisId);
-  if (plot === undefined || scale === undefined) return null;
+  const xScale = useXAxisScale();
+  if (plot === undefined || scale === undefined || xScale === undefined) return null;
   const { themeColors, marks } = p;
   // A label is centred on its bar: wider than the category slot, it would run into the neighbours' (the tooltip
   // still has it).
-  const slot = plot.width / data.length;
-  const centre = (i: number) => plot.x + (i + 0.5) * slot;
+  const places = categoryPlaces(data);
+  const slot = plot.width / Math.max(1, places.count);
+  const centre = (i: number) =>
+    (places.positions[i] ?? -1) < 0
+      ? undefined
+      : xScale(places.values[i] as string | number, { position: "middle" });
   const placed = data.map((d) =>
     d.kind === undefined ? undefined : waterfallPlacement(d, bounds, slot),
   );
@@ -110,15 +129,16 @@ function AboveBars({
     <ZIndexLayer zIndex={DefaultZIndexes.label}>
       {placed.map((label, i) => {
         const y = label?.at === undefined ? undefined : scale(label.at);
-        if (label === undefined || y === undefined) return null;
+        const x = centre(i);
+        if (label === undefined || x === undefined || y === undefined) return null;
         const text = {
-          x: centre(i),
+          x,
           textAnchor: "middle",
           fontSize: WATERFALL_FONT_SIZE,
           ...halo(themeColors),
         } as const;
         return (
-          // oxlint-disable-next-line react/no-array-index-key -- one bar per row, in row order
+          // oxlint-disable-next-line react/no-array-index-key -- one label group per row, in row order
           <g key={i}>
             {label.value !== undefined && (
               <text {...text} data-distill-waterfall-value="" y={y - 4} fill={themeColors.fg.color}>
@@ -141,16 +161,15 @@ function AboveBars({
       {notes.map((a) => {
         const i = data.findIndex((d) => String(d.at) === String(a.x));
         const y = a.y === undefined ? undefined : scale(a.y);
-        if (i < 0 || y === undefined) return null;
+        const x = i < 0 ? undefined : centre(i);
+        if (x === undefined || y === undefined) return null;
         const Mark = pointShape({
           text: marks.numbered ? undefined : a.text,
           n: a.n,
           anchor: anchorOf(a.x),
           colors: themeColors,
         });
-        return (
-          <g key={`note:${a.index}`}>{Mark({ cx: centre(i), cy: y - (placed[i]?.lift ?? 0) })}</g>
-        );
+        return <g key={`note:${a.index}`}>{Mark({ cx: x, cy: y - (placed[i]?.lift ?? 0) })}</g>;
       })}
     </ZIndexLayer>
   );
@@ -176,9 +195,10 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
   const onBar = marks.annotations.filter((n) => n.series !== undefined && n.y !== undefined);
   const onCategory = marks.annotations.filter((n) => !onBar.includes(n));
   const anchorOf = (x: string | number): TextAnchor => {
-    const at = data.findIndex((d) => String(d.at) === String(x));
-    if (data.length < 2 || at < 0) return "middle";
-    return at === 0 ? "start" : at === data.length - 1 ? "end" : "middle";
+    const places = categoryPlaces(data);
+    const at = places.positions[data.findIndex((d) => String(d.at) === String(x))] ?? -1;
+    if (places.count < 2 || at < 0) return "middle";
+    return at === 0 ? "start" : at === places.count - 1 ? "end" : "middle";
   };
   const formatX = (v: unknown): string => p.x.format(v as Row[string]);
   const axisId = marks.anchorAxis;

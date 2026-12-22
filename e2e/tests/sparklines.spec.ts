@@ -198,3 +198,59 @@ test("narrow screen: cards show `label: figure` and pass axe", async ({ page }) 
   await expect(figures(card)).toHaveCount(2);
   expect(await axe(page, "wide-table")).toEqual([]);
 });
+
+// A table in a printed horizontal stack is narrower than a flow half: its column widths follow the real width.
+const inStack = (count: number, wrap: (node: object, i: number) => object, layout?: object) => {
+  const doc = structuredClone(WIDE_DOC);
+  const table = doc.root.children[0]!;
+  Object.assign(table.props, { columns: ["name", "c1", "c2", "c3", "trend"] });
+  const children = Array.from({ length: count }, (_, i) =>
+    wrap({ ...table, id: i === 0 ? table.id : `table-${i}` }, i),
+  );
+  const stack = { id: "row", type: "stack", props: { direction: "horizontal" }, children };
+  if (layout) Object.assign(stack, { layout });
+  return { ...doc, root: { ...doc.root, children: [stack] } } as unknown as typeof WIDE_DOC;
+};
+const column = (i: number, children: object[]) => ({
+  id: `col-${i}`,
+  type: "stack",
+  props: { direction: "vertical" },
+  children,
+});
+const chartOf = (i: number) => ({
+  id: `chart-${i}`,
+  type: "chart",
+  dataset: "wide",
+  props: { chartType: "bar", x: "name", series: [{ field: "c1" }] },
+});
+
+for (const [name, doc] of [
+  ["a 3-stack", inStack(3, (node) => node)],
+  ["a 2-stack inside a half cell", inStack(2, (node) => node, HALF)],
+  ["vertical stacks inside a 3-stack", inStack(3, (node, i) => column(i, [node]))],
+  [
+    "columns with a chart and a table in a 3-stack",
+    inStack(3, (node, i) => column(i, [chartOf(i), node])),
+  ],
+] as const) {
+  test(`print, ${name}: the column widths fit the table's real width`, async ({ page }) => {
+    await page.setViewportSize({ width: PAGE_WIDTH, height: 1000 });
+    await page.emulateMedia({ media: "print" });
+    await openWide(page, { target: "print" }, doc);
+    const table = block(page, "wide-table");
+    await expectShrunkFigures(table);
+    // Layout widths (offsetWidth), so that the zoom of a column with a chart does not enter.
+    const frame = await table.evaluate((el) => (el as HTMLElement).offsetWidth);
+    const { own, cells } = await table.locator("table[data-distill-table]").evaluate((el) => ({
+      own: (el as HTMLElement).offsetWidth,
+      cells: [...el.querySelectorAll("thead th")].map((c) => (c as HTMLElement).offsetWidth),
+    }));
+    expect(own).toBeLessThanOrEqual(frame + 1);
+    // A column with a chart is laid out at the half width and zoomed: there the figure keeps its 120px column.
+    if (name.includes("chart")) expect(cells.at(-1)).toBe(120);
+    // Data columns keep the narrowest width the library gives one (48px), or an equal share of a smaller table.
+    expect(Math.min(...cells)).toBeGreaterThanOrEqual(
+      Math.min(Math.floor(own / cells.length), 48) - 1,
+    );
+  });
+}

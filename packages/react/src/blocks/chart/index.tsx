@@ -20,7 +20,7 @@ import type {
   ResolvedField,
 } from "./adapter.ts";
 import { AdapterBoundary } from "./adapter-boundary.tsx";
-import { heatmapGrid, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
+import { heatmapGrid, heatmapMinHeight, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
 import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
 import { funnelSkippedDiagnostic } from "./adapters/models.ts";
 import { AnnotationList } from "./annotation-list.tsx";
@@ -317,16 +317,19 @@ export function Chart(props: BlockComponentProps<unknown>) {
   );
   // oxlint-enable react/exhaustive-deps, react/use-memo
 
-  // A heatmap does not shrink its cells below `CELL_MIN`: on screen its figure gets this width and scrolls.
+  // A heatmap does not shrink its cells below `CELL_MIN`: on screen its figure gets this width and scrolls,
+  // and outside slides it grows to hold its rows.
   const rowField = cp.chartType === "heatmap" ? extra["y"] : undefined;
   const valueKey = cp.series[0]?.field;
   let minWidth: number | undefined;
+  let drawHeight = screenHeight;
   if (printSize === undefined && rowField !== undefined && valueKey !== undefined) {
     const grid = heatmapGrid(sourceRows, cp.x, rowField.key, valueKey);
     minWidth = heatmapMinWidth(
       grid.xs.length,
       grid.ys.map((v) => rowField.format(v)),
     );
+    if (mode !== "slides") drawHeight = Math.max(screenHeight, heatmapMinHeight(grid.ys.length));
   }
 
   // Size: print has its own from the start; on screen the drawing region is measured, and nothing is drawn before.
@@ -336,7 +339,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const assigned = JSON.stringify([
     width.kind,
     width.kind === "flow" ? width.width : width.span,
-    screenHeight,
+    drawHeight,
     slide?.width,
     minWidth,
   ]);
@@ -636,7 +639,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       </div>
     );
   } else if (decision.view === "loading" || waitingForMotion) {
-    body = <Skeleton height={printSize?.height ?? screenHeight} />;
+    body = <Skeleton height={printSize?.height ?? drawHeight} />;
   } else {
     const placement = legendPlacement(tier);
     const c = cp.centerValue;
@@ -650,7 +653,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         label={figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)}
         describedBy={describedBy}
         printSize={printSize}
-        screenHeight={screenHeight}
+        screenHeight={drawHeight}
         minWidth={minWidth}
         measureRef={setMeasureElement}
       >

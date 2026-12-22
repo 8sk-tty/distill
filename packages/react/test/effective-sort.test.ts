@@ -259,3 +259,30 @@ describe("resolveEffectiveSort: other blocks and defaults", () => {
     expect(state).toEqual([asc("note"), asc("amount")]);
   });
 });
+
+describe("resolveEffectiveSort: sparkline sources are hidden columns", () => {
+  const spark = { key: "trend", columns: ["month", "amount"] };
+  const sorted = (props: Record<string, unknown>, kind: "inline" | "url" = "inline") =>
+    resolveEffectiveSort(
+      table({ sparklines: [spark], ...props }),
+      kind === "url" ? [] : cols,
+      [asc("amount"), asc("trend"), asc("region")],
+      kind,
+    ).user;
+
+  test("without props.columns a source column takes no sort", () => {
+    expect(sorted({})).toEqual([asc("region")]);
+  });
+  test("props.columns that empties falls back to the same columns", () => {
+    expect(sorted({ columns: ["nope"] })).toEqual([asc("region")]);
+  });
+  test("a source column that props.columns lists is shown and sortable", () => {
+    expect(sorted({ columns: ["amount", "trend"] })).toEqual([asc("amount")]);
+  });
+  test("props.columns with sparklines only leaves nothing to sort", () => {
+    expect(sorted({ columns: ["trend"] })).toEqual([]);
+  });
+  test("a sparkline of a url dataset takes no sort", () => {
+    expect(sorted({ columns: ["region", "trend"] }, "url")).toEqual([asc("region")]);
+  });
+});

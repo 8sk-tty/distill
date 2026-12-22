@@ -1,0 +1,88 @@
+// The heatmap's text and height rules (m4.md 3.9): a value or a row name that fits is written whole, and on screen the
+// chart grows until every row is at least as high as a cell may be.
+import { describe, expect, test } from "bun:test";
+import * as heat from "../src/blocks/chart/adapters/heatmap-logic.ts";
+import { readChartProps, toChartRows } from "../src/blocks/chart/logic.ts";
+import { planMarks, planSeries } from "../src/blocks/chart/plan.ts";
+import { renderChart, type RenderChartOptions } from "./chart-render-helper.tsx";
+
+describe("heatmap text fit", () => {
+  test.each([
+    ["12.5", 28],
+    ["-4.2", 28],
+    ["1,250", 32],
+    ["12,500", 40],
+  ])("%s is written in a cell %i px wide", (text, width) => {
+    expect(heat.cellLabelShown(text, width, 30)).toBe(true);
+  });
+  test.each([
+    ["1,250", 28],
+    ["1,250,000", 50],
+    ["100%", 28],
+    ["WWWW", 40],
+    ["水曜日", 30],
+  ])("%s is left out of a cell %i px wide", (text, width) => {
+    expect(heat.cellLabelShown(text, width, 30)).toBe(false);
+  });
+  test("a printed row name that fits its share of a half-width chart is whole", () => {
+    for (const name of ["Fulfillment (EU)", "2025 Q3 (final)", "little list, list"])
+      expect(heat.fitRowLabel(name, 343)).toBe(name);
+  });
+  test("a name that does not fit is still cut, full-width characters included", () => {
+    for (const name of ["Manufacturing Warehouse West", "東京都千代田区丸の内一丁目"])
+      expect(heat.fitRowLabel(name, 343).endsWith("…")).toBe(true);
+  });
+});
+
+const columns = [
+  { key: "day", label: "day", type: "string" },
+  { key: "team", label: "team", type: "string" },
+  { key: "n", label: "n", type: "number" },
+];
+const minHeight = (rows: number, extra: Partial<RenderChartOptions> = {}) => {
+  const html = renderChart({
+    props: { chartType: "heatmap", x: "day", y: "team", series: [{ field: "n" }] },
+    columns,
+    rows: Array.from({ length: rows }, (_, i) => ({ day: "Mon", team: `t${i}`, n: i })),
+    ...extra,
+  });
+  return Number(/min-height:(\d+)px/.exec(html)?.[1] ?? Number.NaN);
+};
+
+describe("heatmap screen height", () => {
+  test("few rows keep the height the chart has anyway", () => {
+    expect(minHeight(5)).toBe(minHeight(1));
+  });
+  test("40 rows are each at least 24 px high, on top of what is not cell area", () => {
+    expect(minHeight(40)).toBe(40 * 24 + 34);
+  });
+  test("slides keep their height", () => {
+    expect(minHeight(40, { mode: "slides" })).toBe(minHeight(5, { mode: "slides" }));
+  });
+});
+
+describe("annotation bounds check with float noise", () => {
+  const drawn = (values: number[], bound: { min?: number; max?: number }) => {
+    const cp = readChartProps({
+      x: "x",
+      chartType: "waterfall",
+      series: [{ field: "v" }],
+      axes: { primary: bound },
+      annotations: [{ x: String(values.length - 1), series: "v", text: "t" }],
+    });
+    const rows = values.map((v, i) => ({ x: String(i), v }));
+    return planMarks({
+      cp,
+      series: planSeries({ cp, hidden: [], columns: [] }),
+      rows: toChartRows(rows, "x", ["v"]),
+    }).annotations.length;
+  };
+  test("0.1 + 0.2 is inside max 0.3", () => expect(drawn([0.1, 0.2], { max: 0.3 })).toBe(1));
+  test("0.1 + 0.7 is inside min 0.8", () => expect(drawn([0.1, 0.7], { min: 0.8 })).toBe(1));
+  test("a bar ending at zero is inside max 0", () =>
+    expect(drawn([-0.3, 0.1, 0.2], { max: 0 })).toBe(1));
+  test("a value really above the max stays out", () =>
+    expect(drawn([0.1, 0.200001], { max: 0.3 })).toBe(0));
+  test("a value really below the min stays out", () =>
+    expect(drawn([0.1, 0.699999], { min: 0.8 })).toBe(0));
+});

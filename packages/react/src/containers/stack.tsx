@@ -6,9 +6,10 @@
  * the descendants.
  */
 import type { BlockNode } from "@8sk-tty/distill-schema";
-import type { CSSProperties } from "react";
+import { useContext, type CSSProperties } from "react";
 import type { ContainerComponentProps, SpanWidth } from "../internal/contracts.ts";
 import { CONTENT_WIDTH_PX, HALF_WIDTH_PX } from "../internal/geometry.ts";
+import { PrintColumnWidth } from "../internal/print-width.ts";
 import { FLOW_HALF, resolveSpan } from "../layout/span.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
@@ -49,6 +50,18 @@ function containsChart(node: BlockNode): boolean {
   return node.status === "ok" && (node.block.type === "chart" || node.children.some(containsChart));
 }
 
+/** The width of one of `count` equal columns in `available` px. */
+const columnWidth = (available: number, count: number, gap: number): number =>
+  Math.floor((available - gap * (count - 1)) / count);
+
+/** The printed width of a row's columns; `inherited` is what an outer stack left, when it narrowed this one. */
+function printColumn(own: SpanWidth, count: number, gap: number, inherited: number | undefined) {
+  if (count < 2) return inherited;
+  const half = own.kind === "flow" ? own.width === "half" : own.span <= 6;
+  const available = half ? HALF_WIDTH_PX : CONTENT_WIDTH_PX;
+  return columnWidth(Math.min(available, inherited ?? available), count, gap);
+}
+
 /**
  * Print charts have a fixed pixel size, `half` being the smallest. In a column narrower than that,
  * the content is laid out at the half width and zoomed down to fit.
@@ -56,7 +69,7 @@ function containsChart(node: BlockNode): boolean {
 function printFit(own: SpanWidth, count: number, gap: number): CSSProperties | undefined {
   const half = own.kind === "flow" ? own.width === "half" : own.span <= 6;
   const available = half ? HALF_WIDTH_PX : CONTENT_WIDTH_PX;
-  const column = Math.floor((available - gap * (count - 1)) / count);
+  const column = columnWidth(available, count, gap);
   if (count < 2 || column >= HALF_WIDTH_PX) return undefined;
   return { width: HALF_WIDTH_PX, zoom: column / HALF_WIDTH_PX };
 }
@@ -68,6 +81,7 @@ export function Stack({
 }: ContainerComponentProps<StackProps | undefined>) {
   const ctx = useRenderContext();
   const { width } = useBlockEnvironment();
+  const inherited = useContext(PrintColumnWidth);
   const isFlow = ctx.mode === "report" || ctx.tier === "print";
   const { direction = "vertical", gap = "md", align = "stretch" } = block.props ?? {};
   // A horizontal stack draws no page break, also when the narrow tier shows it as a column: print
@@ -83,10 +97,14 @@ export function Stack({
   const row = direction === "horizontal" && ctx.tier !== "narrow";
   const exact = ctx.mode === "slides" && ctx.target === "print";
   const childWidth = row ? rowWidth(width, shown.length, exact) : width;
-  const fit =
-    row && ctx.target === "print" && ctx.mode !== "slides"
-      ? printFit(width, shown.length, GAP_PX[gap])
-      : undefined;
+  const printed = ctx.target === "print" && ctx.mode !== "slides";
+  const fit = row && printed ? printFit(width, shown.length, GAP_PX[gap]) : undefined;
+  // What a table in a child may take on paper: a column of a row, else what this stack was left.
+  const column = !printed
+    ? undefined
+    : row
+      ? printColumn(width, shown.length, GAP_PX[gap], inherited)
+      : inherited;
 
   return (
     <div
@@ -113,7 +131,10 @@ export function Stack({
           }
         >
           <div style={fit && containsChart(node) ? fit : undefined}>
-            {renderChild(node, childWidth)}
+            {/* A zoomed column is laid out at the half width. Always mounted: only the value changes. */}
+            <PrintColumnWidth.Provider value={fit && containsChart(node) ? HALF_WIDTH_PX : column}>
+              {renderChild(node, childWidth)}
+            </PrintColumnWidth.Provider>
           </div>
         </div>
       ))}
