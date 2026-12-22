@@ -724,3 +724,28 @@ test("while presenting, keys keep working after the focus falls to the body", as
   await page.keyboard.press("Escape");
   await expect(presenting(page)).toHaveCount(0);
 });
+
+// The overlay is `fixed` inside a root that is a size container: it must still be placed against the
+// viewport, wherever the root is on the page.
+test("@cross-browser the fallback overlay covers the viewport from a scrolled page", async ({
+  page,
+}) => {
+  await stubFullscreen(page);
+  await page.setViewportSize({ width: 800, height: 600 });
+  await open(page);
+  await page.evaluate((selector) => {
+    const root = document.querySelector(selector)!;
+    for (const where of ["beforebegin", "afterend"] as const) {
+      const spacer = document.createElement("div");
+      spacer.style.height = "900px";
+      root.insertAdjacentElement(where, spacer);
+    }
+    window.scrollTo(0, 700);
+  }, ROOT);
+  const top = await page.locator(ROOT).evaluate((element) => element.getBoundingClientRect().top);
+  expect(top).not.toBe(0);
+  await expect(page.locator(ROOT)).toHaveCSS("container-type", "inline-size");
+  await present(page);
+  await expect(presenting(page)).toHaveCount(1);
+  expect(await presenting(page).boundingBox()).toEqual({ x: 0, y: 0, width: 800, height: 600 });
+});
