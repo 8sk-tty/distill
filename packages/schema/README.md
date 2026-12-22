@@ -76,6 +76,8 @@ v0.2 の機能（`stack`・`section`・`page_break`・`report`・フィルタ・
 
 v0.3 の機能（`callout`・`image`・`divider`、チャート・テーブルの追加フィールド、折りたたみの `section`、`transform`、`paging: "cursor"`、insight の `format` / `refs`、文書の `theme` など）を使う文書には、`"minRenderer": "0.3.0"` を書くことを勧める。0.2 の Renderer では、新しいブロック種別が代替表示になる。
 
+v0.4 の機能（チャートの `scatter` / `heatmap` / `funnel` / `waterfall`、テーブルの `sparklines`、`report.toc`、section の `notes`、`layout.slides.template` など）を使う文書には、`"minRenderer": "0.4.0"` を書くことを勧める。v0.4 で増えた診断は `sparkline_invalid`（描けないスパークラインを 1 つずつ捨てる）。種類に合わないチャートの指定は `chart_option_ignored`。どちらも厳格モードではエラーになる。
+
 ## 関連
 
 - 文書のフィールドの一覧: [`@8sk-tty/distill` の README](../react/README.md#文書のフィールド)
