@@ -21,6 +21,7 @@ import { allColumnsOf } from "../../data/columns.ts";
 import { presentText } from "../present-text.ts";
 import { SCROLL_ELEMENT_GRACE_MS, scrollerMaxHeightPx } from "./constants.ts";
 import {
+  printWidthPx,
   awaitsScrollElement,
   cardListFits,
   knownRowCount,
@@ -39,6 +40,7 @@ import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { SlideGroupDiagnostics } from "./slide-table.tsx";
 import { TableRoot } from "./settle.tsx";
+import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
 
@@ -187,7 +189,15 @@ export function Table({
   const env = useBlockEnvironment();
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
-  const columns = displayedColumns(block.props?.columns, data?.columns ?? []);
+  // `data.columns` is what a transform's `pick` leaves; the group column, conditional formats, row
+  // detail, subtotals and sparklines still read every column of the dataset.
+  const allColumns = allColumnsOf(data);
+  const columns = displayedColumns(
+    block.props?.columns,
+    data?.columns ?? [],
+    block.props?.sparklines,
+    allColumns ?? data?.columns,
+  );
   const rowCount = useKnownRowCount(block.dataset, data);
   const tableView = tableViewOf(data, tier, target, block.props?.mobile, rowCount, columns.length);
   const view: ViewProps = {
@@ -199,9 +209,7 @@ export function Table({
     format,
     messages,
     columns,
-    // `data.columns` is what a transform's `pick` leaves; the group column, conditional formats, row
-    // detail and subtotals still read every column of the dataset.
-    allColumns: allColumnsOf(data),
+    allColumns,
     domId: env.domId,
     scrollElement,
     width,
@@ -229,9 +237,14 @@ export function Table({
   } else {
     content = <InlineView {...view} data={data} />;
   }
+  // The CSV has no sparkline columns (m4.md §3.10): they are pictures of other columns.
+  const csvColumns = view.columns.filter((column) => !sparklineOf(column));
+  // With nothing but sparklines the file would be empty, so there is no button. (No columns at all is a
+  // dataset still loading: the toolbar stays, or a running export would be dropped.)
+  const onlySparklines = view.columns.length > 0 && csvColumns.length === 0;
   return (
     <Card title={block.title} description={presentText(block.description)}>
-      <TableToolbarSlot {...view} data={data} />
+      {!onlySparklines && <TableToolbarSlot {...view} columns={csvColumns} data={data} />}
       {tableView === "cards" ? <TableCardViewSlot {...view} data={data} /> : content}
     </Card>
   );
@@ -307,6 +320,8 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
           groupBy={view.block.props?.groupBy}
           conditionalFormats={view.block.props?.conditionalFormats}
           rowDetail={view.block.props?.rowDetail}
+          // A printed slide page may be wider: taking A4 portrait is then on the safe side.
+          availableWidth={view.target === "print" ? printWidthPx(width) : undefined}
         />
       )}
     </TableRoot>
