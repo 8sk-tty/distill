@@ -399,9 +399,19 @@ function isTransformEntryEnum(path: readonly PropertyKey[]): boolean {
   );
 }
 
-/** The `op` of a `when` condition: a newer operator costs the whole `when`, reported as unknown. */
-function isWhenOp(path: readonly PropertyKey[]): boolean {
-  return path[0] === "when" && path.length === 3 && path[2] === "op";
+/**
+ * Whether `issue` comes from a newer `when` operator: the unknown `op` itself, or the `value` of the
+ * same condition, whose shape may be newer too. The whole `when` is then reported as unknown,
+ * unless another condition is broken. `its` are all the issues of that `when`.
+ */
+function isNewerWhenIssue(raw: unknown, issue: Issue, its: readonly Issue[]): boolean {
+  const [top, index, key] = issue.path;
+  if (top !== "when" || issue.path.length !== 3) return false;
+  if (key === "op") return isUnknownEnumValue(raw, issue);
+  return (
+    key === "value" &&
+    its.some((o) => o.path[1] === index && o.path[2] === "op" && isNewerWhenIssue(raw, o, its))
+  );
 }
 
 /**
@@ -697,8 +707,9 @@ function validateUnit<T>(
       // filter op) is `unknown_value`: its entry is the smallest part.
       unknown: its.every(
         (i) =>
-          (i.code === "invalid_union" || isTransformEntryEnum(i.path) || isWhenOp(i.path)) &&
-          isUnknownEnumValue(current, i),
+          isNewerWhenIssue(current, i, its) ||
+          ((i.code === "invalid_union" || isTransformEntryEnum(i.path)) &&
+            isUnknownEnumValue(current, i)),
       ),
     }));
     result.dropped.push(...batch);
@@ -1319,7 +1330,9 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
   const r = validateUnit(schema, raw, ctx.strict, REPAIR_MODES[type as BlockType] ?? "default");
   if (!r.ok || !r.data) {
     // An enum value we do not know (a newer document) is a warning; a missing field is an error.
-    const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
+    const enumOnly =
+      r.issues.length > 0 &&
+      r.issues.every((i) => isNewerWhenIssue(raw, i, r.issues) || isUnknownEnumValue(raw, i));
     const unknownOnly = strictUnknownKeys(r.issues);
     const code: DiagnosticCode = unknownOnly
       ? "unknown_key"

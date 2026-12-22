@@ -220,6 +220,34 @@ describe("BlockBase.when", () => {
     expect(strict.diagnostics[0]?.severity).toBe("error");
   });
 
+  // A newer operator is likely to bring a newer value shape: the value is not judged.
+  test.each([
+    ["a number", { filter: "region", op: "gt", value: 5 }],
+    ["an object", { filter: "region", op: "gt", value: { from: 1, to: 2 } }],
+  ])("an unknown op whose value is %s still gives unknown_value", (_name, condition) => {
+    const input = doc([note({ when: [{ filter: "region", op: "set" }, condition] })]);
+    expect(verdict(input)).toBe(false);
+    const r = parse(input);
+    expect(r.diagnostics.map((d) => [d.code, d.severity])).toEqual([["unknown_value", "warning"]]);
+    expect(blockOf(r, "m")).not.toHaveProperty("when");
+    const strict = parse(input, true);
+    expect(strict.diagnostics.map((d) => [d.code, d.severity])).toEqual([
+      ["unknown_value", "error"],
+    ]);
+  });
+
+  test.each([
+    ["a known op with a bad value", { filter: "one", op: "eq", value: 1 }],
+    ["a condition without op", { filter: "one" }],
+    ["a condition without filter", { op: "gt", value: 5 }],
+  ])("an unknown op next to %s stays field_dropped", (_name, broken) => {
+    const input = doc([note({ when: [{ filter: "region", op: "gt", value: 5 }, broken] })]);
+    expect(verdict(input)).toBe(false);
+    const r = parse(input);
+    expect(codesOf(r)).toEqual(["field_dropped"]);
+    expect(blockOf(r, "m")).not.toHaveProperty("when");
+  });
+
   test.each([
     ["a filter that does not exist", { filter: "nope", op: "set" }],
     ["eq with an array", { filter: "one", op: "eq", value: ["east"] }],
