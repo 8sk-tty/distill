@@ -149,3 +149,31 @@ test.describe("heatmap", () => {
     });
   }
 });
+
+test.describe("funnel", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  for (const target of [undefined, "print"] as const) {
+    test(`stages narrow, with names, values and rates (${target ?? "screen"})`, async ({
+      page,
+    }) => {
+      const b = await openSample(page, "ch-funnel", target ? { target } : {});
+      const stages = b.locator("[data-distill-funnel-stage]");
+      await expect(stages).toHaveCount(4);
+      const widths = await stages
+        .locator("path")
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+      expect(widths).toEqual([...widths].sort((a, z) => z - a));
+      await expect(stages.first()).toContainText("10,000");
+      await expect(b.locator("[data-distill-funnel-conversion]")).toHaveCount(3);
+    });
+  }
+
+  test("tooltip and axe", async ({ page }) => {
+    const b = await openSample(page, "ch-funnel");
+    await b.locator("[data-distill-funnel-stage] path").nth(1).hover();
+    await expect(b.locator(".recharts-tooltip-wrapper")).toContainText("4,200");
+    const results = await new AxeBuilder({ page }).include(ROOT).withTags(AXE_TAGS).analyze();
+    expect(results.violations).toEqual([]);
+  });
+});

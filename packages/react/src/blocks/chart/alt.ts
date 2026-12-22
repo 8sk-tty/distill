@@ -15,6 +15,8 @@ function chartTypeName(messages: Messages, chartType: string): string {
       return messages.chartTypePie;
     case "heatmap":
       return messages.chartTypeHeatmap;
+    case "funnel":
+      return messages.chartTypeFunnel;
     case "donut":
       return messages.chartTypeDonut;
     default:

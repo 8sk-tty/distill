@@ -4,7 +4,15 @@
 import { createContext, useCallback, useContext } from "react";
 import type { ChartAdapter } from "./adapter.ts";
 
-export const RECHARTS_CHART_TYPES = ["bar", "line", "area", "pie", "donut", "heatmap"] as const;
+export const RECHARTS_CHART_TYPES = [
+  "bar",
+  "line",
+  "area",
+  "pie",
+  "donut",
+  "heatmap",
+  "funnel",
+] as const;
 
 export const rechartsSupports = (chartType: string): boolean =>
   (RECHARTS_CHART_TYPES as readonly string[]).includes(chartType);
