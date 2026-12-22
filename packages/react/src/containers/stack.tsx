@@ -50,16 +50,12 @@ function containsChart(node: BlockNode): boolean {
   return node.status === "ok" && (node.block.type === "chart" || node.children.some(containsChart));
 }
 
-/** The width of one of `count` equal columns in `available` px. */
-const columnWidth = (available: number, count: number, gap: number): number =>
-  Math.floor((available - gap * (count - 1)) / count);
-
 /** The printed width of a row's columns; `inherited` is what an outer stack left, when it narrowed this one. */
 function printColumn(own: SpanWidth, count: number, gap: number, inherited: number | undefined) {
   if (count < 2) return inherited;
   const half = own.kind === "flow" ? own.width === "half" : own.span <= 6;
   const available = half ? HALF_WIDTH_PX : CONTENT_WIDTH_PX;
-  return columnWidth(Math.min(available, inherited ?? available), count, gap);
+  return Math.floor((Math.min(available, inherited ?? available) - gap * (count - 1)) / count);
 }
 
 /**
@@ -69,7 +65,7 @@ function printColumn(own: SpanWidth, count: number, gap: number, inherited: numb
 function printFit(own: SpanWidth, count: number, gap: number): CSSProperties | undefined {
   const half = own.kind === "flow" ? own.width === "half" : own.span <= 6;
   const available = half ? HALF_WIDTH_PX : CONTENT_WIDTH_PX;
-  const column = columnWidth(available, count, gap);
+  const column = Math.floor((available - gap * (count - 1)) / count);
   if (count < 2 || column >= HALF_WIDTH_PX) return undefined;
   return { width: HALF_WIDTH_PX, zoom: column / HALF_WIDTH_PX };
 }
@@ -97,8 +93,11 @@ export function Stack({
   const row = direction === "horizontal" && ctx.tier !== "narrow";
   const exact = ctx.mode === "slides" && ctx.target === "print";
   const childWidth = row ? rowWidth(width, shown.length, exact) : width;
+  const fit =
+    row && ctx.target === "print" && ctx.mode !== "slides"
+      ? printFit(width, shown.length, GAP_PX[gap])
+      : undefined;
   const printed = ctx.target === "print" && ctx.mode !== "slides";
-  const fit = row && printed ? printFit(width, shown.length, GAP_PX[gap]) : undefined;
   // What a table in a child may take on paper: a column of a row, else what this stack was left.
   const column = !printed
     ? undefined

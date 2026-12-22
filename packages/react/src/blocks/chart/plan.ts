@@ -320,7 +320,9 @@ export function planMarks(input: {
       for (const s of series.series) {
         if (s.stackGroup !== target.stackGroup || s.hidden || s.index > target.index) continue;
         const v = row[s.field];
-        if (typeof v === "number") y += v;
+        if (typeof v !== "number") continue;
+        y += v;
+        scale = Math.max(scale, Math.abs(v));
       }
     }
     if (cp.chartType === "waterfall") {

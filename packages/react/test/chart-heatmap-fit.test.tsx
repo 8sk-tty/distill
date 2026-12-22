@@ -81,6 +81,25 @@ describe("annotation bounds check with float noise", () => {
   test("0.1 + 0.7 is inside min 0.8", () => expect(drawn([0.1, 0.7], { min: 0.8 })).toBe(1));
   test("a bar ending at zero is inside max 0", () =>
     expect(drawn([-0.3, 0.1, 0.2], { max: 0 })).toBe(1));
+  test("a stack that adds up to zero is inside max 0", () => {
+    const cp = readChartProps({
+      x: "x",
+      chartType: "bar",
+      stacked: true,
+      series: [{ field: "c" }, { field: "a" }, { field: "b" }, { field: "z" }],
+      axes: { primary: { max: 0 } },
+      annotations: [{ x: "0", series: "z", text: "t" }],
+    });
+    const rows = toChartRows([{ x: "0", a: 0.1, b: 0.2, c: -0.3, z: 0 }], "x", [
+      "c",
+      "a",
+      "b",
+      "z",
+    ]);
+    // the annotated series is last: its mark sits on the sum of all three
+    const series = planSeries({ cp, hidden: [], columns: [] });
+    expect(planMarks({ cp, series, rows }).annotations.length).toBe(1);
+  });
   test("a value really above the max stays out", () =>
     expect(drawn([0.1, 0.200001], { max: 0.3 })).toBe(0));
   test("a value really below the min stays out", () =>
