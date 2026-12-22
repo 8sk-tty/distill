@@ -597,6 +597,51 @@ describe("table.props.sparklines (m4.md §3.10)", () => {
     });
   });
 
+  // A url dataset has no column list, so the checks that need one are skipped; the count and the
+  // repeated key need none, and are checked as for an inline dataset.
+  describe("on a url dataset (no column list)", () => {
+    const onUrl = (sparklines: unknown) => ({
+      ...doc({}, { id: "t", type: "table", dataset: "remote", props: { sparklines } }),
+      datasets: { remote: { type: "url", url: "https://example.com/data.csv", format: "csv" } },
+    });
+
+    test("valid sparklines raise nothing, whatever their columns are called", () => {
+      const r = safeParseDocument(onUrl([spark({ columns: ["x", "y"] })]), { strict: true });
+      expect(codesOf(r).filter((c) => c === "sparkline_invalid")).toEqual([]);
+      expect(propsOf(r, "t").sparklines).toEqual([spark({ columns: ["x", "y"] })]);
+    });
+
+    test.each([
+      ["one column", spark({ columns: ["a"] })],
+      ["no column", spark({ columns: [] })],
+      ["61 columns", spark({ columns: Array.from({ length: 61 }, () => "a") })],
+    ])("%s drops only that sparkline", (_name, entry) => {
+      const keep = { key: "ok", columns: ["a", "b"] };
+      for (const strict of [false, true]) {
+        const r = safeParseDocument(onUrl([entry, keep]), { strict });
+        expect(r.diagnostics.filter((d) => d.code === "sparkline_invalid")).toMatchObject([
+          { path: ["root", "children", 0, "props", "sparklines", 0], blockId: "t" },
+        ]);
+        expect(propsOf(r, "t").sparklines).toEqual([keep]);
+      }
+    });
+
+    test("a repeated key drops the later sparkline, in strict mode too", () => {
+      const r = safeParseDocument(
+        onUrl([
+          { key: "t", columns: [] },
+          { key: "t", columns: ["a"] },
+          { key: "t", columns: ["a", "b"] },
+        ]),
+        { strict: true },
+      );
+      const bad = r.diagnostics.filter((d) => d.code === "sparkline_invalid");
+      expect(bad.map((d) => d.path.at(-1))).toEqual([0, 1]);
+      expect(bad.every((d) => d.severity === "error")).toBe(true);
+      expect(propsOf(r, "t").sparklines).toEqual([{ key: "t", columns: ["a", "b"] }]);
+    });
+  });
+
   describe("with props.columns and defaultSort", () => {
     test("props.columns may name a sparkline key", () => {
       const r = safeParseDocument(
