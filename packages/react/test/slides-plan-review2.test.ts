@@ -158,6 +158,14 @@ describe("#5 breaks that do nothing in slides", () => {
     expect(slides([md("a"), candidate, md("b")])).toBe(1);
   });
 
+  test("and add no height inside a composite cell", () => {
+    const inner = grid("g", [md("a", half), pageBreak("p"), md("b", half)]);
+    const at = (children: Raw[]) =>
+      plan(children, { heights: { a: 100, b: 100, c: 50 } }).slides[0]!.items[0]!.height;
+    expect(at([switchOf("sw", [inner])])).toBe(100);
+    expect(at([stack("h", "horizontal", [inner, md("c")])])).toBe(100);
+  });
+
   test("in a section that a switch shows", () => {
     const shown = section("s", [md("a"), pageBreak("p"), grid("g", [md("b"), pageBreak("q")])]);
     expect(ids(plan([switchOf("sw", [shown])]))).toEqual([["a", "b"]]);

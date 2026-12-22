@@ -273,6 +273,8 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
     return tallest + notes;
   }
   const inner = new Rows();
+  // Nothing measured here is divided into slides, so page breaks do nothing.
+  inner.noBreaks = true;
   if (type === "stack") inner.gap = stackGap(node);
   const entries = sequence(node.children);
   place(type === "stack" ? oneColumn(entries) : entries, inner, ctx, 0, width);
