@@ -1,5 +1,6 @@
 // "One draw" of a chart adapter (docs/design/v1/m6.md 3.1): a change of any value prop or any format function starts
-// a new one, with its own `onSettled`; an unrelated re-render does not.
+// a new one, with its own `onSettled`; an unrelated re-render does not. The Renderer also starts one when the size
+// assigned to the block changes (index.tsx).
 import { useMemo, useState } from "react";
 import type { SettleStatus } from "../../types.ts";
 import type { ChartAdapterProps } from "./adapter.ts";

@@ -20,9 +20,15 @@ export function plotBoxStyle(printSize: PlotSize | undefined, screenHeight: numb
 /**
  * The content size of an element in whole CSS px, followed with a `ResizeObserver`. Undefined until both sides are
  * above 0; a later collapse to 0 (a hidden section) keeps the last size, so the plot is not remounted.
+ *
+ * `assigned` names the size the element is given. When it changes, the element is measured again in the same commit,
+ * and the result carries the `assigned` it was read under: until then the size is the one of the earlier assignment.
  */
-export function useMeasuredSize(element: HTMLElement | null): PlotSize | undefined {
-  const [size, setSize] = useState<PlotSize | undefined>(undefined);
+export function useMeasuredSize(
+  element: HTMLElement | null,
+  assigned: string,
+): (PlotSize & { assigned: string }) | undefined {
+  const [size, setSize] = useState<(PlotSize & { assigned: string }) | undefined>(undefined);
   useIsomorphicLayoutEffect(() => {
     if (element === null) {
       setSize(undefined);
@@ -31,17 +37,23 @@ export function useMeasuredSize(element: HTMLElement | null): PlotSize | undefin
     const measure = () => {
       const width = Math.round(element.clientWidth);
       const height = Math.round(element.clientHeight);
-      if (width <= 0 || height <= 0) return;
-      setSize((prev) =>
-        prev?.width === width && prev.height === height ? prev : { width, height },
-      );
+      setSize((prev) => {
+        // collapsed: the last size stands, also for the new assignment (or the chart would never settle)
+        const next = width > 0 && height > 0 ? { width, height } : prev;
+        if (next === undefined) return prev;
+        return prev?.width === next.width &&
+          prev.height === next.height &&
+          prev.assigned === assigned
+          ? prev
+          : { width: next.width, height: next.height, assigned };
+      });
     };
     measure();
     if (typeof ResizeObserver !== "function") return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [element]);
+  }, [element, assigned]);
   return size;
 }
 

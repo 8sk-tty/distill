@@ -291,8 +291,18 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   // Size: print has its own from the start; on screen the drawing region is measured, and nothing is drawn before.
   const [measureElement, setMeasureElement] = useState<HTMLDivElement | null>(null);
-  const measured = useMeasuredSize(measureElement);
+  // What the frame and the slide give the block. On screen the size is measured, so a change of these counts only once
+  // the box has been read again; print has its size from them at once.
+  const assigned = JSON.stringify([
+    width.kind,
+    width.kind === "flow" ? width.width : width.span,
+    screenHeight,
+    slide?.width,
+  ]);
+  const measured = useMeasuredSize(measureElement, assigned);
   const size = printSize ?? measured;
+  const remeasuring =
+    printSize === undefined && measured !== undefined && measured.assigned !== assigned;
 
   // Colours and colour scheme. The inputs of the theme are optional: a block rendered on its own has none.
   const internals = useContext(InternalsContext);
@@ -441,7 +451,11 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   // Another set of colours (a series hidden, another scheme) takes one commit to read. Dropping the adapter for it
   // would mount it anew, so the whole previous drawing stays, unless the adapter or the chart type changed.
-  const nextKey = nextProps === undefined ? undefined : drawKey(nextProps);
+  // A new assignment is a new draw, also when the box keeps its pixel size.
+  const nextKey =
+    nextProps === undefined
+      ? undefined
+      : `${printSize ? "" : measured?.assigned}${drawKey(nextProps)}`;
   const [kept, setKept] = useState<
     { key: string; adapter: typeof adapter; props: NonNullable<typeof nextProps> } | undefined
   >(undefined);
@@ -466,9 +480,11 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // objects (width, data) on re-render and then resets the block to "unsettled" (useBlockSettle compares them with
   // Object.is) although nothing visible changed. No state is set here, so this cannot loop.
   // oxlint-disable react/exhaustive-deps -- the frame's inputs are listed so that the status is sent again for them
-  // A kept drawing is not the current one: nothing is settled while the colours are read.
+  // A kept drawing is not the current one, and neither is a drawing at the size of an earlier assignment: nothing is
+  // settled while the colours or the new size are read.
   const status =
-    decision.settle ?? (colorsFailed ? "error" : colorsPending ? undefined : drawnStatus);
+    decision.settle ??
+    (colorsFailed ? "error" : colorsPending || remeasuring ? undefined : drawnStatus);
   useEffect(() => {
     if (status !== undefined) reportRef.current(status);
   }, [

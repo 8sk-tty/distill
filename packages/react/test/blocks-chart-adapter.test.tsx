@@ -1,7 +1,7 @@
 // The contract of the chart adapter seam (docs/design/v1/m6.md 3.1), with a plain-SVG adapter that is not Recharts
 // (test-only). The real chart block is mounted with `react-dom/client` on the small DOM of fake-dom.ts: it does no
 // layout and paints nothing, so what Recharts draws stays in e2e/tests/charts*.spec.ts and print*.spec.ts.
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, beforeAll, describe, expect, test } from "bun:test";
 import { act, useEffect, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import type { ChartAdapter, ChartAdapterProps } from "../src/blocks/chart/adapter.ts";
@@ -33,6 +33,8 @@ let draws: ChartAdapterProps[] = [];
 /** false: the adapter keeps its `onSettled` for the test to call. */
 let settlesItself = true;
 let reports: SettleStatus[] = [];
+/** Each report with the size of the last draw at that moment. */
+let reportedSizes: string[] = [];
 let diagnostics: { code: string; message: string }[] = [];
 let caught: unknown[] = [];
 const roots: Root[] = [];
@@ -45,6 +47,7 @@ afterEach(() => {
   renders = 0;
   settlesItself = true;
   reports = [];
+  reportedSizes = [];
   diagnostics = [];
   caught = [];
   dom.computed.colorScheme = "light";
@@ -97,6 +100,8 @@ interface Options {
   /** `BlockEnvironment.slide`. */
   slide?: { last: boolean; width?: number; height?: number };
   hiddenSeries?: readonly string[];
+  /** The grid span the frame gives the block. */
+  span?: number;
 }
 
 const report = (d: { code: string; message: string }) => {
@@ -149,6 +154,7 @@ function tree(o: Options): ReactNode {
     format: createFormatters({ locale, meta: meta as never }),
     reportSettled: (status) => {
       reports.push(status);
+      reportedSizes.push(`${status} ${draws.at(-1)?.width}x${draws.at(-1)?.height}`);
     },
   };
   const internals = {
@@ -160,7 +166,7 @@ function tree(o: Options): ReactNode {
       <InternalsContext.Provider value={internals}>
         <BlockEnvironmentContext.Provider
           value={{
-            width: { kind: "grid", span: 12 },
+            width: { kind: "grid", span: o.span ?? 12 },
             scrollElement: undefined,
             messages: getMessages(locale),
             ...ENV_V03_DEFAULTS,
@@ -284,6 +290,55 @@ describe("size on a slide", () => {
   test("print: the adapter gets the size the slide gives", () => {
     mount({ target: "print", slide: { last: true, width: 500, height: 333 } });
     expect([last().width, last().height]).toEqual([500, 333]);
+  });
+});
+
+describe("the assigned size changes on screen", () => {
+  const slide = (height: number) => ({ last: true, height });
+  /** The fake DOM does no layout: the box the next commit reads. No `ResizeObserver` runs. */
+  const layout = (width: number, height: number) => {
+    dom.document.box = { width, height };
+  };
+  let initialBox: { width: number; height: number };
+  beforeEach(() => {
+    initialBox = dom.document.box;
+    layout(600, 240);
+  });
+  afterEach(() => {
+    dom.document.box = initialBox;
+  });
+
+  test("a new slide height: nothing is reported until the chart is redrawn at it", () => {
+    const view = mount({ slide: slide(240) });
+    expect(reportedSizes.at(-1)).toBe("success 600x240");
+    reportedSizes = [];
+    layout(600, 400);
+    view.update({ slide: slide(400) });
+    expect(new Set(reportedSizes)).toEqual(new Set(["success 600x400"]));
+    expect(view.settled()).toBe("success");
+  });
+
+  test("a new grid span: nothing is reported until the chart is redrawn at it", () => {
+    const view = mount();
+    reportedSizes = [];
+    layout(300, 240);
+    view.update({ span: 6 });
+    expect(new Set(reportedSizes)).toEqual(new Set(["success 300x240"]));
+  });
+
+  test("the box keeps its size: the chart still settles again, on a new draw", () => {
+    const view = mount();
+    view.update({ span: 6 });
+    expect(draws).toHaveLength(2);
+    expect(view.settled()).toBe("success");
+  });
+
+  test("the box is collapsed during the change: the chart still settles", () => {
+    const view = mount();
+    layout(0, 0);
+    view.update({ span: 6 });
+    expect(view.settled()).toBe("success");
+    expect(last().width).toBe(600);
   });
 });
 
