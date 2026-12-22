@@ -1,4 +1,5 @@
 // Server-render smoke checks of the composition root (react-dom/server: no DOM simulation, no effects).
+import { withoutScatter } from "./helpers/undrawn-scatter.ts";
 import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -73,17 +74,18 @@ describe("banner and fallbacks", () => {
     expect(count(out, /data-fallback=/g)).toBe(1);
     expect(out).toContain("data-distill-root");
   });
-  test("reserved chart type: that block falls back as unsupported, the sibling renders", () => {
-    // pie is drawn since M3: the same document with a reserved type (scatter)
-    const document = sample("clean/pie-chart");
-    document.root.children[0].props.chartType = "scatter";
-    // a scatter chart reads number columns (since M4 the parser checks it)
-    document.root.children[0].props.x = "sales";
-    document.root.children[0].props.series = [{ field: "new" }];
-    const out = html({ document });
-    expect(out).toContain('data-fallback="unsupported"');
-    expect(out).toContain('data-distill-block="after"');
-  });
+  test("reserved chart type: that block falls back as unsupported, the sibling renders", () =>
+    withoutScatter(() => {
+      // pie is drawn since M3: the same document with a reserved type (scatter)
+      const document = sample("clean/pie-chart");
+      document.root.children[0].props.chartType = "scatter";
+      // a scatter chart reads number columns (since M4 the parser checks it)
+      document.root.children[0].props.x = "sales";
+      document.root.children[0].props.series = [{ field: "new" }];
+      const out = html({ document });
+      expect(out).toContain('data-fallback="unsupported"');
+      expect(out).toContain('data-distill-block="after"');
+    }));
   test("url dataset: the table falls back as unsupported", () => {
     expect(html({ document: sample("reserved/url-dataset") })).toContain(
       'data-fallback="unsupported"',

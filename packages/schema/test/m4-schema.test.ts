@@ -698,3 +698,48 @@ describe("DiagnosticCode (m4.md §4)", () => {
     expect(verdict(doc({}, table({ sparklines: [{ key: "rate", columns: ["a"] }] })))).toBe(true);
   });
 });
+
+describe("defaultSort on a sparkline source column that is hidden (m4.md §3.10)", () => {
+  const sortOf = (props: object) => {
+    const r = safeParseDocument(
+      doc(
+        {},
+        table({
+          sparklines: [{ key: "trend", columns: ["a", "b"] }],
+          defaultSort: [
+            { field: "a", dir: "asc" },
+            { field: "name", dir: "asc" },
+          ],
+          ...props,
+        }),
+      ),
+      { strict: false },
+    );
+    return {
+      sort: (propsOf(r, "t").defaultSort as { field: string }[]).map((x) => x.field),
+      removed: r.diagnostics.filter((d) => d.path.at(-1) === "defaultSort").map((d) => d.code),
+    };
+  };
+
+  test("without props.columns the source is dropped from the sort, with a diagnostic", () => {
+    expect(sortOf({})).toEqual({ sort: ["name"], removed: ["table_reference_removed"] });
+  });
+  test("props.columns that empties behaves the same", () => {
+    expect(sortOf({ columns: ["nope"] })).toEqual({
+      sort: ["name"],
+      removed: ["table_reference_removed"],
+    });
+  });
+  test("a source column that props.columns lists stays sortable", () => {
+    expect(sortOf({ columns: ["name", "a", "trend"] })).toEqual({
+      sort: ["a", "name"],
+      removed: [],
+    });
+  });
+  test("an invalid sparkline hides nothing", () => {
+    expect(sortOf({ sparklines: [{ key: "trend", columns: ["a"] }] })).toEqual({
+      sort: ["a", "name"],
+      removed: [],
+    });
+  });
+});

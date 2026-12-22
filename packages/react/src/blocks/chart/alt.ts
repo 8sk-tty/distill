@@ -13,6 +13,14 @@ function chartTypeName(messages: Messages, chartType: string): string {
       return messages.chartTypeArea;
     case "pie":
       return messages.chartTypePie;
+    case "heatmap":
+      return messages.chartTypeHeatmap;
+    case "funnel":
+      return messages.chartTypeFunnel;
+    case "waterfall":
+      return messages.chartTypeWaterfall;
+    case "scatter":
+      return messages.chartTypeScatter;
     case "donut":
       return messages.chartTypeDonut;
     default:

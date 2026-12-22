@@ -1,4 +1,5 @@
 // Markup shared by the screen and print variants of the table block.
+import { CONTENT_WIDTH_PX } from "../../internal/geometry.ts";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import { interpolate } from "../../i18n/index.ts";
@@ -12,6 +13,9 @@ import {
 } from "./constants.ts";
 import { TONE_CLASS, type CompiledFormats } from "./conditional.ts";
 import { ariaSortFor, frozenColumnCount } from "./logic.ts";
+import { sparklineOf } from "./sparkline/column.ts";
+import { SparklineFigure } from "./sparkline/figure.tsx";
+import { SPARKLINE_WIDTH } from "./sparkline/scale.ts";
 
 export const TABLE_CLASS = "ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm";
 const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
@@ -85,6 +89,47 @@ export function CellText({ column, text }: { column: Column; text: string }) {
   return column.type === "number" && text !== "" ? <bdi dir="ltr">{text}</bdi> : text;
 }
 
+/** A column with a fixed width: the figure and the cell's side padding. */
+const SPARKLINE_CELL_PX = SPARKLINE_WIDTH + 24;
+/** The narrowest data column that still shows some text. */
+const MIN_DATA_COLUMN_PX = 48;
+
+/** Whether fixed sparkline columns would squeeze the data columns too far in a table this wide. */
+export function sparklineColumnsCrowded(
+  columns: readonly Column[],
+  availableWidth: number = CONTENT_WIDTH_PX,
+): boolean {
+  const count = columns.filter(sparklineOf).length;
+  const needed = count * SPARKLINE_CELL_PX + (columns.length - count) * MIN_DATA_COLUMN_PX;
+  return count > 0 && needed > availableWidth;
+}
+
+/**
+ * Without sort buttons (print) the columns split the width equally, which would shrink a sparkline: its
+ * column gets a fixed width. In a table too narrow for that (`availableWidth`, px; an A4 portrait page
+ * when left out) the widths stay equal and the figures shrink to their cells. A second table that must
+ * line up (the print total row) needs the same one.
+ */
+export function SparklineColgroup({
+  columns,
+  availableWidth,
+}: {
+  columns: readonly Column[];
+  availableWidth?: number | undefined;
+}) {
+  if (!columns.some(sparklineOf) || sparklineColumnsCrowded(columns, availableWidth)) return null;
+  return (
+    <colgroup>
+      {columns.map((column) => (
+        <col
+          key={column.key}
+          style={sparklineOf(column) ? { width: SPARKLINE_CELL_PX } : undefined}
+        />
+      ))}
+    </colgroup>
+  );
+}
+
 export function cellClass(column: Column): string {
   return [
     "ds:truncate ds:px-3 ds:py-0",
@@ -106,7 +151,7 @@ function bodyCellClass(column: Column, left: number | undefined): string {
 
 export interface TableElementProps {
   columns: readonly Column[];
-  /** Screen only: with `onSort` the headers are sort buttons. Print passes neither. */
+  /** Screen only: with `onSort` the headers are sort buttons, except sparkline columns. Print passes neither. */
   sort?: readonly SortSpec[];
   onSort?: (field: string) => void;
   /** Screen only: `messages.sortBy`, the template of a sort button's name (`{label}` = the column label). */
@@ -119,6 +164,8 @@ export interface TableElementProps {
   frozen?: readonly number[] | undefined;
   /** Print only: the body is one unit that cannot split (`PrintTable` decides); the print CSS keeps the whole card on one page. */
   unsplittable?: boolean;
+  /** Print only: the width the table gets, px (`SparklineColgroup`). */
+  availableWidth?: number | undefined;
   children: ReactNode;
 }
 
@@ -131,6 +178,7 @@ export function TableElement({
   rowCount,
   frozen,
   unsplittable = false,
+  availableWidth,
   children,
 }: TableElementProps) {
   const style: CSSProperties = onSort
@@ -147,12 +195,14 @@ export function TableElement({
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}
     >
-      {onSort && (
+      {onSort ? (
         <colgroup>
           {columns.map((column) => (
             <col key={column.key} style={{ width: columnWidthPx(column) }} />
           ))}
         </colgroup>
+      ) : (
+        <SparklineColgroup columns={columns} availableWidth={availableWidth} />
       )}
       <thead className="ds:table-header-group">
         <tr
@@ -162,7 +212,9 @@ export function TableElement({
           {columns.map((column, index) => {
             const label = labelOf(column);
             const left = frozen?.[index];
-            const dir = onSort ? ariaSortFor(sort, column.key) : "none";
+            // A sparkline cannot be sorted by: a plain heading on screen too.
+            const sortable = onSort !== undefined && !sparklineOf(column);
+            const dir = sortable ? ariaSortFor(sort, column.key) : "none";
             const thClass = [
               "ds:font-semibold",
               BORDER,
@@ -172,7 +224,7 @@ export function TableElement({
                   ? "ds:sticky ds:top-0 ds:z-10 ds:bg-card"
                   : ""
                 : `ds:sticky ds:z-20 ds:bg-card${sticky ? " ds:top-0" : ""}`,
-              onSort ? "ds:p-0" : "ds:truncate ds:px-3 ds:py-0",
+              sortable ? "ds:p-0" : "ds:truncate ds:px-3 ds:py-0",
             ]
               .filter(Boolean)
               .join(" ");
@@ -181,11 +233,11 @@ export function TableElement({
                 key={column.key}
                 scope="col"
                 className={thClass}
-                aria-sort={onSort ? dir : undefined}
-                title={onSort ? undefined : label}
+                aria-sort={sortable ? dir : undefined}
+                title={sortable ? undefined : label}
                 {...frozenAttrs(left)}
               >
-                {onSort ? (
+                {sortable ? (
                   <button
                     type="button"
                     onClick={() => onSort(column.key)}
@@ -286,6 +338,7 @@ export function DataRow({
   formats,
   blankColumn,
   toggle,
+  tightSparklines = false,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -302,6 +355,8 @@ export function DataRow({
   blankColumn?: string | undefined;
   /** Row detail: the button drawn in the first cell. */
   toggle?: DetailToggle | undefined;
+  /** Sparkline cells give up most of their side padding, for a table with no room for fixed widths. */
+  tightSparklines?: boolean;
 }) {
   return (
     <tr
@@ -310,11 +365,20 @@ export function DataRow({
       style={{ height: rowHeight }}
     >
       {columns.map((column, index) => {
-        const text = column.key === blankColumn ? "" : format.cell(row[column.key], column);
+        const sparkline = sparklineOf(column);
+        // A sparkline cell has no text of its own (and so no tooltip): the figure is named by its values.
+        const text =
+          sparkline || column.key === blankColumn ? "" : format.cell(row[column.key], column);
+        const content = sparkline ? (
+          <SparklineFigure row={row} column={column} sparkline={sparkline} format={format} />
+        ) : (
+          <CellText column={column} text={text} />
+        );
         const left = frozen?.[index];
         const look = formats?.cell(row, column.key);
         const hasToggle = toggle !== undefined && index === 0;
-        const base = bodyCellClass(column, left);
+        const padded = bodyCellClass(column, left);
+        const base = sparkline && tightSparklines ? padded.replace("ds:px-3", "ds:px-1") : padded;
         const className = [
           // The toggle sticks out of the row: nothing may clip it, so the text clips itself.
           hasToggle ? base.replace("ds:truncate", "ds:overflow-visible") : base,
@@ -327,7 +391,7 @@ export function DataRow({
           <td
             key={column.key}
             className={className}
-            title={text}
+            title={sparkline ? undefined : text}
             data-distill-tone={look?.tone}
             {...frozenAttrs(left)}
           >
@@ -335,10 +399,10 @@ export function DataRow({
             {hasToggle && <ToggleButton toggle={toggle} rowHeight={rowHeight} />}
             {hasToggle ? (
               <span className="ds:ms-[32px] ds:inline-block ds:max-w-[calc(100%-32px)] ds:truncate ds:align-middle">
-                <CellText column={column} text={text} />
+                {content}
               </span>
             ) : (
-              <CellText column={column} text={text} />
+              content
             )}
           </td>
         );

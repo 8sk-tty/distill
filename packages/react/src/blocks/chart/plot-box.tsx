@@ -3,8 +3,10 @@
 // gives the block (m3.md 3.16: the frame's content area is `flex: 1; min-height: 0`, the grid cell sets
 // `--ds-block-min-height`) and never gets below the tier's own height, so in flow, in a report or on a narrow screen it
 // is exactly that height. The box is measured on the client: a server render has the figure and its name, but no plot.
+// A drawing that must not get narrower than `minWidth` (a heatmap) sits in a scroll container around the figure.
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
+import { FOCUS } from "../table/parts.tsx";
 
 export interface PlotSize {
   width: number;
@@ -62,13 +64,20 @@ export function PlotBox(props: {
   describedBy?: string | undefined;
   printSize: PlotSize | undefined;
   screenHeight: number;
+  /**
+   * Screen only: the narrowest the drawing may be; the figure scrolls below it. Defined or not for the whole life of
+   * the box (a change would mount the drawing anew).
+   */
+  minWidth?: number | undefined;
   /** Screen only: the element whose size is the drawing's (`useMeasuredSize`). */
   measureRef: (element: HTMLDivElement | null) => void;
   /** The drawing: nothing on screen until the size is known. */
   children: ReactNode;
 }) {
-  const { printSize } = props;
-  return (
+  const { printSize, minWidth } = props;
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const room = useMeasuredSize(scroller, "");
+  const figure = (
     // dir="ltr": Recharts does not mirror under an rtl page (S1 probe), so the interior is pinned left-to-right
     // (m3.md 7-2a fallback); the title, the legend and the notes keep the root direction.
     // role="img" wraps the plot only: the legend (real text) stays outside so it is not made presentational.
@@ -79,7 +88,10 @@ export function PlotBox(props: {
       aria-label={props.label}
       aria-describedby={props.describedBy}
       data-distill-chart-plot=""
-      style={plotBoxStyle(printSize, props.screenHeight)}
+      style={{
+        ...plotBoxStyle(printSize, props.screenHeight),
+        ...(printSize === undefined && minWidth !== undefined ? { minWidth } : {}),
+      }}
     >
       {printSize ? (
         props.children
@@ -90,6 +102,30 @@ export function PlotBox(props: {
           <div style={{ width: 0, height: 0, overflow: "visible" }}>{props.children}</div>
         </div>
       )}
+    </div>
+  );
+  if (printSize !== undefined || minWidth === undefined) return figure;
+  // It takes the focus only when there is something to scroll to, so that the keyboard can.
+  const scrolls = room !== undefined && minWidth > room.width;
+  return (
+    <div
+      ref={setScroller}
+      dir="ltr"
+      data-distill-chart-scroller=""
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll container the keyboard must reach (WCAG 2.1.1)
+      tabIndex={scrolls ? 0 : undefined}
+      role={scrolls ? "group" : undefined}
+      aria-label={scrolls ? props.label : undefined}
+      className={FOCUS}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        flex: "1 1 auto",
+        minWidth: 0,
+        overflowX: "auto",
+      }}
+    >
+      {figure}
     </div>
   );
 }

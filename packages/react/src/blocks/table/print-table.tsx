@@ -14,7 +14,14 @@ import { detailItems, DetailRow } from "./detail.tsx";
 import { buildInlineEntries, groupCellBlank, type GroupBySpec } from "./display-rows.ts";
 import { HeadingRow, useSubtotalsShown } from "./group.tsx";
 import { displayState } from "./logic.ts";
-import { DataRow, Message, TABLE_CLASS, TableElement } from "./parts.tsx";
+import {
+  DataRow,
+  Message,
+  SparklineColgroup,
+  sparklineColumnsCrowded,
+  TABLE_CLASS,
+  TableElement,
+} from "./parts.tsx";
 import { TotalBody, TotalRowGate, type TotalRowSpec } from "./total.tsx";
 
 /** Whether the block's dataset is a ref dataset; reads the context without requiring it. */
@@ -37,6 +44,7 @@ export function PrintTable({
   groupBy,
   conditionalFormats,
   rowDetail,
+  availableWidth,
 }: {
   data: PrintDatasetState;
   columns: Column[];
@@ -49,6 +57,8 @@ export function PrintTable({
   groupBy?: GroupBySpec | undefined;
   conditionalFormats?: readonly FormatRule[] | undefined;
   rowDetail?: { columns: readonly string[]; print?: "hide" | "expanded" | undefined } | undefined;
+  /** The width the table gets, px; a sparkline column keeps its full width only if it fits. */
+  availableWidth?: number | undefined;
 }) {
   const everyColumn = allColumns ?? columns;
   const showSubtotals = useSubtotalsShown(groupBy, dataset);
@@ -59,6 +69,7 @@ export function PrintTable({
   );
   const groupColumn = groupBy ? everyColumn.find((c) => c.key === groupBy.field) : undefined;
   const expanded = rowDetail?.print === "expanded";
+  const tightSparklines = sparklineColumnsCrowded(columns, availableWidth);
   const state = displayState(data);
   if (state === "error") return <Message>{messages.error}</Message>;
   // A Ctrl+P snapshot taken before the first page arrived has no rows to show (a complete print that
@@ -114,6 +125,7 @@ export function PrintTable({
             : undefined
         }
         print
+        tightSparklines={tightSparklines}
       />,
     );
     if (expanded && rowDetail)
@@ -135,7 +147,11 @@ export function PrintTable({
   // title behind on the page before, unless the card is kept whole (the print CSS does that for what is marked here).
   return (
     <div>
-      <TableElement columns={columns} unsplittable={groups.length === 1}>
+      <TableElement
+        columns={columns}
+        unsplittable={groups.length === 1}
+        availableWidth={availableWidth}
+      >
         {expanded ? (
           // A row, its detail (and the heading before the first row of a group) never split across pages.
           groups.map((rows, index) => (
@@ -159,14 +175,15 @@ export function PrintTable({
           }
         </p>
       )}
-      {/* After the omitted line, because it covers every row. A table of its own: without a
-          <colgroup> both tables split the width equally, so the columns line up. No page break
+      {/* After the omitted line, because it covers every row. A table of its own: both tables split
+          the width the same way (equally, or with the same sparkline widths), so the columns line up. No page break
           before it (nor before the omitted line), so it never starts a page without rows. */}
       {totalRow !== undefined && (
         <TotalRowGate totalRow={totalRow} dataset={dataset}>
           {(total) =>
             total && (
               <table className={`${TABLE_CLASS} ds:break-before-avoid`}>
+                <SparklineColgroup columns={columns} availableWidth={availableWidth} />
                 <TotalBody totalRow={total} columns={columns} format={format} messages={messages} />
               </table>
             )
