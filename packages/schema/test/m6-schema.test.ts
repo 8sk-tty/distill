@@ -230,7 +230,7 @@ describe("repeat", () => {
     expect(template).toHaveProperty("dataset", "nope");
   });
 
-  test("template.layout, visibility and page breaks belong to the repeat: only print.maxRows stays", () => {
+  test("template.layout, visibility and page breaks belong to the repeat: print.maxRows and layout.minHeight stay", () => {
     const placed = {
       visibility: ["report"],
       layout: { colSpan: 6, narrow: { hidden: true } },
@@ -246,6 +246,9 @@ describe("repeat", () => {
     expect(kept(placed)).toEqual(tableTemplate());
     expect(kept({ ...placed, print: { ...placed.print, maxRows: 0 } })).toEqual(
       tableTemplate({}, { print: { maxRows: 0 } }),
+    );
+    expect(kept({ ...placed, layout: { ...placed.layout, minHeight: 400 } })).toEqual(
+      tableTemplate({}, { layout: { minHeight: 400 } }),
     );
   });
 

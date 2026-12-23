@@ -1550,16 +1550,16 @@ function walkTemplate(
     return undefined;
   }
   // Where the block sits, whether it shows and where a page breaks are the repeat's to say. The
-  // values are checked above like any block's; only `print.maxRows` acts on a replica's own rows.
-  const {
-    dataset: _dataset,
-    layout: _layout,
-    visibility: _visibility,
-    print,
-    ...rest
-  } = node.block;
+  // values are checked above like any block's; what acts on one replica stays: `print.maxRows` (its
+  // rows) and `layout.minHeight` (its height in a slide plan).
+  const { dataset: _dataset, layout, visibility: _visibility, print, ...rest } = node.block;
   const maxRows = print?.maxRows;
-  const template = maxRows === undefined ? rest : { ...rest, print: { maxRows } };
+  const minHeight = layout?.minHeight;
+  const template = {
+    ...rest,
+    ...(maxRows === undefined ? {} : { print: { maxRows } }),
+    ...(minHeight === undefined ? {} : { layout: { minHeight } }),
+  };
   (data.props as Record<string, unknown>).template = template;
   return undefined;
 }
