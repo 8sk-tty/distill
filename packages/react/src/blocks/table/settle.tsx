@@ -29,7 +29,8 @@ export interface RetryHandoff {
 /**
  * Kept by the table above its views. A retry can replace the view that was pressed (a url table
  * changes from the ref view to the inline one, a "cards" table from rows to cards): the `TableRoot`
- * of the new view takes the focus and the announcement over. `null` once the focus has left the table.
+ * of the new view takes the focus and the announcement over. `null` once the result is in, or once the
+ * focus has left the table.
  */
 export const RetryHandoffContext = createContext<{ current: RetryHandoff | null } | null>(null);
 
@@ -161,8 +162,11 @@ function useRetryAnnouncement(
     const failed = status === "error" || outcome === "failed" || root.querySelector(FAILED_ROW);
     const result = waiting ? messages.loading : failed ? messages.error : "";
     setNote(result);
+    // Settled: nothing is left for a later view to take over.
     if (handoffRef?.current) {
-      handoffRef.current = { ...handoffRef.current, press: pressed.current, note: result };
+      handoffRef.current = waiting
+        ? { ...handoffRef.current, press: pressed.current, note: result }
+        : null;
     }
   }, [data, messages, rootRef, handoffRef]);
   if (!ref) return undefined;

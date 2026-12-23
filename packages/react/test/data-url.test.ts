@@ -212,6 +212,25 @@ describe("url dataset: states", () => {
   });
 });
 
+describe("url dataset: the retry of a print-shaped state", () => {
+  test("is on the screen state only, and is the function `fullRetryOf` gives", async () => {
+    const { calls, consumer } = setup();
+    const chart = { maxRows: Number.POSITIVE_INFINITY };
+    const drawn = consumer(chart);
+    const print = consumer({ ...chart, purpose: "print" });
+    drawn.subscribe(() => {});
+    print.subscribe(() => {});
+    expect(read<PrintDatasetState>(drawn).retry).toBeUndefined();
+    calls[0]?.reject(new Error("boom"));
+    await tick();
+    const state = read<PrintDatasetState>(drawn);
+    expect(typeof state.retry).toBe("function");
+    expect(fullRetryOf(state)).toBe(state.retry!);
+    expect(read<PrintDatasetState>(print).retry).toBeUndefined();
+    expect((drawn.read("snapshot") as PrintDatasetState).retry).toBeUndefined();
+  });
+});
+
 function parsed(url = URL_) {
   return parseDocument({
     version: "1",

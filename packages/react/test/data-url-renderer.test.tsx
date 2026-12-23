@@ -48,6 +48,7 @@ const LAYOUT: PropertyDescriptorMap = {
     },
   },
   getClientRects: { configurable: true, value: () => [] },
+  focus: { configurable: true, value: () => {} },
 };
 
 beforeAll(async () => {
@@ -201,6 +202,147 @@ describe("a custom block on a url dataset", () => {
       expect(shape()).toEqual(["print", status]);
     });
   }
+});
+
+describe("retry for a custom block on a failed url dataset", () => {
+  const seen: { data: DatasetState | undefined; target: string }[] = [];
+  const Probe = defineBlock({
+    name: "x:probe",
+    props: z.object({}),
+    component: ({ data, target }) => {
+      seen.push({ data, target });
+      return null;
+    },
+  });
+  const probe = { id: "probe", type: "custom", name: "x:probe", dataset: "api", props: {} };
+  const retryOf = (data: DatasetState | undefined) =>
+    data?.kind === "print" ? data.retry : undefined;
+  const failingOnce = () => {
+    let calls = 0;
+    return async () => {
+      if (++calls === 1) throw new Error("boom");
+      return { rows: [{ region: "East", sales: 10 }] };
+    };
+  };
+  const failing = () => Promise.reject(new Error("boom"));
+
+  for (const mode of ["dashboard", "slides"] as const) {
+    test(`${mode}: data.retry() asks again and the block gets the rows`, async () => {
+      seen.length = 0;
+      await mount({
+        document: doc([probe]),
+        mode,
+        blocks: [Probe],
+        allowedUrls: ALLOWED,
+        urlHandler: failingOnce(),
+      });
+      await sleep(150);
+      const retry = retryOf(seen.at(-1)?.data);
+      expect(typeof retry).toBe("function");
+      await act(async () => {
+        retry?.();
+        await tick(32);
+      });
+      await sleep(150);
+      const data = seen.at(-1)?.data;
+      expect(data?.kind === "inline" ? data.rows : data?.status).toEqual([
+        { region: "East", sales: 10 },
+      ]);
+    });
+  }
+
+  for (const [name, props] of [
+    ["the print tree", { target: "print" }],
+    ["the page preview", { mode: "report", pagePreview: true }],
+  ] as const) {
+    test(`${name} has no retry`, async () => {
+      seen.length = 0;
+      await mount({
+        document: doc([probe]),
+        blocks: [Probe],
+        allowedUrls: ALLOWED,
+        urlHandler: failing,
+        ...props,
+      });
+      await sleep(300);
+      const printed = seen.filter(
+        ({ data, target }) => target === "print" && data?.status === "error",
+      );
+      expect(printed.length).toBeGreaterThan(0);
+      expect(printed.filter(({ data }) => retryOf(data))).toEqual([]);
+    });
+  }
+});
+
+describe("a url table after a successful retry", () => {
+  test("a later change of view does not bring back the live region of that press", async () => {
+    // The fake observer reports no size: this one does, so the resize below changes the tier.
+    const resizers = new Set<() => void>();
+    const Observer = globalThis.ResizeObserver;
+    let width = 390;
+    globalThis.ResizeObserver = class {
+      private readonly run: () => void;
+      constructor(callback: ResizeObserverCallback) {
+        const entry = () => ({ contentRect: { width, height: 800 } }) as ResizeObserverEntry;
+        this.run = () => callback([entry()], this);
+      }
+      observe() {
+        resizers.add(this.run);
+      }
+      unobserve() {}
+      disconnect() {
+        resizers.delete(this.run);
+      }
+    };
+    dom.resize(width, 800);
+    try {
+      let calls = 0;
+      // the retry a `blockError` slot is given: a press without a click
+      let press: (() => void) | undefined;
+      const view = await mount({
+        slots: {
+          blockError: ({ retry, children }) => {
+            press = retry;
+            return <>{children}</>;
+          },
+        },
+        document: doc([
+          { id: "t", type: "table", title: "T", dataset: "api", props: { mobile: "cards" } },
+        ]),
+        allowedUrls: ALLOWED,
+        urlHandler: async () => {
+          if (++calls === 1) throw new Error("boom");
+          return { rows: [{ region: "East", sales: 10 }] };
+        },
+      });
+      const block = () =>
+        view.element.find((el) => el.getAttribute("data-distill-block") === "t")[0]!;
+      const live = () =>
+        block().find(
+          (el) =>
+            el.getAttribute("aria-live") === "polite" && el.getAttribute("class") === "ds:sr-only",
+        );
+      await act(async () => {
+        press?.();
+        await tick(32);
+      });
+      await sleep(150);
+      const cards = () => block().find((el) => el.hasAttribute("data-distill-card"));
+      expect(cards().length).toBeGreaterThan(0);
+      await act(async () => {
+        width = 1200;
+        dom.resize(width, 800);
+        for (const run of resizers) run();
+        await tick(32);
+      });
+      await sleep(150);
+      expect(cards()).toHaveLength(0);
+      expect(live()).toHaveLength(0);
+    } finally {
+      dom.resize(600, 400);
+      globalThis.ResizeObserver = Observer;
+    }
+  });
 });
 
 describe("a slides deck with a url table that cannot be fetched", () => {

@@ -33,10 +33,10 @@
 //   pageSize rows and no page holds more; a page that breaks this fails, on screen, in print and in the
 //   CSV export alike.
 // - Failed pages are retried when the page NEWLY enters a consumer's window (scrolling back), on
-//   `retry()`, and when a consumer attaches. A "full" group (a `complete` table on screen) lives as
+//   `retry()`, and when a consumer attaches. A "full" group (a `complete` ref table on screen) lives as
 //   long as the screen: a consumer that attaches asks for its failed pages again (its state has no
-//   `retry()` field; `fullRetryOf` gives it for an error state). Print never retries. The same window asked again does not retry, so a
-//   failing resolver is not hammered by re-renders.
+//   `retry()` field; `fullRetryOf` gives it for an error state). Print never retries. The same window
+//   asked again does not retry, so a failing resolver is not hammered by re-renders.
 // - `initialData` (./initial.ts, m5.md 3.5) stands in for a resolver call of a screen page group with
 //   the same query, once. A read before the group exists builds it aside (`prepared`), so the server
 //   render has the rows; `join` adopts it. Later pages are matched when they would be asked.
@@ -44,7 +44,8 @@
 //   (./url-allowlist.ts), started by the first screen or print consumer. Once loaded its rows are read
 //   like inline rows; until then a paged table gets a `ref`-shaped state, everything else (charts and
 //   custom blocks on screen included: they cannot read a `ref` state of rows that come all at once) a
-//   `print`-shaped one. An export reuses that call and never makes one.
+//   `print`-shaped one. An export reuses that call and never makes one. A failed `print`-shaped state
+//   has `retry()` on screen only, never in a print tree or a snapshot.
 import {
   applyTransform,
   type Column,
@@ -137,8 +138,14 @@ export interface DatasetConsumer {
   setPurpose(purpose: Purpose): void;
 }
 
+/** Where the block of a consumer is drawn, when the request cannot tell. */
+export interface ConsumerTree {
+  /** A print tree. The page preview reads with purpose "screen", but nothing in it can retry. */
+  print: boolean;
+}
+
 export interface DataStore {
-  createConsumer(request: DataRequest): DatasetConsumer;
+  createConsumer(request: DataRequest, tree?: ConsumerTree): DatasetConsumer;
   /** Replaces resolvers / callbacks (latest wins). `datasets` of a store never change. */
   setOptions(options: DataStoreOptions): void;
   setLocale(locale: string | undefined): void;
@@ -416,6 +423,7 @@ class Consumer implements DatasetConsumer {
     private readonly store: Store,
     request: DataRequest,
     cursor: boolean,
+    readonly printTree: boolean,
   ) {
     this.kind = consumerKind(request.purpose, request.complete);
     this.blockId = request.blockId;
@@ -579,9 +587,10 @@ class Store implements DataStore {
     this.seeds = parseInitialData(options.initialData);
   }
 
-  createConsumer(request: DataRequest): DatasetConsumer {
+  createConsumer(request: DataRequest, tree?: ConsumerTree): DatasetConsumer {
     const ds = this.dataset(request.datasetKey);
-    return new Consumer(this, request, ds?.type === "ref" && ds.cursor);
+    const cursor = ds?.type === "ref" && ds.cursor;
+    return new Consumer(this, request, cursor, tree?.print === true);
   }
 
   setOptions(options: DataStoreOptions): void {
@@ -940,7 +949,8 @@ class Store implements DataStore {
         complete,
         ...(failed ? { error: e.error } : {}),
       };
-      if (failed) registerFullRetry(state, c.retry);
+      // `complete` is false for every snapshot, a "full" consumer's included.
+      if (failed && complete && c.kind !== "print" && !c.printTree) state.retry = c.retry;
       return state;
     }) as DatasetState;
   }
