@@ -352,9 +352,9 @@ test("the built-in heatmap gives React no duplicate tick keys", async ({ page })
   page.on("console", (message) => {
     if (message.text().includes("same key")) warnings.push(message.text().slice(-30));
   });
-  const cells = Array.from({ length: 40 }, (_, y) =>
-    [{ hour: "c0", store: `Store ${y + 1}`, v: y }],
-  ).flat();
+  const cells = Array.from({ length: 40 }, (_, y) => [
+    { hour: "c0", store: `Store ${y + 1}`, v: y },
+  ]).flat();
   const heatmap = {
     version: "1",
     meta: { title: "Heatmap", locale: "en-US", timezone: "UTC" },
