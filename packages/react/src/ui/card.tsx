@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useBlockHeadingLevel } from "../containers/section-heading.ts";
 import type { CardProps } from "../internal/contracts.ts";
+import { HeaderSlot } from "./block-slots.tsx";
 
 export function Card({ title, description, children, footer }: CardProps) {
   const titleId = useId();
@@ -17,16 +18,21 @@ export function Card({ title, description, children, footer }: CardProps) {
       className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg) ds:in-data-[distill-target=print]:rounded-none ds:in-data-[distill-target=print]:border-x-0 ds:in-data-[distill-target=print]:px-0"
     >
       {(hasTitle || hasDescription) && (
-        <header data-ds-block-title="" className="ds:flex ds:flex-col ds:gap-1">
-          {hasTitle && (
-            <Heading id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
-              {title}
-            </Heading>
-          )}
-          {hasDescription && (
-            <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
-          )}
-        </header>
+        <HeaderSlot>
+          <header data-ds-block-title="" className="ds:flex ds:flex-col ds:gap-1">
+            {hasTitle && (
+              <Heading
+                id={titleId}
+                className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold"
+              >
+                {title}
+              </Heading>
+            )}
+            {hasDescription && (
+              <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
+            )}
+          </header>
+        </HeaderSlot>
       )}
       {children}
       {hasFooter && (

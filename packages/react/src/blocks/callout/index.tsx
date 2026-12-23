@@ -7,6 +7,7 @@ import type { BlockComponentProps } from "../../types.ts";
 import { ReviewBadge } from "../../ui/index.tsx";
 import { MarkdownContent } from "../markdown/index.tsx";
 import { presentText } from "../present-text.ts";
+import { HeaderSlot } from "../../ui/block-slots.tsx";
 
 type Tone = "info" | "warning" | "success";
 
@@ -102,6 +103,29 @@ export function Callout({ block, target }: BlockComponentProps<CalloutProps>) {
   const title = presentText(block.title);
   const description = presentText(block.description);
   const showBadge = reviewBadge && reviewStatus !== undefined;
+  const header = (
+    <>
+      {(title !== undefined || showBadge) && (
+        <div className="ds:flex ds:flex-wrap ds:items-center ds:gap-x-2 ds:gap-y-1">
+          {title !== undefined && (
+            <Heading
+              id={titleId}
+              dir="auto"
+              className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold ds:wrap-anywhere"
+            >
+              {title}
+            </Heading>
+          )}
+          {showBadge && <ReviewBadge status={reviewStatus} messages={messages} />}
+        </div>
+      )}
+      {description !== undefined && (
+        <p dir="auto" className="ds:m-0 ds:text-sm ds:wrap-anywhere">
+          {description}
+        </p>
+      )}
+    </>
+  );
   return (
     <aside
       role="note"
@@ -112,24 +136,10 @@ export function Callout({ block, target }: BlockComponentProps<CalloutProps>) {
       <span className="ds:sr-only">{messages[tone.name]}</span>
       {tone.icon}
       <div className="ds:flex ds:min-w-0 ds:flex-1 ds:flex-col ds:gap-1">
-        {(title !== undefined || showBadge) && (
-          <div className="ds:flex ds:flex-wrap ds:items-center ds:gap-x-2 ds:gap-y-1">
-            {title !== undefined && (
-              <Heading
-                id={titleId}
-                dir="auto"
-                className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold ds:wrap-anywhere"
-              >
-                {title}
-              </Heading>
-            )}
-            {showBadge && <ReviewBadge status={reviewStatus} messages={messages} />}
-          </div>
-        )}
-        {description !== undefined && (
-          <p dir="auto" className="ds:m-0 ds:text-sm ds:wrap-anywhere">
-            {description}
-          </p>
+        {title !== undefined || description !== undefined ? (
+          <HeaderSlot>{header}</HeaderSlot>
+        ) : (
+          header
         )}
         {format === "markdown" ? (
           <div dir="auto" className="ds:text-sm">

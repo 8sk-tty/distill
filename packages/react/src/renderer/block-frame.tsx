@@ -28,6 +28,7 @@ import {
 import { visibleNodes } from "../layout/index.ts";
 import { useBlockSettle } from "../ready/index.tsx";
 import type { SettleStatus } from "../types.ts";
+import { BlockSourceContext, FailedBlockContext } from "../ui/block-slots.tsx";
 import { Fallback } from "../ui/index.tsx";
 import { BlockBoundary } from "./block-boundary.tsx";
 import { useBlockOverlay } from "./block-overlay.tsx";
@@ -57,14 +58,18 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
   const messages = ctx.messages;
   if (node.status === "invalid") {
     return (
-      <BreakTarget path={node.path} blockId={node.id}>
-        <Fallback
-          kind="invalid"
-          title={node.title}
-          message={messages.invalidBlock}
-          blockId={node.id}
-        />
-      </BreakTarget>
+      <FailedBlockContext.Provider
+        value={{ id: node.id ?? node.path, type: node.type ?? "unknown", title: node.title }}
+      >
+        <BreakTarget path={node.path} blockId={node.id}>
+          <Fallback
+            kind="invalid"
+            title={node.title}
+            message={messages.invalidBlock}
+            blockId={node.id}
+          />
+        </BreakTarget>
+      </FailedBlockContext.Provider>
     );
   }
   // R3: callers filter with visibleNodes() before creating a frame; this only guards a stray call.
@@ -78,15 +83,17 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
           ctx.emit({ kind: "render", blockId: node.block.id, error });
       }}
       fallback={
-        <BreakTarget path={node.path} blockId={node.block.id}>
-          <SettlingFallback
-            settleKey={node.path}
-            kind="render-error"
-            title={node.block.title}
-            message={messages.error}
-            blockId={node.block.id}
-          />
-        </BreakTarget>
+        <FailedBlockContext.Provider value={node.block}>
+          <BreakTarget path={node.path} blockId={node.block.id}>
+            <SettlingFallback
+              settleKey={node.path}
+              kind="render-error"
+              title={node.block.title}
+              message={messages.error}
+              blockId={node.block.id}
+            />
+          </BreakTarget>
+        </FailedBlockContext.Provider>
       }
     >
       <CheckedFrame node={node} width={width} />
@@ -129,26 +136,30 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const fb = nodeFallback(ctx.document, node, ctx.registry.custom, supports);
   if (fb?.kind === "unsupported")
     return (
-      <BreakTarget path={node.path} blockId={b.id}>
-        <Fallback
-          kind="unsupported"
-          title={b.title}
-          message={messages.unsupportedBlock}
-          blockId={b.id}
-        />
-      </BreakTarget>
+      <FailedBlockContext.Provider value={b}>
+        <BreakTarget path={node.path} blockId={b.id}>
+          <Fallback
+            kind="unsupported"
+            title={b.title}
+            message={messages.unsupportedBlock}
+            blockId={b.id}
+          />
+        </BreakTarget>
+      </FailedBlockContext.Provider>
     );
   if (fb?.kind === "data-error") {
     return (
-      <BreakTarget path={node.path} blockId={b.id}>
-        <SettlingFallback
-          settleKey={node.path}
-          kind="data-error"
-          title={b.title}
-          message={messages.error}
-          blockId={b.id}
-        />
-      </BreakTarget>
+      <FailedBlockContext.Provider value={b}>
+        <BreakTarget path={node.path} blockId={b.id}>
+          <SettlingFallback
+            settleKey={node.path}
+            kind="data-error"
+            title={b.title}
+            message={messages.error}
+            blockId={b.id}
+          />
+        </BreakTarget>
+      </FailedBlockContext.Provider>
     );
   }
   // Seam decision 4: static detection, no store call; it follows the CURRENT resolvers.
@@ -160,19 +171,21 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   );
   if (missing) {
     return (
-      <BreakTarget path={node.path} blockId={b.id}>
-        <SettlingFallback
-          settleKey={node.path}
-          kind="missing-resolver"
-          title={b.title}
-          message={messages.missingResolver}
-          blockId={b.id}
-          shownKey={internals.documentVersion}
-          onShown={() =>
-            ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))
-          }
-        />
-      </BreakTarget>
+      <FailedBlockContext.Provider value={b}>
+        <BreakTarget path={node.path} blockId={b.id}>
+          <SettlingFallback
+            settleKey={node.path}
+            kind="missing-resolver"
+            title={b.title}
+            message={messages.missingResolver}
+            blockId={b.id}
+            shownKey={internals.documentVersion}
+            onShown={() =>
+              ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))
+            }
+          />
+        </BreakTarget>
+      </FailedBlockContext.Provider>
     );
   }
   const unavailable = datasetUnavailable({
@@ -183,17 +196,19 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   });
   if (unavailable) {
     return (
-      <BreakTarget path={node.path} blockId={b.id}>
-        <SettlingFallback
-          settleKey={node.path}
-          kind={unavailable.kind}
-          title={b.title}
-          message={unavailable.message}
-          blockId={b.id}
-          shownKey={internals.documentVersion}
-          onShown={() => ctx.report(unavailable.diagnostic)}
-        />
-      </BreakTarget>
+      <FailedBlockContext.Provider value={b}>
+        <BreakTarget path={node.path} blockId={b.id}>
+          <SettlingFallback
+            settleKey={node.path}
+            kind={unavailable.kind}
+            title={b.title}
+            message={unavailable.message}
+            blockId={b.id}
+            shownKey={internals.documentVersion}
+            onShown={() => ctx.report(unavailable.diagnostic)}
+          />
+        </BreakTarget>
+      </FailedBlockContext.Provider>
     );
   }
   return <DataFrame node={node} width={width} />;
@@ -352,7 +367,9 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     b.type === "custom" ? (
       content
     ) : (
-      <BlockEnvironmentContext.Provider value={env}>{content}</BlockEnvironmentContext.Provider>
+      <BlockSourceContext.Provider value={isLeafBlockType(b.type) ? b : undefined}>
+        <BlockEnvironmentContext.Provider value={env}>{content}</BlockEnvironmentContext.Provider>
+      </BlockSourceContext.Provider>
     );
   // The status attribute is a constant "pending" here: React never rewrites it, the mirror owns it.
   return (
