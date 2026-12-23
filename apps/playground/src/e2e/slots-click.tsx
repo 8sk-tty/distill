@@ -3,7 +3,9 @@
 // URL: /slots-click.html (a dev-server page like slot-reset.html; it is not in the build's inputs).
 // Query: `slots=custom|throw|bare` (bare: the header slot drops `children`), `wrap=label|link` (the renderer inside
 // such a host element), `shadow=1` (inside a shadow root), `click=1` (give `onBlockClick`), `throwClick=1` (the handler throws),
-// `target=print`, `mode=dashboard|report|slides`, `big=1` (500 rows: virtual table).
+// `target=print`, `mode=dashboard|report|slides`, `big=1` (500 rows: virtual table), `rows=1` (no cards on a
+// narrow screen), `host=1` (the page area is a host `scrollElement`), `refs=1` (an insight with refs),
+// `remote=1` (an https image on an allowed origin; the spec answers the request).
 // `window.__sc` records the events. The resolver of `failing` rejects until `window.__sc.heal` is set.
 import {
   type BlockClickEvent,
@@ -95,7 +97,7 @@ const doc = {
         columns: ["region", "sales"],
         rowDetail: { columns: ["__proto__"] },
         csv: true,
-        mobile: "cards",
+        ...(params.get("rows") === "1" ? {} : { mobile: "cards" }),
       }),
       table("table-none", "Nothing", "none"),
       table("table-slow", "Slow", "slow"),
@@ -115,6 +117,45 @@ const doc = {
         props: { src: "https://blocked.example/x.png", alt: "x" },
       },
       { id: "custom", type: "no_such_block", title: "Unknown", props: {} },
+      ...(params.get("remote") === "1"
+        ? [
+            {
+              id: "remote",
+              type: "image",
+              props: { src: "https://img.example/ok.svg", alt: "remote" },
+            },
+          ]
+        : []),
+      ...(params.get("refs") === "1"
+        ? [
+            {
+              id: "group",
+              type: "grid",
+              children: [
+                {
+                  id: "nested",
+                  type: "kpi_grid",
+                  title: "Nested",
+                  props: { items: [{ label: "C", value: 3 }] },
+                },
+              ],
+            },
+            {
+              id: "links",
+              type: "insight",
+              title: "Links",
+              props: {
+                summary: "See below.",
+                refs: [
+                  { blockId: "kpi", label: "To KPIs" },
+                  { blockId: "table", label: "To the table" },
+                  { blockId: "note", label: "To the note" },
+                  { blockId: "group", label: "To the group" },
+                ],
+              },
+            },
+          ]
+        : []),
     ],
   },
 };
@@ -194,6 +235,14 @@ const record = (event: BlockClickEvent) => {
   if (params.get("throwClick") === "1") throw new Error("e2e: click handler");
 };
 
+// The host scroll container of `host=1`: it must be in the page before the renderer is given it.
+let scroller: HTMLDivElement | undefined;
+if (params.get("host") === "1") {
+  scroller = document.createElement("div");
+  scroller.id = "host-scroller";
+  scroller.style.cssText = "height: 600px; overflow: auto";
+}
+
 const renderer = (
   <DistillRenderer
     document={doc}
@@ -202,6 +251,8 @@ const renderer = (
     resolvers={resolvers}
     csvExport
     reviewBadge
+    imageOrigins={["https://img.example"]}
+    scrollElement={scroller}
     slots={
       slots === "custom"
         ? custom
@@ -223,6 +274,10 @@ const renderer = (
 
 const wrap = params.get("wrap");
 let container = document.getElementById("root") as HTMLElement;
+if (scroller) {
+  container.append(scroller);
+  container = scroller;
+}
 if (params.get("shadow") === "1") {
   const inner = document.createElement("div");
   container.attachShadow({ mode: "open" }).append(inner);
