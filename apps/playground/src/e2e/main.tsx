@@ -47,6 +47,7 @@ import { createRoot } from "react-dom/client";
 // Adapters have no public registration yet: the same module the library reads it from.
 import { ChartAdaptersContext } from "../../../../packages/react/src/blocks/chart/registry.ts";
 import type { RecordedCursorQuery } from "../../../../e2e/fixtures/resolver.ts";
+import { mockUrlProps } from "../mock-url.ts";
 import { allSamples, mockResolver, mockRows } from "../samples.ts";
 import type { e2eBlocks as E2eBlocks } from "./blocks.tsx";
 import { buildCursorResolvers } from "./cursor-fixture.ts";
@@ -284,6 +285,8 @@ function App({ loaded }: { loaded: Loaded }) {
     () => (urlProps.cursor ? buildCursor(baseDoc, urlProps.cursor) : undefined),
     [baseDoc],
   );
+  // `url` datasets get generated rows (mock-url.ts); the scenario props below may override them.
+  const mockUrl = useMemo(() => mockUrlProps(baseDoc), [baseDoc]);
   // R1: with `rerender` the parent hands the renderer a NEW `resolvers` object (same functions) on every render.
   const resolvers = scenario === "rerender" && memoResolvers ? { ...memoResolvers } : memoResolvers;
   const [renders, setRenders] = useState(0);
@@ -332,6 +335,7 @@ function App({ loaded }: { loaded: Loaded }) {
           mode={mode}
           target={target}
           theme={theme}
+          {...mockUrl}
           {...(resolvers ? { resolvers } : {})}
           {...(csvExport ? { csvExport } : {})}
           {...rendererProps}

@@ -11,6 +11,7 @@ import { analyze, validate } from "./analyze.ts";
 import { CsvImport } from "./csv/CsvImport.tsx";
 import { ParseErrors, RendererDiagnostics, SchemaDiagnostics } from "./diagnostics.tsx";
 import { mockCursorResolver } from "./mock-cursor.ts";
+import { mockUrlProps } from "./mock-url.ts";
 import { lineColumn, type Range } from "./position.ts";
 import { refColumnsBySourceKey } from "./ref-columns.ts";
 import { entriesFromEvent, mergeEntries, type RendererEntry } from "./renderer-events.ts";
@@ -80,6 +81,7 @@ export function App() {
   const schema = useMemo(() => (analysis.ok ? validate(analysis, strict) : []), [analysis, strict]);
   const resolvers = useMemo(() => resolversFor(last?.value), [last]);
   const cursorResolvers = useMemo(() => cursorResolversFor(last?.value), [last]);
+  const urlProps = useMemo(() => mockUrlProps(last?.value), [last]);
 
   // Renderer events belong to one (document, mode). Reset while rendering, so that events the new
   // renderer emits in its effects after this commit are kept.
@@ -249,6 +251,7 @@ export function App() {
                       mode={mode}
                       resolvers={resolvers}
                       cursorResolvers={cursorResolvers}
+                      {...urlProps}
                       onError={onError}
                     />
                   </div>

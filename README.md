@@ -12,7 +12,7 @@
 
 ## Playground
 
-`pnpm --filter distill-playground dev` で、サンプルの表示と文書の編集を試せる。「Import CSV」ボタンかドラッグ＆ドロップで CSV を取り込むと、推定した列の型（変更できる）で inline のデータセットとしてエディターの JSON に追加する（UTF-8 か Shift_JIS、5 MB・50,000 行・500 列・500,000 セルまで。型に合わない値は `null`）。
+`pnpm --filter distill-playground dev` で、サンプルの表示と文書の編集を試せる。`https://example.com/` 配下の url データセットは生成した行を表示し（通信はしない）、それ以外の URL は拒否する。「Import CSV」ボタンかドラッグ＆ドロップで CSV を取り込むと、推定した列の型（変更できる）で inline のデータセットとしてエディターの JSON に追加する（UTF-8 か Shift_JIS、5 MB・50,000 行・500 列・500,000 セルまで。型に合わない値は `null`）。
 
 ## 文書
 
