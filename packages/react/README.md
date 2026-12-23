@@ -319,7 +319,7 @@ export function Report({ document }: { document: unknown }) {
 ```
 
 - `blockHeader`（`headingLevel` 付き）・`blockLoading`・`blockEmpty`・`blockError`。どれも、ブロックの `id`・`type`・`title`・`description`・`mode`・`target`・`tier` と、既定の表示の `children` を受け取る
-- コンポーネントはコンポーネントの外で定義する（描画のたびに作り直すと、毎回作り直しになる）。同期の表示だけを返す（`ready` はスロットを待たない）
+- スロットのコンポーネントは、描画する関数の外で定義する（描画のたびに作ると、そのたびにマウントし直す）。同期の表示だけを返す（`ready` はスロットを待たない）
 - `blockHeader` の高さはスライドの枚数の計算に入る。同じ `title` には同じ大きさを返す（ヘッダーが高いと、チャートは描画領域を減らして収める）。スロットのコンポーネントを差し替えると、スライドは組み直す
 - `blockError` の `retry` は、`ref` / `url` のデータの取得に失敗したときだけ渡る。保持しておいて後で呼んでもよく、やり直すものが無ければ何もしない。許可されない URL には渡らない
 - `blockHeader` は印刷にも当たる。`blockLoading` は印刷では使わない。一覧（サムネイル）では `blockError` を呼ばない
