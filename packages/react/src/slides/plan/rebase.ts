@@ -1,6 +1,7 @@
 // A plan already made, over the blocks of the current tree: what the deck draws after an edit was
-// saved or a filter hid blocks, until the next plan is made.
+// saved or a filter hid or showed blocks, until the next plan is made.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import { isDrawn } from "./tree.ts";
 import type { SlidePlan } from "./types.ts";
 
 const nameOf = (node: BlockNode): string =>
@@ -8,8 +9,9 @@ const nameOf = (node: BlockNode): string =>
 
 /**
  * The same slides with every block replaced by the one at its path under `root`, without the blocks
- * at or under a path of `hidden`. A slide that loses everything stays, empty, so that the slides
- * after it keep their numbers. Undefined when another block the plan uses is not there any more, or
+ * at or under a path of `hidden`. A slide that loses everything, or whose section is hidden or left
+ * with nothing to draw (no heading then, m5.md 3.2), stays, empty, so that the slides after it keep
+ * their numbers. Undefined when another block the plan uses is not there any more, or
  * is another one (id, type or validity).
  */
 export function rebase(
@@ -35,9 +37,15 @@ export function rebase(
     [...hidden].some((h) => path === h || path.startsWith(`${h}.`));
   const all = (nodes: readonly OkBlockNode[]) => nodes.filter((n) => !gone(n)).map(to);
 
+  // A section with nothing to draw by design (a title-only cover) was so before, and stays.
+  const emptied = (section: OkBlockNode) => isDrawn(section) && !isDrawn(to(section));
+
   const slides = plan.slides.map(({ section, switches, footers, items, ...slide }) => {
-    // With its section gone, so is all that was on the slide.
-    if (section && gone(section)) return { ...slide, items: [] };
+    // With its section gone, so is all that was on the slide. `titleArea` with no section: no title.
+    if (section && (gone(section) || emptied(section))) {
+      const { group, part, total } = slide;
+      return { group, part, total, titleArea: true, items: [] };
+    }
     return {
       ...slide,
       ...(section && { section: to(section) }),
