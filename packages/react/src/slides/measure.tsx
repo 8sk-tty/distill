@@ -6,7 +6,7 @@
 // stays until it has settled and can be read: for good, if it never does, and while the deck is
 // hidden. A block already known to be late has a readiness provider to itself, so that no pass waits
 // for it on behalf of another block.
-import { drawnBlock } from "../renderer/replica.tsx";
+import { drawnBlock, ReplicaProvider } from "../renderer/replica.tsx";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { presentText } from "../blocks/present-text.ts";
@@ -21,6 +21,7 @@ import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { InternalsContext, useInternals } from "../renderer/internals.ts";
 import { SlideHeading } from "./heading.tsx";
 import { unsettledLog } from "./late.ts";
+import type { MeasureReplica } from "./plan/index.ts";
 import { spanFor } from "./span.ts";
 
 export interface MeasureRequest {
@@ -31,6 +32,8 @@ export interface MeasureRequest {
   width: number;
   /** A custom block that was late before: read without waiting for it. */
   noWait?: boolean;
+  /** `node` is this replica of a `repeat`: it is drawn over the rows of its value. */
+  replica?: MeasureReplica;
 }
 
 const noop = () => {};
@@ -83,6 +86,15 @@ function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
       {card}
     </>
   );
+}
+
+/** The block of a request, a replica inside its scope. */
+function Measured({ request }: { request: MeasureRequest }): ReactNode {
+  const { node, width, replica } = request;
+  const frame = (drawn: BlockNode) => (
+    <BlockFrame node={drawn} width={{ kind: "grid", span: spanFor(width) }} />
+  );
+  return replica ? <ReplicaProvider {...replica}>{frame}</ReplicaProvider> : frame(node);
 }
 
 /** Whether the block is, or holds, a custom block: its height may arrive after it mounts. */
@@ -232,10 +244,10 @@ export function MeasureStage({
                     <HeaderProbe node={r.node as OkBlockNode} />
                   ) : r.noWait ? (
                     <Unwaited>
-                      <BlockFrame node={r.node} width={{ kind: "grid", span: spanFor(r.width) }} />
+                      <Measured request={r} />
                     </Unwaited>
                   ) : (
-                    <BlockFrame node={r.node} width={{ kind: "grid", span: spanFor(r.width) }} />
+                    <Measured request={r} />
                   )}
                 </div>
               ))}

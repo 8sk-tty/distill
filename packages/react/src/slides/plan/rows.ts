@@ -32,7 +32,7 @@ import {
 } from "./tree.ts";
 import type { PlanInput, PlannedItem, TableFacts, TableSlice } from "./types.ts";
 
-export type Context = Pick<PlanInput, "selection" | "tables" | "rows" | "measure"> & {
+export type Context = Pick<PlanInput, "selection" | "tables" | "rows" | "measure" | "bare"> & {
   /** The document's datasets: how many replicas a `repeat` draws comes from them. */
   datasets?: ParsedDocument["datasets"] | undefined;
   /** Every id written in the document, which replica ids stay clear of. */
@@ -278,7 +278,10 @@ function unmeasured(raw: BlockNode, ctx: Context): boolean {
   return node.children.some((child) => isDrawn(child) && unmeasured(child, ctx));
 }
 
-/** `repeat.props.columns` when it is not written. */
+/**
+ * `repeat.props.columns` when it is not written. On slides the plan and the view use the same number,
+ * `columns ?? 3`, on screen and in print: no tier or print cap.
+ */
 export const REPEAT_COLUMNS = 3;
 
 export interface RepeatLayout {
@@ -296,32 +299,45 @@ export interface RepeatLayout {
 
 /**
  * The rows of replicas a `repeat` is divided at (m6.md 3.2): `columns` replicas side by side, each
- * row as tall as its tallest. Replicas are never measured: a chart and a custom block take their
- * planned height, a table its facts. Undefined while the replicas are not known.
+ * row as tall as its tallest. A replica chart takes the planned chart height and a table its facts
+ * (both plus what a `blockHeader` slot adds); any other replica is measured at its own width.
+ * Undefined while the replicas are not known, and for a repeat drawn as one fallback card.
  */
 export function repeatLayout(
   node: BlockNode,
   width: number,
   ctx: Context,
 ): RepeatLayout | undefined {
-  if (node.status !== "ok" || node.block.type !== "repeat") return undefined;
+  if (node.status !== "ok" || node.block.type !== "repeat" || ctx.bare?.(node)) return undefined;
   const expansion = slideReplicas(node, ctx.datasets, ctx.ids ?? new Set(), ctx.rows);
   if (!expansion) return undefined;
   const block = node.block as RepeatNodeBlock;
   const columns = block.props.columns ?? REPEAT_COLUMNS;
   const each = Math.floor((width - GAP_PX * (columns - 1)) / columns);
   // A replica has the rows of one value, so its table draws no total row (ADR 0002 D-5).
-  const replicaContext: Context = {
-    tables: (id) => {
-      const facts = ctx.tables?.(id);
-      return facts && { ...facts, filtered: true };
-    },
+  const tables: Context["tables"] = (id) => {
+    const facts = ctx.tables?.(id);
+    return facts && { ...facts, filtered: true };
   };
+  const { measure } = ctx;
+  const ids = ctx.ids ?? new Set<string>();
+  const contextOf = (replica: SlideReplica): Context => ({
+    tables,
+    ...(measure
+      ? {
+          measure: {
+            ...(measure.header ? { header: measure.header } : {}),
+            block: (drawn, at) =>
+              measure.block?.(drawn, at, { repeat: node, replica, by: block.props.by, ids }),
+          },
+        }
+      : {}),
+  });
   const { replicas } = expansion;
   const rows: number[] = [];
   for (let start = 0; start < replicas.length; start += columns) {
     const row = replicas.slice(start, start + columns);
-    rows.push(Math.max(...row.map((r) => cellHeight(r.node, each, replicaContext))));
+    rows.push(Math.max(...row.map((r) => cellHeight(r.node, each, contextOf(r)))));
   }
   return {
     replicas,

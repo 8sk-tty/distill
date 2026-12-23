@@ -61,8 +61,8 @@ const DOC = {
   },
 };
 
-async function open(page: Page, options: Record<string, string> = {}) {
-  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
+async function open(page: Page, options: Record<string, string> = {}, doc: object = DOC) {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: doc }));
   await page.goto(
     e2eUrl("clean/pie-chart", { mode: "slides", ...options }) +
       `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}`,
@@ -165,4 +165,111 @@ test("slide print stacks the same plan with every replica whole", async ({ page 
     expect(replicas.map((r) => r.id)).toEqual(ids(repeatId));
     expectWhole(replicas);
   }
+});
+
+/** A document of one section over `datasets` (default: the sales of `DOC`). */
+const docOf = (child: object, datasets: object = DOC.datasets) => ({
+  version: "1",
+  meta: { title: "Slides repeat" },
+  datasets,
+  root: { id: "root", type: "grid", children: [section("s1", "Part", child)] },
+});
+
+/** A repeat beside a text in a horizontal stack: it is planned whole, on one slide. */
+const beside = (child: object) => ({
+  id: "row",
+  type: "stack",
+  props: { direction: "horizontal" },
+  children: [child, { id: "text", type: "markdown", props: { content: "Text" } }],
+});
+
+const BAR = {
+  id: "c",
+  type: "chart",
+  props: { chartType: "bar", x: "month", series: [{ field: "sales" }] },
+};
+
+test("replica charts with legends of different heights are drawn without an update loop", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  const categories = (store: string, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      store,
+      month: `A rather long category name ${i + 1}`,
+      sales: i + 1,
+    }));
+  const datasets = {
+    sales: {
+      ...DOC.datasets.sales,
+      rows: [...categories("Tokyo", 2), ...categories("Osaka", 8)],
+    },
+  };
+  const pie = repeat("pies", {
+    id: "c",
+    type: "chart",
+    props: { chartType: "pie", x: "month", series: [{ field: "sales" }] },
+  });
+  Object.assign(pie.props, { columns: 2 });
+  await open(page, {}, docOf(pie, datasets));
+  await expect(
+    page.locator(`${SLIDE} [data-distill-block^="pies#"] svg.recharts-surface`).first(),
+  ).toBeAttached();
+  // long enough for a loop to reach React's update limit
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
+
+test("charts of a repeat inside a container are drawn at the planned height", async ({ page }) => {
+  const one = repeat("nested", BAR);
+  Object.assign(one.props, { columns: 1, values: ["Tokyo"] });
+  for (const target of ["screen", "print"]) {
+    await open(page, { target }, docOf(beside(one)));
+    const replicas = await readReplicas(page, '[data-distill-block^="nested#"]');
+    expect(replicas.map((r) => r.id)).toEqual(["nested#1"]);
+    expectWhole(replicas);
+    expect(Math.abs(replicas[0]!.height - CHART_REPLICA_PX), target).toBeLessThanOrEqual(1);
+  }
+});
+
+test("a custom replica taller than the fallback height is neither clipped nor overlapping", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    (window as { __distillLateMs?: number }).__distillLateMs = 100;
+  });
+  const custom = repeat("own", { id: "x", type: "custom", name: "e2e-slow-settles", props: {} });
+  await open(page, {}, docOf(custom));
+  const slides = (await walk(page, '[data-distill-block^="own#"]')).filter((s) => s.length > 0);
+  // Two 400 px blocks are higher than a slide body.
+  expect(slides.map((s) => s.map((r) => r.id))).toEqual(ids("own").map((id) => [id]));
+  for (const replica of slides.flat()) {
+    expect(replica.past, replica.id).toBeLessThanOrEqual(0.5);
+    expect(replica.height, replica.id).toBeGreaterThanOrEqual(400);
+  }
+});
+
+test("a move to the next part of a repeat is announced", async ({ page }) => {
+  await open(page, {}, docOf(repeat("charts", BAR)));
+  const count = await slideCount(page);
+  const live = page.locator("[data-distill-slides-live]");
+  await page.locator("[data-distill-slide-box]").focus();
+  for (let i = 2; i <= count; i++) {
+    await page.keyboard.press("ArrowRight");
+    await expect(live).toContainText(`${i} of ${count}`);
+  }
+});
+
+test("a repeat drawn as one fallback card takes one slide", async ({ page }) => {
+  const datasets = {
+    sales: { type: "ref", sourceKey: "nothing", columns: DOC.datasets.sales.columns },
+  };
+  const table = repeat("tables", { id: "t", type: "table", props: {} });
+  Object.assign(table.props, { columns: 1, values: STORES });
+  await open(page, { noResolvers: "1", target: "print" }, docOf(table, datasets));
+  await expect(page.locator(SLIDE)).toHaveCount(1);
 });

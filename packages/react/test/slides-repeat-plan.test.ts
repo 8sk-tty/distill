@@ -10,6 +10,7 @@ import {
   TABLE_OMITTED_PX,
 } from "../src/slides/plan/constants.ts";
 import { planSlides, type PlanInput, type SlidePlan } from "../src/slides/plan/index.ts";
+import { replicaPlotWidth } from "../src/slides/slide.tsx";
 import type { Raw } from "./slides-plan-helpers.ts";
 
 const REGIONS = ["East", "West", "North", "South", "Center", "Islands"];
@@ -225,5 +226,75 @@ describe("a url dataset without values", () => {
       [0, 3, false],
       [3, 6, true],
     ]);
+  });
+});
+
+describe("custom templates", () => {
+  test("are as tall as each replica measures", () => {
+    const asked: unknown[] = [];
+    const result = plan([repeat(tall(100), { columns: 1, values: REGIONS.slice(0, 2) })], {
+      measure: {
+        block: (node, _width, replica) => {
+          if (node.status !== "ok" || node.block.type !== "custom") return undefined;
+          asked.push([replica?.repeat.path, replica?.replica.n, replica?.replica.value]);
+          return 300;
+        },
+      },
+    });
+    expect(ranges(result)).toEqual([
+      [0, 1, false],
+      [1, 2, true],
+    ]);
+    expect(repeatItems(result).map((i) => i.height)).toEqual([300, 300]);
+    const path = repeatItems(result)[0]!.node.path;
+    expect(asked).toContainEqual([path, 2, "West"]);
+  });
+});
+
+describe("a taller `blockHeader` slot", () => {
+  const header: PlanInput["measure"] = {
+    header: (node) => (node.status === "ok" && node.block.id.startsWith("rep#") ? 40 : undefined),
+  };
+  const described = (template: Raw): Raw => ({ ...template, description: "About" });
+
+  test.each([
+    ["chart", described(chart), {}],
+    ["table", described(tableTemplate), { tables: facts([2]) }],
+  ] as const)("adds to a %s replica", (_name, template, options) => {
+    const height = (measure?: PlanInput["measure"]) =>
+      repeatItems(
+        plan([repeat(template, { values: ["East"] })], {
+          ...options,
+          ...(measure ? { measure } : {}),
+        }),
+      )[0]!.height;
+    expect(height(header)).toBe(height() + 40);
+  });
+});
+
+describe("a repeat drawn as one fallback card", () => {
+  test("is one block at the fallback height", () => {
+    const ref = { type: "ref", sourceKey: "s", columns };
+    const result = plan(
+      [repeat(tableTemplate, { values: REGIONS, columns: 1 })],
+      { bare: (node) => node.status === "ok" && node.block.type === "repeat" },
+      ref,
+    );
+    expect(result.slides).toHaveLength(1);
+    expect(repeatItems(result).map((i) => i.height)).toEqual([240]);
+    expect(ranges(result)).toEqual([undefined]);
+    expect(codes(result)).toEqual([]);
+  });
+});
+
+describe("the plot width of a replica chart", () => {
+  test("is never under 1 px", () => {
+    const node = {
+      status: "ok",
+      path: "root",
+      block: { id: "rep", type: "repeat", props: { columns: 60 } },
+      children: [],
+    } as never;
+    expect(replicaPlotWidth(node, 300)).toBe(1);
   });
 });

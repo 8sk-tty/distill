@@ -1,4 +1,5 @@
 // Local input and output types of the slide plan. Nothing here is part of the public API.
+import type { RepeatReplica } from "@8sk-tty/distill-schema/internal";
 import type { BlockNode, FilterState, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
 
 export type SlideTemplate = "cover" | "hero" | "two-column" | "kpi-chart";
@@ -15,6 +16,16 @@ export interface TableFacts {
   toolbar?: boolean;
 }
 
+/** One replica of a `repeat`, as `ReplicaProvider` (renderer/replica.tsx) takes it. */
+export interface MeasureReplica {
+  repeat: OkBlockNode;
+  replica: RepeatReplica;
+  /** The column that splits the rows. */
+  by: string;
+  /** Every id written in the document. */
+  ids: ReadonlySet<string>;
+}
+
 /**
  * Heights read from the DOM. `undefined` (or no function) → the computed height. `block` is the whole
  * frame, source and footnote included; it is not asked for charts, tables or containers holding them.
@@ -22,7 +33,8 @@ export interface TableFacts {
  * `blockHeader` slot; negative when it is shorter).
  */
 export interface Measure {
-  block?(node: BlockNode, widthPx: number): number | undefined;
+  /** `replica`: what `node` is a replica of, to draw it over the rows of its value. */
+  block?(node: BlockNode, widthPx: number, replica?: MeasureReplica): number | undefined;
   heading?(section: OkBlockNode, widthPx: number): number | undefined;
   header?(node: OkBlockNode, widthPx: number): number | undefined;
 }
@@ -38,6 +50,8 @@ export interface PlanInput {
   /** By dataset id: the rows of a url dataset, which a `repeat` without `values` reads its values from. */
   rows?(datasetId: string): readonly Record<string, unknown>[] | undefined;
   measure?: Measure;
+  /** Whether a `repeat` is drawn as one fallback card: it is then one block, never divided. */
+  bare?(node: OkBlockNode): boolean;
 }
 
 export interface SlideDiagnostic {

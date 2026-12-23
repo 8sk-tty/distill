@@ -16,6 +16,7 @@ import { buildDataRequest, detectMissingResolver } from "../renderer/request.ts"
 import type { TableFacts } from "./plan/index.ts";
 import { slideReplicas } from "./plan/replicas.ts";
 import { isDrawn, resolveNode } from "./plan/tree.ts";
+import { isBareRepeat } from "./bare-repeat.ts";
 import { onlySparklineColumns } from "./table-columns.ts";
 import { slideTableEntries, slideTableFacts } from "./table-entries.ts";
 
@@ -54,7 +55,11 @@ export function useSlideTables(
 } {
   const { document, state, messages } = ctx;
   const urlAccess = useContext(UrlAccessContext);
-  const blocks = shown ? blocksOf(shown, state.switch) : [];
+  // A repeat drawn as one fallback card asks for nothing.
+  const blocks = (shown ? blocksOf(shown, state.switch) : []).filter(
+    (node) =>
+      node.block.type !== "repeat" || !isBareRepeat(document, node, internals, urlAccess, messages),
+  );
   // A `url` dataset that may not be fetched stays "loading" for good: the deck must not wait for it.
   const unavailable = (node: OkBlockNode) =>
     datasetUnavailable({ document, block: node.block, access: urlAccess, messages }) !== undefined;

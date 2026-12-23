@@ -1,5 +1,6 @@
 // The body of mode="slides": fetch the tables, plan, then draw the current slide (screen) or all of
 // them (print).
+import type { MeasureReplica } from "./plan/index.ts";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import {
   useCallback,
@@ -10,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { isBareRepeat } from "./bare-repeat.ts";
 import { useChartSupports } from "../blocks/chart/registry.ts";
 import { presentText } from "../blocks/present-text.ts";
 import { sectionNumbers } from "../containers/section-numbering.ts";
@@ -242,14 +244,22 @@ export function SlidesDeck(): ReactNode {
     const missing = new Map<string, MeasureRequest>();
     const measuring = MEASURE_HEIGHTS && (current?.passes ?? 0) < MAX_PASSES;
     const late = new Map<string, MeasureRequest>();
-    const read = (kind: MeasureRequest["kind"], node: BlockNode, width: number) => {
+    const read = (
+      kind: MeasureRequest["kind"],
+      node: BlockNode,
+      width: number,
+      replica?: MeasureReplica,
+    ) => {
       const id = `${kind}:${node.path}:${width}`;
       const block =
         kind === "block" && holdsCustom(node) ? `${documentVersion}:${node.path}` : undefined;
       const keepAs =
         block === undefined
           ? undefined
-          : `${width}:${blockReads(node, documentVersion, fonts, state)}`;
+          : `${width}:${blockReads(node, documentVersion, fonts, state)}${
+              // The path of a replica stays when another value takes its place.
+              replica ? JSON.stringify(replica.replica.value) : ""
+            }`;
       const { values: final, provisional, knownLate } = kept.current;
       let value = keepAs === undefined ? undefined : final.get(keepAs);
       if (value === undefined) {
@@ -261,12 +271,13 @@ export function SlidesDeck(): ReactNode {
             provisional.set(keepAs, value);
             knownLate.set(keepAs, block!);
           } else final.set(keepAs, value);
-          if (provisional.has(keepAs)) late.set(keepAs, { key: keepAs, kind, node, width });
+          if (provisional.has(keepAs))
+            late.set(keepAs, { key: keepAs, kind, node, width, replica });
         }
       }
       if (value === undefined) {
         const noWait = block !== undefined && [...knownLate.values()].includes(block);
-        if (measuring) missing.set(id, { key: id, kind, node, width, noWait });
+        if (measuring) missing.set(id, { key: id, kind, node, width, noWait, replica });
         return undefined;
       }
       return Number.isNaN(value) ? undefined : value;
@@ -302,11 +313,14 @@ export function SlidesDeck(): ReactNode {
       values: state.filters,
       tables: (id) => facts.get(id),
       rows: (id) => rows.get(id),
+      bare: (node) => isBareRepeat(document, node, internals, urlAccess, messages),
       ...(MEASURE_HEIGHTS
         ? {
             measure: {
-              block: (node: BlockNode, width: number) =>
-                measurable(node, document.datasets) ? read("block", node, width) : undefined,
+              block: (node: BlockNode, width: number, replica?: MeasureReplica) =>
+                measurable(node, document.datasets)
+                  ? read("block", node, width, replica)
+                  : undefined,
               heading: (node: OkBlockNode, width: number) => read("heading", node, width),
               ...(header ? { header } : {}),
             },
