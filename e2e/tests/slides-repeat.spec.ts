@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { PLANS, refRepeat } from "../fixtures/repeat.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
+import { WIDE_DOC } from "../fixtures/sparklines.ts";
 
 const DOC_PATH = "/e2e-fixtures/slides-repeat.json";
 const ROOT = "[data-distill-ready]";
@@ -558,3 +559,92 @@ test("a header slot is told the repeat's id, never a replica's", async ({ page }
   ]);
   expect(told).toEqual(["charts"]);
 });
+
+/** A vertical stack of one: inside another container it is not flattened, and nor is its repeat. */
+const inStack = (child: object) => ({ id: "inner", type: "stack", children: [child] });
+
+/** Where the slide does not flatten a stack: the repeat is not the slide's item. */
+const CONTAINERS: readonly (readonly [string, (child: object) => object])[] = [
+  ["a horizontal stack", beside],
+  [
+    "a switch",
+    (child) => ({
+      id: "sw",
+      type: "switch",
+      props: { control: "tabs" },
+      children: [child, { id: "other", type: "markdown", props: { content: "Other" } }],
+    }),
+  ],
+  ...(["two-column", "hero"] as const).map(
+    (template) =>
+      [
+        `the first child of a ${template} section`,
+        (child: object) => ({
+          id: "templated",
+          type: "section",
+          title: "Templated",
+          layout: { slides: { template } },
+          children: [child, { id: "text", type: "markdown", props: { content: "Text" } }],
+        }),
+      ] as const,
+  ),
+];
+
+/** How far each chart reaches past its replica's frame, in layout px. */
+const chartsPast = (page: Page) =>
+  page.locator(`${SLIDE} ${CHART_REPLICA}`).evaluateAll((frames) =>
+    frames.map((frame) => {
+      const own = frame.getBoundingClientRect();
+      const scale = own.width / (frame as HTMLElement).offsetWidth;
+      const drawing = frame.querySelector("svg.recharts-surface")!.getBoundingClientRect();
+      return (drawing.right - own.right) / scale;
+    }),
+  );
+
+for (const [where, wrap] of CONTAINERS) {
+  test(`replica charts side by side in a stack in ${where} stay inside their cells`, async ({
+    page,
+  }) => {
+    for (const columns of [3, 2]) {
+      const charts = repeat("charts", BAR);
+      Object.assign(charts.props, { columns, values: STORES.slice(0, columns) });
+      for (const target of ["screen", "print"]) {
+        await open(page, { target }, docOf(wrap(inStack(charts))));
+        await expect(page.locator(`${SLIDE} ${CHART_REPLICA} svg.recharts-surface`)).toHaveCount(
+          columns,
+        );
+        for (const past of await chartsPast(page))
+          expect.soft(past, `${columns} columns, ${target}`).toBeLessThanOrEqual(0.5);
+      }
+    }
+  });
+}
+
+/** Nine data columns and two sparklines: room on a whole slide, none in half or a third of one. */
+const WIDE_TABLE = {
+  id: "t",
+  type: "table",
+  props: { sparklines: WIDE_DOC.root.children[0]!.props.sparklines },
+};
+
+for (const [where, wrap, whole] of [
+  ["a section", (child: object) => child, true],
+  ["a stack in a horizontal stack", (child: object) => beside(inStack(child)), false],
+] as const) {
+  test(`replica tables in ${where} give up fixed sparkline columns by their own width`, async ({
+    page,
+  }) => {
+    for (const columns of [1, 2, 3]) {
+      const tables = { ...repeat("tables", WIDE_TABLE), dataset: "wide" };
+      Object.assign(tables.props, { by: "name", columns, values: ["Item 1"] });
+      for (const target of ["screen", "print"]) {
+        await open(page, { target }, docOf(wrap(tables), WIDE_DOC.datasets));
+        const table = page.locator(`${SLIDE} ${TABLE_REPLICA} table[data-distill-table]`);
+        await expect(table).toHaveCount(1);
+        await expect
+          .soft(table.locator("colgroup"), `${columns} columns, ${target}`)
+          .toHaveCount(columns === 1 && whole ? 1 : 0);
+      }
+    }
+  });
+}

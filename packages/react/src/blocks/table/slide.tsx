@@ -9,6 +9,7 @@ import { allColumnsOf, fullRetryOf, omittedUnknownOf } from "../../data/columns.
 import { interpolate } from "../../i18n/index.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
+import { useReplica } from "../../renderer/replica.tsx";
 import { SlidesDeckContext } from "../../slides/context.ts";
 import { onlySparklineColumns } from "../../slides/table-columns.ts";
 import { slideSpanOf } from "../../slides/table-width.ts";
@@ -61,12 +62,16 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   // The share of the slide the table is drawn in, from the document: the block's own span says too much for a
   // table in a nested grid on screen. Where the document does not say, the given span in whole columns (a
   // printed row in a stack gives its exact share, the screen and the measuring stage a whole column).
+  // A replica of a `repeat` is not in the document: `Repeat` gives it its own share, which may be a fraction.
+  const replica = useReplica() !== undefined;
   const share =
     block.id === undefined || !document?.root
       ? undefined
       : slideSpanOf(document.root, block.id, ctx?.state?.switch ?? {});
   const availableWidth =
-    width.kind === "grid" ? tableWidthPx(share ?? Math.floor(width.span)) : undefined;
+    width.kind === "grid"
+      ? tableWidthPx(share ?? (replica ? width.span : Math.floor(width.span)))
+      : undefined;
   const tightSparklines = sparklineColumnsCrowded(columns, availableWidth);
   // Sparkline columns have no value of their own, so CSV leaves them out, as on the dashboard.
   const csvColumns = columns.filter((column) => !sparklineOf(column));
