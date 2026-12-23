@@ -9,6 +9,10 @@ export interface Messages {
   retry: string;
   /** 「他 {count} 件」 */
   omittedRows: string;
+  /** The label of a claim that differs from the data. */
+  claimWarning: string;
+  /** 「{claim}: 本文 {value}、データ {actual}」 */
+  claimDetail: string;
   /** Ctrl+P note for ref tables: only loaded rows are printed. */
   printLoadedRowsOnly: string;
   /** 「表示中：{label}」 */

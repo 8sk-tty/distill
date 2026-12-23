@@ -1,11 +1,15 @@
 // m6.md 3.2, the renderer contracts of `repeat`: what each replica of an inline repeat reads and
 // writes, and that no two replicas share a key. The Renderer is mounted on the small DOM of
 // fake-dom.ts. A custom or table template shows the rows: a chart has no layout there.
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { act } from "react";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
+import { act, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
+import { Repeat } from "../src/blocks/repeat/index.tsx";
+import { useFetchedRows } from "../src/data/index.tsx";
+import { interpolate, messages } from "../src/i18n/index.ts";
 import { defineBlock } from "../src/index.ts";
+import { useRenderContext } from "../src/renderer/context.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type {
   DatasetState,
@@ -136,6 +140,8 @@ const Probe = defineBlock({
     return null;
   },
 });
+const probeBlock = { id: "cell", type: "custom", name: "x:probe", props: {} };
+const Probe2 = defineBlock({ name: "x:other", props: z.object({}), component: () => null });
 const rowsOf = (id: string) => {
   const data = seen.get(id);
   return data && data.kind !== "ref" ? data.rows : undefined;
@@ -339,4 +345,133 @@ describe("a repeat this renderer does not draw yet", () => {
       expect(calls).toBe(0);
     });
   }
+});
+
+// The hooks the stage-1 tasks fill (claims, and drawing only some replicas).
+describe("the contracts for RP and CL", () => {
+  test("a repeat view given a range draws, and waits for, only those replicas", async () => {
+    seen.clear();
+    const Ranged = defineBlock({
+      name: "x:range",
+      props: z.object({}),
+      component: () => {
+        const { document } = useRenderContext();
+        const node = document.root.status === "ok" ? document.root.children[1] : undefined;
+        if (node?.status !== "ok") return null;
+        return (
+          <Repeat
+            node={node}
+            width={{ kind: "flow", width: "full" }}
+            range={[1, 2]}
+            renderReplica={(replica) => <span key={replica.path}>{replica.block.id}</span>}
+          />
+        );
+      },
+    });
+    const view = await mount({
+      document: doc([
+        { id: "host", type: "custom", name: "x:range", props: {} },
+        repeatOf(probeTemplate),
+      ]),
+      blocks: [Probe, Ranged],
+    });
+    const host = view.element.find((el) => el.getAttribute("data-distill-block") === "host")[0]!;
+    expect(host.textContent).toContain("rep#2");
+    expect(host.textContent).not.toContain("rep#1");
+    expect(host.textContent).not.toContain("rep#3");
+  });
+
+  test("showClaimWarnings reaches the blocks, false unless asked", async () => {
+    const got: unknown[] = [];
+    const Reader = defineBlock({
+      name: "x:probe",
+      props: z.object({}),
+      component: () => {
+        got.push(useRenderContext().showClaimWarnings);
+        return null;
+      },
+    });
+    await mount({ document: doc([probeBlock]), blocks: [Reader] });
+    expect(new Set(got)).toEqual(new Set([false]));
+    got.length = 0;
+    await mount({ document: doc([probeBlock]), blocks: [Reader], showClaimWarnings: true });
+    expect(new Set(got)).toEqual(new Set([true]));
+  });
+
+  test("report() forwards a claim diagnostic of the schema through onError", async () => {
+    const claim = {
+      code: "claim_mismatch" as const,
+      severity: "warning" as const,
+      category: "semantic" as const,
+      path: ["root", "children", 0],
+      message: "differs",
+      blockId: "cell",
+    };
+    const Reporter = defineBlock({
+      name: "x:probe",
+      props: z.object({}),
+      component: () => {
+        const { report } = useRenderContext();
+        useEffect(() => report(claim), [report]);
+        return null;
+      },
+    });
+    const view = await mount({ document: doc([probeBlock]), blocks: [Reporter] });
+    expect(view.diagnostics()).toEqual([claim]);
+  });
+
+  test("the claim messages exist in every locale, with the same variables", () => {
+    for (const locale of ["ja", "en"] as const) {
+      expect(messages[locale].claimWarning).not.toBe("");
+      const detail = interpolate(messages[locale].claimDetail, {
+        claim: "C",
+        value: 1,
+        actual: 2,
+      });
+      for (const part of ["C", "1", "2"]) expect(detail).toContain(part);
+    }
+  });
+
+  test("the fetched rows of a url dataset are readable unfiltered, and reading never fetches", async () => {
+    const got: (readonly unknown[] | undefined)[] = [];
+    const Reader = defineBlock({
+      name: "x:probe",
+      props: z.object({}),
+      component: () => {
+        got.push(useFetchedRows("u"));
+        return null;
+      },
+    });
+    const url = { type: "url", url: "https://example.com/a.json", columns: COLUMNS };
+    const urlHandler = mock(async () => ({ rows: ROWS }));
+    const props = {
+      blocks: [Reader, Probe2],
+      urlHandler,
+      allowedUrls: ["https://example.com/"],
+    };
+    await mount({
+      ...props,
+      document: doc([probeBlock], { datasets: { u: url } }),
+    });
+    expect(urlHandler).toHaveBeenCalledTimes(0);
+    expect(got.at(-1)).toBeUndefined();
+
+    got.length = 0;
+    const filters = [
+      {
+        id: "month",
+        type: "select",
+        label: "Month",
+        bindings: [{ dataset: "u", field: "month" }],
+        defaultValue: "m2",
+      },
+    ];
+    const other = { id: "other", type: "custom", name: "x:other", dataset: "u", props: {} };
+    await mount({
+      ...props,
+      document: doc([probeBlock, other], { datasets: { u: url }, filters }),
+    });
+    expect(urlHandler).toHaveBeenCalledTimes(1);
+    expect(got.at(-1)).toHaveLength(ROWS.length);
+  });
 });

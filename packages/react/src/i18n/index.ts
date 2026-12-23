@@ -15,6 +15,8 @@ export const messages: Record<"ja" | "en", Messages> = {
     empty: "データがありません",
     error: "表示できませんでした",
     retry: "再試行",
+    claimWarning: "数値の確認",
+    claimDetail: "{claim}: 本文 {value}、データ {actual}",
     omittedRows: "他 {count} 件",
     printLoadedRowsOnly:
       "読み込み済みの行だけを印刷しています。全件は印刷ボタンから印刷してください",
@@ -161,6 +163,8 @@ export const messages: Record<"ja" | "en", Messages> = {
     empty: "No data",
     error: "Could not be displayed",
     retry: "Retry",
+    claimWarning: "Check the figures",
+    claimDetail: "{claim}: text says {value}, data has {actual}",
     omittedRows: "{count} more rows",
     printLoadedRowsOnly: "Only loaded rows are printed. Use the print button to print all rows",
     currentCandidate: "Showing: {label}",

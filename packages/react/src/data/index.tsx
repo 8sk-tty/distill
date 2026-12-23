@@ -1,4 +1,5 @@
 // Data layer entry (T1.4): thin React wrappers over the React-free store in ./store.ts.
+import type { Row } from "../types.ts";
 import {
   createContext,
   useCallback,
@@ -123,6 +124,20 @@ export const useDataset: UseDataset = (request) => {
 
   return state;
 };
+
+/**
+ * The unfiltered rows of a `url` dataset, once a block that reads it has fetched them; `undefined`
+ * until then, and for any other dataset. It never starts a fetch.
+ */
+export function useFetchedRows(datasetId: string): readonly Row[] | undefined {
+  const store = useContext(DataContext);
+  const subscribe = useCallback(
+    (listener: () => void) => store?.subscribeFetched(listener) ?? noopUnsubscribe,
+    [store],
+  );
+  const getSnapshot = () => store?.fetchedRows(datasetId);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
 
 /**
  * The pre-plan bulk fetch (./bulk.ts): holds one consumer per request while mounted. Keyed by

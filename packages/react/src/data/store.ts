@@ -152,6 +152,12 @@ export interface DataStore {
   setLocale(locale: string | undefined): void;
   /** Rows of a dataset for an export. Uses no group: the screen cache is not read or changed. */
   collectRows: CollectRows;
+  /**
+   * The unfiltered rows of a `url` dataset once some block's call has answered. A pure read: it
+   * never fetches. `subscribeFetched` is called whenever such a call changes.
+   */
+  fetchedRows(datasetKey: string): readonly Row[] | undefined;
+  subscribeFetched(listener: () => void): () => void;
   /** Test introspection: pages held in the screen cache (any status), optionally of one source. */
   residentPages(sourceKey?: string): number;
 }
@@ -581,6 +587,7 @@ class Store implements DataStore {
   }[] = [];
   private mismatchScheduled = false;
   private readonly urls = new Map<string, UrlFetch>();
+  private readonly fetchedListeners = new Set<{ fn: () => void }>();
   private readonly urlConsumers = new Set<Consumer>();
   private readonly seeds: Seeds;
   /** Groups built from a seed by a read, not adopted by a consumer yet (by group key). */
@@ -883,6 +890,19 @@ class Store implements DataStore {
     entry.version = ++this.clock;
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const c of [...this.urlConsumers]) if (c.datasetKey === datasetKey) c.emit();
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: a listener can unsubscribe while it is called
+    for (const token of [...this.fetchedListeners]) token.fn();
+  }
+
+  fetchedRows(datasetKey: string): readonly Row[] | undefined {
+    const entry = this.urls.get(datasetKey);
+    return entry?.status === "loaded" ? entry.rows : undefined;
+  }
+
+  subscribeFetched(listener: () => void): () => void {
+    const token = { fn: listener };
+    this.fetchedListeners.add(token);
+    return () => void this.fetchedListeners.delete(token);
   }
 
   /** The rows of the call a block already made; an export never makes one. */
