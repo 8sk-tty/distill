@@ -374,6 +374,13 @@ test.describe("slides, while the next plan waits for its rows", () => {
   async function openGated(page: Page, params: Record<string, string> = {}) {
     await openDoc(page, gated(), { delay: "20000", readyTimeout: "120000", ...params });
     await setState(page, { gate: "x" });
+    // On screen the reader stays on "Kept" as "Gated" appears in front of it: go to the latter.
+    if (params["target"] !== "print") {
+      await expect(page.locator(`${DECK} [data-distill-slide-box]`)).toContainText("Bravotext", {
+        timeout: 60_000,
+      });
+      await setState(page, { gate: "x" }, 0);
+    }
     await expect(page.locator(ROOT)).toContainText("Alphatext", { timeout: 60_000 });
     await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
       timeout: 90_000,
@@ -386,7 +393,8 @@ test.describe("slides, while the next plan waits for its rows", () => {
     await openGated(page);
     await setState(page, { q: "a" });
     await expect(page.locator(ROOT)).not.toContainText("Alphatext", { timeout: 8000 });
-    await expect(page.locator(ROOT)).not.toContainText("Gated", { timeout: 1000 });
+    const box = page.locator(`${DECK} [data-distill-slide-box]`);
+    await expect(box).not.toContainText("Gated", { timeout: 1000 });
     await stillWaiting(page);
   });
 
@@ -415,4 +423,179 @@ test.describe("slides, while the next plan waits for its rows", () => {
     const printed = (await pdfPages(page)).join("");
     for (const text of ["Gated", "Alphatext", "Bravotext"]) expect(printed).not.toContain(text);
   });
+});
+
+/** One titled slide per name; those in `gatedNames` show only while the gate is set. */
+function titled(names: string[], gatedNames: string[]) {
+  return {
+    ...gated(),
+    root: {
+      id: "root",
+      type: "grid",
+      children: names.map((name) =>
+        section(
+          name.toLowerCase(),
+          name,
+          [md(`${name.toLowerCase()}-text`, `${name}text`)],
+          gatedNames.includes(name) ? { when: GATE } : {},
+        ),
+      ),
+    },
+  };
+}
+const slideBox = (page: Page) => page.locator(`${DECK} [data-distill-slide-box]`);
+const expectSlide = (page: Page, title: string) =>
+  expect(slideBox(page).locator("[data-distill-slide]")).toHaveAttribute(
+    "data-distill-slide-title",
+    new RegExp(`${title}$`),
+  );
+const planned = (page: Page, count: number) =>
+  expect(page.locator(DECK)).toHaveAttribute("data-distill-slides", String(count));
+
+test.describe("slides, the reader's place when `when` moves the slides", () => {
+  const doc = titled(["Xray", "Yankee", "Bravo", "Charlie"], ["Xray", "Yankee"]);
+  async function openAt(page: Page, gate: string, slide: number) {
+    await openDoc(page, doc);
+    await setState(page, { gate });
+    await planned(page, gate ? 4 : 2);
+    await setState(page, { gate }, slide);
+  }
+
+  test("stays on its content when blocks before it are hidden", async ({ page }) => {
+    await openAt(page, "x", 2);
+    await expectSlide(page, "Bravo");
+    await setState(page, {}, 2);
+    await planned(page, 2);
+    await expectSlide(page, "Bravo");
+  });
+
+  test("stays on its content when blocks before it are shown", async ({ page }) => {
+    await openAt(page, "", 1);
+    await expectSlide(page, "Charlie");
+    await setState(page, { gate: "x" }, 1);
+    await planned(page, 4);
+    await expectSlide(page, "Charlie");
+  });
+
+  test("goes to the next block when its own is hidden", async ({ page }) => {
+    await openAt(page, "x", 1);
+    await expectSlide(page, "Yankee");
+    await setState(page, {}, 1);
+    await planned(page, 2);
+    await expectSlide(page, "Bravo");
+  });
+
+  test("takes the slide the host set in the same update", async ({ page }) => {
+    await openAt(page, "x", 3);
+    await expectSlide(page, "Charlie");
+    await setState(page, {}, 0);
+    await planned(page, 2);
+    await expectSlide(page, "Bravo");
+  });
+});
+
+/** Rows that take long to fetch, so that a re-plan waits. */
+const SLOW = { delay: "20000", readyTimeout: "120000" };
+const notReady = async (page: Page) =>
+  expect(await page.locator(ROOT).getAttribute("data-distill-ready")).not.toBe("true");
+
+/**
+ * A switch candidate (placed as one item) that gains `Delta` when the gate is set, beside an insight.
+ * Outside any section, where the notes are looked up from the root.
+ */
+function revealing() {
+  return {
+    ...gated(),
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        {
+          id: "choice",
+          type: "switch",
+          props: {},
+          children: [
+            {
+              id: "box",
+              type: "stack",
+              children: [
+                {
+                  id: "charlie",
+                  type: "insight",
+                  props: { summary: "S", highlights: [{ text: "Highlight" }], reviewStatus: "ai" },
+                },
+                md("delta", "Deltatext", { when: GATE }),
+              ],
+            },
+            md("other", "Othertext"),
+          ],
+        },
+        ordersTable(),
+      ],
+    },
+  };
+}
+
+test.describe("slides, a reveal while the next plan waits for its rows", () => {
+  test.describe.configure({ timeout: 180_000 });
+
+  test("keeps the insight in the notes", async ({ page }) => {
+    await openDoc(page, revealing(), SLOW);
+    await page.getByRole("button", { name: "Notes" }).click();
+    const note = page.locator('[data-distill-notes-block="charlie"]');
+    await expect(note).toContainText("Highlight");
+    await setState(page, { gate: "x", q: "a" });
+    // The reveal has rendered, and the plan that holds it has not.
+    await expect(page.locator(ROOT)).not.toHaveAttribute("data-distill-ready", "true");
+    await expect(note).toContainText("Highlight", { timeout: 1000 });
+    await notReady(page);
+  });
+
+  test("print does not show the old plan", async ({ page }) => {
+    await openDoc(page, revealing(), { ...SLOW, target: "print" });
+    await expect(page.locator(DECK)).not.toHaveAttribute("data-distill-slides", "0");
+    await setState(page, { gate: "x", q: "a" });
+    await expect(page.locator(DECK)).toHaveAttribute("data-distill-slides", "0", { timeout: 8000 });
+    await notReady(page);
+  });
+});
+
+test.describe("slides, the focus on a block a filter hides", () => {
+  test.describe.configure({ timeout: 180_000 });
+  /** A link that the filter hides, and a table that makes the next plan fetch its rows. */
+  const linked = () => ({
+    ...gated(),
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        section("bravo", "Bravo", [
+          md("keep", "Keptext"),
+          md("link", "[Golink](https://example.com)", { when: GATE }),
+        ]),
+        section("charlie", "Charlie", [md("c", "Charlietext")]),
+        section("orders", "Orders", [ordersTable()]),
+      ],
+    },
+  });
+  for (const [name, params] of [
+    ["at once", {}],
+    ["while the next plan waits", SLOW],
+  ] as const) {
+    test(`goes to the slide, and the keys keep working: ${name}`, async ({ page }) => {
+      await openDoc(page, linked(), params);
+      await setState(page, { gate: "x" });
+      const link = page.getByRole("link", { name: "Golink" });
+      await expect(link).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
+        timeout: 90_000,
+      });
+      await link.focus();
+      await setState(page, { q: "a" });
+      await expect(link).toHaveCount(0);
+      await expect(slideBox(page)).toBeFocused({ timeout: 8000 });
+      await page.keyboard.press("ArrowRight");
+      await expectSlide(page, "Charlie");
+    });
+  }
 });
