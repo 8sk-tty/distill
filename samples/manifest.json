@@ -50,7 +50,19 @@
     "m4-page-nested": {},
     "m5-cross-filter": {},
     "m5-when": {},
-    "m5-url-dataset": {}
+    "m5-url-dataset": {},
+    "m6-repeat": {
+      "pending": true
+    },
+    "m6-repeat-ref": {
+      "resolvers": [
+        "orders"
+      ],
+      "pending": true
+    },
+    "m6-claims": {
+      "pending": true
+    }
   },
   "compat": {
     "unknown-block": {
@@ -85,6 +97,42 @@
       "parserWithVersion": [
         "renderer_too_old"
       ]
+    },
+    "m6-repeat-invalid": {
+      "parser": [
+        "repeat_invalid"
+      ],
+      "pending": true
+    },
+    "filter-id-reserved": {
+      "parser": [
+        "filter_id_reserved"
+      ],
+      "pending": true
+    },
+    "m6-claim-mismatch": {
+      "parser": [
+        "claim_mismatch"
+      ],
+      "pending": true
+    },
+    "m6-claim-row-not-found": {
+      "parser": [
+        "claim_row_not_found"
+      ],
+      "pending": true
+    },
+    "m6-claim-invalid": {
+      "parser": [
+        "claim_invalid"
+      ],
+      "pending": true
+    },
+    "m6-claim-unverifiable": {
+      "parser": [
+        "claim_unverifiable"
+      ],
+      "pending": true
     }
   },
   "edge": {

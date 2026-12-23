@@ -12,6 +12,7 @@ import {
   insightPropsSchema,
   kpiGridPropsSchema,
   markdownPropsSchema,
+  repeatPropsSchema,
   sectionPropsSchema,
   stackPropsSchema,
   switchPropsSchema,
@@ -46,6 +47,7 @@ export const BLOCK_TYPES = [
   "callout",
   "image",
   "divider",
+  "repeat",
 ] as const;
 /** Blocks that hold `children`. */
 export const CONTAINER_TYPES = ["grid", "switch", "stack", "section"] as const;
@@ -84,11 +86,45 @@ function baseShape() {
   };
 }
 
+const chartVariant = <B extends z.ZodRawShape>(base: B) =>
+  extensible({ ...base, type: z.literal("chart"), props: chartPropsSchema });
+
+const tableVariant = <B extends z.ZodRawShape>(base: B) =>
+  extensible({ ...base, type: z.literal("table"), props: tablePropsSchema.optional() });
+
+const customVariant = <B extends z.ZodRawShape, N extends z.ZodType, P extends z.ZodType>(
+  base: B,
+  name: N,
+  props: P,
+) => extensible({ ...base, type: z.literal("custom"), name, props });
+
+/**
+ * What `repeat.props.template` accepts in the authoring tree: a chart, a table or a custom block.
+ * Its `dataset` (the repeat's is used), `title` and `when` are ignored, so anything goes there.
+ */
+export function buildTemplateSchema(blocks: readonly SchemaBlockDefinition[]) {
+  const base = {
+    ...baseShape(),
+    dataset: z.unknown().optional(),
+    title: z.unknown().optional(),
+    when: z.unknown().optional(),
+  };
+  const customs =
+    blocks.length > 0
+      ? blocks.map((def) => customVariant(base, z.literal(def.name), def.props))
+      : [customVariant(base, z.string().min(1), z.unknown().optional())];
+  return z.union([chartVariant(base), tableVariant(base), ...customs]);
+}
+
 /**
  * Builds the schema of every block type with the given `children` schema.
  * Node schemas (per-block validation) use `z.array(z.unknown())`; the authoring tree uses the recursive union.
+ * `template` is the same split for `repeat.props.template`.
  */
-export function buildBlockSchemas<C extends z.ZodType>(children: C) {
+export function buildBlockSchemas<C extends z.ZodType, T extends z.ZodType>(
+  children: C,
+  template: T,
+) {
   const base = baseShape();
   return {
     grid: extensible({
@@ -99,26 +135,11 @@ export function buildBlockSchemas<C extends z.ZodType>(children: C) {
     }),
     switch: extensible({ ...base, type: z.literal("switch"), props: switchPropsSchema, children }),
     kpi_grid: extensible({ ...base, type: z.literal("kpi_grid"), props: kpiGridPropsSchema }),
-    chart: extensible({
-      ...base,
-      type: z.literal("chart"),
-      dataset: z.string().min(1),
-      props: chartPropsSchema,
-    }),
-    table: extensible({
-      ...base,
-      type: z.literal("table"),
-      dataset: z.string().min(1),
-      props: tablePropsSchema.optional(),
-    }),
+    chart: chartVariant({ ...base, dataset: z.string().min(1) }),
+    table: tableVariant({ ...base, dataset: z.string().min(1) }),
     insight: extensible({ ...base, type: z.literal("insight"), props: insightPropsSchema }),
     markdown: extensible({ ...base, type: z.literal("markdown"), props: markdownPropsSchema }),
-    custom: extensible({
-      ...base,
-      type: z.literal("custom"),
-      name: z.string().min(1),
-      props: z.unknown().optional(),
-    }),
+    custom: customVariant(base, z.string().min(1), z.unknown().optional()),
     stack: extensible({
       ...base,
       type: z.literal("stack"),
@@ -140,20 +161,25 @@ export function buildBlockSchemas<C extends z.ZodType>(children: C) {
       type: z.literal("divider"),
       props: dividerPropsSchema.optional(),
     }),
+    // A leaf: the template is a prop, never a child block.
+    repeat: extensible({
+      ...base,
+      type: z.literal("repeat"),
+      dataset: z.string().min(1),
+      props: repeatPropsSchema(template),
+    }),
   };
 }
 
 export function buildCustomVariant(def: SchemaBlockDefinition) {
-  return extensible({
-    ...baseShape(),
-    type: z.literal("custom"),
-    name: z.literal(def.name),
-    props: def.props,
-  });
+  return customVariant(baseShape(), z.literal(def.name), def.props);
 }
 
 /** Per-block schemas: containers' children are validated one by one afterwards. */
-export const nodeSchemas = buildBlockSchemas(z.array(z.unknown()));
+export const nodeSchemas = buildBlockSchemas(
+  z.array(z.unknown()),
+  z.custom<object>((v) => typeof v === "object" && v !== null && !Array.isArray(v)),
+);
 
 type NodeOutput<K extends BlockType> = z.output<(typeof nodeSchemas)[K]>;
 type WithoutChildren<T> = Omit<T, "children">;
@@ -172,6 +198,15 @@ export type PageBreakBlock = NodeOutput<"page_break">;
 export type CalloutBlock = NodeOutput<"callout">;
 export type ImageBlock = NodeOutput<"image">;
 export type DividerBlock = NodeOutput<"divider">;
+type AsTemplate<T> = Omit<T, "dataset" | "title" | "when">;
+export type RepeatTemplate =
+  | AsTemplate<ChartBlock>
+  | AsTemplate<TableBlock>
+  | AsTemplate<CustomBlock>;
+type RepeatNode = NodeOutput<"repeat">;
+export type RepeatBlock = Omit<RepeatNode, "props"> & {
+  props: Omit<RepeatNode["props"], "template"> & { template: RepeatTemplate };
+};
 
 /** A validated block without its children (see `BlockNode` for the tree). */
 export type Block =
@@ -188,7 +223,8 @@ export type Block =
   | PageBreakBlock
   | CalloutBlock
   | ImageBlock
-  | DividerBlock;
+  | DividerBlock
+  | RepeatBlock;
 
 /** Authoring types: a document as written by a batch job. */
 export type ContainerBlockInput = (GridBlock | SwitchBlock) & { children: BlockInput[] };
@@ -199,6 +235,7 @@ export type BlockInput =
   | CalloutBlock
   | ImageBlock
   | DividerBlock
+  | RepeatBlock
   | KpiGridBlock
   | ChartBlock
   | TableBlock

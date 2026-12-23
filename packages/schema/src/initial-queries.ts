@@ -55,6 +55,8 @@ function queryOf(
   filters: FilterState,
 ): InitialQuery | undefined {
   const { block } = node;
+  // TODO(M6): a repeat asks for the rows of each replica; until then it asks for none.
+  if (block.type === "repeat") return undefined;
   const key = block.dataset;
   if (key === undefined || !Object.hasOwn(document.datasets, key)) return undefined;
   const entry = document.datasets[key];

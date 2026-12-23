@@ -74,7 +74,9 @@ describe("toJSONSchema", () => {
     const customs = findObjects(s, ["name", "props"]).filter(
       (o) => o.properties.name.const === "funnel",
     );
-    expect(customs).toHaveLength(1);
-    expect(customs[0]?.properties.props.properties.steps.type).toBe("array");
+    // Twice: as a block, and as a `repeat.props.template`.
+    expect(customs).toHaveLength(2);
+    for (const custom of customs)
+      expect(custom.properties.props.properties.steps.type).toBe("array");
   });
 });

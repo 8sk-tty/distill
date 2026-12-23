@@ -337,6 +337,23 @@ describe("custom blocks", () => {
     expect(run.exitCode).toBe(0);
   });
 
+  test("an unregistered repeat template does not hide the repeat's own error", () => {
+    const columns = [{ key: "region", type: "string" }];
+    const template = { id: "c", type: "custom", name: "sales-gauge" };
+    const input = doc({
+      datasets: { d: { type: "inline", columns, rows: [] } },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [{ id: "r", type: "repeat", dataset: "d", props: { by: "nope", template } }],
+      },
+    });
+    const run = validateJson(["-"], input);
+    expect(run.first.diagnostics.map((d) => d.code)).toEqual(["repeat_invalid"]);
+    expect(run.first.unchecked.map((d) => d.code)).toEqual(["unknown_custom_block"]);
+    expect(run.exitCode).toBe(1);
+  });
+
   test("it does not hide a real error", () => {
     const document = JSON.parse(readFileSync(fixture("custom-block"), "utf8"));
     document.root.children.push({ id: "t", type: "table", dataset: "nope" });

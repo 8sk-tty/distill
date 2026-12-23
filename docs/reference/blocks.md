@@ -128,4 +128,5 @@
 - [`callout`](blocks/callout.md)
 - [`image`](blocks/image.md)
 - [`divider`](blocks/divider.md)
+- [`repeat`](blocks/repeat.md)
 - [`custom`](blocks/custom.md)

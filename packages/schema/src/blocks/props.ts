@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cellSchema, type Cell } from "../dataset.ts";
 import { formatSchema } from "../format.ts";
 import { limitedText, lineFeedText } from "../header-text.ts";
 
@@ -245,6 +246,50 @@ export const insightOriginalSchema = z.strictObject({
 });
 
 /** Document-side insight props: lists may be omitted or null. */
+/** The columns a claim picks its row by. `z.record` would skip a "__proto__" column, so this checks the object itself. */
+const claimWhereSchema = z
+  .custom<Record<string, Cell>>((value) => {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+    const cells = Object.values(value);
+    return (
+      cells.length >= 1 && cells.length <= 10 && cells.every((c) => cellSchema.safeParse(c).success)
+    );
+  }, "Expected 1 to 10 columns, each with a string, a number, a boolean or null")
+  .meta({
+    type: "object",
+    minProperties: 1,
+    maxProperties: 10,
+    additionalProperties: { type: ["string", "number", "boolean", "null"] },
+  });
+
+/** A number the insight text states, to be compared with the data (m6.md §3.3). Not in `insightSchema`. */
+export const claimSchema = z.strictObject({
+  /** A note of which number in the text this is; not compared. */
+  text: text(1, 200).optional(),
+  dataset: z.string().min(1),
+  where: claimWhereSchema,
+  field: z.string().min(1),
+  value: z.number(),
+  /** The absolute difference allowed (default 0). */
+  tolerance: z.number().min(0).optional(),
+});
+export type Claim = z.output<typeof claimSchema>;
+
+/** The props of `repeat` (m6.md §3.2). `template` is checked as a block of its own. */
+export function repeatPropsSchema<T extends z.ZodType>(template: T) {
+  return z.strictObject({
+    by: z.string().min(1),
+    template,
+    values: z
+      .array(z.union([z.string(), z.number(), z.boolean()]))
+      .min(1)
+      .max(100)
+      .optional(),
+    max: z.int().min(1).max(100).optional(),
+    columns: z.int().min(1).max(6).optional(),
+  });
+}
+
 export const insightPropsSchema = z.strictObject({
   summary: z.string(),
   highlights: z.array(textItem).nullable().optional(),
@@ -257,6 +302,8 @@ export const insightPropsSchema = z.strictObject({
     .optional(),
   reviewStatus: reviewStatusSchema.optional(),
   original: insightOriginalSchema.optional(),
+  /** Numbers of the text to compare with the data; a bad entry costs the whole list. */
+  claims: z.array(claimSchema).max(50).optional(),
 });
 
 /**
