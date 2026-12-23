@@ -7,14 +7,16 @@
  * takes its values from `props.values` and each replica asks for its own rows. Focus that was in
  * the pending template goes to the group when the replicas take its place.
  *
- * Columns follow the width and the print page; slides use `columns` as written. In print a replica
- * is as wide as its column: the repeat's own width (a span or a stack's column) divided by the columns.
+ * Columns follow the width and the print page; slides use `columns` as written. In print and on slides
+ * a replica is as wide as its column: the repeat's own width (a span or a stack's column) divided by
+ * the columns.
  * The title and the description stay with the first replica row: in print the group is a block box,
  * not a flex one. A repeat with no replica says so where the replicas would be.
  *
  * On screen only the replicas that have come into view, and those a row around them, are drawn
  * (`cell.tsx`); print and slides draw all. `range` draws `[from, to)` of the replicas; one that is
- * not drawn registers nothing, so the ready count does not wait for it.
+ * not drawn registers nothing, so the ready count does not wait for it. So that Ctrl+P can draw a
+ * chart template's replicas that were not, the colours it needs are read on screen beforehand.
  */
 import type { Block, OkBlockNode } from "@8sk-tty/distill-schema";
 import { expandRepeat, replicaBlock } from "@8sk-tty/distill-schema/internal";
@@ -40,7 +42,9 @@ import { repeatTruncatedDiagnostic } from "../../renderer/diagnostics.ts";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
 import { BlockEmptySlot } from "../../renderer/slots.tsx";
 import { SlideScopeContext } from "../../renderer/slide-scope.ts";
+import { slideSpanOf } from "../../slides/table-width.ts";
 import { focusIsInside } from "../../ui/retry-announcement.ts";
+import { ChartColorProbe } from "../chart/color-probe.tsx";
 import { printWidthPx } from "../table/logic.ts";
 import { Cell } from "./cell.tsx";
 
@@ -137,6 +141,18 @@ export function Repeat({
   const written = (block.type === "repeat" ? block.props.columns : undefined) ?? 3;
   // Slides take it as it is: the planner divides the replica rows by it, and fewer columns clip.
   const columns = slides ? written : replicaColumns(written, ctx.tier, ctx.target);
+  // On a slide what sizes itself from the width given (a table's sparkline columns, a custom block) gets
+  // the replica's share. The gap between replicas is that of the slide's grid, so the share just divides.
+  // The repeat's share is found as a table's is (`blocks/table/slide.tsx`).
+  const replicaWidth: SpanWidth =
+    slides && width.kind === "grid"
+      ? {
+          kind: "grid",
+          span:
+            (slideSpanOf(document.root, block.id!, ctx.state.switch) ?? Math.floor(width.span)) /
+            columns,
+        }
+      : width;
   // A chart reads its size from the slide scope: that is how a replica's chart gets its own.
   const chart = !slides && block.type === "repeat" && block.props.template.type === "chart";
   const inherited = useContext(PrintColumnWidth);
@@ -212,7 +228,7 @@ export function Repeat({
         keepTogether={printing}
       >
         <ReplicaProvider repeat={node} replica={replica} by={by} ids={ids} title={heading}>
-          {(template) => renderReplica(template, width)}
+          {(template) => renderReplica(template, replicaWidth)}
         </ReplicaProvider>
       </Cell>
     );
@@ -273,6 +289,10 @@ export function Repeat({
           )}
         </PrintColumnWidth.Provider>
       </SectionReactContext.Provider>
+      {/* On slides the deck does this for every chart (slides/prepare-chart-colors.tsx). */}
+      {!slides && ctx.target === "screen" && block.props.template.type === "chart" && (
+        <ChartColorProbe types={[block.props.template.props.chartType]} />
+      )}
       {last && omitted > 0 && (
         <p
           className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)"

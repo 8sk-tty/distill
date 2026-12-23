@@ -420,3 +420,28 @@ test("another `chartAdapters` after load: the charts draw again and `onReady` fi
   await expect(page.locator(`${block("bar")} svg.recharts-surface`).first()).toBeVisible();
   expect(await errors(page)).toBe(0);
 });
+
+for (const mode of [undefined, "report"] as const) {
+  test(`Ctrl+P on a ${mode ?? "dashboard"} draws the chart replicas that were never scrolled into view`, async ({
+    page,
+  }) => {
+    const body = documentOf([
+      { id: "m", type: "markdown", props: { content: "text\n\n".repeat(200) } },
+      {
+        id: "by-plan",
+        type: "repeat",
+        dataset: "d",
+        props: { by: "plan", columns: 1, template: { ...bar, id: "t", dataset: undefined } },
+      },
+    ]);
+    await open(page, body, "canvas", mode ? { mode } : {});
+    await ready(page);
+    const replicas = page.locator("[data-ds-replica]");
+    await expect(replicas).toHaveCount(3);
+    await expect(replicas.locator(DRAWN)).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await expect(page.locator(`${DRAWN}[data-color-scheme="light"]`)).toHaveCount(3);
+    expect(await errors(page)).toBe(0);
+    expect(await codes(page)).not.toContain("chart_adapter_error");
+  });
+}

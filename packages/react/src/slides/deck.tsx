@@ -2,6 +2,7 @@
 // them (print).
 import type { MeasureReplica } from "./plan/index.ts";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import { replicaState } from "@8sk-tty/distill-schema/internal";
 import {
   useCallback,
   useContext,
@@ -253,11 +254,18 @@ export function SlidesDeck(): ReactNode {
 
   /**
    * What a custom block's height is kept and watched under; `replica`: what it is a replica of, whose
-   * path stays when another value takes its place.
+   * path stays when another value takes its place, and whose state is in `state.repeat`, not under the
+   * id of `node`.
    */
   const keepKey = (node: BlockNode, width: number, replica?: MeasureReplica): string =>
     `${width}:${blockReads(node, documentVersion, fonts, state)}${
-      replica ? JSON.stringify([replica.replica.value, ctx.formatters.locale]) : ""
+      replica
+        ? JSON.stringify([
+            replica.replica.value,
+            ctx.formatters.locale,
+            replicaState(state.repeat, replica.replica),
+          ])
+        : ""
     }`;
 
   const draft = useMemo(() => {
