@@ -551,7 +551,7 @@ test("Playground: the url sample's generated rows match its filter, so a bar cli
   page,
 }) => {
   await visit(page, "/?sample=clean/m5-url-dataset");
-  await expect(marks(page, "url-chart")).toHaveCount(3);
+  await expect(marks(page, "url-chart")).toHaveCount(12);
   await expect(block(page, "url-inline").locator("tbody tr")).toHaveCount(5);
   await mark(page, "url-chart", 0).click();
   await expect(block(page, "url-inline").locator("tbody tr")).toHaveCount(2);

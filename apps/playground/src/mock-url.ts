@@ -1,43 +1,36 @@
 // The Playground's `url` datasets: nothing is fetched. A url under MOCK_URL_PREFIX gets rows generated from the
 // columns of the requested dataset; the Renderer refuses every other url.
 import type { Row, UrlRequest, UrlResult } from "@8sk-tty/distill";
-import type { Column } from "@8sk-tty/distill-schema";
+import { safeParseDocument } from "@8sk-tty/distill-schema";
+import { boundDataset, filtersWithOptions } from "@8sk-tty/distill-schema/internal";
 import { mockRows } from "./mock-rows.ts";
 
 export const MOCK_URL_PREFIX = "https://example.com/";
 const MOCK_URL_ROWS = 12;
 const ALLOWED_URLS: readonly string[] = [MOCK_URL_PREFIX];
 
-type Fields = Record<string, unknown>;
-const fields = (value: unknown): Fields =>
-  typeof value === "object" && value !== null ? (value as Fields) : {};
-
-/** Distinct non-empty strings the document's inline datasets hold under `key`. Tolerates any shape. */
-function inlineValues(datasets: Fields, key: string): string[] {
-  const out = new Set<string>();
-  for (const ds of Object.values(datasets).map(fields)) {
-    if (ds.type !== "inline" || !Array.isArray(ds.rows)) continue;
-    for (const row of ds.rows) {
-      const value = fields(row)[key];
-      if (typeof value === "string" && value !== "") out.add(value);
+/**
+ * Rows for the url dataset `key`. A column bound to a select / multi_select filter repeats the choices the filter
+ * offers, so that choosing one, or clicking a mark that writes the filter, finds rows.
+ */
+function rowsFor(doc: unknown, key: string): Row[] | undefined {
+  const parsed = safeParseDocument(doc);
+  if (!parsed.success) return undefined;
+  const { document } = parsed;
+  const dataset = boundDataset(document.datasets, { dataset: key, field: "" });
+  if (dataset?.type !== "url") return undefined;
+  const choices = new Map<string, (string | number)[]>();
+  for (const { bindings, options = [] } of filtersWithOptions(document) ?? []) {
+    for (const { dataset: bound, field } of bindings) {
+      const type = dataset.columns.find((c) => c.key === field)?.type;
+      if (bound !== key || type === undefined || options.length === 0) continue;
+      choices.set(field, type === "number" ? options.map(Number) : [...options]);
     }
   }
-  return [...out];
-}
-
-/**
- * Rows for `columns`. A string column takes the values the inline datasets hold under the same key, so that a
- * filter bound to both finds its options in the generated rows. The first such column has each value once.
- */
-function rowsFor(datasets: Fields, columns: Column[]): Row[] {
-  const known = columns
-    .filter((c) => c.type === "string")
-    .map((c) => ({ key: c.key, values: inlineValues(datasets, c.key) }))
-    .filter((k) => k.values.length > 0);
-  const total = Math.min(known[0]?.values.length ?? MOCK_URL_ROWS, MOCK_URL_ROWS);
-  return mockRows(columns, total).map((row, i) => ({
+  const total = Math.max(MOCK_URL_ROWS, ...[...choices.values()].map((values) => values.length));
+  return mockRows(dataset.columns, total).map((row, i) => ({
     ...row,
-    ...Object.fromEntries(known.map(({ key, values }) => [key, values[i % values.length]!])),
+    ...Object.fromEntries([...choices].map(([field, v]) => [field, v[i % v.length]!])),
   }));
 }
 
@@ -46,10 +39,9 @@ export function mockUrlProps(doc: unknown) {
   return {
     allowedUrls: ALLOWED_URLS,
     urlHandler: async ({ url, datasetKey }: UrlRequest): Promise<UrlResult> => {
-      const datasets = fields(fields(doc).datasets);
-      const { type, columns } = fields(datasets[datasetKey]);
-      if (type !== "url" || !Array.isArray(columns)) throw new Error(`no mock rows for ${url}`);
-      return { rows: rowsFor(datasets, columns as Column[]) };
+      const rows = rowsFor(doc, datasetKey);
+      if (!rows) throw new Error(`no mock rows for ${url}`);
+      return { rows };
     },
   };
 }
