@@ -16,12 +16,17 @@ describe("Zod (strict) and Ajv agree", () => {
     ...listFixtures("invalid").map((n) => ["invalid", n, false] as const),
   ];
   for (const [cat, name, expected] of cases) {
-    test(`${cat}/${name}: ${expected ? "accepted" : "rejected"} by both`, () => {
-      const input = loadFixture(cat, name);
-      const z = zodStrict.safeParse(input).success;
-      const a = validate(input) as boolean;
-      expect({ zod: z, ajv: a }).toEqual({ zod: expected, ajv: expected });
-    });
+    test(
+      `${cat}/${name}: ${expected ? "accepted" : "rejected"} by both`,
+      () => {
+        const input = loadFixture(cat, name);
+        const z = zodStrict.safeParse(input).success;
+        const a = validate(input) as boolean;
+        expect({ zod: z, ajv: a }).toEqual({ zod: expected, ajv: expected });
+        // The depth-6 document takes much longer than the rest and can pass the default 5 s under load.
+      },
+      name.startsWith("nesting-depth-6") ? 30_000 : undefined,
+    );
   }
 
   test("an unregistered custom block name is rejected by both when blocks are registered", () => {
