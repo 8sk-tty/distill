@@ -125,19 +125,26 @@ export function ReplicaProvider({
     [click, repeatId, n, replicaValue],
   );
   const { emit: rootEmit, report: rootReport } = ctx;
+  const named = useCallback(
+    <T extends { blockId?: string | undefined }>(told: T): T =>
+      told.blockId === blockId ? { ...told, blockId: repeatId } : told,
+    [blockId, repeatId],
+  );
+  // An event may carry diagnostics of its own (a chart adapter reports that way).
   const emit = useCallback(
     (event: DistillErrorEvent) =>
       rootEmit(
-        "blockId" in event && event.blockId === blockId ? { ...event, blockId: repeatId } : event,
+        event.kind === "diagnostics"
+          ? { ...event, diagnostics: event.diagnostics.map(named) }
+          : "blockId" in event
+            ? named(event)
+            : event,
       ),
-    [rootEmit, blockId, repeatId],
+    [rootEmit, named],
   );
   const report = useCallback(
-    (diagnostic: RendererDiagnostic) =>
-      rootReport(
-        diagnostic.blockId === blockId ? { ...diagnostic, blockId: repeatId } : diagnostic,
-      ),
-    [rootReport, blockId, repeatId],
+    (diagnostic: RendererDiagnostic) => rootReport(named(diagnostic)),
+    [rootReport, named],
   );
   // The print tree has no DOM ids: then the repeat has none, and neither has the replica.
   const repeatDomId = blockDomId(repeatId, repeat.path);

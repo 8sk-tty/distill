@@ -364,3 +364,37 @@ test("the description goes with the title and the first row in the PDF", async (
   }
   expect(new Set(pdfPages).size).toBeGreaterThan(1);
 });
+
+/** The replicas the fake adapter of chart-adapter-fixture.tsx drew, by the `blockId` it was given. */
+const adapterDrew = (page: Page) =>
+  page.evaluate(() => [
+    ...new Set(
+      (
+        window as unknown as { __fakeAdapter?: { renders: { blockId: string }[] } }
+      ).__fakeAdapter?.renders.map((r) => r.blockId),
+    ),
+  ]);
+const WITH_ROWS = 12 - EMPTY_IN_JANUARY.length;
+
+test("a host adapter draws every replica of a chart template on screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, inlineRepeat, { fakeAdapter: "svg" });
+  await seeAll(page);
+  await expect(cells(page).locator('svg[data-fake-adapter][data-target="screen"]')).toHaveCount(
+    WITH_ROWS,
+  );
+  await expect(page.locator(".recharts-surface")).toHaveCount(0);
+  // adapters build ids from `blockId`: one per replica
+  expect(await adapterDrew(page)).toHaveLength(WITH_ROWS);
+});
+
+test("a host adapter draws every replica of a chart template in print", async ({ page }) => {
+  await open(page, inlineRepeat, { fakeAdapter: "svg", mode: "report", target: "print" });
+  await expect(cells(page).locator('svg[data-fake-adapter][data-target="print"]')).toHaveCount(
+    WITH_ROWS,
+  );
+  expect(await adapterDrew(page)).toHaveLength(WITH_ROWS);
+  const text = (await pdfText(page)).join("\n");
+  // the fake adapter writes the categories of each replica into its SVG
+  expect(text.split("Pen").length - 1).toBeGreaterThanOrEqual(WITH_ROWS);
+});
