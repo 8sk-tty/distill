@@ -153,6 +153,7 @@ export const messages: Record<"ja" | "en", Messages> = {
     pagePreviewNotice: "印刷したときのページの区切りの目安です。ブラウザや用紙の設定で前後します。",
     pagePreviewPage: "p. {n}（目安）",
     heatmapNoValue: "値なし",
+    crossFilterApplied: "{label}: {value} で絞り込みました",
   },
   en: {
     loading: "Loading",
@@ -298,6 +299,7 @@ export const messages: Record<"ja" | "en", Messages> = {
       "Page breaks shown here are an estimate. They vary with the browser and paper settings.",
     pagePreviewPage: "p. {n} (estimate)",
     heatmapNoValue: "No value",
+    crossFilterApplied: "Filtered by {label}: {value}",
   },
 };
 
