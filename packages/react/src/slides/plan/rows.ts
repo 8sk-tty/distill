@@ -1,4 +1,7 @@
 // Blocks → rows of the 12-column grid (the unit that is never divided), and their heights.
+import type { Block, ParsedDocument } from "@8sk-tty/distill-schema";
+import { expandRepeat } from "@8sk-tty/distill-schema/internal";
+import { drawnBlock } from "../../renderer/replica.tsx";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { HEADER_HEIGHT_PX } from "../../blocks/table/constants.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
@@ -29,7 +32,10 @@ import {
 } from "./tree.ts";
 import type { PlanInput, PlannedItem, TableFacts, TableSlice } from "./types.ts";
 
-export type Context = Pick<PlanInput, "selection" | "tables" | "measure">;
+export type Context = Pick<PlanInput, "selection" | "tables" | "measure"> & {
+  /** The document's datasets: how many replicas a `repeat` draws comes from them. */
+  datasets?: ParsedDocument["datasets"] | undefined;
+};
 
 export interface Cell {
   /** The block drawn (a switch is already its selected candidate). */
@@ -265,9 +271,22 @@ export function wholeTable(node: BlockNode, width: number, ctx: Context): { tabl
 function unmeasured(raw: BlockNode, ctx: Context): boolean {
   const node = resolveNode(raw, ctx.selection ?? {});
   if (!node || node.status !== "ok") return false;
-  const { type } = node.block;
+  const { type } = drawnBlock(node.block);
   if (type === "chart" || type === "table") return true;
   return node.children.some((child) => isDrawn(child) && unmeasured(child, ctx));
+}
+
+/**
+ * A `repeat` is one unbreakable block as tall as its template for each replica. One that is not
+ * drawn (not an inline dataset) takes the fallback height.
+ */
+function repeatHeight(node: OkBlockNode, width: number, ctx: Context): number {
+  const block = node.block as Extract<Block, { type: "repeat" }>;
+  const entry = ctx.datasets?.[block.dataset!];
+  const expansion = entry?.status === "ok" ? expandRepeat(block, entry.dataset) : "pending";
+  if (expansion === "pending") return blockHeight(node, width);
+  const template: OkBlockNode = { ...node, block: drawnBlock(block), children: [] };
+  return cellHeight(template, width, {}) * expansion.replicas.length;
 }
 
 /** The height of one block at a width, containers included. */
@@ -282,6 +301,7 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
   if (measured !== undefined) return measured;
   if (node.status !== "ok") return blockHeight(node, width);
   const { type } = node.block;
+  if (type === "repeat") return repeatHeight(node, width, ctx);
   if (type === "chart" || type === "table")
     return blockHeight(node, width) + headerExtra(node, width, ctx);
   if (type !== "grid" && type !== "stack" && type !== "section") return blockHeight(node, width);

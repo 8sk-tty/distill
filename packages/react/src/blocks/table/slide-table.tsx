@@ -8,6 +8,7 @@ import { RenderContext } from "../../renderer/context.ts";
 import { buildDataRequest } from "../../renderer/request.ts";
 import type { Column, InlineDatasetState } from "../../types.ts";
 import { findBlockNode } from "../diagnostic-path.ts";
+import { useReplica } from "../../renderer/replica.tsx";
 import { groupDiagnostics, useReportDiagnostics } from "./diagnostics.ts";
 import { buildInlineEntries, type GroupBySpec, type UnmatchedSubtotal } from "./display-rows.ts";
 import { useSubtotalsShown } from "./group.tsx";
@@ -25,9 +26,12 @@ const noSort = () => {};
 
 export function useSlideTableData(context: RenderContextValue, blockId: string): SlideTableData {
   const { document, state } = context;
-  const node = findBlockNode(document.root, blockId);
+  const replica = useReplica();
+  // A replica is not a node of the document; only its block is read from the request's node.
+  const node = replica?.node ?? findBlockNode(document.root, blockId);
   const request =
-    node && buildDataRequest({ node, document, purpose: "screen", state, setSort: noSort });
+    node &&
+    buildDataRequest({ node, document, purpose: "screen", state, setSort: noSort, replica });
   const entry = request && document.datasets[request.datasetKey];
   const isRef = entry?.status === "ok" && entry.dataset.type === "ref";
   // Not for ref data: this would start a fetch of its own.

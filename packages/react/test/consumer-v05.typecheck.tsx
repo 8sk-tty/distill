@@ -70,6 +70,8 @@ export type Checks = [
           row: Readonly<Row>;
           field: string;
           native: Native;
+          // v1 (M6): set for a click in a replica of a repeat.
+          repeat?: { index: number; value: string | number | boolean };
         }
       | {
           kind: "table_row";
@@ -78,6 +80,8 @@ export type Checks = [
           row: Readonly<Row>;
           index: number;
           native: Native;
+          // v1 (M6): set for a click in a replica of a repeat.
+          repeat?: { index: number; value: string | number | boolean };
         }
       | {
           kind: "kpi_item";
@@ -85,6 +89,8 @@ export type Checks = [
           blockType: "kpi_grid";
           index: number;
           native: Native;
+          // v1 (M6): set for a click in a replica of a repeat.
+          repeat?: { index: number; value: string | number | boolean };
         }
     >
   >,

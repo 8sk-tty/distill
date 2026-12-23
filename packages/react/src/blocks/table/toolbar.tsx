@@ -30,6 +30,7 @@ import {
 } from "./csv-export.ts";
 import { csvFileName, toCsv, type CsvFile } from "./csv.ts";
 import { useSlideTableData } from "./slide-table.tsx";
+import { useReplica } from "../../renderer/replica.tsx";
 
 const BUTTON =
   "ds:inline-flex ds:min-w-[44px] ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:py-0 ds:text-sm ds:text-(color:--ds-fg) ds:[font-family:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:aria-disabled:cursor-not-allowed ds:aria-disabled:opacity-50 ds:aria-disabled:hover:bg-(--ds-card)";
@@ -272,6 +273,7 @@ function RefExport({
   data: Pick<RefDatasetState, "sort" | "columns">;
 }) {
   const collectRows = useCollectRows();
+  const replica = useReplica();
   const [status, setStatus] = useState<"idle" | "exporting" | "done" | "truncated" | "failed">(
     "idle",
   );
@@ -307,6 +309,7 @@ function RefExport({
       // The order on screen: the group key first, then the user's sort.
       sort: refExportOrder(block, data.columns, data.sort),
       filters,
+      replica: replica && { by: replica.by, value: replica.value },
       signal: controller.signal,
       save: download,
       // Building or saving the file failed, or collectRows rejected without reporting (unknown

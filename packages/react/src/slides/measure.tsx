@@ -6,6 +6,7 @@
 // stays until it has settled and can be read: for good, if it never does, and while the deck is
 // hidden. A block already known to be late has a readiness provider to itself, so that no pass waits
 // for it on behalf of another block.
+import { drawnBlock } from "../renderer/replica.tsx";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { presentText } from "../blocks/present-text.ts";
@@ -86,7 +87,10 @@ function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
 
 /** Whether the block is, or holds, a custom block: its height may arrive after it mounts. */
 export function holdsCustom(node: BlockNode): boolean {
-  return node.status === "ok" && (node.block.type === "custom" || node.children.some(holdsCustom));
+  return (
+    node.status === "ok" &&
+    (drawnBlock(node.block).type === "custom" || node.children.some(holdsCustom))
+  );
 }
 
 export function MeasureStage({

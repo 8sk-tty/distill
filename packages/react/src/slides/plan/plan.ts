@@ -1,6 +1,6 @@
 // The slide plan (m4.md §3.1–3.3): a pure function of the document, the switch selection, the table
 // facts and the measured heights. The blocks `when` hides are removed first (`shown.ts`, m5.md 3.2).
-import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import type { BlockNode, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
 import { areaHeight, type Pager } from "./paginate.ts";
 import { cellHeight, controlsHeight } from "./rows.ts";
 import { stackGap } from "./heights.ts";
@@ -171,6 +171,7 @@ function ignoredTemplates(
 export function planSlides(input: PlanInput): SlidePlan {
   const { document } = input;
   const selection = input.selection ?? {};
+  const ctx = { ...input, datasets: document.datasets };
   const root = shownTree(document.root, input.values);
   if (root === undefined) return { slides: [], diagnostics: [] };
   const slides: PlannedSlide[] = [];
@@ -182,10 +183,10 @@ export function planSlides(input: PlanInput): SlidePlan {
     const template = section && (templateOf(section) as SlideTemplate | undefined);
     let pager: Pager | false = false;
     if (section && template)
-      pager = applyTemplate(template, section, entries, input, document.meta, tail, head);
+      pager = applyTemplate(template, section, entries, ctx, document.meta, tail, head);
     const templated = pager !== false;
     if (templated) applied.add(section!);
-    pager ||= paginate(entries, input, tail, head);
+    pager ||= paginate(entries, ctx, tail, head);
     pager.expandCharts();
 
     const drafts = pager.drafts.filter((d, i) => d.items.length > 0 || (i === 0 && !d.titleArea));
@@ -214,8 +215,11 @@ export function planSlides(input: PlanInput): SlidePlan {
 }
 
 /** The height a block is planned at when nothing is measured. */
-export const computedHeight = (node: BlockNode, widthPx: number): number =>
-  cellHeight(node, widthPx, {});
+export const computedHeight = (
+  node: BlockNode,
+  widthPx: number,
+  datasets?: ParsedDocument["datasets"],
+): number => cellHeight(node, widthPx, { datasets });
 
 /**
  * Blocks whose real height leaves the slide, or runs into the block (or heading) under them, although
