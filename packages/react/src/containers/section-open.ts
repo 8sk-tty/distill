@@ -22,10 +22,11 @@
  *  other members); only a host-supplied state can.
  *
  * MEMBERS THAT RENDER. With a `view` (`{ mode, tier }`, what `Section` passes) a group counts only the
- * members that are drawn there: not a block hidden for the mode or by `layout.<tier>.hidden`, not a section
+ * members that are drawn there: not a block hidden for the mode or by `layout.<tier>.hidden` (or by its
+ * `when`, when the view carries filter values), not a section
  * with nothing to show, not an unselected switch candidate (`state.switch`, or `printAs` in report mode),
  * and not a section inside one that is closed (a closed section mounts none of its blocks). A member is
- * closed or open by this same rule, so "drawn" and "open" depend on each other; `drawnSections` settles
+ * closed or open by this same rule, so "drawn" and "open" depend on each other; `settleDrawn` settles
  * them by repeating the walk until the drawn set stops changing (a few rounds at most, capped, so two
  * groups that nest in each other cannot loop). Without a view every member counts. `applyOpenSection` has
  * no view (the renderer state calls it with the document only), so it never relies on the default of a
@@ -37,215 +38,33 @@
  * `ctx.setOpenSection(id, true)` for each id (or `applyOpenPath` on a state).
  *
  * Lookup tables are `Map`s keyed by ids that come from the document, never plain objects.
+ *
+ * The rule of rule 1 and 2 and the walk over what renders are in the schema package (`getInitialQueries`
+ * applies them too); this file keeps what changes the state and the per view cache.
  */
 import type { BlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
-import type { EffectiveMode } from "../internal/contracts.ts";
-import { visibleNodes } from "../layout/visible.ts";
-import type { DistillState, Tier } from "../types.ts";
-import { isStaticOutput, rendersNothing, resolveSwitch } from "./switch-logic.ts";
-import type { Control, PrintAs } from "./switch-logic.ts";
+import {
+  collapsibleBlock,
+  collectCollapsibles,
+  entryOf,
+  isOpenIn,
+  openChain,
+  settleDrawn,
+  type Collapsible,
+  type OpenState,
+  type SectionView,
+} from "@8sk-tty/distill-schema/internal";
+import type { DistillState } from "../types.ts";
+import { rendersNothing } from "./switch-logic.ts";
 
-interface Collapsible {
-  id: string;
-  group: string | undefined;
-  defaultOpen: boolean;
-  /** Ids of the collapsible sections that contain this one (any group), outermost first. */
-  ancestors: readonly string[];
-}
-
-interface Collected {
-  /** Collapsible sections by block id (the first node of a repeated id wins), in document order. */
-  byId: ReadonlyMap<string, Collapsible>;
-  /** Members of each group, in document order. */
-  groups: ReadonlyMap<string, readonly Collapsible[]>;
-}
-
-/** Where a section is drawn: decides which members of its group render. */
-export interface SectionView {
-  mode: EffectiveMode;
-  tier: Tier;
-}
-
-const cache = new WeakMap<BlockNode, Collected>();
-
-/** The section block of a collapsible section (props say so and it has a title), else undefined. */
-function collapsibleBlock(node: BlockNode) {
-  if (node.status !== "ok") return undefined;
-  const { block } = node;
-  if (block.type !== "section") return undefined;
-  const props = (block.props ?? {}) as {
-    collapsible?: unknown;
-    defaultOpen?: unknown;
-    accordionGroup?: unknown;
-  };
-  return props.collapsible === true && !!block.title?.trim() ? { block, props } : undefined;
-}
-
-function collect(root: BlockNode): Collected {
-  const hit = cache.get(root);
-  if (hit) return hit;
-  const byId = new Map<string, Collapsible>();
-  const members = new Map<string, Collapsible[]>();
-  const visit = (node: BlockNode, ancestors: readonly string[]): void => {
-    if (node.status !== "ok") return;
-    const found = collapsibleBlock(node);
-    let inside = ancestors;
-    if (found && !byId.has(found.block.id)) {
-      const { props } = found;
-      const entry: Collapsible = {
-        id: found.block.id,
-        group: typeof props.accordionGroup === "string" ? props.accordionGroup : undefined,
-        defaultOpen: props.defaultOpen !== false,
-        ancestors,
-      };
-      byId.set(entry.id, entry);
-      if (entry.group !== undefined) {
-        const list = members.get(entry.group) ?? [];
-        list.push(entry);
-        members.set(entry.group, list);
-      }
-      inside = [...ancestors, entry.id];
-    }
-    for (const child of node.children) visit(child, inside);
-  };
-  visit(root, []);
-  const collected: Collected = { byId, groups: members };
-  cache.set(root, collected);
-  return collected;
-}
-
-/** What this file reads of the renderer state. */
-type OpenState = Pick<DistillState, "openSections"> & Partial<Pick<DistillState, "switch">>;
-
-const entryOf = (state: OpenState, id: string): boolean | undefined => {
-  const raw: unknown =
-    state.openSections && Object.hasOwn(state.openSections, id)
-      ? state.openSections[id]
-      : undefined;
-  return typeof raw === "boolean" ? raw : undefined;
-};
-
-/**
- * The ids of the collapsible sections drawn in `view`, given the sections that are `closed` (their blocks
- * are not mounted, so nothing inside them is drawn; the closed section itself is). The same rules the
- * components use, so the accordion counts what is on screen.
- */
-function walkDrawn(
-  root: BlockNode,
-  state: OpenState,
-  view: SectionView,
-  closed: ReadonlySet<string>,
-): Set<string> {
-  const { mode, tier } = view;
-  const isStatic = isStaticOutput(mode, "screen");
-  const found = new Set<string>();
-  const walk = (node: BlockNode): void => {
-    if (node.status !== "ok" || rendersNothing(node, mode, isStatic, tier)) return;
-    if (collapsibleBlock(node)) {
-      found.add(node.block.id);
-      if (closed.has(node.block.id)) return;
-    }
-    if (node.block.type !== "switch") {
-      for (const child of node.children) walk(child);
-      return;
-    }
-    const id = node.block.id;
-    const output = resolveSwitch({
-      childNodes: visibleNodes(node.children, mode, tier),
-      allChildren: node.children,
-      mode,
-      tier,
-      isStatic,
-      props: node.block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
-      stateId: state.switch && Object.hasOwn(state.switch, id) ? state.switch[id] : undefined,
-    });
-    for (const cell of output?.plan.cells ?? []) walk(cell.candidate.node);
-  };
-  walk(root);
-  return found;
-}
-
-/**
- * The open chain of a group (`members` in document order; `held` says which ids have a `true` entry): the
- * first member that is held, then the held members nested one inside the other below it. Empty when
- * nothing is held. The one definition of "which `true` entries count": `openInGroup` reads the state with
- * it, and the state sanitizer drops the held entries that are not in it.
- */
-function openChain(
-  members: readonly Collapsible[],
-  held: (id: string) => boolean,
-): readonly Collapsible[] {
-  const [first, ...rest] = members.filter((m) => held(m.id));
-  if (!first) return [];
-  const chain = [first];
-  for (const t of rest) {
-    if (t.ancestors.includes(chain[chain.length - 1]!.id)) chain.push(t);
-  }
-  return chain;
-}
-
-/** Whether `section` is open, given the group members that render (document order). */
-function openInGroup(
-  section: Collapsible,
-  members: readonly Collapsible[],
-  state: OpenState,
-): boolean {
-  const own = entryOf(state, section.id);
-  if (!members.includes(section)) return own ?? section.defaultOpen;
-  const chain = openChain(members, (id) => entryOf(state, id) === true);
-  if (chain.length > 0) {
-    if (chain.includes(section)) return true;
-    // A member around any link of the chain is open (its content is what shows), unless its entry says
-    // otherwise: A > B > C with entries for A and C only keeps B open.
-    return own !== false && chain.some((link) => link.ancestors.includes(section.id));
-  }
-  if (own !== undefined) return own;
-  return members.find((m) => m.defaultOpen) === section;
-}
-
-/** `section`'s answer: its own entry or default, or its group's rule over the members in `drawn`. */
-function isOpenIn(
-  section: Collapsible,
-  groups: Collected["groups"],
-  state: OpenState,
-  drawn: ReadonlySet<string> | undefined,
-): boolean {
-  if (section.group === undefined) return entryOf(state, section.id) ?? section.defaultOpen;
-  const all = groups.get(section.group) ?? [];
-  return openInGroup(section, drawn ? all.filter((m) => drawn.has(m.id)) : all, state);
-}
-
-const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
-  a.size === b.size && [...a].every((id) => b.has(id));
-
-/**
- * The collapsible sections drawn in `view`. A section is drawn when its blocks are visible and every
- * collapsible section around it is open; whether a section is open depends on which members of its group
- * are drawn. Start from "every closed section hides nothing", then repeat: close what the drawn members
- * say is closed, walk again without descending into it, until the drawn set stops changing. It settles
- * within the nesting depth. The loop is capped at the number of sections, so two groups that nest in each
- * other cannot loop for ever (the last walk is used).
- */
-function settleDrawn(root: BlockNode, state: OpenState, view: SectionView): ReadonlySet<string> {
-  const { byId, groups } = collect(root);
-  let drawn = walkDrawn(root, state, view, new Set());
-  for (let round = 0; round < byId.size; round++) {
-    const closed = new Set<string>();
-    for (const section of byId.values()) {
-      if (drawn.has(section.id) && !isOpenIn(section, groups, state, drawn)) closed.add(section.id);
-    }
-    const next = walkDrawn(root, state, view, closed);
-    if (sameSet(next, drawn)) break;
-    drawn = next;
-  }
-  return drawn;
-}
+export type { SectionView };
 
 const MAX_VIEWS_PER_ROOT = 16;
 const drawnCache = new WeakMap<BlockNode, Map<string, ReadonlySet<string>>>();
 
 /**
- * `settleDrawn`, kept per document and per view. The answer reads the mode and the tier, the switch
+ * `settleDrawn`, kept per document and per view. The answer reads the mode, the tier and the filter
+ * values of the view, the switch
  * selection (which candidate is drawn) and `openSections` (which sections are closed, so what is inside is
  * not drawn); nothing else of the state. The key is the values, not object identity, so a host that
  * rebuilds an equal state hits the cache and one that mutates a state in place does not read a stale set.
@@ -256,6 +75,7 @@ function drawnSections(root: BlockNode, state: OpenState, view: SectionView): Re
   const key = JSON.stringify([
     view.mode,
     view.tier,
+    view.values ?? null,
     state.switch ?? null,
     state.openSections ?? null,
   ]);
@@ -263,7 +83,7 @@ function drawnSections(root: BlockNode, state: OpenState, view: SectionView): Re
   if (!views) drawnCache.set(root, (views = new Map()));
   const hit = views.get(key);
   if (hit) return hit;
-  const drawn = settleDrawn(root, state, view);
+  const drawn = settleDrawn(root, state, view, rendersNothing);
   if (views.size >= MAX_VIEWS_PER_ROOT) views.clear();
   views.set(key, drawn);
   return drawn;
@@ -279,7 +99,7 @@ export function isSectionOpen(
   sectionId: string,
   view?: SectionView,
 ): boolean {
-  const { byId, groups } = collect(root);
+  const { byId, groups } = collectCollapsibles(root);
   const section = byId.get(sectionId);
   if (!section) return true;
   const drawn = view && section.group !== undefined ? drawnSections(root, state, view) : undefined;
@@ -288,7 +108,7 @@ export function isSectionOpen(
 
 /** Whether `id` is a collapsible section of the tree (a titled `collapsible` section): one that has an open state. */
 export function isCollapsibleSection(root: BlockNode, id: string): boolean {
-  return collect(root).byId.has(id);
+  return collectCollapsibles(root).byId.has(id);
 }
 
 /**
@@ -300,7 +120,7 @@ export function ignoredOpenEntries(
   root: BlockNode,
   held: (id: string) => boolean,
 ): { id: string; group: string; by: string }[] {
-  const { byId, groups } = collect(root);
+  const { byId, groups } = collectCollapsibles(root);
   const chains = new Map<string, readonly Collapsible[]>();
   const ignored: { id: string; group: string; by: string }[] = [];
   for (const section of byId.values()) {
@@ -335,7 +155,7 @@ export function applyOpenSection(
   sectionId: string,
   open: boolean,
 ): DistillState {
-  const { byId, groups } = collect(document.root);
+  const { byId, groups } = collectCollapsibles(document.root);
   const section = byId.get(sectionId);
   if (!section) return state;
   const entries = new Map<string, boolean>();

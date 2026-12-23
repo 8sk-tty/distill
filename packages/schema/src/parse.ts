@@ -12,6 +12,7 @@ import {
 } from "./blocks/schemas.ts";
 import {
   DATASET_TYPES,
+  cellSchema,
   inlineDatasetSchema,
   isCellValueValid,
   refDatasetSchema,
@@ -213,6 +214,8 @@ interface Ctx {
   registry: Map<string, SchemaBlockDefinition>;
   /** False when the caller gave no `blocks` at all (e.g. the CLI), so custom blocks cannot be checked. */
   hasRegistry: boolean;
+  /** Keeps a custom block that is not registered, its props unchecked (`parseForQueries`). */
+  keepUnregistered: boolean;
   /**
    * A table's conditional format, or an entry of a transform's `filter` / `sort` -> its index in
    * the written array (repair removes the invalid ones, so the semantic check cannot count). Keyed
@@ -931,6 +934,31 @@ const DATASET_SCHEMAS = {
   url: urlDatasetSchema,
 } as const;
 
+/**
+ * `z.record` skips a "__proto__" key, which is a legal column key, so that cell of each inline row is
+ * put back as an own property (`Object.defineProperty`: the prototype is not touched).
+ */
+function restoreRowValues(
+  rows: readonly Record<string, unknown>[],
+  written: unknown,
+  removed: RemovedElements,
+): void {
+  if (!Array.isArray(written)) return;
+  const gone = removed.get(JSON.stringify(["rows"]));
+  rows.forEach((row, i) => {
+    const raw: unknown = written[inputIndex(gone, i)];
+    if (!isPlainObject(raw) || !Object.hasOwn(raw, "__proto__")) return;
+    const cell = cellSchema.safeParse(Object.getOwnPropertyDescriptor(raw, "__proto__")?.value);
+    if (!cell.success) return;
+    Object.defineProperty(row, "__proto__", {
+      value: cell.data,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  });
+}
+
 function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetEntry {
   const path: DiagnosticPath = ["datasets", key];
   if (!isPlainObject(raw) || typeof raw.type !== "string") {
@@ -964,6 +992,7 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
   }
   reportRepairs(ctx, path, r);
   const dataset = r.data;
+  if (dataset.type === "inline") restoreRowValues(dataset.rows, raw.rows, r.removed);
   const seen = new Set<string>();
   for (const [i, col] of dataset.columns.entries()) {
     if (seen.has(col.key)) {
@@ -1381,7 +1410,7 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
   if (type === "custom") {
     const name = data.name as string;
     const def = ctx.registry.get(name);
-    if (!def) {
+    if (!def && !ctx.keepUnregistered) {
       return invalidNode(
         ctx,
         raw,
@@ -1390,16 +1419,18 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
         `Custom block "${name}" is not registered`,
       );
     }
-    const p = validateUnit(def.props, data.props, ctx.strict, "none");
-    if (!p.ok) {
+    const p = def && validateUnit(def.props, data.props, ctx.strict, "none");
+    if (p && !p.ok) {
       const message = `Custom block "${name}" has invalid props: ${describeIssues(p.issues)}`;
       if (!strictUnknownKeys(p.issues))
         return invalidNode(ctx, raw, path, "block_invalid", message, [...path, "props"]);
       reportUnknownKeys(ctx, [...path, "props"], p.issues, `Custom block "${name}" props`, raw.id);
       return invalidNode(ctx, raw, path, "unknown_key", message, null);
     }
-    reportRepairs(ctx, [...path, "props"], p, raw.id);
-    data.props = p.data;
+    if (p) {
+      reportRepairs(ctx, [...path, "props"], p, raw.id);
+      data.props = p.data;
+    }
   }
 
   const children = Array.isArray(rawChildren)
@@ -2222,7 +2253,20 @@ function checkTree(
  * Only three problems fail the whole document; everything else is isolated to the smallest unit.
  */
 export function safeParseDocument(input: unknown, options: ParseOptions = {}): ParseResult {
+  return parse(input, options, false);
+}
+
+/**
+ * The document as `getInitialQueries` reads it (not public): a server has no block registry, so an
+ * unregistered custom block is kept instead of falling back.
+ */
+export function parseForQueries(input: unknown): ParseResult {
+  return parse(input, {}, true);
+}
+
+function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean): ParseResult {
   const ctx: Ctx = {
+    keepUnregistered,
     strict: options.strict ?? false,
     diagnostics: [],
     registry: new Map((options.blocks ?? []).map((b) => [b.name, b])),

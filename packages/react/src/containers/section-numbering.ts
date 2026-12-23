@@ -3,17 +3,24 @@
  * in the order the sections are shown: `layout.report.order` / `layout.dashboard.order` on screen,
  * and always `layout.report.order` in print, because print is laid out with it. Which sections show
  * still follows the mode. The screen tiers and the selected switch candidate never change the numbers.
+ * With filter values, a block that its `when` hides takes no number.
  */
 import type { BlockNode } from "@8sk-tty/distill-schema";
+import { stableStringify } from "@8sk-tty/distill-schema/internal";
 import type { EffectiveMode } from "../internal/contracts.ts";
 import { shownInOrder } from "../layout/plan.ts";
-import type { Tier } from "../types.ts";
+import type { FilterState, Tier } from "../types.ts";
 import { rendersNothing } from "./switch-logic.ts";
 
 /** `node.path` → the section's number. Sections without a number are absent. */
 export type SectionNumbers = ReadonlyMap<string, readonly number[]>;
 
-export function numberSections(root: BlockNode, mode: EffectiveMode, tier?: Tier): SectionNumbers {
+export function numberSections(
+  root: BlockNode,
+  mode: EffectiveMode,
+  tier?: Tier,
+  values?: FilterState,
+): SectionNumbers {
   const numbers = new Map<string, readonly number[]>();
   // Print is the only tier that changes the numbers. It is static output in both modes.
   const printTier = tier === "print" ? tier : undefined;
@@ -25,7 +32,7 @@ export function numberSections(root: BlockNode, mode: EffectiveMode, tier?: Tier
       if (counted) numbers.set(node.path, [...prefix, count + 1]);
       return counted ? count + 1 : count;
     }
-    if (rendersNothing(node, mode, isStatic, printTier)) return count;
+    if (rendersNothing(node, mode, isStatic, printTier, values)) return count;
     const b = node.block;
     // Every candidate starts at the same position; what follows continues after the largest.
     if (b.type === "switch")
@@ -49,14 +56,23 @@ export function numberSections(root: BlockNode, mode: EffectiveMode, tier?: Tier
   return numbers;
 }
 
-type CacheKey = `${EffectiveMode} ${"screen" | "print"}`;
+const MAX_KEYS_PER_ROOT = 16;
+const cache = new WeakMap<BlockNode, Map<string, SectionNumbers>>();
 
-const cache = new WeakMap<BlockNode, Partial<Record<CacheKey, SectionNumbers>>>();
-
-/** `numberSections`, computed once per parsed tree, mode, and screen or print. */
-export function sectionNumbers(root: BlockNode, mode: EffectiveMode, tier: Tier): SectionNumbers {
+/** `numberSections`, computed once per parsed tree, mode, screen or print, and filter values. */
+export function sectionNumbers(
+  root: BlockNode,
+  mode: EffectiveMode,
+  tier: Tier,
+  values?: FilterState,
+): SectionNumbers {
   let byKey = cache.get(root);
-  if (!byKey) cache.set(root, (byKey = {}));
-  const key: CacheKey = `${mode} ${tier === "print" ? "print" : "screen"}`;
-  return (byKey[key] ??= numberSections(root, mode, tier));
+  if (!byKey) cache.set(root, (byKey = new Map()));
+  const key = `${mode} ${tier === "print" ? "print" : "screen"} ${stableStringify(values ?? null)}`;
+  let numbers = byKey.get(key);
+  if (!numbers) {
+    if (byKey.size >= MAX_KEYS_PER_ROOT) byKey.clear();
+    byKey.set(key, (numbers = numberSections(root, mode, tier, values)));
+  }
+  return numbers;
 }

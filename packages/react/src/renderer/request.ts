@@ -1,6 +1,6 @@
 /** Pure builders of the frame: data request, missing-resolver detection, readiness inputs. */
 import type { Block, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
-import { resolveDatasetFilters } from "../data/filtered.ts";
+import { blockFilters } from "@8sk-tty/distill-schema/internal";
 import { resolveEffectiveSort } from "../data/sort.ts";
 import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
 import {
@@ -25,9 +25,6 @@ function datasetOf(document: ParsedDocument, key: string | undefined) {
   const entry = document.datasets[key];
   return entry?.status === "ok" ? entry.dataset : undefined;
 }
-
-/** The block types that receive filtered rows (ADR 0002 D-5). KPI and insight are never filtered. */
-const FILTERED_TYPES: ReadonlySet<string> = new Set(["chart", "table", "custom"]);
 
 /**
  * Builds the request the frame gives `useDataset`. R4: the effective sort comes from
@@ -56,9 +53,7 @@ export function buildDataRequest(input: {
     maxRows:
       b.type === "table" ? (b.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
     sort: user,
-    filters: FILTERED_TYPES.has(b.type)
-      ? resolveDatasetFilters(b.dataset, { document: input.document, state: input.state })
-      : [],
+    filters: blockFilters(b, { document: input.document, state: input.state }),
     setSort: (sort) => input.setSort(b.id, sort),
   };
   // Optional fields are set only when they matter, so a v0.2 request keeps its exact shape.

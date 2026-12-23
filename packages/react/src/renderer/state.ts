@@ -1,5 +1,6 @@
 /** Pure state helpers of the renderer (React-free, bun-tested). */
 import type { BlockNode } from "@8sk-tty/distill-schema";
+import { stableStringify } from "@8sk-tty/distill-schema/internal";
 import { ignoredOpenEntries, isCollapsibleSection } from "../containers/section-open.ts";
 import type { BlockEdit, DistillState, RendererDiagnostic, SortSpec } from "../types.ts";
 
@@ -9,15 +10,7 @@ export function initialState(defaultState: Partial<DistillState> | undefined): D
   return { ...EMPTY_STATE, ...defaultState };
 }
 
-/** JSON with sorted object keys: equal values give equal strings. */
-export function stableStringify(value: unknown): string {
-  return JSON.stringify(value, (_k, v: unknown) => {
-    if (v !== null && typeof v === "object" && !Array.isArray(v)) {
-      return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-    }
-    return v;
-  });
-}
+export { stableStringify };
 
 export function statesEqual(a: DistillState, b: DistillState): boolean {
   return a === b || stableStringify(a) === stableStringify(b);

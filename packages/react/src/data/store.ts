@@ -45,10 +45,10 @@ import {
   type Transform,
 } from "@8sk-tty/distill-schema";
 import {
-  completePageSize,
   KEPT_PAGES_AROUND,
   MAX_CURSOR_LENGTH,
   REF_PAGE_SIZE,
+  tablePageSize,
 } from "../internal/constants.ts";
 import {
   filtersKey,
@@ -394,7 +394,7 @@ class Consumer implements DatasetConsumer {
     this.transformKey = transformKey(this.transform);
     this.maxRows = normalizeMaxRows(request.maxRows);
     const whole = this.kind === "full" && request.slides === true && !cursor;
-    this.pageSize = whole ? completePageSize(this.maxRows) : REF_PAGE_SIZE;
+    this.pageSize = tablePageSize(this.maxRows, whole);
     this.purpose = request.purpose;
     const setSort = request.setSort;
     this.setSortFn = (s) => setSort(s);

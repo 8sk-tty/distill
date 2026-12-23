@@ -1,13 +1,6 @@
-import type { VisibleNodes } from "../internal/contracts.ts";
-
 /**
- * R3: blocks hidden for the mode, or by the tier's `hidden` override, are dropped; invalid nodes
- * stay (they show a fallback).
+ * R3: blocks hidden for the mode, by the tier's `hidden` override or by their `when` are dropped;
+ * invalid nodes stay (they show a fallback). The rule is in the schema package, shared with
+ * `getInitialQueries`.
  */
-export const visibleNodes: VisibleNodes = (nodes, mode, tier) =>
-  nodes.filter((n) => {
-    if (n.status === "invalid") return true;
-    const { visibility, layout } = n.block;
-    if (visibility && !visibility.includes(mode)) return false;
-    return !((tier === "narrow" || tier === "medium") && layout?.[tier]?.hidden);
-  });
+export { visibleNodes } from "@8sk-tty/distill-schema/internal";
