@@ -2,7 +2,7 @@
 // e2e/tests/slides-repeat.spec.ts.
 // URL: /slides-repeat.html?doc=<path> (a dev-server page like slides-gaps.html; not in the build's inputs).
 // The document is served by the spec with page.route. "Osaka" has 100 px below the default header, and
-// "Tokyo" a 4 px header in its place.
+// "Tokyo" a 4 px header in its place. A `url` dataset has no rows.
 import {
   type BlockHeaderSlotProps,
   type BlockStateSlotProps,
@@ -32,7 +32,16 @@ function Empty({ title, children }: BlockStateSlotProps) {
 
 const SLOTS = { blockHeader: Header, blockEmpty: Empty };
 
+const ALLOWED = ["https://example.com/"];
+const noRows = async () => ({ rows: [] });
+
 const response = await fetch(new URLSearchParams(location.search).get("doc") ?? "");
 createRoot(document.getElementById("root")!).render(
-  <DistillRenderer document={await response.json()} mode="slides" slots={SLOTS} />,
+  <DistillRenderer
+    document={await response.json()}
+    mode="slides"
+    slots={SLOTS}
+    allowedUrls={ALLOWED}
+    urlHandler={noRows}
+  />,
 );

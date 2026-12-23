@@ -459,18 +459,33 @@ test("slides, editable with onBlockEdit: the plan has the room the slide draws",
   expect(await overflows(page)).toEqual([]);
 });
 
-test("slides: showClaimWarnings turned on makes a new plan", async ({ page }) => {
-  await open(page, "?mode=slides&case=fit&warnings=off");
-  // Fits one line without the room, not with the narrow one.
-  const n = Math.floor(((await titleWidth(page)) - 40) / 16);
-  await open(page, `?mode=slides&case=fit&toggle=1&n=${n}`);
-  expect(await titleLines(page)).toBe(1);
-  await page.locator("#warnings-button").click();
-  await expect(badge(page, "wrong").getByRole("button")).toBeVisible();
-  await settle(page);
-  expect(await titleLines(page)).toBe(2);
-  expect(await overflows(page)).toEqual([]);
-});
+/** The space between each item of the slide and the next: 16 px when planned as tall as drawn. */
+const itemGaps = (page: Page) =>
+  page.locator("[data-distill-slide-item]").evaluateAll((elements) => {
+    const items = elements as HTMLElement[];
+    return items
+      .slice(1)
+      .map((item, i) => item.offsetTop - items[i]!.offsetTop - items[i]!.offsetHeight);
+  });
+
+for (const [name, kind] of [
+  ["", "fit"],
+  [", of a row with a custom block too", "kept"],
+] as const) {
+  test(`slides: showClaimWarnings turned on makes a new plan${name}`, async ({ page }) => {
+    await open(page, `?mode=slides&case=${kind}&warnings=off`);
+    // Fits one line without the room, not with the narrow one.
+    const n = Math.floor(((await titleWidth(page)) - 40) / 16);
+    await open(page, `?mode=slides&case=${kind}&toggle=1&n=${n}`);
+    expect(await titleLines(page)).toBe(1);
+    await page.locator("#warnings-button").click();
+    await expect(badge(page, "wrong").getByRole("button")).toBeVisible();
+    await settle(page);
+    expect(await titleLines(page)).toBe(2);
+    expect(await overflows(page)).toEqual([]);
+    expect(await itemGaps(page)).toEqual([16]);
+  });
+}
 
 for (const host of ["pass", "row"]) {
   for (const mode of ["dashboard", "report", "slides"]) {

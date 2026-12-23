@@ -255,10 +255,10 @@ export function SlidesDeck(): ReactNode {
   /**
    * What a custom block's height is kept and watched under; `replica`: what it is a replica of, whose
    * path stays when another value takes its place, and whose state is in `state.repeat`, not under the
-   * id of `node`.
+   * id of `node`. With the room of a claim badge, for an insight in the same container.
    */
   const keepKey = (node: BlockNode, width: number, replica?: MeasureReplica): string =>
-    `${width}:${blockReads(node, documentVersion, fonts, state)}${
+    `${width}:${ctx.showClaimWarnings}:${ctx.onBlockEdit !== undefined}:${blockReads(node, documentVersion, fonts, state)}${
       replica
         ? JSON.stringify([
             replica.replica.value,
@@ -342,10 +342,13 @@ export function SlidesDeck(): ReactNode {
       ...(MEASURE_HEIGHTS
         ? {
             measure: {
-              block: (node: BlockNode, width: number, replica?: MeasureReplica) =>
-                measurable(node, document.datasets, replica && rows)
+              block: (node: BlockNode, width: number, replica?: MeasureReplica) => {
+                // A repeat is measured itself only once its rows are here, and there are none.
+                const repeat = node.status === "ok" && node.block.type === "repeat";
+                return measurable(node, document.datasets, replica || repeat ? rows : undefined)
                   ? read("block", node, width, replica)
-                  : undefined,
+                  : undefined;
+              },
               heading: (node: OkBlockNode, width: number) => read("heading", node, width),
               ...(header ? { header } : {}),
             },

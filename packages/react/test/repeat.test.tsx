@@ -1127,6 +1127,23 @@ describe("the pending block of a url repeat", () => {
     expect(view.text()).not.toContain("Template title");
   });
 
+  /** The DOM ids of blocks (`<prefix>-b<n>`) in the page. */
+  const blockIds = (view: { element: FakeElement }) =>
+    view.element
+      .find((el) => /-b\d+$/.test(el.getAttribute("id") ?? ""))
+      .map((el) => el.getAttribute("id"));
+
+  test("does not repeat the DOM id of the repeat, loading or failed", async () => {
+    const loading = blockIds(await pending(repeatOf(titledTemplate)));
+    expect(loading.length).toBeGreaterThan(0);
+    expect(loading).toEqual([...new Set(loading)]);
+    const failed = await pending(
+      repeatOf(titledTemplate),
+      access(mock(() => Promise.reject(new Error("no")))),
+    );
+    expect(blockIds(failed)).toHaveLength(loading.length);
+  });
+
   test("offers no CSV export", async () => {
     const view = await pending(repeatOf(tableTemplate), { csvExport: true });
     expect(view.text()).not.toContain("Export CSV");

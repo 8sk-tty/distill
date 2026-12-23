@@ -510,6 +510,7 @@ const followed = (of: object) => ({
   datasets: {
     ...DOC.datasets,
     none: { ...DOC.datasets.sales, rows: [] },
+    noneUrl: { ...URL_DATASETS.sales, url: "https://example.com/none.json" },
   },
   root: {
     id: "root",
@@ -537,11 +538,12 @@ for (const [name, extra, props, drawnPx] of [
   ["a title and a description", DESCRIBED, { values: ["Nagoya"] }, 22 + 4 + 20 + 16 + 320],
   ["no replicas", DESCRIBED, {}, 82],
   ["no replicas and a tall blockEmpty slot", { title: "Tall empty" }, {}, 22 + 16 + 300],
+  ["no replicas from a url and a tall blockEmpty slot", { title: "Tall empty" }, {}, 22 + 16 + 300],
 ] as const) {
   test(`a repeat with ${name} is planned as tall as it is drawn`, async ({ page }) => {
     const of = { ...repeat("charts", BAR), ...extra };
     Object.assign(of.props, props);
-    if (name.startsWith("no replicas")) of.dataset = "none";
+    if (name.startsWith("no replicas")) of.dataset = name.includes("url") ? "noneUrl" : "none";
     await openHeaded(page, followed(of));
     const { drawn, planned } = await plannedAndDrawn(page);
     expect(Math.abs(drawn - drawnPx), `drawn ${drawn}px`).toBeLessThanOrEqual(1);

@@ -37,7 +37,7 @@ import type { SpanWidth } from "../../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../../internal/geometry.ts";
 import { PrintColumnWidth } from "../../internal/print-width.ts";
 import { SectionReactContext } from "../../internal/section-context.ts";
-import { useRenderContext } from "../../renderer/context.ts";
+import { RenderContext, useRenderContext } from "../../renderer/context.ts";
 import { repeatTruncatedDiagnostic } from "../../renderer/diagnostics.ts";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
 import { BlockEmptySlot } from "../../renderer/slots.tsx";
@@ -131,6 +131,8 @@ export function Repeat({
       children: [],
     };
   }, [block, expansion, node.path]);
+  // The frame around this view has the repeat's DOM id; the frame of the pending template must not repeat it.
+  const pendingContext = useMemo(() => ({ ...ctx, blockDomId: () => undefined }), [ctx]);
   const omitted = typeof expansion === "object" ? expansion.omitted : 0;
   useEffect(() => {
     if (omitted > 0) report(repeatTruncatedDiagnostic(node.path, block.id, omitted));
@@ -201,7 +203,9 @@ export function Repeat({
   if (expansion === "pending")
     return pending ? (
       <Pending onLeaveFocused={() => (handOver.current = true)}>
-        {renderReplica(pending, width)}
+        <RenderContext.Provider value={pendingContext}>
+          {renderReplica(pending, width)}
+        </RenderContext.Provider>
       </Pending>
     ) : null;
 

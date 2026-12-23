@@ -6,6 +6,7 @@
 // `?editable=1`: an `onBlockEdit` host that applies the edit, with the review badge.
 // `?case=many`: an insight with 20 mismatches under a chart. `?case=notitle|long`: one mismatching insight without a
 // title, or with a long one. `?case=fit&n=N`: an insight whose title is N characters, over a second insight.
+// `?case=kept&n=N`: the insight of `fit` beside a custom block in a row, over a second insight.
 // `?case=covered|sticky`: an insight with 20 mismatches over a second mismatching insight, or over a long table.
 // `?case=when`: a block `when` hides until the "show" button, then two `url` claims and an inline one.
 // `?toggle=1`: `showClaimWarnings` starts off and the "warnings" button turns it on.
@@ -22,6 +23,7 @@ import "@8sk-tty/distill/styles.css";
 import styles from "@8sk-tty/distill/styles.css?inline";
 import { type ReactNode, StrictMode, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { e2eBlocks } from "./blocks.tsx";
 import { makeEditHost } from "./edit-host.ts";
 
 declare global {
@@ -114,6 +116,18 @@ Object.assign(cases, {
     { ...insight("wrong", [claim("sales", "North", 0.124)]), title: "あ".repeat(n) },
     insight("right", [claim("sales", "North", 0.091)]),
   ],
+  kept: [
+    {
+      id: "row",
+      type: "stack",
+      props: { direction: "horizontal" },
+      children: [
+        { id: "custom", type: "custom", name: "e2e-sort-grows", props: {} },
+        { ...insight("wrong", [claim("sales", "North", 0.124)]), title: "あ".repeat(n) },
+      ],
+    },
+    insight("right", [claim("sales", "North", 0.091)]),
+  ],
   covered: [insight("wrong", twenty), insight("below", twenty)],
   sticky: [insight("wrong", twenty), table],
   when: [
@@ -185,6 +199,7 @@ function App() {
         <DistillRenderer
           ref={handle}
           document={doc}
+          blocks={e2eBlocks}
           mode={(params.get("mode") ?? "dashboard") as Mode}
           target={params.get("target") === "print" ? "print" : "screen"}
           {...(warnings ? { showClaimWarnings: true } : {})}
