@@ -5,7 +5,7 @@ import { CartesianGrid, Scatter, ScatterChart, Symbols, XAxis, ZAxis } from "rec
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
 import { ANIMATION_MS } from "../logic.ts";
-import { Mark, wrapsMarks } from "../mark-layer.tsx";
+import { Mark, markId, wrapsMarks } from "../mark-layer.tsx";
 import { annotationElements, referenceLineElements, type TextAnchor } from "../marks.tsx";
 import type { SeriesPlan } from "../plan.ts";
 import { printTick } from "../print-tick.tsx";
@@ -34,7 +34,10 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
   // each point's lines by the id of its mark (`Mark`)
   const tips = new Map(
     sets.flatMap((set) =>
-      set.points.map((point) => [`${p.series[set.index]!.key}:${point.rowIndex}`, point.tip]),
+      set.points.map((point) => [
+        markId(p.series[set.index]!.key, set.index, point.rowIndex),
+        point.tip,
+      ]),
     ),
   );
   const { marks, themeColors } = p;

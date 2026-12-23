@@ -234,6 +234,8 @@ export function seriesLabel(
 export type ChartView =
   | { view: "chart"; settle: undefined }
   | { view: "loading"; settle: undefined }
+  /** A Ctrl+P snapshot taken before the rows arrived: a note stands for the figure. */
+  | { view: "not-loaded"; settle: "success" }
   | { view: "empty"; settle: "empty" }
   /** Every series / slice is switched off in the legend: the figure is replaced by a message, the legend stays. */
   | { view: "all-hidden"; settle: "success" }
@@ -241,7 +243,8 @@ export type ChartView =
 
 /**
  * `settle` is set when the status is known without painting. A chart settles "success" only after
- * it painted (see `isPainted`); loading never settles (the readiness timeout is the backstop).
+ * it painted (see `isPainted`); loading never settles (the readiness timeout is the backstop), except
+ * in a print that cannot wait (a print state with `complete: false`): no rows can arrive there.
  */
 export function decideChartView(input: {
   chartType: string;
@@ -259,7 +262,10 @@ export function decideChartView(input: {
   // The parser rejects chart on ref datasets; if one arrives anyway it cannot be drawn.
   if (data.kind === "ref") return { view: "error", reason: "data", settle: "error" };
   if (data.status === "error") return { view: "error", reason: "data", settle: "error" };
-  if (data.status === "loading") return { view: "loading", settle: undefined };
+  if (data.status === "loading")
+    return data.kind === "print" && !data.complete
+      ? { view: "not-loaded", settle: "success" }
+      : { view: "loading", settle: undefined };
   if (data.status === "empty" || data.rows.length === 0) return { view: "empty", settle: "empty" };
   if (input.nothingToDraw === true) return { view: "empty", settle: "empty" };
   // Nothing is painted, so there is nothing to wait for.

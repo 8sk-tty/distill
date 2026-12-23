@@ -249,7 +249,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // - an annotation that matches no row or no value of its series: `chart_annotation_unmatched`.
   // Neither is reported before the chart has rows to compare with (a loading dataset has none, and an empty one has
   // none either: `planMarks` returns no `unmatched` without rows, `pieStateDiagnostics` no report without keys).
-  const rowsKnown = decision.view !== "loading" && decision.view !== "error";
+  const rowsKnown =
+    decision.view !== "loading" && decision.view !== "not-loaded" && decision.view !== "error";
   const reports = rowsKnown
     ? [
         ...(isPie ? pieStateDiagnostics(blockId, hidden, pie.rowKeys) : []),
@@ -674,6 +675,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
         {legendPlacement(tier) === "bottom" && legendFor(true)}
       </div>
     );
+  } else if (decision.view === "not-loaded") {
+    body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.chartPrintNotLoaded}</p>;
   } else if (decision.view === "loading" || waitingForMotion) {
     const skeleton = <Skeleton height={printSize?.height ?? drawHeight} />;
     // the slot is for a dataset that is loading, not for the frame before the first drawing
@@ -736,12 +739,15 @@ export function Chart(props: BlockComponentProps<unknown>) {
     <div
       ref={setHost}
       {...rootProps}
-      // Focused after a retry: the same keyboard ring as the controls. `ds:relative` holds the sr-only note.
-      className={
-        announcement
-          ? `${rootProps.className} ds:relative ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)`
-          : rootProps.className
-      }
+      // `ds:relative` holds the sr-only notes (they are absolute). The ring is for the focus a retry puts
+      // here: the same keyboard ring as the controls.
+      className={[
+        rootProps.className,
+        (announcement || marked.status !== undefined) && "ds:relative",
+        announcement && "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onBlur={announcement?.onBlur}
     >
       <Card title={presentText(block.title)} description={presentText(block.description)}>

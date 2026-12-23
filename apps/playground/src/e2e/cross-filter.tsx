@@ -7,6 +7,8 @@
 // (`?dx=` apart on the x axis) and a negative stack with a thin segment.
 // `?slots=shown|throw`: the four state slots, drawn or throwing. `?target=print`: the print tree.
 // `?doc=types`: one chart of each type with no filter, and an empty chart.
+// `?doc=twice`: one column drawn by two series, a bar and a line.
+// `?doc=series`: one bar chart whose series `window.__setSeries` replaces, as a document update.
 // `window.__crossFilter` records what the host is told.
 import { DistillRenderer, type DistillSlots, type DistillState } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
@@ -22,6 +24,7 @@ declare global {
       errors: string[];
     };
     __setFilters: (filters: DistillState["filters"]) => void;
+    __setSeries: (series: { field: string; label: string }[]) => void;
   }
 }
 window.__crossFilter = { clicks: [], states: [], errors: [] };
@@ -177,19 +180,74 @@ const slots: DistillSlots | undefined = params.has("slots")
     }
   : undefined;
 
+const twice = {
+  version: "1",
+  meta: { title: "twice" },
+  datasets: {
+    s: dataset(names, [
+      { name: "a", v: 100 },
+      { name: "b", v: 60 },
+    ]),
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      chart("twice", "s", {
+        chartType: "bar",
+        x: "name",
+        series: [
+          { field: "v", label: "Sales" },
+          { field: "v", label: "Trend", type: "line" },
+        ],
+      }),
+    ],
+  },
+};
+
+const seriesDoc = (series: { field: string; label: string }[]) => ({
+  version: "1",
+  meta: { title: "series" },
+  datasets: {
+    s: dataset(
+      [column("name", "string"), column("v", "number"), column("w", "number")],
+      [
+        { name: "a", v: 100, w: 40 },
+        { name: "b", v: 60, w: 80 },
+      ],
+    ),
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [chart("moved", "s", { chartType: "bar", x: "name", series })],
+  },
+});
+
 const held: DistillState = { switch: {}, sort: {}, filters: {} };
 
-const documents: Record<string, unknown> = { types, dense };
+const documents: Record<string, unknown> = { types, dense, twice };
 
 function Page() {
   const [state, setState] = useState<DistillState>(held);
   useEffect(() => {
     window.__setFilters = (filters) => setState((s) => ({ ...s, filters }));
   }, []);
+  const [moved, setMoved] = useState(() =>
+    seriesDoc([
+      { field: "v", label: "Sales" },
+      { field: "w", label: "Cost" },
+    ]),
+  );
+  useEffect(() => {
+    window.__setSeries = (series) => setMoved(seriesDoc(series));
+  }, []);
   const hosted = params.get("state");
   return (
     <DistillRenderer
-      document={documents[params.get("doc") ?? ""] ?? sample}
+      document={
+        params.get("doc") === "series" ? moved : (documents[params.get("doc") ?? ""] ?? sample)
+      }
       mode="dashboard"
       locale="ja-JP"
       {...(params.get("target") === "print" ? { target: "print" as const } : {})}

@@ -96,6 +96,8 @@ function HeatmapCell({
       rowIndex={payload.rowIndex}
       field={field}
       line={payload.line}
+      // the lines are the grid's rows: the one series is the value
+      series={0}
       at={payload.at}
       label={payload.label}
     >

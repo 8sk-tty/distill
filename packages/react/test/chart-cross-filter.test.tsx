@@ -4,7 +4,11 @@
  * clicks themselves are in e2e/tests/cross-filter.spec.ts.
  */
 import { describe, expect, test } from "bun:test";
+import { Children, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { ChartAdapterProps } from "../src/blocks/chart/adapter.ts";
+import { scatterDrawing } from "../src/blocks/chart/adapters/scatter.tsx";
+import { Mark, MarkLayer } from "../src/blocks/chart/mark-layer.tsx";
 import type { CheckedFilter } from "@8sk-tty/distill-schema/internal";
 import {
   chartClickEvent,
@@ -311,5 +315,86 @@ describe("the draw key", () => {
     expect(key({ selectedValue: "a" })).not.toBe(key({ selectedValue: "b" }));
     expect(key({ onMarkClick: () => {} })).toBe(key({ onMarkClick: () => {} }));
     expect(key({ onMarkClick: () => {} })).toBe(key({}));
+  });
+});
+
+describe("two series on one column", () => {
+  const twice = {
+    blockId: "c",
+    x: { key: "k", label: "K", format: (v: unknown) => String(v) },
+    series: [
+      { key: "sales", label: "Sales", format: (v: unknown) => String(v) },
+      { key: "sales", label: "Trend", format: (v: unknown) => String(v) },
+    ],
+    rows: [{ k: "A", sales: 1 }],
+    onMarkClick: () => {},
+  } as unknown as ChartAdapterProps;
+
+  const drawn = (marks: ReactNode, props: ChartAdapterProps = twice) =>
+    renderToStaticMarkup(
+      <MarkLayer props={props} boxRef={{ current: null }} style={{}}>
+        <svg>{marks}</svg>
+      </MarkLayer>,
+    );
+  const attr = (html: string, name: string) =>
+    [...html.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
+
+  test("each mark has its own id and the name of its own series", () => {
+    const html = drawn(
+      <>
+        <Mark rowIndex={0} field="sales" line={0}>
+          <rect />
+        </Mark>
+        <Mark rowIndex={0} field="sales" line={1}>
+          <circle />
+        </Mark>
+      </>,
+    );
+    expect(new Set(attr(html, "data-distill-mark")).size).toBe(2);
+    expect(attr(html, "aria-label")).toEqual(["A, Sales 1", "A, Trend 1"]);
+  });
+
+  test("a scatter's tooltip lines are found by the id of each series' own mark", () => {
+    const format = (v: unknown) => String(v);
+    const field = (key: string, label: string) => ({ key, label, format, style: {} });
+    const rows = [
+      { x: 1, y: 2 },
+      { x: 3, y: 4 },
+    ];
+    const props = {
+      ...twice,
+      x: field("x", "x"),
+      series: [field("y", "Sales"), field("y", "Trend")],
+      extra: {},
+      rows,
+      marks: { referenceLines: [], annotations: [], numbered: false },
+      themeColors: { border: {}, mutedFg: {}, card: {}, cardFg: {} },
+      axisFormat: {},
+      width: 400,
+      height: 200,
+      tier: "wide",
+    } as unknown as ChartAdapterProps;
+    const drawing = scatterDrawing(props, { axes: {}, series: [] } as unknown as Parameters<
+      typeof scatterDrawing
+    >[1]);
+    type Part = ReactElement<{
+      content?: (p: unknown) => ReactElement<{ byMark: ReadonlyMap<string, string[]> }>;
+      shape?: (dot: unknown) => ReactNode;
+      data?: { tip: string[] }[];
+    }>;
+    const chart = drawing.render({ animate: false, yAxisWidths: undefined }) as ReactElement<{
+      children: ReactNode;
+    }>;
+    const parts = Children.toArray(chart.props.children) as Part[];
+    const tooltip = parts.find((part) => part.props.content !== undefined)!;
+    const lines = tooltip.props.content!({ active: true, payload: [{ payload: { tip: [] } }] });
+    const points = parts.filter((part) => part.props.shape !== undefined);
+    expect(points).toHaveLength(2);
+    for (const set of points) {
+      for (const point of set.props.data!) {
+        const html = drawn(set.props.shape!({ payload: point, cx: 0, cy: 0 }), props);
+        expect(lines.props.byMark.get(attr(html, "data-distill-mark")[0]!)).toEqual(point.tip);
+      }
+    }
   });
 });

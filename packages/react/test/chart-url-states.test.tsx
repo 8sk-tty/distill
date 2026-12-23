@@ -640,3 +640,98 @@ describe("the state slots of a chart on a url dataset", () => {
     expect(view.buttons(RETRY)).toHaveLength(0);
   });
 });
+
+const NOT_LOADED = getMessages("en").chartPrintNotLoaded;
+
+const browserPrint = async (event: "beforeprint" | "afterprint") => {
+  await act(async () => {
+    globalThis.dispatchEvent(new Event(event));
+    await tick(32);
+  });
+  await sleep(150);
+};
+
+describe("a chart whose rows are still loading in a Ctrl+P snapshot", () => {
+  const skeletons = (view: { block(): FakeElement }) =>
+    view.block().find((el) => el.hasAttribute("data-skeleton-lines") || isSkeleton(el));
+  const isSkeleton = (el: FakeElement) =>
+    (el.getAttribute("class") ?? "").includes("animate-pulse");
+  const settledAs = (view: { chart(): FakeElement }) =>
+    view.chart().getAttribute("data-distill-settled");
+
+  test("says so and settles; the live chart is back after the print and draws its rows", async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler });
+    expect(skeletons(view)).not.toHaveLength(0);
+    await browserPrint("beforeprint");
+    expect(view.text()).toContain(NOT_LOADED);
+    expect(skeletons(view)).toHaveLength(0);
+    expect(settledAs(view)).toBe("success");
+    await browserPrint("afterprint");
+    expect(view.text()).not.toContain(NOT_LOADED);
+    expect(skeletons(view)).not.toHaveLength(0);
+    expect(settledAs(view)).toBeNull();
+    expect(api.calls).toHaveLength(1);
+    await answer(() => api.calls[0]!.resolve({ rows: ROWS }));
+    expect(view.drawn()).not.toHaveLength(0);
+  });
+
+  test('a complete print (`target="print"`) keeps waiting for its rows', async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler, target: "print" });
+    expect(view.text()).not.toContain(NOT_LOADED);
+    expect(skeletons(view)).not.toHaveLength(0);
+    expect(settledAs(view)).toBeNull();
+  });
+
+  // A chart cannot use a `ref` dataset (the parser rejects it), so there is no chart to say anything.
+  test("a chart on a `ref` dataset stays a fallback", async () => {
+    const errors: string[] = [];
+    const view = await mount({
+      document: {
+        ...chartDoc,
+        datasets: { api: { type: "ref", sourceKey: "s", columns: chartDoc.datasets.api.columns } },
+      },
+      onError: (event) => errors.push(event.kind),
+    });
+    await browserPrint("beforeprint");
+    expect(view.element.textContent).toContain(getMessages("en").invalidBlock);
+    expect(view.element.textContent).not.toContain(NOT_LOADED);
+    expect(view.element.find((el) => el.hasAttribute("data-distill-chart"))).toHaveLength(0);
+    await browserPrint("afterprint");
+  });
+});
+
+describe("the sr-only cross-filter status of a chart", () => {
+  const filtered = {
+    ...chartDoc,
+    datasets: { api: { type: "inline", columns: chartDoc.datasets.api.columns, rows: ROWS } },
+    filters: [
+      {
+        id: "region",
+        type: "select",
+        label: "Region",
+        bindings: [{ dataset: "api", field: "region" }],
+      },
+    ],
+    root: {
+      ...chartDoc.root,
+      children: [
+        {
+          ...chartDoc.root.children[0]!,
+          props: { ...chartDoc.root.children[0]!.props, crossFilter: { filter: "region" } },
+        },
+      ],
+    },
+  };
+
+  test("is held by the chart's root, which takes no focus ring for it", async () => {
+    const view = await mount({ document: filtered });
+    expect(
+      view.block().find((el) => el.hasAttribute("data-distill-cross-filter-status")),
+    ).toHaveLength(1);
+    const classes = (view.chart().getAttribute("class") ?? "").split(" ");
+    expect(classes).toContain("ds:relative");
+    expect(classes).not.toContain("ds:focus-visible:outline-2");
+  });
+});

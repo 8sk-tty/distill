@@ -42,19 +42,36 @@ const sameRow = (a: Readonly<Row>, b: Readonly<Row>): boolean => {
   return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
 };
 
-/** The marks that show this datum: the same series and the same row, value for value (rows of one category differ). */
-const showing = (marks: SVGGElement[], field: string | null, row: Readonly<Row>) =>
-  marks.filter((mark) => {
+/**
+ * The marks that show this datum: the same series and the same row, value for value (rows of one category differ).
+ * An update can move a series to another index. When no mark matches and one series drew this column when the focus
+ * was recorded and one draws it now (`alone`), the column says which series it is. Of two series on one column neither
+ * stands for the other, whether the other one has since left or has only now come.
+ */
+const showing = (
+  marks: SVGGElement[],
+  { field, series, row }: { field: string | null; series: string | null; row: Readonly<Row> },
+  alone = false,
+) => {
+  const same = marks.filter((mark) => {
     const other = ROWS.get(mark);
     return mark.getAttribute("data-field") === field && other !== undefined && sameRow(row, other);
   });
+  const exact = same.filter((mark) => mark.getAttribute("data-series") === series);
+  return exact.length === 0 && alone ? same : exact;
+};
 
-/** The focused mark, kept by what it shows; `nth` tells apart rows that are equal in every column. */
+/**
+ * The focused mark, kept by what it shows; `nth` tells apart rows that are equal in every column, `alone` says that
+ * one series drew its column. Recorded when a mark is focused, and again when a mark keeps the focus through a redraw.
+ */
 interface Focused {
   id: string;
   field: string | null;
+  series: string | null;
   row: Readonly<Row> | undefined;
   nth: number;
+  alone: boolean;
 }
 
 const ARROWS: Record<string, readonly [line: number, at: number]> = {
@@ -67,6 +84,22 @@ const ARROWS: Record<string, readonly [line: number, at: number]> = {
 const MARK = "[data-distill-mark]";
 const idOf = (mark: Element) => mark.getAttribute("data-distill-mark") ?? "";
 const markOf = (target: EventTarget) => (target as Element).closest<SVGGElement>(MARK);
+
+/** Is exactly one series, a hidden one counted, drawn from this column? */
+const drawnByOne = (series: ChartAdapterProps["series"], field: string | null): boolean =>
+  series.filter((s) => s.key === field).length === 1;
+
+function record(
+  mark: SVGGElement,
+  marks: SVGGElement[],
+  drawn: ChartAdapterProps["series"],
+): Focused {
+  const field = mark.getAttribute("data-field");
+  const series = mark.getAttribute("data-series");
+  const row = ROWS.get(mark);
+  const nth = row === undefined ? 0 : showing(marks, { field, series, row }).indexOf(mark);
+  return { id: idOf(mark), field, series, row, nth, alone: drawnByOne(drawn, field) };
+}
 
 /** Should the marks of a drawing be wrapped at all? Without a handler and a selection it stays as Recharts draws it. */
 export const wrapsMarks = (p: ChartAdapterProps): boolean =>
@@ -194,6 +227,12 @@ export function MarkLayer({
   const pointer = useRef<string | undefined>(undefined);
   const operable = props.onMarkClick !== undefined;
 
+  // the series of the drawing in the DOM, for the observer below
+  const series = useRef(props.series);
+  useLayoutEffect(() => {
+    series.current = props.series;
+  });
+
   // with other rows the next tap on a mark is a first tap again
   useLayoutEffect(() => {
     armed.current = undefined;
@@ -207,11 +246,22 @@ export function MarkLayer({
       const marks = [...box.querySelectorAll<SVGGElement>(MARK)];
       const kept = focused.current;
       if (kept?.row !== undefined) {
-        const again = showing(marks, kept.field, kept.row)[kept.nth];
+        const alone = kept.alone && drawnByOne(series.current, kept.field);
+        const again = showing(marks, { ...kept, row: kept.row }, alone)[kept.nth];
         // only when the focus fell to the page, not when the user put it somewhere else
         const root = box.getRootNode() as Document | ShadowRoot;
-        const lost = root.activeElement === null || root.activeElement === box.ownerDocument.body;
-        if (again && lost) again.focus({ preventScroll: true });
+        const active = root.activeElement as SVGGElement | null;
+        if (again && (active === null || (active as Element) === box.ownerDocument.body)) {
+          again.focus({ preventScroll: true });
+          // its `onFocus` puts the tab stop on it; the fallback below would move it to the first mark. A mark in a
+          // hidden or inert part of the page takes no focus, and then the fallback has to see to the tab stop.
+          if (root.activeElement === again) return;
+        } else if (active && marks.includes(active)) {
+          // it stayed through the redraw, which sends no focus event, though what is around it may have changed
+          focused.current = record(active, marks, series.current);
+          setCurrent(focused.current.id);
+          return;
+        }
       }
       if (marks.length > 0 && !marks.some((m) => m.getAttribute("tabindex") === "0"))
         setCurrent(idOf(marks[0]!));
@@ -291,11 +341,8 @@ export function MarkLayer({
       onFocus={(e) => {
         const mark = markOf(e.target);
         if (!mark) return;
-        const field = mark.getAttribute("data-field");
-        const row = ROWS.get(mark);
         const all = [...e.currentTarget.querySelectorAll<SVGGElement>(MARK)];
-        const nth = row === undefined ? 0 : showing(all, field, row).indexOf(mark);
-        focused.current = { id: idOf(mark), field, row, nth };
+        focused.current = record(mark, all, props.series);
         setCurrent(idOf(mark));
         // a mouse click focuses what is inside the mark (a pie slice's own path has a tabIndex)
         if ((e.target as Element) !== mark) mark.focus({ preventScroll: true });
@@ -366,14 +413,21 @@ export function MarkLayer({
 const MARK_CLASS =
   "ds:cursor-pointer ds:hover:brightness-110 ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
 
+/** The id of a mark: what `useAimedMark` gives, and what a map of mark data (a tooltip's lines) is keyed by. */
+export const markId = (field: string, series: number, rowIndex: number): string =>
+  `${field}:${series}:${rowIndex}`;
+
 /**
- * One mark: the row `rowIndex` in the series of column `field`. `line` and `at` are its place for the arrow keys.
- * `label` is its accessible name; left out it is the category, the series and the value.
+ * One mark: the row `rowIndex` of the series `props.series[series]`, which draws the column `field` (several series may
+ * draw one column). `line` and `at` are its place for the arrow keys; where the lines are not the series (a heatmap's
+ * grid rows), `series` is given apart. `label` is its accessible name; left out it is the category, the series and the
+ * value.
  */
 export function Mark({
   rowIndex,
   field,
   line = 0,
+  series = line,
   at = rowIndex,
   label,
   children,
@@ -381,6 +435,7 @@ export function Mark({
   rowIndex: number;
   field: string;
   line?: number;
+  series?: number;
   at?: number;
   label?: string | undefined;
   children: ReactNode;
@@ -394,11 +449,11 @@ export function Mark({
     selected === undefined ||
     (value !== null && value !== undefined && selected.has(String(value)));
   if (props.onMarkClick === undefined) return <g opacity={on ? undefined : 0.35}>{children}</g>;
-  const id = `${field}:${rowIndex}`;
-  const series = props.series.find((s) => s.key === field);
+  const id = markId(field, series, rowIndex);
+  const drawn = props.series[series];
   const name =
     label ??
-    `${props.x.format(row[props.x.key] ?? null)}, ${series?.label ?? field} ${series?.format(row[field] ?? null) ?? ""}`;
+    `${props.x.format(row[props.x.key] ?? null)}, ${drawn?.label ?? field} ${drawn?.format(row[field] ?? null) ?? ""}`;
   return (
     <g
       ref={(element) => {
@@ -408,6 +463,7 @@ export function Mark({
       data-distill-mark={id}
       data-row={rowIndex}
       data-field={field}
+      data-series={series}
       data-line={line}
       data-at={at}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG shape cannot be inside a <button>

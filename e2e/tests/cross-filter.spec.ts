@@ -11,6 +11,7 @@ declare global {
       errors: string[];
     };
     __setFilters: (filters: Record<string, unknown>) => void;
+    __setSeries: (series: { field: string; label: string }[]) => void;
   }
 }
 
@@ -98,6 +99,141 @@ test("keyboard: one tab stop, arrows move, Enter and Space write, focus stays", 
   await expect(mark(page, "cf-region", 1)).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press(" ");
   await expect(tableRows(page)).toHaveCount(5);
+});
+
+test("two series on one column: one tab stop, each mark its own name and arrows", async ({
+  page,
+}) => {
+  await visit(page, "/cross-filter.html?doc=twice");
+  const all = marks(page, "twice");
+  await expect(all).toHaveCount(4);
+  const stops = block(page, "twice").locator('[data-distill-mark][tabindex="0"]');
+  await expect(stops).toHaveCount(1);
+  const named = (name: string) => block(page, "twice").getByRole("button", { name });
+  for (const name of ["a, Sales 100", "a, Trend 100", "b, Sales 60", "b, Trend 60"])
+    await expect(named(name)).toHaveCount(1);
+  await named("a, Sales 100").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(named("b, Sales 60")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(named("b, Trend 60")).toBeFocused();
+  await expect(stops).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await heard(page)).clicks.length).toBe(1);
+  expect((await heard(page)).clicks[0]).toMatchObject({ blockId: "twice", field: "v" });
+});
+
+test("focus stays on its series when an update reorders the series", async ({ page }) => {
+  await visit(page, "/cross-filter.html?doc=series");
+  const chart = block(page, "moved");
+  const named = (name: string) => chart.getByRole("button", { name, exact: true });
+  await named("a, Sales 100").focus();
+  await page.evaluate(() =>
+    window.__setSeries([
+      { field: "w", label: "Cost" },
+      { field: "v", label: "Sales" },
+    ]),
+  );
+  await expect(named("a, Sales 100")).toHaveAttribute("data-series", "1");
+  await expect(named("a, Sales 100")).toBeFocused();
+  await expect(chart.locator('[data-distill-mark][tabindex="0"]')).toHaveAccessibleName(
+    "a, Sales 100",
+  );
+});
+
+test("focus does not jump to the other series of one column", async ({ page }) => {
+  await visit(page, "/cross-filter.html?doc=series");
+  const chart = block(page, "moved");
+  const named = (name: string) => chart.getByRole("button", { name, exact: true });
+  const twice = [
+    { field: "v", label: "Sales" },
+    { field: "v", label: "Trend" },
+  ];
+  await page.evaluate((series) => window.__setSeries(series), twice);
+  await named("a, Trend 100").focus();
+  // `Trend` moves from index 1 to 2: no mark has both its field and its index
+  await page.evaluate(
+    ([sales, trend]) => window.__setSeries([sales!, { field: "w", label: "Cost" }, trend!]),
+    twice,
+  );
+  await expect(named("a, Trend 100")).toHaveAttribute("data-series", "2");
+  await expect(chart.locator("[data-distill-mark]:focus")).toHaveCount(0);
+});
+
+const SALES = { field: "v", label: "Sales" };
+const TREND = { field: "v", label: "Trend" };
+const COST = { field: "w", label: "Cost" };
+
+/** The `?doc=series` chart, which `set` gives other series, waiting until the drawing has that many marks. */
+async function seriesChart(page: Page) {
+  await visit(page, "/cross-filter.html?doc=series");
+  const chart = block(page, "moved");
+  return {
+    named: (name: string) => chart.getByRole("button", { name, exact: true }),
+    focused: chart.locator("[data-distill-mark]:focus"),
+    stop: chart.locator('[data-distill-mark][tabindex="0"]'),
+    set: async (...series: { field: string; label: string }[]) => {
+      await page.evaluate((next) => window.__setSeries(next), series);
+      await expect(marks(page, "moved")).toHaveCount(series.length * 2);
+      for (const { label } of series)
+        await expect(chart.getByRole("button", { name: `a, ${label} ` })).toHaveCount(1);
+    },
+  };
+}
+
+test("focus is dropped when the column had two series as the mark was focused", async ({
+  page,
+}) => {
+  const chart = await seriesChart(page);
+  await chart.set(SALES, TREND);
+  await chart.named("a, Sales 100").focus();
+  // one series is left on the column, but it is the other one
+  await chart.set(COST, TREND);
+  await expect(chart.focused).toHaveCount(0);
+});
+
+test("a series that joins the focused column ends the fallback by column", async ({ page }) => {
+  const chart = await seriesChart(page);
+  await chart.named("a, Sales 100").focus();
+  await chart.set(SALES, TREND);
+  await expect(chart.named("a, Sales 100")).toBeFocused();
+  await chart.set(COST, TREND);
+  await expect(chart.focused).toHaveCount(0);
+});
+
+test("a series left alone on the focused column is followed when it moves", async ({ page }) => {
+  const chart = await seriesChart(page);
+  await chart.set(SALES, TREND);
+  await chart.named("a, Sales 100").focus();
+  await chart.set(SALES);
+  await expect(chart.named("a, Sales 100")).toBeFocused();
+  await chart.set(COST, SALES);
+  await expect(chart.named("a, Sales 100")).toBeFocused();
+});
+
+test("the chart keeps a tab stop when the mark cannot take the focus back", async ({ page }) => {
+  const chart = await seriesChart(page);
+  await chart.set(COST, SALES);
+  await chart.named("a, Sales 100").focus();
+  // the marks `Sales` moves to cannot be focused, as in a hidden panel; the old id is gone
+  await page.addStyleTag({ content: '[data-distill-mark^="v:0:"] { visibility: hidden }' });
+  await page.evaluate((next) => window.__setSeries(next), [SALES]);
+  await expect(block(page, "moved").locator("[data-distill-mark]")).toHaveCount(2);
+  await expect(chart.stop).toHaveCount(1);
+});
+
+test.describe("touch on two series of one column", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap on the other series' mark is a first tap", async ({ page }) => {
+    await visit(page, "/cross-filter.html?doc=twice");
+    const named = (name: string) => block(page, "twice").getByRole("button", { name });
+    await named("a, Sales 100").tap({ position: { x: 4, y: 40 } });
+    await named("a, Trend 100").tap();
+    expect((await heard(page)).clicks).toHaveLength(0);
+    await named("a, Trend 100").tap();
+    await expect.poll(async () => (await heard(page)).clicks.length).toBe(1);
+  });
 });
 
 test("controlled state: only onStateChange is called", async ({ page }) => {
