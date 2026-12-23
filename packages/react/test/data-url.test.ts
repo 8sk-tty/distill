@@ -317,7 +317,7 @@ describe("url dataset: diagnostics", () => {
     ).toMatchObject({
       kind: "missing-resolver",
       message: "missing!",
-      diagnostic: { code: "url_handler_missing", severity: "error" },
+      diagnostic: { code: "url_handler_missing", severity: "warning" },
     });
   });
 

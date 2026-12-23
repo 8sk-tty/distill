@@ -1,11 +1,13 @@
 // The pre-plan fetch (m4.md 3.1): every table the deck shows is read before it is planned, because the
 // number of its slides depends on its rows.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import { useContext } from "react";
 import { displayedColumns } from "../blocks/table/logic.ts";
 import { allColumnsOf } from "../data/columns.ts";
 import { isDatasetFiltered } from "../data/filtered.ts";
 import { useBulkDataset } from "../data/index.tsx";
 import type { DataRequest, RenderContextValue } from "../internal/contracts.ts";
+import { datasetUnavailable, UrlAccessContext } from "../renderer/dataset-unavailable.ts";
 import type { RendererInternals } from "../renderer/internals.ts";
 import { buildDataRequest, detectMissingResolver } from "../renderer/request.ts";
 import type { TableFacts } from "./plan/index.ts";
@@ -32,11 +34,14 @@ export function useSlideTables(
   ctx: RenderContextValue,
   internals: RendererInternals,
 ): { settled: boolean; facts: ReadonlyMap<string, TableFacts>; unread: ReadonlySet<string> } {
-  const { document, state } = ctx;
+  const { document, state, messages } = ctx;
+  const urlAccess = useContext(UrlAccessContext);
   const fetched: { node: OkBlockNode; request: DataRequest }[] = [];
   for (const node of tablesOf(document.root, state.switch)) {
     const { resolverKeys, cursorResolverKeys } = internals;
     if (detectMissingResolver(document, node.block, resolverKeys, cursorResolverKeys)) continue;
+    // A `url` table that may not be fetched stays "loading" for good: the deck must not wait for it.
+    if (datasetUnavailable({ document, block: node.block, access: urlAccess, messages })) continue;
     const request = buildDataRequest({
       node,
       document,

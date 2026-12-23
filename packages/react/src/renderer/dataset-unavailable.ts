@@ -53,7 +53,7 @@ export function datasetUnavailable({
         diagnostic: {
           ...shared,
           code: "url_handler_missing",
-          severity: "error",
+          severity: "warning",
           message: `Dataset "${key}" has type "url", but no urlHandler was given.`,
         },
       }

@@ -5,8 +5,11 @@ import { DistillRenderer, type UrlRequest, type UrlResult } from "@8sk-tty/disti
 
 declare global {
   interface Window {
-    /** What the demo's e2e spec reads: the URLs `urlHandler` got and the reported codes. */
-    __distillUrlDemo?: { urls: string[]; codes: string[] };
+    /**
+     * What the demo's e2e spec reads: the URLs `urlHandler` got and the reported codes. A spec that
+     * sets `hold` before the page loads keeps the call unanswered until that promise resolves.
+     */
+    __distillUrlDemo?: { urls: string[]; codes: string[]; hold?: Promise<void> };
   }
 }
 
@@ -16,6 +19,7 @@ const demo = () => (window.__distillUrlDemo ??= { urls: [], codes: [] });
 // The demo answers with fixed rows so that it runs without a network.
 const urlHandler = async ({ url }: UrlRequest): Promise<UrlResult> => {
   demo().urls.push(url);
+  await demo().hold;
   return {
     rows: [
       { region: "East", sales: 120 },

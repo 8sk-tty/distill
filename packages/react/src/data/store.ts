@@ -42,7 +42,8 @@
 //   render has the rows; `join` adopts it. Later pages are matched when they would be asked.
 // - A `url` dataset (m5.md 3.6) has one `urlHandler` call per store, behind `allowedUrls`
 //   (./url-allowlist.ts), started by the first screen or print consumer. Once loaded its rows are read
-//   like inline rows; until then a paged table gets a `ref`-shaped state, everything else a
+//   like inline rows; until then a paged table gets a `ref`-shaped state, everything else (charts and
+//   custom blocks on screen included: they cannot read a `ref` state of rows that come all at once) a
 //   `print`-shaped one. An export reuses that call and never makes one.
 import {
   applyTransform,
@@ -908,7 +909,9 @@ class Store implements DataStore {
       return this.readInline(c, { columns: ds.columns, rows: e.rows }, purpose, maxRows);
     const failed = e?.status === "failed";
     const deps = [e?.version ?? 0];
-    if (purpose === "screen")
+    // Only a table asks for a finite number of rows (`buildDataRequest`): that tells a paged table
+    // from a chart or a custom block.
+    if (purpose === "screen" && Number.isFinite(c.maxRows))
       return c.memo("url:screen", deps, () => {
         const state: RefDatasetState = {
           kind: "ref",
