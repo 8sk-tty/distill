@@ -1,18 +1,26 @@
 // The scatter and bubble plot (docs/design/v1/m4.md 3.9): two number axes, one set of points per series. With `size`
 // a point's area comes from `scatterSeries` (radius 4 to 16 px), and the z axis hands that area through as it is.
-import { CartesianGrid, Scatter, ScatterChart, XAxis, ZAxis } from "recharts";
+import type { ComponentProps } from "react";
+import { CartesianGrid, Scatter, ScatterChart, Symbols, XAxis, ZAxis } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
 import { ANIMATION_MS } from "../logic.ts";
+import { Mark, wrapsMarks } from "../mark-layer.tsx";
 import { annotationElements, referenceLineElements, type TextAnchor } from "../marks.tsx";
 import type { SeriesPlan } from "../plan.ts";
 import { printTick } from "../print-tick.tsx";
 import type { Drawing } from "./drawing.ts";
-import { scatterSeries } from "./models.ts";
+import { scatterSeries, type ScatterPoint } from "./models.ts";
 import { tipTooltip } from "./tip.tsx";
 
 /** px² of a bubble with radius 4 and with radius 16 (`bubbleRadius`). */
 const AREA: [number, number] = [Math.PI * 4 * 4, Math.PI * 16 * 16];
+
+type PointShape = ComponentProps<typeof Symbols> & {
+  cx?: number;
+  cy?: number;
+  payload?: ScatterPoint;
+};
 
 export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing {
   const sets = scatterSeries({
@@ -23,6 +31,12 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
     pointLabel: p.extra["pointLabel"],
   });
   const bubbles = p.extra["size"] !== undefined;
+  // each point's lines by the id of its mark (`Mark`)
+  const tips = new Map(
+    sets.flatMap((set) =>
+      set.points.map((point) => [`${p.series[set.index]!.key}:${point.rowIndex}`, point.tip]),
+    ),
+  );
   const { marks, themeColors } = p;
   const printed = p.target === "print";
   const axisId = marks.anchorAxis;
@@ -68,7 +82,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
               });
         })}
         {bubbles && <ZAxis type="number" dataKey="area" domain={AREA} range={AREA} />}
-        {!printed && tipTooltip(p.tier, themeColors)}
+        {!printed && tipTooltip(p.tier, themeColors, tips)}
         {sets.map((set) => {
           const series = p.series[set.index]!;
           return (
@@ -80,6 +94,28 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
               dataKey="y"
               fill={series.style.patternId ? `url(#${series.style.patternId})` : series.color}
               {...(bubbles ? { fillOpacity: 0.7, stroke: series.color } : {})}
+              {...(wrapsMarks(p)
+                ? {
+                    shape: (dot: PointShape) => {
+                      const point = dot.payload;
+                      if (point === undefined) return <g />;
+                      return (
+                        <Mark rowIndex={point.rowIndex} field={series.key} line={set.index}>
+                          {p.onMarkClick !== undefined && (
+                            <circle
+                              cx={dot.cx}
+                              cy={dot.cy}
+                              r={12}
+                              fill="transparent"
+                              data-distill-point-hit=""
+                            />
+                          )}
+                          <Symbols {...dot} type="circle" />
+                        </Mark>
+                      );
+                    },
+                  }
+                : {})}
               isAnimationActive={animate}
               animationDuration={ANIMATION_MS}
             />
@@ -91,8 +127,16 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
           axisFormats: p.axisFormat,
           anchorAxis: axisId,
           colors: themeColors,
+          inert: p.onMarkClick !== undefined,
         })}
-        {annotationElements(marks.annotations, marks.numbered, anchorOf, axisId, themeColors)}
+        {annotationElements(
+          marks.annotations,
+          marks.numbered,
+          anchorOf,
+          axisId,
+          themeColors,
+          p.onMarkClick !== undefined,
+        )}
       </ScatterChart>
     ),
   };

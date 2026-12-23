@@ -1,0 +1,402 @@
+// Chart cross-filter and chart `onBlockClick` (design v1/m5.md 3.1, 3.3, 3.4) in a real browser.
+// Page: apps/playground/src/e2e/cross-filter.tsx.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+declare global {
+  interface Window {
+    __crossFilter: {
+      clicks: { blockId: string; field: string | undefined; row: unknown; native: string }[];
+      states: unknown[];
+      errors: string[];
+    };
+    __setFilters: (filters: Record<string, unknown>) => void;
+  }
+}
+
+// still charts: a tap or a mouse click on a bar that is still growing lands beside it
+test.use({ reducedMotion: "reduce" });
+
+const block = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"]`);
+const marks = (page: Page, id: string) => block(page, id).locator("[data-distill-mark]");
+const mark = (page: Page, id: string, row: number) =>
+  block(page, id).locator(`[data-distill-mark][data-row="${row}"]`);
+const tableRows = (page: Page) => block(page, "cf-table").locator("tbody tr");
+const heard = (page: Page) => page.evaluate(() => window.__crossFilter);
+const live = (page: Page, id: string) =>
+  block(page, id).locator("[data-distill-cross-filter-status]");
+
+async function open(page: Page, query = ""): Promise<void> {
+  await page.goto(`/cross-filter.html${query}`);
+  await expect(marks(page, "cf-region").first()).toBeVisible();
+}
+
+test("a bar click filters the table, not its own chart, and a second click clears", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(marks(page, "cf-region")).toHaveCount(5);
+  await mark(page, "cf-region", 0).click();
+  await expect(tableRows(page)).toHaveCount(2);
+  // one bar per row: both East rows are selected, the others are dimmed
+  await expect(marks(page, "cf-region")).toHaveCount(5);
+  await expect(mark(page, "cf-region", 0)).toHaveAttribute("aria-pressed", "true");
+  await expect(mark(page, "cf-region", 1)).toHaveAttribute("aria-pressed", "true");
+  await expect(mark(page, "cf-region", 2)).toHaveAttribute("aria-pressed", "false");
+  await expect(mark(page, "cf-region", 2)).toHaveAttribute("opacity", "0.35");
+  await expect(live(page, "cf-region")).toContainText("East");
+  await expect(live(page, "cf-region")).toHaveAttribute("aria-live", "polite");
+  await mark(page, "cf-region", 0).click();
+  await expect(tableRows(page)).toHaveCount(5);
+  await expect(mark(page, "cf-region", 0)).toHaveAttribute("aria-pressed", "false");
+  await expect(live(page, "cf-region")).toHaveText("");
+});
+
+test("the host gets the row after the filter is written", async ({ page }) => {
+  await open(page);
+  await mark(page, "cf-region", 2).click();
+  await expect.poll(async () => (await heard(page)).clicks.length).toBe(1);
+  const { clicks, states } = await heard(page);
+  expect(clicks[0]).toMatchObject({ blockId: "cf-region", field: "sales", native: "click" });
+  expect(clicks[0]!.row).toMatchObject({ region: "West" });
+  expect(states.at(-1)).toMatchObject({ region: ["West"] });
+});
+
+test("the legend of a pie switches a slice and is no mark click", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=types");
+  await expect(marks(page, "pie")).toHaveCount(2);
+  await block(page, "pie").locator("[data-distill-legend-item]").first().click();
+  await expect(marks(page, "pie")).toHaveCount(1);
+  const { clicks, states } = await heard(page);
+  expect(clicks).toHaveLength(0);
+  expect(states.every((filters) => JSON.stringify(filters) === "{}")).toBe(true);
+});
+
+test("keyboard: one tab stop, arrows move, Enter and Space write, focus stays", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(block(page, "cf-region").locator('[data-distill-mark][tabindex="0"]')).toHaveCount(
+    1,
+  );
+  await mark(page, "cf-region", 0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(mark(page, "cf-region", 1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(tableRows(page)).toHaveCount(2);
+  await expect(mark(page, "cf-region", 1)).toBeFocused();
+  await expect(mark(page, "cf-region", 1)).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press(" ");
+  await expect(tableRows(page)).toHaveCount(5);
+});
+
+test("controlled state: only onStateChange is called", async ({ page }) => {
+  await open(page, "?state=controlled");
+  await mark(page, "cf-region", 0).click();
+  await expect.poll(async () => (await heard(page)).states.length).toBe(1);
+  await expect(tableRows(page)).toHaveCount(5);
+  await expect(mark(page, "cf-region", 0)).toHaveAttribute("aria-pressed", "false");
+  await expect(live(page, "cf-region")).toHaveText("");
+});
+
+/** The middle of a mark, clicked with the mouse: whatever lies on top there gets the click. */
+async function clickAt(page: Page, id: string, row: number, offset = 0): Promise<void> {
+  // a redraw can replace the mark between two looks at it
+  let box = null as Awaited<ReturnType<Locator["boundingBox"]>>;
+  await expect.poll(async () => (box = await mark(page, id, row).boundingBox())).not.toBeNull();
+  await page.mouse.click(box!.x + box!.width / 2 + offset, box!.y + box!.height / 2);
+}
+const clickedRow = async (page: Page) => (await heard(page)).clicks.at(-1)?.row;
+
+test("a click on a dot of a dense line selects that dot, not a neighbour", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=dense");
+  await expect(marks(page, "dense-line")).toHaveCount(200);
+  for (const row of [0, 57, 58, 199]) {
+    await clickAt(page, "dense-line", row);
+    await expect.poll(() => clickedRow(page), `row ${row}`).toMatchObject({ name: `p${row}` });
+    await expect(mark(page, "dense-line", row)).toBeFocused();
+  }
+});
+
+test("a click in a dense scatter selects the nearest point, 24 px around a lone one", async ({
+  page,
+}) => {
+  await page.goto("/cross-filter.html?doc=dense");
+  await expect(marks(page, "dense-scatter")).toHaveCount(12);
+  await block(page, "dense-scatter").scrollIntoViewIfNeeded();
+  for (const row of [2, 6, 11]) {
+    await clickAt(page, "dense-scatter", row);
+    const x = 500 + (row - 2) * 8;
+    await expect.poll(() => clickedRow(page), `row ${row}`).toMatchObject({ x });
+  }
+  await clickAt(page, "dense-scatter", 0, 10);
+  await expect.poll(() => clickedRow(page)).toMatchObject({ x: 0, y: 0 });
+});
+
+test("a dense scatter's tooltip describes the point a click selects", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=dense");
+  await expect(marks(page, "dense-scatter")).toHaveCount(12);
+  await block(page, "dense-scatter").scrollIntoViewIfNeeded();
+  const tooltip = block(page, "dense-scatter").locator(".recharts-tooltip-wrapper");
+  // each of these points lies under the target of the one drawn after it
+  for (const row of [2, 6, 9]) {
+    const at = await centre(page, "dense-scatter", row);
+    await page.mouse.move(at.x, at.y);
+    await expect(tooltip, `row ${row}`).toContainText(String(500 + (row - 2) * 8));
+  }
+});
+
+/** The centre of a mark's box on the page. */
+async function centre(page: Page, id: string, row: number): Promise<{ x: number; y: number }> {
+  // a redraw can replace the mark between two looks at it
+  let box = null as Awaited<ReturnType<Locator["boundingBox"]>>;
+  await expect.poll(async () => (box = await mark(page, id, row).boundingBox())).not.toBeNull();
+  box = box!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+test("a click inside one bubble selects it, though a small neighbour's centre is nearer", async ({
+  page,
+}) => {
+  const bubbles = async (query = "") => {
+    await page.goto(`/cross-filter.html?doc=dense${query}`);
+    await block(page, "bubbles").scrollIntoViewIfNeeded();
+    await expect(marks(page, "bubbles")).toHaveCount(4);
+  };
+  await bubbles();
+  const unit = ((await centre(page, "bubbles", 1)).x - (await centre(page, "bubbles", 0)).x) / 1000;
+  // the same chart again, the small bubble's centre 18 px from the big one's
+  await bubbles(`&dx=${18 / unit}`);
+  const big = await centre(page, "bubbles", 2);
+  // inside the radius of 16 px, 7 px from the small one's centre
+  await page.mouse.click(big.x + 11, big.y);
+  await expect.poll(() => clickedRow(page)).toMatchObject({ size: 100 });
+  // on the small bubble alone, its own
+  await page.mouse.click(big.x + 20, big.y);
+  await expect.poll(() => clickedRow(page)).toMatchObject({ size: 1 });
+});
+
+test("a click near the end of a negative stack selects the segment that is there", async ({
+  page,
+}) => {
+  await page.goto("/cross-filter.html?doc=dense");
+  await block(page, "losses").scrollIntoViewIfNeeded();
+  await expect(marks(page, "losses")).toHaveCount(4);
+  const segment = block(page, "losses").locator('[data-field="a"][data-row="0"] path');
+  await expect(segment).toBeVisible();
+  const a = (await segment.boundingBox())!;
+  const x = a.x + a.width / 2;
+  const clickedField = async () => (await heard(page)).clicks.at(-1)?.field;
+  await page.mouse.click(x, a.y + a.height - 3);
+  await expect.poll(clickedField).toBe("a");
+  // the thin segment still has its taller target, below the stack
+  await page.mouse.click(x, a.y + a.height + 5);
+  await expect.poll(clickedField).toBe("b");
+});
+
+test("keys with alt, ctrl or meta are left to the browser", async ({ page }) => {
+  await open(page);
+  await mark(page, "cf-region", 0).focus();
+  for (const key of ["Alt+ArrowRight", "Control+ArrowRight", "Meta+ArrowRight"])
+    await page.keyboard.press(key);
+  await expect(mark(page, "cf-region", 0)).toBeFocused();
+  for (const key of ["Alt+Enter", "Control+Enter", "Meta+Enter"]) await page.keyboard.press(key);
+  expect((await heard(page)).clicks).toHaveLength(0);
+  expect((await heard(page)).states).toHaveLength(0);
+});
+
+test("focus comes back to the same datum only, not to the same row number", async ({ page }) => {
+  const filter = (filters: Record<string, unknown>) =>
+    page.evaluate((f) => window.__setFilters(f), filters);
+  await open(page, "?state=held");
+  // West, product A: the third row of five
+  await mark(page, "cf-region", 2).focus();
+  await filter({ product: "B" });
+  await expect(marks(page, "cf-region")).toHaveCount(2);
+  await page.waitForTimeout(200);
+  await expect(block(page, "cf-region").locator("[data-distill-mark]:focus")).toHaveCount(0);
+  // of the three rows of product A, West is the second
+  await filter({ product: "A" });
+  await expect(marks(page, "cf-region")).toHaveCount(3);
+  await expect(mark(page, "cf-region", 1)).toBeFocused();
+});
+
+test("the header slot wraps a chart once, and the section keeps its name", async ({ page }) => {
+  for (const slots of ["shown", "throw"]) {
+    await page.goto(`/cross-filter.html?doc=types&slots=${slots}`);
+    await expect(marks(page, "pie")).toHaveCount(2);
+    await expect(block(page, "pie").getByRole("region", { name: "pie" }), slots).toBeVisible();
+  }
+  await page.goto("/cross-filter.html?doc=types&slots=shown");
+  await expect(block(page, "pie").getByTestId("slot-header")).toHaveCount(1);
+});
+
+test("reference lines, annotations and their labels take no pointer", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=dense");
+  const events = (selector: string) =>
+    block(page, "notes")
+      .or(block(page, "steps"))
+      .locator(selector)
+      .evaluateAll((all) => all.map((el) => getComputedStyle(el).pointerEvents));
+  for (const [selector, count] of [
+    [".recharts-reference-line line", 3],
+    [".recharts-label", 2],
+    ["[data-distill-chart-annotation]", 3],
+  ] as const) {
+    await expect.poll(async () => (await events(selector)).length, selector).toBe(count);
+    expect(await events(selector), selector).toEqual(Array(count).fill("none"));
+  }
+});
+
+test("a click on a pie slice focuses the mark, not the path inside it", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=types");
+  await mark(page, "pie", 0).click();
+  // the element that has focus itself: `toBeFocused` also passes for one that holds it inside
+  const role = await page.evaluate(() => document.activeElement?.getAttribute("role"));
+  expect(role).toBe("button");
+  await page.keyboard.press("ArrowRight");
+  await expect(mark(page, "pie", 1)).toBeFocused();
+});
+
+test("a removed mark does not take focus back after the user moved on", async ({ page }) => {
+  const filter = (filters: Record<string, unknown>) =>
+    page.evaluate((f) => window.__setFilters(f), filters);
+  await open(page, "?state=held");
+  for (const leave of [
+    () => page.mouse.click(2, 2),
+    () => block(page, "cf-product").locator('[data-distill-mark][tabindex="0"]').focus(),
+  ]) {
+    await mark(page, "cf-region", 4).focus();
+    await filter({ product: "B" });
+    await expect(marks(page, "cf-region")).toHaveCount(2);
+    await leave();
+    await page.evaluate(() => (document.activeElement as HTMLElement | SVGElement).blur());
+    await filter({});
+    await expect(marks(page, "cf-region")).toHaveCount(5);
+    await page.waitForTimeout(200);
+    await expect(mark(page, "cf-region", 4)).not.toBeFocused();
+  }
+});
+
+test("the figure is a group, and marks work without onBlockClick", async ({ page }) => {
+  await open(page, "?handler=none");
+  await expect(block(page, "cf-region").locator("[data-distill-chart-plot]")).toHaveAttribute(
+    "role",
+    "group",
+  );
+  await mark(page, "cf-region", 0).click();
+  await expect(tableRows(page)).toHaveCount(2);
+});
+
+test("every chart type has operable marks, zero marks too", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/cross-filter.html?doc=types");
+  // block, marks, the row that is clicked (the zero row where the type draws one)
+  const expected = [
+    ["pie", 2, 0],
+    ["line", 3, 2],
+    ["area", 3, 2],
+    ["funnel", 3, 2],
+    ["waterfall", 3, 2],
+    ["heatmap", 4, 3],
+    ["scatter", 2, 1],
+  ] as const;
+  for (const [id, count, row] of expected) {
+    await block(page, id).scrollIntoViewIfNeeded();
+    await expect(marks(page, id), id).toHaveCount(count);
+    await expect(block(page, id).locator('[tabindex="0"]'), `${id} tab stops`).toHaveCount(1);
+    const before = (await heard(page)).clicks.length;
+    await mark(page, id, row).click();
+    await expect.poll(async () => (await heard(page)).clicks.length, id).toBe(before + 1);
+    expect((await heard(page)).clicks.at(-1)!.blockId).toBe(id);
+  }
+});
+
+test("the header and empty slots wrap a chart", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=types&slots=shown");
+  await expect(block(page, "pie").getByTestId("slot-header")).toContainText("pie");
+  await expect(block(page, "empty").getByTestId("slot-empty")).toBeVisible();
+});
+
+test("a throwing slot falls back to the chart's own display", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=types&slots=throw");
+  await expect(block(page, "pie").getByRole("heading", { name: "pie" })).toBeVisible();
+  await expect(marks(page, "pie")).toHaveCount(2);
+  await expect(block(page, "empty").getByRole("heading", { name: "empty" })).toBeVisible();
+  await expect(block(page, "empty").locator("section > p")).toBeVisible();
+  await expect.poll(async () => (await heard(page)).errors).toContain("render");
+});
+
+test("a print tree has no operable mark and tells the host nothing", async ({ page }) => {
+  await page.goto("/cross-filter.html?target=print");
+  const bar = block(page, "cf-region").locator(".recharts-rectangle").first();
+  await expect(bar).toBeVisible();
+  await expect(marks(page, "cf-region")).toHaveCount(0);
+  await bar.click();
+  expect((await heard(page)).clicks).toHaveLength(0);
+});
+
+test("axe finds nothing, with a selection and on every chart type", async ({ page }) => {
+  const check = async () => {
+    const result = await new AxeBuilder({ page }).include("[data-distill-root]").analyze();
+    // serious and worse: the table block's scroll region repeats its card's name (`landmark-unique`, moderate)
+    const serious = result.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(serious.map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
+  };
+  await open(page);
+  await mark(page, "cf-region", 0).click();
+  await expect(tableRows(page)).toHaveCount(2);
+  await check();
+  await page.goto("/cross-filter.html?doc=types");
+  await expect(marks(page, "scatter")).toHaveCount(2);
+  await check();
+});
+
+test.describe("touch at 375 px", () => {
+  test.use({ viewport: { width: 375, height: 800 }, hasTouch: true, isMobile: true });
+
+  test("the first tap shows the tooltip, the second writes", async ({ page }) => {
+    await open(page);
+    await mark(page, "cf-region", 0).tap();
+    await expect(block(page, "cf-region").locator(".recharts-tooltip-wrapper")).toBeVisible();
+    expect((await heard(page)).clicks).toHaveLength(0);
+    expect((await heard(page)).states).toHaveLength(0);
+    await mark(page, "cf-region", 0).tap();
+    await expect.poll(async () => (await heard(page)).clicks.length).toBe(1);
+    expect((await heard(page)).states.at(-1)).toMatchObject({ region: ["East"] });
+  });
+
+  test("a tap elsewhere or new rows in between: the next tap is a first tap again", async ({
+    page,
+  }) => {
+    await open(page, "?state=held");
+    const tap = () => mark(page, "cf-region", 0).tap();
+    await tap();
+    await page.touchscreen.tap(2, 2);
+    await tap();
+    expect((await heard(page)).clicks).toHaveLength(0);
+    await page.evaluate(() => window.__setFilters({ product: "B" }));
+    await expect(marks(page, "cf-region")).toHaveCount(2);
+    await tap();
+    expect((await heard(page)).clicks).toHaveLength(0);
+    await tap();
+    await expect.poll(async () => (await heard(page)).clicks.length).toBe(1);
+  });
+
+  test("in a dense scatter the first tap shows the point the second one writes", async ({
+    page,
+  }) => {
+    await page.goto("/cross-filter.html?doc=dense");
+    await expect(marks(page, "dense-scatter")).toHaveCount(12);
+    await block(page, "dense-scatter").scrollIntoViewIfNeeded();
+    const at = await centre(page, "dense-scatter", 2);
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(block(page, "dense-scatter").locator(".recharts-tooltip-wrapper")).toContainText(
+      "500",
+    );
+    await page.touchscreen.tap(at.x, at.y);
+    await expect.poll(() => clickedRow(page)).toMatchObject({ x: 500 });
+  });
+});

@@ -5,6 +5,7 @@
 import { Funnel, FunnelChart } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { ANIMATION_MS } from "../logic.ts";
+import { Mark } from "../mark-layer.tsx";
 import type { Drawing } from "./drawing.ts";
 import { fitText, SIDE_MAX, textWidth } from "./heatmap-logic.ts";
 import { funnelStages, type FunnelStage } from "./models.ts";
@@ -36,9 +37,15 @@ function Stage({
   columns,
   color,
   themeColors,
+  field,
+  seriesLabel,
+  operable,
 }: StageProps & {
   columns: { left: number; right: number; width: number };
   color: string;
+  field: string;
+  seriesLabel: string;
+  operable: boolean;
   themeColors: ChartAdapterProps["themeColors"];
 }) {
   if (payload === undefined) return null;
@@ -46,7 +53,11 @@ function Stage({
   const rightX = columns.width - columns.right;
   const middle = y + height / 2;
   const text = { fontSize: FONT_SIZE, dominantBaseline: "central" } as const;
-  return (
+  // the visible texts in their order, so that the accessible name holds them
+  const texts = [payload.name, payload.valueText, payload.conversionText]
+    .filter((t) => t !== undefined)
+    .join(" ");
+  const stage = (
     <g data-distill-funnel-stage="">
       {/* Recharts would still widen a zero stage towards the next one */}
       {payload.value > 0 && (
@@ -58,10 +69,10 @@ function Stage({
       )}
       <text {...text} x={columns.left} y={middle} textAnchor="end" fill={themeColors.fg.color}>
         {fitText(payload.name, columns.left)}
-      </text>
+      </text>{" "}
       <text {...text} x={rightX + GAP} y={middle} fill={themeColors.fg.color}>
         {fitText(payload.valueText, columns.right)}
-      </text>
+      </text>{" "}
       {payload.conversionText !== undefined && (
         <text
           {...text}
@@ -74,6 +85,15 @@ function Stage({
         </text>
       )}
     </g>
+  );
+  return (
+    <Mark rowIndex={payload.rowIndex} field={field} label={`${texts}, ${seriesLabel}`}>
+      {/* a stage of zero has no shape to click: its whole line takes the click */}
+      {operable && payload.value === 0 && (
+        <rect x={0} y={y} width={columns.width} height={Math.max(8, height)} fill="transparent" />
+      )}
+      {stage}
+    </Mark>
   );
 }
 
@@ -113,7 +133,15 @@ export function funnelDrawing(p: ChartAdapterProps): Drawing {
           isAnimationActive={animate}
           animationDuration={ANIMATION_MS}
           shape={(props: StageProps) => (
-            <Stage {...props} columns={columns} color={color} themeColors={p.themeColors} />
+            <Stage
+              {...props}
+              columns={columns}
+              color={color}
+              themeColors={p.themeColors}
+              field={series?.key ?? ""}
+              seriesLabel={series?.label ?? ""}
+              operable={p.onMarkClick !== undefined}
+            />
           )}
         />
       </FunnelChart>

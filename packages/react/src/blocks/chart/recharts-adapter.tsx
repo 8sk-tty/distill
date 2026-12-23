@@ -11,6 +11,7 @@ import { waterfallDrawing } from "./adapters/waterfall.tsx";
 import { scatterDrawing } from "./adapters/scatter.tsx";
 import { heatmapDrawing } from "./adapters/heatmap.tsx";
 import { CartesianPlot } from "./cartesian.tsx";
+import { MarkLayer, wrapsMarks } from "./mark-layer.tsx";
 import {
   isInteractionMutation,
   isPainted,
@@ -201,7 +202,7 @@ export function RechartsChart(p: ChartAdapterProps) {
   const animate = p.animate && animationOffFor !== values;
   const size = { width, height };
   return (
-    <div ref={plotRef} style={size}>
+    <MarkLayer props={p} boxRef={plotRef} style={size}>
       {drawing ? (
         drawing.render({ animate, yAxisWidths })
       ) : isPie ? (
@@ -213,6 +214,8 @@ export function RechartsChart(p: ChartAdapterProps) {
           size={size}
           printed={printed}
           themeColors={p.themeColors}
+          field={series[0]?.key}
+          wraps={wrapsMarks(p)}
         />
       ) : (
         <CartesianPlot
@@ -229,9 +232,11 @@ export function RechartsChart(p: ChartAdapterProps) {
           size={size}
           yAxisWidths={yAxisWidths}
           printed={printed}
+          wraps={wrapsMarks(p)}
+          operable={p.onMarkClick !== undefined}
         />
       )}
-    </div>
+    </MarkLayer>
   );
 }
 
