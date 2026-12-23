@@ -259,10 +259,10 @@ describe("the renderer passes the props on", () => {
 });
 
 describe("dataset unavailable", () => {
-  test("nothing is unavailable yet (DT fills it)", () => {
+  test("a block whose dataset is not a url one is never unavailable", () => {
     expect(
       datasetUnavailable({
-        document: {} as never,
+        document: { datasets: {} } as never,
         block: { id: "b1", type: "table", dataset: "d" } as never,
         access: { hasHandler: false, allowedUrls: [] },
         messages: {} as never,

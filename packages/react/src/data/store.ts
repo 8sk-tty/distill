@@ -33,10 +33,19 @@
 //   pageSize rows and no page holds more; a page that breaks this fails, on screen, in print and in the
 //   CSV export alike.
 // - Failed pages are retried when the page NEWLY enters a consumer's window (scrolling back), on
-//   `retry()`, and when a consumer attaches. A "full" group (a `complete` table on screen) lives as
+//   `retry()`, and when a consumer attaches. A "full" group (a `complete` ref table on screen) lives as
 //   long as the screen: a consumer that attaches asks for its failed pages again (its state has no
-//   `retry()` field; `fullRetryOf` gives it for an error state). Print never retries. The same window asked again does not retry, so a
-//   failing resolver is not hammered by re-renders.
+//   `retry()` field; `fullRetryOf` gives it for an error state). Print never retries. The same window
+//   asked again does not retry, so a failing resolver is not hammered by re-renders.
+// - `initialData` (./initial.ts, m5.md 3.5) stands in for a resolver call of a screen page group with
+//   the same query, once. A read before the group exists builds it aside (`prepared`), so the server
+//   render has the rows; `join` adopts it. Later pages are matched when they would be asked.
+// - A `url` dataset (m5.md 3.6) has one `urlHandler` call per store, behind `allowedUrls`
+//   (./url-allowlist.ts), started by the first screen or print consumer. Once loaded its rows are read
+//   like inline rows; until then a paged table gets a `ref`-shaped state, everything else (charts and
+//   custom blocks on screen included: they cannot read a `ref` state of rows that come all at once) a
+//   `print`-shaped one. An export reuses that call and never makes one. A failed `print`-shaped state
+//   has `retry()` on screen only, never in a print tree or a snapshot.
 import {
   applyTransform,
   type Column,
@@ -44,6 +53,7 @@ import {
   type Row,
   type Transform,
 } from "@8sk-tty/distill-schema";
+import { queryKey } from "@8sk-tty/distill-schema/internal";
 import {
   KEPT_PAGES_AROUND,
   MAX_CURSOR_LENGTH,
@@ -79,6 +89,8 @@ import {
 } from "./columns.ts";
 import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
 import { filterRows } from "./filter-match.ts";
+import { isProduction, parseInitialData, type Seed, type Seeds } from "./initial.ts";
+import { matchUrl } from "./url-allowlist.ts";
 import {
   consumerKind,
   normalizeMaxRows,
@@ -126,8 +138,14 @@ export interface DatasetConsumer {
   setPurpose(purpose: Purpose): void;
 }
 
+/** Where the block of a consumer is drawn, when the request cannot tell. */
+export interface ConsumerTree {
+  /** A print tree. The page preview reads with purpose "screen", but nothing in it can retry. */
+  print: boolean;
+}
+
 export interface DataStore {
-  createConsumer(request: DataRequest): DatasetConsumer;
+  createConsumer(request: DataRequest, tree?: ConsumerTree): DatasetConsumer;
   /** Replaces resolvers / callbacks (latest wins). `datasets` of a store never change. */
   setOptions(options: DataStoreOptions): void;
   setLocale(locale: string | undefined): void;
@@ -135,6 +153,30 @@ export interface DataStore {
   collectRows: CollectRows;
   /** Test introspection: pages held in the screen cache (any status), optionally of one source. */
   residentPages(sourceKey?: string): number;
+}
+
+/** The one `urlHandler` call of a `url` dataset and what came of it. */
+interface UrlFetch {
+  status: "loading" | "loaded" | "failed";
+  rows: Row[];
+  error: unknown;
+  version: number;
+  controller: AbortController;
+  /** Rejects when the call failed. */
+  promise: Promise<Row[]>;
+}
+
+type UrlDataset = { type: "url"; columns: Column[]; url: string; format: "json" | "csv" };
+
+/** The rows of a `urlHandler` result, or a throw: it must hold plain objects. */
+function urlRows(result: unknown): Row[] {
+  const rows: unknown = (result as { rows?: unknown } | null | undefined)?.rows;
+  if (
+    !Array.isArray(rows) ||
+    !rows.every((r) => typeof r === "object" && r !== null && !Array.isArray(r))
+  )
+    throw new Error("urlHandler must resolve to { rows: Row[] } of plain objects");
+  return rows as Row[];
 }
 
 class MissingResolverError extends Error {
@@ -381,6 +423,7 @@ class Consumer implements DatasetConsumer {
     private readonly store: Store,
     request: DataRequest,
     cursor: boolean,
+    readonly printTree: boolean,
   ) {
     this.kind = consumerKind(request.purpose, request.complete);
     this.blockId = request.blockId;
@@ -494,7 +537,9 @@ export function resolveStore(
   config: DataStoreConfig = {},
 ): StoreHolder {
   if (prev && prev.datasets === options.datasets) return prev;
-  return { datasets: options.datasets, store: createDataStore(options, config) };
+  // only the first store of a mount gets `initialData`: it belongs to the first datasets
+  const next = prev ? { ...options, initialData: undefined } : options;
+  return { datasets: options.datasets, store: createDataStore(next, config) };
 }
 
 /** `cursorResolvers[sourceKey]`, own keys only (a source key can be any string a document says). */
@@ -527,21 +572,34 @@ class Store implements DataStore {
     blockId: string;
   }[] = [];
   private mismatchScheduled = false;
+  private readonly urls = new Map<string, UrlFetch>();
+  private readonly urlConsumers = new Set<Consumer>();
+  private readonly seeds: Seeds;
+  /** Groups built from a seed by a read, not adopted by a consumer yet (by group key). */
+  private readonly prepared = new Map<string, { group: Group; seed: Seed }>();
+  private seedReportScheduled = false;
 
   constructor(options: DataStoreOptions, config: DataStoreConfig) {
     this.options = options;
     this.datasets = options.datasets;
     this.locale = config.locale;
     this.scheduler = config.scheduler ?? defaultScheduler;
+    this.seeds = parseInitialData(options.initialData);
   }
 
-  createConsumer(request: DataRequest): DatasetConsumer {
+  createConsumer(request: DataRequest, tree?: ConsumerTree): DatasetConsumer {
     const ds = this.dataset(request.datasetKey);
-    return new Consumer(this, request, ds?.type === "ref" && ds.cursor);
+    const cursor = ds?.type === "ref" && ds.cursor;
+    return new Consumer(this, request, cursor, tree?.print === true);
   }
 
   setOptions(options: DataStoreOptions): void {
     this.options = options;
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
+    for (const c of [...this.urlConsumers]) {
+      const ds = this.dataset(c.datasetKey);
+      if (ds?.type === "url" && c.demand && !this.urls.has(c.datasetKey)) this.fetchUrl(c, ds);
+    }
     // A resolver that was missing may exist now: restart exactly those pages. Nothing else moves.
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const g of [...this.groups.values()]) {
@@ -568,7 +626,7 @@ class Store implements DataStore {
     this.locale = locale;
     this.inlineSorted.clear();
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
-    for (const c of [...this.inlineConsumers]) c.emit();
+    for (const c of [...this.inlineConsumers, ...this.urlConsumers]) c.emit();
   }
 
   residentPages(sourceKey?: string): number {
@@ -593,6 +651,13 @@ class Store implements DataStore {
     if (ds.type === "inline") {
       // No cap: these rows are already in the page, so none may be missing from the file.
       const { rows } = sortRows(filterRows(ds.rows, ds.columns, filters), ds.columns, sort, {
+        locale: this.locale,
+      });
+      return { rows, total: rows.length, truncated: false };
+    }
+    if (ds.type === "url") {
+      const all = await this.exportUrlRows(datasetId, ds, signal, options.onReported);
+      const { rows } = sortRows(filterRows(all, ds.columns, filters), ds.columns, sort, {
         locale: this.locale,
       });
       return { rows, total: rows.length, truncated: false };
@@ -752,6 +817,145 @@ class Store implements DataStore {
   }
 
   // -------------------------------------------------------------------------
+  // url datasets (m5.md 3.6)
+  // -------------------------------------------------------------------------
+
+  private fetchUrl(c: Consumer, ds: UrlDataset): void {
+    const key = c.datasetKey;
+    const handler = this.options.urlHandler;
+    const match = matchUrl(ds.url, this.options.allowedUrls ?? []);
+    if (this.urls.has(key) || !handler || !match.allowed) return;
+    const controller = new AbortController();
+    const promise = (async () =>
+      urlRows(
+        await handler({
+          url: match.href,
+          format: ds.format,
+          datasetKey: key,
+          purpose: c.purpose === "print" ? "print" : "screen",
+          signal: controller.signal,
+        }),
+      ))();
+    const entry: UrlFetch = {
+      status: "loading",
+      rows: [],
+      error: undefined,
+      version: ++this.clock,
+      controller,
+      promise,
+    };
+    this.urls.set(key, entry);
+    const { blockId } = c;
+    promise.then(
+      (rows) => {
+        if (this.urls.get(key) !== entry) return;
+        entry.status = "loaded";
+        entry.rows = rows;
+        this.validateHead(key, ds.columns, rows, blockId);
+        this.emitUrl(key, entry);
+      },
+      (error: unknown) => {
+        if (this.urls.get(key) !== entry) return;
+        entry.status = "failed";
+        entry.error = error;
+        try {
+          this.options.onResolverError(blockId, key, error);
+        } catch {
+          // a throwing callback must not break the store
+        }
+        this.emitUrl(key, entry);
+      },
+    );
+    this.emitUrl(key, entry);
+  }
+
+  private emitUrl(datasetKey: string, entry: UrlFetch): void {
+    entry.version = ++this.clock;
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
+    for (const c of [...this.urlConsumers]) if (c.datasetKey === datasetKey) c.emit();
+  }
+
+  /** The rows of the call a block already made; an export never makes one. */
+  private async exportUrlRows(
+    datasetKey: string,
+    ds: UrlDataset,
+    signal: AbortSignal,
+    onReported: (() => void) | undefined,
+  ): Promise<Row[]> {
+    const entry = this.urls.get(datasetKey);
+    if (!entry || !matchUrl(ds.url, this.options.allowedUrls ?? []).allowed)
+      throw new Error(`Dataset "${datasetKey}" has no rows to export`);
+    const done = new AbortController(); // removes the listener below
+    const aborted = new Promise<never>((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { signal: done.signal });
+    });
+    try {
+      return await Promise.race([aborted, entry.promise]);
+    } catch (error) {
+      // already given to onResolverError when the call failed
+      if (!signal.aborted) {
+        try {
+          onReported?.();
+        } catch {
+          // a throwing callback must not replace the cause
+        }
+      }
+      throw error;
+    } finally {
+      done.abort();
+    }
+  }
+
+  private readUrl(
+    c: Consumer,
+    ds: UrlDataset,
+    purpose: Purpose,
+    maxRows: number,
+    partial: boolean,
+  ): DatasetState {
+    const e = this.urls.get(c.datasetKey);
+    if (e?.status === "loaded")
+      return this.readInline(c, { columns: ds.columns, rows: e.rows }, purpose, maxRows);
+    const failed = e?.status === "failed";
+    const deps = [e?.version ?? 0];
+    // Only a table asks for a finite number of rows (`buildDataRequest`): that tells a paged table
+    // from a chart or a custom block.
+    if (purpose === "screen" && Number.isFinite(c.maxRows))
+      return c.memo("url:screen", deps, () => {
+        const state: RefDatasetState = {
+          kind: "ref",
+          status: failed ? "error" : "loading",
+          columns: ds.columns,
+          total: undefined,
+          sort: c.sort,
+          setSort: c.setSortFn,
+          getRow: c.getRow,
+          ensureRange: c.ensureRange,
+          retry: c.retry,
+          ...(failed ? { error: e.error } : {}),
+        };
+        registerRetryProbe(state, () => this.retryOutcome(c));
+        return state;
+      }) as DatasetState;
+    const complete = !partial && purpose !== "snapshot";
+    return c.memo(`url:${purpose}:${complete}`, deps, () => {
+      const state: PrintDatasetState = {
+        kind: "print",
+        status: failed ? "error" : "loading",
+        columns: ds.columns,
+        rows: [],
+        total: 0,
+        omitted: 0,
+        complete,
+        ...(failed ? { error: e.error } : {}),
+      };
+      // `complete` is false for every snapshot, a "full" consumer's included.
+      if (failed && complete && c.kind !== "print" && !c.printTree) state.retry = c.retry;
+      return state;
+    }) as DatasetState;
+  }
+
+  // -------------------------------------------------------------------------
   // dataset lookup
   // -------------------------------------------------------------------------
 
@@ -760,6 +964,7 @@ class Store implements DataStore {
   ):
     | { type: "inline"; columns: Column[]; rows: Row[] }
     | { type: "ref"; columns: Column[]; sourceKey: string; cursor: boolean }
+    | UrlDataset
     | undefined {
     const entry = this.datasets[datasetKey];
     if (entry?.status !== "ok") return undefined;
@@ -772,6 +977,8 @@ class Store implements DataStore {
         sourceKey: ds.sourceKey,
         cursor: ds.paging === "cursor",
       };
+    if (ds.type === "url")
+      return { type: "url", columns: ds.columns, url: ds.url, format: ds.format ?? "json" };
     return undefined;
   }
 
@@ -780,11 +987,20 @@ class Store implements DataStore {
   // -------------------------------------------------------------------------
 
   attach(c: Consumer): void {
+    this.scheduleSeedReport();
     const ds = this.dataset(c.datasetKey);
     if (!ds) return;
     if (ds.type === "inline") {
       this.inlineConsumers.add(c);
       this.validateHead(c.datasetKey, ds.columns, ds.rows, c.blockId);
+      return;
+    }
+    if (ds.type === "url") {
+      this.urlConsumers.add(c);
+      if (c.kind === "print" || c.purpose === "screen") {
+        c.demand = true;
+        this.fetchUrl(c, ds);
+      }
       return;
     }
     if (c.kind === "print" || c.purpose === "screen") c.demand = true;
@@ -803,6 +1019,7 @@ class Store implements DataStore {
 
   detach(c: Consumer): void {
     this.inlineConsumers.delete(c);
+    this.urlConsumers.delete(c);
     this.scheduleReap();
   }
 
@@ -830,29 +1047,7 @@ class Store implements DataStore {
     if (c.group && this.groups.get(c.group.key) === c.group) return c.group;
     let g = this.groups.get(key);
     if (!g) {
-      g = {
-        key,
-        kind: c.kind,
-        sourceKey,
-        pageSize: c.pageSize,
-        sort: c.orderBy,
-        filters: c.filters,
-        entries: new Map(),
-        total: undefined,
-        ...(cursor
-          ? {
-              cursor: {
-                starts: [undefined],
-                seen: new Set(),
-                ended: undefined,
-                announced: undefined,
-              },
-            }
-          : {}),
-        version: 0,
-        dataVersion: 0,
-        consumers: new Set(),
-      };
+      g = this.adopt(c, sourceKey, cursor, key) ?? this.newGroup(c, sourceKey, cursor, key);
       this.groups.set(key, g);
     }
     if (!g.consumers.has(c)) {
@@ -869,6 +1064,98 @@ class Store implements DataStore {
     return g;
   }
 
+  private newGroup(c: Consumer, sourceKey: string, cursor: boolean, key: string): Group {
+    return {
+      key,
+      kind: c.kind,
+      sourceKey,
+      pageSize: c.pageSize,
+      sort: c.orderBy,
+      filters: c.filters,
+      entries: new Map(),
+      total: undefined,
+      ...(cursor
+        ? {
+            cursor: {
+              starts: [undefined],
+              seen: new Set(),
+              ended: undefined,
+              announced: undefined,
+            },
+          }
+        : {}),
+      version: 0,
+      dataVersion: 0,
+      consumers: new Set(),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // initialData
+  // -------------------------------------------------------------------------
+
+  /** The unused seed of a page of a screen query; never for print, and cursors have none. */
+  private seedFor(
+    query: Parameters<typeof queryKey>[0],
+    kind: ConsumerKind,
+    cursor: boolean,
+  ): Seed | undefined {
+    if (kind === "print" || cursor || this.seeds.byKey.size === 0) return undefined;
+    const seed = this.seeds.byKey.get(queryKey(query));
+    return seed?.used === false ? seed : undefined;
+  }
+
+  /** The group of `key` with page 0 from its seed, kept aside until a consumer joins it. */
+  private prepare(c: Consumer, sourceKey: string, cursor: boolean, key: string): Group | undefined {
+    const query = { sourceKey, page: 0, pageSize: c.pageSize, sort: c.orderBy, filters: c.filters };
+    const seed = this.seedFor(query, c.kind, cursor);
+    if (!seed) return undefined;
+    const held = this.prepared.get(key);
+    if (held) return held.group;
+    const group = this.newGroup(c, sourceKey, cursor, key);
+    group.entries.set(0, {
+      status: "loaded",
+      rows: seed.result.rows,
+      rowStates: undefined,
+      error: undefined,
+      controller: new AbortController(),
+      blockId: c.blockId,
+    });
+    group.total = seed.result.total;
+    this.bump(group);
+    this.prepared.set(key, { group, seed });
+    return group;
+  }
+
+  private adopt(c: Consumer, sourceKey: string, cursor: boolean, key: string): Group | undefined {
+    const group = this.prepare(c, sourceKey, cursor, key);
+    const held = this.prepared.get(key);
+    this.prepared.delete(key);
+    if (group && held) held.seed.used = true;
+    return group;
+  }
+
+  /** After the blocks of this commit attached: what no query asked for is reported (development). */
+  private scheduleSeedReport(): void {
+    if (this.seedReportScheduled) return;
+    this.seedReportScheduled = true;
+    const { byKey, invalid } = this.seeds;
+    if ((byKey.size === 0 && invalid.length === 0) || isProduction()) return;
+    this.scheduler.later(() => {
+      const unused = [...byKey.values()]
+        .filter((seed) => !seed.used)
+        .map((seed) => ({ index: seed.index, reason: "no query asked for it" }));
+      for (const { index, reason } of [...invalid, ...unused].sort((a, b) => a.index - b.index))
+        this.reportOnce({
+          code: "initial_data_unused",
+          severity: "warning",
+          category: "semantic",
+          path: ["initialData", index],
+          message: `initialData[${index}] was not used: ${reason}.`,
+        });
+    });
+  }
+
   private scheduleReap(): void {
     if (this.reapScheduled) return;
     this.reapScheduled = true;
@@ -879,6 +1166,13 @@ class Store implements DataStore {
   }
 
   private reap(): void {
+    // no block reads a url dataset any more: stop the calls still out (a loaded result stays)
+    if (this.urlConsumers.size === 0)
+      for (const [key, e] of this.urls)
+        if (e.status === "loading") {
+          this.urls.delete(key);
+          e.controller.abort();
+        }
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const g of [...this.groups.values()]) {
       // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
@@ -1110,7 +1404,12 @@ class Store implements DataStore {
       this.startCursor(g, g.cursor, page, entry);
       return;
     }
-    const resolver = this.options.resolvers[g.sourceKey];
+    const { sourceKey, pageSize, sort, filters } = g;
+    const seed = this.seedFor({ sourceKey, page, pageSize, sort, filters }, g.kind, false);
+    if (seed) seed.used = true;
+    const resolver = seed
+      ? () => Promise.resolve(seed.result)
+      : this.options.resolvers[g.sourceKey];
     if (!resolver) {
       this.fail(g, page, entry, new MissingResolverError(g.sourceKey));
       return;
@@ -1396,6 +1695,13 @@ class Store implements DataStore {
 
   retry(c: Consumer): void {
     if (c.kind === "print" || c.purpose !== "screen") return;
+    const ds = this.dataset(c.datasetKey);
+    if (ds?.type === "url") {
+      if (this.urls.get(c.datasetKey)?.status !== "failed") return;
+      this.urls.delete(c.datasetKey);
+      this.fetchUrl(c, ds);
+      return;
+    }
     const g = this.liveGroup(c);
     if (!g) return;
     if (c.kind === "full") {
@@ -1416,6 +1722,9 @@ class Store implements DataStore {
 
   /** What the pages of the last retry are doing now: judged from the pages, whatever is rendered. */
   retryOutcome(c: Consumer): RetryOutcome {
+    const url = this.urls.get(c.datasetKey);
+    if (url)
+      return url.status === "loading" ? "waiting" : url.status === "failed" ? "failed" : "done";
     const g = this.liveGroup(c);
     if (!g) return "done";
     let failed = false;
@@ -1453,11 +1762,12 @@ class Store implements DataStore {
     return (states[offset] ??= { state: "loaded", row });
   }
 
-  /** The group a consumer would use, even before it attaches (reads never create anything). */
+  /** The group a consumer would use, even before it attaches (a read never adds a live group). */
   private groupOf(c: Consumer): Group | undefined {
     const ds = this.dataset(c.datasetKey);
     if (ds?.type !== "ref") return undefined;
-    return this.groups.get(groupKey(c, ds.sourceKey, ds.cursor));
+    const key = groupKey(c, ds.sourceKey, ds.cursor);
+    return this.groups.get(key) ?? this.prepare(c, ds.sourceKey, ds.cursor, key);
   }
 
   // -------------------------------------------------------------------------
@@ -1467,6 +1777,7 @@ class Store implements DataStore {
   read(c: Consumer, purpose: Purpose, maxRows: number, partial = false): DatasetState | undefined {
     const ds = this.dataset(c.datasetKey);
     if (!ds) return undefined;
+    if (ds.type === "url") return this.readUrl(c, ds, purpose, maxRows, partial);
     return ds.type === "inline"
       ? this.readInline(c, ds, purpose, maxRows)
       : this.readRef(c, ds, purpose, maxRows, partial);

@@ -201,6 +201,11 @@ export interface PrintDatasetState {
   /** false for the Ctrl+P snapshot of a ref dataset (only already-loaded rows). */
   complete: boolean;
   error?: unknown;
+  /**
+   * Ask the dataset again. There only for a `url` dataset on screen (slides included) whose call
+   * failed: never in a print tree (`target="print"`, the page preview), a print snapshot or an export.
+   */
+  retry?: () => void;
 }
 
 export type DatasetState = InlineDatasetState | RefDatasetState | PrintDatasetState;

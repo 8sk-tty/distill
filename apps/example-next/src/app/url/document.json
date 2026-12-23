@@ -1,0 +1,47 @@
+{
+  "version": "1",
+  "minRenderer": "0.5.0",
+  "meta": { "title": "URL データセット" },
+  "datasets": {
+    "allowed": {
+      "type": "url",
+      "url": "https://data.example.com/reports/sales.json",
+      "columns": [
+        { "key": "region", "label": "地域", "type": "string" },
+        { "key": "sales", "label": "売上", "type": "number" }
+      ]
+    },
+    "refused": {
+      "type": "url",
+      "url": "https://other.example.com/sales.json",
+      "columns": [
+        { "key": "region", "label": "地域", "type": "string" },
+        { "key": "sales", "label": "売上", "type": "number" }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "allowed-chart",
+        "type": "chart",
+        "title": "地域別の売上",
+        "dataset": "allowed",
+        "props": {
+          "chartType": "bar",
+          "x": "region",
+          "series": [{ "field": "sales", "label": "売上" }]
+        }
+      },
+      { "id": "allowed-table", "type": "table", "title": "地域別の表", "dataset": "allowed" },
+      {
+        "id": "refused-table",
+        "type": "table",
+        "title": "許可していない URL",
+        "dataset": "refused"
+      }
+    ]
+  }
+}

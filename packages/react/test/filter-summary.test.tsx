@@ -117,11 +117,18 @@ describe("applied-filter summary", () => {
     expect(summary({ nope: "x" })).toBe("");
   });
 
-  test("a filter bound only to url datasets is not listed (it cannot be applied)", () => {
-    const input = raw() as RawDocument & { datasets: Record<string, unknown> };
-    input.datasets = { sales: { type: "url", url: "https://example.com/sales.json" } };
-    input.datasets.orders = input.datasets.sales;
-    expect(summary({ channel: "Retail" }, { input })).toBe("");
+  test("a filter bound only to url datasets is listed", () => {
+    const input = raw((doc) => {
+      Object.assign(
+        doc.filters.find((f) => f.id === "channel")!,
+        { options: ["Retail"] },
+      );
+    }) as RawDocument & { datasets: Record<string, unknown> };
+    for (const dataset of Object.values(input.datasets) as Record<string, unknown>[]) {
+      delete dataset.rows;
+      Object.assign(dataset, { type: "url", url: "https://example.com/sales.json" });
+    }
+    expect(text(summary({ channel: "Retail" }, { input }))).toContain("Retail");
   });
 
   test("a filter without a label is named by its id", () => {

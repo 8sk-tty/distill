@@ -96,13 +96,12 @@ function onColumn(
   }
 }
 
-/** Columns of a dataset that can be filtered; a `url` dataset cannot. */
+/** Columns of a dataset that can be filtered (the rows of a `url` one are filtered like inline rows). */
 function columnsOf(document: ParsedDocument, datasetId: string): readonly Column[] {
   if (!Object.hasOwn(document.datasets, datasetId)) return [];
   const entry = document.datasets[datasetId];
   if (entry?.status !== "ok") return [];
-  const { dataset } = entry;
-  return dataset.type === "inline" || dataset.type === "ref" ? dataset.columns : [];
+  return entry.dataset.columns;
 }
 
 /**

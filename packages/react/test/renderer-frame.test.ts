@@ -321,7 +321,7 @@ describe("filters in the frame builders (v0.2)", () => {
     const filters: ResolvedFilter[] = [
       { id: "q", type: "search", conditions: [{ field: "a", op: "contains", value: "x" }] },
     ];
-    const resolve = spyOn(filtered, "resolveDatasetFilters").mockReturnValue(filters);
+    const resolve = spyOn(filtered, "blockFilters").mockReturnValue(filters);
     const settle = spyOn(requests, "settleInputs");
     try {
       const document = {
