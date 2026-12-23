@@ -57,7 +57,8 @@ import {
   type VersionedReporter,
 } from "./diagnostics.ts";
 import { useChartSupports } from "../blocks/chart/registry.ts";
-import { holdDraft } from "../slides/ui/draft-guard.ts";
+import { DraftHoldContext } from "../filters/draft-hold.ts";
+import { draftField, holdDraft } from "../slides/ui/draft-guard.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import type { RendererInternals } from "./internals.ts";
 import { PrintCopy } from "./print-copy.tsx";
@@ -259,7 +260,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         for (const [id, value] of changes) changed = holder.set(filters, id, value) || changed;
         if (!changed) return;
         // In slides a filter can hide (`when`) the block of an open edit form: as with a move, an
-        // unsaved draft stops it and takes the focus. A change through `state` does not come here.
+        // unsaved draft stops it and takes the focus. A change through `state` does not come here, nor
+        // does typing in a search or date control, which `DraftHoldContext` stops without moving it.
         if (slides && holdDraft(rootRef.current)) {
           holder.sync(filters, before);
           return;
@@ -273,6 +275,10 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const setFilter = useCallback(
       (id: string, value: FilterValue) => setFilters([[id, value]]),
       [setFilters],
+    );
+    const heldDraft = useCallback(
+      () => (latest.current.mode === "slides" ? draftField(rootRef.current) : undefined),
+      [],
     );
     const setSlide = useCallback(
       (slide: number) => update((s) => (s.slide === slide ? s : { ...s, slide })),
@@ -626,7 +632,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           {/* Always mounted, so giving a prop later does not remount the tree. */}
           <SlotsContext.Provider value={slots}>
             <BlockClickContext.Provider value={hasBlockClickHandler ? onBlockClick : undefined}>
-              <UrlAccessContext.Provider value={urlAccess}>{tree}</UrlAccessContext.Provider>
+              <UrlAccessContext.Provider value={urlAccess}>
+                <DraftHoldContext.Provider value={heldDraft}>{tree}</DraftHoldContext.Provider>
+              </UrlAccessContext.Provider>
             </BlockClickContext.Provider>
           </SlotsContext.Provider>
         </UiMessagesProvider>

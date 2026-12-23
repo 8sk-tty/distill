@@ -8,17 +8,23 @@ const FORM = "form[data-distill-edit-form]";
 // By field, not by deck: the swipe on the slide asks from outside the component that records them.
 const opened = new WeakMap<HTMLTextAreaElement, string>();
 
-/** Focuses the first changed field of the deck's forms; false when there is none. */
-export function holdDraft(deck: Element | null | undefined): boolean {
+/** The first changed field of the deck's forms, if there is one. */
+export function draftField(deck: Element | null | undefined): HTMLTextAreaElement | undefined {
   const fields = deck?.querySelectorAll<HTMLTextAreaElement>(`${FORM} textarea`) ?? [];
   for (const field of fields) {
     const before = opened.get(field);
     if (before === undefined || field.value === before) continue;
-    // Never hidden behind a preview tab: slides on screen always lay the form out wide.
-    field.focus();
-    return true;
+    return field;
   }
-  return false;
+  return undefined;
+}
+
+/** Focuses the draft; false when there is none. */
+export function holdDraft(deck: Element | null | undefined): boolean {
+  // Never hidden behind a preview tab: slides on screen always lay the form out wide.
+  const field = draftField(deck);
+  field?.focus();
+  return field !== undefined;
 }
 
 /** Records the text of the deck's forms, and returns `holdDraft` for this deck. */

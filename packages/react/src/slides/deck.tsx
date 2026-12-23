@@ -192,11 +192,9 @@ export function SlidesDeck(): ReactNode {
   }>();
   const current = sizes.inputs === inputs ? sizes : undefined;
   const root = useRef<HTMLDivElement>(null);
-  /** Late heights asked for a new plan, which is not drawn yet. */
-  const lateAsked = useRef(false);
   /**
-   * What had the focus in the deck when a plan that can take its element away was drawn: after late
-   * heights, for another document, or with other blocks hidden. Until its slide is shown.
+   * What had the focus in the deck when a new plan, which can take its element away, was drawn (late
+   * heights, new table rows, another document, other blocks hidden). Until its slide is shown.
    */
   const held = useRef<{ element: Element; until?: number }>(undefined);
   const asked = controller?.slide ?? currentSlide(state.slide);
@@ -294,10 +292,7 @@ export function SlidesDeck(): ReactNode {
 
   if (draft && draft.missing.length === 0) {
     // Read while the old slide is still in the DOM.
-    const replaced =
-      lateAsked.current ||
-      (stored && (stored.version !== documentVersion || !sameSet(stored.hidden, hidden)));
-    const focused = replaced ? focusIn(root.current) : undefined;
+    const focused = stored ? focusIn(root.current) : undefined;
     held.current = focused && { element: focused };
     setStored({
       inputs,
@@ -398,7 +393,6 @@ export function SlidesDeck(): ReactNode {
         key: shownKey!,
         epoch,
       };
-    lateAsked.current = true;
     setLateRevision((n) => n + 1);
   }, []);
   // After `setSlideCount` above: `goToSlide` clamps to it.
@@ -418,10 +412,7 @@ export function SlidesDeck(): ReactNode {
       use && replanned && !use.followed && state.switch[use.id] === use.candidate ? use : undefined;
     // Only for a plan that late heights alone asked for.
     const anchor = replanned ? lateAnchor.current : undefined;
-    if (replanned) {
-      lateAnchor.current = undefined;
-      lateAsked.current = false;
-    }
+    if (replanned) lateAnchor.current = undefined;
     const late =
       target !== "print" && anchor?.key === stored!.key && anchor.epoch === kept.current.epoch
         ? anchor
@@ -448,8 +439,8 @@ export function SlidesDeck(): ReactNode {
     if (!live || moved === undefined || moved === index) forgetUsedControl(element);
     else use.followed = true;
   }, [plan, stale, index]);
-  // Focus that a late re-plan, another document or a filter took out of the deck with its element
-  // goes to the stage, so that the keys keep working. Focus that is anywhere else by now stays there. The document
+  // Focus that a new plan or a filter took out of the deck with its element goes to the stage, so
+  // that the keys keep working. Focus that is anywhere else by now stays there. The document
   // is asked, not the deck's shadow root: that one reads null for focus outside it. Focus lost in
   // there reads as body.
   useIsomorphicLayoutEffect(() => {

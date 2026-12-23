@@ -1,6 +1,8 @@
 // mode="slides" with filters, `when` and the slots (fixture: apps/playground/src/e2e/slides-gaps.tsx):
-// a filter change does not take away an unsaved draft, the plan counts the height of a `blockHeader`
-// slot and follows a change of the slots, and the live region does not keep a section a filter hid.
+// a filter change does not take away an unsaved draft (and typing in search or date moves no focus),
+// the plan counts the height of a `blockHeader` slot and follows a change of the slots, the live region
+// does not keep a section a filter hid nor repeat the slide the reader is on, and the focus stays in the
+// deck when new table rows re-plan it.
 import { expect, test, type Page } from "@playwright/test";
 
 const DOC_PATH = "/e2e-fixtures/slides-gaps.json";
@@ -19,6 +21,8 @@ declare global {
       setFilters(filters: Record<string, unknown>): void;
       setHeader(header: "short" | "tall"): void;
       rerender(): void;
+      heal(): void;
+      release(rows: number): void;
     };
   }
 }
@@ -148,28 +152,12 @@ async function held(page: Page) {
 for (const state of ["own", "held"]) {
   const params = { editable: "1", ...(state === "held" ? { state } : {}) };
 
-  test(`a search typed with a draft open is not applied (${state} state)`, async ({ page }) => {
-    await open(page, DRAFT_DOC, params);
-    await writeDraft(page);
-    await control.search(page).fill("App");
-    await held(page);
-    await expect(control.search(page)).toHaveValue("");
-  });
-
   test(`a select picked with a draft open is not applied (${state} state)`, async ({ page }) => {
     await open(page, DRAFT_DOC, params);
     await writeDraft(page);
     await control.select(page).selectOption("Apple");
     await held(page);
     await expect(control.select(page)).toHaveValue("");
-  });
-
-  test(`a date typed with a draft open is not applied (${state} state)`, async ({ page }) => {
-    await open(page, DRAFT_DOC, params);
-    await writeDraft(page);
-    await control.from(page).fill("2025-01-01");
-    await held(page);
-    await expect(control.from(page)).toHaveValue("");
   });
 
   test(`a box checked with a draft open is not applied (${state} state)`, async ({ page }) => {
@@ -182,6 +170,84 @@ for (const state of ["own", "held"]) {
     await expect(page.getByRole("checkbox", { name: "East" })).not.toBeChecked();
   });
 }
+
+// Typing in a search or date control with a draft open: nothing is applied and the focus stays put.
+/** Longer than the search debounce. */
+const pause = (page: Page) => page.waitForTimeout(500);
+
+async function untouched(page: Page) {
+  await expect(stage(page).locator("form textarea")).toHaveValue("書きかけ");
+  expect(await reported(page)).toEqual([]);
+}
+
+const TYPED = [
+  {
+    what: "search",
+    input: (page: Page) => control.search(page),
+    type: (page: Page) => control.search(page).pressSequentially("App", { delay: 20 }),
+    typed: "App",
+  },
+  {
+    what: "date",
+    input: (page: Page) => control.from(page),
+    type: (page: Page) => control.from(page).fill("2025-01-01"),
+    typed: "2025-01-01",
+  },
+];
+
+for (const { what, input, type, typed } of TYPED) {
+  for (const state of ["own", "held"]) {
+    test(`typing a ${what} with a draft open moves no focus, and leaving puts it back (${state} state)`, async ({
+      page,
+    }) => {
+      await open(page, DRAFT_DOC, { editable: "1", ...(state === "held" ? { state } : {}) });
+      await writeDraft(page);
+      await type(page);
+      await pause(page);
+      await expect(input(page)).toBeFocused();
+      await expect(input(page)).toHaveValue(typed);
+      await untouched(page);
+      await control.select(page).focus();
+      await expect(input(page)).toHaveValue("");
+      await expect(control.select(page)).toBeFocused();
+      await untouched(page);
+    });
+  }
+
+  for (const when of ["at once", "after a pause"]) {
+    test(`Enter on a typed ${what} ${when} gives the draft the focus and leaves its text`, async ({
+      page,
+    }) => {
+      await open(page, DRAFT_DOC, { editable: "1" });
+      await writeDraft(page);
+      await type(page);
+      if (when === "after a pause") await pause(page);
+      await page.keyboard.press("Enter");
+      await expect(stage(page).locator("form textarea")).toBeFocused();
+      await expect(input(page)).toHaveValue("");
+      await pause(page);
+      await untouched(page);
+    });
+  }
+}
+
+test("Enter that ends an IME composition refuses nothing", async ({ page }) => {
+  await open(page, DRAFT_DOC, { editable: "1" });
+  await writeDraft(page);
+  await control.search(page).fill("App");
+  await control.search(page).dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(control.search(page)).toBeFocused();
+  await expect(control.search(page)).toHaveValue("App");
+  await untouched(page);
+});
+
+test("Enter in the search box without a draft applies it at once", async ({ page }) => {
+  await open(page, DRAFT_DOC, { editable: "1" });
+  await control.search(page).fill("App");
+  await control.search(page).press("Enter");
+  expect(await reported(page)).toEqual([{ q: "App" }]);
+  await expect(control.search(page)).toBeFocused();
+});
 
 test("a chart click with a draft open filters nothing and is never announced", async ({ page }) => {
   await open(page, DRAFT_DOC, { editable: "1" });
@@ -408,3 +474,56 @@ test("a filter that leaves the current slide as it was announces nothing", async
   await expect(stage(page)).toContainText("三");
   expect(await said(page)).toEqual([]);
 });
+
+test("a filter that hides an earlier section announces nothing, and the next move is said", async ({
+  page,
+}) => {
+  await open(page, PAGES);
+  await goTo(page, 2);
+  await expect(page.locator(LIVE)).toContainText("三");
+  await listen(page);
+  await control.search(page).fill("App");
+  await expect.poll(() => count(page)).toBe(3);
+  await expect(stage(page).locator('[data-distill-slide="1"]')).toContainText("三");
+  await page.waitForTimeout(300);
+  expect(await said(page)).toEqual([]);
+  await stage(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(() => said(page)).toEqual([expect.stringContaining("四")]);
+});
+
+// ---- the focus across a re-plan for new table rows ---------------------------------------------
+
+/** A table whose first load fails, with a link after it on the same slide. */
+const LATE = {
+  ...doc([
+    section("s1", "遅い表", [table("t", "late"), markdown("m", "[参考](https://example.com/)")]),
+  ]),
+  datasets: {
+    few: dataset(4),
+    late: { type: "ref", sourceKey: "late", columns: dataset(0).columns },
+  },
+};
+
+for (const where of ["on the slide", "outside the deck"]) {
+  test(`rows that arrive and re-plan the slide keep a focus that was ${where}`, async ({
+    page,
+  }) => {
+    await open(page, LATE, { resolver: "late" });
+    expect(await count(page)).toBe(1);
+    const retry = stage(page).getByRole("button", { name: "再試行" });
+    await expect(retry).toBeVisible();
+    await page.evaluate(() => window.__gaps.heal());
+    await retry.click();
+    const focused =
+      where === "on the slide"
+        ? stage(page).getByRole("link", { name: "参考" })
+        : control.select(page);
+    await focused.focus();
+    await page.evaluate(() => window.__gaps.release(100));
+    await expect.poll(() => count(page)).toBeGreaterThan(1);
+    await expect(stage(page).getByRole("link", { name: "参考" })).toHaveCount(0);
+    // the element left with its slide: the slide box takes the focus; other focus is not taken
+    await expect(where === "on the slide" ? stage(page) : control.select(page)).toBeFocused();
+  });
+}
