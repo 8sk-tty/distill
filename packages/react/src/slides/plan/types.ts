@@ -28,7 +28,7 @@ export interface Measure {
 }
 
 export interface PlanInput {
-  document: Pick<ParsedDocument, "meta" | "root">;
+  document: Pick<ParsedDocument, "meta" | "root"> & Partial<Pick<ParsedDocument, "datasets">>;
   /** `DistillState.switch`: switch block id → chosen candidate. */
   selection?: Readonly<Record<string, string>>;
   /** `DistillState.filters`: the blocks `when` hides are left out of the plan. */

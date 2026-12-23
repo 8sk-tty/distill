@@ -5,6 +5,7 @@
  * ONE element tree in every layout (only inline styles change), so screen → print never remounts
  * the descendants.
  */
+import { drawnBlock } from "../renderer/replica.tsx";
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import { useContext, type CSSProperties } from "react";
 import type { ContainerComponentProps, SpanWidth } from "../internal/contracts.ts";
@@ -46,8 +47,9 @@ function hasIntrinsicWidth(node: BlockNode): boolean {
   return node.status !== "ok" || node.block.type === "markdown" || node.block.type === "insight";
 }
 
-function containsChart(node: BlockNode): boolean {
-  return node.status === "ok" && (node.block.type === "chart" || node.children.some(containsChart));
+export function containsChart(node: BlockNode): boolean {
+  return node.status === "ok" &&
+    (drawnBlock(node.block).type === "chart" || node.children.some(containsChart));
 }
 
 /** The printed width of a row's columns; `inherited` is what an outer stack left, when it narrowed this one. */

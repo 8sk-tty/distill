@@ -6,6 +6,7 @@
  * knowing about repeats. State is the exception: it lives in `state.repeat[repeatId][n]`, and the
  * scope shows it to the frame under the replica's block id.
  */
+import type { Block } from "@8sk-tty/distill-schema";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import {
   replicaBlock,
@@ -54,6 +55,10 @@ export function replicaBlockId(ids: ReadonlySet<string>, repeatId: string, n: nu
 }
 
 /** A node path no node of a document has: a repeat has no children. */
+/** The block a node draws: the template of a `repeat`, otherwise itself. */
+export const drawnBlock = (block: Block): Block =>
+  block.type === "repeat" ? (block.props.template as Block) : block;
+
 export const replicaPath = (repeatPath: string, n: number): string =>
   `${repeatPath}.replicas[${n - 1}]`;
 
