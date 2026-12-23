@@ -1,7 +1,6 @@
 /** Pure state helpers of the renderer (React-free, bun-tested). */
 import type { BlockNode } from "@8sk-tty/distill-schema";
-import { stableStringify } from "@8sk-tty/distill-schema/internal";
-import { ignoredOpenEntries, isCollapsibleSection } from "../containers/section-open.ts";
+import { cleanOpenSections, stableStringify } from "@8sk-tty/distill-schema/internal";
 import type { BlockEdit, DistillState, RendererDiagnostic, SortSpec } from "../types.ts";
 
 export const EMPTY_STATE: DistillState = { switch: {}, sort: {} };
@@ -53,7 +52,7 @@ export function applySwitch(
   blockId: string,
   candidateId: string,
 ): DistillState {
-  if (state.switch[blockId] === candidateId) return state;
+  if (state.switch?.[blockId] === candidateId) return state;
   return { ...state, switch: { ...state.switch, [blockId]: candidateId } };
 }
 
@@ -62,7 +61,7 @@ export function applySwitch(
  * `resolveEffectiveSort()` in the data layer, which the frame calls when it builds the request.
  */
 export function applySort(state: DistillState, blockId: string, sort: SortSpec[]): DistillState {
-  const prev = state.sort[blockId];
+  const prev = state.sort?.[blockId];
   if (prev !== undefined && stableStringify(prev) === stableStringify(sort)) return state;
   return { ...state, sort: { ...state.sort, [blockId]: sort } };
 }
@@ -134,19 +133,29 @@ function stateDiagnostic(
  * no heading to hold a button and no state). For a chart other than pie / donut every name must be one of
  * its `series[].field`; pie / donut names are categories and are not checked. Of the `true` entries of one
  * `accordionGroup` only the open chain stays: the first in document order and the `true` entries nested one
- * inside the other below it (what `isSectionOpen` honours when every member counts, `ignoredOpenEntries`
- * in containers/section-open.ts; `applyOpenSection` makes such chains). The sanitizer has no view, so a
+ * inside the other below it (what `isSectionOpen` honours when every member counts, `cleanOpenSections`
+ * in the schema package; `applyOpenSection` makes such chains). The sanitizer has no view, so a
  * `true` entry that only a narrower view would honour (the first one is hidden at that tier) is dropped. What does not fit is dropped and
  * reported (`series_state_invalid`, `section_state_invalid`). Returns the SAME state object when nothing
  * had to be dropped. The kept entries are built in a `Map`, so an id named `__proto__` stays an own entry.
+ * A `state.switch` or `state.sort` that is not an object is replaced by an empty one, without a
+ * diagnostic: everything downstream reads them by block id.
  */
 export function sanitizeStateExtras(
   state: DistillState,
   root: BlockNode,
 ): { state: DistillState; diagnostics: RendererDiagnostic[] } {
+  const readable =
+    isPlainObject(state.switch) && isPlainObject(state.sort)
+      ? state
+      : {
+          ...state,
+          switch: isPlainObject(state.switch) ? state.switch : {},
+          sort: isPlainObject(state.sort) ? state.sort : {},
+        };
   const hasSeries = state.hiddenSeries !== undefined;
   const hasSections = state.openSections !== undefined;
-  if (!hasSeries && !hasSections) return { state, diagnostics: [] };
+  if (!hasSeries && !hasSections) return { state: readable, diagnostics: [] };
 
   // chart id -> its `series[].field` names; undefined for a pie / donut (see below).
   const charts = new Map<string, ReadonlySet<string> | undefined>();
@@ -170,7 +179,7 @@ export function sanitizeStateExtras(
   visit(root);
 
   const diagnostics: RendererDiagnostic[] = [];
-  let next = state;
+  let next = readable;
 
   if (hasSeries) {
     const raw: unknown = state.hiddenSeries;
@@ -242,34 +251,20 @@ export function sanitizeStateExtras(
       const { openSections: _gone, ...rest } = next;
       next = rest;
     } else {
-      // A Map, not a `{}`: `kept["__proto__"] = true` on an object literal sets nothing (m3 review).
-      const kept = new Map<string, boolean>();
-      for (const [id, open] of Object.entries(raw)) {
-        // Only a collapsible section has an open / closed state (m3.md 3.12).
-        if (typeof open === "boolean" && isCollapsibleSection(root, id)) kept.set(id, open);
-        else
-          diagnostics.push(
-            stateDiagnostic(
-              "section_state_invalid",
-              "openSections",
-              id,
-              typeof open === "boolean"
-                ? `\`state.openSections\` names "${id}", which is not a collapsible section of the document; it is dropped.`
-                : `\`state.openSections.${id}\` is not true or false; it is dropped.`,
-            ),
-          );
-      }
-      // One open chain per accordionGroup: what `isSectionOpen` honours (the first `true` in document
-      // order and the `true` entries nested inside it, one inside the other). The other `true` entries of
-      // that group are dropped.
-      for (const { id, group, by } of ignoredOpenEntries(root, (held) => kept.get(held) === true)) {
-        kept.delete(id);
+      // The rule is shared with `getInitialQueries`; this file only words what it dropped.
+      const { entries: kept, dropped } = cleanOpenSections(root, raw);
+      for (const entry of dropped) {
+        const { id } = entry;
         diagnostics.push(
           stateDiagnostic(
             "section_state_invalid",
             "openSections",
             id,
-            `\`state.openSections\` opens "${id}", but the accordion group "${group}" is already open at "${by}" and "${id}" is not nested in it; it is dropped.`,
+            entry.reason === "not_in_chain"
+              ? `\`state.openSections\` opens "${id}", but the accordion group "${entry.group}" is already open at "${entry.by}" and "${id}" is not nested in it; it is dropped.`
+              : entry.reason === "not_collapsible"
+                ? `\`state.openSections\` names "${id}", which is not a collapsible section of the document; it is dropped.`
+                : `\`state.openSections.${id}\` is not true or false; it is dropped.`,
           ),
         );
       }

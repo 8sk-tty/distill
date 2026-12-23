@@ -157,7 +157,7 @@ export function walkDrawn(
  * The open chain of a group (`members` in document order; `held` says which ids have a `true` entry): the
  * first member that is held, then the held members nested one inside the other below it. Empty when
  * nothing is held. The one definition of "which `true` entries count": `openInGroup` reads the state with
- * it, and the state sanitizer drops the held entries that are not in it.
+ * it, and `cleanOpenSections` drops the held entries that are not in it.
  */
 export function openChain(
   members: readonly Collapsible[],
@@ -201,6 +201,46 @@ export function isOpenIn(
   if (section.group === undefined) return entryOf(state, section.id) ?? section.defaultOpen;
   const all = groups.get(section.group) ?? [];
   return openInGroup(section, drawn ? all.filter((m) => drawn.has(m.id)) : all, state);
+}
+
+/** An entry of `openSections` that does not count, and why. */
+export type DroppedOpenEntry =
+  | { id: string; reason: "not_boolean" | "not_collapsible" }
+  | { id: string; reason: "not_in_chain"; group: string; by: string };
+
+/**
+ * The entries of `openSections` that fit the document: booleans for collapsible sections and, per
+ * accordion group, only the `true` entries of its open chain (`openChain` over every member: there is
+ * no view here). The renderer's state sanitizer and `getInitialQueries` both read the state through
+ * this. The entries are a `Map`, so an id named `__proto__` stays an own entry. `dropped` lists the
+ * unfit entries in input order, then those outside a chain in document order (`by` is the first open
+ * member of the group, the one that keeps the others out).
+ */
+export function cleanOpenSections(
+  root: BlockNode,
+  raw: object,
+): { entries: Map<string, boolean>; dropped: DroppedOpenEntry[] } {
+  const { byId, groups } = collectCollapsibles(root);
+  const entries = new Map<string, boolean>();
+  const dropped: DroppedOpenEntry[] = [];
+  for (const [id, open] of Object.entries(raw)) {
+    if (typeof open !== "boolean") dropped.push({ id, reason: "not_boolean" });
+    else if (!byId.has(id)) dropped.push({ id, reason: "not_collapsible" });
+    else entries.set(id, open);
+  }
+  const held = (id: string) => entries.get(id) === true;
+  const chains = new Map<string, readonly Collapsible[]>();
+  const outside: DroppedOpenEntry[] = [];
+  for (const section of byId.values()) {
+    const { id, group } = section;
+    if (group === undefined || !held(id)) continue;
+    let chain = chains.get(group);
+    if (!chain) chains.set(group, (chain = openChain(groups.get(group) ?? [], held)));
+    if (!chain.includes(section))
+      outside.push({ id, reason: "not_in_chain", group, by: chain[0]!.id });
+  }
+  for (const entry of outside) entries.delete(entry.id);
+  return { entries, dropped: [...dropped, ...outside] };
 }
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>

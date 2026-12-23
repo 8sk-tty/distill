@@ -935,8 +935,30 @@ const DATASET_SCHEMAS = {
 } as const;
 
 /**
- * `z.record` skips a "__proto__" key, which is a legal column key, so that cell of each inline row is
- * put back as an own property (`Object.defineProperty`: the prototype is not touched).
+ * `z.record` skips a "__proto__" key, which is a legal column key, so the schema never sees that cell.
+ * It is checked here, and what is wrong with it is added to the dataset's result in the form the
+ * schema gives for any other column: invalid in strict mode, else a dropped cell.
+ */
+function checkProtoCells<T>(result: UnitResult<T>, raw: unknown, strict: boolean): UnitResult<T> {
+  const rows = isPlainObject(raw) ? raw.rows : undefined;
+  if (!Array.isArray(rows)) return result;
+  const bad = rows.flatMap((row: unknown, i) => {
+    if (!isPlainObject(row) || !Object.hasOwn(row, "__proto__")) return [];
+    const cell = cellSchema.safeParse(Object.getOwnPropertyDescriptor(row, "__proto__")?.value);
+    if (cell.success) return [];
+    const path = ["rows", i, "__proto__"];
+    const issues = cell.error.issues.map((issue) => ({ ...issue, path: [...path, ...issue.path] }));
+    return [{ path, issues, unknown: false }];
+  });
+  if (bad.length === 0) return result;
+  if (strict)
+    return { ...result, ok: false, issues: [...result.issues, ...bad.flatMap((b) => b.issues)] };
+  return { ...result, dropped: [...result.dropped, ...bad] };
+}
+
+/**
+ * The valid "__proto__" cell of each inline row (see `checkProtoCells`) is put back as an own
+ * property (`Object.defineProperty`: the prototype is not touched).
  */
 function restoreRowValues(
   rows: readonly Record<string, unknown>[],
@@ -973,7 +995,8 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
     return { status: "invalid", reason: "unknown_dataset_type", message };
   }
   const schema = DATASET_SCHEMAS[type as keyof typeof DATASET_SCHEMAS] as z.ZodType<Dataset>;
-  const r = validateUnit(schema, raw, ctx.strict, type === "url" ? "url" : "default");
+  const validated = validateUnit(schema, raw, ctx.strict, type === "url" ? "url" : "default");
+  const r = type === "inline" ? checkProtoCells(validated, raw, ctx.strict) : validated;
   if (!r.ok || !r.data) {
     const message = `Dataset "${key}" is invalid: ${describeIssues(r.issues)}`;
     const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));

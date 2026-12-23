@@ -237,3 +237,59 @@ describe("sorts, filters, custom blocks, shared requests, switch and section", (
     expect(parsed.success && parsed.diagnostics).toEqual([]);
   });
 });
+
+// State a host got wrong, or wrote by hand: the Renderer and the list drop the same parts
+describe("state the Renderer cleans up", () => {
+  const member = (id: string, dataset: string, props: object, extra: object = {}) => ({
+    id,
+    type: "section",
+    title: id,
+    props: { collapsible: true, accordionGroup: "g", ...props },
+    children: [table(id + "-table", dataset)],
+    ...extra,
+  });
+  const accordion = {
+    version: "1",
+    meta: { title: "Accordion" },
+    datasets: { a: orders("a"), b: orders("b"), c: orders("c") },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        member("A", "a", {}, { visibility: ["report"] }),
+        member("B", "b", { defaultOpen: false }),
+        member("C", "c", { defaultOpen: true }),
+      ],
+    },
+  };
+
+  test("a `true` entry outside the open chain of its group", async () => {
+    const state = { openSections: { A: true, B: true } };
+    const got = await rendered(accordion, "dashboard", state);
+    expect(got.map((key) => (JSON.parse(key) as string[])[0])).toEqual(["c"]);
+    expect(got).toEqual(listed(accordion, "dashboard", state));
+  });
+
+  const malformed: [string, unknown][] = [
+    ["a sort that is not a list", { sort: { grouped: {} } }],
+    ["a sort of null", { sort: { grouped: [null] } }],
+    ["an unknown direction", { sort: { grouped: [{ field: first.key, dir: "sideways" }] } }],
+    ["state.sort is null", { sort: null }],
+    ["state.switch is null", { switch: null }],
+    ["state.filters is null", { filters: null }],
+    ["state.openSections is null", { openSections: null }],
+    ["parts that are numbers", { sort: 1, switch: 1, filters: 1, openSections: 1 }],
+  ];
+  for (const [name, state] of malformed) {
+    for (const mode of MODES) {
+      test(name + " (" + mode + ")", async () => {
+        const got = await rendered(mixed, mode, state as Partial<DistillState>);
+        expect(got.length).toBeGreaterThan(0);
+        const custom = (key: string) =>
+          mode === "slides" && (JSON.parse(key) as string[])[0] === "c";
+        const list = listed(mixed, mode, state as Partial<DistillState>);
+        expect(got).toEqual(list.filter((key) => !custom(key)));
+      });
+    }
+  }
+});

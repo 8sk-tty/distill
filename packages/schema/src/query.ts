@@ -48,6 +48,10 @@ export type InitialQuery = {
 export type InitialQueryState = {
   switch?: Record<string, string>;
   sort?: Record<string, SortSpec[]>;
+  /**
+   * An id missing here takes the document's default. A host that controls the Renderer's `state`
+   * passes a cleared filter as an explicit empty value (`""`, `[]` or `{}`).
+   */
   filters?: FilterState;
   openSections?: Record<string, boolean>;
 };

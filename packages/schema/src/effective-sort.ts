@@ -37,7 +37,8 @@ export function resolveEffectiveSort(
   const sortable = nonEmpty(kept)
     ? kept.filter((c) => !figureKeys.has(c))
     : base.filter((c) => !sources.has(c));
-  const chosen = stateSort ?? props?.defaultSort;
+  // A state sort that is not a list counts as not given.
+  const chosen = Array.isArray(stateSort) ? stateSort : props?.defaultSort;
   // The store re-sorts by the user part: a source dropped here would give the next key priority.
   const user =
     chosen !== undefined

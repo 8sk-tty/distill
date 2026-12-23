@@ -292,3 +292,101 @@ describe("the key of a query", () => {
     expect(queryKey({ ...base, sort: [] })).toBe(queryKey(base));
   });
 });
+
+// Accordion group g: A is drawn in reports only, B is closed by default, C is open by default
+const accordion = () => {
+  const section = (id: string, field: string, extra: object, props: object = {}) => ({
+    id,
+    type: "section",
+    title: id,
+    props: { collapsible: true, accordionGroup: "g", ...props },
+    children: [table(id + "-t", { props: { defaultSort: [{ field, dir: "asc" }] } })],
+    ...extra,
+  });
+  return doc([
+    section("A", "id", { visibility: ["report"] }),
+    section("B", "status", {}, { defaultOpen: false }),
+    section("C", "amount", {}, { defaultOpen: true }),
+  ]);
+};
+
+describe("getInitialQueries: what the state holds", () => {
+  test("a `true` entry outside the open chain of its group does not open a section", () => {
+    const state = { openSections: { A: true, B: true } };
+    const queries = getInitialQueries(accordion(), { mode: "dashboard", state });
+    expect(queries.map((q) => q.sort?.[0]?.field)).toEqual(["amount"]);
+  });
+
+  test("a search of blanks is not set for `when`", () => {
+    const searched = (op: "set" | "unset") =>
+      getInitialQueries(
+        doc([table("t", { when: [{ filter: "q", op }] })], {
+          filters: [{ id: "q", type: "search", label: "Q", bindings: statusFilter.bindings }],
+        }),
+        { mode: "dashboard", state: { filters: { q: "   " } } },
+      );
+    expect(searched("set")).toEqual([]);
+    expect(searched("unset")).toHaveLength(1);
+    expect(searched("unset")[0]?.filters).toBeUndefined();
+  });
+
+  test("an explicit empty value clears the default of a string, array and range filter", () => {
+    const cases = [
+      { type: "select", options: ["open"], defaultValue: "open", empty: "" },
+      { type: "multi_select", options: ["open"], defaultValue: ["open"], empty: [] },
+      { type: "date_range", defaultValue: { from: "2026-01-01" }, empty: {} },
+    ];
+    for (const { empty, ...filter } of cases) {
+      const field = filter.type === "date_range" ? "at" : "status";
+      const dated = { ...orders, columns: [...columns, { key: "at", label: "At", type: "date" }] };
+      const cleared = doc([table("t")], {
+        datasets: { orders: dated },
+        filters: [{ ...filter, id: "f", label: "F", bindings: [{ dataset: "orders", field }] }],
+      });
+      expect(getInitialQueries(cleared, { mode: "dashboard" })[0]?.filters).toHaveLength(1);
+      const state = { filters: { f: empty } };
+      const [query] = getInitialQueries(cleared, { mode: "dashboard", state });
+      expect(query?.filters).toBeUndefined();
+    }
+  });
+
+  test("only sort items with a string field and `asc` / `desc` reach the query", () => {
+    const sorted = (sort: unknown) =>
+      getInitialQueries(
+        doc([table("t", { props: { defaultSort: [{ field: "id", dir: "desc" }] } })]),
+        { mode: "dashboard", state: { sort: { t: sort } } as never },
+      )[0]?.sort;
+    const byDefault = [{ field: "id", dir: "desc" as const }];
+    for (const notGiven of [{}, "amount", 1, null]) expect(sorted(notGiven)).toEqual(byDefault);
+    expect(sorted([null])).toBeUndefined();
+    expect(
+      sorted([
+        undefined,
+        "amount",
+        { field: 1, dir: "asc" },
+        { field: "status", dir: "sideways" },
+        { field: "amount", dir: "asc" },
+      ]),
+    ).toEqual([{ field: "amount", dir: "asc" }]);
+  });
+
+  test("a state part that is not an object is ignored", () => {
+    const section = {
+      id: "s",
+      type: "section",
+      title: "S",
+      props: { collapsible: true },
+      children: [table("v")],
+    };
+    const tabs = { id: "sw", type: "switch", props: { control: "tabs" }, children: [table("u")] };
+    const input = doc([table("t"), tabs, section], {
+      filters: [{ ...statusFilter, defaultValue: "open" }],
+    });
+    const plainly = getInitialQueries(input, { mode: "dashboard" });
+    for (const part of ["switch", "sort", "filters", "openSections"])
+      for (const value of [null, 1, "length", true, []])
+        expect(
+          getInitialQueries(input, { mode: "dashboard", state: { [part]: value } as never }),
+        ).toEqual(plainly);
+  });
+});

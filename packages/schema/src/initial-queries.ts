@@ -4,13 +4,14 @@ import { blockFilters } from "./block-request.ts";
 import { rendersNothing } from "./drawn.ts";
 import { joinEffectiveSort, resolveEffectiveSort } from "./effective-sort.ts";
 import { filtersWithOptions } from "./filter-choices.ts";
-import { checkFilterState, define } from "./filter-state.ts";
+import { checkFilterState, define, isEmpty } from "./filter-state.ts";
 import { queryKey } from "./filters-key.ts";
 import type { Mode } from "./layout.ts";
 import { DEFAULT_PRINT_MAX_ROWS, tablePageSize } from "./page-size.ts";
 import { type OkBlockNode, type ParsedDocument, parseForQueries } from "./parse.ts";
 import type { FilterState, InitialQuery, InitialQueryState } from "./query.ts";
 import {
+  cleanOpenSections,
   collectCollapsibles,
   isOpenIn,
   type SectionView,
@@ -18,7 +19,15 @@ import {
   walkDrawn,
 } from "./section-open.ts";
 
-/** Each filter's value in `state`, else its default, after the checks the renderer makes (D-5). */
+/** A part of `state` that is not an object is not given: the host may pass anything. */
+function objectPart<T>(part: T): T | undefined {
+  return typeof part === "object" && part !== null && !Array.isArray(part) ? part : undefined;
+}
+
+/**
+ * Each filter's value in `state`, else its default, after the checks the renderer makes (D-5). Values
+ * that are empty for their filter type are left out, as the renderer leaves them out.
+ */
 function filterValues(document: ParsedDocument, state: InitialQueryState): FilterState {
   const given: FilterState = {};
   for (const filter of document.filters) {
@@ -29,7 +38,14 @@ function filterValues(document: ParsedDocument, state: InitialQueryState): Filte
     const value = own === undefined ? filter.defaultValue : own;
     if (value !== undefined) define(given, filter.id, value);
   }
-  return checkFilterState(filtersWithOptions(document) ?? [], given).values;
+  const filters = filtersWithOptions(document) ?? [];
+  const checked = checkFilterState(filters, given).values;
+  const values: FilterState = {};
+  for (const filter of filters) {
+    const value = Object.hasOwn(checked, filter.id) ? checked[filter.id] : undefined;
+    if (value !== undefined && !isEmpty(filter.type, value)) define(values, filter.id, value);
+  }
+  return values;
 }
 
 /** The query of the block's first request, if it asks a resolver for a page. */
@@ -71,7 +87,9 @@ function queryOf(
 /**
  * The queries for rows of `ref` datasets that the document's first screen makes in `mode` with
  * `state`, one per distinct query, in document order. Run them on the server and hand the results to
- * the page. A value in `state` wins over the document's default.
+ * the page. A value in `state` wins over the document's default. An id missing from `state.filters`
+ * takes the default, so a host that controls `state` passes a cleared filter as an explicit empty
+ * value (`""`, `[]` or `{}`).
  *
  * The first screen is assumed wide. Blocks in closed sections are left out (slides open every
  * section), as are cursor datasets and documents that cannot be read. A custom block counts when it
@@ -84,18 +102,26 @@ export function getInitialQueries(
   const parsed = parseForQueries(document);
   if (!parsed.success) return [];
   const doc = parsed.document;
-  const values = filterValues(doc, state);
+  const openSections = objectPart(state.openSections);
+  const read: InitialQueryState = {
+    switch: objectPart(state.switch),
+    sort: objectPart(state.sort),
+    filters: objectPart(state.filters),
+    openSections:
+      openSections && Object.fromEntries(cleanOpenSections(doc.root, openSections).entries),
+  };
+  const values = filterValues(doc, read);
   const view: SectionView = { mode, tier: "wide", values };
   const closed = new Set<string>();
   if (mode !== "slides") {
     const { byId, groups } = collectCollapsibles(doc.root);
-    const drawn = settleDrawn(doc.root, state, view);
+    const drawn = settleDrawn(doc.root, read, view);
     for (const section of byId.values())
-      if (drawn.has(section.id) && !isOpenIn(section, groups, state, drawn)) closed.add(section.id);
+      if (drawn.has(section.id) && !isOpenIn(section, groups, read, drawn)) closed.add(section.id);
   }
   const queries = new Map<string, InitialQuery>();
-  walkDrawn(doc.root, state, view, closed, rendersNothing, (node) => {
-    const query = queryOf(node, doc, mode, state, values);
+  walkDrawn(doc.root, read, view, closed, rendersNothing, (node) => {
+    const query = queryOf(node, doc, mode, read, values);
     if (!query) return;
     const id = queryKey(query);
     if (!queries.has(id)) queries.set(id, query);

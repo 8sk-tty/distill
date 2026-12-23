@@ -3,7 +3,10 @@ import type { WhenCondition } from "./blocks/schemas.ts";
 import type { FilterValue } from "./filter.ts";
 import type { FilterState } from "./query.ts";
 
-/** A search of blanks alone is already dropped by the check, or does not filter. */
+/**
+ * Callers give no value that is empty for its filter type: they drop those with `isEmpty`, which
+ * knows the type (a search of blanks is empty there, and is not looked at again here).
+ */
 function isSet(value: FilterValue | undefined): boolean {
   if (value === undefined) return false;
   if (typeof value === "string") return value !== "";

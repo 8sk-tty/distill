@@ -15,7 +15,7 @@
  *  The static default ("the first defaultOpen member of a group") never reads the state entries: closing the
  *  open member must not open the next `defaultOpen` sibling.
  *  The state sanitizer (`renderer/state.ts`) keeps the `true` entries that this rule honours when it reads
- *  every member, as `applyOpenSection` does (`ignoredOpenEntries`, the same `openChain`, no view), so it
+ *  every member, as `applyOpenSection` does (`cleanOpenSections`, the same `openChain`, no view), so it
  *  never cuts a chain that `applyOpenSection` made. It has no view, so it cannot know which members a given
  *  tier draws: with `{a: true, b: true}` where `a` is hidden at the current tier, the viewed rule opens `b`
  *  but the sanitizer drops `b`. A click cannot make that state (`applyOpenSection` writes `false` for the
@@ -48,9 +48,7 @@ import {
   collectCollapsibles,
   entryOf,
   isOpenIn,
-  openChain,
   settleDrawn,
-  type Collapsible,
   type OpenState,
   type SectionView,
 } from "@8sk-tty/distill-schema/internal";
@@ -104,33 +102,6 @@ export function isSectionOpen(
   if (!section) return true;
   const drawn = view && section.group !== undefined ? drawnSections(root, state, view) : undefined;
   return isOpenIn(section, groups, state, drawn);
-}
-
-/** Whether `id` is a collapsible section of the tree (a titled `collapsible` section): one that has an open state. */
-export function isCollapsibleSection(root: BlockNode, id: string): boolean {
-  return collectCollapsibles(root).byId.has(id);
-}
-
-/**
- * The `true` entries of `held` that an accordion group does not honour: the held members that are not in
- * the open chain of their group (`openChain` over every member, with no view: the sanitizer has none).
- * In document order. `by` is the first open member of the group, the one that keeps the others out.
- */
-export function ignoredOpenEntries(
-  root: BlockNode,
-  held: (id: string) => boolean,
-): { id: string; group: string; by: string }[] {
-  const { byId, groups } = collectCollapsibles(root);
-  const chains = new Map<string, readonly Collapsible[]>();
-  const ignored: { id: string; group: string; by: string }[] = [];
-  for (const section of byId.values()) {
-    const { group } = section;
-    if (group === undefined || !held(section.id)) continue;
-    let chain = chains.get(group);
-    if (!chain) chains.set(group, (chain = openChain(groups.get(group) ?? [], held)));
-    if (!chain.includes(section)) ignored.push({ id: section.id, group, by: chain[0]!.id });
-  }
-  return ignored;
 }
 
 /**

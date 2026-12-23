@@ -126,3 +126,23 @@ describe("inline rows", () => {
     expect(({} as { region?: string }).region).toBeUndefined();
   });
 });
+
+describe("an invalid cell of a column named __proto__", () => {
+  const run = (row: string, strict: boolean) => {
+    const input = inlineDoc([]);
+    input.datasets.sales.rows = [JSON.parse(row)];
+    const parsed = safeParseDocument(input, { strict });
+    const ok = parsed.success && parsed.document.datasets.sales?.status === "ok";
+    // the same result for both once the column name is the same
+    const text = JSON.stringify({ ok, diagnostics: parsed.diagnostics });
+    return JSON.parse(text.replaceAll("__proto__", "region")) as { diagnostics: unknown[] };
+  };
+
+  test("is handled and reported like one of any other column", () => {
+    for (const strict of [false, true]) {
+      const proto = run('{"region":"East","__proto__":{}}', strict);
+      expect(proto.diagnostics.length).toBeGreaterThan(0);
+      expect(proto).toEqual(run('{"region":{},"__proto__":"mine"}', strict));
+    }
+  });
+});

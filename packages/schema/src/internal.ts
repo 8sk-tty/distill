@@ -70,11 +70,12 @@ export {
   collectCollapsibles,
   entryOf,
   isOpenIn,
-  openChain,
+  cleanOpenSections,
   settleDrawn,
   walkDrawn,
   type Collapsible,
   type Collected,
+  type DroppedOpenEntry,
   type OpenState,
   type SectionView,
 } from "./section-open.ts";
