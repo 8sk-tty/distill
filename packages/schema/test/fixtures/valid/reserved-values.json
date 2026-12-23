@@ -101,7 +101,8 @@
     "remote": {
       "type": "url",
       "url": "https://example.com/data.csv",
-      "format": "csv"
+      "format": "csv",
+      "columns": [{ "key": "region", "type": "string" }]
     }
   }
 }

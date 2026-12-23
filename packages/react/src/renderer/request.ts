@@ -1,6 +1,6 @@
 /** Pure builders of the frame: data request, missing-resolver detection, readiness inputs. */
 import type { Block, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
-import { resolveDatasetFilters } from "../data/filtered.ts";
+import { blockFilters } from "@8sk-tty/distill-schema/internal";
 import { resolveEffectiveSort } from "../data/sort.ts";
 import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
 import {
@@ -26,9 +26,6 @@ function datasetOf(document: ParsedDocument, key: string | undefined) {
   return entry?.status === "ok" ? entry.dataset : undefined;
 }
 
-/** The block types that receive filtered rows (ADR 0002 D-5). KPI and insight are never filtered. */
-const FILTERED_TYPES: ReadonlySet<string> = new Set(["chart", "table", "custom"]);
-
 /**
  * Builds the request the frame gives `useDataset`. R4: the effective sort comes from
  * `resolveEffectiveSort` and nowhere else. R5: `maxRows` is for tables only.
@@ -41,6 +38,8 @@ export function buildDataRequest(input: {
   setSort(blockId: string, sort: SortSpec[]): void;
   /** Tables ask for every row up to `print.maxRows` (`DataRequest.complete`): slides. */
   completeTables?: boolean | undefined;
+  /** The tables are slides tables (`DataRequest.slides`); the page preview also completes, without it. */
+  slides?: boolean | undefined;
 }): DataRequest | undefined {
   const b = input.node.block;
   if (b.dataset === undefined) return undefined;
@@ -54,13 +53,12 @@ export function buildDataRequest(input: {
     maxRows:
       b.type === "table" ? (b.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
     sort: user,
-    filters: FILTERED_TYPES.has(b.type)
-      ? resolveDatasetFilters(b.dataset, { document: input.document, state: input.state })
-      : [],
+    filters: blockFilters(b, { document: input.document, state: input.state }),
     setSort: (sort) => input.setSort(b.id, sort),
   };
   // Optional fields are set only when they matter, so a v0.2 request keeps its exact shape.
   if (input.completeTables && b.type === "table") request.complete = true;
+  if (input.slides && b.type === "table") request.slides = true;
   if (prefix.length > 0) request.sortPrefix = prefix;
   if (ds?.type === "ref" && ds.paging === "cursor") request.cursor = true;
   // transform is for inline datasets only; ref / url blocks ignore it (resolveEffectiveSort too)

@@ -8,7 +8,10 @@ const sampleNames: { name: string; expected: string[] }[] = [
     name: `compat/${n}`,
     expected: m.parserWithVersion ?? m.parser,
   })),
-  ...Object.entries(manifest.reserved).map(([n]) => ({ name: `reserved/${n}`, expected: [] })),
+  ...Object.entries(manifest.reserved).map(([n, m]) => ({
+    name: `reserved/${n}`,
+    expected: m.parser ?? [],
+  })),
 ];
 
 const searchParam = (page: Page, key: string) => new URL(page.url()).searchParams.get(key);

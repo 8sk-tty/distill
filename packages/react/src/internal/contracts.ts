@@ -54,8 +54,10 @@ import type {
   DatasetState,
   DistillErrorEvent,
   DistillState,
+  FilterState,
   FilterValue,
   Formatters,
+  InitialData,
   Mode,
   PalettePreset,
   ReadyInfo,
@@ -68,6 +70,8 @@ import type {
   Target,
   Theme,
   Tier,
+  UrlRequest,
+  UrlResult,
 } from "../types.ts";
 import type { Messages } from "../i18n/messages-type.ts";
 
@@ -221,12 +225,14 @@ export interface ContainerComponentProps<P = unknown> extends BlockComponentProp
 
 /**
  * R3: filters out blocks hidden for the mode and, with a tier, by `layout.narrow.hidden` /
- * `layout.medium.hidden` (invalid nodes are kept: they show a fallback).
+ * `layout.medium.hidden` (invalid nodes are kept: they show a fallback). `filters` is the checked
+ * filter state (`state.filters`), for `when` (M5); it is not read yet.
  */
 export type VisibleNodes = (
   nodes: readonly BlockNode[],
   mode: EffectiveMode,
   tier?: Tier,
+  filters?: FilterState,
 ) => BlockNode[];
 
 export interface ResolvedLayout {
@@ -460,6 +466,10 @@ export interface DataStoreOptions {
   report(diagnostic: RendererDiagnostic): void;
   /** Resolvers of `paging: "cursor"` datasets (v0.3), read through the renderer's `latest` ref. */
   cursorResolvers?: Record<string, CursorResolver>;
+  // v0.5 (M5): prefetched rows and `url` datasets. The store does not read them yet.
+  initialData?: InitialData | undefined;
+  urlHandler?: ((request: UrlRequest) => Promise<UrlResult>) | undefined;
+  allowedUrls?: readonly string[];
 }
 
 export interface DataRequest {
@@ -478,6 +488,8 @@ export interface DataRequest {
    * with `purpose` (slide tables on screen, m4.md 3.2). No effect when `purpose` is "print".
    */
   complete?: boolean;
+  /** A slides table: with `complete`, the page size is `completePageSize(maxRows)`, not REF_PAGE_SIZE. */
+  slides?: boolean;
   /**
    * The user part of the effective sort (what the table shows and `data.sort` reports):
    * sanitized `state.sort[id] ?? defaultSort ?? transform.sort`. See `ResolveEffectiveSort`.
@@ -502,28 +514,7 @@ export interface DataRequest {
 
 export type UseDataset = (request: DataRequest | undefined) => DatasetState | undefined;
 
-/**
- * Equal filters give an equal string, whatever their object key order and the order of `in`
- * values; no filters give "".
- */
-export function filtersKey(filters: readonly ResolvedFilter[]): string {
-  if (filters.length === 0) return "";
-  return JSON.stringify(
-    filters.map((f) => [
-      f.id,
-      f.type,
-      f.conditions.map((c) => [
-        c.field,
-        c.op,
-        c.op === "range"
-          ? [c.value.gte ?? null, c.value.lt ?? null]
-          : c.op === "in"
-            ? c.value.map((v) => JSON.stringify(v)).sort()
-            : c.value,
-      ]),
-    ]),
-  );
-}
+export { filtersKey } from "@8sk-tty/distill-schema/internal";
 
 /**
  * Rows of a dataset for CSV export (ADR 0002 D-6); the data layer implements it. A ref dataset is

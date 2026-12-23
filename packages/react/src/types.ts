@@ -13,15 +13,19 @@ import type {
   Diagnostic,
   DistillDocument,
   DocumentTheme,
-  Filter,
+  FilterState,
   FilterValue,
   Format,
+  InitialQuery,
   PalettePreset,
+  ResolvedCondition,
+  ResolvedFilter,
   ReviewStatus,
   Row,
   SchemaBlockDefinition,
+  SortSpec,
 } from "@8sk-tty/distill-schema";
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
 import type { Messages } from "./i18n/messages-type.ts";
 
@@ -33,12 +37,17 @@ export type {
   Diagnostic,
   DistillDocument,
   DocumentTheme,
+  FilterState,
   FilterValue,
   Format,
+  InitialQuery,
   Messages,
   PalettePreset,
+  ResolvedCondition,
+  ResolvedFilter,
   ReviewStatus,
   Row,
+  SortSpec,
 };
 
 // ---------------------------------------------------------------------------
@@ -56,17 +65,6 @@ export type Theme = "default" | "shadcn";
 // ---------------------------------------------------------------------------
 // State (switch selection, sort order, filters). Shared by the screen tree and the print tree.
 // ---------------------------------------------------------------------------
-
-export interface SortSpec {
-  field: string;
-  dir: "asc" | "desc";
-}
-
-/**
- * filter id → value (v0.2). An empty value (`""`, `[]`, `{}`) does not filter; the renderer
- * reports it for a filter that was cleared and would otherwise get its default back.
- */
-export type FilterState = Record<string, FilterValue>;
 
 export interface DistillState {
   /** Current slide (0-based) of `mode: "slides"`; absent means 0. Other modes ignore it. */
@@ -100,29 +98,6 @@ export interface DistillState {
 // ---------------------------------------------------------------------------
 // Data
 // ---------------------------------------------------------------------------
-
-/**
- * One condition on a column (v0.2). `value` is a string for a string column and a number for a
- * number column. `range` includes `gte` and excludes `lt`, as `YYYY-MM-DD` for a date column and
- * as ISO 8601 with an offset for a datetime column.
- *
- * Map `field` to a real column with an allow list per `sourceKey`, pass values as parameters, and
- * escape `%` and `_` if you implement `contains` with LIKE. Filters are not an authorization
- * boundary: the resolver decides what the caller may see. Reject an `op` you do not know.
- */
-export type ResolvedCondition =
-  | { field: string; op: "eq"; value: string | number }
-  | { field: string; op: "in"; value: (string | number)[] }
-  | { field: string; op: "range"; value: { gte?: string; lt?: string } }
-  | { field: string; op: "contains"; value: string };
-
-/** A filter that has a value, bound to the requested dataset (v0.2). */
-export interface ResolvedFilter {
-  id: string;
-  type: Filter["type"];
-  /** A row passes the filter if it matches any of these. It must pass every filter. */
-  conditions: ResolvedCondition[];
-}
 
 export interface ResolverQuery {
   sourceKey: string;
@@ -321,7 +296,12 @@ export type RendererDiagnosticCode =
   | "slide_block_overflow" // a block taller than a slide
   | "slide_template_ignored" // `layout.slides.template` that does not fit its blocks
   | "chart_adapter_error" // the chart adapter threw, or its colours could not be resolved → fallback
-  | "chart_option_unsupported"; // an option or mark the chart adapter cannot draw → ignored
+  | "chart_option_unsupported" // an option or mark the chart adapter cannot draw → ignored
+  // v0.5
+  | "slot_error" // a `slots` component threw → the default look for that slot of that block
+  | "initial_data_unused" // an `initialData` entry that matches no request (development only)
+  | "url_not_allowed" // a `url` dataset outside `allowedUrls` → fallback
+  | "url_handler_missing"; // a `url` dataset without `urlHandler` → fallback
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
   code: RendererDiagnosticCode;
@@ -410,7 +390,93 @@ export interface DistillRendererProps {
   pagePreview?: boolean;
   /** Called when presenting slides starts or ends. */
   onPresentingChange?: (presenting: boolean) => void;
+
+  // ----- v0.5 (M5) -----
+  /** Replaces the block heading and the loading / empty / error displays. */
+  slots?: DistillSlots;
+  /** A click (or Enter) on a chart mark, table row or KPI item. Screen only. */
+  onBlockClick?: (event: BlockClickEvent) => void;
+  /** Rows the server already fetched for the first display. */
+  initialData?: InitialData;
+  /** Fetches `url` datasets. The library never calls `fetch` itself (ADR 0001). */
+  urlHandler?: (request: UrlRequest) => Promise<UrlResult>;
+  /** Prefixes a `url` dataset must match. Default `[]`: every URL is refused. */
+  allowedUrls?: readonly string[];
 }
+
+// ---------------------------------------------------------------------------
+// v0.5: slots, block clicks, prefetched rows and `url` datasets (design v1/m5.md 3.3 - 3.6)
+// ---------------------------------------------------------------------------
+
+/** Synchronous components; they do not count towards `ready`. */
+export type DistillSlots = {
+  blockHeader?: ComponentType<BlockHeaderSlotProps>;
+  blockLoading?: ComponentType<BlockStateSlotProps>;
+  blockEmpty?: ComponentType<BlockStateSlotProps>;
+  blockError?: ComponentType<BlockErrorSlotProps>;
+};
+
+export type SlotBlockInfo = {
+  id: string;
+  type: string;
+  title?: string;
+  description?: string;
+  mode: Mode;
+  target: Target;
+  tier: Tier;
+};
+
+/** `children` of every slot is the default display, which the slot may wrap. */
+export type BlockHeaderSlotProps = SlotBlockInfo & {
+  headingLevel: 2 | 3 | 4 | 5 | 6;
+  children: ReactNode;
+};
+
+export type BlockStateSlotProps = SlotBlockInfo & { children: ReactNode };
+
+export type BlockErrorSlotProps = SlotBlockInfo & {
+  children: ReactNode;
+  /** Only when fetching a `ref` / `url` dataset failed. */
+  retry?: () => void;
+};
+
+/** `kind` may get new values within v1. `row` is a frozen plain copy. */
+export type BlockClickEvent =
+  | {
+      kind: "chart_mark";
+      blockId: string;
+      blockType: "chart";
+      row: Readonly<Row>;
+      field: string;
+      native: MouseEvent | KeyboardEvent | PointerEvent;
+    }
+  | {
+      kind: "table_row";
+      blockId: string;
+      blockType: "table";
+      row: Readonly<Row>;
+      index: number;
+      native: MouseEvent | KeyboardEvent | PointerEvent;
+    }
+  | {
+      kind: "kpi_item";
+      blockId: string;
+      blockType: "kpi_grid";
+      index: number;
+      native: MouseEvent | KeyboardEvent | PointerEvent;
+    };
+
+export type InitialData = { query: InitialQuery; result: ResolverResult }[];
+
+export type UrlRequest = {
+  url: string;
+  format: "json" | "csv";
+  datasetKey: string;
+  purpose: "screen" | "print";
+  signal: AbortSignal;
+};
+
+export type UrlResult = { rows: Row[] };
 
 /** Imperative handle (`ref` of `DistillRenderer`). */
 export interface DistillHandle {

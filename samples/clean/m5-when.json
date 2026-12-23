@@ -1,0 +1,184 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.5.0",
+  "meta": {
+    "title": "Conditional blocks"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "region": "East",
+          "product": "A",
+          "sales": 120
+        },
+        {
+          "region": "East",
+          "product": "B",
+          "sales": 80
+        },
+        {
+          "region": "West",
+          "product": "A",
+          "sales": 95
+        },
+        {
+          "region": "West",
+          "product": "B",
+          "sales": 60
+        },
+        {
+          "region": "North",
+          "product": "A",
+          "sales": 40
+        }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "region",
+      "type": "multi_select",
+      "label": "Region",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        }
+      ]
+    },
+    {
+      "id": "product",
+      "type": "select",
+      "label": "Product",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "product"
+        }
+      ]
+    },
+    {
+      "id": "q",
+      "type": "search",
+      "label": "Search",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "product"
+        }
+      ]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "wh-all",
+        "type": "markdown",
+        "when": [
+          {
+            "filter": "region",
+            "op": "unset"
+          }
+        ],
+        "props": {
+          "content": "Shown while no region is selected."
+        }
+      },
+      {
+        "id": "wh-some",
+        "type": "markdown",
+        "when": [
+          {
+            "filter": "region",
+            "op": "set"
+          }
+        ],
+        "props": {
+          "content": "Shown while a region is selected."
+        }
+      },
+      {
+        "id": "wh-east",
+        "type": "markdown",
+        "when": [
+          {
+            "filter": "region",
+            "op": "in",
+            "value": [
+              "East",
+              "North"
+            ]
+          }
+        ],
+        "props": {
+          "content": "Shown for East or North."
+        }
+      },
+      {
+        "id": "wh-a",
+        "type": "markdown",
+        "when": [
+          {
+            "filter": "product",
+            "op": "eq",
+            "value": "A"
+          },
+          {
+            "filter": "q",
+            "op": "unset"
+          }
+        ],
+        "props": {
+          "content": "Shown for product A while nothing is searched."
+        }
+      },
+      {
+        "id": "wh-section",
+        "type": "section",
+        "title": "Details",
+        "when": [
+          {
+            "filter": "q",
+            "op": "set"
+          }
+        ],
+        "children": [
+          {
+            "id": "wh-table",
+            "type": "table",
+            "title": "Matching rows",
+            "dataset": "sales"
+          }
+        ]
+      },
+      {
+        "id": "wh-always",
+        "type": "table",
+        "title": "All rows",
+        "dataset": "sales"
+      }
+    ]
+  }
+}

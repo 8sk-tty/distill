@@ -236,4 +236,6 @@ export interface Messages {
   pagePreviewPage: string;
   /** Tooltip of a heatmap cell without a value. */
   heatmapNoValue: string;
+  /** Announced after a cross filter writes (M5). `{label}` is the label of the filter. */
+  crossFilterApplied: string;
 }

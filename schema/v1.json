@@ -382,12 +382,144 @@
               "type": {
                 "type": "string",
                 "const": "url"
+              },
+              "url": {
+                "type": "string",
+                "pattern": "^https?:\\/\\/[^\\s\\u0000-\\u001F\\u007F-\\u009F/?#][^\\s\\u0000-\\u001F\\u007F-\\u009F]*$",
+                "minLength": 1,
+                "maxLength": 2048
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "json",
+                  "csv"
+                ]
+              },
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "date",
+                        "datetime"
+                      ]
+                    },
+                    "format": {
+                      "type": "object",
+                      "properties": {
+                        "style": {
+                          "type": "string",
+                          "enum": [
+                            "decimal",
+                            "percent",
+                            "currency",
+                            "unit"
+                          ]
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "notation": {
+                          "type": "string",
+                          "enum": [
+                            "standard",
+                            "compact"
+                          ]
+                        },
+                        "signDisplay": {
+                          "type": "string",
+                          "enum": [
+                            "auto",
+                            "always",
+                            "exceptZero",
+                            "never"
+                          ]
+                        },
+                        "minimumFractionDigits": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 20
+                        },
+                        "maximumFractionDigits": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 20
+                        },
+                        "useGrouping": {
+                          "type": "boolean"
+                        },
+                        "dateStyle": {
+                          "type": "string",
+                          "enum": [
+                            "full",
+                            "long",
+                            "medium",
+                            "short"
+                          ]
+                        },
+                        "timeStyle": {
+                          "type": "string",
+                          "enum": [
+                            "full",
+                            "long",
+                            "medium",
+                            "short"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "align": {
+                      "type": "string",
+                      "enum": [
+                        "left",
+                        "center",
+                        "right"
+                      ]
+                    },
+                    "unit": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "type"
+                  ],
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^x-": {}
+                  }
+                }
               }
             },
             "required": [
-              "type"
+              "type",
+              "url",
+              "columns"
             ],
-            "additionalProperties": {}
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            }
           }
         ]
       }
@@ -806,6 +938,47 @@
               },
               "additionalProperties": false
             },
+            "when": {
+              "minItems": 1,
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "filter": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "set",
+                      "unset",
+                      "eq",
+                      "in"
+                    ]
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "filter",
+                  "op"
+                ],
+                "additionalProperties": false
+              }
+            },
             "type": {
               "type": "string",
               "const": "switch"
@@ -1143,6 +1316,47 @@
           },
           "additionalProperties": false
         },
+        "when": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "filter": {
+                "type": "string",
+                "minLength": 1
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set",
+                  "unset",
+                  "eq",
+                  "in"
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              }
+            },
+            "required": [
+              "filter",
+              "op"
+            ],
+            "additionalProperties": false
+          }
+        },
         "type": {
           "type": "string",
           "const": "grid"
@@ -1451,6 +1665,47 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
               },
               "type": {
                 "type": "string",
@@ -1775,6 +2030,47 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
               },
               "type": {
                 "type": "string",
@@ -2388,6 +2684,47 @@
                 },
                 "additionalProperties": false
               },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "type": {
                 "type": "string",
                 "const": "chart"
@@ -2408,6 +2745,23 @@
                       "funnel",
                       "waterfall"
                     ]
+                  },
+                  "crossFilter": {
+                    "type": "object",
+                    "properties": {
+                      "filter": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "field": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "filter"
+                    ],
+                    "additionalProperties": false
                   },
                   "x": {
                     "type": "string",
@@ -3185,6 +3539,47 @@
                 },
                 "additionalProperties": false
               },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "type": {
                 "type": "string",
                 "const": "table"
@@ -3766,6 +4161,47 @@
                 },
                 "additionalProperties": false
               },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "type": {
                 "type": "string",
                 "const": "insight"
@@ -4211,6 +4647,47 @@
                 },
                 "additionalProperties": false
               },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "type": {
                 "type": "string",
                 "const": "markdown"
@@ -4511,6 +4988,47 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
               },
               "type": {
                 "type": "string",
@@ -4835,6 +5353,47 @@
                 },
                 "additionalProperties": false
               },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "type": {
                 "type": "string",
                 "const": "section"
@@ -5153,6 +5712,47 @@
                 },
                 "additionalProperties": false
               },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "type": {
                 "type": "string",
                 "const": "page_break"
@@ -5440,6 +6040,47 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
               },
               "type": {
                 "type": "string",
@@ -5786,6 +6427,47 @@
                 },
                 "additionalProperties": false
               },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "type": {
                 "type": "string",
                 "const": "image"
@@ -6110,6 +6792,47 @@
                 },
                 "additionalProperties": false
               },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "type": {
                 "type": "string",
                 "const": "divider"
@@ -6408,6 +7131,47 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "when": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "filter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "set",
+                        "unset",
+                        "eq",
+                        "in"
+                      ]
+                    },
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "filter",
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
               },
               "type": {
                 "type": "string",

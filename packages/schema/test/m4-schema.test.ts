@@ -597,15 +597,21 @@ describe("table.props.sparklines (m4.md §3.10)", () => {
     });
   });
 
-  // A url dataset has no column list, so the checks that need one are skipped; the count and the
-  // repeated key need none, and are checked as for an inline dataset.
-  describe("on a url dataset (no column list)", () => {
+  // A url dataset declares its columns (v0.5), so its sparklines are checked as for an inline one.
+  describe("on a url dataset", () => {
     const onUrl = (sparklines: unknown) => ({
       ...doc({}, { id: "t", type: "table", dataset: "remote", props: { sparklines } }),
-      datasets: { remote: { type: "url", url: "https://example.com/data.csv", format: "csv" } },
+      datasets: {
+        remote: {
+          type: "url",
+          url: "https://example.com/data.csv",
+          format: "csv",
+          columns: ["a", "b", "x", "y"].map((key) => ({ key, type: "number" })),
+        },
+      },
     });
 
-    test("valid sparklines raise nothing, whatever their columns are called", () => {
+    test("valid sparklines raise nothing", () => {
       const r = safeParseDocument(onUrl([spark({ columns: ["x", "y"] })]), { strict: true });
       expect(codesOf(r).filter((c) => c === "sparkline_invalid")).toEqual([]);
       expect(propsOf(r, "t").sparklines).toEqual([spark({ columns: ["x", "y"] })]);

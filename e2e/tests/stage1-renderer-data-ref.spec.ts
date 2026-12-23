@@ -1,6 +1,6 @@
 // T1.4 data layer, observed with the real table: the resolver calls the store makes for a ref dataset
-// on screen (the first page, and later ranges only when the table asks for them; every page up to maxRows
-// on a slide), the print fetch, and StrictMode safety. Scroll windows, eviction, sort aborts, failed-page
+// on screen (the first page, and later ranges only when the table asks for them; on a slide, maxRows rows
+// in one request up to the 500-row cap), the print fetch, and StrictMode safety. Scroll windows, eviction, sort aborts, failed-page
 // retry and the DOM row bound are proven by `bun test` (packages/react/test/data-*.test.ts) and by the
 // table / T1.13 specs.
 // No fixed sleeps: every wait is a condition (a poll, or the readiness attribute the renderer exposes).
@@ -102,27 +102,24 @@ test.describe("ref dataset in the print tree (target=print, maxRows 200 in the s
 });
 
 test.describe("ref dataset on a slide (mode=slides, maxRows 200 in the sample)", () => {
-  const both = [
-    { sourceKey: "orders", page: 0, aborted: false },
-    { sourceKey: "orders", page: 1, aborted: false },
-  ];
+  const one = [{ sourceKey: "orders", page: 0, aborted: false }];
 
-  test("fetches every page up to maxRows without scrolling, and printing fetches nothing more", async ({
+  test("fetches maxRows rows in one request without scrolling, and printing fetches nothing more", async ({
     page,
   }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(e2eUrl("clean/ref-table", { mode: "slides" }));
-    await expect.poll(async () => (await calls(page)).length).toBe(2);
+    await expect.poll(async () => (await calls(page)).length).toBe(1);
     await settle(page);
-    await expectCalls(page, both);
+    await expectCalls(page, one);
     // Ctrl+P path: beforeprint stacks every slide, which holds the rows already read
     await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
     await expect(page.locator("[data-distill-root] tbody tr")).toHaveCount(200);
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
     await page.pdf();
     await settle(page);
-    await expectCalls(page, both);
+    await expectCalls(page, one);
     expect(errors).toEqual([]);
   });
 });

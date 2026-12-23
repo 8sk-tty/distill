@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { extensible } from "./extensible.ts";
 import { formatSchema } from "./format.ts";
+import { limitedText } from "./header-text.ts";
 
 export const columnTypeSchema = z.enum(["string", "number", "boolean", "date", "datetime"]);
 
@@ -30,8 +31,23 @@ export const refDatasetSchema = extensible({
   paging: z.enum(["page", "cursor"]).optional(),
 });
 
-/** Reserved for v0.3. The payload is opaque until then. */
-export const urlDatasetSchema = z.looseObject({ type: z.literal("url") });
+/** An absolute `http:` or `https:` URL with a host, without spaces or control characters. */
+const DATASET_URL_PATTERN =
+  // oxlint-disable-next-line eslint/no-control-regex -- control characters are what this rejects
+  /^https?:\/\/[^\s\u0000-\u001F\u007F-\u009F/?#][^\s\u0000-\u001F\u007F-\u009F]*$/;
+
+/** Rows the host reads from a URL (m5.md §3.6). The library itself never fetches (ADR 0001). */
+export const urlDatasetSchema = extensible({
+  type: z.literal("url"),
+  url: limitedText({
+    min: 1,
+    max: 2048,
+    pattern: { regex: DATASET_URL_PATTERN, message: "Expected an absolute http or https URL" },
+  }),
+  /** How the response is read (default "json"). */
+  format: z.enum(["json", "csv"]).optional(),
+  columns: z.array(columnSchema),
+});
 
 export const datasetSchema = z.discriminatedUnion("type", [
   inlineDatasetSchema,
