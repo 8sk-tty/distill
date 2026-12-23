@@ -11,6 +11,7 @@ declare global {
       errors: string[];
     };
     __setFilters: (filters: Record<string, unknown>) => void;
+    __setSeries: (series: { field: string; label: string }[]) => void;
   }
 }
 
@@ -157,6 +158,68 @@ test("focus does not jump to the other series of one column", async ({ page }) =
   );
   await expect(named("a, Trend 100")).toHaveAttribute("data-series", "2");
   await expect(chart.locator("[data-distill-mark]:focus")).toHaveCount(0);
+});
+
+const SALES = { field: "v", label: "Sales" };
+const TREND = { field: "v", label: "Trend" };
+const COST = { field: "w", label: "Cost" };
+
+/** The `?doc=series` chart, which `set` gives other series, waiting until the drawing has that many marks. */
+async function seriesChart(page: Page) {
+  await visit(page, "/cross-filter.html?doc=series");
+  const chart = block(page, "moved");
+  return {
+    named: (name: string) => chart.getByRole("button", { name, exact: true }),
+    focused: chart.locator("[data-distill-mark]:focus"),
+    stop: chart.locator('[data-distill-mark][tabindex="0"]'),
+    set: async (...series: { field: string; label: string }[]) => {
+      await page.evaluate((next) => window.__setSeries(next), series);
+      await expect(marks(page, "moved")).toHaveCount(series.length * 2);
+      for (const { label } of series)
+        await expect(chart.getByRole("button", { name: `a, ${label} ` })).toHaveCount(1);
+    },
+  };
+}
+
+test("focus is dropped when the column had two series as the mark was focused", async ({
+  page,
+}) => {
+  const chart = await seriesChart(page);
+  await chart.set(SALES, TREND);
+  await chart.named("a, Sales 100").focus();
+  // one series is left on the column, but it is the other one
+  await chart.set(COST, TREND);
+  await expect(chart.focused).toHaveCount(0);
+});
+
+test("a series that joins the focused column ends the fallback by column", async ({ page }) => {
+  const chart = await seriesChart(page);
+  await chart.named("a, Sales 100").focus();
+  await chart.set(SALES, TREND);
+  await expect(chart.named("a, Sales 100")).toBeFocused();
+  await chart.set(COST, TREND);
+  await expect(chart.focused).toHaveCount(0);
+});
+
+test("a series left alone on the focused column is followed when it moves", async ({ page }) => {
+  const chart = await seriesChart(page);
+  await chart.set(SALES, TREND);
+  await chart.named("a, Sales 100").focus();
+  await chart.set(SALES);
+  await expect(chart.named("a, Sales 100")).toBeFocused();
+  await chart.set(COST, SALES);
+  await expect(chart.named("a, Sales 100")).toBeFocused();
+});
+
+test("the chart keeps a tab stop when the mark cannot take the focus back", async ({ page }) => {
+  const chart = await seriesChart(page);
+  await chart.set(COST, SALES);
+  await chart.named("a, Sales 100").focus();
+  // the marks `Sales` moves to cannot be focused, as in a hidden panel; the old id is gone
+  await page.addStyleTag({ content: '[data-distill-mark^="v:0:"] { visibility: hidden }' });
+  await page.evaluate((next) => window.__setSeries(next), [SALES]);
+  await expect(block(page, "moved").locator("[data-distill-mark]")).toHaveCount(2);
+  await expect(chart.stop).toHaveCount(1);
 });
 
 test.describe("touch on two series of one column", () => {

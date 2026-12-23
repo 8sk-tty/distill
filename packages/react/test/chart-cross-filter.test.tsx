@@ -382,7 +382,9 @@ describe("two series on one column", () => {
       shape?: (dot: unknown) => ReactNode;
       data?: { tip: string[] }[];
     }>;
-    const chart = drawing.render({ animate: false }) as ReactElement<{ children: ReactNode }>;
+    const chart = drawing.render({ animate: false, yAxisWidths: undefined }) as ReactElement<{
+      children: ReactNode;
+    }>;
     const parts = Children.toArray(chart.props.children) as Part[];
     const tooltip = parts.find((part) => part.props.content !== undefined)!;
     const lines = tooltip.props.content!({ active: true, payload: [{ payload: { tip: [] } }] });

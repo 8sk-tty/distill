@@ -44,8 +44,9 @@ const sameRow = (a: Readonly<Row>, b: Readonly<Row>): boolean => {
 
 /**
  * The marks that show this datum: the same series and the same row, value for value (rows of one category differ).
- * An update can move a series to another index. When no mark matches and only one series draws this column (`alone`),
- * the column says which series it is. Of two series on one column neither stands for the other.
+ * An update can move a series to another index. When no mark matches and one series drew this column when the focus
+ * was recorded and one draws it now (`alone`), the column says which series it is. Of two series on one column neither
+ * stands for the other, whether the other one has since left or has only now come.
  */
 const showing = (
   marks: SVGGElement[],
@@ -60,13 +61,17 @@ const showing = (
   return exact.length === 0 && alone ? same : exact;
 };
 
-/** The focused mark, kept by what it shows; `nth` tells apart rows that are equal in every column. */
+/**
+ * The focused mark, kept by what it shows; `nth` tells apart rows that are equal in every column, `alone` says that
+ * one series drew its column. Recorded when a mark is focused, and again when a mark keeps the focus through a redraw.
+ */
 interface Focused {
   id: string;
   field: string | null;
   series: string | null;
   row: Readonly<Row> | undefined;
   nth: number;
+  alone: boolean;
 }
 
 const ARROWS: Record<string, readonly [line: number, at: number]> = {
@@ -79,6 +84,22 @@ const ARROWS: Record<string, readonly [line: number, at: number]> = {
 const MARK = "[data-distill-mark]";
 const idOf = (mark: Element) => mark.getAttribute("data-distill-mark") ?? "";
 const markOf = (target: EventTarget) => (target as Element).closest<SVGGElement>(MARK);
+
+/** Is exactly one series, a hidden one counted, drawn from this column? */
+const drawnByOne = (series: ChartAdapterProps["series"], field: string | null): boolean =>
+  series.filter((s) => s.key === field).length === 1;
+
+function record(
+  mark: SVGGElement,
+  marks: SVGGElement[],
+  drawn: ChartAdapterProps["series"],
+): Focused {
+  const field = mark.getAttribute("data-field");
+  const series = mark.getAttribute("data-series");
+  const row = ROWS.get(mark);
+  const nth = row === undefined ? 0 : showing(marks, { field, series, row }).indexOf(mark);
+  return { id: idOf(mark), field, series, row, nth, alone: drawnByOne(drawn, field) };
+}
 
 /** Should the marks of a drawing be wrapped at all? Without a handler and a selection it stays as Recharts draws it. */
 export const wrapsMarks = (p: ChartAdapterProps): boolean =>
@@ -225,14 +246,20 @@ export function MarkLayer({
       const marks = [...box.querySelectorAll<SVGGElement>(MARK)];
       const kept = focused.current;
       if (kept?.row !== undefined) {
-        const alone = series.current.filter((s) => s.key === kept.field).length === 1;
+        const alone = kept.alone && drawnByOne(series.current, kept.field);
         const again = showing(marks, { ...kept, row: kept.row }, alone)[kept.nth];
         // only when the focus fell to the page, not when the user put it somewhere else
         const root = box.getRootNode() as Document | ShadowRoot;
-        const lost = root.activeElement === null || root.activeElement === box.ownerDocument.body;
-        if (again && lost) {
-          // its `onFocus` puts the tab stop on it; the fallback below would move it to the first mark
+        const active = root.activeElement as SVGGElement | null;
+        if (again && (active === null || (active as Element) === box.ownerDocument.body)) {
           again.focus({ preventScroll: true });
+          // its `onFocus` puts the tab stop on it; the fallback below would move it to the first mark. A mark in a
+          // hidden or inert part of the page takes no focus, and then the fallback has to see to the tab stop.
+          if (root.activeElement === again) return;
+        } else if (active && marks.includes(active)) {
+          // it stayed through the redraw, which sends no focus event, though what is around it may have changed
+          focused.current = record(active, marks, series.current);
+          setCurrent(focused.current.id);
           return;
         }
       }
@@ -314,12 +341,8 @@ export function MarkLayer({
       onFocus={(e) => {
         const mark = markOf(e.target);
         if (!mark) return;
-        const field = mark.getAttribute("data-field");
-        const series = mark.getAttribute("data-series");
-        const row = ROWS.get(mark);
         const all = [...e.currentTarget.querySelectorAll<SVGGElement>(MARK)];
-        const nth = row === undefined ? 0 : showing(all, { field, series, row }).indexOf(mark);
-        focused.current = { id: idOf(mark), field, series, row, nth };
+        focused.current = record(mark, all, props.series);
         setCurrent(idOf(mark));
         // a mouse click focuses what is inside the mark (a pie slice's own path has a tabIndex)
         if ((e.target as Element) !== mark) mark.focus({ preventScroll: true });
