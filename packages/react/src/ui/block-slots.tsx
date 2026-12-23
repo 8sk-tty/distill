@@ -29,7 +29,7 @@ export const FailedBlockContext = createContext<SlotBlockSource | undefined>(und
 export const ThumbnailContext = createContext(false);
 
 /** Provided by a table or a chart that keeps the focus and announces a retry (retry-announcement.ts). */
-export const RetryPressContext = createContext<(() => void) | undefined>(undefined);
+export const RetryPressContext = createContext<(() => unknown) | undefined>(undefined);
 
 /**
  * Whether the host draws this block's header. Its heading may then not be in the document

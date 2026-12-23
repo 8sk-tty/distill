@@ -50,6 +50,10 @@ const FAILED_ROW = '[data-distill-row-state="failed"]';
  * of the rendered range is no longer in the DOM, but its page may still be loading; the trailing
  * loading row of a cursor table is not one of them), then "could not be displayed" when a restarted
  * page failed again or a failed row is on screen, or nothing when the rows arrived.
+ * The note also goes when the data stops being failed with no press pending (another block retried the
+ * shared dataset, or the host replaced it).
+ * A slot's `retry` may be kept and called after the dataset recovered: `press` then does nothing (judged
+ * on the latest committed state, not on the one the kept closure saw) and returns false.
  * A slot's `retry` may also be called by the host itself: `press` moves the focus only where
  * `pressTakesFocus` allows it (by default: the focus is in the block or nowhere).
  * A view mounted while a press still holds the table (`RetryHandoffContext`) carries on from it.
@@ -69,7 +73,7 @@ export function useRetryAnnouncement(
 ):
   | {
       note: string;
-      press(): void;
+      press(): boolean;
       onClick(event: MouseEvent<HTMLElement>): void;
       onBlur(event: FocusEvent<HTMLElement>): void;
     }
@@ -81,6 +85,15 @@ export function useRetryAnnouncement(
   const [note, setNote] = useState(taken?.note ?? "");
   // `data` of the press: the note is judged on the first state after it, never on the stale failure.
   const pressed = useRef(taken?.press ?? null);
+  // What is committed now, for a `press` that a slot kept from an earlier render. Null once unmounted.
+  const latest = useRef<{ data: unknown; root: HTMLElement } | null>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    latest.current = root && { data, root };
+    return () => {
+      latest.current = null;
+    };
+  });
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (taken?.focus && root && focusIsFreeFor(root)) focusRoot(root);
@@ -88,12 +101,13 @@ export function useRetryAnnouncement(
   useEffect(() => {
     const press = pressed.current;
     const root = rootRef.current;
-    if (!press || !root || !messages || press.data === data) return;
-    const status = (data as { status?: string }).status;
-    const outcome = retryOutcomeOf(data as DatasetState);
-    const waiting = status === "loading" || outcome === "waiting";
+    if (!root || !messages || press?.data === data) return;
+    const { waiting, failed } = progressOf(data, root);
+    if (!press) {
+      if (!failed) setNote("");
+      return;
+    }
     if (!waiting) pressed.current = null;
-    const failed = status === "error" || outcome === "failed" || root.querySelector(FAILED_ROW);
     const result = waiting ? messages.loading : failed ? messages.error : "";
     setNote(result);
     // Settled: nothing is left for a later view to take over.
@@ -104,8 +118,7 @@ export function useRetryAnnouncement(
     }
   }, [data, messages, rootRef, handoffRef]);
   if (!ref) return undefined;
-  const start = (takeFocus: boolean) => {
-    const root = rootRef.current;
+  const start = (takeFocus: boolean, root: HTMLElement | null, data: unknown) => {
     // The button leaves the DOM with the failure: the root keeps the focus meanwhile.
     if (root && takeFocus) focusRoot(root);
     pressed.current = { data };
@@ -121,11 +134,14 @@ export function useRetryAnnouncement(
   return {
     note,
     press() {
-      start(rootRef.current !== null && pressTakesFocus(rootRef.current));
+      const now = latest.current;
+      if (!now || !progressOf(now.data, now.root).failed) return false;
+      start(pressTakesFocus(now.root), now.root, now.data);
+      return true;
     },
     onClick(event) {
       if (!(event.target instanceof Element) || !event.target.closest(RETRY_BUTTON)) return;
-      start(true);
+      start(true, rootRef.current, data);
     },
     onBlur(event) {
       // Not for a removed view: React delivers no events while it commits.
@@ -134,6 +150,16 @@ export function useRetryAnnouncement(
       // blur bubbles in React: only the root losing the focus itself ends its tabindex.
       if (event.target === event.currentTarget) event.currentTarget.removeAttribute("tabindex");
     },
+  };
+}
+
+/** Where the data, and the rows on screen under `root`, stand. */
+function progressOf(data: unknown, root: HTMLElement): { waiting: boolean; failed: boolean } {
+  const status = (data as { status?: string } | undefined)?.status;
+  const outcome = retryOutcomeOf(data as DatasetState | undefined);
+  return {
+    waiting: status === "loading" || outcome === "waiting",
+    failed: status === "error" || outcome === "failed" || root.querySelector(FAILED_ROW) !== null,
   };
 }
 

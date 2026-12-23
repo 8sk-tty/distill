@@ -149,7 +149,16 @@ async function mount(props: Partial<DistillRendererProps>) {
         el.getAttribute("class") === "ds:sr-only",
     );
   const drawn = () => block().find((el) => (el.getAttribute("class") ?? "").includes("recharts"));
-  return { element, block, chart, buttons, live, drawn, text: () => block().textContent };
+  const rerender = async (next: Partial<DistillRendererProps>) => {
+    await act(async () => {
+      root.render(
+        <DistillRenderer document={chartDoc} allowedUrls={ALLOWED} {...props} {...next} />,
+      );
+      await tick(32);
+    });
+    await sleep(150);
+  };
+  return { element, block, chart, buttons, live, drawn, rerender, text: () => block().textContent };
 }
 
 async function click(button: FakeElement) {
@@ -273,6 +282,158 @@ describe("retry of a chart whose url dataset failed", () => {
     const [pages] = view.element.find((el) => el.hasAttribute("data-distill-preview-content"));
     expect(pages?.textContent).toContain(ERROR);
     expect(pages!.find((el) => el.tagName === "BUTTON" && el.textContent === RETRY).length).toBe(0);
+  });
+});
+
+describe("the note of a failed retry goes once the data is no longer failed", () => {
+  const [chartBlock] = chartDoc.root.children;
+  const pairDoc = {
+    ...chartDoc,
+    root: {
+      ...chartDoc.root,
+      children: [chartBlock, { ...chartBlock!, id: "other", title: "Other chart" }],
+    },
+  };
+  const inlineDoc = {
+    ...chartDoc,
+    datasets: { api: { type: "inline", columns: chartDoc.datasets.api.columns, rows: ROWS } },
+  };
+
+  test("another chart on the same dataset retries successfully", async () => {
+    const api = controlled();
+    const view = await mount({ document: pairDoc, urlHandler: api.urlHandler });
+    const other = () =>
+      view.element.find((el) => el.getAttribute("data-distill-block") === "other")[0]!;
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    await click(view.buttons(RETRY)[0]!);
+    await answer(() => api.calls[1]!.reject(new Error("boom")));
+    expect(view.live().map((el) => el.textContent)).toEqual([ERROR]);
+
+    await click(other().find((el) => el.tagName === "BUTTON" && el.textContent === RETRY)[0]!);
+    expect(view.live().map((el) => el.textContent)).toEqual([""]);
+    await answer(() => api.calls[2]!.resolve({ rows: ROWS }));
+    expect(view.drawn()).not.toHaveLength(0);
+    expect(view.live().map((el) => el.textContent)).toEqual([""]);
+  });
+
+  test("the host replaces the document with a working one", async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    await click(view.buttons(RETRY)[0]!);
+    await answer(() => api.calls[1]!.reject(new Error("boom")));
+    const chart = view.chart();
+    await view.rerender({ document: inlineDoc });
+    expect(view.chart() === chart).toBe(true);
+    expect(view.drawn()).not.toHaveLength(0);
+    expect(view.live().map((el) => el.textContent)).toEqual([""]);
+  });
+
+  test("a ref table: the host replaces the source with a working one", async () => {
+    const tableDoc = (sourceKey: string) => ({
+      version: "1",
+      meta: { title: "Ref", locale: "en-US" },
+      datasets: { api: { type: "ref", sourceKey, columns: chartDoc.datasets.api.columns } },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [{ id: "chart", type: "table", title: "Sales table", dataset: "api" }],
+      },
+    });
+    const resolvers = {
+      broken: () => Promise.reject(new Error("boom")),
+      working: async () => ({ rows: ROWS, total: 1 }),
+    };
+    // The slot's button: its `retry` reaches the hook without the click delegation of the table root.
+    const view = await mount({
+      document: tableDoc("broken"),
+      resolvers,
+      slots: {
+        blockError: ({ retry }) => (
+          <button type="button" onClick={retry}>
+            again
+          </button>
+        ),
+      },
+    });
+    await click(view.buttons("again")[0]!);
+    await sleep(150);
+    expect(view.live().map((el) => el.textContent)).toContain(ERROR);
+    await view.rerender({ document: tableDoc("working") });
+    expect(view.text()).toContain("East");
+    expect(view.live().map((el) => el.textContent)).not.toContain(ERROR);
+  });
+});
+
+describe("a retry a slot kept after the dataset recovered", () => {
+  test("does nothing: no note, and the focus stays where it is", async () => {
+    const api = controlled();
+    let kept: (() => void) | undefined;
+    const view = await mount({
+      urlHandler: api.urlHandler,
+      slots: {
+        blockError: (error) => {
+          kept ??= error.retry;
+          return (
+            <button type="button" onClick={error.retry}>
+              again
+            </button>
+          );
+        },
+      },
+    });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    await click(view.buttons("again")[0]!);
+    await answer(() => api.calls[1]!.resolve({ rows: ROWS }));
+    const inside = view.drawn()[0]!;
+    (inside as unknown as HTMLElement).focus();
+
+    await answer(() => kept!());
+    expect(api.calls).toHaveLength(2);
+    expect(view.live().map((el) => el.textContent)).toEqual([""]);
+    expect(dom.document.activeElement === inside).toBe(true);
+    expect(view.chart().hasAttribute("tabindex")).toBe(false);
+  });
+
+  test("a ref table: nothing is said and the focus stays", async () => {
+    let calls = 0;
+    let kept: (() => void) | undefined;
+    const view = await mount({
+      document: {
+        version: "1",
+        meta: { title: "Ref", locale: "en-US" },
+        datasets: { api: { type: "ref", sourceKey: "s", columns: chartDoc.datasets.api.columns } },
+        root: {
+          id: "root",
+          type: "grid",
+          children: [{ id: "chart", type: "table", title: "Sales table", dataset: "api" }],
+        },
+      },
+      resolvers: {
+        s: async () => {
+          if (calls++ === 0) throw new Error("boom");
+          return { rows: ROWS, total: 1 };
+        },
+      },
+      slots: {
+        blockError: (error) => {
+          kept ??= error.retry;
+          return (
+            <button type="button" data-distill-retry="" onClick={error.retry}>
+              again
+            </button>
+          );
+        },
+      },
+    });
+    await click(view.buttons("again")[0]!);
+    await sleep(150);
+    expect(view.text()).toContain("East");
+    const before = dom.document.activeElement;
+    await answer(() => kept!());
+    expect(calls).toBe(2);
+    expect(view.live().map((el) => el.textContent)).toEqual([""]);
+    expect(dom.document.activeElement === before).toBe(true);
   });
 });
 

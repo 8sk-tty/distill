@@ -370,8 +370,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const press =
     announcement &&
     (() => {
-      setRetried(true);
-      announcement.press();
+      if (announcement.press()) setRetried(true);
     });
   const series = (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => ({
     ...field,
