@@ -648,3 +648,24 @@ for (const [where, wrap, whole] of [
     }
   });
 }
+
+test("a custom replica that grows when sorted is planned again, and only it", async ({ page }) => {
+  const custom = repeat("own", { id: "x", type: "custom", name: "e2e-sort-grows", props: {} });
+  await open(page, {}, docOf(custom));
+  await page.evaluate(() => {
+    (window as { __distillStageMounts?: string[] }).__distillStageMounts = [];
+  });
+  await page.locator(`${SLIDE} [data-distill-block="own#1"] button`).click();
+  await expect
+    .poll(async () => (await readReplicas(page, '[data-distill-block="own#1"]'))[0]?.height)
+    .toBeGreaterThanOrEqual(400);
+  const measured = () =>
+    page.evaluate(
+      () => (window as unknown as { __distillStageMounts: string[] }).__distillStageMounts,
+    );
+  await expect.poll(measured).toContain(STORES[0]);
+  const slides = (await walk(page, '[data-distill-block^="own#"]')).filter((s) => s.length > 0);
+  expect(slides.flat().map((r) => r.id)).toEqual(ids("own"));
+  for (const replica of slides.flat()) expect(replica.past, replica.id).toBeLessThanOrEqual(0.5);
+  expect([...new Set(await measured())]).toEqual([STORES[0]]);
+});

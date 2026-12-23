@@ -1,6 +1,6 @@
 // Custom blocks for the e2e scenarios (T2.5). Module-level constants: `blocks` keeps one identity (R1).
 import { defineBlock, type BlockComponentProps } from "@8sk-tty/distill";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 
 const noProps = z.object({});
@@ -63,7 +63,39 @@ function ShrinkSettles({ reportSettled }: BlockComponentProps<z.output<typeof no
   return <div style={{ height: done ? 20 : 400 }}>{done ? "読み込み完了" : "読み込み中"}</div>;
 }
 
+/** The stores of the replicas of `SortGrows` that asked for a sort. */
+const sortedStores = new Set<unknown>();
+
+/**
+ * 100px tall, 400px once it has sorted its rows. A custom block is not told its sort, so it keeps its
+ * own record, by the store of its rows: in a `repeat` every replica has the repeat's id.
+ * `window.__distillStageMounts`, when set, gets the store of each one mounted on the measuring stage.
+ */
+function SortGrows({ data }: BlockComponentProps<z.output<typeof noProps>>) {
+  const root = useRef<HTMLDivElement>(null);
+  const loaded = data !== undefined && data.kind !== "ref" ? data : undefined;
+  const store = loaded?.rows[0]?.store;
+  useEffect(() => {
+    if (root.current?.closest("[data-distill-slide-stage]"))
+      (window as { __distillStageMounts?: unknown[] }).__distillStageMounts?.push(store);
+  }, [store]);
+  return (
+    <div ref={root} style={{ height: sortedStores.has(store) ? 400 : 100 }}>
+      <button
+        type="button"
+        onClick={() => {
+          sortedStores.add(store);
+          if (loaded?.kind === "inline") loaded.setSort([{ field: "sales", dir: "desc" }]);
+        }}
+      >
+        Sort
+      </button>
+    </div>
+  );
+}
+
 export const e2eBlocks = [
+  defineBlock({ name: "e2e-sort-grows", props: noProps, component: SortGrows }),
   defineBlock({
     name: "e2e-shrink-settles",
     props: noProps,
