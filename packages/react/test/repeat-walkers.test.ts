@@ -9,7 +9,9 @@ import { sectionNumbers } from "../src/containers/section-numbering.ts";
 import { switchSequence } from "../src/containers/switch-logic.ts";
 import { containsChart } from "../src/containers/stack.tsx";
 import { resolveRefs } from "../src/blocks/insight/refs.ts";
+import { timeoutDiagnostics } from "../src/renderer/diagnostics.ts";
 import { isAsyncBlock } from "../src/renderer/registry-core.ts";
+import { replicaPath } from "../src/renderer/replica.tsx";
 import { createRegistry } from "../src/renderer/registry.ts";
 import { measurable, stateRead } from "../src/slides/deck.tsx";
 import { holdsCustom } from "../src/slides/measure.tsx";
@@ -19,6 +21,7 @@ import { holdsSection } from "../src/slides/plan/tree.ts";
 import { chartTypesIn } from "../src/slides/prepare-chart-colors.tsx";
 import { slideSpanOf } from "../src/slides/table-width.ts";
 import { tocItems } from "../src/toc/items.ts";
+import { harness } from "./data-helpers.ts";
 import { section, type Raw } from "./slides-plan-helpers.ts";
 
 const chart: Raw = {
@@ -155,5 +158,28 @@ describe("the slide deck", () => {
     const read = (state: object) =>
       JSON.stringify(stateRead(repeatNode(chart), state as Parameters<typeof stateRead>[1]));
     expect(read(hidden)).not.toBe(read(base));
+  });
+});
+
+describe("a replica outside the block tree", () => {
+  test("its timeout diagnostic names the repeat and the replica", () => {
+    const document = doc([repeatOf(chart)]);
+    const [d] = timeoutDiagnostics(document, [replicaPath("root.children[0]", 2)]);
+    expect(d?.message).toBe('block "rep" did not settle in time');
+    expect(d?.path).toEqual(["root", "children", 0, "replicas", 1]);
+  });
+
+  test("an export of an inline dataset takes only the replica's rows", async () => {
+    const { datasets } = doc([]);
+    const h = harness({ datasets });
+    const rows = async (value?: string) =>
+      (
+        await h.store.collectRows("d", {
+          cap: 10,
+          ...(value ? { replica: { by: "region", value } } : {}),
+        })
+      ).rows;
+    expect(await rows()).toHaveLength(2);
+    expect(await rows("West")).toEqual([{ region: "West", month: "m1", sales: 2 }]);
   });
 });
