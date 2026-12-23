@@ -20,6 +20,7 @@
  */
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import { sectionNumbers } from "../../containers/section-numbering.ts";
+import { wholeTree } from "../../slides/plan/shown.ts";
 import {
   isStaticOutput,
   rendersNothing,
@@ -132,8 +133,10 @@ export function resolveRefs({
   filters,
   page = { tier, target },
 }: ResolveRefsInput): RefView[] {
-  const known = chainsOf(root);
-  const numbers = target === "print" ? sectionNumbers(root, mode, page.tier, filters) : undefined;
+  // A slide deck hands down its tree without the hidden blocks; a ref to one is still named.
+  const tree = wholeTree(root);
+  const known = chainsOf(tree);
+  const numbers = target === "print" ? sectionNumbers(tree, mode, page.tier, filters) : undefined;
   return refs.map((ref): RefView => {
     const chain = known.get(ref.blockId);
     const leaf = chain?.[chain.length - 1];

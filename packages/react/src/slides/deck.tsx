@@ -24,7 +24,7 @@ import { applyLate, newKept } from "./late.ts";
 import { holdsCustom, MeasureStage, type MeasureRequest } from "./measure.tsx";
 import { PrepareChartColors } from "./prepare-chart-colors.tsx";
 import { clampSlide, planSlides, rebase, type SlidePlan } from "./plan/index.ts";
-import { shownTree } from "./plan/shown.ts";
+import { hiddenPaths, shownTree } from "./plan/shown.ts";
 import { SlidePrintPage, SlidesPrintMount } from "./print/index.tsx";
 import { Scaled } from "./scaled.tsx";
 import { followTarget, type LateFollow } from "./follow-slide.ts";
@@ -122,11 +122,12 @@ function focusIn(deck: Element | null): Element | undefined {
 export function SlidesDeck(): ReactNode {
   const outer = useRenderContext();
   // The deck and all it draws see the document without the blocks `when` hides (m5.md 3.2), so tables,
-  // plan, numbers and notes agree.
+  // plan, numbers and notes agree. With the root hidden there is no tree to narrow to: nothing is requested, planned or drawn.
   const visibleRoot = shownTree(outer.document.root, outer.state.filters);
+  const hidden = hiddenPaths(outer.document.root, outer.state.filters);
   const narrowed = useMemo(
     () =>
-      visibleRoot === outer.document.root
+      visibleRoot === undefined || visibleRoot === outer.document.root
         ? outer.document
         : { ...outer.document, root: visibleRoot },
     [outer.document, visibleRoot],
@@ -139,7 +140,7 @@ export function SlidesDeck(): ReactNode {
   const controller = useContext(SlidesControllerContext);
   const { document, mode, state, messages, target, tier, csvExport, report } = ctx;
   const { documentVersion, provisionalEdits } = internals;
-  const { settled, facts, unread } = useSlideTables(ctx, internals);
+  const { settled, facts, unread } = useSlideTables(ctx, internals, visibleRoot);
   const fonts = useFontsEpoch();
 
   // Counts up when a late block turns out to have another height than the one planned with.
@@ -171,6 +172,8 @@ export function SlidesDeck(): ReactNode {
   const [stored, setStored] = useState<{
     inputs: object;
     version: number;
+    /** What `when` hid when this plan was made. */
+    hidden: ReadonlySet<string>;
     plan: SlidePlan;
     /** The tables that had not loaded when this plan was made. */
     unread: ReadonlySet<string>;
@@ -236,6 +239,8 @@ export function SlidesDeck(): ReactNode {
     const plan = planSlides({
       document,
       selection: state.switch,
+      // Already narrowed, except with the root hidden.
+      values: state.filters,
       tables: (id) => facts.get(id),
       ...(MEASURE_HEIGHTS
         ? {
@@ -260,6 +265,7 @@ export function SlidesDeck(): ReactNode {
     setStored({
       inputs,
       version: documentVersion,
+      hidden,
       plan: draft.plan,
       unread,
       late: draft.late,
@@ -285,14 +291,20 @@ export function SlidesDeck(): ReactNode {
   useReadinessHold("slides:plan", !ready || stored?.inputs !== inputs);
 
   // A stale plan stays mounted while its replacement is made (a table refetching after a sort, a
-  // failing resolver). After an edit was saved it is drawn over the blocks of the new document, so
-  // that the forms open on the slide live on; a document without its blocks drops it, and so does print,
-  // which has no forms and must not clip new text in an old layout.
-  const stale = stored !== undefined && stored.version !== documentVersion;
+  // failing resolver). After an edit was saved, or a filter hid blocks it draws, it is drawn over the
+  // current blocks without the hidden ones, so that the forms open on the slide live on; a document
+  // without its other blocks drops it, and so does print, which has no forms and must not clip new
+  // text in an old layout or show what is hidden.
+  const outdated = stored !== undefined && stored.version !== documentVersion;
+  const concealed = stored !== undefined && [...hidden].some((path) => !stored.hidden.has(path));
+  const stale = outdated || concealed;
   const plan = useMemo(() => {
     if (!stale) return stored?.plan;
-    return target === "print" ? undefined : rebase(stored.plan, document.root);
-  }, [stale, stored, document, target]);
+    if (target === "print" || visibleRoot === undefined) return undefined;
+    return rebase(stored!.plan, document.root, hidden);
+    // `hidden` changes only with what `visibleRoot` is made from.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [stale, stored, document, visibleRoot, target]);
   const count = plan?.slides.length ?? 0;
 
   // The renderer's ready timeout restarts with its generation, so the waits of all the measuring
@@ -412,7 +424,7 @@ export function SlidesDeck(): ReactNode {
             onMeasured={onMeasured}
           />
         )}
-        {stored?.version === documentVersion && (
+        {stored?.version === documentVersion && !concealed && (
           <LateWatchers
             // A batch still waiting for its frame goes with the heights it was for.
             key={kept.current.epoch}

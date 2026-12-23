@@ -48,7 +48,7 @@ function factsOf(props: object): TableFacts | undefined {
   } as unknown as RendererInternals;
   let found: TableFacts | undefined;
   const Probe = () => {
-    found = useSlideTables(ctx, internals).facts.get("t");
+    found = useSlideTables(ctx, internals, ctx.document.root).facts.get("t");
     return null;
   };
   renderToString(

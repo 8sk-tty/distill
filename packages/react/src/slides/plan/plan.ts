@@ -172,6 +172,7 @@ export function planSlides(input: PlanInput): SlidePlan {
   const { document } = input;
   const selection = input.selection ?? {};
   const root = shownTree(document.root, input.values);
+  if (root === undefined) return { slides: [], diagnostics: [] };
   const slides: PlannedSlide[] = [];
   const applied = new Set<BlockNode>();
 

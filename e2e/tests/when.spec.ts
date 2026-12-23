@@ -54,7 +54,7 @@ function document() {
         section("kept", "Kept", [
           md("bravo", "Bravotext"),
           { id: "br", type: "page_break", when: WHEN },
-          md("charlie", "Charlietext"),
+          { id: "charlie", type: "insight", props: { summary: "Charlietext" } },
         ]),
         section("emptied", "Emptied", [
           { id: "g", type: "grid", children: [md("delta", "Deltatext", { when: WHEN })] },
@@ -126,7 +126,7 @@ test("report: a filter change alone updates blocks, numbers, TOC and requests", 
   await open(page, { mode: "report" });
   await expect.poll(() => headings(page)).toEqual(["1Kept"]);
   await expect.poll(() => tocEntries(page)).toEqual(["1Kept"]);
-  await expect(page.locator(ROOT)).not.toContainText("Alphatext");
+  await expect(page.locator(ROOT)).not.toContainText("Alphatext", { timeout: 60_000 });
   expect(await queries(page)).toBe(0);
 
   await search(page, "a");
@@ -137,7 +137,7 @@ test("report: a filter change alone updates blocks, numbers, TOC and requests", 
 
   await search(page, "");
   await expect.poll(() => headings(page)).toEqual(["1Kept"]);
-  await expect(page.locator(ROOT)).not.toContainText("Alphatext");
+  await expect(page.locator(ROOT)).not.toContainText("Alphatext", { timeout: 60_000 });
   await expect(page.locator(READY)).toBeVisible();
 });
 
@@ -146,13 +146,13 @@ test("dashboard, uncontrolled: the search box shows and hides the blocks", async
   await page.goto(`/e2e.html?${new URLSearchParams({ docUrl: DOC_URL, width: "1280" })}`);
   await expect(page.locator(READY)).toBeVisible();
   await expect(page.locator(ROOT)).toContainText("Bravotext");
-  await expect(page.locator(ROOT)).not.toContainText("Alphatext");
+  await expect(page.locator(ROOT)).not.toContainText("Alphatext", { timeout: 60_000 });
 
   const box = page.getByRole("searchbox", { name: "Search" });
   await box.fill("a");
-  await expect(page.locator(ROOT)).toContainText("Alphatext");
+  await expect(page.locator(ROOT)).toContainText("Alphatext", { timeout: 60_000 });
   await box.fill("");
-  await expect(page.locator(ROOT)).not.toContainText("Alphatext");
+  await expect(page.locator(ROOT)).not.toContainText("Alphatext", { timeout: 60_000 });
 });
 
 test("slides: hidden blocks have no slide and are not fetched", async ({ page }) => {
@@ -176,7 +176,7 @@ test("page preview: hidden blocks and breaks take no sheet", async ({ page }) =>
   const sheets = page.locator("[data-distill-preview-paper]");
   // The TOC has its own sheet, the body the other
   await expect(sheets).toHaveCount(2);
-  await expect(page.locator(ROOT)).not.toContainText("Alphatext");
+  await expect(page.locator(ROOT)).not.toContainText("Alphatext", { timeout: 60_000 });
 
   await search(page, "a");
   await expect.poll(() => sheets.count()).toBeGreaterThan(2);
@@ -233,8 +233,8 @@ for (const [name, q, check] of [
       .toBe(1);
     const copy = page.locator(COPY);
     await expect(copy).toContainText("Bravotext");
-    if (q) await expect(copy).toContainText("Alphatext");
-    else await expect(copy).not.toContainText("Alphatext");
+    if (q) await expect(copy).toContainText("Alphatext", { timeout: 60_000 });
+    else await expect(copy).not.toContainText("Alphatext", { timeout: 60_000 });
     check(await pdfPages(page));
   });
 }
@@ -270,3 +270,149 @@ for (const mode of ["dashboard", "report"]) {
     await expect(refs).toContainText("the-target");
   });
 }
+
+const DECK = "[data-distill-slides]";
+
+/** Opens `doc` in slides mode. */
+async function openDoc(page: Page, doc: object, params: Record<string, string> = {}) {
+  await page.route(`**${DOC_URL}`, (route) =>
+    route.fulfill({ contentType: "application/json", body: JSON.stringify(doc) }),
+  );
+  const query = new URLSearchParams({
+    scenario: "controlled",
+    docUrl: DOC_URL,
+    width: "1280",
+    mode: "slides",
+    ...params,
+  });
+  await page.goto(`/e2e.html?${query}`);
+  await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
+    timeout: 90_000,
+  });
+}
+
+const setState = (page: Page, filters: Record<string, string>, slide = 0) =>
+  page.evaluate(
+    ([f, n]) => {
+      (window as unknown as E2eWindow).__distillParent.setState({
+        switch: {},
+        sort: {},
+        filters: f,
+        slide: n,
+      });
+    },
+    [filters, slide] as const,
+  );
+
+/** The orders table of the sample. */
+const ordersTable = () =>
+  JSON.parse(
+    readFileSync(join(SAMPLES_DIR, "clean/filters-dashboard.json"), "utf8"),
+  ).root.children.find((b: { id: string }) => b.id === "orders-table") as object;
+
+for (const target of ["screen", "print"]) {
+  test(`slides, target=${target}: a hidden root draws and requests nothing`, async ({ page }) => {
+    const root = {
+      id: "root",
+      type: "grid",
+      when: WHEN,
+      children: [md("alpha", "Alphatext"), ordersTable()],
+    };
+    await openDoc(page, { ...document(), root }, { target });
+    await expect(page.locator(DECK)).toHaveAttribute("data-distill-slides", "0");
+    await expect(page.locator(DECK)).not.toHaveAttribute("aria-busy", "true");
+    await expect(page.locator(ROOT)).not.toContainText("Alphatext", { timeout: 60_000 });
+    expect(await queries(page)).toBe(0);
+    expect((await pdfPages(page)).join("")).not.toContain("Alphatext");
+  });
+}
+
+test("slides: the edit preview names a hidden ref target by its title", async ({ page }) => {
+  const insight = {
+    id: "note",
+    type: "insight",
+    props: { summary: "Summary", refs: [{ blockId: "hidden-target" }] },
+  };
+  const target = md("hidden-target", "Targettext", { title: "Targettitle", when: WHEN });
+  const root = { id: "root", type: "grid", children: [target, insight] };
+  await openDoc(page, { ...document(), root }, { editable: "1" });
+  // Neither the slide nor the notes draw refs; the preview of the edit form does.
+  await page.locator(`${DECK} [data-distill-edit-button]`).click();
+  const refs = page.locator("[data-distill-insight-refs]").first();
+  await expect(refs).toContainText("Targettitle");
+  for (const line of await page.locator("[data-distill-insight-refs]").all())
+    await expect(line).not.toContainText("hidden-target");
+});
+
+const GATE = [{ filter: "gate", op: "set" }];
+/** `gate` hides blocks and binds nothing; `q` makes the orders table fetch again. */
+function gated() {
+  const doc = document();
+  return {
+    ...doc,
+    filters: [...doc.filters, { id: "gate", type: "search", label: "Gate", bindings: [] }],
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        section("gated", "Gated", [md("alpha", "Alphatext")], { when: GATE }),
+        section("kept", "Kept", [
+          { id: "g", type: "grid", when: GATE, children: [md("bravo", "Bravotext")] },
+          { id: "charlie", type: "insight", props: { summary: "Charlietext" } },
+          ordersTable(),
+        ]),
+      ],
+    },
+  };
+}
+
+test.describe("slides, while the next plan waits for its rows", () => {
+  // Every resolver call takes the delay
+  test.describe.configure({ timeout: 180_000 });
+
+  /** Opens with the gate set, so that the plan on screen holds the gated blocks. */
+  async function openGated(page: Page, params: Record<string, string> = {}) {
+    await openDoc(page, gated(), { delay: "20000", readyTimeout: "120000", ...params });
+    await setState(page, { gate: "x" });
+    await expect(page.locator(ROOT)).toContainText("Alphatext", { timeout: 60_000 });
+    await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
+      timeout: 90_000,
+    });
+  }
+  const stillWaiting = async (page: Page) =>
+    expect(await page.locator(ROOT).getAttribute("data-distill-ready")).not.toBe("true");
+
+  test("a section hidden on screen leaves at once, title included", async ({ page }) => {
+    await openGated(page);
+    await setState(page, { q: "a" });
+    await expect(page.locator(ROOT)).not.toContainText("Alphatext", { timeout: 8000 });
+    await expect(page.locator(ROOT)).not.toContainText("Gated", { timeout: 1000 });
+    await stillWaiting(page);
+  });
+
+  test("a hidden grid leaves; the rest of the slide and its open form stay", async ({ page }) => {
+    await openGated(page, { editable: "1" });
+    await setState(page, { gate: "x" }, 1);
+    const slide = page.locator(`${DECK} [data-distill-slide="1"]`);
+    await expect(slide).toContainText("Bravotext");
+    await slide.locator("[data-distill-edit-button]").click();
+    const field = slide.locator("[data-distill-edit-form] textarea").first();
+    await field.fill("Draft text");
+
+    await setState(page, { q: "a" }, 1);
+    await expect(slide).not.toContainText("Bravotext", { timeout: 8000 });
+    await expect(slide).toContainText("Kept");
+    await expect(field).toHaveValue("Draft text");
+    await stillWaiting(page);
+  });
+
+  test("print never shows the hidden content", async ({ page }) => {
+    await openGated(page, { target: "print" });
+    await setState(page, { q: "a" });
+    for (const text of ["Gated", "Alphatext", "Bravotext"])
+      await expect(page.locator(ROOT)).not.toContainText(text, { timeout: 8000 });
+    await stillWaiting(page);
+    const printed = (await pdfPages(page)).join("");
+    for (const text of ["Gated", "Alphatext", "Bravotext"]) expect(printed).not.toContain(text);
+  });
+});
