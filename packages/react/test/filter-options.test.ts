@@ -36,7 +36,14 @@ const datasets = {
       columns: [column("region", "string"), column("year", "number")],
     },
   },
-  remote: { status: "ok", dataset: { type: "url", url: "https://example.com/x.json" } },
+  remote: {
+    status: "ok",
+    dataset: {
+      type: "url",
+      url: "https://example.com/x.json",
+      columns: [column("region", "string"), column("a", "string")],
+    },
+  },
 } as unknown as ParsedDocument["datasets"];
 
 const documentWith = (filters: Filter[]) => ({ datasets, filters }) as unknown as ParsedDocument;
