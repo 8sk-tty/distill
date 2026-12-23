@@ -350,7 +350,7 @@ const initialData: InitialData = await Promise.all(
 ### `url` データセット
 
 ```json
-{ "type": "url", "url": "https://api.example.com/sales.json", "format": "json", "columns": [{ "key": "region", "label": "地域", "type": "string" }] }
+{ "type": "url", "url": "https://api.example.com/reports/sales.json", "format": "json", "columns": [{ "key": "region", "label": "地域", "type": "string" }] }
 ```
 
 ライブラリは `fetch` しない（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）。取得するのはホストの `urlHandler` で、許可するのは `allowedUrls` に一致する URL だけ（v0.5）。
