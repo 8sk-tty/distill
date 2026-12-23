@@ -1,9 +1,11 @@
 /**
  * The shared wrappers of the `slots` prop (design v1/m5.md 3.3). A block puts its default heading
  * or loading / empty / error display inside one; without the slot the wrapper is that default and
- * nothing else. A slot that throws gives its place back to the default, for that block only.
+ * nothing else. A slot that throws gives its place back to the default, for that block only; it is tried again
+ * when the document version, the slot component, the tier or the mode changes. The host hears of it once per
+ * (document version, slot, block), so a retry that throws again is silent.
  */
-import { type ComponentType, createContext, type ReactNode, useContext } from "react";
+import { type ComponentType, createContext, type ReactNode, useContext, useMemo } from "react";
 import type {
   BlockErrorSlotProps,
   BlockHeaderSlotProps,
@@ -70,6 +72,13 @@ function Slot<P extends SlotBlockInfo & { children: ReactNode }>({
 }: SlotProps<P>) {
   const ctx = useRenderContext();
   const internals = useInternals();
+  const { documentVersion } = internals;
+  const { tier, mode } = ctx;
+  // A new object exactly when one of these changes. Not a React key: a healthy slot must not remount.
+  const resetKey = useMemo(
+    () => ({ documentVersion, component, tier, mode }),
+    [documentVersion, component, tier, mode],
+  );
   // Widened: TypeScript cannot check a spread against the generic `P`.
   const Custom = component as ComponentType<object>;
   const title = text(block.title);
@@ -85,7 +94,7 @@ function Slot<P extends SlotBlockInfo & { children: ReactNode }>({
   };
   return (
     <BlockBoundary
-      resetKey={internals.documentVersion}
+      resetKey={resetKey}
       fallback={children}
       onCatch={(error) =>
         reportSlotError({
