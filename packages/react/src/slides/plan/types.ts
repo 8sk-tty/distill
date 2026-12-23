@@ -42,7 +42,7 @@ export interface Measure {
   /** `replica`: what `node` is a replica of, to draw it over the rows of its value. */
   block?(node: BlockNode, widthPx: number, replica?: MeasureReplica): number | undefined;
   heading?(section: OkBlockNode, widthPx: number): number | undefined;
-  header?(node: OkBlockNode, widthPx: number): number | undefined;
+  header?(node: OkBlockNode, widthPx: number, replica?: MeasureReplica): number | undefined;
 }
 
 export interface PlanInput {

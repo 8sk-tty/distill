@@ -12,6 +12,8 @@ import {
   HEADING_FONT_PX,
   HEADING_LINE_PX,
   HEADING_PX,
+  REPEAT_TITLE_GAP_PX,
+  SMALL_FONT_PX,
   SMALL_LINE_PX,
   TABLE_OMITTED_PX,
   TABLE_TOOLBAR_PX,
@@ -297,7 +299,10 @@ export interface RepeatLayout {
   columns: number;
   /** The height of each row of replicas. */
   rows: number[];
-  /** The repeat's title and the gap under it, drawn on every part. Its description is not drawn. */
+  /**
+   * The repeat's title and description and the gap under them, drawn on every part; with no replicas,
+   * the empty display too.
+   */
   head: number;
   /** The omitted line under the last row, and the gap above it. */
   omitted: number;
@@ -334,7 +339,12 @@ export function repeatLayout(
     ...(measure
       ? {
           measure: {
-            ...(measure.header ? { header: measure.header } : {}),
+            ...(measure.header
+              ? {
+                  header: (card, at) =>
+                    measure.header!(card, at, { repeat: node, replica, by: block.props.by, ids }),
+                }
+              : {}),
             block: (drawn, at) =>
               measure.block?.(drawn, at, { repeat: node, replica, by: block.props.by, ids }),
           },
@@ -351,7 +361,7 @@ export function repeatLayout(
     replicas,
     columns,
     rows,
-    head: repeatTitleHeight(block.title, width),
+    head: repeatHeadHeight(block, width, replicas.length),
     omitted: expansion.omitted > 0 ? GAP_PX + SMALL_LINE_PX : 0,
     notes: notesHeight(block, width),
   };
@@ -366,11 +376,26 @@ export function recordRows(layout: RepeatLayout, ctx: Context, from = 0): void {
     ctx.replicaHeights?.set(replicas[i]!.node.path, rows[Math.floor(i / columns)]!);
 }
 
-/** The title as `blocks/repeat` draws it: its wrapped lines and the gap to the replicas. */
-function repeatTitleHeight(title: string | undefined, width: number): number {
-  const text = presentText(title);
-  if (text === undefined) return 0;
-  return textHeight([text], width, TITLE_FONT_PX, TITLE_LINE_PX) + GAP_PX;
+/**
+ * What a part of a `repeat` draws over its replicas (blocks/repeat): the title and description, without
+ * a card and so at the full width, and the gap under them. With no replicas, the empty display ends it.
+ */
+function repeatHeadHeight(block: RepeatNodeBlock, width: number, replicas: number): number {
+  const title = presentText(block.title);
+  const description = presentText(block.description);
+  const lines = [
+    ...(title === undefined ? [] : [textHeight([title], width, TITLE_FONT_PX, TITLE_LINE_PX)]),
+    ...(description === undefined
+      ? []
+      : [textHeight([description], width, SMALL_FONT_PX, SMALL_LINE_PX)]),
+  ];
+  const named =
+    lines.length === 0
+      ? 0
+      : lines.reduce((sum, height) => sum + height, 0) +
+        REPEAT_TITLE_GAP_PX * (lines.length - 1) +
+        GAP_PX;
+  return replicas === 0 ? named + SMALL_LINE_PX : named;
 }
 
 /** The height of the part of a repeat that draws the replica rows `[start, end)`. */
@@ -395,6 +420,11 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
   }
   if (node.status === "ok" && node.block.type === "repeat") {
     const layout = repeatLayout(node, width, ctx);
+    // With no replicas it is drawn whole to be measured: a `blockEmpty` slot has any height.
+    if (layout?.replicas.length === 0) {
+      const drawn = ctx.measure?.block?.(node, width);
+      if (drawn !== undefined) return drawn;
+    }
     // Not known yet: the fallback height, until the plan is made again.
     return layout ? repeatPartHeight(layout, 0, layout.rows.length) : blockHeight(node, width);
   }

@@ -211,8 +211,8 @@ describe("`max`", () => {
   });
 });
 
-// The view's numbers (blocks/repeat/index.tsx): a 22 px title line and a 16 px gap under it, 16 px between
-// replica rows, a 20 px omitted line with a 16 px gap above it, and no description.
+// The view's numbers (blocks/repeat/index.tsx): a 22 px title line, 4 px and 20 px description lines under
+// it, a 16 px gap under the two, 16 px between replica rows, and a 20 px omitted line or empty display.
 describe("the title of a repeat", () => {
   const height = (extra: Raw) =>
     repeatItems(plan([{ ...repeat(tall(100), { values: ["East"] }), ...extra }]))[0]!.height;
@@ -241,9 +241,55 @@ describe("the title of a repeat", () => {
   });
 });
 
-test("the description of a repeat is not drawn, so it takes no room", () => {
-  const block = { ...repeat(tall(100), { values: ["East"] }), description: "About" };
-  expect(repeatItems(plan([block]))[0]!.height).toBe(100);
+describe("the description of a repeat", () => {
+  const height = (extra: Raw) =>
+    repeatItems(plan([{ ...repeat(tall(100), { values: ["East"] }), ...extra }]))[0]!.height;
+
+  test("is planned under the title", () => {
+    expect(height({ title: "Regions", description: "About" })).toBe(100 + 22 + 4 + 20 + GAP_PX);
+  });
+
+  test("is planned without a title", () => {
+    expect(height({ description: "About" })).toBe(100 + 20 + GAP_PX);
+  });
+
+  test("adds every line it wraps to", () => {
+    const description = "A long description of a repeat that cannot be drawn on one line "
+      .repeat(2)
+      .trim();
+    expect(height({ title: "Regions", description })).toBe(100 + 22 + 4 + 20 * 2 + GAP_PX);
+  });
+
+  test("is counted on every part of a divided repeat", () => {
+    const block = {
+      ...repeat(tall(200), { columns: 1, max: 3 }),
+      title: "Regions",
+      description: "About",
+    } as Raw;
+    const head = 22 + 4 + 20 + GAP_PX;
+    expect(repeatItems(plan([block])).map((i) => i.height)).toEqual([
+      head + 200 * 2 + GAP_PX,
+      head + 200 + GAP_PX + SMALL_LINE_PX,
+    ]);
+  });
+});
+
+describe("a repeat with no replicas", () => {
+  const empty = { type: "inline", columns, rows: [] };
+  const height = (extra: Raw, options: Omit<PlanInput, "document"> = {}) =>
+    repeatItems(plan([{ ...repeat(chart), ...extra }], options, empty))[0]!.height;
+
+  test("is planned as tall as its empty display", () => {
+    expect(height({})).toBe(SMALL_LINE_PX);
+  });
+
+  test("keeps its title and description over the empty display", () => {
+    expect(height({ title: "Regions", description: "About" })).toBe(82);
+  });
+
+  test("is planned at its measured height, a `blockEmpty` slot included", () => {
+    expect(height({ title: "Regions" }, { measure: measured({ rep: 300 }) })).toBe(300);
+  });
 });
 
 describe("a url dataset without values", () => {

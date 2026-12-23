@@ -72,8 +72,11 @@ function Unwaited({ children }: { children: ReactNode }): ReactNode {
 }
 
 /** A header alone, in an empty card: as the `blockHeader` slot draws it, then as the default. */
-function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
-  const { title, description } = node.block as { title?: string; description?: string };
+function HeaderProbe({ node, replica }: Pick<MeasureRequest, "node" | "replica">): ReactNode {
+  const { title, description } = (node as OkBlockNode).block as {
+    title?: string;
+    description?: string;
+  };
   const card = (
     <Card title={presentText(title)} description={presentText(description)}>
       {null}
@@ -81,7 +84,13 @@ function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
   );
   return (
     <>
-      <BlockSourceContext.Provider value={node.block as SlotBlockSource}>
+      {/* A replica's own id is internal: the slot is told the repeat's, as on the slide. */}
+      <BlockSourceContext.Provider
+        value={{
+          ...((node as OkBlockNode).block as SlotBlockSource),
+          ...(replica ? { id: (replica.repeat.block as { id: string }).id } : {}),
+        }}
+      >
         {card}
       </BlockSourceContext.Provider>
       {card}
@@ -253,7 +262,7 @@ export function MeasureStage({
                   {r.kind === "heading" ? (
                     <SlideHeading section={r.node as OkBlockNode} numbers={numbers} />
                   ) : r.kind === "header" ? (
-                    <HeaderProbe node={r.node as OkBlockNode} />
+                    <HeaderProbe node={r.node} replica={r.replica} />
                   ) : r.noWait ? (
                     <Unwaited>
                       <Measured request={r} />

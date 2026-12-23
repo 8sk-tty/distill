@@ -150,9 +150,11 @@ describe("what a repeat draws is its template", () => {
   });
 
   test("a slide holds the height a custom template asks for, for each replica", () => {
-    const document = doc([repeatOf({ ...custom, layout: { minHeight: 400 } })]);
+    const document = doc([repeatOf({ ...custom, layout: { minHeight: 400 } }, { columns: 1 })]);
     if (document.root.status !== "ok") throw new Error("root");
-    expect(computedHeight(document.root.children[0]!, 1000, document.datasets)).toBe(800);
+    expect(computedHeight(document.root.children[0]!, 1000, document.datasets)).toBe(
+      TITLE_LINE_PX + GAP_PX + 400 + GAP_PX + 400,
+    );
   });
 });
 

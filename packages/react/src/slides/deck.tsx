@@ -314,11 +314,11 @@ export function SlidesDeck(): ReactNode {
     const header =
       slots?.blockHeader === undefined
         ? undefined
-        : (node: OkBlockNode, width: number) => {
+        : (node: OkBlockNode, width: number, replica?: MeasureReplica) => {
             if (bare(node)) return;
             const { title, description } = node.block as { title?: string; description?: string };
             if (presentText(title) === undefined && presentText(description) === undefined) return;
-            const extra = read("header", node, width);
+            const extra = read("header", node, width, replica);
             if (extra !== undefined) headers.set(node.path, extra);
             return extra;
           };
