@@ -238,3 +238,35 @@ for (const [name, q, check] of [
     check(await pdfPages(page));
   });
 }
+
+for (const mode of ["dashboard", "report"]) {
+  test(`${mode}: a ref to a hidden block is plain text until the filter shows it`, async ({
+    page,
+  }) => {
+    const insight = {
+      id: "note",
+      type: "insight",
+      props: { summary: "Summary", refs: [{ blockId: "target", label: "the-target" }] },
+    };
+    const children = [md("target", "Targettext", { when: WHEN }), insight];
+    const body = JSON.stringify({ ...document(), root: { id: "root", type: "grid", children } });
+    await page.route(`**${DOC_URL}`, (route) =>
+      route.fulfill({ contentType: "application/json", body }),
+    );
+    const params = new URLSearchParams({ scenario: "controlled", docUrl: DOC_URL, mode });
+    await page.goto(`/e2e.html?${params}`);
+    await expect(page.locator(READY)).toBeVisible();
+    // A dashboard insight shows its refs only when expanded
+    if (mode === "dashboard") await page.getByRole("button", { name: /Summary/ }).click();
+
+    const refs = page.locator("[data-distill-insight-refs]");
+    const button = refs.getByRole("button", { name: "the-target" });
+    await expect(refs).toContainText("the-target");
+    await expect(button).toHaveCount(0);
+    await search(page, "x");
+    await expect(button).toBeVisible();
+    await search(page, "");
+    await expect(button).toHaveCount(0);
+    await expect(refs).toContainText("the-target");
+  });
+}

@@ -126,8 +126,26 @@ test("report half-width pairs are rebuilt without the hidden block", () => {
   expect(markup(document)).toBe(markup(without));
 });
 
-// `resolveRefs` only: its caller, blocks/insight/index.tsx, has to hand it `state.filters`
-test("an insight ref to a hidden block has no target", () => {
+// A dashboard insight is collapsed here, so its refs are checked in e2e/tests/when.spec.ts
+test.each(HOSTS)("%s filters, report: a ref to a hidden block is plain text", (_name, host) => {
+  const document = doc([
+    md("target", { when: WHEN }),
+    {
+      id: "note",
+      type: "insight",
+      props: { summary: "s", refs: [{ blockId: "target", label: "the-target" }] },
+    },
+  ]);
+  const line = (state: Partial<DistillState>) =>
+    render(document, "report", host(state)).match(
+      /<div[^>]*data-distill-insight-refs[\s\S]*?<\/ul>/,
+    )![0];
+  expect(line(OFF)).toContain("the-target");
+  expect(line(OFF)).not.toContain("<button");
+  expect(line(ON)).toMatch(/<button[^>]*><bdi>the-target<\/bdi>/);
+});
+
+test("`resolveRefs` gives a ref to a hidden block no target", () => {
   const { root } = parseDocument(doc([md("target", { when: WHEN })]));
   const path = (filters: DistillState["filters"]) =>
     resolveRefs({

@@ -123,10 +123,13 @@ export function SlidesDeck(): ReactNode {
   const outer = useRenderContext();
   // The deck and all it draws see the document without the blocks `when` hides (m5.md 3.2), so tables,
   // plan, numbers and notes agree.
-  const shown = shownTree(outer.document.root, outer.state.filters);
+  const visibleRoot = shownTree(outer.document.root, outer.state.filters);
   const narrowed = useMemo(
-    () => (shown === outer.document.root ? outer.document : { ...outer.document, root: shown }),
-    [outer.document, shown],
+    () =>
+      visibleRoot === outer.document.root
+        ? outer.document
+        : { ...outer.document, root: visibleRoot },
+    [outer.document, visibleRoot],
   );
   const ctx = useMemo(
     () => (narrowed === outer.document ? outer : { ...outer, document: narrowed }),
