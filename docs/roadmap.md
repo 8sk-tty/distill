@@ -72,9 +72,9 @@ v1.0 の時点で、レポート・ダッシュボード・スライドに必要
 
 ### M6: v0.6 拡張
 - 完了条件:
-  - [ ] チャートアダプターの型と `rechartsAdapter`（`chartAdapters` の prop。ECharts は同梱しない。`docs/design/v1/m6.md`。S14 が不合格なら公開の `chartAdapters` は v0.7 へ送る。v1.0 までには入れる）
-  - [ ] repeat（小さなグラフの繰り返し）
-  - [ ] insight の数値照合
+  - [x] チャートアダプターの型と `rechartsAdapter`（`chartAdapters` の prop。ECharts は同梱しない。`docs/design/v1/m6.md`。S14 が不合格なら公開の `chartAdapters` は v0.7 へ送る。v1.0 までには入れる）
+  - [x] repeat（小さなグラフの繰り返し）
+  - [x] insight の数値照合
 
 ### M7: v0.7 見た目の拡張
 - 完了条件:
