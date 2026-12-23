@@ -198,3 +198,59 @@ test("slides overview: a thumbnail does not show the host's error", async ({ pag
   }
   expect(notLoaded).toBeGreaterThan(0);
 });
+
+test("slides overview: a thumbnail does not call blockError for a blocked image", async ({
+  page,
+}) => {
+  await page.route("https://img.example/**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>',
+    }),
+  );
+  await page.goto("/slots-click.html?slots=custom&mode=slides&remote=1");
+  await expect(page.locator('[data-distill-block="kpi"]')).toBeVisible();
+  await page.locator("[data-distill-slide]").first().click();
+  await page.keyboard.press("g");
+  const overview = page.locator("[data-distill-slide-overview]");
+  await expect(overview).toBeVisible();
+  const places = overview.getByRole("button");
+  // A thumbnail allows no origin, so the healthy image is drawn as blocked there.
+  let blocked = 0;
+  for (let i = 0; i < (await places.count()); i++) {
+    await places.nth(i).scrollIntoViewIfNeeded();
+    const thumbnail = places.nth(i).locator("xpath=..");
+    await expect(thumbnail.locator("[data-distill-slide]")).toBeAttached();
+    blocked += await thumbnail.locator('[data-distill-image-state="blocked"]').count();
+    await expect(thumbnail.locator('[data-slot="error"][data-block="remote"]')).toHaveCount(0);
+  }
+  expect(blocked).toBeGreaterThan(0);
+});
+
+async function followRef(page: Page, name: string) {
+  await page.getByRole("button", { name: /^See below\./ }).click();
+  await page.getByRole("button", { name }).click();
+}
+
+// A ref is followed to the block's own heading; a header slot may draw one without an id.
+for (const [label, id, element] of [
+  ["To KPIs", "kpi", "section"],
+  ["To the table", "table", "section"],
+  ["To the note", "note", "aside"],
+] as const) {
+  test(`following a ref focuses the named element of a bare header (${id})`, async ({ page }) => {
+    await page.goto("/slots-click.html?slots=bare&refs=1");
+    await followRef(page, label);
+    const named = page.locator(`[data-distill-block="${id}"] ${element}[aria-label]`);
+    await expect(named).toBeFocused();
+    await expect(named).toHaveAttribute("tabindex", "-1");
+    await named.blur();
+    await expect(named).not.toHaveAttribute("tabindex");
+  });
+}
+
+test("following a ref never focuses the named element of a nested block", async ({ page }) => {
+  await page.goto("/slots-click.html?slots=bare&refs=1");
+  await followRef(page, "To the group");
+  await expect(page.locator('[data-distill-block="group"]')).toBeFocused();
+});
