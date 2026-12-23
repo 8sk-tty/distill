@@ -14,6 +14,7 @@ import {
 import { z } from "zod";
 import { blockFilters } from "../src/block-request.ts";
 import { defineSchemaBlock } from "../src/blocks/schemas.ts";
+import { holdsPageBreak, rendersNothing } from "../src/drawn.ts";
 import { collectCollapsibles } from "../src/section-open.ts";
 
 // M6 schema additions (m6.md §3.2, §3.3 and §6): the `repeat` block and insight `claims`.
@@ -323,6 +324,15 @@ describe("repeat", () => {
       expect(JSON.stringify(collected, (_k, v) => (v instanceof Map ? [...v] : v))).not.toContain(
         '"tt"',
       );
+    });
+
+    test("is drawn content and holds no page break", () => {
+      const r = parse(doc([section]), true);
+      for (const id of ["rp", "s"])
+        for (const mode of ["dashboard", "report", "slides"] as const) {
+          expect(rendersNothing(nodeOf(r, id), mode, false)).toBe(false);
+          expect(holdsPageBreak(nodeOf(r, id), mode)).toBe(false);
+        }
     });
 
     test("no initial query yet, also on a ref dataset", () => {
