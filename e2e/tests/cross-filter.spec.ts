@@ -26,8 +26,18 @@ const heard = (page: Page) => page.evaluate(() => window.__crossFilter);
 const live = (page: Page, id: string) =>
   block(page, id).locator("[data-distill-cross-filter-status]");
 
+/** Opens a page and waits until it is ready: until then a chart is measured and redrawn, and its marks move. */
+async function visit(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  await expect(page.locator("[data-distill-ready]").first()).toHaveAttribute(
+    "data-distill-ready",
+    "true",
+    { timeout: 15_000 },
+  );
+}
+
 async function open(page: Page, query = ""): Promise<void> {
-  await page.goto(`/cross-filter.html${query}`);
+  await visit(page, `/cross-filter.html${query}`);
   await expect(marks(page, "cf-region").first()).toBeVisible();
 }
 
@@ -63,7 +73,7 @@ test("the host gets the row after the filter is written", async ({ page }) => {
 });
 
 test("the legend of a pie switches a slice and is no mark click", async ({ page }) => {
-  await page.goto("/cross-filter.html?doc=types");
+  await visit(page, "/cross-filter.html?doc=types");
   await expect(marks(page, "pie")).toHaveCount(2);
   await block(page, "pie").locator("[data-distill-legend-item]").first().click();
   await expect(marks(page, "pie")).toHaveCount(1);
@@ -109,7 +119,7 @@ async function clickAt(page: Page, id: string, row: number, offset = 0): Promise
 const clickedRow = async (page: Page) => (await heard(page)).clicks.at(-1)?.row;
 
 test("a click on a dot of a dense line selects that dot, not a neighbour", async ({ page }) => {
-  await page.goto("/cross-filter.html?doc=dense");
+  await visit(page, "/cross-filter.html?doc=dense");
   await expect(marks(page, "dense-line")).toHaveCount(200);
   for (const row of [0, 57, 58, 199]) {
     await clickAt(page, "dense-line", row);
@@ -121,7 +131,7 @@ test("a click on a dot of a dense line selects that dot, not a neighbour", async
 test("a click in a dense scatter selects the nearest point, 24 px around a lone one", async ({
   page,
 }) => {
-  await page.goto("/cross-filter.html?doc=dense");
+  await visit(page, "/cross-filter.html?doc=dense");
   await expect(marks(page, "dense-scatter")).toHaveCount(12);
   await block(page, "dense-scatter").scrollIntoViewIfNeeded();
   for (const row of [2, 6, 11]) {
@@ -134,7 +144,7 @@ test("a click in a dense scatter selects the nearest point, 24 px around a lone 
 });
 
 test("a dense scatter's tooltip describes the point a click selects", async ({ page }) => {
-  await page.goto("/cross-filter.html?doc=dense");
+  await visit(page, "/cross-filter.html?doc=dense");
   await expect(marks(page, "dense-scatter")).toHaveCount(12);
   await block(page, "dense-scatter").scrollIntoViewIfNeeded();
   const tooltip = block(page, "dense-scatter").locator(".recharts-tooltip-wrapper");
@@ -159,7 +169,7 @@ test("a click inside one bubble selects it, though a small neighbour's centre is
   page,
 }) => {
   const bubbles = async (query = "") => {
-    await page.goto(`/cross-filter.html?doc=dense${query}`);
+    await visit(page, `/cross-filter.html?doc=dense${query}`);
     await block(page, "bubbles").scrollIntoViewIfNeeded();
     await expect(marks(page, "bubbles")).toHaveCount(4);
   };
@@ -179,7 +189,7 @@ test("a click inside one bubble selects it, though a small neighbour's centre is
 test("a click near the end of a negative stack selects the segment that is there", async ({
   page,
 }) => {
-  await page.goto("/cross-filter.html?doc=dense");
+  await visit(page, "/cross-filter.html?doc=dense");
   await block(page, "losses").scrollIntoViewIfNeeded();
   await expect(marks(page, "losses")).toHaveCount(4);
   const segment = block(page, "losses").locator('[data-field="a"][data-row="0"] path');
@@ -223,16 +233,16 @@ test("focus comes back to the same datum only, not to the same row number", asyn
 
 test("the header slot wraps a chart once, and the section keeps its name", async ({ page }) => {
   for (const slots of ["shown", "throw"]) {
-    await page.goto(`/cross-filter.html?doc=types&slots=${slots}`);
+    await visit(page, `/cross-filter.html?doc=types&slots=${slots}`);
     await expect(marks(page, "pie")).toHaveCount(2);
     await expect(block(page, "pie").getByRole("region", { name: "pie" }), slots).toBeVisible();
   }
-  await page.goto("/cross-filter.html?doc=types&slots=shown");
+  await visit(page, "/cross-filter.html?doc=types&slots=shown");
   await expect(block(page, "pie").getByTestId("slot-header")).toHaveCount(1);
 });
 
 test("reference lines, annotations and their labels take no pointer", async ({ page }) => {
-  await page.goto("/cross-filter.html?doc=dense");
+  await visit(page, "/cross-filter.html?doc=dense");
   const events = (selector: string) =>
     block(page, "notes")
       .or(block(page, "steps"))
@@ -249,7 +259,7 @@ test("reference lines, annotations and their labels take no pointer", async ({ p
 });
 
 test("a click on a pie slice focuses the mark, not the path inside it", async ({ page }) => {
-  await page.goto("/cross-filter.html?doc=types");
+  await visit(page, "/cross-filter.html?doc=types");
   await mark(page, "pie", 0).click();
   // the element that has focus itself: `toBeFocused` also passes for one that holds it inside
   const role = await page.evaluate(() => document.activeElement?.getAttribute("role"));
@@ -290,7 +300,7 @@ test("the figure is a group, and marks work without onBlockClick", async ({ page
 
 test("every chart type has operable marks, zero marks too", async ({ page }) => {
   test.setTimeout(90_000);
-  await page.goto("/cross-filter.html?doc=types");
+  await visit(page, "/cross-filter.html?doc=types");
   // block, marks, the row that is clicked (the zero row where the type draws one)
   const expected = [
     ["pie", 2, 0],
@@ -313,13 +323,13 @@ test("every chart type has operable marks, zero marks too", async ({ page }) => 
 });
 
 test("the header and empty slots wrap a chart", async ({ page }) => {
-  await page.goto("/cross-filter.html?doc=types&slots=shown");
+  await visit(page, "/cross-filter.html?doc=types&slots=shown");
   await expect(block(page, "pie").getByTestId("slot-header")).toContainText("pie");
   await expect(block(page, "empty").getByTestId("slot-empty")).toBeVisible();
 });
 
 test("a throwing slot falls back to the chart's own display", async ({ page }) => {
-  await page.goto("/cross-filter.html?doc=types&slots=throw");
+  await visit(page, "/cross-filter.html?doc=types&slots=throw");
   await expect(block(page, "pie").getByRole("heading", { name: "pie" })).toBeVisible();
   await expect(marks(page, "pie")).toHaveCount(2);
   await expect(block(page, "empty").getByRole("heading", { name: "empty" })).toBeVisible();
@@ -328,7 +338,7 @@ test("a throwing slot falls back to the chart's own display", async ({ page }) =
 });
 
 test("a print tree has no operable mark and tells the host nothing", async ({ page }) => {
-  await page.goto("/cross-filter.html?target=print");
+  await visit(page, "/cross-filter.html?target=print");
   const bar = block(page, "cf-region").locator(".recharts-rectangle").first();
   await expect(bar).toBeVisible();
   await expect(marks(page, "cf-region")).toHaveCount(0);
@@ -349,7 +359,7 @@ test("axe finds nothing, with a selection and on every chart type", async ({ pag
   await mark(page, "cf-region", 0).click();
   await expect(tableRows(page)).toHaveCount(2);
   await check();
-  await page.goto("/cross-filter.html?doc=types");
+  await visit(page, "/cross-filter.html?doc=types");
   await expect(marks(page, "scatter")).toHaveCount(2);
   await check();
 });
@@ -388,7 +398,7 @@ test.describe("touch at 375 px", () => {
   test("in a dense scatter the first tap shows the point the second one writes", async ({
     page,
   }) => {
-    await page.goto("/cross-filter.html?doc=dense");
+    await visit(page, "/cross-filter.html?doc=dense");
     await expect(marks(page, "dense-scatter")).toHaveCount(12);
     await block(page, "dense-scatter").scrollIntoViewIfNeeded();
     const at = await centre(page, "dense-scatter", 2);
