@@ -39,6 +39,7 @@ import { checkFormatCombination, isSupportedUnit, type Format } from "./format.t
 import { compareSemver, isSemver } from "./semver.ts";
 import { colorSchemeSchema, paletteSchema, type DocumentTheme } from "./theme.ts";
 import { sanitizeTableSort } from "./sort.ts";
+import { validTimeZone } from "./time-zone.ts";
 import { opValueProblem } from "./compare.ts";
 import { checkTransform } from "./transform.ts";
 
@@ -848,19 +849,14 @@ function checkMetaSemantics(ctx: Ctx, meta: Meta): Meta {
       delete out.locale;
     }
   }
-  if (out.timezone !== undefined) {
-    try {
-      // oxlint-disable-next-line eslint/no-new -- the constructor throws a RangeError for an invalid value; constructing it is the check
-      new Intl.DateTimeFormat("en-US", { timeZone: out.timezone });
-    } catch {
-      report(
-        ctx,
-        "timezone_invalid",
-        ["meta", "timezone"],
-        `meta.timezone "${out.timezone}" is not a known IANA time zone; using UTC`,
-      );
-      delete out.timezone;
-    }
+  if (out.timezone !== undefined && validTimeZone(out.timezone) === undefined) {
+    report(
+      ctx,
+      "timezone_invalid",
+      ["meta", "timezone"],
+      `meta.timezone "${out.timezone}" is not a known IANA time zone; using UTC`,
+    );
+    delete out.timezone;
   }
   if (out.period !== undefined) {
     const { from, to } = out.period;

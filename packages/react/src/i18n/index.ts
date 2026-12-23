@@ -5,6 +5,7 @@
 //   - a cell that does not match its column type is shown as a dash (ADR 0002)
 //   - Intl instances are cached per createFormatters call (a table formats thousands of cells)
 import { isCellValueValid, type Column } from "@8sk-tty/distill-schema";
+import { DEFAULT_TIME_ZONE, validTimeZone } from "@8sk-tty/distill-schema/internal";
 import type { CreateFormatters, Messages } from "../internal/contracts.ts";
 import type { Format, Formatters } from "../types.ts";
 
@@ -314,7 +315,6 @@ export function interpolate(template: string, vars: Record<string, string | numb
 
 const DASH = "—";
 const DEFAULT_LOCALE = "en-US";
-const DEFAULT_TIME_ZONE = "UTC";
 
 type DateStyle = "full" | "long" | "medium" | "short";
 const DATE_STYLES: readonly string[] = ["full", "long", "medium", "short"];
@@ -334,17 +334,6 @@ function canonicalLocale(value: unknown): string | undefined {
       Intl.NumberFormat.supportedLocalesOf(canonical).length > 0 &&
       Intl.DateTimeFormat.supportedLocalesOf(canonical).length > 0;
     return supported ? canonical : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function validTimeZone(value: unknown): string | undefined {
-  if (typeof value !== "string" || value === "") return undefined;
-  try {
-    // oxlint-disable-next-line eslint/no-new -- the constructor throws a RangeError for an invalid value; constructing it is the check
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
-    return value;
   } catch {
     return undefined;
   }

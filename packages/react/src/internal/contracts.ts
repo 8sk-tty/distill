@@ -502,28 +502,7 @@ export interface DataRequest {
 
 export type UseDataset = (request: DataRequest | undefined) => DatasetState | undefined;
 
-/**
- * Equal filters give an equal string, whatever their object key order and the order of `in`
- * values; no filters give "".
- */
-export function filtersKey(filters: readonly ResolvedFilter[]): string {
-  if (filters.length === 0) return "";
-  return JSON.stringify(
-    filters.map((f) => [
-      f.id,
-      f.type,
-      f.conditions.map((c) => [
-        c.field,
-        c.op,
-        c.op === "range"
-          ? [c.value.gte ?? null, c.value.lt ?? null]
-          : c.op === "in"
-            ? c.value.map((v) => JSON.stringify(v)).sort()
-            : c.value,
-      ]),
-    ]),
-  );
-}
+export { filtersKey } from "@8sk-tty/distill-schema/internal";
 
 /**
  * Rows of a dataset for CSV export (ADR 0002 D-6); the data layer implements it. A ref dataset is
