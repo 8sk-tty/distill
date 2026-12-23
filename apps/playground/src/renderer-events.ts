@@ -33,6 +33,10 @@ const RENDERER_CODES = [
   "slide_template_ignored",
   "chart_adapter_error",
   "chart_option_unsupported",
+  "slot_error",
+  "initial_data_unused",
+  "url_not_allowed",
+  "url_handler_missing",
 ] as const satisfies readonly RendererDiagnosticCode[];
 const allRendererCodesListed: [
   Exclude<RendererDiagnosticCode, (typeof RENDERER_CODES)[number]>,

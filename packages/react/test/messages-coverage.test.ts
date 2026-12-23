@@ -107,6 +107,8 @@ const M4_KEYS = [
   "heatmapNoValue",
 ];
 
+const M5_KEYS = ["crossFilterApplied"];
+
 /** Placeholders each template must carry (the renderer fills these). */
 const PLACEHOLDERS: Record<string, string[]> = {
   legendToggle: ["name"],
@@ -120,6 +122,7 @@ const PLACEHOLDERS: Record<string, string[]> = {
   slideLabelUntitled: ["n", "total"],
   slideAnnouncement: ["n", "title", "total"],
   pagePreviewPage: ["n"],
+  crossFilterApplied: ["label", "value"],
 };
 
 describe("messages coverage", () => {
@@ -164,6 +167,10 @@ describe("messages coverage", () => {
 
   test("the M4 keys exist in the interface", () => {
     for (const key of M4_KEYS) expect(keys, key).toContain(key);
+  });
+
+  test("the M5 keys exist in the interface", () => {
+    for (const key of M5_KEYS) expect(keys, key).toContain(key);
   });
 
   test("templates carry the placeholders the renderer will fill", () => {

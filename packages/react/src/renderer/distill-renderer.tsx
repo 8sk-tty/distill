@@ -26,17 +26,20 @@ import { useTier } from "../layout/index.ts";
 import { useBrowserPrintSnapshot } from "../print/fallback/index.ts";
 import { usePrintingMarker, usePrintPipeline } from "../print/pipeline/seams.ts";
 import type {
+  BlockClickEvent,
   BlockDefinition,
   BlockEdit,
   CursorResolver,
   DistillErrorEvent,
   DistillHandle,
   DistillRendererProps,
+  DistillSlots,
   DistillState,
   FilterValue,
   RendererDiagnostic,
   Resolver,
   SortSpec,
+  UrlRequest,
 } from "../types.ts";
 import { UiMessagesProvider } from "../ui/index.tsx";
 import { VERSION } from "../version.ts";
@@ -81,11 +84,15 @@ import {
   resolveControlledState,
   sanitizeStateExtras,
 } from "./state.ts";
+import { BlockClickContext } from "./block-click.ts";
+import { UrlAccessContext } from "./dataset-unavailable.ts";
+import { SlotsContext } from "./slots.tsx";
 
 const NO_BLOCKS: readonly BlockDefinition[] = [];
 const NO_RESOLVERS: Record<string, Resolver> = {};
 const NO_CURSOR_RESOLVERS: Record<string, CursorResolver> = {};
 const NO_ORIGINS: readonly string[] = [];
+const NO_URLS: readonly string[] = [];
 const NO_DATASETS = {};
 
 /** R1 / rev 3 M5: keeps the previous identity while the value is equal (compared by value). */
@@ -136,6 +143,36 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     // The host's handler is read through `latest`; only whether there is one is a context value.
     const hasBlockEditHandler = props.onBlockEdit !== undefined;
     const onBlockEdit = useCallback((edit: BlockEdit) => latest.current.onBlockEdit?.(edit), []);
+    // v0.5 (M5). Handlers follow the same rule as `onBlockEdit`; `slots` counts by its components.
+    const hasBlockClickHandler = props.onBlockClick !== undefined;
+    const onBlockClick = useCallback(
+      (event: BlockClickEvent) => latest.current.onBlockClick?.(event),
+      [],
+    );
+    const hasUrlHandler = props.urlHandler !== undefined;
+    const urlHandler = useCallback(async (request: UrlRequest) => {
+      const handler = latest.current.urlHandler;
+      if (!handler) throw new Error("urlHandler was removed");
+      return handler(request);
+    }, []);
+    const allowedUrls = useStableValue(props.allowedUrls ?? NO_URLS);
+    const urlAccess = useMemo(
+      () => ({ hasHandler: hasUrlHandler, allowedUrls }),
+      [hasUrlHandler, allowedUrls],
+    );
+    const { blockHeader, blockLoading, blockEmpty, blockError } = props.slots ?? {};
+    const slots = useMemo<DistillSlots | undefined>(
+      () =>
+        blockHeader || blockLoading || blockEmpty || blockError
+          ? {
+              ...(blockHeader && { blockHeader }),
+              ...(blockLoading && { blockLoading }),
+              ...(blockEmpty && { blockEmpty }),
+              ...(blockError && { blockError }),
+            }
+          : undefined,
+      [blockHeader, blockLoading, blockEmpty, blockError],
+    );
 
     const registry = useMemo(() => createRegistry(blocks), [blocks]);
     const result = useMemo(
@@ -547,6 +584,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           datasets: doc?.datasets ?? NO_DATASETS,
           resolvers: resolversRef.current,
           cursorResolvers: cursorResolversRef.current,
+          initialData: props.initialData,
+          urlHandler: hasUrlHandler ? urlHandler : undefined,
+          allowedUrls,
           onResolverError,
           report,
         }}
@@ -570,7 +610,14 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           ...rootAttributes({ dir, density, scheme }),
         }}
       >
-        <UiMessagesProvider value={uiMessages}>{tree}</UiMessagesProvider>
+        <UiMessagesProvider value={uiMessages}>
+          {/* Always mounted, so giving a prop later does not remount the tree. */}
+          <SlotsContext.Provider value={slots}>
+            <BlockClickContext.Provider value={hasBlockClickHandler ? onBlockClick : undefined}>
+              <UrlAccessContext.Provider value={urlAccess}>{tree}</UrlAccessContext.Provider>
+            </BlockClickContext.Provider>
+          </SlotsContext.Provider>
+        </UiMessagesProvider>
       </div>
     );
   },

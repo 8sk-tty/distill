@@ -2,7 +2,7 @@
 export interface BoundaryState {
   failed: boolean;
   error: unknown;
-  /** Changes with the document: a new document gives a failed block another chance. */
+  /** The last `resetKey` prop: a new value gives a failed subtree another chance. */
   resetKey: unknown;
 }
 

@@ -7,7 +7,7 @@ import {
 } from "./boundary-state.ts";
 
 interface Props {
-  /** Changes with the document: a new document gives a failed block another chance. */
+  /** A new value gives a failed subtree another chance: a block's is the document version. */
   resetKey: unknown;
   /** Called from `componentDidCatch`. Deduplication is the renderer's job (one guard for both trees). */
   onCatch(error: unknown): void;

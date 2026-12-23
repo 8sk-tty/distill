@@ -1,6 +1,7 @@
 /**
  * The frame every node goes through. Order (contracts.ts): visibility → error boundary →
- * capability checks → data (`useDataset`) → readiness (`useBlockSettle`) → block / Fallback.
+ * capability checks → dataset availability → data (`useDataset`) → readiness (`useBlockSettle`)
+ * → block / Fallback.
  * Each step that owns hooks is its own component, so a node that stops early (unsupported,
  * missing resolver) never mounts the components below it.
  */
@@ -32,6 +33,7 @@ import { BlockBoundary } from "./block-boundary.tsx";
 import { useBlockOverlay } from "./block-overlay.tsx";
 import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
+import { datasetUnavailable, UrlAccessContext } from "./dataset-unavailable.ts";
 import { useChartSupports } from "../blocks/chart/registry.ts";
 import { nodeFallback } from "./diagnostics.ts";
 import { BlockEnvironmentContext } from "./environment.ts";
@@ -66,7 +68,7 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
     );
   }
   // R3: callers filter with visibleNodes() before creating a frame; this only guards a stray call.
-  if (visibleNodes([node], ctx.mode, ctx.tier).length === 0) return null;
+  if (visibleNodes([node], ctx.mode, ctx.tier, ctx.state.filters).length === 0) return null;
   return (
     <BlockBoundary
       resetKey={internals.documentVersion}
@@ -123,6 +125,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const messages = ctx.messages;
   const b = node.block;
   const supports = useChartSupports();
+  const urlAccess = useContext(UrlAccessContext);
   const fb = nodeFallback(ctx.document, node, ctx.registry.custom, supports);
   if (fb?.kind === "unsupported")
     return (
@@ -168,6 +171,27 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
           onShown={() =>
             ctx.report(missingResolverDiagnostic(b, missing.datasetKey, missing.sourceKey))
           }
+        />
+      </BreakTarget>
+    );
+  }
+  const unavailable = datasetUnavailable({
+    document: ctx.document,
+    block: b,
+    access: urlAccess,
+    messages,
+  });
+  if (unavailable) {
+    return (
+      <BreakTarget path={node.path} blockId={b.id}>
+        <SettlingFallback
+          settleKey={node.path}
+          kind={unavailable.kind}
+          title={b.title}
+          message={unavailable.message}
+          blockId={b.id}
+          shownKey={internals.documentVersion}
+          onShown={() => ctx.report(unavailable.diagnostic)}
         />
       </BreakTarget>
     );
@@ -265,8 +289,8 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   );
   // oxlint-enable react/exhaustive-deps
   const children = useMemo(
-    () => visibleNodes(node.children, ctx.mode, ctx.tier),
-    [node, ctx.mode, ctx.tier],
+    () => visibleNodes(node.children, ctx.mode, ctx.tier, ctx.state.filters),
+    [node, ctx.mode, ctx.tier, ctx.state.filters],
   );
 
   let content;
@@ -277,7 +301,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
         {...props}
         childNodes={children}
         renderChild={(n: BlockNode, w: SpanWidth) =>
-          visibleNodes([n], ctx.mode, ctx.tier).length > 0 ? (
+          visibleNodes([n], ctx.mode, ctx.tier, ctx.state.filters).length > 0 ? (
             <BlockFrame key={n.path} node={n} width={w} />
           ) : null
         }
@@ -291,7 +315,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
         node={node}
         childNodes={children}
         renderChild={(n: BlockNode, w: SpanWidth) =>
-          visibleNodes([n], ctx.mode, ctx.tier).length > 0 ? (
+          visibleNodes([n], ctx.mode, ctx.tier, ctx.state.filters).length > 0 ? (
             <BlockFrame key={n.path} node={n} width={w} />
           ) : null
         }
