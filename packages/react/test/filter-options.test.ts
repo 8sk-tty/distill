@@ -121,7 +121,7 @@ describe("the helper", () => {
 });
 
 describe("filters the bar shows", () => {
-  test("not the ones whose bindings are all url datasets", () => {
+  test("also the ones whose bindings are all url datasets", () => {
     const url: Filter = { ...select([["remote", "a"]]), id: "url" };
     const mixed: Filter = {
       ...select([
@@ -130,6 +130,6 @@ describe("filters the bar shows", () => {
       ]),
       id: "mixed",
     };
-    expect(barFilters(documentWith([url, mixed])).map((f) => f.id)).toEqual(["mixed"]);
+    expect(barFilters(documentWith([url, mixed])).map((f) => f.id)).toEqual(["url", "mixed"]);
   });
 });

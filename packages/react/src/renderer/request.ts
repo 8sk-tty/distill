@@ -1,6 +1,6 @@
 /** Pure builders of the frame: data request, missing-resolver detection, readiness inputs. */
 import type { Block, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
-import { blockFilters } from "@8sk-tty/distill-schema/internal";
+import { blockFilters } from "../data/filtered.ts";
 import { resolveEffectiveSort } from "../data/sort.ts";
 import { DEFAULT_PRINT_MAX_ROWS } from "../internal/constants.ts";
 import {
@@ -44,7 +44,7 @@ export function buildDataRequest(input: {
   const b = input.node.block;
   if (b.dataset === undefined) return undefined;
   const ds = datasetOf(input.document, b.dataset);
-  const columns = ds && (ds.type === "inline" || ds.type === "ref") ? ds.columns : [];
+  const columns = ds?.columns ?? [];
   const { prefix, user } = resolveEffectiveSort(b, columns, input.state.sort[b.id], ds?.type);
   const request: DataRequest = {
     blockId: b.id,

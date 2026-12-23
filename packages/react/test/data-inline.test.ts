@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Row } from "@8sk-tty/distill-schema";
 import type { InlineDatasetState, PrintDatasetState } from "../src/types.ts";
-import { harness, inlineEntry, ok, request } from "./data-helpers.ts";
+import { harness, inlineEntry, request } from "./data-helpers.ts";
 
 const ROWS: Row[] = [
   { id: "a", n: 3, day: "2024-03-01" },
@@ -112,16 +112,14 @@ describe("inline datasets on screen", () => {
     expect((c.read() as InlineDatasetState).rows.map((r) => r.id)).toEqual(["a", "z", "ä"]);
   });
 
-  test("missing, invalid and url datasets give undefined", () => {
+  test("missing and invalid datasets give undefined", () => {
     const h = harness({
       datasets: {
         bad: { status: "invalid", reason: "dataset_invalid", message: "x" },
-        url: ok({ type: "url" } as never),
       },
     });
     expect(h.store.createConsumer(request({ datasetKey: "nope" })).read()).toBeUndefined();
     expect(h.store.createConsumer(request({ datasetKey: "bad" })).read()).toBeUndefined();
-    expect(h.store.createConsumer(request({ datasetKey: "url" })).read()).toBeUndefined();
   });
 });
 
