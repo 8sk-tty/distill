@@ -7,7 +7,7 @@ import {
   CHART_HEIGHT_PX,
   FALLBACK_HEIGHT_PX,
   GAP_PX,
-  TABLE_OMITTED_PX,
+  SMALL_LINE_PX,
 } from "../src/slides/plan/constants.ts";
 import { planSlides, type PlanInput, type SlidePlan } from "../src/slides/plan/index.ts";
 import { replicaPlotWidth } from "../src/slides/slide.tsx";
@@ -198,7 +198,7 @@ describe("`max`", () => {
     ]);
     expect(repeatItems(result).map((i) => i.height)).toEqual([
       250 * 2 + GAP_PX,
-      250 + TABLE_OMITTED_PX,
+      250 + GAP_PX + SMALL_LINE_PX,
     ]);
   });
 
@@ -209,6 +209,41 @@ describe("`max`", () => {
       [1, 2, true],
     ]);
   });
+});
+
+// The view's numbers (blocks/repeat/index.tsx): a 22 px title line and a 16 px gap under it, 16 px between
+// replica rows, a 20 px omitted line with a 16 px gap above it, and no description.
+describe("the title of a repeat", () => {
+  const height = (extra: Raw) =>
+    repeatItems(plan([{ ...repeat(tall(100), { values: ["East"] }), ...extra }]))[0]!.height;
+
+  test("adds its line and the gap under it", () => {
+    expect(height({ title: "Regions" })).toBe(100 + 22 + GAP_PX);
+  });
+
+  test("adds every line it wraps to", () => {
+    const title = "A long title of a repeat that cannot be drawn on one line ".repeat(2).trim();
+    expect(height({ title })).toBe(100 + 22 * 2 + GAP_PX);
+  });
+
+  test("adds nothing when it is blank", () => {
+    expect(height({ title: "  " })).toBe(100);
+  });
+
+  test("is counted on every part, and the omitted line on the last", () => {
+    const result = plan([
+      { ...repeat(tall(200), { columns: 1, max: 3 }), title: "Regions" } as Raw,
+    ]);
+    expect(repeatItems(result).map((i) => i.height)).toEqual([
+      22 + GAP_PX + 200 * 2 + GAP_PX,
+      22 + GAP_PX + 200 + GAP_PX + SMALL_LINE_PX,
+    ]);
+  });
+});
+
+test("the description of a repeat is not drawn, so it takes no room", () => {
+  const block = { ...repeat(tall(100), { values: ["East"] }), description: "About" };
+  expect(repeatItems(plan([block]))[0]!.height).toBe(100);
 });
 
 describe("a url dataset without values", () => {

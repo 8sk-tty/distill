@@ -1,6 +1,7 @@
 // A `repeat` on slides (m6.md 3.2): it continues on the next slide at replica row boundaries, and no
 // replica is cut by the slide body, on the screen and in slide print.
 import { expect, test, type Page } from "@playwright/test";
+import { PLANS, refRepeat } from "../fixtures/repeat.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 const DOC_PATH = "/e2e-fixtures/slides-repeat.json";
@@ -219,6 +220,25 @@ test("replica charts with legends of different heights are drawn without an upda
   await expect(
     page.locator(`${SLIDE} [data-distill-block^="pies#"] svg.recharts-surface`).first(),
   ).toBeAttached();
+  await page.waitForTimeout(800); // PROBE
+  console.log(
+    JSON.stringify(
+      await page.locator(`${SLIDE} [data-distill-block^="pies#"]`).evaluateAll((fs) =>
+        fs.map((f) => {
+          const e = f as HTMLElement;
+          const pl = e.querySelector<HTMLElement>("[data-distill-chart-plot]");
+          const lg = e.querySelector<HTMLElement>("[data-distill-chart-legend]");
+          return [
+            e.offsetWidth,
+            e.offsetHeight,
+            pl?.offsetHeight,
+            lg?.offsetHeight,
+            lg?.children.length,
+          ];
+        }),
+      ),
+    ),
+  ); // PROBE
   // long enough for a loop to reach React's update limit
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
@@ -273,3 +293,147 @@ test("a repeat drawn as one fallback card takes one slide", async ({ page }) => 
   await open(page, { noResolvers: "1", target: "print" }, docOf(table, datasets));
   await expect(page.locator(SLIDE)).toHaveCount(1);
 });
+
+/** The mock `urlHandler` of the e2e page answers 12 rows, a store each. */
+const URL_DATASETS = {
+  sales: {
+    type: "url",
+    url: "https://example.com/sales.json",
+    columns: DOC.datasets.sales.columns,
+  },
+};
+const URL_REPLICAS = 12;
+
+const errorCodes = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as { __distill: { events: { code: string }[] } }).__distill.events.map(
+      (event) => event.code,
+    ),
+  );
+
+const urlIds = (repeatId: string) =>
+  Array.from({ length: URL_REPLICAS }, (_, i) => `${repeatId}#${i + 1}`);
+
+for (const [name, template] of [
+  ["charts", BAR],
+  ["tables", { id: "t", type: "table", props: {} }],
+] as const) {
+  test(`a url repeat of ${name} without values is planned again once its rows arrive`, async ({
+    page,
+  }) => {
+    const doc = docOf(repeat("own", template), URL_DATASETS);
+    await open(page, {}, doc);
+    const slides = (await walk(page, '[data-distill-block^="own#"]')).filter((s) => s.length > 0);
+    expect(slides.flat().map((r) => r.id)).toEqual(urlIds("own"));
+    expectWhole(slides.flat());
+    expect(await errorCodes(page)).not.toContain("slide_block_overflow");
+    await open(page, { target: "print" }, doc);
+    await expect(page.locator(`${SLIDE} [data-distill-block^="own#"]`)).toHaveCount(URL_REPLICAS);
+    expectWhole(await readReplicas(page, '[data-distill-block^="own#"]'));
+    expect(await errorCodes(page)).not.toContain("slide_block_overflow");
+  });
+}
+
+for (const [name, values, count] of [
+  ["without values", undefined, URL_REPLICAS],
+  ["with values", ["Store 1", "Store 2"], 2],
+] as const) {
+  test(`custom replicas of a url repeat ${name} are measured once its rows are in`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      (window as { __distillLateMs?: number }).__distillLateMs = 100;
+    });
+    const custom = repeat("own", { id: "x", type: "custom", name: "e2e-slow-settles", props: {} });
+    if (values) Object.assign(custom.props, { values });
+    await open(page, {}, docOf(custom, URL_DATASETS));
+    const slides = (await walk(page, '[data-distill-block^="own#"]')).filter((s) => s.length > 0);
+    // Two 400 px blocks are higher than a slide body.
+    expect(slides.map((s) => s.map((r) => r.id))).toEqual(
+      urlIds("own")
+        .slice(0, count)
+        .map((id) => [id]),
+    );
+    for (const replica of slides.flat()) {
+      expect(replica.past, replica.id).toBeLessThanOrEqual(0.5);
+      expect(replica.height, replica.id).toBeGreaterThanOrEqual(400);
+    }
+  });
+}
+
+test("a ref repeat draws every replica whole, on screen and in slide print", async ({ page }) => {
+  const ROWS = '[data-distill-block^="by-plan#"]';
+  await open(page, { rows: "8" }, refRepeat);
+  const slides = (await walk(page, ROWS)).filter((s) => s.length > 0);
+  expect(slides.flat().map((r) => r.id)).toEqual(PLANS.map((_, i) => `by-plan#${i + 1}`));
+  expectWhole(slides.flat());
+  await open(page, { rows: "8", target: "print" }, refRepeat);
+  await expect(page.locator(`${SLIDE} ${ROWS}`)).toHaveCount(PLANS.length);
+  expectWhole(await readReplicas(page, ROWS));
+  expect(await errorCodes(page)).not.toContain("slide_block_overflow");
+});
+
+test("three columns put three replicas in one row, planned as one row", async ({ page }) => {
+  const charts = repeat("charts", BAR);
+  Object.assign(charts.props, { columns: 3 });
+  await open(page, {}, docOf(charts));
+  const slides = (await walk(page, CHART_REPLICA)).filter((s) => s.length > 0);
+  const all = ids("charts");
+  // Two rows of cards are higher than a slide body.
+  expect(slides.map((s) => s.map((r) => r.id))).toEqual([all.slice(0, 3), all.slice(3)]);
+  expectWhole(slides.flat());
+});
+
+/** The height and place of the repeat's own frame on each part, and the text of its title and note. */
+const readParts = (page: Page) =>
+  page.locator(`${SLIDE} [data-distill-block="charts"]`).evaluateAll((frames) =>
+    frames.map((frame) => {
+      let body = frame.parentElement!;
+      while (getComputedStyle(body).overflow !== "hidden" || !body.style.height)
+        body = body.parentElement!;
+      const scale = body.getBoundingClientRect().height / body.offsetHeight;
+      return {
+        height: (frame as HTMLElement).offsetHeight,
+        past: (frame.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom) / scale,
+        title: frame.querySelector("h2, h3, h4")?.textContent ?? null,
+        note: /\d+ more rows|他 \d+ 件/.test(frame.textContent!),
+      };
+    }),
+  );
+
+for (const [name, title, head] of [
+  ["a title", "Stores", 38],
+  ["a title of two lines", "A long title of a repeat that does not fit on one line ".repeat(4), 60],
+] as const) {
+  test(`${name} is counted on every part, the omitted note on the last`, async ({ page }) => {
+    const charts = { ...repeat("charts", BAR), title };
+    Object.assign(charts.props, { max: 2 });
+    await open(page, { target: "print" }, docOf(charts));
+    const parts = await readParts(page);
+    expect(parts.map((p) => p.note)).toEqual([false, true]);
+    expect(parts.map((p) => p.title?.trim())).toEqual([title.trim(), title.trim()]);
+    for (const part of parts) expect(part.past).toBeLessThanOrEqual(0.5);
+    // the omitted note is 20 px with a 16 px gap above it
+    for (const [i, expected] of [head + 320, head + 320 + 36].entries())
+      expect(
+        Math.abs(parts[i]!.height - expected),
+        `part ${i + 1} is ${parts[i]!.height}px`,
+      ).toBeLessThanOrEqual(1);
+  });
+}
+
+for (const [name, template, extra] of [
+  ["charts", BAR, {}],
+  // no title over the charts: a chart under the 200 px header leaves no room for one
+  ["tables", { id: "t", type: "table", props: {} }, { title: "Stores" }],
+] as const) {
+  test(`a taller blockHeader slot is planned for a repeat of ${name}`, async ({ page }) => {
+    const doc = docOf({ ...repeat("own", template), ...extra });
+    await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: doc }));
+    await page.goto(`/slides-gaps.html?${new URLSearchParams({ doc: DOC_PATH, header: "tall" })}`);
+    await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+    const slides = (await walk(page, '[data-distill-block^="own#"]')).filter((s) => s.length > 0);
+    expect(slides.flat().map((r) => r.id)).toEqual(ids("own"));
+    expectWhole(slides.flat());
+  });
+}

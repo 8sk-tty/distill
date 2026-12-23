@@ -12,8 +12,11 @@ import {
   HEADING_FONT_PX,
   HEADING_LINE_PX,
   HEADING_PX,
+  SMALL_LINE_PX,
   TABLE_OMITTED_PX,
   TABLE_TOOLBAR_PX,
+  TITLE_FONT_PX,
+  TITLE_LINE_PX,
   SWITCH_CONTROL_PX,
 } from "./constants.ts";
 import { presentText } from "../../blocks/present-text.ts";
@@ -289,9 +292,9 @@ export interface RepeatLayout {
   columns: number;
   /** The height of each row of replicas. */
   rows: number[];
-  /** The repeat's own title and description, drawn on every part. */
+  /** The repeat's title and the gap under it, drawn on every part. Its description is not drawn. */
   head: number;
-  /** The omitted line under the last row. */
+  /** The omitted line under the last row, and the gap above it. */
   omitted: number;
   /** The repeat's own source and footnote, drawn on every part. */
   notes: number;
@@ -343,10 +346,17 @@ export function repeatLayout(
     replicas,
     columns,
     rows,
-    head: titleHeight(block, width) + descriptionHeight(block, width),
-    omitted: expansion.omitted > 0 ? TABLE_OMITTED_PX : 0,
+    head: repeatTitleHeight(block.title, width),
+    omitted: expansion.omitted > 0 ? GAP_PX + SMALL_LINE_PX : 0,
     notes: notesHeight(block, width),
   };
+}
+
+/** The title as `blocks/repeat` draws it: its wrapped lines and the gap to the replicas. */
+function repeatTitleHeight(title: string | undefined, width: number): number {
+  const text = presentText(title);
+  if (text === undefined) return 0;
+  return textHeight([text], width, TITLE_FONT_PX, TITLE_LINE_PX) + GAP_PX;
 }
 
 /** The height of the part of a repeat that draws the replica rows `[start, end)`. */

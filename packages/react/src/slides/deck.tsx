@@ -77,16 +77,24 @@ function useFontsEpoch(): number {
 
 type Datasets = ReturnType<typeof useRenderContext>["document"]["datasets"];
 
-/** A measured block must not fetch: no resolver or url data, no images. */
-export function measurable(node: BlockNode, datasets: Datasets): boolean {
+/**
+ * A measured block must not fetch: no resolver data, no url data but that of `fetched` (the datasets
+ * whose rows the deck already has, which the store does not ask for again), no images.
+ */
+export function measurable(
+  node: BlockNode,
+  datasets: Datasets,
+  fetched?: { has(dataset: string): boolean },
+): boolean {
   if (node.status !== "ok") return true;
   const { block } = node;
   if (block.type === "image") return false;
   if ("dataset" in block && typeof block.dataset === "string") {
     const entry = datasets[block.dataset];
-    if (entry?.status === "ok" && entry.dataset.type !== "inline") return false;
+    if (entry?.status === "ok" && entry.dataset.type !== "inline" && !fetched?.has(block.dataset))
+      return false;
   }
-  return node.children.every((child) => measurable(child, datasets));
+  return node.children.every((child) => measurable(child, datasets, fetched));
 }
 
 /** The parts of the state the blocks of a subtree read. */
@@ -176,7 +184,7 @@ export function SlidesDeck(): ReactNode {
     csvExport,
     fonts,
     [...facts],
-    // How many replicas a `url` repeat has; a dataset's rows do not change once they are here.
+    // The `url` rows that have arrived, for the replicas; they do not change once they are here.
     [...rows].map(([id, all]) => [id, all.length]),
     // What decides whether a chart or table is a bare fallback.
     [...internals.resolverKeys],
@@ -318,7 +326,7 @@ export function SlidesDeck(): ReactNode {
         ? {
             measure: {
               block: (node: BlockNode, width: number, replica?: MeasureReplica) =>
-                measurable(node, document.datasets)
+                measurable(node, document.datasets, replica && rows)
                   ? read("block", node, width, replica)
                   : undefined,
               heading: (node: OkBlockNode, width: number) => read("heading", node, width),

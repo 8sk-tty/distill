@@ -1,6 +1,7 @@
 // The pre-plan fetch (m4.md 3.1): every table the deck shows is read before it is planned, because the
-// number of its slides depends on its rows. A `repeat` of tables has one table per replica, and a
-// `url` repeat without `values` needs the dataset's rows before its replicas are known.
+// number of its slides depends on its rows. A `repeat` of tables has one table per replica. A `url`
+// repeat needs the dataset's rows too: without `values` they give its replicas, and a replica that is
+// neither a chart nor a table is measured over them.
 import type { BlockNode, OkBlockNode, Row } from "@8sk-tty/distill-schema";
 import { replicaState } from "@8sk-tty/distill-schema/internal";
 import { useContext } from "react";
@@ -50,7 +51,7 @@ export function useSlideTables(
   settled: boolean;
   facts: ReadonlyMap<string, TableFacts>;
   unread: ReadonlySet<string>;
-  /** All rows of the `url` datasets whose repeats take their values from them, once arrived. */
+  /** All rows of the `url` datasets whose repeats need them before the plan, once arrived. */
   rows: ReadonlyMap<string, readonly Row[]>;
 } {
   const { document, state, messages } = ctx;
@@ -66,7 +67,10 @@ export function useSlideTables(
 
   const valueRequests = new Map<string, DataRequest>();
   for (const { block, ...node } of blocks) {
-    if (block.type !== "repeat" || block.props.values !== undefined) continue;
+    if (block.type !== "repeat") continue;
+    const { values: listed, template } = block.props;
+    // Listed values and a template of a planned height: the plan needs no rows of the dataset.
+    if (listed !== undefined && (template.type === "chart" || template.type === "table")) continue;
     const key = block.dataset!;
     const entry = document.datasets[key];
     if (entry?.status !== "ok" || entry.dataset.type !== "url" || valueRequests.has(key)) continue;

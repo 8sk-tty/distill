@@ -91,10 +91,21 @@ function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
 /** The block of a request, a replica inside its scope. */
 function Measured({ request }: { request: MeasureRequest }): ReactNode {
   const { node, width, replica } = request;
+  const { document, formatters } = useRenderContext();
   const frame = (drawn: BlockNode) => (
     <BlockFrame node={drawn} width={{ kind: "grid", span: spanFor(width) }} />
   );
-  return replica ? <ReplicaProvider {...replica}>{frame}</ReplicaProvider> : frame(node);
+  if (!replica) return frame(node);
+  // The replica's title as the repeat's view writes it: the value formatted as its column.
+  const { dataset } = replica.repeat.block as { dataset?: string };
+  const entry = document.datasets[dataset!];
+  const column =
+    entry?.status === "ok" ? entry.dataset.columns.find((c) => c.key === replica.by) : undefined;
+  return (
+    <ReplicaProvider {...replica} title={formatters.cell(replica.replica.value, column!)}>
+      {frame}
+    </ReplicaProvider>
+  );
 }
 
 /** Whether the block is, or holds, a custom block: its height may arrive after it mounts. */
