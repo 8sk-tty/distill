@@ -251,6 +251,7 @@ export function App() {
                       mode={mode}
                       resolvers={resolvers}
                       cursorResolvers={cursorResolvers}
+                      showClaimWarnings
                       {...urlProps}
                       onError={onError}
                     />
