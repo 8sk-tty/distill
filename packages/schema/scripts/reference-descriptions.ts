@@ -126,11 +126,14 @@ function block(
   common: Texts = {},
 ): Texts {
   return kind(type, text, (at) => ({
-    ...fields(`${at}/properties/when/items`, {
-      filter: "見るフィルタの `id`",
-      op: "条件。`set` は空でない値がある、`unset` は値が無いか空、`eq` はその値と等しい（`multi_select` はその値を含む）、`in` は配列のどれか（`multi_select` は選んだ値のどれかが配列に含まれる）。`date_range` と `search` には `set` と `unset` だけを使える。知らない値は `when` 全体を無視して `unknown_value` を出す",
-      value: "`eq` は文字列、`in` は 1〜50 個の文字列の配列。`set` と `unset` には書かない",
-    }),
+    // `repeat.props.template` accepts anything as `when` (it is not used), so it has no items.
+    ...(at.includes("/properties/template/")
+      ? {}
+      : fields(`${at}/properties/when/items`, {
+          filter: "見るフィルタの `id`",
+          op: "条件。`set` は空でない値がある、`unset` は値が無いか空、`eq` はその値と等しい（`multi_select` はその値を含む）、`in` は配列のどれか（`multi_select` は選んだ値のどれかが配列に含まれる）。`date_range` と `search` には `set` と `unset` だけを使える。知らない値は `when` 全体を無視して `unknown_value` を出す",
+          value: "`eq` は文字列、`in` は 1〜50 個の文字列の配列。`set` と `unset` には書かない",
+        })),
     ...fields(at, {
       when: 'このブロックを表示する条件（1〜8 個で、すべて満たすときに表示）。フィルタが無い、`op` と `value` の形が合わないなどの場合は、`when` 全体を無視してブロックを表示し、`when_invalid` を出す（厳格モードではエラー）。見せ方の切り替えで、認可ではない（隠れたブロックの中身も JSON に入っている）。v0.4 以前の Renderer は無視して表示するので、使う文書には `minRenderer: "0.5.0"` を勧める',
       id: "ブロックの id。文書内で一意にする。重複すると、同じ id のブロックはどれも代替表示になる（root だけは代替表示にせず、重複を知らせる）",
@@ -520,6 +523,18 @@ export const descriptions: Readonly<Texts> = {
             "文章の出どころ。`ai` は AI が書いたまま、`reviewed` は人が確認した、`edited` は人が直した。省略時は `ai`",
           original:
             "人が直す前の AI の文章。`reviewStatus` が `edited` のときの記録で、画面には出さない。文字数の合計が 20,000 を超えると、取り除いて警告する（厳格モードではエラー）",
+          claims:
+            "文章に書いた数値を、データと照らし合わせる一覧（50 件まで）。結果は診断だけで、表示は変えない。1 件でも形が誤っていると `claims` ごと取り除いて警告する（厳格モードではエラー）。`insightSchema` には含まない",
+        }),
+        ...fields(`${at}/properties/props/properties/claims/items`, {
+          text: "文章のどの数値かのメモ（1〜200 文字）。照合には使わない",
+          dataset:
+            "照らし合わせるデータセット（`datasets` のキー）。`inline` は読み込み時、`url` は取得後に比べる。`ref` は比べられず `claim_unverifiable` になる",
+          where:
+            "行を選ぶ条件（列の `key` と値、1〜10 個）。すべて一致する行が、ちょうど 1 行でなければ `claim_row_not_found`",
+          field: "比べる number の列の `key`",
+          value: "文章に書いた数値",
+          tolerance: "許容する差の絶対値。既定 0",
         }),
         ...fields(`${at}/properties/props/properties/refs/items`, {
           blockId: "根拠にしたブロックの `id`",
@@ -544,6 +559,22 @@ export const descriptions: Readonly<Texts> = {
         ...fields(list("concerns"), { text: "懸念点の文章" }),
       };
     },
+  ),
+
+  ...block(
+    "repeat",
+    "同じグラフや表を、ある列の値ごとに並べるブロック。`props.template` に繰り返すブロックを 1 つ書く。子のブロックは持たない。",
+    (at) =>
+      props(at, {
+        by: "値ごとに分ける列の `key`（string・number・boolean・date の列）",
+        template:
+          "繰り返すブロック（`chart`・`table`・`custom`）。`dataset`（repeat のものを使う）・`title`・`when` は書いても使わない。`ref` のデータセットでは `table` だけ",
+        values:
+          "繰り返す値（1〜100 件）。書いた順に並べる。列の型に合う値を書く。`ref` のデータセットでは必須（boolean は使えない）。省略時は行に出てくる順（`null` は除く）",
+        max: "並べる数の上限。既定 24",
+        columns: "1 行に並べる数。既定 3",
+      }),
+    { dataset: "繰り返しのもとになるデータセット（`datasets` のキー）" },
   ),
 
   ...block("markdown", "markdown の文章を表示するブロック。", (at) =>

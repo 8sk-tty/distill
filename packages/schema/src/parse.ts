@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { totalValueSchema } from "./blocks/props.ts";
+import { checkClaims } from "./claims.ts";
 import {
   BLOCK_TYPES,
   CONTAINER_TYPES,
@@ -7,6 +8,8 @@ import {
   ROOT_TYPES,
   type Block,
   type BlockType,
+  type RepeatBlock,
+  type RepeatTemplate,
   type SchemaBlockDefinition,
   type WhenCondition,
 } from "./blocks/schemas.ts";
@@ -89,6 +92,12 @@ export type DiagnosticCode =
   | "chart_option_ignored"
   // semantic (M5): a `crossFilter` or `when` that cannot work is dropped; the block stays
   | "cross_filter_invalid"
+  | "repeat_invalid"
+  | "filter_id_reserved"
+  | "claim_mismatch"
+  | "claim_row_not_found"
+  | "claim_invalid"
+  | "claim_unverifiable"
   | "when_invalid"
   // semantic (M4): the same, for the chart types and sparklines of v0.4
   | "chart_props_invalid"
@@ -252,6 +261,12 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "sparkline_invalid",
   "cross_filter_invalid",
   "when_invalid",
+  "repeat_invalid",
+  "filter_id_reserved",
+  "claim_mismatch",
+  "claim_row_not_found",
+  "claim_invalid",
+  "claim_unverifiable",
 ]);
 
 /**
@@ -284,6 +299,12 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "sparkline_invalid",
   "cross_filter_invalid",
   "when_invalid",
+  "repeat_invalid",
+  "filter_id_reserved",
+  "claim_mismatch",
+  "claim_row_not_found",
+  "claim_invalid",
+  "claim_unverifiable",
 ]);
 
 function report(
@@ -489,7 +510,8 @@ type RepairMode =
   | "section"
   | "table"
   | "chart"
-  | "kpi";
+  | "kpi"
+  | "insight";
 
 /** A container's own optional fields that can be dropped without losing the container. */
 const CONTAINER_DROPPABLE = new Set([
@@ -511,10 +533,12 @@ const CONTAINER_DROPPABLE = new Set([
  * A v0.3 display option costs only itself (a table's `groupBy`, `rowDetail`, one conditional
  * format; a chart's `axes`, `referenceLines`, `annotations`, `percentField`, `centerValue`, `alt`,
  * a series' `type` and `axis`; a KPI item's `target` and `sparkline`). The options that already
- * existed in v0.2 keep falling back.
+ * existed in v0.2 keep falling back. An insight drops its `claims` as a whole (v0.6).
  */
 function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
   if (mode === "none") return undefined;
+  if (mode === "insight" && path[0] === "props" && path[1] === "claims")
+    return { path: ["props", "claims"], action: "delete" };
   // A newer format of a `url` dataset must not be read as the default one: not repaired.
   if (mode === "url" && path[0] === "format") return undefined;
   if (mode === "fields")
@@ -1105,6 +1129,16 @@ function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEn
       return;
     }
     reportRepairs(ctx, path, r);
+    // The ids of the filters a repeat adds to its queries. The filter is kept here; `parse` removes
+    // it if it is the id of a repeat of this document.
+    if (r.data.id.startsWith("repeat:")) {
+      report(
+        ctx,
+        "filter_id_reserved",
+        [...path, "id"],
+        `Filter id "${r.data.id}" is reserved: ids starting with "repeat:" are for repeat blocks`,
+      );
+    }
     parsed.push({ filter: r.data, path, defaultInvalid: input !== f });
   });
   return checkFilters(ctx, parsed, datasets);
@@ -1237,7 +1271,10 @@ const REPAIR_MODES: Partial<Record<BlockType, RepairMode>> = {
   table: "table",
   chart: "chart",
   kpi_grid: "kpi",
+  insight: "insight",
 };
+/** The block types `repeat.props.template` can be. */
+const TEMPLATE_TYPES = new Set<string>(["chart", "table", "custom"] satisfies BlockType[]);
 
 /**
  * `z.record` skips a "__proto__" key, which is a legal column key, so the values are rebuilt from
@@ -1456,10 +1493,75 @@ function walk(ctx: Ctx, raw: unknown, path: DiagnosticPath, depth = 0): BlockNod
     }
   }
 
+  if (type === "repeat") {
+    const failed = walkTemplate(ctx, raw, data, path, depth);
+    if (failed) return failed;
+  }
+
   const children = Array.isArray(rawChildren)
     ? rawChildren.map((child, i) => walk(ctx, child, [...path, "children", i], depth + 1))
     : [];
   return { status: "ok", path: pathToString(path), block: data as unknown as Block, children };
+}
+
+/** Diagnostics of a repeat's template name the repeat: the template is not a block of the document. */
+function attributeTo(ctx: Ctx, from: number, blockId: string): void {
+  for (const d of ctx.diagnostics.slice(from)) d.blockId = blockId;
+}
+
+/**
+ * Validates and repairs `repeat.props.template` as a chart, table or custom block of its own, and
+ * puts the result into `data`. Returns the repeat's fallback when the template cannot be used.
+ */
+function walkTemplate(
+  ctx: Ctx,
+  raw: Record<string, unknown>,
+  data: Record<string, unknown>,
+  path: DiagnosticPath,
+  depth: number,
+): InvalidBlockNode | undefined {
+  const at: DiagnosticPath = [...path, "props", "template"];
+  const written = getAt(raw, ["props", "template"]) as Record<string, unknown>;
+  const id = data.id as string;
+  if (typeof written.type === "string" && !TEMPLATE_TYPES.has(written.type)) {
+    const message = `Repeat "${id}": a template cannot be a "${written.type}" block`;
+    return invalidNode(ctx, raw, path, "repeat_invalid", message, at);
+  }
+  // `title` and `when` are not used, and the repeat's `dataset` stands for the template's own.
+  const copy = shallowCopy(written) as Record<string, unknown>;
+  delete copy.title;
+  delete copy.when;
+  copy.dataset = data.dataset;
+  const from = ctx.diagnostics.length;
+  const node = walk(ctx, copy, at, depth + 1);
+  attributeTo(ctx, from, id);
+  if (node.status === "invalid")
+    return invalidNode(ctx, raw, path, node.reason, node.message, null);
+  const { dataset: _dataset, ...template } = node.block;
+  (data.props as Record<string, unknown>).template = template;
+  return undefined;
+}
+
+/** Why a repeat cannot be drawn from its dataset (m6.md §3.2), if it cannot. */
+function repeatProblem(
+  props: RepeatBlock["props"],
+  dataset: Dataset,
+): { message: string; at: "by" | "template" | "values" } | undefined {
+  const { by, values, template } = props;
+  const type = dataset.columns.find((c) => c.key === by)?.type;
+  if (type === undefined) return { at: "by", message: `by refers to unknown column ${by}` };
+  if (type === "datetime") return { at: "by", message: "by cannot be a datetime column" };
+  if (dataset.type === "ref") {
+    if (values === undefined) return { at: "values", message: "a ref dataset needs values" };
+    if (template.type !== "table")
+      return { at: "template", message: "a ref dataset allows only a table template" };
+    if (type === "boolean")
+      return { at: "by", message: "by cannot be a boolean column of a ref dataset" };
+  }
+  const expected = type === "date" ? "string" : type;
+  if (values?.some((v) => typeof v !== expected))
+    return { at: "values", message: `values must fit the ${type} column ${by}` };
+  return undefined;
 }
 
 function collectNodes(node: BlockNode, out: BlockNode[] = []): BlockNode[] {
@@ -1820,6 +1922,22 @@ function sparklineProblem(
   return undefined;
 }
 
+/** The fallback of a block whose problem is already reported. */
+function fallbackOf(n: OkBlockNode, reason: DiagnosticCode, message: string): InvalidBlockNode {
+  const out: InvalidBlockNode = {
+    status: "invalid",
+    path: n.path,
+    id: n.block.id,
+    type: n.block.type,
+    reason,
+    message,
+  };
+  if (n.block.title !== undefined) out.title = n.block.title;
+  const numbered = (n.block as { props?: { numbered?: unknown } }).props?.numbered;
+  if (typeof numbered === "boolean") out.numbered = numbered;
+  return out;
+}
+
 /** Semantic checks over the validated tree. Returns the (possibly replaced) node. */
 function checkTree(
   ctx: Ctx,
@@ -1848,21 +1966,11 @@ function checkTree(
       message,
       forward === undefined ? { blockId: n.block.id } : { blockId: n.block.id, forward },
     );
-    const out: InvalidBlockNode = {
-      status: "invalid",
-      path: n.path,
-      id: n.block.id,
-      type: n.block.type,
-      reason,
-      message,
-    };
-    if (n.block.title !== undefined) out.title = n.block.title;
-    const numbered = (n.block as { props?: { numbered?: unknown } }).props?.numbered;
-    if (typeof numbered === "boolean") out.numbered = numbered;
-    return out;
+    return fallbackOf(n, reason, message);
   };
 
-  const visit = (n: BlockNode): BlockNode => {
+  // `isTemplate`: `n` is the template of a repeat. Its id is not an id of the document.
+  const visit = (n: BlockNode, isTemplate = false): BlockNode => {
     if (n.status === "invalid") return n;
     const b = n.block;
     const p = pathArray(n.path);
@@ -1888,7 +1996,7 @@ function checkTree(
 
     checkWhen(ctx, b, p, filters);
 
-    if ((counts.get(b.id) ?? 0) > 1) {
+    if (!isTemplate && (counts.get(b.id) ?? 0) > 1) {
       // ADR 0002 A-8: both blocks fall back (renderer state is keyed by id). Only the root is kept.
       if (n !== root)
         return toInvalid(n, "duplicate_id", `Block id "${b.id}" is used more than once`, [
@@ -1921,7 +2029,7 @@ function checkTree(
     }
 
     // Children first, so that checks on a container see which candidates actually fell back.
-    n.children = n.children.map(visit);
+    n.children = n.children.map((child) => visit(child));
     const ds = entry?.status === "ok" ? entry.dataset : undefined;
     const columns = ds?.columns;
     const columnType = (key: string) => columns?.find((c) => c.key === key)?.type;
@@ -2240,6 +2348,31 @@ function checkTree(
         });
         break;
       }
+      case "repeat": {
+        const problem = ds && repeatProblem(b.props, ds);
+        if (problem) {
+          return toInvalid(n, "repeat_invalid", `Repeat "${b.id}": ${problem.message}`, [
+            ...p,
+            "props",
+            problem.at,
+          ]);
+        }
+        const from = ctx.diagnostics.length;
+        const template = visit(
+          {
+            status: "ok",
+            path: `${n.path}.props.template`,
+            block: { ...b.props.template, dataset: b.dataset } as Block,
+            children: [],
+          },
+          true,
+        );
+        attributeTo(ctx, from, b.id);
+        if (template.status === "invalid") return fallbackOf(n, template.reason, template.message);
+        const { dataset: _dataset, ...checked } = template.block;
+        b.props.template = checked as RepeatTemplate;
+        break;
+      }
       case "switch": {
         const dv = b.props.defaultValue;
         if (dv !== undefined) {
@@ -2354,16 +2487,29 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
     }
   }
 
-  const filters = parseFilters(ctx, input.filters, datasets);
+  const written = parseFilters(ctx, input.filters, datasets);
   const reportOptions = parseReport(ctx, input.report);
   const theme = parseTheme(ctx, input.theme);
-  const root = checkTree(ctx, walk(ctx, input.root, ["root"]), datasets, filters, meta);
+  const tree = walk(ctx, input.root, ["root"]);
+  // A repeat adds the filter `repeat:{id}` to its queries: a document filter of that id is removed.
+  const taken = new Set(
+    collectNodes(tree).flatMap((n) => {
+      const type = n.status === "ok" ? n.block.type : n.type;
+      return type === "repeat" ? [`repeat:${n.status === "ok" ? n.block.id : n.id}`] : [];
+    }),
+  );
+  const filters = written.filter((f) => !taken.has(f.id));
+  const root = checkTree(ctx, tree, datasets, filters, meta);
 
   const document: ParsedDocument = { version: "1", meta, datasets, filters, root };
   if (reportOptions !== undefined) document.report = reportOptions;
   if (theme !== undefined) document.theme = theme;
   if (typeof envelope.$schema === "string") document.$schema = envelope.$schema;
   if (typeof envelope.minRenderer === "string") document.minRenderer = envelope.minRenderer;
+  for (const d of checkClaims(document)) {
+    const fatal = ctx.strict && d.code !== "claim_unverifiable";
+    ctx.diagnostics.push(fatal ? { ...d, severity: "error" } : d);
+  }
 
   let rendererSatisfied: boolean | undefined;
   if (options.rendererVersion !== undefined && isSemver(options.rendererVersion)) {

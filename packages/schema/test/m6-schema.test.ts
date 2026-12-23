@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import {
   checkClaims,
@@ -223,7 +225,7 @@ describe("repeat", () => {
     expect(r.diagnostics).toEqual([]);
     expect(propsOf(r, "rp").template).toEqual(tableTemplate());
     // The input is not mutated.
-    expect(template.dataset).toBe("nope");
+    expect(template).toHaveProperty("dataset", "nope");
   });
 
   test("the template id is not a block id of the document", () => {
@@ -325,7 +327,7 @@ describe("repeat", () => {
 
     test("no initial query yet, also on a ref dataset", () => {
       const input = doc([repeat({ values: ["east"] }, { dataset: "r" })]);
-      expect(getInitialQueries(input)).toEqual([]);
+      expect(getInitialQueries(input, { mode: "dashboard" })).toEqual([]);
     });
 
     test("no block filters", () => {
@@ -403,15 +405,23 @@ describe("insight claims", () => {
     ["a difference of exactly the tolerance", claim({ value: 0.5, tolerance: 0.5 }), undefined],
     [
       "a difference within 0.0005",
-      claim({ where: { region: "west", code: 4 }, value: 0.1, tolerance: 0.0005 }),
+      claim({ where: { region: "west", code: 4 }, value: 0.1008, tolerance: 0.0005 }),
       undefined,
     ],
-    ["a difference just over the tolerance", claim({ value: 0.5, tolerance: 0.49 }), "claim_mismatch"],
+    [
+      "a difference just over the tolerance",
+      claim({ value: 0.5, tolerance: 0.49 }),
+      "claim_mismatch",
+    ],
     ["a different value", claim({ value: 2 }), "claim_mismatch"],
     ["no row", claim({ where: { region: "south" } }), "claim_row_not_found"],
     ["two rows", claim({ where: { region: "west" } }), "claim_row_not_found"],
     ["a where value of another type", claim({ where: { code: "3" } }), "claim_row_not_found"],
-    ["a null cell matched by null", claim({ where: { active: null, code: 5 }, value: 5 }), undefined],
+    [
+      "a null cell matched by null",
+      claim({ where: { active: null, code: 5 }, value: 5 }),
+      undefined,
+    ],
     ["a field that is not a number column", claim({ field: "region" }), "claim_invalid"],
     ["an unknown field", claim({ field: "nope" }), "claim_invalid"],
     ["a null cell", claim({ where: { region: "north" } }), "claim_invalid"],
@@ -478,7 +488,10 @@ describe("insight claims", () => {
     ["a string value", [claim({ value: "1" })]],
     ["a negative tolerance", [claim({ tolerance: -1 })]],
     ["an empty where", [claim({ where: {} })]],
-    ["11 where entries", [claim({ where: Object.fromEntries("abcdefghijk".split("").map((k) => [k, 1])) })]],
+    [
+      "11 where entries",
+      [claim({ where: Object.fromEntries("abcdefghijk".split("").map((k) => [k, 1])) })],
+    ],
     ["an object in where", [claim({ where: { region: {} } })]],
     ["a __proto__ object in where", [claim({ where: JSON.parse('{"__proto__": {}}') })]],
     ["an empty text", [claim({ text: "" })]],
@@ -536,5 +549,41 @@ describe("insight claims", () => {
   test("claims are not part of insightSchema", () => {
     const r = safeParseDocument(doc([insight([claim()])]));
     expect(r.success).toBe(true);
+  });
+});
+
+// The shared samples are pending until the renderer draws them, so they are checked here by name.
+describe("M6 samples", () => {
+  const ROOT = join(import.meta.dir, "../../../samples");
+  const load = (name: string) => JSON.parse(readFileSync(join(ROOT, `${name}.json`), "utf8"));
+
+  test.each(["clean/m6-repeat", "clean/m6-repeat-ref", "clean/m6-claims"])(
+    "%s: no diagnostics",
+    (name) => {
+      const input = load(name);
+      expect(input.minRenderer).toBe("0.6.0");
+      expect(verdict(input)).toBe(true);
+      for (const strict of [false, true]) expect(parse(input, strict).diagnostics).toEqual([]);
+    },
+  );
+
+  test.each<[string, Diagnostic["code"], "error" | "warning"]>([
+    ["compat/m6-repeat-invalid", "repeat_invalid", "error"],
+    ["compat/filter-id-reserved", "filter_id_reserved", "error"],
+    ["compat/m6-claim-mismatch", "claim_mismatch", "error"],
+    ["compat/m6-claim-row-not-found", "claim_row_not_found", "error"],
+    ["compat/m6-claim-invalid", "claim_invalid", "error"],
+    ["compat/m6-claim-unverifiable", "claim_unverifiable", "warning"],
+  ])("%s: only %s, strict severity %s", (name, code, strictSeverity) => {
+    const input = load(name);
+    expect(input.minRenderer).toBe("0.6.0");
+    expect(verdict(input)).toBe(true);
+    for (const strict of [false, true]) {
+      const r = parse(input, strict);
+      expect(r.diagnostics.length).toBeGreaterThan(0);
+      for (const d of r.diagnostics)
+        expect([d.code, d.severity]).toEqual([code, strict ? strictSeverity : "warning"]);
+    }
+    expect(parse(input).success).toBe(true);
   });
 });
