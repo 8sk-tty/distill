@@ -2,7 +2,8 @@
  * The claims of an insight in the Renderer (m6.md 3.3). `checkClaims` of the schema package does the
  * comparison; this module only gives it the rows a `url` dataset got from another block's fetch,
  * sends the diagnostics the parser could not, and draws the badge (`showClaimWarnings`, screen only),
- * for which the block's first line keeps room (`claimRoom`, styles/index.css). It never starts a fetch.
+ * for which the block's first line keeps room (`claimRoom`, styles/index.css; a header from the
+ * `blockHeader` slot keeps it as a column). It never starts a fetch.
  *
  * Only an insight that is drawn is checked here: the parser already covers the inline claims of the
  * whole document.
@@ -31,6 +32,9 @@ import { useFetchedRows } from "../../data/index.tsx";
 import type { RenderContextValue } from "../../internal/contracts.ts";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { RenderContext } from "../../renderer/context.ts";
+import { nodePathToDiagnosticPath } from "../../renderer/diagnostics.ts";
+import { wholeTree } from "../../slides/plan/shown.ts";
+import { scopeOf } from "../../slides/ui/focus-scope.ts";
 import type { RendererDiagnostic, Row, Target } from "../../types.ts";
 import { Badge, Bdi } from "../../ui/index.tsx";
 
@@ -95,12 +99,15 @@ function FetchedRowsOf({
   );
 }
 
-/** The path of the block in the document, written as `checkClaims` writes it. */
-function findPath(node: BlockNode, blockId: string, path: DiagnosticPath): DiagnosticPath | null {
+/**
+ * The path of the block, as `checkClaims` writes it. From the node's own `path`, not from child indexes:
+ * the tree on a slide lacks the blocks `when` hides (slides/plan/shown.ts).
+ */
+function findPath(node: BlockNode, blockId: string): DiagnosticPath | null {
   if (node.status !== "ok") return null;
-  if (node.block.id === blockId) return path;
-  for (const [i, child] of node.children.entries()) {
-    const found = findPath(child, blockId, [...path, "children", i]);
+  if (node.block.id === blockId) return nodePathToDiagnosticPath(node.path);
+  for (const child of node.children) {
+    const found = findPath(child, blockId);
     if (found) return found;
   }
   return null;
@@ -110,10 +117,13 @@ const keyOf = (diagnostic: Diagnostic) => `${diagnostic.code}:${diagnostic.path.
 
 const reportedByParser = new WeakMap<ParsedDocument, ReadonlySet<string>>();
 
-/** What the parser already reported: everything it can tell without fetched rows. */
+/** What the parser already reported: everything it can tell without fetched rows, of the whole tree. */
 function parserKeys(document: ParsedDocument): ReadonlySet<string> {
   let keys = reportedByParser.get(document);
-  if (!keys) reportedByParser.set(document, (keys = new Set(checkClaims(document).map(keyOf))));
+  if (!keys) {
+    const whole = { ...document, root: wholeTree(document.root) };
+    reportedByParser.set(document, (keys = new Set(checkClaims(whole).map(keyOf))));
+  }
   return keys;
 }
 
@@ -209,7 +219,8 @@ function placeOnSlide(anchor: HTMLElement, detail: HTMLElement, offset: number) 
 /**
  * The badge and its detail, a tooltip: shown on focus and on pointer, and the pointer can move into it.
  * Escape dismisses it until the next focus, pointer or click; while it is open that key press is the
- * detail's alone. ArrowUp and ArrowDown on the badge scroll a long one, and Tab moves into it. The badge hangs from a line of no
+ * detail's alone (no edit form, menu or slide gets it), and it is above the blocks, edit buttons and
+ * sticky table headers around it. ArrowUp and ArrowDown on the badge scroll a long one, and Tab moves into it. The badge hangs from a line of no
  * height on the card's top edge, inside the card (a clipping host or a slide would cut it outside), so it
  * changes no height; the first line of the block keeps room for it (`claimRoom`). The detail is as wide as
  * that line at most, so a narrow block keeps it on the page. On an editable block it opens below the edit
@@ -237,7 +248,8 @@ function ClaimBadge({
   const slides = context.mode === "slides";
   const above = place?.above === true;
 
-  // Also for a detail the pointer opened, with the focus elsewhere. Capture, and the default prevented:
+  // Also for a detail the pointer opened, with the focus elsewhere. Capture on the document, and stopped:
+  // nothing below (an edit form or menu, React's own handlers) gets the key. The default is prevented too:
   // the slide keys leave a prevented key alone (slides/ui/keys.ts), so Escape does not end the presentation.
   useEffect(() => {
     const document = anchorRef.current?.ownerDocument;
@@ -245,8 +257,10 @@ function ClaimBadge({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return;
       event.preventDefault();
-      // A hidden detail cannot keep the focus.
-      if (detailRef.current?.contains(document.activeElement)) buttonRef.current?.focus();
+      event.stopPropagation();
+      // A hidden detail cannot keep the focus. The scope: in a shadow root the document sees only the host.
+      const detail = detailRef.current;
+      if (detail?.contains(scopeOf(detail).activeElement)) buttonRef.current?.focus();
       setDismissed(true);
     };
     document.addEventListener("keydown", onKeyDown, true);
@@ -287,7 +301,7 @@ function ClaimBadge({
     <div
       ref={anchorRef}
       data-distill-claim-badge=""
-      className="ds:relative ds:z-10 ds:h-0"
+      className={`ds:relative ${open ? "ds:z-30" : "ds:z-10"} ds:h-0`}
       onPointerEnter={() => {
         setHovered(true);
         setDismissed(false);
@@ -397,7 +411,9 @@ function Checked({
 /**
  * What the block's wrapper needs so that its first line keeps room for the badge (styles/index.css).
  * The room is there for every insight whose claims are shown as compared, whatever the result: a `url`
- * claim is compared after the slides have measured the block.
+ * claim is compared after the slides have measured the block. On slides `onBlockEdit` alone asks for the
+ * room beside the edit buttons: the measuring stage is never `editable` (slides/measure.tsx), and it must
+ * measure the room the slide draws.
  */
 export function useClaimRoom({
   claims,
@@ -408,8 +424,10 @@ export function useClaimRoom({
   if (!context?.showClaimWarnings || target !== "screen") return undefined;
   if (!claims?.length || reviewStatus === "edited") return undefined;
   const label = context.messages.claimWarning.replace(/["\\\n]/g, " ");
+  const beside =
+    context.mode === "slides" ? context.onBlockEdit !== undefined : hasEditButtons(context);
   return {
-    "data-distill-claim-room": hasEditButtons(context) ? "editable" : "",
+    "data-distill-claim-room": beside ? "editable" : "",
     style: { "--ds-claim-room": `"${label}"` } as CSSProperties,
   };
 }
@@ -418,10 +436,7 @@ export function useClaimRoom({
 export function Claims(props: ClaimsProps): ReactNode {
   const context = useContext(RenderContext);
   const root = context?.document.root;
-  const path = useMemo(
-    () => (root ? findPath(root, props.blockId, ["root"]) : null),
-    [root, props.blockId],
-  );
+  const path = useMemo(() => (root ? findPath(root, props.blockId) : null), [root, props.blockId]);
   if (!context || !path) return null;
   return (
     <FetchedRows ids={urlDatasets(context.document, props.claims)} rows={NO_ROWS}>

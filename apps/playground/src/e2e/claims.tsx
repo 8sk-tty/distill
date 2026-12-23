@@ -5,17 +5,31 @@
 // `?warnings=off`: without `showClaimWarnings`. `?mode=report|slides`. `?target=print`: the print tree.
 // `?editable=1`: an `onBlockEdit` host that applies the edit, with the review badge.
 // `?case=many`: an insight with 20 mismatches under a chart. `?case=notitle|long`: one mismatching insight without a
-// title, or with a long one.
+// title, or with a long one. `?case=fit&n=N`: an insight whose title is N characters, over a second insight.
+// `?case=covered|sticky`: an insight with 20 mismatches over a second mismatching insight, or over a long table.
+// `?case=when`: a block `when` hides until the "show" button, then two `url` claims and an inline one.
+// `?toggle=1`: `showClaimWarnings` starts off and the "warnings" button turns it on.
+// `?header=pass|row`: a `blockHeader` slot, `children` as they are or in a flex row beside a button.
+// `?shadow=1`: the page is in an open shadow root.
 // The "print" button calls `handle.print()`. `window.__claims` records the diagnostics and the fetches.
-import { DistillRenderer, type DistillHandle, type Mode } from "@8sk-tty/distill";
+import {
+  DistillRenderer,
+  type DistillHandle,
+  type DistillState,
+  type Mode,
+} from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
-import { StrictMode, useMemo, useRef, useState } from "react";
+import styles from "@8sk-tty/distill/styles.css?inline";
+import { type ReactNode, StrictMode, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { makeEditHost } from "./edit-host.ts";
 
 declare global {
   interface Window {
-    __claims: { diagnostics: { code: string; blockId?: string }[]; fetches: number };
+    __claims: {
+      diagnostics: { code: string; blockId?: string; path?: (string | number)[] }[];
+      fetches: number;
+    };
   }
 }
 window.__claims = { diagnostics: [], fetches: 0 };
@@ -93,8 +107,48 @@ const cases: Record<string, unknown[]> = {
   notitle: [one(undefined)],
   long: [one("北部と南部の解約率についての考察".repeat(5))],
 };
-const children = cases[params.get("case") ?? ""];
-const initial = children ? { ...sample, root: { ...sample.root, children } } : sample;
+const table = { id: "long-table", type: "table", title: "long", dataset: "long" };
+const n = Number(params.get("n") ?? 10);
+Object.assign(cases, {
+  fit: [
+    { ...insight("wrong", [claim("sales", "North", 0.124)]), title: "あ".repeat(n) },
+    insight("right", [claim("sales", "North", 0.091)]),
+  ],
+  covered: [insight("wrong", twenty), insight("below", twenty)],
+  sticky: [insight("wrong", twenty), table],
+  when: [
+    { ...insight("hidden", []), when: [{ filter: "f", op: "set" }] },
+    insight("a", [claim("remote", "North", 0.124)]),
+    insight("b", [claim("remote", "South", 0.3)]),
+    insight("inline", [claim("sales", "North", 0.124)]),
+    { id: "remote-table", type: "table", title: "remote", dataset: "remote" },
+  ],
+});
+const long = {
+  type: "inline",
+  columns,
+  rows: Array.from({ length: 60 }, (_, i) => ({ region: `R${i}`, churn: 0.1 })),
+};
+const extra: Record<string, object> = {
+  sticky: { datasets: { ...sample.datasets, long } },
+  when: { filters: [{ id: "f", type: "search", bindings: [] }] },
+};
+const name = params.get("case") ?? "";
+const children = cases[name];
+const initial = children
+  ? { ...sample, ...extra[name], root: { ...sample.root, children } }
+  : sample;
+
+const HEADERS = {
+  pass: ({ children }: { children: ReactNode }) => children,
+  row: ({ children }: { children: ReactNode }) => (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, width: "100%" }}>
+      {children}
+      <button type="button">host</button>
+    </div>
+  ),
+};
+const header = HEADERS[params.get("header") as keyof typeof HEADERS];
 
 function App() {
   const [doc, setDoc] = useState<unknown>(initial);
@@ -105,18 +159,37 @@ function App() {
     [],
   );
   const handle = useRef<DistillHandle>(null);
+  const toggles = params.get("toggle") === "1";
+  const [warnings, setWarnings] = useState(params.get("warnings") !== "off" && !toggles);
+  const [state, setState] = useState<DistillState>({ switch: {}, sort: {}, filters: {} });
   return (
     <div style={{ padding: 16 }}>
       <button type="button" id="print-button" onClick={() => void handle.current?.print()}>
         print
       </button>
+      {toggles && (
+        <button type="button" id="warnings-button" onClick={() => setWarnings(true)}>
+          warnings
+        </button>
+      )}
+      {name === "when" && (
+        <button
+          type="button"
+          id="show-button"
+          onClick={() => setState((s) => ({ ...s, filters: { f: "x" } }))}
+        >
+          show
+        </button>
+      )}
       <div style={{ marginTop: 24 }}>
         <DistillRenderer
           ref={handle}
           document={doc}
           mode={(params.get("mode") ?? "dashboard") as Mode}
           target={params.get("target") === "print" ? "print" : "screen"}
-          {...(params.get("warnings") === "off" ? {} : { showClaimWarnings: true })}
+          {...(warnings ? { showClaimWarnings: true } : {})}
+          {...(name === "when" ? { state, onStateChange: setState } : {})}
+          {...(header ? { slots: { blockHeader: header } } : {})}
           {...(params.get("editable") === "1"
             ? { editable: true, reviewBadge: true, onBlockEdit }
             : {})}
@@ -135,7 +208,16 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root") as HTMLElement).render(
+let container = document.getElementById("root") as HTMLElement;
+if (params.get("shadow") === "1") {
+  const inner = document.createElement("div");
+  const style = document.createElement("style");
+  style.textContent = styles;
+  container.attachShadow({ mode: "open" }).append(style, inner);
+  container = inner;
+}
+
+createRoot(container).render(
   <StrictMode>
     <App />
   </StrictMode>,

@@ -9,7 +9,10 @@ import { parsePdf } from "../fixtures/pdf.ts";
 declare global {
   interface Window {
     /** What the page records: apps/playground/src/e2e/claims.tsx. */
-    __claims: { diagnostics: { code: string; blockId?: string }[]; fetches: number };
+    __claims: {
+      diagnostics: { code: string; blockId?: string; path?: (string | number)[] }[];
+      fetches: number;
+    };
   }
 }
 
@@ -416,6 +419,195 @@ test("axe: the badge and its open detail", async ({ page }) => {
   // The insight only: the table beside it names a region and a section alike, which axe reports by itself.
   const result = await new AxeBuilder({ page }).include(`[data-distill-block="wrong"]`).analyze();
   expect(result.violations).toEqual([]);
+});
+
+const overflows = (page: Page) =>
+  page.evaluate(() =>
+    window.__claims.diagnostics
+      .filter((d) => d.code === "slide_block_overflow")
+      .map((d) => d.blockId),
+  );
+
+/** Time for a plan made again to be drawn and its late diagnostics sent. */
+const settle = (page: Page) => page.waitForTimeout(500);
+
+const titleWidth = (page: Page) =>
+  block(page, "wrong")
+    .locator("[data-ds-block-title]")
+    .evaluate((element) => (element as HTMLElement).offsetWidth);
+
+const titleLines = (page: Page) =>
+  block(page, "wrong")
+    .getByRole("heading")
+    .first()
+    .evaluate((element) =>
+      Math.round(
+        (element as HTMLElement).offsetHeight / parseFloat(getComputedStyle(element).lineHeight),
+      ),
+    );
+
+test("slides, editable with onBlockEdit: the plan has the room the slide draws", async ({
+  page,
+}) => {
+  await open(page, "?mode=slides&case=fit&warnings=off");
+  // A 16 px character each: the title fits beside the narrow room (about 100 px), not the wide one (215).
+  const n = Math.floor(((await titleWidth(page)) - 150) / 16);
+  await open(page, `?mode=slides&case=fit&editable=1&n=${n}`);
+  await expect(badge(page, "wrong").getByRole("button")).toBeVisible();
+  await settle(page);
+  expect(await titleLines(page)).toBe(2);
+  expect(await overflows(page)).toEqual([]);
+});
+
+test("slides: showClaimWarnings turned on makes a new plan", async ({ page }) => {
+  await open(page, "?mode=slides&case=fit&warnings=off");
+  // Fits one line without the room, not with the narrow one.
+  const n = Math.floor(((await titleWidth(page)) - 40) / 16);
+  await open(page, `?mode=slides&case=fit&toggle=1&n=${n}`);
+  expect(await titleLines(page)).toBe(1);
+  await page.locator("#warnings-button").click();
+  await expect(badge(page, "wrong").getByRole("button")).toBeVisible();
+  await settle(page);
+  expect(await titleLines(page)).toBe(2);
+  expect(await overflows(page)).toEqual([]);
+});
+
+for (const host of ["pass", "row"]) {
+  for (const mode of ["dashboard", "report", "slides"]) {
+    for (const kind of ["long", "fit&n=6"]) {
+      test(`blockHeader slot (${host}, ${mode}, ${kind}): the title does not move and is not covered`, async ({
+        page,
+      }) => {
+        const query = `?mode=${mode}&case=${kind}&header=${host}`;
+        /** Where the title starts in the card. */
+        const start = async () => {
+          const card = await box(block(page, "wrong").locator("[data-ds-card]"));
+          const heading = await box(block(page, "wrong").getByRole("heading").first());
+          return { x: heading.x - card.x, y: heading.y - card.y };
+        };
+        await open(page, `${query}&warnings=off`);
+        const without = await start();
+        await open(page, query);
+        await expect(badge(page, "wrong").getByRole("button")).toBeVisible();
+        expect(await start()).toEqual(without);
+        await expectBadgeClear(page);
+      });
+    }
+  }
+}
+
+for (const [name, id, query] of [
+  ["a following badge", "below", "?case=covered"],
+  ["a sticky table header", "long-table", "?case=sticky"],
+] as const) {
+  test(`the open detail is above ${name}`, async ({ page }) => {
+    await open(page, query);
+    const button = badge(page, "wrong").getByRole("button");
+    await button.focus();
+    const tooltip = badge(page, "wrong").getByRole("tooltip");
+    await expect(tooltip).toBeVisible();
+    const under =
+      id === "below"
+        ? badge(page, id).getByRole("button")
+        : block(page, id).locator("thead th").last();
+    const a = await box(tooltip);
+    const b = await box(under);
+    expect(overlaps(a, b)).toBe(true);
+    const point = {
+      x: (Math.max(a.x, b.x) + Math.min(a.x + a.width, b.x + b.width)) / 2,
+      y: (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2,
+    };
+    expect(
+      await tooltip.evaluate(
+        (element, at) => element.contains(document.elementFromPoint(at.x, at.y)),
+        point,
+      ),
+    ).toBe(true);
+    // Closed, the badge's anchor is back where it was.
+    await button.blur();
+    await expect(tooltip).toHaveCount(0);
+    expect(await badge(page, "wrong").evaluate((e) => getComputedStyle(e).zIndex)).toBe("10");
+  });
+}
+
+test("Escape closes only the detail while an edit form is open, then reaches the form", async ({
+  page,
+}) => {
+  await open(page, "?editable=1");
+  const root = block(page, "wrong");
+  const form = root.locator("[data-distill-edit-form]");
+  const tooltip = badge(page, "remote-wrong").getByRole("tooltip", { includeHidden: true });
+  const hover = async () => {
+    await page.mouse.move(0, 0);
+    await badge(page, "remote-wrong").getByRole("button").hover();
+    await expect(tooltip).toBeVisible();
+  };
+  // Unchanged, Esc closes the form: not with the Esc that closes the detail.
+  await root.locator("[data-distill-edit-button]").click();
+  await hover();
+  await page.keyboard.press("Escape");
+  await expect(tooltip).toBeHidden();
+  await settle(page);
+  await expect(form).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  // With changed text the form keeps itself open on Esc, and its discard question is not answered early.
+  await root.locator("[data-distill-edit-button]").click();
+  await form.locator("textarea").first().fill("直した本文。");
+  await form.locator("[data-distill-edit-cancel]").click();
+  const asked = form.locator("[data-distill-edit-confirm]");
+  await expect(asked).toBeVisible();
+  await hover();
+  await page.keyboard.press("Escape");
+  await expect(tooltip).toBeHidden();
+  await settle(page);
+  await expect(asked).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(asked).toHaveCount(0);
+});
+
+test("shadow root: Escape in a scrolling detail returns the focus to the badge", async ({
+  page,
+}) => {
+  await open(page, "?case=many&shadow=1");
+  const button = badge(page, "wrong").getByRole("button");
+  await button.focus();
+  const tooltip = badge(page, "wrong").getByRole("tooltip");
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(tooltip).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(badge(page, "wrong").getByRole("tooltip", { includeHidden: true })).toBeHidden();
+  await expect(button).toBeFocused();
+});
+
+test("slides: a block `when` hides does not shift the paths of the claims", async ({ page }) => {
+  const paths = () =>
+    page.evaluate(() =>
+      window.__claims.diagnostics
+        .filter((d) => d.code === "claim_mismatch")
+        .map((d) => `${d.blockId}:${d.path!.join(".")}`)
+        .sort(),
+    );
+  const expected = [
+    "a:root.children.1.props.claims.0",
+    "b:root.children.2.props.claims.0",
+    "inline:root.children.3.props.claims.0",
+  ];
+  await open(page, "?mode=slides&case=when");
+  // Every slide is drawn once, so that each insight is checked.
+  const walk = async () => {
+    await page.locator(`${ROOT} [data-distill-slide-box]`).focus();
+    await page.keyboard.press("Home");
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+    await settle(page);
+  };
+  await walk();
+  await expect.poll(paths).toEqual(expected);
+  await page.locator("#show-button").click();
+  await settle(page);
+  await walk();
+  expect(await paths()).toEqual(expected);
 });
 
 test("the Playground passes showClaimWarnings", async ({ page }) => {

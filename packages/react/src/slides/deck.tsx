@@ -178,6 +178,9 @@ export function SlidesDeck(): ReactNode {
     [...internals.resolverKeys],
     [...internals.cursorResolverKeys],
     urlAccess,
+    // They change the room an insight's first line keeps for its claim badge.
+    ctx.showClaimWarnings,
+    ctx.onBlockEdit !== undefined,
   ]);
   // oxlint-disable-next-line react/exhaustive-deps -- a token whose identity changes with these
   const inputs = useMemo(() => ({}), [key, messages, provisionalEdits, slots, lateRevision]);
