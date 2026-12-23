@@ -1,13 +1,14 @@
-import type { ResolvedFilter } from "./query.ts";
+import type { InitialQuery, ResolvedFilter } from "./query.ts";
 
 /**
- * Equal filters give an equal string, whatever their object key order and the order of `in`
- * values; no filters give "".
+ * Equal filters give an equal string, whatever their order, their object key order and the order of
+ * `in` values; no filters give "".
  */
 export function filtersKey(filters: readonly ResolvedFilter[]): string {
   if (filters.length === 0) return "";
+  const byId = [...filters].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return JSON.stringify(
-    filters.map((f) => [
+    byId.map((f) => [
       f.id,
       f.type,
       f.conditions.map((c) => [
@@ -21,4 +22,20 @@ export function filtersKey(filters: readonly ResolvedFilter[]): string {
       ]),
     ]),
   );
+}
+
+/**
+ * Equal queries give an equal string (m5.md §3.5): the order of the filters and of object keys does
+ * not matter, the order of the sort does, and no sort equals an empty one.
+ */
+export function queryKey(
+  query: Pick<InitialQuery, "sourceKey" | "page" | "pageSize" | "sort" | "filters">,
+): string {
+  return JSON.stringify([
+    query.sourceKey,
+    query.page,
+    query.pageSize,
+    (query.sort ?? []).map((s) => [s.field, s.dir]),
+    filtersKey(query.filters ?? []),
+  ]);
 }

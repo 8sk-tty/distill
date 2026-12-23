@@ -16,6 +16,19 @@ const table = (props: Record<string, unknown> = {}, extra: Record<string, unknow
 const asc = (field: string): SortSpec => ({ field, dir: "asc" });
 const desc = (field: string): SortSpec => ({ field, dir: "desc" });
 
+describe("resolveEffectiveSort: a sort the host got wrong", () => {
+  const block = table({ defaultSort: [desc("amount")] });
+  const user = (sort: unknown) => resolveEffectiveSort(block, cols, sort as SortSpec[], "ref").user;
+
+  test("keeps only items with a string field and `asc` / `desc`", () => {
+    expect(user({})).toEqual([desc("amount")]);
+    expect(user(null)).toEqual([desc("amount")]);
+    expect(user([null, { field: "amount", dir: "sideways" }, asc("month")])).toEqual([
+      asc("month"),
+    ]);
+  });
+});
+
 describe("resolveEffectiveSort: user part", () => {
   test("state wins over defaultSort, defaultSort over transform.sort", () => {
     const block = table({ defaultSort: [asc("month")] }, { transform: { sort: [asc("note")] } });

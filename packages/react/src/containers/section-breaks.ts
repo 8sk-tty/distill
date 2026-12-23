@@ -9,6 +9,7 @@
  * The result is `data-ds-break` per element; `styles/print/base.css` turns it into CSS.
  */
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+import { stableStringify } from "@8sk-tty/distill-schema/internal";
 import {
   ATTR,
   type EffectiveMode,
@@ -18,6 +19,7 @@ import {
 import { orderWithBreaks, planGrid } from "../layout/plan.ts";
 import { FLOW_FULL, FLOW_HALF, widthFor } from "../layout/span.ts";
 import { visibleNodes } from "../layout/visible.ts";
+import type { FilterState } from "../types.ts";
 import { holdsPageBreak, isPageBreak, rendersNothing, resolveSwitch } from "./switch-logic.ts";
 
 type Selection = Readonly<Record<string, string>>;
@@ -33,6 +35,7 @@ export function computePrintBreaks(
   root: BlockNode,
   mode: EffectiveMode,
   selection: Selection,
+  values?: FilterState,
 ): ReadonlyMap<string, string> {
   const before = new Set<string>();
   const avoid = new Set<string>();
@@ -78,8 +81,8 @@ export function computePrintBreaks(
       if (node.status !== "ok") return printContent(node);
       const b = node.block;
       if (b.type === "page_break") return askForBreak();
-      if (rendersNothing(node, mode, true, "print")) {
-        if (holdsPageBreak(node, mode, "print")) askForBreak();
+      if (rendersNothing(node, mode, true, "print", values)) {
+        if (holdsPageBreak(node, mode, "print", values)) askForBreak();
         return;
       }
       if (b.type === "section" && topLevel) {
@@ -102,13 +105,13 @@ export function computePrintBreaks(
         return cells(node, width, false);
       }
       if (b.type === "stack") {
-        const children = visibleNodes(node.children, mode, "print");
+        const children = visibleNodes(node.children, mode, "print", values);
         if (b.props?.direction === "horizontal") return row(children, width);
         for (const child of children) visit(child, width, topLevel);
         return;
       }
       if (b.type === "switch") {
-        const childNodes = visibleNodes(node.children, mode, "print");
+        const childNodes = visibleNodes(node.children, mode, "print", values);
         const output = resolveSwitch({
           childNodes,
           allChildren: node.children,
@@ -117,6 +120,7 @@ export function computePrintBreaks(
           isStatic: true,
           props: b.props,
           stateId: selection[b.id],
+          values,
         });
         if (!output) return;
         const all = output.printAs === "all";
@@ -126,7 +130,8 @@ export function computePrintBreaks(
           const cell = output.plan.cells.find(({ candidate }) => candidate.node === child);
           if (!cell) {
             // A dropped candidate leaves no heading, but its page break stays where it was.
-            if (all && !isPageBreak(child) && holdsPageBreak(child, mode, "print")) askForBreak();
+            if (all && !isPageBreak(child) && holdsPageBreak(child, mode, "print", values))
+              askForBreak();
             continue;
           }
           const show = () => visit(child, width, topLevel);
@@ -149,7 +154,7 @@ export function computePrintBreaks(
    */
   const row = (children: readonly BlockNode[], width: SpanWidth) => {
     const columns = children.filter(
-      (child) => !isPageBreak(child) && !rendersNothing(child, mode, true, "print"),
+      (child) => !isPageBreak(child) && !rendersNothing(child, mode, true, "print", values),
     );
     const childWidth = columns.length > 1 ? FLOW_HALF : width;
     const outermost = !inRow;
@@ -171,7 +176,7 @@ export function computePrintBreaks(
 
   /** A grid or a section body: the cells of the report flow, where two halves share a row. */
   const cells = (node: OkBlockNode, width: SpanWidth, topLevel: boolean) => {
-    const children = visibleNodes(node.children, mode, "print");
+    const children = visibleNodes(node.children, mode, "print", values);
     const plan = planGrid(children, mode, "print", width);
     if (plan.kind !== "flow") return;
     /** A half-width cell whose row still has room. */
@@ -205,10 +210,31 @@ export function computePrintBreaks(
   return hints;
 }
 
+const MAX_KEYS_PER_SELECTION = 16;
 const cache = new WeakMap<
   BlockNode,
-  WeakMap<Selection, Partial<Record<EffectiveMode, ReadonlyMap<string, string>>>>
+  WeakMap<Selection, Map<string, ReadonlyMap<string, string>>>
 >();
+
+/** `computePrintBreaks`, computed once per parsed tree, switch selection, mode and filter values. */
+function cachedBreaks(
+  root: BlockNode,
+  mode: EffectiveMode,
+  selection: Selection,
+  values?: FilterState,
+): ReadonlyMap<string, string> {
+  let bySelection = cache.get(root);
+  if (!bySelection) cache.set(root, (bySelection = new WeakMap()));
+  let byKey = bySelection.get(selection);
+  if (!byKey) bySelection.set(selection, (byKey = new Map()));
+  const key = `${mode} ${stableStringify(values ?? null)}`;
+  let breaks = byKey.get(key);
+  if (!breaks) {
+    if (byKey.size >= MAX_KEYS_PER_SELECTION) byKey.clear();
+    byKey.set(key, (breaks = computePrintBreaks(root, mode, selection, values)));
+  }
+  return breaks;
+}
 
 type BreakContext = Pick<RenderContextValue, "document" | "mode" | "target" | "state">;
 
@@ -216,13 +242,7 @@ type BreakContext = Pick<RenderContextValue, "document" | "mode" | "target" | "s
 function breakHint(ctx: BreakContext, key: string): string | undefined {
   // Slides have their own page per slide: no A4 break hints.
   if (ctx.target !== "print" || ctx.mode === "slides") return undefined;
-  const { root } = ctx.document;
-  const selection = ctx.state.switch;
-  let bySelection = cache.get(root);
-  if (!bySelection) cache.set(root, (bySelection = new WeakMap()));
-  let byMode = bySelection.get(selection);
-  if (!byMode) bySelection.set(selection, (byMode = {}));
-  return (byMode[ctx.mode] ??= computePrintBreaks(root, ctx.mode, selection)).get(key);
+  return cachedBreaks(ctx.document.root, ctx.mode, ctx.state.switch).get(key);
 }
 
 /** Props that put the break hints on an element. */

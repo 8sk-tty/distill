@@ -83,6 +83,7 @@ export {
   type ResolvedCondition,
   type ResolvedFilter,
 } from "./query.ts";
+export { getInitialQueries } from "./initial-queries.ts";
 export { compareSemver, isSemver } from "./semver.ts";
 export { sanitizeTableSort, type SortSpec } from "./sort.ts";
 export { type DocumentTheme, type PalettePreset } from "./theme.ts";
