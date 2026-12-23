@@ -344,3 +344,49 @@ test("markup in a series name, a column label and a cell is drawn as text", asyn
   await expect(page.locator("img")).toHaveCount(0);
   expect(dialogs).toEqual([]);
 });
+
+// An explicit band scale makes Recharts take one tick per cell unless the axis is given its categories. With one
+// column they all sit at one place, and the two it keeps have the same key.
+test("the built-in heatmap gives React no duplicate tick keys", async ({ page }) => {
+  const warnings: string[] = [];
+  page.on("console", (message) => {
+    if (message.text().includes("same key")) warnings.push(message.text().slice(-30));
+  });
+  const cells = Array.from({ length: 40 }, (_, y) =>
+    [{ hour: "c0", store: `Store ${y + 1}`, v: y }],
+  ).flat();
+  const heatmap = {
+    version: "1",
+    meta: { title: "Heatmap", locale: "en-US", timezone: "UTC" },
+    datasets: {
+      d: {
+        type: "inline",
+        columns: [
+          { key: "hour", label: "Hour", type: "string" },
+          { key: "store", label: "Store", type: "string" },
+          { key: "v", label: "Value", type: "number" },
+        ],
+        rows: cells,
+      },
+    },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        {
+          id: "heat",
+          type: "chart",
+          title: "Heat",
+          dataset: "d",
+          props: { chartType: "heatmap", x: "hour", y: "store", series: [{ field: "v" }] },
+        },
+      ],
+    },
+  };
+  await open(page, heatmap, "none");
+  await expect(page.locator(DRAWN)).toHaveCount(0);
+  await ready(page);
+  await settled(page, "heat");
+  await expect(page.locator(`${block("heat")} svg text`, { hasText: /^c0$/ })).toHaveCount(1);
+  expect(warnings.slice(0, 3)).toEqual([]);
+});
