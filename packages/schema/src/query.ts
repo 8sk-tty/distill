@@ -54,4 +54,6 @@ export type InitialQueryState = {
    */
   filters?: FilterState;
   openSections?: Record<string, boolean>;
+  /** Per replica of a repeat: repeat id → `n` (from 1, as a decimal string) → its state. */
+  repeat?: Record<string, Record<string, { sort?: SortSpec[] }>>;
 };

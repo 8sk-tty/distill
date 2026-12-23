@@ -336,12 +336,13 @@ describe("repeat", () => {
         }
     });
 
-    test("no initial query yet, also on a ref dataset", () => {
+    test("its initial queries are its replicas', on a ref dataset", () => {
       const input = doc([repeat({ values: ["east"] }, { dataset: "r" })]);
-      expect(getInitialQueries(input, { mode: "dashboard" })).toEqual([]);
+      const queries = getInitialQueries(input, { mode: "dashboard" });
+      expect(queries.map((q) => q.filters?.map((f) => f.id))).toEqual([["repeat:rp"]]);
     });
 
-    test("no block filters", () => {
+    test("no block filters of its own", () => {
       const r = parse(doc([repeat()]));
       const node = nodeOf(r, "rp");
       if (node.status !== "ok") throw new Error("not ok");

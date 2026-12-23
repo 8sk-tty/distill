@@ -19,6 +19,17 @@ export {
 export { blockFilters } from "./block-request.ts";
 export { nextDay, startOfDay } from "./day-bounds.ts";
 export {
+  DEFAULT_REPEAT_MAX,
+  expandRepeat,
+  replicaBlock,
+  replicaRows,
+  replicaState,
+  type RepeatExpansion,
+  type RepeatReplica,
+  type RepeatValue,
+  type ReplicaAddress,
+} from "./repeat.ts";
+export {
   candidateLabel,
   candidatesOf,
   defaultPrintAs,
@@ -64,7 +75,9 @@ export {
   REF_PAGE_SIZE,
   tablePageSize,
 } from "./page-size.ts";
-export { parseForQueries } from "./parse.ts";
+export { parseForQueries, type ParsedDocument } from "./parse.ts";
+export type { RepeatBlock } from "./blocks/schemas.ts";
+export type { Dataset } from "./dataset.ts";
 export {
   collapsibleBlock,
   collectCollapsibles,
