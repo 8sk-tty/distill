@@ -301,16 +301,17 @@ type ResolvedCondition =
 import { DistillRenderer, type DistillSlots } from "@8sk-tty/distill";
 
 const slots: DistillSlots = {
-  blockError: ({ children, retry }) => (
-    <div>
-      {children}
-      {retry ? (
+  blockError: ({ children, retry }) =>
+    retry ? (
+      <div>
+        <p>データを取得できませんでした</p>
         <button type="button" onClick={retry}>
-          再試行
+          もう一度読み込む
         </button>
-      ) : null}
-    </div>
-  ),
+      </div>
+    ) : (
+      <div>{children}</div>
+    ),
 };
 
 export function Report({ document }: { document: unknown }) {
@@ -321,7 +322,7 @@ export function Report({ document }: { document: unknown }) {
 - `blockHeader`（`headingLevel` 付き）・`blockLoading`・`blockEmpty`・`blockError`。どれも、ブロックの `id`・`type`・`title`・`description`・`mode`・`target`・`tier` と、既定の表示の `children` を受け取る
 - スロットのコンポーネントは、描画する関数の外で定義する（描画のたびに作ると、そのたびにマウントし直す）。同期の表示だけを返す（`ready` はスロットを待たない）
 - `blockHeader` の高さはスライドの枚数の計算に入る。同じ `title` には同じ大きさを返す（ヘッダーが高いと、チャートは描画領域を減らして収める）。スロットのコンポーネントを差し替えると、スライドは組み直す
-- `blockError` の `retry` は、`ref` / `url` のデータの取得に失敗したときだけ渡る。保持しておいて後で呼んでもよく、やり直すものが無ければ何もしない。許可されない URL には渡らない
+- `blockError` の `retry` は、`ref` / `url` のデータの取得に失敗したときだけ渡る。保持しておいて後で呼んでもよく、やり直すものが無ければ何もしない。許可されない URL には渡らない。`retry` が渡るときの `children` には既定の「再試行」ボタンが入っているので、自分のボタンを出すなら `children` は描かない
 - `blockHeader` は印刷にも当たる。`blockLoading` は印刷では使わない。一覧（サムネイル）では `blockError` を呼ばない
 - スロットが例外を投げたら、そのブロックは既定の表示に戻り、`onError`（`kind: "render"`）と診断 `slot_error` を出す
 
