@@ -76,7 +76,7 @@ function useFontsEpoch(): number {
 type Datasets = ReturnType<typeof useRenderContext>["document"]["datasets"];
 
 /** A measured block must not fetch: no resolver or url data, no images. */
-function measurable(node: BlockNode, datasets: Datasets): boolean {
+export function measurable(node: BlockNode, datasets: Datasets): boolean {
   if (node.status !== "ok") return true;
   const { block } = node;
   if (block.type === "image") return false;
@@ -88,13 +88,15 @@ function measurable(node: BlockNode, datasets: Datasets): boolean {
 }
 
 /** The parts of the state the blocks of a subtree read. */
-function stateRead(node: BlockNode, state: RenderContextValue["state"]): unknown[] {
+export function stateRead(node: BlockNode, state: RenderContextValue["state"]): unknown[] {
   if (node.status !== "ok") return [];
   const { id } = node.block;
   return [
     node.path,
     "dataset" in node.block ? state.filters : undefined,
-    id === undefined ? undefined : [state.switch[id], state.sort[id], state.hiddenSeries?.[id]],
+    id === undefined
+      ? undefined
+      : [state.switch[id], state.sort[id], state.hiddenSeries?.[id], state.repeat?.[id]],
     ...node.children.map((child) => stateRead(child, state)),
   ];
 }
@@ -168,6 +170,7 @@ export function SlidesDeck(): ReactNode {
     state.filters,
     state.sort,
     state.hiddenSeries,
+    state.repeat,
     csvExport,
     fonts,
     [...facts],

@@ -11,6 +11,7 @@ import { containsChart } from "../src/containers/stack.tsx";
 import { resolveRefs } from "../src/blocks/insight/refs.ts";
 import { isAsyncBlock } from "../src/renderer/registry-core.ts";
 import { createRegistry } from "../src/renderer/registry.ts";
+import { measurable, stateRead } from "../src/slides/deck.tsx";
 import { holdsCustom } from "../src/slides/measure.tsx";
 import { computedHeight } from "../src/slides/plan/index.ts";
 import { cellHeight } from "../src/slides/plan/rows.ts";
@@ -137,5 +138,22 @@ describe("what a repeat draws is its template", () => {
     const ctx = { datasets: document.datasets, measure: { block: () => 1 } };
     expect(cellHeight(node, 1000, ctx)).toBe(one * 2);
     expect(computedHeight(node, 1000, document.datasets)).toBe(one * 2);
+  });
+});
+
+describe("the slide deck", () => {
+  test("never measures a repeat that would have to fetch", () => {
+    const { datasets } = doc([]);
+    const url = { ...datasets, d: { status: "ok", dataset: { type: "url" } } };
+    expect(measurable(repeatNode(chart), datasets)).toBe(true);
+    expect(measurable(repeatNode(chart), url as unknown as typeof datasets)).toBe(false);
+  });
+
+  test("measures again when a replica's state changes", () => {
+    const base = { switch: {}, sort: {}, filters: {} };
+    const hidden = { ...base, repeat: { rep: { "1": { hiddenSeries: ["sales"] } } } };
+    const read = (state: object) =>
+      JSON.stringify(stateRead(repeatNode(chart), state as Parameters<typeof stateRead>[1]));
+    expect(read(hidden)).not.toBe(read(base));
   });
 });
