@@ -689,3 +689,51 @@ for (const where of ["on the slide", "outside the deck"]) {
     await expect(where === "on the slide" ? stage(page) : control.select(page)).toBeFocused();
   });
 }
+
+// ---- content that `when` moves under another path ----------------------------------------------
+
+const lines = (name: string, n: number) =>
+  Array.from({ length: n }, (_, i) => `${name} の ${i + 1} 行目`).join("\n\n");
+/** Beside `n`, the stack `c` is one block; alone on its row it is split over its two children. */
+const MOVES = {
+  ...doc([]),
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      markdown("a", lines("a", 12)),
+      {
+        id: "c",
+        type: "stack",
+        props: { direction: "vertical" },
+        layout: { colSpan: 6 },
+        children: [markdown("c1", lines("c1", 9)), markdown("c2", lines("c2", 9))],
+      },
+      markdown("n", "隣", { layout: { colSpan: 6 }, when: [{ filter: "q", op: "set" }] }),
+      markdown("z", lines("z", 12)),
+    ],
+  },
+};
+
+test("hiding and showing a neighbour keeps the reader on the same content", async ({ page }) => {
+  await open(page, MOVES, { state: "held" });
+  const setQ = (q: string) =>
+    page.evaluate((value) => window.__gaps.setFilters(value ? { q: value } : {}), q);
+  const has = (text: string) => expect(stage(page).getByText(text, { exact: true })).toBeVisible();
+
+  await setQ("x");
+  await stage(page).focus();
+  await page.keyboard.press("ArrowRight");
+  await has("隣");
+  await has("c1 の 1 行目");
+
+  await setQ("");
+  await has("c1 の 1 行目");
+  await expect(stage(page).getByText("z の 1 行目")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await has("c2 の 1 行目");
+
+  await setQ("x");
+  await has("c2 の 1 行目");
+  await has("隣");
+});

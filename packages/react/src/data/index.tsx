@@ -92,7 +92,11 @@ export const useDataset: UseDataset = (request) => {
   });
   const stableSetSort = useCallback((sort: SortSpec[]) => setSortRef.current?.(sort), []);
 
-  const print = useContext(RenderContext)?.target === "print";
+  // A print tree (`target="print"`, the print copy, the page preview) offers no retry. The Ctrl+P
+  // snapshot of a screen view has the print target too, but must keep the consumer (keys.ts): a
+  // snapshot read offers no retry by itself.
+  const printTarget = useContext(RenderContext)?.target === "print";
+  const print = printTarget && request?.purpose !== "snapshot";
   const key = request ? consumerKey(request) : undefined;
   const consumer = useMemo(
     () =>
