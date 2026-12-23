@@ -28,8 +28,8 @@ export const FailedBlockContext = createContext<SlotBlockSource | undefined>(und
 /** A slide drawn as a thumbnail of the overview (slides/ui/overview.tsx): its stand-ins are not failures. */
 export const ThumbnailContext = createContext(false);
 
-/** Provided by a table that keeps the focus and announces a retry (blocks/table/settle.tsx). */
-export const RetryPressContext = createContext<(() => void) | undefined>(undefined);
+/** The retry of a table or a chart that also keeps the focus and announces it (retry-announcement.ts). */
+export const RetryPressContext = createContext<(() => unknown) | undefined>(undefined);
 
 /**
  * Whether the host draws this block's header. Its heading may then not be in the document
@@ -79,17 +79,11 @@ export function ErrorSlot({
   const block = useContext(BlockSourceContext);
   const press = useContext(RetryPressContext);
   if (!block) return <>{children}</>;
-  // The host's button is not marked as a retry button: its `retry` does what a press on ours does.
-  // The default button (in `children`) keeps the plain `retry`, so nothing runs twice.
-  const pressed =
-    retry && press
-      ? () => {
-          press();
-          retry();
-        }
-      : retry;
+  // The host's button is not marked as a retry button: its `retry` is the block's press, which calls
+  // the `retry` of what the block shows then (the host may keep the function). The default button (in
+  // `children`) does not call this one: nothing runs twice.
   return (
-    <BlockErrorSlot block={block} retry={pressed}>
+    <BlockErrorSlot block={block} retry={retry && (press ?? retry)}>
       {children}
     </BlockErrorSlot>
   );
