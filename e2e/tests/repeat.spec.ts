@@ -3,7 +3,14 @@
 // Documents: e2e/fixtures/repeat.ts, served to /e2e.html through `docUrl`.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { EMPTY_IN_JANUARY, inlineRepeat, PLANS, refRepeat } from "../fixtures/repeat.ts";
+import { parsePdf } from "../fixtures/pdf.ts";
+import {
+  EMPTY_IN_JANUARY,
+  inlineRepeat,
+  PLANS,
+  refRepeat,
+  tallRepeat,
+} from "../fixtures/repeat.ts";
 
 const DOC_PATH = "/__repeat.json";
 
@@ -188,3 +195,91 @@ for (const [name, document] of [
     expect(serious).toEqual([]);
   });
 }
+
+// The pending block of a url repeat goes away when the rows arrive. Page: apps/playground/src/e2e/chart-url.tsx.
+for (const [name, moved] of [
+  ["focus left in the pending block goes to the repeat", false],
+  ["focus moved elsewhere during a retry stays there", true],
+] as const) {
+  test(`url repeat: ${name}`, async ({ page }) => {
+    const waiting: (() => void)[] = [];
+    const statuses = [500, 200];
+    await page.route("https://data.example.test/api/**", async (route) => {
+      const status = statuses.shift() ?? 200;
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      await route.fulfill({
+        status,
+        headers: { "access-control-allow-origin": "*" },
+        json: { rows: [{ region: "East", sales: 1 }] },
+      });
+    });
+    const release = async () => {
+      await expect.poll(() => waiting.length).toBeGreaterThan(0);
+      waiting.shift()!();
+    };
+    await page.goto("/chart-url.html?repeat=1");
+    await release();
+    const retry = page.getByRole("button", { name: "Retry" });
+    await retry.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => waiting.length).toBe(1);
+    const elsewhere = page.getByRole("button", { name: "Elsewhere" });
+    if (moved) {
+      await page.evaluate(() => {
+        const button = document.createElement("button");
+        button.textContent = "Elsewhere";
+        document.body.append(button);
+        button.focus();
+      });
+    }
+    await release();
+    await expect(cells(page)).toHaveCount(1);
+    await ready(page);
+    await expect(moved ? elsewhere : repeat(page, "Sales per region")).toBeFocused();
+  });
+}
+
+test("a repeat title is never the last thing of a page, in the PDF and in the page preview", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1000, height: 1200 });
+  const pdfPages: number[] = [];
+  // Each filler length puts the title about 68px further down: it passes through the end of the first page.
+  for (let lines = 14; lines <= 26; lines += 2) {
+    const document = tallRepeat(lines);
+    await open(page, document, { mode: "report", target: "print" });
+    const pages = parsePdf(
+      await page.pdf({ format: "A4", preferCSSPageSize: true, printBackground: true }),
+    ).map((p) => p.lines.map((l) => l.text).join("\n"));
+    const title = pages.findIndex((text) => text.includes("Repeatedtitle"));
+    const row = pages.findIndex((text) => text.includes("Alphaville"));
+    expect({ lines, title }).toEqual({ lines, title: row });
+    pdfPages.push(title);
+
+    await page.unrouteAll();
+    await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: document }));
+    await page.goto(`/e2e.html?docUrl=${DOC_PATH}&mode=report&pagePreview=1`);
+    await page.waitForFunction(
+      () => (window as unknown as { __distill?: { ready: boolean } }).__distill?.ready === true,
+    );
+    await expect(page.locator("[data-distill-preview-paper]").first()).toBeVisible();
+    const sheetOf = (text: string) =>
+      page.evaluate((wanted) => {
+        const sheets = [...window.document.querySelectorAll("[data-distill-preview-paper]")];
+        const heading = [
+          ...window.document.querySelectorAll("[data-distill-preview-content] :is(h3, h4)"),
+        ].find((h) => h.textContent === wanted && h.getBoundingClientRect().height > 0)!;
+        const { top } = heading.getBoundingClientRect();
+        return sheets.filter((s) => s.getBoundingClientRect().top <= top).length - 1;
+      }, text);
+    await expect
+      .poll(async () => ({
+        lines,
+        sheets: [await sheetOf("Repeatedtitle"), await sheetOf("Alphaville")],
+      }))
+      .toEqual({ lines, sheets: [title, title] });
+  }
+  // the sweep did cross the page end
+  expect(new Set(pdfPages).size).toBeGreaterThan(1);
+});

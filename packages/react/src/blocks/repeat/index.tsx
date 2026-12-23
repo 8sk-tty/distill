@@ -4,27 +4,33 @@
  *
  * Rows: inline ones are in the document; a `url` dataset without `values` is first drawn as the
  * template itself (loading, error and retry as for any block) until its rows are in; a `ref` one
- * takes its values from `props.values` and each replica asks for its own rows.
+ * takes its values from `props.values` and each replica asks for its own rows. Focus that was in
+ * the pending template goes to the group when the replicas take its place.
  *
- * Columns follow the width and the print page; slides use `columns` as written.
+ * Columns follow the width and the print page; slides use `columns` as written. In print a replica
+ * is as wide as its column: the repeat's own width (a span or a stack's column) divided by the columns.
+ * The title stays with the first replica row: in print the group is a block box, not a flex one.
  *
  * On screen only the replicas that have come into view are drawn (`cell.tsx`); print and slides
  * draw all. `range` draws `[from, to)` of the replicas; one that is not drawn registers nothing, so
  * the ready count does not wait for it.
  */
-import type { OkBlockNode } from "@8sk-tty/distill-schema";
+import type { Block, OkBlockNode } from "@8sk-tty/distill-schema";
 import { expandRepeat, replicaBlock } from "@8sk-tty/distill-schema/internal";
-import { type ReactNode, useContext, useEffect, useMemo } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
 import { useFetchedRows } from "../../data/index.tsx";
 import { interpolate } from "../../i18n/index.ts";
 import type { SpanWidth } from "../../internal/contracts.ts";
-import { CONTENT_WIDTH_PX, PAIR_GAP_PX } from "../../internal/geometry.ts";
+import { PAIR_GAP_PX } from "../../internal/geometry.ts";
+import { PrintColumnWidth } from "../../internal/print-width.ts";
 import { SectionReactContext } from "../../internal/section-context.ts";
 import { useRenderContext } from "../../renderer/context.ts";
 import { repeatTruncatedDiagnostic } from "../../renderer/diagnostics.ts";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
 import { SlideScopeContext } from "../../renderer/slide-scope.ts";
+import { focusIsInside } from "../../ui/retry-announcement.ts";
+import { printWidthPx } from "../table/logic.ts";
 import { Cell } from "./cell.tsx";
 
 /** The height of a chart in a replica, on screen and in print (not on slides). */
@@ -38,6 +44,30 @@ export function replicaColumns(
   if (target === "print" || tier === "print") return Math.min(columns, 3);
   if (tier === "narrow") return 1;
   return tier === "medium" ? Math.min(columns, 2) : columns;
+}
+
+/** The pending template. It says so when it goes away with the focus inside it. */
+function Pending({
+  onLeaveFocused,
+  children,
+}: {
+  onLeaveFocused: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const leave = useRef(onLeaveFocused);
+  // A layout effect's cleanup runs while the nodes are still in the page, so the focus is still here.
+  useLayoutEffect(() => {
+    const root = ref.current;
+    return () => {
+      if (root && focusIsInside(root)) leave.current();
+    };
+  }, []);
+  return (
+    <div ref={ref} style={{ display: "contents" }}>
+      {children}
+    </div>
+  );
 }
 
 export function Repeat({
@@ -65,18 +95,22 @@ export function Repeat({
         : undefined,
     [block, dataset, rows],
   );
-  const pending = useMemo<OkBlockNode | undefined>(
-    () =>
-      block.type === "repeat" && expansion === "pending"
-        ? {
-            status: "ok",
-            path: node.path,
-            block: { ...replicaBlock(block), id: block.id },
-            children: [],
-          }
-        : undefined,
-    [block, expansion, node.path],
-  );
+  // The template drawn while the rows are on their way. It stands for the repeat, so it has the
+  // repeat's title, and it offers no CSV: the block goes away with the rows, and an export with it.
+  const pending = useMemo<OkBlockNode | undefined>(() => {
+    if (block.type !== "repeat" || expansion !== "pending") return undefined;
+    const template = replicaBlock(block);
+    // "" is no title (ui/card.tsx): the template's is never used
+    const stands = { ...template, id: block.id, title: block.title ?? "" };
+    return {
+      status: "ok",
+      path: node.path,
+      block: (template.type === "table"
+        ? { ...stands, props: { ...template.props, csv: false } }
+        : stands) as Block,
+      children: [],
+    };
+  }, [block, expansion, node.path]);
   const omitted = typeof expansion === "object" ? expansion.omitted : 0;
   useEffect(() => {
     if (omitted > 0) report(repeatTruncatedDiagnostic(node.path, block.id, omitted));
@@ -89,9 +123,14 @@ export function Repeat({
   const columns = slides ? written : replicaColumns(written, ctx.tier, ctx.target);
   // A chart reads its size from the slide scope: that is how a replica's chart gets its own.
   const chart = !slides && block.type === "repeat" && block.props.template.type === "chart";
-  const printWidth = printing
-    ? Math.floor((CONTENT_WIDTH_PX - (columns - 1) * PAIR_GAP_PX) / columns)
-    : undefined;
+  const inherited = useContext(PrintColumnWidth);
+  const printWidth =
+    printing && !slides
+      ? Math.floor(
+          (Math.min(printWidthPx(width), inherited ?? Infinity) - (columns - 1) * PAIR_GAP_PX) /
+            columns,
+        )
+      : undefined;
   const sizing = useMemo(() => {
     if (!chart) return undefined;
     const scope = {
@@ -110,8 +149,25 @@ export function Repeat({
     [around, titled, level],
   );
 
+  // Set by the pending template as it leaves, and answered once the group is in the page.
+  const handOver = useRef(false);
+  const group = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = group.current;
+    if (!handOver.current || !root) return;
+    handOver.current = false;
+    root.setAttribute("tabindex", "-1");
+    root.addEventListener("blur", () => root.removeAttribute("tabindex"), { once: true });
+    root.focus({ preventScroll: true });
+  });
+
   if (block.type !== "repeat" || expansion === undefined) return null;
-  if (expansion === "pending") return pending ? renderReplica(pending, width) : null;
+  if (expansion === "pending")
+    return pending ? (
+      <Pending onLeaveFocused={() => (handOver.current = true)}>
+        {renderReplica(pending, width)}
+      </Pending>
+    ) : null;
 
   const { by } = block.props;
   const column = dataset!.columns.find((c) => c.key === by)!;
@@ -151,25 +207,44 @@ export function Repeat({
       {cells}
     </div>
   );
+  // `break-after` does not hold inside a flex box in Chromium (styles/print/base.css), so the printed
+  // group is a block box and spaces its parts with margins.
+  const blockBox = printing && !slides;
   return (
     <div
+      ref={group}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a `<fieldset>` is for form controls
       role="group"
       aria-label={title}
-      style={{ display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }}
+      style={
+        blockBox
+          ? { minWidth: 0 }
+          : { display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }
+      }
     >
       {title !== undefined && (
-        <Heading className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">{title}</Heading>
+        <Heading
+          data-ds-block-title=""
+          className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold"
+          style={blockBox ? { marginBottom: PAIR_GAP_PX } : undefined}
+        >
+          {title}
+        </Heading>
       )}
       <SectionReactContext.Provider value={section}>
-        {sizing ? (
-          <SlideScopeContext.Provider value={sizing}>{grid}</SlideScopeContext.Provider>
-        ) : (
-          grid
-        )}
+        <PrintColumnWidth.Provider value={printWidth ?? inherited}>
+          {sizing ? (
+            <SlideScopeContext.Provider value={sizing}>{grid}</SlideScopeContext.Provider>
+          ) : (
+            grid
+          )}
+        </PrintColumnWidth.Provider>
       </SectionReactContext.Provider>
       {last && omitted > 0 && (
-        <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">
+        <p
+          className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)"
+          style={blockBox ? { marginTop: PAIR_GAP_PX } : undefined}
+        >
           {interpolate(ctx.messages.omittedRows, { count: ctx.formatters.number(omitted) })}
         </p>
       )}

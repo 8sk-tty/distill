@@ -106,3 +106,47 @@ export const refRepeat = {
     ],
   },
 };
+
+/** `lines` paragraphs, then a repeat of bar charts: moves the repeat's title down the printed page. */
+export const tallRepeat = (lines: number) => ({
+  version: "1",
+  meta: { title: "Repeat print" },
+  datasets: {
+    sales: {
+      type: "inline",
+      columns: [
+        column("region", "Region", "string"),
+        column("month", "Month", "string"),
+        column("sales", "Sales", "number"),
+      ],
+      rows: ["Alphaville", "Betaville", "Gammaville"].flatMap((region, i) =>
+        ["Jan", "Feb"].map((month) => ({ region, month, sales: 10 + i })),
+      ),
+    },
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      {
+        id: "filler",
+        type: "markdown",
+        props: { content: Array.from({ length: lines }, (_, i) => `Filler ${i + 1}`).join("\n\n") },
+      },
+      {
+        id: "tall",
+        type: "repeat",
+        title: "Repeatedtitle",
+        dataset: "sales",
+        props: {
+          by: "region",
+          template: {
+            id: "t",
+            type: "chart",
+            props: { chartType: "bar", x: "month", series: [{ field: "sales" }] },
+          },
+        },
+      },
+    ],
+  },
+});

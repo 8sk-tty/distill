@@ -13,12 +13,13 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { act, useEffect } from "react";
+import { act, useContext, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
 import { Repeat, replicaColumns } from "../src/blocks/repeat/index.tsx";
 import { useFetchedRows } from "../src/data/index.tsx";
 import { interpolate, messages } from "../src/i18n/index.ts";
+import { PrintColumnWidth } from "../src/internal/print-width.ts";
 import { defineBlock } from "../src/index.ts";
 import { useRenderContext } from "../src/renderer/context.ts";
 import { SlideScopeContext } from "../src/renderer/slide-scope.ts";
@@ -64,6 +65,18 @@ const LAYOUT: PropertyDescriptorMap = {
   },
   getClientRects: { configurable: true, value: () => [] },
   focus: { configurable: true, value: () => {} },
+  contains: {
+    configurable: true,
+    value(this: FakeElement, node: unknown) {
+      return node === this || this.find((el) => el === node).length > 0;
+    },
+  },
+  getRootNode: {
+    configurable: true,
+    value(this: FakeElement) {
+      return this.ownerDocument;
+    },
+  },
 };
 
 beforeAll(async () => {
@@ -1034,5 +1047,86 @@ describe("the CSV of a replica", () => {
         Reflect.deleteProperty(FakeElement.prototype, key);
       url.mockRestore();
     }
+  });
+});
+
+describe("the printed width of a replica", () => {
+  const widths: (number | undefined)[] = [];
+  const widthProbe = defineBlock({
+    name: "x:probe",
+    props: z.object({}),
+    component: function WidthProbe() {
+      widths.push(useContext(PrintColumnWidth));
+      return null;
+    },
+  });
+  const drawnWidths = async (children: object[], extra: object = {}) => {
+    widths.length = 0;
+    await mount({
+      document: doc(children),
+      blocks: [widthProbe],
+      mode: "report",
+      target: "print",
+      ...extra,
+    });
+    return [...new Set(widths)];
+  };
+
+  test.each([
+    [undefined, 223],
+    [1, 702],
+    [2, 343],
+  ])("a full-width repeat of %p columns gives each %ipx", async (columns, width) => {
+    expect(await drawnWidths([repeatOf(probeTemplate, { columns })])).toEqual([width]);
+  });
+
+  test("a half-width repeat divides its own width", async () => {
+    const half = { ...repeatOf(probeTemplate, { columns: 2 }), layout: { colSpan: 6 } };
+    expect(await drawnWidths([half])).toEqual([163]);
+  });
+
+  test("a repeat in a stack's column divides what the stack leaves it", async () => {
+    const stack = {
+      id: "row",
+      type: "stack",
+      props: { direction: "horizontal" },
+      children: [
+        repeatOf(probeTemplate, { columns: 2 }, "a"),
+        repeatOf(probeTemplate, { columns: 2 }, "b"),
+        repeatOf(probeTemplate, { columns: 2 }, "c"),
+      ],
+    };
+    // three columns of 223px, then two replicas in each
+    expect(await drawnWidths([stack])).toEqual([103]);
+  });
+
+  test("on screen no width is given", async () => {
+    expect(await drawnWidths([repeatOf(probeTemplate)], { target: "screen" })).toEqual([undefined]);
+  });
+});
+
+describe("the pending block of a url repeat", () => {
+  const titledTemplate = { id: "t", type: "table", title: "Template title", props: {} };
+  const pending = (repeat: object, extra: object = {}) =>
+    mount({
+      document: withData(URL_DATA, repeat),
+      ...access(mock(() => new Promise(() => {}))),
+      ...extra,
+    });
+
+  test("is titled by the repeat, never by the template", async () => {
+    const view = await pending({ ...repeatOf(titledTemplate), title: "By region" });
+    expect(view.text()).toContain("By region");
+    expect(view.text()).not.toContain("Template title");
+  });
+
+  test("has no title when the repeat has none", async () => {
+    const view = await pending(repeatOf(titledTemplate));
+    expect(view.text()).not.toContain("Template title");
+  });
+
+  test("offers no CSV export", async () => {
+    const view = await pending(repeatOf(tableTemplate), { csvExport: true });
+    expect(view.text()).not.toContain("Export CSV");
   });
 });
