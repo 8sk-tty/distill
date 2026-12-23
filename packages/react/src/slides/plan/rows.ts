@@ -35,11 +35,16 @@ import {
 } from "./tree.ts";
 import type { PlanInput, PlannedItem, TableFacts, TableSlice } from "./types.ts";
 
-export type Context = Pick<PlanInput, "selection" | "tables" | "rows" | "measure" | "bare"> & {
+export type Context = Pick<
+  PlanInput,
+  "selection" | "tables" | "rows" | "measure" | "bare" | "formatCell"
+> & {
   /** The document's datasets: how many replicas a `repeat` draws comes from them. */
   datasets?: ParsedDocument["datasets"] | undefined;
   /** Every id written in the document, which replica ids stay clear of. */
   ids?: ReadonlySet<string> | undefined;
+  /** Filled with the row height of each replica laid out, for `SlidePlan.replicaHeights`. */
+  replicaHeights?: Map<string, number> | undefined;
 };
 
 export interface Cell {
@@ -312,7 +317,8 @@ export function repeatLayout(
   ctx: Context,
 ): RepeatLayout | undefined {
   if (node.status !== "ok" || node.block.type !== "repeat" || ctx.bare?.(node)) return undefined;
-  const expansion = slideReplicas(node, ctx.datasets, ctx.ids ?? new Set(), ctx.rows);
+  const ids = ctx.ids ?? new Set<string>();
+  const expansion = slideReplicas(node, ctx.datasets, ids, ctx.rows, ctx.formatCell);
   if (!expansion) return undefined;
   const block = node.block as RepeatNodeBlock;
   const columns = block.props.columns ?? REPEAT_COLUMNS;
@@ -323,7 +329,6 @@ export function repeatLayout(
     return facts && { ...facts, filtered: true };
   };
   const { measure } = ctx;
-  const ids = ctx.ids ?? new Set<string>();
   const contextOf = (replica: SlideReplica): Context => ({
     tables,
     ...(measure
@@ -342,7 +347,7 @@ export function repeatLayout(
     const row = replicas.slice(start, start + columns);
     rows.push(Math.max(...row.map((r) => cellHeight(r.node, each, contextOf(r)))));
   }
-  return {
+  const layout = {
     replicas,
     columns,
     rows,
@@ -350,6 +355,15 @@ export function repeatLayout(
     omitted: expansion.omitted > 0 ? GAP_PX + SMALL_LINE_PX : 0,
     notes: notesHeight(block, width),
   };
+  recordRows(layout, ctx);
+  return layout;
+}
+
+/** Writes the row height of the replicas from row `from` on. */
+export function recordRows(layout: RepeatLayout, ctx: Context, from = 0): void {
+  const { replicas, columns, rows } = layout;
+  for (let i = from * columns; i < replicas.length; i++)
+    ctx.replicaHeights?.set(replicas[i]!.node.path, rows[Math.floor(i / columns)]!);
 }
 
 /** The title as `blocks/repeat` draws it: its wrapped lines and the gap to the replicas. */

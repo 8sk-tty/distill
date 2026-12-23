@@ -22,6 +22,7 @@ import { InternalsContext, useInternals } from "../renderer/internals.ts";
 import { SlideHeading } from "./heading.tsx";
 import { unsettledLog } from "./late.ts";
 import type { MeasureReplica } from "./plan/index.ts";
+import { replicaTitle } from "./plan/replicas.ts";
 import { spanFor } from "./span.ts";
 
 export interface MeasureRequest {
@@ -97,12 +98,12 @@ function Measured({ request }: { request: MeasureRequest }): ReactNode {
   );
   if (!replica) return frame(node);
   // The replica's title as the repeat's view writes it: the value formatted as its column.
-  const { dataset } = replica.repeat.block as { dataset?: string };
-  const entry = document.datasets[dataset!];
-  const column =
-    entry?.status === "ok" ? entry.dataset.columns.find((c) => c.key === replica.by) : undefined;
+  const { dataset: id } = replica.repeat.block as { dataset?: string };
+  const entry = document.datasets[id!];
+  const dataset = entry?.status === "ok" ? entry.dataset : {};
+  const title = replicaTitle(replica.replica.value, dataset, replica.by, formatters.cell);
   return (
-    <ReplicaProvider {...replica} title={formatters.cell(replica.replica.value, column!)}>
+    <ReplicaProvider {...replica} title={title}>
       {frame}
     </ReplicaProvider>
   );

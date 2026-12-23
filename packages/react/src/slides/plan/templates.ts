@@ -22,6 +22,7 @@ import {
   splittable,
   type Context,
   type Row,
+  repeatLayout,
 } from "./rows.ts";
 import { textHeight } from "./text.ts";
 import { resolveNode, type Entry } from "./tree.ts";
@@ -177,9 +178,21 @@ function twoColumn(
   };
   if (last) addFooters([leftRow], tail, CONTENT_WIDTH_PX);
   const divided = splittable(leftRow, ctx);
-  pager.add(leftRow);
-  // The parts after the first use the full width.
-  if (divided)
+  // The parts after the first use the full width. A repeat lays its replica rows out again for it (the
+  // rows recorded at half width stay for the replicas of the first slide); a table's rows do not
+  // change with the width.
+  const repeat = left.node.status === "ok" && left.node.block.type === "repeat";
+  pager.add(
+    leftRow,
+    repeat
+      ? {
+          width: CONTENT_WIDTH_PX,
+          layout: () =>
+            repeatLayout(left.node, CONTENT_WIDTH_PX, { ...ctx, replicaHeights: undefined })!,
+        }
+      : undefined,
+  );
+  if (divided && !repeat)
     for (const draft of pager.drafts.slice(1))
       for (const item of draft.items) item.width = CONTENT_WIDTH_PX;
   // A split table or repeat takes its section's notes to its last part.

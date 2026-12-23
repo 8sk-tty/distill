@@ -1,6 +1,12 @@
 // Local input and output types of the slide plan. Nothing here is part of the public API.
 import type { RepeatReplica } from "@8sk-tty/distill-schema/internal";
-import type { BlockNode, FilterState, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
+import type {
+  BlockNode,
+  Dataset,
+  FilterState,
+  OkBlockNode,
+  ParsedDocument,
+} from "@8sk-tty/distill-schema";
 
 export type SlideTemplate = "cover" | "hero" | "two-column" | "kpi-chart";
 
@@ -49,6 +55,8 @@ export interface PlanInput {
   tables?(blockId: string): TableFacts | undefined;
   /** By dataset id: the rows of a url dataset, which a `repeat` without `values` reads its values from. */
   rows?(datasetId: string): readonly Record<string, unknown>[] | undefined;
+  /** A cell as the blocks write it: the titles of the replicas of a `repeat`. */
+  formatCell?(value: unknown, column: NonNullable<Dataset["columns"]>[number]): string;
   measure?: Measure;
   /** Whether a `repeat` is drawn as one fallback card: it is then one block, never divided. */
   bare?(node: OkBlockNode): boolean;
@@ -152,4 +160,6 @@ export interface PlannedSlide {
 export interface SlidePlan {
   slides: PlannedSlide[];
   diagnostics: SlideDiagnostic[];
+  /** By replica path: the height of the row each replica of a `repeat` was planned in. */
+  replicaHeights?: ReadonlyMap<string, number>;
 }

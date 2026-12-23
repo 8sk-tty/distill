@@ -333,3 +333,87 @@ describe("the plot width of a replica chart", () => {
     expect(replicaPlotWidth(node, 300)).toBe(1);
   });
 });
+
+// The slide draws a replica's title as its column formats the value (blocks/repeat), so the plan reads
+// its wrapped lines and its `blockHeader` slot from that text.
+describe("the title of a replica", () => {
+  const long = (value: unknown) => `${String(value)} region of the whole company `.repeat(8).trim();
+
+  test("is planned with the lines of the formatted value", () => {
+    const height = (formatCell?: PlanInput["formatCell"]) =>
+      repeatItems(
+        plan([repeat(tableTemplate, { values: ["East"] })], {
+          tables: facts([2]),
+          ...(formatCell ? { formatCell } : {}),
+        }),
+      )[0]!.height;
+    expect(height(long)).toBeGreaterThan(height());
+  });
+
+  test("is what the `blockHeader` slot is measured with", () => {
+    const titles = new Set<unknown>();
+    plan([repeat(chart, { values: ["East"] })], {
+      formatCell: (value, column) => `${column.label} ${String(value)}`,
+      measure: {
+        header: (node) => {
+          if (node.status === "ok") titles.add((node.block as { title?: string }).title);
+          return 0;
+        },
+      },
+    });
+    expect([...titles]).toEqual(["Region East"]);
+  });
+});
+
+describe("a repeat divided in the two-column template", () => {
+  /** A replica under `narrow` px wide is 400 px tall, a wider one 150 px. */
+  const twoColumn = (props: Raw, narrow: number): SlidePlan =>
+    plan(
+      [
+        {
+          id: "s",
+          type: "section",
+          title: "S",
+          props: {},
+          layout: { slides: { template: "two-column" } },
+          children: [{ ...repeat(tall(400), props), title: "Regions" } as Raw, md("b")],
+        },
+      ],
+      {
+        measure: {
+          block: (node, width) =>
+            node.status === "ok" && node.block.type === "custom"
+              ? width < narrow
+                ? 400
+                : 150
+              : undefined,
+        },
+      },
+    );
+
+  test("divides the later parts by the heights at full width", () => {
+    const result = twoColumn({ columns: 1, max: 5 }, 1000);
+    expect(ranges(result)).toEqual([
+      [0, 1, false],
+      [1, 4, false],
+      [4, 5, true],
+    ]);
+    const items = repeatItems(result);
+    expect(items.map((i) => i.width)).toEqual([576, 1168, 1168]);
+    // the title and its gap on every part, the omitted line and its gap on the last
+    const title = 22 + GAP_PX;
+    expect(items.map((i) => i.height)).toEqual([
+      title + 400,
+      title + 150 * 3 + GAP_PX * 2,
+      title + 150 + GAP_PX + SMALL_LINE_PX,
+    ]);
+    expect(codes(result)).toEqual([]);
+  });
+
+  test("keeps the replica rows of several columns", () => {
+    expect(ranges(twoColumn({ columns: 2 }, 400))).toEqual([
+      [0, 2, false],
+      [2, 6, true],
+    ]);
+  });
+});

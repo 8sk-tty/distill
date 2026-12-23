@@ -172,7 +172,13 @@ function ignoredTemplates(
 export function planSlides(input: PlanInput): SlidePlan {
   const { document } = input;
   const selection = input.selection ?? {};
-  const ctx = { ...input, datasets: document.datasets, ids: documentBlockIds(document.root) };
+  const replicaHeights = new Map<string, number>();
+  const ctx = {
+    ...input,
+    datasets: document.datasets,
+    ids: documentBlockIds(document.root),
+    replicaHeights,
+  };
   const root = shownTree(document.root, input.values);
   if (root === undefined) return { slides: [], diagnostics: [] };
   const slides: PlannedSlide[] = [];
@@ -212,7 +218,11 @@ export function planSlides(input: PlanInput): SlidePlan {
   for (const slide of slides)
     for (const item of slide.items)
       if (item.overflow) clipped.set(item.node, overflowDiagnostic(item.node));
-  return { slides, diagnostics: [...diagnostics, ...clipped.values()] };
+  return {
+    slides,
+    diagnostics: [...diagnostics, ...clipped.values()],
+    ...(replicaHeights.size > 0 ? { replicaHeights } : {}),
+  };
 }
 
 /** The height a block is planned at when nothing is measured. */

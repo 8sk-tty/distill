@@ -183,6 +183,8 @@ export function SlidesDeck(): ReactNode {
     state.repeat,
     csvExport,
     fonts,
+    // The replica titles are formatted with it; `messages` is one object for every locale but `ja`.
+    ctx.formatters.locale,
     [...facts],
     // The `url` rows that have arrived, for the replicas; they do not change once they are here.
     [...rows].map(([id, all]) => [id, all.length]),
@@ -246,6 +248,15 @@ export function SlidesDeck(): ReactNode {
       slots,
     );
 
+  /**
+   * What a custom block's height is kept and watched under; `replica`: what it is a replica of, whose
+   * path stays when another value takes its place.
+   */
+  const keepKey = (node: BlockNode, width: number, replica?: MeasureReplica): string =>
+    `${width}:${blockReads(node, documentVersion, fonts, state)}${
+      replica ? JSON.stringify([replica.replica.value, ctx.formatters.locale]) : ""
+    }`;
+
   const draft = useMemo(() => {
     if (!ready || stored?.inputs === inputs) return undefined;
     const values = current?.values ?? NO_SIZES;
@@ -261,13 +272,7 @@ export function SlidesDeck(): ReactNode {
       const id = `${kind}:${node.path}:${width}`;
       const block =
         kind === "block" && holdsCustom(node) ? `${documentVersion}:${node.path}` : undefined;
-      const keepAs =
-        block === undefined
-          ? undefined
-          : `${width}:${blockReads(node, documentVersion, fonts, state)}${
-              // The path of a replica stays when another value takes its place.
-              replica ? JSON.stringify(replica.replica.value) : ""
-            }`;
+      const keepAs = block === undefined ? undefined : keepKey(node, width, replica);
       const { values: final, provisional, knownLate } = kept.current;
       let value = keepAs === undefined ? undefined : final.get(keepAs);
       if (value === undefined) {
@@ -321,6 +326,7 @@ export function SlidesDeck(): ReactNode {
       values: state.filters,
       tables: (id) => facts.get(id),
       rows: (id) => rows.get(id),
+      formatCell: ctx.formatters.cell,
       bare: (node) => isBareRepeat(document, node, internals, urlAccess, messages),
       ...(MEASURE_HEIGHTS
         ? {
@@ -535,7 +541,7 @@ export function SlidesDeck(): ReactNode {
             requests={stored.late.filter(
               (r) =>
                 kept.current.provisional.has(r.key) &&
-                r.key === `${r.width}:${blockReads(r.node, documentVersion, fonts, state)}`,
+                r.key === keepKey(r.node, r.width, r.replica),
             )}
             numbers={sectionNumbers(document.root, mode, "wide")}
             onBatch={onLate}

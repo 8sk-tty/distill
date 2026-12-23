@@ -62,13 +62,19 @@ const DOC = {
   },
 };
 
-async function open(page: Page, options: Record<string, string> = {}, doc: object = DOC) {
+async function open(
+  page: Page,
+  options: Record<string, string> = {},
+  doc: object = DOC,
+  timeout?: number,
+) {
   await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: doc }));
   await page.goto(
     e2eUrl("clean/pie-chart", { mode: "slides", ...options }) +
       `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}`,
   );
-  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+  const ready = page.locator(ROOT).first();
+  await expect(ready).toHaveAttribute("data-distill-ready", "true", timeout ? { timeout } : {});
 }
 
 interface Replica {
@@ -220,25 +226,6 @@ test("replica charts with legends of different heights are drawn without an upda
   await expect(
     page.locator(`${SLIDE} [data-distill-block^="pies#"] svg.recharts-surface`).first(),
   ).toBeAttached();
-  await page.waitForTimeout(800); // PROBE
-  console.log(
-    JSON.stringify(
-      await page.locator(`${SLIDE} [data-distill-block^="pies#"]`).evaluateAll((fs) =>
-        fs.map((f) => {
-          const e = f as HTMLElement;
-          const pl = e.querySelector<HTMLElement>("[data-distill-chart-plot]");
-          const lg = e.querySelector<HTMLElement>("[data-distill-chart-legend]");
-          return [
-            e.offsetWidth,
-            e.offsetHeight,
-            pl?.offsetHeight,
-            lg?.offsetHeight,
-            lg?.children.length,
-          ];
-        }),
-      ),
-    ),
-  ); // PROBE
   // long enough for a loop to reach React's update limit
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
@@ -271,6 +258,84 @@ test("a custom replica taller than the fallback height is neither clipped nor ov
     expect(replica.past, replica.id).toBeLessThanOrEqual(0.5);
     expect(replica.height, replica.id).toBeGreaterThanOrEqual(400);
   }
+});
+
+test("a custom replica that settles after the measuring wait is planned again", async ({
+  page,
+}) => {
+  // The measuring stage waits 3 s for a block to settle; these settle after 4 s.
+  await page.addInitScript(() => {
+    (window as { __distillLateMs?: number }).__distillLateMs = 4000;
+  });
+  const custom = repeat("own", { id: "x", type: "custom", name: "e2e-slow-settles", props: {} });
+  // Ready only once the blocks of the drawn slide have settled too.
+  await open(page, {}, docOf(custom), 15_000);
+  // Planned at the fallback height first (two per slide), then one per slide at 400 px.
+  await expect.poll(() => slideCount(page)).toBe(STORES.length);
+  // Each slide walked to mounts its block anew: it need not load for 4 s again.
+  await page.evaluate(() => {
+    (window as { __distillLateMs?: number }).__distillLateMs = 0;
+  });
+  const slides = (await walk(page, '[data-distill-block^="own#"]')).filter((s) => s.length > 0);
+  expect(slides.map((s) => s.map((r) => r.id))).toEqual(ids("own").map((id) => [id]));
+  for (const replica of slides.flat()) {
+    expect(replica.past, replica.id).toBeLessThanOrEqual(0.5);
+    expect(replica.height, replica.id).toBeGreaterThanOrEqual(400);
+  }
+});
+
+/**
+ * A `blockHeader` slot by title (slides-repeat.html): "Osaka" has 100 px below the default header,
+ * "Tokyo" a 4 px header in place of its 22 px title line.
+ */
+const HEADED_PX: Record<string, number> = {
+  "charts#1": CHART_REPLICA_PX - 22 + 4,
+  "charts#2": CHART_REPLICA_PX + 100,
+};
+
+async function openHeaded(page: Page, doc: object) {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: doc }));
+  await page.goto(`/slides-repeat.html?${new URLSearchParams({ doc: DOC_PATH })}`);
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+}
+
+function expectPlanned(replicas: Replica[]) {
+  for (const replica of replicas) {
+    const planned = HEADED_PX[replica.id] ?? CHART_REPLICA_PX;
+    expect
+      .soft(
+        Math.abs(replica.height - planned),
+        `${replica.id} is ${replica.height}px, planned ${planned}px`,
+      )
+      .toBeLessThanOrEqual(1);
+  }
+}
+
+test("each replica chart is drawn at the height its row was planned with", async ({ page }) => {
+  await openHeaded(page, docOf(repeat("charts", BAR)));
+  const slides = (await walk(page, CHART_REPLICA)).filter((s) => s.length > 0);
+  expect(slides.flat().map((r) => r.id)).toEqual(ids("charts"));
+  expectWhole(slides.flat());
+  expectPlanned(slides.flat());
+});
+
+test("a header shorter than the default one shortens its replica chart", async ({ page }) => {
+  const one = repeat("charts", BAR);
+  Object.assign(one.props, { values: ["Tokyo"] });
+  await openHeaded(page, docOf(one));
+  const replicas = await readReplicas(page, CHART_REPLICA);
+  expect(replicas.map((r) => r.id)).toEqual(["charts#1"]);
+  expectPlanned(replicas);
+});
+
+test("replica charts inside a container are drawn at their rows' heights", async ({ page }) => {
+  const two = repeat("charts", BAR);
+  Object.assign(two.props, { values: ["Tokyo", "Osaka"], columns: 1 });
+  // Two rows are higher than a slide body, and a repeat beside a text is not divided.
+  await openHeaded(page, docOf(beside(two)));
+  const replicas = await readReplicas(page, CHART_REPLICA);
+  expect(replicas.map((r) => r.id)).toEqual(["charts#1", "charts#2"]);
+  expectPlanned(replicas);
 });
 
 test("a move to the next part of a repeat is announced", async ({ page }) => {
