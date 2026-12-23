@@ -57,7 +57,13 @@ import {
   type VersionedReporter,
 } from "./diagnostics.ts";
 import type { ChartAdapter } from "../blocks/chart/adapter.ts";
-import { ChartAdaptersContext, chartSupports, useStableArray } from "../blocks/chart/registry.ts";
+import {
+  adapterIdentity,
+  adapterThrew,
+  ChartAdaptersContext,
+  chartSupports,
+  useStableArray,
+} from "../blocks/chart/registry.ts";
 import { DraftHoldContext } from "../filters/draft-hold.ts";
 import { draftField, holdDraft } from "../slides/ui/draft-guard.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
@@ -463,6 +469,25 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       result.success && result.rendererSatisfied === false ? doc?.minRenderer : undefined;
     // One render-event guard per renderer, shared by the screen tree and the print copy.
     const [renderGuard] = useState(createRenderEventGuard);
+    // A `supports` that threw counted as false (registry.ts); told here, once per document version and adapter.
+    useEffect(() => {
+      for (const adapter of chartAdapters) {
+        const claim = `supports:${adapterIdentity(adapter)}`;
+        if (!adapterThrew(adapter) || !renderGuard.claim(version, claim)) continue;
+        emit({
+          kind: "diagnostics",
+          diagnostics: [
+            {
+              code: "chart_adapter_error",
+              severity: "warning",
+              category: "semantic",
+              path: ["root"],
+              message: `The supports of the chart adapter "${adapter.name}" threw, so it does not draw.`,
+            },
+          ],
+        });
+      }
+    });
     const internals = useMemo<RendererInternals>(
       () => ({
         dataPurpose: purpose,
@@ -593,8 +618,14 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       props.pagePreview === true && mode === "report" && effectiveTarget === "screen";
     // Turning the preview on after ready starts a new generation, which waits for its copy.
     const generationKey =
-      buildGenerationKey({ version, mode, target: effectiveTarget, state, tier }) +
-      (pagePreview ? "|preview" : "");
+      buildGenerationKey({
+        version,
+        mode,
+        target: effectiveTarget,
+        state,
+        tier,
+        adapters: chartAdapters,
+      }) + (pagePreview ? "|preview" : "");
     // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.
     const retryLabel = messages.retry;
     const uiMessages = useMemo(() => ({ retry: retryLabel }), [retryLabel]);

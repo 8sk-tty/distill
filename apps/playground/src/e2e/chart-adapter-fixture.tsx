@@ -4,8 +4,9 @@
 //   canvas       the same with `needsResolvedColor`, filled with the resolved colours
 //   throw        throws while it draws a bar chart
 //   unsupported  `supportsOption` says no to the reference lines
+// `window.__swapAdapters(variant)` gives the Renderer another list after the page has loaded.
 import type { ChartAdapter, ChartAdapterProps } from "@8sk-tty/distill";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 export interface FakeDraw {
   blockId: string;
@@ -17,6 +18,7 @@ export interface FakeDraw {
 declare global {
   interface Window {
     __fakeAdapter?: { renders: FakeDraw[]; settled: string[] };
+    __swapAdapters?: (variant: string) => void;
   }
 }
 
@@ -123,4 +125,13 @@ const VARIANTS: Record<string, ChartAdapter> = {
 export function fakeAdapters(variant: string | null): readonly ChartAdapter[] {
   const adapter = VARIANTS[variant ?? ""];
   return adapter ? [adapter] : [];
+}
+
+/** `initial` until a spec calls `window.__swapAdapters`. */
+export function useSwappableAdapters(initial: readonly ChartAdapter[]): readonly ChartAdapter[] {
+  const [adapters, setAdapters] = useState(initial);
+  useEffect(() => {
+    window.__swapAdapters = (variant) => setAdapters(fakeAdapters(variant));
+  }, []);
+  return adapters;
 }

@@ -390,3 +390,33 @@ test("the built-in heatmap gives React no duplicate tick keys", async ({ page })
   await expect(page.locator(`${block("heat")} svg text`, { hasText: /^c0$/ })).toHaveCount(1);
   expect(warnings.slice(0, 3)).toEqual([]);
 });
+
+test("another `chartAdapters` after load: the charts draw again and `onReady` fires again", async ({
+  page,
+}) => {
+  const readyCount = () =>
+    page.evaluate(
+      () => (window as unknown as { __distill: { readyCount: number } }).__distill.readyCount,
+    );
+  const swap = (variant: string) =>
+    page.evaluate((v) => {
+      (window as unknown as { __swapAdapters(v: string): void }).__swapAdapters(v);
+    }, variant);
+  await open(page, documentOf([bar, pie]), "throw");
+  await ready(page);
+  await expect(page.locator(`${block("bar")} svg.recharts-surface`)).toHaveCount(0);
+  expect(await readyCount()).toBe(1);
+
+  // the chart that fell back is tried again
+  await swap("svg");
+  await expect.poll(readyCount).toBe(2);
+  await expect(page.locator(DRAWN)).toHaveCount(2);
+
+  // the built-in adapter takes over, and readiness waits for its draw
+  await swap("");
+  await expect.poll(readyCount, { timeout: 30_000 }).toBe(3);
+  await ready(page);
+  await expect(page.locator(DRAWN)).toHaveCount(0);
+  await expect(page.locator(`${block("bar")} svg.recharts-surface`).first()).toBeVisible();
+  expect(await errors(page)).toBe(0);
+});

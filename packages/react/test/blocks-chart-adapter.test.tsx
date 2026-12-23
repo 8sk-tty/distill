@@ -129,7 +129,13 @@ const metas = new Map<string, Record<string, unknown>>();
 const contexts = new Map<object, never>();
 function contextOf(meta: object): never {
   if (!contexts.has(meta))
-    contexts.set(meta, { document: { ...documentNode, meta }, report } as never);
+    contexts.set(meta, {
+      document: { ...documentNode, meta },
+      report,
+      // the adapter errors are emitted directly (adapter-report.ts)
+      emit: (e: { diagnostics: { code: string; message: string }[] }) =>
+        e.diagnostics.forEach(report),
+    } as never);
   return contexts.get(meta)!;
 }
 
@@ -162,6 +168,8 @@ function tree(o: Options): ReactNode {
   const internals = {
     themeInput: { allowDocumentTheme: true, colorScheme: o.colorScheme },
     dataPurpose: o.snapshot ? "snapshot" : target === "print" ? "print" : "screen",
+    documentVersion: 1,
+    claimRenderEvent: () => true,
   } as never;
   return (
     <RenderContext.Provider value={contextOf(meta)}>

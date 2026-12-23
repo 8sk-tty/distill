@@ -23,6 +23,7 @@ import type {
   ResolvedField,
 } from "./adapter.ts";
 import { AdapterBoundary } from "./adapter-boundary.tsx";
+import { useAdapterError } from "./adapter-report.ts";
 import { heatmapGrid, heatmapScreenHeight, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
 import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
 import { funnelSkippedDiagnostic } from "./adapters/models.ts";
@@ -40,7 +41,12 @@ import { annotationUnmatchedDiagnostics, planMarks, planSeries, seriesFormatOf }
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
 import { useMarkClick } from "./use-mark-click.ts";
-import { ChartAdaptersContext, selectChartAdapter, useStableArray } from "./registry.ts";
+import {
+  ChartAdaptersContext,
+  selectChartAdapter,
+  useAdaptersKey,
+  useStableArray,
+} from "./registry.ts";
 import {
   decideChartView,
   legendPlacement,
@@ -89,7 +95,6 @@ const EXTRA_FIELDS = [
   "percentField",
 ] as const;
 
-const ADAPTER_ERROR: RendererDiagnosticCode = "chart_adapter_error";
 const OPTION_UNSUPPORTED: RendererDiagnosticCode = "chart_option_unsupported";
 
 /** Props the adapter is not asked about: the data fields, what the Renderer draws itself, and the planned marks. */
@@ -124,6 +129,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
     rechartsAdapter,
     cp.chartType,
   );
+  // Another list of adapters starts another draw, which the next readiness generation waits for.
+  const adapters = useAdaptersKey();
   const meta = useContext(RenderContext)?.document.meta;
   // The formatter is replaced on every render of the frame; its text depends only on these, so the format functions an
   // adapter compares by identity are remade only when one of them changes.
@@ -498,20 +505,13 @@ export function Chart(props: BlockComponentProps<unknown>) {
         message: `The chart adapter "${adapterName}" cannot draw the option "${name}".`,
       });
   }, [unsupportedKey, adapterName, diagnose]);
-  const adapterError = {
-    code: ADAPTER_ERROR,
-    field: ["props"],
-    message: `The chart adapter "${adapterName}" could not draw this chart.`,
-  };
-  const reportAdapterError = () => diagnose(adapterError);
+  const adapterError = useAdapterError(blockId, adapter);
+  const reportAdapterError = () =>
+    adapterError(`The chart adapter "${adapterName}" could not draw this chart.`);
   useEffect(() => {
     if (colorsFailed)
-      diagnose({
-        code: ADAPTER_ERROR,
-        field: ["props"],
-        message: `The chart adapter "${adapterName}" could not resolve its colours.`,
-      });
-  }, [colorsFailed, adapterName, diagnose]);
+      adapterError(`The chart adapter "${adapterName}" could not resolve its colours.`);
+  }, [colorsFailed, adapterName, adapterError]);
 
   // Another set of colours (a series hidden, another scheme) takes one commit to read. Dropping the adapter for it
   // would mount it anew, so the whole previous drawing stays, unless the adapter or the chart type changed.
@@ -519,7 +519,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const nextKey =
     nextProps === undefined
       ? undefined
-      : `${printSize ? "" : measured?.assigned}${drawKey(nextProps, adapter?.component)}`;
+      : `${adapters}|${printSize ? "" : measured?.assigned}${drawKey(nextProps, adapter?.component)}`;
   const [kept, setKept] = useState<
     { key: string; adapter: typeof adapter; props: NonNullable<typeof nextProps> } | undefined
   >(undefined);

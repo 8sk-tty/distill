@@ -49,7 +49,7 @@ import type { RecordedCursorQuery } from "../../../../e2e/fixtures/resolver.ts";
 import { mockUrlProps } from "../mock-url.ts";
 import { allSamples, mockResolver, mockRows } from "../samples.ts";
 import type { e2eBlocks as E2eBlocks } from "./blocks.tsx";
-import { fakeAdapters } from "./chart-adapter-fixture.tsx";
+import { fakeAdapters, useSwappableAdapters } from "./chart-adapter-fixture.tsx";
 import { buildCursorResolvers } from "./cursor-fixture.ts";
 import { type EditRecord, makeEditHost } from "./edit-host.ts";
 import { type CursorFixture, controlledProps, NO_STATE, readUrlProps } from "./url-props.ts";
@@ -303,6 +303,7 @@ function App({ loaded }: { loaded: Loaded }) {
   const rendersRef = useRef(0);
   rendersRef.current = renders;
   const handle = useRef<DistillHandle>(null);
+  const chartAdapters = useSwappableAdapters(adapters);
   // oxlint-disable-next-line react/immutability -- e2e harness: publishes a handle on `window` for the tests
   window.__distillParent = {
     startPresenting: () => handle.current?.startPresenting(),
@@ -363,7 +364,7 @@ function App({ loaded }: { loaded: Loaded }) {
           Object.assign(probe, { ready: true, errors });
         }}
         onError={(e) => probe.events.push(e)}
-        chartAdapters={adapters}
+        chartAdapters={chartAdapters}
       />
     </div>
   );

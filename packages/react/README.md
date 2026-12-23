@@ -370,7 +370,7 @@ export const Report = ({ document }: { document: unknown }) => (
 );
 ```
 
-- **選び方**: `chartAdapters` を先頭から見て、`supports(chartType)` が true の最初のもの。無ければ `rechartsAdapter`。配列は要素ごとに比べるので、上のように書いても描き直さない
+- **選び方**: `chartAdapters` を先頭から見て、`supports(chartType)` が true の最初のもの。無ければ `rechartsAdapter`。配列は要素ごとに比べるので、上のように書いても描き直さない。中のアダプターが変わると、代替表示になっていたチャートを描き直し、描画が終わると `onReady` をもう一度呼ぶ（アダプターのオブジェクトは描画の外で定義する）
 - **`onSettled`**: 1 回の描画（値の props か書式化の関数が変わるまで）ごとに別の関数が渡る。描画を始めたときの関数を、その描画の終わりに呼ぶ（`"success"` / `"empty"` / `"error"`）。印刷（`target: "print"`）でも必ず呼ぶ。呼ばないと `readyTimeout` の後に `ready_timeout`
 - **文字列はすべて信頼できない**: 列のラベル、系列の名前、`format` の結果、`rows` のセル、注釈の文は文書から来る。SVG の `text` や React の子要素として**文字で**描き、`innerHTML` / `dangerouslySetInnerHTML` や、HTML の文字列を返すフォーマッタには渡さない（HTML でツールチップを描くライブラリでは、文字だけの描画を選ぶか、すべてエスケープする）
 - **数値**: 表示する数値は、`format` を通したセルの値だけ。軸の目盛りは `x.format` と `formatNumber(value, axisFormat[axis])`
@@ -378,7 +378,7 @@ export const Report = ({ document }: { document: unknown }) => (
 - **Renderer が描くもの**: 図の枠、代替テキスト、凡例（隠した系列は `hidden`）、donut の中央の値、注釈の一覧。アダプターは状態を持たず、凡例を描かない
 - **参照線と注釈**: `marks` をそのまま描く（`options` から作り直さない）。`marks.numbered` が true なら番号 `n` だけを描く
 - **描けないオプション**: `supportsOption(name, chartType)` が false を返すと、診断 `chart_option_unsupported` が出る（チャートは描く）。省略すると、すべて描けるとみなす。`rechartsAdapter` は heatmap と funnel の `referenceLines` / `annotations` に false を返す。`rechartsAdapter` を包むときは `supportsOption` も引き継ぐ
-- **例外**: アダプターが投げると、そのブロックは代替表示になり、`onError`（`kind: "render"`）と診断 `chart_adapter_error` を出す
+- **例外**: `component` か `supportsOption` が投げると、そのブロックは代替表示になる。`component` の例外は `onError`（`kind: "render"`）と診断 `chart_adapter_error` を出し、`supportsOption` の例外は `onError`（`kind: "render"`）を出す。`supports` が投げると false とみなし（次のアダプターか `rechartsAdapter` が描く）、診断 `chart_adapter_error` を文書とアダプターごとに 1 回出す
 - **大きさと印刷**: 固定の大きさを仮定せず `width` / `height` で描く。`animate` が false（印刷・動きの抑制・repeat の複製）なら動かさない。印刷は SVG で描くことを前提にしている
 - `<pattern>` などの id を作るときは `blockId` を含めて一意にする
 
