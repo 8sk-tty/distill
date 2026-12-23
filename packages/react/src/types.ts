@@ -27,6 +27,7 @@ import type {
 } from "@8sk-tty/distill-schema";
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
+import type { ChartAdapter } from "./blocks/chart/adapter.ts";
 import type { Messages } from "./i18n/messages-type.ts";
 
 export type {
@@ -403,6 +404,12 @@ export interface DistillRendererProps {
   reviewBadge?: boolean;
   /** Marks insights whose claims do not match the data. Default false; never printed. */
   showClaimWarnings?: boolean;
+  /**
+   * Chart libraries asked before the built-in Recharts adapter, in order; the first whose `supports` answers true
+   * draws the chart. Compared element by element, so an array literal does not redraw; keep the adapters themselves
+   * (and their `component`) defined outside render.
+   */
+  chartAdapters?: readonly ChartAdapter[];
 
   // ----- v1 (M4) -----
 

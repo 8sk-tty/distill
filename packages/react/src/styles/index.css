@@ -14,6 +14,70 @@
 
 /* Reset-ish basics, only for the root element and its descendants (no preflight). */
 @layer distill.base {
+  /* Room for the claim badge on the first line of an insight (blocks/insight/claims.tsx): a hidden copy of
+     its label, floated at the line's end (the collapsed insight's button takes it as its last flex item). It
+     is as low as it can be, so it shortens that line alone. A header from the `blockHeader` slot is the
+     host's own layout (a flex row, say), where the copy would push the title: there it is a column of its
+     own beside all of the host's header. Screen only: a print has no badge. */
+  @media screen {
+    .ds-root
+      [data-distill-claim-room]
+      [data-ds-card]
+      > header[data-ds-block-title]
+      > :first-child::before,
+    .ds-root [data-distill-claim-room] [data-ds-card] > div[data-ds-block-title]::after,
+    .ds-root
+      [data-distill-claim-room]
+      [data-distill-settled]:first-child
+      > :first-child:not(button)::before,
+    .ds-root
+      [data-distill-claim-room]
+      [data-distill-settled]:first-child
+      > button:first-child::after {
+      content: var(--ds-claim-room);
+      float: inline-end;
+      flex: none;
+      height: 8px;
+      margin-inline-start: 4px;
+      padding-inline: 17px;
+      overflow: hidden;
+      visibility: hidden;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      font-weight: 500;
+      line-height: 8px;
+    }
+    /* The edit buttons are at the corner, so the badge stands further from it. */
+    .ds-root
+      [data-distill-claim-room="editable"]
+      [data-ds-card]
+      > header[data-ds-block-title]
+      > :first-child::before,
+    .ds-root [data-distill-claim-room="editable"] [data-ds-card] > div[data-ds-block-title]::after,
+    .ds-root
+      [data-distill-claim-room="editable"]
+      [data-distill-settled]:first-child
+      > :first-child:not(button)::before,
+    .ds-root
+      [data-distill-claim-room="editable"]
+      [data-distill-settled]:first-child
+      > button:first-child::after {
+      margin-inline-end: 116px;
+    }
+    .ds-root [data-distill-claim-room] [data-ds-card] > div[data-ds-block-title] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+    }
+    .ds-root [data-distill-claim-room] [data-ds-card] > div[data-ds-block-title] > * {
+      grid-column: 1;
+    }
+    .ds-root [data-distill-claim-room] [data-ds-card] > div[data-ds-block-title]::after {
+      grid-column: 2;
+      grid-row: 1;
+    }
+  }
+
   .ds-root {
     box-sizing: border-box;
     background-color: var(--ds-bg);

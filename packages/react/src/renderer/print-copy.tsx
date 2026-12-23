@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { ATTR, type DataRequest, type RenderContextValue } from "../internal/contracts.ts";
 import { ReadinessProvider } from "../ready/index.tsx";
 import { resolveRootTheme, useColorScheme } from "../theme/index.ts";
@@ -11,7 +11,7 @@ import {
   type RendererInternals,
 } from "./internals.ts";
 import { RenderContext, useRenderContext } from "./context.ts";
-import { useChartSupports } from "../blocks/chart/registry.ts";
+import { ChartAdaptersContext, useChartSupports } from "../blocks/chart/registry.ts";
 import { analyzeCapabilities, timeoutDiagnostics } from "./diagnostics.ts";
 import { buildGenerationKey } from "./stability.ts";
 
@@ -79,6 +79,7 @@ export function PrintCopy({ mode, purpose, onErrorKeys }: PrintCopyProps) {
     mode,
     target: "print",
     state: ctx.state,
+    adapters: useContext(ChartAdaptersContext),
   });
   const onReady = useCallback(() => {}, []);
   const onTimeout = useCallback(

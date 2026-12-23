@@ -243,5 +243,9 @@ export function RechartsChart(p: ChartAdapterProps) {
 export const rechartsAdapter: ChartAdapter = {
   name: "recharts",
   supports: rechartsSupports,
+  // Heatmap and funnel have no place for a reference line or an annotation.
+  supportsOption: (name, chartType) =>
+    (chartType !== "heatmap" && chartType !== "funnel") ||
+    (name !== "referenceLines" && name !== "annotations"),
   component: RechartsChart,
 };
