@@ -8,6 +8,7 @@ import { useId } from "react";
 import { Scatter, ScatterChart, usePlotArea, XAxis, YAxis } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { ANIMATION_MS, yAxisClass } from "../logic.ts";
+import { Mark } from "../mark-layer.tsx";
 import { printTick } from "../print-tick.tsx";
 import type { Drawing } from "./drawing.ts";
 import {
@@ -22,6 +23,12 @@ import {
 import { tipTooltip } from "./tip.tsx";
 
 interface Datum {
+  /** The first row of this (x, y), the one the cell shows; its places on the two axes. */
+  rowIndex: number;
+  line: number;
+  at: number;
+  /** The accessible name of the cell. */
+  label: string;
   col: string;
   row: string;
   /** Null: an empty cell. */
@@ -40,16 +47,27 @@ interface CellProps {
   hatch: string;
   color: string;
   themeColors: ChartAdapterProps["themeColors"];
+  field: string;
 }
 
-function HeatmapCell({ cx, cy, payload, columns, lines, hatch, color, themeColors }: CellProps) {
+function HeatmapCell({
+  cx,
+  cy,
+  payload,
+  columns,
+  lines,
+  hatch,
+  color,
+  themeColors,
+  field,
+}: CellProps) {
   const area = usePlotArea();
   if (area === undefined || cx === undefined || cy === undefined || payload === undefined)
     return null;
   const width = area.width / columns;
   const height = area.height / lines;
   const box = { x: cx - width / 2, y: cy - height / 2, width, height };
-  return (
+  const cell = (
     <g data-distill-heatmap-cell="">
       {/* opaque under the colour, so that the text colour is chosen against what is painted */}
       <rect {...box} fill={themeColors.bg.color} />
@@ -72,6 +90,17 @@ function HeatmapCell({ cx, cy, payload, columns, lines, hatch, color, themeColor
         </text>
       )}
     </g>
+  );
+  return (
+    <Mark
+      rowIndex={payload.rowIndex}
+      field={field}
+      line={payload.line}
+      at={payload.at}
+      label={payload.label}
+    >
+      {cell}
+    </Mark>
   );
 }
 
@@ -155,6 +184,7 @@ function HeatmapPlot({
             hatch={hatch}
             color={color}
             themeColors={themeColors}
+            field={p.series[0]?.key ?? ""}
           />
         )}
       />
@@ -173,7 +203,14 @@ export function heatmapDrawing(p: ChartAdapterProps): Drawing {
     const density =
       cell.value === null ? null : cellDensity(cell.value, grid?.min ?? 0, grid?.max ?? 0);
     const text = cell.value === null ? undefined : series?.format(cell.value);
+    const where = `${p.x.label}: ${p.x.format(cell.x)}, ${rowField?.label}: ${rowField?.format(cell.y)}`;
     return {
+      rowIndex: p.rows.findIndex(
+        (r) => String(r[p.x.key]) === cell.x && String(r[rowField?.key ?? ""]) === cell.y,
+      ),
+      line: grid?.ys.indexOf(cell.y) ?? 0,
+      at: grid?.xs.indexOf(cell.x) ?? 0,
+      label: `${where}, ${series?.label}: ${text ?? p.labels.noValue}`,
       col: cell.x,
       row: cell.y,
       density,

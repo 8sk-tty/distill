@@ -6,11 +6,12 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } f
 import { allColumnsOf } from "../../data/columns.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
+import { BlockEmptySlot, BlockErrorSlot, BlockLoadingSlot } from "../../renderer/slots.tsx";
 import { InternalsContext } from "../../renderer/internals.ts";
 import { resolveRootTheme } from "../../theme/index.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import type { BlockComponentProps, RendererDiagnosticCode } from "../../types.ts";
-import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
+import { Fallback, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
 import type {
   ChartAdapterProps,
@@ -25,6 +26,7 @@ import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
 import { funnelSkippedDiagnostic } from "./adapters/models.ts";
 import { AnnotationList } from "./annotation-list.tsx";
 import { chartAltText } from "./alt.ts";
+import { ChartCard } from "./chart-card.tsx";
 import { CentredPlot } from "./centred-plot.tsx";
 import { THEME_COLORS, TONE_COLOR } from "./colors.ts";
 import { drawKey, useDraw } from "./draw.ts";
@@ -36,6 +38,7 @@ import { buildPieSlices, pieSkippedDiagnostic, pieStateDiagnostics } from "./pie
 import { annotationUnmatchedDiagnostics, planMarks, planSeries, seriesFormatOf } from "./plan.ts";
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
+import { useMarkClick } from "./use-mark-click.ts";
 import { ChartAdaptersContext, selectChartAdapter } from "./registry.ts";
 import {
   decideChartView,
@@ -411,6 +414,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   const drawable =
     decision.view === "chart" && !waitingForMotion && !colorsFailed && size !== undefined;
+  const marked = useMarkClick(blockId, block.props, cp.x, sourceRows);
   let nextProps: Omit<ChartAdapterProps, "onSettled"> | undefined;
   // The first two repeat `drawable`, for the type checker.
   if (decision.view === "chart" && size !== undefined && drawable && !colorsPending) {
@@ -439,6 +443,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       ) as unknown as ChartThemeColors,
       stacked: cp.stacked,
       rows: sourceRows,
+      ...marked.props,
       axisFormat: {
         ...(plan.axes.primary?.format ? { primary: plan.axes.primary.format } : {}),
         ...(plan.axes.secondary?.format ? { secondary: plan.axes.secondary.format } : {}),
@@ -618,7 +623,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   let body: ReactElement;
   if (decision.view === "error") {
-    body = (
+    const fallback = (
       <Fallback
         kind={decision.reason === "unsupported" ? "unsupported" : "data-error"}
         // no title: the Card around it already shows it
@@ -626,10 +631,26 @@ export function Chart(props: BlockComponentProps<unknown>) {
         blockId={block.id}
       />
     );
+    // an unsupported type is not a failed block: the error slot is for data
+    body =
+      decision.reason === "unsupported" ? (
+        fallback
+      ) : (
+        <BlockErrorSlot
+          block={block}
+          retry={data !== undefined && "retry" in data ? data.retry : undefined}
+        >
+          {fallback}
+        </BlockErrorSlot>
+      );
   } else if (colorsFailed) {
     body = <Fallback kind="render-error" message={messages.error} blockId={block.id} />;
   } else if (decision.view === "empty") {
-    body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>;
+    body = (
+      <BlockEmptySlot block={block}>
+        <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>
+      </BlockEmptySlot>
+    );
   } else if (decision.view === "all-hidden") {
     body = (
       <div className="ds:flex ds:flex-col ds:gap-2">
@@ -639,7 +660,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
       </div>
     );
   } else if (decision.view === "loading" || waitingForMotion) {
-    body = <Skeleton height={printSize?.height ?? drawHeight} />;
+    const skeleton = <Skeleton height={printSize?.height ?? drawHeight} />;
+    // the slot is for a dataset that is loading, not for the frame before the first drawing
+    body =
+      decision.view === "loading" ? (
+        <BlockLoadingSlot block={block}>{skeleton}</BlockLoadingSlot>
+      ) : (
+        skeleton
+      );
   } else {
     const placement = legendPlacement(tier);
     const c = cp.centerValue;
@@ -652,6 +680,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       <PlotBox
         label={figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)}
         describedBy={describedBy}
+        operable={marked.props.onMarkClick !== undefined}
         printSize={printSize}
         screenHeight={drawHeight}
         minWidth={minWidth}
@@ -695,9 +724,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   return (
     <div ref={setHost} {...rootProps}>
-      <Card title={block.title} description={presentText(block.description)}>
+      <ChartCard block={block}>
         {body}
-      </Card>
+        {marked.status !== undefined && (
+          <p aria-live="polite" data-distill-cross-filter-status="" className="ds:sr-only">
+            {marked.status}
+          </p>
+        )}
+      </ChartCard>
     </div>
   );
 }

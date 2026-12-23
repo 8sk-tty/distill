@@ -110,6 +110,8 @@ export function waterfallPlacement(
 }
 
 export interface FunnelStage {
+  /** The stage's place in the rows. */
+  rowIndex: number;
   name: string;
   value: number;
   valueText: string;
@@ -125,7 +127,7 @@ export function funnelStages(input: {
   conversion?: ResolvedField | undefined;
 }): FunnelStage[] {
   const { rows, x, series, conversion } = input;
-  return rows.flatMap((row) => {
+  return rows.flatMap((row, rowIndex) => {
     const value = numberOf(row[series.key]);
     if (value === null || value < 0) return [];
     const name = textOf(row, x) ?? "";
@@ -133,6 +135,7 @@ export function funnelStages(input: {
     const conversionText = textOf(row, conversion);
     return [
       {
+        rowIndex,
         name,
         value,
         valueText,
@@ -166,6 +169,8 @@ export function funnelSkippedDiagnostic(
 }
 
 export interface ScatterPoint {
+  /** The point's place in the rows. */
+  rowIndex: number;
   x: number;
   y: number;
   /** px², for a bubble chart. */
@@ -188,7 +193,7 @@ export function scatterSeries(input: {
   const max = sizes.reduce((a, b) => Math.max(a, b), -Infinity);
   return input.series.flatMap(({ field, hidden }, index) => {
     if (hidden) return [];
-    const points = rows.flatMap((row): ScatterPoint[] => {
+    const points = rows.flatMap((row, rowIndex): ScatterPoint[] => {
       const px = numberOf(row[x.key]);
       const py = numberOf(row[field.key]);
       if (px === null || py === null) return [];
@@ -198,6 +203,7 @@ export function scatterSeries(input: {
       const label = textOf(row, pointLabel);
       return [
         {
+          rowIndex,
           x: px,
           y: py,
           area: radius === undefined ? undefined : Math.PI * radius * radius,

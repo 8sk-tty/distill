@@ -1,9 +1,11 @@
 // The pie / donut drawing of the Recharts adapter (m3.md 3.10): one sector per drawn slice and a tooltip with the
 // category, the value and the percent. The percent is only what `percentField` holds (R1).
-import { Pie, PieChart, Tooltip } from "recharts";
+import type { ComponentProps, Key } from "react";
+import { Pie, PieChart, type PieSectorShapeProps, Sector, Tooltip } from "recharts";
 import type { Tier } from "../../types.ts";
 import type { ChartSlice, ChartThemeColors } from "./adapter.ts";
 import { ANIMATION_MS } from "./logic.ts";
+import { Mark } from "./mark-layer.tsx";
 import { pieTooltipLines } from "./pie-logic.ts";
 
 function PieTooltipContent(props: {
@@ -41,7 +43,12 @@ export function PieDrawing(p: {
   size: { width: number; height: number };
   printed: boolean;
   themeColors: ChartThemeColors;
+  /** The column of the slices' values. */
+  field: string | undefined;
+  /** The slices are marks (`mark-layer.tsx`). */
+  wraps: boolean;
 }) {
+  const { field } = p;
   // Recharts spreads a datum onto its sector, so only what the sector and the tooltip read goes in.
   const data = p.slices.map((s) => ({
     key: s.key,
@@ -50,6 +57,7 @@ export function PieDrawing(p: {
     valueText: s.valueText,
     percentText: s.percentText,
     fill: s.color,
+    rowIndex: s.rowIndex,
   }));
   return (
     <PieChart
@@ -80,6 +88,28 @@ export function PieDrawing(p: {
         isAnimationActive={p.animate}
         animationDuration={ANIMATION_MS}
         label={false}
+        // Recharts puts its sector layer in the tab order; the focus belongs to the marks.
+        rootTabIndex={-1}
+        {...(p.wraps && field !== undefined
+          ? {
+              shape: (item: PieSectorShapeProps) => {
+                // Recharts hands the key in with the props, and a key cannot be spread
+                const { key: _key, ...sector } = item as PieSectorShapeProps &
+                  ComponentProps<typeof Sector> & { key?: Key; payload?: (typeof data)[number] };
+                const slice = sector.payload;
+                if (slice === undefined) return <g />;
+                return (
+                  <Mark
+                    rowIndex={slice.rowIndex}
+                    field={field}
+                    label={`${slice.label}, ${slice.valueText}${slice.percentText === undefined ? "" : ` (${slice.percentText})`}`}
+                  >
+                    <Sector {...sector} />
+                  </Mark>
+                );
+              },
+            }
+          : {})}
       />
     </PieChart>
   );

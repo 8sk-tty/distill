@@ -17,9 +17,13 @@ function idOf(o: object): number {
   return id;
 }
 
-/** The identity of what one draw shows: values by content, functions and the rows by identity. */
+/**
+ * The identity of what one draw shows: values by content, functions and the rows by identity. `onMarkClick` is not
+ * part of it: it changes what a click does, not what is drawn.
+ */
 export function drawKey(props: Omit<ChartAdapterProps, "onSettled">): string {
   return JSON.stringify(props, (key, value: unknown) => {
+    if (key === "onMarkClick") return undefined;
     if (typeof value === "function") return `fn:${idOf(value)}`;
     if (key === "rows") return `rows:${idOf(value as object)}`;
     return value;
