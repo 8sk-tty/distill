@@ -347,6 +347,8 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       <Repeat
         node={node}
         width={width}
+        // set on slides, for one part of a repeat that is divided over several
+        range={slide?.rows}
         renderReplica={(n, w) => <BlockFrame key={n.path} node={n} width={w} />}
       />
     );
@@ -358,7 +360,8 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     const C = ctx.registry.custom.get(b.name)?.component;
     content = C ? (
       <BlockEnvironmentContext.Provider value={null}>
-        {<C {...props} />}
+        {/* A replica's own id is internal: the host's component gets the repeat's. */}
+        <C {...props} block={replica ? { ...props.block, id: replica.repeatId } : props.block} />
       </BlockEnvironmentContext.Provider>
     ) : null;
   } else if (isLeafBlockType(b.type)) {

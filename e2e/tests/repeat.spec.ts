@@ -1,0 +1,190 @@
+// The `repeat` block (design v1/m6.md 3.2 and 6) in a real browser: columns per width and in print, filters,
+// drawing replicas as they come into view, print before any scroll, cross-filter and axe.
+// Documents: e2e/fixtures/repeat.ts, served to /e2e.html through `docUrl`.
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { EMPTY_IN_JANUARY, inlineRepeat, PLANS, refRepeat } from "../fixtures/repeat.ts";
+
+const DOC_PATH = "/__repeat.json";
+
+/** What these tests read of the probe of /e2e.html. */
+interface Probe {
+  events: { kind: string; diagnostics?: unknown[] }[];
+  resolverQueries: { purpose?: string; filters?: unknown }[];
+}
+
+// still charts, so that a click lands on a bar
+test.use({ reducedMotion: "reduce" });
+
+async function open(page: Page, document: unknown, query: Record<string, string> = {}) {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: document }));
+  await page.goto(`/e2e.html?${new URLSearchParams({ docUrl: DOC_PATH, ...query })}`);
+  await ready(page);
+}
+
+const ready = (page: Page) =>
+  expect(page.locator("[data-distill-ready]").first()).toHaveAttribute(
+    "data-distill-ready",
+    "true",
+    { timeout: 15_000 },
+  );
+
+const repeat = (page: Page, name: string) => page.getByRole("group", { name });
+const cells = (page: Page) => page.locator("[data-ds-replica]");
+const drawn = (page: Page) => page.locator("[data-ds-replica] [data-distill-block]");
+const charts = (page: Page) =>
+  page.locator("[data-ds-replica] svg.recharts-surface:has(.recharts-bar-rectangle)");
+
+/** Scrolls every replica into view, one after the other. */
+async function seeAll(page: Page) {
+  const count = await cells(page).count();
+  for (let i = 0; i < count; i++) await cells(page).nth(i).scrollIntoViewIfNeeded();
+  await expect(drawn(page)).toHaveCount(count);
+  await ready(page);
+}
+
+/** The number of distinct left edges of the replicas. */
+const columns = (page: Page) =>
+  cells(page).evaluateAll(
+    (all) => new Set(all.map((el) => Math.round(el.getBoundingClientRect().left))).size,
+  );
+
+const events = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __distill: Probe }).__distill.events);
+const codes = async (page: Page) =>
+  (await events(page)).flatMap((e) =>
+    ((e.diagnostics ?? []) as { code: string }[]).map((d) => d.code),
+  );
+
+test("twelve charts in three columns, some empty by the filter, and the rest counted", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, inlineRepeat);
+  await expect(cells(page)).toHaveCount(12);
+  // only what has come into view is drawn, and the page is ready without the others
+  expect(await drawn(page).count()).toBeLessThan(12);
+  expect(await columns(page)).toBe(3);
+  await seeAll(page);
+  await expect(repeat(page, "Sales by region")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3, name: "Sales by region" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 4, name: "R01" })).toBeVisible();
+  await expect(charts(page)).toHaveCount(12 - EMPTY_IN_JANUARY.length);
+  await expect(cells(page).filter({ hasText: /データがありません|No data/ })).toHaveCount(3);
+  await expect(repeat(page, "Sales by region").getByText(/^(他 2 件|2 more rows)$/)).toHaveCount(1);
+  expect((await charts(page).first().boundingBox())!.height).toBe(200);
+  expect((await codes(page)).filter((code) => code === "repeat_truncated")).toHaveLength(1);
+});
+
+test("one column at 375 px", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await open(page, inlineRepeat);
+  await seeAll(page);
+  expect(await columns(page)).toBe(1);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test("a filter changed while some replicas are not drawn yet reaches them when they come", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, inlineRepeat);
+  expect(await drawn(page).count()).toBeLessThan(12);
+  await page.getByRole("combobox", { name: "Month" }).first().selectOption("Feb");
+  await ready(page);
+  await seeAll(page);
+  // February has rows for every region
+  await expect(charts(page)).toHaveCount(12);
+});
+
+for (const mode of ["dashboard", "report"] as const) {
+  test(`${mode}: print before any scroll draws every replica, in three columns`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 400 });
+    await open(page, inlineRepeat, { mode });
+    expect(await drawn(page).count()).toBeLessThan(12);
+    await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await page.emulateMedia({ media: "print" });
+    await expect(drawn(page)).toHaveCount(12);
+    await expect(charts(page)).toHaveCount(12 - EMPTY_IN_JANUARY.length);
+    expect(await columns(page)).toBe(3);
+    // a replica is not cut by a page break
+    await expect(page.locator('[data-ds-replica][data-ds-break="avoid"]')).toHaveCount(12);
+  });
+}
+
+test("a bar picked in one replica filters the table, and no replica of the same repeat", async ({
+  page,
+}) => {
+  await open(page, inlineRepeat);
+  await seeAll(page);
+  const marks = page.locator("[data-ds-replica] [data-distill-mark]");
+  const before = await marks.count();
+  await cells(page).first().locator("[data-distill-mark]").first().click();
+  await expect(page.locator('[data-distill-block="all"] tbody tr')).toHaveCount(2);
+  await expect(marks).toHaveCount(before);
+  await expect(charts(page)).toHaveCount(9);
+  // the other replicas are only marked
+  await expect(cells(page).nth(1).locator("[data-distill-mark]").first()).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(cells(page).first().locator("[data-distill-mark]").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
+test("a ref replica asks for its rows only once it is on screen; Ctrl+P draws the rest too", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await open(page, refRepeat, { rows: "8" });
+  const asked = () =>
+    page.evaluate(() =>
+      (window as unknown as { __distill: Probe }).__distill.resolverQueries.map(
+        (q) => (q.filters as { conditions: { value: string }[] }[]).at(-1)!.conditions[0]!.value,
+      ),
+    );
+  const first = await asked();
+  expect(first.length).toBeGreaterThan(0);
+  expect(first).not.toContain(PLANS.at(-1));
+  await cells(page).last().scrollIntoViewIfNeeded();
+  await expect.poll(asked).toContain(PLANS.at(-1));
+  await ready(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  // Ctrl+P cannot wait for a resolver: a replica never seen is drawn, and says its rows are not loaded
+  await expect(drawn(page)).toHaveCount(PLANS.length);
+  expect(new Set(await asked()).size).toBeLessThan(PLANS.length);
+  await expect(cells(page).nth(3)).toContainText(/print button|印刷ボタン/);
+});
+
+test("target=print asks for every ref replica with purpose print", async ({ page }) => {
+  // The tree the print button prints: nothing is scrolled, everything is asked for
+  await open(page, refRepeat, { rows: "8", target: "print" });
+  await expect(drawn(page)).toHaveCount(PLANS.length);
+  const purposes = await page.evaluate(() =>
+    (window as unknown as { __distill: Probe }).__distill.resolverQueries.map((q) => q.purpose),
+  );
+  expect(purposes).toEqual(PLANS.map(() => "print"));
+});
+
+for (const [name, document] of [
+  ["inline", inlineRepeat],
+  ["ref", refRepeat],
+] as const) {
+  test(`no accessibility violations: ${name}`, async ({ page }) => {
+    await open(page, document, { rows: "8" });
+    await seeAll(page);
+    const result = await new AxeBuilder({ page }).include("[data-distill-root]").analyze();
+    // serious and worse: the table block's scroll region repeats its card's name (`landmark-unique`, moderate)
+    const serious = result.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(serious).toEqual([]);
+  });
+}

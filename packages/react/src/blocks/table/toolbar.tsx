@@ -1,7 +1,7 @@
 // Table toolbar, above the rows or cards: the CSV export button (ADR 0002 D-6).
 import type { TableBlock } from "@8sk-tty/distill-schema";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
-import { resolveDatasetFilters } from "../../data/filtered.ts";
+import { blockFilters } from "../../data/filtered.ts";
 import { useCollectRows } from "../../data/index.tsx";
 import { interpolate } from "../../i18n/index.ts";
 import { MIN_TOUCH_TARGET_PX } from "../../internal/constants.ts";
@@ -282,7 +282,12 @@ function RefExport({
   useEffect(() => () => running.current?.abort(), []);
   // A note is about the rows of one query: another sort or other filters clear it. A running export
   // goes on. Set while rendering, so the old note is never drawn beside the new rows.
-  const filters = resolveDatasetFilters(datasetId, context);
+  // As for the request on screen: a replica's include its `repeat:{id}` filter (m6.md A-2).
+  const filters = blockFilters(
+    { id: block.id, type: "table", dataset: datasetId, props: block.props },
+    context,
+    replica,
+  );
   const query = JSON.stringify([data.sort, filtersKey(filters)]);
   const [noteQuery, setNoteQuery] = useState(query);
   if (noteQuery !== query) {
@@ -304,7 +309,7 @@ function RefExport({
     const started = query;
     const outcome = await exportRefCsv({
       collectRows,
-      block: { id: block.id, title: block.title, dataset: datasetId },
+      block: { id: replica?.repeatId ?? block.id, title: block.title, dataset: datasetId },
       columns,
       // The order on screen: the group key first, then the user's sort.
       sort: refExportOrder(block, data.columns, data.sort),

@@ -50,7 +50,8 @@ export function buildDataRequest(input: {
   const columns = ds?.columns ?? [];
   const { prefix, user } = resolveEffectiveSort(b, columns, input.state.sort[b.id], ds?.type);
   const request: DataRequest = {
-    blockId: b.id,
+    // Errors are raised with this id: a replica's are the repeat's.
+    blockId: input.replica?.repeatId ?? b.id,
     datasetKey: b.dataset,
     purpose: input.purpose,
     maxRows:
