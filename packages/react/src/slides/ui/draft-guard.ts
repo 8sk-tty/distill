@@ -61,9 +61,12 @@ function onKeyUp(event: KeyboardEvent): void {
 /** Records the text of the deck's forms, and returns `holdDraft` for this deck. */
 export function useDraftGuard(deck: () => Element | null | undefined): () => boolean {
   useEffect(() => {
-    // The same two functions for every deck, so the document holds each once.
-    document.addEventListener("keydown", onKeyDown, true);
-    document.addEventListener("keyup", onKeyUp, true);
+    // Each deck listens for itself, so that one that unmounts takes only its own listeners along.
+    // Hearing a key twice changes nothing.
+    const keydown = (event: KeyboardEvent) => onKeyDown(event);
+    const keyup = (event: KeyboardEvent) => onKeyUp(event);
+    document.addEventListener("keydown", keydown, true);
+    document.addEventListener("keyup", keyup, true);
     const root = deck();
     const onFocus = (event: Event) => {
       const form = (event.target as Element).closest(FORM);
@@ -72,7 +75,11 @@ export function useDraftGuard(deck: () => Element | null | undefined): () => boo
       }
     };
     root?.addEventListener("focusin", onFocus);
-    return () => root?.removeEventListener("focusin", onFocus);
+    return () => {
+      document.removeEventListener("keydown", keydown, true);
+      document.removeEventListener("keyup", keyup, true);
+      root?.removeEventListener("focusin", onFocus);
+    };
   }, [deck]);
   return useCallback(() => holdDraft(deck()), [deck]);
 }
