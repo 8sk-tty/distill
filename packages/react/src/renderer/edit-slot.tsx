@@ -42,12 +42,15 @@ import {
 } from "../internal/contracts.ts";
 import { BlockSourceContext } from "../ui/block-slots.tsx";
 import { useRenderContext } from "./context.ts";
+import { SlotViewContext } from "./slots.tsx";
 import { BlockEnvironmentContext } from "./environment.ts";
 import { useInternals } from "./internals.ts";
 
 const NO_PROPS: Readonly<Record<string, unknown>> = Object.freeze({});
 const NOOP = (): void => {};
 const NOTHING_HIDDEN: readonly string[] = [];
+/** What the host's slots are told in the print copy of a block under edit. */
+const PRINT_VIEW = { target: "print", tier: "print" } as const;
 
 /** The environment the frame supplies, or a full-width one where there is none. */
 function PreviewEnvironment({ children }: { children: ReactNode }): ReactNode {
@@ -270,18 +273,21 @@ export function useEditSlot(
               busy={sending}
               printed={
                 <PreviewEnvironment>
-                  {/* Drawn outside the frame's children, so the slots get the block here (leaf blocks only). */}
+                  {/* Drawn outside the frame's children, so the slots get the block here (leaf blocks
+                      only), and are told the print target and tier. */}
                   <BlockSourceContext.Provider
                     value={isLeafBlockType(block.type) ? block : undefined}
                   >
-                    <adapter.View
-                      block={{ ...block, props: shown }}
-                      mode={mode}
-                      target="print"
-                      tier="print"
-                      format={formatters}
-                      reportSettled={NOOP}
-                    />
+                    <SlotViewContext.Provider value={PRINT_VIEW}>
+                      <adapter.View
+                        block={{ ...block, props: shown }}
+                        mode={mode}
+                        target="print"
+                        tier="print"
+                        format={formatters}
+                        reportSettled={NOOP}
+                      />
+                    </SlotViewContext.Provider>
                   </BlockSourceContext.Provider>
                 </PreviewEnvironment>
               }

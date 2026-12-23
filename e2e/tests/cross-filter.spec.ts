@@ -122,6 +122,43 @@ test("two series on one column: one tab stop, each mark its own name and arrows"
   expect((await heard(page)).clicks[0]).toMatchObject({ blockId: "twice", field: "v" });
 });
 
+test("focus stays on its series when an update reorders the series", async ({ page }) => {
+  await visit(page, "/cross-filter.html?doc=series");
+  const chart = block(page, "moved");
+  const named = (name: string) => chart.getByRole("button", { name, exact: true });
+  await named("a, Sales 100").focus();
+  await page.evaluate(() =>
+    window.__setSeries([
+      { field: "w", label: "Cost" },
+      { field: "v", label: "Sales" },
+    ]),
+  );
+  await expect(named("a, Sales 100")).toHaveAttribute("data-series", "1");
+  await expect(named("a, Sales 100")).toBeFocused();
+  await expect(chart.locator('[data-distill-mark][tabindex="0"]')).toHaveAccessibleName(
+    "a, Sales 100",
+  );
+});
+
+test("focus does not jump to the other series of one column", async ({ page }) => {
+  await visit(page, "/cross-filter.html?doc=series");
+  const chart = block(page, "moved");
+  const named = (name: string) => chart.getByRole("button", { name, exact: true });
+  const twice = [
+    { field: "v", label: "Sales" },
+    { field: "v", label: "Trend" },
+  ];
+  await page.evaluate((series) => window.__setSeries(series), twice);
+  await named("a, Trend 100").focus();
+  // `Trend` moves from index 1 to 2: no mark has both its field and its index
+  await page.evaluate(
+    ([sales, trend]) => window.__setSeries([sales!, { field: "w", label: "Cost" }, trend!]),
+    twice,
+  );
+  await expect(named("a, Trend 100")).toHaveAttribute("data-series", "2");
+  await expect(chart.locator("[data-distill-mark]:focus")).toHaveCount(0);
+});
+
 test.describe("touch on two series of one column", () => {
   test.use({ hasTouch: true });
 

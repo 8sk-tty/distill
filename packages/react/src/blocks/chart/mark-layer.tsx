@@ -43,22 +43,22 @@ const sameRow = (a: Readonly<Row>, b: Readonly<Row>): boolean => {
 };
 
 /**
- * The marks that show this datum: the same series (two can draw one column) and the same row, value for value (rows of
- * one category differ).
+ * The marks that show this datum: the same series and the same row, value for value (rows of one category differ).
+ * An update can move a series to another index. When no mark matches and only one series draws this column (`alone`),
+ * the column says which series it is. Of two series on one column neither stands for the other.
  */
 const showing = (
   marks: SVGGElement[],
   { field, series, row }: { field: string | null; series: string | null; row: Readonly<Row> },
-) =>
-  marks.filter((mark) => {
+  alone = false,
+) => {
+  const same = marks.filter((mark) => {
     const other = ROWS.get(mark);
-    return (
-      mark.getAttribute("data-field") === field &&
-      mark.getAttribute("data-series") === series &&
-      other !== undefined &&
-      sameRow(row, other)
-    );
+    return mark.getAttribute("data-field") === field && other !== undefined && sameRow(row, other);
   });
+  const exact = same.filter((mark) => mark.getAttribute("data-series") === series);
+  return exact.length === 0 && alone ? same : exact;
+};
 
 /** The focused mark, kept by what it shows; `nth` tells apart rows that are equal in every column. */
 interface Focused {
@@ -206,6 +206,12 @@ export function MarkLayer({
   const pointer = useRef<string | undefined>(undefined);
   const operable = props.onMarkClick !== undefined;
 
+  // the series of the drawing in the DOM, for the observer below
+  const series = useRef(props.series);
+  useLayoutEffect(() => {
+    series.current = props.series;
+  });
+
   // with other rows the next tap on a mark is a first tap again
   useLayoutEffect(() => {
     armed.current = undefined;
@@ -219,11 +225,16 @@ export function MarkLayer({
       const marks = [...box.querySelectorAll<SVGGElement>(MARK)];
       const kept = focused.current;
       if (kept?.row !== undefined) {
-        const again = showing(marks, { ...kept, row: kept.row })[kept.nth];
+        const alone = series.current.filter((s) => s.key === kept.field).length === 1;
+        const again = showing(marks, { ...kept, row: kept.row }, alone)[kept.nth];
         // only when the focus fell to the page, not when the user put it somewhere else
         const root = box.getRootNode() as Document | ShadowRoot;
         const lost = root.activeElement === null || root.activeElement === box.ownerDocument.body;
-        if (again && lost) again.focus({ preventScroll: true });
+        if (again && lost) {
+          // its `onFocus` puts the tab stop on it; the fallback below would move it to the first mark
+          again.focus({ preventScroll: true });
+          return;
+        }
       }
       if (marks.length > 0 && !marks.some((m) => m.getAttribute("tabindex") === "0"))
         setCurrent(idOf(marks[0]!));
@@ -379,6 +390,10 @@ export function MarkLayer({
 const MARK_CLASS =
   "ds:cursor-pointer ds:hover:brightness-110 ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
 
+/** The id of a mark: what `useAimedMark` gives, and what a map of mark data (a tooltip's lines) is keyed by. */
+export const markId = (field: string, series: number, rowIndex: number): string =>
+  `${field}:${series}:${rowIndex}`;
+
 /**
  * One mark: the row `rowIndex` of the series `props.series[series]`, which draws the column `field` (several series may
  * draw one column). `line` and `at` are its place for the arrow keys; where the lines are not the series (a heatmap's
@@ -411,7 +426,7 @@ export function Mark({
     selected === undefined ||
     (value !== null && value !== undefined && selected.has(String(value)));
   if (props.onMarkClick === undefined) return <g opacity={on ? undefined : 0.35}>{children}</g>;
-  const id = `${field}:${series}:${rowIndex}`;
+  const id = markId(field, series, rowIndex);
   const drawn = props.series[series];
   const name =
     label ??

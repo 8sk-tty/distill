@@ -21,6 +21,16 @@ import { useInternals } from "./internals.ts";
 
 export const SlotsContext = createContext<DistillSlots | undefined>(undefined);
 
+/**
+ * The `target` and `tier` the slots of a subtree are told, when they are not the render context's: the
+ * print copy of a block under edit is a print view inside a screen renderer. Only the slots read it. The
+ * render context stays as it is there, because an insight's refs line reads its `target` and `tier` as
+ * those of the page it prints with, which is the live screen tree (blocks/insight/refs.ts).
+ */
+export const SlotViewContext = createContext<{ target: "print"; tier: "print" } | undefined>(
+  undefined,
+);
+
 /** What a wrapper needs to know of its block. */
 export interface SlotBlockSource {
   id: string;
@@ -73,7 +83,8 @@ function Slot<P extends SlotBlockInfo & { children: ReactNode }>({
   const ctx = useRenderContext();
   const internals = useInternals();
   const { documentVersion } = internals;
-  const { tier, mode } = ctx;
+  const { target, tier } = useContext(SlotViewContext) ?? ctx;
+  const { mode } = ctx;
   // A new object exactly when one of these changes. Not a React key: a healthy slot must not remount.
   const resetKey = useMemo(
     () => ({ documentVersion, component, tier, mode }),
@@ -89,8 +100,8 @@ function Slot<P extends SlotBlockInfo & { children: ReactNode }>({
     ...(title === undefined ? {} : { title }),
     ...(description === undefined ? {} : { description }),
     mode: ctx.mode,
-    target: ctx.target,
-    tier: ctx.tier,
+    target,
+    tier,
   };
   return (
     <BlockBoundary
