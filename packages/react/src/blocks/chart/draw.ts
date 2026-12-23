@@ -1,33 +1,46 @@
 // "One draw" of a chart adapter (docs/design/v1/m6.md 3.1): a change of any value prop or any format function starts
 // a new one, with its own `onSettled`; an unrelated re-render does not. The Renderer also starts one when the size
-// assigned to the block changes (index.tsx).
-import { useMemo, useState } from "react";
+// assigned to the block changes (index.tsx); another adapter component is another draw, and so is another list of
+// `chartAdapters`.
+import { useMemo, useState, type ComponentType } from "react";
 import type { SettleStatus } from "../../types.ts";
 import type { ChartAdapterProps } from "./adapter.ts";
 
 const ids = new WeakMap<object, number>();
 let lastId = 0;
 
-function idOf(o: object): number {
-  let id = ids.get(o);
+export const isObject = (value: unknown): value is object =>
+  typeof value === "function" || (typeof value === "object" && value !== null);
+
+/**
+ * A number per object, never used twice. 0 for anything that is not an object: a host may give an adapter whose
+ * `component` is missing, and that costs its chart, not the document.
+ */
+export function idOf(value: unknown): number {
+  if (!isObject(value)) return 0;
+  let id = ids.get(value);
   if (id === undefined) {
     id = ++lastId;
-    ids.set(o, id);
+    ids.set(value, id);
   }
   return id;
 }
 
 /**
- * The identity of what one draw shows: values by content, functions and the rows by identity. `onMarkClick` is not
- * part of it: it changes what a click does, not what is drawn.
+ * The identity of what one draw shows: the component that draws, values by content, functions and the rows by
+ * identity. `onMarkClick` is not part of it: it changes what a click does, not what is drawn.
  */
-export function drawKey(props: Omit<ChartAdapterProps, "onSettled">): string {
-  return JSON.stringify(props, (key, value: unknown) => {
+export function drawKey(
+  props: Omit<ChartAdapterProps, "onSettled">,
+  component?: ComponentType<ChartAdapterProps>,
+): string {
+  const values = JSON.stringify(props, (key, value: unknown) => {
     if (key === "onMarkClick") return undefined;
     if (typeof value === "function") return `fn:${idOf(value)}`;
-    if (key === "rows") return `rows:${idOf(value as object)}`;
+    if (key === "rows") return `rows:${idOf(value)}`;
     return value;
   });
+  return component === undefined ? values : `${idOf(component)}:${values}`;
 }
 
 /**

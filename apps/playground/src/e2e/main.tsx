@@ -32,6 +32,7 @@
 // The parent exposes `window.__distillParent` (rerender / setState / renders) and, for scenarios, a toolbar
 // with data-testid parent-rerender / parent-renders / parent-state.
 import {
+  type ChartAdapter,
   DistillRenderer,
   type DistillHandle,
   type DistillState,
@@ -42,14 +43,13 @@ import {
 } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
 import type { Column } from "@8sk-tty/distill-schema";
-import { type ContextType, StrictMode, useEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-// Adapters have no public registration yet: the same module the library reads it from.
-import { ChartAdaptersContext } from "../../../../packages/react/src/blocks/chart/registry.ts";
 import type { RecordedCursorQuery } from "../../../../e2e/fixtures/resolver.ts";
 import { mockUrlProps } from "../mock-url.ts";
 import { allSamples, mockResolver, mockRows } from "../samples.ts";
 import type { e2eBlocks as E2eBlocks } from "./blocks.tsx";
+import { fakeAdapters, useSwappableAdapters } from "./chart-adapter-fixture.tsx";
 import { buildCursorResolvers } from "./cursor-fixture.ts";
 import { type EditRecord, makeEditHost } from "./edit-host.ts";
 import { type CursorFixture, controlledProps, NO_STATE, readUrlProps } from "./url-props.ts";
@@ -100,6 +100,7 @@ declare global {
       setState(state: DistillState): void;
       renders(): number;
       goToSlide(index: number): void;
+      print(): Promise<void> | undefined;
     };
   }
 }
@@ -123,17 +124,20 @@ function Heatmap(box: { width: number; height: number; onSettled(status: "succes
   useEffect(() => onSettled("success"), [onSettled]);
   return <div data-e2e-heatmap="" style={{ width: box.width, height: box.height }} />;
 }
-const adapters: ContextType<typeof ChartAdaptersContext> =
-  params.get("heatmapAdapter") === "1"
+const adapters: readonly ChartAdapter[] = [
+  // fakeAdapter=svg|canvas|throw|unsupported (chart-adapter-fixture.tsx)
+  ...fakeAdapters(params.get("fakeAdapter")),
+  ...(params.get("heatmapAdapter") === "1"
     ? [
         {
           name: "e2e-heatmap",
-          supports: (type) => type === "heatmap",
+          supports: (type: string) => type === "heatmap",
           needsResolvedColor: true,
           component: Heatmap,
         },
       ]
-    : [];
+    : []),
+];
 const csvExport = params.get("csvExport") === "1";
 const urlProps = readUrlProps(location.search);
 const docUrl = params.get("docUrl");
@@ -299,10 +303,12 @@ function App({ loaded }: { loaded: Loaded }) {
   const rendersRef = useRef(0);
   rendersRef.current = renders;
   const handle = useRef<DistillHandle>(null);
+  const chartAdapters = useSwappableAdapters(adapters);
   // oxlint-disable-next-line react/immutability -- e2e harness: publishes a handle on `window` for the tests
   window.__distillParent = {
     startPresenting: () => handle.current?.startPresenting(),
     stopPresenting: () => handle.current?.stopPresenting(),
+    print: () => handle.current?.print(),
     goToSlide: (index: number) => handle.current?.goToSlide(index),
     rerender: () => setRenders((n) => n + 1),
     setState,
@@ -326,41 +332,40 @@ function App({ loaded }: { loaded: Loaded }) {
           <output data-testid="parent-state">{JSON.stringify(state)}</output>
         </div>
       ) : null}
-      <ChartAdaptersContext.Provider value={adapters}>
-        <DistillRenderer
-          {...(readyTimeout === undefined ? {} : { readyTimeout })}
-          ref={handle}
-          onPresentingChange={(presenting) => probe.presentingChanges.push(presenting)}
-          document={doc}
-          mode={mode}
-          target={target}
-          theme={theme}
-          {...mockUrl}
-          {...(resolvers ? { resolvers } : {})}
-          {...(csvExport ? { csvExport } : {})}
-          {...rendererProps}
-          {...(cursorResolvers ? { cursorResolvers } : {})}
-          {...(urlProps.props.editable ? { onBlockEdit } : {})}
-          {...(loaded.blocks ? { blocks: loaded.blocks } : {})}
-          {...(controlled
-            ? {
-                state,
-                onStateChange: (next: DistillState) => {
-                  probe.stateChanges.push(next);
-                  if (lock) return;
-                  const picked = JSON.stringify(next.switch) !== JSON.stringify(state.switch);
-                  setState(resetSlide && picked ? { ...next, slide: 0 } : next);
-                },
-              }
-            : {})}
-          onReady={({ errors }) => {
-            probe.readyCount += 1;
-            probe.readyAt ??= performance.now();
-            Object.assign(probe, { ready: true, errors });
-          }}
-          onError={(e) => probe.events.push(e)}
-        />
-      </ChartAdaptersContext.Provider>
+      <DistillRenderer
+        {...(readyTimeout === undefined ? {} : { readyTimeout })}
+        ref={handle}
+        onPresentingChange={(presenting) => probe.presentingChanges.push(presenting)}
+        document={doc}
+        mode={mode}
+        target={target}
+        theme={theme}
+        {...mockUrl}
+        {...(resolvers ? { resolvers } : {})}
+        {...(csvExport ? { csvExport } : {})}
+        {...rendererProps}
+        {...(cursorResolvers ? { cursorResolvers } : {})}
+        {...(urlProps.props.editable ? { onBlockEdit } : {})}
+        {...(loaded.blocks ? { blocks: loaded.blocks } : {})}
+        {...(controlled
+          ? {
+              state,
+              onStateChange: (next: DistillState) => {
+                probe.stateChanges.push(next);
+                if (lock) return;
+                const picked = JSON.stringify(next.switch) !== JSON.stringify(state.switch);
+                setState(resetSlide && picked ? { ...next, slide: 0 } : next);
+              },
+            }
+          : {})}
+        onReady={({ errors }) => {
+          probe.readyCount += 1;
+          probe.readyAt ??= performance.now();
+          Object.assign(probe, { ready: true, errors });
+        }}
+        onError={(e) => probe.events.push(e)}
+        chartAdapters={chartAdapters}
+      />
     </div>
   );
 }

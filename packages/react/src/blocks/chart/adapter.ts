@@ -1,6 +1,8 @@
 // The chart adapter seam (docs/design/v1/m6.md 3.1): the Renderer (`index.tsx`) decides WHAT is drawn (data, series,
-// colours, marks, size, formatting, the figure and its name) and an adapter draws it with one chart library. INTERNAL
-// in M4, public from M6, so the shapes follow the public contract already: fields are only ever added.
+// colours, marks, size, formatting, the figure and its name) and an adapter draws it with one chart library. These
+// types are public (`index.ts`) and frozen from 0.6.0: fields are only ever added
+// (test/chart-adapter-types.typecheck.tsx). Every string an adapter is given comes from the document: it is untrusted
+// and must be drawn as text, never as HTML.
 import type { Cell, ColumnType, Format, Row } from "@8sk-tty/distill-schema";
 import type { ComponentType } from "react";
 import type { Mode, SettleStatus, Target, Tier } from "../../types.ts";
@@ -8,12 +10,16 @@ import type { Mode, SettleStatus, Target, Tier } from "../../types.ts";
 export interface ChartAdapter {
   /** Named in diagnostics. */
   name: string;
+  /** The first adapter of `chartAdapters` that answers true draws the chart; with none, the built-in one. */
   supports(chartType: string): boolean;
-  /** Left out: every option and mark can be drawn. Asked by name, for example "annotations". */
-  supportsOption?(name: string): boolean;
+  /**
+   * Left out: every option and mark can be drawn. Asked by name, for example "annotations", for the type that is
+   * drawn; false reports `chart_option_unsupported`, and the chart is still drawn.
+   */
+  supportsOption?(name: string, chartType: string): boolean;
   /**
    * The library cannot read CSS variables: the Renderer draws only once every `resolvedColor` is known, and shows the
-   * fallback when one cannot be resolved.
+   * fallback when one cannot be resolved. Set it on an adapter that draws on a canvas.
    */
   needsResolvedColor?: boolean;
   component: ComponentType<ChartAdapterProps>;

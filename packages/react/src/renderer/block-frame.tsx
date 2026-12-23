@@ -37,7 +37,7 @@ import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
 import { useReplica } from "./replica.tsx";
 import { datasetUnavailable, UrlAccessContext } from "./dataset-unavailable.ts";
-import { useChartSupports } from "../blocks/chart/registry.ts";
+import { useChartFrame, useChartSupports } from "../blocks/chart/registry.ts";
 import { nodeFallback } from "./diagnostics.ts";
 import { BlockEnvironmentContext } from "./environment.ts";
 import { SlideScopeContext } from "./slide-scope.ts";
@@ -58,6 +58,7 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
   const ctx = useRenderContext();
   const internals = useInternals();
   const messages = ctx.messages;
+  const chart = useChartFrame(node.status === "ok" ? node.block : undefined, node.path);
   if (node.status === "invalid") {
     return (
       <FailedBlockContext.Provider
@@ -78,10 +79,12 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
   if (visibleNodes([node], ctx.mode, ctx.tier, ctx.state.filters).length === 0) return null;
   return (
     <BlockBoundary
-      resetKey={internals.documentVersion}
+      // a failed chart is tried again with other `chartAdapters`; no other block is
+      resetKey={`${internals.documentVersion}|${chart.key}`}
       onCatch={(error) => {
-        // R2: once per (document version, node path) for the whole renderer, print copy included.
-        if (internals.claimRenderEvent(internals.documentVersion, node.path))
+        // R2: once per (document version, node path) for the whole renderer, print copy included; a chart once
+        // per adapter as well.
+        if (internals.claimRenderEvent(internals.documentVersion, chart.claim))
           ctx.emit({ kind: "render", blockId: node.block.id, error });
       }}
       fallback={
@@ -238,18 +241,22 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
 
   const isAsync = isAsyncBlock(ctx.registry, node, data);
   const slide = useContext(SlideScopeContext)?.(node);
-  const inputs = settleInputs({
-    block: b,
-    datasetKey: request?.datasetKey,
-    sort: request?.sort ?? [],
-    filters: request?.filters,
-    data,
-    width,
-    mode: ctx.mode,
-    target: ctx.target,
-    tier: ctx.tier,
-    slide,
-  });
+  const inputs = [
+    ...settleInputs({
+      block: b,
+      datasetKey: request?.datasetKey,
+      sort: request?.sort ?? [],
+      filters: request?.filters,
+      data,
+      width,
+      mode: ctx.mode,
+      target: ctx.target,
+      tier: ctx.tier,
+      slide,
+    }),
+    // other `chartAdapters` draw a chart anew: it is not settled until that draw has reported
+    useChartFrame(b, node.path).key,
+  ];
   const rawSettle = useBlockSettle(node.path, isAsync, inputs);
   const { attach, reportSettled } = useSettleMirror(rawSettle, isAsync, inputs);
 

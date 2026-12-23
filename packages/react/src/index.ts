@@ -6,6 +6,7 @@
 export { DistillRenderer } from "./renderer/distill-renderer.tsx";
 export { defineBlock } from "./renderer/registry.ts";
 export { useDistillPrint } from "./print/pipeline/index.ts";
+export { rechartsAdapter } from "./blocks/chart/recharts-adapter.tsx";
 export { VERSION } from "./version.ts";
 export type {
   ApplyBlockEditResult,
@@ -64,3 +65,18 @@ export type {
   UrlResult,
   UseDistillPrint,
 } from "./types.ts";
+// The chart adapter API (design v1/m6.md 3.1 and section 4), frozen from 0.6.0.
+export type {
+  AxisOptions,
+  ChartAdapter,
+  ChartAdapterProps,
+  ChartColor,
+  ChartMarks,
+  ChartOptions,
+  ChartSlice,
+  ChartStyle,
+  ChartThemeColors,
+  ReferenceTone,
+  ResolvedField,
+  ResolvedSeries,
+} from "./blocks/chart/adapter.ts";

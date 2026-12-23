@@ -5,7 +5,16 @@
 // The copy has its own readiness. The preview joins it to the root's: the root is ready once the copy is ready
 // and laid out, and counts the copy's errors with its own (a block that failed in both counts once). A block
 // that recovers in the copy later is dropped from the root's next count.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { ChartAdaptersContext } from "../blocks/chart/registry.ts";
 import { ATTR } from "../internal/contracts.ts";
 import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
 import { useChildTree } from "../ready/index.tsx";
@@ -43,6 +52,7 @@ export function Preview(): ReactNode {
     mode: "report",
     target: "print",
     state: ctx.state,
+    adapters: useContext(ChartAdaptersContext),
   });
   const inRoot = useChildTree(key);
   const copyErrorKeys = useRef<readonly string[]>([]);
