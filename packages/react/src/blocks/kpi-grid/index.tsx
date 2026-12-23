@@ -19,6 +19,9 @@ import {
   SPARKLINE_WIDTH,
   sparklinePath,
 } from "./logic.ts";
+import { useBlockClick } from "../../renderer/block-click.ts";
+import { ACTIVATABLE, activation, type Activation } from "../../ui/activation.ts";
+import { HeaderSlot, useCustomHeader, SettledEmpty } from "../../ui/block-slots.tsx";
 
 interface KpiGridProps {
   items: KpiItem[];
@@ -54,15 +57,21 @@ function KpiCard({
   item,
   format,
   messages,
+  activate,
 }: {
   item: KpiItem;
   format: Formatters;
   messages: Messages;
+  /** `onBlockClick`: the item is focusable and answers a click and Enter. */
+  activate?: Activation | undefined;
 }) {
   const comparisons = pickComparisons(item);
   const target = item.target;
   return (
-    <li className="ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-3 ds:py-2.5">
+    <li
+      {...activate}
+      className={`ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-3 ds:py-2.5 ${activate ? ACTIVATABLE : ""}`.trimEnd()}
+    >
       <span className="ds:block ds:text-xs ds:text-muted-fg ds:wrap-anywhere">{item.label}</span>
       <span className="ds:block ds:text-xl ds:leading-tight ds:font-semibold ds:[font-variant-numeric:tabular-nums] ds:wrap-anywhere">
         <Bdi>{format.number(item.value, item.format)}</Bdi>
@@ -136,7 +145,7 @@ function widthKey(width: ReturnType<typeof useBlockEnvironment>["width"]): strin
 /**
  * The shared Card without its frame: the KPI items have their own border, so an outer border, background
  * and padding would make a double one. Same rules as Card: a title that is empty or only whitespace and
- * an empty description are absent; the section is named by its title (aria-labelledby) when there is one.
+ * an empty description are absent; the section is named by its title when there is one (aria-labelledby; aria-label with a header slot).
  */
 function Frameless({
   title,
@@ -151,23 +160,30 @@ function Frameless({
   const Heading = `h${useBlockHeadingLevel()}` as const;
   const hasTitle = title !== undefined && title.trim() !== "";
   const hasDescription = description !== undefined && description.trim() !== "";
+  const customHeader = useCustomHeader();
   return (
     <section
-      aria-labelledby={hasTitle ? titleId : undefined}
+      aria-labelledby={hasTitle && !customHeader ? titleId : undefined}
+      aria-label={hasTitle && customHeader ? title : undefined}
       data-ds-card=""
       className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3"
     >
       {(hasTitle || hasDescription) && (
-        <header data-ds-block-title="" className="ds:flex ds:flex-col ds:gap-1">
-          {hasTitle && (
-            <Heading id={titleId} className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
-              {title}
-            </Heading>
-          )}
-          {hasDescription && (
-            <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
-          )}
-        </header>
+        <HeaderSlot>
+          <header data-ds-block-title="" className="ds:flex ds:flex-col ds:gap-1">
+            {hasTitle && (
+              <Heading
+                id={titleId}
+                className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold"
+              >
+                {title}
+              </Heading>
+            )}
+            {hasDescription && (
+              <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
+            )}
+          </header>
+        </HeaderSlot>
       )}
       {children}
     </section>
@@ -184,6 +200,7 @@ export function KpiGrid({
 }: BlockComponentProps<KpiGridProps>) {
   const { width, messages } = useBlockEnvironment();
   const items = block.props.items;
+  const click = useBlockClick();
   const status: SettleStatus = items.length === 0 ? "empty" : "success";
 
   // Settlement: after commit, once per input change (never during render: R2 / StrictMode).
@@ -218,9 +235,9 @@ export function KpiGrid({
     <div className="ds:break-inside-avoid">
       <Frameless title={block.title} description={presentText(block.description)}>
         {items.length === 0 ? (
-          <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
+          <SettledEmpty status={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
             {messages.empty}
-          </p>
+          </SettledEmpty>
         ) : (
           <ul
             // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- markup is frozen: `role="list"` keeps list semantics where `list-style: none` removes them (Safari / VoiceOver)
@@ -229,7 +246,24 @@ export function KpiGrid({
             className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}
           >
             {items.map((item, i) => (
-              <KpiCard key={i} item={item} format={format} messages={messages} />
+              <KpiCard
+                key={i}
+                item={item}
+                format={format}
+                messages={messages}
+                activate={
+                  click &&
+                  activation((native) =>
+                    click({
+                      kind: "kpi_item",
+                      blockId: block.id,
+                      blockType: "kpi_grid",
+                      index: i,
+                      native,
+                    }),
+                  )
+                }
+              />
             ))}
           </ul>
         )}

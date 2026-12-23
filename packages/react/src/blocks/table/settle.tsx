@@ -9,6 +9,7 @@ import {
 import { retryOutcomeOf } from "../../data/columns.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { DatasetState, SettleStatus } from "../../types.ts";
+import { RetryPressContext } from "../../ui/block-slots.tsx";
 import { SETTLED_ATTR } from "./constants.ts";
 import { nextLatch } from "./logic.ts";
 import { FOCUS } from "./parts.tsx";
@@ -75,7 +76,7 @@ export function TableRoot({
       onClick={retry.onClick}
       onBlur={retry.onBlur}
     >
-      {children}
+      <RetryPressContext.Provider value={retry.press}>{children}</RetryPressContext.Provider>
       <span aria-live="polite" className="ds:sr-only">
         {retry.note}
       </span>
@@ -90,7 +91,8 @@ const FAILED_ROW = '[data-distill-row-state="failed"]';
 
 /**
  * Retry of a ref table (m3.md 3.19): a press on a retry button (whole-table failure or one failed
- * page) keeps the focus in the table and announces the way to the result with `aria-live="polite"`.
+ * page), or a call of the `retry` a `blockError` slot was given (`press`),
+ * keeps the focus in the table and announces the way to the result with `aria-live="polite"`.
  * The pressed button leaves the DOM as soon as the rows load again, and the focus would fall back to
  * the page, so the click (which has already called `retry()` when it reaches the root) moves the focus
  * to the root of the table. The root is not a tab stop: it gets `tabindex="-1"` for the press only and
@@ -101,6 +103,8 @@ const FAILED_ROW = '[data-distill-row-state="failed"]';
  * of the rendered range is no longer in the DOM, but its page may still be loading; the trailing
  * loading row of a cursor table is not one of them), then "could not be displayed" when a restarted
  * page failed again or a failed row is on screen, or nothing when the rows arrived.
+ * A slot's `retry` may also be called by the host itself: the focus is moved only if it is in the
+ * table or nowhere.
  * Returns undefined for a dataset that cannot be retried.
  */
 function useRetryAnnouncement(
@@ -111,6 +115,7 @@ function useRetryAnnouncement(
 ):
   | {
       note: string;
+      press(): void;
       onClick(event: MouseEvent<HTMLElement>): void;
       onBlur(event: FocusEvent<HTMLElement>): void;
     }
@@ -131,24 +136,37 @@ function useRetryAnnouncement(
     setNote(waiting ? messages.loading : failed ? messages.error : "");
   }, [data, messages, rootRef]);
   if (!ref) return undefined;
+  const start = (takeFocus: boolean) => {
+    const root = rootRef.current;
+    if (root && takeFocus) {
+      // The button leaves the DOM with the failure: the root keeps the focus meanwhile.
+      root.setAttribute("tabindex", "-1");
+      root.focus({ preventScroll: true });
+    }
+    pressed.current = { data };
+    if (messages) setNote(messages.loading);
+  };
   return {
     note,
+    press() {
+      start(rootRef.current !== null && focusIsFreeFor(rootRef.current));
+    },
     onClick(event) {
       if (!(event.target instanceof Element) || !event.target.closest(RETRY_BUTTON)) return;
-      const root = rootRef.current;
-      if (root) {
-        // The button leaves the DOM with the failure: the root keeps the focus meanwhile.
-        root.setAttribute("tabindex", "-1");
-        root.focus({ preventScroll: true });
-      }
-      pressed.current = { data };
-      if (messages) setNote(messages.loading);
+      start(true);
     },
     onBlur(event) {
       // blur bubbles in React: only the root losing the focus itself ends its tabindex.
       if (event.target === event.currentTarget) event.currentTarget.removeAttribute("tabindex");
     },
   };
+}
+
+/** The focus is nowhere (the page itself) or already inside `root`. */
+function focusIsFreeFor(root: HTMLElement): boolean {
+  const active = root.ownerDocument.activeElement;
+  if (!active || active === root.ownerDocument.body) return true;
+  return root.contains((root.getRootNode() as Document | ShadowRoot).activeElement);
 }
 
 function isRef(data: unknown): boolean {

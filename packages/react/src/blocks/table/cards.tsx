@@ -57,6 +57,9 @@ import {
 } from "./virtual-rows.ts";
 import { sparklineOf } from "./sparkline/column.ts";
 import { SparklineFigure } from "./sparkline/figure.tsx";
+import { ACTIVATABLE } from "../../ui/activation.ts";
+import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
+import { useRowActivation } from "./row-click.ts";
 
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
 const CARD_SCROLLER_MAX_HEIGHT_PX = 480;
@@ -128,7 +131,9 @@ function InlineCards(view: Omit<CardViewProps, "data"> & { data: InlineDatasetSt
       {waiting ? (
         loading
       ) : state === "empty" ? (
-        <Message>{messages.empty}</Message>
+        <EmptySlot>
+          <Message>{messages.empty}</Message>
+        </EmptySlot>
       ) : (
         <div>
           <CardList {...view} source={source} sort={data.sort} requestKey="" resetKey={resetKey} />
@@ -173,12 +178,17 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
   if (state === "loading" || waiting) body = loading;
   else if (state === "error")
     body = (
-      <>
+      <ErrorSlot retry={data.retry}>
         <Message>{messages.error}</Message>
         <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
-      </>
+      </ErrorSlot>
     );
-  else if (state === "empty") body = <Message>{messages.empty}</Message>;
+  else if (state === "empty")
+    body = (
+      <EmptySlot>
+        <Message>{messages.empty}</Message>
+      </EmptySlot>
+    );
   else
     body = (
       <div>
@@ -532,15 +542,17 @@ function CardItem({
   groupBy,
   allColumns,
   domId,
+  blockId,
 }: Pick<
   ListProps,
-  "source" | "columns" | "format" | "messages" | "groupBy" | "allColumns" | "domId"
+  "source" | "columns" | "format" | "messages" | "groupBy" | "allColumns" | "domId" | "blockId"
 > &
   CardsModel & {
     entryIndex: number;
     virtual: boolean;
     measure?: VirtualWindow["measure"] | undefined;
   }) {
+  const rowActivation = useRowActivation(blockId);
   const entry = list.at(entryIndex);
   const position = {
     "aria-setsize": virtual ? list.count : undefined,
@@ -667,13 +679,15 @@ function CardItem({
       </span>
     ));
   }
+  const activate = state.state === "loaded" ? rowActivation?.(state.row, index) : undefined;
   return (
     <li
+      {...activate}
       data-distill-card=""
       data-distill-row-state={state.state === "failed" ? "failed" : undefined}
       aria-busy={state.state === "pending" ? true : undefined}
       {...position}
-      className="ds:relative ds:m-0 ds:box-border ds:overflow-hidden ds:rounded-md ds:border ds:border-solid ds:border-border ds:px-3"
+      className={`ds:relative ds:m-0 ds:box-border ds:overflow-hidden ds:rounded-md ds:border ds:border-solid ds:border-border ds:px-3 ${activate ? ACTIVATABLE : ""}`.trimEnd()}
       style={{
         height: cardHeightPx(columns.length),
         // No gap under the last card, except in a virtual list: there every card fills a whole slot.

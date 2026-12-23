@@ -16,6 +16,7 @@ import { ariaSortFor, frozenColumnCount } from "./logic.ts";
 import { sparklineOf } from "./sparkline/column.ts";
 import { SparklineFigure } from "./sparkline/figure.tsx";
 import { SPARKLINE_WIDTH } from "./sparkline/scale.ts";
+import { ACTIVATABLE, type Activation } from "../../ui/activation.ts";
 
 export const TABLE_CLASS = "ds:m-0 ds:w-full ds:table-fixed ds:border-collapse ds:p-0 ds:text-sm";
 const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
@@ -339,6 +340,7 @@ export function DataRow({
   blankColumn,
   toggle,
   tightSparklines = false,
+  activate,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -357,11 +359,17 @@ export function DataRow({
   toggle?: DetailToggle | undefined;
   /** Sparkline cells give up most of their side padding, for a table with no room for fixed widths. */
   tightSparklines?: boolean;
+  /** `onBlockClick`: the row is focusable and answers a click and Enter. */
+  activate?: Activation | undefined;
 }) {
+  const rowClass = [print ? "ds:break-inside-avoid" : "", activate ? ACTIVATABLE : ""]
+    .filter(Boolean)
+    .join(" ");
   return (
     <tr
+      {...activate}
       aria-rowindex={rowIndex}
-      className={print ? "ds:break-inside-avoid" : undefined}
+      className={rowClass || undefined}
       style={{ height: rowHeight }}
     >
       {columns.map((column, index) => {
