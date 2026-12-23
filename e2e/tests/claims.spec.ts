@@ -104,6 +104,177 @@ test("the pointer shows the detail, also over the detail itself", async ({ page 
   await expect(tooltip).toBeHidden();
 });
 
+test("a dismissed detail stays away while the badge keeps the focus or the pointer", async ({
+  page,
+}) => {
+  await open(page);
+  const button = badge(page, "wrong").getByRole("button");
+  const tooltip = badge(page, "wrong").getByRole("tooltip", { includeHidden: true });
+  // Focus stays, the pointer comes and goes.
+  await button.hover();
+  await button.focus();
+  await page.keyboard.press("Escape");
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toBeHidden();
+  // The pointer stays, the focus goes.
+  await button.hover();
+  await expect(tooltip).toBeVisible();
+  await page.keyboard.press("Escape");
+  await button.blur();
+  await expect(tooltip).toBeHidden();
+  // A new focus opens it again.
+  await page.mouse.move(0, 0);
+  await button.focus();
+  await expect(tooltip).toBeVisible();
+});
+
+for (const mode of ["dashboard", "slides"]) {
+  test(`Escape hides a detail opened by the pointer alone (${mode})`, async ({ page }) => {
+    await open(page, `?mode=${mode}`);
+    if (mode === "slides") {
+      await page.locator(`${ROOT} [data-distill-slide-box]`).focus();
+      await page.keyboard.press("f");
+      await expect(page.locator("[data-distill-presenting]")).toHaveCount(1);
+    }
+    const tooltip = badge(page, "wrong").getByRole("tooltip", { includeHidden: true });
+    await badge(page, "wrong").getByRole("button").hover();
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toBeHidden();
+    if (mode === "slides") {
+      await expect(page.locator("[data-distill-presenting]")).toHaveCount(1);
+      // With the detail closed, Escape belongs to the slides again.
+      await page.keyboard.press("Escape");
+      await expect(page.locator("[data-distill-presenting]")).toHaveCount(0);
+    }
+  });
+}
+
+for (const [name, query] of [
+  ["dashboard", "?editable=1"],
+  ["slides", "?mode=slides&editable=1"],
+] as const) {
+  test(`editable (${name}): the open detail covers neither edit button, and the pointer reaches it`, async ({
+    page,
+  }) => {
+    await open(page, query);
+    const root = block(page, "wrong");
+    await badge(page, "wrong").getByRole("button").hover();
+    const tooltip = badge(page, "wrong").getByRole("tooltip");
+    await expect(tooltip).toBeVisible();
+    const detail = await box(tooltip);
+    for (const control of ["[data-distill-edit-button]", "[data-distill-edit-menu]"]) {
+      expect(overlaps(detail, await box(root.locator(control)))).toBe(false);
+    }
+    // From the badge straight down, then across into the detail.
+    const mark = await box(badge(page, "wrong").getByRole("button"));
+    const x = mark.x + mark.width / 2;
+    await page.mouse.move(x, mark.y + mark.height / 2);
+    await page.mouse.move(x, detail.y + 4, { steps: 20 });
+    await page.mouse.move(detail.x + detail.width / 2, detail.y + detail.height / 2, {
+      steps: 20,
+    });
+    await expect(tooltip).toBeVisible();
+    await page.screenshot({ path: `../.devflow/evidence/claims-editable-${name}.png` });
+  });
+}
+
+test("slides: 20 mismatches low on the slide stay inside it and scroll by the arrow keys", async ({
+  page,
+}) => {
+  await open(page, "?mode=slides&case=many");
+  const slide = page.locator(`${ROOT} [data-distill-slide]`).first();
+  const button = badge(page, "wrong").getByRole("button");
+  await expect(button).toBeVisible();
+  const frame = await box(slide);
+  expect((await box(button)).y).toBeGreaterThan(frame.y + frame.height / 2);
+  await button.focus();
+  const tooltip = badge(page, "wrong").getByRole("tooltip");
+  const detail = await box(tooltip);
+  expect(detail.y).toBeGreaterThanOrEqual(frame.y);
+  expect(detail.y + detail.height).toBeLessThanOrEqual(frame.y + frame.height);
+  // Nothing clips it: what is on top at its edges is the detail.
+  expect(
+    await tooltip.evaluate((element) => {
+      const r = element.getBoundingClientRect();
+      return [r.top + 2, r.bottom - 2].every((y) =>
+        element.contains(document.elementFromPoint(r.left + r.width / 2, y)),
+      );
+    }),
+  ).toBe(true);
+  const scrolled = () => tooltip.evaluate((element) => element.scrollTop);
+  await page.screenshot({ path: "../.devflow/evidence/claims-slides-many.png" });
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(scrolled).toBeGreaterThan(0);
+  for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowDown");
+  await expect(tooltip.locator("p").last()).toBeInViewport();
+  const end = await scrolled();
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(scrolled).toBeLessThan(end);
+  await expect(button).toBeFocused();
+});
+
+test("dashboard: a long list of mismatches is limited in height and scrolls", async ({ page }) => {
+  await open(page, "?case=many");
+  await badge(page, "wrong").getByRole("button").focus();
+  const tooltip = badge(page, "wrong").getByRole("tooltip");
+  expect((await box(tooltip)).height).toBeLessThanOrEqual(260);
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(() => tooltip.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  const result = await new AxeBuilder({ page }).include(`[data-distill-block="wrong"]`).analyze();
+  expect(result.violations).toEqual([]);
+  // Tab moves into the list, which keeps it open; Escape closes it and returns to the badge.
+  await page.keyboard.press("Tab");
+  await expect(tooltip).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(badge(page, "wrong").getByRole("tooltip", { includeHidden: true })).toBeHidden();
+  await expect(badge(page, "wrong").getByRole("button")).toBeFocused();
+});
+
+/** The badge lies inside the card and on no text of the block. */
+async function expectBadgeClear(page: Page): Promise<void> {
+  const root = block(page, "wrong");
+  const mark = await box(badge(page, "wrong").getByRole("button"));
+  const card = await box(root.locator("[data-ds-card]"));
+  expect(mark.y).toBeGreaterThanOrEqual(card.y);
+  expect(mark.x + mark.width).toBeLessThanOrEqual(card.x + card.width);
+  const texts = await root.locator("[data-ds-card]").evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const out: { x: number; y: number; width: number; height: number }[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest("[class~='ds:sr-only']")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      // A truncated line is cut at the box that holds it.
+      const limit = node.parentElement!.getBoundingClientRect();
+      for (const r of range.getClientRects()) {
+        const right = Math.min(r.right, limit.right);
+        out.push({ x: r.x, y: r.y, width: right - r.x, height: r.height });
+      }
+    }
+    return out;
+  });
+  expect(texts.length).toBeGreaterThan(0);
+  expect(texts.filter((text) => overlaps(mark, text))).toEqual([]);
+}
+
+for (const width of [1280, 375]) {
+  for (const kind of ["notitle", "long"]) {
+    for (const mode of ["dashboard", "report", "slides"]) {
+      test(`the badge is inside the card and on no text: ${kind}, ${mode}, ${width} px`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await open(page, `?mode=${mode}&case=${kind}`);
+        await expectBadgeClear(page);
+        if (kind === "notitle" && mode === "slides" && width === 1280) {
+          await page.screenshot({ path: "../.devflow/evidence/claims-slides-notitle.png" });
+        }
+      });
+    }
+  }
+}
+
 test("no badge without showClaimWarnings; the diagnostics are still sent", async ({ page }) => {
   await open(page, "?warnings=off");
   await expect(block(page, "remote-table").locator("tbody tr")).toHaveCount(2);
@@ -176,10 +347,11 @@ test("375 px: no overflow, and the badge covers none of the header controls", as
     root.locator("[data-distill-edit-button]"),
     root.locator("[data-distill-edit-menu]"),
     root.locator("[data-review-status]"),
-    root.getByRole("heading").first(),
   ]) {
     expect(overlaps(mark, await box(control))).toBe(false);
   }
+  // The heading's box runs under the badge; its text does not.
+  await expectBadgeClear(page);
   await button.focus();
   const tooltip = await box(badge(page, "wrong").getByRole("tooltip"));
   expect(tooltip.x).toBeGreaterThanOrEqual(0);

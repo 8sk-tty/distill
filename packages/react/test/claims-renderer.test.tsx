@@ -194,6 +194,36 @@ describe("the claim badge", () => {
     }
   });
 
+  test("values that the column's format writes alike are shown as raw numbers", async () => {
+    const view = await mount({
+      document: doc(inline, [insight([claim({ value: 0.09104 })])]),
+      showClaimWarnings: true,
+    });
+    expect(view.details()).toEqual(["East growth: text says 0.09104, data has 0.091"]);
+  });
+
+  test("a render that changes nothing about the claims reads no row again", async () => {
+    const props: DistillRendererProps = {
+      document: doc(inline, [insight([claim()])]),
+      showClaimWarnings: true,
+    };
+    const view = await mount(props);
+    const hasOwn = Object.hasOwn;
+    let reads = 0;
+    Object.hasOwn = (object: object, key: PropertyKey) => {
+      if (hasOwn(object, "region") && hasOwn(object, "rate")) reads += 1;
+      return hasOwn(object, key);
+    };
+    try {
+      await view.render({ ...props });
+      await view.render({ ...props });
+    } finally {
+      Object.hasOwn = hasOwn;
+    }
+    expect(reads).toBe(0);
+    expect(view.badges()).toHaveLength(1);
+  });
+
   test("an edited insight is not compared", async () => {
     const view = await mount({
       document: doc(inline, [insight([claim()], { reviewStatus: "edited" })]),

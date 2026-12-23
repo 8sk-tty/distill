@@ -7,7 +7,7 @@ import type { BlockComponentProps, SettleStatus, Target, Tier } from "../../type
 import { Bdi, Card, ReviewBadge } from "../../ui/index.tsx";
 import { MarkdownContent } from "../markdown/index.tsx";
 import { presentText } from "../present-text.ts";
-import { Claims } from "./claims.tsx";
+import { Claims, useClaimRoom } from "./claims.tsx";
 import { markdownPlainText } from "./markdown-text.ts";
 import { resolveRefs, type InsightRef, type RefView } from "./refs.ts";
 import { revealBlock } from "./reveal.ts";
@@ -41,7 +41,8 @@ interface InsightProps {
  * its target (`revealBlock`); in print each is plain text with the target's section number. The review
  * badge is part of the insight (not of the edit overlay) and follows the host's `reviewBadge`.
  *
- * `claims` are the numbers of the text to compare with the data (./claims.tsx).
+ * `claims` are the numbers of the text to compare with the data (./claims.tsx); with the badge shown, the
+ * first line of the card keeps room for it.
  */
 function ItemText({ text, markdown, target }: { text: string; markdown: boolean; target: Target }) {
   if (!markdown) return <span className="ds:min-w-0 ds:wrap-anywhere">{text}</span>;
@@ -381,9 +382,15 @@ export function Insight(props: BlockComponentProps<InsightProps>) {
     latest.current(status);
   }, [status, block.props, mode, target, tier, wKey]);
 
+  const claimRoom = useClaimRoom({
+    claims: block.props.claims,
+    reviewStatus: block.props.reviewStatus,
+    target,
+  });
+
   // The root carries the page-break rule for the whole block (title included).
   return (
-    <div className="ds:break-inside-avoid">
+    <div className="ds:break-inside-avoid" {...claimRoom}>
       {block.props.claims && block.props.claims.length > 0 && (
         <Claims
           blockId={block.id}

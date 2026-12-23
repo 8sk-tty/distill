@@ -4,6 +4,8 @@
 // and one that reads a `url` dataset a table fetches.
 // `?warnings=off`: without `showClaimWarnings`. `?mode=report|slides`. `?target=print`: the print tree.
 // `?editable=1`: an `onBlockEdit` host that applies the edit, with the review badge.
+// `?case=many`: an insight with 20 mismatches under a chart. `?case=notitle|long`: one mismatching insight without a
+// title, or with a long one.
 // The "print" button calls `handle.print()`. `window.__claims` records the diagnostics and the fetches.
 import { DistillRenderer, type DistillHandle, type Mode } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
@@ -47,6 +49,8 @@ const insight = (id: string, claims: unknown[]) => ({
   props: { summary: "北部の解約率は 12.4% でした。", reviewStatus: "ai", claims },
 });
 
+const chartProps = { chartType: "bar", x: "region", series: [{ field: "churn" }] };
+
 const sample = {
   version: "1",
   meta: { title: "Insight claims", locale: "ja-JP" },
@@ -69,8 +73,31 @@ const sample = {
   },
 };
 
+const twenty = Array.from({ length: 20 }, (_, i) =>
+  claim("sales", "North", 0.2 + i / 100, `項目 ${i + 1}`),
+);
+const one = (title: string | undefined) => ({
+  id: "wrong",
+  type: "insight",
+  title,
+  props: {
+    summary: "北部の解約率は 12.4% でした。".repeat(8),
+    claims: [claim("sales", "North", 0.124)],
+  },
+});
+const cases: Record<string, unknown[]> = {
+  many: [
+    { id: "chart", type: "chart", dataset: "sales", props: chartProps },
+    insight("wrong", twenty),
+  ],
+  notitle: [one(undefined)],
+  long: [one("北部と南部の解約率についての考察".repeat(5))],
+};
+const children = cases[params.get("case") ?? ""];
+const initial = children ? { ...sample, root: { ...sample.root, children } } : sample;
+
 function App() {
-  const [doc, setDoc] = useState<unknown>(sample);
+  const [doc, setDoc] = useState<unknown>(initial);
   const docRef = useRef(doc);
   docRef.current = doc;
   const onBlockEdit = useMemo(
