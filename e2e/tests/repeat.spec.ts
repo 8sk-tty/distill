@@ -331,6 +331,10 @@ test("24 tables: Shift+Tab from below reaches every replica backwards", async ({
   await page.setViewportSize({ width: 1280, height: 500 });
   await open(page, tablesRepeat);
   await page.locator('[data-distill-block="below"] button').first().focus();
+  // `walk` waits after each press only: the replicas by the button are drawn once it is in view
+  await expect(
+    page.locator(`[data-ds-replica="${AREAS.length}"] [data-distill-block]`),
+  ).toHaveCount(1);
   expect(await walk(page, "Shift+Tab")).toEqual([...ALL].reverse());
 });
 
