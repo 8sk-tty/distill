@@ -1,7 +1,7 @@
 // CSV import of the Playground (m5.md 3.7): decoding, RFC 4180 parsing, limits, type inference and the dataset
 // written into the editor's JSON.
 import { describe, expect, test } from "bun:test";
-import { addDataset, hasDataset } from "../src/csv/document.ts";
+import { addDataset, hasDataset, MAX_DATASET_TEXT } from "../src/csv/document.ts";
 import { columnKeys, inferType, readTable, toDataset } from "../src/csv/infer.ts";
 import {
   decodeCsv,
@@ -82,6 +82,28 @@ describe("parseCsv", () => {
     expect(rows("a\n\n1,2\n")).toEqual([["a"], [""], ["1", "2"]]);
   });
 
+  test("blank lines before the header are skipped, whatever the header width", () => {
+    expect(rows("\na,b\n1,2\n")).toEqual([
+      ["a", "b"],
+      ["1", "2"],
+    ]);
+    expect(rows("\r\n\r\na\r\n1\r\n")).toEqual([["a"], ["1"]]);
+    // Blank lines after the header of a one-column file are still rows.
+    expect(rows("\na\n\n1\n")).toEqual([["a"], [""], ["1"]]);
+    expect(rows('\n""\nx\n')).toEqual([[""], ["x"]]);
+  });
+
+  test("a file of only blank lines has no rows", () => {
+    for (const text of ["\n", "\r\n", "\n\n\n", "\r\n\r\n"]) expect(rows(text)).toEqual([]);
+  });
+
+  test("blank lines before the header still count as lines", () => {
+    expect(parseCsv('\n\r\na,b\n1,"open\n')).toEqual({
+      ok: false,
+      error: { code: "unclosed_quote", line: 4 },
+    });
+  });
+
   test("an empty text has no rows", () => {
     expect(rows("")).toEqual([]);
   });
@@ -160,6 +182,9 @@ describe("inferType", () => {
     [[".5"], "string"],
     [[" 1"], "string"],
     [["1e999"], "string"],
+    [["6.02e23", "1e20", "-1E+300"], "number"],
+    [["9007199254740993.0"], "number"],
+    [["-0", "0"], "number"],
     [["9007199254740991", "-9007199254740991"], "number"],
     [["9007199254740993"], "string"],
     [["-9007199254740992"], "string"],
@@ -215,6 +240,16 @@ describe("readTable and toDataset", () => {
     expect(toDataset(table, ["number"]).rows).toEqual([{ id: 9007199254740991 }, { id: null }]);
   });
 
+  test("a number with an exponent or a fraction fits a chosen number type", () => {
+    const table = readTable([["v"], ["6.02e23"], ["1e20"], ["1.5"], ["100000000000000000000"]]);
+    expect(toDataset(table, ["number"]).rows).toEqual([
+      { v: 6.02e23 },
+      { v: 1e20 },
+      { v: 1.5 },
+      { v: null },
+    ]);
+  });
+
   test("cells beyond the header get generated columns, not dropped", () => {
     expect(readTable([["a"], ["1", "2"]]).keys).toEqual(["a", "column_2"]);
   });
@@ -231,37 +266,116 @@ describe("readTable and toDataset", () => {
 
 describe("addDataset", () => {
   const dataset = toDataset(readTable([["a"], ["1"]]), ["number"]);
+  /** The new text of an import that must succeed. */
+  const added = (text: string, name: string, data = dataset) => {
+    const result = addDataset(text, name, data);
+    if (!result.ok) throw new Error(result.reason);
+    return result.text;
+  };
+  /** The dataset as written at `indent`, continuation lines included. */
+  const written = (indent: string, unit = "  ", eol = "\n") =>
+    JSON.stringify(dataset, null, unit).replaceAll("\n", eol + indent);
 
-  test("adds the dataset to a document without datasets", () => {
-    const next = addDataset('{"version":"1"}', "sales", dataset);
-    expect(JSON.parse(next ?? "")).toEqual({ version: "1", datasets: { sales: dataset } });
+  // Text a parse-and-stringify round trip would change: a large integer, odd spacing, duplicate keys.
+  const other = '  "id": 12345678901234567891,\n  "x":[1,2,   3],\n  "dup": 1,  "dup": 2';
+
+  test("adds datasets to a document without them, leaving the rest byte for byte", () => {
+    expect(added(`{\n${other}\n}\n`, "sales")).toBe(
+      `{\n${other},\n  "datasets": {\n    "sales": ${written("    ")}\n  }\n}\n`,
+    );
+    expect(added("{}", "sales")).toBe(
+      `{\n  "datasets": {\n    "sales": ${written("    ")}\n  }\n}`,
+    );
   });
 
-  test("replaces a dataset of the same name and keeps the others", () => {
-    const text = '{"datasets":{"sales":{"type":"url"},"other":{"type":"url"}}}';
+  test("fills empty datasets", () => {
+    for (const empty of ["{}", "{ }", "{\n  }"])
+      expect(added(`{\n  "datasets": ${empty},\n${other}\n}`, "sales")).toBe(
+        `{\n  "datasets": {\n    "sales": ${written("    ")}\n  },\n${other}\n}`,
+      );
+  });
+
+  test("adds after the other datasets", () => {
+    const head = `{\n  "datasets": {\n    "other": {"type":"url",  "id": 12345678901234567891}`;
+    expect(added(`${head}\n  },\n${other}\n}`, "sales")).toBe(
+      `${head},\n    "sales": ${written("    ")}\n  },\n${other}\n}`,
+    );
+  });
+
+  test("replaces only the dataset of the same name", () => {
+    const before = `{\n${other},\n  "datasets": {\n    "sales": `;
+    const after = `,\n    "other": [1,2]\n  }\n}`;
+    const text = `${before}{ "type": "url" }${after}`;
     expect(hasDataset(text, "sales")).toBe(true);
-    expect(JSON.parse(addDataset(text, "sales", dataset) ?? "").datasets).toEqual({
-      sales: dataset,
-      other: { type: "url" },
-    });
+    expect(added(text, "sales")).toBe(`${before}${written("    ")}${after}`);
   });
 
-  test("a name such as __proto__ is a dataset name, not the prototype", () => {
-    expect(hasDataset('{"datasets":{}}', "__proto__")).toBe(false);
-    expect(hasDataset('{"datasets":{}}', "constructor")).toBe(false);
-    const next = addDataset('{"datasets":{}}', "__proto__", dataset) ?? "";
-    expect(hasDataset(next, "__proto__")).toBe(true);
-    expect(next).toContain('"__proto__": {');
+  test("of duplicate keys, writes to the one JSON.parse reads: the last", () => {
+    const text = '{"datasets":{"a":1},"datasets":{"a":2,"a":3}}';
+    const next = added(text, "a");
+    expect(next).toBe(`{"datasets":{"a":1},"datasets":{"a":2,"a":${written("    ")}}}`);
+    expect(JSON.parse(next).datasets.a).toEqual(dataset);
+  });
+
+  test("follows the document's indentation and line breaks", () => {
+    expect(added('{\n    "version": "1"\n}', "s")).toBe(
+      `{\n    "version": "1",\n    "datasets": {\n        "s": ${written("        ", "    ")}\n    }\n}`,
+    );
+    expect(added('{\r\n\t"datasets": {}\r\n}', "s")).toBe(
+      `{\r\n\t"datasets": {\r\n\t\t"s": ${written("\t\t", "\t", "\r\n")}\r\n\t}\r\n}`,
+    );
+  });
+
+  test.each(["__proto__", "constructor"])("%s is a dataset name like any other", (name) => {
+    expect(hasDataset('{"datasets":{}}', name)).toBe(false);
+    for (const text of ["{}", '{"datasets":{}}', '{"datasets":{"b":1}}']) {
+      const next = added(text, name);
+      expect(hasDataset(next, name)).toBe(true);
+      expect(next).toContain(`"${name}": {`);
+      expect(added(next, name)).toBe(next);
+    }
   });
 
   test("keeps a __proto__ key that the document already has", () => {
-    const next = addDataset('{"__proto__":1,"datasets":{"__proto__":2}}', "a", dataset);
-    expect(next).toContain('"__proto__": 1');
-    expect(next).toContain('"__proto__": 2');
+    const next = added('{"__proto__":1,"datasets":{"__proto__":2}}', "a");
+    expect(next).toContain('"__proto__":1');
+    expect(next).toContain('"__proto__":2');
   });
 
-  test("returns undefined unless the text is a JSON object with object datasets", () => {
-    for (const text of ["{", "[]", "1", "null", '{"datasets":[1]}'])
-      expect(addDataset(text, "a", dataset)).toBeUndefined();
+  test("refuses text that is not a JSON object with object datasets", () => {
+    for (const text of ["{", "[]", "1", "null", '{"datasets":[1]}', '{"datasets":null}'])
+      expect(addDataset(text, "a", dataset)).toEqual({ ok: false, reason: "document" });
+  });
+
+  test("accepts a dataset whose text is as long as the limit and refuses one more", () => {
+    const sized = (length: number) => ({
+      type: "inline" as const,
+      columns: [{ key: "a", type: "string" as const }],
+      rows: [{ a: "x".repeat(length) }],
+    });
+    const overhead = JSON.stringify(sized(0), null, 2).replaceAll("\n", "\n    ").length;
+    expect(addDataset("{}", "a", sized(MAX_DATASET_TEXT - overhead)).ok).toBe(true);
+    expect(addDataset("{}", "a", sized(MAX_DATASET_TEXT - overhead + 1))).toEqual({
+      ok: false,
+      reason: "too_large",
+    });
+  });
+
+  test("refuses long keys repeated over many rows without writing them out", () => {
+    const keys = Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(100, "k"));
+    const table = readTable([keys, ...Array.from({ length: 50_000 }, () => ["1"])]);
+    const data = toDataset(table, table.types);
+    const stringify = JSON.stringify;
+    let wroteDataset = false;
+    JSON.stringify = ((value: unknown, ...rest: []) => {
+      if (value === data) wroteDataset = true;
+      return stringify(value, ...rest);
+    }) as typeof JSON.stringify;
+    try {
+      expect(addDataset("{}", "a", data)).toEqual({ ok: false, reason: "too_large" });
+    } finally {
+      JSON.stringify = stringify;
+    }
+    expect(wroteDataset).toBe(false);
   });
 });

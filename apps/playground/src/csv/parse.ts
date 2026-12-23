@@ -29,8 +29,8 @@ export type CsvError =
 export type CsvResult = { ok: true; rows: string[][] } | { ok: false; error: CsvError };
 
 /**
- * A quote opens a quoted value only at the start of a value; elsewhere it is ordinary text. When the header has two or
- * more columns, blank lines (no characters at all, so not `""`) are skipped.
+ * A quote opens a quoted value only at the start of a value; elsewhere it is ordinary text. Blank lines (no characters
+ * at all, so not `""`) are skipped before the header, and after it when the header has two or more columns.
  */
 export function parseCsv(text: string): CsvResult {
   const rows: string[][] = [];
@@ -74,7 +74,7 @@ export function parseCsv(text: string): CsvResult {
         i++;
       }
       const blank = atStart && row.length === 0;
-      if (blank && (rows[0]?.length ?? 0) > 1) continue;
+      if (blank && rows[0]?.length !== 1) continue;
       if (!endValue()) return { ok: false, error: { code: "too_many_columns" } };
       if (!endRow()) return { ok: false, error: { code: "too_many_rows" } };
     } else {

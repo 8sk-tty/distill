@@ -2,7 +2,7 @@
 // inline dataset added to the editor's JSON. Everything read from the file is rendered as React text, never as HTML.
 import type { ColumnType } from "@8sk-tty/distill-schema";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { addDataset, hasDataset } from "./document.ts";
+import { addDataset, hasDataset, MAX_DATASET_TEXT, type AddResult } from "./document.ts";
 import { COLUMN_TYPES, readTable, toDataset, type Table } from "./infer.ts";
 import {
   decodeCsv,
@@ -96,23 +96,25 @@ export function CsvImport({ text, onImport }: { text: string; onImport: (next: s
   };
 
   const add = (name: string, types: ColumnType[], table: Table) => {
-    let next: string | undefined;
+    let result: AddResult;
     try {
-      next = addDataset(text, name, toDataset(table, types));
+      result = addDataset(text, name, toDataset(table, types));
     } catch (e) {
       setError(`The dataset could not be added: ${e instanceof Error ? e.message : String(e)}`);
       return;
     }
-    if (next === undefined) {
+    if (!result.ok) {
       setError(
-        "The document JSON cannot take a dataset: it must be a JSON object whose “datasets”, if present, is an object.",
+        result.reason === "too_large"
+          ? `The dataset is too large: its JSON would be longer than ${count(MAX_DATASET_TEXT, "character")}.`
+          : "The document JSON cannot take a dataset: it must be a JSON object whose “datasets”, if present, is an object.",
       );
       return;
     }
     // oxlint-disable-next-line eslint/no-alert -- a local tool: the native dialog is the confirmation
     if (hasDataset(text, name) && !window.confirm(`Replace the existing dataset "${name}"?`))
       return;
-    onImport(next);
+    onImport(result.text);
     setDone(`Added dataset “${name}” (${count(table.rows.length, "row")}).`);
     close();
   };

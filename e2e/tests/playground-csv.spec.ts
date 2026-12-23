@@ -153,6 +153,18 @@ for (const [title, content, message] of [
   });
 }
 
+test("a dataset whose JSON would be too long is refused", async ({ page }) => {
+  await open(page);
+  const text = await page.getByTestId("json-editor").inputValue();
+  // Within the size, row, column and cell limits, but every row repeats ten 100-character keys.
+  const header = Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(100, "k")).join(",");
+  await choose(page, `${header}\n${"1\n".repeat(50_000)}`);
+  await addButton(page).click();
+  await expect(page.getByTestId("csv-error")).toContainText("10,000,000 characters");
+  await expect(page.getByTestId("json-editor")).toHaveValue(text);
+  await expect(panel(page)).toBeVisible();
+});
+
 test("a column type can be changed before the import", async ({ page }) => {
   await open(page);
   await choose(page, "code\n001\n10\n", "codes.csv");
@@ -202,11 +214,11 @@ test("a failure while adding the dataset is shown", async ({ page }) => {
   const text = await page.getByTestId("json-editor").inputValue();
   await choose(page, "a\n1\n");
   await expect(panel(page)).toBeVisible();
-  // Fails only the indented write of the new document, as a string over the engine's limit would.
+  // Fails only the indented write of the dataset, as a string over the engine's limit would.
   await page.evaluate(() => {
     const stringify = JSON.stringify;
-    JSON.stringify = ((value: unknown, replacer?: undefined, space?: number) => {
-      if (space === 2) throw new RangeError("Invalid string length");
+    JSON.stringify = ((value: unknown, replacer?: undefined, space?: string) => {
+      if (space === "  ") throw new RangeError("Invalid string length");
       return stringify(value, replacer, space);
     }) as typeof JSON.stringify;
   });

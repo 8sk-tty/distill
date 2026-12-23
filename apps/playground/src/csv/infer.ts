@@ -25,6 +25,8 @@ export interface Table {
 /** The JSON number grammar: no grouping separators, leading zeros, "+" or surrounding spaces. */
 const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 
+const PLAIN_INTEGER = /^-?\d+$/;
+
 /** The cell a non-empty text stands for in a column of `type`, or null when it does not fit. */
 function convert(type: ColumnType, text: string): Cell {
   switch (type) {
@@ -32,8 +34,9 @@ function convert(type: ColumnType, text: string): Cell {
       return text;
     case "number": {
       const n = Number(text);
-      // An integer beyond the safe range would be rounded, so that distinct IDs could become equal.
-      const rounded = Number.isInteger(n) && !Number.isSafeInteger(n);
+      // Plain integer text beyond the safe range would be rounded, so that distinct IDs could become equal. A fraction
+      // or an exponent says the value is a measurement, such as 6.02e23.
+      const rounded = PLAIN_INTEGER.test(text) && !Number.isSafeInteger(n);
       return JSON_NUMBER.test(text) && Number.isFinite(n) && !rounded ? n : null;
     }
     case "boolean":
