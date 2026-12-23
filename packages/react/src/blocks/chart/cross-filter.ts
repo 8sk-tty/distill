@@ -3,7 +3,7 @@
 // Renderer; `mark-layer.tsx` turns clicks and keys on the marks into calls.
 import type { Row } from "@8sk-tty/distill-schema";
 import type { CheckedFilter } from "@8sk-tty/distill-schema/internal";
-import { check, checkFilterState } from "../../internal/filter-state.ts";
+import { check, checkFilterState, choiceNumber } from "../../internal/filter-state.ts";
 import { frozenRow } from "../../renderer/block-click.ts";
 import type { BlockClickEvent, FilterValue, RendererDiagnostic } from "../../types.ts";
 
@@ -21,7 +21,7 @@ export const selectionFilter = (filters: readonly CheckedFilter[] | undefined, i
   filters?.find((f) => f.id === id && (f.type === "select" || f.type === "multi_select"));
 
 /** The chosen values of a select / multi_select, as the filter spells them. */
-function chosen(filter: CheckedFilter, current: unknown): string[] {
+export function chosen(filter: CheckedFilter, current: unknown): string[] {
   const value = current === undefined ? undefined : check(filter, current).value;
   if (typeof value === "string") return value === "" ? [] : [value];
   return Array.isArray(value) ? value : [];
@@ -60,15 +60,15 @@ export function selectedValuesIn(
   if (filter === undefined) return undefined;
   const now = chosen(filter, current);
   if (now.length === 0) return undefined;
+  // looked up as the filter's own check does it (a number-like option stands for its number), but without
+  // running that check, which reads every option, once per row
+  const key = (v: string) => (filter.numeric ? (choiceNumber(v) ?? v) : v);
+  const selected = new Set(now.map(key));
   const found = new Set<string>();
   for (const row of rows) {
     const value = row[field];
     if (value === null || value === undefined) continue;
-    const [match] = chosen(
-      filter,
-      filter.type === "multi_select" ? [String(value)] : String(value),
-    );
-    if (match !== undefined && now.includes(match)) found.add(String(value));
+    if (selected.has(key(String(value)))) found.add(String(value));
   }
   return found.size > 0 ? [...found] : now;
 }

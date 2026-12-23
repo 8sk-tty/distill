@@ -8,6 +8,7 @@ import { RenderContext } from "../../renderer/context.ts";
 import type { ChartAdapterProps } from "./adapter.ts";
 import {
   chartClickEvent,
+  chosen,
   crossFilterWrite,
   selectedValuesIn,
   selectionFilter,
@@ -18,6 +19,13 @@ type MarkProps = Pick<
   ChartAdapterProps,
   "selectedValue" | "selectedValues" | "selectedField" | "toggles" | "onMarkClick"
 >;
+
+interface Pending {
+  added: string;
+  text: string;
+  before: string;
+  seen: boolean;
+}
 
 export function useMarkClick(
   blockId: string,
@@ -41,7 +49,16 @@ export function useMarkClick(
   const current = filterId === undefined ? undefined : context?.state.filters?.[filterId];
   const operable =
     context?.target === "screen" && (filter !== undefined || blockClick !== undefined);
-  const [status, setStatus] = useState("");
+  // What a click added, said once the filter has it (a controlled host may refuse the change) and only while it
+  // has it (the filter bar can clear it): `before` is the selection at the click, `seen` that it got there.
+  const [pending, setPending] = useState<Pending>();
+  const holds = filter === undefined || pending === undefined ? [] : chosen(filter, current);
+  const said = pending !== undefined && holds.includes(pending.added);
+  if (pending !== undefined) {
+    if (said && !pending.seen) setPending({ ...pending, seen: true });
+    else if (!said && (pending.seen || JSON.stringify(holds) !== pending.before))
+      setPending(undefined);
+  }
 
   // One function for the life of the chart: the adapter's draw would start anew with another one (m6.md:188).
   const latest = useRef({ context, blockClick, filters, filter, current, field });
@@ -64,12 +81,17 @@ export function useMarkClick(
           now.context.setFilter(now.filter.id, written.value);
           const { label, id } = now.filter;
           const added = written.added;
-          setStatus(
+          setPending(
             added === undefined
-              ? ""
-              : now.context.messages.crossFilterApplied
-                  .replace("{label}", () => label ?? id)
-                  .replace("{value}", () => added),
+              ? undefined
+              : {
+                  added,
+                  text: now.context.messages.crossFilterApplied
+                    .replace("{label}", () => label ?? id)
+                    .replace("{value}", () => added),
+                  before: JSON.stringify(chosen(now.filter, now.current)),
+                  seen: false,
+                },
           );
         }
       }
@@ -81,7 +103,7 @@ export function useMarkClick(
         }),
       );
     },
-    [blockId],
+    [blockId, setPending],
   );
 
   const selected = useMemo(
@@ -94,6 +116,7 @@ export function useMarkClick(
       ...(selected?.length === 1 ? { selectedValue: selected[0]! } : {}),
       ...(operable ? { onMarkClick, toggles: filter !== undefined } : {}),
     },
-    status: filter !== undefined && context?.target === "screen" ? status : undefined,
+    status:
+      filter !== undefined && context?.target === "screen" ? (said ? pending.text : "") : undefined,
   };
 }

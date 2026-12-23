@@ -10,6 +10,12 @@ import { referenceLineLabel, type AxisId } from "./plan.ts";
 /** Where an annotation's text sits against its mark: it starts / ends at the plot's first / last category. */
 export type TextAnchor = "start" | "middle" | "end";
 
+/**
+ * `inert`: the chart's marks can be operated, so what is drawn over them takes no pointer and the click reaches the
+ * mark underneath. None of these carries a tooltip or a title that would need the pointer.
+ */
+const pointerEventsOf = (inert: boolean | undefined) => (inert ? "none" : undefined);
+
 /** A card-coloured outline that keeps text readable over gridlines and marks. */
 export const halo = (colors: ChartThemeColors) =>
   ({ stroke: colors.card.color, strokeWidth: 3, paintOrder: "stroke" }) as const;
@@ -24,8 +30,10 @@ export function referenceLineElements(
     /** A drawn Y axis: a vertical line has no axis of its own, but Recharts looks one up by id to know its length. */
     anchorAxis: AxisId;
     colors: ChartThemeColors;
+    inert?: boolean;
   },
 ) {
+  const pointerEvents = pointerEventsOf(fmt.inert);
   return lines.map((line) => {
     const { color } = line;
     const text = referenceLineLabel(line, {
@@ -39,6 +47,7 @@ export function referenceLineElements(
       fill: color,
       fontSize: 12,
       ...halo(fmt.colors),
+      ...(pointerEvents && { pointerEvents }),
     } as const;
     const common = {
       stroke: color,
@@ -49,6 +58,7 @@ export function referenceLineElements(
       // would drop a target line above or below the data. The same goes for x on a scatter, whose x axis is numeric.
       ifOverflow: "extendDomain",
       label,
+      ...(pointerEvents && { pointerEvents }),
     } as const;
     return line.axis === "x" ? (
       <ReferenceLine
@@ -74,15 +84,16 @@ interface MarkShape {
   n: number;
   anchor: TextAnchor;
   colors: ChartThemeColors;
+  inert?: boolean;
 }
 
 /** The mark of an annotation on a series: a ringed dot, with the text above it or a number badge above it. */
-export function pointShape({ text, n, anchor, colors }: MarkShape) {
+export function pointShape({ text, n, anchor, colors, inert }: MarkShape) {
   return function PointMark(props: { cx?: number; cy?: number }) {
     const { cx, cy } = props;
     if (cx === undefined || cy === undefined) return <g />;
     return (
-      <g data-distill-chart-annotation={n}>
+      <g data-distill-chart-annotation={n} pointerEvents={pointerEventsOf(inert)}>
         <circle
           cx={cx}
           cy={cy}
@@ -115,13 +126,13 @@ export function pointShape({ text, n, anchor, colors }: MarkShape) {
  * Recharts gives a vertical ReferenceLine shape `y1` = the bottom of the plot and `y2` = the top, so the label hangs
  * from `min(y1, y2)` (the top), never from `y1`. Exported for the render test.
  */
-export function bandShape({ text, n, anchor, colors }: MarkShape) {
+export function bandShape({ text, n, anchor, colors, inert }: MarkShape) {
   return function BandMark(props: { x1?: number; x2?: number; y1?: number; y2?: number }) {
     const { x1, y1, y2 } = props;
     if (x1 === undefined || y1 === undefined || y2 === undefined) return <g />;
     const top = Math.min(y1, y2);
     return (
-      <g data-distill-chart-annotation={n}>
+      <g data-distill-chart-annotation={n} pointerEvents={pointerEventsOf(inert)}>
         <line
           x1={x1}
           x2={x1}
@@ -179,6 +190,7 @@ export function annotationElements(
   anchorOf: (x: string | number) => TextAnchor,
   anchorAxis: AxisId,
   colors: ChartThemeColors,
+  inert?: boolean,
 ) {
   return annotations.map((a) => {
     const shape = {
@@ -186,6 +198,7 @@ export function annotationElements(
       n: a.n,
       anchor: anchorOf(a.x),
       colors,
+      inert,
     };
     return a.y === undefined || a.series === undefined ? (
       <ReferenceLine

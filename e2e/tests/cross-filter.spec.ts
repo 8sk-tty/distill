@@ -1,7 +1,7 @@
 // Chart cross-filter and chart `onBlockClick` (design v1/m5.md 3.1, 3.3, 3.4) in a real browser.
 // Page: apps/playground/src/e2e/cross-filter.tsx.
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 declare global {
   interface Window {
@@ -10,8 +10,12 @@ declare global {
       states: unknown[];
       errors: string[];
     };
+    __setFilters: (filters: Record<string, unknown>) => void;
   }
 }
+
+// still charts: a tap or a mouse click on a bar that is still growing lands beside it
+test.use({ reducedMotion: "reduce" });
 
 const block = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"]`);
 const marks = (page: Page, id: string) => block(page, id).locator("[data-distill-mark]");
@@ -92,6 +96,88 @@ test("controlled state: only onStateChange is called", async ({ page }) => {
   await expect.poll(async () => (await heard(page)).states.length).toBe(1);
   await expect(tableRows(page)).toHaveCount(5);
   await expect(mark(page, "cf-region", 0)).toHaveAttribute("aria-pressed", "false");
+  await expect(live(page, "cf-region")).toHaveText("");
+});
+
+/** The middle of a mark, clicked with the mouse: whatever lies on top there gets the click. */
+async function clickAt(page: Page, id: string, row: number, offset = 0): Promise<void> {
+  // a redraw can replace the mark between two looks at it
+  let box = null as Awaited<ReturnType<Locator["boundingBox"]>>;
+  await expect.poll(async () => (box = await mark(page, id, row).boundingBox())).not.toBeNull();
+  await page.mouse.click(box!.x + box!.width / 2 + offset, box!.y + box!.height / 2);
+}
+const clickedRow = async (page: Page) => (await heard(page)).clicks.at(-1)?.row;
+
+test("a click on a dot of a dense line selects that dot, not a neighbour", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=dense");
+  await expect(marks(page, "dense-line")).toHaveCount(200);
+  for (const row of [0, 57, 58, 199]) {
+    await clickAt(page, "dense-line", row);
+    await expect.poll(() => clickedRow(page), `row ${row}`).toMatchObject({ name: `p${row}` });
+    await expect(mark(page, "dense-line", row)).toBeFocused();
+  }
+});
+
+test("a click in a dense scatter selects the nearest point, 24 px around a lone one", async ({
+  page,
+}) => {
+  await page.goto("/cross-filter.html?doc=dense");
+  await expect(marks(page, "dense-scatter")).toHaveCount(12);
+  await block(page, "dense-scatter").scrollIntoViewIfNeeded();
+  for (const row of [2, 6, 11]) {
+    await clickAt(page, "dense-scatter", row);
+    const x = 500 + (row - 2) * 8;
+    await expect.poll(() => clickedRow(page), `row ${row}`).toMatchObject({ x });
+  }
+  await clickAt(page, "dense-scatter", 0, 10);
+  await expect.poll(() => clickedRow(page)).toMatchObject({ x: 0, y: 0 });
+});
+
+test("reference lines, annotations and their labels take no pointer", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=dense");
+  const events = (selector: string) =>
+    block(page, "notes")
+      .or(block(page, "steps"))
+      .locator(selector)
+      .evaluateAll((all) => all.map((el) => getComputedStyle(el).pointerEvents));
+  for (const [selector, count] of [
+    [".recharts-reference-line line", 3],
+    [".recharts-label", 2],
+    ["[data-distill-chart-annotation]", 3],
+  ] as const) {
+    await expect.poll(async () => (await events(selector)).length, selector).toBe(count);
+    expect(await events(selector), selector).toEqual(Array(count).fill("none"));
+  }
+});
+
+test("a click on a pie slice focuses the mark, not the path inside it", async ({ page }) => {
+  await page.goto("/cross-filter.html?doc=types");
+  await mark(page, "pie", 0).click();
+  // the element that has focus itself: `toBeFocused` also passes for one that holds it inside
+  const role = await page.evaluate(() => document.activeElement?.getAttribute("role"));
+  expect(role).toBe("button");
+  await page.keyboard.press("ArrowRight");
+  await expect(mark(page, "pie", 1)).toBeFocused();
+});
+
+test("a removed mark does not take focus back after the user moved on", async ({ page }) => {
+  const filter = (filters: Record<string, unknown>) =>
+    page.evaluate((f) => window.__setFilters(f), filters);
+  await open(page, "?state=held");
+  for (const leave of [
+    () => page.mouse.click(2, 2),
+    () => block(page, "cf-product").locator('[data-distill-mark][tabindex="0"]').focus(),
+  ]) {
+    await mark(page, "cf-region", 4).focus();
+    await filter({ product: "B" });
+    await expect(marks(page, "cf-region")).toHaveCount(2);
+    await leave();
+    await page.evaluate(() => (document.activeElement as HTMLElement | SVGElement).blur());
+    await filter({});
+    await expect(marks(page, "cf-region")).toHaveCount(5);
+    await page.waitForTimeout(200);
+    await expect(mark(page, "cf-region", 4)).not.toBeFocused();
+  }
 });
 
 test("the figure is a group, and marks work without onBlockClick", async ({ page }) => {

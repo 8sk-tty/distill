@@ -174,7 +174,9 @@ export function CartesianPlot(p: CartesianPlotProps) {
             return <g key={`none:${d.index}`} />;
           return (
             <Mark key={rowIndex} rowIndex={rowIndex} field={field} line={s.index}>
-              {p.operable && <circle cx={d.cx} cy={d.cy} r={12} fill="transparent" />}
+              {p.operable && (
+                <circle cx={d.cx} cy={d.cy} r={12} fill="transparent" data-distill-point-hit="" />
+              )}
               <circle cx={d.cx} cy={d.cy} r={3} fill={color} stroke={color} />
             </Mark>
           );
@@ -277,6 +279,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       axisFormats: p.axisFormat,
       anchorAxis: marks.anchorAxis,
       colors: themeColors,
+      inert: p.operable,
     }),
     ...annotationElements(
       marks.annotations,
@@ -284,6 +287,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       anchorOf,
       marks.anchorAxis,
       themeColors,
+      p.operable,
     ),
   ];
 

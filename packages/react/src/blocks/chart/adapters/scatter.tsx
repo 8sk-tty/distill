@@ -96,7 +96,13 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
                       return (
                         <Mark rowIndex={point.rowIndex} field={series.key} line={set.index}>
                           {p.onMarkClick !== undefined && (
-                            <circle cx={dot.cx} cy={dot.cy} r={12} fill="transparent" />
+                            <circle
+                              cx={dot.cx}
+                              cy={dot.cy}
+                              r={12}
+                              fill="transparent"
+                              data-distill-point-hit=""
+                            />
                           )}
                           <Symbols {...dot} type="circle" />
                         </Mark>
@@ -115,8 +121,16 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
           axisFormats: p.axisFormat,
           anchorAxis: axisId,
           colors: themeColors,
+          inert: p.onMarkClick !== undefined,
         })}
-        {annotationElements(marks.annotations, marks.numbered, anchorOf, axisId, themeColors)}
+        {annotationElements(
+          marks.annotations,
+          marks.numbered,
+          anchorOf,
+          axisId,
+          themeColors,
+          p.onMarkClick !== undefined,
+        )}
       </ScatterChart>
     ),
   };

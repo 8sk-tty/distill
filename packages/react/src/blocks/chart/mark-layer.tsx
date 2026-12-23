@@ -43,6 +43,30 @@ export const wrapsMarks = (p: ChartAdapterProps): boolean =>
 /** The least height of a bar that can be clicked: zero and very thin ones get an unseen box this tall. */
 const HIT = 8;
 
+/**
+ * Marks the unseen circle that gives a point its 24 px target. Those of close points overlap, so a click goes to the
+ * point whose centre is nearest to the pointer, not to the one drawn last.
+ */
+const POINT_HIT = "data-distill-point-hit";
+
+/** The point mark a click at (x, y) means: only those whose targets lie under the pointer are compared. */
+function nearestPoint(box: Element, clicked: SVGGElement, x: number, y: number): SVGGElement {
+  if (!clicked.querySelector(`[${POINT_HIT}]`)) return clicked;
+  const distance = (mark: Element) => {
+    const hit = mark.querySelector(`[${POINT_HIT}]`)?.getBoundingClientRect();
+    return hit ? Math.hypot(hit.x + hit.width / 2 - x, hit.y + hit.height / 2 - y) : Infinity;
+  };
+  let best = clicked;
+  let least = distance(clicked);
+  for (const element of (box.getRootNode() as Document | ShadowRoot).elementsFromPoint(x, y)) {
+    const mark = markOf(element);
+    if (!mark || mark === best || !box.contains(mark)) continue;
+    const d = distance(mark);
+    if (d < least) [best, least] = [mark, d];
+  }
+  return best;
+}
+
 /** Where a bar of this place and size takes clicks, its own rectangle included. */
 export function hitBox(bar: {
   x?: number | undefined;
@@ -110,7 +134,29 @@ export function MarkLayer({
     const observer = new MutationObserver(restore);
     observer.observe(box, { subtree: true, childList: true });
     restore();
-    return () => observer.disconnect();
+    // A removed mark keeps its id so that it can take the focus back. Once the user presses or focuses something
+    // outside the chart that is over. The box sees its own events first, so what it has not seen is outside; the
+    // shadow root is listened to as well, as focus moving inside it does not reach the document.
+    let own: Event | undefined;
+    const mine = (e: Event) => {
+      own = e;
+    };
+    const forget = (e: Event) => {
+      if (e !== own) focused.current = undefined;
+    };
+    const outer = new Set<Node>([box.ownerDocument, box.getRootNode()]);
+    const types = ["pointerdown", "focusin"];
+    for (const type of types) {
+      box.addEventListener(type, mine, true);
+      for (const node of outer) node.addEventListener(type, forget);
+    }
+    return () => {
+      observer.disconnect();
+      for (const type of types) {
+        box.removeEventListener(type, mine, true);
+        for (const node of outer) node.removeEventListener(type, forget);
+      }
+    };
   }, [boxRef, operable]);
 
   const context: MarkContextValue = {
@@ -141,9 +187,13 @@ export function MarkLayer({
         if (!mark) return;
         focused.current = idOf(mark);
         setCurrent(idOf(mark));
+        // a mouse click focuses what is inside the mark (a pie slice's own path has a tabIndex)
+        if ((e.target as Element) !== mark) mark.focus({ preventScroll: true });
       }}
       onBlur={(e) => {
-        const left = e.target as Element;
+        const left = markOf(e.target);
+        // focus moving from the inside of a mark to the mark itself leaves nothing
+        if (!left || left.contains(e.relatedTarget as Node | null)) return;
         // a mark that is removed takes the focus with it: only a mark that is still there was left. Moving to
         // another mark has stored that one's id by then, which stays.
         queueMicrotask(() => {
@@ -154,12 +204,20 @@ export function MarkLayer({
         pointer.current = e.pointerType;
       }}
       onClick={(e) => {
-        const mark = markOf(e.target);
+        let mark = markOf(e.target);
         const touch = pointer.current === "touch";
         pointer.current = undefined;
         if (!mark) {
           armed.current = undefined;
           return;
+        }
+        // `detail` is 0 for a click made without a pointer (a screen reader's), which means the mark itself
+        if (e.detail > 0) {
+          const nearest = nearestPoint(e.currentTarget, mark, e.clientX, e.clientY);
+          if (nearest !== mark) {
+            mark = nearest;
+            mark.focus({ preventScroll: true });
+          }
         }
         const id = idOf(mark);
         setCurrent(id);

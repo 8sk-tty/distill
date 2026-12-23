@@ -180,7 +180,12 @@ function AboveBars({
           anchor: anchorOf(a.x),
           colors: themeColors,
         });
-        return <g key={`note:${a.index}`}>{Note({ cx: x, cy: y - (placed[i]?.lift ?? 0) })}</g>;
+        return (
+          // a note lies over its bar, so it takes no pointer when the bar can be operated
+          <g key={`note:${a.index}`} pointerEvents={p.onMarkClick ? "none" : undefined}>
+            {Note({ cx: x, cy: y - (placed[i]?.lift ?? 0) })}
+          </g>
+        );
       })}
     </ZIndexLayer>
   );
@@ -279,8 +284,16 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
           axisFormats: p.axisFormat,
           anchorAxis: axisId,
           colors: themeColors,
+          inert: p.onMarkClick !== undefined,
         })}
-        {annotationElements(onCategory, marks.numbered, anchorOf, axisId, themeColors)}
+        {annotationElements(
+          onCategory,
+          marks.numbered,
+          anchorOf,
+          axisId,
+          themeColors,
+          p.onMarkClick !== undefined,
+        )}
         <AboveBars
           p={p}
           data={data}

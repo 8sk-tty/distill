@@ -2,12 +2,14 @@
 // URL: /cross-filter.html (a dev-server page like bare-blocks.html; it is not in the build's inputs).
 // Default: samples/clean/m5-cross-filter.json, uncontrolled, with `onBlockClick`.
 // `?state=controlled`: the host holds the state and never changes it. `?handler=none`: no `onBlockClick`.
+// `?state=held`: the host holds the state, applies the changes, and takes filters from `window.__setFilters`.
+// `?doc=dense`: points closer than their 24 px targets, and charts with reference lines and annotations.
 // `?slots=shown|throw`: the four state slots, drawn or throwing. `?target=print`: the print tree.
 // `?doc=types`: one chart of each type with no filter, and an empty chart.
 // `window.__crossFilter` records what the host is told.
 import { DistillRenderer, type DistillSlots, type DistillState } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import sample from "../../../../samples/clean/m5-cross-filter.json";
 
@@ -18,6 +20,7 @@ declare global {
       states: unknown[];
       errors: string[];
     };
+    __setFilters: (filters: DistillState["filters"]) => void;
   }
 }
 window.__crossFilter = { clicks: [], states: [], errors: [] };
@@ -81,6 +84,56 @@ const types = {
   },
 };
 
+const names = [column("name", "string"), column("v", "number")];
+const marked = {
+  referenceLines: [
+    { value: 50, label: "Goal" },
+    { axis: "x", value: "b", label: "Change" },
+  ],
+  annotations: [
+    { x: "a", text: "Band note" },
+    { x: "b", series: "v", text: "Point note" },
+  ],
+};
+const dense = {
+  version: "1",
+  meta: { title: "dense" },
+  datasets: {
+    many: dataset(
+      names,
+      Array.from({ length: 200 }, (_, i) => ({ name: `p${i}`, v: 50 + (i % 2) })),
+    ),
+    // two far corners give the axes their span; the ten points between them are 8 units apart
+    cloud: dataset(
+      [column("x", "number"), column("y", "number")],
+      [
+        { x: 0, y: 0 },
+        { x: 1000, y: 1000 },
+        ...Array.from({ length: 10 }, (_, i) => ({ x: 500 + i * 8, y: 500 })),
+      ],
+    ),
+    few: dataset(names, [
+      { name: "a", v: 100 },
+      { name: "b", v: 60 },
+      { name: "c", v: 30 },
+    ]),
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      chart("dense-line", "many", { chartType: "line", ...xy("name", "v") }),
+      chart("dense-scatter", "cloud", { chartType: "scatter", ...xy("x", "y") }),
+      chart("notes", "few", { chartType: "bar", ...xy("name", "v"), ...marked }),
+      chart("steps", "few", {
+        chartType: "waterfall",
+        ...xy("name", "v"),
+        annotations: [{ x: "b", series: "v", text: "Step note" }],
+      }),
+    ],
+  },
+};
+
 const wrap = (slot: string) =>
   function Slot({ children }: { children: ReactNode }) {
     if (params.get("slots") === "throw") throw new Error(`e2e: ${slot}`);
@@ -97,28 +150,43 @@ const slots: DistillSlots | undefined = params.has("slots")
 
 const held: DistillState = { switch: {}, sort: {}, filters: {} };
 
-createRoot(document.getElementById("root")!).render(
-  <DistillRenderer
-    document={params.get("doc") === "types" ? types : sample}
-    mode="dashboard"
-    locale="ja-JP"
-    {...(params.get("target") === "print" ? { target: "print" as const } : {})}
-    {...(params.get("state") === "controlled" ? { state: held } : {})}
-    {...(slots ? { slots } : {})}
-    onStateChange={(state) => window.__crossFilter.states.push(state.filters ?? {})}
-    onError={(event) => window.__crossFilter.errors.push(event.kind)}
-    {...(params.get("handler") === "none"
-      ? {}
-      : {
-          onBlockClick: (event) => {
-            if (event.kind !== "chart_mark") return;
-            window.__crossFilter.clicks.push({
-              blockId: event.blockId,
-              field: event.field,
-              row: event.row,
-              native: event.native.type,
-            });
-          },
-        })}
-  />,
-);
+const documents: Record<string, unknown> = { types, dense };
+
+function Page() {
+  const [state, setState] = useState<DistillState>(held);
+  useEffect(() => {
+    window.__setFilters = (filters) => setState((s) => ({ ...s, filters }));
+  }, []);
+  const hosted = params.get("state");
+  return (
+    <DistillRenderer
+      document={documents[params.get("doc") ?? ""] ?? sample}
+      mode="dashboard"
+      locale="ja-JP"
+      {...(params.get("target") === "print" ? { target: "print" as const } : {})}
+      {...(hosted === "controlled" ? { state: held } : {})}
+      {...(hosted === "held" ? { state } : {})}
+      {...(slots ? { slots } : {})}
+      onStateChange={(next) => {
+        window.__crossFilter.states.push(next.filters ?? {});
+        if (hosted === "held") setState(next);
+      }}
+      onError={(event) => window.__crossFilter.errors.push(event.kind)}
+      {...(params.get("handler") === "none"
+        ? {}
+        : {
+            onBlockClick: (event) => {
+              if (event.kind !== "chart_mark") return;
+              window.__crossFilter.clicks.push({
+                blockId: event.blockId,
+                field: event.field,
+                row: event.row,
+                native: event.native.type,
+              });
+            },
+          })}
+    />
+  );
+}
+
+createRoot(document.getElementById("root")!).render(<Page />);

@@ -11,6 +11,7 @@ import {
   crossFilterWrite,
   selectedValuesIn,
 } from "../src/blocks/chart/cross-filter.ts";
+import { bandShape, pointShape } from "../src/blocks/chart/marks.tsx";
 import { drawKey } from "../src/blocks/chart/draw.ts";
 import { Chart } from "../src/blocks/chart/index.tsx";
 import { createFormatters, getMessages } from "../src/i18n/index.ts";
@@ -87,6 +88,49 @@ describe("the selected marks", () => {
 
   test("a value no row has still selects, so every mark is dimmed", () => {
     expect(selectedValuesIn(rows, "k", select(["A", "Q"]), "Q")).toEqual(["Q"]);
+  });
+});
+
+describe("the options of the filter", () => {
+  test("are read once, not once per row", () => {
+    let reads = 0;
+    const filter = {
+      ...select([]),
+      get options() {
+        reads += 1;
+        return ["A", "B"];
+      },
+    } as CheckedFilter;
+    const rows = Array.from({ length: 50 }, (_, i) => ({ k: i % 2 ? "A" : "B" }));
+    expect(selectedValuesIn(rows, "k", filter, "A")).toEqual(["A"]);
+    expect(reads).toBeLessThanOrEqual(2);
+  });
+});
+
+describe("annotation marks over operable marks", () => {
+  const colors = {
+    card: { color: "#fff" },
+    fg: { color: "#000" },
+    mutedFg: { color: "#666" },
+    border: { color: "#ccc" },
+  } as unknown as Parameters<typeof pointShape>[0]["colors"];
+  const shape = (inert: boolean) => ({
+    text: "note",
+    n: 1,
+    anchor: "middle" as const,
+    colors,
+    inert,
+  });
+
+  test("take no pointer", () => {
+    const point = (inert: boolean) =>
+      renderToStaticMarkup(<svg>{pointShape(shape(inert))({ cx: 1, cy: 1 })}</svg>);
+    const band = (inert: boolean) =>
+      renderToStaticMarkup(<svg>{bandShape(shape(inert))({ x1: 1, y1: 9, y2: 1 })}</svg>);
+    for (const draw of [point, band]) {
+      expect(draw(true)).toContain('pointer-events="none"');
+      expect(draw(false)).not.toContain("pointer-events");
+    }
   });
 });
 

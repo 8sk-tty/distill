@@ -199,17 +199,20 @@ export function heatmapDrawing(p: ChartAdapterProps): Drawing {
     rowField === undefined || series === undefined
       ? undefined
       : heatmapGrid(p.rows, p.x.key, rowField.key, series.key);
+  // the places of the categories on the axes, looked up once per cell
+  const places = (names: readonly string[] | undefined) =>
+    new Map(names?.map((name, i) => [name, i] as const));
+  const columns = places(grid?.xs);
+  const lines = places(grid?.ys);
   const data: Datum[] = (grid?.cells ?? []).map((cell) => {
     const density =
       cell.value === null ? null : cellDensity(cell.value, grid?.min ?? 0, grid?.max ?? 0);
     const text = cell.value === null ? undefined : series?.format(cell.value);
     const where = `${p.x.label}: ${p.x.format(cell.x)}, ${rowField?.label}: ${rowField?.format(cell.y)}`;
     return {
-      rowIndex: p.rows.findIndex(
-        (r) => String(r[p.x.key]) === cell.x && String(r[rowField?.key ?? ""]) === cell.y,
-      ),
-      line: grid?.ys.indexOf(cell.y) ?? 0,
-      at: grid?.xs.indexOf(cell.x) ?? 0,
+      rowIndex: cell.rowIndex,
+      line: lines.get(cell.y) ?? 0,
+      at: columns.get(cell.x) ?? 0,
       label: `${where}, ${series?.label}: ${text ?? p.labels.noValue}`,
       col: cell.x,
       row: cell.y,
