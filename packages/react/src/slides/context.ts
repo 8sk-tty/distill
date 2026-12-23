@@ -15,6 +15,8 @@ export interface SlidesDeckValue {
   /** The slide on screen, 0-based and clamped. */
   index: number;
   numbers: SectionNumbers;
+  /** By node path: how much a `blockHeader` slot added to the planned height of a chart or table. */
+  headers: ReadonlyMap<string, number>;
   /** The tables that had not loaded when the plan was made: they print their fallback too. */
   unread: ReadonlySet<string>;
 }

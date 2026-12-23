@@ -7,6 +7,8 @@ export interface Kept<M = unknown, E = unknown> {
   epoch: number;
   messages: M;
   provisionalEdits: E;
+  /** The host's slot components: other ones draw the blocks at other heights. */
+  slots: unknown;
   /** By request key (block, width and what it reads): read after the block had settled. */
   values: Map<string, number>;
   /** By request key: read too early, and watched until the block settles. */
@@ -23,11 +25,13 @@ export function newKept<M, E>(
   messages: M,
   provisionalEdits: E,
   knownLate = new Map<string, string>(),
+  slots?: unknown,
 ): Kept<M, E> {
   return {
     epoch,
     messages,
     provisionalEdits,
+    slots,
     values: new Map(),
     provisional: new Map(),
     knownLate,

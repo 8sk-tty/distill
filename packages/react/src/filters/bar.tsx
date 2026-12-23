@@ -89,10 +89,11 @@ export function FilterBar(props: FilterBarProps) {
   const narrow = tier === "narrow";
   const clearAll = () => {
     const cleared = active.map((f) => [f.id, emptyValue(f.type)] as const);
+    // The button disappears with the last restriction: the focus moves to the bar. Before the
+    // change, so that a draft that stops it (slides) keeps the focus it takes.
+    bar.current?.focus();
     if (setFilters) setFilters(cleared);
     else for (const [id, value] of cleared) setFilter(id, value);
-    // The button disappears with the last restriction; keep the focus in the bar.
-    bar.current?.focus();
   };
 
   return (

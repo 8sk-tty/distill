@@ -18,10 +18,13 @@ export interface TableFacts {
 /**
  * Heights read from the DOM. `undefined` (or no function) → the computed height. `block` is the whole
  * frame, source and footnote included; it is not asked for charts, tables or containers holding them.
+ * For charts and tables, `header` is how much taller their header is than the default one (a
+ * `blockHeader` slot; negative when it is shorter).
  */
 export interface Measure {
   block?(node: BlockNode, widthPx: number): number | undefined;
   heading?(section: OkBlockNode, widthPx: number): number | undefined;
+  header?(node: OkBlockNode, widthPx: number): number | undefined;
 }
 
 export interface PlanInput {

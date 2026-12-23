@@ -8,10 +8,14 @@
 // for it on behalf of another block.
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { presentText } from "../blocks/present-text.ts";
 import type { SectionNumbers } from "../containers/section-numbering.ts";
 import { MAX_TIMER_MS } from "../ready/controller.ts";
 import { normalizeTimeout, ReadinessProvider } from "../ready/index.tsx";
 import { BlockFrame } from "../renderer/block-frame.tsx";
+import type { SlotBlockSource } from "../renderer/slots.tsx";
+import { BlockSourceContext } from "../ui/block-slots.tsx";
+import { Card } from "../ui/card.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { InternalsContext, useInternals } from "../renderer/internals.ts";
 import { SlideHeading } from "./heading.tsx";
@@ -21,7 +25,8 @@ import { spanFor } from "./span.ts";
 export interface MeasureRequest {
   key: string;
   node: BlockNode;
-  kind: "block" | "heading";
+  /** `header`: how much taller the `blockHeader` slot draws a header than the default is. */
+  kind: "block" | "heading" | "header";
   width: number;
   /** A custom block that was late before: read without waiting for it. */
   noWait?: boolean;
@@ -58,6 +63,24 @@ function Unwaited({ children }: { children: ReactNode }): ReactNode {
     >
       {children}
     </ReadinessProvider>
+  );
+}
+
+/** A header alone, in an empty card: as the `blockHeader` slot draws it, then as the default. */
+function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
+  const { title, description } = node.block as { title?: string; description?: string };
+  const card = (
+    <Card title={presentText(title)} description={presentText(description)}>
+      {null}
+    </Card>
+  );
+  return (
+    <>
+      <BlockSourceContext.Provider value={node.block as SlotBlockSource}>
+        {card}
+      </BlockSourceContext.Provider>
+      {card}
+    </>
   );
 }
 
@@ -139,7 +162,9 @@ export function MeasureStage({
     const late = new Set<string>();
     for (const [i, el] of Array.from(root.children).entries()) {
       const { key, node, kind } = requests[i]!;
-      let height = scale > 0 ? Math.ceil(el.getBoundingClientRect().height * scale) : Number.NaN;
+      const tall = (part: Element) =>
+        scale > 0 ? Math.ceil(part.getBoundingClientRect().height * scale) : Number.NaN;
+      let height = kind === "header" ? tall(el.children[0]!) - tall(el.children[1]!) : tall(el);
       // A block that never settled keeps at least the height the document reserves for it.
       const early =
         kind === "block" &&
@@ -199,6 +224,8 @@ export function MeasureStage({
                 <div key={r.key} style={{ width: r.width, display: "flow-root" }}>
                   {r.kind === "heading" ? (
                     <SlideHeading section={r.node as OkBlockNode} numbers={numbers} />
+                  ) : r.kind === "header" ? (
+                    <HeaderProbe node={r.node as OkBlockNode} />
                   ) : r.noWait ? (
                     <Unwaited>
                       <BlockFrame node={r.node} width={{ kind: "grid", span: spanFor(r.width) }} />

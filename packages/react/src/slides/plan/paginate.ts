@@ -105,7 +105,7 @@ export class Pager {
     const { headings, gap } = row;
     const cell = row.cells[0]!;
     const node = cell.node as OkBlockNode;
-    const parts = tableParts(node, facts, cell.width);
+    const parts = tableParts(node, facts, cell.width, this.ctx);
     const { showTotal, totalHidden } = parts;
     // A switch's control is drawn with every part.
     const chrome = parts.chrome + controlsHeight(cell.switches);

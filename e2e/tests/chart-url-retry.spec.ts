@@ -11,7 +11,7 @@ const ROWS = [
 ];
 
 /** Answers the calls of `urlHandler`: each waits for `release()` and takes the next status. */
-async function api(page: Page, statuses: number[]) {
+async function api(page: Page, statuses: number[], rows = ROWS) {
   const waiting: (() => void)[] = [];
   const requests: string[] = [];
   await page.route(API, async (route) => {
@@ -21,7 +21,7 @@ async function api(page: Page, statuses: number[]) {
     await route.fulfill({
       status,
       headers: { "access-control-allow-origin": "*" },
-      json: status === 200 ? { rows: ROWS } : {},
+      json: status === 200 ? { rows } : {},
     });
   });
   return {
@@ -101,6 +101,40 @@ test("a window blur during a retry keeps the focus on the chart; a real focus mo
   await page.mouse.click(1, 1);
   await expect(chart).not.toBeFocused();
   await expect(chart).not.toHaveAttribute("tabindex");
+});
+
+test("slides: a chart that moves to a later slide after its retry leaves the focus in the deck", async ({
+  page,
+}) => {
+  const rows = Array.from({ length: 30 }, (_, i) => ({ region: `R${i}`, sales: i + 1 }));
+  const calls = await api(page, [500], rows);
+  await page.goto("/chart-url.html?mode=slides");
+  await calls.release();
+  const deck = page.locator("[data-distill-slides]");
+  const retry = page.locator(CHART).getByRole("button", { name: "Retry" });
+  // the chart follows the failed table, on the second slide
+  await expect(page.locator("[data-distill-ready]").first()).toHaveAttribute(
+    "data-distill-ready",
+    "true",
+  );
+  const slide = () => page.locator("[data-distill-slide]").getAttribute("data-distill-slide");
+  await page.evaluate(() => (window as unknown as { __goToSlide(n: number): void }).__goToSlide(1));
+  await expect(retry).toBeVisible();
+  const from = await slide();
+  const before = await deck.getAttribute("data-distill-slides");
+
+  await tabTo(page, "Retry");
+  await page.keyboard.press("Enter");
+  await calls.release();
+  await expect(deck).not.toHaveAttribute("data-distill-slides", before!);
+  await expect(page.locator(CHART)).toHaveCount(0);
+  expect(await slide()).toBe(from);
+
+  const inDeck = () => deck.evaluate((el) => el.contains(el.ownerDocument.activeElement));
+  await expect.poll(inDeck).toBe(true);
+  const at = await slide();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(slide).not.toBe(at);
 });
 
 test("slides with a refused url: the fallbacks are drawn, nothing is asked and nothing retries", async ({

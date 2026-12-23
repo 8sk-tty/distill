@@ -8,6 +8,7 @@
 // same place in the tree in both layouts, so crossing between them keeps the textarea, its caret and its focus.
 // Next to the form sits a copy of the block as it looks now, hidden on screen and drawn instead of the form when
 // the live screen tree is printed with the form open (styles/print/edit.css).
+import { composing } from "../internal/composing.ts";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { MarkdownContent } from "../blocks/markdown/index.tsx";
 import { interpolate } from "../i18n/index.ts";
@@ -44,10 +45,6 @@ const BUTTON =
   "ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:cursor-pointer ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:text-sm ds:text-(color:--ds-fg) ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:disabled:cursor-not-allowed ds:disabled:opacity-60";
 const PRIMARY =
   "ds:border-(color:--ds-primary) ds:bg-(--ds-primary) ds:text-(color:--ds-primary-fg) ds:hover:bg-(--ds-primary)";
-
-/** An IME composition is in progress: Esc and Enter then belong to the input method, not to the form. */
-const composing = (event: KeyboardEvent): boolean =>
-  event.nativeEvent.isComposing || event.keyCode === 229;
 
 export function EditForm({
   messages,
