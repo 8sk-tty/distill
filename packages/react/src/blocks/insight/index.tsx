@@ -1,4 +1,4 @@
-import type { ReviewStatus } from "@8sk-tty/distill-schema";
+import type { Claim, ReviewStatus } from "@8sk-tty/distill-schema";
 import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Messages } from "../../internal/contracts.ts";
 import { RenderContext } from "../../renderer/context.ts";
@@ -7,6 +7,7 @@ import type { BlockComponentProps, SettleStatus, Target, Tier } from "../../type
 import { Bdi, Card, ReviewBadge } from "../../ui/index.tsx";
 import { MarkdownContent } from "../markdown/index.tsx";
 import { presentText } from "../present-text.ts";
+import { Claims } from "./claims.tsx";
 import { markdownPlainText } from "./markdown-text.ts";
 import { resolveRefs, type InsightRef, type RefView } from "./refs.ts";
 import { revealBlock } from "./reveal.ts";
@@ -18,6 +19,7 @@ interface InsightProps {
   concerns?: { text: string }[] | null | undefined;
   refs?: InsightRef[] | undefined;
   reviewStatus?: ReviewStatus | undefined;
+  claims?: Claim[] | undefined;
 }
 
 /**
@@ -38,6 +40,8 @@ interface InsightProps {
  * `refs` are the blocks the insight rests on, below the body. On screen each is a button that reveals
  * its target (`revealBlock`); in print each is plain text with the target's section number. The review
  * badge is part of the insight (not of the edit overlay) and follows the host's `reviewBadge`.
+ *
+ * `claims` are the numbers of the text to compare with the data (./claims.tsx).
  */
 function ItemText({ text, markdown, target }: { text: string; markdown: boolean; target: Target }) {
   if (!markdown) return <span className="ds:min-w-0 ds:wrap-anywhere">{text}</span>;
@@ -380,6 +384,14 @@ export function Insight(props: BlockComponentProps<InsightProps>) {
   // The root carries the page-break rule for the whole block (title included).
   return (
     <div className="ds:break-inside-avoid">
+      {block.props.claims && block.props.claims.length > 0 && (
+        <Claims
+          blockId={block.id}
+          claims={block.props.claims}
+          reviewStatus={block.props.reviewStatus}
+          target={target}
+        />
+      )}
       <Card title={block.title} description={presentText(block.description)}>
         <InsightView {...props} expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
       </Card>
