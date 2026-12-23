@@ -85,7 +85,7 @@ export function Stack({
   const shown = childNodes.filter(
     (node) =>
       !(isPageBreak(node) && (direction === "horizontal" || ctx.target === "print")) &&
-      !rendersNothing(node, ctx.mode, isFlow, ctx.tier),
+      !rendersNothing(node, ctx.mode, isFlow, ctx.tier, ctx.state.filters),
   );
   // Page breaks alone are not content (`rendersNothing`).
   if (shown.every(isPageBreak)) return null;

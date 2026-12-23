@@ -49,7 +49,7 @@ export function Grid({
 }: ContainerComponentProps<{ columns?: 12 } | undefined>) {
   const ctx = useRenderContext();
   const env = useBlockEnvironment();
-  const plan = planGrid(childNodes, ctx.mode, ctx.tier, env.width);
+  const plan = planGrid(childNodes, ctx.mode, ctx.tier, env.width, ctx.state.filters);
   const scales = hasExtent(ctx.mode, ctx.tier);
   // Page breaks alone are not content (`rendersNothing`).
   if (plan.cells.every(({ node }) => isPageBreak(node))) return null;

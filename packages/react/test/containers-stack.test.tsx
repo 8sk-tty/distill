@@ -29,7 +29,7 @@ function render(childNodes: BlockNode[], options: Options = {}) {
   const { props, width = GRID_12, tier = "wide", mode = "dashboard", target = "screen" } = options;
   const widths: SpanWidth[] = [];
   const element: ReactElement = (
-    <RenderContext.Provider value={{ mode, tier, target } as RenderContextValue}>
+    <RenderContext.Provider value={{ mode, tier, target, state: {} } as RenderContextValue}>
       <BlockEnvironmentContext.Provider
         value={{ width, scrollElement: undefined, messages: messages.en, ...ENV_V03_DEFAULTS }}
       >

@@ -1,10 +1,11 @@
 // The slide plan (m4.md §3.1–3.3): a pure function of the document, the switch selection, the table
-// facts and the measured heights. `when` (M5) does not exist yet, so no rule depends on it.
+// facts and the measured heights. The blocks `when` hides are removed first (`shown.ts`, m5.md 3.2).
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { areaHeight, type Pager } from "./paginate.ts";
 import { cellHeight, controlsHeight } from "./rows.ts";
 import { stackGap } from "./heights.ts";
 import { applyTemplate, paginate } from "./templates.ts";
+import { shownTree } from "./shown.ts";
 import {
   holdsSection,
   isDrawn,
@@ -170,10 +171,11 @@ function ignoredTemplates(
 export function planSlides(input: PlanInput): SlidePlan {
   const { document } = input;
   const selection = input.selection ?? {};
+  const root = shownTree(document.root, input.values);
   const slides: PlannedSlide[] = [];
   const applied = new Set<BlockNode>();
 
-  for (const [group, found] of groupsOf(document.root, selection).entries()) {
+  for (const [group, found] of groupsOf(root, selection).entries()) {
     const { section, entries, tail, switches = [] } = found;
     const head = controlsHeight(switches);
     const template = section && (templateOf(section) as SlideTemplate | undefined);
@@ -202,7 +204,7 @@ export function planSlides(input: PlanInput): SlidePlan {
   }
 
   const diagnostics: SlideDiagnostic[] = [];
-  ignoredTemplates(document.root, applied, selection, diagnostics);
+  ignoredTemplates(root, applied, selection, diagnostics);
   const clipped = new Map<BlockNode, SlideDiagnostic>();
   for (const slide of slides)
     for (const item of slide.items)
