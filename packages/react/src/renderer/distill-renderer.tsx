@@ -56,7 +56,8 @@ import {
   type StaticEmitState,
   type VersionedReporter,
 } from "./diagnostics.ts";
-import { useChartSupports } from "../blocks/chart/registry.ts";
+import type { ChartAdapter } from "../blocks/chart/adapter.ts";
+import { ChartAdaptersContext, chartSupports, useStableArray } from "../blocks/chart/registry.ts";
 import { DraftHoldContext } from "../filters/draft-hold.ts";
 import { draftField, holdDraft } from "../slides/ui/draft-guard.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
@@ -96,6 +97,7 @@ const NO_RESOLVERS: Record<string, Resolver> = {};
 const NO_CURSOR_RESOLVERS: Record<string, CursorResolver> = {};
 const NO_ORIGINS: readonly string[] = [];
 const NO_URLS: readonly string[] = [];
+const NO_CHART_ADAPTERS: readonly ChartAdapter[] = [];
 const NO_DATASETS = {};
 
 /** R1 / rev 3 M5: keeps the previous identity while the value is equal (compared by value). */
@@ -350,7 +352,12 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     );
     const onReady = useCallback((info: { errors: number }) => latest.current.onReady?.(info), []);
 
-    const supports = useChartSupports();
+    // The provider of the adapters is below: what is asked here comes from the prop.
+    const chartAdapters = useStableArray(props.chartAdapters ?? NO_CHART_ADAPTERS);
+    const supports = useCallback(
+      (chartType: string) => chartSupports(chartAdapters, chartType),
+      [chartAdapters],
+    );
     // R2: parser + capability diagnostics, emitted once per (document, effective mode), in one effect.
     const capability = useMemo(
       () => (doc ? analyzeCapabilities(doc, mode, registry.custom, tier, supports) : undefined),
@@ -649,7 +656,11 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           <SlotsContext.Provider value={slots}>
             <BlockClickContext.Provider value={hasBlockClickHandler ? onBlockClick : undefined}>
               <UrlAccessContext.Provider value={urlAccess}>
-                <DraftHoldContext.Provider value={heldDraft}>{tree}</DraftHoldContext.Provider>
+                <DraftHoldContext.Provider value={heldDraft}>
+                  <ChartAdaptersContext.Provider value={chartAdapters}>
+                    {tree}
+                  </ChartAdaptersContext.Provider>
+                </DraftHoldContext.Provider>
               </UrlAccessContext.Provider>
             </BlockClickContext.Provider>
           </SlotsContext.Provider>

@@ -718,15 +718,13 @@ describe("a chart type only a custom adapter draws, through the renderer", () =>
     roots.push(root);
     act(() =>
       root.render(
-        <ChartAdaptersContext.Provider value={custom}>
-          <DistillRenderer
-            document={scatter}
-            onError={(event) => {
-              if (event.kind === "diagnostics")
-                errors.push(...event.diagnostics.map((d) => d.code));
-            }}
-          />
-        </ChartAdaptersContext.Provider>,
+        <DistillRenderer
+          document={scatter}
+          chartAdapters={custom}
+          onError={(event) => {
+            if (event.kind === "diagnostics") errors.push(...event.diagnostics.map((d) => d.code));
+          }}
+        />,
       ),
     );
     return errors;

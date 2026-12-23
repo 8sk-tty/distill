@@ -40,7 +40,7 @@ import { annotationUnmatchedDiagnostics, planMarks, planSeries, seriesFormatOf }
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
 import { useMarkClick } from "./use-mark-click.ts";
-import { ChartAdaptersContext, selectChartAdapter } from "./registry.ts";
+import { ChartAdaptersContext, selectChartAdapter, useStableArray } from "./registry.ts";
 import {
   decideChartView,
   legendPlacement,
@@ -56,15 +56,6 @@ import {
   withLineStacks,
 } from "./logic.ts";
 import { useReplica } from "../../renderer/replica.tsx";
-
-/** Keeps the previous array while its elements are identical (data layers may hand out a new array every render). */
-function useStableArray<T>(next: readonly T[]): readonly T[] {
-  const ref = useRef(next);
-  const prev = ref.current;
-  if (prev !== next && (prev.length !== next.length || prev.some((v, i) => !Object.is(v, next[i]))))
-    ref.current = next;
-  return ref.current;
-}
 
 /**
  * `prefers-reduced-motion: reduce`. `undefined` until it has been read in an effect (SSR-safe:
@@ -493,16 +484,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
     ...(marks.referenceLines.length > 0 ? ["referenceLines"] : []),
     ...(marks.annotations.length > 0 ? ["annotations"] : []),
   ];
-  // The built-in heatmap and funnel have no place for a reference line or an annotation.
-  const noMarks =
-    adapter === rechartsAdapter && (cp.chartType === "heatmap" || cp.chartType === "funnel");
   const unsupported =
     decision.view === "chart"
-      ? usedOptions.filter(
-          (name) =>
-            (noMarks && (name === "referenceLines" || name === "annotations")) ||
-            adapter?.supportsOption?.(name) === false,
-        )
+      ? usedOptions.filter((name) => adapter?.supportsOption?.(name, cp.chartType) === false)
       : [];
   const adapterName = adapter?.name ?? "";
   const unsupportedKey = JSON.stringify(unsupported);
@@ -535,7 +519,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const nextKey =
     nextProps === undefined
       ? undefined
-      : `${printSize ? "" : measured?.assigned}${drawKey(nextProps)}`;
+      : `${printSize ? "" : measured?.assigned}${drawKey(nextProps, adapter?.component)}`;
   const [kept, setKept] = useState<
     { key: string; adapter: typeof adapter; props: NonNullable<typeof nextProps> } | undefined
   >(undefined);

@@ -32,6 +32,7 @@
 // The parent exposes `window.__distillParent` (rerender / setState / renders) and, for scenarios, a toolbar
 // with data-testid parent-rerender / parent-renders / parent-state.
 import {
+  type ChartAdapter,
   DistillRenderer,
   type DistillHandle,
   type DistillState,
@@ -42,10 +43,8 @@ import {
 } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
 import type { Column } from "@8sk-tty/distill-schema";
-import { type ContextType, StrictMode, useEffect, useMemo, useRef, useState } from "react";
+import { StrictMode, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-// Adapters have no public registration yet: the same module the library reads it from.
-import { ChartAdaptersContext } from "../../../../packages/react/src/blocks/chart/registry.ts";
 import type { RecordedCursorQuery } from "../../../../e2e/fixtures/resolver.ts";
 import { mockUrlProps } from "../mock-url.ts";
 import { allSamples, mockResolver, mockRows } from "../samples.ts";
@@ -123,7 +122,7 @@ function Heatmap(box: { width: number; height: number; onSettled(status: "succes
   useEffect(() => onSettled("success"), [onSettled]);
   return <div data-e2e-heatmap="" style={{ width: box.width, height: box.height }} />;
 }
-const adapters: ContextType<typeof ChartAdaptersContext> =
+const adapters: readonly ChartAdapter[] =
   params.get("heatmapAdapter") === "1"
     ? [
         {
@@ -326,8 +325,7 @@ function App({ loaded }: { loaded: Loaded }) {
           <output data-testid="parent-state">{JSON.stringify(state)}</output>
         </div>
       ) : null}
-      <ChartAdaptersContext.Provider value={adapters}>
-        <DistillRenderer
+      <DistillRenderer
           {...(readyTimeout === undefined ? {} : { readyTimeout })}
           ref={handle}
           onPresentingChange={(presenting) => probe.presentingChanges.push(presenting)}
@@ -359,8 +357,8 @@ function App({ loaded }: { loaded: Loaded }) {
             Object.assign(probe, { ready: true, errors });
           }}
           onError={(e) => probe.events.push(e)}
+          chartAdapters={adapters}
         />
-      </ChartAdaptersContext.Provider>
     </div>
   );
 }
