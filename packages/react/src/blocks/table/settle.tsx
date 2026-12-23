@@ -1,5 +1,8 @@
 import {
+  createContext,
+  useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -13,6 +16,23 @@ import { RetryPressContext } from "../../ui/block-slots.tsx";
 import { SETTLED_ATTR } from "./constants.ts";
 import { nextLatch } from "./logic.ts";
 import { FOCUS } from "./parts.tsx";
+
+/** A retry press that still holds the table. */
+export interface RetryHandoff {
+  /** The `data` of the press while its result is not announced yet. */
+  press: { data: unknown } | null;
+  /** The press moved the focus to the table root. */
+  focus: boolean;
+  note: string;
+}
+
+/**
+ * Kept by the table above its views. A retry can replace the view that was pressed (a url table
+ * changes from the ref view to the inline one, a "cards" table from rows to cards): the `TableRoot`
+ * of the new view takes the focus and the announcement over. `null` once the result is in, or once the
+ * focus has left the table.
+ */
+export const RetryHandoffContext = createContext<{ current: RetryHandoff | null } | null>(null);
 
 /**
  * Root element of the table content. Reports the settle status from an effect (never during
@@ -105,7 +125,8 @@ const FAILED_ROW = '[data-distill-row-state="failed"]';
  * page failed again or a failed row is on screen, or nothing when the rows arrived.
  * A slot's `retry` may also be called by the host itself: the focus is moved only if it is in the
  * table or nowhere.
- * Returns undefined for a dataset that cannot be retried.
+ * A view mounted while a press still holds the table (`RetryHandoffContext`) carries on from it.
+ * Returns undefined for a dataset that cannot be retried and was not handed a press.
  */
 function useRetryAnnouncement(
   rootRef: { current: HTMLDivElement | null },
@@ -120,10 +141,16 @@ function useRetryAnnouncement(
       onBlur(event: FocusEvent<HTMLElement>): void;
     }
   | undefined {
-  const ref = retryable || isRef(data);
-  const [note, setNote] = useState("");
+  const handoffRef = useContext(RetryHandoffContext);
+  const [taken] = useState(() => handoffRef?.current ?? null);
+  const ref = retryable || isRef(data) || taken !== null;
+  const [note, setNote] = useState(taken?.note ?? "");
   // `data` of the press: the note is judged on the first state after it, never on the stale failure.
-  const pressed = useRef<{ data: unknown } | null>(null);
+  const pressed = useRef(taken?.press ?? null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (taken?.focus && root && focusIsFreeFor(root)) focusRoot(root);
+  }, [taken, rootRef]);
   useEffect(() => {
     const press = pressed.current;
     const root = rootRef.current;
@@ -133,18 +160,29 @@ function useRetryAnnouncement(
     const waiting = status === "loading" || outcome === "waiting";
     if (!waiting) pressed.current = null;
     const failed = status === "error" || outcome === "failed" || root.querySelector(FAILED_ROW);
-    setNote(waiting ? messages.loading : failed ? messages.error : "");
-  }, [data, messages, rootRef]);
+    const result = waiting ? messages.loading : failed ? messages.error : "";
+    setNote(result);
+    // Settled: nothing is left for a later view to take over.
+    if (handoffRef?.current) {
+      handoffRef.current = waiting
+        ? { ...handoffRef.current, press: pressed.current, note: result }
+        : null;
+    }
+  }, [data, messages, rootRef, handoffRef]);
   if (!ref) return undefined;
   const start = (takeFocus: boolean) => {
     const root = rootRef.current;
-    if (root && takeFocus) {
-      // The button leaves the DOM with the failure: the root keeps the focus meanwhile.
-      root.setAttribute("tabindex", "-1");
-      root.focus({ preventScroll: true });
-    }
+    // The button leaves the DOM with the failure: the root keeps the focus meanwhile.
+    if (root && takeFocus) focusRoot(root);
     pressed.current = { data };
     if (messages) setNote(messages.loading);
+    if (handoffRef) {
+      handoffRef.current = {
+        press: pressed.current,
+        focus: takeFocus,
+        note: messages?.loading ?? "",
+      };
+    }
   };
   return {
     note,
@@ -156,10 +194,18 @@ function useRetryAnnouncement(
       start(true);
     },
     onBlur(event) {
+      // Not for a removed view: React delivers no events while it commits.
+      if (handoffRef && !event.currentTarget.contains(event.relatedTarget))
+        handoffRef.current = null;
       // blur bubbles in React: only the root losing the focus itself ends its tabindex.
       if (event.target === event.currentTarget) event.currentTarget.removeAttribute("tabindex");
     },
   };
+}
+
+function focusRoot(root: HTMLElement): void {
+  root.setAttribute("tabindex", "-1");
+  root.focus({ preventScroll: true });
 }
 
 /** The focus is nowhere (the page itself) or already inside `root`. */

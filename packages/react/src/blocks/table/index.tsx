@@ -40,7 +40,7 @@ import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { SlideGroupDiagnostics } from "./slide-table.tsx";
-import { TableRoot } from "./settle.tsx";
+import { RetryHandoffContext, TableRoot, type RetryHandoff } from "./settle.tsx";
 import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
@@ -191,6 +191,8 @@ export function Table({
   const env = useBlockEnvironment();
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
+  // A retry press outlives the view it was made in (see `RetryHandoffContext`).
+  const handoffRef = useRef<RetryHandoff | null>(null);
   // `data.columns` is what a transform's `pick` leaves; the group column, conditional formats, row
   // detail, subtotals and sparklines still read every column of the dataset.
   const allColumns = allColumnsOf(data);
@@ -249,7 +251,9 @@ export function Table({
   return (
     <Card title={block.title} description={presentText(block.description)}>
       {!onlySparklines && <TableToolbarSlot {...view} columns={csvColumns} data={data} />}
-      {tableView === "cards" ? <TableCardViewSlot {...view} data={data} /> : content}
+      <RetryHandoffContext.Provider value={handoffRef}>
+        {tableView === "cards" ? <TableCardViewSlot {...view} data={data} /> : content}
+      </RetryHandoffContext.Provider>
     </Card>
   );
 }

@@ -122,13 +122,16 @@ describe("filter bar markup", () => {
     expect(out).toContain('hidden=""');
     expect(bar()).not.toContain("Show filters");
   });
-  test("a filter bound only to url datasets is not shown, and without any other there is no bar", () => {
+  test("a filter bound only to url datasets is shown", () => {
     const input = raw((filters) => {
       filters.length = 1;
+      Object.assign(filters[0]!, { options: ["East"] });
     });
-    input.datasets = { sales: { type: "url", url: "https://example.com/sales.json" } };
-    input.datasets.orders = input.datasets.sales;
-    expect(bar({ input })).toBe("");
+    for (const dataset of Object.values(input.datasets) as Record<string, unknown>[]) {
+      delete dataset.rows;
+      Object.assign(dataset, { type: "url", url: "https://example.com/sales.json" });
+    }
+    expect(bar({ input })).not.toBe("");
   });
 });
 

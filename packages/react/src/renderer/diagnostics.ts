@@ -72,7 +72,6 @@ export function nodeFallback(
       ? document.datasets[b.dataset]
       : undefined;
     if (entry === undefined || entry.status !== "ok") return { kind: "data-error" };
-    if (entry.dataset.type === "url") return { kind: "unsupported" };
   }
   return undefined;
 }
@@ -91,9 +90,8 @@ function firstUndrawnNodes(root: BlockNode): Map<string, { path: string; blockId
 }
 
 /**
- * Capability checks: what this renderer version cannot draw (url datasets, reserved chart types,
- * `control: "segmented"`, filters bound to url datasets). Hidden blocks (R3) are
- * skipped.
+ * Capability checks: what this renderer version cannot draw (reserved chart types,
+ * `control: "segmented"`). Hidden blocks (R3) are skipped.
  * `_customNames` is unused: the parser already reports an unregistered name
  * (`unknown_custom_block`). The parameter stays so that callers do not change.
  */
@@ -105,32 +103,6 @@ export function analyzeCapabilities(
   supports: Supports = rechartsSupports,
 ): CapabilityAnalysis {
   const diagnostics: RendererDiagnostic[] = [];
-
-  document.filters.forEach((filter, i) => {
-    filter.bindings.forEach(({ dataset: key }, j) => {
-      const entry = Object.hasOwn(document.datasets, key) ? document.datasets[key] : undefined;
-      if (entry?.status !== "ok" || entry.dataset.type !== "url") return;
-      diagnostics.push(
-        warn(
-          "unsupported_dataset",
-          ["filters", i, "bindings", j],
-          `filter "${filter.id}" is bound to dataset "${key}" of type "url", which this version cannot load`,
-        ),
-      );
-    });
-  });
-
-  for (const [key, entry] of Object.entries(document.datasets)) {
-    if (entry.status === "ok" && entry.dataset.type === "url") {
-      diagnostics.push(
-        warn(
-          "unsupported_dataset",
-          ["datasets", key],
-          `dataset "${key}" has type "url", which this version cannot load`,
-        ),
-      );
-    }
-  }
 
   const undrawn = firstUndrawnNodes(document.root);
   const reportedUndrawn = new Set<string>();

@@ -19,14 +19,14 @@ export function boundDataset(datasets: Datasets, { dataset }: Binding) {
 interface BoundColumn {
   field: string;
   type: ColumnType;
-  /** Empty for a `ref` dataset, whose rows are not in the document. */
+  /** Empty for a `ref` or `url` dataset, whose rows are not in the document. */
   rows: readonly Record<string, unknown>[];
 }
 
 function boundColumns(filter: Filter, datasets: Datasets): BoundColumn[] {
   return filter.bindings.flatMap((binding) => {
     const dataset = boundDataset(datasets, binding);
-    if (!dataset || dataset.type === "url") return [];
+    if (!dataset) return [];
     const column = dataset.columns.find((c) => c.key === binding.field);
     if (!column) return [];
     const rows = dataset.type === "inline" ? dataset.rows : [];

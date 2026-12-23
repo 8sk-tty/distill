@@ -73,6 +73,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const onlySparklines = onlySparklineColumns(columns);
   const source = block.dataset === undefined ? undefined : document?.datasets[block.dataset];
   const refData = source?.status === "ok" && source.dataset.type === "ref";
+  const urlData = source?.status === "ok" && source.dataset.type === "url";
   const groupBy = block.props?.groupBy;
   const showSubtotals = useSubtotalsShown(groupBy, block.dataset);
   const totalRow = useShownTotalRow(block.props?.totalRow, block.dataset);
@@ -231,7 +232,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
         width={width}
         reportSettled={reportSettled}
         messages={messages}
-        retryable={target === "screen" && refData}
+        retryable={target === "screen" && (refData || urlData)}
       >
         {groupBy !== undefined && target === "screen" && (
           <SlideGroupDiagnostics

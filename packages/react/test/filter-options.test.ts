@@ -36,7 +36,14 @@ const datasets = {
       columns: [column("region", "string"), column("year", "number")],
     },
   },
-  remote: { status: "ok", dataset: { type: "url", url: "https://example.com/x.json" } },
+  remote: {
+    status: "ok",
+    dataset: {
+      type: "url",
+      url: "https://example.com/x.json",
+      columns: [column("region", "string"), column("a", "string")],
+    },
+  },
 } as unknown as ParsedDocument["datasets"];
 
 const documentWith = (filters: Filter[]) => ({ datasets, filters }) as unknown as ParsedDocument;
@@ -121,7 +128,7 @@ describe("the helper", () => {
 });
 
 describe("filters the bar shows", () => {
-  test("not the ones whose bindings are all url datasets", () => {
+  test("also the ones whose bindings are all url datasets", () => {
     const url: Filter = { ...select([["remote", "a"]]), id: "url" };
     const mixed: Filter = {
       ...select([
@@ -130,6 +137,6 @@ describe("filters the bar shows", () => {
       ]),
       id: "mixed",
     };
-    expect(barFilters(documentWith([url, mixed])).map((f) => f.id)).toEqual(["mixed"]);
+    expect(barFilters(documentWith([url, mixed])).map((f) => f.id)).toEqual(["url", "mixed"]);
   });
 });

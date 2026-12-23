@@ -1,0 +1,644 @@
+[
+  {
+    "group": "baseline",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "baseline",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/",
+    "expect": "allow"
+  },
+  {
+    "group": "baseline",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/x?next=https://evil.test/#f",
+    "expect": "allow"
+  },
+  {
+    "group": "baseline",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api",
+    "expect": "deny"
+  },
+  {
+    "group": "baseline",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/",
+    "expect": "deny"
+  },
+  {
+    "group": "baseline",
+    "allowedUrls": [],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "parse",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "parse",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "//example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "parse",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "",
+    "expect": "deny"
+  },
+  {
+    "group": "parse",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://exa mple.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "scheme",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "ftp://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "scheme",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "javascript:alert(1)",
+    "expect": "deny"
+  },
+  {
+    "group": "scheme",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "data:text/plain,x",
+    "expect": "deny"
+  },
+  {
+    "group": "scheme",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "blob:https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "scheme",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "file:///api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "scheme",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "wss://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "userinfo",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://user:pass@example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "userinfo",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://user@example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "userinfo",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com@evil.test/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "userinfo",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://@example.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "lookalike",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com.evil.test/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "lookalike",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://evilexample.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "lookalike",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.co/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "lookalike",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://sub.example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "lookalike",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://evil.test/https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "lookalike",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://evil.test\\@example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "lookalike",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://evil.test#@example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "lookalike",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://evil.test?@example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "dots",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/../secret",
+    "expect": "deny"
+  },
+  {
+    "group": "dots",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/%2e%2e/secret",
+    "expect": "deny"
+  },
+  {
+    "group": "dots",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/%2E%2E/secret",
+    "expect": "deny"
+  },
+  {
+    "group": "dots",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/.%2e/secret",
+    "expect": "deny"
+  },
+  {
+    "group": "dots",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/x/../y",
+    "expect": "allow"
+  },
+  {
+    "group": "dots",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/other/../api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "dots",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/%252e%252e/secret",
+    "expect": "allow"
+  },
+  {
+    "group": "dots",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/..;/secret",
+    "expect": "allow"
+  },
+  {
+    "group": "encoded-slash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/..%2fsecret",
+    "expect": "deny"
+  },
+  {
+    "group": "encoded-slash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/..%2Fsecret",
+    "expect": "deny"
+  },
+  {
+    "group": "encoded-slash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/..%5csecret",
+    "expect": "deny"
+  },
+  {
+    "group": "encoded-slash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/%2e%2e%2fsecret",
+    "expect": "deny"
+  },
+  {
+    "group": "encoded-slash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/x?p=%2f..%2f",
+    "expect": "allow"
+  },
+  {
+    "group": "encoded-slash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/..%252fsecret",
+    "expect": "allow"
+  },
+  {
+    "group": "backslash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api\\x",
+    "expect": "allow"
+  },
+  {
+    "group": "backslash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https:\\\\example.com\\api\\x",
+    "expect": "allow"
+  },
+  {
+    "group": "backslash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/..\\secret",
+    "expect": "deny"
+  },
+  {
+    "group": "backslash",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com\\@evil.test/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "case",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "HTTPS://EXAMPLE.COM/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "case",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://ExAmPlE.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "case",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/API/x",
+    "expect": "deny"
+  },
+  {
+    "group": "case",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/%61pi/x",
+    "expect": "deny"
+  },
+  {
+    "group": "trailing-dot",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com./api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "trailing-dot",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com%2e/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "trailing-dot",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com\u3002/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "trailing-dot",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com../api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "port",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com:8443/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "port",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com:443/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "port",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com:0443/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "port",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com:/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "port",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com:80/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "port",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com:65536/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "port",
+    "allowedUrls": ["https://example.com:8443/api/"],
+    "url": "https://example.com:8443/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "port",
+    "allowedUrls": ["https://example.com:8443/api/"],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "http",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "http://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "http",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "http://example.com:443/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "http",
+    "allowedUrls": ["http://example.com/api/"],
+    "url": "http://example.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "http",
+    "allowedUrls": ["http://example.com/api/"],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://exam\tple.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://exam\nple.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/.\t./secret",
+    "expect": "deny"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/%2\tf",
+    "expect": "deny"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "ht\ntps://example.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "  https://example.com/api/x  ",
+    "expect": "allow"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "\u0000https://example.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https:example.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "whitespace",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https:////example.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://ex\u0430mple.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://xn--exmple-cua.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://\uff45xample.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://exam\u00adple.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://ex%61mple.com/api/x",
+    "expect": "allow"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://b\u00fccher.example/"],
+    "url": "https://xn--bcher-kva.example/x",
+    "expect": "allow"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://b\u00fccher.example/"],
+    "url": "https://B\u00dcCHER.example/x",
+    "expect": "allow"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://b\u00fccher.example/"],
+    "url": "https://bucher.example/x",
+    "expect": "deny"
+  },
+  {
+    "group": "idn",
+    "allowedUrls": ["https://fa\u00df.example/"],
+    "url": "https://fass.example/x",
+    "expect": "deny"
+  },
+  {
+    "group": "ip",
+    "allowedUrls": ["https://127.0.0.1/"],
+    "url": "https://0x7f.1/x",
+    "expect": "allow"
+  },
+  {
+    "group": "ip",
+    "allowedUrls": ["https://127.0.0.1/"],
+    "url": "https://2130706433/x",
+    "expect": "allow"
+  },
+  {
+    "group": "ip",
+    "allowedUrls": ["https://[::1]/"],
+    "url": "https://[0:0:0:0:0:0:0:1]/x",
+    "expect": "allow"
+  },
+  {
+    "group": "prefix-no-slash",
+    "allowedUrls": ["https://example.com/api"],
+    "url": "https://example.com/api",
+    "expect": "allow"
+  },
+  {
+    "group": "prefix-no-slash",
+    "allowedUrls": ["https://example.com/api"],
+    "url": "https://example.com/api?q=1",
+    "expect": "allow"
+  },
+  {
+    "group": "prefix-no-slash",
+    "allowedUrls": ["https://example.com/api"],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "prefix-no-slash",
+    "allowedUrls": ["https://example.com/api"],
+    "url": "https://example.com/api-evil",
+    "expect": "deny"
+  },
+  {
+    "group": "prefix-no-slash",
+    "allowedUrls": ["https://example.com/api"],
+    "url": "https://example.com/api/",
+    "expect": "deny"
+  },
+  {
+    "group": "prefix",
+    "allowedUrls": ["https://example.com"],
+    "url": "https://example.com/anything",
+    "expect": "allow"
+  },
+  {
+    "group": "prefix",
+    "allowedUrls": ["example.com/api/"],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "prefix",
+    "allowedUrls": ["*"],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "prefix",
+    "allowedUrls": ["https://*.example.com/"],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "prefix",
+    "allowedUrls": ["https://example.com/api?t=1"],
+    "url": "https://example.com/api?t=2",
+    "expect": "deny"
+  },
+  {
+    "group": "spec-gap",
+    "allowedUrls": ["https://example.com/api/?t=1"],
+    "url": "https://example.com/api/x?t=2",
+    "expect": "deny"
+  },
+  {
+    "group": "spec-gap",
+    "allowedUrls": ["https://example.com/api"],
+    "url": "https://example.com/api?anything=1",
+    "expect": "allow"
+  },
+  {
+    "group": "spec-gap",
+    "allowedUrls": ["https://user:pw@example.com/api/"],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "spec-gap",
+    "allowedUrls": ["https://example.com/api/../"],
+    "url": "https://example.com/secret",
+    "expect": "deny"
+  },
+  {
+    "group": "spec-gap",
+    "allowedUrls": ["https://example.com/api/#f"],
+    "url": "https://example.com/api/x",
+    "expect": "deny"
+  },
+  {
+    "group": "engine-diff",
+    "allowedUrls": ["https://a*b.example/"],
+    "url": "https://a*b.example/p",
+    "expect": "deny"
+  },
+  {
+    "group": "engine-diff",
+    "allowedUrls": ["https://a.example/"],
+    "url": "https://a\u00a0b.example/p",
+    "expect": "deny"
+  },
+  {
+    "group": "engine-diff",
+    "allowedUrls": ["https://a%20b.example/"],
+    "url": "https://a%20b.example/p",
+    "expect": "deny"
+  },
+  {
+    "group": "engine-diff",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/a|b",
+    "expect": "deny"
+  },
+  {
+    "group": "engine-diff",
+    "allowedUrls": ["https://example.com/api/"],
+    "url": "https://example.com/api/a%7Cb",
+    "expect": "deny"
+  }
+]
