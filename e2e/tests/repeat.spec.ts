@@ -5,10 +5,13 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { parsePdf } from "../fixtures/pdf.ts";
 import {
+  AREAS,
   EMPTY_IN_JANUARY,
   inlineRepeat,
   PLANS,
   refRepeat,
+  switchRepeat,
+  tablesRepeat,
   tallRepeat,
 } from "../fixtures/repeat.ts";
 
@@ -281,5 +284,83 @@ test("a repeat title is never the last thing of a page, in the PDF and in the pa
       .toEqual({ lines, sheets: [title, title] });
   }
   // the sweep did cross the page end
+  expect(new Set(pdfPages).size).toBeGreaterThan(1);
+});
+
+/** The replica the focus is in, or 0. Waits for the frames in which the observers answer. */
+const focusedReplica = (page: Page) =>
+  page.evaluate(async () => {
+    for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(() => r(null)));
+    await new Promise((r) => setTimeout(r, 50));
+    const cell = document.activeElement?.closest("[data-ds-replica]");
+    return Number(cell?.getAttribute("data-ds-replica") ?? 0);
+  });
+
+/** Presses `key` until the focus leaves the repeat; the replicas it went through, in order. */
+async function walk(page: Page, key: "Tab" | "Shift+Tab") {
+  const through: number[] = [];
+  for (let presses = 0; presses < 200; presses++) {
+    await page.keyboard.press(key);
+    const n = await focusedReplica(page);
+    if (n === 0 && through.length > 0) break;
+    if (n !== 0 && n !== through.at(-1)) through.push(n);
+  }
+  return through;
+}
+
+const ALL = AREAS.map((_, i) => i + 1);
+
+test("24 tables: every heading is there at load, and not every table", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, tablesRepeat);
+  const group = repeat(page, "Sales by area");
+  for (const area of AREAS) {
+    await expect(group.getByRole("heading", { name: area, exact: true })).toHaveCount(1);
+  }
+  expect(await drawn(page).count()).toBeGreaterThan(0);
+  expect(await drawn(page).count()).toBeLessThan(AREAS.length);
+});
+
+test("24 tables: Tab reaches every replica in order", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, tablesRepeat);
+  expect(await walk(page, "Tab")).toEqual(ALL);
+});
+
+test("24 tables: Shift+Tab from below reaches every replica backwards", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await open(page, tablesRepeat);
+  await page.locator('[data-distill-block="below"] button').first().focus();
+  expect(await walk(page, "Shift+Tab")).toEqual([...ALL].reverse());
+});
+
+const pdfText = async (page: Page) =>
+  parsePdf(await page.pdf({ format: "A4", preferCSSPageSize: true, printBackground: true })).map(
+    (p) => p.lines.map((l) => l.text).join("\n"),
+  );
+
+test("a titled repeat in a switch printed whole has its title once in the PDF", async ({
+  page,
+}) => {
+  await open(page, switchRepeat(), { mode: "report", target: "print" });
+  const text = (await pdfText(page)).join("\n");
+  expect(text.split("Repeatedtitle").length - 1).toBe(1);
+});
+
+test("the description goes with the title and the first row in the PDF", async ({ page }) => {
+  test.setTimeout(120_000);
+  const pdfPages: number[] = [];
+  for (let lines = 14; lines <= 26; lines += 2) {
+    await open(page, tallRepeat(lines, "Describedhere"), { mode: "report", target: "print" });
+    const pages = await pdfText(page);
+    const pageOf = (wanted: string) => pages.findIndex((text) => text.includes(wanted));
+    const title = pageOf("Repeatedtitle");
+    expect({ lines, at: [pageOf("Describedhere"), pageOf("Alphaville")] }).toEqual({
+      lines,
+      at: [title, title],
+    });
+    pdfPages.push(title);
+    await page.unrouteAll();
+  }
   expect(new Set(pdfPages).size).toBeGreaterThan(1);
 });

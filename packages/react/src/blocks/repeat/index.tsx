@@ -9,15 +9,25 @@
  *
  * Columns follow the width and the print page; slides use `columns` as written. In print a replica
  * is as wide as its column: the repeat's own width (a span or a stack's column) divided by the columns.
- * The title stays with the first replica row: in print the group is a block box, not a flex one.
+ * The title and the description stay with the first replica row: in print the group is a block box,
+ * not a flex one. A repeat with no replica says so where the replicas would be.
  *
- * On screen only the replicas that have come into view are drawn (`cell.tsx`); print and slides
- * draw all. `range` draws `[from, to)` of the replicas; one that is not drawn registers nothing, so
- * the ready count does not wait for it.
+ * On screen only the replicas that have come into view, and those a row around them, are drawn
+ * (`cell.tsx`); print and slides draw all. `range` draws `[from, to)` of the replicas; one that is
+ * not drawn registers nothing, so the ready count does not wait for it.
  */
 import type { Block, OkBlockNode } from "@8sk-tty/distill-schema";
 import { expandRepeat, replicaBlock } from "@8sk-tty/distill-schema/internal";
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
 import { useFetchedRows } from "../../data/index.tsx";
 import { interpolate } from "../../i18n/index.ts";
@@ -28,6 +38,7 @@ import { SectionReactContext } from "../../internal/section-context.ts";
 import { useRenderContext } from "../../renderer/context.ts";
 import { repeatTruncatedDiagnostic } from "../../renderer/diagnostics.ts";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
+import { BlockEmptySlot } from "../../renderer/slots.tsx";
 import { SlideScopeContext } from "../../renderer/slide-scope.ts";
 import { focusIsInside } from "../../ui/retry-announcement.ts";
 import { printWidthPx } from "../table/logic.ts";
@@ -96,12 +107,17 @@ export function Repeat({
     [block, dataset, rows],
   );
   // The template drawn while the rows are on their way. It stands for the repeat, so it has the
-  // repeat's title, and it offers no CSV: the block goes away with the rows, and an export with it.
+  // repeat's title and description, and it offers no CSV: the block goes away with the rows, and an export with it.
   const pending = useMemo<OkBlockNode | undefined>(() => {
     if (block.type !== "repeat" || expansion !== "pending") return undefined;
     const template = replicaBlock(block);
-    // "" is no title (ui/card.tsx): the template's is never used
-    const stands = { ...template, id: block.id, title: block.title ?? "" };
+    // "" is no title and no description (ui/card.tsx): the template's are never used
+    const stands = {
+      ...template,
+      id: block.id,
+      title: block.title ?? "",
+      description: block.description ?? "",
+    };
     return {
       status: "ok",
       path: node.path,
@@ -149,6 +165,10 @@ export function Repeat({
     [around, titled, level],
   );
 
+  // The replicas that have truly been in view: those around them are drawn too.
+  const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set());
+  const onSeen = useCallback((n: number) => setSeen((all) => new Set(all).add(n)), []);
+
   // Set by the pending template as it leaves, and answered once the group is in the page.
   const handOver = useRef(false);
   const group = useRef<HTMLDivElement>(null);
@@ -173,28 +193,30 @@ export function Repeat({
   const column = dataset!.columns.find((c) => c.key === by)!;
   const replicas = range ? expansion.replicas.slice(...range) : expansion.replicas;
   const title = block.title?.trim() ? block.title : undefined;
+  const description = block.description?.trim() ? block.description : undefined;
   const Heading = `h${level}` as const;
   // The note belongs to the whole repeat: of several ranges only the last one says it.
   const last = !range || range[1] >= expansion.replicas.length;
-  const cells = replicas.map((replica) => (
-    <Cell
-      key={replica.n}
-      holdKey={`${replicaPath(node.path, replica.n)}#seen`}
-      n={replica.n}
-      whole={printing || slides}
-      keepTogether={printing}
-    >
-      <ReplicaProvider
-        repeat={node}
-        replica={replica}
-        by={by}
-        ids={ids}
-        title={ctx.formatters.cell(replica.value, column)}
+  const seenAt = [...seen];
+  const cells = replicas.map((replica) => {
+    const heading = ctx.formatters.cell(replica.value, column);
+    return (
+      <Cell
+        key={replica.n}
+        holdKey={`${replicaPath(node.path, replica.n)}#seen`}
+        n={replica.n}
+        title={heading}
+        near={seenAt.some((n) => Math.abs(n - replica.n) <= columns)}
+        onSeen={onSeen}
+        whole={printing || slides}
+        keepTogether={printing}
       >
-        {(template) => renderReplica(template, width)}
-      </ReplicaProvider>
-    </Cell>
-  ));
+        <ReplicaProvider repeat={node} replica={replica} by={by} ids={ids} title={heading}>
+          {(template) => renderReplica(template, width)}
+        </ReplicaProvider>
+      </Cell>
+    );
+  });
   const grid = (
     <div
       style={{
@@ -222,18 +244,29 @@ export function Repeat({
           : { display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }
       }
     >
-      {title !== undefined && (
-        <Heading
+      {(title !== undefined || description !== undefined) && (
+        <div
           data-ds-block-title=""
-          className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold"
+          className="ds:flex ds:flex-col ds:gap-1"
           style={blockBox ? { marginBottom: PAIR_GAP_PX } : undefined}
         >
-          {title}
-        </Heading>
+          {title !== undefined && (
+            <Heading className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
+              {title}
+            </Heading>
+          )}
+          {description !== undefined && (
+            <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
+          )}
+        </div>
       )}
       <SectionReactContext.Provider value={section}>
         <PrintColumnWidth.Provider value={printWidth ?? inherited}>
-          {sizing ? (
+          {expansion.replicas.length === 0 ? (
+            <BlockEmptySlot block={block}>
+              <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{ctx.messages.empty}</p>
+            </BlockEmptySlot>
+          ) : sizing ? (
             <SlideScopeContext.Provider value={sizing}>{grid}</SlideScopeContext.Provider>
           ) : (
             grid

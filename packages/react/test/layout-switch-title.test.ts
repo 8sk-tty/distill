@@ -35,4 +35,8 @@ describe("candidateShowsOwnTitle (no duplicate heading in printAs all)", () => {
     expect(candidateShowsOwnTitle(invalidNode("p", { id: "x", title: "T" }))).toBe(true);
     expect(candidateShowsOwnTitle(invalidNode("p", { id: "x" }))).toBe(false);
   });
+  test("a titled repeat shows its own title, an untitled one does not", () => {
+    expect(candidateShowsOwnTitle(okNode("x", { type: "repeat", title: "T" }))).toBe(true);
+    expect(candidateShowsOwnTitle(okNode("x", { type: "repeat" }))).toBe(false);
+  });
 });

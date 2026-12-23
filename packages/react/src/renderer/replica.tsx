@@ -5,7 +5,7 @@
  * ready key, request key, table facts, slide sizes, diagnostics) is then per replica without
  * knowing about repeats. State is the exception: it lives in `state.repeat[repeatId][n]`, and the
  * scope shows it to the frame under the replica's block id. What leaves the library (click, event,
- * diagnostic) names the repeat, never the id made here.
+ * diagnostic, host slot) names the repeat, never the id made here.
  */
 import type { Block } from "@8sk-tty/distill-schema";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";

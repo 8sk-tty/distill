@@ -13,7 +13,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { act, useContext, useEffect } from "react";
+import { act, useContext, useEffect, type ReactNode } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
 import { Repeat, replicaColumns } from "../src/blocks/repeat/index.tsx";
@@ -817,45 +817,47 @@ describe("only the replicas that are seen are drawn", () => {
     Reflect.deleteProperty(globalThis, "IntersectionObserver");
   });
 
-  test("ready waits for the visible ones and not for the others", async () => {
+  const REGIONS = ["East", "West", "North"];
+
+  test("ready waits for the drawn ones and not for the others", async () => {
     inView.add(1);
     const s = resolver();
-    let release = () => {};
+    const held: (() => void)[] = [];
     const view = await mount({
-      document: withData(REF_DATA, repeatOf(tableTemplate, { values: ["East", "West"] })),
+      document: withData(REF_DATA, repeatOf(tableTemplate, { values: REGIONS, columns: 1 })),
       resolvers: {
         s: (request: any) =>
           new Promise((resolve) => {
-            release = () => resolve(s(request));
+            held.push(() => resolve(s(request)));
           }),
       },
     });
-    expect(view.blockIds()).toEqual(["root", "rep", "rep#1"]);
+    expect(view.blockIds()).toEqual(["root", "rep", "rep#1", "rep#2"]);
     expect(view.ready).toEqual([]);
     await act(async () => {
-      release();
+      for (const release of held) release();
       await new Promise((resolve) => setTimeout(resolve, 150));
       await tick(32);
     });
     expect(view.ready).toEqual([0]);
-    expect(s).toHaveBeenCalledTimes(1);
+    expect(s).toHaveBeenCalledTimes(2);
   });
 
   test("one that was never seen sends no request; scrolling to it draws it, and it stays", async () => {
     const s = resolver();
     const view = await mount({
-      document: withData(REF_DATA, repeatOf(tableTemplate, { values: ["East", "West"] })),
+      document: withData(REF_DATA, repeatOf(tableTemplate, { values: REGIONS, columns: 1 })),
       resolvers: { s },
     });
     expect(view.blockIds()).toEqual(["root", "rep"]);
     expect(view.ready).toEqual([0]);
     expect(s).toHaveBeenCalledTimes(0);
-    await scrollTo(2);
-    expect(view.blockIds()).toEqual(["root", "rep", "rep#2"]);
-    expect(s).toHaveBeenCalledTimes(1);
-    await scrollTo(1);
-    expect(view.blockIds()).toEqual(["root", "rep", "rep#1", "rep#2"]);
+    await scrollTo(3);
+    expect(view.blockIds()).toEqual(["root", "rep", "rep#2", "rep#3"]);
     expect(s).toHaveBeenCalledTimes(2);
+    await scrollTo(1);
+    expect(view.blockIds()).toEqual(["root", "rep", "rep#1", "rep#2", "rep#3"]);
+    expect(s).toHaveBeenCalledTimes(3);
   });
 
   test("a filter change asks only for the replicas already drawn", async () => {
@@ -871,7 +873,7 @@ describe("only the replicas that are seen are drawn", () => {
       },
     ];
     const document = {
-      ...withData(REF_DATA, repeatOf(tableTemplate, { values: ["East", "West"] })),
+      ...withData(REF_DATA, repeatOf(tableTemplate, { values: REGIONS, columns: 1 })),
       filters,
     };
     const element = dom.document.createElement("div");
@@ -895,10 +897,10 @@ describe("only the replicas that are seen are drawn", () => {
       });
     };
     await show("");
-    expect(s).toHaveBeenCalledTimes(1);
-    await show("m2");
     expect(s).toHaveBeenCalledTimes(2);
-    expect((s.mock.calls[1]![0] as any).filters.map((f: any) => f.id)).toEqual([
+    await show("m2");
+    expect(s).toHaveBeenCalledTimes(4);
+    expect((s.mock.calls[3]![0] as any).filters.map((f: any) => f.id)).toEqual([
       "month",
       "repeat:rep",
     ]);
@@ -1128,5 +1130,276 @@ describe("the pending block of a url repeat", () => {
   test("offers no CSV export", async () => {
     const view = await pending(repeatOf(tableTemplate), { csvExport: true });
     expect(view.text()).not.toContain("Export CSV");
+  });
+});
+
+const headings = (view: { element: FakeElement }) =>
+  view.element.find((el) => el.tagName === "H3" || el.tagName === "H4").map((el) => el.textContent);
+const titleParts = (view: { element: FakeElement }) =>
+  view.element.find((el) => el.hasAttribute("data-ds-block-title"));
+
+test("a titled repeat in a switch printed whole says its title once", async () => {
+  const root = {
+    id: "sw",
+    type: "switch",
+    props: { control: "tabs", printAs: "all" },
+    children: [
+      { ...repeatOf(tableTemplate, {}, "a"), title: "Regions A" },
+      { ...repeatOf(tableTemplate, {}, "b"), title: "Regions B" },
+    ],
+  };
+  const view = await mount({ document: { ...doc([]), root }, target: "print" });
+  expect(view.text().split("Regions A").length - 1).toBe(1);
+  expect(view.text().split("Regions B").length - 1).toBe(1);
+});
+
+describe("the slots of a replica are told the repeat's id", () => {
+  const got: Record<string, string[]> = {};
+  const record = (slot: string) =>
+    function Recorder({ id, children }: { id: string; children?: ReactNode }) {
+      (got[slot] ??= []).push(id);
+      return <>{children}</>;
+    };
+  const slots = {
+    blockHeader: record("header"),
+    blockLoading: record("loading"),
+    blockEmpty: record("empty"),
+    blockError: record("error"),
+  };
+  const resolvers: Record<string, any> = {
+    loading: () => new Promise(() => {}),
+    empty: async () => ({ rows: [], total: 0 }),
+    error: async () => {
+      throw new Error("no");
+    },
+  };
+
+  test.each([
+    ["header", "empty"],
+    ["loading", "loading"],
+    ["empty", "empty"],
+    ["error", "error"],
+  ])("the %s slot", async (slot, answer) => {
+    for (const key of Object.keys(got)) delete got[key];
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await mount({
+        document: withData(
+          REF_DATA,
+          repeatOf(tableTemplate, { values: ["East", "West"] }, "rep#x"),
+        ),
+        resolvers: { s: resolvers[answer] },
+        slots: slots as any,
+      });
+      expect([...new Set(got[slot])]).toEqual(["rep#x"]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  test("a slot that throws is one `slot_error` for the repeat", async () => {
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const view = await mount({
+        document: doc([repeatOf(tableTemplate)]),
+        slots: {
+          blockHeader: () => {
+            throw new Error("boom");
+          },
+        },
+      });
+      const found = view.diagnostics().filter((d) => d.code === "slot_error");
+      expect(found.map((d) => [d.blockId, d.path])).toEqual([
+        ["rep", ["slots", "blockHeader", "rep"]],
+      ]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+});
+
+describe("a repeat with no replica", () => {
+  const none = messages.en.empty;
+  const nulls = { ...inline, rows: ROWS.map((row) => ({ ...row, region: null })) };
+  const views: [string, object][] = [
+    ["screen", { target: "screen" }],
+    ["print", { target: "print" }],
+    ["slides", { mode: "slides" }],
+  ];
+  const cases = views.flatMap(([view, props]) => [
+    [view, "no rows", props, { ...inline, rows: [] }] as const,
+    [view, "every value null", props, nulls] as const,
+  ]);
+
+  test.each(cases)("%s, %s: says so under its title", async (_view, _why, props, dataset) => {
+    const view = await mount({
+      document: withData(dataset, { ...repeatOf(tableTemplate), title: "By region" }),
+      ...props,
+    });
+    expect(view.text()).toContain(none);
+    expect(view.text().indexOf("By region")).toBeLessThan(view.text().indexOf(none));
+  });
+
+  test("the blockEmpty slot wraps it, with the repeat's block", async () => {
+    const view = await mount({
+      document: withData({ ...inline, rows: [] }, repeatOf(tableTemplate)),
+      slots: {
+        blockEmpty: ({ id, type, children }) => (
+          <div>
+            [{id} {type}]{children}
+          </div>
+        ),
+      },
+    });
+    expect(view.text()).toContain(`[rep repeat]${none}`);
+  });
+});
+
+describe("the description of a repeat", () => {
+  const described = { ...repeatOf(tableTemplate), title: "By region", description: "In yen" };
+
+  test("is below the title, in the part that stays with it in print", async () => {
+    const view = await mount({ document: doc([described]) });
+    const part = titleParts(view).find((el) => el.textContent.includes("By region"));
+    expect(part?.textContent).toBe("By regionIn yen");
+  });
+
+  test("is shown without a title too, as a card does", async () => {
+    const view = await mount({ document: doc([{ ...described, title: undefined }]) });
+    expect(titleParts(view).map((el) => el.textContent)).toContain("In yen");
+  });
+
+  test("is carried by the pending block, never the template's own", async () => {
+    const template = { ...tableTemplate, description: "Of the template" };
+    const view = await mount({
+      document: withData(URL_DATA, { ...described, props: { by: "region", template } }),
+      ...access(mock(() => new Promise(() => {}))),
+    });
+    expect(view.text()).toContain("In yen");
+    expect(view.text()).not.toContain("Of the template");
+  });
+});
+
+describe("replicas not yet seen", () => {
+  const NAMES = Array.from({ length: 8 }, (_, i) => `r${i + 1}`);
+  const many = {
+    ...inline,
+    rows: NAMES.map((region) => ({ region, month: "m1", sales: 1, cost: 1 })),
+  };
+  const inView = new Set<number>();
+  const observers = new Set<Observer>();
+  let answers = true;
+  class Observer {
+    private target: FakeElement | undefined;
+    constructor(private readonly callback: (entries: { isIntersecting: boolean }[]) => void) {
+      observers.add(this);
+    }
+    observe(target: FakeElement) {
+      this.target = target;
+      queueMicrotask(() => this.notify());
+    }
+    notify() {
+      if (!answers || !this.target || !observers.has(this)) return;
+      const n = Number(this.target.getAttribute("data-ds-replica"));
+      this.callback([{ isIntersecting: inView.has(n) }]);
+    }
+    disconnect() {
+      observers.delete(this);
+    }
+  }
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      await tick(32);
+    });
+  const scrollTo = async (...n: number[]) => {
+    inView.clear();
+    for (const i of n) inView.add(i);
+    await act(async () => {
+      for (const observer of Array.from(observers)) observer.notify();
+      await tick(32);
+    });
+    await settle();
+  };
+  const document8 = (columns: number) => withData(many, repeatOf(tableTemplate, { columns }));
+  const drawn = (view: { blockIds(): (string | null)[] }) =>
+    view
+      .blockIds()
+      .filter((id) => id?.startsWith("rep#"))
+      .map((id) => Number(id!.slice(4)));
+
+  beforeEach(() => {
+    inView.clear();
+    observers.clear();
+    answers = true;
+    Object.assign(globalThis, { IntersectionObserver: Observer });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "IntersectionObserver");
+  });
+
+  test("those up to one row from a seen one are drawn, and no further", async () => {
+    dom.resize(1200, 800); // wide, so that two columns stay two
+    inView.add(4);
+    const view = await mount({ document: document8(2) });
+    expect(drawn(view)).toEqual([2, 3, 4, 5, 6]);
+    // a drawn neighbour that comes into view draws its own neighbours
+    await scrollTo(6);
+    expect(drawn(view)).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    dom.resize(600, 240);
+  });
+
+  test("each has its title as a heading before it is drawn", async () => {
+    const view = await mount({ document: document8(1) });
+    expect(drawn(view)).toEqual([]);
+    expect(headings(view)).toEqual(NAMES);
+  });
+
+  describe("in a hidden document", () => {
+    let state = "hidden";
+    const listeners = new Set<() => void>();
+    beforeEach(() => {
+      state = "hidden";
+      listeners.clear();
+      answers = false;
+      Object.defineProperty(dom.document, "visibilityState", {
+        configurable: true,
+        get: () => state,
+      });
+      Object.assign(dom.document, {
+        addEventListener: (type: string, listener: () => void) => {
+          if (type === "visibilitychange") listeners.add(listener);
+        },
+        removeEventListener: (type: string, listener: () => void) => {
+          if (type === "visibilitychange") listeners.delete(listener);
+        },
+      });
+    });
+    afterEach(() => {
+      for (const key of ["visibilityState", "addEventListener", "removeEventListener"]) {
+        Reflect.deleteProperty(dom.document, key);
+      }
+    });
+    const show = async () => {
+      state = "visible";
+      answers = true;
+      await act(async () => {
+        for (const listener of Array.from(listeners)) listener();
+        for (const observer of Array.from(observers)) observer.notify();
+        await tick(32);
+      });
+      await settle();
+    };
+
+    test("is ready without them and without errors, and only once", async () => {
+      const view = await mount({ document: document8(1), readyTimeout: 100 });
+      expect(view.ready).toEqual([0]);
+      expect(view.events).toEqual([]);
+      inView.add(1);
+      await show();
+      expect(drawn(view)).toEqual([1, 2]);
+      expect(view.ready).toEqual([0]);
+      expect(view.events).toEqual([]);
+    });
   });
 });

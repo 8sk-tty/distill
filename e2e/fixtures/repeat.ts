@@ -108,7 +108,7 @@ export const refRepeat = {
 };
 
 /** `lines` paragraphs, then a repeat of bar charts: moves the repeat's title down the printed page. */
-export const tallRepeat = (lines: number) => ({
+export const tallRepeat = (lines: number, description?: string) => ({
   version: "1",
   meta: { title: "Repeat print" },
   datasets: {
@@ -137,6 +137,7 @@ export const tallRepeat = (lines: number) => ({
         id: "tall",
         type: "repeat",
         title: "Repeatedtitle",
+        ...(description === undefined ? {} : { description }),
         dataset: "sales",
         props: {
           by: "region",
@@ -150,3 +151,51 @@ export const tallRepeat = (lines: number) => ({
     ],
   },
 });
+
+export const AREAS = Array.from({ length: 24 }, (_, i) => `Area ${String(i + 1).padStart(2, "0")}`);
+
+/** 24 tables with sortable headers, two to a row, and one more table below the repeat. */
+export const tablesRepeat = {
+  version: "1",
+  meta: { title: "Repeat tables e2e" },
+  datasets: {
+    areas: {
+      type: "inline",
+      columns: [column("area", "Area", "string"), column("sales", "Sales", "number")],
+      rows: AREAS.flatMap((area, i) => [1, 2, 3].map((n) => ({ area, sales: i * 10 + n }))),
+    },
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      {
+        id: "by-area",
+        type: "repeat",
+        title: "Sales by area",
+        dataset: "areas",
+        props: {
+          by: "area",
+          max: 24,
+          columns: 2,
+          template: { id: "rows", type: "table", props: {} },
+        },
+      },
+      { id: "below", type: "table", title: "Below", dataset: "areas", props: {} },
+    ],
+  },
+};
+
+/** A titled repeat in a switch that prints every candidate. */
+export const switchRepeat = () => {
+  const { root, ...rest } = tallRepeat(0);
+  return {
+    ...rest,
+    root: {
+      id: "sw",
+      type: "switch",
+      props: { control: "tabs", printAs: "all" },
+      children: [root.children[1]!, { id: "other", type: "markdown", props: { content: "Other" } }],
+    },
+  };
+};
