@@ -3,7 +3,15 @@
 // drawing region to the first adapter that supports the chart type. On screen it also offers the retry of a failed
 // `url` dataset and keeps the focus and the announcement across it (ui/retry-announcement.ts).
 import type { Column, Format } from "@8sk-tty/distill-schema";
-import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactElement,
+} from "react";
 import { allColumnsOf } from "../../data/columns.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
@@ -23,7 +31,7 @@ import type {
   ResolvedField,
 } from "./adapter.ts";
 import { AdapterBoundary } from "./adapter-boundary.tsx";
-import { useAdapterError } from "./adapter-report.ts";
+import { useAdapterReport } from "./adapter-report.ts";
 import { heatmapGrid, heatmapScreenHeight, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
 import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
 import { funnelSkippedDiagnostic } from "./adapters/models.ts";
@@ -96,6 +104,7 @@ const EXTRA_FIELDS = [
 ] as const;
 
 const OPTION_UNSUPPORTED: RendererDiagnosticCode = "chart_option_unsupported";
+const ADAPTER_ERROR: RendererDiagnosticCode = "chart_adapter_error";
 
 /** Props the adapter is not asked about: the data fields, what the Renderer draws itself, and the planned marks. */
 const NOT_ADAPTER_OPTIONS = new Set([
@@ -497,21 +506,29 @@ export function Chart(props: BlockComponentProps<unknown>) {
       : [];
   const adapterName = adapter?.name ?? "";
   const unsupportedKey = JSON.stringify(unsupported);
+  const report = useAdapterReport(blockId, adapter);
   useEffect(() => {
     for (const name of JSON.parse(unsupportedKey) as string[])
-      diagnose({
-        code: OPTION_UNSUPPORTED,
-        field: ["props", name],
-        message: `The chart adapter "${adapterName}" cannot draw the option "${name}".`,
-      });
-  }, [unsupportedKey, adapterName, diagnose]);
-  const adapterError = useAdapterError(blockId, adapter);
+      report(
+        OPTION_UNSUPPORTED,
+        ["props", name],
+        `The chart adapter "${adapterName}" cannot draw the option "${name}".`,
+      );
+  }, [unsupportedKey, adapterName, report]);
   const reportAdapterError = () =>
-    adapterError(`The chart adapter "${adapterName}" could not draw this chart.`);
+    report(
+      ADAPTER_ERROR,
+      ["props"],
+      `The chart adapter "${adapterName}" could not draw this chart.`,
+    );
   useEffect(() => {
     if (colorsFailed)
-      adapterError(`The chart adapter "${adapterName}" could not resolve its colours.`);
-  }, [colorsFailed, adapterName, adapterError]);
+      report(
+        ADAPTER_ERROR,
+        ["props"],
+        `The chart adapter "${adapterName}" could not resolve its colours.`,
+      );
+  }, [colorsFailed, adapterName, report]);
 
   // Another set of colours (a series hidden, another scheme) takes one commit to read. Dropping the adapter for it
   // would mount it anew, so the whole previous drawing stays, unless the adapter or the chart type changed.
@@ -675,7 +692,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
       cp.chartType === "donut" && c !== undefined
         ? { value: format.number(c.value, c.format), label: c.label }
         : undefined;
-    const Adapter = adapter?.component;
+    // Asked of the adapter, not of its component: a missing `component` must throw, into the boundary below.
+    const Adapter = adapter?.component as ComponentType<ChartAdapterProps>;
     const figure = (describedBy: string | undefined) => (
       <PlotBox
         label={figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)}
@@ -686,7 +704,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         minWidth={minWidth}
         measureRef={setMeasureElement}
       >
-        {Adapter !== undefined && drawProps !== undefined && draw !== undefined && (
+        {adapter !== undefined && drawProps !== undefined && draw !== undefined && (
           <AdapterBoundary onThrow={reportAdapterError}>
             <Adapter {...drawProps} onSettled={draw.onSettled} />
           </AdapterBoundary>

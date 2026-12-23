@@ -1,5 +1,6 @@
 // A `chartAdapters` that changes or throws (docs/design/v1/m6.md 3.1): a failed chart is tried again, readiness
-// starts over, and a throw from `supports` / `supportsOption` never costs more than its chart.
+// starts over, a throw from `supports` / `supportsOption` or a missing `component` never costs more than its chart,
+// and what is said of an adapter is said once per adapter.
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { act, useEffect } from "react";
 import type { Root } from "react-dom/client";
@@ -156,6 +157,7 @@ async function mount(props: DistillRendererProps) {
     ready,
     count,
     isReady: () => count("data-distill-ready") === 1,
+    diagnostics: () => events.flatMap((e) => (e.kind === "diagnostics" ? e.diagnostics : [])),
     renderErrors: () => events.filter((e) => e.kind === "render").length,
     adapterErrors: () =>
       events
@@ -316,4 +318,153 @@ describe("an adapter that throws outside its component", () => {
     expect(view.count("data-good")).toBe(1);
     expect(view.renderErrors()).toBe(1);
   });
+});
+
+/** Draws, but not the `stacked` option. */
+const without = (name: string): ChartAdapter => ({
+  ...adapter(name, Good),
+  supportsOption: (option) => option !== "stacked",
+});
+const stacked = (id: string) => ({ ...chart(id), props: { ...chart(id).props, stacked: true } });
+
+describe("an option that a second adapter cannot draw either", () => {
+  const unsupported = (view: Awaited<ReturnType<typeof mount>>) =>
+    view
+      .diagnostics()
+      .filter((d) => d.code === "chart_option_unsupported")
+      .map((d) => `${d.message.split('"')[1]} ${d.path.join(".")}`);
+  const first = without("first");
+  const second = without("second");
+
+  test("is reported once per adapter, at the option", async () => {
+    const view = await mount({ document: documentOf(stacked("c1")), chartAdapters: [first] });
+    await view.render({ chartAdapters: [second] });
+    await view.render({ chartAdapters: [first] });
+    expect(unsupported(view)).toEqual([
+      "first root.children.0.props.stacked",
+      "second root.children.0.props.stacked",
+    ]);
+  });
+
+  test("keeps the path of each replica", async () => {
+    const repeat = {
+      id: "rep",
+      type: "repeat",
+      dataset: "d",
+      props: { by: "a", template: stacked("cell") },
+    };
+    const view = await mount({ document: documentOf(repeat), chartAdapters: [first] });
+    await view.render({ chartAdapters: [second] });
+    const reported = unsupported(view);
+    expect(reported).toHaveLength(4);
+    expect(new Set(reported).size).toBe(4);
+  });
+
+  test("is reported once by the screen tree and the print copy together", async () => {
+    const view = await mount({ document: documentOf(stacked("c1")), chartAdapters: [first] });
+    for (const event of ["beforeprint", "afterprint"]) {
+      await act(async () => void globalThis.dispatchEvent(new Event(event)));
+      await wait();
+    }
+    expect(unsupported(view)).toHaveLength(1);
+  });
+});
+
+describe("a supports that throws for one chart type", () => {
+  const heatmap = {
+    ...chart("h"),
+    props: { chartType: "heatmap", x: "a", y: "a", series: [{ field: "b" }] },
+  };
+  const make = (): ChartAdapter => ({
+    ...adapter("no-heatmap", Good),
+    supports: (type) => {
+      if (type === "heatmap") throw new Error("no idea");
+      return true;
+    },
+  });
+
+  test("the document that asks for the type reports it once, with the type", async () => {
+    const view = await mount({
+      document: documentOf(heatmap, chart("c1")),
+      chartAdapters: [make()],
+    });
+    await view.render();
+    expect(view.adapterErrors()).toHaveLength(1);
+    expect(view.adapterErrors()[0]).toContain('"no-heatmap"');
+    expect(view.adapterErrors()[0]).toContain('"heatmap"');
+  });
+
+  test("a repeat template asks for its type too", async () => {
+    const repeat = {
+      id: "rep",
+      type: "repeat",
+      dataset: "d",
+      props: { by: "a", template: heatmap },
+    };
+    const view = await mount({ document: documentOf(repeat), chartAdapters: [make()] });
+    expect(view.adapterErrors()).toHaveLength(1);
+  });
+
+  test("a later document and another renderer without the type report nothing", async () => {
+    const picky = make();
+    const view = await mount({ document: documentOf(heatmap), chartAdapters: [picky] });
+    await view.render({ document: documentOf(chart("c1")) });
+    expect(view.adapterErrors()).toHaveLength(1);
+    const other = await mount({ document: one, chartAdapters: [picky] });
+    expect(other.adapterErrors()).toEqual([]);
+    expect(other.count("data-good")).toBe(1);
+  });
+
+  test("a throw is forgotten once a call for the type returns", async () => {
+    let calls = 0;
+    const flaky: ChartAdapter = {
+      ...adapter("flaky", Good),
+      supports: () => {
+        if (calls++ === 0) throw new Error("not yet");
+        return true;
+      },
+    };
+    await mount({ document: one, chartAdapters: [flaky] });
+    const other = await mount({ document: one, chartAdapters: [flaky] });
+    expect(other.adapterErrors()).toEqual([]);
+  });
+});
+
+describe("an adapter object that is not what the type says", () => {
+  const Still = defineBlock({
+    name: "x:still",
+    props: z.object({}),
+    component: () => <p data-still="" />,
+  });
+  const document = documentOf(chart("c1"), {
+    id: "still",
+    type: "custom",
+    name: "x:still",
+    props: {},
+  });
+
+  for (const component of [undefined, null])
+    test(`a component that is ${component}: only the chart falls back`, async () => {
+      const view = await mount({
+        document,
+        blocks: [Still],
+        chartAdapters: [adapter("nothing", component as unknown as ChartAdapter["component"])],
+      });
+      expect(view.count("data-still")).toBe(1);
+      expect(view.renderErrors()).toBe(1);
+      expect(view.adapterErrors()).toHaveLength(1);
+    });
+
+  for (const element of [undefined, null])
+    test(`${element} in the array is ignored`, async () => {
+      const view = await mount({
+        document,
+        blocks: [Still],
+        chartAdapters: [element as unknown as ChartAdapter, good],
+      });
+      expect(view.count("data-good")).toBe(1);
+      expect(view.count("data-still")).toBe(1);
+      expect(view.renderErrors()).toBe(0);
+      expect(view.adapterErrors()).toEqual([]);
+    });
 });

@@ -377,8 +377,8 @@ export const Report = ({ document }: { document: unknown }) => (
 - **色**: `color` をそのまま使う（`var(--ds-series-N)` などの CSS の文字列）。canvas のように CSS 変数を読めない描画では `needsResolvedColor: true` にすると `resolvedColor`（`#rrggbb`）が付き、揃うまで描かれない。直せない色があれば代替表示（`chart_adapter_error`）
 - **Renderer が描くもの**: 図の枠、代替テキスト、凡例（隠した系列は `hidden`）、donut の中央の値、注釈の一覧。アダプターは状態を持たず、凡例を描かない
 - **参照線と注釈**: `marks` をそのまま描く（`options` から作り直さない）。`marks.numbered` が true なら番号 `n` だけを描く
-- **描けないオプション**: `supportsOption(name, chartType)` が false を返すと、診断 `chart_option_unsupported` が出る（チャートは描く）。省略すると、すべて描けるとみなす。`rechartsAdapter` は heatmap と funnel の `referenceLines` / `annotations` に false を返す。`rechartsAdapter` を包むときは `supportsOption` も引き継ぐ
-- **例外**: `component` か `supportsOption` が投げると、そのブロックは代替表示になる。`component` の例外は `onError`（`kind: "render"`）と診断 `chart_adapter_error` を出し、`supportsOption` の例外は `onError`（`kind: "render"`）を出す。`supports` が投げると false とみなし（次のアダプターか `rechartsAdapter` が描く）、診断 `chart_adapter_error` を文書とアダプターごとに 1 回出す
+- **描けないオプション**: `supportsOption(name, chartType)` が false を返すと、診断 `chart_option_unsupported` がブロック・オプション・アダプターごとに 1 回出る（チャートは描く）。省略すると、すべて描けるとみなす。`rechartsAdapter` は heatmap と funnel の `referenceLines` / `annotations` に false を返す。`rechartsAdapter` を包むときは `supportsOption` も引き継ぐ
+- **例外**: `component` か `supportsOption` が投げると、そのブロックは代替表示になる。`component` の例外は `onError`（`kind: "render"`）と診断 `chart_adapter_error` を出し、`supportsOption` の例外は `onError`（`kind: "render"`）を出す。`supports` が投げると、その chartType は false とみなし（次のアダプターか `rechartsAdapter` が描く）、文書がその種類を使っていれば診断 `chart_adapter_error` を文書・アダプター・chartType ごとに 1 回出す。`chartAdapters` の、オブジェクトでない要素は無視する
 - **大きさと印刷**: 固定の大きさを仮定せず `width` / `height` で描く。`animate` が false（印刷・動きの抑制・repeat の複製）なら動かさない。印刷は SVG で描くことを前提にしている
 - `<pattern>` などの id を作るときは `blockId` を含めて一意にする
 

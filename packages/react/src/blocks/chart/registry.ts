@@ -2,6 +2,7 @@
 // adapters from another. The built-in Recharts adapter's list lives here, away from its component, so
 // `renderer/diagnostics.ts` can ask without loading Recharts.
 // Nothing here is exported from the package: a host gives its adapters with the `chartAdapters` prop.
+import type { BlockNode } from "@8sk-tty/distill-schema";
 import { createContext, useCallback, useContext, useRef } from "react";
 import type { ChartAdapter } from "./adapter.ts";
 import { idOf } from "./draw.ts";
@@ -46,7 +47,8 @@ export const useAdaptersKey = (): string => adaptersKey(useContext(ChartAdapters
  */
 export const adapterIdentity = (a: ChartAdapter): string => `${idOf(a.component)}:${a.name}`;
 
-const threw = new WeakSet<ChartAdapter>();
+/** By adapter object: the chart types its `supports` threw for, and has not returned for since. */
+const threw = new WeakMap<ChartAdapter, Set<string>>();
 
 /**
  * `supports` is host code that runs above every block boundary: a throw counts as false. It is only noted here (this
@@ -54,15 +56,31 @@ const threw = new WeakSet<ChartAdapter>();
  */
 function asks(adapter: ChartAdapter, chartType: string): boolean {
   try {
-    return adapter.supports(chartType);
+    const answer = adapter.supports(chartType);
+    threw.get(adapter)?.delete(chartType);
+    return answer;
   } catch {
-    threw.add(adapter);
+    const types = threw.get(adapter);
+    if (types === undefined) threw.set(adapter, new Set([chartType]));
+    else types.add(chartType);
     return false;
   }
 }
 
-/** Whether the `supports` of this adapter has thrown. */
-export const adapterThrew = (adapter: ChartAdapter): boolean => threw.has(adapter);
+/** The chart types a document asks for, repeat templates included. */
+function chartTypesOf(node: BlockNode, types = new Set<string>()): ReadonlySet<string> {
+  if (node.status !== "ok") return types;
+  const block = node.block.type === "repeat" ? node.block.props.template : node.block;
+  if (block.type === "chart") types.add(block.props.chartType);
+  for (const child of node.children) chartTypesOf(child, types);
+  return types;
+}
+
+/** The chart types this document asks for that the `supports` of this adapter throws for. */
+export function thrownTypes(adapter: ChartAdapter, root: BlockNode): string[] {
+  const types = threw.get(adapter);
+  return types === undefined ? [] : [...chartTypesOf(root)].filter((type) => types.has(type));
+}
 
 /**
  * What the frame of a block needs of the adapters: `key`, which changes with the list for a chart and is "" for every

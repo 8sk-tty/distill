@@ -59,11 +59,12 @@ import {
 import type { ChartAdapter } from "../blocks/chart/adapter.ts";
 import {
   adapterIdentity,
-  adapterThrew,
   ChartAdaptersContext,
   chartSupports,
+  thrownTypes,
   useStableArray,
 } from "../blocks/chart/registry.ts";
+import { isObject } from "../blocks/chart/draw.ts";
 import { DraftHoldContext } from "../filters/draft-hold.ts";
 import { draftField, holdDraft } from "../slides/ui/draft-guard.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
@@ -359,7 +360,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const onReady = useCallback((info: { errors: number }) => latest.current.onReady?.(info), []);
 
     // The provider of the adapters is below: what is asked here comes from the prop.
-    const chartAdapters = useStableArray(props.chartAdapters ?? NO_CHART_ADAPTERS);
+    const givenAdapters = useStableArray(props.chartAdapters ?? NO_CHART_ADAPTERS);
+    // An element that is not an object (a host without types) is ignored, not asked.
+    const chartAdapters = useMemo(() => givenAdapters.filter(isObject), [givenAdapters]);
     const supports = useCallback(
       (chartType: string) => chartSupports(chartAdapters, chartType),
       [chartAdapters],
@@ -469,24 +472,27 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       result.success && result.rendererSatisfied === false ? doc?.minRenderer : undefined;
     // One render-event guard per renderer, shared by the screen tree and the print copy.
     const [renderGuard] = useState(createRenderEventGuard);
-    // A `supports` that threw counted as false (registry.ts); told here, once per document version and adapter.
+    // A `supports` that threw counted as false (registry.ts); told here, once per document version, adapter and
+    // chart type the document asks for.
     useEffect(() => {
-      for (const adapter of chartAdapters) {
-        const claim = `supports:${adapterIdentity(adapter)}`;
-        if (!adapterThrew(adapter) || !renderGuard.claim(version, claim)) continue;
-        emit({
-          kind: "diagnostics",
-          diagnostics: [
-            {
-              code: "chart_adapter_error",
-              severity: "warning",
-              category: "semantic",
-              path: ["root"],
-              message: `The supports of the chart adapter "${adapter.name}" threw, so it does not draw.`,
-            },
-          ],
-        });
-      }
+      if (doc === undefined) return;
+      for (const adapter of chartAdapters)
+        for (const type of thrownTypes(adapter, doc.root)) {
+          const claim = `supports:${adapterIdentity(adapter)}:${type}`;
+          if (!renderGuard.claim(version, claim)) continue;
+          emit({
+            kind: "diagnostics",
+            diagnostics: [
+              {
+                code: "chart_adapter_error",
+                severity: "warning",
+                category: "semantic",
+                path: ["root"],
+                message: `The supports of the chart adapter "${adapter.name}" threw for the chart type "${type}", so this adapter does not draw that type.`,
+              },
+            ],
+          });
+        }
     });
     const internals = useMemo<RendererInternals>(
       () => ({

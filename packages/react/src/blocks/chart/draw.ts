@@ -9,12 +9,19 @@ import type { ChartAdapterProps } from "./adapter.ts";
 const ids = new WeakMap<object, number>();
 let lastId = 0;
 
-/** A number per object, never used twice. */
-export function idOf(o: object): number {
-  let id = ids.get(o);
+export const isObject = (value: unknown): value is object =>
+  typeof value === "function" || (typeof value === "object" && value !== null);
+
+/**
+ * A number per object, never used twice. 0 for anything that is not an object: a host may give an adapter whose
+ * `component` is missing, and that costs its chart, not the document.
+ */
+export function idOf(value: unknown): number {
+  if (!isObject(value)) return 0;
+  let id = ids.get(value);
   if (id === undefined) {
     id = ++lastId;
-    ids.set(o, id);
+    ids.set(value, id);
   }
   return id;
 }
@@ -30,7 +37,7 @@ export function drawKey(
   const values = JSON.stringify(props, (key, value: unknown) => {
     if (key === "onMarkClick") return undefined;
     if (typeof value === "function") return `fn:${idOf(value)}`;
-    if (key === "rows") return `rows:${idOf(value as object)}`;
+    if (key === "rows") return `rows:${idOf(value)}`;
     return value;
   });
   return component === undefined ? values : `${idOf(component)}:${values}`;
