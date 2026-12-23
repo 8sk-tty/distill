@@ -1,4 +1,4 @@
-// Packs the rows of one group into slides, splitting tables by rows.
+// Packs the rows of one group into slides, splitting tables and repeats by rows.
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import { CONTENT_HEIGHT_PX, TITLE_AREA_PX } from "./constants.ts";
@@ -10,10 +10,13 @@ import {
   itemsOf,
   controlsHeight,
   drawnAround,
+  repeatLayout,
+  repeatPartHeight,
   rowHeight,
   splittable,
   tableParts,
   type Context,
+  type RepeatLayout,
   type Row,
 } from "./rows.ts";
 import type { PlannedItem, TableFacts } from "./types.ts";
@@ -82,7 +85,10 @@ export class Pager {
   add(row: Row): void {
     if (row.breakBefore && this.current.rows > 0) this.next();
     if (splittable(row, this.ctx)) {
-      this.table(row, factsOf(row.cells[0]!.node, this.ctx)!);
+      const { node, width } = row.cells[0]!;
+      const facts = factsOf(node, this.ctx);
+      if (facts) this.table(row, facts);
+      else this.repeat(row, repeatLayout(node, width, this.ctx)!);
       return;
     }
     const { total } = rowHeight(row, this.ctx);
@@ -172,6 +178,75 @@ export class Pager {
       );
       if (last) return;
       start += take;
+      this.next();
+    }
+  }
+
+  /**
+   * Places a repeat, divided at replica rows when it does not fit one slide: its omitted line and
+   * the notes of its wrappers on the last part only. A row higher than a slide is clipped.
+   */
+  private repeat(row: Row, layout: RepeatLayout): void {
+    const { headings, gap } = row;
+    const cell = row.cells[0]!;
+    const control = controlsHeight(cell.switches);
+    const below = cellNotes(cell.footers, cell.width) + footersHeight(row.footers);
+    const headingHeight = headingsHeight(headings, this.ctx);
+    const count = layout.rows.length;
+    const partHeight = (start: number, end: number) =>
+      control + repeatPartHeight(layout, start, end);
+    const whole = headingHeight + partHeight(0, count) + below;
+    if (whole > this.space(gap) && this.current.used > 0) {
+      const fitsAlone = whole <= CONTENT_HEIGHT_PX;
+      if (fitsAlone || headingHeight + partHeight(0, 1) > this.space(gap)) this.next();
+    }
+
+    let start = 0;
+    for (;;) {
+      const above = start === 0 ? headingHeight : 0;
+      const space = this.space(gap) - above;
+      let end = count;
+      if (partHeight(start, end) + below > space) {
+        end = count - 1;
+        while (end > start && partHeight(start, end) > space) end--;
+        if (end === start) {
+          if (this.current.used > 0) {
+            this.next();
+            continue;
+          }
+          end = start + 1;
+        }
+      }
+      const last = end === count;
+      const height = partHeight(start, end);
+      const overflow = height + (last ? below : 0) > space;
+      const range = {
+        start: start * layout.columns,
+        end: Math.min(end * layout.columns, layout.replicas.length),
+        last,
+      };
+      this.put(
+        [
+          {
+            node: cell.node,
+            x: cell.x,
+            y: above,
+            width: cell.width,
+            height,
+            headings: start === 0 ? headings.map((h) => h.node) : [],
+            headingHeight: above,
+            footers: last ? [...cell.footers, ...row.footers.map((f) => f.node)] : [],
+            ...drawnAround(cell, start === 0 ? headings : [], last ? row.footers : []),
+            footerHeight: last ? below : 0,
+            ...(start === 0 && last ? {} : { replicas: range }),
+            ...(overflow ? { overflow } : {}),
+          },
+        ],
+        above + height + (last ? below : 0),
+        gap,
+      );
+      if (last) return;
+      start = end;
       this.next();
     }
   }

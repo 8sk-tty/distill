@@ -35,6 +35,8 @@ export interface PlanInput {
   values?: FilterState | undefined;
   /** By block id. `undefined`: not loaded (failed), planned at the fallback height and never split. */
   tables?(blockId: string): TableFacts | undefined;
+  /** By dataset id: the rows of a url dataset, which a `repeat` without `values` reads its values from. */
+  rows?(datasetId: string): readonly Record<string, unknown>[] | undefined;
   measure?: Measure;
 }
 
@@ -58,6 +60,13 @@ export interface TableSlice {
   totalHidden: boolean;
   /** Omitted rows to announce (0 except on the last slide). */
   omitted: number;
+}
+
+/** Replicas `[start, end)` of a repeat, in value order. */
+export interface ReplicaSlice {
+  start: number;
+  end: number;
+  last: boolean;
 }
 
 export interface Frame {
@@ -99,6 +108,8 @@ export interface PlannedItem {
   /** Height reserved for `footers` under the item; not part of `height`. */
   footerHeight: number;
   table?: TableSlice;
+  /** The part of a divided repeat that this slide shows. */
+  replicas?: ReplicaSlice;
   /** Does not fit in the content area; it is clipped. */
   overflow?: boolean;
 }

@@ -28,7 +28,7 @@ export interface UsedFollow {
 /** What the reader was on when a late block settled: the slide's first block, and the number asked for. */
 export interface LateFollow {
   path: string;
-  /** The first row entry of a split table's part. */
+  /** The first row entry of a split table's part, or the first replica of a divided repeat's. */
   start?: number;
   asked: number;
 }
@@ -39,18 +39,20 @@ export interface ShownFollow {
   at: number;
 }
 
-/** The slide with the same block; of a split table, the part that has the row. */
+/** The slide with the same block; of a divided table or repeat, the part that has the row or replica. */
 function followBlock(
   slides: readonly PlannedSlide[],
   drawn: number,
   { path, start }: Pick<LateFollow, "path" | "start">,
 ): number | undefined {
   const same = (withRow: boolean) => (slide: PlannedSlide) =>
-    slide.items.some(
-      ({ node, table }) =>
+    slide.items.some(({ node, table, replicas }) => {
+      const part = table ?? replicas;
+      return (
         node.path === path &&
-        (!withRow || start === undefined || !table || (table.start <= start && start < table.end)),
-    );
+        (!withRow || start === undefined || !part || (part.start <= start && start < part.end))
+      );
+    });
   return followSlide(slides, drawn, same(true)) ?? followSlide(slides, drawn, same(false));
 }
 
@@ -101,8 +103,9 @@ function followSurvivor(
       if (found !== undefined) return found;
     }
     // Every block of the slide as it is first, then as related content.
-    for (const { node, table } of items) {
-      const found = followBlock(slides, drawn, { path: node.path, start: table?.start });
+    for (const { node, table, replicas } of items) {
+      const start = (table ?? replicas)?.start;
+      const found = followBlock(slides, drawn, { path: node.path, start });
       if (found !== undefined) return found;
     }
     for (const { node } of items) {

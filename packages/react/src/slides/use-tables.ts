@@ -1,6 +1,8 @@
 // The pre-plan fetch (m4.md 3.1): every table the deck shows is read before it is planned, because the
-// number of its slides depends on its rows.
-import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
+// number of its slides depends on its rows. A `repeat` of tables has one table per replica, and a
+// `url` repeat without `values` needs the dataset's rows before its replicas are known.
+import type { BlockNode, OkBlockNode, Row } from "@8sk-tty/distill-schema";
+import { replicaState } from "@8sk-tty/distill-schema/internal";
 import { useContext } from "react";
 import { displayedColumns } from "../blocks/table/logic.ts";
 import { allColumnsOf } from "../data/columns.ts";
@@ -9,21 +11,29 @@ import { useBulkDataset } from "../data/index.tsx";
 import type { DataRequest, RenderContextValue } from "../internal/contracts.ts";
 import { datasetUnavailable, UrlAccessContext } from "../renderer/dataset-unavailable.ts";
 import type { RendererInternals } from "../renderer/internals.ts";
+import { documentBlockIds, type ReplicaScope } from "../renderer/replica.tsx";
 import { buildDataRequest, detectMissingResolver } from "../renderer/request.ts";
 import type { TableFacts } from "./plan/index.ts";
+import { slideReplicas } from "./plan/replicas.ts";
 import { isDrawn, resolveNode } from "./plan/tree.ts";
 import { onlySparklineColumns } from "./table-columns.ts";
 import { slideTableEntries, slideTableFacts } from "./table-entries.ts";
 
 const noSort = () => {};
 
-/** The table blocks slides mode draws, with the current switch selection. */
-function tablesOf(root: BlockNode, selection: Readonly<Record<string, string>>): OkBlockNode[] {
+/** A table the deck shows: a block of the document, or one replica of a `repeat`. */
+interface Shown {
+  node: OkBlockNode;
+  replica?: ReplicaScope;
+}
+
+/** The table and repeat blocks slides mode draws, with the current switch selection. */
+function blocksOf(root: BlockNode, selection: Readonly<Record<string, string>>): OkBlockNode[] {
   const found: OkBlockNode[] = [];
   const visit = (node: BlockNode) => {
     const drawn = isDrawn(node) ? resolveNode(node, selection) : undefined;
     if (drawn?.status !== "ok") return;
-    if (drawn.block.type === "table") found.push(drawn);
+    if (drawn.block.type === "table" || drawn.block.type === "repeat") found.push(drawn);
     drawn.children.forEach(visit);
   };
   visit(root);
@@ -35,30 +45,91 @@ export function useSlideTables(
   internals: RendererInternals,
   /** The tree the deck shows; undefined when it shows nothing, and then nothing is requested. */
   shown: BlockNode | undefined,
-): { settled: boolean; facts: ReadonlyMap<string, TableFacts>; unread: ReadonlySet<string> } {
+): {
+  settled: boolean;
+  facts: ReadonlyMap<string, TableFacts>;
+  unread: ReadonlySet<string>;
+  /** All rows of the `url` datasets whose repeats take their values from them, once arrived. */
+  rows: ReadonlyMap<string, readonly Row[]>;
+} {
   const { document, state, messages } = ctx;
   const urlAccess = useContext(UrlAccessContext);
-  const fetched: { node: OkBlockNode; request: DataRequest }[] = [];
-  for (const node of shown ? tablesOf(shown, state.switch) : []) {
+  const blocks = shown ? blocksOf(shown, state.switch) : [];
+  // A `url` dataset that may not be fetched stays "loading" for good: the deck must not wait for it.
+  const unavailable = (node: OkBlockNode) =>
+    datasetUnavailable({ document, block: node.block, access: urlAccess, messages }) !== undefined;
+
+  const valueRequests = new Map<string, DataRequest>();
+  for (const { block, ...node } of blocks) {
+    if (block.type !== "repeat" || block.props.values !== undefined) continue;
+    const key = block.dataset!;
+    const entry = document.datasets[key];
+    if (entry?.status !== "ok" || entry.dataset.type !== "url" || valueRequests.has(key)) continue;
+    if (unavailable({ ...node, block })) continue;
+    // No filter, sort or transform: the values come from all rows.
+    valueRequests.set(key, {
+      blockId: block.id,
+      datasetKey: key,
+      purpose: internals.dataPurpose,
+      maxRows: Number.POSITIVE_INFINITY,
+      sort: [],
+      filters: [],
+      setSort: noSort,
+      complete: true,
+    });
+  }
+  const values = useBulkDataset([...valueRequests.values()]);
+  const rows = new Map<string, readonly Row[]>();
+  for (const [i, key] of [...valueRequests.keys()].entries()) {
+    const data = values.states[i];
+    if (data && "rows" in data && (data.status === "ready" || data.status === "empty"))
+      rows.set(key, data.rows);
+  }
+
+  const tables: Shown[] = [];
+  let ids: ReadonlySet<string> | undefined;
+  for (const node of blocks) {
+    const { block } = node;
+    if (block.type === "table") tables.push({ node });
+    if (block.type !== "repeat" || block.props.template.type !== "table") continue;
+    ids ??= documentBlockIds(document.root);
+    const found = slideReplicas(node, document.datasets, ids, (id) => rows.get(id));
+    for (const { node: replicaNode, ...replica } of found?.replicas ?? [])
+      tables.push({
+        node: replicaNode,
+        replica: {
+          ...replica,
+          by: block.props.by,
+          blockId: replicaNode.block.id,
+          path: replicaNode.path,
+          node: replicaNode,
+        },
+      });
+  }
+
+  const fetched: (Shown & { request: DataRequest })[] = [];
+  for (const { node, replica } of tables) {
     const { resolverKeys, cursorResolverKeys } = internals;
     if (detectMissingResolver(document, node.block, resolverKeys, cursorResolverKeys)) continue;
-    // A `url` table that may not be fetched stays "loading" for good: the deck must not wait for it.
-    if (datasetUnavailable({ document, block: node.block, access: urlAccess, messages })) continue;
+    if (unavailable(node)) continue;
+    // A replica's sort is kept by the repeat's id and its number, not by its block id.
+    const own = replica && replicaState(state.repeat, replica);
     const request = buildDataRequest({
       node,
       document,
       purpose: internals.dataPurpose,
-      state,
+      state: replica ? { ...state, sort: own?.sort ? { [replica.blockId]: own.sort } : {} } : state,
       setSort: noSort,
       completeTables: true,
       slides: true,
+      replica,
     });
-    if (request) fetched.push({ node, request });
+    if (request) fetched.push({ node, replica, request });
   }
   const bulk = useBulkDataset(fetched.map((f) => f.request));
 
   const facts = new Map<string, TableFacts>();
-  for (const [i, { node, request }] of fetched.entries()) {
+  for (const [i, { node, replica, request }] of fetched.entries()) {
     const data = bulk.states[i];
     const block = node.block;
     // Not loaded (failed): no facts, so it is planned at the fallback height and never split.
@@ -67,7 +138,8 @@ export function useSlideTables(
     const entry = document.datasets[request.datasetKey];
     const refData = entry?.status === "ok" && entry.dataset.type === "ref";
     const groupBy = block.props?.groupBy;
-    const filtered = isDatasetFiltered(request.datasetKey, ctx);
+    // A replica is a filtered table: it shows no totals.
+    const filtered = isDatasetFiltered(request.datasetKey, ctx, replica);
     const allColumns = allColumnsOf(data);
     const { columns, sparklines } = block.props ?? {};
     const displayed = displayedColumns(columns, data.columns, sparklines, allColumns);
@@ -84,5 +156,5 @@ export function useSlideTables(
     });
   }
   const unread = new Set(fetched.map((f) => f.node.block.id).filter((id) => !facts.has(id)));
-  return { settled: bulk.settled, facts, unread };
+  return { settled: values.settled && bulk.settled, facts, unread, rows };
 }

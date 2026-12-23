@@ -2,6 +2,7 @@
 // facts and the measured heights. The blocks `when` hides are removed first (`shown.ts`, m5.md 3.2).
 import type { BlockNode, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
 import { areaHeight, type Pager } from "./paginate.ts";
+import { documentBlockIds } from "../../renderer/replica.tsx";
 import { cellHeight, controlsHeight } from "./rows.ts";
 import { stackGap } from "./heights.ts";
 import { applyTemplate, paginate } from "./templates.ts";
@@ -171,7 +172,7 @@ function ignoredTemplates(
 export function planSlides(input: PlanInput): SlidePlan {
   const { document } = input;
   const selection = input.selection ?? {};
-  const ctx = { ...input, datasets: document.datasets };
+  const ctx = { ...input, datasets: document.datasets, ids: documentBlockIds(document.root) };
   const root = shownTree(document.root, input.values);
   if (root === undefined) return { slides: [], diagnostics: [] };
   const slides: PlannedSlide[] = [];

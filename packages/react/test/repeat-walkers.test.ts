@@ -13,6 +13,7 @@ import { timeoutDiagnostics } from "../src/renderer/diagnostics.ts";
 import { isAsyncBlock } from "../src/renderer/registry-core.ts";
 import { replicaPath } from "../src/renderer/replica.tsx";
 import { createRegistry } from "../src/renderer/registry.ts";
+import { BLOCK_TITLE_PX, GAP_PX } from "../src/slides/plan/constants.ts";
 import { measurable, stateRead } from "../src/slides/deck.tsx";
 import { holdsCustom } from "../src/slides/measure.tsx";
 import { computedHeight } from "../src/slides/plan/index.ts";
@@ -134,16 +135,18 @@ describe("what a repeat draws is its template", () => {
     expect(holdsCustom(repeatNode(chart))).toBe(false);
   });
 
-  test("a slide holds room for each replica of a chart, and does not measure it", () => {
+  test("a slide holds room for each row of chart replicas, and does not measure it", () => {
     const single = doc([{ ...chart, dataset: "d" }]).root;
     if (single.status !== "ok") throw new Error("root");
     const one = computedHeight(single.children[0]!, 1000);
-    const document = doc([repeatOf(chart)]);
+    const document = doc([repeatOf(chart, { columns: 1 })]);
     if (document.root.status !== "ok") throw new Error("root");
     const node = document.root.children[0]!;
     const ctx = { datasets: document.datasets, measure: { block: () => 1 } };
-    expect(cellHeight(node, 1000, ctx)).toBe(one * 2);
-    expect(computedHeight(node, 1000, document.datasets)).toBe(one * 2);
+    // The repeat's own title over its two replicas, one under the other.
+    const height = BLOCK_TITLE_PX + one + GAP_PX + one;
+    expect(cellHeight(node, 1000, ctx)).toBe(height);
+    expect(computedHeight(node, 1000, document.datasets)).toBe(height);
   });
 });
 

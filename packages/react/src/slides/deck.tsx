@@ -153,7 +153,7 @@ export function SlidesDeck(): ReactNode {
   const slots = useContext(SlotsContext);
   const { document, mode, state, messages, target, tier, csvExport, report } = ctx;
   const { documentVersion, provisionalEdits } = internals;
-  const { settled, facts, unread } = useSlideTables(ctx, internals, visibleRoot);
+  const { settled, facts, unread, rows } = useSlideTables(ctx, internals, visibleRoot);
   const supports = useChartSupports();
   const urlAccess = useContext(UrlAccessContext);
   const fonts = useFontsEpoch();
@@ -174,6 +174,8 @@ export function SlidesDeck(): ReactNode {
     csvExport,
     fonts,
     [...facts],
+    // How many replicas a `url` repeat has; a dataset's rows do not change once they are here.
+    [...rows].map(([id, all]) => [id, all.length]),
     // What decides whether a chart or table is a bare fallback.
     [...internals.resolverKeys],
     [...internals.cursorResolverKeys],
@@ -299,6 +301,7 @@ export function SlidesDeck(): ReactNode {
       // Already narrowed, except with the root hidden.
       values: state.filters,
       tables: (id) => facts.get(id),
+      rows: (id) => rows.get(id),
       ...(MEASURE_HEIGHTS
         ? {
             measure: {
@@ -413,7 +416,7 @@ export function SlidesDeck(): ReactNode {
     if (item)
       lateAnchor.current ??= {
         path: item.node.path,
-        start: item.table?.start,
+        start: (item.table ?? item.replicas)?.start,
         asked: number,
         key: shownKey!,
         epoch,

@@ -1,6 +1,5 @@
 // Blocks → rows of the 12-column grid (the unit that is never divided), and their heights.
-import type { Block, ParsedDocument } from "@8sk-tty/distill-schema";
-import { expandRepeat } from "@8sk-tty/distill-schema/internal";
+import type { ParsedDocument } from "@8sk-tty/distill-schema";
 import { drawnBlock } from "../../renderer/replica.tsx";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { HEADER_HEIGHT_PX } from "../../blocks/table/constants.ts";
@@ -19,6 +18,7 @@ import {
 } from "./constants.ts";
 import { presentText } from "../../blocks/present-text.ts";
 import { blockHeight, descriptionHeight, notesHeight, stackGap, titleHeight } from "./heights.ts";
+import { slideReplicas, type RepeatNodeBlock, type SlideReplica } from "./replicas.ts";
 import { textHeight } from "./text.ts";
 import {
   isDrawn,
@@ -32,9 +32,11 @@ import {
 } from "./tree.ts";
 import type { PlanInput, PlannedItem, TableFacts, TableSlice } from "./types.ts";
 
-export type Context = Pick<PlanInput, "selection" | "tables" | "measure"> & {
+export type Context = Pick<PlanInput, "selection" | "tables" | "rows" | "measure"> & {
   /** The document's datasets: how many replicas a `repeat` draws comes from them. */
   datasets?: ParsedDocument["datasets"] | undefined;
+  /** Every id written in the document, which replica ids stay clear of. */
+  ids?: ReadonlySet<string> | undefined;
 };
 
 export interface Cell {
@@ -276,17 +278,71 @@ function unmeasured(raw: BlockNode, ctx: Context): boolean {
   return node.children.some((child) => isDrawn(child) && unmeasured(child, ctx));
 }
 
+/** `repeat.props.columns` when it is not written. */
+export const REPEAT_COLUMNS = 3;
+
+export interface RepeatLayout {
+  replicas: SlideReplica[];
+  columns: number;
+  /** The height of each row of replicas. */
+  rows: number[];
+  /** The repeat's own title and description, drawn on every part. */
+  head: number;
+  /** The omitted line under the last row. */
+  omitted: number;
+  /** The repeat's own source and footnote, drawn on every part. */
+  notes: number;
+}
+
 /**
- * A `repeat` is one unbreakable block as tall as its template for each replica. One that is not
- * drawn (not an inline dataset) takes the fallback height.
+ * The rows of replicas a `repeat` is divided at (m6.md 3.2): `columns` replicas side by side, each
+ * row as tall as its tallest. Replicas are never measured: a chart and a custom block take their
+ * planned height, a table its facts. Undefined while the replicas are not known.
  */
-function repeatHeight(node: OkBlockNode, width: number, ctx: Context): number {
-  const block = node.block as Extract<Block, { type: "repeat" }>;
-  const entry = ctx.datasets?.[block.dataset!];
-  const expansion = entry?.status === "ok" ? expandRepeat(block, entry.dataset) : "pending";
-  if (expansion === "pending") return blockHeight(node, width);
-  const template: OkBlockNode = { ...node, block: drawnBlock(block), children: [] };
-  return cellHeight(template, width, {}) * expansion.replicas.length;
+export function repeatLayout(
+  node: BlockNode,
+  width: number,
+  ctx: Context,
+): RepeatLayout | undefined {
+  if (node.status !== "ok" || node.block.type !== "repeat") return undefined;
+  const expansion = slideReplicas(node, ctx.datasets, ctx.ids ?? new Set(), ctx.rows);
+  if (!expansion) return undefined;
+  const block = node.block as RepeatNodeBlock;
+  const columns = block.props.columns ?? REPEAT_COLUMNS;
+  const each = Math.floor((width - GAP_PX * (columns - 1)) / columns);
+  // A replica has the rows of one value, so its table draws no total row (ADR 0002 D-5).
+  const replicaContext: Context = {
+    tables: (id) => {
+      const facts = ctx.tables?.(id);
+      return facts && { ...facts, filtered: true };
+    },
+  };
+  const { replicas } = expansion;
+  const rows: number[] = [];
+  for (let start = 0; start < replicas.length; start += columns) {
+    const row = replicas.slice(start, start + columns);
+    rows.push(Math.max(...row.map((r) => cellHeight(r.node, each, replicaContext))));
+  }
+  return {
+    replicas,
+    columns,
+    rows,
+    head: titleHeight(block, width) + descriptionHeight(block, width),
+    omitted: expansion.omitted > 0 ? TABLE_OMITTED_PX : 0,
+    notes: notesHeight(block, width),
+  };
+}
+
+/** The height of the part of a repeat that draws the replica rows `[start, end)`. */
+export function repeatPartHeight(layout: RepeatLayout, start: number, end: number): number {
+  const rows = layout.rows.slice(start, end);
+  return (
+    layout.head +
+    rows.reduce((sum, height) => sum + height, 0) +
+    GAP_PX * Math.max(rows.length - 1, 0) +
+    (end === layout.rows.length ? layout.omitted : 0) +
+    layout.notes
+  );
 }
 
 /** The height of one block at a width, containers included. */
@@ -297,11 +353,15 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
     // An empty table keeps one line (the "no data" message).
     return chrome + Math.max(facts.rows, 1) * ROW_HEIGHT_PX + footer;
   }
+  if (node.status === "ok" && node.block.type === "repeat") {
+    const layout = repeatLayout(node, width, ctx);
+    // Not known yet: the fallback height, until the plan is made again.
+    return layout ? repeatPartHeight(layout, 0, layout.rows.length) : blockHeight(node, width);
+  }
   const measured = unmeasured(node, ctx) ? undefined : ctx.measure?.block?.(node, width);
   if (measured !== undefined) return measured;
   if (node.status !== "ok") return blockHeight(node, width);
   const { type } = node.block;
-  if (type === "repeat") return repeatHeight(node, width, ctx);
   if (type === "chart" || type === "table")
     return blockHeight(node, width) + headerExtra(node, width, ctx);
   if (type !== "grid" && type !== "stack" && type !== "section") return blockHeight(node, width);
@@ -383,6 +443,10 @@ export function drawnAround(
   };
 }
 
-/** Whether a row is a single table that can be divided by rows. */
-export const splittable = (row: Row, ctx: Context): boolean =>
-  row.cells.length === 1 && factsOf(row.cells[0]!.node, ctx) !== undefined;
+/** Whether a row is a single table or repeat that can be divided by rows. */
+export const splittable = (row: Row, ctx: Context): boolean => {
+  if (row.cells.length !== 1) return false;
+  const { node, width } = row.cells[0]!;
+  if (factsOf(node, ctx) !== undefined) return true;
+  return (repeatLayout(node, width, ctx)?.rows.length ?? 0) > 1;
+};

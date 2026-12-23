@@ -14,7 +14,6 @@ import { Pager } from "./paginate.ts";
 import {
   addFooters,
   cellOf,
-  factsOf,
   footersHeight,
   itemsOf,
   place,
@@ -97,7 +96,7 @@ function cover(
   return paged(rows, new Pager(ctx, { headerHeight }, head));
 }
 
-/** The first child takes the whole area; a table there is split as usual. */
+/** The first child takes the whole area; a table or repeat there is split as usual. */
 function hero(entries: readonly Entry[], ctx: Context, tail: Tail, head: number): Pager | false {
   const index = entries.findIndex(isBlock);
   if (index < 0) return false;
@@ -177,14 +176,13 @@ function twoColumn(
     breakBefore: false,
   };
   if (last) addFooters([leftRow], tail, CONTENT_WIDTH_PX);
-  const facts = factsOf(left.node, ctx);
-  if (facts) {
-    pager.table(leftRow, facts);
-    // The parts after the first use the full width.
+  const divided = splittable(leftRow, ctx);
+  pager.add(leftRow);
+  // The parts after the first use the full width.
+  if (divided)
     for (const draft of pager.drafts.slice(1))
       for (const item of draft.items) item.width = CONTENT_WIDTH_PX;
-  } else pager.add(leftRow);
-  // A split table takes its section's notes to its last part.
+  // A split table or repeat takes its section's notes to its last part.
   if (last && pager.drafts.length === 1)
     addFooters(
       right.map((r) => r.row),
