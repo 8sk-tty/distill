@@ -69,7 +69,8 @@ function SwitchControl({ node, children }: { node: OkBlockNode; children: ReactN
   const base = `${useId()}-${block.id}`;
   const props = block.props as Parameters<typeof resolveSwitch>[0]["props"] & { label?: string };
   const output = resolveSwitch({
-    childNodes: visibleNodes(node.children, ctx.mode),
+    childNodes: visibleNodes(node.children, ctx.mode, undefined, ctx.state.filters),
+    values: ctx.state.filters,
     allChildren: node.children,
     mode: ctx.mode,
     tier: ctx.tier,

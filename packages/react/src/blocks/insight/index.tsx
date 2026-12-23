@@ -174,6 +174,7 @@ function Refs({
   const root = context?.document.root;
   const mode = context?.mode;
   const switchState = context?.state.switch;
+  const filters = context?.state.filters;
   const pageTier = context?.tier ?? tier;
   const pageTarget = context?.target ?? target;
   const views = useMemo<RefView[]>(() => {
@@ -186,9 +187,10 @@ function Refs({
       tier,
       target,
       switchState,
+      filters,
       page: { tier: pageTier, target: pageTarget },
     });
-  }, [root, mode, tier, target, switchState, refs, pageTier, pageTarget]);
+  }, [root, mode, tier, target, switchState, filters, refs, pageTier, pageTarget]);
   if (views.length === 0) return null;
   return (
     <div

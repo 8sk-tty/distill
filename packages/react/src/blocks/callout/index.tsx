@@ -7,6 +7,7 @@ import type { BlockComponentProps } from "../../types.ts";
 import { ReviewBadge } from "../../ui/index.tsx";
 import { MarkdownContent } from "../markdown/index.tsx";
 import { presentText } from "../present-text.ts";
+import { HeaderSlot, useCustomHeader } from "../../ui/block-slots.tsx";
 
 type Tone = "info" | "warning" | "success";
 
@@ -88,7 +89,8 @@ const TONES: Record<
  * title (`BlockBase.title`) as a heading, and the body as plain text or as markdown in which headings
  * become paragraphs. The body is written by an AI: no raw HTML, and `dir="auto"` so a right-to-left
  * text keeps its own direction. The review badge is drawn here (not by the frame) when the host turns
- * `reviewBadge` on and the block carries a `reviewStatus`.
+ * `reviewBadge` on and the block carries a `reviewStatus`; with a header slot it stays outside the
+ * slot, so the host's header cannot drop it from unreviewed text.
  */
 export function Callout({ block, target }: BlockComponentProps<CalloutProps>) {
   const { messages, reviewBadge } = useBlockEnvironment();
@@ -102,35 +104,48 @@ export function Callout({ block, target }: BlockComponentProps<CalloutProps>) {
   const title = presentText(block.title);
   const description = presentText(block.description);
   const showBadge = reviewBadge && reviewStatus !== undefined;
+  const customHeader = useCustomHeader() && (title !== undefined || description !== undefined);
+  const badge = showBadge && <ReviewBadge status={reviewStatus} messages={messages} />;
+  const header = (
+    <>
+      {(title !== undefined || (showBadge && !customHeader)) && (
+        <div className="ds:flex ds:flex-wrap ds:items-center ds:gap-x-2 ds:gap-y-1">
+          {title !== undefined && (
+            <Heading
+              id={titleId}
+              dir="auto"
+              className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold ds:wrap-anywhere"
+            >
+              {title}
+            </Heading>
+          )}
+          {!customHeader && badge}
+        </div>
+      )}
+      {description !== undefined && (
+        <p dir="auto" className="ds:m-0 ds:text-sm ds:wrap-anywhere">
+          {description}
+        </p>
+      )}
+    </>
+  );
   return (
     <aside
       role="note"
       data-tone={toneKey}
-      aria-labelledby={title !== undefined ? titleId : undefined}
+      aria-labelledby={title !== undefined && !customHeader ? titleId : undefined}
+      aria-label={customHeader ? title : undefined}
       className={`ds:flex ds:min-w-0 ds:gap-3 ds:break-inside-avoid ds:rounded-(--ds-radius) ds:border-0 ds:border-s-4 ds:border-solid ds:px-4 ds:py-3 ${tone.box}`}
     >
       <span className="ds:sr-only">{messages[tone.name]}</span>
       {tone.icon}
       <div className="ds:flex ds:min-w-0 ds:flex-1 ds:flex-col ds:gap-1">
-        {(title !== undefined || showBadge) && (
-          <div className="ds:flex ds:flex-wrap ds:items-center ds:gap-x-2 ds:gap-y-1">
-            {title !== undefined && (
-              <Heading
-                id={titleId}
-                dir="auto"
-                className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold ds:wrap-anywhere"
-              >
-                {title}
-              </Heading>
-            )}
-            {showBadge && <ReviewBadge status={reviewStatus} messages={messages} />}
-          </div>
+        {title !== undefined || description !== undefined ? (
+          <HeaderSlot>{header}</HeaderSlot>
+        ) : (
+          header
         )}
-        {description !== undefined && (
-          <p dir="auto" className="ds:m-0 ds:text-sm ds:wrap-anywhere">
-            {description}
-          </p>
-        )}
+        {customHeader && badge && <div>{badge}</div>}
         {format === "markdown" ? (
           <div dir="auto" className="ds:text-sm">
             <MarkdownContent content={body} variant="headingsAsParagraph" target={target} />

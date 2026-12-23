@@ -30,6 +30,7 @@ import {
   useRangeRequest,
   type VirtualWindow,
 } from "./virtual-rows.ts";
+import { useRowActivation } from "./row-click.ts";
 
 // The header never leaves the view, but it sits inside the scroll padding, so focusing one of its
 // buttons would make the browser scroll to get it out: the padding goes while such a button has the
@@ -179,6 +180,7 @@ type EntryViewProps = Pick<
   | "allColumns"
   | "detail"
   | "domId"
+  | "blockId"
 >;
 
 /** One entry of the list: a group heading, a data row (loaded, failed or pending), or the open row's detail. */
@@ -194,6 +196,7 @@ function EntryView({
 }) {
   const { source, columns, format, messages, frozen, rowHeight, list, formats, groupBy, detail } =
     props;
+  const rowActivation = useRowActivation(props.blockId);
   const entry = list.at(entryIndex);
   const rowIndex = virtual ? entryIndex + 2 : undefined; // aria-rowindex: the header row is 1
   if (entry.kind === "heading")
@@ -227,6 +230,7 @@ function EntryView({
     const opened = detail?.openIndex === entry.dataIndex;
     return (
       <DataRow
+        activate={rowActivation?.(state.row, entry.dataIndex)}
         row={state.row}
         columns={columns}
         format={format}

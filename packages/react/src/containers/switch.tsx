@@ -56,6 +56,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
     tier: ctx.tier,
     isStatic,
     props,
+    values: ctx.state.filters,
     stateId: ctx.state.switch[block.id],
   });
   if (!output || output.plan.cells.length === 0) return null;

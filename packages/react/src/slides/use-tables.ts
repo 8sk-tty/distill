@@ -33,11 +33,13 @@ function tablesOf(root: BlockNode, selection: Readonly<Record<string, string>>):
 export function useSlideTables(
   ctx: RenderContextValue,
   internals: RendererInternals,
+  /** The tree the deck shows; undefined when it shows nothing, and then nothing is requested. */
+  shown: BlockNode | undefined,
 ): { settled: boolean; facts: ReadonlyMap<string, TableFacts>; unread: ReadonlySet<string> } {
   const { document, state, messages } = ctx;
   const urlAccess = useContext(UrlAccessContext);
   const fetched: { node: OkBlockNode; request: DataRequest }[] = [];
-  for (const node of tablesOf(document.root, state.switch)) {
+  for (const node of shown ? tablesOf(shown, state.switch) : []) {
     const { resolverKeys, cursorResolverKeys } = internals;
     if (detectMissingResolver(document, node.block, resolverKeys, cursorResolverKeys)) continue;
     // A `url` table that may not be fetched stays "loading" for good: the deck must not wait for it.
