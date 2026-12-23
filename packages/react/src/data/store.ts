@@ -6,8 +6,13 @@
 //   at call time, so replacing them never refetches (R1).
 // - A CONSUMER is one mounted `useDataset` subscription of a block. Demand is tracked per
 //   consumer: its window (pages of the last `ensureRange`). Requests and cached pages are shared
-//   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort, filters, paging mode: cursor or page), so a
-//   sort or filter change is a new consumer in another group and the old requests are aborted.
+//   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort, filters, paging mode: cursor or page,
+//   page size), so a sort or filter change is a new consumer in another group and the old requests are aborted.
+// - The page size belongs to the consumer and so to its group (m5.md 3.5): a "full" consumer of a slides
+//   table (`request.slides`) on a page dataset asks for `completePageSize(maxRows)` rows a request: its
+//   maxRows rows in one request up to MAX_REQUEST_PAGE_SIZE, further pages of that size above it;
+//   everyone else, the report page preview ("full" too), cursor datasets and the CSV export included,
+//   asks for REF_PAGE_SIZE.
 // - A request is aborted only when no consumer still needs its page. Eviction keeps the UNION of
 //   every consumer's window +- KEPT_PAGES_AROUND and runs only inside `ensureRange`.
 // - Subscribing attaches a consumer (this is what `useSyncExternalStore` calls in an effect).
@@ -39,7 +44,12 @@ import {
   type Row,
   type Transform,
 } from "@8sk-tty/distill-schema";
-import { KEPT_PAGES_AROUND, MAX_CURSOR_LENGTH, REF_PAGE_SIZE } from "../internal/constants.ts";
+import {
+  completePageSize,
+  KEPT_PAGES_AROUND,
+  MAX_CURSOR_LENGTH,
+  REF_PAGE_SIZE,
+} from "../internal/constants.ts";
 import {
   filtersKey,
   type CollectRows,
@@ -178,6 +188,8 @@ interface Group {
   key: string;
   kind: ConsumerKind;
   sourceKey: string;
+  /** Rows per page: what every resolver query of the group asks for, and what its pages are judged by. */
+  pageSize: number;
   /** The effective order (the consumers' `orderBy`: group prefix, then the user sort). */
   sort: SortSpec[];
   filters: ResolvedFilter[];
@@ -200,14 +212,17 @@ const PENDING: RowState = { state: "pending" };
  * A page longer than pageSize is cut (a naive resolver may ignore paging); a row that is not a
  * plain object makes the whole page fail. Nothing downstream re-validates the shape.
  */
-function normalizeResult(result: unknown): { rows: Row[]; total: number } | Error {
+function normalizeResult(
+  result: unknown,
+  pageSize: number,
+): { rows: Row[]; total: number } | Error {
   if (typeof result !== "object" || result === null)
     return new Error("The resolver returned no result object ({ rows, total } is required)");
   const { rows, total } = result as { rows?: unknown; total?: unknown };
   if (!Array.isArray(rows)) return new Error("The resolver result has no rows array");
   if (typeof total !== "number" || !Number.isFinite(total) || total < 0)
     return new Error("The resolver result has no valid total (a finite number >= 0)");
-  const page: unknown[] = rows.length > REF_PAGE_SIZE ? rows.slice(0, REF_PAGE_SIZE) : rows;
+  const page: unknown[] = rows.length > pageSize ? rows.slice(0, pageSize) : rows;
   for (let i = 0; i < page.length; i++) {
     const row = page[i];
     if (typeof row !== "object" || row === null || Array.isArray(row))
@@ -309,17 +324,17 @@ const totalIsExact = (g: Group): boolean => g.cursor === undefined || cursorTota
 const bound = (v: number, fallback: number) =>
   Number.isFinite(v) ? Math.min(Math.max(v, 0), Number.MAX_SAFE_INTEGER) : fallback;
 
-function pageOf(index: number): number {
-  return Math.floor(index / REF_PAGE_SIZE);
+function pageOf(index: number, pageSize: number): number {
+  return Math.floor(index / pageSize);
 }
 
-function pageCount(total: number): number {
-  return Math.ceil(total / REF_PAGE_SIZE);
+function pageCount(total: number, pageSize: number): number {
+  return Math.ceil(total / pageSize);
 }
 
 /** The group a consumer shares requests and pages in. */
 function groupKey(c: Consumer, sourceKey: string, cursor: boolean): string {
-  return `${c.kind}\u0000${sourceKey}\u0000${sortKey(c.orderBy)}\u0000${c.filterKey}\u0000${cursor ? "cursor" : "page"}`;
+  return `${c.kind}\u0000${sourceKey}\u0000${sortKey(c.orderBy)}\u0000${c.filterKey}\u0000${cursor ? "cursor" : "page"}\u0000${c.pageSize}`;
 }
 
 class Consumer implements DatasetConsumer {
@@ -339,6 +354,8 @@ class Consumer implements DatasetConsumer {
   readonly transform: Transform | undefined;
   readonly transformKey: string;
   readonly maxRows: number;
+  /** Rows per resolver page (see the file header). */
+  readonly pageSize: number;
   readonly setSortFn: (sort: SortSpec[]) => void;
   purpose: Purpose;
   /** Pages of the last ensureRange; null = never asked (page 0 is implied). */
@@ -363,6 +380,7 @@ class Consumer implements DatasetConsumer {
   constructor(
     private readonly store: Store,
     request: DataRequest,
+    cursor: boolean,
   ) {
     this.kind = consumerKind(request.purpose, request.complete);
     this.blockId = request.blockId;
@@ -375,6 +393,8 @@ class Consumer implements DatasetConsumer {
       request.transform === undefined ? undefined : structuredClone(request.transform);
     this.transformKey = transformKey(this.transform);
     this.maxRows = normalizeMaxRows(request.maxRows);
+    const whole = this.kind === "full" && request.slides === true && !cursor;
+    this.pageSize = whole ? completePageSize(this.maxRows) : REF_PAGE_SIZE;
     this.purpose = request.purpose;
     const setSort = request.setSort;
     this.setSortFn = (s) => setSort(s);
@@ -516,7 +536,8 @@ class Store implements DataStore {
   }
 
   createConsumer(request: DataRequest): DatasetConsumer {
-    return new Consumer(this, request);
+    const ds = this.dataset(request.datasetKey);
+    return new Consumer(this, request, ds?.type === "ref" && ds.cursor);
   }
 
   setOptions(options: DataStoreOptions): void {
@@ -625,6 +646,7 @@ class Store implements DataStore {
         };
         const result = normalizeResult(
           await Promise.race([aborted, (async () => resolver(query))()]),
+          REF_PAGE_SIZE,
         );
         if (result instanceof Error) throw result;
         const { total } = result;
@@ -812,6 +834,7 @@ class Store implements DataStore {
         key,
         kind: c.kind,
         sourceKey,
+        pageSize: c.pageSize,
         sort: c.orderBy,
         filters: c.filters,
         entries: new Map(),
@@ -917,7 +940,7 @@ class Store implements DataStore {
   private windowIn(g: Group, c: Consumer): { first: number; last: number } {
     const w = c.windowPages();
     if (g.total === undefined || g.total <= 0) return w;
-    const lastPage = pageCount(g.total) - 1;
+    const lastPage = pageCount(g.total, g.pageSize) - 1;
     return { first: Math.min(w.first, lastPage), last: Math.min(w.last, lastPage) };
   }
 
@@ -941,7 +964,7 @@ class Store implements DataStore {
   /** Rows a print consumer needs: pages 0 .. count-1 (page 0 is always needed for the total). */
   private printPages(c: Consumer, total: number | undefined): number {
     if (total === undefined || c.maxRows <= 0) return 0;
-    return pageCount(Math.min(c.maxRows, total));
+    return pageCount(Math.min(c.maxRows, total), c.pageSize);
   }
 
   private wanted(g: Group): number[] {
@@ -960,7 +983,7 @@ class Store implements DataStore {
     }
     if (out.size === 0) return [];
     if (g.total === undefined) return [0]; // the first page tells the total; others follow
-    const count = pageCount(g.total);
+    const count = pageCount(g.total, g.pageSize);
     const pages = [...out].filter((p) => p >= 0 && p < count).sort((a, b) => a - b);
     return g.cursor ? this.reachable(g, g.cursor, pages) : pages;
   }
@@ -1013,7 +1036,7 @@ class Store implements DataStore {
   /** A loaded page with fewer rows than the CURRENT total allows (the total grew after it loaded). */
   private isShort(g: Group, page: number, e: PageEntry): boolean {
     if (e.status !== "loaded" || !e.rows || g.total === undefined || g.cursor) return false;
-    return e.rows.length < Math.max(0, Math.min(REF_PAGE_SIZE, g.total - page * REF_PAGE_SIZE));
+    return e.rows.length < Math.max(0, Math.min(g.pageSize, g.total - page * g.pageSize));
   }
 
   private needsRows(g: Group, page: number): boolean {
@@ -1095,7 +1118,7 @@ class Store implements DataStore {
     const query: ResolverQuery = {
       sourceKey: g.sourceKey,
       page,
-      pageSize: REF_PAGE_SIZE,
+      pageSize: g.pageSize,
       ...(g.sort.length > 0 ? { sort: g.sort.map((s) => ({ ...s })) } : {}),
       purpose: g.kind === "print" ? "print" : "screen",
       ...(g.filters.length > 0 ? { filters: structuredClone(g.filters) } : {}),
@@ -1205,14 +1228,14 @@ class Store implements DataStore {
 
   private onResult(g: Group, page: number, entry: PageEntry, result: ResolverResult): void {
     if (!this.isCurrent(g, page, entry)) return; // stale (aborted, evicted, group gone): dropped
-    const parsed = normalizeResult(result);
+    const parsed = normalizeResult(result, g.pageSize);
     if (parsed instanceof Error) {
       this.onFailure(g, page, entry, parsed);
       return;
     }
     // A short page (fewer rows than the announced total allows) is decided here, once, as a
     // failed page: the existing retry paths refetch it.
-    const expected = Math.max(0, Math.min(REF_PAGE_SIZE, parsed.total - page * REF_PAGE_SIZE));
+    const expected = Math.max(0, Math.min(g.pageSize, parsed.total - page * g.pageSize));
     if (parsed.rows.length < expected) {
       this.onFailure(
         g,
@@ -1342,11 +1365,11 @@ class Store implements DataStore {
       s + 1,
       Math.ceil(bound(end, end === Number.POSITIVE_INFINITY ? Number.MAX_SAFE_INTEGER : s + 1)),
     );
-    let first = pageOf(s);
-    let last = Math.min(pageOf(e - 1), first + MAX_RANGE_PAGES - 1);
+    let first = pageOf(s, c.pageSize);
+    let last = Math.min(pageOf(e - 1, c.pageSize), first + MAX_RANGE_PAGES - 1);
     const g = this.liveGroup(c);
     if (g?.total !== undefined && g.total > 0) {
-      const lastPage = pageCount(g.total) - 1;
+      const lastPage = pageCount(g.total, g.pageSize) - 1;
       last = Math.min(last, lastPage);
       first = Math.min(first, last);
     }
@@ -1408,17 +1431,17 @@ class Store implements DataStore {
     const g = this.liveGroup(c) ?? this.groupOf(c);
     if (!g || !Number.isInteger(index) || index < 0) return PENDING;
     if (g.total !== undefined && index >= g.total) return PENDING;
-    let entry = g.entries.get(pageOf(index));
+    let entry = g.entries.get(pageOf(index, g.pageSize));
     // Past a failed tail nothing can be asked (the cursor of the next page was never read): those rows
     // are failed too, so the table shows the retry button instead of loading rows forever.
-    if (!entry && g.cursor && pageOf(index) > g.cursor.starts.length - 1) {
+    if (!entry && g.cursor && pageOf(index, g.pageSize) > g.cursor.starts.length - 1) {
       const tail = g.entries.get(g.cursor.starts.length - 1);
       if (tail?.status === "failed") entry = tail;
     }
     if (!entry || entry.status === "loading") return PENDING;
     if (entry.status === "failed")
       return (entry.failedState ??= { state: "failed", error: entry.error });
-    const offset = index - pageOf(index) * REF_PAGE_SIZE;
+    const offset = index - pageOf(index, g.pageSize) * g.pageSize;
     const row = entry.rows?.[offset];
     // Short pages fail at ingestion; this only covers a total that grew after the page loaded.
     if (!row)
@@ -1587,7 +1610,7 @@ class Store implements DataStore {
       for (let page = 0; rows.length < cap; page++) {
         const e = g.entries.get(page);
         if (e?.status !== "loaded" || !e.rows) break;
-        const allowed = Math.max(0, Math.min(REF_PAGE_SIZE, total - page * REF_PAGE_SIZE));
+        const allowed = Math.max(0, Math.min(g.pageSize, total - page * g.pageSize));
         const n = Math.min(e.rows.length, allowed);
         for (let i = 0; i < n && rows.length < cap; i++) rows.push(e.rows[i] as Row);
         if (n < allowed) break; // a hole: stop at the first missing row
@@ -1636,7 +1659,7 @@ class Store implements DataStore {
         : loading;
     if (total === 0) return { ...loading, status: "empty" };
     const need = Math.min(limit, total);
-    const count = need <= 0 ? 0 : pageCount(need);
+    const count = need <= 0 ? 0 : pageCount(need, g.pageSize);
     for (let page = 0; page < count; page++) {
       const e = g.entries.get(page);
       if (e?.status === "failed") return { ...loading, status: "error", total, error: e.error };

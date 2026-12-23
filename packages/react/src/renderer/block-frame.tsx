@@ -187,6 +187,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     state: ctx.state,
     setSort: ctx.setSort,
     completeTables: internals.completeTables,
+    slides: ctx.mode === "slides",
   });
   const data = useDataset(request);
 

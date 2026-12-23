@@ -41,6 +41,8 @@ export function buildDataRequest(input: {
   setSort(blockId: string, sort: SortSpec[]): void;
   /** Tables ask for every row up to `print.maxRows` (`DataRequest.complete`): slides. */
   completeTables?: boolean | undefined;
+  /** The tables are slides tables (`DataRequest.slides`); the page preview also completes, without it. */
+  slides?: boolean | undefined;
 }): DataRequest | undefined {
   const b = input.node.block;
   if (b.dataset === undefined) return undefined;
@@ -61,6 +63,7 @@ export function buildDataRequest(input: {
   };
   // Optional fields are set only when they matter, so a v0.2 request keeps its exact shape.
   if (input.completeTables && b.type === "table") request.complete = true;
+  if (input.slides && b.type === "table") request.slides = true;
   if (prefix.length > 0) request.sortPrefix = prefix;
   if (ds?.type === "ref" && ds.paging === "cursor") request.cursor = true;
   // transform is for inline datasets only; ref / url blocks ignore it (resolveEffectiveSort too)

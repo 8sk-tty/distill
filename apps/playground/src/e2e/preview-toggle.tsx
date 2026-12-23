@@ -8,7 +8,12 @@ import { createRoot } from "react-dom/client";
 
 declare global {
   interface Window {
-    previewToggle: { set(on: boolean): void; ready: { errors: number }[] };
+    previewToggle: {
+      set(on: boolean): void;
+      ready: { errors: number }[];
+      /** The pageSize of every resolver call. */
+      pageSizes: number[];
+    };
   }
 }
 
@@ -31,6 +36,7 @@ const document_ = {
 
 const resolvers: Record<string, Resolver> = {
   orders: async ({ page, pageSize }) => {
+    window.previewToggle.pageSizes.push(pageSize);
     if (page > 0) throw new Error("only the first page can be read");
     return {
       rows: Array.from({ length: pageSize }, (_, i) => ({ name: `Row ${i + 1}` })),
@@ -39,7 +45,7 @@ const resolvers: Record<string, Resolver> = {
   },
 };
 
-window.previewToggle = { set: () => {}, ready: [] };
+window.previewToggle = { set: () => {}, ready: [], pageSizes: [] };
 
 function App() {
   const [preview, setPreview] = useState(false);

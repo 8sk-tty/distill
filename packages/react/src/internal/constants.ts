@@ -3,6 +3,17 @@
  * the 100k-row e2e (T2.5) share them.
  */
 export const REF_PAGE_SIZE = 100;
+/** Most rows one request of a slides table asks for (m5.md 3.5); the rest comes in further pages. */
+export const MAX_REQUEST_PAGE_SIZE = 500;
+/**
+ * The page size of a slides table's `complete` request on screen with this `maxRows`: maxRows up to the cap, so a
+ * document cannot make one request unbounded. REF_PAGE_SIZE when maxRows is 0 or not finite.
+ */
+export function completePageSize(maxRows: number): number {
+  return Number.isFinite(maxRows) && maxRows > 0
+    ? Math.min(maxRows, MAX_REQUEST_PAGE_SIZE)
+    : REF_PAGE_SIZE;
+}
 /** Pages kept on each side of the visible range; farther pages are evicted. */
 export const KEPT_PAGES_AROUND = 2;
 /** Fixed row height of the screen table (rows never wrap). */
