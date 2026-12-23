@@ -397,7 +397,9 @@ function sanitizeRepeat(
       const hidden: unknown = entry.hiddenSeries;
       if (hidden !== undefined) {
         const list = Array.isArray(hidden) ? hidden : [];
-        const fit = list.filter((v): v is string => typeof v === "string" && (names?.has(v) ?? true));
+        const fit = list.filter(
+          (v): v is string => typeof v === "string" && (names?.has(v) ?? true),
+        );
         if (!Array.isArray(hidden) || fit.length !== list.length) {
           diagnostics.push(
             stateDiagnostic(

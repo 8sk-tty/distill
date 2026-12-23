@@ -36,13 +36,7 @@ export function Repeat({
   if (block.type !== "repeat" || expansion === undefined || expansion === "pending") return null;
   const replicas = range ? expansion.replicas.slice(...range) : expansion.replicas;
   return replicas.map((replica) => (
-    <ReplicaProvider
-      key={replica.n}
-      repeat={node}
-      replica={replica}
-      by={block.props.by}
-      ids={ids}
-    >
+    <ReplicaProvider key={replica.n} repeat={node} replica={replica} by={block.props.by} ids={ids}>
       {(template) => renderReplica(template, width)}
     </ReplicaProvider>
   ));

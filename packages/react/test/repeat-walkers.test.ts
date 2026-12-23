@@ -40,25 +40,28 @@ const repeatOf = (template: Raw, props: Raw = {}): Raw => ({
 
 const registered = defineSchemaBlock({ name: "n", props: z.unknown() });
 const doc = (children: Raw[]) =>
-  parseDocument({
-    version: "1",
-    meta: { title: "Deck" },
-    datasets: {
-      d: {
-        type: "inline",
-        columns: [
-          { key: "region", label: "Region", type: "string" },
-          { key: "month", label: "Month", type: "string" },
-          { key: "sales", label: "Sales", type: "number" },
-        ],
-        rows: [
-          { region: "East", month: "m1", sales: 1 },
-          { region: "West", month: "m1", sales: 2 },
-        ],
+  parseDocument(
+    {
+      version: "1",
+      meta: { title: "Deck" },
+      datasets: {
+        d: {
+          type: "inline",
+          columns: [
+            { key: "region", label: "Region", type: "string" },
+            { key: "month", label: "Month", type: "string" },
+            { key: "sales", label: "Sales", type: "number" },
+          ],
+          rows: [
+            { region: "East", month: "m1", sales: 1 },
+            { region: "West", month: "m1", sales: 2 },
+          ],
+        },
       },
+      root: { id: "root", type: "grid", children },
     },
-    root: { id: "root", type: "grid", children },
-  }, { blocks: [registered] });
+    { blocks: [registered] },
+  );
 const tree = (template: Raw = chart) =>
   doc([section("s1", [repeatOf(template)]), section("s2", [chart])]).root;
 const repeatNode = (template: Raw) => {

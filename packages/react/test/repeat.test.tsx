@@ -354,7 +354,7 @@ describe("the contracts for RP and CL", () => {
     const Ranged = defineBlock({
       name: "x:range",
       props: z.object({}),
-      component: () => {
+      component: function Block() {
         const { document } = useRenderContext();
         const node = document.root.status === "ok" ? document.root.children[1] : undefined;
         if (node?.status !== "ok") return null;
@@ -386,7 +386,7 @@ describe("the contracts for RP and CL", () => {
     const Reader = defineBlock({
       name: "x:probe",
       props: z.object({}),
-      component: () => {
+      component: function Block() {
         got.push(useRenderContext().showClaimWarnings);
         return null;
       },
@@ -410,7 +410,7 @@ describe("the contracts for RP and CL", () => {
     const Reporter = defineBlock({
       name: "x:probe",
       props: z.object({}),
-      component: () => {
+      component: function Block() {
         const { report } = useRenderContext();
         useEffect(() => report(claim), [report]);
         return null;
@@ -437,7 +437,7 @@ describe("the contracts for RP and CL", () => {
     const Reader = defineBlock({
       name: "x:probe",
       props: z.object({}),
-      component: () => {
+      component: function Block() {
         got.push(useFetchedRows("u"));
         return null;
       },

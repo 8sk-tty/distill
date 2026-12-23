@@ -48,8 +48,10 @@ function hasIntrinsicWidth(node: BlockNode): boolean {
 }
 
 export function containsChart(node: BlockNode): boolean {
-  return node.status === "ok" &&
-    (drawnBlock(node.block).type === "chart" || node.children.some(containsChart));
+  return (
+    node.status === "ok" &&
+    (drawnBlock(node.block).type === "chart" || node.children.some(containsChart))
+  );
 }
 
 /** The printed width of a row's columns; `inherited` is what an outer stack left, when it narrowed this one. */

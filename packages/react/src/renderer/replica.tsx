@@ -8,11 +8,7 @@
  */
 import type { Block } from "@8sk-tty/distill-schema";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
-import {
-  replicaBlock,
-  type RepeatReplica,
-  replicaState,
-} from "@8sk-tty/distill-schema/internal";
+import { replicaBlock, type RepeatReplica, replicaState } from "@8sk-tty/distill-schema/internal";
 import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
 import { RenderContext, useRenderContext } from "./context.ts";
 

@@ -269,8 +269,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const waitingForMotion =
     decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
   // The replicas of a repeat never animate: many charts draw at once.
-  const animate =
-    !replica && shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
+  const animate = !replica && shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
 
   const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));
 

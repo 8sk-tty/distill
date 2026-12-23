@@ -87,8 +87,10 @@ function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
 
 /** Whether the block is, or holds, a custom block: its height may arrive after it mounts. */
 export function holdsCustom(node: BlockNode): boolean {
-  return node.status === "ok" &&
-    (drawnBlock(node.block).type === "custom" || node.children.some(holdsCustom));
+  return (
+    node.status === "ok" &&
+    (drawnBlock(node.block).type === "custom" || node.children.some(holdsCustom))
+  );
 }
 
 export function MeasureStage({
