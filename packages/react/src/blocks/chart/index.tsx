@@ -1,6 +1,7 @@
 // The chart block, the Renderer side of the adapter seam (docs/design/v1/m6.md 3.1): it decides what is drawn (series,
 // colours, marks, slices, formatting, size), draws the card, the figure, the legend and the notes, and hands the
-// drawing region to the first adapter that supports the chart type.
+// drawing region to the first adapter that supports the chart type. On screen it also offers the retry of a failed
+// `url` dataset and keeps the focus and the announcement across it (ui/retry-announcement.ts).
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { allColumnsOf } from "../../data/columns.ts";
@@ -10,8 +11,9 @@ import { InternalsContext } from "../../renderer/internals.ts";
 import { resolveRootTheme } from "../../theme/index.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import type { BlockComponentProps, RendererDiagnosticCode } from "../../types.ts";
-import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
+import { EmptySlot, ErrorSlot, LoadingSlot, RetryPressContext } from "../../ui/block-slots.tsx";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
+import { focusIsInside, useRetryAnnouncement } from "../../ui/retry-announcement.ts";
 import { presentText } from "../present-text.ts";
 import type {
   ChartAdapterProps,
@@ -354,6 +356,23 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const internals = useContext(InternalsContext);
   const themeInput = internals?.themeInput;
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  // Retry of a failed `url` dataset: on screen only (the print tree never asks again). `retried` keeps
+  // the announcement after the rows arrived and the state carries no `retry` any more.
+  const retry =
+    target === "screen" && data !== undefined && "retry" in data ? data.retry : undefined;
+  const [retried, setRetried] = useState(false);
+  const rootRef = useMemo(() => ({ current: host }), [host]);
+  const announcement = useRetryAnnouncement(rootRef, data, messages, {
+    retryable: retry !== undefined || retried,
+    // A slot's `retry` can be called by the host at any time: the focus moves only out of this block.
+    pressTakesFocus: focusIsInside,
+  });
+  const press =
+    announcement &&
+    (() => {
+      setRetried(true);
+      announcement.press();
+    });
   const series = (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => ({
     ...field,
     color: seriesColor(i, colorCount),
@@ -628,6 +647,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
         // no title: the Card around it already shows it
         message={decision.reason === "unsupported" ? messages.unsupportedBlock : messages.error}
         blockId={block.id}
+        onRetry={
+          decision.reason === "unsupported" || retry === undefined
+            ? undefined
+            : () => {
+                press?.();
+                retry();
+              }
+        }
       />
     );
     // an unsupported type is not a failed block: the error slot is for data
@@ -635,9 +662,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
       decision.reason === "unsupported" ? (
         fallback
       ) : (
-        <ErrorSlot retry={data !== undefined && "retry" in data ? data.retry : undefined}>
-          {fallback}
-        </ErrorSlot>
+        <RetryPressContext.Provider value={press}>
+          <ErrorSlot retry={retry}>{fallback}</ErrorSlot>
+        </RetryPressContext.Provider>
       );
   } else if (colorsFailed) {
     body = <Fallback kind="render-error" message={messages.error} blockId={block.id} />;
@@ -714,7 +741,17 @@ export function Chart(props: BlockComponentProps<unknown>) {
   }
 
   return (
-    <div ref={setHost} {...rootProps}>
+    <div
+      ref={setHost}
+      {...rootProps}
+      // Focused after a retry: the same keyboard ring as the controls. `ds:relative` holds the sr-only note.
+      className={
+        announcement
+          ? `${rootProps.className} ds:relative ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)`
+          : rootProps.className
+      }
+      onBlur={announcement?.onBlur}
+    >
       <Card title={presentText(block.title)} description={presentText(block.description)}>
         {body}
         {marked.status !== undefined && (
@@ -723,6 +760,11 @@ export function Chart(props: BlockComponentProps<unknown>) {
           </p>
         )}
       </Card>
+      {announcement && (
+        <span aria-live="polite" className="ds:sr-only">
+          {announcement.note}
+        </span>
+      )}
     </div>
   );
 }

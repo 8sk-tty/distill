@@ -1,0 +1,325 @@
+// A chart on a `url` dataset through the real DistillRenderer (m5.md 3.6, 3.4): the loading, empty and
+// error slots, and the retry of a failed one (the button, the focus and the announcement). Mounted on the
+// small DOM of fake-dom.ts; e2e/tests/chart-url-retry.spec.ts presses the button with a real keyboard.
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+import { getMessages } from "../src/i18n/index.ts";
+import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
+import type { DistillRendererProps, UrlResult } from "../src/types.ts";
+import { tick } from "./data-helpers.ts";
+import { FakeElement, installFakeDom, type FakeDom } from "./fake-dom.ts";
+
+let dom: FakeDom;
+let createRoot: typeof import("react-dom/client").createRoot;
+const roots: Root[] = [];
+
+/** What charts and the retry's focus handling read, beyond the fake DOM. */
+const LAYOUT: PropertyDescriptorMap = {
+  children: {
+    configurable: true,
+    get(this: FakeElement) {
+      return this.childNodes.filter((c) => c instanceof FakeElement);
+    },
+  },
+  options: {
+    configurable: true,
+    get(this: FakeElement) {
+      return this.find((el) => el.tagName === "OPTION");
+    },
+  },
+  offsetWidth: {
+    configurable: true,
+    get(this: FakeElement) {
+      return this.box.width;
+    },
+  },
+  getElementsByClassName: {
+    configurable: true,
+    value(this: FakeElement, name: string) {
+      return this.find((el) => (el.getAttribute("class") ?? "").split(" ").includes(name));
+    },
+  },
+  getClientRects: { configurable: true, value: () => [] },
+  getRootNode: {
+    configurable: true,
+    value(this: FakeElement) {
+      return this.ownerDocument;
+    },
+  },
+  contains: {
+    configurable: true,
+    value(this: FakeElement, node: FakeElement | null) {
+      for (let at = node; at; at = at.parentNode) if (at === this) return true;
+      return false;
+    },
+  },
+  focus: {
+    configurable: true,
+    value(this: FakeElement) {
+      this.ownerDocument!.activeElement = this;
+    },
+  },
+};
+
+beforeAll(async () => {
+  dom = installFakeDom();
+  Object.defineProperties(FakeElement.prototype, LAYOUT);
+  Object.assign(globalThis.ResizeObserver.prototype, { unobserve() {} });
+  Object.assign(globalThis, { CSS: { escape: (text: string) => text } });
+  createRoot = (await import("react-dom/client")).createRoot;
+});
+afterAll(() => {
+  for (const key of Object.keys(LAYOUT)) Reflect.deleteProperty(FakeElement.prototype, key);
+  Reflect.deleteProperty(globalThis, "CSS");
+  dom.restore();
+});
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+  dom.document.activeElement = null;
+});
+
+const { error: ERROR, loading: LOADING, empty: EMPTY, retry: RETRY } = getMessages("en");
+const ALLOWED = ["https://example.com/api/"];
+const ROWS = [{ region: "East", sales: 10 }];
+
+const sleep = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await tick(32);
+  });
+
+const chartDoc = {
+  version: "1",
+  meta: { title: "Url", locale: "en-US" },
+  datasets: {
+    api: {
+      type: "url",
+      url: "https://example.com/api/sales.json",
+      columns: [
+        { key: "region", label: "Region", type: "string" },
+        { key: "sales", label: "Sales", type: "number" },
+      ],
+    },
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      {
+        id: "chart",
+        type: "chart",
+        title: "Sales chart",
+        dataset: "api",
+        props: { chartType: "bar", x: "region", series: [{ field: "sales" }] },
+      },
+    ],
+  },
+};
+
+/** A `urlHandler` whose calls the test answers one by one. */
+function controlled() {
+  const calls: { resolve(value: UrlResult): void; reject(error: Error): void }[] = [];
+  const urlHandler = () =>
+    new Promise<UrlResult>((resolve, reject) => {
+      calls.push({ resolve, reject });
+    });
+  return { calls, urlHandler };
+}
+
+async function mount(props: Partial<DistillRendererProps>) {
+  const element = dom.document.createElement("div");
+  dom.document.body.appendChild(element);
+  const root = createRoot(element as unknown as Element);
+  roots.push(root);
+  await act(async () => {
+    root.render(<DistillRenderer document={chartDoc} allowedUrls={ALLOWED} {...props} />);
+    await tick(32);
+  });
+  await sleep(150);
+  const block = () => element.find((el) => el.getAttribute("data-distill-block") === "chart")[0]!;
+  const chart = () => block().find((el) => el.hasAttribute("data-distill-chart"))[0]!;
+  const buttons = (label: string) =>
+    block().find((el) => el.tagName === "BUTTON" && el.textContent === label);
+  const live = () =>
+    block().find(
+      (el) =>
+        el.tagName === "SPAN" &&
+        el.getAttribute("aria-live") === "polite" &&
+        el.getAttribute("class") === "ds:sr-only",
+    );
+  const drawn = () => block().find((el) => (el.getAttribute("class") ?? "").includes("recharts"));
+  return { element, block, chart, buttons, live, drawn, text: () => block().textContent };
+}
+
+async function click(button: FakeElement) {
+  const props = Object.entries(button).find(([key]) => key.startsWith("__reactProps"))![1] as {
+    onClick(): void;
+  };
+  await act(async () => {
+    props.onClick();
+    await tick(32);
+  });
+  await sleep(50);
+}
+
+async function answer(run: () => void) {
+  await act(async () => {
+    run();
+    await tick(32);
+  });
+  await sleep(150);
+}
+
+describe("retry of a chart whose url dataset failed", () => {
+  test("loading, failed, retried and ready; the focus stays in the chart and the result is said", async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler });
+    expect(view.buttons(RETRY)).toHaveLength(0);
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    expect(view.text()).toContain(ERROR);
+    const [button] = view.buttons(RETRY);
+    expect(button).toBeDefined();
+
+    (button as unknown as HTMLElement).focus();
+    await click(button!);
+    expect(api.calls).toHaveLength(2);
+    expect(view.buttons(RETRY)).toHaveLength(0);
+    expect(dom.document.activeElement === view.chart()).toBe(true);
+    expect(view.chart().getAttribute("tabindex")).toBe("-1");
+    expect(view.live().map((el) => el.textContent)).toEqual([LOADING]);
+
+    await answer(() => api.calls[1]!.resolve({ rows: ROWS }));
+    expect(view.drawn()).not.toHaveLength(0);
+    expect(view.live().map((el) => el.textContent)).toEqual([""]);
+  });
+
+  test("a retry that fails again brings the button back, usable", async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    await click(view.buttons(RETRY)[0]!);
+    await answer(() => api.calls[1]!.reject(new Error("boom")));
+    expect(view.live().map((el) => el.textContent)).toEqual([ERROR]);
+    await click(view.buttons(RETRY)[0]!);
+    expect(api.calls).toHaveLength(3);
+    await answer(() => api.calls[2]!.resolve({ rows: ROWS }));
+    expect(view.drawn()).not.toHaveLength(0);
+  });
+
+  test("the focus is left alone when it was not in the block", async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    for (const elsewhere of [dom.document.body, dom.document.documentElement]) {
+      (elsewhere as unknown as HTMLElement).focus();
+      await click(view.buttons(RETRY)[0]!);
+      expect(dom.document.activeElement === elsewhere).toBe(true);
+      expect(view.chart().hasAttribute("tabindex")).toBe(false);
+      await answer(() => api.calls.at(-1)!.reject(new Error("boom")));
+    }
+  });
+
+  test("the retry a custom blockError slot calls is announced and keeps the focus in the chart", async () => {
+    const api = controlled();
+    let retry: (() => void) | undefined;
+    const view = await mount({
+      urlHandler: api.urlHandler,
+      slots: {
+        blockError: (error) => {
+          retry = error.retry;
+          return (
+            <button type="button" onClick={error.retry}>
+              again
+            </button>
+          );
+        },
+      },
+    });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    expect(typeof retry).toBe("function");
+    const [button] = view.buttons("again");
+    (button as unknown as HTMLElement).focus();
+    await click(button!);
+    expect(api.calls).toHaveLength(2);
+    expect(dom.document.activeElement === view.chart()).toBe(true);
+    expect(view.live().map((el) => el.textContent)).toEqual([LOADING]);
+    await answer(() => api.calls[1]!.reject(new Error("boom")));
+    expect(view.live().map((el) => el.textContent)).toEqual([ERROR]);
+    expect(view.buttons("again")).toHaveLength(1);
+    await click(view.buttons("again")[0]!);
+    expect(api.calls).toHaveLength(3);
+  });
+
+  test("the print tree has no retry button", async () => {
+    const view = await mount({
+      target: "print",
+      urlHandler: () => Promise.reject(new Error("boom")),
+    });
+    await sleep(300);
+    expect(view.element.textContent).toContain(ERROR);
+    expect(
+      view.element.find((el) => el.tagName === "BUTTON" && el.textContent === RETRY).length,
+    ).toBe(0);
+  });
+
+  test("the pages of the page preview have no retry button", async () => {
+    const view = await mount({
+      mode: "report",
+      pagePreview: true,
+      urlHandler: () => Promise.reject(new Error("boom")),
+    });
+    await sleep(300);
+    const [pages] = view.element.find((el) => el.hasAttribute("data-distill-preview-content"));
+    expect(pages?.textContent).toContain(ERROR);
+    expect(pages!.find((el) => el.tagName === "BUTTON" && el.textContent === RETRY).length).toBe(0);
+  });
+});
+
+describe("the state slots of a chart on a url dataset", () => {
+  const slots: DistillRendererProps["slots"] = {
+    blockLoading: () => <p>host loading</p>,
+    blockEmpty: () => <p>host empty</p>,
+    blockError: ({ children }) => (
+      <div>
+        host error
+        {children}
+      </div>
+    ),
+  };
+
+  test("loading, then ready", async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler, slots });
+    expect(view.text()).toContain("host loading");
+    await answer(() => api.calls[0]!.resolve({ rows: ROWS }));
+    expect(view.text()).not.toContain("host loading");
+    expect(view.drawn()).not.toHaveLength(0);
+  });
+
+  test("loading, failed, retried with the button the error slot wraps, ready", async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler, slots });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    expect(view.text()).toContain("host error");
+    await click(view.buttons(RETRY)[0]!);
+    expect(api.calls).toHaveLength(2);
+    expect(view.text()).toContain("host loading");
+    expect(view.text()).not.toContain("host error");
+    await answer(() => api.calls[1]!.resolve({ rows: ROWS }));
+    expect(view.drawn()).not.toHaveLength(0);
+  });
+
+  test("an empty result", async () => {
+    const view = await mount({ urlHandler: async () => ({ rows: [] }), slots });
+    expect(view.text()).toContain("host empty");
+    expect(view.text()).not.toContain("host loading");
+    expect(view.text()).not.toContain("host error");
+  });
+
+  test("an empty result without slots says there is no data", async () => {
+    const view = await mount({ urlHandler: async () => ({ rows: [] }) });
+    expect(view.text()).toContain(EMPTY);
+    expect(view.buttons(RETRY)).toHaveLength(0);
+  });
+});
