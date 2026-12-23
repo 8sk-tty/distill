@@ -171,8 +171,10 @@ function InlineExport({
 type Arrived = { data: InlineDatasetState; columns: readonly Column[] };
 
 /**
- * The button of a `url` table on screen. One component for the loading and the loaded table, so that
- * an export asked for while the rows load is kept: the file is made once they arrive.
+ * The button of a `url` table. One component for the loading and the loaded table, on screen and on
+ * paper (the Ctrl+P snapshot), so that an export asked for while the rows load is kept: the file is
+ * made once they arrive, from the screen rows (print rows may be cut at `print.maxRows`). On paper it
+ * draws nothing.
  */
 function UrlExport({
   context,
@@ -180,12 +182,14 @@ function UrlExport({
   columns,
   messages,
   data,
+  onPaper,
 }: {
   context: RenderContextValue;
   block: TableBlockOf;
   columns: readonly Column[];
   messages: Messages;
-  data: InlineDatasetState | RefDatasetState;
+  data: DatasetState;
+  onPaper: boolean;
 }) {
   const rows = data.kind === "inline" ? data.rows : null;
   const [waiting, setWaiting] = useState(false);
@@ -227,6 +231,7 @@ function UrlExport({
     setHeld((previous) => ({ rows: exported, outcome, attempt: (previous?.attempt ?? 0) + 1 }));
   }
 
+  if (onPaper) return null;
   return (
     <ExportBar
       block={block}
@@ -395,12 +400,13 @@ export function TableToolbar({
   // Not `useRenderContext()`: without a renderer there is simply no export.
   const context = useContext(RenderContext);
   // The developer turns export on (`csvExport`); a document can only turn it off.
-  if (context?.csvExport !== true || block.props?.csv === false || target !== "screen") {
-    return null;
-  }
+  if (context?.csvExport !== true || block.props?.csv === false) return null;
   const source = block.dataset === undefined ? undefined : context.document.datasets[block.dataset];
+  // Before the check for paper: a `url` export that waits for its rows outlives the print snapshot.
+  // (A slide table has no button until its rows are there; `SlideExport` draws it then.)
   if (
-    (data?.kind === "inline" || data?.kind === "ref") &&
+    data !== undefined &&
+    !(context.mode === "slides" && data.kind === "print") &&
     source?.status === "ok" &&
     source.dataset.type === "url"
   ) {
@@ -412,9 +418,11 @@ export function TableToolbar({
         columns={columns}
         messages={messages}
         data={data}
+        onPaper={target !== "screen" || data.kind === "print"}
       />
     );
   }
+  if (target !== "screen") return null;
   if (data?.kind === "inline") {
     return (
       <InlineExport
