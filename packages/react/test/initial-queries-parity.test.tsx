@@ -128,6 +128,7 @@ const listed = (document: Doc, mode: Mode, state?: Partial<DistillState>) =>
     .sort();
 
 describe("every sample", () => {
+  // `clean/m6-repeat` and `clean/m6-repeat-ref` are skipped as pending until task RP draws a repeat.
   const samples = Object.entries(manifest)
     .filter(([category]) => category !== "props")
     .flatMap(([category, entries]) => Object.keys(entries).map((name) => `${category}/${name}`))
