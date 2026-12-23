@@ -13,7 +13,7 @@ import {
 import { sectionNumbers } from "../containers/section-numbering.ts";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
-import { useRenderContext } from "../renderer/context.ts";
+import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import type { RenderContextValue } from "../internal/contracts.ts";
 import { useInternals } from "../renderer/internals.ts";
 import { currentSlide, SlidesControllerContext } from "../renderer/slides-controller.ts";
@@ -24,6 +24,7 @@ import { applyLate, newKept } from "./late.ts";
 import { holdsCustom, MeasureStage, type MeasureRequest } from "./measure.tsx";
 import { PrepareChartColors } from "./prepare-chart-colors.tsx";
 import { clampSlide, planSlides, rebase, type SlidePlan } from "./plan/index.ts";
+import { hiddenPaths, shownTree } from "./plan/shown.ts";
 import { SlidePrintPage, SlidesPrintMount } from "./print/index.tsx";
 import { Scaled } from "./scaled.tsx";
 import { followTarget, type LateFollow } from "./follow-slide.ts";
@@ -85,6 +86,7 @@ function stateRead(node: BlockNode, state: RenderContextValue["state"]): unknown
   if (node.status !== "ok") return [];
   const { id } = node.block;
   return [
+    node.path,
     "dataset" in node.block ? state.filters : undefined,
     id === undefined ? undefined : [state.switch[id], state.sort[id], state.hiddenSeries?.[id]],
     ...node.children.map((child) => stateRead(child, state)),
@@ -118,12 +120,27 @@ function focusIn(deck: Element | null): Element | undefined {
 }
 
 export function SlidesDeck(): ReactNode {
-  const ctx = useRenderContext();
+  const outer = useRenderContext();
+  // The deck and all it draws see the document without the blocks `when` hides (m5.md 3.2), so tables,
+  // plan, numbers and notes agree. With the root hidden there is no tree to narrow to: nothing is requested, planned or drawn.
+  const visibleRoot = shownTree(outer.document.root, outer.state.filters);
+  const hidden = hiddenPaths(outer.document.root, outer.state.filters);
+  const narrowed = useMemo(
+    () =>
+      visibleRoot === undefined || visibleRoot === outer.document.root
+        ? outer.document
+        : { ...outer.document, root: visibleRoot },
+    [outer.document, visibleRoot],
+  );
+  const ctx = useMemo(
+    () => (narrowed === outer.document ? outer : { ...outer, document: narrowed }),
+    [outer, narrowed],
+  );
   const internals = useInternals();
   const controller = useContext(SlidesControllerContext);
   const { document, mode, state, messages, target, tier, csvExport, report } = ctx;
   const { documentVersion, provisionalEdits } = internals;
-  const { settled, facts, unread } = useSlideTables(ctx, internals);
+  const { settled, facts, unread } = useSlideTables(ctx, internals, visibleRoot);
   const fonts = useFontsEpoch();
 
   // Counts up when a late block turns out to have another height than the one planned with.
@@ -155,6 +172,8 @@ export function SlidesDeck(): ReactNode {
   const [stored, setStored] = useState<{
     inputs: object;
     version: number;
+    /** What `when` hid when this plan was made. */
+    hidden: ReadonlySet<string>;
     plan: SlidePlan;
     /** The tables that had not loaded when this plan was made. */
     unread: ReadonlySet<string>;
@@ -220,6 +239,8 @@ export function SlidesDeck(): ReactNode {
     const plan = planSlides({
       document,
       selection: state.switch,
+      // Already narrowed, except with the root hidden.
+      values: state.filters,
       tables: (id) => facts.get(id),
       ...(MEASURE_HEIGHTS
         ? {
@@ -244,6 +265,7 @@ export function SlidesDeck(): ReactNode {
     setStored({
       inputs,
       version: documentVersion,
+      hidden,
       plan: draft.plan,
       unread,
       late: draft.late,
@@ -269,14 +291,20 @@ export function SlidesDeck(): ReactNode {
   useReadinessHold("slides:plan", !ready || stored?.inputs !== inputs);
 
   // A stale plan stays mounted while its replacement is made (a table refetching after a sort, a
-  // failing resolver). After an edit was saved it is drawn over the blocks of the new document, so
-  // that the forms open on the slide live on; a document without its blocks drops it, and so does print,
-  // which has no forms and must not clip new text in an old layout.
-  const stale = stored !== undefined && stored.version !== documentVersion;
+  // failing resolver). After an edit was saved, or a filter hid blocks it draws, it is drawn over the
+  // current blocks without the hidden ones, so that the forms open on the slide live on; a document
+  // without its other blocks drops it, and so does print, which has no forms and must not clip new
+  // text in an old layout or show what is hidden.
+  const outdated = stored !== undefined && stored.version !== documentVersion;
+  const concealed = stored !== undefined && [...hidden].some((path) => !stored.hidden.has(path));
+  const stale = outdated || concealed;
   const plan = useMemo(() => {
     if (!stale) return stored?.plan;
-    return target === "print" ? undefined : rebase(stored.plan, document.root);
-  }, [stale, stored, document, target]);
+    if (target === "print" || visibleRoot === undefined) return undefined;
+    return rebase(stored!.plan, document.root, hidden);
+    // `hidden` changes only with what `visibleRoot` is made from.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [stale, stored, document, visibleRoot, target]);
   const count = plan?.slides.length ?? 0;
 
   // The renderer's ready timeout restarts with its generation, so the waits of all the measuring
@@ -386,50 +414,52 @@ export function SlidesDeck(): ReactNode {
   );
 
   return (
-    <div ref={root} data-distill-slides={count} aria-busy={plan === undefined || undefined}>
-      {draft && draft.missing.length > 0 && (
-        <MeasureStage
-          requests={draft.missing}
-          numbers={sectionNumbers(document.root, mode, "wide")}
-          deadline={deadline}
-          onMeasured={onMeasured}
-        />
-      )}
-      {stored?.version === documentVersion && (
-        <LateWatchers
-          // A batch still waiting for its frame goes with the heights it was for.
-          key={kept.current.epoch}
-          // Only blocks still read as they were: a watched block draws the current state.
-          requests={stored.late.filter(
-            (r) =>
-              kept.current.provisional.has(r.key) &&
-              r.key === `${r.width}:${blockReads(r.node, documentVersion, fonts, state)}`,
-          )}
-          numbers={sectionNumbers(document.root, mode, "wide")}
-          onBatch={onLate}
-        />
-      )}
-      <SlidesPrintMount planned={plan !== undefined} />
-      {target !== "print" && <PrepareChartColors />}
-      {plan === undefined && <Skeleton height={320} />}
-      {deck && (
-        <SlidesDeckContext.Provider value={deck}>
-          {target === "print" ? (
-            <SlidePrintPage>
-              {deck.plan.slides.map((_, i) => (
-                <Slide key={i} index={i} />
-              ))}
-            </SlidePrintPage>
-          ) : (
-            <>
-              <Scaled>
-                <Slide key={index} index={index} />
-              </Scaled>
-              <SlidesUi />
-            </>
-          )}
-        </SlidesDeckContext.Provider>
-      )}
-    </div>
+    <RenderContext.Provider value={ctx}>
+      <div ref={root} data-distill-slides={count} aria-busy={plan === undefined || undefined}>
+        {draft && draft.missing.length > 0 && (
+          <MeasureStage
+            requests={draft.missing}
+            numbers={sectionNumbers(document.root, mode, "wide")}
+            deadline={deadline}
+            onMeasured={onMeasured}
+          />
+        )}
+        {stored?.version === documentVersion && !concealed && (
+          <LateWatchers
+            // A batch still waiting for its frame goes with the heights it was for.
+            key={kept.current.epoch}
+            // Only blocks still read as they were: a watched block draws the current state.
+            requests={stored.late.filter(
+              (r) =>
+                kept.current.provisional.has(r.key) &&
+                r.key === `${r.width}:${blockReads(r.node, documentVersion, fonts, state)}`,
+            )}
+            numbers={sectionNumbers(document.root, mode, "wide")}
+            onBatch={onLate}
+          />
+        )}
+        <SlidesPrintMount planned={plan !== undefined} />
+        {target !== "print" && <PrepareChartColors />}
+        {plan === undefined && <Skeleton height={320} />}
+        {deck && (
+          <SlidesDeckContext.Provider value={deck}>
+            {target === "print" ? (
+              <SlidePrintPage>
+                {deck.plan.slides.map((_, i) => (
+                  <Slide key={i} index={i} />
+                ))}
+              </SlidePrintPage>
+            ) : (
+              <>
+                <Scaled>
+                  <Slide key={index} index={index} />
+                </Scaled>
+                <SlidesUi />
+              </>
+            )}
+          </SlidesDeckContext.Provider>
+        )}
+      </div>
+    </RenderContext.Provider>
   );
 }

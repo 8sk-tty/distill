@@ -293,3 +293,56 @@ describe("state the Renderer cleans up", () => {
     }
   }
 });
+
+describe("`when`", () => {
+  const when = (op: string, value?: string) => [{ filter: "f", op, ...(value && { value }) }];
+  // The first member of the group asks to be open but is hidden until the filter is set
+  const member = (dataset: string, extra: object = {}) => ({
+    id: `s-${dataset}`,
+    type: "section",
+    title: dataset,
+    props: { collapsible: true, defaultOpen: true, accordionGroup: "acc" },
+    children: [table(`in-${dataset}`, dataset)],
+    ...extra,
+  });
+  const keys = ["a", "b", "c", "d", "e", "g", "h"];
+  const document = {
+    version: "1",
+    meta: { title: "When" },
+    datasets: Object.fromEntries(keys.map((key) => [key, orders(key)])),
+    filters: [{ id: "f", type: "select", options: ["x", "other"], bindings: [] }],
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        table("when-set", "a", { when: when("set") }),
+        table("when-unset", "b", { when: when("unset") }),
+        table("when-value", "c", { when: when("eq", "x") }),
+        {
+          id: "sw",
+          type: "switch",
+          props: { control: "tabs", defaultValue: "first" },
+          children: [table("first", "d", { when: when("set") }), table("second", "e")],
+        },
+        member("g", { when: when("set") }),
+        member("h"),
+      ],
+    },
+  };
+  const cases: [string, Partial<DistillState> | undefined, string[]][] = [
+    ["unset", undefined, ["b", "e", "h"]],
+    ["set", { filters: { f: "other" } }, ["a", "d", "g"]],
+    ["a value", { filters: { f: "x" } }, ["a", "c", "d", "g"]],
+  ];
+  for (const mode of MODES) {
+    for (const [name, state, onDashboard] of cases) {
+      test(`${mode}, ${name}`, async () => {
+        const got = await rendered(document, mode, state);
+        // A report and a slides deck open every section and have their own switch rules
+        if (mode === "dashboard")
+          expect(got.map((key) => (JSON.parse(key) as string[])[0])).toEqual(onDashboard);
+        expect(got).toEqual(listed(document, mode, state));
+      });
+    }
+  }
+});

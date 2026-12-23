@@ -73,14 +73,22 @@ export function Section(
   const outer = useContext(SectionReactContext);
   const headingId = useId();
   const regionId = useId();
-  const number = sectionNumbers(ctx.document.root, ctx.mode, ctx.tier).get(node.path);
+  const number = sectionNumbers(ctx.document.root, ctx.mode, ctx.tier, ctx.state.filters).get(
+    node.path,
+  );
   const title = block.title?.trim() ? block.title : undefined;
   const depth = outer.depth + (title === undefined ? 0 : 1);
   const numberPath = number ?? outer.numberPath;
   const inner = useMemo(() => ({ numberPath, depth }), [numberPath, depth]);
   const isFlow = ctx.mode === "report" || ctx.tier === "print";
-  if (rendersNothing({ ...node, children: [...childNodes] }, ctx.mode, isFlow, ctx.tier))
-    return null;
+  const empty = rendersNothing(
+    { ...node, children: [...childNodes] },
+    ctx.mode,
+    isFlow,
+    ctx.tier,
+    ctx.state.filters,
+  );
+  if (empty) return null;
 
   const level = sectionHeadingLevel(outer.depth);
   const Heading = `h${level}` as const;
@@ -91,7 +99,11 @@ export function Section(
   const open =
     !collapsible ||
     printing ||
-    isSectionOpen(ctx.document.root, ctx.state, block.id, { mode: ctx.mode, tier: ctx.tier });
+    isSectionOpen(ctx.document.root, ctx.state, block.id, {
+      mode: ctx.mode,
+      tier: ctx.tier,
+      values: ctx.state.filters,
+    });
   const label = number ? `${number.join(".")} ${title}` : title;
   const body: ReactNode = (
     <SectionReactContext.Provider value={inner}>
