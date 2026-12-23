@@ -6,12 +6,12 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } f
 import { allColumnsOf } from "../../data/columns.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
-import { BlockEmptySlot, BlockErrorSlot, BlockLoadingSlot } from "../../renderer/slots.tsx";
 import { InternalsContext } from "../../renderer/internals.ts";
 import { resolveRootTheme } from "../../theme/index.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import type { BlockComponentProps, RendererDiagnosticCode } from "../../types.ts";
-import { Fallback, Skeleton } from "../../ui/index.tsx";
+import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
+import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
 import type {
   ChartAdapterProps,
@@ -26,7 +26,6 @@ import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
 import { funnelSkippedDiagnostic } from "./adapters/models.ts";
 import { AnnotationList } from "./annotation-list.tsx";
 import { chartAltText } from "./alt.ts";
-import { ChartCard } from "./chart-card.tsx";
 import { CentredPlot } from "./centred-plot.tsx";
 import { THEME_COLORS, TONE_COLOR } from "./colors.ts";
 import { drawKey, useDraw } from "./draw.ts";
@@ -636,20 +635,17 @@ export function Chart(props: BlockComponentProps<unknown>) {
       decision.reason === "unsupported" ? (
         fallback
       ) : (
-        <BlockErrorSlot
-          block={block}
-          retry={data !== undefined && "retry" in data ? data.retry : undefined}
-        >
+        <ErrorSlot retry={data !== undefined && "retry" in data ? data.retry : undefined}>
           {fallback}
-        </BlockErrorSlot>
+        </ErrorSlot>
       );
   } else if (colorsFailed) {
     body = <Fallback kind="render-error" message={messages.error} blockId={block.id} />;
   } else if (decision.view === "empty") {
     body = (
-      <BlockEmptySlot block={block}>
+      <EmptySlot>
         <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>
-      </BlockEmptySlot>
+      </EmptySlot>
     );
   } else if (decision.view === "all-hidden") {
     body = (
@@ -662,12 +658,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "loading" || waitingForMotion) {
     const skeleton = <Skeleton height={printSize?.height ?? drawHeight} />;
     // the slot is for a dataset that is loading, not for the frame before the first drawing
-    body =
-      decision.view === "loading" ? (
-        <BlockLoadingSlot block={block}>{skeleton}</BlockLoadingSlot>
-      ) : (
-        skeleton
-      );
+    body = decision.view === "loading" ? <LoadingSlot>{skeleton}</LoadingSlot> : skeleton;
   } else {
     const placement = legendPlacement(tier);
     const c = cp.centerValue;
@@ -724,14 +715,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   return (
     <div ref={setHost} {...rootProps}>
-      <ChartCard block={block}>
+      <Card title={presentText(block.title)} description={presentText(block.description)}>
         {body}
         {marked.status !== undefined && (
           <p aria-live="polite" data-distill-cross-filter-status="" className="ds:sr-only">
             {marked.status}
           </p>
         )}
-      </ChartCard>
+      </Card>
     </div>
   );
 }

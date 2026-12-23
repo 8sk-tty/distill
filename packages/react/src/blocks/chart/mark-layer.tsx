@@ -1,7 +1,9 @@
 // The operable marks of a chart (design v1/m5.md 3.1, 3.4). Every drawing of the built-in adapter wraps each of its
 // marks (bar, dot, slice, cell, ...) in `<Mark>`; `<MarkLayer>` around the drawing turns a click, a tap or a key on a
 // mark into `onMarkClick`, keeps one mark in the tab order (arrows move between them) and gives the focus back to the
-// same mark when the drawing is made anew. Recharts' own `onClick` is not used: it has no keyboard and no focus.
+// mark that shows the same datum when the drawing is made anew. Recharts' own `onClick` is not used: it has no
+// keyboard and no focus. Where points lie close, the layer also says which one is meant (`useAimedMark`), so that the
+// tooltip describes the point a click selects.
 import type { Row } from "@8sk-tty/distill-schema";
 import {
   createContext,
@@ -10,6 +12,7 @@ import {
   type RefObject,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -24,6 +27,35 @@ interface MarkContextValue {
 }
 
 const MarkContext = createContext<MarkContextValue | undefined>(undefined);
+
+/** Apart from `MarkContext`, so that moving the pointer redraws the tooltip and not every mark. */
+const AimContext = createContext<string | undefined>(undefined);
+
+/** The id of the point mark under the pointer, or of the nearest one where several targets overlap. */
+export const useAimedMark = (): string | undefined => useContext(AimContext);
+
+/** The row each mark's `<g>` shows. A property of the element, not an attribute: rows are not written into the DOM. */
+const ROWS = new WeakMap<Element, Readonly<Row>>();
+
+const sameRow = (a: Readonly<Row>, b: Readonly<Row>): boolean => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
+};
+
+/** The marks that show this datum: the same series and the same row, value for value (rows of one category differ). */
+const showing = (marks: SVGGElement[], field: string | null, row: Readonly<Row>) =>
+  marks.filter((mark) => {
+    const other = ROWS.get(mark);
+    return mark.getAttribute("data-field") === field && other !== undefined && sameRow(row, other);
+  });
+
+/** The focused mark, kept by what it shows; `nth` tells apart rows that are equal in every column. */
+interface Focused {
+  id: string;
+  field: string | null;
+  row: Readonly<Row> | undefined;
+  nth: number;
+}
 
 const ARROWS: Record<string, readonly [line: number, at: number]> = {
   ArrowLeft: [0, -1],
@@ -49,52 +81,97 @@ const HIT = 8;
  */
 const POINT_HIT = "data-distill-point-hit";
 
-/** The point mark a click at (x, y) means: only those whose targets lie under the pointer are compared. */
+/**
+ * The point mark a click at (x, y) means. Inside the drawn shape of exactly one point it is that one; on no shape or
+ * on several, the one with the nearest centre among those whose targets lie under the pointer.
+ */
 function nearestPoint(box: Element, clicked: SVGGElement, x: number, y: number): SVGGElement {
   if (!clicked.querySelector(`[${POINT_HIT}]`)) return clicked;
   const distance = (mark: Element) => {
     const hit = mark.querySelector(`[${POINT_HIT}]`)?.getBoundingClientRect();
     return hit ? Math.hypot(hit.x + hit.width / 2 - x, hit.y + hit.height / 2 - y) : Infinity;
   };
-  let best = clicked;
-  let least = distance(clicked);
+  const under = new Set<SVGGElement>([clicked]);
+  const shapes = new Set<SVGGElement>();
   for (const element of (box.getRootNode() as Document | ShadowRoot).elementsFromPoint(x, y)) {
     const mark = markOf(element);
-    if (!mark || mark === best || !box.contains(mark)) continue;
-    const d = distance(mark);
-    if (d < least) [best, least] = [mark, d];
+    if (!mark || !box.contains(mark)) continue;
+    under.add(mark);
+    if (!element.hasAttribute(POINT_HIT)) shapes.add(mark);
   }
-  return best;
+  if (shapes.size === 1) return [...shapes][0]!;
+  const among = [...(shapes.size > 1 ? shapes : under)];
+  return among.reduce((best, mark) => (distance(mark) < distance(best) ? mark : best));
+}
+
+export type Growth = "up" | "down" | "none";
+
+/**
+ * Which way the box of a thin bar may grow: away from the baseline, and never over a segment stacked before it.
+ * `before` are the values of those segments, which Recharts adds up in order. (Segments stacked after it are drawn
+ * over its box.) There are no horizontal bars.
+ */
+export function hitGrowth(value: number, before: readonly number[]): Growth {
+  let sum = 0;
+  let low = 0;
+  let high = 0;
+  for (const earlier of before) {
+    sum += earlier;
+    low = Math.min(low, sum);
+    high = Math.max(high, sum);
+  }
+  const up = sum + Math.max(0, value) >= high;
+  const down = sum + Math.min(0, value) <= low;
+  if (value < 0) return down ? "down" : up ? "up" : "none";
+  return up ? "up" : down ? "down" : "none";
 }
 
 /** Where a bar of this place and size takes clicks, its own rectangle included. */
-export function hitBox(bar: {
-  x?: number | undefined;
-  y?: number | undefined;
-  width?: number | undefined;
-  height?: number | undefined;
-}) {
+export function hitBox(
+  bar: {
+    x?: number | undefined;
+    y?: number | undefined;
+    width?: number | undefined;
+    height?: number | undefined;
+  },
+  growth: Growth,
+) {
   const { x = 0, y = 0, width = 0, height = 0 } = bar;
   const top = Math.min(y, y + height);
   const tall = Math.abs(height);
+  const extra = growth === "none" ? 0 : Math.max(0, HIT - tall);
   return {
     x,
-    y: top - Math.max(0, HIT - tall),
+    y: growth === "up" ? top - extra : top,
     width: Math.max(0, width),
-    height: Math.max(HIT, tall),
+    height: tall + extra,
   };
 }
 
-/** The nearest mark in the direction of the arrow: along the series, or (with several lines) across them. */
-function neighbour(all: SVGGElement[], from: Element, [dl, da]: readonly [number, number]) {
+/**
+ * The mark an arrow goes to. Up and down go to the next line that has marks, to its mark in the closest column, so no
+ * line is passed over. Left and right go along the line, and past its end to the closest line of the next column.
+ * Together they reach every mark from every other, however sparse the places are. With one line, up and down are left
+ * and right.
+ */
+export function neighbour(
+  all: SVGGElement[],
+  from: Element,
+  [dl, da]: readonly [number, number],
+): SVGGElement | undefined {
   const n = (el: Element, name: string) => Number(el.getAttribute(name));
   const oneLine = new Set(all.map((el) => n(el, "data-line"))).size < 2;
-  const axis = dl !== 0 && !oneLine ? "data-line" : "data-at";
-  const other = axis === "data-line" ? "data-at" : "data-line";
+  const across = dl !== 0 && !oneLine;
+  const axis = across ? "data-line" : "data-at";
+  const other = across ? "data-at" : "data-line";
   const dir = dl !== 0 ? dl : da;
-  return all
-    .filter((el) => n(el, other) === n(from, other) && (n(el, axis) - n(from, axis)) * dir > 0)
-    .sort((a, b) => (n(a, axis) - n(b, axis)) * dir)[0];
+  const beyond = all.filter((el) => (n(el, axis) - n(from, axis)) * dir > 0);
+  const step = (el: Element) => (n(el, axis) - n(from, axis)) * dir;
+  const aside = (el: Element) => Math.abs(n(el, other) - n(from, other));
+  const along = across ? [] : beyond.filter((el) => aside(el) === 0);
+  return (along.length > 0 ? along : beyond).sort(
+    (a, b) => step(a) - step(b) || aside(a) - aside(b),
+  )[0];
 }
 
 /** The drawing's own box, with the delegated handlers of its marks. */
@@ -110,10 +187,17 @@ export function MarkLayer({
   children: ReactNode;
 }) {
   const [current, setCurrent] = useState<string | undefined>(undefined);
-  const focused = useRef<string | undefined>(undefined);
+  // an id names a row by its index, so an aim holds only for the rows it was taken from
+  const [aimed, setAimed] = useState<{ id: string; rows: readonly Row[] } | undefined>(undefined);
+  const focused = useRef<Focused | undefined>(undefined);
   const armed = useRef<string | undefined>(undefined);
   const pointer = useRef<string | undefined>(undefined);
   const operable = props.onMarkClick !== undefined;
+
+  // with other rows the next tap on a mark is a first tap again
+  useLayoutEffect(() => {
+    armed.current = undefined;
+  }, [props.rows]);
 
   // The drawing comes and goes under this box (Recharts draws after layout, and again on a new size or new data).
   useEffect(() => {
@@ -121,8 +205,9 @@ export function MarkLayer({
     if (!box || !operable || typeof MutationObserver !== "function") return;
     const restore = () => {
       const marks = [...box.querySelectorAll<SVGGElement>(MARK)];
-      if (focused.current !== undefined) {
-        const again = marks.find((m) => idOf(m) === focused.current);
+      const kept = focused.current;
+      if (kept?.row !== undefined) {
+        const again = showing(marks, kept.field, kept.row)[kept.nth];
         // only when the focus fell to the page, not when the user put it somewhere else
         const root = box.getRootNode() as Document | ShadowRoot;
         const lost = root.activeElement === null || root.activeElement === box.ownerDocument.body;
@@ -142,7 +227,10 @@ export function MarkLayer({
       own = e;
     };
     const forget = (e: Event) => {
-      if (e !== own) focused.current = undefined;
+      if (e === own) return;
+      focused.current = undefined;
+      // a tap elsewhere: the next tap on a mark only shows the tooltip again
+      if (e.type === "pointerdown") armed.current = undefined;
     };
     const outer = new Set<Node>([box.ownerDocument, box.getRootNode()]);
     const types = ["pointerdown", "focusin"];
@@ -164,7 +252,13 @@ export function MarkLayer({
     selected: props.selectedValues && new Set(props.selectedValues),
     current,
   };
-  const content = <MarkContext.Provider value={context}>{children}</MarkContext.Provider>;
+  const content = (
+    <MarkContext.Provider value={context}>
+      <AimContext.Provider value={aimed?.rows === props.rows ? aimed.id : undefined}>
+        {children}
+      </AimContext.Provider>
+    </MarkContext.Provider>
+  );
   if (!operable)
     return (
       <div ref={boxRef} style={style}>
@@ -177,6 +271,18 @@ export function MarkLayer({
     const field = mark.getAttribute("data-field");
     if (row && field !== null) props.onMarkClick?.({ row, field, native });
   };
+  const aim = (e: {
+    target: EventTarget;
+    currentTarget: Element;
+    clientX: number;
+    clientY: number;
+  }) => {
+    const mark = markOf(e.target);
+    if (!mark?.querySelector(`[${POINT_HIT}]`)) return;
+    const id = idOf(nearestPoint(e.currentTarget, mark, e.clientX, e.clientY));
+    // the same object while nothing changes, so that a moving pointer redraws nothing
+    setAimed((was) => (was?.id === id && was.rows === props.rows ? was : { id, rows: props.rows }));
+  };
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- delegated handlers for the buttons inside
     <div
@@ -185,7 +291,11 @@ export function MarkLayer({
       onFocus={(e) => {
         const mark = markOf(e.target);
         if (!mark) return;
-        focused.current = idOf(mark);
+        const field = mark.getAttribute("data-field");
+        const row = ROWS.get(mark);
+        const all = [...e.currentTarget.querySelectorAll<SVGGElement>(MARK)];
+        const nth = row === undefined ? 0 : showing(all, field, row).indexOf(mark);
+        focused.current = { id: idOf(mark), field, row, nth };
         setCurrent(idOf(mark));
         // a mouse click focuses what is inside the mark (a pie slice's own path has a tabIndex)
         if ((e.target as Element) !== mark) mark.focus({ preventScroll: true });
@@ -197,12 +307,14 @@ export function MarkLayer({
         // a mark that is removed takes the focus with it: only a mark that is still there was left. Moving to
         // another mark has stored that one's id by then, which stays.
         queueMicrotask(() => {
-          if (left.isConnected && focused.current === idOf(left)) focused.current = undefined;
+          if (left.isConnected && focused.current?.id === idOf(left)) focused.current = undefined;
         });
       }}
       onPointerDown={(e) => {
         pointer.current = e.pointerType;
+        aim(e);
       }}
+      onPointerMove={aim}
       onClick={(e) => {
         let mark = markOf(e.target);
         const touch = pointer.current === "touch";
@@ -232,7 +344,8 @@ export function MarkLayer({
       onKeyDown={(e) => {
         pointer.current = undefined;
         const mark = markOf(e.target);
-        if (!mark) return;
+        // with a modifier the key is the browser's or the system's (history back, a new tab)
+        if (!mark || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           if (!e.repeat) activate(mark, e.nativeEvent);
@@ -288,6 +401,9 @@ export function Mark({
     `${props.x.format(row[props.x.key] ?? null)}, ${series?.label ?? field} ${series?.format(row[field] ?? null) ?? ""}`;
   return (
     <g
+      ref={(element) => {
+        if (element) ROWS.set(element, row);
+      }}
       opacity={on ? undefined : 0.35}
       data-distill-mark={id}
       data-row={rowIndex}

@@ -21,6 +21,7 @@ import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
 import { InternalsContext, type RendererInternals } from "../src/renderer/internals.ts";
 import { SlotsContext } from "../src/renderer/slots.tsx";
+import { BlockSourceContext } from "../src/ui/block-slots.tsx";
 import type { DatasetState, DistillRendererProps } from "../src/types.ts";
 import { ENV_V03_DEFAULTS } from "./block-env-defaults.ts";
 
@@ -234,6 +235,9 @@ describe("the chart block", () => {
     expect(html).toContain('data-slot-header="3"');
     expect(html).toContain('data-slot-empty="Sales by region"');
     expect(html).toMatch(/<h3[^>]*>Sales by region<\/h3>/);
+    // once, and the section is named although the host draws the header
+    expect(html.split("data-slot-header").length).toBe(2);
+    expect(html).toMatch(/<section[^>]*aria-label="Sales by region"/);
   });
 });
 
@@ -258,24 +262,30 @@ describe("the state slots of a chart", () => {
       <RenderContext.Provider value={context}>
         <InternalsContext.Provider value={{ documentVersion: 1 } as RendererInternals}>
           <SlotsContext.Provider value={slots}>
-            <BlockEnvironmentContext.Provider
-              value={{
-                width: { kind: "grid", span: 12 },
-                scrollElement: undefined,
-                messages: getMessages("ja-JP"),
-                ...ENV_V03_DEFAULTS,
-              }}
-            >
-              <Chart
-                block={{ id: "c", type: "chart", props: { chartType: "bar", x: "a", series: [] } }}
-                data={data as unknown as DatasetState}
-                mode="dashboard"
-                target="screen"
-                tier="wide"
-                format={createFormatters({ locale: "ja-JP", meta: { title: "t" } })}
-                reportSettled={() => {}}
-              />
-            </BlockEnvironmentContext.Provider>
+            <BlockSourceContext.Provider value={{ id: "c", type: "chart", props: {} } as never}>
+              <BlockEnvironmentContext.Provider
+                value={{
+                  width: { kind: "grid", span: 12 },
+                  scrollElement: undefined,
+                  messages: getMessages("ja-JP"),
+                  ...ENV_V03_DEFAULTS,
+                }}
+              >
+                <Chart
+                  block={{
+                    id: "c",
+                    type: "chart",
+                    props: { chartType: "bar", x: "a", series: [] },
+                  }}
+                  data={data as unknown as DatasetState}
+                  mode="dashboard"
+                  target="screen"
+                  tier="wide"
+                  format={createFormatters({ locale: "ja-JP", meta: { title: "t" } })}
+                  reportSettled={() => {}}
+                />
+              </BlockEnvironmentContext.Provider>
+            </BlockSourceContext.Provider>
           </SlotsContext.Provider>
         </InternalsContext.Provider>
       </RenderContext.Provider>,

@@ -3,7 +3,8 @@
 // Default: samples/clean/m5-cross-filter.json, uncontrolled, with `onBlockClick`.
 // `?state=controlled`: the host holds the state and never changes it. `?handler=none`: no `onBlockClick`.
 // `?state=held`: the host holds the state, applies the changes, and takes filters from `window.__setFilters`.
-// `?doc=dense`: points closer than their 24 px targets, and charts with reference lines and annotations.
+// `?doc=dense`: points closer than their 24 px targets, charts with reference lines and annotations, two bubbles
+// (`?dx=` apart on the x axis) and a negative stack with a thin segment.
 // `?slots=shown|throw`: the four state slots, drawn or throwing. `?target=print`: the print tree.
 // `?doc=types`: one chart of each type with no filter, and an empty chart.
 // `window.__crossFilter` records what the host is told.
@@ -95,6 +96,8 @@ const marked = {
     { x: "b", series: "v", text: "Point note" },
   ],
 };
+const bubbleGap = Number(params.get("dx") ?? 40);
+
 const dense = {
   version: "1",
   meta: { title: "dense" },
@@ -112,6 +115,22 @@ const dense = {
         ...Array.from({ length: 10 }, (_, i) => ({ x: 500 + i * 8, y: 500 })),
       ],
     ),
+    bubbles: dataset(
+      [column("x", "number"), column("y", "number"), column("size", "number")],
+      [
+        { x: 0, y: 0, size: 0 },
+        { x: 1000, y: 1000, size: 0 },
+        { x: 500, y: 500, size: 100 },
+        { x: 500 + bubbleGap, y: 500, size: 1 },
+      ],
+    ),
+    losses: dataset(
+      [column("name", "string"), column("a", "number"), column("b", "number")],
+      [
+        { name: "one", a: -50, b: -0.5 },
+        { name: "two", a: -40, b: -20 },
+      ],
+    ),
     few: dataset(names, [
       { name: "a", v: 100 },
       { name: "b", v: 60 },
@@ -125,6 +144,16 @@ const dense = {
       chart("dense-line", "many", { chartType: "line", ...xy("name", "v") }),
       chart("dense-scatter", "cloud", { chartType: "scatter", ...xy("x", "y") }),
       chart("notes", "few", { chartType: "bar", ...xy("name", "v"), ...marked }),
+      chart("bubbles", "bubbles", { chartType: "scatter", size: "size", ...xy("x", "y") }),
+      chart("losses", "losses", {
+        chartType: "bar",
+        stacked: true,
+        x: "name",
+        series: [
+          { field: "a", label: "a" },
+          { field: "b", label: "b" },
+        ],
+      }),
       chart("steps", "few", {
         chartType: "waterfall",
         ...xy("name", "v"),

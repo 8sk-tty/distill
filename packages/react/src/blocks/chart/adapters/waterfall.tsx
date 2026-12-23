@@ -80,11 +80,13 @@ function Step({
       />
     </g>
   );
+  // a decrease and a total below zero hang from the baseline side: their box grows downwards
+  const down = payload.kind === "decrease" || (payload.kind === "total" && payload.base < 0);
   return (
     <Mark rowIndex={payload.rowIndex} field={p.series[0]?.key ?? ""}>
       {step}
       {p.onMarkClick !== undefined && (
-        <rect {...hitBox({ x, y, width, height })} fill="transparent" />
+        <rect {...hitBox({ x, y, width, height }, down ? "down" : "up")} fill="transparent" />
       )}
     </Mark>
   );

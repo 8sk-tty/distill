@@ -31,6 +31,12 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
     pointLabel: p.extra["pointLabel"],
   });
   const bubbles = p.extra["size"] !== undefined;
+  // each point's lines by the id of its mark (`Mark`)
+  const tips = new Map(
+    sets.flatMap((set) =>
+      set.points.map((point) => [`${p.series[set.index]!.key}:${point.rowIndex}`, point.tip]),
+    ),
+  );
   const { marks, themeColors } = p;
   const printed = p.target === "print";
   const axisId = marks.anchorAxis;
@@ -76,7 +82,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
               });
         })}
         {bubbles && <ZAxis type="number" dataKey="area" domain={AREA} range={AREA} />}
-        {!printed && tipTooltip(p.tier, themeColors)}
+        {!printed && tipTooltip(p.tier, themeColors, tips)}
         {sets.map((set) => {
           const series = p.series[set.index]!;
           return (

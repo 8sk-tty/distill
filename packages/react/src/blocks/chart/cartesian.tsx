@@ -28,7 +28,7 @@ import {
   yAxisClass,
   type ChartRow,
 } from "./logic.ts";
-import { hitBox, Mark } from "./mark-layer.tsx";
+import { hitBox, hitGrowth, Mark } from "./mark-layer.tsx";
 import { annotationElements, referenceLineElements, type TextAnchor } from "./marks.tsx";
 import { domainOf, isOneSided, type AxisId, type SeriesPlan } from "./plan.ts";
 import { chartTooltip } from "./tooltip.tsx";
@@ -189,6 +189,14 @@ export function CartesianPlot(p: CartesianPlotProps) {
       // over the dot under the pointer: it must not take the click from it
       ...(p.operable ? { pointerEvents: "none" } : {}),
     };
+    // the values Recharts has stacked under this series' segment of a row
+    const below = (row: unknown): number[] =>
+      s.stackId === undefined
+        ? []
+        : plan.series
+            .slice(0, plan.series.indexOf(s))
+            .filter((o) => !o.hidden && o.kind === "bar" && o.stackId === s.stackId)
+            .map((o) => Number((row as Record<string, unknown>)[o.field]) || 0);
     if (s.kind === "bar")
       return (
         <Bar
@@ -208,7 +216,12 @@ export function CartesianPlot(p: CartesianPlotProps) {
                   return (
                     <Mark rowIndex={rowIndex} field={field} line={s.index}>
                       <Rectangle {...(bar as ComponentProps<typeof Rectangle>)} />
-                      {p.operable && <rect {...hitBox(bar)} fill="transparent" />}
+                      {p.operable && (
+                        <rect
+                          {...hitBox(bar, hitGrowth(Number(value), below(bar.payload)))}
+                          fill="transparent"
+                        />
+                      )}
                     </Mark>
                   );
                 },
