@@ -6,7 +6,7 @@ export const REF_PAGE_SIZE = 100;
 /** Most rows one request of a slides table asks for (m5.md 3.5); the rest comes in further pages. */
 export const MAX_REQUEST_PAGE_SIZE = 500;
 /**
- * The page size of a `complete` request on screen with this `maxRows`: maxRows up to the cap, so a
+ * The page size of a slides table's `complete` request on screen with this `maxRows`: maxRows up to the cap, so a
  * document cannot make one request unbounded. REF_PAGE_SIZE when maxRows is 0 or not finite.
  */
 export function completePageSize(maxRows: number): number {

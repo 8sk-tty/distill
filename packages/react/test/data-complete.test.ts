@@ -7,7 +7,7 @@ import type { PrintDatasetState } from "../src/types.ts";
 import { harness, inlineEntry, makeRows, request, tick, type Harness } from "./data-helpers.ts";
 
 const complete = (extra: Parameters<typeof request>[0] = {}) =>
-  request({ complete: true, maxRows: 250, ...extra });
+  request({ complete: true, slides: true, maxRows: 250, ...extra });
 
 async function resolveAll(h: Harness) {
   for (let i = 0; i < h.fake.calls.length; i++) {

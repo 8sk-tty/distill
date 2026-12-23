@@ -44,6 +44,7 @@ export function useSlideTables(
       state,
       setSort: noSort,
       completeTables: true,
+      slides: true,
     });
     if (request) fetched.push({ node, request });
   }

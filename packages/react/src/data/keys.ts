@@ -37,7 +37,8 @@ export function normalizeMaxRows(maxRows: number): number {
  * changes the row order), the filters, the `transform` (it changes which rows and columns there are) and
  * whether the dataset is read with `request.cursor` (cursor paging has its own pages and its own chain of
  * cursors, so the same block on a page request and on a cursor request must not share a subscription).
- * `maxRows` only matters for print and `complete` requests (it drives fetching).
+ * `maxRows` only matters for print and `complete` requests (it drives fetching). `slides` changes the
+ * page size of a `complete` one.
  */
 export function consumerKey(request: DataRequest): string {
   const kind = consumerKind(request.purpose, request.complete);
@@ -53,6 +54,7 @@ export function consumerKey(request: DataRequest): string {
     filtersKey(request.filters),
     transformKey(request.transform),
     request.cursor === true,
+    kind === "full" && request.slides === true,
   ]);
 }
 

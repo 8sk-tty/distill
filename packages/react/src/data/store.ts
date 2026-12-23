@@ -8,10 +8,11 @@
 //   consumer: its window (pages of the last `ensureRange`). Requests and cached pages are shared
 //   across consumers through GROUPS keyed by (purpose kind, sourceKey, sort, filters, paging mode: cursor or page,
 //   page size), so a sort or filter change is a new consumer in another group and the old requests are aborted.
-// - The page size belongs to the consumer and so to its group (m5.md 3.5): a "full" consumer of a page
-//   dataset asks for `completePageSize(maxRows)` rows a request: its maxRows rows in one request up to
-//   MAX_REQUEST_PAGE_SIZE, further pages of that size above it; everyone else, cursor datasets and the
-//   CSV export included, asks for REF_PAGE_SIZE.
+// - The page size belongs to the consumer and so to its group (m5.md 3.5): a "full" consumer of a slides
+//   table (`request.slides`) on a page dataset asks for `completePageSize(maxRows)` rows a request: its
+//   maxRows rows in one request up to MAX_REQUEST_PAGE_SIZE, further pages of that size above it;
+//   everyone else, the report page preview ("full" too), cursor datasets and the CSV export included,
+//   asks for REF_PAGE_SIZE.
 // - A request is aborted only when no consumer still needs its page. Eviction keeps the UNION of
 //   every consumer's window +- KEPT_PAGES_AROUND and runs only inside `ensureRange`.
 // - Subscribing attaches a consumer (this is what `useSyncExternalStore` calls in an effect).
@@ -392,7 +393,7 @@ class Consumer implements DatasetConsumer {
       request.transform === undefined ? undefined : structuredClone(request.transform);
     this.transformKey = transformKey(this.transform);
     this.maxRows = normalizeMaxRows(request.maxRows);
-    const whole = this.kind === "full" && !cursor;
+    const whole = this.kind === "full" && request.slides === true && !cursor;
     this.pageSize = whole ? completePageSize(this.maxRows) : REF_PAGE_SIZE;
     this.purpose = request.purpose;
     const setSort = request.setSort;

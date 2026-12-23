@@ -1,9 +1,11 @@
 // m5.md 3.5: the page size belongs to the consumer and its request group. A slides ref table
-// (`complete` on screen) asks for its `print.maxRows` rows in one request of at most
-// MAX_REQUEST_PAGE_SIZE rows, and for the rest in further pages of that size; every other request still
-// asks for pages of REF_PAGE_SIZE (CSV export: data-collect.test.tsx).
+// (`complete` on screen with `slides`) asks for its `print.maxRows` rows in one request of at most
+// MAX_REQUEST_PAGE_SIZE rows, and for the rest in further pages of that size; every other request,
+// `complete` without `slides` (the report page preview) included, still asks for pages of REF_PAGE_SIZE
+// (CSV export: data-collect.test.tsx).
 import { describe, expect, test } from "bun:test";
 import { fullRetryOf } from "../src/data/columns.ts";
+import { consumerKey } from "../src/data/keys.ts";
 import {
   completePageSize,
   MAX_REQUEST_PAGE_SIZE,
@@ -22,7 +24,7 @@ import {
 import { createDataStore } from "../src/data/store.ts";
 
 const complete = (extra: Parameters<typeof request>[0] = {}) =>
-  request({ complete: true, maxRows: 250, ...extra });
+  request({ complete: true, slides: true, maxRows: 250, ...extra });
 
 async function resolveAll(h: Harness) {
   for (let i = 0; i < h.fake.calls.length; i++) {
@@ -41,7 +43,7 @@ const sizes = (h: Harness) => h.fake.calls.map((x) => [x.page, x.query.pageSize]
 const read = (c: ReturnType<typeof mount>) => c.read() as PrintDatasetState;
 
 describe("a complete request on screen asks for up to 500 rows in one request", () => {
-  test("a table with more than 100 rows arrives in one request (screen and preview)", async () => {
+  test("a table with more than 100 rows arrives in one request (screen)", async () => {
     const h = harness({ total: 160 });
     const c = mount(h, complete({ maxRows: 500 }));
     await resolveAll(h);
@@ -234,5 +236,39 @@ describe("every other request still asks for pages of 100", () => {
     await tick(40);
     expect(queries.map((q) => q.pageSize)).toEqual([REF_PAGE_SIZE, REF_PAGE_SIZE, REF_PAGE_SIZE]);
     expect((c.read() as PrintDatasetState).rows).toHaveLength(250);
+  });
+});
+
+describe("only a slides table gets the larger page", () => {
+  const preview = (extra: Parameters<typeof request>[0] = {}) =>
+    request({ complete: true, maxRows: 250, ...extra });
+
+  test("a complete request without the slides signal asks for pages of 100 up to maxRows", async () => {
+    const h = harness({ total: 1000 });
+    const c = mount(h, preview());
+    await resolveAll(h);
+    expect(sizes(h)).toEqual([
+      [0, 100],
+      [1, 100],
+      [2, 100],
+    ]);
+    expect([read(c).rows.length, read(c).omitted, read(c).complete]).toEqual([250, 750, true]);
+  });
+
+  test("with the signal it asks for completePageSize(maxRows)", async () => {
+    const h = harness({ total: 1000 });
+    mount(h, preview({ slides: true }));
+    await resolveAll(h);
+    expect(sizes(h)).toEqual([[0, completePageSize(250)]]);
+  });
+
+  test("the same table with and without the signal is in two groups", async () => {
+    const h = harness({ total: 1000 });
+    expect(consumerKey(preview({ slides: true }))).not.toBe(consumerKey(preview()));
+    const slide = mount(h, preview({ slides: true }));
+    const report = mount(h, preview());
+    await resolveAll(h);
+    expect(sizes(h).map(([, size]) => size)).toEqual([250, 100, 100, 100]);
+    expect([read(slide).rows.length, read(report).rows.length]).toEqual([250, 250]);
   });
 });

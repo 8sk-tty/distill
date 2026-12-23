@@ -478,6 +478,8 @@ export interface DataRequest {
    * with `purpose` (slide tables on screen, m4.md 3.2). No effect when `purpose` is "print".
    */
   complete?: boolean;
+  /** A slides table: with `complete`, the page size is `completePageSize(maxRows)`, not REF_PAGE_SIZE. */
+  slides?: boolean;
   /**
    * The user part of the effective sort (what the table shows and `data.sort` reports):
    * sanitized `state.sort[id] ?? defaultSort ?? transform.sort`. See `ResolveEffectiveSort`.

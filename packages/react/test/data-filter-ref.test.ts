@@ -258,4 +258,20 @@ describe("completeTables (slides)", () => {
     expect(completeOf("chart", true)).toBeUndefined();
     expect(completeOf("table")).toBeUndefined();
   });
+
+  test("only a slides table carries the slides signal", () => {
+    const slidesOf = (type: string, slides?: boolean) =>
+      buildDataRequest({
+        node: { ...table, block: { ...table.block, type } } as OkBlockNode,
+        document,
+        purpose: "screen",
+        state: state({}),
+        setSort: () => {},
+        completeTables: true,
+        slides,
+      })!.slides;
+    expect(slidesOf("table", true)).toBe(true);
+    expect(slidesOf("chart", true)).toBeUndefined();
+    expect(slidesOf("table")).toBeUndefined();
+  });
 });
