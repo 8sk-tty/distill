@@ -350,6 +350,24 @@ describe("getInitialQueries: what the state holds", () => {
     }
   });
 
+  test("a key that is present as `undefined` takes no default, like the Renderer", () => {
+    const filtered = doc([table("t")], {
+      filters: [
+        {
+          id: "f",
+          type: "select",
+          label: "F",
+          options: ["open"],
+          defaultValue: "open",
+          bindings: [{ dataset: "orders", field: "status" }],
+        },
+      ],
+    });
+    const state = { filters: { f: undefined } } as never;
+    expect(getInitialQueries(filtered, { mode: "dashboard" })[0]?.filters).toHaveLength(1);
+    expect(getInitialQueries(filtered, { mode: "dashboard", state })[0]?.filters).toBeUndefined();
+  });
+
   test("only sort items with a string field and `asc` / `desc` reach the query", () => {
     const sorted = (sort: unknown) =>
       getInitialQueries(

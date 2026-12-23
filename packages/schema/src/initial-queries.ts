@@ -31,11 +31,9 @@ function objectPart<T>(part: T): T | undefined {
 function filterValues(document: ParsedDocument, state: InitialQueryState): FilterState {
   const given: FilterState = {};
   for (const filter of document.filters) {
-    const own =
-      state.filters && Object.hasOwn(state.filters, filter.id)
-        ? state.filters[filter.id]
-        : undefined;
-    const value = own === undefined ? filter.defaultValue : own;
+    // A key that is there without a value takes no default, as in the renderer's filter holder.
+    const present = state.filters !== undefined && Object.hasOwn(state.filters, filter.id);
+    const value = present ? state.filters?.[filter.id] : filter.defaultValue;
     if (value !== undefined) define(given, filter.id, value);
   }
   const filters = filtersWithOptions(document) ?? [];
