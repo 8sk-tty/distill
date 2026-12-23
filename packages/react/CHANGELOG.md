@@ -1,5 +1,36 @@
 # @8sk-tty/distill
 
+## 0.6.0
+
+### Minor Changes
+
+- v0.6。小さなグラフの繰り返し、考察の数値の照合、チャートのアダプターを足す。3 パッケージは固定グループで同じ 0.6.0 になる。
+  
+  0.5 から動きが変わること・受け付ける範囲が狭くなること。
+  
+  - `repeat:` で始まるフィルタの id は、repeat ブロックが問い合わせに足すフィルタの予約になる。厳格モードではエラー。寛容な検証ではフィルタを残して `filter_id_reserved` の警告を出し、同じ文書の repeat の `repeat:{id}` と一致するものだけを取り除く
+  - メッセージのキー `claimWarning` と `claimDetail` が増えた。`messages` の prop は一部の指定でよいので、そのままで動く。`Messages` 型の値を全部そろえて書いているホストは、この 2 つを足さないと型エラーになる
+  - `getInitialQueries` は、`ref` の repeat では複製ごとに 1 件の問い合わせを返す（`repeat:{id}` のフィルタ付き）
+  - heatmap の軸で、同じ目盛りが行の数だけ重なって描かれていたのを直した
+  
+  足したもの。
+  
+  - `repeat` ブロック: 列の値ごとに、同じ形のチャート・テーブル・カスタムブロックを並べる。`ref` のデータセットは、テーブルと `values` の指定が要る
+  - insight の `claims`: 本文の数値をデータのセルと照合して診断を出す。`checkClaims`（schema パッケージ）と、画面に「数値の確認」の印を出す `showClaimWarnings`（既定は `false`）
+  - チャートのアダプター: `chartAdapters` の prop、公開の型（`ChartAdapter`・`ChartAdapterProps` ほか）、`rechartsAdapter`
+  - `DistillState.repeat` と `InitialQueryState.repeat`（複製ごとの並び順。`DistillState.repeat` は隠した系列も）。`onBlockClick` のイベントの `repeat`（どの複製か）
+  - 診断: `repeat_invalid` / `filter_id_reserved` / `claim_mismatch` / `claim_row_not_found` / `claim_invalid` / `claim_unverifiable`（schema）、`repeat_truncated`（Renderer）
+  
+  動かすときに気をつけること。
+  
+  - `minRenderer: "0.6.0"` を、v0.6 の機能を使う文書に書くことを勧める。0.5 の Renderer は `repeat` を代替表示にし、`claims` は無視する。`distill validate` の助言は、v0.6 の機能を見ない
+  - 印刷とスライドはすべての複製を描く（画面は見える範囲とその近くだけ）。複製が多いと、`readyTimeout`（既定 10 秒）に近づくことがある
+
+### Patch Changes
+
+- Updated dependencies
+  - @8sk-tty/distill-schema@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
