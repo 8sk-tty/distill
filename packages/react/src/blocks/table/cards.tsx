@@ -50,6 +50,7 @@ import type { RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 import { totalLabel, totalValue, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
 import {
+  FocusHandOver,
   useHostScrollRows,
   useInnerScrollRows,
   useRangeRequest,
@@ -60,6 +61,7 @@ import { SparklineFigure } from "./sparkline/figure.tsx";
 import { ACTIVATABLE } from "../../ui/activation.ts";
 import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
 import { useRowActivation } from "./row-click.ts";
+import { useBlockClick } from "../../renderer/block-click.ts";
 
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
 const CARD_SCROLLER_MAX_HEIGHT_PX = 480;
@@ -384,15 +386,18 @@ function InnerScrollCards(props: ListProps & CardsModel) {
     props,
     win.indexes.map((i) => list.dataIndexAt(i)),
   );
+  const clickable = useBlockClick() !== undefined;
   return (
-    <ScrollRegion
-      label={presentText(props.label) ?? messages.tableRegion}
-      className="ds:relative ds:overflow-y-auto ds:overflow-x-hidden"
-      style={{ maxHeight: CARD_SCROLLER_MAX_HEIGHT_PX }}
-      regionRef={scrollerRef}
-    >
-      <Cards {...props} indexes={win.indexes} win={win} />
-    </ScrollRegion>
+    <FocusHandOver within={scrollerRef} enabled={clickable}>
+      <ScrollRegion
+        label={presentText(props.label) ?? messages.tableRegion}
+        className="ds:relative ds:overflow-y-auto ds:overflow-x-hidden"
+        style={{ maxHeight: CARD_SCROLLER_MAX_HEIGHT_PX }}
+        regionRef={scrollerRef}
+      >
+        <Cards {...props} indexes={win.indexes} win={win} />
+      </ScrollRegion>
+    </FocusHandOver>
   );
 }
 
@@ -410,7 +415,12 @@ function HostScrollCards(props: ListProps & CardsModel & { scrollElement: HTMLEl
     props,
     win.indexes.map((i) => list.dataIndexAt(i)),
   );
-  return <Cards {...props} indexes={win.indexes} listRef={listRef} win={win} />;
+  const clickable = useBlockClick() !== undefined;
+  return (
+    <FocusHandOver within={listRef} enabled={clickable}>
+      <Cards {...props} indexes={win.indexes} listRef={listRef} win={win} />
+    </FocusHandOver>
+  );
 }
 
 /** The list element. When virtual, padding stands in for the cards that are not rendered. */

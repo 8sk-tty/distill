@@ -1,7 +1,17 @@
 // Virtual rows: which indexes to draw, for both scroll paths (the block's own inner scroller, or the
-// host's `scrollElement`), and asking the data layer for them. No markup here.
+// host's `scrollElement`), asking the data layer for them, and keeping the focus in the list when the focused
+// entry is unmounted. No markup here.
 import { useVirtualizer, type Range, type Virtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Component,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { OVERSCAN_ROWS } from "../../internal/constants.ts";
 import type { EntryList } from "./display-rows.ts";
 import { extractRowIndexes, requestRangeFor, requestRows } from "./logic.ts";
@@ -189,4 +199,43 @@ export function useRangeRequest(props: RangeRequest, indexes: readonly number[])
     const asked = requestRows(p.source.ensureRange, i, p.source.total);
     if (asked) p.onRange?.(asked);
   }, [start, end, props.requestKey]);
+}
+
+interface FocusHandOverProps {
+  /** Holds the entries of the list. */
+  within: RefObject<HTMLElement | null>;
+  /** `onBlockClick` is given: rows and cards are focusable. */
+  enabled: boolean;
+  children: ReactNode;
+}
+
+/**
+ * A virtual list unmounts what scrolls out. When that takes the focused element with it, the focus goes to
+ * the list's scroll region (the list itself for cards in a host `scrollElement`, which have none), not to
+ * `body`, where PageDown no longer scrolls. The entry is not kept rendered instead: the drawn entries stay
+ * one contiguous run, which the DOM row cap, the spacer heights and the range request rely on.
+ * A class, because only `getSnapshotBeforeUpdate` sees the focus before the removal.
+ */
+export class FocusHandOver extends Component<FocusHandOverProps> {
+  override getSnapshotBeforeUpdate(): Element | null {
+    const list = this.props.within.current;
+    if (!this.props.enabled || !list) return null;
+    const active = (list.getRootNode() as Document | ShadowRoot).activeElement;
+    return list.contains(active) ? active : null;
+  }
+
+  override componentDidUpdate(_props: unknown, _state: unknown, focused?: Element | null): void {
+    const list = this.props.within.current;
+    if (!focused || focused.isConnected || !list) return;
+    const target = list.closest<HTMLElement>("[data-distill-table-scroller]") ?? list;
+    if (!target.hasAttribute("tabindex")) {
+      target.setAttribute("tabindex", "-1");
+      target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true });
+    }
+    target.focus({ preventScroll: true });
+  }
+
+  override render(): ReactNode {
+    return this.props.children;
+  }
 }

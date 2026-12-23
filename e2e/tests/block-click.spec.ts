@@ -195,3 +195,56 @@ for (const wrap of ["label", "link"]) {
     expect((await clicks(page)).map((c) => c.kind)).toEqual(["table_row", "kpi_item"]);
   });
 }
+
+// A virtual list unmounts what scrolls out. A focused row or card must not take the focus with it to the
+// body, where PageDown no longer reaches the scroller.
+for (const [name, query, width] of [
+  ["rows", "", 1280],
+  ["cards", "", 375],
+  ["rows, host scroller", "&host=1&rows=1", 375],
+  ["cards, host scroller", "&host=1", 375],
+] as const) {
+  test(`virtual ${name}: the focus stays with the scroller when its entry leaves`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/slots-click.html?click=1&big=1${query}`);
+    const table = block(page, "table");
+    const entry = table.locator("tbody tr[tabindex], [data-distill-card][tabindex]").first();
+    const hosted = query.includes("host=1");
+    const region = table.locator("[data-distill-table-scroller]");
+    const scroller = hosted ? page.locator("#host-scroller") : region;
+    if (hosted) await table.evaluate((el) => el.scrollIntoView());
+    await entry.focus();
+    const focused = (await entry.elementHandle())!;
+    await scroller.evaluate((el) => el.scrollBy(0, 6000));
+    // Where the focus goes: the table's scroll region; cards in a host scroller have none but the list.
+    const target = hosted && !query.includes("rows=1") ? table.getByRole("list") : region;
+    await expect(target).toBeFocused();
+    const top = await scroller.evaluate((el) => el.scrollTop);
+    await page.keyboard.press("PageDown");
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(top);
+    // The entry is not kept rendered for the focus.
+    expect(await focused.evaluate((el) => el.isConnected)).toBe(false);
+  });
+}
+
+test("virtual rows: a focus that had left the table is not taken back", async ({ page }) => {
+  await open(page, "click=1&big=1");
+  const scroller = block(page, "table").locator("[data-distill-table-scroller]");
+  await bodyRows(page).nth(1).focus();
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await scroller.evaluate((el) => el.scrollTo(0, 8000));
+  await expect(block(page, "table").getByRole("row", { name: /r230\b/ })).toBeVisible();
+  await expect(page.locator("body")).toBeFocused();
+});
+
+test("without onBlockClick a virtual table does not move the focus", async ({ page }) => {
+  await open(page, "big=1");
+  const scroller = block(page, "table").locator("[data-distill-table-scroller]");
+  // The row's detail button is focusable without a handler too.
+  await block(page, "table").locator("tbody tr button").first().focus();
+  await scroller.evaluate((el) => el.scrollTo(0, 8000));
+  await expect(block(page, "table").getByRole("row", { name: /r230\b/ })).toBeVisible();
+  await expect(page.locator("body")).toBeFocused();
+});
