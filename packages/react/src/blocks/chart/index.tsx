@@ -646,14 +646,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         // no title: the Card around it already shows it
         message={decision.reason === "unsupported" ? messages.unsupportedBlock : messages.error}
         blockId={block.id}
-        onRetry={
-          decision.reason === "unsupported" || retry === undefined
-            ? undefined
-            : () => {
-                press?.();
-                retry();
-              }
-        }
+        onRetry={decision.reason === "unsupported" || retry === undefined ? undefined : press}
       />
     );
     // an unsupported type is not a failed block: the error slot is for data

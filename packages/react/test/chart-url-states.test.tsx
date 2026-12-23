@@ -172,6 +172,17 @@ async function click(button: FakeElement) {
   await sleep(50);
 }
 
+/** `blur` as React delivers it to the root; the fake DOM dispatches no events. */
+async function blur(element: FakeElement) {
+  const props = Object.entries(element).find(([key]) => key.startsWith("__reactProps"))![1] as {
+    onBlur(event: unknown): void;
+  };
+  await act(async () => {
+    props.onBlur({ target: element, currentTarget: element, relatedTarget: null });
+    await tick(32);
+  });
+}
+
 async function answer(run: () => void) {
   await act(async () => {
     run();
@@ -434,6 +445,151 @@ describe("a retry a slot kept after the dataset recovered", () => {
     expect(calls).toBe(2);
     expect(view.live().map((el) => el.textContent)).toEqual([""]);
     expect(dom.document.activeElement === before).toBe(true);
+  });
+});
+
+describe("a kept retry acts on what the block shows now", () => {
+  /** A `blockError` slot that keeps the first `retry` it was given. */
+  function keeping() {
+    const kept: { retry?: (() => void) | undefined } = {};
+    const slots: DistillRendererProps["slots"] = {
+      blockError: (error) => {
+        kept.retry ??= error.retry;
+        return (
+          <button type="button" data-distill-retry="" onClick={error.retry}>
+            again
+          </button>
+        );
+      },
+    };
+    return { kept, slots };
+  }
+
+  test("a chart after the host replaced the document with one that fails too", async () => {
+    const api = controlled();
+    const { kept, slots } = keeping();
+    const view = await mount({ urlHandler: api.urlHandler, slots });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    const nextDoc = {
+      ...chartDoc,
+      datasets: {
+        api: { ...chartDoc.datasets.api, url: "https://example.com/api/next.json" },
+      },
+    };
+    await view.rerender({ document: nextDoc });
+    expect(api.calls).toHaveLength(2);
+    await answer(() => api.calls[1]!.reject(new Error("boom")));
+
+    await answer(() => kept.retry!());
+    expect(api.calls).toHaveLength(3);
+    expect(view.live().map((el) => el.textContent)).toEqual([LOADING]);
+    await answer(() => api.calls[2]!.resolve({ rows: ROWS }));
+    expect(view.drawn()).not.toHaveLength(0);
+    expect(view.live().map((el) => el.textContent)).toEqual([""]);
+  });
+
+  test("a ref table after a sort change whose query fails too", async () => {
+    const sorts: unknown[] = [];
+    const { kept, slots } = keeping();
+    const state = (dir?: "asc"): NonNullable<DistillRendererProps["state"]> => ({
+      switch: {},
+      sort: dir ? { chart: [{ field: "sales", dir }] } : {},
+    });
+    const view = await mount({
+      document: {
+        version: "1",
+        meta: { title: "Ref", locale: "en-US" },
+        datasets: { api: { type: "ref", sourceKey: "s", columns: chartDoc.datasets.api.columns } },
+        root: {
+          id: "root",
+          type: "grid",
+          children: [{ id: "chart", type: "table", title: "Sales table", dataset: "api" }],
+        },
+      },
+      resolvers: {
+        s: async (request) => {
+          sorts.push(request.sort);
+          if (sorts.length < 3) throw new Error("boom");
+          return { rows: ROWS, total: 1 };
+        },
+      },
+      state: state(),
+      slots,
+    });
+    await view.rerender({ state: state("asc") });
+    expect(sorts).toHaveLength(2);
+
+    await answer(() => kept.retry!());
+    await sleep(150);
+    expect(sorts).toHaveLength(3);
+    expect(sorts[2]).toEqual([{ field: "sales", dir: "asc" }]);
+    expect(view.text()).toContain("East");
+    expect(view.live().map((el) => el.textContent)).toEqual([""]);
+  });
+});
+
+describe("a window blur during a retry", () => {
+  test("leaves the focused chart able to hold the focus; a real move still ends it", async () => {
+    const api = controlled();
+    const view = await mount({ urlHandler: api.urlHandler });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    (view.buttons(RETRY)[0] as unknown as HTMLElement).focus();
+    await click(view.buttons(RETRY)[0]!);
+    const root = view.chart();
+    expect(dom.document.activeElement === root).toBe(true);
+
+    // Another window or tab: `blur` fires, the root stays the active element.
+    await blur(root);
+    expect(root.getAttribute("tabindex")).toBe("-1");
+
+    // The focus moves elsewhere: the root is no longer the active element when `blur` fires.
+    dom.document.activeElement = null;
+    await blur(root);
+    expect(root.hasAttribute("tabindex")).toBe(false);
+  });
+
+  test("a url table keeps the handoff: the view that replaces the pressed one takes over", async () => {
+    const api = controlled();
+    let kept: (() => void) | undefined;
+    const view = await mount({
+      document: {
+        ...chartDoc,
+        root: {
+          id: "root",
+          type: "grid",
+          children: [{ id: "chart", type: "table", title: "Sales table", dataset: "api" }],
+        },
+      },
+      urlHandler: api.urlHandler,
+      slots: {
+        blockError: (error) => {
+          kept ??= error.retry;
+          return <p>host error</p>;
+        },
+      },
+    });
+    await answer(() => api.calls[0]!.reject(new Error("boom")));
+    // The focus is in the table (on the host's control), so the press moves it to the root.
+    const inside = view.block().find((el) => el.tagName === "P" && el.textContent === "host error");
+    (inside[0] as unknown as HTMLElement).focus();
+    await answer(() => kept!());
+    const root = view.block().find((el) => el.getAttribute("tabindex") === "-1")[0]!;
+    expect(dom.document.activeElement === root).toBe(true);
+
+    await blur(root);
+    expect(root.getAttribute("tabindex")).toBe("-1");
+
+    // A browser drops the focus to the page when the focused root is removed.
+    const remove = root.parentNode!.removeChild.bind(root.parentNode!);
+    root.parentNode!.removeChild = (child) => {
+      if (child === root) dom.document.activeElement = null;
+      return remove(child);
+    };
+    await answer(() => api.calls[1]!.resolve({ rows: ROWS }));
+    const next = view.block().find((el) => el.getAttribute("tabindex") === "-1")[0];
+    expect(next).toBeDefined();
+    expect(next).not.toBe(root);
+    expect(dom.document.activeElement === next).toBe(true);
   });
 });
 

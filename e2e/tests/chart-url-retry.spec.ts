@@ -1,4 +1,5 @@
-// A chart and a table on `url` datasets (m5.md 3.6): the retry of a failed chart with the keyboard only,
+// A chart and a table on `url` datasets (m5.md 3.6): the retry of a failed chart with the keyboard only
+// (and what keeps the focus there across a window blur),
 // and slides whose url is not in `allowedUrls`. Fixture: apps/playground/src/e2e/chart-url.tsx.
 import { expect, type Page, test } from "@playwright/test";
 
@@ -77,6 +78,30 @@ for (const [name, query, label] of [
     expect(calls.requests).toHaveLength(3);
   });
 }
+
+test("a window blur during a retry keeps the focus on the chart; a real focus move ends it @cross-browser", async ({
+  page,
+}) => {
+  const calls = await api(page, [500, 500]);
+  await page.goto("/chart-url.html");
+  const chart = page.locator(`${CHART} [data-distill-chart]`);
+  await calls.release();
+  await tabTo(page, "Retry");
+  await page.keyboard.press("Enter");
+  await expect(chart).toBeFocused();
+
+  // Playwright cannot switch windows in headless mode: the event a window blur sends to the focused
+  // element is dispatched while the root stays the active element.
+  await chart.evaluate((el) => el.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+  await expect(chart).toHaveAttribute("tabindex", "-1");
+  await expect(chart).toBeFocused();
+
+  await calls.release();
+  await expect(page.locator(CHART).getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.mouse.click(1, 1);
+  await expect(chart).not.toBeFocused();
+  await expect(chart).not.toHaveAttribute("tabindex");
+});
 
 test("slides with a refused url: the fallbacks are drawn, nothing is asked and nothing retries", async ({
   page,

@@ -9,7 +9,7 @@ import {
   type FocusEvent,
   type MouseEvent,
 } from "react";
-import { retryOutcomeOf } from "../data/columns.ts";
+import { fullRetryOf, retryOutcomeOf } from "../data/columns.ts";
 import type { Messages } from "../internal/contracts.ts";
 import type { DatasetState } from "../types.ts";
 
@@ -43,7 +43,9 @@ const FAILED_ROW = '[data-distill-row-state="failed"]';
  * focus would fall back to the page, so the press moves the focus to the root of the block (a table
  * does it on the click, which has already called `retry()` when it reaches the root; a chart calls
  * `press` from its button). The root is not a tab stop: it gets `tabindex="-1"` for the press only and
- * loses it when it loses the focus, so a click on a cell is never taken in by it. While the root
+ * loses it when the focus moves elsewhere, so a click on a cell is never taken in by it. A switch to
+ * another window or tab blurs the root too, but leaves it the active element: the `tabindex` and the
+ * handoff stay. While the root
  * holds it, the root shows the same keyboard focus ring as the controls (`FOCUS`: only for a
  * keyboard press, a mouse press shows none). The note says "loading" until none of the pages the
  * retry restarted is loading any more (asked of the store, `retryOutcomeOf`: a row that scrolled out
@@ -52,8 +54,10 @@ const FAILED_ROW = '[data-distill-row-state="failed"]';
  * page failed again or a failed row is on screen, or nothing when the rows arrived.
  * The note also goes when the data stops being failed with no press pending (another block retried the
  * shared dataset, or the host replaced it).
- * A slot's `retry` may be kept and called after the dataset recovered: `press` then does nothing (judged
- * on the latest committed state, not on the one the kept closure saw) and returns false.
+ * A slot's `retry` is `press`, and the host may keep it: it calls the `retry` of the latest committed
+ * state, not of the one the kept closure saw, so it asks for what the block shows now (after a new
+ * document, sort or filter). It does nothing and returns false when that state has nothing to retry
+ * (the data recovered) or the block is gone: there is no note without a request.
  * A slot's `retry` may also be called by the host itself: `press` moves the focus only where
  * `pressTakesFocus` allows it (by default: the focus is in the block or nowhere).
  * A view mounted while a press still holds the table (`RetryHandoffContext`) carries on from it.
@@ -135,8 +139,10 @@ export function useRetryAnnouncement(
     note,
     press() {
       const now = latest.current;
-      if (!now || !progressOf(now.data, now.root).failed) return false;
+      const retry = now && retryOf(now.data);
+      if (!now || !retry || !progressOf(now.data, now.root).failed) return false;
       start(pressTakesFocus(now.root), now.root, now.data);
+      retry();
       return true;
     },
     onClick(event) {
@@ -145,10 +151,13 @@ export function useRetryAnnouncement(
     },
     onBlur(event) {
       // Not for a removed view: React delivers no events while it commits.
-      if (handoffRef && !event.currentTarget.contains(event.relatedTarget))
+      const root = event.currentTarget;
+      // A window or tab switch: the focus is still in the block when `blur` fires.
+      if (handoffRef && !root.contains(event.relatedTarget) && !focusIsInside(root))
         handoffRef.current = null;
       // blur bubbles in React: only the root losing the focus itself ends its tabindex.
-      if (event.target === event.currentTarget) event.currentTarget.removeAttribute("tabindex");
+      if (event.target === root && activeElementAround(root) !== root)
+        root.removeAttribute("tabindex");
     },
   };
 }
@@ -176,7 +185,19 @@ function focusIsFreeFor(root: HTMLElement): boolean {
 }
 
 export function focusIsInside(root: HTMLElement): boolean {
-  return root.contains((root.getRootNode() as Document | ShadowRoot).activeElement);
+  return root.contains(activeElementAround(root));
+}
+
+/** The active element of the document or shadow root `element` is in. */
+function activeElementAround(element: HTMLElement): Element | null {
+  return (element.getRootNode() as Document | ShadowRoot).activeElement;
+}
+
+/** The `retry` of a state: a ref one carries it, a `url` or slide one is read by `fullRetryOf`. */
+function retryOf(data: unknown): (() => void) | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  const state = data as DatasetState;
+  return state.kind === "ref" ? state.retry : fullRetryOf(state);
 }
 
 function isRef(data: unknown): boolean {
