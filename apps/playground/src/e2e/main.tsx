@@ -49,6 +49,7 @@ import type { RecordedCursorQuery } from "../../../../e2e/fixtures/resolver.ts";
 import { mockUrlProps } from "../mock-url.ts";
 import { allSamples, mockResolver, mockRows } from "../samples.ts";
 import type { e2eBlocks as E2eBlocks } from "./blocks.tsx";
+import { fakeAdapters } from "./chart-adapter-fixture.tsx";
 import { buildCursorResolvers } from "./cursor-fixture.ts";
 import { type EditRecord, makeEditHost } from "./edit-host.ts";
 import { type CursorFixture, controlledProps, NO_STATE, readUrlProps } from "./url-props.ts";
@@ -99,6 +100,7 @@ declare global {
       setState(state: DistillState): void;
       renders(): number;
       goToSlide(index: number): void;
+      print(): Promise<void> | undefined;
     };
   }
 }
@@ -122,8 +124,10 @@ function Heatmap(box: { width: number; height: number; onSettled(status: "succes
   useEffect(() => onSettled("success"), [onSettled]);
   return <div data-e2e-heatmap="" style={{ width: box.width, height: box.height }} />;
 }
-const adapters: readonly ChartAdapter[] =
-  params.get("heatmapAdapter") === "1"
+const adapters: readonly ChartAdapter[] = [
+  // fakeAdapter=svg|canvas|throw|unsupported (chart-adapter-fixture.tsx)
+  ...fakeAdapters(params.get("fakeAdapter")),
+  ...(params.get("heatmapAdapter") === "1"
     ? [
         {
           name: "e2e-heatmap",
@@ -132,7 +136,8 @@ const adapters: readonly ChartAdapter[] =
           component: Heatmap,
         },
       ]
-    : [];
+    : []),
+];
 const csvExport = params.get("csvExport") === "1";
 const urlProps = readUrlProps(location.search);
 const docUrl = params.get("docUrl");
@@ -302,6 +307,7 @@ function App({ loaded }: { loaded: Loaded }) {
   window.__distillParent = {
     startPresenting: () => handle.current?.startPresenting(),
     stopPresenting: () => handle.current?.stopPresenting(),
+    print: () => handle.current?.print(),
     goToSlide: (index: number) => handle.current?.goToSlide(index),
     rerender: () => setRenders((n) => n + 1),
     setState,
