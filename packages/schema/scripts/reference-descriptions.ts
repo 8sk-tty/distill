@@ -568,7 +568,7 @@ export const descriptions: Readonly<Texts> = {
       props(at, {
         by: "値ごとに分ける列の `key`（string・number・boolean・date の列）",
         template:
-          "繰り返すブロック（`chart`・`table`・`custom`）。`dataset`（repeat のものを使う）・`title`・`when` は書いても使わない。`transform` と `print.maxRows` は repeat ではなくここに書く。`ref` のデータセットでは `table` だけ",
+          "繰り返すブロック（`chart`・`table`・`custom`）。`dataset`（repeat のものを使う）・`title`・`when`・`visibility`・`layout`・`print.breakBefore`・`print.keepTogether` は書いても使わない（repeat に書く）。`transform` と `print.maxRows` は repeat ではなくここに書く。`ref` のデータセットでは `table` だけ",
         values:
           "繰り返す値（1〜100 件）。書いた順に並べる。列の型に合う値を書く（date 列は日付の形の文字列）。`ref` のデータセットでは必須（boolean は使えない）。省略時は行に出てくる順（`null` は除く）",
         max: "並べる数の上限。既定 24",

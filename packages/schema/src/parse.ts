@@ -1549,7 +1549,17 @@ function walkTemplate(
     ctx.heldRepeats.set(data, fallback);
     return undefined;
   }
-  const { dataset: _dataset, ...template } = node.block;
+  // Where the block sits, whether it shows and where a page breaks are the repeat's to say. The
+  // values are checked above like any block's; only `print.maxRows` acts on a replica's own rows.
+  const {
+    dataset: _dataset,
+    layout: _layout,
+    visibility: _visibility,
+    print,
+    ...rest
+  } = node.block;
+  const maxRows = print?.maxRows;
+  const template = maxRows === undefined ? rest : { ...rest, print: { maxRows } };
   (data.props as Record<string, unknown>).template = template;
   return undefined;
 }
