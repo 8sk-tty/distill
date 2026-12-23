@@ -149,7 +149,7 @@ function block(
       footnote:
         "ブロックの下に出す注記。改行（LF または CRLF）は使えるが、単独の CR とほかの制御文字、双方向の制御文字は使えない。不正な値は取り除いて警告する（厳格モードではエラー）",
       transform:
-        "inline のデータセットから、このブロックが使う行を選ぶ指定（絞り込み・並び替え・件数・列）。集計はしない（ADR 0001）。chart と table が使う。ref・url のデータセットでは無視して `transform_invalid` を出し、列に無いキーは、その条件だけ取り除いて `column_not_found` を出す（厳格モードではどちらもエラー）",
+        "inline のデータセットから、このブロックが使う行を選ぶ指定（絞り込み・並び替え・件数・列）。集計はしない（ADR 0001）。chart と table が使う。ref・url のデータセットと、`repeat` 自身（`template` に書く）では無視して `transform_invalid` を出し、列に無いキーは、その条件だけ取り除いて `column_not_found` を出す（厳格モードではどちらもエラー）",
       ...common,
     }),
     ...transform(`${at}/properties/transform`),
@@ -568,7 +568,7 @@ export const descriptions: Readonly<Texts> = {
       props(at, {
         by: "値ごとに分ける列の `key`（string・number・boolean・date の列）",
         template:
-          "繰り返すブロック（`chart`・`table`・`custom`）。`dataset`（repeat のものを使う）・`title`・`when` は書いても使わない。`ref` のデータセットでは `table` だけ",
+          "繰り返すブロック（`chart`・`table`・`custom`）。`dataset`（repeat のものを使う）・`title`・`when` は書いても使わない。`transform` と `print.maxRows` は repeat ではなくここに書く。`ref` のデータセットでは `table` だけ",
         values:
           "繰り返す値（1〜100 件）。書いた順に並べる。列の型に合う値を書く（date 列は日付の形の文字列）。`ref` のデータセットでは必須（boolean は使えない）。省略時は行に出てくる順（`null` は除く）",
         max: "並べる数の上限。既定 24",

@@ -703,3 +703,28 @@ test.each(["2026/01/01", "last month", "2026-13-01"])(
     expectSemantic(doc([repeat({ by: "day", values: [value] })]), "repeat_invalid");
   },
 );
+
+describe("a transform on the repeat itself", () => {
+  const transform = { filter: [{ field: "region", op: "ne", value: "east" }] };
+
+  test.each([false, true])("is reported and not used (strict: %p)", (strict) => {
+    const r = parse(doc([repeat({}, { transform })]), strict);
+    expect(seen(r)).toEqual([["transform_invalid", strict ? "error" : "warning", "semantic"]]);
+    expect(r.diagnostics[0]?.path).toEqual(["root", "children", 0, "transform"]);
+    expect(r.diagnostics[0]?.message).toContain("template");
+  });
+
+  test("is dropped without failing the repeat", () => {
+    const node = nodeOf(parse(doc([repeat({}, { transform })])), "rp");
+    expect(node?.status).toBe("ok");
+    expect(node?.status === "ok" && "transform" in node.block).toBe(false);
+  });
+
+  test("is kept on the template", () => {
+    const r = parse(doc([repeat({ template: chartTemplate({}, { transform }) })]), true);
+    expect(r.diagnostics).toEqual([]);
+    expect(
+      propsOf(parse(doc([repeat({ template: chartTemplate({}, { transform }) })])), "rp").template,
+    ).toMatchObject({ transform });
+  });
+});

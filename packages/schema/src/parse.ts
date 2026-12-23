@@ -2053,9 +2053,18 @@ function checkTree(
 
     // transform (m3.md 3.14): only on a block that reads an inline dataset. Without a dataset it is
     // ignored without a word; on a ref or url dataset it is dropped. A part that cannot apply is
-    // dropped on its own.
+    // dropped on its own. A repeat has no rows of its own: its template's transform is the one used.
     if (b.transform !== undefined && ds !== undefined) {
-      if (ds.type !== "inline") {
+      if (b.type === "repeat") {
+        report(
+          ctx,
+          "transform_invalid",
+          [...p, "transform"],
+          `Block "${b.id}": a repeat does not use transform; write it in the template. The transform is ignored`,
+          { blockId: b.id },
+        );
+        delete b.transform;
+      } else if (ds.type !== "inline") {
         report(
           ctx,
           "transform_invalid",
