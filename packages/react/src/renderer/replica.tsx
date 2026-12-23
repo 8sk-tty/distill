@@ -4,14 +4,15 @@
  * has and a node path below the repeat's. Everything keyed by one of the two (DOM id, React key,
  * ready key, request key, table facts, slide sizes, diagnostics) is then per replica without
  * knowing about repeats. State is the exception: it lives in `state.repeat[repeatId][n]`, and the
- * scope shows it to the frame under the replica's block id. A click names the repeat too, never the
- * id made here.
+ * scope shows it to the frame under the replica's block id. What leaves the library (click, event,
+ * diagnostic) names the repeat, never the id made here.
  */
 import type { Block } from "@8sk-tty/distill-schema";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { replicaBlock, type RepeatReplica, replicaState } from "@8sk-tty/distill-schema/internal";
 import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
-import type { BlockClickEvent } from "../types.ts";
+import type { RendererDiagnostic } from "../types.ts";
+import type { BlockClickEvent, DistillErrorEvent } from "../types.ts";
 import { BlockClickContext } from "./block-click.ts";
 import { RenderContext, useRenderContext } from "./context.ts";
 
@@ -69,12 +70,15 @@ export function ReplicaProvider({
   replica,
   by,
   ids,
+  title,
   children,
 }: {
   repeat: OkBlockNode;
   replica: RepeatReplica;
   by: string;
   ids: ReadonlySet<string>;
+  /** The replica's value as text: it is the replica's block title. */
+  title: string;
   children: (node: OkBlockNode) => ReactNode;
 }) {
   const ctx = useRenderContext();
@@ -87,11 +91,11 @@ export function ReplicaProvider({
         ? {
             status: "ok",
             path,
-            block: { ...replicaBlock(repeat.block), id: blockId },
+            block: { ...replicaBlock(repeat.block), id: blockId, title },
             children: [],
           }
         : undefined,
-    [repeat, path, blockId],
+    [repeat, path, blockId, title],
   );
   const own = replicaState(ctx.state.repeat, { repeatId, n });
   const state = useMemo(
@@ -120,6 +124,21 @@ export function ReplicaProvider({
         click({ ...event, blockId: repeatId, repeat: { index: n, value: replicaValue } })),
     [click, repeatId, n, replicaValue],
   );
+  const { emit: rootEmit, report: rootReport } = ctx;
+  const emit = useCallback(
+    (event: DistillErrorEvent) =>
+      rootEmit(
+        "blockId" in event && event.blockId === blockId ? { ...event, blockId: repeatId } : event,
+      ),
+    [rootEmit, blockId, repeatId],
+  );
+  const report = useCallback(
+    (diagnostic: RendererDiagnostic) =>
+      rootReport(
+        diagnostic.blockId === blockId ? { ...diagnostic, blockId: repeatId } : diagnostic,
+      ),
+    [rootReport, blockId, repeatId],
+  );
   // The print tree has no DOM ids: then the repeat has none, and neither has the replica.
   const repeatDomId = blockDomId(repeatId, repeat.path);
   const domId = repeatDomId === undefined ? undefined : `${repeatDomId}-r${n}`;
@@ -128,6 +147,8 @@ export function ReplicaProvider({
     state,
     setSort,
     setHiddenSeries,
+    emit,
+    report,
     blockDomId: (id: string) => (id === blockId ? domId : blockDomId(id)),
   };
   if (!node) return null;

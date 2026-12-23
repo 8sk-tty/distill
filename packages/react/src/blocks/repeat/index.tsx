@@ -1,15 +1,44 @@
 /**
- * The minimal view of a `repeat` of an inline dataset (m6.md 3.2): its replicas one after another,
- * each drawn as its template with the rows of one value. No layout, titles, roles or omitted text
- * yet. `range` draws `[from, to)` of the replicas; one that is not drawn registers nothing, so the
- * ready count does not wait for it.
+ * The view of a `repeat` (m6.md 3.2): a group named by its title, holding one replica per value of
+ * the `by` column, each drawn as the template with the rows of that value and titled by it.
+ *
+ * Rows: inline ones are in the document; a `url` dataset without `values` is first drawn as the
+ * template itself (loading, error and retry as for any block) until its rows are in; a `ref` one
+ * takes its values from `props.values` and each replica asks for its own rows.
+ *
+ * Columns follow the width and the print page; slides use `columns` as written.
+ *
+ * On screen only the replicas that have come into view are drawn (`cell.tsx`); print and slides
+ * draw all. `range` draws `[from, to)` of the replicas; one that is not drawn registers nothing, so
+ * the ready count does not wait for it.
  */
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
-import { expandRepeat } from "@8sk-tty/distill-schema/internal";
-import { type ReactNode, useMemo } from "react";
+import { expandRepeat, replicaBlock } from "@8sk-tty/distill-schema/internal";
+import { type ReactNode, useContext, useEffect, useMemo } from "react";
+import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
+import { useFetchedRows } from "../../data/index.tsx";
+import { interpolate } from "../../i18n/index.ts";
 import type { SpanWidth } from "../../internal/contracts.ts";
+import { CONTENT_WIDTH_PX, PAIR_GAP_PX } from "../../internal/geometry.ts";
+import { SectionReactContext } from "../../internal/section-context.ts";
 import { useRenderContext } from "../../renderer/context.ts";
-import { documentBlockIds, ReplicaProvider } from "../../renderer/replica.tsx";
+import { repeatTruncatedDiagnostic } from "../../renderer/diagnostics.ts";
+import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
+import { SlideScopeContext } from "../../renderer/slide-scope.ts";
+import { Cell } from "./cell.tsx";
+
+/** The height of a chart in a replica, on screen and in print (not on slides). */
+const REPLICA_CHART_HEIGHT = 200;
+
+export function replicaColumns(
+  columns: number,
+  tier: "wide" | "medium" | "narrow" | "print",
+  target: "screen" | "print",
+): number {
+  if (target === "print" || tier === "print") return Math.min(columns, 3);
+  if (tier === "narrow") return 1;
+  return tier === "medium" ? Math.min(columns, 2) : columns;
+}
 
 export function Repeat({
   node,
@@ -22,22 +51,128 @@ export function Repeat({
   range?: readonly [from: number, to: number];
   renderReplica: (node: OkBlockNode, width: SpanWidth) => ReactNode;
 }) {
-  const { document } = useRenderContext();
+  const ctx = useRenderContext();
+  const { document, report } = ctx;
   const ids = useMemo(() => documentBlockIds(document.root), [document]);
   const block = node.block;
   const entry = block.type === "repeat" ? document.datasets[block.dataset!] : undefined;
+  const dataset = entry?.status === "ok" ? entry.dataset : undefined;
+  const rows = useFetchedRows(block.type === "repeat" ? block.dataset! : "");
   const expansion = useMemo(
     () =>
-      block.type === "repeat" && entry?.status === "ok"
-        ? expandRepeat(block, entry.dataset)
+      block.type === "repeat" && dataset !== undefined
+        ? expandRepeat(block, dataset, rows)
         : undefined,
-    [block, entry],
+    [block, dataset, rows],
   );
-  if (block.type !== "repeat" || expansion === undefined || expansion === "pending") return null;
+  const pending = useMemo<OkBlockNode | undefined>(
+    () =>
+      block.type === "repeat" && expansion === "pending"
+        ? {
+            status: "ok",
+            path: node.path,
+            block: { ...replicaBlock(block), id: block.id },
+            children: [],
+          }
+        : undefined,
+    [block, expansion, node.path],
+  );
+  const omitted = typeof expansion === "object" ? expansion.omitted : 0;
+  useEffect(() => {
+    if (omitted > 0) report(repeatTruncatedDiagnostic(node.path, block.id, omitted));
+  }, [report, node.path, block.id, omitted]);
+
+  const printing = ctx.target === "print" || ctx.tier === "print";
+  const slides = ctx.mode === "slides";
+  const written = (block.type === "repeat" ? block.props.columns : undefined) ?? 3;
+  // Slides take it as it is: the planner divides the replica rows by it, and fewer columns clip.
+  const columns = slides ? written : replicaColumns(written, ctx.tier, ctx.target);
+  // A chart reads its size from the slide scope: that is how a replica's chart gets its own.
+  const chart = !slides && block.type === "repeat" && block.props.template.type === "chart";
+  const printWidth = printing
+    ? Math.floor((CONTENT_WIDTH_PX - (columns - 1) * PAIR_GAP_PX) / columns)
+    : undefined;
+  const sizing = useMemo(() => {
+    if (!chart) return undefined;
+    const scope = {
+      last: true,
+      height: REPLICA_CHART_HEIGHT,
+      ...(printWidth === undefined ? {} : { width: printWidth }),
+    };
+    return () => scope;
+  }, [chart, printWidth]);
+  const level = useBlockHeadingLevel();
+  // The replicas' headings are one level below the repeat's title, and at its level without one.
+  const around = useContext(SectionReactContext);
+  const titled = block.title?.trim() ? true : false;
+  const section = useMemo(
+    () => ({ ...around, depth: titled ? level - 1 : level - 2 }),
+    [around, titled, level],
+  );
+
+  if (block.type !== "repeat" || expansion === undefined) return null;
+  if (expansion === "pending") return pending ? renderReplica(pending, width) : null;
+
+  const { by } = block.props;
+  const column = dataset!.columns.find((c) => c.key === by)!;
   const replicas = range ? expansion.replicas.slice(...range) : expansion.replicas;
-  return replicas.map((replica) => (
-    <ReplicaProvider key={replica.n} repeat={node} replica={replica} by={block.props.by} ids={ids}>
-      {(template) => renderReplica(template, width)}
-    </ReplicaProvider>
+  const title = block.title?.trim() ? block.title : undefined;
+  const Heading = `h${level}` as const;
+  // The note belongs to the whole repeat: of several ranges only the last one says it.
+  const last = !range || range[1] >= expansion.replicas.length;
+  const cells = replicas.map((replica) => (
+    <Cell
+      key={replica.n}
+      holdKey={`${replicaPath(node.path, replica.n)}#seen`}
+      n={replica.n}
+      whole={printing || slides}
+      keepTogether={printing}
+    >
+      <ReplicaProvider
+        repeat={node}
+        replica={replica}
+        by={by}
+        ids={ids}
+        title={ctx.formatters.cell(replica.value, column)}
+      >
+        {(template) => renderReplica(template, width)}
+      </ReplicaProvider>
+    </Cell>
   ));
+  const grid = (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+        gap: PAIR_GAP_PX,
+        minWidth: 0,
+      }}
+    >
+      {cells}
+    </div>
+  );
+  return (
+    <div
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- a `<fieldset>` is for form controls
+      role="group"
+      aria-label={title}
+      style={{ display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }}
+    >
+      {title !== undefined && (
+        <Heading className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">{title}</Heading>
+      )}
+      <SectionReactContext.Provider value={section}>
+        {sizing ? (
+          <SlideScopeContext.Provider value={sizing}>{grid}</SlideScopeContext.Provider>
+        ) : (
+          grid
+        )}
+      </SectionReactContext.Provider>
+      {last && omitted > 0 && (
+        <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">
+          {interpolate(ctx.messages.omittedRows, { count: ctx.formatters.number(omitted) })}
+        </p>
+      )}
+    </div>
+  );
 }
