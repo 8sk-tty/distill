@@ -15,7 +15,8 @@
  *
  * On screen only the replicas that have come into view, and those a row around them, are drawn
  * (`cell.tsx`); print and slides draw all. `range` draws `[from, to)` of the replicas; one that is
- * not drawn registers nothing, so the ready count does not wait for it.
+ * not drawn registers nothing, so the ready count does not wait for it. So that Ctrl+P can draw a
+ * chart template's replicas that were not, the colours it needs are read on screen beforehand.
  */
 import type { Block, OkBlockNode } from "@8sk-tty/distill-schema";
 import { expandRepeat, replicaBlock } from "@8sk-tty/distill-schema/internal";
@@ -43,6 +44,7 @@ import { BlockEmptySlot } from "../../renderer/slots.tsx";
 import { SlideScopeContext } from "../../renderer/slide-scope.ts";
 import { slideSpanOf } from "../../slides/table-width.ts";
 import { focusIsInside } from "../../ui/retry-announcement.ts";
+import { ChartColorProbe } from "../chart/color-probe.tsx";
 import { printWidthPx } from "../table/logic.ts";
 import { Cell } from "./cell.tsx";
 
@@ -287,6 +289,10 @@ export function Repeat({
           )}
         </PrintColumnWidth.Provider>
       </SectionReactContext.Provider>
+      {/* On slides the deck does this for every chart (slides/prepare-chart-colors.tsx). */}
+      {!slides && ctx.target === "screen" && block.props.template.type === "chart" && (
+        <ChartColorProbe types={[block.props.template.props.chartType]} />
+      )}
       {last && omitted > 0 && (
         <p
           className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)"
