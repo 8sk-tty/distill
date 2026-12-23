@@ -7,6 +7,7 @@
 // (`?dx=` apart on the x axis) and a negative stack with a thin segment.
 // `?slots=shown|throw`: the four state slots, drawn or throwing. `?target=print`: the print tree.
 // `?doc=types`: one chart of each type with no filter, and an empty chart.
+// `?doc=twice`: one column drawn by two series, a bar and a line.
 // `window.__crossFilter` records what the host is told.
 import { DistillRenderer, type DistillSlots, type DistillState } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
@@ -177,9 +178,34 @@ const slots: DistillSlots | undefined = params.has("slots")
     }
   : undefined;
 
+const twice = {
+  version: "1",
+  meta: { title: "twice" },
+  datasets: {
+    s: dataset(names, [
+      { name: "a", v: 100 },
+      { name: "b", v: 60 },
+    ]),
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      chart("twice", "s", {
+        chartType: "bar",
+        x: "name",
+        series: [
+          { field: "v", label: "Sales" },
+          { field: "v", label: "Trend", type: "line" },
+        ],
+      }),
+    ],
+  },
+};
+
 const held: DistillState = { switch: {}, sort: {}, filters: {} };
 
-const documents: Record<string, unknown> = { types, dense };
+const documents: Record<string, unknown> = { types, dense, twice };
 
 function Page() {
   const [state, setState] = useState<DistillState>(held);

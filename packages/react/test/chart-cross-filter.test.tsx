@@ -4,7 +4,10 @@
  * clicks themselves are in e2e/tests/cross-filter.spec.ts.
  */
 import { describe, expect, test } from "bun:test";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { ChartAdapterProps } from "../src/blocks/chart/adapter.ts";
+import { Mark, MarkLayer } from "../src/blocks/chart/mark-layer.tsx";
 import type { CheckedFilter } from "@8sk-tty/distill-schema/internal";
 import {
   chartClickEvent,
@@ -311,5 +314,42 @@ describe("the draw key", () => {
     expect(key({ selectedValue: "a" })).not.toBe(key({ selectedValue: "b" }));
     expect(key({ onMarkClick: () => {} })).toBe(key({ onMarkClick: () => {} }));
     expect(key({ onMarkClick: () => {} })).toBe(key({}));
+  });
+});
+
+describe("two series on one column", () => {
+  const twice = {
+    blockId: "c",
+    x: { key: "k", label: "K", format: (v: unknown) => String(v) },
+    series: [
+      { key: "sales", label: "Sales", format: (v: unknown) => String(v) },
+      { key: "sales", label: "Trend", format: (v: unknown) => String(v) },
+    ],
+    rows: [{ k: "A", sales: 1 }],
+    onMarkClick: () => {},
+  } as unknown as ChartAdapterProps;
+
+  const drawn = (marks: ReactNode) =>
+    renderToStaticMarkup(
+      <MarkLayer props={twice} boxRef={{ current: null }} style={{}}>
+        <svg>{marks}</svg>
+      </MarkLayer>,
+    );
+  const attr = (html: string, name: string) =>
+    [...html.matchAll(new RegExp(`${name}="([^"]*)"`, "g"))].map((m) => m[1]);
+
+  test("each mark has its own id and the name of its own series", () => {
+    const html = drawn(
+      <>
+        <Mark rowIndex={0} field="sales" line={0}>
+          <rect />
+        </Mark>
+        <Mark rowIndex={0} field="sales" line={1}>
+          <circle />
+        </Mark>
+      </>,
+    );
+    expect(new Set(attr(html, "data-distill-mark")).size).toBe(2);
+    expect(attr(html, "aria-label")).toEqual(["A, Sales 1", "A, Trend 1"]);
   });
 });

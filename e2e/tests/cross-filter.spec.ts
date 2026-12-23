@@ -100,6 +100,42 @@ test("keyboard: one tab stop, arrows move, Enter and Space write, focus stays", 
   await expect(tableRows(page)).toHaveCount(5);
 });
 
+test("two series on one column: one tab stop, each mark its own name and arrows", async ({
+  page,
+}) => {
+  await visit(page, "/cross-filter.html?doc=twice");
+  const all = marks(page, "twice");
+  await expect(all).toHaveCount(4);
+  const stops = block(page, "twice").locator('[data-distill-mark][tabindex="0"]');
+  await expect(stops).toHaveCount(1);
+  const named = (name: string) => block(page, "twice").getByRole("button", { name });
+  for (const name of ["a, Sales 100", "a, Trend 100", "b, Sales 60", "b, Trend 60"])
+    await expect(named(name)).toHaveCount(1);
+  await named("a, Sales 100").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(named("b, Sales 60")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(named("b, Trend 60")).toBeFocused();
+  await expect(stops).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => (await heard(page)).clicks.length).toBe(1);
+  expect((await heard(page)).clicks[0]).toMatchObject({ blockId: "twice", field: "v" });
+});
+
+test.describe("touch on two series of one column", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap on the other series' mark is a first tap", async ({ page }) => {
+    await visit(page, "/cross-filter.html?doc=twice");
+    const named = (name: string) => block(page, "twice").getByRole("button", { name });
+    await named("a, Sales 100").tap({ position: { x: 4, y: 40 } });
+    await named("a, Trend 100").tap();
+    expect((await heard(page)).clicks).toHaveLength(0);
+    await named("a, Trend 100").tap();
+    await expect.poll(async () => (await heard(page)).clicks.length).toBe(1);
+  });
+});
+
 test("controlled state: only onStateChange is called", async ({ page }) => {
   await open(page, "?state=controlled");
   await mark(page, "cf-region", 0).click();

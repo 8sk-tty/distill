@@ -42,17 +42,29 @@ const sameRow = (a: Readonly<Row>, b: Readonly<Row>): boolean => {
   return keys.length === Object.keys(b).length && keys.every((key) => Object.is(a[key], b[key]));
 };
 
-/** The marks that show this datum: the same series and the same row, value for value (rows of one category differ). */
-const showing = (marks: SVGGElement[], field: string | null, row: Readonly<Row>) =>
+/**
+ * The marks that show this datum: the same series (two can draw one column) and the same row, value for value (rows of
+ * one category differ).
+ */
+const showing = (
+  marks: SVGGElement[],
+  { field, series, row }: { field: string | null; series: string | null; row: Readonly<Row> },
+) =>
   marks.filter((mark) => {
     const other = ROWS.get(mark);
-    return mark.getAttribute("data-field") === field && other !== undefined && sameRow(row, other);
+    return (
+      mark.getAttribute("data-field") === field &&
+      mark.getAttribute("data-series") === series &&
+      other !== undefined &&
+      sameRow(row, other)
+    );
   });
 
 /** The focused mark, kept by what it shows; `nth` tells apart rows that are equal in every column. */
 interface Focused {
   id: string;
   field: string | null;
+  series: string | null;
   row: Readonly<Row> | undefined;
   nth: number;
 }
@@ -207,7 +219,7 @@ export function MarkLayer({
       const marks = [...box.querySelectorAll<SVGGElement>(MARK)];
       const kept = focused.current;
       if (kept?.row !== undefined) {
-        const again = showing(marks, kept.field, kept.row)[kept.nth];
+        const again = showing(marks, { ...kept, row: kept.row })[kept.nth];
         // only when the focus fell to the page, not when the user put it somewhere else
         const root = box.getRootNode() as Document | ShadowRoot;
         const lost = root.activeElement === null || root.activeElement === box.ownerDocument.body;
@@ -292,10 +304,11 @@ export function MarkLayer({
         const mark = markOf(e.target);
         if (!mark) return;
         const field = mark.getAttribute("data-field");
+        const series = mark.getAttribute("data-series");
         const row = ROWS.get(mark);
         const all = [...e.currentTarget.querySelectorAll<SVGGElement>(MARK)];
-        const nth = row === undefined ? 0 : showing(all, field, row).indexOf(mark);
-        focused.current = { id: idOf(mark), field, row, nth };
+        const nth = row === undefined ? 0 : showing(all, { field, series, row }).indexOf(mark);
+        focused.current = { id: idOf(mark), field, series, row, nth };
         setCurrent(idOf(mark));
         // a mouse click focuses what is inside the mark (a pie slice's own path has a tabIndex)
         if ((e.target as Element) !== mark) mark.focus({ preventScroll: true });
@@ -367,13 +380,16 @@ const MARK_CLASS =
   "ds:cursor-pointer ds:hover:brightness-110 ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 /**
- * One mark: the row `rowIndex` in the series of column `field`. `line` and `at` are its place for the arrow keys.
- * `label` is its accessible name; left out it is the category, the series and the value.
+ * One mark: the row `rowIndex` of the series `props.series[series]`, which draws the column `field` (several series may
+ * draw one column). `line` and `at` are its place for the arrow keys; where the lines are not the series (a heatmap's
+ * grid rows), `series` is given apart. `label` is its accessible name; left out it is the category, the series and the
+ * value.
  */
 export function Mark({
   rowIndex,
   field,
   line = 0,
+  series = line,
   at = rowIndex,
   label,
   children,
@@ -381,6 +397,7 @@ export function Mark({
   rowIndex: number;
   field: string;
   line?: number;
+  series?: number;
   at?: number;
   label?: string | undefined;
   children: ReactNode;
@@ -394,11 +411,11 @@ export function Mark({
     selected === undefined ||
     (value !== null && value !== undefined && selected.has(String(value)));
   if (props.onMarkClick === undefined) return <g opacity={on ? undefined : 0.35}>{children}</g>;
-  const id = `${field}:${rowIndex}`;
-  const series = props.series.find((s) => s.key === field);
+  const id = `${field}:${series}:${rowIndex}`;
+  const drawn = props.series[series];
   const name =
     label ??
-    `${props.x.format(row[props.x.key] ?? null)}, ${series?.label ?? field} ${series?.format(row[field] ?? null) ?? ""}`;
+    `${props.x.format(row[props.x.key] ?? null)}, ${drawn?.label ?? field} ${drawn?.format(row[field] ?? null) ?? ""}`;
   return (
     <g
       ref={(element) => {
@@ -408,6 +425,7 @@ export function Mark({
       data-distill-mark={id}
       data-row={rowIndex}
       data-field={field}
+      data-series={series}
       data-line={line}
       data-at={at}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- an SVG shape cannot be inside a <button>

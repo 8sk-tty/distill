@@ -258,7 +258,10 @@ export interface BlockDefinition<S extends z.ZodType = z.ZodType> extends Schema
   readonly name: string;
   readonly props: S;
   component: ComponentType<BlockComponentProps<z.output<S>>>;
-  /** Async blocks must call `reportSettled`; others settle after their first commit. */
+  /**
+   * Async blocks must call `reportSettled`. Others settle after their first commit; one with a dataset, once its
+   * data is in or has failed.
+   */
   async: boolean;
 }
 

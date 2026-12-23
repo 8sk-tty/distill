@@ -13,7 +13,7 @@
  *
  * The form's print preview is a second copy of the block, drawn wherever the overlay lands, which may be
  * outside the frame's block environment (a slide block, the notes panel of the slides): PreviewEnvironment
- * lends it one there.
+ * lends it one there. The host slots get their block there too, so that print has them.
  *
  * Also reports (useEditHandlerMissing) `edit_handler_missing` once per document version when `editable` is set without `onBlockEdit`
  * (screen tree only).
@@ -35,7 +35,12 @@ import { EditForm } from "../edit/edit-form.tsx";
 import { closedForm, escapeActs, formReducer, liveForm, openForm } from "../edit/machine.ts";
 import { chainEdit, editAdapterFor, overrideOf } from "../edit/registry.ts";
 import { editUiVisible } from "../edit/visibility.ts";
-import type { BlockEnvironment, BlockOverlay } from "../internal/contracts.ts";
+import {
+  type BlockEnvironment,
+  type BlockOverlay,
+  isLeafBlockType,
+} from "../internal/contracts.ts";
+import { BlockSourceContext } from "../ui/block-slots.tsx";
 import { useRenderContext } from "./context.ts";
 import { BlockEnvironmentContext } from "./environment.ts";
 import { useInternals } from "./internals.ts";
@@ -265,14 +270,19 @@ export function useEditSlot(
               busy={sending}
               printed={
                 <PreviewEnvironment>
-                  <adapter.View
-                    block={{ ...block, props: shown }}
-                    mode={mode}
-                    target="print"
-                    tier="print"
-                    format={formatters}
-                    reportSettled={NOOP}
-                  />
+                  {/* Drawn outside the frame's children, so the slots get the block here (leaf blocks only). */}
+                  <BlockSourceContext.Provider
+                    value={isLeafBlockType(block.type) ? block : undefined}
+                  >
+                    <adapter.View
+                      block={{ ...block, props: shown }}
+                      mode={mode}
+                      target="print"
+                      tier="print"
+                      format={formatters}
+                      reportSettled={NOOP}
+                    />
+                  </BlockSourceContext.Provider>
                 </PreviewEnvironment>
               }
               onChange={(index, value) => dispatch({ type: "change", index, value })}
