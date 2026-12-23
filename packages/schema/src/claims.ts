@@ -11,6 +11,16 @@ type Problem = [code: Diagnostic["code"], message: string];
 
 const cellOf = (row: Row, column: string) => (Object.hasOwn(row, column) ? row[column] : null);
 
+/**
+ * `|cell - value| <= tolerance`, with room for floating-point error: 1.1 and 1.0 are within 0.1.
+ * Safe integers subtract exactly, so they get no room.
+ */
+function within(cell: number, value: number, tolerance: number): boolean {
+  const exact = Number.isSafeInteger(cell) && Number.isSafeInteger(value);
+  const size = Math.max(Math.abs(cell), Math.abs(value), tolerance);
+  return Math.abs(cell - value) <= tolerance + (exact ? 0 : 4 * Number.EPSILON * size);
+}
+
 function claimProblem(
   claim: Claim,
   document: ParsedDocument,
@@ -45,7 +55,7 @@ function claimProblem(
   const cell = cellOf(found[0] as Row, claim.field);
   if (typeof cell !== "number")
     return ["claim_invalid", `"${claim.field}" has no number where ${condition}`];
-  if (Math.abs(cell - claim.value) <= (claim.tolerance ?? 0)) return undefined;
+  if (within(cell, claim.value, claim.tolerance ?? 0)) return undefined;
   return [
     "claim_mismatch",
     `the text says ${claim.value}, the data says ${cell} ("${claim.field}" where ${condition})`,
@@ -55,14 +65,15 @@ function claimProblem(
 /**
  * The problems of every insight's claims, as warnings (`safeParseDocument` makes them errors in
  * strict mode, except `claim_unverifiable`). A url dataset is compared only when `datasetRows`
- * (dataset key to rows) has its rows.
+ * (dataset key to rows) has its rows. An insight that a person edited (`reviewStatus: "edited"`) is
+ * not compared: claims describe the text the AI wrote.
  */
 export function checkClaims(document: ParsedDocument, datasetRows: DatasetRows = {}): Diagnostic[] {
   const out: Diagnostic[] = [];
   const visit = (node: BlockNode, path: DiagnosticPath): void => {
     if (node.status !== "ok") return;
     const { block } = node;
-    if (block.type === "insight") {
+    if (block.type === "insight" && block.props.reviewStatus !== "edited") {
       block.props.claims?.forEach((claim, i) => {
         const problem = claimProblem(claim, document, datasetRows);
         if (problem === undefined) return;

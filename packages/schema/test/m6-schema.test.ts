@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import {
+  applyBlockEdit,
   checkClaims,
   documentSchema,
   getInitialQueries,
@@ -597,3 +598,106 @@ describe("M6 samples", () => {
     expect(parse(input).success).toBe(true);
   });
 });
+
+describe("claim tolerance and floating-point error", () => {
+  const check = (cell: number, value: number, tolerance?: number) => {
+    const datasets = {
+      d: { type: "inline", columns: COLUMNS, rows: [{ region: "east", sales: cell }] },
+    };
+    const c = claim({ value, ...(tolerance === undefined ? {} : { tolerance }) });
+    return parse(doc([insight([c])], { datasets })).diagnostics.map((d) => d.code);
+  };
+
+  test.each<[number, number, number | undefined]>([
+    [1.1, 1.0, 0.1],
+    [0.1005, 0.1, 0.0005],
+    [0.1 + 0.2, 0.3, undefined],
+  ])("%p matches %p with tolerance %p", (cell, value, tolerance) => {
+    expect(check(cell, value, tolerance)).toEqual([]);
+  });
+
+  test.each<[number, number, number]>([
+    [1.11, 1.0, 0.1],
+    [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1, 0],
+    [1_000_000_000_000_001, 1_000_000_000_000_000, 0.5],
+  ])("%p does not match %p with tolerance %p", (cell, value, tolerance) => {
+    expect(check(cell, value, tolerance)).toEqual(["claim_mismatch"]);
+  });
+});
+
+describe("an unregistered custom template does not hide the repeat's own problems", () => {
+  const custom = { id: "x", type: "custom", name: "gauge" };
+  const codes = (r: Result) => r.diagnostics.map((d) => d.code);
+
+  test.each<[string, object, Diagnostic["code"]]>([
+    ["by is not a column", repeat({ template: custom, by: "nope" }), "repeat_invalid"],
+    ["a value of the wrong type", repeat({ template: custom, values: [3] }), "repeat_invalid"],
+    ["ref without values", repeat({ template: custom }, { dataset: "r" }), "repeat_invalid"],
+    [
+      "a custom template on ref",
+      repeat({ template: custom, values: ["east"] }, { dataset: "r" }),
+      "repeat_invalid",
+    ],
+    ["a missing dataset", repeat({ template: custom }, { dataset: "nope" }), "dataset_missing"],
+  ])("%s", (_name, block, code) => {
+    for (const strict of [false, true]) {
+      const r = parse(doc([block]), strict);
+      expect(codes(r)).toEqual(["unknown_custom_block", code]);
+      expect(r.diagnostics[1]?.blockId).toBe("rp");
+      const node = nodeOf(r, "rp");
+      expect(node.status === "invalid" && node.reason).toBe("unknown_custom_block");
+    }
+    expect(parse(doc([block]), true).diagnostics[1]?.severity).toBe("error");
+  });
+
+  test("a correct repeat still reports only unknown_custom_block", () => {
+    const r = parse(doc([repeat({ template: custom })]), true);
+    expect(codes(r)).toEqual(["unknown_custom_block"]);
+    expect(statusOf(r, "rp")).toBe("invalid");
+  });
+});
+
+describe("a repeat template is not a nesting level", () => {
+  function atDepth(depth: number, block: object) {
+    let node = block;
+    for (let i = depth - 1; i > 0; i--) node = { id: `g${i}`, type: "grid", children: [node] };
+    return doc([node]);
+  }
+  const chart = { ...chartTemplate(), dataset: "d" };
+
+  test("at depth 32 a repeat is accepted like a chart", () => {
+    for (const block of [chart, repeat({ template: chartTemplate() })])
+      expect(parse(atDepth(32, block), true).diagnostics).toEqual([]);
+  });
+
+  test("at depth 33 a repeat is refused like a chart", () => {
+    for (const block of [chart, repeat({ template: chartTemplate() })]) {
+      const r = parse(atDepth(33, block));
+      expect(r.diagnostics.map((d) => d.code)).toEqual(["block_invalid"]);
+      expect(r.diagnostics[0]?.message).toContain("nested");
+    }
+  });
+});
+
+test("claims of an edited insight are not compared until the original is restored", () => {
+  const input = doc([insight([claim({ value: 2 })])]);
+  const codes = (d: unknown) => parse(d, true).diagnostics.map((x) => x.code);
+  expect(codes(input)).toEqual(["claim_mismatch"]);
+  const edited = applyBlockEdit(input, {
+    op: "edit",
+    blockId: "i",
+    insight: { summary: "rewritten", highlights: [], concerns: [] },
+  });
+  if (!edited.ok) throw new Error(edited.reason);
+  expect(codes(edited.document)).toEqual([]);
+  const restored = applyBlockEdit(edited.document, { op: "restoreOriginal", blockId: "i" });
+  if (!restored.ok) throw new Error(restored.reason);
+  expect(codes(restored.document)).toEqual(["claim_mismatch"]);
+});
+
+test.each(["2026/01/01", "last month", "2026-13-01"])(
+  "a date column refuses the value %p",
+  (value) => {
+    expectSemantic(doc([repeat({ by: "day", values: [value] })]), "repeat_invalid");
+  },
+);

@@ -524,7 +524,7 @@ export const descriptions: Readonly<Texts> = {
           original:
             "人が直す前の AI の文章。`reviewStatus` が `edited` のときの記録で、画面には出さない。文字数の合計が 20,000 を超えると、取り除いて警告する（厳格モードではエラー）",
           claims:
-            "文章に書いた数値を、データと照らし合わせる一覧（50 件まで）。結果は診断だけで、表示は変えない。1 件でも形が誤っていると `claims` ごと取り除いて警告する（厳格モードではエラー）。`insightSchema` には含まない",
+            "文章に書いた数値を、データと照らし合わせる一覧（50 件まで）。結果は診断だけで、表示は変えない。1 件でも形が誤っていると `claims` ごと取り除いて警告する（厳格モードではエラー）。`reviewStatus` が `edited` の考察は照らし合わせない。`insightSchema` には含まない",
         }),
         ...fields(`${at}/properties/props/properties/claims/items`, {
           text: "文章のどの数値かのメモ（1〜200 文字）。照合には使わない",
@@ -534,7 +534,7 @@ export const descriptions: Readonly<Texts> = {
             "行を選ぶ条件（列の `key` と値、1〜10 個）。すべて一致する行が、ちょうど 1 行でなければ `claim_row_not_found`",
           field: "比べる number の列の `key`",
           value: "文章に書いた数値",
-          tolerance: "許容する差の絶対値。既定 0",
+          tolerance: "許容する差の絶対値。既定 0。浮動小数点の誤差の分は一致とみなす",
         }),
         ...fields(`${at}/properties/props/properties/refs/items`, {
           blockId: "根拠にしたブロックの `id`",
@@ -570,7 +570,7 @@ export const descriptions: Readonly<Texts> = {
         template:
           "繰り返すブロック（`chart`・`table`・`custom`）。`dataset`（repeat のものを使う）・`title`・`when` は書いても使わない。`ref` のデータセットでは `table` だけ",
         values:
-          "繰り返す値（1〜100 件）。書いた順に並べる。列の型に合う値を書く。`ref` のデータセットでは必須（boolean は使えない）。省略時は行に出てくる順（`null` は除く）",
+          "繰り返す値（1〜100 件）。書いた順に並べる。列の型に合う値を書く（date 列は日付の形の文字列）。`ref` のデータセットでは必須（boolean は使えない）。省略時は行に出てくる順（`null` は除く）",
         max: "並べる数の上限。既定 24",
         columns: "1 行に並べる数。既定 3",
       }),

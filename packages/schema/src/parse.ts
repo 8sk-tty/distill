@@ -196,10 +196,11 @@ export interface ParseOptions {
   rendererVersion?: string;
   /**
    * Registered custom blocks. A custom block whose name is not registered falls back and reports
-   * `unknown_custom_block`, whether or not `blocks` is passed. The only difference is the switch
-   * `defaultValue` check: with `blocks` left out, a `defaultValue` that names an unregistered custom
-   * block is accepted (the app that renders the document registers it, as with the CLI); with
-   * `blocks: []` or any list, it reports `switch_default_not_found`.
+   * `unknown_custom_block`, whether or not `blocks` is passed. With `blocks` left out (the app that
+   * renders the document registers them, as with the CLI) two checks differ: a switch
+   * `defaultValue` that names an unregistered custom block is accepted (with `blocks: []` or any
+   * list it reports `switch_default_not_found`), and a repeat whose template is one still has its
+   * `dataset`, `by` and `values` checked.
    */
   blocks?: readonly SchemaBlockDefinition[];
 }
@@ -225,6 +226,11 @@ interface Ctx {
   hasRegistry: boolean;
   /** Keeps a custom block that is not registered, its props unchecked (`parseForQueries`). */
   keepUnregistered: boolean;
+  /**
+   * Repeats whose template is a custom block that cannot be checked without a registry, keyed by
+   * the parsed block: `checkTree` checks the repeat itself and then puts this fallback in its place.
+   */
+  heldRepeats: WeakMap<object, InvalidBlockNode>;
   /**
    * A table's conditional format, or an entry of a transform's `filter` / `sort` -> its index in
    * the written array (repair removes the invalid ones, so the semantic check cannot count). Keyed
@@ -1511,7 +1517,8 @@ function attributeTo(ctx: Ctx, from: number, blockId: string): void {
 
 /**
  * Validates and repairs `repeat.props.template` as a chart, table or custom block of its own, and
- * puts the result into `data`. Returns the repeat's fallback when the template cannot be used.
+ * puts the result into `data`. Returns the repeat's fallback when the template cannot be used,
+ * except for an unregistered custom block without a registry (see `Ctx.heldRepeats`).
  */
 function walkTemplate(
   ctx: Ctx,
@@ -1533,10 +1540,15 @@ function walkTemplate(
   delete copy.when;
   copy.dataset = data.dataset;
   const from = ctx.diagnostics.length;
-  const node = walk(ctx, copy, at, depth + 1);
+  // The template is not a nesting level: it is as deep as its repeat.
+  const node = walk(ctx, copy, at, depth);
   attributeTo(ctx, from, id);
-  if (node.status === "invalid")
-    return invalidNode(ctx, raw, path, node.reason, node.message, null);
+  if (node.status === "invalid") {
+    const fallback = invalidNode(ctx, raw, path, node.reason, node.message, null);
+    if (node.reason !== "unknown_custom_block" || ctx.hasRegistry) return fallback;
+    ctx.heldRepeats.set(data, fallback);
+    return undefined;
+  }
   const { dataset: _dataset, ...template } = node.block;
   (data.props as Record<string, unknown>).template = template;
   return undefined;
@@ -1558,8 +1570,7 @@ function repeatProblem(
     if (type === "boolean")
       return { at: "by", message: "by cannot be a boolean column of a ref dataset" };
   }
-  const expected = type === "date" ? "string" : type;
-  if (values?.some((v) => typeof v !== expected))
+  if (values?.some((v) => !isCellValueValid(type, v)))
     return { at: "values", message: `values must fit the ${type} column ${by}` };
   return undefined;
 }
@@ -1972,6 +1983,12 @@ function checkTree(
   // `isTemplate`: `n` is the template of a repeat. Its id is not an id of the document.
   const visit = (n: BlockNode, isTemplate = false): BlockNode => {
     if (n.status === "invalid") return n;
+    const held = ctx.heldRepeats.get(n.block);
+    const checked = check(n, isTemplate);
+    return held ?? checked;
+  };
+
+  const check = (n: OkBlockNode, isTemplate: boolean): BlockNode => {
     const b = n.block;
     const p = pathArray(n.path);
     // A container is never replaced for a semantic problem of its own: that would hide all of its
@@ -2357,6 +2374,8 @@ function checkTree(
             problem.at,
           ]);
         }
+        // An unchecked custom template gets no checks of its own, like a standalone one.
+        if (ctx.heldRepeats.has(b)) break;
         const from = ctx.diagnostics.length;
         const template = visit(
           {
@@ -2423,6 +2442,7 @@ export function parseForQueries(input: unknown): ParseResult {
 function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean): ParseResult {
   const ctx: Ctx = {
     keepUnregistered,
+    heldRepeats: new WeakMap(),
     strict: options.strict ?? false,
     diagnostics: [],
     registry: new Map((options.blocks ?? []).map((b) => [b.name, b])),
