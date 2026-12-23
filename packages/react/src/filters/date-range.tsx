@@ -1,5 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";
+import { focusDraft } from "../slides/ui/draft-guard.ts";
 import { BARE_FIELDSET, COLUMN, FIELD, LABEL } from "./classes.ts";
 import { DraftHoldContext } from "./draft-hold.ts";
 
@@ -92,7 +93,7 @@ export function DateRangeFilter({ label, value, messages, onChange }: DateRangeF
           // Refused: the draft takes the focus, without the line break of this key press.
           e.preventDefault();
           setDraft({ from, to });
-          field.focus();
+          focusDraft(field);
         }}
         aria-invalid={disordered && end === "to" ? true : undefined}
         aria-describedby={disordered && end === "to" ? errorId : undefined}

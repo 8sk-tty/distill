@@ -1,5 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import { composing } from "../internal/composing.ts";
 import { SEARCH_MAX_CODE_POINTS, UNSAFE_TEXT } from "../internal/filter-state.ts";
+import { focusDraft } from "../slides/ui/draft-guard.ts";
 import { COLUMN, FIELD, LABEL } from "./classes.ts";
 import { DraftHoldContext } from "./draft-hold.ts";
 
@@ -109,12 +111,12 @@ export function SearchFilter({ label, value, placeholder, onChange }: SearchFilt
           const field = heldDraft();
           if (!field) return debouncer.flush();
           // Refused: the draft takes the focus. An Enter that only ends an IME composition is not one.
-          if (e.nativeEvent.isComposing || sameSearch(text, value)) return;
+          if (composing(e) || sameSearch(text, value)) return;
           // Or the same key press breaks a line in the field that now has the focus.
           e.preventDefault();
           debouncer.cancel();
           setText(value);
-          field.focus();
+          focusDraft(field);
         }}
         onBlur={() => {
           debouncer.flush();

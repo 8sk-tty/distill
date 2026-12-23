@@ -10,11 +10,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useChartSupports } from "../blocks/chart/registry.ts";
 import { presentText } from "../blocks/present-text.ts";
 import { sectionNumbers } from "../containers/section-numbering.ts";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
+import { datasetUnavailable, UrlAccessContext } from "../renderer/dataset-unavailable.ts";
+import { nodeFallback } from "../renderer/diagnostics.ts";
+import { detectMissingResolver } from "../renderer/request.ts";
 import type { RenderContextValue } from "../internal/contracts.ts";
 import { useInternals } from "../renderer/internals.ts";
 import { SlotsContext } from "../renderer/slots.tsx";
@@ -148,6 +152,8 @@ export function SlidesDeck(): ReactNode {
   const { document, mode, state, messages, target, tier, csvExport, report } = ctx;
   const { documentVersion, provisionalEdits } = internals;
   const { settled, facts, unread } = useSlideTables(ctx, internals, visibleRoot);
+  const supports = useChartSupports();
+  const urlAccess = useContext(UrlAccessContext);
   const fonts = useFontsEpoch();
 
   // Counts up when a late block turns out to have another height than the one planned with.
@@ -165,6 +171,10 @@ export function SlidesDeck(): ReactNode {
     csvExport,
     fonts,
     [...facts],
+    // What decides whether a chart or table is a bare fallback.
+    [...internals.resolverKeys],
+    [...internals.cursorResolverKeys],
+    urlAccess,
   ]);
   // oxlint-disable-next-line react/exhaustive-deps -- a token whose identity changes with these
   const inputs = useMemo(() => ({}), [key, messages, provisionalEdits, slots, lateRevision]);
@@ -257,11 +267,23 @@ export function SlidesDeck(): ReactNode {
       return Number.isNaN(value) ? undefined : value;
     };
     const headers = new Map<string, number>();
+    // The fallbacks that `CheckedFrame` draws with no card, and so with no header.
+    const bare = (node: OkBlockNode) =>
+      nodeFallback(document, node, ctx.registry.custom, supports) !== undefined ||
+      detectMissingResolver(
+        document,
+        node.block,
+        internals.resolverKeys,
+        internals.cursorResolverKeys,
+      ) !== undefined ||
+      datasetUnavailable({ document, block: node.block, access: urlAccess, messages }) !==
+        undefined;
     // Charts and tables are not measured; with a `blockHeader` slot, their headers alone are.
     const header =
       slots?.blockHeader === undefined
         ? undefined
         : (node: OkBlockNode, width: number) => {
+            if (bare(node)) return;
             const { title, description } = node.block as { title?: string; description?: string };
             if (presentText(title) === undefined && presentText(description) === undefined) return;
             const extra = read("header", node, width);

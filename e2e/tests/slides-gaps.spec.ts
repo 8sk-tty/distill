@@ -231,14 +231,26 @@ for (const { what, input, type, typed } of TYPED) {
   }
 }
 
-test("Enter that ends an IME composition refuses nothing", async ({ page }) => {
+// Safari confirms a conversion after `compositionend`: `isComposing` is false, `keyCode` is 229.
+for (const [how, init] of [
+  ["isComposing", { isComposing: true }],
+  ["keyCode 229", { keyCode: 229 }],
+] as const)
+  test(`Enter that ends an IME composition (${how}) refuses nothing`, async ({ page }) => {
+    await open(page, DRAFT_DOC, { editable: "1" });
+    await writeDraft(page);
+    await control.search(page).fill("App");
+    await control.search(page).dispatchEvent("keydown", { key: "Enter", ...init });
+    await expect(control.search(page)).toBeFocused();
+    await expect(control.search(page)).toHaveValue("App");
+    await untouched(page);
+  });
+
+test("Enter with keyCode 229 and no draft applies the search at once", async ({ page }) => {
   await open(page, DRAFT_DOC, { editable: "1" });
-  await writeDraft(page);
   await control.search(page).fill("App");
-  await control.search(page).dispatchEvent("keydown", { key: "Enter", isComposing: true });
-  await expect(control.search(page)).toBeFocused();
-  await expect(control.search(page)).toHaveValue("App");
-  await untouched(page);
+  await control.search(page).dispatchEvent("keydown", { key: "Enter", keyCode: 229 });
+  expect(await reported(page)).toEqual([{ q: "App" }]);
 });
 
 test("Enter in the search box without a draft applies it at once", async ({ page }) => {
@@ -287,6 +299,123 @@ test("a change the host makes through `state` is not stopped by a draft", async 
   await expect(stage(page).locator("form textarea")).toHaveCount(0);
   await expect(control.search(page)).toHaveValue("Apple");
 });
+
+// The key press that hands the focus to the draft is still down: its repeats do not type there.
+const HELD_KEYS: { what: string; key: string; ready: (page: Page) => Promise<void> }[] = [
+  {
+    what: "Enter on a typed search",
+    key: "Enter",
+    ready: (page) => control.search(page).fill("App"),
+  },
+  {
+    what: "Enter on a typed date",
+    key: "Enter",
+    ready: (page) => control.from(page).fill("2025-01-01"),
+  },
+  ...["Enter", " "].map((key) => ({
+    what: `${key === " " ? "Space" : key} on a chart mark`,
+    key,
+    ready: (page: Page) => stage(page).locator('[data-distill-mark][data-row="0"]').focus(),
+  })),
+  {
+    what: "Enter on the present button",
+    key: "Enter",
+    ready: (page) => page.getByRole("button", { name: "発表", exact: true }).focus(),
+  },
+];
+
+/** Holds `key` down over two repeats, then presses it anew. */
+async function holdKey(page: Page, key: string) {
+  const field = stage(page).locator("form textarea");
+  await page.keyboard.down(key);
+  await expect(field).toBeFocused();
+  await page.keyboard.down(key);
+  await page.keyboard.down(key);
+  await page.keyboard.up(key);
+  await expect(field).toHaveValue("書きかけ");
+  await page.keyboard.press(key);
+  await expect(field).toHaveValue(`書きかけ${key === "Enter" ? "\n" : key}`);
+}
+
+for (const { what, key, ready } of HELD_KEYS)
+  test(`${what}, held: the repeats do not type into the draft`, async ({ page }) => {
+    await open(page, DRAFT_DOC, { editable: "1" });
+    await writeDraft(page);
+    await ready(page);
+    await holdKey(page, key);
+  });
+
+test("Enter on clear all, held: the repeats do not type into the draft", async ({ page }) => {
+  const kept = doc([
+    section("s1", "下書き", [{ id: "note", type: "callout", props: { body: "元の本文" } }]),
+  ]);
+  await open(page, kept, { editable: "1" });
+  await control.select(page).selectOption("Apple");
+  await writeDraft(page);
+  await page.getByRole("button", { name: CLEAR_ALL }).focus();
+  await holdKey(page, "Enter");
+});
+
+// Where typing on a closed select changes it at once (Chrome on Windows and Linux), the refusal must
+// not take the rest of the typing into the draft. The events are dispatched: macOS does not fire them.
+const SWITCH_DOC = doc([
+  section("s1", "切替", [
+    {
+      id: "sw",
+      type: "switch",
+      title: "候補",
+      props: { control: "select" },
+      children: [markdown("a", "甲", { title: "a" }), markdown("b", "乙", { title: "b" })],
+    },
+    { id: "note", type: "callout", props: { body: "元の本文" } },
+  ]),
+]);
+
+const SELECTS = [
+  {
+    what: "filter select",
+    document: DRAFT_DOC,
+    select: (page: Page) => control.select(page),
+    pick: "Apple",
+    applied: "",
+  },
+  {
+    what: "switch select",
+    document: SWITCH_DOC,
+    select: (page: Page) => page.getByRole("combobox", { name: "候補" }),
+    pick: "b",
+    applied: "a",
+  },
+];
+
+for (const { what, document: body, select, pick, applied } of SELECTS) {
+  for (const key of ["b", "ArrowDown"])
+    test(`a ${what} changed by ${key} with a draft open is refused and keeps the focus`, async ({
+      page,
+    }) => {
+      await open(page, body, { editable: "1" });
+      await writeDraft(page);
+      await select(page).focus();
+      await select(page).dispatchEvent("keydown", { key });
+      await select(page).selectOption(pick);
+      await expect(select(page)).toHaveValue(applied);
+      await expect(select(page)).toBeFocused();
+      await untouched(page);
+    });
+
+  test(`a ${what} changed with the pointer after a key still gives the draft the focus`, async ({
+    page,
+  }) => {
+    await open(page, body, { editable: "1" });
+    await writeDraft(page);
+    await select(page).focus();
+    await select(page).dispatchEvent("keydown", { key: "Escape" });
+    await select(page).dispatchEvent("pointerdown");
+    await select(page).selectOption(pick);
+    await held(page);
+    await expect(select(page)).toHaveValue(applied);
+  });
+}
 
 // ---- the height of a `blockHeader` slot ---------------------------------------------------------
 
@@ -381,6 +510,39 @@ for (const [what, charts] of CHART_CASES)
     await expect.poll(plot).toBe(before);
     expect(collisions(await layout(page))).toEqual([]);
   });
+
+// A block that shows a fallback draws no header, so the slot takes no room on its slide.
+// (A chart takes no `ref` dataset, and a data error makes the block invalid before it is planned.)
+const columns = dataset(0).columns;
+const remote = { type: "url", url: "https://data.example.test/x.json", columns };
+const BARE_CASES = [
+  ["a table with no resolver", table, { type: "ref", sourceKey: "nobody", columns }],
+  ["a table with no urlHandler", table, remote],
+  ["a chart with no urlHandler", chart, remote],
+] as const;
+
+for (const [what, block, entry] of BARE_CASES)
+  test(`a blockHeader slot adds nothing to ${what}`, async ({ page }) => {
+    const body = doc([
+      section("s1", "代替表示", [{ ...block("b"), dataset: "bare" }, markdown("m", "本文")]),
+    ]);
+    Object.assign(body.datasets, { bare: entry });
+    await open(page, body);
+    const without = await layout(page);
+    await open(page, body, { header: "tall" });
+    expect(await layout(page)).toEqual(without);
+  });
+
+test("a blockHeader slot counts for a table whose load failed", async ({ page }) => {
+  const body = doc([
+    section("s1", "失敗", [{ ...table("t"), dataset: "bare" }, markdown("m", "本文")]),
+  ]);
+  Object.assign(body.datasets, { bare: { type: "ref", sourceKey: "late", columns } });
+  await open(page, body, { resolver: "late" });
+  const without = await layout(page);
+  await open(page, body, { resolver: "late", header: "tall" });
+  expect(await layout(page)).not.toEqual(without);
+});
 
 // ---- a change of the slots ----------------------------------------------------------------------
 

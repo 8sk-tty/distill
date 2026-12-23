@@ -261,7 +261,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         if (!changed) return;
         // In slides a filter can hide (`when`) the block of an open edit form: as with a move, an
         // unsaved draft stops it and takes the focus. A change through `state` does not come here, nor
-        // does typing in a search or date control, which `DraftHoldContext` stops without moving it.
+        // does typing in a search, date or select control, which `DraftHoldContext` stops without moving it.
         if (slides && holdDraft(rootRef.current)) {
           holder.sync(filters, before);
           return;
