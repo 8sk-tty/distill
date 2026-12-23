@@ -32,7 +32,9 @@ function convert(type: ColumnType, text: string): Cell {
       return text;
     case "number": {
       const n = Number(text);
-      return JSON_NUMBER.test(text) && Number.isFinite(n) ? n : null;
+      // An integer beyond the safe range would be rounded, so that distinct IDs could become equal.
+      const rounded = Number.isInteger(n) && !Number.isSafeInteger(n);
+      return JSON_NUMBER.test(text) && Number.isFinite(n) && !rounded ? n : null;
     }
     case "boolean":
       return text === "true" ? true : text === "false" ? false : null;

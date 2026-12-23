@@ -140,6 +140,7 @@ for (const [title, content, message] of [
   ["a file over 5 MB", Buffer.alloc(5 * 1024 * 1024 + 1, "a"), "5 MB"],
   ["more than 50,000 rows", `h\n${"1\n".repeat(50_001)}`, "50,000 rows"],
   ["more than 500 columns", ",".repeat(500), "500 columns"],
+  ["more than 500,000 cells", `${",".repeat(499)}\n${"1\n".repeat(1_001)}`, "500,000 cells"],
   ["an empty file", "", "no header row"],
 ] as const) {
   test(`${title} is refused`, async ({ page }) => {
@@ -193,6 +194,25 @@ test("malformed editor JSON is left alone", async ({ page }) => {
   await addButton(page).click();
   await expect(page.getByTestId("csv-error")).toContainText("JSON");
   await expect(page.getByTestId("json-editor")).toHaveValue("{");
+  await expect(panel(page)).toBeVisible();
+});
+
+test("a failure while adding the dataset is shown", async ({ page }) => {
+  await open(page);
+  const text = await page.getByTestId("json-editor").inputValue();
+  await choose(page, "a\n1\n");
+  await expect(panel(page)).toBeVisible();
+  // Fails only the indented write of the new document, as a string over the engine's limit would.
+  await page.evaluate(() => {
+    const stringify = JSON.stringify;
+    JSON.stringify = ((value: unknown, replacer?: undefined, space?: number) => {
+      if (space === 2) throw new RangeError("Invalid string length");
+      return stringify(value, replacer, space);
+    }) as typeof JSON.stringify;
+  });
+  await addButton(page).click();
+  await expect(page.getByTestId("csv-error")).toContainText("Invalid string length");
+  await expect(page.getByTestId("json-editor")).toHaveValue(text);
   await expect(panel(page)).toBeVisible();
 });
 

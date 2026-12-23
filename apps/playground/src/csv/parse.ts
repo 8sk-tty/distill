@@ -4,6 +4,8 @@ export const MAX_BYTES = 5 * 1024 * 1024;
 /** Data rows; the header row is not counted. */
 export const MAX_ROWS = 50_000;
 export const MAX_COLUMNS = 500;
+/** Data rows times columns: every cell is written into the document, a missing one as null. */
+export const MAX_CELLS = 500_000;
 
 export interface Decoded {
   text: string;
@@ -21,11 +23,15 @@ export function decodeCsv(bytes: Uint8Array): Decoded {
 
 export type CsvError =
   /** `line`: 1-based line of the text on which the unclosed quote opens */
-  { code: "unclosed_quote"; line: number } | { code: "too_many_rows" | "too_many_columns" };
+  | { code: "unclosed_quote"; line: number }
+  | { code: "too_many_rows" | "too_many_columns" | "too_many_cells" };
 
 export type CsvResult = { ok: true; rows: string[][] } | { ok: false; error: CsvError };
 
-/** A quote opens a quoted value only at the start of a value; elsewhere it is ordinary text. */
+/**
+ * A quote opens a quoted value only at the start of a value; elsewhere it is ordinary text. When the header has two or
+ * more columns, blank lines (no characters at all, so not `""`) are skipped.
+ */
 export function parseCsv(text: string): CsvResult {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -67,6 +73,8 @@ export function parseCsv(text: string): CsvResult {
         line++;
         i++;
       }
+      const blank = atStart && row.length === 0;
+      if (blank && (rows[0]?.length ?? 0) > 1) continue;
       if (!endValue()) return { ok: false, error: { code: "too_many_columns" } };
       if (!endRow()) return { ok: false, error: { code: "too_many_rows" } };
     } else {
@@ -81,5 +89,9 @@ export function parseCsv(text: string): CsvResult {
     if (!endValue()) return { ok: false, error: { code: "too_many_columns" } };
     if (!endRow()) return { ok: false, error: { code: "too_many_rows" } };
   }
+  // A row longer than the header adds columns, so the width is that of the widest record.
+  const width = rows.reduce((max, r) => Math.max(max, r.length), 0);
+  if ((rows.length - 1) * width > MAX_CELLS)
+    return { ok: false, error: { code: "too_many_cells" } };
   return { ok: true, rows };
 }

@@ -7,6 +7,7 @@ import { COLUMN_TYPES, readTable, toDataset, type Table } from "./infer.ts";
 import {
   decodeCsv,
   MAX_BYTES,
+  MAX_CELLS,
   MAX_COLUMNS,
   MAX_ROWS,
   parseCsv,
@@ -33,6 +34,8 @@ function messageOf(error: CsvError): string {
       return `The file has more than ${count(MAX_ROWS, "row")}.`;
     case "too_many_columns":
       return `The file has more than ${count(MAX_COLUMNS, "column")}.`;
+    case "too_many_cells":
+      return `The file has more than ${count(MAX_CELLS, "cell")} (rows × columns).`;
   }
 }
 
@@ -93,7 +96,13 @@ export function CsvImport({ text, onImport }: { text: string; onImport: (next: s
   };
 
   const add = (name: string, types: ColumnType[], table: Table) => {
-    const next = addDataset(text, name, toDataset(table, types));
+    let next: string | undefined;
+    try {
+      next = addDataset(text, name, toDataset(table, types));
+    } catch (e) {
+      setError(`The dataset could not be added: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
     if (next === undefined) {
       setError(
         "The document JSON cannot take a dataset: it must be a JSON object whose “datasets”, if present, is an object.",

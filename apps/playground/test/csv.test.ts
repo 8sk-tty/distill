@@ -3,7 +3,14 @@
 import { describe, expect, test } from "bun:test";
 import { addDataset, hasDataset } from "../src/csv/document.ts";
 import { columnKeys, inferType, readTable, toDataset } from "../src/csv/infer.ts";
-import { decodeCsv, MAX_BYTES, MAX_COLUMNS, MAX_ROWS, parseCsv } from "../src/csv/parse.ts";
+import {
+  decodeCsv,
+  MAX_BYTES,
+  MAX_CELLS,
+  MAX_COLUMNS,
+  MAX_ROWS,
+  parseCsv,
+} from "../src/csv/parse.ts";
 
 const rows = (text: string) => {
   const r = parseCsv(text);
@@ -52,9 +59,27 @@ describe("parseCsv", () => {
     ]);
   });
 
-  test("an empty line is a row of one empty value, a lone carriage return is text", () => {
+  test("in a one-column file an empty line is a row; a lone carriage return is text", () => {
     expect(rows("a\n\nb")).toEqual([["a"], [""], ["b"]]);
     expect(rows("a\rb")).toEqual([["a\rb"]]);
+  });
+
+  test("in a file of two or more columns, blank lines are skipped", () => {
+    const expected = [
+      ["a", "b"],
+      ["1", "2"],
+      ["3", "4"],
+    ];
+    expect(rows("a,b\n\n1,2\n\n\n3,4\n\n\n")).toEqual(expected);
+    expect(rows("a,b\r\n\r\n1,2\r\n3,4\r\n\r\n")).toEqual(expected);
+  });
+
+  test("a quoted empty value or empty values between commas are not a blank line", () => {
+    expect(rows('a,b\n""\n,\n""')).toEqual([["a", "b"], [""], ["", ""], [""]]);
+  });
+
+  test("the header width decides whether blank lines are skipped", () => {
+    expect(rows("a\n\n1,2\n")).toEqual([["a"], [""], ["1", "2"]]);
   });
 
   test("an empty text has no rows", () => {
@@ -66,6 +91,27 @@ describe("parseCsv", () => {
       ok: false,
       error: { code: "unclosed_quote", line: 4 },
     });
+  });
+
+  test("skipped blank lines still count as lines", () => {
+    for (const eol of ["\n", "\r\n"])
+      expect(parseCsv(["a,b", "", "1,2", "", '3,"open', ""].join(eol))).toEqual({
+        ok: false,
+        error: { code: "unclosed_quote", line: 5 },
+      });
+  });
+
+  test("a blank line does not count towards the row limit", () => {
+    expect(rows(`a,b\n${"1,2\n".repeat(MAX_ROWS)}\n`)).toHaveLength(MAX_ROWS + 1);
+  });
+
+  test("limits cells: data rows times the width of the widest record", () => {
+    const header = `${",".repeat(MAX_COLUMNS - 1)}\n`;
+    const tooMany = { ok: false, error: { code: "too_many_cells" } } as const;
+    expect(rows(header + "1\n".repeat(1_000))).toHaveLength(1_001);
+    expect(parseCsv(header + "1\n".repeat(1_001))).toEqual(tooMany);
+    // The width may come from a data row, not the header.
+    expect(parseCsv(`a\n${header}${"1\n".repeat(1_000)}`)).toEqual(tooMany);
   });
 
   test("limits data rows (the header is not counted)", () => {
@@ -84,8 +130,13 @@ describe("parseCsv", () => {
     });
   });
 
-  test("the limits are those of the design", () => {
-    expect([MAX_BYTES, MAX_ROWS, MAX_COLUMNS]).toEqual([5 * 1024 * 1024, 50_000, 500]);
+  test("the limit values", () => {
+    expect([MAX_BYTES, MAX_ROWS, MAX_COLUMNS, MAX_CELLS]).toEqual([
+      5 * 1024 * 1024,
+      50_000,
+      500,
+      500_000,
+    ]);
   });
 });
 
@@ -109,6 +160,10 @@ describe("inferType", () => {
     [[".5"], "string"],
     [[" 1"], "string"],
     [["1e999"], "string"],
+    [["9007199254740991", "-9007199254740991"], "number"],
+    [["9007199254740993"], "string"],
+    [["-9007199254740992"], "string"],
+    [["1", "12345678901234567891"], "string"],
     [["2026-02-28", "2024-02-29"], "date"],
     [["2026-02-29"], "string"],
     [["2026-1-1"], "string"],
@@ -152,6 +207,12 @@ describe("readTable and toDataset", () => {
     expect(table.types).toEqual(["string"]);
     expect(toDataset(table, ["number"]).rows).toEqual([{ v: 1 }, { v: null }]);
     expect(toDataset(table, ["string"]).rows).toEqual([{ v: "1" }, { v: "x" }]);
+  });
+
+  test("an integer beyond the safe range does not fit a chosen number type", () => {
+    const table = readTable([["id"], ["9007199254740991"], ["9007199254740993"]]);
+    expect(table.types).toEqual(["string"]);
+    expect(toDataset(table, ["number"]).rows).toEqual([{ id: 9007199254740991 }, { id: null }]);
   });
 
   test("cells beyond the header get generated columns, not dropped", () => {
