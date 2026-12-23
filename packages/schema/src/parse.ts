@@ -101,7 +101,8 @@ export interface Diagnostic {
   /**
    * "warning": a tolerated problem. Either a newer document may legitimately contain it (unknown
    * keys, types, values), or the parser repaired it by dropping a field, a format or a reference.
-   * The unit may still fall back. "error": a block or dataset cannot be used as written.
+   * The unit may still fall back, as with an invalid url dataset (ADR 0002 D-8).
+   * "error": a block or dataset cannot be used as written.
    * Strict mode reports every problem as an error.
    */
   severity: DiagnosticSeverity;
@@ -217,6 +218,11 @@ interface Ctx {
    * by the parsed object.
    */
   ruleIndex: WeakMap<object, number>;
+  /**
+   * url datasets rejected as dataset_invalid. It and the dataset_unusable that follows are only
+   * warnings in tolerant mode (ADR 0002 D-8), unlike the same codes for inline and ref.
+   */
+  invalidUrlDatasets: WeakSet<DatasetEntry>;
 }
 
 const SEMANTIC_CODES = new Set<DiagnosticCode>([
@@ -244,7 +250,10 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "when_invalid",
 ]);
 
-/** Problems that a newer document can legitimately contain: warnings, errors in strict mode. */
+/**
+ * Problems that a newer document can legitimately contain: warnings, errors in strict mode.
+ * An invalid url dataset is treated the same way, per report rather than by code (ADR 0002 D-8).
+ */
 const FORWARD_CODES = new Set<DiagnosticCode>([
   "unknown_block_type",
   "unknown_value",
@@ -949,10 +958,13 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
       : enumOnly
         ? "unknown_value"
         : "dataset_invalid";
+    const entry: DatasetEntry = { status: "invalid", reason, message };
+    const urlInvalid = type === "url" && reason === "dataset_invalid";
+    if (urlInvalid) ctx.invalidUrlDatasets.add(entry);
     if (reason === "unknown_key")
       reportUnknownKeys(ctx, path, r.issues, `Dataset "${key}"`, undefined);
-    else report(ctx, reason, path, message);
-    return { status: "invalid", reason, message };
+    else report(ctx, reason, path, message, urlInvalid ? { forward: true } : {});
+    return entry;
   }
   reportRepairs(ctx, path, r);
   const dataset = r.data;
@@ -960,10 +972,13 @@ function parseDataset(ctx: Ctx, key: string, raw: unknown, meta: Meta): DatasetE
   for (const [i, col] of dataset.columns.entries()) {
     if (seen.has(col.key)) {
       const message = `Dataset "${key}" declares column "${col.key}" more than once`;
+      const entry: DatasetEntry = { status: "invalid", reason: "dataset_invalid", message };
+      if (dataset.type === "url") ctx.invalidUrlDatasets.add(entry);
       report(ctx, "dataset_invalid", [...path, "columns", i, "key"], message, {
         category: "semantic",
+        forward: dataset.type === "url",
       });
-      return { status: "invalid", reason: "dataset_invalid", message };
+      return entry;
     }
     seen.add(col.key);
   }
@@ -1845,7 +1860,7 @@ function checkTree(
               "dataset_unusable",
               `Dataset "${b.dataset}" cannot be used: ${entry.message}`,
               [...p, "dataset"],
-              FORWARD_CODES.has(entry.reason),
+              FORWARD_CODES.has(entry.reason) || ctx.invalidUrlDatasets.has(entry),
             )
           : undefined;
       if (r) return r;
@@ -2217,6 +2232,7 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
     registry: new Map((options.blocks ?? []).map((b) => [b.name, b])),
     hasRegistry: options.blocks !== undefined,
     ruleIndex: new WeakMap(),
+    invalidUrlDatasets: new WeakSet(),
   };
 
   if (!isPlainObject(input)) {

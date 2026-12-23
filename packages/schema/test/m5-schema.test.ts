@@ -282,6 +282,13 @@ const urlDoc = (dataset: unknown, block: object = chart()) =>
   doc([block, note()], { datasets: { d: dataset }, filters: [] });
 const longUrl = (length: number) => `https://example.com/${"a".repeat(length - 20)}`;
 
+const severitiesOf = (r: Result) => r.diagnostics.map((d) => `${d.code}:${d.severity}`).sort();
+// ADR 0002 D-8: only a url dataset is downgraded to a warning in tolerant mode.
+const URL_INVALID = {
+  tolerant: ["dataset_invalid:warning", "dataset_unusable:warning"],
+  strict: ["dataset_invalid:error", "dataset_unusable:error"],
+};
+
 describe("url dataset", () => {
   test.each([
     ["https", URL_DS],
@@ -311,7 +318,7 @@ describe("url dataset", () => {
     expect(verdict(input)).toBe(false);
     for (const strict of [false, true]) {
       const r = parse(input, strict);
-      expect(codesOf(r)).toEqual(["dataset_invalid", "dataset_unusable"]);
+      expect(severitiesOf(r)).toEqual(URL_INVALID[strict ? "strict" : "tolerant"]);
       expect(blockOf(r, "m")).toBeDefined();
     }
   });
@@ -337,7 +344,23 @@ describe("url dataset", () => {
 
   test("a repeated column key gives dataset_invalid", () => {
     const input = urlDoc({ ...URL_DS, columns: [...COLUMNS, COLUMNS[0]] });
-    expect(codesOf(parse(input))).toEqual(["dataset_invalid", "dataset_unusable"]);
+    expect(severitiesOf(parse(input))).toEqual(URL_INVALID.tolerant);
+    expect(severitiesOf(parse(input, true))).toEqual(URL_INVALID.strict);
+  });
+
+  const INLINE_NO_ROWS = { type: "inline", columns: COLUMNS };
+  const REF_NO_KEY = { type: "ref", columns: COLUMNS };
+  test.each([
+    ["an inline dataset without rows", INLINE_NO_ROWS],
+    ["a ref dataset without sourceKey", REF_NO_KEY],
+    ["an inline dataset with a repeated column", { ...INLINE, columns: [...COLUMNS, COLUMNS[0]] }],
+    [
+      "a ref dataset with a repeated column",
+      { type: "ref", sourceKey: "s", columns: [...COLUMNS, COLUMNS[0]] },
+    ],
+  ])("%s stays an error in both modes", (_name, dataset) => {
+    for (const strict of [false, true])
+      expect(severitiesOf(parse(urlDoc(dataset), strict))).toEqual(URL_INVALID.strict);
   });
 
   test("a column format that does not fit the column is dropped", () => {
