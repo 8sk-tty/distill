@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { useBlockHeadingLevel } from "../containers/section-heading.ts";
 import type { CardProps } from "../internal/contracts.ts";
-import { HeaderSlot } from "./block-slots.tsx";
+import { HeaderSlot, useCustomHeader } from "./block-slots.tsx";
 
 export function Card({ title, description, children, footer }: CardProps) {
   const titleId = useId();
@@ -10,10 +10,12 @@ export function Card({ title, description, children, footer }: CardProps) {
   // A title with only whitespace is absent too, the same rule as the switch's `hasText`.
   const hasTitle = title !== undefined && title.trim() !== "";
   const hasDescription = description !== undefined && description.trim() !== "";
+  const customHeader = useCustomHeader();
   const hasFooter = footer !== undefined && footer !== null && footer !== false;
   return (
     <section
-      aria-labelledby={hasTitle ? titleId : undefined}
+      aria-labelledby={hasTitle && !customHeader ? titleId : undefined}
+      aria-label={hasTitle && customHeader ? title : undefined}
       data-ds-card=""
       className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg) ds:in-data-[distill-target=print]:rounded-none ds:in-data-[distill-target=print]:border-x-0 ds:in-data-[distill-target=print]:px-0"
     >

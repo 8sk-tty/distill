@@ -28,7 +28,7 @@ import {
 import { visibleNodes } from "../layout/index.ts";
 import { useBlockSettle } from "../ready/index.tsx";
 import type { SettleStatus } from "../types.ts";
-import { BlockSourceContext, FailedBlockContext } from "../ui/block-slots.tsx";
+import { BlockSourceContext, FailedBlockContext, ThumbnailContext } from "../ui/block-slots.tsx";
 import { Fallback } from "../ui/index.tsx";
 import { BlockBoundary } from "./block-boundary.tsx";
 import { useBlockOverlay } from "./block-overlay.tsx";
@@ -133,6 +133,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const b = node.block;
   const supports = useChartSupports();
   const urlAccess = useContext(UrlAccessContext);
+  const thumbnail = useContext(ThumbnailContext);
   const fb = nodeFallback(ctx.document, node, ctx.registry.custom, supports);
   if (fb?.kind === "unsupported")
     return (
@@ -170,8 +171,9 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
     internals.cursorResolverKeys,
   );
   if (missing) {
+    // A thumbnail takes the resolvers away on purpose: nothing failed, so no `blockError`.
     return (
-      <FailedBlockContext.Provider value={b}>
+      <FailedBlockContext.Provider value={thumbnail ? undefined : b}>
         <BreakTarget path={node.path} blockId={b.id}>
           <SettlingFallback
             settleKey={node.path}

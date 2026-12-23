@@ -7,6 +7,17 @@ import type { KeyboardEvent, MouseEvent } from "react";
 /** A click that lands on one of these belongs to the control, not to the row. */
 const CONTROLS = "a[href], button, input, select, textarea, summary, label";
 
+/** A drag that selected text of the element ends in a click on it; that is not an activation. */
+function selectsText(element: Element): boolean {
+  // A shadow root has its own selection where the browser offers it (Chromium).
+  const root = element.getRootNode() as Node & { getSelection?(): Selection | null };
+  const selection = root.getSelection?.() ?? element.ownerDocument.getSelection();
+  if (!selection || selection.isCollapsed) return false;
+  for (let i = 0; i < selection.rangeCount; i++)
+    if (selection.getRangeAt(i).intersectsNode(element)) return true;
+  return false;
+}
+
 export interface Activation {
   tabIndex: 0;
   onClick(event: MouseEvent): void;
@@ -19,12 +30,17 @@ export function activation(
   return {
     tabIndex: 0,
     onClick(event) {
-      if ((event.target as Element).closest(CONTROLS)) return;
+      // Only a control inside the element: the host may put the whole renderer in a label or a link.
+      const control = (event.target as Element).closest(CONTROLS);
+      if (control && event.currentTarget.contains(control)) return;
+      if (selectsText(event.currentTarget)) return;
       emit(event.nativeEvent);
     },
     onKeyDown(event) {
       // Enter on the element itself: a focused control inside it keeps its own Enter.
       if (event.key !== "Enter" || event.repeat || event.target !== event.currentTarget) return;
+      // Before the handler: if it moves the focus, this key press must not reach the new element.
+      event.preventDefault();
       emit(event.nativeEvent);
     },
   };

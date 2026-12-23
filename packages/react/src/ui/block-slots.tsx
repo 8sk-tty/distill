@@ -2,6 +2,7 @@
  * The `slots` wrappers (renderer/slots.tsx) as the blocks use them: the block is read from the frame's
  * context, so a part deep inside a block need not be handed it. Without a frame (a unit render) or
  * without the slot, each wrapper is its children and nothing else: the markup is unchanged.
+ * A block with a header slot names itself with `aria-label` (`useCustomHeader`).
  */
 import { createContext, type ReactNode, useContext } from "react";
 import { useBlockHeadingLevel } from "../containers/section-heading.ts";
@@ -24,13 +25,29 @@ export const BlockSourceContext = createContext<SlotBlockSource | undefined>(und
  */
 export const FailedBlockContext = createContext<SlotBlockSource | undefined>(undefined);
 
+/** A slide drawn as a thumbnail of the overview (slides/ui/overview.tsx): its stand-ins are not failures. */
+export const ThumbnailContext = createContext(false);
+
+/** Provided by a table that keeps the focus and announces a retry (blocks/table/settle.tsx). */
+export const RetryPressContext = createContext<(() => void) | undefined>(undefined);
+
+/**
+ * Whether the host draws this block's header. Its heading may then not be in the document
+ * (`children` need not be rendered), so the block is named with `aria-label`, not by the heading.
+ */
+export function useCustomHeader(): boolean {
+  const block = useContext(BlockSourceContext);
+  const custom = useContext(SlotsContext)?.blockHeader;
+  return block !== undefined && custom !== undefined;
+}
+
 /**
  * The default heading of a block. With a `blockHeader` slot an outer element keeps the marker the
  * print CSS looks for (`[data-ds-card] > [data-ds-block-title]`), whatever the host draws.
  */
 export function HeaderSlot({ children }: { children: ReactNode }) {
   const block = useContext(BlockSourceContext);
-  const custom = useContext(SlotsContext)?.blockHeader;
+  const custom = useCustomHeader();
   const headingLevel = useBlockHeadingLevel();
   if (!block || !custom) return <>{children}</>;
   return (
@@ -60,9 +77,19 @@ export function ErrorSlot({
   children: ReactNode;
 }) {
   const block = useContext(BlockSourceContext);
+  const press = useContext(RetryPressContext);
   if (!block) return <>{children}</>;
+  // The host's button is not marked as a retry button: its `retry` does what a press on ours does.
+  // The default button (in `children`) keeps the plain `retry`, so nothing runs twice.
+  const pressed =
+    retry && press
+      ? () => {
+          press();
+          retry();
+        }
+      : retry;
   return (
-    <BlockErrorSlot block={block} retry={retry}>
+    <BlockErrorSlot block={block} retry={pressed}>
       {children}
     </BlockErrorSlot>
   );

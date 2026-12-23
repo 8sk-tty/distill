@@ -1,7 +1,8 @@
 // `slots` and `onBlockClick` (design v1/m5.md 3.3, 3.4) through the real blocks of <DistillRenderer>, in a browser,
 // where error boundaries run. Specs: e2e/tests/slots.spec.ts, e2e/tests/block-click.spec.ts.
 // URL: /slots-click.html (a dev-server page like slot-reset.html; it is not in the build's inputs).
-// Query: `slots=custom|throw`, `click=1` (give `onBlockClick`), `throwClick=1` (the handler throws),
+// Query: `slots=custom|throw|bare` (bare: the header slot drops `children`), `wrap=label|link` (the renderer inside
+// such a host element), `shadow=1` (inside a shadow root), `click=1` (give `onBlockClick`), `throwClick=1` (the handler throws),
 // `target=print`, `mode=dashboard|report|slides`, `big=1` (500 rows: virtual table).
 // `window.__sc` records the events. The resolver of `failing` rejects until `window.__sc.heal` is set.
 import {
@@ -36,6 +37,8 @@ declare global {
       renderErrors: string[];
       diagnostics: { code: string; message: string }[];
       heal: boolean;
+      /** The `retry` last given to `blockError` for `table-failing`. */
+      retry?: (() => void) | undefined;
     };
   }
 }
@@ -96,11 +99,16 @@ const doc = {
       }),
       table("table-none", "Nothing", "none"),
       table("table-slow", "Slow", "slow"),
-      table("table-failing", "Failing", "failing"),
+      table("table-failing", "Failing", "failing", { mobile: "cards" }),
       table("table-missing", "Missing", "nope"),
       { id: "notes", type: "markdown", title: "Notes", props: { content: "" } },
       { id: "summary", type: "insight", title: "Summary", props: { summary: "Fine." } },
-      { id: "note", type: "callout", title: "Note", props: { body: "Read this." } },
+      {
+        id: "note",
+        type: "callout",
+        title: "Note",
+        props: { body: "Read this.", reviewStatus: "ai" },
+      },
       {
         id: "blocked",
         type: "image",
@@ -137,16 +145,23 @@ const custom: DistillSlots = {
   ),
   blockLoading: (props: BlockStateSlotProps) => <div {...mark("loading", props)}>host loading</div>,
   blockEmpty: (props: BlockStateSlotProps) => <div {...mark("empty", props)}>host empty</div>,
-  blockError: (props: BlockErrorSlotProps) => (
-    <div {...mark("error", props)}>
-      {props.children}
-      {props.retry && (
-        <button type="button" onClick={props.retry}>
-          host retry
-        </button>
-      )}
-    </div>
-  ),
+  blockError: (props: BlockErrorSlotProps) => {
+    if (props.id === "table-failing") window.__sc.retry = props.retry;
+    return (
+      <div {...mark("error", props)}>
+        {props.children}
+        {props.retry && (
+          <button type="button" onClick={props.retry}>
+            host retry
+          </button>
+        )}
+      </div>
+    );
+  },
+};
+
+const bare: DistillSlots = {
+  blockHeader: (props: BlockHeaderSlotProps) => <div {...mark("header", props)}>host header</div>,
 };
 
 const boom = (): never => {
@@ -179,22 +194,49 @@ const record = (event: BlockClickEvent) => {
   if (params.get("throwClick") === "1") throw new Error("e2e: click handler");
 };
 
-createRoot(document.getElementById("root") as HTMLElement).render(
+const renderer = (
+  <DistillRenderer
+    document={doc}
+    mode={(params.get("mode") as Mode | null) ?? "dashboard"}
+    target={params.get("target") === "print" ? "print" : "screen"}
+    resolvers={resolvers}
+    csvExport
+    reviewBadge
+    slots={
+      slots === "custom"
+        ? custom
+        : slots === "throw"
+          ? throwing
+          : slots === "bare"
+            ? bare
+            : undefined
+    }
+    onBlockClick={params.get("click") === "1" ? record : undefined}
+    onError={(event) => {
+      if (event.kind === "render") window.__sc.renderErrors.push(event.blockId);
+      if (event.kind === "diagnostics")
+        for (const d of event.diagnostics)
+          window.__sc.diagnostics.push({ code: d.code, message: d.message });
+    }}
+  />
+);
+
+const wrap = params.get("wrap");
+let container = document.getElementById("root") as HTMLElement;
+if (params.get("shadow") === "1") {
+  const inner = document.createElement("div");
+  container.attachShadow({ mode: "open" }).append(inner);
+  container = inner;
+}
+
+createRoot(container).render(
   <StrictMode>
-    <DistillRenderer
-      document={doc}
-      mode={(params.get("mode") as Mode | null) ?? "dashboard"}
-      target={params.get("target") === "print" ? "print" : "screen"}
-      resolvers={resolvers}
-      csvExport
-      slots={slots === "custom" ? custom : slots === "throw" ? throwing : undefined}
-      onBlockClick={params.get("click") === "1" ? record : undefined}
-      onError={(event) => {
-        if (event.kind === "render") window.__sc.renderErrors.push(event.blockId);
-        if (event.kind === "diagnostics")
-          for (const d of event.diagnostics)
-            window.__sc.diagnostics.push({ code: d.code, message: d.message });
-      }}
-    />
+    {wrap === "label" ? (
+      <label>{renderer}</label>
+    ) : wrap === "link" ? (
+      <a href="#host">{renderer}</a>
+    ) : (
+      renderer
+    )}
   </StrictMode>,
 );

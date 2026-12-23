@@ -1,5 +1,5 @@
 // `onBlockClick` (design v1/m5.md 3.4): table rows and KPI items. Page: apps/playground/src/e2e/slots-click.tsx.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 interface Click {
   kind: string;
@@ -149,3 +149,49 @@ test("an exception of the handler is thrown, and the table stays", async ({ page
   await expect.poll(() => errors).toEqual(["e2e: click handler"]);
   await expect(bodyRows(page)).toHaveCount(3);
 });
+
+test("Enter is consumed before the handler runs", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    window.addEventListener("keydown", (e) => {
+      document.body.dataset["prevented"] = String(e.defaultPrevented);
+    });
+  });
+  await bodyRows(page).first().press("Enter");
+  await expect(page.locator("body")).toHaveAttribute("data-prevented", "true");
+  expect(await clicks(page)).toHaveLength(1);
+});
+
+// Drag from the start of `from` to the end of `to`, both inside one row or item.
+async function drag(page: Page, from: Locator, to: Locator) {
+  await from.scrollIntoViewIfNeeded();
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(a.x + 1, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width - 1, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+
+for (const shadow of ["", "&shadow=1"]) {
+  test(`a drag that selects text sends nothing${shadow}`, async ({ page }) => {
+    await open(page, `click=1${shadow}`);
+    const cells = bodyRows(page).first().locator("td");
+    await drag(page, cells.nth(1), cells.nth(1));
+    const item = block(page, "kpi").getByRole("listitem").first();
+    await drag(page, item, item);
+    expect(await clicks(page)).toEqual([]);
+    // A plain click afterwards still counts.
+    await cells.nth(1).click();
+    expect(await clicks(page)).toHaveLength(1);
+  });
+}
+
+for (const wrap of ["label", "link"]) {
+  test(`inside a host ${wrap} rows and items still send events`, async ({ page }) => {
+    await open(page, `click=1&wrap=${wrap}`);
+    await bodyRows(page).nth(1).locator("td").nth(1).click();
+    await block(page, "kpi").getByRole("listitem").first().click();
+    expect((await clicks(page)).map((c) => c.kind)).toEqual(["table_row", "kpi_item"]);
+  });
+}

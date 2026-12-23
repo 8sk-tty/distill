@@ -21,7 +21,7 @@ import {
 } from "./logic.ts";
 import { useBlockClick } from "../../renderer/block-click.ts";
 import { ACTIVATABLE, activation, type Activation } from "../../ui/activation.ts";
-import { HeaderSlot, SettledEmpty } from "../../ui/block-slots.tsx";
+import { HeaderSlot, useCustomHeader, SettledEmpty } from "../../ui/block-slots.tsx";
 
 interface KpiGridProps {
   items: KpiItem[];
@@ -145,7 +145,7 @@ function widthKey(width: ReturnType<typeof useBlockEnvironment>["width"]): strin
 /**
  * The shared Card without its frame: the KPI items have their own border, so an outer border, background
  * and padding would make a double one. Same rules as Card: a title that is empty or only whitespace and
- * an empty description are absent; the section is named by its title (aria-labelledby) when there is one.
+ * an empty description are absent; the section is named by its title when there is one (aria-labelledby; aria-label with a header slot).
  */
 function Frameless({
   title,
@@ -160,9 +160,11 @@ function Frameless({
   const Heading = `h${useBlockHeadingLevel()}` as const;
   const hasTitle = title !== undefined && title.trim() !== "";
   const hasDescription = description !== undefined && description.trim() !== "";
+  const customHeader = useCustomHeader();
   return (
     <section
-      aria-labelledby={hasTitle ? titleId : undefined}
+      aria-labelledby={hasTitle && !customHeader ? titleId : undefined}
+      aria-label={hasTitle && customHeader ? title : undefined}
       data-ds-card=""
       className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3"
     >
