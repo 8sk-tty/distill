@@ -57,6 +57,7 @@ import {
   type VersionedReporter,
 } from "./diagnostics.ts";
 import { useChartSupports } from "../blocks/chart/registry.ts";
+import { holdDraft } from "../slides/ui/draft-guard.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
 import type { RendererInternals } from "./internals.ts";
 import { PrintCopy } from "./print-copy.tsx";
@@ -249,9 +250,20 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const setFilters = useCallback(
       (changes: readonly (readonly [string, FilterValue])[]) => {
         const filters = filtersWithOptions(docRef.current);
+        const slides = latest.current.mode === "slides";
+        // `holder.set` writes: what to put back if an unsaved draft stops the change.
+        const before = slides
+          ? (controlledFilters(latest.current.state) ?? holder.report(filters))
+          : undefined;
         let changed = false;
         for (const [id, value] of changes) changed = holder.set(filters, id, value) || changed;
         if (!changed) return;
+        // In slides a filter can hide (`when`) the block of an open edit form: as with a move, an
+        // unsaved draft stops it and takes the focus. A change through `state` does not come here.
+        if (slides && holdDraft(rootRef.current)) {
+          holder.sync(filters, before);
+          return;
+        }
         // With `state.filters` the parent decides; otherwise the renderer holds the value.
         if (controlledFilters(latest.current.state) === undefined) setFilterRevision((n) => n + 1);
         notify(store.get());

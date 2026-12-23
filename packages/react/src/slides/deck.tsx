@@ -10,12 +10,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { presentText } from "../blocks/present-text.ts";
 import { sectionNumbers } from "../containers/section-numbering.ts";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import type { RenderContextValue } from "../internal/contracts.ts";
 import { useInternals } from "../renderer/internals.ts";
+import { SlotsContext } from "../renderer/slots.tsx";
 import { currentSlide, SlidesControllerContext } from "../renderer/slides-controller.ts";
 import { buildGenerationKey } from "../renderer/stability.ts";
 import { Skeleton } from "../ui/skeleton.tsx";
@@ -141,6 +143,8 @@ export function SlidesDeck(): ReactNode {
   );
   const internals = useInternals();
   const controller = useContext(SlidesControllerContext);
+  // The same object while its components are the same (the renderer memoizes it by them).
+  const slots = useContext(SlotsContext);
   const { document, mode, state, messages, target, tier, csvExport, report } = ctx;
   const { documentVersion, provisionalEdits } = internals;
   const { settled, facts, unread } = useSlideTables(ctx, internals, visibleRoot);
@@ -163,7 +167,7 @@ export function SlidesDeck(): ReactNode {
     [...facts],
   ]);
   // oxlint-disable-next-line react/exhaustive-deps -- a token whose identity changes with these
-  const inputs = useMemo(() => ({}), [key, messages, provisionalEdits, lateRevision]);
+  const inputs = useMemo(() => ({}), [key, messages, provisionalEdits, slots, lateRevision]);
   const ready = fonts > 0 && settled;
 
   const [sizes, setSizes] = useState<Sizes>({
@@ -178,6 +182,8 @@ export function SlidesDeck(): ReactNode {
     /** What `when` hid when this plan was made. */
     hidden: ReadonlySet<string>;
     plan: SlidePlan;
+    /** By node path: how much a `blockHeader` slot added to the height of a chart or table. */
+    headers: ReadonlyMap<string, number>;
     /** The tables that had not loaded when this plan was made. */
     unread: ReadonlySet<string>;
     /** The custom blocks this plan read before they had settled. */
@@ -203,13 +209,18 @@ export function SlidesDeck(): ReactNode {
   }
 
   // A custom block is not asked again (it may call the host) while nothing it reads has changed.
-  const kept = useRef(newKept(0, messages, provisionalEdits));
-  if (kept.current.messages !== messages || kept.current.provisionalEdits !== provisionalEdits)
+  const kept = useRef(newKept(0, messages, provisionalEdits, undefined, slots));
+  if (
+    kept.current.messages !== messages ||
+    kept.current.provisionalEdits !== provisionalEdits ||
+    kept.current.slots !== slots
+  )
     kept.current = newKept(
       kept.current.epoch + 1,
       messages,
       provisionalEdits,
       kept.current.knownLate,
+      slots,
     );
 
   const draft = useMemo(() => {
@@ -247,6 +258,18 @@ export function SlidesDeck(): ReactNode {
       }
       return Number.isNaN(value) ? undefined : value;
     };
+    const headers = new Map<string, number>();
+    // Charts and tables are not measured; with a `blockHeader` slot, their headers alone are.
+    const header =
+      slots?.blockHeader === undefined
+        ? undefined
+        : (node: OkBlockNode, width: number) => {
+            const { title, description } = node.block as { title?: string; description?: string };
+            if (presentText(title) === undefined && presentText(description) === undefined) return;
+            const extra = read("header", node, width);
+            if (extra !== undefined) headers.set(node.path, extra);
+            return extra;
+          };
     const plan = planSlides({
       document,
       selection: state.switch,
@@ -259,11 +282,12 @@ export function SlidesDeck(): ReactNode {
               block: (node: BlockNode, width: number) =>
                 measurable(node, document.datasets) ? read("block", node, width) : undefined,
               heading: (node: OkBlockNode, width: number) => read("heading", node, width),
+              ...(header ? { header } : {}),
             },
           }
         : {}),
     });
-    return { plan, missing: [...missing.values()], late: [...late.values()] };
+    return { plan, headers, missing: [...missing.values()], late: [...late.values()] };
     // `inputs` stands for the document, the state and the facts.
     // oxlint-disable-next-line react/exhaustive-deps
   }, [ready, inputs, current, stored]);
@@ -280,6 +304,7 @@ export function SlidesDeck(): ReactNode {
       version: documentVersion,
       hidden,
       plan: draft.plan,
+      headers: draft.headers,
       unread,
       late: draft.late,
       key,
@@ -445,7 +470,7 @@ export function SlidesDeck(): ReactNode {
   const deck = useMemo<SlidesDeckValue | undefined>(
     () =>
       plan && count > 0
-        ? { plan, stale, count, index, numbers, unread: stored!.unread }
+        ? { plan, stale, count, index, numbers, unread: stored!.unread, headers: stored!.headers }
         : undefined,
     [plan, stale, count, index, numbers, stored],
   );

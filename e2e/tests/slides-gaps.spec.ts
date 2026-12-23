@@ -1,0 +1,410 @@
+// mode="slides" with filters, `when` and the slots (fixture: apps/playground/src/e2e/slides-gaps.tsx):
+// a filter change does not take away an unsaved draft, the plan counts the height of a `blockHeader`
+// slot and follows a change of the slots, and the live region does not keep a section a filter hid.
+import { expect, test, type Page } from "@playwright/test";
+
+const DOC_PATH = "/e2e-fixtures/slides-gaps.json";
+const ROOT = "[data-distill-ready]";
+const DECK = "[data-distill-slides]";
+const STAGE = "[data-distill-slide-box]";
+const LIVE = "[data-distill-slides-live]";
+const STATUS = "[data-distill-cross-filter-status]";
+const CLEAR_ALL = "すべて解除";
+
+declare global {
+  interface Window {
+    __gaps: {
+      reported: unknown[];
+      clicks: unknown[];
+      setFilters(filters: Record<string, unknown>): void;
+      setHeader(header: "short" | "tall"): void;
+      rerender(): void;
+    };
+  }
+}
+
+test.use({ reducedMotion: "reduce", actionTimeout: 10_000 });
+
+const column = (key: string, type: string) => ({ key, label: key, type });
+const sales = (length: number) =>
+  Array.from({ length }, (_, i) => ({
+    region: i % 2 === 0 ? "East" : "West",
+    product: i % 3 === 0 ? "Apple" : "Pear",
+    day: "2025-05-01",
+    sales: i + 1,
+  }));
+const dataset = (rows: number) => ({
+  type: "inline",
+  columns: [
+    column("region", "string"),
+    column("product", "string"),
+    column("day", "date"),
+    column("sales", "number"),
+  ],
+  rows: sales(rows),
+});
+
+const filter = (id: string, type: string, field: string) => ({
+  id,
+  type,
+  label: id,
+  bindings: [{ dataset: "few", field }],
+});
+
+const doc = (children: object[]) => ({
+  version: "1",
+  meta: { title: "Slides gaps", locale: "ja" },
+  datasets: { few: dataset(4), many: dataset(40) },
+  filters: [
+    filter("region", "multi_select", "region"),
+    filter("product", "select", "product"),
+    filter("q", "search", "product"),
+    filter("period", "date_range", "day"),
+  ],
+  root: { id: "root", type: "grid", children },
+});
+
+const section = (id: string, title: string, children: object[], extra: object = {}) => ({
+  id,
+  type: "section",
+  title,
+  children,
+  ...extra,
+});
+const markdown = (id: string, content: string, extra: object = {}) => ({
+  id,
+  type: "markdown",
+  props: { content },
+  ...extra,
+});
+const table = (id: string, data = "few") => ({ id, type: "table", title: id, dataset: data });
+const row = (id: string, children: object[]) => ({
+  id,
+  type: "stack",
+  props: { direction: "horizontal" },
+  children,
+});
+const chart = (id: string) => ({
+  id,
+  type: "chart",
+  title: id,
+  dataset: "few",
+  props: {
+    chartType: "bar",
+    x: "region",
+    series: [{ field: "sales", label: "Sales" }],
+    crossFilter: { filter: "region" },
+  },
+});
+
+async function open(page: Page, document: object, params: Record<string, string> = {}) {
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: document }));
+  await page.goto(`/slides-gaps.html?${new URLSearchParams({ doc: DOC_PATH, ...params })}`);
+  await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true", {
+    timeout: 30_000,
+  });
+}
+
+const reported = (page: Page) => page.evaluate(() => window.__gaps.reported);
+const stage = (page: Page) => page.locator(STAGE);
+const control = {
+  search: (page: Page) => page.getByRole("searchbox", { name: "q" }),
+  select: (page: Page) => page.getByRole("combobox", { name: "product" }),
+  from: (page: Page) => page.locator('input[type="date"]').first(),
+  region: (page: Page) => page.getByRole("button", { name: /^region/ }),
+};
+
+// ---- a filter change and an unsaved draft ------------------------------------------------------
+
+/** Its only editable block is hidden by any filter. */
+const DRAFT_DOC = doc([
+  section("s1", "下書き", [
+    // above the callout: its open edit form grows downwards, over what follows
+    chart("by-region"),
+    {
+      id: "note",
+      type: "callout",
+      props: { body: "元の本文" },
+      when: ["region", "product", "q", "period"].map((id) => ({ filter: id, op: "unset" })),
+    },
+  ]),
+]);
+
+async function writeDraft(page: Page) {
+  await stage(page).locator("[data-distill-edit-button]").click();
+  const field = stage(page).locator("form textarea");
+  await field.fill("書きかけ");
+  return field;
+}
+
+/** The draft is where it was, has the focus, and no change went out. */
+async function held(page: Page) {
+  const field = stage(page).locator("form textarea");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("書きかけ");
+  expect(await reported(page)).toEqual([]);
+}
+
+for (const state of ["own", "held"]) {
+  const params = { editable: "1", ...(state === "held" ? { state } : {}) };
+
+  test(`a search typed with a draft open is not applied (${state} state)`, async ({ page }) => {
+    await open(page, DRAFT_DOC, params);
+    await writeDraft(page);
+    await control.search(page).fill("App");
+    await held(page);
+    await expect(control.search(page)).toHaveValue("");
+  });
+
+  test(`a select picked with a draft open is not applied (${state} state)`, async ({ page }) => {
+    await open(page, DRAFT_DOC, params);
+    await writeDraft(page);
+    await control.select(page).selectOption("Apple");
+    await held(page);
+    await expect(control.select(page)).toHaveValue("");
+  });
+
+  test(`a date typed with a draft open is not applied (${state} state)`, async ({ page }) => {
+    await open(page, DRAFT_DOC, params);
+    await writeDraft(page);
+    await control.from(page).fill("2025-01-01");
+    await held(page);
+    await expect(control.from(page)).toHaveValue("");
+  });
+
+  test(`a box checked with a draft open is not applied (${state} state)`, async ({ page }) => {
+    await open(page, DRAFT_DOC, params);
+    await writeDraft(page);
+    await control.region(page).click();
+    await page.getByRole("checkbox", { name: "East" }).click();
+    await held(page);
+    await control.region(page).click();
+    await expect(page.getByRole("checkbox", { name: "East" })).not.toBeChecked();
+  });
+}
+
+test("a chart click with a draft open filters nothing and is never announced", async ({ page }) => {
+  await open(page, DRAFT_DOC, { editable: "1" });
+  await writeDraft(page);
+  await stage(page).locator('[data-distill-mark][data-row="0"]').click();
+  await held(page);
+  await expect(page.locator(STATUS)).toHaveText("");
+  // the host still hears the click
+  expect(await page.evaluate(() => window.__gaps.clicks.length)).toBe(1);
+  // the same value, chosen from the bar once the draft is gone, is not the click's doing
+  await stage(page).locator("form textarea").fill("元の本文");
+  await control.region(page).click();
+  await page.getByRole("checkbox", { name: "East" }).check();
+  await expect.poll(() => reported(page)).toEqual([{ region: ["East"] }]);
+  await expect(page.locator(STATUS)).toHaveText("");
+});
+
+/** "Clear all" with a draft: the block stays whatever the filters say. */
+test("clearing all filters with a draft open keeps the draft and its focus", async ({ page }) => {
+  const kept = doc([
+    section("s1", "下書き", [{ id: "note", type: "callout", props: { body: "元の本文" } }]),
+  ]);
+  await open(page, kept, { editable: "1" });
+  await control.select(page).selectOption("Apple");
+  await writeDraft(page);
+  await page.getByRole("button", { name: CLEAR_ALL }).click();
+  const field = stage(page).locator("form textarea");
+  await expect(field).toBeFocused();
+  await expect(control.select(page)).toHaveValue("Apple");
+  expect(await reported(page)).toEqual([{ product: "Apple" }]);
+});
+
+test("a change the host makes through `state` is not stopped by a draft", async ({ page }) => {
+  await open(page, DRAFT_DOC, { editable: "1", state: "held" });
+  await writeDraft(page);
+  await page.evaluate(() => window.__gaps.setFilters({ q: "Apple" }));
+  await expect(stage(page).locator("form textarea")).toHaveCount(0);
+  await expect(control.search(page)).toHaveValue("Apple");
+});
+
+// ---- the height of a `blockHeader` slot ---------------------------------------------------------
+
+const count = async (page: Page) =>
+  Number(await page.locator(DECK).getAttribute("data-distill-slides"));
+
+/** Where each item of each slide is drawn, in slide pixels, read by walking through the deck. */
+async function layout(page: Page) {
+  const slides: { top: number; bottom: number; left: number; right: number }[][] = [];
+  const total = await count(page);
+  await stage(page).focus();
+  await page.keyboard.press("Home");
+  for (let index = 0; index < total; index++) {
+    await expect(stage(page).locator(`[data-distill-slide="${index}"]`)).toBeAttached();
+    slides.push(
+      await stage(page)
+        .locator(`[data-distill-slide="${index}"]`)
+        .evaluate((slide) => {
+          const box = slide.getBoundingClientRect();
+          const scale = box.width / 1280;
+          return [...slide.querySelectorAll("[data-distill-slide-item]")].map((item) => {
+            const r = item.getBoundingClientRect();
+            return {
+              top: Math.round((r.top - box.top) / scale),
+              bottom: Math.round((r.bottom - box.top) / scale),
+              left: Math.round((r.left - box.left) / scale),
+              right: Math.round((r.right - box.left) / scale),
+            };
+          });
+        }),
+    );
+    await page.keyboard.press("ArrowRight");
+  }
+  return slides;
+}
+
+/** Items that run into each other or into the band under the content area (720 - 40). */
+function collisions(slides: Awaited<ReturnType<typeof layout>>) {
+  return slides.flatMap((items, slide) =>
+    items.flatMap((a, i) => [
+      ...(a.bottom > 680 ? [{ slide, item: i, bottom: a.bottom }] : []),
+      ...items
+        .slice(i + 1)
+        .filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+        .map(() => ({ slide, item: i, overlaps: true })),
+    ]),
+  );
+}
+
+const TABLES = doc([section("s1", "表", [table("t1"), table("t2"), table("long", "many")])]);
+
+test("a tall blockHeader slot does not make tables run over", async ({ page }) => {
+  await open(page, TABLES, { header: "tall" });
+  expect(collisions(await layout(page))).toEqual([]);
+});
+
+test("a blockHeader slot that draws the default header changes no plan", async ({ page }) => {
+  const mixed = doc([
+    section("s1", "表とグラフ", [table("t1"), chart("c1"), table("long", "many")]),
+  ]);
+  await open(page, mixed);
+  const without = await layout(page);
+  await open(page, mixed, { header: "short" });
+  expect(await layout(page)).toEqual(without);
+});
+
+// A chart alone on its slide is stretched to the bottom: there the header takes from the plot by design.
+const CHART_CASES = [
+  [
+    "a chart in a column",
+    doc([
+      section("s1", "グラフ", [chart("c1"), markdown("m", "本文")], {
+        layout: { slides: { template: "two-column" } },
+      }),
+    ]),
+  ],
+  [
+    "a chart beside a text in a stack",
+    doc([section("s1", "グラフ", [row("g", [chart("c1"), markdown("m", "本文")])])]),
+  ],
+] as const;
+
+for (const [what, charts] of CHART_CASES)
+  test(`a tall blockHeader slot does not squeeze the plot of ${what}`, async ({ page }) => {
+    const plot = () =>
+      stage(page)
+        .locator("[data-distill-chart-plot]")
+        .evaluate((el) => (el as HTMLElement).offsetHeight);
+    await open(page, charts, { header: "short" });
+    const before = await plot();
+    await open(page, charts, { header: "tall" });
+    await expect.poll(plot).toBe(before);
+    expect(collisions(await layout(page))).toEqual([]);
+  });
+
+// ---- a change of the slots ----------------------------------------------------------------------
+
+/** Measured blocks, whose titles go through the slot. */
+const TEXTS = doc([
+  section(
+    "s1",
+    "文章",
+    ["a", "b", "c", "d"].map((id) => markdown(id, "本文", { title: `見出し ${id}` })),
+  ),
+]);
+
+test("another blockHeader component makes the plan anew", async ({ page }) => {
+  await open(page, TEXTS, { header: "tall" });
+  const tall = await count(page);
+  await open(page, TEXTS, { header: "short" });
+  expect(await count(page)).toBeLessThan(tall);
+  await page.evaluate(() => window.__gaps.setHeader("tall"));
+  await expect.poll(() => count(page)).toBe(tall);
+  expect(collisions(await layout(page))).toEqual([]);
+});
+
+test("an inline slots object of the same components makes no new plan", async ({ page }) => {
+  await open(page, TEXTS, { header: "tall" });
+  await expect(page.locator("[data-distill-slide-stage]")).toHaveCount(0);
+  const stages = await page.evaluate(async () => {
+    let added = 0;
+    const observer = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes)
+          if (node instanceof Element && node.querySelector("[data-distill-slide-stage]")) added++;
+          else if (node instanceof Element && node.matches("[data-distill-slide-stage]")) added++;
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    for (let i = 0; i < 3; i++) {
+      window.__gaps.rerender();
+      await new Promise((done) => setTimeout(done, 200));
+    }
+    observer.disconnect();
+    return added;
+  });
+  expect(stages).toBe(0);
+});
+
+// ---- the live region ----------------------------------------------------------------------------
+
+const PAGES = doc([
+  section("s1", "一", [markdown("m1", "一")]),
+  section("s2", "二", [markdown("m2", "二")], { when: [{ filter: "q", op: "unset" }] }),
+  section("s3", "三", [markdown("m3", "三")]),
+  section("s4", "四", [markdown("m4", "四")], { when: [{ filter: "product", op: "unset" }] }),
+]);
+
+async function goTo(page: Page, index: number) {
+  await stage(page).focus();
+  for (let i = 0; i < index; i++) await page.keyboard.press("ArrowRight");
+  await expect(stage(page).locator(`[data-distill-slide="${index}"]`)).toBeAttached();
+}
+
+/** Every text the live region gets from now on; an empty one is not an announcement. */
+const listen = (page: Page) =>
+  page.locator(LIVE).evaluate((region) => {
+    const said: string[] = [];
+    Object.assign(window, { __said: said });
+    new MutationObserver(() => {
+      if (region.textContent) said.push(region.textContent);
+    }).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+const said = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+
+test("the live region drops a section that a filter hid", async ({ page }) => {
+  await open(page, PAGES);
+  await goTo(page, 1);
+  await expect(page.locator(LIVE)).toContainText("二");
+  await control.search(page).fill("App");
+  await expect(stage(page)).not.toContainText("二");
+  await expect(page.locator(LIVE)).not.toContainText("二");
+});
+
+test("a filter that leaves the current slide as it was announces nothing", async ({ page }) => {
+  await open(page, PAGES);
+  await goTo(page, 2);
+  await expect(page.locator(LIVE)).toContainText("三");
+  await listen(page);
+  // a later section goes, then an earlier one: the slide on show stays
+  await control.select(page).selectOption("Apple");
+  await expect.poll(() => count(page)).toBe(3);
+  await control.search(page).fill("App");
+  await expect.poll(() => count(page)).toBe(2);
+  await expect(stage(page)).toContainText("三");
+  expect(await said(page)).toEqual([]);
+});

@@ -5,6 +5,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { filtersWithOptions } from "../../filters/options.ts";
 import { useBlockClick } from "../../renderer/block-click.ts";
 import { RenderContext } from "../../renderer/context.ts";
+import { holdDraft } from "../../slides/ui/draft-guard.ts";
 import type { ChartAdapterProps } from "./adapter.ts";
 import {
   chartClickEvent,
@@ -77,7 +78,10 @@ export function useMarkClick(
           datum.row[now.field],
         );
         if (written.diagnostic !== undefined) now.context.report(written.diagnostic);
-        if (written.value !== undefined) {
+        // A draft that stops the change (slides) leaves nothing to announce, now or later.
+        const target = datum.native?.target;
+        const deck = target instanceof Element ? target.closest("[data-distill-slides]") : null;
+        if (written.value !== undefined && !holdDraft(deck)) {
           now.context.setFilter(now.filter.id, written.value);
           const { label, id } = now.filter;
           const added = written.added;
