@@ -2,7 +2,7 @@
 
 集計済みデータと AI の考察テキストを 1 つの JSON で受け取り、ダッシュボードと A4 レポートを毎回同じ結果で描画する React ライブラリ。集計・LLM の呼び出し・サーバー側の PDF 生成はしない（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）。
 
-- v0.4 の内容を書く。スライド（`mode="slides"`）は[スライド](#スライド)
+- v0.5 の内容を書く。スライド（`mode="slides"`）は[スライド](#スライド)
 - ESM 専用。`"use client"` はこのパッケージの出力に付く（`@8sk-tty/distill-schema` と CLI には付かない）
 - サーバー側で使う関数（`parseDocument` など）は [`@8sk-tty/distill-schema`](../schema/README.md) から import する
 
@@ -41,7 +41,7 @@ export function Report({ document }: { document: unknown }) {
 | `defineBlock({ name, props, component, async? })` | カスタムブロックの定義 |
 | `VERSION` | このパッケージの版（`minRenderer` の判定に使う） |
 | 型だけの再エクスポート | `@8sk-tty/distill-schema` の型 `DistillDocument`、`Cell`、`Column`、`Diagnostic`、`Format`、`Row`、`FilterValue`、`DocumentTheme`、`PalettePreset`、`ReviewStatus`、`BlockEdit`、`ApplyBlockEditResult`。関数や Zod スキーマ（`parseDocument` / `safeParseDocument` / `documentSchema` / `toJSONSchema` など）は再エクスポートしない。それらは `@8sk-tty/distill-schema` から import する |
-| 型 | `DistillRendererProps`、`DistillHandle`、`DistillState`、`BlockDefinition`、`BlockComponentProps`、`Resolver`、`ResolverQuery`、`ResolverResult`、`CursorResolver`、`CursorResolverQuery`、`CursorResolverResult`、`Messages`、`Mode`、`Target`、`Tier`、`Theme`、`PrintStatus`、`UseDistillPrint` ほか |
+| 型 | `DistillRendererProps`、`DistillHandle`、`DistillState`、`BlockDefinition`、`BlockComponentProps`、`Resolver`、`ResolverQuery`、`ResolverResult`、`CursorResolver`、`CursorResolverQuery`、`CursorResolverResult`、`Messages`、`Mode`、`Target`、`Tier`、`Theme`、`PrintStatus`、`UseDistillPrint`、v0.5 の `DistillSlots`・`SlotBlockInfo`・`BlockHeaderSlotProps`・`BlockStateSlotProps`・`BlockErrorSlotProps`・`BlockClickEvent`・`InitialData`・`InitialQuery`・`UrlRequest`・`UrlResult` ほか |
 
 ### `DistillRenderer` の props
 
@@ -72,6 +72,11 @@ export function Report({ document }: { document: unknown }) {
 | `reviewBadge` | `boolean` | 省略可 | v0.3。`true` で、`reviewStatus`（`ai` / `reviewed` / `edited`）を持つ insight と callout に文字のバッジを出す。既定は `false` |
 | `pagePreview` | `boolean` | 省略可 | v0.4。`true` で、`mode="report"` の画面に A4 の改ページの位置を出す。既定は `false`（[改ページ表示](#改ページ表示)） |
 | `onPresentingChange` | `(presenting: boolean) => void` | 省略可 | v0.4。スライドの発表が始まった・終わったときに呼ばれる |
+| `slots` | `DistillSlots` | 省略可 | v0.5。見出しと読み込み中・空・エラーの表示を置き換える（[slots](#slots)） |
+| `onBlockClick` | `(event: BlockClickEvent) => void` | 省略可 | v0.5。チャートの点や棒・表の行・KPI の項目を押したとき（画面だけ。[`onBlockClick`](#onblockclick)） |
+| `initialData` | `InitialData` | 省略可 | v0.5。サーバーで先に取った `ref` の行（[データ](#データ-initialdata-と-url)） |
+| `urlHandler` | `(request: UrlRequest) => Promise<UrlResult>` | 省略可 | v0.5。`url` のデータセットを取得する |
+| `allowedUrls` | `readonly string[]` | `[]` | v0.5。`url` を許可する接頭辞。空なら全部拒否する |
 
 描画の完了は、ルート要素の `data-distill-ready="true"` と `onReady` で分かる（自動 PDF はこれを待つ）。
 
@@ -106,7 +111,7 @@ import "@8sk-tty/distill/styles.css";
 | `filters` | 省略可 | 絞り込み（[フィルタ](#フィルタ)） |
 | `report` | 省略可 | 表紙・ページ番号・目次: `cover`、`pageNumbers`、`toc`（v0.4。どれも既定 `false`）、`tocDepth`（目次に載せる section の深さ。1〜3。v0.4）。目次は画面ではリンクになる。印刷の目次にページ番号は出ない。[表紙とページ番号](#表紙とページ番号) |
 | `theme` | 省略可 | v0.3。`{ palette?, colorScheme? }`。チャートの系列の色（プリセット名か `#rgb` / `#rrggbb` の 1〜12 色）と配色（`light` / `dark` / `auto`）。[テーマ](#テーマ) |
-| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.4 の機能を使う文書には `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
+| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.5 の機能を使う文書には `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
 | `$schema` | 省略可 | JSON Schema の場所 |
 | `x-*` | 省略可 | 文書・ブロック・データセット・列に置ける拡張キー。無視される |
 
@@ -129,10 +134,11 @@ import "@8sk-tty/distill/styles.css";
 | `callout` | 注意書きの枠（v0.3） | `body`（必須。1〜10,000 文字）、`tone`（`info` / `warning` / `success`）、`format`（`text` / `markdown`）、`reviewStatus`、`original` |
 | `image` | 画像（v0.3） | `src`（必須。base64 の data URI か https の URL。[既知の制約](#既知の制約)の 10）、`alt`（必須。飾りの画像は空文字）、`caption`、`width`・`height`（px。両方あると、読み込む前に枠の形を取り、表示の幅は `width` か枠の幅の小さい方） |
 | `divider` | 区切り線（v0.3） | `label`（1〜100 文字） |
-| `custom` | 利用者定義 | `name`（必須）と、`defineBlock` で決めた `props` |
+| `custom` | 利用者定義 | `name`（必須）と、`defineBlock` で決めた `props`。`dataset`（`ref` / `url`）があるブロックは、データが届くか取得に失敗するまで `data-distill-ready` を待たせる（v0.5） |
 
+- `when`: フィルタの値に応じてブロックを出し分ける（v0.5。[`when`](#when)）
 - `layout`: `colSpan`（1〜12）、`rowSpan`（dashboard で占める行数。1〜6。v0.3）、`minHeight`（枠の最小の高さ。px、0〜1200。v0.3）、モード別の上書き（`layout.dashboard` / `layout.report` / `layout.slides` の `colSpan` と `order`）、画面幅別の上書き（`layout.narrow` / `layout.medium` の `colSpan`・`order`・`hidden`）が反映される。section の `layout.slides.template`（`cover` / `hero` / `two-column` / `kpi-chart`。v0.4）は、スライドの並べ方を選ぶ。中身が合わなければ `slide_template_ignored` を出して、通常の並びで描く
-- `chartType` の値: `bar` / `line` / `area`、v0.3 から `pie` / `donut`、v0.4 から `scatter` / `heatmap` / `funnel` / `waterfall`。scatter の `x` は数値の列
+- `chartType` の値: `bar` / `line` / `area`、v0.3 から `pie` / `donut`、v0.4 から `scatter` / `heatmap` / `funnel` / `waterfall`。scatter の `x` は数値の列。v0.5 の `crossFilter`（`{ "filter", "field"? }`）は[クロスフィルタ](#クロスフィルタ)
 - `insight` を LLM に書かせるときは `@8sk-tty/distill-schema` の `insightSchema`（全キー必須、無いものは `null`）を厳格な構造化出力に使う。`{ id, type: "insight", props }` で包んで文書に入れる
 
 **ブロック種別と列挙値は v1 の中で増えることがある。網羅的な分岐には既定の枝を置く。**
@@ -143,7 +149,7 @@ import "@8sk-tty/distill/styles.css";
 |---|---|
 | `inline` | `columns`（必須）、`rows`（必須: キー → 文字列・数値・真偽値・`null`） |
 | `ref` | `sourceKey`（必須）、`columns`（必須）、`paging`（`page`（既定）/ `cursor`。v0.3）。行は `page` なら `resolvers[sourceKey]`、`cursor` なら `cursorResolvers[sourceKey]` が返す |
-| `url` | 予約（v0.5 で入る予定）。いまはこれを参照するブロックが代替表示になる（`unsupported_dataset`） |
+| `url` | v0.5。`url`・`format`（`json`（既定） / `csv`）・`columns`。ホストの `urlHandler` が取得し、`allowedUrls` に一致する URL だけを許す（[データ](#データ-initialdata-と-url)） |
 
 列（`columns[]`）: `key`（必須）、`type`（必須: `string` / `number` / `boolean` / `date` / `datetime`）、`label`、`format`、`align`（`left` / `center` / `right`）、`unit`。`date` は `YYYY-MM-DD`（暦日のまま表示。タイムゾーンでずらさない）、`datetime` は ISO 8601（オフセット付き）。`null` は欠損で、どの型でも使える。
 
@@ -223,8 +229,8 @@ const resolvers = {
 
 - フィルタどうしは AND。空の値（`""`・`[]`・`{}`・空白だけの search）は絞り込まない
 - 絞り込まれるのは `dataset` を持つブロック（chart・table・custom）。KPI と insight は絞り込まない
-- `options` を省くと、結びついた inline のデータセットの値から作る。`ref` だけに結びついた `select` / `multi_select` は選択肢が要る
-- inline のデータセットは Renderer が絞り込む。`ref` は resolver に `filters` を渡す
+- `options` を省くと、結びついた inline のデータセットの値から作る。`ref` や `url` だけに結びついた `select` / `multi_select` は選択肢が要る
+- inline と `url` のデータセットは Renderer が絞り込む。`ref` は resolver に `filters` を渡す
 - 値の決まり方: 制御しない場合は、最初の描画で `defaultState.filters` ＞ `filter.defaultValue`。`state.filters` を渡す場合は `state.filters` が正本で、そこに無い id は値なし（`defaultValue` も使わない）。フィルタが制御されるのは `state.filters` を渡したときだけで、`state` だけを渡して `filters` が無い（または `filters: null` の）ときは制御されず、制御しない場合と同じく `defaultState.filters` ＞ `filter.defaultValue` になる。`onStateChange` と `getState()` は検査の後の値を返す
 - `state.filters` は URL などから来る信用できない値として検査される。文書に無い id（`filter_state_unknown`）や、type に合わない値・選択肢に無い値・正しくない日付・200 文字を超える search（`filter_state_invalid`）は捨てられ、診断として通知される
 - 印刷（`purpose: "print"`）も、検査の後の同じフィルタで絞り込む。かかっているフィルタは印刷の先頭に一覧で出る
@@ -250,11 +256,142 @@ type ResolvedCondition =
 - `field` は文書が書いた列のキー。**SQL などに直接埋め込まない**。`sourceKey` ごとの許可リストで実際の列に対応づけ（`sort[].field` も同じ）、値はパラメータで渡す。`contains` を `LIKE` で実装するときは `%`・`_` とエスケープ文字をエスケープする
 - フィルタは認可の境界ではない。何を見せてよいかは resolver が決める（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）
 
+## クロスフィルタ
+
+チャートに `"crossFilter": { "filter": "region", "field": "region" }` を書くと、点や棒を押してその値を文書のフィルタに入れる（v0.5）。`field` は値を取る列で、既定は `x`。`filter` は `select` か `multi_select` のフィルタの id（それ以外や無い id は、スキーマの診断 `cross_filter_invalid`）。
+
+- **操作**: クリック、`Enter`、`Space`、タッチでは同じ点の 2 回目のタップ。矢印キーで点や棒の間を移る。もう一度同じ値を押すと、`select` は値が空に戻り、`multi_select` はその値だけが外れる。`multi_select` は押すたびに値が増える。選んでいない点や棒は薄くなる
+- **書き込まない場合**: 値が `null`・欠損・空文字のときは何もしない。フィルタの選択肢に無い値は捨てて `filter_state_invalid` を出す
+- **制御するとき**: `state.filters` を渡している場合は、`onStateChange` を呼ぶだけ。ホストが `state` を更新するまで表示は変わらない
+- **画面だけ**: `target="print"`・印刷ボタン・Ctrl+P の表示では操作できない。凡例を押すと系列の表示が切り替わるだけで、フィルタには書かない
+- **限界**: 幅が 2px ほどの細い棒はタッチで押しにくい（当たりの領域は高さを 8px 以上に広げるが、幅は広げない）。そうなる場合はフィルタバーを使ってもらう。点が密な散布図では、ツールチップの位置が数 px ずれることがある
+
+## `onBlockClick`
+
+チャートの点や棒、表の行、KPI の項目を押したことをホストに知らせる（v0.5）。
+
+| `kind` | 渡る値 |
+|---|---|
+| `chart_mark` | `row`（その点の行）、`field`（その系列の列） |
+| `table_row` | `row`、`index`（表示している順で 0 から） |
+| `kpi_item` | `index` |
+
+- どれも `blockId`・`blockType` と、元のイベント `native` を持つ。`row` は凍結した素の写し。`kind` は v1 の中で増えることがあるので、分岐には既定の枝を置く
+- クロスフィルタのあるチャートでは、フィルタへの書き込みが先で、そのあとに `onBlockClick` を呼ぶ
+- 表の行と KPI の項目は、`onBlockClick` を渡したときだけフォーカスできる（`Enter` で呼ぶ。`Space` では呼ばない）。リンク・ボタン・入力欄などの上のクリックや、文字を選択した直後のクリックでは呼ばない。ハンドラの例外は捕まえない
+- 印刷用の表示では呼ばない
+- 仮想化した表では、`onBlockClick` を渡していないと、フォーカスしていた詳細・カードの開閉ボタンがスクロールで画面の外へ出たときに、フォーカスが失われる
+
+## `when`
+
+ブロックに `"when": [{ "filter": "region", "op": "eq", "value": "東京" }]` を書くと、条件がすべて成り立つ間だけ描く（v0.5、1〜8 個）。`op` は `set`（値がある）・`unset`（値が無い）・`eq`（値が `value`）・`in`（値が `value` の配列のどれか）。条件を書けないもの（無いフィルタなど）は診断 `when_invalid`。
+
+- 隠れているブロックは、画面でも改ページ表示でも印刷でも、section の番号・改ページ・目次の項目・スライドの枚数・resolver の呼び出しを持たない。子がすべて隠れた section は見出しも出ない
+- `when` は表示の切り替えで、認可ではない。隠れたブロックの中身も JSON に入っている
+- 診断はフィルタの値に追従しない（隠れたブロックの診断も出る）
+- 検査に通らず代替表示になるブロックは、`when` を無視して出る
+- スライドでは、編集フォームに未保存の下書きがある間、フィルタの操作（クロスフィルタの点の操作も）を止める。ホストが `state` で指定した値の変更は止めない
+- スライドでカスタムブロックが受け取る `document.root` には、隠れたブロックが無い
+
+## slots
+
+見出しと、読み込み中・空・エラーの表示を置き換える（v0.5）。
+
+```tsx
+import { DistillRenderer, type DistillSlots } from "@8sk-tty/distill";
+
+const slots: DistillSlots = {
+  blockError: ({ children, retry }) => (
+    <div>
+      {children}
+      {retry ? (
+        <button type="button" onClick={retry}>
+          再試行
+        </button>
+      ) : null}
+    </div>
+  ),
+};
+
+export function Report({ document }: { document: unknown }) {
+  return <DistillRenderer document={document} slots={slots} />;
+}
+```
+
+- `blockHeader`（`headingLevel` 付き）・`blockLoading`・`blockEmpty`・`blockError`。どれも、ブロックの `id`・`type`・`title`・`description`・`mode`・`target`・`tier` と、既定の表示の `children` を受け取る
+- コンポーネントはコンポーネントの外で定義する（描画のたびに作り直すと、毎回作り直しになる）。同期の表示だけを返す（`ready` はスロットを待たない）
+- `blockHeader` の高さはスライドの枚数の計算に入る。同じ `title` には同じ大きさを返す（ヘッダーが高いと、チャートは描画領域を減らして収める）。スロットのコンポーネントを差し替えると、スライドは組み直す
+- `blockError` の `retry` は、`ref` / `url` のデータの取得に失敗したときだけ渡る。保持しておいて後で呼んでもよく、やり直すものが無ければ何もしない。許可されない URL には渡らない
+- `blockHeader` は印刷にも当たる。`blockLoading` は印刷では使わない。一覧（サムネイル）では `blockError` を呼ばない
+- スロットが例外を投げたら、そのブロックは既定の表示に戻り、`onError`（`kind: "render"`）と診断 `slot_error` を出す
+
+## データ: `initialData` と `url`
+
+### `initialData`（サーバーで先に取った行を渡す）
+
+`getInitialQueries`（[`@8sk-tty/distill-schema`](../schema/README.md)）が、最初の画面で `ref` に出す問い合わせを返す。サーバーで resolver を実行し、`initialData` に `{ query, result }` の組で渡すと、同じ問い合わせはクライアントで呼び直さない（v0.5）。
+
+```ts
+import { getInitialQueries } from "@8sk-tty/distill-schema";
+import type { InitialData } from "@8sk-tty/distill";
+
+const queries = getInitialQueries(document, { mode: "dashboard", state });
+const initialData: InitialData = await Promise.all(
+  queries.map(async (query) => ({ query, result: await runQuery(user, query) })),
+);
+```
+
+- **サーバーの resolver も、誰に何を見せるかを必ず判定する**。行は HTML に埋め込まれてブラウザに届く
+- 最初の画面は広い画面とみなす。狭い画面で出ないブロックの分も取りに行くことになり、使わなかった組は `initial_data_unused`（開発時だけ）になる
+- 500 行を超える問い合わせは、最初のページだけを返す。残りはクライアントが取りに行く
+- `state.filters` を制御する Renderer は、`defaultValue` を持つフィルタを省くと値なしになる。`getInitialQueries` は省いた id に `defaultValue` を使うので、問い合わせが合わないことがある。外したフィルタは、空の値（`""`・`[]`・`{}`）を明示して渡す
+- `ref` の number 列と url の string 列の両方に結びついた `select` は、値を文字列として比べる
+
+### `url` データセット
+
+```json
+{ "type": "url", "url": "https://api.example.com/sales.json", "format": "json", "columns": [{ "key": "region", "label": "地域", "type": "string" }] }
+```
+
+ライブラリは `fetch` しない（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）。取得するのはホストの `urlHandler` で、許可するのは `allowedUrls` に一致する URL だけ（v0.5）。
+
+```tsx
+import { DistillRenderer, type UrlRequest, type UrlResult } from "@8sk-tty/distill";
+
+// token と parseCsv はアプリ側で用意する
+async function urlHandler({ url, format, signal }: UrlRequest): Promise<UrlResult> {
+  // 認証情報を付ける先と、リダイレクトを追うかは、ここでホストが決める
+  const response = await fetch(url, {
+    headers: { authorization: `Bearer ${token}` },
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const rows = format === "json" ? await response.json() : parseCsv(await response.text());
+  return { rows };
+}
+
+const allowedUrls = ["https://api.example.com/reports/"];
+
+export function Report({ document }: { document: unknown }) {
+  return <DistillRenderer document={document} urlHandler={urlHandler} allowedUrls={allowedUrls} />;
+}
+```
+
+- **`allowedUrls`**: 既定は `[]`（すべて拒否）。文書の `url` は信用しない。解析した URL のスキーム・ホスト・ポートが接頭辞と完全に一致し、パスが一致する必要がある（接頭辞が `/` で終われば前方一致、そうでなければ完全一致）。**origin だけの要素（`https://api.example.com`）は、そのホストのすべてのパスを許す**。`http:` は接頭辞に `http:` を書いたときだけ
+- 次の接頭辞は無視し、開発時に警告を 1 回出す: ユーザー情報・`?`・`#`・`.` か `..` の区切り（`%2e` も）を含むもの、解析できないもの
+- 次の URL は拒否する（`url_not_allowed`）: `http(s)` 以外、ユーザー情報を含む、ホスト名の末尾が `.`、ホスト名に英数字・`_`・`.`・`-`・IPv6 の角括弧以外の文字がある、**パスに `%2f` / `%5c` を含む、パスに `|` / `%7c` を含む**（解析がブラウザごとに違う形）
+- `urlHandler` が渡す URL は正規化した `href`。`urlHandler` が無いと `url_handler_missing`。どちらもそのデータセットを参照するブロックは代替表示
+- 呼ぶのはデータセットごとに 1 回で、同じデータセットのブロックは結果を分け合う。`purpose` は `"screen"` か `"print"`（印刷を最初に描くとき）。印刷と CSV の書き出しは取り直さず、同じ結果を使う。一度も読み込んでいない `url` の書き出しは失敗する
+- 返した行は inline と同じに扱う（型の検査、画面でのフィルタと並び替え、上限なしの CSV）
+- 取得に失敗したチャートには画面で「再試行」が出る（印刷とサムネイルには出ない。拒否された URL には出ない）。まだ読み込めていない `url` は、印刷に「読み込まれていない」の注記が出る。スライドの一覧のサムネイルは取得を始めない
+
 ## CSV の書き出し
 
 `<DistillRenderer csvExport />` のときだけ、表の上に書き出しのボタンが出る（既定は出ない）。文書の表の `props.csv: false` はその表だけ止める。文書だけで書き出しを有効にすることはできない。ボタンは画面だけで、印刷には出ない。
 
 - **inline のデータセット**: 文書にある全行を書き出す（上限なし）
+- **`url` のデータセット**: 画面が読み込んだ行を書き出す（上限なし、取り直さない）。読み込んでいなければ書き出しは失敗する
 - **`ref` のデータセット**: resolver を `purpose: "export"` で呼び、全ページを 0 ページ目から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。resolver の失敗の原因は `kind: "resolver"` で `onError` に届く。行を集めた後にファイルの組み立てや保存（ダウンロードの開始）が失敗したとき（例: sandbox 付きの iframe がダウンロードを止める）、行をそもそも頼めなかったとき（例: データセットに出せる行が無い）も、表は残り、画面には「失敗した」と出て、原因は `kind: "export"` で `onError` に届く（`blockId` は表のブロック。`kind: "render"` はブロックの描画の失敗だけ）。inline の表も同じ: ファイルの組み立てや保存が失敗したら、表は残り、画面には「失敗した」と出て（`onError` を渡していなくても出る。並べ替え・絞り込み・データが変わると消え、続けて失敗したらもう一度読み上げられる）、原因は `kind: "export"` で届く
 - **中身**: 表示している列を、今の並び順とフィルタで書き出す。値は整形しない（日付は ISO、数値はそのまま、欠損と列の型に合わない値は空）。合計行は含めない。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。ファイル名はブロックの `title`（無ければ `id`）＋ `.csv`
 - **数式の無効化**: 見出しとセルのどちらも、`=` `+` `-` `@`（全角・小字形を含む）、`−`（U+2212）、タブ・CR・LF のどれかで始まる文字列には、先頭に `'` を足す（数値には足さない）
@@ -305,6 +442,8 @@ v0.3 の機能（`callout`・`image`・`divider`、チャートの `pie` / 複�
 
 v0.4 の機能（`mode="slides"` 向けの `layout.slides.template` と section の `notes`、`report.toc`、チャートの `scatter` / `heatmap` / `funnel` / `waterfall`、テーブルの `sparklines` など）を使う文書には、`"minRenderer": "0.4.0"` を書くことを勧める。CLI は v0.4 の機能も見ない。
 
+v0.5 の機能（チャートの `crossFilter`、ブロックの `when`、`url` のデータセット）を使う文書には、`"minRenderer": "0.5.0"` を書くことを勧める。0.4 の Renderer は `crossFilter` と `when` を無視して描き、`url` を参照するブロックは代替表示にする。CLI は v0.5 の機能も見ない。
+
 ## スライド
 
 `mode="slides"` は、同じ文書を 16:9（1280×720）のスライドとして描く（v0.4）。
@@ -312,7 +451,7 @@ v0.4 の機能（`mode="slides"` 向けの `layout.slides.template` と section 
 - **分け方**: トップレベルの section ごとに新しい 1 枚を始める。1 枚に収まらない中身は次の 1 枚へ送り、タイトルに「続き 2/3」のように出す。ブロックの途中で分けるのは表だけ（行で分ける）。文章などのブロックが 1 枚より高いときは、はみ出した分を切り取り、`slide_block_overflow` を出す。長い文章は、複数のブロックに分けて渡す。`page_break` は次の 1 枚へ送る
 - **操作**: ツールバー、キー（→ / PageDown / Space で次、← / PageUp / Shift+Space で前、Home / End、F で発表、G で一覧、N でノート、Esc）、左右のスワイプ。キーは、フォーカスが Renderer の中にあるか発表中のときだけ効く
 - **発表**: ツールバーか `startPresenting()` で始める。全画面にできないブラウザでは、ページの表示領域いっぱいに出す。`startPresenting()` はクリックなどの操作の中で呼ぶ（ブラウザが全画面にする条件）
-- **編集との関係**: 編集フォームに未保存の下書きがある間は、移動（一覧で別の 1 枚を選ぶ操作を含む）・発表の開始・ノートを閉じる操作・switch の切り替えを止め、入力欄にフォーカスを戻す。`ref` の `startPresenting()` と `goToSlide()` も同じ。`state.slide` で指定した移動は止めない
+- **編集との関係**: 編集フォームに未保存の下書きがある間は、移動（一覧で別の 1 枚を選ぶ操作を含む）・発表の開始・ノートを閉じる操作・switch の切り替え・フィルタの変更（v0.5）を止め、入力欄にフォーカスを戻す。`ref` の `startPresenting()` と `goToSlide()` も同じ。`state.slide` で指定した移動は止めない
 - **印刷**: 印刷ボタン・`target="print"`・Ctrl+P のどれでも、1 枚が 16:9 の 1 ページになる。A4 のレポートを印刷するときは、`mode="report"` で描く。フィルタがかかっているときは、その一覧だけのページが先頭に 1 枚入る
 
 ## 改ページ表示
@@ -386,7 +525,7 @@ v0.4 の機能（`mode="slides"` 向けの `layout.slides.template` と section 
 15. **スライドの遅い中身**: カスタムブロックの中身が `readyTimeout` を過ぎて届くと、枚数と番号が後から変わる。画面は、見ていた 1 枚の先頭のブロックに追従する。`ref` の表は、すべての行の取得が終わるまでスライドを 1 枚も描かない。取得が `readyTimeout` を過ぎると、スライドが無いまま `data-distill-ready` が `true` になり、`data-distill-errors` が 1 以上になる。自動 PDF では `data-distill-errors` が `0` であることも確かめる
 16. **編集フォームの印刷用コピーの番号**: 編集フォームの印刷用コピーは、画面の木を基に章に番号を振る。閉じた折りたたみ（`collapsible` の section）の中の参照先にも番号が付く（印刷では折りたたみは常に開く）
 17. **改ページ表示は見積もり**: 画面で測った高さから切れ目を決めるので、印刷のページ数・位置と一致しないことがある。resolver が `purpose` によって違う行を返すと、さらにずれる
-18. **チャートのキーボード操作**: チャートの点や棒をキーボードで辿る操作は無い。値は `alt` かテーブルで補う
+18. **チャートのキーボード操作**: 点や棒をキーボードで辿れるのは、クロスフィルタか `onBlockClick` で操作できるチャートだけ。それ以外のチャートの値は `alt` かテーブルで補う
 19. **スライドの印刷とホストの余白**: スライドを印刷する間だけ（3 経路とも）、Renderer を包むホストの要素（`html`・`body` を含む）の margin と padding を 0 にし、`@page` の大きさと余白に `!important` を付ける。16:9 の 1 枚をちょうど 1 ページに収めるため
 
 ## 関連

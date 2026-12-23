@@ -78,6 +78,12 @@ v0.3 の機能（`callout`・`image`・`divider`、チャート・テーブル�
 
 v0.4 の機能（チャートの `scatter` / `heatmap` / `funnel` / `waterfall`、テーブルの `sparklines`、`report.toc`、section の `notes`、`layout.slides.template` など）を使う文書には、`"minRenderer": "0.4.0"` を書くことを勧める。v0.4 で増えた診断は、`chart_props_invalid`（heatmap に `y` の指定が無い・列の型が合わないチャートを、まるごと代替表示にする。表に無い列の指定はこれまでどおり `column_not_found`）と `sparkline_invalid`（描けないスパークラインを 1 つずつ捨てる）。種類に合わないチャートの指定は `chart_option_ignored`。どれも厳格モードではエラーになる。
 
+v0.5 の機能（チャートの `crossFilter`、ブロックの `when`、`url` のデータセット）を使う文書には、`"minRenderer": "0.5.0"` を書くことを勧める。0.4 の Renderer は `crossFilter` と `when` を未知のキーとして無視する（`when` のブロックは常に出る）。`when` は表示の切り替えで、認可ではない。
+
+- **v0.5 で増えた診断**: `cross_filter_invalid`（無いフィルタや `select` / `multi_select` 以外を指す `crossFilter`）と `when_invalid`（評価できない条件）。寛容な検証では警告、厳格モードではエラー
+- **厳格モードが狭くなる変更**: v0.4 まで予約だった `url` のデータセットの形（`url`（`http(s)`、2048 文字まで）・`format`（`json` / `csv`）・`columns`）を決めた。形が違う・未知のキーがある・フィルタの結びつきが列に合わない url の文書は、0.4 の厳格モードを通っていても落ちることがある。寛容な検証ではそのデータセットだけを使えなくする（[ADR 0002](../../docs/adr/0002-schema-v1.md) D-8）
+- `getInitialQueries(document, { mode, state? })` は、最初の画面で `ref` に出す問い合わせを返す（React に依存しない。サーバーで使う。[`@8sk-tty/distill` の README](../react/README.md#データ-initialdata-と-url)）
+
 ## 関連
 
 - 文書のフィールドの一覧: [`@8sk-tty/distill` の README](../react/README.md#文書のフィールド)
