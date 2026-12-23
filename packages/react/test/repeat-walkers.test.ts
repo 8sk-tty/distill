@@ -148,6 +148,12 @@ describe("what a repeat draws is its template", () => {
     expect(cellHeight(node, 1000, ctx)).toBe(height);
     expect(computedHeight(node, 1000, document.datasets)).toBe(height);
   });
+
+  test("a slide holds the height a custom template asks for, for each replica", () => {
+    const document = doc([repeatOf({ ...custom, layout: { minHeight: 400 } })]);
+    if (document.root.status !== "ok") throw new Error("root");
+    expect(computedHeight(document.root.children[0]!, 1000, document.datasets)).toBe(800);
+  });
 });
 
 describe("the slide deck", () => {

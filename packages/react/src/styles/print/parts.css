@@ -1,7 +1,8 @@
 /*
  * Print rules for shared parts: the source / footnote lines, the callout, the image, the divider
  * (m3.md §3.5-3.8). Owner: T2. Inside @layer distill.base like the rest of the print stylesheet (ADR 0003).
- * The rules touch only the Distill print tree, so they apply under every print path.
+ * The rules touch only the Distill print tree, so they apply under every print path; the claim badge's rule also
+ * reaches a screen tree, which Ctrl+P prints as it is.
  */
 @layer distill.base {
   @media print {
@@ -23,6 +24,11 @@
     .ds-root[data-distill-target="print"] aside[role="note"] {
       print-color-adjust: exact;
       -webkit-print-color-adjust: exact;
+    }
+
+    /* The claim badge is a mark for the screen (m6.md 3.3). */
+    .ds-root [data-distill-claim-badge] {
+      display: none !important;
     }
   }
 }

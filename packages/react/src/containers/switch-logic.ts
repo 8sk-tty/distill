@@ -88,14 +88,15 @@ const LEAF_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * Whether a candidate renders its own title: a titled built-in leaf block does (in its Card), a titled
- * section does (its heading), an invalid node does (in its fallback). Other containers and custom blocks
- * do not, and an untitled candidate has none.
+ * section does (its heading), a titled repeat does (its group's heading, or the pending template's),
+ * an invalid node does (in its fallback). Other containers and custom blocks do not, and an untitled
+ * candidate has none.
  * In `printAs: "all"` the switch adds a heading only for candidates that do not.
  */
 export function candidateShowsOwnTitle(node: BlockNode): boolean {
   if (node.status === "invalid") return hasText(node.title);
   const { type, title } = node.block;
-  return hasText(title) && (LEAF_TYPES.has(type) || type === "section");
+  return hasText(title) && (LEAF_TYPES.has(type) || type === "section" || type === "repeat");
 }
 
 export interface SwitchCellPlan {

@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { isBareRepeat } from "./bare-repeat.ts";
-import { useChartSupports } from "../blocks/chart/registry.ts";
+import { ChartAdaptersContext, useChartSupports } from "../blocks/chart/registry.ts";
 import { presentText } from "../blocks/present-text.ts";
 import { sectionNumbers } from "../containers/section-numbering.ts";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
@@ -192,6 +192,9 @@ export function SlidesDeck(): ReactNode {
     [...internals.resolverKeys],
     [...internals.cursorResolverKeys],
     urlAccess,
+    // They change the room an insight's first line keeps for its claim badge.
+    ctx.showClaimWarnings,
+    ctx.onBlockEdit !== undefined,
   ]);
   // oxlint-disable-next-line react/exhaustive-deps -- a token whose identity changes with these
   const inputs = useMemo(() => ({}), [key, messages, provisionalEdits, slots, lateRevision]);
@@ -398,7 +401,15 @@ export function SlidesDeck(): ReactNode {
 
   // The renderer's ready timeout restarts with its generation, so the waits of all the measuring
   // passes together must end before it does.
-  const readiness = buildGenerationKey({ version: documentVersion, mode, target, state, tier });
+  const adapters = useContext(ChartAdaptersContext);
+  const readiness = buildGenerationKey({
+    version: documentVersion,
+    mode,
+    target,
+    state,
+    tier,
+    adapters,
+  });
   const deadline = useMemo(() => {
     const timeout = normalizeTimeout(internals.readyTimeout);
     return { at: fromNow(timeout * (1 - DEADLINE_MARGIN)), end: fromNow(timeout) };

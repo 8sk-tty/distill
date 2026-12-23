@@ -230,6 +230,28 @@ describe("repeat", () => {
     expect(template).toHaveProperty("dataset", "nope");
   });
 
+  test("template.layout, visibility and page breaks belong to the repeat: print.maxRows and layout.minHeight stay", () => {
+    const placed = {
+      visibility: ["report"],
+      layout: { colSpan: 6, narrow: { hidden: true } },
+      print: { breakBefore: true, keepTogether: false },
+    };
+    const kept = (extra: object) => {
+      const input = doc([repeat({ template: tableTemplate({}, extra) })]);
+      expect(verdict(input)).toBe(true);
+      const r = parse(input, true);
+      expect(r.diagnostics).toEqual([]);
+      return propsOf(r, "rp").template;
+    };
+    expect(kept(placed)).toEqual(tableTemplate());
+    expect(kept({ ...placed, print: { ...placed.print, maxRows: 0 } })).toEqual(
+      tableTemplate({}, { print: { maxRows: 0 } }),
+    );
+    expect(kept({ ...placed, layout: { ...placed.layout, minHeight: 400 } })).toEqual(
+      tableTemplate({}, { layout: { minHeight: 400 } }),
+    );
+  });
+
   test("the template id is not a block id of the document", () => {
     const md = { id: "tt", type: "markdown", props: { content: "c" } };
     expect(parse(doc([repeat(), md]), true).diagnostics).toEqual([]);
