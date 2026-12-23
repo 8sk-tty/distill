@@ -13,12 +13,13 @@ const cellOf = (row: Row, column: string) => (Object.hasOwn(row, column) ? row[c
 
 /**
  * `|cell - value| <= tolerance`, with room for floating-point error: 1.1 and 1.0 are within 0.1.
- * Safe integers subtract exactly, so they get no room.
+ * The room is two rounding steps of the larger number, so that a real difference of a very large
+ * decimal still shows. Safe integers subtract exactly, so they get no room.
  */
 function within(cell: number, value: number, tolerance: number): boolean {
   const exact = Number.isSafeInteger(cell) && Number.isSafeInteger(value);
   const size = Math.max(Math.abs(cell), Math.abs(value), tolerance);
-  return Math.abs(cell - value) <= tolerance + (exact ? 0 : 4 * Number.EPSILON * size);
+  return Math.abs(cell - value) <= tolerance + (exact ? 0 : 2 * Number.EPSILON * size);
 }
 
 function claimProblem(

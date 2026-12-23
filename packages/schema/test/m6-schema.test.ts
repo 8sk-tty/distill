@@ -620,6 +620,7 @@ describe("claim tolerance and floating-point error", () => {
     [1.11, 1.0, 0.1],
     [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1, 0],
     [1_000_000_000_000_001, 1_000_000_000_000_000, 0.5],
+    [1_000_000_000_000_000.5, 1_000_000_000_000_000, 0],
   ])("%p does not match %p with tolerance %p", (cell, value, tolerance) => {
     expect(check(cell, value, tolerance)).toEqual(["claim_mismatch"]);
   });
