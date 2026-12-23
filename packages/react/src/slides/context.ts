@@ -5,7 +5,10 @@ import type { SlidePlan } from "./plan/index.ts";
 /** What the slides of one tree are drawn from: the screen, the stacked print and (later) thumbnails. */
 export interface SlidesDeckValue {
   plan: SlidePlan;
-  /** The plan was made for another version of the document; its own is on the way. */
+  /**
+   * The plan was made for another version of the document, or with other blocks hidden by `when`;
+   * its own is on the way.
+   */
   stale: boolean;
   /** `plan.slides.length`. */
   count: number;
