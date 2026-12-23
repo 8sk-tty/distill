@@ -1,12 +1,14 @@
 // A chart and a table on `url` datasets in a browser: the retry of a failed chart, and slides whose url
-// is refused. Spec: e2e/tests/chart-url-retry.spec.ts.
+// is refused; and a print tree with a custom block that waits for its rows. Spec: e2e/tests/chart-url-retry.spec.ts.
 // URL: /chart-url.html (a dev-server page like cross-filter.html; it is not in the build's inputs).
 // The host's `urlHandler` calls `fetch`, so the spec answers (and counts) the calls with `page.route`.
 // Default: a dashboard with one bar chart. `?slot=error`: a `blockError` slot with its own button.
 // `?mode=slides`: a deck with a table and a chart. `?allowed=none`: `allowedUrls` is empty.
+// `?custom=1`: `target="print"` with a custom block without `async` in place of the chart.
 // `window.__goToSlide(n)` calls the Renderer's handle.
 import {
   DistillRenderer,
+  defineBlock,
   type DistillHandle,
   type DistillSlots,
   type UrlRequest,
@@ -14,6 +16,7 @@ import {
 } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
 import { createRoot } from "react-dom/client";
+import { z } from "zod";
 
 declare global {
   interface Window {
@@ -33,6 +36,17 @@ const chart = {
   props: { chartType: "bar", x: "region", series: [{ field: "sales", label: "Sales" }] },
 };
 const table = { id: "table", type: "table", title: "Sales table", dataset: "api" };
+const custom = params.get("custom") === "1";
+const probe = { id: "probe", type: "custom", name: "x:rows", dataset: "api", props: {} };
+const Rows = defineBlock({
+  name: "x:rows",
+  props: z.object({}),
+  component: ({ data }) => (
+    <p data-testid="rows">
+      {data?.status} {data && "rows" in data ? data.rows.length : ""}
+    </p>
+  ),
+});
 
 const doc = {
   version: "1",
@@ -47,7 +61,11 @@ const doc = {
       ],
     },
   },
-  root: { id: "root", type: "grid", children: slides ? [table, chart] : [chart] },
+  root: {
+    id: "root",
+    type: "grid",
+    children: custom ? [probe] : slides ? [table, chart] : [chart],
+  },
 };
 
 const urlHandler = async ({ url }: UrlRequest): Promise<UrlResult> => {
@@ -80,6 +98,7 @@ createRoot(document.getElementById("root")!).render(
     document={doc}
     mode={slides ? "slides" : "dashboard"}
     urlHandler={urlHandler}
+    {...(custom ? { blocks: [Rows], target: "print" as const } : {})}
     allowedUrls={params.get("allowed") === "none" ? [] : [PREFIX]}
     {...(slots ? { slots } : {})}
   />,

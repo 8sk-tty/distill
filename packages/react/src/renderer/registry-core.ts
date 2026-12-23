@@ -28,7 +28,12 @@ export function buildCustomMap(custom: readonly BlockDefinition[]): Map<string, 
   return map;
 }
 
-/** Whether the block reports `reportSettled` itself (else it settles after its first commit). */
+/**
+ * Whether the block is not to be settled after a commit: it reports `reportSettled` itself, or it is
+ * a custom block whose dataset (url or ref) is still loading (m5.md 3.6). Once that data is in or
+ * has failed, a block without `async` settles on the commit that draws it. The Ctrl+P snapshot
+ * (print data with `complete: false`) is not waited for: it may stay loading.
+ */
 export function isAsyncBlock(
   registry: BlockRegistry,
   node: OkBlockNode,
@@ -36,7 +41,10 @@ export function isAsyncBlock(
 ): boolean {
   const b = node.block;
   if (b.type === "grid" || b.type === "switch") return false;
-  if (b.type === "custom") return registry.custom.get(b.name)?.async ?? false;
+  if (b.type === "custom") {
+    const loading = data?.status === "loading" && !(data.kind === "print" && !data.complete);
+    return (registry.custom.get(b.name)?.async ?? false) || loading;
+  }
   if (!isLeafBlockType(b.type)) return false;
   const a = registry.leaves[b.type].async;
   return typeof a === "function" ? a(node, data) : a;

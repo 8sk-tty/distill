@@ -169,3 +169,25 @@ test("slides with a refused url: the fallbacks are drawn, nothing is asked and n
   expect([...drawn].sort()).toEqual(["chart", "table"]);
   expect(calls.requests).toEqual([]);
 });
+
+test("a custom block without `async` holds the ready mark until its rows are in", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const released = new Promise<void>((done) => (release = done));
+  await page.route("https://data.example.test/api/**", async (route) => {
+    await released;
+    await route.fulfill({
+      json: { rows: [{ region: "East", sales: 10 }] },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.goto("/chart-url.html?custom=1");
+  await expect(page.getByTestId("rows")).toHaveText("loading 0");
+  // Time enough for the commits and frames that would settle the block.
+  await page.waitForTimeout(1000);
+  await expect(page.locator("[data-distill-ready]")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("rows")).toHaveText("ready 1");
+  await expect(page.locator("[data-distill-ready]")).toHaveAttribute("data-distill-ready", "true");
+});
