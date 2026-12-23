@@ -319,7 +319,8 @@ type ResolvedCondition =
 | `columns` | 横に並べる数（1〜6。既定 3）。画面の幅が中くらいなら 2 まで、狭いと 1。印刷は 3 まで。スライドは指定のまま |
 
 - **見出し**: 各複製の見出しは `by` の値（列の `format` で整える）。repeat の `title` はまとまりの見出し
-- **`template` で使わない指定**: `title`・`description`・`when`・`dataset`（repeat の `dataset` を使う）・`visibility`、`layout`（`minHeight` はスライドの高さに使う）、`print`（`maxRows` は複製ごとの行数の上限に使う）。repeat 自身の `transform` は使わず、`transform_invalid` を出す
+- **説明**: `template` の `description` は、すべての複製の見出しの下に出る。まとまりの説明は repeat の `description` に書く
+- **`template` で使わない指定**: `title`・`when`・`dataset`（repeat の `dataset` を使う）・`visibility`、`layout`（`minHeight` はスライドの高さに使う）、`print`（`maxRows` は複製ごとの行数の上限に使う）。repeat 自身の `transform` は使わず、`transform_invalid` を出す
 - **合計と小計**: 複製は `totalRow` と小計を表示しない（合計はデータセット全体の値で、複製の行と合わないため）
 - **`ref` のデータセット**: `values` が必須で、`template` は `table` だけ、`by` は `boolean` の列にできない。複製ごとに resolver へ問い合わせる（[resolver に渡る `filters`](#resolver-に渡る-filters)）
 - **`url` のデータセット**: `values` を省くと、行が届くまでは `template` を 1 つ描く（読み込み中・エラーと再試行。CSV のボタンは出ない）

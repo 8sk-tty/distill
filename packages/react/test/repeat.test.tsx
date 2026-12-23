@@ -1295,6 +1295,19 @@ describe("the description of a repeat", () => {
     expect(view.text()).toContain("In yen");
     expect(view.text()).not.toContain("Of the template");
   });
+
+  test("is apart from the template's own, which every replica draws", async () => {
+    const drawn = async (template: object) => {
+      const view = await mount({
+        document: doc([{ ...described, props: { by: "region", template } }]),
+      });
+      return view.text().split("Of the template").length - 1;
+    };
+    const count = new Set(inline.rows.map((row) => row.region)).size;
+    expect(count).toBeGreaterThan(1);
+    expect(await drawn({ ...tableTemplate, description: "Of the template" })).toBe(count);
+    expect(await drawn(tableTemplate)).toBe(0);
+  });
 });
 
 describe("replicas not yet seen", () => {
