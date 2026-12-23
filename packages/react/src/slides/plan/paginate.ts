@@ -1,4 +1,4 @@
-// Packs the rows of one group into slides, splitting tables by rows.
+// Packs the rows of one group into slides, splitting tables and repeats by rows.
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import { CONTENT_HEIGHT_PX, TITLE_AREA_PX } from "./constants.ts";
@@ -9,11 +9,15 @@ import {
   headingsHeight,
   itemsOf,
   controlsHeight,
+  recordRows,
   drawnAround,
+  repeatLayout,
+  repeatPartHeight,
   rowHeight,
   splittable,
   tableParts,
   type Context,
+  type RepeatLayout,
   type Row,
 } from "./rows.ts";
 import type { PlannedItem, TableFacts } from "./types.ts";
@@ -23,6 +27,15 @@ const MIN_ROWS = 3;
 /** The content area of a slide; `head` is what controls above its heading take. */
 export const areaHeight = (titleArea: boolean, head = 0): number =>
   (titleArea ? CONTENT_HEIGHT_PX : CONTENT_HEIGHT_PX + TITLE_AREA_PX) - head;
+
+/**
+ * The width the parts of a repeat take after the first slide, when it is not their own, and the
+ * layout of the replicas at it.
+ */
+export interface Widen {
+  width: number;
+  layout(): RepeatLayout;
+}
 
 interface Draft {
   titleArea: boolean;
@@ -79,10 +92,13 @@ export class Pager {
     draft.rows++;
   }
 
-  add(row: Row): void {
+  add(row: Row, widen?: Widen): void {
     if (row.breakBefore && this.current.rows > 0) this.next();
     if (splittable(row, this.ctx)) {
-      this.table(row, factsOf(row.cells[0]!.node, this.ctx)!);
+      const { node, width } = row.cells[0]!;
+      const facts = factsOf(node, this.ctx);
+      if (facts) this.table(row, facts);
+      else this.repeat(row, repeatLayout(node, width, this.ctx)!, widen);
       return;
     }
     const { total } = rowHeight(row, this.ctx);
@@ -172,6 +188,86 @@ export class Pager {
       );
       if (last) return;
       start += take;
+      this.next();
+    }
+  }
+
+  /**
+   * Places a repeat, divided at replica rows when it does not fit one slide: its omitted line and
+   * the notes of its wrappers on the last part only. A row higher than a slide is clipped. With
+   * `widen`, the parts after the first slide take that width, their rows laid out again for it.
+   */
+  private repeat(row: Row, own: RepeatLayout, widen?: Widen): void {
+    const { headings, gap } = row;
+    const cell = row.cells[0]!;
+    const control = controlsHeight(cell.switches);
+    const belowAt = (width: number) => cellNotes(cell.footers, width) + footersHeight(row.footers);
+    let layout = own;
+    let width = cell.width;
+    let below = belowAt(width);
+    const headingHeight = headingsHeight(headings, this.ctx);
+    // The same at every width: the columns are the repeat's.
+    const count = own.rows.length;
+    const partHeight = (start: number, end: number) =>
+      control + repeatPartHeight(layout, start, end);
+    const whole = headingHeight + partHeight(0, count) + below;
+    if (whole > this.space(gap) && this.current.used > 0) {
+      const fitsAlone = whole <= CONTENT_HEIGHT_PX;
+      if (fitsAlone || headingHeight + partHeight(0, 1) > this.space(gap)) this.next();
+    }
+
+    let start = 0;
+    for (;;) {
+      if (widen && width !== widen.width && this.drafts.length > 1) {
+        width = widen.width;
+        layout = widen.layout();
+        recordRows(layout, this.ctx, start);
+        below = belowAt(width);
+      }
+      const above = start === 0 ? headingHeight : 0;
+      const space = this.space(gap) - above;
+      let end = count;
+      if (partHeight(start, end) + below > space) {
+        end = count - 1;
+        while (end > start && partHeight(start, end) > space) end--;
+        if (end === start) {
+          if (this.current.used > 0) {
+            this.next();
+            continue;
+          }
+          end = start + 1;
+        }
+      }
+      const last = end === count;
+      const height = partHeight(start, end);
+      const overflow = height + (last ? below : 0) > space;
+      const range = {
+        start: start * layout.columns,
+        end: Math.min(end * layout.columns, layout.replicas.length),
+        last,
+      };
+      this.put(
+        [
+          {
+            node: cell.node,
+            x: cell.x,
+            y: above,
+            width,
+            height,
+            headings: start === 0 ? headings.map((h) => h.node) : [],
+            headingHeight: above,
+            footers: last ? [...cell.footers, ...row.footers.map((f) => f.node)] : [],
+            ...drawnAround(cell, start === 0 ? headings : [], last ? row.footers : []),
+            footerHeight: last ? below : 0,
+            ...(start === 0 && last ? {} : { replicas: range }),
+            ...(overflow ? { overflow } : {}),
+          },
+        ],
+        above + height + (last ? below : 0),
+        gap,
+      );
+      if (last) return;
+      start = end;
       this.next();
     }
   }

@@ -13,6 +13,7 @@ import { timeoutDiagnostics } from "../src/renderer/diagnostics.ts";
 import { isAsyncBlock } from "../src/renderer/registry-core.ts";
 import { replicaPath } from "../src/renderer/replica.tsx";
 import { createRegistry } from "../src/renderer/registry.ts";
+import { TITLE_LINE_PX, GAP_PX } from "../src/slides/plan/constants.ts";
 import { measurable, stateRead } from "../src/slides/deck.tsx";
 import { holdsCustom } from "../src/slides/measure.tsx";
 import { computedHeight } from "../src/slides/plan/index.ts";
@@ -134,22 +135,26 @@ describe("what a repeat draws is its template", () => {
     expect(holdsCustom(repeatNode(chart))).toBe(false);
   });
 
-  test("a slide holds room for each replica of a chart, and does not measure it", () => {
+  test("a slide holds room for each row of chart replicas, and does not measure it", () => {
     const single = doc([{ ...chart, dataset: "d" }]).root;
     if (single.status !== "ok") throw new Error("root");
     const one = computedHeight(single.children[0]!, 1000);
-    const document = doc([repeatOf(chart)]);
+    const document = doc([repeatOf(chart, { columns: 1 })]);
     if (document.root.status !== "ok") throw new Error("root");
     const node = document.root.children[0]!;
     const ctx = { datasets: document.datasets, measure: { block: () => 1 } };
-    expect(cellHeight(node, 1000, ctx)).toBe(one * 2);
-    expect(computedHeight(node, 1000, document.datasets)).toBe(one * 2);
+    // The repeat's own title over its two replicas, one under the other.
+    const height = TITLE_LINE_PX + GAP_PX + one + GAP_PX + one;
+    expect(cellHeight(node, 1000, ctx)).toBe(height);
+    expect(computedHeight(node, 1000, document.datasets)).toBe(height);
   });
 
   test("a slide holds the height a custom template asks for, for each replica", () => {
-    const document = doc([repeatOf({ ...custom, layout: { minHeight: 400 } })]);
+    const document = doc([repeatOf({ ...custom, layout: { minHeight: 400 } }, { columns: 1 })]);
     if (document.root.status !== "ok") throw new Error("root");
-    expect(computedHeight(document.root.children[0]!, 1000, document.datasets)).toBe(800);
+    expect(computedHeight(document.root.children[0]!, 1000, document.datasets)).toBe(
+      TITLE_LINE_PX + GAP_PX + 400 + GAP_PX + 400,
+    );
   });
 });
 
@@ -159,6 +164,16 @@ describe("the slide deck", () => {
     const url = { ...datasets, d: { status: "ok", dataset: { type: "url" } } };
     expect(measurable(repeatNode(chart), datasets)).toBe(true);
     expect(measurable(repeatNode(chart), url as unknown as typeof datasets)).toBe(false);
+  });
+
+  test("measures over a url dataset whose rows are in, and never over a ref one", () => {
+    const { datasets } = doc([]);
+    const of = (type: string) =>
+      ({ ...datasets, d: { status: "ok", dataset: { type } } }) as unknown as typeof datasets;
+    const fetched = new Set(["d"]);
+    expect(measurable(repeatNode(chart), of("url"), fetched)).toBe(true);
+    expect(measurable(repeatNode(chart), of("url"), new Set(["other"]))).toBe(false);
+    expect(measurable(repeatNode(chart), of("ref"), new Set())).toBe(false);
   });
 
   test("measures again when a replica's state changes", () => {

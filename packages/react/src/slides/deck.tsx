@@ -1,5 +1,6 @@
 // The body of mode="slides": fetch the tables, plan, then draw the current slide (screen) or all of
 // them (print).
+import type { MeasureReplica } from "./plan/index.ts";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import {
   useCallback,
@@ -10,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { isBareRepeat } from "./bare-repeat.ts";
 import { ChartAdaptersContext, useChartSupports } from "../blocks/chart/registry.ts";
 import { presentText } from "../blocks/present-text.ts";
 import { sectionNumbers } from "../containers/section-numbering.ts";
@@ -75,16 +77,24 @@ function useFontsEpoch(): number {
 
 type Datasets = ReturnType<typeof useRenderContext>["document"]["datasets"];
 
-/** A measured block must not fetch: no resolver or url data, no images. */
-export function measurable(node: BlockNode, datasets: Datasets): boolean {
+/**
+ * A measured block must not fetch: no resolver data, no url data but that of `fetched` (the datasets
+ * whose rows the deck already has, which the store does not ask for again), no images.
+ */
+export function measurable(
+  node: BlockNode,
+  datasets: Datasets,
+  fetched?: { has(dataset: string): boolean },
+): boolean {
   if (node.status !== "ok") return true;
   const { block } = node;
   if (block.type === "image") return false;
   if ("dataset" in block && typeof block.dataset === "string") {
     const entry = datasets[block.dataset];
-    if (entry?.status === "ok" && entry.dataset.type !== "inline") return false;
+    if (entry?.status === "ok" && entry.dataset.type !== "inline" && !fetched?.has(block.dataset))
+      return false;
   }
-  return node.children.every((child) => measurable(child, datasets));
+  return node.children.every((child) => measurable(child, datasets, fetched));
 }
 
 /** The parts of the state the blocks of a subtree read. */
@@ -153,7 +163,7 @@ export function SlidesDeck(): ReactNode {
   const slots = useContext(SlotsContext);
   const { document, mode, state, messages, target, tier, csvExport, report } = ctx;
   const { documentVersion, provisionalEdits } = internals;
-  const { settled, facts, unread } = useSlideTables(ctx, internals, visibleRoot);
+  const { settled, facts, unread, rows } = useSlideTables(ctx, internals, visibleRoot);
   const supports = useChartSupports();
   const urlAccess = useContext(UrlAccessContext);
   const fonts = useFontsEpoch();
@@ -173,7 +183,11 @@ export function SlidesDeck(): ReactNode {
     state.repeat,
     csvExport,
     fonts,
+    // The replica titles are formatted with it; `messages` is one object for every locale but `ja`.
+    ctx.formatters.locale,
     [...facts],
+    // The `url` rows that have arrived, for the replicas; they do not change once they are here.
+    [...rows].map(([id, all]) => [id, all.length]),
     // What decides whether a chart or table is a bare fallback.
     [...internals.resolverKeys],
     [...internals.cursorResolverKeys],
@@ -237,20 +251,31 @@ export function SlidesDeck(): ReactNode {
       slots,
     );
 
+  /**
+   * What a custom block's height is kept and watched under; `replica`: what it is a replica of, whose
+   * path stays when another value takes its place.
+   */
+  const keepKey = (node: BlockNode, width: number, replica?: MeasureReplica): string =>
+    `${width}:${blockReads(node, documentVersion, fonts, state)}${
+      replica ? JSON.stringify([replica.replica.value, ctx.formatters.locale]) : ""
+    }`;
+
   const draft = useMemo(() => {
     if (!ready || stored?.inputs === inputs) return undefined;
     const values = current?.values ?? NO_SIZES;
     const missing = new Map<string, MeasureRequest>();
     const measuring = MEASURE_HEIGHTS && (current?.passes ?? 0) < MAX_PASSES;
     const late = new Map<string, MeasureRequest>();
-    const read = (kind: MeasureRequest["kind"], node: BlockNode, width: number) => {
+    const read = (
+      kind: MeasureRequest["kind"],
+      node: BlockNode,
+      width: number,
+      replica?: MeasureReplica,
+    ) => {
       const id = `${kind}:${node.path}:${width}`;
       const block =
         kind === "block" && holdsCustom(node) ? `${documentVersion}:${node.path}` : undefined;
-      const keepAs =
-        block === undefined
-          ? undefined
-          : `${width}:${blockReads(node, documentVersion, fonts, state)}`;
+      const keepAs = block === undefined ? undefined : keepKey(node, width, replica);
       const { values: final, provisional, knownLate } = kept.current;
       let value = keepAs === undefined ? undefined : final.get(keepAs);
       if (value === undefined) {
@@ -262,12 +287,13 @@ export function SlidesDeck(): ReactNode {
             provisional.set(keepAs, value);
             knownLate.set(keepAs, block!);
           } else final.set(keepAs, value);
-          if (provisional.has(keepAs)) late.set(keepAs, { key: keepAs, kind, node, width });
+          if (provisional.has(keepAs))
+            late.set(keepAs, { key: keepAs, kind, node, width, replica });
         }
       }
       if (value === undefined) {
         const noWait = block !== undefined && [...knownLate.values()].includes(block);
-        if (measuring) missing.set(id, { key: id, kind, node, width, noWait });
+        if (measuring) missing.set(id, { key: id, kind, node, width, noWait, replica });
         return undefined;
       }
       return Number.isNaN(value) ? undefined : value;
@@ -288,11 +314,11 @@ export function SlidesDeck(): ReactNode {
     const header =
       slots?.blockHeader === undefined
         ? undefined
-        : (node: OkBlockNode, width: number) => {
+        : (node: OkBlockNode, width: number, replica?: MeasureReplica) => {
             if (bare(node)) return;
             const { title, description } = node.block as { title?: string; description?: string };
             if (presentText(title) === undefined && presentText(description) === undefined) return;
-            const extra = read("header", node, width);
+            const extra = read("header", node, width, replica);
             if (extra !== undefined) headers.set(node.path, extra);
             return extra;
           };
@@ -302,11 +328,16 @@ export function SlidesDeck(): ReactNode {
       // Already narrowed, except with the root hidden.
       values: state.filters,
       tables: (id) => facts.get(id),
+      rows: (id) => rows.get(id),
+      formatCell: ctx.formatters.cell,
+      bare: (node) => isBareRepeat(document, node, internals, urlAccess, messages),
       ...(MEASURE_HEIGHTS
         ? {
             measure: {
-              block: (node: BlockNode, width: number) =>
-                measurable(node, document.datasets) ? read("block", node, width) : undefined,
+              block: (node: BlockNode, width: number, replica?: MeasureReplica) =>
+                measurable(node, document.datasets, replica && rows)
+                  ? read("block", node, width, replica)
+                  : undefined,
               heading: (node: OkBlockNode, width: number) => read("heading", node, width),
               ...(header ? { header } : {}),
             },
@@ -424,7 +455,7 @@ export function SlidesDeck(): ReactNode {
     if (item)
       lateAnchor.current ??= {
         path: item.node.path,
-        start: item.table?.start,
+        start: (item.table ?? item.replicas)?.start,
         asked: number,
         key: shownKey!,
         epoch,
@@ -521,7 +552,7 @@ export function SlidesDeck(): ReactNode {
             requests={stored.late.filter(
               (r) =>
                 kept.current.provisional.has(r.key) &&
-                r.key === `${r.width}:${blockReads(r.node, documentVersion, fonts, state)}`,
+                r.key === keepKey(r.node, r.width, r.replica),
             )}
             numbers={sectionNumbers(document.root, mode, "wide")}
             onBatch={onLate}

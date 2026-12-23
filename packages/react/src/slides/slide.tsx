@@ -26,6 +26,8 @@ import {
   SWITCH_CONTROL_PX,
   TITLE_AREA_PX,
 } from "./plan/constants.ts";
+import { REPEAT_COLUMNS } from "./plan/rows.ts";
+import { withoutReplica } from "../renderer/replica.tsx";
 import type { Frame, PlannedItem, PlannedSlide, SlidePlan } from "./plan/index.ts";
 import { areaHeight } from "./plan/paginate.ts";
 import { overflowAfterRender } from "./plan/plan.ts";
@@ -50,14 +52,39 @@ const chartsIn = (node: BlockNode): OkBlockNode[] => {
   return node.block.type === "chart" ? [node] : node.children.flatMap(chartsIn);
 };
 
+const chartRepeatsIn = (node: BlockNode): OkBlockNode[] => {
+  if (node.status !== "ok") return [];
+  if (node.block.type !== "repeat") return node.children.flatMap(chartRepeatsIn);
+  return node.block.props.template.type === "chart" ? [node] : [];
+};
+
 /** What a chart's frame adds around its plot, before it has been read from the DOM. */
 const guessedChrome = (node: OkBlockNode): number =>
-  CARD_CHROME_PX + (presentText(node.block.title) ? BLOCK_TITLE_PX : 0);
+  // A replica's chart is titled by its value.
+  CARD_CHROME_PX +
+  (node.block.type === "repeat" || presentText(node.block.title) ? BLOCK_TITLE_PX : 0);
+
+const sized = new Map<string, SlideScope>();
+
+/** One scope for each size of replica chart: the same input gets the same object. */
+const replicaScope = (height: number, width: number | undefined): SlideScope => {
+  const key = `${height}:${width}`;
+  const scope = sized.get(key) ?? { height, ...(width === undefined ? {} : { width }), last: true };
+  sized.set(key, scope);
+  return scope;
+};
+
+/** The plot width of a replica: its column of the repeat's grid, without the card. */
+export const replicaPlotWidth = (node: OkBlockNode, width: number): number => {
+  const columns = (node.block as { props: { columns?: number } }).props.columns ?? REPEAT_COLUMNS;
+  return Math.max(1, Math.floor((width - GAP_PX * (columns - 1)) / columns) - CARD_CHROME_PX);
+};
 
 /**
  * One planned item. A chart's size is that of its plot, so what the frame adds around the plot is
  * read from the DOM and taken off the planned height: the item's for a chart, the planner's fixed
- * chart height (and what its header slot adds) for a chart inside a container.
+ * chart height (and what its header slot adds) for a chart inside a container, and for a replica
+ * chart of a `repeat` the height of the row the plan put it in, less what its own frame adds.
  */
 function Item({
   item,
@@ -68,10 +95,13 @@ function Item({
 }): ReactNode {
   const { node, table } = item;
   const switches = item.switches ?? NO_SWITCHES;
-  const { headers } = useSlidesDeck();
+  const { headers, plan } = useSlidesDeck();
+  const { replicaHeights } = plan;
   const body = useRef<HTMLDivElement>(null);
   const charts = useMemo(() => chartsIn(node), [node]);
-  const [chrome, setChrome] = useState<ReadonlyMap<OkBlockNode, number>>(new Map());
+  const repeats = useMemo(() => chartRepeatsIn(node), [node]);
+  // By chart, and by block id for the replica charts, whose frames are made while drawing.
+  const [chrome, setChrome] = useState<ReadonlyMap<OkBlockNode | string, number>>(new Map());
   /** The item that was already given a second read for a chart without its plot. */
   const [reread, setReread] = useState<PlannedItem>();
   useLayoutEffect(() => {
@@ -80,7 +110,7 @@ function Item({
     const read = () => {
       // Layout sizes: the stage is scaled on screen.
       const height = el.offsetHeight;
-      const wrong = new Map<OkBlockNode, number>();
+      const wrong = new Map<OkBlockNode | string, number>();
       let unmounted = false;
       for (const chart of charts) {
         const frame = el.querySelector<HTMLElement>(
@@ -91,6 +121,18 @@ function Item({
         if (!frame || !plot || plot.offsetHeight === 0) continue;
         const real = frame.offsetHeight - plot.offsetHeight;
         if (real !== (chrome.get(chart) ?? guessedChrome(chart))) wrong.set(chart, real);
+      }
+      for (const repeat of repeats) {
+        const id = CSS.escape(`${(repeat.block as { id: string }).id}#`);
+        // Frames of one row are as tall as the tallest, so their readings end at the row's largest.
+        for (const frame of el.querySelectorAll<HTMLElement>(`[data-distill-block^="${id}"]`)) {
+          const plot = frame.querySelector<HTMLElement>("[data-distill-chart-plot]");
+          if (!plot) unmounted = true;
+          if (!plot || plot.offsetHeight === 0) continue;
+          const replica = frame.getAttribute("data-distill-block")!;
+          const real = frame.offsetHeight - plot.offsetHeight;
+          if (real !== (chrome.get(replica) ?? guessedChrome(repeat))) wrong.set(replica, real);
+        }
       }
       // A chart in a printed container mounts one render after its frame. That render is part of
       // the same flush as this one, so reading once more still comes before the page is printed.
@@ -105,11 +147,13 @@ function Item({
     const observer = new ResizeObserver(read);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [item, charts, chrome, reread, onHeight]);
+  }, [item, charts, repeats, chrome, reread, onHeight]);
 
-  const start = table?.start;
-  const end = table?.end;
-  const last = table?.last ?? true;
+  // The part of a divided table (its rows) or repeat (its replicas) this item draws.
+  const part = table ?? item.replicas;
+  const start = part?.start;
+  const end = part?.end;
+  const last = part?.last ?? true;
   const own = item.height - switches.length * SWITCH_CONTROL_PX;
   // The same objects for the same input: the settle tokens read them.
   const scopes = useMemo(() => {
@@ -123,7 +167,23 @@ function Item({
     }
     return made;
   }, [node, start, end, last, charts, chrome, own, item.width, headers]);
-  const lookup = useCallback((n: BlockNode) => scopes.get(n), [scopes]);
+  // The frames of replica charts are made while drawing, so they are known here by their path below
+  // the repeat's.
+  const lookup = useCallback(
+    (n: BlockNode): SlideScope | undefined => {
+      const scope = scopes.get(n);
+      const path = withoutReplica(n.path);
+      if (scope || path === n.path || n.status !== "ok") return scope;
+      const repeat = repeats.find((r) => r.path === path);
+      if (!repeat) return undefined;
+      const whole = replicaHeights?.get(n.path) ?? CHART_HEIGHT_PX;
+      const around = chrome.get((n.block as { id: string }).id) ?? guessedChrome(repeat);
+      // Inside a container the replica's own cell gives the width.
+      const width = repeat === node ? replicaPlotWidth(node, item.width) : undefined;
+      return replicaScope(Math.max(1, whole - around), width);
+    },
+    [scopes, repeats, node, chrome, item.width, replicaHeights],
+  );
 
   return (
     <div

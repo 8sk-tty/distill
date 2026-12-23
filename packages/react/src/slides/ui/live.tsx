@@ -17,7 +17,7 @@ export function LiveRegion({ index }: { index: number }): ReactNode {
   const title = slideTitle(slide, numbers, messages);
   // What the slide starts with: it stays when slides before it go and its number changes.
   const first = slide.items[0];
-  const id = `${slide.section?.path}|${first?.node.path}|${first?.table?.start}`;
+  const id = `${slide.section?.path}|${first?.node.path}|${(first?.table ?? first?.replicas)?.start}`;
   const values = { n: index + 1, total: count, title: title ?? "" };
   const message = interpolate(
     title ? messages.slideAnnouncement : messages.slideLabelUntitled,

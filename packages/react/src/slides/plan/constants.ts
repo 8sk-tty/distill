@@ -5,6 +5,8 @@ export const CONTENT_WIDTH_PX = 1168;
 export const CONTENT_HEIGHT_PX = 536;
 export const TITLE_AREA_PX = 72;
 export const GAP_PX = 16;
+/** Between the title and the description of a `repeat`, which has no card (blocks/repeat). */
+export const REPEAT_TITLE_GAP_PX = 4;
 export const COLUMNS = 12;
 
 export const CHART_HEIGHT_PX = 320;

@@ -6,7 +6,7 @@
 // stays until it has settled and can be read: for good, if it never does, and while the deck is
 // hidden. A block already known to be late has a readiness provider to itself, so that no pass waits
 // for it on behalf of another block.
-import { drawnBlock } from "../renderer/replica.tsx";
+import { drawnBlock, ReplicaProvider } from "../renderer/replica.tsx";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { presentText } from "../blocks/present-text.ts";
@@ -21,6 +21,8 @@ import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { InternalsContext, useInternals } from "../renderer/internals.ts";
 import { SlideHeading } from "./heading.tsx";
 import { unsettledLog } from "./late.ts";
+import type { MeasureReplica } from "./plan/index.ts";
+import { replicaTitle } from "./plan/replicas.ts";
 import { spanFor } from "./span.ts";
 
 export interface MeasureRequest {
@@ -31,6 +33,8 @@ export interface MeasureRequest {
   width: number;
   /** A custom block that was late before: read without waiting for it. */
   noWait?: boolean;
+  /** `node` is this replica of a `repeat`: it is drawn over the rows of its value. */
+  replica?: MeasureReplica;
 }
 
 const noop = () => {};
@@ -68,8 +72,11 @@ function Unwaited({ children }: { children: ReactNode }): ReactNode {
 }
 
 /** A header alone, in an empty card: as the `blockHeader` slot draws it, then as the default. */
-function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
-  const { title, description } = node.block as { title?: string; description?: string };
+function HeaderProbe({ node, replica }: Pick<MeasureRequest, "node" | "replica">): ReactNode {
+  const { title, description } = (node as OkBlockNode).block as {
+    title?: string;
+    description?: string;
+  };
   const card = (
     <Card title={presentText(title)} description={presentText(description)}>
       {null}
@@ -77,11 +84,37 @@ function HeaderProbe({ node }: { node: OkBlockNode }): ReactNode {
   );
   return (
     <>
-      <BlockSourceContext.Provider value={node.block as SlotBlockSource}>
+      {/* A replica's own id is internal: the slot is told the repeat's, as on the slide. */}
+      <BlockSourceContext.Provider
+        value={{
+          ...((node as OkBlockNode).block as SlotBlockSource),
+          ...(replica ? { id: (replica.repeat.block as { id: string }).id } : {}),
+        }}
+      >
         {card}
       </BlockSourceContext.Provider>
       {card}
     </>
+  );
+}
+
+/** The block of a request, a replica inside its scope. */
+function Measured({ request }: { request: MeasureRequest }): ReactNode {
+  const { node, width, replica } = request;
+  const { document, formatters } = useRenderContext();
+  const frame = (drawn: BlockNode) => (
+    <BlockFrame node={drawn} width={{ kind: "grid", span: spanFor(width) }} />
+  );
+  if (!replica) return frame(node);
+  // The replica's title as the repeat's view writes it: the value formatted as its column.
+  const { dataset: id } = replica.repeat.block as { dataset?: string };
+  const entry = document.datasets[id!];
+  const dataset = entry?.status === "ok" ? entry.dataset : {};
+  const title = replicaTitle(replica.replica.value, dataset, replica.by, formatters.cell);
+  return (
+    <ReplicaProvider {...replica} title={title}>
+      {frame}
+    </ReplicaProvider>
   );
 }
 
@@ -229,13 +262,13 @@ export function MeasureStage({
                   {r.kind === "heading" ? (
                     <SlideHeading section={r.node as OkBlockNode} numbers={numbers} />
                   ) : r.kind === "header" ? (
-                    <HeaderProbe node={r.node as OkBlockNode} />
+                    <HeaderProbe node={r.node} replica={r.replica} />
                   ) : r.noWait ? (
                     <Unwaited>
-                      <BlockFrame node={r.node} width={{ kind: "grid", span: spanFor(r.width) }} />
+                      <Measured request={r} />
                     </Unwaited>
                   ) : (
-                    <BlockFrame node={r.node} width={{ kind: "grid", span: spanFor(r.width) }} />
+                    <Measured request={r} />
                   )}
                 </div>
               ))}
