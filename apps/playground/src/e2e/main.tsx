@@ -131,7 +131,7 @@ const adapters: readonly ChartAdapter[] = [
     ? [
         {
           name: "e2e-heatmap",
-          supports: (type) => type === "heatmap",
+          supports: (type: string) => type === "heatmap",
           needsResolvedColor: true,
           component: Heatmap,
         },
@@ -332,39 +332,39 @@ function App({ loaded }: { loaded: Loaded }) {
         </div>
       ) : null}
       <DistillRenderer
-          {...(readyTimeout === undefined ? {} : { readyTimeout })}
-          ref={handle}
-          onPresentingChange={(presenting) => probe.presentingChanges.push(presenting)}
-          document={doc}
-          mode={mode}
-          target={target}
-          theme={theme}
-          {...mockUrl}
-          {...(resolvers ? { resolvers } : {})}
-          {...(csvExport ? { csvExport } : {})}
-          {...rendererProps}
-          {...(cursorResolvers ? { cursorResolvers } : {})}
-          {...(urlProps.props.editable ? { onBlockEdit } : {})}
-          {...(loaded.blocks ? { blocks: loaded.blocks } : {})}
-          {...(controlled
-            ? {
-                state,
-                onStateChange: (next: DistillState) => {
-                  probe.stateChanges.push(next);
-                  if (lock) return;
-                  const picked = JSON.stringify(next.switch) !== JSON.stringify(state.switch);
-                  setState(resetSlide && picked ? { ...next, slide: 0 } : next);
-                },
-              }
-            : {})}
-          onReady={({ errors }) => {
-            probe.readyCount += 1;
-            probe.readyAt ??= performance.now();
-            Object.assign(probe, { ready: true, errors });
-          }}
-          onError={(e) => probe.events.push(e)}
-          chartAdapters={adapters}
-        />
+        {...(readyTimeout === undefined ? {} : { readyTimeout })}
+        ref={handle}
+        onPresentingChange={(presenting) => probe.presentingChanges.push(presenting)}
+        document={doc}
+        mode={mode}
+        target={target}
+        theme={theme}
+        {...mockUrl}
+        {...(resolvers ? { resolvers } : {})}
+        {...(csvExport ? { csvExport } : {})}
+        {...rendererProps}
+        {...(cursorResolvers ? { cursorResolvers } : {})}
+        {...(urlProps.props.editable ? { onBlockEdit } : {})}
+        {...(loaded.blocks ? { blocks: loaded.blocks } : {})}
+        {...(controlled
+          ? {
+              state,
+              onStateChange: (next: DistillState) => {
+                probe.stateChanges.push(next);
+                if (lock) return;
+                const picked = JSON.stringify(next.switch) !== JSON.stringify(state.switch);
+                setState(resetSlide && picked ? { ...next, slide: 0 } : next);
+              },
+            }
+          : {})}
+        onReady={({ errors }) => {
+          probe.readyCount += 1;
+          probe.readyAt ??= performance.now();
+          Object.assign(probe, { ready: true, errors });
+        }}
+        onError={(e) => probe.events.push(e)}
+        chartAdapters={adapters}
+      />
     </div>
   );
 }

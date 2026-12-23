@@ -10,6 +10,14 @@ const DRAWN = "svg[data-fake-adapter]";
 const block = (id: string) => `[data-distill-block="${id}"]`;
 const ATTACK = "<img src=x onerror=alert(1)>";
 
+/** What the fake adapter records (chart-adapter-fixture.tsx). */
+interface Recorded {
+  __fakeAdapter?: {
+    renders: { blockId: string; slices?: { label: string }[]; onSettled: unknown }[];
+    settled: string[];
+  };
+}
+
 const columns = (seriesLabel: string, columnLabel: string) => [
   { key: "month", label: columnLabel, type: "string" },
   { key: "plan", label: "Plan", type: "string" },
@@ -41,7 +49,10 @@ const pie = {
   dataset: "d",
   props: { chartType: "pie", x: "month", series: [{ field: "sales" }] },
 };
-const documentOf = (children: object[], text = { series: "Sales", column: "Month", cell: "Feb" }) => ({
+const documentOf = (
+  children: object[],
+  text = { series: "Sales", column: "Month", cell: "Feb" },
+) => ({
   version: "1",
   meta: { title: "Adapter", locale: "en-US", timezone: "UTC" },
   datasets: {
@@ -124,16 +135,18 @@ test("the legend lists the slices the adapter got; a draw keeps one `onSettled`"
   await open(page, documentOf([bar, pie]), "svg");
   await ready(page);
   const slices = await page.evaluate(() =>
-    (window.__fakeAdapter?.renders.findLast((r) => r.blockId === "pie")?.slices ?? []).map(
-      (slice) => slice.label,
-    ),
+    (
+      (window as unknown as Recorded).__fakeAdapter?.renders
+        .filter((r) => r.blockId === "pie")
+        .at(-1)?.slices ?? []
+    ).map((slice) => slice.label),
   );
   expect(slices).toEqual(["Feb", "Mar"]);
   await expect(page.locator(`${block("pie")} [data-distill-legend-item]`)).toHaveText(slices);
 
   const draws = () =>
     page.evaluate(() => {
-      const state = window.__fakeAdapter;
+      const state = (window as unknown as Recorded).__fakeAdapter;
       return ["bar", "pie"].map((id) => [
         new Set(state?.renders.filter((r) => r.blockId === id).map((r) => r.onSettled)).size,
         state?.settled.filter((done) => done === id).length,
@@ -324,9 +337,10 @@ test("markup in a series name, a column label and a cell is drawn as text", asyn
   await expect(drawn.locator("[data-fake-series]").first()).toHaveText(ATTACK);
   await expect(drawn.locator("[data-fake-category]").nth(1)).toHaveText(ATTACK);
   await expect(drawn.locator("text").first()).toHaveText(ATTACK);
-  await expect(
-    page.locator(`${block("pie")} ${DRAWN} [data-fake-mark]`).first(),
-  ).toHaveAttribute("data-label", ATTACK);
+  await expect(page.locator(`${block("pie")} ${DRAWN} [data-fake-mark]`).first()).toHaveAttribute(
+    "data-label",
+    ATTACK,
+  );
   await expect(page.locator("img")).toHaveCount(0);
   expect(dialogs).toEqual([]);
 });

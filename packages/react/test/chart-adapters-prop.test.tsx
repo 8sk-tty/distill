@@ -147,7 +147,6 @@ describe("the chartAdapters prop", () => {
       restore();
     }
   });
-
 });
 
 describe("what the built-in adapter cannot draw is said by the adapter itself", () => {

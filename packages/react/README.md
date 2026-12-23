@@ -40,6 +40,7 @@ export function Report({ document }: { document: unknown }) {
 | `useDistillPrint(ref)` | 印刷ボタン用フック。`{ print, status }`（`status` は `"idle" \| "preparing" \| "printing"`） |
 | `defineBlock({ name, props, component, async? })` | カスタムブロックの定義 |
 | `VERSION` | このパッケージの版（`minRenderer` の判定に使う） |
+| `rechartsAdapter` | 組み込みのチャートアダプター（[チャートのアダプター](#チャートのアダプター)） |
 | 型だけの再エクスポート | `@8sk-tty/distill-schema` の型 `DistillDocument`、`Cell`、`Column`、`Diagnostic`、`Format`、`Row`、`FilterValue`、`DocumentTheme`、`PalettePreset`、`ReviewStatus`、`BlockEdit`、`ApplyBlockEditResult`。関数や Zod スキーマ（`parseDocument` / `safeParseDocument` / `documentSchema` / `toJSONSchema` など）は再エクスポートしない。それらは `@8sk-tty/distill-schema` から import する |
 | 型 | `DistillRendererProps`、`DistillHandle`、`DistillState`、`BlockDefinition`、`BlockComponentProps`、`Resolver`、`ResolverQuery`、`ResolverResult`、`CursorResolver`、`CursorResolverQuery`、`CursorResolverResult`、`Messages`、`Mode`、`Target`、`Tier`、`Theme`、`PrintStatus`、`UseDistillPrint`、v0.5 の `DistillSlots`・`SlotBlockInfo`・`BlockHeaderSlotProps`・`BlockStateSlotProps`・`BlockErrorSlotProps`・`BlockClickEvent`・`InitialData`・`InitialQuery`・`UrlRequest`・`UrlResult` ほか |
 
@@ -53,6 +54,7 @@ export function Report({ document }: { document: unknown }) {
 | `theme` | `"default" \| "shadcn"` | 省略可 | `"shadcn"` のときだけ shadcn の CSS 変数を読む |
 | `resolvers` | `Record<string, Resolver>` | 省略可 | `ref` データセットの取得関数（`sourceKey` で引く） |
 | `blocks` | `BlockDefinition[]` | 省略可 | カスタムブロック |
+| `chartAdapters` | `readonly ChartAdapter[]` | 省略可 | チャートを描くアダプター（[チャートのアダプター](#チャートのアダプター)） |
 | `locale` | `string` | 省略可 | `meta.locale` より優先 |
 | `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）、チャートの凡例で隠した系列（`hiddenSeries`）、折りたたみの section の開閉（`openSections`）、スライドの現在の番号（`slide`。0 から。v0.4）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される。`hiddenSeries` と `openSections` の、文書に無い id や形の合わない値は捨てられ、`series_state_invalid` / `section_state_invalid` で通知される |
 | `csvExport` | `boolean` | 省略可 | `true` で表に CSV の書き出しボタンを出す。既定は `false`（[CSV の書き出し](#csv-の書き出し)） |
@@ -325,6 +327,60 @@ export function Report({ document }: { document: unknown }) {
 - `blockError` の `retry` は、`ref` / `url` のデータの取得に失敗したときだけ渡る。保持しておいて後で呼んでもよく、やり直すものが無ければ何もしない。許可されない URL には渡らない。`retry` が渡るときの `children` には既定の「再試行」ボタンが入っているので、自分のボタンを出すなら `children` は描かない
 - `blockHeader` は印刷にも当たる。`blockLoading` は印刷では使わない。一覧（サムネイル）では `blockError` を呼ばない
 - スロットが例外を投げたら、そのブロックは既定の表示に戻り、`onError`（`kind: "render"`）と診断 `slot_error` を出す
+
+## チャートのアダプター
+
+チャートの描画は差し替えられる。Renderer が何を描くか（列・系列・色・参照線と注釈・扇形・大きさ）を決め、アダプターは描画の領域の中だけを描く。型は 0.6.0 から凍結していて、フィールドは足すだけ。
+
+```tsx
+import { useEffect } from "react";
+import { DistillRenderer, type ChartAdapter, type ChartAdapterProps } from "@8sk-tty/distill";
+
+function Bars({ x, series, rows, width, height, onSettled }: ChartAdapterProps) {
+  // 1 回の描画ごとに別の onSettled が渡る。その描画の終わりに 1 回だけ呼ぶ。
+  useEffect(() => onSettled(rows.length === 0 ? "empty" : "success"), [onSettled, rows]);
+  const shown = series.filter((s) => !s.hidden);
+  const max = Math.max(1, ...rows.flatMap((row) => shown.map((s) => Number(row[s.key] ?? 0))));
+  const step = width / Math.max(1, rows.length);
+  return (
+    <svg width={width} height={height}>
+      {rows.map((row, r) => (
+        <g key={r} transform={`translate(${r * step}, 0)`}>
+          {shown.map((s, i) => {
+            const h = (Math.max(0, Number(row[s.key] ?? 0)) / max) * (height - 20);
+            const w = (step * 0.8) / shown.length;
+            return (
+              <rect key={s.key} x={i * w} y={height - 20 - h} width={w} height={h} fill={s.color} />
+            );
+          })}
+          <text y={height - 4} fill="currentColor">
+            {x.format(row[x.key] ?? null)}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+// 描画の外で定義する（描画のたびに作ると、そのたびにマウントし直す）
+const bars: ChartAdapter = { name: "my-bars", supports: (type) => type === "bar", component: Bars };
+
+export const Report = ({ document }: { document: unknown }) => (
+  <DistillRenderer document={document} chartAdapters={[bars]} />
+);
+```
+
+- **選び方**: `chartAdapters` を先頭から見て、`supports(chartType)` が true の最初のもの。無ければ `rechartsAdapter`。配列は要素ごとに比べるので、上のように書いても描き直さない
+- **`onSettled`**: 1 回の描画（値の props か書式化の関数が変わるまで）ごとに別の関数が渡る。描画を始めたときの関数を、その描画の終わりに呼ぶ（`"success"` / `"empty"` / `"error"`）。印刷（`target: "print"`）でも必ず呼ぶ。呼ばないと `readyTimeout` の後に `ready_timeout`
+- **文字列はすべて信頼できない**: 列のラベル、系列の名前、`format` の結果、`rows` のセル、注釈の文は文書から来る。SVG の `text` や React の子要素として**文字で**描き、`innerHTML` / `dangerouslySetInnerHTML` や、HTML の文字列を返すフォーマッタには渡さない（HTML でツールチップを描くライブラリでは、文字だけの描画を選ぶか、すべてエスケープする）
+- **数値**: 表示する数値は、`format` を通したセルの値だけ。軸の目盛りは `x.format` と `formatNumber(value, axisFormat[axis])`
+- **色**: `color` をそのまま使う（`var(--ds-series-N)` などの CSS の文字列）。canvas のように CSS 変数を読めない描画では `needsResolvedColor: true` にすると `resolvedColor`（`#rrggbb`）が付き、揃うまで描かれない。直せない色があれば代替表示（`chart_adapter_error`）
+- **Renderer が描くもの**: 図の枠、代替テキスト、凡例（隠した系列は `hidden`）、donut の中央の値、注釈の一覧。アダプターは状態を持たず、凡例を描かない
+- **参照線と注釈**: `marks` をそのまま描く（`options` から作り直さない）。`marks.numbered` が true なら番号 `n` だけを描く
+- **描けないオプション**: `supportsOption(name, chartType)` が false を返すと、診断 `chart_option_unsupported` が出る（チャートは描く）。省略すると、すべて描けるとみなす。`rechartsAdapter` は heatmap と funnel の `referenceLines` / `annotations` に false を返す。`rechartsAdapter` を包むときは `supportsOption` も引き継ぐ
+- **例外**: アダプターが投げると、そのブロックは代替表示になり、`onError`（`kind: "render"`）と診断 `chart_adapter_error` を出す
+- **大きさと印刷**: 固定の大きさを仮定せず `width` / `height` で描く。`animate` が false（印刷・動きの抑制・repeat の複製）なら動かさない。印刷は SVG で描くことを前提にしている
+- `<pattern>` などの id を作るときは `blockId` を含めて一意にする
 
 ## データ: `initialData` と `url`
 
