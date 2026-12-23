@@ -10,7 +10,7 @@
 
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
-| `dataset` | string | ✓ | 1 文字以上 | グラフにするデータセット（`datasets` のキー）。inline のデータセットだけを使える |
+| `dataset` | string | ✓ | 1 文字以上 | グラフにするデータセット（`datasets` のキー）。inline か url のデータセットを使える（ref は使えない） |
 | `type` | `"chart"` | ✓ |  | ブロックの種類 |
 | `props` | object | ✓ |  | このブロックの設定 |
 
@@ -19,6 +19,7 @@
 | フィールド | 型 | 必須 | 制約 | 説明 |
 | --- | --- | --- | --- | --- |
 | `chartType` | `"bar"` \| `"line"` \| `"area"` \| `"pie"` \| `"donut"` \| `"scatter"` \| `"heatmap"` \| `"funnel"` \| `"waterfall"` | ✓ |  | グラフの種類。`bar`・`line`・`area` のほかは後の版のための予約を含み、対応していない Renderer では代替表示にして警告する |
+| `crossFilter` | object |  |  | 棒・点・扇形を選ぶと、その行の値をフィルタに書き込む指定（クロスフィルタ）。フィルタが無い、`select` か `multi_select` でない、どのデータセットにも結びついていない、`field` が列に無い場合は、この指定だけ取り除いて `cross_filter_invalid` を出す（厳格モードではエラー）。v0.4 以前の Renderer は無視する |
 | `x` | string | ✓ | 1 文字以上 | 横軸にする列の `key`。データからは推測しない |
 | `series` | object[] | ✓ | 1 件以上 | 系列。縦軸の整形は先頭の系列で決まる。`pie` と `donut` は先頭の 1 系列だけを使い、あとの系列は無視して `chart_option_ignored` を出す |
 | `stacked` | boolean |  |  | 系列を積み上げる。既定 `false` |
@@ -34,6 +35,13 @@
 | `conversion` | string |  | 1 文字以上 | `funnel` の段どうしの転換率の列の `key`（number）。バッチ処理で計算して書く（ライブラリは計算しない）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す |
 | `cumulative` | string |  | 1 文字以上 | `waterfall` の棒の上に出す累計の列の `key`（number）。バッチ処理で計算して書く。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す |
 | `totalFlag` | string |  | 1 文字以上 | `waterfall` で、その行を 0 から値までの「合計の棒」にする列の `key`（boolean）。列が無ければこの指定だけ取り除いて `column_not_found` を出す。ほかの種類では無視して `chart_option_ignored` を出す |
+
+## `props.crossFilter`
+
+| フィールド | 型 | 必須 | 制約 | 説明 |
+| --- | --- | --- | --- | --- |
+| `filter` | string | ✓ | 1 文字以上 | 書き込むフィルタの `id`。`select` か `multi_select` |
+| `field` | string |  | 1 文字以上 | 書き込む値を取る列の `key`。省略時は `x` |
 
 ## `props.series[]`
 

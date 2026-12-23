@@ -68,7 +68,7 @@ test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)
       await page.goto(e2eUrl(`reserved/${name}`));
       const events = await eventsSettledAt(page, 1);
       expect(events[0]?.kind).toBe("diagnostics");
-      expect(codes(events[0])).toEqual([...entry.renderer].sort());
+      expect(codes(events[0])).toEqual([...(entry.parser ?? []), ...entry.renderer].sort());
     });
   }
   for (const [name, entry] of Object.entries(manifest.props)) {
@@ -105,7 +105,8 @@ test.describe("R2: static diagnostics are ONE event per sample (StrictMode safe)
   test("report mode: the combined list is one event too", async ({ page }) => {
     await page.goto(e2eUrl("reserved/url-dataset", { mode: "report" }));
     const events = await eventsSettledAt(page, 1);
-    expect(codes(events[0])).toEqual([...manifest.reserved["url-dataset"]!.renderer].sort());
+    const { parser = [], renderer } = manifest.reserved["url-dataset"]!;
+    expect(codes(events[0])).toEqual([...parser, ...renderer].sort());
   });
   test("a clean sample without charts or ref tables emits nothing", async ({ page }) => {
     await page.goto(e2eUrl("clean/kpi-dashboard"));
@@ -148,12 +149,12 @@ test.describe("fallbacks and the version banner", () => {
     await expect(page.locator("[data-distill-block]")).toHaveCount(0);
   });
 
-  test("a url dataset: the table falls back as unsupported, the sibling renders", async ({
+  test("a url dataset without columns: the table falls back as invalid, the sibling renders", async ({
     page,
   }) => {
     await page.goto(e2eUrl("reserved/url-dataset"));
     await mounted(page);
-    await expect(page.locator('[data-fallback="unsupported"]')).toHaveCount(1);
+    await expect(page.locator('[data-fallback="invalid"]')).toHaveCount(1);
     await expect(page.locator("[data-distill-block=after]")).toHaveCount(1);
   });
 

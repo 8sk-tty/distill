@@ -1,0 +1,154 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.5.0",
+  "meta": {
+    "title": "URL dataset"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "region": "East",
+          "product": "A",
+          "sales": 120
+        },
+        {
+          "region": "East",
+          "product": "B",
+          "sales": 80
+        },
+        {
+          "region": "West",
+          "product": "A",
+          "sales": 95
+        },
+        {
+          "region": "West",
+          "product": "B",
+          "sales": 60
+        },
+        {
+          "region": "North",
+          "product": "A",
+          "sales": 40
+        }
+      ]
+    },
+    "remote": {
+      "type": "url",
+      "url": "https://example.com/sales.json",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number"
+        }
+      ]
+    },
+    "remote_csv": {
+      "type": "url",
+      "url": "https://example.com/sales.csv",
+      "format": "csv",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "product",
+          "label": "Product",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number"
+        }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "region",
+      "type": "multi_select",
+      "label": "Region",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        },
+        {
+          "dataset": "remote",
+          "field": "region"
+        }
+      ]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "url-chart",
+        "type": "chart",
+        "title": "Remote chart",
+        "dataset": "remote",
+        "props": {
+          "chartType": "bar",
+          "x": "region",
+          "series": [
+            {
+              "field": "sales",
+              "label": "Sales"
+            }
+          ],
+          "crossFilter": {
+            "filter": "region"
+          }
+        }
+      },
+      {
+        "id": "url-table",
+        "type": "table",
+        "title": "Remote CSV table",
+        "dataset": "remote_csv"
+      },
+      {
+        "id": "url-inline",
+        "type": "table",
+        "title": "Inline table",
+        "dataset": "sales"
+      }
+    ]
+  }
+}

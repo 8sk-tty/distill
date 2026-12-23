@@ -22,6 +22,7 @@ export {
   type StackBlock,
   type SwitchBlock,
   type TableBlock,
+  type WhenCondition,
 } from "./blocks/schemas.ts";
 export {
   CHART_TYPES,
@@ -75,6 +76,13 @@ export {
   type ParseOptions,
   type ParseResult,
 } from "./parse.ts";
+export {
+  type FilterState,
+  type InitialQuery,
+  type InitialQueryState,
+  type ResolvedCondition,
+  type ResolvedFilter,
+} from "./query.ts";
 export { compareSemver, isSemver } from "./semver.ts";
 export { sanitizeTableSort, type SortSpec } from "./sort.ts";
 export { type DocumentTheme, type PalettePreset } from "./theme.ts";

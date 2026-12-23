@@ -11,7 +11,7 @@ export interface Manifest {
     string,
     { parser: string[]; rendererVersion?: string; parserWithVersion?: string[] }
   >;
-  reserved: Record<string, { renderer: string[] }>;
+  reserved: Record<string, { renderer: string[]; parser?: string[] }>;
   props: Record<
     string,
     {

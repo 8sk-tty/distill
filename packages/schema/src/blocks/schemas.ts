@@ -53,6 +53,17 @@ export const CONTAINER_TYPES = ["grid", "switch", "stack", "section"] as const;
 export const ROOT_TYPES = ["grid", "switch"] as const;
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
+/**
+ * One condition of `when` (m5.md §3.2). `value` is loose on purpose: whether it fits `op` and the
+ * filter's type is a semantic check (`when_invalid`).
+ */
+export const whenConditionSchema = z.strictObject({
+  filter: z.string().min(1),
+  op: z.enum(["set", "unset", "eq", "in"]),
+  value: z.union([z.string(), z.array(z.string())]).optional(),
+});
+export type WhenCondition = z.output<typeof whenConditionSchema>;
+
 function baseShape() {
   return {
     id: z.string().min(1),
@@ -68,6 +79,8 @@ function baseShape() {
     footnote: multiLineText(1000).optional(),
     /** Rows a chart or table takes from an inline dataset (m3.md §3.14). */
     transform: transformSchema.optional(),
+    /** The block is shown only while every condition holds for the filter values (m5.md §3.2). */
+    when: z.array(whenConditionSchema).min(1).max(8).optional(),
   };
 }
 

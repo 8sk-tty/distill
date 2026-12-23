@@ -77,7 +77,8 @@
     },
     "later": {
       "type": "url",
-      "href": "https://example.com/data"
+      "url": "https://example.com/data",
+      "columns": [{ "key": "anything", "type": "string" }]
     }
   },
   "filters": [
@@ -178,6 +179,7 @@
     {
       "id": "external",
       "type": "select",
+      "options": ["a"],
       "bindings": [
         {
           "dataset": "later",
