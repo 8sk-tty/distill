@@ -10,6 +10,7 @@ import {
   type SpanWidth,
   type SlideScope,
 } from "../internal/contracts.ts";
+import type { ReplicaScope } from "./replica.tsx";
 import type {
   DatasetState,
   DistillState,
@@ -40,9 +41,11 @@ export function buildDataRequest(input: {
   completeTables?: boolean | undefined;
   /** The tables are slides tables (`DataRequest.slides`); the page preview also completes, without it. */
   slides?: boolean | undefined;
+  /** The replica of a `repeat` the block is drawn as: only its rows are asked for. */
+  replica?: ReplicaScope | undefined;
 }): DataRequest | undefined {
   const b = input.node.block;
-  if (b.dataset === undefined) return undefined;
+  if (b.type === "repeat" || b.dataset === undefined) return undefined;
   const ds = datasetOf(input.document, b.dataset);
   const columns = ds?.columns ?? [];
   const { prefix, user } = resolveEffectiveSort(b, columns, input.state.sort[b.id], ds?.type);
@@ -53,10 +56,11 @@ export function buildDataRequest(input: {
     maxRows:
       b.type === "table" ? (b.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
     sort: user,
-    filters: blockFilters(b, { document: input.document, state: input.state }),
+    filters: blockFilters(b, { document: input.document, state: input.state }, input.replica),
     setSort: (sort) => input.setSort(b.id, sort),
   };
   // Optional fields are set only when they matter, so a v0.2 request keeps its exact shape.
+  if (input.replica) request.replica = { by: input.replica.by, value: input.replica.value };
   if (input.completeTables && b.type === "table") request.complete = true;
   if (input.slides && b.type === "table") request.slides = true;
   if (prefix.length > 0) request.sortPrefix = prefix;

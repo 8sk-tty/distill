@@ -55,6 +55,7 @@ export function consumerKey(request: DataRequest): string {
     transformKey(request.transform),
     request.cursor === true,
     kind === "full" && request.slides === true,
+    request.replica ? [request.replica.by, request.replica.value] : null,
   ]);
 }
 

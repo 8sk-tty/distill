@@ -2,6 +2,7 @@ import type { BlockNode, DiagnosticPath, OkBlockNode } from "@8sk-tty/distill-sc
 import { useCallback, useContext } from "react";
 import { RenderContext } from "../renderer/context.ts";
 import { nodePathToDiagnosticPath } from "../renderer/diagnostics.ts";
+import { useReplica } from "../renderer/replica.tsx";
 import type { RendererDiagnostic, RendererDiagnosticCode } from "../types.ts";
 
 /** The first block with this id: a leaf block is not told its node. */
@@ -50,6 +51,8 @@ export function useBlockDiagnostic(blockId: string): (input: BlockDiagnosticInpu
   const context = useContext(RenderContext);
   const document = context?.document;
   const report = context?.report;
+  // A replica is not a node of the document: its own path keeps its diagnostics apart.
+  const replicaPath = useReplica()?.path;
   return useCallback(
     ({ code, field, message }: BlockDiagnosticInput) => {
       if (document === undefined || report === undefined) return;
@@ -57,12 +60,15 @@ export function useBlockDiagnostic(blockId: string): (input: BlockDiagnosticInpu
         code,
         severity: "warning",
         category: "semantic",
-        path: blockFieldPath(document.root, blockId, ...field),
+        path:
+          replicaPath === undefined
+            ? blockFieldPath(document.root, blockId, ...field)
+            : [...nodePathToDiagnosticPath(replicaPath), ...field],
         message,
         blockId,
       };
       report(diagnostic);
     },
-    [document, report, blockId],
+    [document, report, blockId, replicaPath],
   );
 }
