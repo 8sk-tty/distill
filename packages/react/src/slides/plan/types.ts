@@ -1,5 +1,5 @@
 // Local input and output types of the slide plan. Nothing here is part of the public API.
-import type { BlockNode, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
+import type { BlockNode, FilterState, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
 
 export type SlideTemplate = "cover" | "hero" | "two-column" | "kpi-chart";
 
@@ -18,16 +18,21 @@ export interface TableFacts {
 /**
  * Heights read from the DOM. `undefined` (or no function) → the computed height. `block` is the whole
  * frame, source and footnote included; it is not asked for charts, tables or containers holding them.
+ * For charts and tables, `header` is how much taller their header is than the default one (a
+ * `blockHeader` slot; negative when it is shorter).
  */
 export interface Measure {
   block?(node: BlockNode, widthPx: number): number | undefined;
   heading?(section: OkBlockNode, widthPx: number): number | undefined;
+  header?(node: OkBlockNode, widthPx: number): number | undefined;
 }
 
 export interface PlanInput {
   document: Pick<ParsedDocument, "meta" | "root">;
   /** `DistillState.switch`: switch block id → chosen candidate. */
   selection?: Readonly<Record<string, string>>;
+  /** `DistillState.filters`: the blocks `when` hides are left out of the plan. */
+  values?: FilterState | undefined;
   /** By block id. `undefined`: not loaded (failed), planned at the fallback height and never split. */
   tables?(blockId: string): TableFacts | undefined;
   measure?: Measure;

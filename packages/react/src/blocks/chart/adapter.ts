@@ -144,8 +144,20 @@ export interface ChartAdapterProps {
   tier: Tier;
   animate: boolean;
   colorScheme: "light" | "dark";
+  /** The cross-filter's chosen value, when there is exactly one. */
   selectedValue?: string;
-  onMarkClick?(datum: { row: Readonly<Row>; field: string }): void;
+  /** Every chosen value (a multi_select has several); the marks of other values are dimmed. */
+  selectedValues?: readonly string[];
+  /** The column the chosen values are compared with; left out: `x`. */
+  selectedField?: string;
+  /** The marks switch a filter on and off, so they have a pressed state. */
+  toggles?: boolean;
+  /** Given: the marks can be operated. `native` is the click or key, for the host's `onBlockClick`. */
+  onMarkClick?(datum: {
+    row: Readonly<Row>;
+    field: string;
+    native?: MouseEvent | KeyboardEvent | PointerEvent;
+  }): void;
   /** One function per draw: call the one received when the draw started, at its end. */
   onSettled(status: SettleStatus): void;
   labels: { empty: string; noValue: string };

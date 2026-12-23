@@ -1,5 +1,7 @@
-import type { ReactElement } from "react";
+import { type ReactElement, useContext } from "react";
 import type { FallbackKind, FallbackProps } from "../internal/contracts.ts";
+import { BlockErrorSlot } from "../renderer/slots.tsx";
+import { FailedBlockContext } from "./block-slots.tsx";
 import {
   IconDataError,
   IconInvalid,
@@ -46,7 +48,8 @@ const KINDS: Record<
 export function Fallback({ kind, title, message, blockId, onRetry }: FallbackProps) {
   const { retry } = useUiMessages();
   const { role, icon: Icon, box } = KINDS[kind];
-  return (
+  const failed = useContext(FailedBlockContext);
+  const display = (
     <div
       role={role}
       data-fallback={kind}
@@ -75,4 +78,5 @@ export function Fallback({ kind, title, message, blockId, onRetry }: FallbackPro
       </div>
     </div>
   );
+  return failed ? <BlockErrorSlot block={failed}>{display}</BlockErrorSlot> : display;
 }

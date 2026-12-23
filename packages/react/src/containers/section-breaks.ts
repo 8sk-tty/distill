@@ -177,11 +177,11 @@ export function computePrintBreaks(
   /** A grid or a section body: the cells of the report flow, where two halves share a row. */
   const cells = (node: OkBlockNode, width: SpanWidth, topLevel: boolean) => {
     const children = visibleNodes(node.children, mode, "print", values);
-    const plan = planGrid(children, mode, "print", width);
+    const plan = planGrid(children, mode, "print", width, values);
     if (plan.kind !== "flow") return;
     /** A half-width cell whose row still has room. */
     let open: string | undefined;
-    for (const child of orderWithBreaks(children, mode, "print")) {
+    for (const child of orderWithBreaks(children, mode, "print", values)) {
       const cell = plan.cells.find((c) => c.node === child);
       // No cell: a container that holds only page breaks.
       if (!cell || isPageBreak(child)) {
@@ -242,7 +242,7 @@ type BreakContext = Pick<RenderContextValue, "document" | "mode" | "target" | "s
 function breakHint(ctx: BreakContext, key: string): string | undefined {
   // Slides have their own page per slide: no A4 break hints.
   if (ctx.target !== "print" || ctx.mode === "slides") return undefined;
-  return cachedBreaks(ctx.document.root, ctx.mode, ctx.state.switch).get(key);
+  return cachedBreaks(ctx.document.root, ctx.mode, ctx.state.switch, ctx.state.filters).get(key);
 }
 
 /** Props that put the break hints on an element. */

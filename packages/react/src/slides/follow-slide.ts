@@ -33,11 +33,17 @@ export interface LateFollow {
   asked: number;
 }
 
+/** The plan before `when` hid or showed blocks, and the slide of it the reader was on. */
+export interface ShownFollow {
+  before: readonly PlannedSlide[];
+  at: number;
+}
+
 /** The slide with the same block; of a split table, the part that has the row. */
 function followBlock(
   slides: readonly PlannedSlide[],
   drawn: number,
-  { path, start }: LateFollow,
+  { path, start }: Pick<LateFollow, "path" | "start">,
 ): number | undefined {
   const same = (withRow: boolean) => (slide: PlannedSlide) =>
     slide.items.some(
@@ -48,10 +54,71 @@ function followBlock(
   return followSlide(slides, drawn, same(true)) ?? followSlide(slides, drawn, same(false));
 }
 
+const segments = (path: string): string[] => path.split(/[.[\]]+/).filter(Boolean);
+
+const under = (path: readonly string[], top: readonly string[]): boolean =>
+  top.every((segment, i) => path[i] === segment);
+
+/**
+ * Whether two paths can show the same content in two plans. A container alone on its row is planned
+ * as its children, and whole beside another block, so one may be inside the other; or `when` hid the
+ * selected candidate of a switch and another candidate of it is selected.
+ */
+function related(a: string, b: string, switches: readonly (readonly string[])[]): boolean {
+  const [x, y] = [segments(a), segments(b)];
+  if (under(x, y) || under(y, x)) return true;
+  return switches.some((top) => {
+    // A path is "…children[i]": the two segments after the switch name the candidate.
+    const candidate = top.length + 1;
+    return under(x, top) && under(y, top) && x[candidate] !== y[candidate];
+  });
+}
+
+/** The paths of the switches that chose something the plan shows. */
+const switchPaths = (slides: readonly PlannedSlide[]): string[][] =>
+  slides
+    .flatMap((slide) => [slide, ...slide.items].flatMap((part) => part.switches ?? []))
+    .map((node) => segments(node.path));
+
+/**
+ * The slide with the first block, from the reader's slide on in reading order, that the new plan
+ * still has: the same block, else one related to it. A slide without blocks (a title-only cover)
+ * is known by its section.
+ */
+function followSurvivor(
+  slides: readonly PlannedSlide[],
+  drawn: number,
+  { before, at }: ShownFollow,
+): number | undefined {
+  const switches = switchPaths(before);
+  for (const { section, items } of before.slice(at)) {
+    if (items.length === 0 && section) {
+      const found =
+        followSlide(slides, drawn, (slide) => slide.section?.path === section.path) ??
+        followSlide(slides, drawn, ({ section: s }) =>
+          s ? related(s.path, section.path, switches) : false,
+        );
+      if (found !== undefined) return found;
+    }
+    // Every block of the slide as it is first, then as related content.
+    for (const { node, table } of items) {
+      const found = followBlock(slides, drawn, { path: node.path, start: table?.start });
+      if (found !== undefined) return found;
+    }
+    for (const { node } of items) {
+      const found = followSlide(slides, drawn, (slide) =>
+        slide.items.some((item) => related(item.node.path, node.path, switches)),
+      );
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
 /**
  * The slide a new plan should move to. Neither follow moves a reader whose asked slide changed since
- * its trigger (a host that set its own slide wins). When both apply to one plan, the used switch wins
- * over the late settle: it is what the reader just did.
+ * its trigger (a host that set its own slide wins); for `shown` the caller leaves it out then. The
+ * used switch wins over the others: it is what the reader just did.
  */
 export function followTarget(
   slides: readonly PlannedSlide[],
@@ -59,8 +126,10 @@ export function followTarget(
   asked: number,
   used: UsedFollow | undefined,
   late: LateFollow | undefined,
+  shown?: ShownFollow,
 ): number | undefined {
   if (used && used.asked === asked) return followSlide(slides, drawn, holdsSwitch(used.path));
   if (late && late.asked === asked) return followBlock(slides, drawn, late);
+  if (shown) return followSurvivor(slides, drawn, shown);
   return undefined;
 }

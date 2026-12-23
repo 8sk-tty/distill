@@ -130,13 +130,13 @@ describe("capability diagnostics (every manifest entry)", () => {
 });
 
 describe("capability fallbacks (per node path)", () => {
-  test("a reserved chart type (scatter) and a url dataset fall back as unsupported; siblings do not", () =>
+  test("a reserved chart type (scatter) falls back as unsupported; siblings and url datasets do not", () =>
     withoutScatter(() => {
       const pie = loadReservedChart().document;
       expect(fallbackAt(pie, "root.children[0]")).toEqual({ kind: "unsupported" });
       expect(fallbackAt(pie, "root.children[1]")).toBeUndefined();
       const url = loadUrlDataset().document;
-      expect(fallbackAt(url, "root.children[0]")).toEqual({ kind: "unsupported" });
+      expect(fallbackAt(url, "root.children[0]")).toBeUndefined();
       expect(fallbackAt(url, "root.children[1]")).toBeUndefined();
     }));
   test("filters and segmented do not make a block fall back", () => {
@@ -170,13 +170,9 @@ describe("capability fallbacks (per node path)", () => {
         new Set(),
       ).diagnostics[0]!;
       expect(s.path).toEqual(["root", "children", 0, "props", "control"]);
-      const u = analyzeCapabilities(loadUrlDataset().document, "dashboard", new Set())
-        .diagnostics[0]!;
-      expect(u.path).toEqual(["datasets", "remote"]);
     }));
-  test("each filter binding to a url dataset is reported at the binding", () => {
+  test("url datasets and filters bound to them are not reported", () => {
     const parsed = load("clean/filters").document;
-    const month = { dataset: "m", field: "month" };
     const remote = { dataset: "remote", field: "x" };
     const doc = {
       ...parsed,
@@ -184,19 +180,10 @@ describe("capability fallbacks (per node path)", () => {
         ...parsed.datasets,
         remote: { status: "ok", dataset: { type: "url", url: "https://example.com/x.json" } },
       },
-      filters: [
-        { id: "a", type: "search", bindings: [month] },
-        { id: "b", type: "search", bindings: [remote, month, remote] },
-      ],
+      filters: [{ id: "b", type: "search", bindings: [remote] }],
     } as unknown as ParsedDocument;
-    const { diagnostics } = analyzeCapabilities(doc, "dashboard", new Set());
-    expect(diagnostics.filter((d) => d.path[0] === "filters").map((d) => [d.code, d.path])).toEqual(
-      [
-        ["unsupported_dataset", ["filters", 1, "bindings", 0]],
-        ["unsupported_dataset", ["filters", 1, "bindings", 2]],
-      ],
-    );
-    expect(diagnostics.map((d) => d.code)).not.toContain("filters_ignored");
+    const codes = analyzeCapabilities(doc, "dashboard", new Set()).diagnostics.map((d) => d.code);
+    expect(codes).not.toContain("unsupported_dataset");
   });
   test("an unregistered custom block falls back as unsupported; a registered one does not", () => {
     const parsed = load("clean/filters");

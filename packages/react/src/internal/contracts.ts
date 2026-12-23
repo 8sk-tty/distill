@@ -116,7 +116,10 @@ export function isLeafBlockType(type: string): type is LeafBlockType {
 
 export interface BuiltinBlock {
   component: ComponentType<BlockComponentProps<any>>;
-  /** Whether the block reports settlement itself (else: settled after first commit). */
+  /**
+   * Whether the block reports settlement itself (else: settled after first commit; with a dataset, once its data is
+   * in or has failed).
+   */
   async: boolean | ((node: OkBlockNode, data: DatasetState | undefined) => boolean);
 }
 
@@ -424,7 +427,8 @@ export interface ReadinessProviderProps {
 
 /**
  * Registers the calling block for the current generation and returns `reportSettled`.
- * When `async` is false the hook settles "success" after the first commit by itself.
+ * When `async` is false the hook settles "success" after the first commit by itself; for a block with a dataset,
+ * once its data is in or has failed ("error").
  *
  * Carry-over: `inputs` lists what the block's output depends on (block props, data identity,
  * width, mode, target, tier), compared element by element with Object.is. When a new

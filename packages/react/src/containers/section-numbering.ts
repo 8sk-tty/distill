@@ -41,7 +41,7 @@ export function numberSections(
     // makes (`planGrid`); on screen `wide` stands for every width, as the tier without overrides.
     const children =
       b.type === "grid" || b.type === "section"
-        ? shownInOrder(node.children, mode, printTier ?? "wide")
+        ? shownInOrder(node.children, mode, printTier ?? "wide", values)
         : node.children;
     const walkChildren = (under: readonly number[], from: number) =>
       children.reduce((used, child) => visit(child, under, used), from);

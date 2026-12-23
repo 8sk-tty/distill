@@ -18,6 +18,7 @@ import type { Row } from "@8sk-tty/distill-schema";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
 import { ANIMATION_MS } from "../logic.ts";
+import { hitBox, Mark } from "../mark-layer.tsx";
 import {
   annotationElements,
   halo,
@@ -41,6 +42,7 @@ const NOTE_HEADROOM = 24;
 
 interface Datum extends WaterfallBar {
   at: Row[string];
+  rowIndex: number;
 }
 
 interface StepProps {
@@ -66,7 +68,7 @@ function Step({
       ? (p.series[0]?.color ?? themeColors.mutedFg.color)
       : themeColors[payload.kind === "increase" ? "positive" : "negative"].color;
   const style = p.toneStyles?.[payload.kind];
-  return (
+  const step = (
     <g data-distill-waterfall-step={payload.kind}>
       <rect
         x={x}
@@ -77,6 +79,16 @@ function Step({
         {...(style?.dash ? { stroke: color, strokeDasharray: style.dash } : {})}
       />
     </g>
+  );
+  // a decrease and a total below zero hang from the baseline side: their box grows downwards
+  const down = payload.kind === "decrease" || (payload.kind === "total" && payload.base < 0);
+  return (
+    <Mark rowIndex={payload.rowIndex} field={p.series[0]?.key ?? ""}>
+      {step}
+      {p.onMarkClick !== undefined && (
+        <rect {...hitBox({ x, y, width, height }, down ? "down" : "up")} fill="transparent" />
+      )}
+    </Mark>
   );
 }
 
@@ -138,8 +150,9 @@ function AboveBars({
           ...halo(themeColors),
         } as const;
         return (
+          // a zero step's label lies on its hit box, so the labels take no pointer
           // oxlint-disable-next-line react/no-array-index-key -- one label group per row, in row order
-          <g key={i}>
+          <g key={i} pointerEvents="none">
             {label.value !== undefined && (
               <text {...text} data-distill-waterfall-value="" y={y - 4} fill={themeColors.fg.color}>
                 {label.value}
@@ -163,13 +176,18 @@ function AboveBars({
         const y = a.y === undefined ? undefined : scale(a.y);
         const x = i < 0 ? undefined : centre(i);
         if (x === undefined || y === undefined) return null;
-        const Mark = pointShape({
+        const Note = pointShape({
           text: marks.numbered ? undefined : a.text,
           n: a.n,
           anchor: anchorOf(a.x),
           colors: themeColors,
         });
-        return <g key={`note:${a.index}`}>{Mark({ cx: x, cy: y - (placed[i]?.lift ?? 0) })}</g>;
+        return (
+          // a note lies over its bar, so it takes no pointer when the bar can be operated
+          <g key={`note:${a.index}`} pointerEvents={p.onMarkClick ? "none" : undefined}>
+            {Note({ cx: x, cy: y - (placed[i]?.lift ?? 0) })}
+          </g>
+        );
       })}
     </ZIndexLayer>
   );
@@ -188,7 +206,11 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
           cumulative: p.extra["cumulative"],
           formatNumber: p.formatNumber,
         });
-  const data: Datum[] = bars.map((bar, i) => ({ ...bar, at: p.rows[i]?.[p.x.key] ?? null }));
+  const data: Datum[] = bars.map((bar, i) => ({
+    ...bar,
+    at: p.rows[i]?.[p.x.key] ?? null,
+    rowIndex: i,
+  }));
   const { marks, themeColors } = p;
   const printed = p.target === "print";
   // Marks on a bar are drawn with its labels (`AboveBars`); those on a category alone, as on every chart.
@@ -264,8 +286,16 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
           axisFormats: p.axisFormat,
           anchorAxis: axisId,
           colors: themeColors,
+          inert: p.onMarkClick !== undefined,
         })}
-        {annotationElements(onCategory, marks.numbered, anchorOf, axisId, themeColors)}
+        {annotationElements(
+          onCategory,
+          marks.numbered,
+          anchorOf,
+          axisId,
+          themeColors,
+          p.onMarkClick !== undefined,
+        )}
         <AboveBars
           p={p}
           data={data}

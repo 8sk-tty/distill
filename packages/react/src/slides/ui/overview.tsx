@@ -1,11 +1,24 @@
 // The list of thumbnails (m4.md 3.5). A thumbnail is a slide drawn for looking only, in an
 // environment of its own like the measuring stage: inert, no DOM ids, no edit UI, no diagnostics,
-// no part in the root's readiness, and no request to the host.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+// no part in the root's readiness, and no request to the host: rows the host would be asked for (a
+// ref dataset, a url dataset that may be requested) show as not loaded, those already loaded too.
+import type { ParsedDocument } from "@8sk-tty/distill-schema";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { matchUrl } from "../../data/url-allowlist.ts";
 import { interpolate } from "../../i18n/index.ts";
 import { RenderContext, useRenderContext } from "../../renderer/context.ts";
+import { UrlAccessContext } from "../../renderer/dataset-unavailable.ts";
 import { InternalsContext, useInternals } from "../../renderer/internals.ts";
 import { ReadinessProvider } from "../../ready/index.tsx";
+import { ThumbnailContext } from "../../ui/block-slots.tsx";
 import { SlidesDeckContext, useSlidesDeck } from "../context.ts";
 import { Slide, SLIDE_HEIGHT_PX, SLIDE_WIDTH_PX } from "../slide.tsx";
 import { slideTitle } from "../titles.ts";
@@ -18,15 +31,36 @@ const NONE: ReadonlySet<string> = new Set();
 const NO_ORIGINS: readonly string[] = [];
 const noop = () => {};
 
+/**
+ * The document as a thumbnail reads it: a `url` dataset the host may be asked for stands as a ref
+ * dataset, which has no resolver here. So its blocks take the path of the ref ones (no consumer, no
+ * call, no `blockError`). A URL that is not allowed stays, and keeps its own fallback.
+ */
+function withoutUrlRequests(
+  document: ParsedDocument,
+  allowedUrls: readonly string[],
+): ParsedDocument {
+  const datasets = Object.entries(document.datasets).map(([key, entry]) => {
+    if (entry.status !== "ok" || entry.dataset.type !== "url") return [key, entry] as const;
+    const { url, columns } = entry.dataset;
+    if (!matchUrl(url, allowedUrls).allowed) return [key, entry] as const;
+    const dataset = { type: "ref" as const, columns, sourceKey: key };
+    return [key, { ...entry, dataset }] as const;
+  });
+  return { ...document, datasets: Object.fromEntries(datasets) };
+}
+
 /** Everything the thumbnails share, so that drawing one neither reports nor asks for anything. */
 function ThumbnailEnvironment({ children }: { children: ReactNode }): ReactNode {
   const ctx = useRenderContext();
   const internals = useInternals();
   const deck = useSlidesDeck();
+  const { allowedUrls } = useContext(UrlAccessContext);
   const rootRef = useRef<HTMLElement | null>(null);
   const drawing = useMemo(
     () => ({
       ...ctx,
+      document: withoutUrlRequests(ctx.document, allowedUrls),
       presenting: true,
       editable: false,
       imageOrigins: NO_ORIGINS,
@@ -36,7 +70,7 @@ function ThumbnailEnvironment({ children }: { children: ReactNode }): ReactNode 
       emit: noop,
       blockDomId: () => undefined,
     }),
-    [ctx],
+    [ctx, allowedUrls],
   );
   const silent = useMemo(
     () => ({
@@ -59,7 +93,9 @@ function ThumbnailEnvironment({ children }: { children: ReactNode }): ReactNode 
     >
       <InternalsContext.Provider value={silent}>
         <RenderContext.Provider value={drawing}>
-          <SlidesDeckContext.Provider value={own}>{children}</SlidesDeckContext.Provider>
+          <SlidesDeckContext.Provider value={own}>
+            <ThumbnailContext.Provider value>{children}</ThumbnailContext.Provider>
+          </SlidesDeckContext.Provider>
         </RenderContext.Provider>
       </InternalsContext.Provider>
     </ReadinessProvider>

@@ -1,6 +1,8 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";
+import { focusDraft } from "../slides/ui/draft-guard.ts";
 import { BARE_FIELDSET, COLUMN, FIELD, LABEL } from "./classes.ts";
+import { DraftHoldContext } from "./draft-hold.ts";
 
 type Range = { from?: string; to?: string };
 /** The two inputs; `""` is an empty one. */
@@ -46,6 +48,7 @@ export function DateRangeFilter({ label, value, messages, onChange }: DateRangeF
   // What the inputs show: it differs from the value while an edit cannot be sent yet.
   const [draft, setDraft] = useState({ from, to });
   const [leaves, setLeaves] = useState(0);
+  const heldDraft = useContext(DraftHoldContext);
   const seen = useRef({ from, to, leaves });
   const id = useId();
   const labelId = `${id}label`;
@@ -66,7 +69,8 @@ export function DateRangeFilter({ label, value, messages, onChange }: DateRangeF
     const next = { ...draft, [end]: date };
     setDraft(next);
     const { value: range } = rangeEdit(next.from, next.to, { from, to });
-    if (range) onChange(range);
+    // Not applied over an unsaved draft: the inputs show the value again when they are left.
+    if (range && !heldDraft()) onChange(range);
   };
   const input = (end: "from" | "to", name: string) => (
     <label className={COLUMN}>
@@ -79,7 +83,17 @@ export function DateRangeFilter({ label, value, messages, onChange }: DateRangeF
         onBlur={(e) => {
           // moving between the two inputs is not leaving the filter
           const group = e.currentTarget.closest("fieldset");
-          if (!group?.contains(e.relatedTarget)) setLeaves((n) => n + 1);
+          if (group?.contains(e.relatedTarget)) return;
+          if (heldDraft()) setDraft({ from, to });
+          setLeaves((n) => n + 1);
+        }}
+        onKeyDown={(e) => {
+          const field = e.key === "Enter" ? heldDraft() : undefined;
+          if (!field || (draft.from === from && draft.to === to)) return;
+          // Refused: the draft takes the focus, without the line break of this key press.
+          e.preventDefault();
+          setDraft({ from, to });
+          focusDraft(field);
         }}
         aria-invalid={disordered && end === "to" ? true : undefined}
         aria-describedby={disordered && end === "to" ? errorId : undefined}

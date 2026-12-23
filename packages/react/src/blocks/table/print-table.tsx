@@ -23,6 +23,7 @@ import {
   TableElement,
 } from "./parts.tsx";
 import { TotalBody, TotalRowGate, type TotalRowSpec } from "./total.tsx";
+import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
 
 /** Whether the block's dataset is a ref dataset; reads the context without requiring it. */
 function useIsRefDataset(dataset: string | undefined): boolean {
@@ -71,11 +72,21 @@ export function PrintTable({
   const expanded = rowDetail?.print === "expanded";
   const tightSparklines = sparklineColumnsCrowded(columns, availableWidth);
   const state = displayState(data);
-  if (state === "error") return <Message>{messages.error}</Message>;
+  if (state === "error")
+    return (
+      <ErrorSlot>
+        <Message>{messages.error}</Message>
+      </ErrorSlot>
+    );
   // A Ctrl+P snapshot taken before the first page arrived has no rows to show (a complete print that
   // is still loading never gets here: the view shows the skeleton while it waits).
   if (state === "loading") return <Message>{messages.printNotLoaded}</Message>;
-  if (state === "empty") return <Message>{messages.empty}</Message>;
+  if (state === "empty")
+    return (
+      <EmptySlot>
+        <Message>{messages.empty}</Message>
+      </EmptySlot>
+    );
   // Headings are entries of their own, so a heading is drawn with the row that follows it.
   // A ref dataset has no heading rows and no subtotals (m3.md 3.11): its rows are not grouped here.
   const { entries } = buildInlineEntries({

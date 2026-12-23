@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { composing } from "../internal/composing.ts";
 import { SEARCH_MAX_CODE_POINTS, UNSAFE_TEXT } from "../internal/filter-state.ts";
+import { focusDraft } from "../slides/ui/draft-guard.ts";
 import { COLUMN, FIELD, LABEL } from "./classes.ts";
+import { DraftHoldContext } from "./draft-hold.ts";
 
 export const SEARCH_DEBOUNCE_MS = 300;
 
@@ -64,8 +67,12 @@ export function SearchFilter({ label, value, placeholder, onChange }: SearchFilt
   /** The last value sent or received, so the echo of our own change does not undo newer typing. */
   const seen = useRef({ value, leaves });
   const send = useRef(onChange);
+  const heldDraft = useContext(DraftHoldContext);
+  const held = useRef(heldDraft);
   const [debouncer] = useState(() =>
     createDebouncer((next: string) => {
+      // Not applied over an unsaved draft: the box shows the value again when it is left.
+      if (held.current()) return;
       seen.current.value = next;
       send.current(next);
     }, SEARCH_DEBOUNCE_MS),
@@ -73,6 +80,7 @@ export function SearchFilter({ label, value, placeholder, onChange }: SearchFilt
 
   useEffect(() => {
     send.current = onChange;
+    held.current = heldDraft;
   });
   useEffect(() => debouncer.cancel, [debouncer]);
   // Follow a value that was changed from outside. When the focus leaves, show the value even if
@@ -99,7 +107,16 @@ export function SearchFilter({ label, value, placeholder, onChange }: SearchFilt
           debouncer.push(next);
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") debouncer.flush();
+          if (e.key !== "Enter") return;
+          const field = heldDraft();
+          if (!field) return debouncer.flush();
+          // Refused: the draft takes the focus. An Enter that only ends an IME composition is not one.
+          if (composing(e) || sameSearch(text, value)) return;
+          // Or the same key press breaks a line in the field that now has the focus.
+          e.preventDefault();
+          debouncer.cancel();
+          setText(value);
+          focusDraft(field);
         }}
         onBlur={() => {
           debouncer.flush();

@@ -1,6 +1,7 @@
 // The chart block, the Renderer side of the adapter seam (docs/design/v1/m6.md 3.1): it decides what is drawn (series,
 // colours, marks, slices, formatting, size), draws the card, the figure, the legend and the notes, and hands the
-// drawing region to the first adapter that supports the chart type.
+// drawing region to the first adapter that supports the chart type. On screen it also offers the retry of a failed
+// `url` dataset and keeps the focus and the announcement across it (ui/retry-announcement.ts).
 import type { Column, Format } from "@8sk-tty/distill-schema";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { allColumnsOf } from "../../data/columns.ts";
@@ -10,7 +11,9 @@ import { InternalsContext } from "../../renderer/internals.ts";
 import { resolveRootTheme } from "../../theme/index.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import type { BlockComponentProps, RendererDiagnosticCode } from "../../types.ts";
+import { EmptySlot, ErrorSlot, LoadingSlot, RetryPressContext } from "../../ui/block-slots.tsx";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
+import { focusIsInside, useRetryAnnouncement } from "../../ui/retry-announcement.ts";
 import { presentText } from "../present-text.ts";
 import type {
   ChartAdapterProps,
@@ -36,6 +39,7 @@ import { buildPieSlices, pieSkippedDiagnostic, pieStateDiagnostics } from "./pie
 import { annotationUnmatchedDiagnostics, planMarks, planSeries, seriesFormatOf } from "./plan.ts";
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
+import { useMarkClick } from "./use-mark-click.ts";
 import { ChartAdaptersContext, selectChartAdapter } from "./registry.ts";
 import {
   decideChartView,
@@ -245,7 +249,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // - an annotation that matches no row or no value of its series: `chart_annotation_unmatched`.
   // Neither is reported before the chart has rows to compare with (a loading dataset has none, and an empty one has
   // none either: `planMarks` returns no `unmatched` without rows, `pieStateDiagnostics` no report without keys).
-  const rowsKnown = decision.view !== "loading" && decision.view !== "error";
+  const rowsKnown =
+    decision.view !== "loading" && decision.view !== "not-loaded" && decision.view !== "error";
   const reports = rowsKnown
     ? [
         ...(isPie ? pieStateDiagnostics(blockId, hidden, pie.rowKeys) : []),
@@ -352,6 +357,22 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const internals = useContext(InternalsContext);
   const themeInput = internals?.themeInput;
   const [host, setHost] = useState<HTMLDivElement | null>(null);
+  // Retry of a failed `url` dataset: on screen only (the print tree never asks again). `retried` keeps
+  // the announcement after the rows arrived and the state carries no `retry` any more.
+  const retry =
+    target === "screen" && data !== undefined && "retry" in data ? data.retry : undefined;
+  const [retried, setRetried] = useState(false);
+  const rootRef = useMemo(() => ({ current: host }), [host]);
+  const announcement = useRetryAnnouncement(rootRef, data, messages, {
+    retryable: retry !== undefined || retried,
+    // A slot's `retry` can be called by the host at any time: the focus moves only out of this block.
+    pressTakesFocus: focusIsInside,
+  });
+  const press =
+    announcement &&
+    (() => {
+      if (announcement.press()) setRetried(true);
+    });
   const series = (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => ({
     ...field,
     color: seriesColor(i, colorCount),
@@ -411,6 +432,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   const drawable =
     decision.view === "chart" && !waitingForMotion && !colorsFailed && size !== undefined;
+  const marked = useMarkClick(blockId, block.props, cp.x, sourceRows);
   let nextProps: Omit<ChartAdapterProps, "onSettled"> | undefined;
   // The first two repeat `drawable`, for the type checker.
   if (decision.view === "chart" && size !== undefined && drawable && !colorsPending) {
@@ -439,6 +461,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       ) as unknown as ChartThemeColors,
       stacked: cp.stacked,
       rows: sourceRows,
+      ...marked.props,
       axisFormat: {
         ...(plan.axes.primary?.format ? { primary: plan.axes.primary.format } : {}),
         ...(plan.axes.secondary?.format ? { secondary: plan.axes.secondary.format } : {}),
@@ -618,18 +641,32 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   let body: ReactElement;
   if (decision.view === "error") {
-    body = (
+    const fallback = (
       <Fallback
         kind={decision.reason === "unsupported" ? "unsupported" : "data-error"}
         // no title: the Card around it already shows it
         message={decision.reason === "unsupported" ? messages.unsupportedBlock : messages.error}
         blockId={block.id}
+        onRetry={decision.reason === "unsupported" || retry === undefined ? undefined : press}
       />
     );
+    // an unsupported type is not a failed block: the error slot is for data
+    body =
+      decision.reason === "unsupported" ? (
+        fallback
+      ) : (
+        <RetryPressContext.Provider value={press}>
+          <ErrorSlot retry={retry}>{fallback}</ErrorSlot>
+        </RetryPressContext.Provider>
+      );
   } else if (colorsFailed) {
     body = <Fallback kind="render-error" message={messages.error} blockId={block.id} />;
   } else if (decision.view === "empty") {
-    body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>;
+    body = (
+      <EmptySlot>
+        <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>
+      </EmptySlot>
+    );
   } else if (decision.view === "all-hidden") {
     body = (
       <div className="ds:flex ds:flex-col ds:gap-2">
@@ -638,8 +675,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
         {legendPlacement(tier) === "bottom" && legendFor(true)}
       </div>
     );
+  } else if (decision.view === "not-loaded") {
+    body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.chartPrintNotLoaded}</p>;
   } else if (decision.view === "loading" || waitingForMotion) {
-    body = <Skeleton height={printSize?.height ?? drawHeight} />;
+    const skeleton = <Skeleton height={printSize?.height ?? drawHeight} />;
+    // the slot is for a dataset that is loading, not for the frame before the first drawing
+    body = decision.view === "loading" ? <LoadingSlot>{skeleton}</LoadingSlot> : skeleton;
   } else {
     const placement = legendPlacement(tier);
     const c = cp.centerValue;
@@ -652,6 +693,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       <PlotBox
         label={figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)}
         describedBy={describedBy}
+        operable={marked.props.onMarkClick !== undefined}
         printSize={printSize}
         screenHeight={drawHeight}
         minWidth={minWidth}
@@ -694,10 +736,33 @@ export function Chart(props: BlockComponentProps<unknown>) {
   }
 
   return (
-    <div ref={setHost} {...rootProps}>
-      <Card title={block.title} description={presentText(block.description)}>
+    <div
+      ref={setHost}
+      {...rootProps}
+      // `ds:relative` holds the sr-only notes (they are absolute). The ring is for the focus a retry puts
+      // here: the same keyboard ring as the controls.
+      className={[
+        rootProps.className,
+        (announcement || marked.status !== undefined) && "ds:relative",
+        announcement && "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      onBlur={announcement?.onBlur}
+    >
+      <Card title={presentText(block.title)} description={presentText(block.description)}>
         {body}
+        {marked.status !== undefined && (
+          <p aria-live="polite" data-distill-cross-filter-status="" className="ds:sr-only">
+            {marked.status}
+          </p>
+        )}
       </Card>
+      {announcement && (
+        <span aria-live="polite" className="ds:sr-only">
+          {announcement.note}
+        </span>
+      )}
     </div>
   );
 }

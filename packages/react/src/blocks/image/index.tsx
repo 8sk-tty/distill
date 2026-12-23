@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -16,6 +17,7 @@ import type { Messages } from "../../internal/contracts.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import type { BlockComponentProps, SettleStatus, Target } from "../../types.ts";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
+import { ErrorSlot, ThumbnailContext } from "../../ui/block-slots.tsx";
 
 interface ImageProps {
   src: string;
@@ -105,6 +107,23 @@ export function ImageView({
 }) {
   const { src, alt, caption, width, height } = props;
   const style = boxStyle(width, height);
+  // A slide thumbnail allows no origin on purpose: a blocked image there is not an error for the host.
+  const thumbnail = useContext(ThumbnailContext);
+  const standIn = (
+    <div
+      data-distill-image-state={state}
+      // The picture's own box (ratio and the width cap): the layout does not jump when it fails.
+      style={style}
+      className="ds:flex ds:max-w-full ds:min-w-0 ds:flex-col ds:items-start ds:justify-center ds:gap-1 ds:rounded-(--ds-radius) ds:border ds:border-dashed ds:border-(color:--ds-border) ds:bg-(--ds-muted) ds:px-3 ds:py-2 ds:text-sm ds:text-(color:--ds-muted-fg)"
+    >
+      {alt !== "" && (
+        <span dir="auto" className="ds:wrap-anywhere ds:text-(color:--ds-fg)">
+          {alt}
+        </span>
+      )}
+      <span>{state === "blocked" ? messages.imageBlocked : messages.imageLoadFailed}</span>
+    </div>
+  );
   const picture =
     state === "ok" ? (
       <img
@@ -120,20 +139,10 @@ export function ImageView({
         style={style}
         className="ds:block ds:h-auto ds:max-w-full ds:object-contain"
       />
+    ) : thumbnail && state === "blocked" ? (
+      standIn
     ) : (
-      <div
-        data-distill-image-state={state}
-        // The picture's own box (ratio and the width cap): the layout does not jump when it fails.
-        style={style}
-        className="ds:flex ds:max-w-full ds:min-w-0 ds:flex-col ds:items-start ds:justify-center ds:gap-1 ds:rounded-(--ds-radius) ds:border ds:border-dashed ds:border-(color:--ds-border) ds:bg-(--ds-muted) ds:px-3 ds:py-2 ds:text-sm ds:text-(color:--ds-muted-fg)"
-      >
-        {alt !== "" && (
-          <span dir="auto" className="ds:wrap-anywhere ds:text-(color:--ds-fg)">
-            {alt}
-          </span>
-        )}
-        <span>{state === "blocked" ? messages.imageBlocked : messages.imageLoadFailed}</span>
-      </div>
+      <ErrorSlot>{standIn}</ErrorSlot>
     );
   if (caption === undefined)
     return <div className="ds:min-w-0 ds:break-inside-avoid">{picture}</div>;

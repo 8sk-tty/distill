@@ -20,6 +20,7 @@
  */
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import { sectionNumbers } from "../../containers/section-numbering.ts";
+import { wholeTree } from "../../slides/plan/shown.ts";
 import {
   isStaticOutput,
   rendersNothing,
@@ -78,21 +79,23 @@ function drawn(
   tier: Tier,
   target: "screen" | "print",
   switchState: DistillState["switch"] | undefined,
+  filters: DistillState["filters"],
 ): boolean {
   const isStatic = isStaticOutput(mode, target);
   for (const [i, node] of chain.entries()) {
     if (node.status !== "ok") continue;
-    if (rendersNothing(node, mode, isStatic, tier)) return false;
+    if (rendersNothing(node, mode, isStatic, tier, filters)) return false;
     if (node.block.type !== "switch") continue;
     const next = chain[i + 1];
     if (!next) continue;
     const id = node.block.id;
     const output = resolveSwitch({
-      childNodes: visibleNodes(node.children, mode, tier),
+      childNodes: visibleNodes(node.children, mode, tier, filters),
       allChildren: node.children,
       mode,
       tier,
       isStatic,
+      values: filters,
       props: node.block.props as { control: Control; printAs?: PrintAs; defaultValue?: string },
       stateId: switchState && Object.hasOwn(switchState, id) ? switchState[id] : undefined,
     });
@@ -109,6 +112,8 @@ export interface ResolveRefsInput {
   /** "print" for the print tree (and the Ctrl+P snapshot): plain text with numbers. */
   target: "screen" | "print";
   switchState: DistillState["switch"] | undefined;
+  /** `state.filters`: a target hidden by `when` is not drawn. */
+  filters?: DistillState["filters"];
   /**
    * The tree the refs line is printed in, when it is not the view's own: the edit form's print copy is a
    * print view inside a screen renderer and is printed only with that live screen tree, so its numbers and
@@ -125,10 +130,13 @@ export function resolveRefs({
   tier,
   target,
   switchState,
+  filters,
   page = { tier, target },
 }: ResolveRefsInput): RefView[] {
-  const known = chainsOf(root);
-  const numbers = target === "print" ? sectionNumbers(root, mode, page.tier) : undefined;
+  // A slide deck hands down its tree without the hidden blocks; a ref to one is still named.
+  const tree = wholeTree(root);
+  const known = chainsOf(tree);
+  const numbers = target === "print" ? sectionNumbers(tree, mode, page.tier, filters) : undefined;
   return refs.map((ref): RefView => {
     const chain = known.get(ref.blockId);
     const leaf = chain?.[chain.length - 1];
@@ -140,7 +148,7 @@ export function resolveRefs({
     };
     if (!chain || !leaf) return view;
     if (numbers) {
-      if (!drawn(chain, mode, page.tier, page.target, switchState)) return view;
+      if (!drawn(chain, mode, page.tier, page.target, switchState, filters)) return view;
       for (let i = chain.length - 1; i >= 0; i -= 1) {
         const number = numbers.get(chain[i]!.path);
         if (number) {
@@ -150,7 +158,7 @@ export function resolveRefs({
       }
       return view;
     }
-    if (leaf.status === "ok" && drawn(chain, mode, tier, target, switchState))
+    if (leaf.status === "ok" && drawn(chain, mode, tier, target, switchState, filters))
       view.path = leaf.path;
     return view;
   });

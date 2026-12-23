@@ -201,6 +201,11 @@ export interface PrintDatasetState {
   /** false for the Ctrl+P snapshot of a ref dataset (only already-loaded rows). */
   complete: boolean;
   error?: unknown;
+  /**
+   * Ask the dataset again. There only for a `url` dataset on screen (slides included) whose call
+   * failed: never in a print tree (`target="print"`, the page preview), a print snapshot or an export.
+   */
+  retry?: () => void;
 }
 
 export type DatasetState = InlineDatasetState | RefDatasetState | PrintDatasetState;
@@ -253,7 +258,10 @@ export interface BlockDefinition<S extends z.ZodType = z.ZodType> extends Schema
   readonly name: string;
   readonly props: S;
   component: ComponentType<BlockComponentProps<z.output<S>>>;
-  /** Async blocks must call `reportSettled`; others settle after their first commit. */
+  /**
+   * Async blocks must call `reportSettled`. Others settle after their first commit; one with a dataset, once its
+   * data is in or has failed.
+   */
   async: boolean;
 }
 

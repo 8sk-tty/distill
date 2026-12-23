@@ -201,6 +201,7 @@ describe("empty sections render nothing", () => {
       mode: "dashboard",
       tier,
       target: "screen",
+      state: {},
     } as RenderContextValue;
     return renderToStaticMarkup(
       <RenderContext.Provider value={context}>

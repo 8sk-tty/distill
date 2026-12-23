@@ -40,10 +40,11 @@ import { Message, RetryButton } from "./parts.tsx";
 import { PrintTable } from "./print-table.tsx";
 import { ScreenTable, type RowSource } from "./screen-table.tsx";
 import { SlideGroupDiagnostics } from "./slide-table.tsx";
-import { TableRoot } from "./settle.tsx";
+import { RetryHandoffContext, TableRoot, type RetryHandoff } from "./settle.tsx";
 import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
+import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
 
 type TableProps = NonNullable<TableBlock["props"]>;
 
@@ -190,6 +191,8 @@ export function Table({
   const env = useBlockEnvironment();
   const { messages, width } = env;
   const scrollElement = useScrollElementWithGrace(tier, env.scrollElement, data);
+  // A retry press outlives the view it was made in (see `RetryHandoffContext`).
+  const handoffRef = useRef<RetryHandoff | null>(null);
   // `data.columns` is what a transform's `pick` leaves; the group column, conditional formats, row
   // detail, subtotals and sparklines still read every column of the dataset.
   const allColumns = allColumnsOf(data);
@@ -228,7 +231,9 @@ export function Table({
         width={width}
         reportSettled={reportSettled}
       >
-        <Message>{messages.error}</Message>
+        <ErrorSlot>
+          <Message>{messages.error}</Message>
+        </ErrorSlot>
       </TableRoot>
     );
   } else if (data.kind === "print") {
@@ -246,7 +251,9 @@ export function Table({
   return (
     <Card title={block.title} description={presentText(block.description)}>
       {!onlySparklines && <TableToolbarSlot {...view} columns={csvColumns} data={data} />}
-      {tableView === "cards" ? <TableCardViewSlot {...view} data={data} /> : content}
+      <RetryHandoffContext.Provider value={handoffRef}>
+        {tableView === "cards" ? <TableCardViewSlot {...view} data={data} /> : content}
+      </RetryHandoffContext.Provider>
     </Card>
   );
 }
@@ -274,12 +281,14 @@ function Loading({
   density?: "comfortable" | "compact" | undefined;
 }) {
   return (
-    // `ds:relative`: the sr-only text is `position: absolute` and must not escape the pane's overflow clip.
-    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element
-    <div role="status" aria-busy="true" className="ds:relative">
-      <span className="ds:sr-only">{messages.loading}</span>
-      <Skeleton height={scrollerMaxHeightPx(density)} />
-    </div>
+    <LoadingSlot>
+      {/* `ds:relative`: the sr-only text is `position: absolute` and must not escape the pane's overflow clip. */}
+      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element */}
+      <div role="status" aria-busy="true" className="ds:relative">
+        <span className="ds:sr-only">{messages.loading}</span>
+        <Skeleton height={scrollerMaxHeightPx(density)} />
+      </div>
+    </LoadingSlot>
   );
 }
 
@@ -369,7 +378,9 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       {waiting ? (
         <Loading messages={messages} density={view.density} />
       ) : displayState(data) === "empty" ? (
-        <Message>{messages.empty}</Message>
+        <EmptySlot>
+          <Message>{messages.empty}</Message>
+        </EmptySlot>
       ) : (
         <ScreenTable
           source={source}
@@ -436,12 +447,17 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   if (state === "loading" || waiting) body = <Loading messages={messages} density={view.density} />;
   else if (state === "error")
     body = (
-      <>
+      <ErrorSlot retry={data.retry}>
         <Message>{messages.error}</Message>
         <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
-      </>
+      </ErrorSlot>
     );
-  else if (state === "empty") body = <Message>{messages.empty}</Message>;
+  else if (state === "empty")
+    body = (
+      <EmptySlot>
+        <Message>{messages.empty}</Message>
+      </EmptySlot>
+    );
   else
     body = (
       <ScreenTable

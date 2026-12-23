@@ -26,9 +26,9 @@ describe("heatmapGrid", () => {
   });
   test("a duplicate (x, y) uses the first row, a null cell stays a cell", () => {
     expect(grid.cells).toEqual([
-      { x: "09", y: "Mon", value: 1 },
-      { x: "10", y: "Mon", value: null },
-      { x: "09", y: "Tue", value: 5 },
+      { x: "09", y: "Mon", value: 1, rowIndex: 0 },
+      { x: "10", y: "Mon", value: null, rowIndex: 1 },
+      { x: "09", y: "Tue", value: 5, rowIndex: 2 },
     ]);
   });
   test("min and max of the drawn cells (not of skipped or duplicate rows)", () => {
@@ -44,7 +44,7 @@ describe("heatmapGrid", () => {
       "d",
       "v",
     );
-    expect(g.cells).toEqual([{ x: "a", y: "b", value: null }]);
+    expect(g.cells).toEqual([{ x: "a", y: "b", value: null, rowIndex: 0 }]);
   });
 });
 

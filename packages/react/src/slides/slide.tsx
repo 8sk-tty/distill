@@ -57,7 +57,7 @@ const guessedChrome = (node: OkBlockNode): number =>
 /**
  * One planned item. A chart's size is that of its plot, so what the frame adds around the plot is
  * read from the DOM and taken off the planned height: the item's for a chart, the planner's fixed
- * chart height for a chart inside a container.
+ * chart height (and what its header slot adds) for a chart inside a container.
  */
 function Item({
   item,
@@ -68,6 +68,7 @@ function Item({
 }): ReactNode {
   const { node, table } = item;
   const switches = item.switches ?? NO_SWITCHES;
+  const { headers } = useSlidesDeck();
   const body = useRef<HTMLDivElement>(null);
   const charts = useMemo(() => chartsIn(node), [node]);
   const [chrome, setChrome] = useState<ReadonlyMap<OkBlockNode, number>>(new Map());
@@ -115,13 +116,13 @@ function Item({
     const made = new Map<BlockNode, SlideScope>();
     if (start !== undefined && end !== undefined) made.set(node, { rows: [start, end], last });
     for (const chart of charts) {
-      const whole = chart === node ? own : CHART_HEIGHT_PX;
+      const whole = chart === node ? own : CHART_HEIGHT_PX + (headers.get(chart.path) ?? 0);
       const height = Math.max(1, whole - (chrome.get(chart) ?? guessedChrome(chart)));
       const width = chart === node ? item.width - CARD_CHROME_PX : undefined;
       made.set(chart, { height, ...(width === undefined ? {} : { width }), last: true });
     }
     return made;
-  }, [node, start, end, last, charts, chrome, own, item.width]);
+  }, [node, start, end, last, charts, chrome, own, item.width, headers]);
   const lookup = useCallback((n: BlockNode) => scopes.get(n), [scopes]);
 
   return (

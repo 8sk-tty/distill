@@ -230,8 +230,11 @@ export const cellNotes = (footers: readonly OkBlockNode[], width: number): numbe
 export const factsOf = (node: BlockNode, ctx: Context): TableFacts | undefined =>
   node.status === "ok" && node.block.type === "table" ? ctx.tables?.(node.block.id) : undefined;
 
+const headerExtra = (node: OkBlockNode, width: number, ctx: Context): number =>
+  ctx.measure?.header?.(node, width) ?? 0;
+
 /** `chrome` is drawn with every part of a split table, notes included. */
-export function tableParts(node: OkBlockNode, facts: TableFacts, width: number) {
+export function tableParts(node: OkBlockNode, facts: TableFacts, width: number, ctx: Context) {
   const hasTotal = (node.block as { props?: { totalRow?: unknown } }).props?.totalRow !== undefined;
   const showTotal = hasTotal && !facts.filtered;
   return {
@@ -241,6 +244,7 @@ export function tableParts(node: OkBlockNode, facts: TableFacts, width: number) 
       CARD_CHROME_PX +
       titleHeight(node.block, width - CARD_CHROME_PX) +
       descriptionHeight(node.block, width - CARD_CHROME_PX) +
+      headerExtra(node, width, ctx) +
       notesHeight(node.block, width) +
       (facts.toolbar ? TABLE_TOOLBAR_PX : 0) +
       HEADER_HEIGHT_PX,
@@ -252,7 +256,7 @@ export function tableParts(node: OkBlockNode, facts: TableFacts, width: number) 
 export function wholeTable(node: BlockNode, width: number, ctx: Context): { table?: TableSlice } {
   const facts = factsOf(node, ctx);
   if (node.status !== "ok" || !facts) return {};
-  const { showTotal, totalHidden } = tableParts(node, facts, width);
+  const { showTotal, totalHidden } = tableParts(node, facts, width, ctx);
   const { rows: end, omitted } = facts;
   return { table: { start: 0, end, last: true, showTotal, totalHidden, omitted } };
 }
@@ -270,7 +274,7 @@ function unmeasured(raw: BlockNode, ctx: Context): boolean {
 export function cellHeight(node: BlockNode, width: number, ctx: Context): number {
   const facts = factsOf(node, ctx);
   if (node.status === "ok" && facts) {
-    const { chrome, footer } = tableParts(node, facts, width);
+    const { chrome, footer } = tableParts(node, facts, width, ctx);
     // An empty table keeps one line (the "no data" message).
     return chrome + Math.max(facts.rows, 1) * ROW_HEIGHT_PX + footer;
   }
@@ -278,6 +282,8 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
   if (measured !== undefined) return measured;
   if (node.status !== "ok") return blockHeight(node, width);
   const { type } = node.block;
+  if (type === "chart" || type === "table")
+    return blockHeight(node, width) + headerExtra(node, width, ctx);
   if (type !== "grid" && type !== "stack" && type !== "section") return blockHeight(node, width);
 
   const heading =

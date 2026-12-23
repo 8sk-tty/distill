@@ -17,7 +17,7 @@ import type {
   DataStoreOptions,
   UseDataset,
 } from "../internal/contracts.ts";
-import { useRenderContext } from "../renderer/context.ts";
+import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import type { SortSpec } from "../types.ts";
 import { bulkDatasets, bulkKey, NO_DATASETS, type BulkDatasets } from "./bulk.ts";
 import { consumerKey } from "./keys.ts";
@@ -92,12 +92,20 @@ export const useDataset: UseDataset = (request) => {
   });
   const stableSetSort = useCallback((sort: SortSpec[]) => setSortRef.current?.(sort), []);
 
+  // A print tree (`target="print"`, the print copy, the page preview) offers no retry. The Ctrl+P
+  // snapshot of a screen view has the print target too, but must keep the consumer (keys.ts): a
+  // snapshot read offers no retry by itself.
+  const printTarget = useContext(RenderContext)?.target === "print";
+  const print = printTarget && request?.purpose !== "snapshot";
   const key = request ? consumerKey(request) : undefined;
   const consumer = useMemo(
-    () => (store && request ? store.createConsumer({ ...request, setSort: stableSetSort }) : null),
+    () =>
+      store && request
+        ? store.createConsumer({ ...request, setSort: stableSetSort }, { print })
+        : null,
     // Keyed by value on purpose: a new request object with equal values keeps the consumer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [store, key, stableSetSort],
+    [store, key, print, stableSetSort],
   );
 
   const purpose = request?.purpose ?? "screen";

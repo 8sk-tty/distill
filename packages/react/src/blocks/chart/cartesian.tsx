@@ -11,9 +11,11 @@ import {
   ComposedChart,
   Line,
   LineChart,
+  Rectangle,
   XAxis,
   YAxis,
 } from "recharts";
+import type { ComponentProps } from "react";
 import type { Tier } from "../../types.ts";
 import type { ChartAdapterProps, ChartMarks, ResolvedField, ResolvedSeries } from "./adapter.ts";
 import { printTick } from "./print-tick.tsx";
@@ -26,6 +28,7 @@ import {
   yAxisClass,
   type ChartRow,
 } from "./logic.ts";
+import { hitBox, hitGrowth, Mark } from "./mark-layer.tsx";
 import { annotationElements, referenceLineElements, type TextAnchor } from "./marks.tsx";
 import { domainOf, isOneSided, type AxisId, type SeriesPlan } from "./plan.ts";
 import { chartTooltip } from "./tooltip.tsx";
@@ -45,6 +48,10 @@ export interface CartesianPlotProps {
   tier: Tier;
   animate: boolean;
   size: { width: number; height: number };
+  /** The marks are wrapped (`mark-layer.tsx`). */
+  wraps: boolean;
+  /** The marks can be clicked, so thin ones need a hit box. */
+  operable: boolean;
   /** target="print": no tooltip, and x labels that stay inside the fixed width. */
   printed: boolean;
   /** Zoomed-out print only: the width of each Y axis (`measureZoomedAxisWidths`); a missing axis stays automatic. */
@@ -98,6 +105,21 @@ export function valueAxis(p: {
   );
 }
 
+interface BarShape {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  payload?: Record<string, unknown>;
+}
+
+interface DotShape {
+  cx?: number;
+  cy?: number;
+  index?: number;
+  payload?: Record<string, unknown>;
+}
+
 export function CartesianPlot(p: CartesianPlotProps) {
   const { plan, marks, rows, tier, animate, themeColors } = p;
   const formatX = (v: unknown): string => p.x.format(v as Row[string]);
@@ -132,12 +154,49 @@ export function CartesianPlot(p: CartesianPlotProps) {
     return [valueAxis({ ...p, id, axis, width: p.yAxisWidths?.[id] })];
   });
 
+  // Recharts hands a shape the chart row it draws; its index is the data row's.
+  const rowIndexOf = new Map<unknown, number>(rows.map((r, i) => [r, i]));
   const seriesElements = plan.series.map((s) => {
     if (s.hidden) return null;
     const resolved = p.series[s.index];
     const color = resolved?.color;
     const name = resolved?.label;
     const key = `${s.field}:${s.index}`;
+    const field = s.field;
+    // A dot of a line or an area as a mark, with a hit box of 24px around it.
+    const markDot = p.wraps
+      ? (d: DotShape) => {
+          const rowIndex = rowIndexOf.get(d.payload);
+          const value = d.payload?.[field];
+          if (rowIndex === undefined || value === null || value === undefined)
+            return <g key={`none:${d.index}`} />;
+          if (typeof d.cx !== "number" || typeof d.cy !== "number")
+            return <g key={`none:${d.index}`} />;
+          return (
+            <Mark key={rowIndex} rowIndex={rowIndex} field={field} line={s.index}>
+              {p.operable && (
+                <circle cx={d.cx} cy={d.cy} r={12} fill="transparent" data-distill-point-hit="" />
+              )}
+              <circle cx={d.cx} cy={d.cy} r={3} fill={color} stroke={color} />
+            </Mark>
+          );
+        }
+      : undefined;
+    const activeDot = {
+      r: 5,
+      fill: color,
+      stroke: themeColors.card.color,
+      // over the dot under the pointer: it must not take the click from it
+      ...(p.operable ? { pointerEvents: "none" } : {}),
+    };
+    // the values Recharts has stacked under this series' segment of a row
+    const below = (row: unknown): number[] =>
+      s.stackId === undefined
+        ? []
+        : plan.series
+            .slice(0, plan.series.indexOf(s))
+            .filter((o) => !o.hidden && o.kind === "bar" && o.stackId === s.stackId)
+            .map((o) => Number((row as Record<string, unknown>)[o.field]) || 0);
     if (s.kind === "bar")
       return (
         <Bar
@@ -148,6 +207,26 @@ export function CartesianPlot(p: CartesianPlotProps) {
           fill={color}
           stackId={s.stackId}
           maxBarSize={48}
+          {...(p.wraps
+            ? {
+                shape: (bar: BarShape) => {
+                  const rowIndex = rowIndexOf.get(bar.payload);
+                  const value = bar.payload?.[field];
+                  if (rowIndex === undefined || value === null || value === undefined) return <g />;
+                  return (
+                    <Mark rowIndex={rowIndex} field={field} line={s.index}>
+                      <Rectangle {...(bar as ComponentProps<typeof Rectangle>)} />
+                      {p.operable && (
+                        <rect
+                          {...hitBox(bar, hitGrowth(Number(value), below(bar.payload)))}
+                          fill="transparent"
+                        />
+                      )}
+                    </Mark>
+                  );
+                },
+              }
+            : {})}
           {...common}
         />
       );
@@ -161,8 +240,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
           type="monotone"
           stroke={color}
           strokeWidth={2}
-          dot={{ r: 3, fill: color, stroke: color }}
-          activeDot={{ r: 5, fill: color, stroke: themeColors.card.color }}
+          dot={markDot ?? { r: 3, fill: color, stroke: color }}
+          activeDot={activeDot}
           {...common}
         />
       );
@@ -177,7 +256,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
         fill={color}
         fillOpacity={0.25}
         stackId={s.stackId}
-        activeDot={{ r: 5, fill: color, stroke: themeColors.card.color }}
+        {...(markDot ? { dot: markDot } : {})}
+        activeDot={activeDot}
         {...common}
       />
     );
@@ -212,6 +292,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       axisFormats: p.axisFormat,
       anchorAxis: marks.anchorAxis,
       colors: themeColors,
+      inert: p.operable,
     }),
     ...annotationElements(
       marks.annotations,
@@ -219,6 +300,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       anchorOf,
       marks.anchorAxis,
       themeColors,
+      p.operable,
     ),
   ];
 

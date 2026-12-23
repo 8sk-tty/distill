@@ -21,6 +21,8 @@ export interface HeatmapCell {
   x: string;
   y: string;
   value: number | null;
+  /** The row the cell shows: the first with its (x, y). */
+  rowIndex: number;
 }
 
 export interface HeatmapGrid {
@@ -45,7 +47,7 @@ export function heatmapGrid(
   const xs = new Set<string>();
   const ys = new Set<string>();
   const cells = new Map<string, HeatmapCell>();
-  for (const row of rows) {
+  for (const [rowIndex, row] of rows.entries()) {
     const x = category(row[xKey]);
     const y = category(row[yKey]);
     if (x === undefined || y === undefined) continue;
@@ -54,7 +56,12 @@ export function heatmapGrid(
     const key = JSON.stringify([x, y]);
     if (cells.has(key)) continue;
     const v = row[valueKey];
-    cells.set(key, { x, y, value: typeof v === "number" && Number.isFinite(v) ? v : null });
+    cells.set(key, {
+      x,
+      y,
+      value: typeof v === "number" && Number.isFinite(v) ? v : null,
+      rowIndex,
+    });
   }
   const values = [...cells.values()].flatMap((c) => (c.value === null ? [] : [c.value]));
   return {

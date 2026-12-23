@@ -6,6 +6,7 @@ import { Card } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { isAllowedHref, isWebHref } from "./href.ts";
+import { SettledEmpty } from "../../ui/block-slots.tsx";
 
 interface MarkdownProps {
   content: string;
@@ -295,9 +296,9 @@ export function Markdown({
   return (
     <Card title={block.title} description={presentText(block.description)}>
       {status === "empty" ? (
-        <p data-distill-settled={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
+        <SettledEmpty status={status} className="ds:m-0 ds:text-sm ds:text-muted-fg">
           {messages.empty}
-        </p>
+        </SettledEmpty>
       ) : (
         <div data-distill-settled={status} className="ds:min-w-0 ds:max-w-full">
           <MarkdownContent content={content} target={target} />
