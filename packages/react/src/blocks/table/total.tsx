@@ -1,15 +1,15 @@
 // The total row (ADR 0002 D-5): the values written in the document, never summed by the library.
-// Hidden while a filter changes the rows of the dataset, because the written values no longer match.
+// Hidden while the table shows only some rows of the dataset (./whole-dataset.ts), because the written
+// values no longer match.
 import type { TableBlock } from "@8sk-tty/distill-schema";
-import { useContext, type ReactNode } from "react";
-import { isDatasetFiltered } from "../../data/filtered.ts";
+import type { ReactNode } from "react";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
-import { RenderContext } from "../../renderer/context.ts";
 import type { Column, Formatters } from "../../types.ts";
 import { presentText } from "../present-text.ts";
 import { CellText, cellClass, frozenAttrs } from "./parts.tsx";
 import { sparklineOf } from "./sparkline/column.ts";
+import { useShowsWholeDataset } from "./whole-dataset.ts";
 
 export type TotalRowSpec = NonNullable<NonNullable<TableBlock["props"]>["totalRow"]>;
 
@@ -18,17 +18,14 @@ export function showTotalRow(totalRow: TotalRowSpec | undefined, filtered: boole
 }
 
 /**
- * The total row to draw now, or undefined: the table has none, or it is hidden. Reads the context
- * without requiring it: outside a renderer there is no filter.
+ * The total row to draw now, or undefined: the table has none, or it is hidden.
  */
 export function useShownTotalRow(
   totalRow: TotalRowSpec | undefined,
   dataset: string | undefined,
 ): TotalRowSpec | undefined {
-  const context = useContext(RenderContext);
-  if (totalRow === undefined) return undefined;
-  const filtered = context !== null && dataset !== undefined && isDatasetFiltered(dataset, context);
-  return showTotalRow(totalRow, filtered) ? totalRow : undefined;
+  const whole = useShowsWholeDataset(dataset);
+  return showTotalRow(totalRow, !whole) ? totalRow : undefined;
 }
 
 /** What the total row is called: its own label, or the default one. */

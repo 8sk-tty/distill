@@ -231,6 +231,20 @@ describe("groupDiagnostics (what the block reports)", () => {
   const base = { blockId: "t", root };
   const TABLE = ["root", "children", 1, "children", 0];
 
+  test("a replica of a repeat, which is not in the document: at the replica's own path", () => {
+    const at = (n: number) =>
+      groupDiagnostics({
+        blockId: `rep#${n + 1}`,
+        root,
+        replicaPath: `root.children[0].replicas[${n}]`,
+        kind: "ref",
+        grouped: true,
+        unmatched: [],
+      })[0]!.path;
+    expect(at(1)).toEqual(["root", "children", 0, "replicas", 1, "props", "groupBy"]);
+    expect(at(0)).not.toEqual(at(1));
+  });
+
   test("ref data with a groupBy: table_group_ref_limited, at the node path of the groupBy", () => {
     const out = groupDiagnostics({ ...base, kind: "ref", grouped: true, unmatched: [] });
     expect(out.map((d) => d.code)).toEqual(["table_group_ref_limited"]);

@@ -12,6 +12,7 @@ import { defineBlock } from "../src/index.ts";
 import { useRenderContext } from "../src/renderer/context.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type {
+  BlockClickEvent,
   DatasetState,
   DistillErrorEvent,
   DistillRendererProps,
@@ -315,6 +316,57 @@ describe("the state of one replica", () => {
     // As with `hiddenSeries`, a change builds on the state as given: the entries that do not fit
     // stay in it and are dropped again where it is read.
     expect(states.at(-1)?.repeat?.rep?.["2"]).toEqual({ hiddenSeries: ["sales"] });
+  });
+});
+
+describe("a table in a replica", () => {
+  const totals = {
+    id: "t",
+    type: "table",
+    props: {
+      totalRow: { label: "Everything", values: { sales: 1809 } },
+      groupBy: { field: "month", subtotals: [{ group: "m9", values: { sales: 7777 } }] },
+    },
+  };
+
+  for (const mode of ["dashboard", "slides"] as const)
+    test(`shows no total or subtotal of the whole dataset (${mode})`, async () => {
+      const alone = await mount({ document: doc([{ ...totals, dataset: "d" }]), mode });
+      // On slides the lone table runs on to a second slide, which has the total.
+      if (mode === "dashboard") expect(alone.text()).toContain("Everything");
+      expect(alone.diagnostics().map((d) => d.code)).toContain("table_subtotal_unmatched");
+
+      const view = await mount({ document: doc([repeatOf(totals)]), mode });
+      expect(view.blockIds()).toContain("rep#3");
+      expect(view.text()).not.toContain("Everything");
+      expect(view.text()).not.toContain("1,809");
+      expect(view.diagnostics().map((d) => d.code)).not.toContain("table_subtotal_unmatched");
+    });
+
+  test("a click names the repeat and the replica, not the id made for it", async () => {
+    const clicks: BlockClickEvent[] = [];
+    const view = await mount({
+      document: doc([repeatOf({ id: "t", type: "table", props: {} })]),
+      onBlockClick: (event) => clicks.push(event),
+    });
+    const second = view.element.find((el) => el.getAttribute("data-distill-block") === "rep#2")[0]!;
+    const row = second
+      .find((el) => el.getAttribute("tabindex") === "0" || el.getAttribute("tabIndex") === "0")
+      .map(
+        (el) =>
+          (el as unknown as Record<string, any>)[
+            Object.keys(el).find((k) => k.startsWith("__reactProps"))!
+          ],
+      )
+      .find((props) => props.onKeyDown !== undefined);
+    row.onKeyDown({ key: "Enter", target: row, currentTarget: row, preventDefault() {} });
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]).toMatchObject({
+      kind: "table_row",
+      blockId: "rep",
+      row: { region: "West", month: "m1" },
+      repeat: { index: 2, value: "West" },
+    });
   });
 });
 

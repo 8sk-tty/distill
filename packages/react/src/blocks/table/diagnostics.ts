@@ -5,6 +5,7 @@
 import type { BlockNode } from "@8sk-tty/distill-schema";
 import { useContext, useEffect } from "react";
 import { RenderContext } from "../../renderer/context.ts";
+import { nodePathToDiagnosticPath } from "../../renderer/diagnostics.ts";
 import { InternalsContext } from "../../renderer/internals.ts";
 import type { RendererDiagnostic } from "../../types.ts";
 import { blockFieldPath } from "../diagnostic-path.ts";
@@ -17,10 +18,12 @@ export interface GroupDiagnosticsInput {
    * gives the field path alone; nobody is there to report to.
    */
   root: BlockNode | undefined;
+  /** The node path of a replica of a `repeat`, which is not a node of the document. */
+  replicaPath?: string | undefined;
   kind: "inline" | "ref" | "print";
   /** The block has a `groupBy`. */
   grouped: boolean;
-  /** Entries of `groupBy.subtotals` that no row has (empty while subtotals are hidden by a filter). */
+  /** Entries of `groupBy.subtotals` that no row has (empty while subtotals are hidden). */
   unmatched: readonly UnmatchedSubtotal[];
 }
 
@@ -32,9 +35,13 @@ export interface GroupDiagnosticsInput {
  * own kind.
  */
 export function groupDiagnostics(input: GroupDiagnosticsInput): RendererDiagnostic[] {
-  const { blockId, root, kind, grouped, unmatched } = input;
+  const { blockId, root, replicaPath, kind, grouped, unmatched } = input;
   const at = (...field: (string | number)[]) =>
-    root === undefined ? ["props", ...field] : blockFieldPath(root, blockId, "props", ...field);
+    replicaPath !== undefined
+      ? [...nodePathToDiagnosticPath(replicaPath), "props", ...field]
+      : root === undefined
+        ? ["props", ...field]
+        : blockFieldPath(root, blockId, "props", ...field);
   if (!grouped || kind === "print") return [];
   const out: RendererDiagnostic[] = [];
   if (kind === "ref")

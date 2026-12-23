@@ -2,26 +2,22 @@
 // dataset, with the subtotals the document wrote for it (the first cell names the group and, when the
 // subtotal has a value for the first column, shows it after the name). Fixed height, so it is a plain
 // virtual row.
-import { useContext } from "react";
-import { isDatasetFiltered } from "../../data/filtered.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
-import { RenderContext } from "../../renderer/context.ts";
 import type { Column, Formatters } from "../../types.ts";
 import type { GroupBySpec, HeadingEntry } from "./display-rows.ts";
 import { cellClass, CellText, frozenAttrs } from "./parts.tsx";
+import { useShowsWholeDataset } from "./whole-dataset.ts";
 
 /**
- * Whether the written subtotals may be shown: not while a filter changes the rows of the dataset (they
- * would no longer match), the same rule as the total row. Reads the context without requiring it.
+ * Whether the written subtotals may be shown: only with all the rows of the dataset (otherwise they
+ * would not match), the same rule as the total row.
  */
 export function useSubtotalsShown(
   groupBy: GroupBySpec | undefined,
   dataset: string | undefined,
 ): boolean {
-  const context = useContext(RenderContext);
-  if (groupBy?.subtotals === undefined || groupBy.subtotals.length === 0) return false;
-  const filtered = context !== null && dataset !== undefined && isDatasetFiltered(dataset, context);
-  return !filtered;
+  const whole = useShowsWholeDataset(dataset);
+  return whole && groupBy?.subtotals !== undefined && groupBy.subtotals.length > 0;
 }
 
 // "—": an empty header cell would have no name for a screen reader

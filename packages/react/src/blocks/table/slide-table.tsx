@@ -64,10 +64,12 @@ function Report({
             .unmatched,
     [loaded, columns, groupBy, showSubtotals],
   );
+  const replicaPath = useReplica()?.path;
   useReportDiagnostics(
     groupDiagnostics({
       blockId,
       root: context.document.root,
+      replicaPath,
       kind: isRef ? "ref" : "inline",
       grouped: true,
       unmatched,
