@@ -167,6 +167,86 @@ function InlineExport({
   );
 }
 
+/** The rows a `url` export waited for. */
+type Arrived = { data: InlineDatasetState; columns: readonly Column[] };
+
+/**
+ * The button of a `url` table on screen. One component for the loading and the loaded table, so that
+ * an export asked for while the rows load is kept: the file is made once they arrive.
+ */
+function UrlExport({
+  context,
+  block,
+  columns,
+  messages,
+  data,
+}: {
+  context: RenderContextValue;
+  block: TableBlockOf;
+  columns: readonly Column[];
+  messages: Messages;
+  data: InlineDatasetState | RefDatasetState;
+}) {
+  const rows = data.kind === "inline" ? data.rows : null;
+  const [waiting, setWaiting] = useState(false);
+  // A note is about the rows of one export: other rows clear it.
+  const [held, setHeld] = useState<{
+    rows: InlineDatasetState["rows"] | null;
+    outcome: "done" | "failed";
+    attempt: number;
+  } | null>(null);
+  const result = held !== null && held.rows === rows ? held : null;
+  if (held !== result) setHeld(result);
+
+  // Set while a click waits for the rows: the effect hands it what arrived (`null`: the load failed)
+  // with the columns drawn then, which a `transform` may have changed since the click.
+  const arrive = useRef<((arrived: Arrived | null) => void) | null>(null);
+  useEffect(() => {
+    if (data.kind === "inline") arrive.current?.({ data, columns });
+    else if (data.status === "error") arrive.current?.(null);
+  });
+
+  async function start() {
+    if (arrive.current !== null) return;
+    let arrived: Arrived | null = data.kind === "inline" ? { data, columns } : null;
+    if (data.kind === "ref" && data.status !== "error") {
+      setWaiting(true);
+      arrived = await new Promise<Arrived | null>((resolve) => (arrive.current = resolve));
+      arrive.current = null;
+      setWaiting(false);
+    }
+    const outcome =
+      arrived === null
+        ? "failed"
+        : exportInlineCsv({
+            build: () => csvFile({ block, ...arrived }),
+            save: download,
+            onError: csvExportReporter(context.emit, block.id),
+          });
+    const exported = arrived?.data.rows ?? null;
+    setHeld((previous) => ({ rows: exported, outcome, attempt: (previous?.attempt ?? 0) + 1 }));
+  }
+
+  return (
+    <ExportBar
+      block={block}
+      messages={messages}
+      note={
+        waiting
+          ? messages.csvExporting
+          : result === null
+            ? ""
+            : result.outcome === "done"
+              ? messages.csvExported
+              : messages.csvFailed
+      }
+      {...(result ? { noteKey: result.attempt } : {})}
+      busy={waiting}
+      onClick={() => void start()}
+    />
+  );
+}
+
 /** The button of a ref table, with what became of the last export next to it. */
 function RefExport({
   context,
@@ -317,6 +397,23 @@ export function TableToolbar({
   // The developer turns export on (`csvExport`); a document can only turn it off.
   if (context?.csvExport !== true || block.props?.csv === false || target !== "screen") {
     return null;
+  }
+  const source = block.dataset === undefined ? undefined : context.document.datasets[block.dataset];
+  if (
+    (data?.kind === "inline" || data?.kind === "ref") &&
+    source?.status === "ok" &&
+    source.dataset.type === "url"
+  ) {
+    return (
+      <UrlExport
+        key={block.dataset}
+        context={context}
+        block={block}
+        columns={columns}
+        messages={messages}
+        data={data}
+      />
+    );
   }
   if (data?.kind === "inline") {
     return (

@@ -244,3 +244,26 @@ describe("diagnostics", () => {
     expect(found?.severity).toBe("warning");
   });
 });
+
+describe("a slide table on a url dataset that failed", () => {
+  test("can be retried, so it has the live region a retry is announced in", async () => {
+    const view = await mount({
+      document: doc([{ id: "t", type: "table", title: "T", dataset: "api" }]),
+      mode: "slides",
+      readyTimeout: 100,
+      allowedUrls: ALLOWED,
+      urlHandler: async () => {
+        throw new Error("boom");
+      },
+    });
+    await sleep(150);
+    expect(view.text()).toContain(ERROR);
+    // The deck has live regions of its own: only the one in the table block counts.
+    const [block] = view.element.find((el) => el.getAttribute("data-distill-block") === "t");
+    const live = block?.find(
+      (el) =>
+        el.getAttribute("aria-live") === "polite" && el.getAttribute("class") === "ds:sr-only",
+    );
+    expect(live).toHaveLength(1);
+  });
+});

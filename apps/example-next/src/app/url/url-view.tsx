@@ -7,9 +7,10 @@ declare global {
   interface Window {
     /**
      * What the demo's e2e spec reads: the URLs `urlHandler` got and the reported codes. A spec that
-     * sets `hold` before the page loads keeps the call unanswered until that promise resolves.
+     * sets `hold` before the page loads keeps the call unanswered until that promise resolves, and
+     * `failures` is how many calls fail before one answers.
      */
-    __distillUrlDemo?: { urls: string[]; codes: string[]; hold?: Promise<void> };
+    __distillUrlDemo?: { urls: string[]; codes: string[]; hold?: Promise<void>; failures?: number };
   }
 }
 
@@ -19,7 +20,12 @@ const demo = () => (window.__distillUrlDemo ??= { urls: [], codes: [] });
 // The demo answers with fixed rows so that it runs without a network.
 const urlHandler = async ({ url }: UrlRequest): Promise<UrlResult> => {
   demo().urls.push(url);
-  await demo().hold;
+  const state = demo();
+  await state.hold;
+  if (state.failures) {
+    state.failures -= 1;
+    throw new Error("demo: this call fails");
+  }
   return {
     rows: [
       { region: "East", sales: 120 },
@@ -36,6 +42,7 @@ export function UrlView({ document }: { document: unknown }) {
       document={document}
       urlHandler={urlHandler}
       allowedUrls={allowedUrls}
+      csvExport
       onError={(event) => {
         if (event.kind === "diagnostics") {
           demo().codes.push(...event.diagnostics.map((d) => d.code));
