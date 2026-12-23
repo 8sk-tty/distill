@@ -1,5 +1,5 @@
 // Chart cross-filter and chart `onBlockClick` (design v1/m5.md 3.1, 3.3, 3.4) in a real browser.
-// Page: apps/playground/src/e2e/cross-filter.tsx.
+// Page: apps/playground/src/e2e/cross-filter.tsx; the last test opens the Playground itself.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -545,4 +545,16 @@ test.describe("touch at 375 px", () => {
     await page.touchscreen.tap(at.x, at.y);
     await expect.poll(() => clickedRow(page)).toMatchObject({ x: 500 });
   });
+});
+
+test("Playground: the url sample's generated rows match its filter, so a bar click filters", async ({
+  page,
+}) => {
+  await visit(page, "/?sample=clean/m5-url-dataset");
+  await expect(marks(page, "url-chart")).toHaveCount(12);
+  await expect(block(page, "url-inline").locator("tbody tr")).toHaveCount(5);
+  await mark(page, "url-chart", 0).click();
+  await expect(block(page, "url-inline").locator("tbody tr")).toHaveCount(2);
+  await expect(mark(page, "url-chart", 1)).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("renderer-diagnostic")).toHaveCount(0);
 });

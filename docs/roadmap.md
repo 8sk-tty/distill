@@ -65,10 +65,10 @@ v1.0 の時点で、レポート・ダッシュボード・スライドに必要
 
 ### M5: v0.5 操作とデータ
 - 完了条件:
-  - [ ] チャートクリックによるクロスフィルタ、条件付き表示（when）
-  - [ ] slots、onBlockClick
-  - [ ] RSC で先読みしたデータの受け渡し（initialData）、url データセット
-  - [ ] Playground で CSV を差し込める
+  - [x] チャートクリックによるクロスフィルタ、条件付き表示（when）
+  - [x] slots、onBlockClick
+  - [x] RSC で先読みしたデータの受け渡し（initialData）、url データセット
+  - [x] Playground で CSV を差し込める
 
 ### M6: v0.6 拡張
 - 完了条件:

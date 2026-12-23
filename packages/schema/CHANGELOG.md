@@ -1,5 +1,35 @@
 # @8sk-tty/distill-schema
 
+## 0.5.0
+
+### Minor Changes
+
+- v0.5。インタラクションとデータの受け渡しを足す。3 パッケージは固定グループで同じ 0.5.0 になる。
+  
+  0.4 から動きが変わること・受け付ける範囲が狭くなること。
+  
+  - `url` データセットは予約ではなくなり、厳格モードで検査する。0.4 の厳格モードを通っていた文書も落ちることがある（ADR 0002 D-8）: `url` が絶対の http(s) URL でない（小文字の `http://` / `https://`、2048 文字まで）か `columns` が無い、`x-` で始まらない未知のキー、知らない `format`、列のキーの重複・型に合わない `format`、宣言していない列・型の合わない列を指すブロック、`url` の列に合わないフィルタの指定。寛容な検証では警告になる
+  - スライドのテーブルは、`ref` データを画面で先に取るとき 1 回の要求で `print.maxRows` 行（500 行まで。超える分は続きのページ）を求める。0.4 までは 100 行だった。1 ページの件数に上限がある API をつないだ resolver は、0.4 で動いても 0.5 で失敗することがある
+  - `defineBlock` で作ったブロックは、データセット（`url` か `ref`）の読み込みが終わるか失敗するまで `data-distill-ready` を待たせる。`async` を指定せず、読み込み中に自分で `reportSettled` を呼ぶブロックは、その呼び出しの時点で確定する
+  - スライドで編集フォームに未保存の下書きがある間は、フィルタの変更（フィルタバーとチャートのクリック）を止める。`state` を渡して変える場合は止めない
+  - インラインの行にある `__proto__` という列の値を、黙って落とさなくなった
+  
+  足したもの。
+  
+  - チャートの `crossFilter`（クリックでフィルタに値を入れる）と `onBlockClick`
+  - 条件付き表示 `when`（非表示のブロックは、見出し番号・改ページ・目次・スライド・データの要求に数えない）
+  - `slots`: `blockHeader` / `blockLoading` / `blockEmpty` / `blockError` の差し替え
+  - サーバーで先に取ったデータを渡す `initialData` と `getInitialQueries`（schema パッケージ）
+  - `url` データセット: `urlHandler` と `allowedUrls`。ライブラリ自身は通信しない
+  - `PrintDatasetState.retry`（画面の `url` データセットの取得が失敗したときだけ）
+  - メッセージのキー `chartPrintNotLoaded` と `crossFilterApplied`
+  - 診断: schema に `cross_filter_invalid` / `when_invalid`、Renderer に `slot_error` / `initial_data_unused` / `url_not_allowed` / `url_handler_missing`
+  
+  動かすときに気をつけること。
+  
+  - `minRenderer: "0.5.0"` を、v0.5 の機能を使う文書に書くことを勧める。`distill validate` の助言は、v0.5 の機能を見ない
+  - `url` データセットは、`allowedUrls` に入れた URL だけを `urlHandler` に渡す。指定しなければ、どの URL も読まない
+
 ## 0.4.0
 
 ### Minor Changes
