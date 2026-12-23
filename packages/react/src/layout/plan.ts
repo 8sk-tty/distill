@@ -1,4 +1,4 @@
-import type { BlockNode } from "@8sk-tty/distill-schema";
+import type { BlockNode, FilterState } from "@8sk-tty/distill-schema";
 import { holdsPageBreak, isPageBreak, rendersNothing } from "../containers/switch-logic.ts";
 import type { EffectiveMode, SpanWidth } from "../internal/contracts.ts";
 import type { Tier } from "../types.ts";
@@ -48,17 +48,18 @@ const layoutOf = (node: BlockNode) => (node.status === "ok" ? node.block.layout 
 
 /**
  * The children a grid or a section body shows, in the order it shows them: those that render nothing
- * in this output at this tier (`rendersNothing`: hidden, or a container with nothing to show,
+ * in this output at this tier and filter state (`rendersNothing`: hidden, or a container with nothing to show,
  * recursively) are dropped, then the rest are put in `order` (`applyOrder`).
  */
 export function shownInOrder(
   nodes: readonly BlockNode[],
   mode: EffectiveMode,
   tier: Tier,
+  values?: FilterState,
 ): BlockNode[] {
   const isStatic = mode === "report" || tier === "print";
   return applyOrder(
-    nodes.filter((node) => !rendersNothing(node, mode, isStatic, tier)),
+    nodes.filter((node) => !rendersNothing(node, mode, isStatic, tier, values)),
     mode,
     tier,
   );
@@ -76,13 +77,14 @@ export function orderWithBreaks(
   nodes: readonly BlockNode[],
   mode: EffectiveMode,
   tier: Tier,
+  values?: FilterState,
 ): BlockNode[] {
   const isStatic = mode === "report" || tier === "print";
   // Slides need the breaks on screen too: the slide planner starts a new slide at each.
-  if (!isStatic && mode !== "slides") return shownInOrder(nodes, mode, tier);
-  const isShown = (node: BlockNode) => !rendersNothing(node, mode, isStatic, tier);
+  if (!isStatic && mode !== "slides") return shownInOrder(nodes, mode, tier, values);
+  const isShown = (node: BlockNode) => !rendersNothing(node, mode, isStatic, tier, values);
   return orderInPlace(nodes, isShown, mode, tier).filter(
-    (node) => isShown(node) || holdsPageBreak(node, mode, tier),
+    (node) => isShown(node) || holdsPageBreak(node, mode, tier, values),
   );
 }
 
@@ -102,9 +104,10 @@ export function planGrid(
   mode: EffectiveMode,
   tier: Tier,
   ownWidth?: SpanWidth,
+  values?: FilterState,
 ): GridPlan {
   const isFlow = isFlowLayout(mode, tier);
-  const shown = shownInOrder(nodes, mode, tier);
+  const shown = shownInOrder(nodes, mode, tier, values);
   if (isFlow) {
     if (ownWidth?.kind === "flow" && ownWidth.width === "half") {
       const cells = shown.map((node): GridCell<FlowWidth> => ({

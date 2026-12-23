@@ -25,11 +25,14 @@ import {
 } from "./parts.tsx";
 import { TotalBody, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
 import {
+  FocusHandOver,
   useHostScrollRows,
   useInnerScrollRows,
   useRangeRequest,
   type VirtualWindow,
 } from "./virtual-rows.ts";
+import { useRowActivation } from "./row-click.ts";
+import { useBlockClick } from "../../renderer/block-click.ts";
 
 // The header never leaves the view, but it sits inside the scroll padding, so focusing one of its
 // buttons would make the browser scroll to get it out: the padding goes while such a button has the
@@ -179,6 +182,7 @@ type EntryViewProps = Pick<
   | "allColumns"
   | "detail"
   | "domId"
+  | "blockId"
 >;
 
 /** One entry of the list: a group heading, a data row (loaded, failed or pending), or the open row's detail. */
@@ -194,6 +198,7 @@ function EntryView({
 }) {
   const { source, columns, format, messages, frozen, rowHeight, list, formats, groupBy, detail } =
     props;
+  const rowActivation = useRowActivation(props.blockId);
   const entry = list.at(entryIndex);
   const rowIndex = virtual ? entryIndex + 2 : undefined; // aria-rowindex: the header row is 1
   if (entry.kind === "heading")
@@ -227,6 +232,7 @@ function EntryView({
     const opened = detail?.openIndex === entry.dataIndex;
     return (
       <DataRow
+        activate={rowActivation?.(state.row, entry.dataIndex)}
         row={state.row}
         columns={columns}
         format={format}
@@ -367,47 +373,50 @@ function InnerScrollTable(props: LayoutProps) {
     initialHeight: maxHeight,
   });
   useRangeRequest(props, dataIndexesOf(list, win));
+  const clickable = useBlockClick() !== undefined;
   return (
-    <ScrollRegion
-      label={label}
-      className={regionClass(
-        `ds:relative ds:overflow-auto ${NO_TOP_PADDING_FOR_HEADER_FOCUS}`,
-        frozen,
-      )}
-      // Scrolling something into view (keyboard focus) must stop clear of what stays put: the
-      // sticky header, the pinned total row and the frozen columns.
-      style={{
-        maxHeight,
-        scrollPaddingTop: HEADER_HEIGHT_PX,
-        scrollPaddingBottom: total ? rowHeight : undefined,
-        scrollPaddingInlineStart: frozenWidthPx(columns, frozen),
-      }}
-      regionRef={scrollerRef}
-    >
-      <TableElement
-        columns={columns}
-        sort={sort}
-        onSort={(field) => setSort(nextSort(sort, field))}
-        sortByLabel={messages.sortBy}
-        sticky
-        rowCount={list.count + (total ? 1 : 0)}
-        frozen={frozen}
-      >
-        <VirtualBody win={win} {...props} />
-        {total && (
-          <TotalBody
-            totalRow={total}
-            columns={columns}
-            format={format}
-            messages={messages}
-            rowIndex={list.count + 2}
-            pinned
-            frozen={frozen}
-            rowHeight={rowHeight}
-          />
+    <FocusHandOver within={scrollerRef} enabled={clickable}>
+      <ScrollRegion
+        label={label}
+        className={regionClass(
+          `ds:relative ds:overflow-auto ${NO_TOP_PADDING_FOR_HEADER_FOCUS}`,
+          frozen,
         )}
-      </TableElement>
-    </ScrollRegion>
+        // Scrolling something into view (keyboard focus) must stop clear of what stays put: the
+        // sticky header, the pinned total row and the frozen columns.
+        style={{
+          maxHeight,
+          scrollPaddingTop: HEADER_HEIGHT_PX,
+          scrollPaddingBottom: total ? rowHeight : undefined,
+          scrollPaddingInlineStart: frozenWidthPx(columns, frozen),
+        }}
+        regionRef={scrollerRef}
+      >
+        <TableElement
+          columns={columns}
+          sort={sort}
+          onSort={(field) => setSort(nextSort(sort, field))}
+          sortByLabel={messages.sortBy}
+          sticky
+          rowCount={list.count + (total ? 1 : 0)}
+          frozen={frozen}
+        >
+          <VirtualBody win={win} {...props} />
+          {total && (
+            <TotalBody
+              totalRow={total}
+              columns={columns}
+              format={format}
+              messages={messages}
+              rowIndex={list.count + 2}
+              pinned
+              frozen={frozen}
+              rowHeight={rowHeight}
+            />
+          )}
+        </TableElement>
+      </ScrollRegion>
+    </FocusHandOver>
   );
 }
 
@@ -460,5 +469,10 @@ function ElementPagedTable(props: LayoutProps & { scrollElement: HTMLElement }) 
     scrollElement: props.scrollElement,
     bodyRef,
   });
-  return <PagedTable {...props} win={win} bodyRef={bodyRef} />;
+  const clickable = useBlockClick() !== undefined;
+  return (
+    <FocusHandOver within={bodyRef} enabled={clickable}>
+      <PagedTable {...props} win={win} bodyRef={bodyRef} />
+    </FocusHandOver>
+  );
 }

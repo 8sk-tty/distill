@@ -36,6 +36,8 @@ import { SlideGroupDiagnostics } from "./slide-table.tsx";
 import { sparklineOf } from "./sparkline/column.ts";
 import { TableToolbar } from "./toolbar.tsx";
 import { TotalBody, useShownTotalRow } from "./total.tsx";
+import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
+import { useRowActivation } from "./row-click.ts";
 
 type Props = Parameters<typeof Table>[0];
 
@@ -54,6 +56,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
     allColumns,
   );
   const ctx = useContext(RenderContext);
+  const rowActivation = useRowActivation(props.block.id);
   const document = ctx?.document;
   // The share of the slide the table is drawn in, from the document: the block's own span says too much for a
   // table in a nested grid on screen. Where the document does not say, the given span in whole columns (a
@@ -104,20 +107,29 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
       const retry = target === "screen" ? fullRetryOf(data) : undefined;
       return (
         <>
-          <Message>{messages.error}</Message>
-          {retry && <RetryButton onClick={retry}>{messages.retry}</RetryButton>}
+          <ErrorSlot retry={retry}>
+            <Message>{messages.error}</Message>
+            {retry && <RetryButton onClick={retry}>{messages.retry}</RetryButton>}
+          </ErrorSlot>
         </>
       );
     }
     if (state === "loading")
       return data.complete ? (
-        <div aria-busy="true">
-          <Skeleton height={120} />
-        </div>
+        <LoadingSlot>
+          <div aria-busy="true">
+            <Skeleton height={120} />
+          </div>
+        </LoadingSlot>
       ) : (
         <Message>{messages.printNotLoaded}</Message>
       );
-    if (state === "empty") return <Message>{messages.empty}</Message>;
+    if (state === "empty")
+      return (
+        <EmptySlot>
+          <Message>{messages.empty}</Message>
+        </EmptySlot>
+      );
     const getRow = (index: number) => {
       const row = data.rows[index];
       return row ? ({ state: "loaded", row } as const) : ({ state: "pending" } as const);
@@ -154,6 +166,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
                 );
               return (
                 <DataRow
+                  activate={rowActivation?.(row, entry.dataIndex)}
                   key={"r:" + entry.dataIndex}
                   row={row}
                   columns={columns}

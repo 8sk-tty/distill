@@ -92,9 +92,11 @@ export function RendererBody({ toc = true }: { toc?: boolean }) {
       {ctx.mode === "report" && ctx.target === "screen" && <ScreenToc />}
       {/* R3: the root is filtered too, so a hidden root never mounts a frame. */}
       {ctx.mode === "slides" ? (
-        <SlidesView nodes={visibleNodes([ctx.document.root], ctx.mode, ctx.tier)} />
+        <SlidesView
+          nodes={visibleNodes([ctx.document.root], ctx.mode, ctx.tier, ctx.state.filters)}
+        />
       ) : (
-        visibleNodes([ctx.document.root], ctx.mode, ctx.tier).map((n) => (
+        visibleNodes([ctx.document.root], ctx.mode, ctx.tier, ctx.state.filters).map((n) => (
           <BlockFrame key={n.path} node={n} width={rootWidth(ctx.mode, ctx.tier)} />
         ))
       )}

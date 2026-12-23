@@ -6,6 +6,7 @@ import { interpolate } from "../../i18n/index.ts";
 import { RenderContext, useRenderContext } from "../../renderer/context.ts";
 import { InternalsContext, useInternals } from "../../renderer/internals.ts";
 import { ReadinessProvider } from "../../ready/index.tsx";
+import { ThumbnailContext } from "../../ui/block-slots.tsx";
 import { SlidesDeckContext, useSlidesDeck } from "../context.ts";
 import { Slide, SLIDE_HEIGHT_PX, SLIDE_WIDTH_PX } from "../slide.tsx";
 import { slideTitle } from "../titles.ts";
@@ -59,7 +60,9 @@ function ThumbnailEnvironment({ children }: { children: ReactNode }): ReactNode 
     >
       <InternalsContext.Provider value={silent}>
         <RenderContext.Provider value={drawing}>
-          <SlidesDeckContext.Provider value={own}>{children}</SlidesDeckContext.Provider>
+          <SlidesDeckContext.Provider value={own}>
+            <ThumbnailContext.Provider value>{children}</ThumbnailContext.Provider>
+          </SlidesDeckContext.Provider>
         </RenderContext.Provider>
       </InternalsContext.Provider>
     </ReadinessProvider>

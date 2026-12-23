@@ -33,11 +33,17 @@ export interface LateFollow {
   asked: number;
 }
 
+/** The plan before `when` hid or showed blocks, and the slide of it the reader was on. */
+export interface ShownFollow {
+  before: readonly PlannedSlide[];
+  at: number;
+}
+
 /** The slide with the same block; of a split table, the part that has the row. */
 function followBlock(
   slides: readonly PlannedSlide[],
   drawn: number,
-  { path, start }: LateFollow,
+  { path, start }: Pick<LateFollow, "path" | "start">,
 ): number | undefined {
   const same = (withRow: boolean) => (slide: PlannedSlide) =>
     slide.items.some(
@@ -49,9 +55,31 @@ function followBlock(
 }
 
 /**
+ * The slide with the first block, from the reader's slide on in reading order, that the new plan
+ * still has. A slide without blocks (a title-only cover) is known by its section.
+ */
+function followSurvivor(
+  slides: readonly PlannedSlide[],
+  drawn: number,
+  { before, at }: ShownFollow,
+): number | undefined {
+  for (const { section, items } of before.slice(at)) {
+    if (items.length === 0 && section) {
+      const found = followSlide(slides, drawn, (slide) => slide.section?.path === section.path);
+      if (found !== undefined) return found;
+    }
+    for (const { node, table } of items) {
+      const found = followBlock(slides, drawn, { path: node.path, start: table?.start });
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+/**
  * The slide a new plan should move to. Neither follow moves a reader whose asked slide changed since
- * its trigger (a host that set its own slide wins). When both apply to one plan, the used switch wins
- * over the late settle: it is what the reader just did.
+ * its trigger (a host that set its own slide wins); for `shown` the caller leaves it out then. The
+ * used switch wins over the others: it is what the reader just did.
  */
 export function followTarget(
   slides: readonly PlannedSlide[],
@@ -59,8 +87,10 @@ export function followTarget(
   asked: number,
   used: UsedFollow | undefined,
   late: LateFollow | undefined,
+  shown?: ShownFollow,
 ): number | undefined {
   if (used && used.asked === asked) return followSlide(slides, drawn, holdsSwitch(used.path));
   if (late && late.asked === asked) return followBlock(slides, drawn, late);
+  if (shown) return followSurvivor(slides, drawn, shown);
   return undefined;
 }

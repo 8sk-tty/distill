@@ -20,6 +20,7 @@ function useTocItems(): TocItem[] {
     tier: ctx.tier,
     tocDepth: report.tocDepth ?? DEFAULT_DEPTH,
     switchState: ctx.state.switch,
+    filters: ctx.state.filters,
   });
 }
 

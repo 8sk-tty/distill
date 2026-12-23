@@ -29,6 +29,7 @@ export interface RevealContext {
 
 const NATIVELY_FOCUSABLE = "button, a[href], input, select, textarea, summary";
 const BLOCK = `[${ATTR.block}]`;
+const NAMED = "section[aria-label], aside[aria-label]";
 
 /**
  * The block's OWN heading: the one it draws for its title (a card title, a section heading). Those carry an
@@ -44,14 +45,25 @@ function ownHeading(element: HTMLElement): HTMLElement | undefined {
 }
 
 /**
+ * The element that carries this block's `aria-label` (a card or KPI section, a callout): what names a block
+ * whose header slot drew no heading (`useCustomHeader`). Never one of a nested block.
+ */
+function ownNamed(element: HTMLElement): HTMLElement | null {
+  for (const named of element.querySelectorAll<HTMLElement>(NAMED))
+    if (named.closest(BLOCK) === element) return named;
+  return null;
+}
+
+/**
  * Scroll the frame into view and focus its own heading: the section's toggle button when the heading holds
- * one (a collapsible section), else the heading, else the frame itself when the block has no heading.
+ * one (a collapsible section), else the heading; with no heading of its own, the element the block's
+ * `aria-label` is on, else the frame itself.
  */
 export function focusBlockElement(element: HTMLElement): void {
   const heading = ownHeading(element);
   const inner = heading?.querySelector<HTMLElement>(":scope > button");
-  const focusTarget = inner ?? heading ?? element;
-  // A heading or a plain frame is not focusable by itself: tabindex -1 lets a script focus it without
+  const focusTarget = inner ?? heading ?? ownNamed(element) ?? element;
+  // A heading, a named section or a plain frame is not focusable by itself: tabindex -1 lets a script focus it without
   // adding a tab stop. It is lent for this one focus only: it goes when focus leaves, so the block's markup
   // is as it was. An element that had a tabindex, or is natively focusable, is left as it is.
   if (!focusTarget.matches(NATIVELY_FOCUSABLE) && !focusTarget.hasAttribute("tabindex")) {
