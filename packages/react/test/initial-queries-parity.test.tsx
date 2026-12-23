@@ -128,7 +128,8 @@ const listed = (document: Doc, mode: Mode, state?: Partial<DistillState>) =>
     .sort();
 
 describe("every sample", () => {
-  // `clean/m6-repeat` and `clean/m6-repeat-ref` are skipped as pending until task RP draws a repeat.
+  // `clean/m6-repeat` and `clean/m6-repeat-ref` are skipped while the manifest calls them pending
+  // (slides does not draw a repeat yet).
   const samples = Object.entries(manifest)
     .filter(([category]) => category !== "props")
     .flatMap(([category, entries]) => Object.keys(entries).map((name) => `${category}/${name}`))
@@ -342,6 +343,56 @@ describe("`when`", () => {
         // A report and a slides deck open every section and have their own switch rules
         if (mode === "dashboard")
           expect(got.map((key) => (JSON.parse(key) as string[])[0])).toEqual(onDashboard);
+        expect(got).toEqual(listed(document, mode, state));
+      });
+    }
+  }
+});
+
+// A repeat asks once per replica (m6.md 3.2). Slides are not covered here.
+describe("a ref repeat", () => {
+  const document = {
+    version: "1",
+    meta: { title: "Repeat" },
+    datasets: { a: orders("a") },
+    filters: [
+      {
+        id: "one",
+        type: "select",
+        options: ["x", "y"],
+        defaultValue: "x",
+        bindings: [{ dataset: "a", field: second.key }],
+      },
+    ],
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        {
+          id: "rep",
+          type: "repeat",
+          dataset: "a",
+          props: {
+            by: first.key,
+            values: ["p", "q", "r"],
+            max: 2,
+            template: { id: "t", type: "table", print: { maxRows: 7 }, props: {} },
+          },
+        },
+      ],
+    },
+  };
+  const sorted: Partial<DistillState> = {
+    repeat: { rep: { "2": { sort: [{ field: second.key, dir: "desc" }] } } },
+  };
+  for (const mode of ["dashboard", "report"] as const) {
+    for (const [name, state] of [
+      ["no state", undefined],
+      ["one replica sorted", sorted],
+    ] as const) {
+      test(`${mode}, ${name}`, async () => {
+        const got = await rendered(document, mode, state);
+        expect(got).toHaveLength(2);
         expect(got).toEqual(listed(document, mode, state));
       });
     }

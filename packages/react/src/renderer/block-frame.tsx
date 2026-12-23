@@ -54,10 +54,17 @@ import {
 import { createStatusMirror } from "./settle-status.ts";
 import { hiddenSeriesOf } from "./state.ts";
 
+/** The block the host's slots are told: a replica's own id is internal, so they get the repeat's. */
+const toldToSlots = <B extends { id: string }>(
+  block: B,
+  replica: { repeatId: string } | undefined,
+) => (replica ? { ...block, id: replica.repeatId } : block);
+
 export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth }) {
   const ctx = useRenderContext();
   const internals = useInternals();
   const messages = ctx.messages;
+  const replica = useReplica();
   const chart = useChartFrame(node.status === "ok" ? node.block : undefined, node.path);
   if (node.status === "invalid") {
     return (
@@ -88,7 +95,7 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
           ctx.emit({ kind: "render", blockId: node.block.id, error });
       }}
       fallback={
-        <FailedBlockContext.Provider value={node.block}>
+        <FailedBlockContext.Provider value={toldToSlots(node.block, replica)}>
           <BreakTarget path={node.path} blockId={node.block.id}>
             <SettlingFallback
               settleKey={node.path}
@@ -139,10 +146,11 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   const supports = useChartSupports();
   const urlAccess = useContext(UrlAccessContext);
   const thumbnail = useContext(ThumbnailContext);
+  const told = toldToSlots(b, useReplica());
   const fb = nodeFallback(ctx.document, node, ctx.registry.custom, supports);
   if (fb?.kind === "unsupported")
     return (
-      <FailedBlockContext.Provider value={b}>
+      <FailedBlockContext.Provider value={told}>
         <BreakTarget path={node.path} blockId={b.id}>
           <Fallback
             kind="unsupported"
@@ -155,7 +163,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
     );
   if (fb?.kind === "data-error") {
     return (
-      <FailedBlockContext.Provider value={b}>
+      <FailedBlockContext.Provider value={told}>
         <BreakTarget path={node.path} blockId={b.id}>
           <SettlingFallback
             settleKey={node.path}
@@ -178,7 +186,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   if (missing) {
     // A thumbnail takes the resolvers away on purpose: nothing failed, so no `blockError`.
     return (
-      <FailedBlockContext.Provider value={thumbnail ? undefined : b}>
+      <FailedBlockContext.Provider value={thumbnail ? undefined : told}>
         <BreakTarget path={node.path} blockId={b.id}>
           <SettlingFallback
             settleKey={node.path}
@@ -203,7 +211,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
   });
   if (unavailable) {
     return (
-      <FailedBlockContext.Provider value={b}>
+      <FailedBlockContext.Provider value={told}>
         <BreakTarget path={node.path} blockId={b.id}>
           <SettlingFallback
             settleKey={node.path}
@@ -354,6 +362,8 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
       <Repeat
         node={node}
         width={width}
+        // set on slides, for one part of a repeat that is divided over several
+        range={slide?.rows}
         renderReplica={(n, w) => <BlockFrame key={n.path} node={n} width={w} />}
       />
     );
@@ -365,7 +375,8 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     const C = ctx.registry.custom.get(b.name)?.component;
     content = C ? (
       <BlockEnvironmentContext.Provider value={null}>
-        {<C {...props} />}
+        {/* A replica's own id is internal: the host's component gets the repeat's. */}
+        <C {...props} block={replica ? { ...props.block, id: replica.repeatId } : props.block} />
       </BlockEnvironmentContext.Provider>
     ) : null;
   } else if (isLeafBlockType(b.type)) {
@@ -388,7 +399,9 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     b.type === "custom" ? (
       content
     ) : (
-      <BlockSourceContext.Provider value={isLeafBlockType(b.type) ? b : undefined}>
+      <BlockSourceContext.Provider
+        value={isLeafBlockType(b.type) ? toldToSlots(b, replica) : undefined}
+      >
         <BlockEnvironmentContext.Provider value={env}>{content}</BlockEnvironmentContext.Provider>
       </BlockSourceContext.Provider>
     );
