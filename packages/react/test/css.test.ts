@@ -698,6 +698,38 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
     }
     console.log(`contrast ratios:\n  ${rows.join("\n  ")}`);
   });
+
+  // S22 (docs/design/v1/m8.md 3.5): the pairs the test above and the preset tests do not cover. The print tree
+  // pins the light values (the print tests below), so light is the printed answer too.
+  test("S22: notes, links, sentiment, focus ring and field borders keep their ratio in light and dark", () => {
+    const a = analyze(css);
+    const failed: string[] = [];
+    const rows: string[] = [];
+    for (const [scheme, block] of [
+      ["light", findRule(a, [".ds-root"])],
+      ["dark", findRule(a, DARK_SELECTORS)],
+    ] as const) {
+      const c = (x: string) => defaultOf(block.decls.get(`--ds-${x}`)!);
+      const pairs: [string, string, number][] = [
+        ["muted-fg", "card", 4.5], // M3 notes and sources, axis text
+        ["primary", "bg", 4.5], // link text
+        ["primary", "card", 4.5],
+        ["positive", "bg", 4.5],
+        ["negative", "bg", 4.5],
+        ["fg", "muted", 4.5],
+        ["ring", "muted", 3],
+        ["muted-fg", "bg", 3], // the edge of a text field or a select
+        ["muted-fg", "card", 3],
+      ];
+      for (const [f, b, min] of pairs) {
+        const ratio = contrast(c(f), c(b));
+        rows.push(`${scheme}  ${f} on ${b}  ${ratio.toFixed(2)} (>= ${min})`);
+        if (ratio < min) failed.push(rows.at(-1)!);
+      }
+    }
+    console.log(`S22 ratios:\n  ${rows.join("\n  ")}`);
+    expect(failed).toEqual([]);
+  });
 });
 
 // ---------------------------------------------------------------------------
