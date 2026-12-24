@@ -26,6 +26,34 @@
     margin: 12mm;
   }
 
+  /* Spacing and type of the print tree (m7.md 3.3): one fixed set of sizes, whatever `density` is and whatever the
+     host sets in --distill-* (this layer also beats the .ds-root[data-ds-density="compact"] rule of the theme layer).
+     In every medium, not only under print: a `target="print"` mount on screen and the page preview (preview.css) have
+     the same fixed print chart widths, so they need the same spacing. Print trees only: Ctrl+P prints a normal screen
+     root as it is (ADR 0003). The second selector keeps a `.ds-root` that a custom block renders in the tree from
+     going back to the screen values; on a slide the slide's values stay (theme.css). Spacing is in mm so a page does
+     not depend on the screen; type is the v0.6 size, and `initial` means that each place uses its own fallback. */
+  .ds-root[data-distill-target="print"],
+  .ds-root[data-distill-target="print"]
+    .ds-root:not(:is([data-distill-slide], [data-distill-slide-stage]) .ds-root) {
+    --ds-space-unit: 1mm;
+    --ds-card-padding: 3mm;
+    --ds-grid-gap: 4mm;
+    --ds-h2-size: 1.25rem;
+    --ds-h3-size: 1.125rem;
+    --ds-h4-size: 1rem;
+    --ds-kpi-value-size: 1.25rem;
+    --ds-font-size: initial;
+    --ds-line-height: initial;
+    --ds-heading-line-height: initial;
+  }
+
+  /* The text of the print tree does not follow the font size around it: the button print copy sits under <body>, the
+     preview's copy under the screen root, which may carry a host's --distill-font-size. A nested root inherits. */
+  .ds-root[data-distill-target="print"] {
+    font-size: 1rem;
+  }
+
   @media print {
     /* ---- The Distill print tree ------------------------------------------------------------------- */
     /* The named page only on the marker path (button print, direct `target="print"`): there the print tree IS
@@ -119,24 +147,6 @@
         "Apple Color Emoji",
         "Segoe UI Emoji"
       ) !important;
-    }
-
-    /* Spacing and type tokens under print (m7.md 3.3): one fixed set of sizes, whatever `density` is and whatever the
-       host sets in --distill-* (this layer also beats the .ds-root[data-ds-density="compact"] rule of the theme layer).
-       Print tree only, like the light-theme reset above: Ctrl+P prints a normal screen root as it is (ADR 0003).
-       Spacing is in mm so a page does not depend on the screen; type is the v0.6 size, and `initial` means that each
-       place uses its own fallback. */
-    .ds-root[data-distill-target="print"] {
-      --ds-space-unit: 1mm;
-      --ds-card-padding: 3mm;
-      --ds-grid-gap: 4mm;
-      --ds-h2-size: 1.25rem;
-      --ds-h3-size: 1.125rem;
-      --ds-h4-size: 1rem;
-      --ds-kpi-value-size: 1.25rem;
-      --ds-font-size: initial;
-      --ds-line-height: initial;
-      --ds-heading-line-height: initial;
     }
 
     /* Page breaks (ADR 0002 D-4). `containers/section-breaks.ts` decides where; these rules only obey. */

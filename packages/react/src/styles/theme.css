@@ -307,23 +307,24 @@
 }
 
 /* Slides are laid out on a fixed stage and scaled, and measured there to decide where to split: their spacing and
-   type never follow the density, a host's --distill-* or the host's font size (design m7.md 3.3), so a deck splits
-   the same everywhere. In distill.base, after the theme layer, so that it also beats the compact rule; the second
+   type never follow the density, a host's --distill-* or the font size around the renderer (design m7.md 3.3). Like
+   v0.6 they are in rem (the grid gap, a constant then, in px), so a slide scales as a whole with the root (`html`)
+   font size, and screen and print agree. In distill.base, after the theme layer, so that it also beats the compact rule; the second
    selector keeps a `.ds-root` that a custom block puts on a slide from going back to the screen values. */
 @layer distill.base {
   .ds-root :is([data-distill-slide], [data-distill-slide-stage]),
   .ds-root :is([data-distill-slide], [data-distill-slide-stage]) .ds-root {
-    --ds-space-unit: 4px;
-    --ds-card-padding: 16px;
+    --ds-space-unit: 0.25rem;
+    --ds-card-padding: 1rem;
     --ds-grid-gap: 16px;
-    --ds-h2-size: 20px;
-    --ds-h3-size: 18px;
-    --ds-h4-size: 16px;
-    --ds-kpi-value-size: 20px;
-    --ds-font-size: 16px;
+    --ds-h2-size: 1.25rem;
+    --ds-h3-size: 1.125rem;
+    --ds-h4-size: 1rem;
+    --ds-kpi-value-size: 1.25rem;
+    --ds-font-size: 1rem;
     --ds-line-height: initial;
     --ds-heading-line-height: initial;
-    font-size: 16px;
+    font-size: 1rem;
     line-height: 1.5;
   }
 }

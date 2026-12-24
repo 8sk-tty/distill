@@ -80,11 +80,11 @@ test.describe("density", () => {
     expect(await size()).toBe(before);
   });
 
-  test("print ignores density: the comfortable values", async ({ page }) => {
+  test("print ignores density: the fixed print values", async ({ page }) => {
     await open(page, "clean/kpi-dashboard", "compact", "print");
     await expect(page.locator(ROOT)).toHaveAttribute("data-ds-density", "comfortable");
-    expect(await rootVar(page, "--ds-card-padding")).toBe("16px");
-    expect(await rootVar(page, "--ds-grid-gap")).toBe("16px");
+    expect(await rootVar(page, "--ds-card-padding")).toBe("3mm");
+    expect(await rootVar(page, "--ds-grid-gap")).toBe("4mm");
   });
 });
 

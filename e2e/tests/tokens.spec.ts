@@ -45,7 +45,10 @@ const DOC = {
             type: "section",
             title: "Level three",
             children: [
-              md("md", "# MD one\n\n## MD two\n\n### MD three\n\nBody text", "Card title"),
+              {
+                ...md("md", "# MD one\n\n## MD two\n\n### MD three\n\nBody text", "Card title"),
+                description: "Card description",
+              },
               {
                 id: "kpi",
                 type: "kpi_grid",
@@ -79,15 +82,26 @@ const PRINT = '.ds-root[data-distill-target="print"]';
 const MM = 96 / 25.4;
 
 interface Open {
-  mode?: "dashboard" | "slides";
+  mode?: "dashboard" | "report" | "slides";
   density?: "compact";
   css?: string;
   print?: boolean;
+  target?: "print";
+  preview?: boolean;
 }
 
-async function open(page: Page, { mode = "dashboard", density, css, print }: Open = {}) {
+async function open(
+  page: Page,
+  { mode = "dashboard", density, css, print, target, preview }: Open = {},
+) {
   await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
-  const query = new URLSearchParams({ docUrl: DOC_PATH, mode, ...(density && { density }) });
+  const query = new URLSearchParams({
+    docUrl: DOC_PATH,
+    mode,
+    ...(density && { density }),
+    ...(target && { target }),
+    ...(preview && { pagePreview: "1" }),
+  });
   await page.goto(`/e2e.html?${query}`);
   await expect(page.locator(SCREEN).first()).toHaveAttribute("data-distill-ready", "true");
   if (css) await page.addStyleTag({ content: css });
@@ -302,5 +316,153 @@ test("a nested .ds-root on a slide keeps the slide's sizes", async ({ page }) =>
       const s = getComputedStyle(root);
       return [s.getPropertyValue("--ds-card-padding"), s.getPropertyValue("--ds-grid-gap")];
     });
-  expect(inner).toEqual(["16px", "16px"]);
+  expect(inner).toEqual(["1rem", "16px"]);
+});
+
+const PREVIEW = "[data-distill-preview-content]";
+const PREVIEW_ROOT = `${PREVIEW} ${PRINT}`;
+
+/** Font size of the print root, and font of its body text. */
+const rootAndBody = (page: Page, root: string) =>
+  page
+    .locator(root)
+    .first()
+    .evaluate((el) => {
+      const body = [...el.querySelectorAll("p")].find((p) => p.textContent === "Body text");
+      if (!body) throw new Error("no body text");
+      const s = getComputedStyle(body);
+      return [getComputedStyle(el).fontSize, `${s.fontSize}/${s.lineHeight}`];
+    });
+
+test("the print root's text is 1rem in the preview, under Ctrl+P and as target=print", async ({
+  page,
+}) => {
+  const css =
+    ":root { --distill-font-size: 20px; --distill-line-height: 2 } body { font-size: 20px }";
+  const expected = ["16px", "16px/26px"];
+  await open(page, { mode: "report", preview: true, css });
+  await expect(page.locator(PREVIEW_ROOT)).toBeAttached();
+  expect(await rootAndBody(page, PREVIEW_ROOT)).toEqual(expected);
+  await open(page, { mode: "report", css, print: true });
+  expect(await rootAndBody(page, PRINT)).toEqual(expected);
+  await page.emulateMedia({ media: "screen" });
+  await open(page, { mode: "report", css, target: "print" });
+  expect(await rootAndBody(page, PRINT)).toEqual(expected);
+});
+
+test("the preview's cover is 1rem too", async ({ page }) => {
+  await page.goto("/e2e.html?sample=clean/m4-page-cover&mode=report&pagePreview=1");
+  await expect(page.locator(SCREEN).first()).toHaveAttribute("data-distill-ready", "true");
+  await page.addStyleTag({ content: ":root { --distill-font-size: 20px }" });
+  const roots = page.locator(`${PREVIEW} .ds-root`);
+  await expect(roots).toHaveCount(2);
+  expect(await roots.evaluateAll((all) => all.map((e) => getComputedStyle(e).fontSize))).toEqual([
+    "16px",
+    "16px",
+  ]);
+});
+
+/** Card title and description sizes, and the side padding, of the titled card on a slide under `scope`. */
+const slideCard = (page: Page, scope: string) =>
+  page
+    .locator(`${scope} [data-distill-slide] [data-distill-block="md"] [data-ds-card]`)
+    .first()
+    .evaluate((el) => {
+      const size = (text: string) => {
+        const found = [...el.querySelectorAll("*")].find(
+          (e) => e.children.length === 0 && e.textContent === text,
+        );
+        if (!found) throw new Error(`no ${text}`);
+        return parseFloat(getComputedStyle(found).fontSize);
+      };
+      return {
+        title: size("Card title"),
+        description: size("Card description"),
+        padding: getComputedStyle(el).paddingLeft,
+      };
+    });
+
+test("slides scale as a whole with the root font size, on screen and in print", async ({
+  page,
+}) => {
+  await open(page, { mode: "slides" });
+  const at16 = await slideCard(page, SCREEN);
+  const css = "html { font-size: 20px }";
+  await open(page, { mode: "slides", css });
+  const at20 = await slideCard(page, SCREEN);
+  expect(at20.title / at20.description).toBeCloseTo(at16.title / at16.description, 5);
+  expect(at20.padding).toBe("20px");
+  await open(page, { mode: "slides", css, print: true });
+  expect(await slideCard(page, PRINT)).toEqual(at20);
+});
+
+test("target=print on screen has the print spacing, whatever the host sets", async ({ page }) => {
+  await open(page, { target: "print", css: ":root { --distill-grid-gap: 40px }" });
+  near((await sizes(page, PRINT)).space, spacing(3 * MM, 4 * MM, 0));
+});
+
+test("target=print on screen: a half-width chart stays inside its column", async ({ page }) => {
+  await page.setViewportSize({ width: 719, height: 900 });
+  await page.goto("/e2e.html?sample=clean/m4-page-half-width&mode=report&target=print");
+  await expect(page.locator(SCREEN).first()).toHaveAttribute("data-distill-ready", "true");
+  await page.addStyleTag({ content: ":root { --distill-grid-gap: 40px }" });
+  await expect(page.locator(`${PRINT} svg.recharts-surface`).first()).toBeVisible();
+  const charts = await page.locator(PRINT).evaluate((root) =>
+    [...root.querySelectorAll("svg.recharts-surface")]
+      .filter((svg) => svg.getBoundingClientRect().width > 100)
+      .map((svg) => {
+        let cell: Element = svg;
+        while (cell.parentElement && getComputedStyle(cell.parentElement).display !== "grid")
+          cell = cell.parentElement;
+        const c = cell.getBoundingClientRect();
+        return {
+          over: svg.getBoundingClientRect().right - c.right,
+          half: c.width < root.getBoundingClientRect().width * 0.6,
+          gap: getComputedStyle(cell.parentElement!).columnGap,
+        };
+      }),
+  );
+  const half = charts.filter((c) => c.half);
+  expect(half.length).toBeGreaterThan(0);
+  for (const c of half) {
+    expect(c.over).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(parseFloat(c.gap) - 4 * MM)).toBeLessThan(0.05);
+  }
+});
+
+/** The tokens and font size of a `.ds-root` that a custom block renders inside 13px text under `selector`. */
+const nestedRoot = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      const wrapper = el.appendChild(document.createElement("div"));
+      wrapper.style.fontSize = "13px";
+      const root = wrapper.appendChild(document.createElement("div"));
+      root.className = "ds-root";
+      const s = getComputedStyle(root);
+      return [
+        s.getPropertyValue("--ds-card-padding"),
+        s.getPropertyValue("--ds-h2-size"),
+        s.fontSize,
+      ];
+    });
+
+const NESTED_HOST = ":root { --distill-card-padding: 40px; --distill-h2-size: 30px }";
+
+test("a nested .ds-root keeps the print values in the print tree and the preview", async ({
+  page,
+}) => {
+  const expected = ["3mm", "1.25rem", "13px"];
+  await open(page, { mode: "report", css: NESTED_HOST, print: true });
+  expect(await nestedRoot(page, `${PRINT} [data-ds-card]`)).toEqual(expected);
+  await page.emulateMedia({ media: "screen" });
+  await open(page, { mode: "report", css: NESTED_HOST, preview: true });
+  expect(await nestedRoot(page, `${PREVIEW_ROOT} [data-ds-card]`)).toEqual(expected);
+});
+
+test("a nested .ds-root on a printed slide keeps the slide's sizes", async ({ page }) => {
+  await open(page, { mode: "slides", css: NESTED_HOST, print: true });
+  const [padding, h2] = await nestedRoot(page, `${PRINT} [data-distill-slide="0"]`);
+  expect([padding, h2]).toEqual(["1rem", "1.25rem"]);
 });

@@ -1198,12 +1198,13 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
     "--ds-heading-line-height",
   ];
 
-  test("print: fixed values on the print tree only, with no --distill-* in them", () => {
+  test("print: fixed values on the print tree in every medium, with no --distill-* in them", () => {
     const values = ["1mm", "3mm", "4mm", "1.25rem", "1.125rem", "1rem", "1.25rem"];
     const unset = ["initial", "initial", "initial"];
     TOKENS.forEach((token, i) =>
-      expect(decl(PRINT_ROOT, token, true), token).toEqual([[...values, ...unset][i]!]),
+      expect(decl(PRINT_ROOT, token), token).toEqual([[...values, ...unset][i]!]),
     );
+    expect(decl(PRINT_ROOT, "font-size")).toEqual(["1rem"]);
   });
 
   test("print: no token is declared for a screen root (Ctrl+P prints a normal .ds-root as it is, ADR 0003)", () => {
@@ -1217,14 +1218,15 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
   test("slides: fixed sizes on the slide and the measure stage, with no --distill-* in them", () => {
     const rules = all().filter(
       (r) =>
-        r.selectors.some((x) => x.includes("data-distill-slide")) && r.decls.has("--ds-grid-gap"),
+        r.selectors.some((x) => x.startsWith(".ds-root:is([data-distill-slide]")) &&
+        r.decls.has("--ds-grid-gap"),
     );
     expect(rules.length).toBe(1);
-    const values = ["4px", "16px", "16px", "20px", "18px", "16px", "20px"];
+    const values = [".25rem", "1rem", "16px", "1.25rem", "1.125rem", "1rem", "1.25rem"];
     TOKENS.slice(0, 7).forEach((token, i) => expect(rules[0]!.decls.get(token)).toBe(values[i]!));
     expect(rules[0]!.decls.get("--ds-line-height")).toBe("initial");
     expect(rules[0]!.decls.get("--ds-heading-line-height")).toBe("initial");
-    expect(rules[0]!.decls.get("font-size")).toBe("16px");
+    expect(rules[0]!.decls.get("font-size")).toBe("1rem");
     expect(rules[0]!.decls.get("line-height")).toBe("1.5");
     expect([...rules[0]!.decls.values()].join()).not.toContain("--distill-");
     for (const sel of rules[0]!.selectors) expect(sel.startsWith(".ds-root")).toBe(true);
