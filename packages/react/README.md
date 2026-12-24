@@ -81,6 +81,7 @@ export function Report({ document }: { document: unknown }) {
 | `initialData` | `InitialData` | 省略可 | v0.5。サーバーで先に取った `ref` の行（[データ](#データ-initialdata-と-url)） |
 | `urlHandler` | `(request: UrlRequest) => Promise<UrlResult>` | 省略可 | v0.5。`url` のデータセットを取得する |
 | `allowedUrls` | `readonly string[]` | `[]` | v0.5。`url` を許可する接頭辞。空なら全部拒否する |
+| `limits` | `Partial<DistillLimits>` | 省略可 | v0.9。文書の大きさの上限。書いた項目だけ既定を置き換える（[大きさの上限](#大きさの上限limits)） |
 
 描画の完了は、ルート要素の `data-distill-ready="true"` と `onReady` で分かる（自動 PDF はこれを待つ）。
 
@@ -601,6 +602,7 @@ const initialData: InitialData = await Promise.all(
 - `ref` の `repeat` は、複製ごとに 1 件の問い合わせになる（v0.6。`state.repeat` の並び順を使う）
 - **サーバーの resolver も、誰に何を見せるかを必ず判定する**。行は HTML に埋め込まれてブラウザに届く
 - 最初の画面は広い画面とみなす。狭い画面で出ないブロックの分も取りに行くことになり、使わなかった組は `initial_data_unused`（開発時だけ）になる
+- Renderer に `limits` を渡すなら、`getInitialQueries` にも同じ `limits` を渡す（使えるフィルタの判定が揃う。v0.9）
 - 500 行を超える問い合わせは、最初のページだけを返す。残りはクライアントが取りに行く
 - `state.filters` を制御する Renderer は、`defaultValue` を持つフィルタを省くと値なしになる。`getInitialQueries` は省いた id に `defaultValue` を使うので、問い合わせが合わないことがある。外したフィルタは、空の値（`""`・`[]`・`{}`）を明示して渡す
 - `ref` の number 列と url の string 列の両方に結びついた `select` は、値を文字列として比べる
@@ -641,15 +643,15 @@ export function Report({ document }: { document: unknown }) {
 - 次の URL は拒否する（`url_not_allowed`）: `http(s)` 以外、ユーザー情報を含む、ホスト名の末尾が `.`、ホスト名に英数字・`_`・`.`・`-`・IPv6 の角括弧以外の文字がある、**パスに `%2f` / `%5c` を含む、パスに `|` / `%7c` を含む**（解析がブラウザごとに違う形）
 - `urlHandler` が渡す URL は正規化した `href`。`urlHandler` が無いと `url_handler_missing`。どちらもそのデータセットを参照するブロックは代替表示
 - 呼ぶのはデータセットごとに 1 回で、同じデータセットのブロックは結果を分け合う。`purpose` は `"screen"` か `"print"`（印刷を最初に描くとき）。印刷と CSV の書き出しは取り直さず、同じ結果を使う。一度も読み込んでいない `url` の書き出しは失敗する
-- 返した行は inline と同じに扱う（型の検査、画面でのフィルタと並び替え、上限なしの CSV）
+- 返した行は inline と同じに扱う（型の検査、画面でのフィルタと並び替え、CSV。大きさの上限も同じ）
 - 取得に失敗したチャートと表には画面で「再試行」が出る（印刷とサムネイルには出ない。拒否された URL には出ない）。まだ読み込めていない `url` は、印刷に「読み込まれていない」の注記が出る。スライドの一覧のサムネイルは取得を始めない
 
 ## CSV の書き出し
 
 `<DistillRenderer csvExport />` のときだけ、表の上に書き出しのボタンが出る（既定は出ない）。文書の表の `props.csv: false` はその表だけ止める。文書だけで書き出しを有効にすることはできない。ボタンは画面だけで、印刷には出ない。
 
-- **inline のデータセット**: 文書にある全行を書き出す（上限なし）
-- **`url` のデータセット**: 画面が読み込んだ行を書き出す（上限なし、取り直さない）。読み込んでいなければ書き出しは失敗する
+- **inline のデータセット**: 使っている行をすべて書き出す。書き出しだけの上限は無い。[大きさの上限](#大きさの上限limits)で切った行は、画面と同じく含まない（ファイルに注記は入らない）
+- **`url` のデータセット**: 画面が読み込んだ行を書き出す（inline と同じ扱い。取り直さない）。読み込んでいなければ書き出しは失敗する
 - **`ref` のデータセット**: resolver を `purpose: "export"` で呼び、全ページを 0 ページ目から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。resolver の失敗の原因は `kind: "resolver"` で `onError` に届く。行を集めた後にファイルの組み立てや保存（ダウンロードの開始）が失敗したとき（例: sandbox 付きの iframe がダウンロードを止める）、行をそもそも頼めなかったとき（例: データセットに出せる行が無い）も、表は残り、画面には「失敗した」と出て、原因は `kind: "export"` で `onError` に届く（`blockId` は表のブロック。`kind: "render"` はブロックの描画の失敗だけ）。inline の表も同じ: ファイルの組み立てや保存が失敗したら、表は残り、画面には「失敗した」と出て（`onError` を渡していなくても出る。並べ替え・絞り込み・データが変わると消え、続けて失敗したらもう一度読み上げられる）、原因は `kind: "export"` で届く
 - **中身**: 表示している列を、今の並び順とフィルタで書き出す。値は整形しない（日付は ISO、数値はそのまま、欠損と列の型に合わない値は空）。合計行は含めない。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。ファイル名はブロックの `title`（無ければ `id`）＋ `.csv`
 - **数式の無効化**: 見出しとセルのどちらも、`=` `+` `-` `@`（全角・小字形を含む）、`−`（U+2212）、タブ・CR・LF のどれかで始まる文字列には、先頭に `'` を足す（数値には足さない）
@@ -782,6 +784,62 @@ v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minR
   - 1 つのトップレベル section に、入れ物（`grid` / `section`）・`page_break`・空の section を除いたブロック 16（markdown 6・チャート 5・表 3・KPI 1・insight 1。入れ子の section の中の 4 つを含む）を置き、印刷で 3 ページ以上になるサンプル（`samples/clean/section-print-many.json`。1 ページより高い表と、半分幅 2 つの組、入れ子の section、空の section を含む）を、`target="print"`、`useDistillPrint` の印刷ボタン、Ctrl+P（`page.pdf()`。ホスト側に A4・余白 12mm の `@page` を宣言）の 3 経路で確かめている（`e2e/tests/pages.spec.ts`）。確かめたのは次の点: 3 ページ以上で空白のページがないこと、見出しの下に、次のブロックの題だけでなく本文の行が同じページにあること（ページの末尾に取り残されないこと）、48 行の表が 2 ページ以上にまたがって全行が 1 回ずつ出て、行のあるページごとに最初の行の直前に見出し行が出ること、22 段落の markdown が 2 ページ以上にまたがって 1 回ずつ出ること、半分幅 2 つが同じページの同じ行に並ぶこと、空の section の題が出ないこと、ページごとの文字が 3 経路で同じこと（チャートの中身を除く）。さらに `target="print"` の経路で、先頭に 0〜24 行の文字を足して組と見出しがページの境目に来る位置を動かし、どの位置でも組が分かれず見出しが取り残されないことを確かめている。入れ子の section の見出しは、このサンプルでは直前のブロックの末尾と同じページの途中に置かれる（3 経路で確認）。ただし、見出しと入れ子の先頭が直前のブロックの下に収まらなければ、見出しは次のページへ移る（上の位置を動かす確認でこれが起きる）
   - 1 つの文書に section 7 つ・ブロック 30（入れ物と `page_break` を含み、チャート 4・表 3 もある）を置くサンプル（`samples/clean/section-print-long.json`）は、空白のページが出ないこと、見出しがページの末尾に残らないことを `target="print"` の経路だけで確かめている。ほかの 2 経路での確認は取っていない
   - これより大きい文書の確認は別に取っていない。Ctrl+P の確認は、ホストが A4・余白 12mm の `@page` を持つ場合のものだけ。用紙や余白が違えば、ページの切れ目の位置は変わる
+
+## 大きさの上限（`limits`）
+
+大きすぎる文書でブラウザやサーバーが止まらないように、v0.9 から上限がある。超えた分は切るか代替表示にし、文書全体は失敗させない。読む人には「先頭の 100,000 件だけを表示しています」のような知らせを、画面と印刷の両方に出す。
+
+```tsx
+<DistillRenderer document={document} limits={{ maxRowsPerDataset: 20_000 }} />
+```
+
+| 上限 | 既定 | 数えるもの | 超えたとき | 診断のコード |
+|---|---|---|---|---|
+| `maxDepth` | 32（最大） | ブロックの入れ子の深さ | そのブロックを代替表示 | `value_too_deep`（32 を超えるときは `block_invalid`） |
+| `maxBlocks` | 2,000 | 文書のブロック | 後ろのブロックを捨てる | `blocks_limit_exceeded` |
+| `maxRowsPerDataset` | 100,000 | `inline` と `url` の行 | 先頭から上限までを使う | `dataset_rows_truncated` |
+| `maxColumnsPerDataset` | 500 | 列 | 先頭から上限までを使う | `dataset_columns_truncated` |
+| `maxCellsPerDataset` | 2,000,000 | 行 × 列 | 収まるところまで行を減らす | `dataset_rows_truncated` |
+| `maxStringLength` | 100,000 | 1 つの文字列の文字数（画像の `src` など、項目ごとに上限が決まっているものは除く） | セルは空に、ブロックの項目は無かったことにする（必須の項目ならブロックを代替表示） | `string_too_long` |
+| `maxFilters` | 50 | フィルタ | 後ろのフィルタを捨てる | `filters_limit_exceeded` |
+| `maxOptionsPerFilter` | 1,000 | 1 つのフィルタの選択肢（データから作るものも含む） | そのフィルタを使えなくする | `filter_options_limit_exceeded` |
+| `maxRepeatInstances` | 100（最大） | `repeat` の複製（文書の `max` を省くと 24 のまま） | `max` を上限まで下げる | `repeat_limit_exceeded` |
+| `maxClaimsPerInsight` | 50（最大） | 1 つの考察の `claims` | 先頭から上限までを照合する | `claims_limit_exceeded` |
+| `maxCharts` | 300 | チャート（`repeat` の中は複製の数だけ数える） | 後ろのチャートを代替表示 | `charts_limit_exceeded` |
+| `maxPointsPerChart` | 10,000 | フィルタの後の行 × 系列 | グラフの代わりに知らせを出す。絞り込みで減れば描く | `chart_points_limit_exceeded` |
+
+- `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` にも同じ形で渡せる。何を切ったかは `ParsedDocument.truncated` で分かる
+- 診断は、寛容な解析では警告、`strict: true` ではエラー。v0.8 まで厳格モードで通っていた大きな文書が、エラーになることがある
+- 正の整数でない値と、「最大」を超える値は無視して既定を使い、開発時に警告する
+- 既定より大きくすると、描画が遅くなり、ブラウザが止まることがある。canvas で描くアダプターなら `maxPointsPerChart` を上げてよい
+- 上限は 1 つずつの保護。300 個のチャートがすべて 10,000 点、のような組み合わせの速さは保証しない
+- `ref` のデータセットは 1 ページずつ取るので、行の上限は当てない
+- フィルタを捨てると、絞り込む前のデータが出る。見せてはいけない行を隠す目的でフィルタを使わない（[安全](#安全)）
+- `limits` で変えられない保護もある: 20,000 文字を超える markdown・入れ子が深すぎる markdown は、装飾なしの文字として全文を出す（`markdown_too_complex`）。同じブロック・データセット・フィルタの同じ診断は 100 件までで、残りは `diagnostics_truncated` にまとめる
+- 点が 1,000 を超えるチャートと、チャートが 20 個を超える文書のチャートは、登場の動きを付けない
+
+## 安全
+
+文書は AI やバッチが書いた信用できない入力として扱う。どの項目も攻撃用のデータでテストしている。
+
+| 分野 | ライブラリの動き |
+|---|---|
+| 文章（markdown・考察・コールアウト・ノート・セル・グラフの文字） | 文字として出す。HTML としては描画しない |
+| markdown のリンク | `javascript:`・`data:`・`vbscript:`・`//` で始まる形などはリンクにしない |
+| 画像 | png / jpeg / webp / gif の data URI と、`imageOrigins` に一致する `https:` だけ |
+| `url` のデータセット | `allowedUrls` に一致する URL だけを `urlHandler` に渡す |
+| 色・ページの余白の文字 | 形を検証した色だけを CSS に入れ、文字はエスケープする |
+| 要素の `id` | 文書のブロックの `id` を使わない |
+| CSV | 数式として動く文字で始まる文字列に `'` を足す |
+| `__proto__` などのキー | 値として扱い、プロトタイプを変えない |
+
+ホストの側でしかできないこと:
+
+- **認可**: 誰に何を見せるかは、resolver・`urlHandler`・`getInitialQueries` を呼ぶサーバーで判定する。文書の行はすべてブラウザに届くので、フィルタや `when` で隠しても秘密にはならない
+- **リダイレクト**: `urlHandler` では `redirect: "error"` にするか、行き先を `allowedUrls` と同じ基準で調べ直す
+- **入力の形**: 文書には `JSON.parse` の結果を渡す。読むと例外を投げる getter や Proxy を持つオブジェクトは対象外
+- **CSP**: `style-src` に `'unsafe-inline'` が要る（色や印刷の設定を `style` 属性と `<style>` で出すため）。インラインの script は出さない
+- **差し替えた部品**: カスタムブロック・`slots`・チャートのアダプターの中の安全は、書いた人が守る
 
 ## 既知の制約
 
