@@ -109,6 +109,8 @@ const M4_KEYS = [
 
 const M5_KEYS = ["crossFilterApplied"];
 
+const M8_KEYS = ["emptyFiltered", "loadingBlock", "retryBlock"];
+
 /** Placeholders each template must carry (the renderer fills these). */
 const PLACEHOLDERS: Record<string, string[]> = {
   legendToggle: ["name"],
@@ -123,6 +125,8 @@ const PLACEHOLDERS: Record<string, string[]> = {
   slideAnnouncement: ["n", "title", "total"],
   pagePreviewPage: ["n"],
   crossFilterApplied: ["label", "value"],
+  loadingBlock: ["title"],
+  retryBlock: ["title"],
 };
 
 describe("messages coverage", () => {
@@ -171,6 +175,10 @@ describe("messages coverage", () => {
 
   test("the M5 keys exist in the interface", () => {
     for (const key of M5_KEYS) expect(keys, key).toContain(key);
+  });
+
+  test("the M8 keys exist in the interface", () => {
+    for (const key of M8_KEYS) expect(keys, key).toContain(key);
   });
 
   test("templates carry the placeholders the renderer will fill", () => {

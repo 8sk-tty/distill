@@ -539,7 +539,8 @@ const CONTAINER_DROPPABLE = new Set([
  * becomes `null` (missing) and a row that is not an object becomes an empty row. A container
  * (grid, switch, stack, section) also drops its own invalid fields instead of falling back with all
  * its children. A table drops an invalid v0.2 option, which v0.1 ignored altogether. Any block
- * drops an invalid `source`, `footnote`, `transform`, `layout.rowSpan` or `layout.minHeight` (v0.3);
+ * drops an invalid `source`, `footnote`, `transform`, `layout.rowSpan` or `layout.minHeight` (v0.3),
+ * or `emptyMessage` (v0.8);
  * a transform costs only the bad entry of its `filter` or `sort` when the bad part is one.
  * A v0.3 display option costs only itself (a table's `groupBy`, `rowDetail`, one conditional
  * format; a chart's `axes`, `referenceLines`, `annotations`, `percentField`, `centerValue`, `alt`,
@@ -563,8 +564,8 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
   for (let i = path.length - 1; i >= 0; i--)
     if (path[i] === "format" && path[i - 1] !== "values")
       return { path: path.slice(0, i + 1), action: "delete" };
-  // Every block: a bad caption line (v0.3 `source`, `footnote`), a bad `transform` or a bad v0.3
-  // grid hint costs only itself (a container keeps its children).
+  // Every block: a bad caption line (v0.3 `source`, `footnote`), a bad `emptyMessage` (v0.8), a bad
+  // `transform` or a bad v0.3 grid hint costs only itself (a container keeps its children).
   // A bad entry of `transform.filter` / `transform.sort` costs only that entry; any other bad part
   // of a transform (`limit`, `pick`, the arrays themselves) costs the whole transform.
   if (
@@ -577,6 +578,7 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
   if (
     path[0] === "source" ||
     path[0] === "footnote" ||
+    path[0] === "emptyMessage" ||
     path[0] === "transform" ||
     path[0] === "when"
   )

@@ -839,6 +839,12 @@
               "minLength": 1,
               "maxLength": 1000
             },
+            "emptyMessage": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+              "minLength": 1,
+              "maxLength": 200
+            },
             "transform": {
               "type": "object",
               "properties": {
@@ -1217,6 +1223,12 @@
           "minLength": 1,
           "maxLength": 1000
         },
+        "emptyMessage": {
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+          "minLength": 1,
+          "maxLength": 200
+        },
         "transform": {
           "type": "object",
           "properties": {
@@ -1566,6 +1578,12 @@
                 "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "minLength": 1,
                 "maxLength": 1000
+              },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
               },
               "transform": {
                 "type": "object",
@@ -1931,6 +1949,12 @@
                 "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "minLength": 1,
                 "maxLength": 1000
+              },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
               },
               "transform": {
                 "type": "object",
@@ -2584,6 +2608,12 @@
                 "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "minLength": 1,
                 "maxLength": 1000
+              },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
               },
               "transform": {
                 "type": "object",
@@ -3460,6 +3490,12 @@
                 "minLength": 1,
                 "maxLength": 1000
               },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "transform": {
                 "type": "object",
                 "properties": {
@@ -4082,6 +4118,12 @@
                 "minLength": 1,
                 "maxLength": 1000
               },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "transform": {
                 "type": "object",
                 "properties": {
@@ -4617,6 +4659,12 @@
                 "minLength": 1,
                 "maxLength": 1000
               },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "transform": {
                 "type": "object",
                 "properties": {
@@ -4958,6 +5006,12 @@
                 "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "minLength": 1,
                 "maxLength": 1000
+              },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
               },
               "transform": {
                 "type": "object",
@@ -5323,6 +5377,12 @@
                 "minLength": 1,
                 "maxLength": 1000
               },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "transform": {
                 "type": "object",
                 "properties": {
@@ -5682,6 +5742,12 @@
                 "minLength": 1,
                 "maxLength": 1000
               },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "transform": {
                 "type": "object",
                 "properties": {
@@ -6010,6 +6076,12 @@
                 "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "minLength": 1,
                 "maxLength": 1000
+              },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
               },
               "transform": {
                 "type": "object",
@@ -6397,6 +6469,12 @@
                 "minLength": 1,
                 "maxLength": 1000
               },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "transform": {
                 "type": "object",
                 "properties": {
@@ -6762,6 +6840,12 @@
                 "minLength": 1,
                 "maxLength": 1000
               },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "transform": {
                 "type": "object",
                 "properties": {
@@ -7102,6 +7186,12 @@
                 "minLength": 1,
                 "maxLength": 1000
               },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "transform": {
                 "type": "object",
                 "properties": {
@@ -7424,6 +7514,12 @@
                             "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                             "minLength": 1,
                             "maxLength": 1000
+                          },
+                          "emptyMessage": {
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                            "minLength": 1,
+                            "maxLength": 200
                           },
                           "transform": {
                             "type": "object",
@@ -8254,6 +8350,12 @@
                             "minLength": 1,
                             "maxLength": 1000
                           },
+                          "emptyMessage": {
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
                           "transform": {
                             "type": "object",
                             "properties": {
@@ -8830,6 +8932,12 @@
                             "minLength": 1,
                             "maxLength": 1000
                           },
+                          "emptyMessage": {
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
                           "transform": {
                             "type": "object",
                             "properties": {
@@ -9167,6 +9275,12 @@
                 "pattern": "^(?:[^\\u0000-\\u0009\\u000B-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]|\\u000D(?=\\u000A))*$",
                 "minLength": 1,
                 "maxLength": 1000
+              },
+              "emptyMessage": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*$",
+                "minLength": 1,
+                "maxLength": 200
               },
               "transform": {
                 "type": "object",
