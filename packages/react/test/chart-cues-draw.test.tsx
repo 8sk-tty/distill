@@ -331,6 +331,31 @@ describe("patterns", () => {
     expect(symbols(view.element)).toHaveLength(0);
   });
 
+  // an opaque tile would hide the areas drawn before it; a bar or a slice covers nothing
+  test("grayscale: an area's pattern has no background, a bar's has one", async () => {
+    const view = await mount({
+      document: documentOf(
+        chart("bar", {
+          series: [
+            { field: "a", type: "bar" },
+            { field: "b", type: "bar" },
+            { field: "c", type: "area" },
+          ],
+        }),
+      ),
+      palette: "grayscale",
+    });
+    const backgrounds = new Map(
+      all(view.element, (e) => tag(e) === "pattern").map((e) => [
+        `url(#${attr(e, "id")})`,
+        all(e, (c) => tag(c) === "rect").length,
+      ]),
+    );
+    const area = all(view.element, (e) => hasClass(e, "recharts-area-area"))[0]!;
+    expect(backgrounds.get(attr(area, "fill")!)).toBe(0);
+    expect(backgrounds.get(barFills(view.element)[3]!)).toBe(1);
+  });
+
   for (const chartType of ["pie", "donut"]) {
     test(`grayscale ${chartType}: the slices point at their patterns`, async () => {
       const view = await mount({

@@ -1,6 +1,7 @@
 // Chart cross-filter and chart `onBlockClick` in a browser. Spec: e2e/tests/cross-filter.spec.ts.
 // URL: /cross-filter.html (a dev-server page like bare-blocks.html; it is not in the build's inputs).
 // Default: samples/clean/m5-cross-filter.json, uncontrolled, with `onBlockClick`.
+// `?palette=colorblind|grayscale`: the palette preset.
 // `?state=controlled`: the host holds the state and never changes it. `?handler=none`: no `onBlockClick`.
 // `?state=held`: the host holds the state, applies the changes, and takes filters from `window.__setFilters`.
 // `?doc=dense`: points closer than their 24 px targets, charts with reference lines and annotations, two bubbles
@@ -243,6 +244,7 @@ function Page() {
     window.__setSeries = (series) => setMoved(seriesDoc(series));
   }, []);
   const hosted = params.get("state");
+  const palette = params.get("palette");
   return (
     <DistillRenderer
       document={
@@ -250,6 +252,7 @@ function Page() {
       }
       mode="dashboard"
       locale="ja-JP"
+      {...(palette === "colorblind" || palette === "grayscale" ? { palette } : {})}
       {...(params.get("target") === "print" ? { target: "print" as const } : {})}
       {...(hosted === "controlled" ? { state: held } : {})}
       {...(hosted === "held" ? { state } : {})}

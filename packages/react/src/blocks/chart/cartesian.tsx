@@ -190,12 +190,22 @@ export function CartesianPlot(p: CartesianPlotProps) {
             return <g key={`none:${d.index}`} />;
           if (typeof d.cx !== "number" || typeof d.cy !== "number")
             return <g key={`none:${d.index}`} />;
+          const dot = dotOf(d.cx, d.cy, rowIndex);
           return (
             <Mark key={rowIndex} rowIndex={rowIndex} field={field} line={s.index}>
               {p.operable && (
                 <circle cx={d.cx} cy={d.cy} r={12} fill="transparent" data-distill-point-hit="" />
               )}
-              {dotOf(d.cx, d.cy, rowIndex)}
+              {marker === undefined || !p.operable ? (
+                dot
+              ) : (
+                // With markers, which point a click means still goes by an unseen dot on every point
+                // (`nearestPoint`, mark-layer.tsx): a marker must not take the clicks of the points around it.
+                <>
+                  <circle cx={d.cx} cy={d.cy} r={3} fill="transparent" />
+                  <g pointerEvents="none">{dot}</g>
+                </>
+              )}
             </Mark>
           );
         }

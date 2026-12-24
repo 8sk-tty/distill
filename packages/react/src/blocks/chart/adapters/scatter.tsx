@@ -16,6 +16,23 @@ import { tipTooltip } from "./tip.tsx";
 /** px² of a bubble with radius 4 and with radius 16 (`bubbleRadius`). */
 const AREA: [number, number] = [Math.PI * 4 * 4, Math.PI * 16 * 16];
 
+type Shape = Exclude<NonNullable<ChartAdapterProps["series"][number]["style"]["marker"]>, "none">;
+
+/**
+ * How far (px) the widest bubble of each shape reaches up and to a side from its centre. Every shape has the area of
+ * the circle of radius 16 (the area carries the value), so the d3 triangle, diamond and cross stick out further.
+ */
+const REACH: Record<Shape, { up: number; side: number }> = {
+  circle: { up: 16, side: 16 },
+  square: { up: 16, side: 16 },
+  triangle: { up: 25, side: 22 },
+  diamond: { up: 27, side: 16 },
+  cross: { up: 20, side: 20 },
+};
+
+const shapeOf = (marker: Shape | "none" | undefined): Shape =>
+  marker === undefined || marker === "none" ? "circle" : marker;
+
 type PointShape = ComponentProps<typeof Symbols> & {
   cx?: number;
   cy?: number;
@@ -49,15 +66,17 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
   const anchorOf = (x: string | number): TextAnchor =>
     Number(x) <= lo ? "start" : Number(x) >= hi ? "end" : "middle";
   const formatX = (v: unknown): string => p.x.format(v as number);
-  // Room for the widest bubble, so that a point on the edge of the data is not cut off.
-  const pad = bubbles ? 16 : 6;
+  // Room for the widest bubble of the shapes drawn, so that a point on the edge of the data is not cut off.
+  const reach = sets.map((set) => REACH[shapeOf(p.series[set.index]!.style.marker)]);
+  const pad = bubbles ? Math.max(16, ...reach.map((r) => r.side)) : 6;
+  const top = bubbles ? Math.max(16, ...reach.map((r) => r.up)) : 16;
   return {
     groups: sets.filter((set) => set.points.length > 0).length,
     render: ({ animate, yAxisWidths }) => (
       <ScatterChart
         width={p.width}
         height={p.height}
-        margin={{ top: 16, right: 16, bottom: 0, left: 0 }}
+        margin={{ top, right: 16, bottom: 0, left: 0 }}
         accessibilityLayer={false}
       >
         <CartesianGrid stroke={themeColors.border.color} yAxisId={axisId} />
@@ -89,7 +108,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
         {sets.map((set) => {
           const series = p.series[set.index]!;
           const { marker: shape } = series.style;
-          const marker = shape === undefined || shape === "none" ? "circle" : shape;
+          const marker = shapeOf(shape);
           return (
             <Scatter
               key={series.key}

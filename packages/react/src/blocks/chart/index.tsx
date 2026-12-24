@@ -400,12 +400,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
     (() => {
       if (announcement.press()) setRetried(true);
     });
-  // The cues besides colour of the palette preset (cues.ts). One pattern per colour and kind, written by this chart.
+  // The cues besides colour of the palette preset (cues.ts). One pattern per colour and kind (areas
+  // have their own, without the background), written by this chart.
   const patterns = new Map<string, ChartPattern>();
-  const styleOf = ({ pattern, ...cue }: MarkCue, color: string): ChartStyle => {
+  const styleOf = ({ pattern, ...cue }: MarkCue, color: string, bare = false): ChartStyle => {
     if (pattern === undefined) return cue;
-    const patternId = `distill-${pattern}-${color.replace(/[^\w-]/g, "")}${uid}`;
-    patterns.set(patternId, { id: patternId, kind: pattern, color });
+    const name = `${pattern}-${bare ? "bare-" : ""}${color.replace(/[^\w-]/g, "")}`;
+    const patternId = `distill-${name}${uid}`;
+    patterns.set(patternId, { id: patternId, kind: pattern, color, bare });
     return { ...cue, patternId };
   };
   const lines = new Set<number>(); // the series drawn as lines: their legend mark is a piece of line
@@ -424,7 +426,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
       color,
       hidden: hidden.includes(field.key),
       // a pie's cues are its slices'
-      style: isPie ? {} : styleOf(markCue(preset, i, kind), color),
+      style: isPie ? {} : styleOf(markCue(preset, i, kind), color, kind === "area"),
     };
   });
   const slices = isPie

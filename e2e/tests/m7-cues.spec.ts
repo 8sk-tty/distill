@@ -154,6 +154,38 @@ test.describe("grayscale, desaturated", () => {
   });
 });
 
+test("colorblind: the widest bubbles of every shape stay inside the chart", async ({ page }) => {
+  // the fourth series (diamond) has the widest bubbles in both top corners, the third (triangle) at the left
+  const rows = [
+    { k: 0, a: 40, b: 50, c: 60, d: 100, s: 100 },
+    { k: 50, a: 20, b: 20, c: 20, d: 20, s: 1 },
+    { k: 100, a: 40, b: 50, c: 60, d: 100, s: 100 },
+  ];
+  const doc = flatDocument([chart("bubbles", "scatter", { size: "s" })]);
+  doc.datasets.flat.columns = ["k", ...FIELDS, "s"].map((key) => ({
+    key,
+    type: "number",
+    label: key,
+  }));
+  doc.datasets.flat.rows = rows as never;
+  await open(page, doc, { palette: "colorblind" });
+  const block = page.locator('[data-distill-block="bubbles"]');
+  await expect(block.locator(".recharts-symbols")).toHaveCount(12);
+  await expect
+    .poll(() =>
+      block.evaluate((el) => {
+        const svg = el.querySelector("svg.recharts-surface")!.getBoundingClientRect();
+        // the x axis line starts where the y axis is
+        const axis = el.querySelector(".recharts-xAxis line")!.getBoundingClientRect();
+        return [...el.querySelectorAll(".recharts-symbols")].filter((s) => {
+          const r = s.getBoundingClientRect();
+          return r.top < svg.top || r.right > svg.right || r.left < axis.left;
+        }).length;
+      }),
+    )
+    .toBe(0);
+});
+
 test.describe("patterns belong to their own tree", () => {
   const document_ = () =>
     flatDocument([
@@ -263,6 +295,16 @@ test.describe("screenshots", () => {
         await open(page, all(), { palette: preset, colorScheme: scheme });
         await expect(page.locator(ROOT)).toHaveScreenshot(`${preset}-${scheme}.png`);
       });
+
+  test("grayscale, areas not stacked, the smallest first", async ({ page }) => {
+    const doc = flatDocument([chart("areas", "area")]);
+    doc.datasets.flat.rows = ["u", "v", "w", "x", "y", "z"].map((k, i) => {
+      const wave = i % 2 === 0 ? 0 : 4;
+      return { k, a: 10 + wave, b: 20 + wave, c: 30 + wave, d: 40 + wave };
+    });
+    await open(page, doc, { palette: "grayscale" });
+    await expect(page.locator(ROOT)).toHaveScreenshot("grayscale-areas.png");
+  });
 
   for (const path of PRINT_PATHS)
     test(`grayscale, print: ${path}`, async ({ page }) => {
