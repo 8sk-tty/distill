@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import type { ContainerComponentProps } from "../internal/contracts.ts";
-import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { planGrid } from "../layout/plan.ts";
 import { hasExtent, nestedWidth } from "../layout/span.ts";
 import { useRenderContext } from "../renderer/context.ts";
@@ -61,11 +60,11 @@ export function Grid({
     <div
       style={
         column
-          ? { display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }
+          ? { display: "flex", flexDirection: "column", gap: "var(--ds-grid-gap)", minWidth: 0 }
           : {
               display: "grid",
               gridTemplateColumns: `repeat(${plan.columns}, minmax(0, 1fr))`,
-              gap: PAIR_GAP_PX,
+              gap: "var(--ds-grid-gap)",
               minWidth: 0,
             }
       }

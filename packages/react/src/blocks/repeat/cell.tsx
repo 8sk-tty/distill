@@ -28,11 +28,13 @@ function Placeholder({ title }: { title: string }) {
   const Heading = `h${useBlockHeadingLevel()}` as const;
   return (
     <div
-      className="ds:box-border ds:border ds:border-solid ds:border-transparent ds:p-4"
+      className="ds:box-border ds:border ds:border-solid ds:border-transparent ds:p-(--ds-card-padding)"
       style={{ height: PLACEHOLDER_HEIGHT }}
     >
       {title.trim() !== "" && (
-        <Heading className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">{title}</Heading>
+        <Heading className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
+          {title}
+        </Heading>
       )}
     </div>
   );

@@ -582,3 +582,25 @@ test.describe("labels stay readable", () => {
       .toEqual(["one"]);
   });
 });
+
+test.describe("one row", () => {
+  // Recharts draws a line or an area over one point as a dot alone: that is the whole drawing, not an unfinished one.
+  const columns: Parameters<typeof serveChart>[1]["columns"] = {
+    month: ["string", "Month"],
+    sales: ["number", "Sales"],
+    cost: ["number", "Cost"],
+  };
+  const rows = [{ month: "Jan", sales: 10, cost: 5 }];
+  const series = [{ field: "sales" }, { field: "cost" }];
+  const cases = {
+    line: { chartType: "line", series },
+    area: { chartType: "area", series },
+    composed: { chartType: "line", series: [series[0], { field: "cost", type: "area" }] },
+  };
+  for (const [name, props] of Object.entries(cases)) {
+    test(`${name}: settles without waiting for the ready timeout`, async ({ page }) => {
+      const b = await openOne(page, { columns, rows, props: { x: "month", ...props } });
+      await expect(b.locator(".recharts-line-dot, .recharts-area-dot")).toHaveCount(2);
+    });
+  }
+});

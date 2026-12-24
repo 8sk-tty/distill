@@ -142,7 +142,10 @@ function Summary({
   markdown: boolean;
   target: Target;
 }) {
-  if (!markdown) return <p className="ds:m-0 ds:leading-relaxed ds:wrap-anywhere">{summary}</p>;
+  if (!markdown)
+    return (
+      <p className="ds:m-0 ds:leading-[var(--ds-line-height,1.625)] ds:wrap-anywhere">{summary}</p>
+    );
   return (
     <div dir="auto" data-distill-insight-summary="markdown" className="ds:wrap-anywhere">
       <MarkdownContent content={summary} variant="headingsAsBold" target={target} />
@@ -319,7 +322,7 @@ export function InsightView({
         <span
           className={
             lineWrapped
-              ? "ds:min-w-0 ds:flex-1 ds:leading-relaxed ds:wrap-anywhere"
+              ? "ds:min-w-0 ds:flex-1 ds:leading-[var(--ds-line-height,1.625)] ds:wrap-anywhere"
               : "ds:min-w-0 ds:flex-1 ds:truncate"
           }
         >

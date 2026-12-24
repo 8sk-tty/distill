@@ -41,7 +41,8 @@ export function alignClass(align: unknown, header = false): string {
           : "";
 }
 
-const PARAGRAPH_CLASS = "ds:my-2 ds:leading-relaxed ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0";
+const PARAGRAPH_CLASS =
+  "ds:my-2 ds:leading-[var(--ds-line-height,1.625)] ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0";
 const LINK_CLASS = "ds:text-primary ds:underline ds:underline-offset-2 ds:wrap-anywhere";
 
 /**
@@ -70,15 +71,21 @@ function createComponents(print: boolean): Components {
     },
     img: ({ node: _node, alt }: Tag<"img">) => <>{alt ?? ""}</>,
     h1: ({ node: _node, children }: Tag<"h1">) => (
-      <h1 className="ds:mt-4 ds:mb-2 ds:text-xl ds:font-semibold ds:first:mt-0">{children}</h1>
+      <h1 className="ds:mt-4 ds:mb-2 ds:text-(length:--ds-h2-size) ds:leading-[var(--ds-heading-line-height,1.4)] ds:font-semibold ds:first:mt-0">
+        {children}
+      </h1>
     ),
     // The sr-only "Footnotes" heading that remark-gfm adds is English text no message can replace: dropped.
     h2: ({ node: _node, id, children }: Tag<"h2">) =>
       id === "footnote-label" ? null : (
-        <h2 className="ds:mt-4 ds:mb-2 ds:text-lg ds:font-semibold ds:first:mt-0">{children}</h2>
+        <h2 className="ds:mt-4 ds:mb-2 ds:text-(length:--ds-h3-size) ds:leading-[var(--ds-heading-line-height,calc(1.75/1.125))] ds:font-semibold ds:first:mt-0">
+          {children}
+        </h2>
       ),
     h3: ({ node: _node, children }: Tag<"h3">) => (
-      <h3 className="ds:mt-3 ds:mb-1.5 ds:text-base ds:font-semibold ds:first:mt-0">{children}</h3>
+      <h3 className="ds:mt-3 ds:mb-1.5 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.5)] ds:font-semibold ds:first:mt-0">
+        {children}
+      </h3>
     ),
     h4: ({ node: _node, children }: Tag<"h4">) => (
       <h4 className="ds:mt-3 ds:mb-1 ds:text-sm ds:font-semibold ds:first:mt-0">{children}</h4>

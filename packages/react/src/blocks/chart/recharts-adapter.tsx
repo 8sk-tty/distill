@@ -74,6 +74,25 @@ function useZoomedAxisWidths(
   return axes?.token === token ? axes.widths : undefined;
 }
 
+/**
+ * What a drawing shows, apart from its size. Recharts replays its animation whenever the chart re-renders for any
+ * reason, so it is on only for the first paint of each of these (with each set of rows). A new size alone is not
+ * one: a resize does not animate again.
+ */
+export function drawingKey(p: ChartAdapterProps, tier: ChartAdapterProps["tier"]): string {
+  return JSON.stringify([
+    p.chartType,
+    p.options,
+    p.stacked,
+    p.mode,
+    p.target,
+    tier,
+    p.series.map((s) => [s.key, s.label, s.color, s.hidden, s.style]),
+    p.slices?.map((s) => [s.key, s.colorIndex, s.hidden, s.style]),
+    p.toneStyles,
+  ]);
+}
+
 export function RechartsChart(p: ChartAdapterProps) {
   const { chartType, series, rows, width, height, tier, onSettled } = p;
   const isPie = chartType === "pie" || chartType === "donut";
@@ -112,19 +131,16 @@ export function RechartsChart(p: ChartAdapterProps) {
   const paintedType: PaintedChartType =
     drawing || isPie ? (chartType as PaintedChartType) : plan.kind;
 
-  // Recharts replays its animation whenever the chart re-renders for any reason, so it is on only for the first
-  // paint of each set of drawn values. A new size alone is not one: a resize does not animate again.
-  const valuesKey = JSON.stringify([
-    chartType,
-    p.options,
-    p.stacked,
-    p.mode,
-    p.target,
-    tier,
-    series.map((s) => [s.key, s.label, s.color, s.hidden, s.style]),
-    p.slices?.map((s) => [s.key, s.colorIndex, s.hidden, s.style]),
-    p.toneStyles,
-  ]);
+  const selected = new Set(p.selectedValues);
+  const selectedKey = p.selectedField ?? p.x.key;
+  const selectedRows = new Set(
+    rows.flatMap((row, i) => {
+      const value = row[selectedKey];
+      return value !== null && value !== undefined && selected.has(String(value)) ? [i] : [];
+    }),
+  );
+
+  const valuesKey = drawingKey(p, tier);
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- a restart key: the memo body reads none of the inputs
   const values = useMemo(() => ({}), [valuesKey, rows]);
   const [animationOffFor, setAnimationOff] = useState<object | undefined>(undefined);
@@ -215,6 +231,7 @@ export function RechartsChart(p: ChartAdapterProps) {
           size={size}
           printed={printed}
           themeColors={p.themeColors}
+          labelled={p.options.dataLabels === true}
           field={series[0]?.key}
           wraps={wrapsMarks(p)}
         />
@@ -228,6 +245,8 @@ export function RechartsChart(p: ChartAdapterProps) {
           axisFormat={p.axisFormat}
           formatNumber={p.formatNumber}
           themeColors={p.themeColors}
+          dataLabels={p.options.dataLabels}
+          grid={p.options.grid}
           tier={tier}
           animate={animate}
           size={size}
@@ -235,6 +254,7 @@ export function RechartsChart(p: ChartAdapterProps) {
           printed={printed}
           wraps={wrapsMarks(p)}
           operable={p.onMarkClick !== undefined}
+          selectedRows={selectedRows}
         />
       )}
     </MarkLayer>

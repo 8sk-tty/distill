@@ -47,7 +47,7 @@
     [data-ds-card].ds\:border {
     border-radius: var(--ds-radius) !important;
     border-inline-width: 1px !important;
-    padding-inline: 1rem !important;
+    padding-inline: var(--ds-card-padding) !important;
   }
 
   .ds-root[data-distill-target="print"]

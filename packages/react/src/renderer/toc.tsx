@@ -34,7 +34,10 @@ function TocList({
   const { messages } = useRenderContext();
   return (
     <>
-      <p data-distill-toc-title="" className="ds:m-0 ds:text-lg ds:font-semibold">
+      <p
+        data-distill-toc-title=""
+        className="ds:m-0 ds:text-(length:--ds-h3-size) ds:leading-[var(--ds-heading-line-height,calc(1.75/1.125))] ds:font-semibold"
+      >
         {messages.tocTitle}
       </p>
       <ol className="ds:m-0 ds:list-none ds:p-0">

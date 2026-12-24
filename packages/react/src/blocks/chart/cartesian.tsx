@@ -1,23 +1,40 @@
 // The bar / line / area drawing of the Recharts adapter: axes, grid, one Recharts series per planned series, the tooltip
 // from `tooltip.tsx`, reference lines and annotation marks. It only renders the plan of `plan.ts` (which chart class,
 // which axes, which series stack) and the marks it is given: the rules are there.
+// The grid lines are grid.tsx's and the value labels data-labels.tsx's.
 import type { Format, Row } from "@8sk-tty/distill-schema";
 import {
   Area,
   AreaChart,
   Bar,
   BarChart,
-  CartesianGrid,
   ComposedChart,
   Line,
   LineChart,
   Rectangle,
+  Symbols,
   XAxis,
   YAxis,
 } from "recharts";
 import type { ComponentProps } from "react";
 import type { Tier } from "../../types.ts";
-import type { ChartAdapterProps, ChartMarks, ResolvedField, ResolvedSeries } from "./adapter.ts";
+import type {
+  ChartAdapterProps,
+  ChartMarks,
+  ChartOptions,
+  ResolvedField,
+  ResolvedSeries,
+} from "./adapter.ts";
+import {
+  labelledKey,
+  LABEL_HEADROOM,
+  LABEL_LIFT,
+  NOTE_LABEL_HEADROOM,
+  SeriesLabels,
+  showsDataLabels,
+  StackedAreaLabels,
+} from "./data-labels.tsx";
+import { gridElement } from "./grid.tsx";
 import { printTick } from "./print-tick.tsx";
 import {
   ANIMATION_MS,
@@ -31,6 +48,7 @@ import {
 import { hitBox, hitGrowth, Mark } from "./mark-layer.tsx";
 import { annotationElements, referenceLineElements, type TextAnchor } from "./marks.tsx";
 import { domainOf, isOneSided, type AxisId, type SeriesPlan } from "./plan.ts";
+import { markerRows } from "./point-markers.ts";
 import { chartTooltip } from "./tooltip.tsx";
 
 export interface CartesianPlotProps {
@@ -45,6 +63,9 @@ export interface CartesianPlotProps {
   axisFormat: ChartAdapterProps["axisFormat"];
   formatNumber: ChartAdapterProps["formatNumber"];
   themeColors: ChartAdapterProps["themeColors"];
+  /** `dataLabels` and `grid` as `ChartAdapterProps.options` holds them. */
+  dataLabels: ChartOptions["dataLabels"];
+  grid: ChartOptions["grid"];
   tier: Tier;
   animate: boolean;
   size: { width: number; height: number };
@@ -54,6 +75,8 @@ export interface CartesianPlotProps {
   operable: boolean;
   /** target="print": no tooltip, and x labels that stay inside the fixed width. */
   printed: boolean;
+  /** The indexes of the rows the selection holds: their points keep their marker on a dense line. */
+  selectedRows: ReadonlySet<number>;
   /** Zoomed-out print only: the width of each Y axis (`measureZoomedAxisWidths`); a missing axis stays automatic. */
   yAxisWidths: Partial<Record<AxisId, number>> | undefined;
 }
@@ -139,9 +162,30 @@ export function CartesianPlot(p: CartesianPlotProps) {
     return at === 0 ? "start" : at === xValues.length - 1 ? "end" : "middle";
   };
 
+  const labelled = showsDataLabels(
+    p.dataLabels,
+    tier,
+    rows.length * plan.series.filter((s) => !s.hidden).length,
+  );
+
+  // An annotation on a mark whose value label sits at its end (not in a stacked segment) is raised above the label;
+  // one on a category is raised above the plot, whose top a labelled mark may reach.
+  const liftOf = (a: ChartMarks["annotations"][number]): number =>
+    labelled &&
+    (a.y === undefined ||
+      a.series === undefined ||
+      plan.series.some(
+        (s) => !s.hidden && s.field === a.series && (s.kind === "line" || s.stackId === undefined),
+      ))
+      ? LABEL_LIFT
+      : 0;
+  const headroom = marks.annotations.some((a) => liftOf(a) > 0)
+    ? NOTE_LABEL_HEADROOM
+    : LABEL_HEADROOM;
+
   const chartProps = {
     data: rows,
-    margin: { top: 8, right: 20, bottom: 0, left: 0 },
+    margin: { top: labelled ? headroom : 8, right: 20, bottom: 0, left: 0 },
     accessibilityLayer: false,
     width: p.size.width,
     height: p.size.height,
@@ -161,8 +205,22 @@ export function CartesianPlot(p: CartesianPlotProps) {
     const resolved = p.series[s.index];
     const color = resolved?.color;
     const name = resolved?.label;
-    const key = `${s.field}:${s.index}`;
+    const key = labelledKey(`${s.field}:${s.index}`, labelled, animate);
     const field = s.field;
+    // The cues besides colour of the palette preset (cues.ts): none in the default preset.
+    const { dash, marker, patternId } = resolved?.style ?? {};
+    const dashed = dash === undefined ? {} : { strokeDasharray: dash };
+    const fill = patternId === undefined ? color : `url(#${patternId})`;
+    // A marker takes the place of the dot, on some of the points only where they lie close (point-markers.ts).
+    const marked =
+      marker === undefined ? undefined : markerRows(rows.map((r) => r[field as keyof typeof r]));
+    const dotOf = (cx: number, cy: number, rowIndex: number) => {
+      if (marker === undefined) return <circle cx={cx} cy={cy} r={3} fill={color} stroke={color} />;
+      // a selected point always shows: its marker is what tells it apart
+      const shown = marked!.has(rowIndex) || p.selectedRows.has(rowIndex);
+      if (marker === "none" || !shown) return null;
+      return <Symbols cx={cx} cy={cy} type={marker} size={48} fill={color} stroke={color} />;
+    };
     // A dot of a line or an area as a mark, with a hit box of 24px around it.
     const markDot = p.wraps
       ? (d: DotShape) => {
@@ -172,31 +230,89 @@ export function CartesianPlot(p: CartesianPlotProps) {
             return <g key={`none:${d.index}`} />;
           if (typeof d.cx !== "number" || typeof d.cy !== "number")
             return <g key={`none:${d.index}`} />;
+          const dot = dotOf(d.cx, d.cy, rowIndex);
           return (
             <Mark key={rowIndex} rowIndex={rowIndex} field={field} line={s.index}>
               {p.operable && (
                 <circle cx={d.cx} cy={d.cy} r={12} fill="transparent" data-distill-point-hit="" />
               )}
-              <circle cx={d.cx} cy={d.cy} r={3} fill={color} stroke={color} />
+              {marker === undefined || !p.operable ? (
+                dot
+              ) : (
+                // With markers, which point a click means still goes by an unseen dot on every point
+                // (`nearestPoint`, mark-layer.tsx): a marker must not take the clicks of the points around it.
+                <>
+                  <circle cx={d.cx} cy={d.cy} r={3} fill="transparent" />
+                  <g pointerEvents="none">{dot}</g>
+                </>
+              )}
             </Mark>
           );
         }
       : undefined;
-    const activeDot = {
-      r: 5,
-      fill: color,
-      stroke: themeColors.card.color,
-      // over the dot under the pointer: it must not take the click from it
-      ...(p.operable ? { pointerEvents: "none" } : {}),
-    };
-    // the values Recharts has stacked under this series' segment of a row
-    const below = (row: unknown): number[] =>
+    // over the dot under the pointer: it must not take the click from it
+    const behind = p.operable ? ({ pointerEvents: "none" } as const) : {};
+    const ring = { fill: color, stroke: themeColors.card.color, ...behind };
+    const activeDot =
+      marker === undefined || marker === "none"
+        ? { r: 5, ...ring }
+        : (d: DotShape) => (
+            <Symbols key={d.index} cx={d.cx!} cy={d.cy!} type={marker} size={120} {...ring} />
+          );
+    // Recharts' own dots, where no cue changes them.
+    const plainDot =
+      marker === undefined
+        ? { r: 3, fill: color, stroke: color }
+        : (d: DotShape) => {
+            const rowIndex = rowIndexOf.get(d.payload);
+            const value = d.payload?.[field];
+            const gap = value === null || value === undefined;
+            if (rowIndex === undefined || gap || typeof d.cx !== "number")
+              return <g key={`none:${d.index}`} />;
+            return <g key={rowIndex}>{dotOf(d.cx, d.cy!, rowIndex)}</g>;
+          };
+    // Of an area over one row Recharts draws only a dot, which would take the pattern and the dash and break up.
+    const loneDot =
+      rows.length === 1 && (patternId !== undefined || dash !== undefined)
+        ? (d: DotShape) =>
+            // no value, no height: a circle without one would sit at the top edge
+            typeof d.cy === "number" ? (
+              <circle key={d.index} cx={d.cx} cy={d.cy} r={3} fill={color} stroke={color} />
+            ) : (
+              <g key={d.index} />
+            )
+        : undefined;
+    const areaDot = markDot ?? loneDot;
+    // the series Recharts has stacked under this one, and their values in a row
+    const fieldsBelow =
       s.stackId === undefined
         ? []
         : plan.series
             .slice(0, plan.series.indexOf(s))
-            .filter((o) => !o.hidden && o.kind === "bar" && o.stackId === s.stackId)
-            .map((o) => Number((row as Record<string, unknown>)[o.field]) || 0);
+            .filter((o) => !o.hidden && o.kind === s.kind && o.stackId === s.stackId)
+            .map((o) => o.field);
+    const below = (row: unknown): number[] =>
+      fieldsBelow.map((f) => Number((row as Record<string, unknown>)[f]) || 0);
+    const labelProps = {
+      field,
+      rows,
+      yAxisId: s.axis,
+      width: p.size.width,
+      colors: themeColors,
+    };
+    const labels =
+      labelled &&
+      resolved !== undefined &&
+      (s.kind === "area" && s.stackId !== undefined ? (
+        <StackedAreaLabels {...labelProps} format={resolved.format} below={fieldsBelow} />
+      ) : (
+        <SeriesLabels
+          {...labelProps}
+          format={resolved.format}
+          kind={s.kind}
+          stacked={s.stackId !== undefined || s.dataKey !== s.field}
+        />
+      ));
     if (s.kind === "bar")
       return (
         <Bar
@@ -204,9 +320,19 @@ export function CartesianPlot(p: CartesianPlotProps) {
           yAxisId={s.axis}
           dataKey={s.dataKey}
           name={name}
-          fill={color}
+          fill={fill}
+          {...(patternId === undefined ? {} : { stroke: color })}
           stackId={s.stackId}
           maxBarSize={48}
+          // With labels, a shape of our own even where the marks are not wrapped: Recharts drops a bar of no height
+          // before it reaches the labels, unless the bar has a custom shape.
+          {...(labelled && !p.wraps
+            ? {
+                shape: (bar: BarShape) => (
+                  <Rectangle {...(bar as ComponentProps<typeof Rectangle>)} />
+                ),
+              }
+            : {})}
           {...(p.wraps
             ? {
                 shape: (bar: BarShape) => {
@@ -228,7 +354,9 @@ export function CartesianPlot(p: CartesianPlotProps) {
               }
             : {})}
           {...common}
-        />
+        >
+          {labels}
+        </Bar>
       );
     if (s.kind === "line")
       return (
@@ -240,10 +368,13 @@ export function CartesianPlot(p: CartesianPlotProps) {
           type="monotone"
           stroke={color}
           strokeWidth={2}
-          dot={markDot ?? { r: 3, fill: color, stroke: color }}
+          {...dashed}
+          dot={markDot ?? plainDot}
           activeDot={activeDot}
           {...common}
-        />
+        >
+          {labels}
+        </Line>
       );
     return (
       <Area
@@ -253,23 +384,22 @@ export function CartesianPlot(p: CartesianPlotProps) {
         name={name}
         type="monotone"
         stroke={color}
-        fill={color}
-        fillOpacity={0.25}
+        fill={fill}
+        // a pattern's strokes are thin: faded like a plain fill they would not be told apart
+        fillOpacity={patternId === undefined ? 0.25 : 0.6}
+        {...dashed}
         stackId={s.stackId}
-        {...(markDot ? { dot: markDot } : {})}
+        {...(areaDot ? { dot: areaDot } : {})}
         activeDot={activeDot}
         {...common}
-      />
+      >
+        {labels}
+      </Area>
     );
   });
 
   const children = [
-    <CartesianGrid
-      key="grid"
-      vertical={false}
-      stroke={themeColors.border.color}
-      yAxisId={plan.axes.primary ? "primary" : "secondary"}
-    />,
+    gridElement(p.grid ?? "horizontal", themeColors, plan.axes.primary ? "primary" : "secondary"),
     <XAxis
       key="x"
       dataKey={X_KEY}
@@ -301,6 +431,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       marks.anchorAxis,
       themeColors,
       p.operable,
+      liftOf,
     ),
   ];
 

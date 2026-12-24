@@ -4,6 +4,7 @@
 import type { ReactElement } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import type { Messages } from "../../i18n/messages-type.ts";
+import { LegendMark, type LegendCue } from "./legend-mark.tsx";
 
 export interface LegendItem {
   /** React key. */
@@ -19,31 +20,16 @@ export interface LegendItem {
    * It is part of the toggle button's name.
    */
   detail?: string | undefined;
-  /** CSS colour of the swatch. */
+  /** CSS colour of the mark. */
   color: string;
+  /** The cues besides colour that the mark shows (`legend-mark.tsx`). */
+  cue?: LegendCue | undefined;
   hidden: boolean;
 }
 
 const ITEM = "ds:inline-flex ds:items-center ds:gap-1.5";
 const BUTTON =
   "ds:m-0 ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:cursor-pointer ds:items-center ds:gap-1.5 ds:rounded-(--ds-radius) ds:border-0 ds:bg-transparent ds:px-2 ds:text-sm ds:text-muted-fg ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
-
-function Swatch({ color, hidden }: { color: string; hidden: boolean }): ReactElement {
-  // A switched-off entry shows a hollow swatch, so the state is not carried by colour alone.
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: 10,
-        height: 10,
-        borderRadius: 2,
-        flex: "none",
-        background: hidden ? "transparent" : color,
-        boxShadow: hidden ? `inset 0 0 0 1.5px ${color}` : undefined,
-      }}
-    />
-  );
-}
 
 // A switched-off name is struck through. Only the print legend is also faded: on screen the text must keep its
 // contrast (WCAG 1.4.3), the strike-through, the hollow swatch and aria-pressed carry the state there.
@@ -69,7 +55,7 @@ export function ChartLegend(props: {
       {items.map((item) =>
         onToggle === undefined ? (
           <li key={item.key} className={ITEM} data-distill-legend-entry="">
-            <Swatch color={item.color} hidden={item.hidden} />
+            <LegendMark color={item.color} hidden={item.hidden} cue={item.cue} />
             <span style={item.hidden ? hiddenInPrint : undefined}>{item.label}</span>
             {item.detail !== undefined && (
               <span data-distill-legend-detail="" style={item.hidden ? hiddenInPrint : undefined}>
@@ -90,7 +76,7 @@ export function ChartLegend(props: {
               className={BUTTON}
               onClick={() => onToggle(item.name)}
             >
-              <Swatch color={item.color} hidden={item.hidden} />
+              <LegendMark color={item.color} hidden={item.hidden} cue={item.cue} />
               <span style={item.hidden ? hiddenOnScreen : undefined}>{item.label}</span>
               {item.detail !== undefined && (
                 <span
