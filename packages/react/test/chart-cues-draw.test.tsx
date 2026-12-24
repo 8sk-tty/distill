@@ -370,6 +370,92 @@ describe("patterns", () => {
     });
   }
 
+  // the tile and the usual outline are both card-coloured: a thin patterned slice would be a white gap
+  test("grayscale pie: a patterned slice is outlined in its colour, a solid one in the card's", async () => {
+    for (const onBlockClick of [undefined, () => {}]) {
+      const { props, element } = await handed(
+        documentOf(chart("pie", { series: [{ field: "a" }] })),
+        "grayscale",
+      );
+      const view = onBlockClick
+        ? await render(<rechartsAdapter.component {...props} onMarkClick={onBlockClick} />)
+        : { element };
+      const paths = within(view.element, "recharts-pie-sector", (e) => tag(e) === "path");
+      expect(paths.map((e) => attr(e, "stroke"))).toEqual([
+        props.themeColors.card.color,
+        props.slices![1]!.color,
+        props.slices![2]!.color,
+      ]);
+    }
+  });
+
+  test("a patterned waterfall step is outlined in its colour and keeps a dashed one's dash", async () => {
+    const { props } = await handed(
+      documentOf(
+        chart("waterfall", { series: [{ field: "a" }] }),
+        [5, -2, 3].map((a, i) => ({ region: `r${i}`, a, b: 0, c: 0, d: 0, e: 0 })),
+      ),
+    );
+    const view = await render(
+      <rechartsAdapter.component
+        {...props}
+        toneStyles={{ increase: { patternId: "p1" }, decrease: { dash: "4 2" }, total: {} }}
+      />,
+    );
+    const rects = within(view.element, "recharts-bar", (e) => tag(e) === "rect").filter(
+      (e) => attr(e, "fill") !== "transparent",
+    );
+    const looks = new Set(
+      rects.map((e) =>
+        JSON.stringify([
+          attr(e, "fill") === "url(#p1)",
+          attr(e, "stroke"),
+          attr(e, "stroke-dasharray"),
+        ]),
+      ),
+    );
+    expect(looks).toContain(JSON.stringify([true, props.themeColors.positive.color, null]));
+    expect(looks).toContain(JSON.stringify([false, props.themeColors.negative.color, "4 2"]));
+  });
+
+  for (const palette of ["grayscale", "colorblind"] as const) {
+    for (const onBlockClick of [undefined, () => {}]) {
+      test(`${palette} area of one row${onBlockClick ? ", wrapped" : ""}: solid dots without a dash`, async () => {
+        const view = await mount({
+          document: documentOf(chart("area"), [{ region: "East", a: 1, b: 2, c: 3, d: 4, e: 5 }]),
+          palette,
+          ...(onBlockClick ? { onBlockClick } : {}),
+        });
+        // a pattern's own dots have another radius, and the targets of a click are unseen
+        const dots = circles(view.element, "3").filter((e) => attr(e, "fill") !== "transparent");
+        expect(dots).toHaveLength(5);
+        for (const dot of dots) {
+          expect(attr(dot, "fill")!.startsWith("url(")).toBe(false);
+          expect(attr(dot, "stroke-dasharray")).toBeNull();
+        }
+      });
+    }
+  }
+
+  test("grayscale areas of more rows draw no dots", async () => {
+    const view = await mount({ document: documentOf(chart("area")), palette: "grayscale" });
+    expect(circles(view.element, "3")).toHaveLength(0);
+    expect(symbols(view.element)).toHaveLength(0);
+  });
+
+  test("grayscale lines: no dot takes the dash", async () => {
+    for (const onBlockClick of [undefined, () => {}]) {
+      const view = await mount({
+        document: documentOf(chart("line")),
+        palette: "grayscale",
+        ...(onBlockClick ? { onBlockClick } : {}),
+      });
+      expect(symbols(view.element).map((e) => attr(e, "stroke-dasharray"))).toEqual(
+        Array(15).fill(null),
+      );
+    }
+  });
+
   test("a funnel fills its stages with the pattern its series' style holds", async () => {
     const patterned: ChartAdapter = {
       ...rechartsAdapter,

@@ -76,7 +76,9 @@ function Step({
         width={width}
         height={Math.abs(height)}
         fill={style?.patternId ? `url(#${style.patternId})` : color}
-        {...(style?.dash ? { stroke: color, strokeDasharray: style.dash } : {})}
+        // the edge of a pattern, whose tile is card-coloured
+        {...(style?.dash || style?.patternId ? { stroke: color } : {})}
+        {...(style?.dash ? { strokeDasharray: style.dash } : {})}
       />
     </g>
   );

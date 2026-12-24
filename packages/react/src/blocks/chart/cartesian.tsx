@@ -231,6 +231,14 @@ export function CartesianPlot(p: CartesianPlotProps) {
               return <g key={`none:${d.index}`} />;
             return <g key={rowIndex}>{dotOf(d.cx, d.cy!, rowIndex)}</g>;
           };
+    // Of an area over one row Recharts draws only a dot, which would take the pattern and the dash and break up.
+    const loneDot =
+      rows.length === 1 && (patternId !== undefined || dash !== undefined)
+        ? (d: DotShape) => (
+            <circle key={d.index} cx={d.cx} cy={d.cy} r={3} fill={color} stroke={color} />
+          )
+        : undefined;
+    const areaDot = markDot ?? loneDot;
     // the values Recharts has stacked under this series' segment of a row
     const below = (row: unknown): number[] =>
       s.stackId === undefined
@@ -302,7 +310,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
         fillOpacity={patternId === undefined ? 0.25 : 0.6}
         {...dashed}
         stackId={s.stackId}
-        {...(markDot ? { dot: markDot } : {})}
+        {...(areaDot ? { dot: areaDot } : {})}
         activeDot={activeDot}
         {...common}
       />

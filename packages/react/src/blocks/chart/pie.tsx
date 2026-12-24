@@ -56,7 +56,11 @@ export function PieDrawing(p: {
     value: s.value,
     valueText: s.valueText,
     percentText: s.percentText,
-    fill: s.style.patternId === undefined ? s.color : `url(#${s.style.patternId})`,
+    // a pattern's tile and the usual outline are both card-coloured: without its own outline a thin patterned
+    // slice would have no edge
+    ...(s.style.patternId === undefined
+      ? { fill: s.color }
+      : { fill: `url(#${s.style.patternId})`, stroke: s.color }),
     rowIndex: s.rowIndex,
   }));
   return (
