@@ -2,7 +2,7 @@
 
 集計済みデータと AI の考察テキストを 1 つの JSON で受け取り、ダッシュボードと A4 レポートを毎回同じ結果で描画する React ライブラリ。集計・LLM の呼び出し・サーバー側の PDF 生成はしない（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）。
 
-- v0.6 の内容を書く。スライド（`mode="slides"`）は[スライド](#スライド)
+- v0.7 の内容を書く。スライド（`mode="slides"`）は[スライド](#スライド)
 - ESM 専用。`"use client"` はこのパッケージの出力に付く（`@8sk-tty/distill-schema` と CLI には付かない）
 - サーバー側で使う関数（`parseDocument` など）は [`@8sk-tty/distill-schema`](../schema/README.md) から import する
 
@@ -63,11 +63,12 @@ export function Report({ document }: { document: unknown }) {
 | `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000 |
 | `scrollElement` | `HTMLElement \| null` | 省略可 | 狭い画面の仮想化テーブルが使う、ホスト側のスクロール要素。`null` は「まだ付いていない」（最大 1 秒待つ）。渡さなければブロック内でスクロールする |
 | `className` | `string` | 省略可 | ルート要素にだけ付く |
-| `palette` | `"default" \| string[]` | 省略可 | v0.3。チャートの系列の色。プリセット名（いまは `"default"` だけ）か、`#rgb` / `#rrggbb` の 1〜12 色。正しくなければ `palette_invalid` を出して無視する。文書の `theme.palette` が使えるときは文書が優先する（[テーマ](#テーマ)） |
+| `palette` | `"default" \| "colorblind" \| "grayscale" \| string[]` | 省略可 | v0.3。チャートの系列の色。プリセット名（`colorblind` / `grayscale` は v0.7）か、`#rgb` / `#rrggbb` の 1〜12 色。正しくなければ `palette_invalid` を出して無視する。文書の `theme.palette` が使えるときは文書が優先する（[テーマ](#テーマ)） |
+| `printPalette` | `palette` と同じ | 省略可 | v0.7。印刷用の表示だけの系列の色。指定すると、印刷では文書の `theme.palette` と `palette` より優先する。正しくなければ `palette_invalid` を出して無視する（[テーマ](#テーマ)） |
 | `colorScheme` | `"light" \| "dark" \| "auto"` | 省略可 | v0.3。省略すると v0.1 のとおり、ホストの `.dark` などで決まる。`"auto"` は OS の設定に従う（画面だけ）。印刷は常にライト。文書の `theme.colorScheme` が使えるときは文書が優先する |
 | `allowDocumentTheme` | `boolean` | 省略可 | v0.3。文書の `theme` が `palette` / `colorScheme` を上書きしてよいか。既定は `true`。`false` にすると文書の `theme` は無視される |
 | `messages` | `Partial<Messages>` | 省略可 | v0.3。ライブラリが出す文言の一部を差し替える。値は文字列として出し、HTML としては扱わない。文字列でない値は `message_invalid` を出して無視する |
-| `density` | `"comfortable" \| "compact"` | 省略可 | v0.3。既定は `comfortable`。印刷は常に `comfortable` |
+| `density` | `"comfortable" \| "compact"` | 省略可 | v0.3。既定は `comfortable`。印刷は常に `comfortable`。v0.7 から、表の行の高さに加えて余白と隙間も変える（[余白と文字組みのトークン](#余白と文字組みのトークン)） |
 | `dir` | `"ltr" \| "rtl" \| "auto"` | 省略可 | v0.3。既定は `ltr`。`"auto"` は、使う言語（`locale` prop ＞ `meta.locale`）が ar / he / fa / ur のときだけ `rtl`。チャートの内部は `rtl` でも左から右（[既知の制約](#既知の制約)の 8） |
 | `imageOrigins` | `string[]` | 省略可 | v0.3。`image` ブロックが読み込んでよい https の origin（`https://cdn.example.com` の形）。https の画像は、ここに一致するときだけ表示する。既定は空（data URI は関係なく表示する）。[既知の制約](#既知の制約)の 10 |
 | `cursorResolvers` | `Record<string, CursorResolver>` | 省略可 | v0.3。`paging: "cursor"` の `ref` データセットの取得関数（`sourceKey` で引く）。[既知の制約](#既知の制約)の 11 |
@@ -99,6 +100,60 @@ import "@8sk-tty/distill/styles.css";
   宣言しなくても動く。宣言すると、`distill` のスタイルがホストの `utilities` より弱く、`base` / `components` より強くなる
 - ダークモードは `.dark` と `[data-theme]` の両方に対応する
 
+### 公開の CSS 変数
+
+利用側が `--distill-*` を定義すると、その値を使う。Distill 自身は `--distill-*` を定義しない。`--ds-*` は内部の変数で、名前も意味も変わることがある。
+
+#### 色と書体のトークン
+
+| 変数 | 既定値（ライト） | 既定値（ダーク） | 効く場所 |
+| --- | --- | --- | --- |
+| `--distill-bg` | `oklch(1 0 0)` | `oklch(0.145 0 0)` | 全体の背景 |
+| `--distill-fg` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | 文字 |
+| `--distill-card` | `oklch(1 0 0)` | `oklch(0.205 0 0)` | カードの背景 |
+| `--distill-card-fg` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | カードの文字 |
+| `--distill-muted` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` | 控えめな背景 |
+| `--distill-muted-fg` | `oklch(0.45 0 0)` | `oklch(0.708 0 0)` | 控えめな文字 |
+| `--distill-border` | `oklch(0.9 0 0)` | `oklch(0.32 0 0)` | 枠線 |
+| `--distill-primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` | 選択中のボタンなど |
+| `--distill-primary-fg` | `oklch(0.985 0 0)` | `oklch(0.205 0 0)` | その上の文字 |
+| `--distill-ring` | `oklch(0.55 0.19 260)` | `oklch(0.65 0.17 260)` | フォーカスの輪 |
+| `--distill-positive` | `oklch(0.5 0.13 150)` | `oklch(0.75 0.15 150)` | 良い変化 |
+| `--distill-negative` | `oklch(0.5 0.19 27)` | `oklch(0.72 0.17 25)` | 悪い変化 |
+| `--distill-warning` | `oklch(0.5 0.12 70)` | `oklch(0.8 0.14 80)` | 警告 |
+| `--distill-info` | `oklch(0.5 0.15 250)` | `oklch(0.75 0.12 250)` | 情報 |
+| `--distill-chart-1` 〜 `-12` | `default` プリセットの色（`-9` 〜 `-12` は 1〜4 番目） | 同左のダークの色 | 系列の色。`palette` かプリセット名を指定すると、そちらが優先する |
+| `--distill-tone-info-bg` | `oklch(0.95 0.03 250)` | `oklch(0.3 0.05 250)` | callout、表の条件付き書式、参照線（以下の `tone-*` も同じ） |
+| `--distill-tone-success-bg` | `oklch(0.95 0.04 150)` | `oklch(0.3 0.05 150)` | 同上 |
+| `--distill-tone-warning-bg` | `oklch(0.96 0.05 80)` | `oklch(0.32 0.06 80)` | 同上 |
+| `--distill-tone-danger-bg` | `oklch(0.95 0.03 25)` | `oklch(0.3 0.06 25)` | 同上 |
+| `--distill-tone-neutral-bg` | `--distill-muted` と同じ | 同左 | 同上 |
+| `--distill-tone-emphasis-bg` | `oklch(0.94 0.01 260)` | `oklch(0.32 0.01 260)` | 同上 |
+| `--distill-tone-{info,success,warning,danger,neutral,emphasis}-fg` | `--distill-fg` と同じ | 同左 | 同上の文字 |
+| `--distill-radius` | `0.5rem` | 同左 | 角の丸み |
+| `--distill-font-sans` | `ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"` | 同左 | 書体 |
+
+色と書体のトークンは印刷にも効く（印刷は常にライト）。
+
+#### 余白と文字組みのトークン
+
+v0.7。画面だけに効く。印刷用の表示とスライドは固定の値を使い、利用側の定義を読まない。画面では、利用側の定義は `density` のどちらでも優先する。`density` は文字の大きさを変えない。
+
+| 変数 | `comfortable` | `compact` | 印刷（固定） | 効く場所 |
+| --- | --- | --- | --- | --- |
+| `--distill-space-unit` | `0.25rem` | `0.25rem` | `1mm` | カードと KPI の中の、見出し・本文・注記の間（3 倍） |
+| `--distill-card-padding` | `1rem` | `0.75rem` | `3mm` | チャート・表・考察のカード、代替表示、`repeat` の 1 件の仮の表示。KPI のカード（左右 0.75 倍、上下 0.625 倍）、callout（左右 1 倍、上下 0.75 倍）。印刷のカードは左右の余白が無い |
+| `--distill-grid-gap` | `16px` | `12px` | `4mm` | grid、section、`repeat`、切り替えの操作が無く全部出す switch の間隔。stack は `sm` 0.5 倍・`md` 1 倍・`lg` 1.5 倍。KPI のカードの間隔は半分 |
+| `--distill-font-size` | 指定なし | 指定なし | `1rem` | 本文。指定なしは周りの文字の大きさに従う |
+| `--distill-line-height` | 指定なし | 指定なし | 指定なし | 本文の行の高さ（指定なしは 1.5、markdown の段落は 1.625） |
+| `--distill-heading-line-height` | 指定なし | 指定なし | 指定なし | 見出しの行の高さ（指定なしは場所ごとに 1.375〜1.556） |
+| `--distill-h2-size` | `1.25rem` | 同左 | 同左 | 深さ 2 の section の見出し、markdown の `#` |
+| `--distill-h3-size` | `1.125rem` | 同左 | 同左 | 深さ 3 の section、markdown の `##`、目次の見出し、スライドのブロックの見出し |
+| `--distill-h4-size` | `1rem` | 同左 | 同左 | 深さ 4・5 の section（6 はトークンを読まない）、カード・KPI・callout・`repeat` の見出し、markdown の `###` |
+| `--distill-kpi-value-size` | `1.25rem` | 同左 | 同左 | KPI の値 |
+
+スライドは `comfortable` の値で固定し、本文は `1rem`。小さい文字（`0.875rem` 以下）、表、フィルタ、編集フォーム、チャートは、これらのトークンを読まない。
+
 ## 文書のフィールド
 
 正本は `@8sk-tty/distill-schema` の Zod スキーマ（`packages/schema/src`）。編集時の補完には JSON Schema（`@8sk-tty/distill-schema/v1.json`）を使う。
@@ -114,7 +169,7 @@ import "@8sk-tty/distill/styles.css";
 | `filters` | 省略可 | 絞り込み（[フィルタ](#フィルタ)） |
 | `report` | 省略可 | 表紙・ページ番号・目次: `cover`、`pageNumbers`、`toc`（v0.4。どれも既定 `false`）、`tocDepth`（目次に載せる section の深さ。1〜3。v0.4）。目次は画面ではリンクになる。印刷の目次にページ番号は出ない。[表紙とページ番号](#表紙とページ番号) |
 | `theme` | 省略可 | v0.3。`{ palette?, colorScheme? }`。チャートの系列の色（プリセット名か `#rgb` / `#rrggbb` の 1〜12 色）と配色（`light` / `dark` / `auto`）。[テーマ](#テーマ) |
-| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.6 の機能を使う文書には `"0.6.0"`、v0.5 の機能を使う文書には `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
+| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.7 の機能を使う文書には `"0.7.0"`、v0.6 の機能までなら `"0.6.0"`、v0.5 の機能までなら `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
 | `$schema` | 省略可 | JSON Schema の場所 |
 | `x-*` | 省略可 | 文書・ブロック・データセット・列に置ける拡張キー。無視される |
 
@@ -188,16 +243,44 @@ const resolvers = {
 
 `theme="default"` は `--distill-*` の CSS 変数 → 既定値の順に読む。`theme="shadcn"` は `--distill-*` → shadcn の変数（`--background`・`--primary`・`--chart-1` など。v4 の完全な色値が前提）→ 既定値の順。v0.3 から、文書の `theme` で、チャートの系列の色と配色（ライト / ダーク）を指定できる。`theme` は `{ palette?, colorScheme? }`。
 
-- `palette`: プリセット名（いまは `"default"` だけ）か、`#rgb` / `#rrggbb` の色を 1〜12 個並べた配列。系列の順に色を当て、系列が色の数より多ければ先頭へ戻る（プリセットは 8 色）。正しくない `palette` だけが捨てられ（`unknown_value` / `field_dropped`）、`colorScheme` は残る
+- `palette`: プリセット名（[配色プリセット](#配色プリセット)）か、`#rgb` / `#rrggbb` の色を 1〜12 個並べた配列。系列の順に色を当て、系列が色の数より多ければ先頭へ戻る。正しくない `palette` だけが捨てられ（`unknown_value` / `field_dropped`）、`colorScheme` は残る
 - `colorScheme`: `"light"` / `"dark"` / `"auto"`。`"auto"` は OS の設定（`prefers-color-scheme`）に従う（画面だけ。印刷は常にライト）
 
 決まる順序:
 
-- 系列の色: 文書の `theme.palette`（`allowDocumentTheme` が `false` でなく、値が使えるとき）→ `palette` prop → 上の CSS 変数（`--distill-chart-N`、`theme="shadcn"` では続けて `--chart-N`）→ 既定値。`palette` prop が正しくないときは、文書の `theme.palette` が勝つときも `palette_invalid` を出す
+- 系列の色（画面）: 文書の `theme.palette`（`allowDocumentTheme` が `false` でなく、値が使えるとき）→ `palette` prop → 上の CSS 変数（`--distill-chart-N`、`theme="shadcn"` では続けて `--chart-N`）→ 既定値。`palette` prop が正しくないときは、文書の `theme.palette` が勝つときも `palette_invalid` を出す
+- 系列の色（印刷）: `printPalette` prop → 文書の `theme.palette` → `palette` prop → CSS 変数 → 既定値。`printPalette` が無ければ、画面と同じ配色のライトの色を使う
 - 配色: 文書の `theme.colorScheme`（同じく `allowDocumentTheme` が `false` でないとき）→ `colorScheme` prop。どちらも無ければ、ホストの `.dark` などで決まる（`data-ds-scheme` は付かない）
 - `allowDocumentTheme={false}` にすると、文書の `theme` は無視され、利用者のアプリの設定だけが効く
 
 プリセット名を含め、`palette` を使うと、系列の色はルート要素に直接書かれ（`--ds-series-1` 〜 `--ds-series-12`）、CSS 変数より優先される。
+
+#### 配色プリセット
+
+| 名前 | 色の数 | 色以外の手がかり |
+| --- | --- | --- |
+| `default` | 8 | なし |
+| `colorblind`（v0.7） | 7（Okabe-Ito を基にした色） | 折れ線と散布図の点の形 |
+| `grayscale`（v0.7） | 4（灰色） | 点の形、折れ線と面の破線、面・棒・扇形の塗りの模様。waterfall は増加・減少・合計を塗りの模様で分ける |
+
+```tsx
+// 画面は色覚に配慮した色、印刷は白黒
+<DistillRenderer document={document} palette="colorblind" printPalette="grayscale" />
+```
+
+プリセット名は、文書の `theme.palette` にも書ける（`{ "theme": { "palette": "grayscale" } }`）。各プリセットのライトとダークの色は `PALETTE_PRESETS` で参照できる。
+
+### チャートの装飾（`dataLabels` / `legend` / `grid`）
+
+v0.7。チャートの `props` に書く。
+
+```json
+{ "chartType": "bar", "x": "month", "series": [{ "field": "sales" }], "dataLabels": true, "legend": "top", "grid": "both" }
+```
+
+- `dataLabels`: `true` で、値をグラフに書く。既定は `false`。書式は系列の `format`。幅 14px 未満の棒と、高さ 14px 未満の積み上げの区間（棒・面・折れ線）には書かない。円と donut は扇形の外に書き、外周の弧が 14px 未満の扇形には書かない。狭い画面で点が 12 個を超えるときは書かない。waterfall・funnel・heatmap は、指定に関係なく値を書く。系列と点の少ないチャート向け（[既知の制約](#既知の制約)の 22）
+- `legend`: `"auto"`（既定。狭い画面は下、ほかは上）/ `"top"` / `"bottom"` / `"none"`。`"none"` は凡例を出さず、系列の表示の切り替え（`hiddenSeries`）も効かない。代わりに、チャートの代替テキストに系列の名前（円と donut は扇形の名前）を足す
+- `grid`: `"horizontal"` / `"both"` / `"none"`。折れ線・棒・面・waterfall の既定は `"horizontal"`。散布図は省略すると両方向。円・donut・funnel・heatmap では効かない
 
 ### 印刷のオプション（`print`）
 
@@ -581,6 +664,8 @@ v0.5 の機能（チャートの `crossFilter`、ブロックの `when`、`url` 
 
 v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書には、`"minRenderer": "0.6.0"` を書くことを勧める。0.5 の Renderer は `repeat` を代替表示にし、`claims` は無視する。CLI は v0.6 の機能も見ない。
 
+v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書には、`"minRenderer": "0.7.0"` を書くことを勧める。0.6 の Renderer は、知らないプリセット名を捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。CLI は v0.7 の機能も見ない。
+
 ## スライド
 
 `mode="slides"` は、同じ文書を 16:9（1280×720）のスライドとして描く（v0.4）。
@@ -664,6 +749,9 @@ v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書�
 17. **改ページ表示は見積もり**: 画面で測った高さから切れ目を決めるので、印刷のページ数・位置と一致しないことがある。resolver が `purpose` によって違う行を返すと、さらにずれる
 18. **チャートのキーボード操作**: 点や棒をキーボードで辿れるのは、クロスフィルタか `onBlockClick` で操作できるチャートだけ。それ以外のチャートの値は `alt` かテーブルで補う
 19. **スライドの印刷とホストの余白**: スライドを印刷する間だけ（3 経路とも）、Renderer を包むホストの要素（`html`・`body` を含む）の margin と padding を 0 にし、`@page` の大きさと余白に `!important` を付ける。16:9 の 1 枚をちょうど 1 ページに収めるため
+20. **`grayscale` の見分け**: 模様と灰色は 4 種類で、5 系列目からは繰り返す。積み上げない面が重なると、塗りでは見分けにくい。funnel と heatmap には模様が無い
+21. **`colorblind` の waterfall**: 増加・減少・合計の手がかりは色だけ
+22. **値のラベルの重なりと欠け**: 重なりは完全には避けない。点や棒が近いところ（広いチャートでも 1 か月分の日ごとの値のように点の多い系列、近い折れ線、複合グラフ、文字より幅の狭いグループ棒、隣り合う小さい扇形、積み上げの下の区間の注釈、横の参照線の文字と端のカテゴリの値）で重なることがある。`dataLabels` は系列と点の少ないチャートで使う。小さい棒と区間には出さないので、画面に出る値が印刷に出ないことがある。積み上げの面のラベルは、面が動いている間も最初から表示される
 
 ## 関連
 
