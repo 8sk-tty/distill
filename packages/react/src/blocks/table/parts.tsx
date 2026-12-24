@@ -105,6 +105,27 @@ export function sparklineColumnsCrowded(
   return count > 0 && needed > availableWidth;
 }
 
+/** Four full-width characters at 14 px: with less room for its text a wrapped column is a tall strip. */
+const MIN_WRAP_TEXT_PX = 56;
+/** Both sides of a cell (`ds:px-3`). */
+const CELL_PADDING_PX = 24;
+
+/**
+ * Whether the text columns of a print table this wide are wide enough to wrap. The columns split what the
+ * fixed sparkline columns leave; where those are not fixed (crowded), all columns are equal.
+ */
+export function textColumnsCanWrap(
+  columns: readonly Column[],
+  availableWidth: number = CONTENT_WIDTH_PX,
+): boolean {
+  const fixed = sparklineColumnsCrowded(columns, availableWidth)
+    ? 0
+    : columns.filter(sparklineOf).length;
+  const shared = columns.length - fixed;
+  const width = (availableWidth - fixed * SPARKLINE_CELL_PX) / shared;
+  return shared === 0 || width >= MIN_WRAP_TEXT_PX + CELL_PADDING_PX;
+}
+
 /**
  * Without sort buttons (print) the columns split the width equally, which would shrink a sparkline: its
  * column gets a fixed width. In a table too narrow for that (`availableWidth`, px; an A4 portrait page

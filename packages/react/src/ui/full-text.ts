@@ -17,7 +17,7 @@ const MARGIN = 8;
 const SLOP = 10;
 
 const BOX_CLASS =
-  "ds:fixed ds:z-50 ds:m-0 ds:box-border ds:max-w-[min(20rem,calc(100vw-16px))] ds:max-h-[calc(100vh-16px)] ds:overflow-auto ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-2 ds:text-sm ds:font-normal ds:text-start ds:text-(color:--ds-card-fg) ds:wrap-anywhere";
+  "ds:fixed ds:z-50 ds:m-0 ds:box-border ds:w-max ds:overflow-auto ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-2 ds:text-sm ds:font-normal ds:text-start ds:text-(color:--ds-card-fg) ds:wrap-anywhere";
 
 /** The parts of a table block that have texts to cut. */
 const SCOPE =
@@ -88,33 +88,40 @@ function openBox(root: HTMLElement, anchor: HTMLElement, close: () => void) {
   const own = anchor.childNodes.length === 1 ? anchor.querySelector(":scope > bdi[dir]") : null;
   words.dir = own?.getAttribute("dir") ?? "auto";
   words.textContent = text;
+  // What is visible: less than the layout viewport (`vh`) on a zoomed page or under a phone's toolbars.
+  const viewport = view.visualViewport;
+  const visible: Area = viewport
+    ? {
+        left: viewport.offsetLeft,
+        top: viewport.offsetTop,
+        width: viewport.width,
+        height: viewport.height,
+      }
+    : {
+        left: 0,
+        top: 0,
+        width: document.documentElement.clientWidth,
+        height: document.documentElement.clientHeight,
+      };
+  box.style.maxWidth = `min(20rem, ${visible.width - 2 * MARGIN}px)`;
+  box.style.maxHeight = `${visible.height - 2 * MARGIN}px`;
   box.style.inset = "auto";
   box.style.left = box.style.top = "0px";
   root.appendChild(box);
   box.showPopover?.();
 
   const rect = anchor.getBoundingClientRect();
-  const viewport = view.visualViewport;
+  // Without the top layer (no `popover`) a container around the box can be what `fixed` counts from (the
+  // screen root's `container-type` in some browsers): where 0, 0 really is.
+  const origin = box.getBoundingClientRect();
   const at = placeBox(
     rect,
     { width: box.offsetWidth, height: box.offsetHeight },
-    viewport
-      ? {
-          left: viewport.offsetLeft,
-          top: viewport.offsetTop,
-          width: viewport.width,
-          height: viewport.height,
-        }
-      : {
-          left: 0,
-          top: 0,
-          width: document.documentElement.clientWidth,
-          height: document.documentElement.clientHeight,
-        },
+    visible,
     getComputedStyle(root).direction === "rtl" ? "rtl" : "ltr",
   );
-  box.style.left = `${at.left}px`;
-  box.style.top = `${at.top}px`;
+  box.style.left = `${at.left - origin.left}px`;
+  box.style.top = `${at.top - origin.top}px`;
 
   const listening = new AbortController();
   const options = { capture: true, signal: listening.signal } as const;
@@ -200,8 +207,11 @@ function listen(root: HTMLElement): () => void {
     if (root.getAttribute("data-distill-mode") === "slides") return;
     const target = e.composedPath()[0] as Element;
     if (open?.box.contains(target)) return;
-    // what answers a press keeps its own action: links, buttons, and rows and cards of `onBlockClick`
-    const own = target.closest(`:is(${CONTROLS}, [tabindex]):not([data-distill-table-scroller])`);
+    // What answers a press keeps its own action: links, buttons, and rows and cards of `onBlockClick` (tab
+    // stops). `tabindex="-1"` is what a container gets to take the focus after a retry or a jump.
+    const own = target.closest(
+      `:is(${CONTROLS}, [tabindex]:not([tabindex="-1"])):not([data-distill-table-scroller])`,
+    );
     const scope = target.closest(SCOPE);
     if ((own && own !== root && root.contains(own)) || !scope || !root.contains(scope)) return;
     const anchor = cutText(target, scope);

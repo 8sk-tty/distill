@@ -72,6 +72,55 @@ describe("print: the whole text", () => {
   });
 });
 
+// A4 portrait is 718 px wide: 8 equal columns leave 65 px of text each, 9 leave 55 px.
+describe("print: columns too narrow to wrap", () => {
+  const texts = (count: number): Column[] =>
+    Array.from({ length: count }, (_, i) => ({
+      key: i === 0 ? "region" : i === 1 ? "note" : `c${i}`,
+      label: `Header ${i}`,
+      type: "string",
+    }));
+  const printedWith = (cols: Column[], extra: object = {}) =>
+    render(print(rows, { columns: cols }), { ...props, ...extra }, { target: "print" });
+  const expectOneLine = (html: string) => {
+    const all = rowsOf(html);
+    expect(all.length).toBe(4);
+    for (const row of all)
+      for (const cell of cells(row)) {
+        expect(cell.classes).toContain("ds:truncate");
+        expect(cell.classes).not.toContain("ds:wrap-anywhere");
+        // a sparkline or an empty total has no text, and so nothing to name
+        if (isHeader(row)) expect(cell.title).toBeDefined();
+      }
+  };
+
+  test("56 px of text or more wraps; less keeps the whole table on one line with its title", () => {
+    expect(printedWith(texts(8))).toContain("ds:wrap-anywhere");
+    const narrow = printedWith(texts(9));
+    expectOneLine(narrow);
+    expect(narrow).toContain(`title="${long}"`);
+  });
+
+  test("a heading that spans the narrow table still wraps", () => {
+    const html = printedWith(texts(9), { groupBy: { field: "region" }, totalRow: undefined });
+    expect(html).toMatch(/<span class="[^"]*ds:wrap-anywhere[^"]*"[^>]*>east<\/span>/);
+  });
+
+  test("the fixed sparkline columns take their width first", () => {
+    const sparklines = ["s1", "s2", "s3"].map((key) => ({ key, columns: ["x", "y"] }));
+    const all: Column[] = [...texts(5), { key: "x", type: "number" }, { key: "y", type: "number" }];
+    const shown = (count: number) =>
+      render(
+        print(rows, { columns: all }),
+        { columns: [...texts(count).map((c) => c.key), "s1", "s2", "s3"], sparklines },
+        { target: "print" },
+      );
+    expect(shown(4)).toContain("ds:wrap-anywhere");
+    // 8 equal columns would be wide enough; 5 beside 3 figures are not
+    expect(shown(5)).not.toContain("ds:wrap-anywhere");
+  });
+});
+
 describe("the screen and slides keep …", () => {
   for (const [name, html] of [
     ["screen", () => render(inline(rows, columns), props)],

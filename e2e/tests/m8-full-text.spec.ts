@@ -159,6 +159,36 @@ test("print: the header repeats and every row is on some page when rows grow", a
   for (let i = 1; i <= 60; i++) expect(text.join("")).toContain(`Item ${i}`);
 });
 
+test("print: columns too narrow to wrap stay on one line", async ({ page }) => {
+  const many = Array.from({ length: 20 }, (_, i) => ({
+    key: `c${i}`,
+    label: LONG_HEADER,
+    type: "string",
+  }));
+  const document = {
+    ...doc(),
+    datasets: {
+      d: {
+        type: "inline",
+        columns: many,
+        rows: [Object.fromEntries(many.map((c) => [c.key, LONG_JA]))],
+      },
+    },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [{ id: "t", type: "table", title: "Orders", dataset: "d" }],
+    },
+  };
+  await open(page, document, "&mode=report&target=print");
+  await page.emulateMedia({ media: "print" });
+  const heights = await page
+    .locator(`${ROOT} table[data-distill-table] tr`)
+    .evaluateAll((all) => all.map((tr) => tr.getBoundingClientRect().height));
+  expect(heights).toHaveLength(2);
+  for (const height of heights) expect(height).toBeLessThan(60);
+});
+
 for (const target of ["screen", "print"]) {
   test(`slides, ${target}: still one line with "…"`, async ({ page }) => {
     await open(page, doc(), `&mode=slides&target=${target}`);
@@ -400,6 +430,44 @@ test.describe("touch", () => {
     });
   }
 
+  test("in a browser without popovers, a containing block does not move the box", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      delete (HTMLElement.prototype as { showPopover?: unknown }).showPopover;
+    });
+    await open(page, doc(40));
+    // without popovers there is no UA rule that hides the box; the screen root contains it (Safari < 17)
+    await page.addStyleTag({
+      content: `${BOX} { display: block !important } ${ROOT} { transform: translateZ(0); margin: 100px 0 0 40px }`,
+    });
+    const cell = cellOf(page, LONG_JA);
+    await cell.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 100));
+    await cell.tap();
+    await expect(box(page)).toHaveCount(1);
+    const at = (await box(page).boundingBox())!;
+    const from = (await cell.boundingBox())!;
+    expect(Math.abs(at.x - from.x)).toBeLessThan(2);
+    expect(Math.abs(at.y - (from.y + from.height + 4))).toBeLessThan(2);
+  });
+
+  test("the box is no larger than the visual viewport", async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => {
+      for (const [key, value] of [
+        ["width", 200],
+        ["height", 60],
+      ] as const)
+        Object.defineProperty(VisualViewport.prototype, key, { get: () => value });
+    });
+    await cellOf(page, LONG_JA).tap();
+    const at = (await box(page).boundingBox())!;
+    expect(at.width).toBeLessThanOrEqual(200 - 16);
+    expect(at.height).toBeLessThanOrEqual(60 - 16);
+    expect(at.x + at.width).toBeLessThanOrEqual(200 - 8);
+    expect(at.y + at.height).toBeLessThanOrEqual(60 - 8);
+  });
+
   test.describe("cards", () => {
     test.use({ viewport: { width: 390, height: 700 } });
 
@@ -419,6 +487,48 @@ test.describe("touch", () => {
       await expectBox(page, LONG_HEADER);
       await card.getByText(UNBROKEN).tap();
       await expectBox(page, UNBROKEN);
+    });
+
+    test("a press still opens the box after a retry", async ({ page }) => {
+      const failing = {
+        version: "1",
+        meta: { title: "retry" },
+        datasets: {
+          orders: {
+            type: "ref",
+            sourceKey: "orders",
+            columns: [
+              { key: "orderId", label: "Order", type: "string" },
+              { key: "sales", label: LONG_HEADER, type: "number" },
+            ],
+          },
+        },
+        root: {
+          id: "root",
+          type: "grid",
+          children: [{ id: "o", type: "table", dataset: "orders", props: { mobile: "cards" } }],
+        },
+      };
+      await open(page, failing, "&failResolvers=1&rows=20");
+      const retry = page.getByRole("button", { name: "Retry" });
+      await expect(retry).toBeVisible();
+      await page.evaluate(
+        () => void ((window as { __distillHeal?: boolean }).__distillHeal = true),
+      );
+      await retry.tap();
+      const label = page.locator("[data-distill-card] dt").first();
+      await expect(label).toBeVisible();
+      // what took the focus from the button: not a tab stop, and not something that answers a press
+      const container = page.locator(`${ROOT} [tabindex="-1"]:has([data-distill-card])`);
+      await expect(container).toBeFocused();
+      // Chromium moves the focus to the card list (a tab stop) on the tap, which ends the tabindex. Hold
+      // it where it is, as where a tap moves no focus.
+      await page.evaluate(() =>
+        window.addEventListener("mousedown", (e) => e.preventDefault(), true),
+      );
+      await label.tap();
+      await expect(container).toHaveCount(1);
+      await expectBox(page, LONG_HEADER);
     });
   });
 });
