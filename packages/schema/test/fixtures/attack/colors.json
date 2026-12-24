@@ -1,0 +1,29 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "Hostile colors"
+  },
+  "theme": {
+    "palette": [
+      "red; background:url(https://evil.example/x)",
+      "#fff}",
+      "expression(alert(1))",
+      "var(--x)",
+      "#ff0000"
+    ]
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

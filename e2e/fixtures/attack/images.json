@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "meta": { "title": "Hostile images" },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "js",
+        "type": "image",
+        "props": { "src": "javascript:window.__distillPwned=1", "alt": "x" }
+      },
+      {
+        "id": "mixed",
+        "type": "image",
+        "props": { "src": "JaVaScRiPt:window.__distillPwned=1", "alt": "x" }
+      },
+      {
+        "id": "html",
+        "type": "image",
+        "props": { "src": "data:text/html,<script>window.__distillPwned=1</script>", "alt": "x" }
+      },
+      {
+        "id": "svg",
+        "type": "image",
+        "props": { "src": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=", "alt": "x" }
+      },
+      { "id": "vbs", "type": "image", "props": { "src": "vbscript:msgbox(1)", "alt": "x" } },
+      { "id": "ctrl", "type": "image", "props": { "src": "\u0001javascript:x", "alt": "x" } },
+      { "id": "space", "type": "image", "props": { "src": " javascript:x", "alt": "x" } },
+      { "id": "relative", "type": "image", "props": { "src": "//evil.example/a.png", "alt": "x" } },
+      {
+        "id": "backslash",
+        "type": "image",
+        "props": { "src": "\\\\evil.example\\a.png", "alt": "x" }
+      },
+      { "id": "tab", "type": "image", "props": { "src": "java\tscript:x", "alt": "x" } },
+      {
+        "id": "userinfo",
+        "type": "image",
+        "props": { "src": "https://ok.example@evil.example/a.png", "alt": "x" }
+      },
+      {
+        "id": "port",
+        "type": "image",
+        "props": { "src": "https://ok.example:8443/a.png", "alt": "x" }
+      },
+      {
+        "id": "upper",
+        "type": "image",
+        "props": { "src": "https://OK.EXAMPLE/a.png", "alt": "x" }
+      },
+      { "id": "dot", "type": "image", "props": { "src": "https://ok.example./a.png", "alt": "x" } },
+      {
+        "id": "long",
+        "type": "image",
+        "props": {
+          "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpa9wAAAABJRU5ErkJggg==",
+          "alt": "long"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "meta": { "title": "Hostile block ids", "locale": "en-US" },
+  "report": { "toc": true },
+  "datasets": {
+    "m": {
+      "type": "inline",
+      "columns": [
+        { "key": "__proto__", "label": "Proto", "type": "number" },
+        { "key": "constructor", "label": "Ctor", "type": "string" }
+      ],
+      "rows": [
+        { "__proto__": 2, "constructor": "two" },
+        { "__proto__": 1, "constructor": "one" },
+        { "__proto__": 3, "constructor": "three" }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "refs",
+        "type": "insight",
+        "props": {
+          "summary": "See the evidence.",
+          "refs": [{ "blockId": "</style>", "label": "Evidence" }]
+        }
+      },
+      {
+        "id": "a\"b",
+        "type": "section",
+        "title": "Quote",
+        "children": [{ "id": "a]b", "type": "markdown", "props": { "content": "bracket" } }]
+      },
+      {
+        "id": "a b",
+        "type": "section",
+        "title": "Space",
+        "children": [{ "id": "#a", "type": "markdown", "props": { "content": "hash" } }]
+      },
+      {
+        "id": "</style>",
+        "type": "section",
+        "title": "Style",
+        "children": [{ "id": "__proto__", "type": "table", "dataset": "m", "props": {} }]
+      },
+      {
+        "id": "host-node",
+        "type": "section",
+        "title": "Host",
+        "children": [{ "id": "constructor", "type": "markdown", "props": { "content": "ctor" } }]
+      }
+    ]
+  }
+}
