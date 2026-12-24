@@ -126,6 +126,82 @@ describe("resolveRootTheme: palette", () => {
     expect(r.diagnostics.map((d) => d.code)).toEqual(["palette_invalid"]);
   });
 
+  test("nothing chosen: the default preset, 8 colours", () => {
+    expect(resolve({}).preset).toBe("default");
+    expect(resolve({}).colorCount).toBe(8);
+  });
+
+  test.each([
+    ["colorblind", 7],
+    ["grayscale", 4],
+  ] as const)("%s from the prop or the document: its own variables, %i colours", (name, count) => {
+    const series = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [
+        `--ds-series-${i + 1}`,
+        `var(--ds-preset-${name}-${(i % count) + 1})`,
+      ]),
+    );
+    for (const over of [{ palette: name }, { documentTheme: { palette: name } }]) {
+      const r = resolve(over);
+      expect(r.preset).toBe(name);
+      expect(r.colorCount).toBe(count);
+      expect(r.palette).toBeUndefined();
+      expect(r.style).toEqual(series);
+      expect(r.diagnostics).toEqual([]);
+    }
+  });
+
+  test("a list of colours has no preset name and its own length as the count", () => {
+    const r = resolve({ palette: ["#111111", "#222222"] });
+    expect(r.preset).toBeUndefined();
+    expect(r.colorCount).toBe(2);
+  });
+
+  test("an unknown document preset keeps the default and drops only theme.palette", () => {
+    const r = resolve({ documentTheme: { palette: "neon" as never, colorScheme: "dark" } });
+    expect(r.preset).toBe("default");
+    expect(r.style).toEqual({});
+    expect(r.colorScheme).toBe("dark");
+  });
+
+  test("printPalette wins over theme.palette and palette on a print tree only", () => {
+    const over = {
+      documentTheme: { palette: "grayscale" as const },
+      palette: ["#111111"],
+      printPalette: "colorblind" as const,
+    };
+    const print = resolve({ ...over, target: "print" });
+    expect(print.preset).toBe("colorblind");
+    expect(print.colorCount).toBe(7);
+    expect(print.style["--ds-series-1"]).toBe("var(--ds-preset-colorblind-1)");
+    expect(print.colorScheme).toBe("light");
+    expect(resolve(over).preset).toBe("grayscale");
+  });
+
+  test('printPalette takes a list of colours and "default"; without it print has the screen palette', () => {
+    const list = resolve({ palette: "grayscale", printPalette: ["#ABC"], target: "print" });
+    expect(list.palette).toEqual(["#aabbcc"]);
+    expect(list.preset).toBeUndefined();
+    const preset = resolve({ palette: "grayscale", printPalette: "default", target: "print" });
+    expect(preset.preset).toBe("default");
+    expect(preset.colorCount).toBe(8);
+    expect(preset.style["--ds-series-1"]).toBe("var(--ds-preset-1)");
+    expect(resolve({ palette: "grayscale", target: "print" }).preset).toBe("grayscale");
+  });
+
+  test.each(["screen", "print"] as const)(
+    "a bad printPalette is palette_invalid on the %s tree and is ignored",
+    (target) => {
+      for (const bad of ["neon", [], ["red"]]) {
+        const r = resolve({ palette: "grayscale", printPalette: bad as never, target });
+        expect(r.preset).toBe("grayscale");
+        expect(r.diagnostics.map((d) => d.code)).toEqual(["palette_invalid"]);
+        expect(r.diagnostics[0]!.path.slice(0, 2)).toEqual(["props", "printPalette"]);
+        expect(r.diagnostics[0]!.message).toContain("printPalette");
+      }
+    },
+  );
+
   test("only validated colour strings, or var(--ds-preset-N), ever reach the style", () => {
     const hostile = [
       "#fff} body{display:none",

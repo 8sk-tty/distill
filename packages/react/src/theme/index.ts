@@ -5,13 +5,17 @@
  * first, when `allowDocumentTheme` is true and the value is usable, then the `colorScheme` prop; always "light"
  * for `target: "print"`). The signatures are frozen in `internal/contracts.ts`.
  *
- * Palette order: (1) the document `theme.palette`, when `allowDocumentTheme` is true and the value is usable;
- * (2) the `palette` prop (an invalid prop is ignored with `palette_invalid`); (3) the CSS variables of v0.1
- * (`--distill-chart-N`, the host's `--chart-N` under `theme="shadcn"`, then the preset in theme.css).
+ * Palette order: (1) on a print tree, the `printPalette` prop; (2) the document `theme.palette`, when
+ * `allowDocumentTheme` is true and the value is usable; (3) the `palette` prop; (4) the CSS variables of v0.1
+ * (`--distill-chart-N`, the host's `--chart-N` under `theme="shadcn"`, then the default preset in theme.css).
+ * An invalid `palette` or `printPalette` is ignored with `palette_invalid`, whatever the target.
  * A palette is written to the root `style` as `--ds-series-1..12`. Only strings that passed the colour pattern
- * (or the constant `var(--ds-preset-N)`) ever reach the style, so no CSS can get in through a colour.
+ * (or a `var(--ds-preset-…)` built from a preset name of the schema) ever reach the style, so no CSS can get in
+ * through a colour.
  */
 import { useSyncExternalStore } from "react";
+import type { PalettePreset } from "@8sk-tty/distill-schema";
+import { PALETTE_PRESETS } from "./palettes.ts";
 import type {
   ColorSchemeSetting,
   ResolveRootTheme,
@@ -25,9 +29,6 @@ import type { RendererDiagnostic } from "../types.ts";
  * export it, so it is repeated here; theme-resolve.test.ts pins the accepted and rejected shapes.
  */
 const COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
-/** Number of colours in the default preset (`--ds-preset-1..8` in theme.css). */
-const PRESET_COLORS = 8;
 
 /** `#abc` -> `#aabbcc`; everything lower case. Only call with a string that matches `COLOR_PATTERN`. */
 function normalizeColor(color: string): string {
@@ -52,25 +53,34 @@ function parseColors(value: unknown): { colors: string[] } | { badIndex: number 
   return { colors };
 }
 
-type UsablePalette = { kind: "preset" } | { kind: "colors"; colors: string[] };
+type UsablePalette = { kind: "preset"; name: PalettePreset } | { kind: "colors"; colors: string[] };
 type PaletteChoice = UsablePalette | { kind: "invalid"; badIndex: number };
 
 function choosePalette(value: unknown): PaletteChoice {
-  if (value === "default") return { kind: "preset" };
+  // The table's keys are the preset names (its type has one per name of the schema).
+  const name = (Object.keys(PALETTE_PRESETS) as PalettePreset[]).find((n) => n === value);
+  if (name !== undefined) return { kind: "preset", name };
   const parsed = parseColors(value);
   return "colors" in parsed
     ? { kind: "colors", colors: parsed.colors }
     : { kind: "invalid", badIndex: parsed.badIndex };
 }
 
-/** All twelve `--ds-series-N`. The colours cycle (`palette[(N-1) % k]`), the preset repeats its eight. */
+const colorCountOf = (choice: UsablePalette): number =>
+  choice.kind === "colors" ? choice.colors.length : PALETTE_PRESETS[choice.name].light.length;
+
+/** All twelve `--ds-series-N`. The colours cycle (`colour[(N-1) % k]`), a preset through its own variables. */
 function seriesStyle(choice: UsablePalette): Record<string, string> {
+  const count = colorCountOf(choice);
   const style: Record<string, string> = {};
   for (let n = 1; n <= PALETTE_MAX_COLORS; n++) {
+    const i = (n - 1) % count;
     style[`--ds-series-${n}`] =
-      choice.kind === "preset"
-        ? `var(--ds-preset-${((n - 1) % PRESET_COLORS) + 1})`
-        : choice.colors[(n - 1) % choice.colors.length]!;
+      choice.kind === "colors"
+        ? choice.colors[i]!
+        : choice.name === "default"
+          ? `var(--ds-preset-${i + 1})`
+          : `var(--ds-preset-${choice.name}-${i + 1})`;
   }
   return style;
 }
@@ -82,23 +92,26 @@ function isScheme(value: unknown): value is ColorSchemeSetting {
 export const resolveRootTheme: ResolveRootTheme = (input) => {
   const diagnostics: RendererDiagnostic[] = [];
 
-  // The prop first, so an invalid one is reported even when the document palette wins.
-  let fromProp: UsablePalette | undefined;
-  if (input.palette !== undefined) {
-    const choice = choosePalette(input.palette);
-    if (choice.kind === "invalid") {
-      diagnostics.push({
-        code: "palette_invalid",
-        severity: "warning",
-        category: "semantic",
-        path: choice.badIndex >= 0 ? ["props", "palette", choice.badIndex] : ["props", "palette"],
-        message:
-          choice.badIndex >= 0
-            ? "The `palette` prop has a colour that is not #rgb or #rrggbb: the prop is ignored."
-            : 'The `palette` prop must be "default" or 1 to 12 colours (#rgb or #rrggbb): the prop is ignored.',
-      });
-    } else fromProp = choice;
-  }
+  /** The choice of a prop; an invalid value is reported and ignored. */
+  const fromProps = (prop: "palette" | "printPalette"): UsablePalette | undefined => {
+    if (input[prop] === undefined) return undefined;
+    const choice = choosePalette(input[prop]);
+    if (choice.kind !== "invalid") return choice;
+    diagnostics.push({
+      code: "palette_invalid",
+      severity: "warning",
+      category: "semantic",
+      path: choice.badIndex >= 0 ? ["props", prop, choice.badIndex] : ["props", prop],
+      message:
+        choice.badIndex >= 0
+          ? `The \`${prop}\` prop has a colour that is not #rgb or #rrggbb: the prop is ignored.`
+          : `The \`${prop}\` prop must be "default", "colorblind", "grayscale" or 1 to 12 colours (#rgb or #rrggbb): the prop is ignored.`,
+    });
+    return undefined;
+  };
+  // Both props first, so an invalid one is reported even when another palette wins.
+  const fromProp = fromProps("palette");
+  const fromPrintProp = fromProps("printPalette");
 
   // The document palette (the parser already dropped bad values; they are checked again here).
   let fromDocument: UsablePalette | undefined;
@@ -108,12 +121,17 @@ export const resolveRootTheme: ResolveRootTheme = (input) => {
     if (choice.kind !== "invalid") fromDocument = choice;
   }
 
-  const chosen = fromDocument ?? fromProp;
+  const chosen =
+    (input.target === "print" ? fromPrintProp : undefined) ?? fromDocument ?? fromProp;
   const documentScheme = isScheme(doc?.colorScheme) ? doc.colorScheme : undefined;
   const scheme = documentScheme ?? input.colorScheme;
 
+  const resolved: UsablePalette = chosen ?? { kind: "preset", name: "default" };
+
   return {
     palette: chosen?.kind === "colors" ? chosen.colors : undefined,
+    preset: resolved.kind === "preset" ? resolved.name : undefined,
+    colorCount: colorCountOf(resolved),
     colorScheme: input.target === "print" ? "light" : scheme,
     style: chosen ? seriesStyle(chosen) : {},
     diagnostics,

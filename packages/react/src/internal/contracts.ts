@@ -334,7 +334,8 @@ export type UseBlockOverlay = (node: OkBlockNode) => BlockOverlay;
 /**
  * Root theme (theme/index.ts, owned by T1). `resolveRootTheme` is pure and runs for both roots;
  * the print copy passes `target: "print"`, which forces the scheme to "light" and ignores "auto".
- * Resolution order: document `theme` (when `allowDocumentTheme`) > prop > v0.1 CSS variables.
+ * Resolution order: `printPalette` (print only) > document `theme` (when `allowDocumentTheme`) > prop > v0.1 CSS
+ * variables.
  */
 export type ColorSchemeSetting = "light" | "dark" | "auto";
 
@@ -342,6 +343,8 @@ export interface ResolveRootThemeInput {
   /** The parsed document's usable `theme`. */
   documentTheme: ParsedDocument["theme"];
   palette: PalettePreset | readonly string[] | undefined;
+  /** The `printPalette` prop (m7.md 3.1): wins over the document and `palette` when `target` is "print". */
+  printPalette?: PalettePreset | readonly string[] | undefined;
   colorScheme: ColorSchemeSetting | undefined;
   /** Default true. */
   allowDocumentTheme: boolean;
@@ -351,6 +354,10 @@ export interface ResolveRootThemeInput {
 export interface RootTheme {
   /** Validated `#rrggbb` colours; undefined = the v0.1 CSS-variable resolution. */
   palette: readonly string[] | undefined;
+  /** The preset in use ("default" when nothing is chosen); undefined for a list of colours. */
+  preset: PalettePreset | undefined;
+  /** How many colours the series cycle over. */
+  colorCount: number;
   /** "auto" is still "auto" here; `useColorScheme` turns it into light / dark on screen. */
   colorScheme: ColorSchemeSetting | undefined;
   /** `--ds-series-N` custom properties for the root `style`; only validated strings. */
