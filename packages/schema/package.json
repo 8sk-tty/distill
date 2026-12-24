@@ -1,6 +1,6 @@
 {
   "name": "@8sk-tty/distill-schema",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Schema and validation for Distill documents (React-free).",
   "repository": {
     "type": "git",
