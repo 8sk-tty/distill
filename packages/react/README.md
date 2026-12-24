@@ -193,7 +193,7 @@ v0.7。画面だけに効く。印刷用の表示とスライドは固定の値�
 | `filters` | 省略可 | 絞り込み（[フィルタ](#フィルタ)） |
 | `report` | 省略可 | 表紙・ページ番号・目次: `cover`、`pageNumbers`、`toc`（v0.4。どれも既定 `false`）、`tocDepth`（目次に載せる section の深さ。1〜3。v0.4）。目次は画面ではリンクになる。印刷の目次にページ番号は出ない。[表紙とページ番号](#表紙とページ番号) |
 | `theme` | 省略可 | v0.3。`{ palette?, colorScheme? }`。チャートの系列の色（プリセット名か `#rgb` / `#rrggbb` の 1〜12 色）と配色（`light` / `dark` / `auto`）。[テーマ](#テーマ) |
-| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.7 の機能を使う文書には `"0.7.0"`、v0.6 の機能までなら `"0.6.0"`、v0.5 の機能までなら `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
+| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.8 の機能を使う文書には `"0.8.0"`、v0.7 の機能までなら `"0.7.0"`、v0.6 の機能までなら `"0.6.0"`、v0.5 の機能までなら `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
 | `$schema` | 省略可 | JSON Schema の場所 |
 | `x-*` | 省略可 | 文書・ブロック・データセット・列に置ける拡張キー。無視される |
 
@@ -718,6 +718,8 @@ v0.5 の機能（チャートの `crossFilter`、ブロックの `when`、`url` 
 v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書には、`"minRenderer": "0.6.0"` を書くことを勧める。0.5 の Renderer は `repeat` を代替表示にし、`claims` は無視する。CLI は v0.6 の機能も見ない。
 
 v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書には、`"minRenderer": "0.7.0"` を書くことを勧める。0.6 の Renderer は、知らないプリセット名を捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。CLI は v0.7 の機能も見ない。
+
+v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minRenderer": "0.8.0"` を書くことを勧める。0.7 の Renderer は `emptyMessage` を無視して既定の文言を出す。CLI は v0.8 の機能も見ない。
 
 ## スライド
 

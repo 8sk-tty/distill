@@ -111,7 +111,7 @@ v0.2 で増えた機能:
 - `stack`・`section`・`page_break` ブロック
 - テーブルの `props.totalRow`・`props.frozenColumns`・`props.mobile`・`props.csv`
 
-CLI は v0.3〜v0.7 で増えた機能を見ない（助言は v0.2 の機能だけが対象で、勧める版は常に `0.2.0`）。v0.3 の文書でも、上の v0.2 の機能（折りたたみの `section` を含む `section` など）を使っていて `minRenderer` が無ければ、`0.2.0` を勧める `min_renderer_missing` が出る。`0.2.0` 以上を書いた文書には何も出ない。v0.3 の機能を使う文書は、助言に関わらず `"0.3.0"`、v0.4 の機能を使う文書は `"0.4.0"`、v0.5 の機能（`crossFilter`・`when`・`url` のデータセット）を使う文書は `"0.5.0"`、v0.6 の機能（`repeat`・insight の `claims`）を使う文書は `"0.6.0"`、v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書は `"0.7.0"` を書く。
+CLI は v0.3〜v0.8 で増えた機能を見ない（助言は v0.2 の機能だけが対象で、勧める版は常に `0.2.0`）。v0.3 の文書でも、上の v0.2 の機能（折りたたみの `section` を含む `section` など）を使っていて `minRenderer` が無ければ、`0.2.0` を勧める `min_renderer_missing` が出る。`0.2.0` 以上を書いた文書には何も出ない。v0.3 の機能を使う文書は、助言に関わらず `"0.3.0"`、v0.4 の機能を使う文書は `"0.4.0"`、v0.5 の機能（`crossFilter`・`when`・`url` のデータセット）を使う文書は `"0.5.0"`、v0.6 の機能（`repeat`・insight の `claims`）を使う文書は `"0.6.0"`、v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書は `"0.7.0"`、v0.8 の機能（`emptyMessage`）を使う文書は `"0.8.0"` を書く。
 
 inline のデータセットに対する `claims` の照合結果は、診断として出る。strict（既定）では `claim_unverifiable`（`ref` のデータセット）以外がエラーになり、`--tolerant` では警告になる。`url` のデータセットは行が無いので照合しない。
 
