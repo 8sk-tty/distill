@@ -1,7 +1,8 @@
 // The value labels of `dataLabels` (docs/design/v1/m7.md 3.2): the row's own value in the series' format, never a
 // running or a stack total. A label is decoration (`aria-hidden`): the values are read from the data table.
-// Cartesian and scatter labels stay inside the plot area, so they never cover the axes' text.
-import type { ReactElement } from "react";
+// Cartesian and scatter labels stay inside the plot area, so they never cover the axes' text. Bar, line and area
+// labels of one series that do not fit are thinned out to every k-th point with a value (label-thinning.ts).
+import { type ReactElement } from "react";
 import {
   DefaultZIndexes,
   LabelList,
@@ -14,6 +15,7 @@ import {
 import type { Tier } from "../../types.ts";
 import type { ChartThemeColors } from "./adapter.ts";
 import { shownWidth } from "./adapters/heatmap-logic.ts";
+import { keptInside, labelStep } from "./label-thinning.ts";
 import { categoryPlaces, type ChartRow, X_KEY } from "./logic.ts";
 import type { AxisId } from "./plan.ts";
 import { halo, type TextAnchor } from "./marks.tsx";
@@ -76,10 +78,9 @@ function LabelText(p: {
 }) {
   const size = shownWidth(p.text, FONT_SIZE);
   const before = p.anchor === "start" ? 0 : p.anchor === "end" ? size : size / 2;
-  const [left, right] = size <= p.right - p.left ? [p.left, p.right] : [0, p.width];
   return (
     <text
-      x={Math.max(left + before, Math.min(p.x, right - size + before))}
+      x={keptInside(p.x, size, before, p.left, p.right, p.width)}
       // the baseline: the text's box reaches about 11px above it
       y={Math.max(11, p.y)}
       textAnchor={p.anchor}
@@ -93,6 +94,48 @@ function LabelText(p: {
       {p.text}
     </text>
   );
+}
+
+/** Every category's place on the x axis, in axis order: a row without a category has none. */
+function placesOf(rows: readonly object[]) {
+  const places = categoryPlaces(rows.map((row) => (row as ChartRow)[X_KEY]));
+  const values: unknown[] = [];
+  places.positions.forEach((at, i) => {
+    if (at >= 0) values[at] = places.values[i];
+  });
+  return { positions: places.positions, values };
+}
+
+/**
+ * The places of a series' points that have a value, each with its number in axis order: only they are thinned over,
+ * so the first of them is always written.
+ */
+function valuedOf(rows: readonly object[], positions: readonly number[], field: string) {
+  const places = new Set<number>();
+  rows.forEach((row, i) => {
+    const value = (row as Record<string, unknown>)[field];
+    if (typeof value === "number" && positions[i]! >= 0) places.add(positions[i]!);
+  });
+  return new Map([...places].sort((a, b) => a - b).map((place, n) => [place, n]));
+}
+
+/** The widest of a series' values as they are written, over every row that has one. */
+const widestOf = (rows: readonly object[], field: string, format: (value: number) => string) =>
+  rows.reduce<number>((widest, row) => {
+    const value = (row as Record<string, unknown>)[field];
+    return typeof value === "number"
+      ? Math.max(widest, shownWidth(format(value), FONT_SIZE))
+      : widest;
+  }, 0);
+
+/** `compute`, worked out once per key. */
+function cached(compute: (key: number) => number) {
+  const seen = new Map<number, number>();
+  return (key: number) => {
+    const value = seen.get(key) ?? compute(key);
+    seen.set(key, value);
+    return value;
+  };
 }
 
 /** The part of a stacked segment inside the plot: an axis `min` / `max` cuts what lies past it. */
@@ -124,14 +167,24 @@ export function StackedAreaLabels(p: {
   const xScale = useXAxisScale();
   const yScale = useYAxisScale(p.yAxisId);
   if (plot === undefined || xScale === undefined || yScale === undefined) return null;
-  const places = categoryPlaces(p.rows.map((row) => row[X_KEY]));
+  const places = placesOf(p.rows);
+  const xOf = (value: unknown) => Number(xScale(value as string | number, { position: "middle" }));
+  const valued = valuedOf(p.rows, places.positions, p.field);
+  const step = labelStep(
+    [...valued.keys()].map((place) => xOf(places.values[place])),
+    widestOf(p.rows, p.field, p.format),
+    plot.x,
+    plot.x + plot.width,
+    p.width,
+  );
   return (
     <ZIndexLayer zIndex={DefaultZIndexes.label}>
       {p.rows.map((row, i) => {
         const value = row[p.field];
-        if (typeof value !== "number" || places.positions[i]! < 0) return null;
+        const place = places.positions[i]!;
+        if (typeof value !== "number" || place < 0 || valued.get(place)! % step !== 0) return null;
         const base = p.below.reduce((sum, field) => sum + (Number(row[field]) || 0), 0);
-        const x = Number(xScale(places.values[i] as string | number, { position: "middle" }));
+        const x = xOf(places.values[place]);
         const part = visiblePart(Number(yScale(base)), Number(yScale(base + value)), plot);
         if (!Number.isFinite(x) || !(part.height >= MIN_ROOM)) return null;
         return (
@@ -170,6 +223,7 @@ export function SeriesLabels(p: {
   rise?: number;
 }): ReactElement {
   const scale = useYAxisScale(p.yAxisId);
+  const xScale = useXAxisScale();
   const plot = usePlotArea();
   const valueOf = (row: unknown): number | undefined => {
     const value = (row as Record<string, unknown> | undefined)?.[p.field];
@@ -179,6 +233,32 @@ export function SeriesLabels(p: {
   const segment = (value: number): number => {
     const height = Math.abs(Number(scale?.(0)) - Number(scale?.(value)));
     return Number.isFinite(height) ? height : 0;
+  };
+
+  const thinned = p.kind !== "scatter" && xScale !== undefined;
+  const places = thinned ? placesOf(p.rows) : undefined;
+  const widest = thinned ? widestOf(p.rows, p.field, p.format) : 0;
+  const rowOf = new Map<unknown, number>(thinned ? p.rows.map((row, i) => [row, i]) : []);
+  const valued = places ? valuedOf(p.rows, places.positions, p.field) : undefined;
+  const centres = places
+    ? [...valued!.keys()].map((place) =>
+        Number(xScale!(places.values[place] as string | number, { position: "middle" })),
+      )
+    : undefined;
+  /** k by how far the series' bars sit from their category's middle (the same for every category). */
+  const stepAt = cached((offset) => {
+    const left = plot?.x ?? 0;
+    const right = plot ? plot.x + plot.width : p.width;
+    const moved = centres!.map((x) => x + offset);
+    return labelStep(moved, widest, left, right, p.width);
+  });
+  /** Whether thinning keeps the label of a row that has a value. */
+  const keeps = (row: unknown, box: LabelBox | undefined) => {
+    const place = places?.positions[rowOf.get(row) ?? -1] ?? -1;
+    if (place < 0 || box?.x === undefined) return true;
+    const x = Number(xScale!(places!.values[place] as string | number, { position: "middle" }));
+    const offset = box.x + (box.width ?? box.upperWidth ?? 0) / 2 - x;
+    return valued!.get(place)! % stepAt(Math.round(offset * 100) / 100) === 0;
   };
 
   /** The part of a stacked bar's segment that is seen. */
@@ -200,7 +280,7 @@ export function SeriesLabels(p: {
           if (room < MIN_ROOM) return undefined;
         }
         if (p.kind === "bar" && Math.abs(box?.width ?? MIN_ROOM) < MIN_ROOM) return undefined;
-        return p.format(value);
+        return keeps(entry.payload, box) ? p.format(value) : undefined;
       }}
       content={(props: LabelContent) => {
         const box = props.viewBox as LabelBox | undefined;

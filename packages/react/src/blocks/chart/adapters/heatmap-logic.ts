@@ -73,6 +73,15 @@ export function heatmapGrid(
   };
 }
 
+/** The lines of a cell's tooltip; the keyboard trace reads them too. `value` is its text, "no value" included. */
+export function heatmapTip(
+  x: { label: string; text: string },
+  y: { label: string | undefined; text: string | undefined },
+  value: { label: string | undefined; text: string },
+): string[] {
+  return [`${x.label}: ${x.text}`, `${y.label}: ${y.text}`, `${value.label}: ${value.text}`];
+}
+
 type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
 
@@ -189,8 +198,33 @@ export function rowLabelInterval(rows: number, chartHeight: number): number {
 /** The tick gap of the row labels and the plot margins around the cells. */
 const AXIS_AND_MARGINS = 32;
 
+/** The adapter's y axis (`width="auto"`) is its widest label and this gap (tick size and margin of Recharts). */
+const ROW_LABEL_GAP = 8;
+
+/** The adapter's plot margin after the last column. */
+export const HEATMAP_MARGIN_RIGHT = 8;
+
+/**
+ * The x of the middle of a cell in a drawing `width` wide, by estimate: `axisWidth` follows the sizing of the
+ * adapter's axis, which only the drawing itself knows exactly.
+ */
+export function heatmapCellCentre(
+  cell: { column: number; columns: number; axisWidth: number },
+  width: number,
+): number {
+  const each = (width - cell.axisWidth - HEATMAP_MARGIN_RIGHT) / cell.columns;
+  return cell.axisWidth + (cell.column + 0.5) * each;
+}
+
+/** The estimate of the width of the y axis with the row labels `yLabels`, for placing a cell (not for room). */
+export const heatmapAxisWidth = (yLabels: readonly string[]): number =>
+  yLabels.reduce((a, label) => Math.max(a, shownWidth(label)), 0) + ROW_LABEL_GAP;
+
+/** The room kept for the row labels and the axis beside the cells, by the upper estimate. */
+const heatmapLabelSpace = (yLabels: readonly string[]): number =>
+  yLabels.reduce((a, label) => Math.max(a, textWidth(label)), 0) + AXIS_AND_MARGINS;
+
 /** The narrowest drawing that still gives every column `CELL_MIN` beside row labels `yLabels`. */
 export function heatmapMinWidth(columns: number, yLabels: readonly string[]): number {
-  const labels = yLabels.reduce((a, label) => Math.max(a, textWidth(label)), 0);
-  return columns * CELL_MIN + labels + AXIS_AND_MARGINS;
+  return columns * CELL_MIN + heatmapLabelSpace(yLabels);
 }

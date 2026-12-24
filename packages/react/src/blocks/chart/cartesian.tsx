@@ -169,7 +169,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
   );
 
   // An annotation on a mark whose value label sits at its end (not in a stacked segment) is raised above the label;
-  // one on a category is raised above the plot, whose top a labelled mark may reach.
+  // one on a category is raised above the plot, whose top a labelled mark may reach. Neither goes by which labels
+  // thinning leaves: a note whose own label is left out would drop onto the wide labels beside it.
   const liftOf = (a: ChartMarks["annotations"][number]): number =>
     labelled &&
     (a.y === undefined ||

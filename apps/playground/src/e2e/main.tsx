@@ -16,6 +16,7 @@
 //   heatmapAdapter=1  register a chart adapter for heatmap that needs resolved colours (none is built in yet)
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
 //   resetSlide=1      (controlled) the parent answers a switch pick with `slide: 0`
+//   blockClick=1      passes `onBlockClick`; window.__distillParent.setBlockClick(on) gives or takes it later
 //   shadow=1          mount inside an open shadow root on #root (document styles do not reach it);
 //                     shadow=styled moves the page's stylesheets into that root, as a host that supports it would
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
@@ -101,6 +102,7 @@ declare global {
       setState(state: DistillState): void;
       renders(): number;
       goToSlide(index: number): void;
+      setBlockClick(on: boolean): void;
       print(): Promise<void> | undefined;
     };
   }
@@ -304,6 +306,7 @@ function App({ loaded }: { loaded: Loaded }) {
     ? controlledProps(urlProps.props)
     : { props: urlProps.props, initialState: NO_STATE };
   const [state, setState] = useState<DistillState>(initialState);
+  const [clickable, setClickable] = useState(params.get("blockClick") === "1");
   const rendersRef = useRef(0);
   rendersRef.current = renders;
   const handle = useRef<DistillHandle>(null);
@@ -316,6 +319,7 @@ function App({ loaded }: { loaded: Loaded }) {
     goToSlide: (index: number) => handle.current?.goToSlide(index),
     rerender: () => setRenders((n) => n + 1),
     setState,
+    setBlockClick: setClickable,
     renders: () => rendersRef.current,
   };
   return (
@@ -370,6 +374,7 @@ function App({ loaded }: { loaded: Loaded }) {
         }}
         onError={(e) => probe.events.push(e)}
         chartAdapters={chartAdapters}
+        {...(clickable ? { onBlockClick: () => {} } : {})}
       />
     </div>
   );
