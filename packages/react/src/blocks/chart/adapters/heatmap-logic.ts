@@ -73,6 +73,15 @@ export function heatmapGrid(
   };
 }
 
+/** The lines of a cell's tooltip; the keyboard trace reads them too. `value` is its text, "no value" included. */
+export function heatmapTip(
+  x: { label: string; text: string },
+  y: { label: string | undefined; text: string | undefined },
+  value: { label: string | undefined; text: string },
+): string[] {
+  return [`${x.label}: ${x.text}`, `${y.label}: ${y.text}`, `${value.label}: ${value.text}`];
+}
+
 type Rgb = [number, number, number];
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
 
@@ -189,8 +198,20 @@ export function rowLabelInterval(rows: number, chartHeight: number): number {
 /** The tick gap of the row labels and the plot margins around the cells. */
 const AXIS_AND_MARGINS = 32;
 
+/** The x of the middle of a cell in a drawing `width` wide, by estimate: only the adapter knows the axis. */
+export function heatmapCellCentre(
+  cell: { column: number; columns: number; labelSpace: number },
+  width: number,
+): number {
+  const each = (width - cell.labelSpace) / cell.columns;
+  return cell.labelSpace + (cell.column + 0.5) * each;
+}
+
+/** The width the row labels and the axis take beside the cells: the same estimate as `heatmapMinWidth`. */
+export const heatmapLabelSpace = (yLabels: readonly string[]): number =>
+  yLabels.reduce((a, label) => Math.max(a, textWidth(label)), 0) + AXIS_AND_MARGINS;
+
 /** The narrowest drawing that still gives every column `CELL_MIN` beside row labels `yLabels`. */
 export function heatmapMinWidth(columns: number, yLabels: readonly string[]): number {
-  const labels = yLabels.reduce((a, label) => Math.max(a, textWidth(label)), 0);
-  return columns * CELL_MIN + labels + AXIS_AND_MARGINS;
+  return columns * CELL_MIN + heatmapLabelSpace(yLabels);
 }

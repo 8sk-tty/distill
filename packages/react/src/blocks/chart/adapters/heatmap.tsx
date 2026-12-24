@@ -18,6 +18,7 @@ import {
   cellTextRole,
   fitRowLabel,
   heatmapGrid,
+  heatmapTip,
   rowLabelInterval,
 } from "./heatmap-logic.ts";
 import { tipTooltip } from "./tip.tsx";
@@ -231,11 +232,11 @@ export function heatmapDrawing(p: ChartAdapterProps): Drawing {
         p.themeColors.bg.resolvedColor,
         density ?? 0,
       ),
-      tip: [
-        `${p.x.label}: ${p.x.format(cell.x)}`,
-        `${rowField?.label}: ${rowField?.format(cell.y)}`,
-        `${series?.label}: ${text ?? p.labels.noValue}`,
-      ],
+      tip: heatmapTip(
+        { label: p.x.label, text: p.x.format(cell.x) },
+        { label: rowField?.label, text: rowField?.format(cell.y) },
+        { label: series?.label, text: text ?? p.labels.noValue },
+      ),
     };
   });
   return {
