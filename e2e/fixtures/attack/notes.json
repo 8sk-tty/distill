@@ -1,0 +1,20 @@
+{
+  "version": "1",
+  "meta": { "title": "Hostile speaker notes" },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "slide",
+        "type": "section",
+        "title": "Slide",
+        "props": {
+          "notes": "note <img src=x onerror=window.__distillPwned=1>\n{{7*7}} ${7*7}"
+        },
+        "children": [{ "id": "text", "type": "markdown", "props": { "content": "body" } }]
+      }
+    ]
+  }
+}
