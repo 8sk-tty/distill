@@ -50,7 +50,9 @@ export function DetailList({
         {items.map((item) => (
           <div key={item.key} className="ds:min-w-0">
             <dt className="ds:text-xs ds:text-muted-fg">{item.label}</dt>
-            <dd className="ds:m-0 ds:break-words">
+            <dd
+              className={`ds:m-0 ds:break-words${item.column.type === "number" ? " ds:[font-variant-numeric:tabular-nums]" : ""}`}
+            >
               <CellText column={item.column} text={item.text} />
             </dd>
           </div>

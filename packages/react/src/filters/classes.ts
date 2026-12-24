@@ -12,6 +12,6 @@ export const COLUMN = "ds:flex ds:min-w-0 ds:flex-col ds:gap-1";
 export const LABEL = "ds:text-sm ds:font-medium ds:text-(color:--ds-muted-fg)";
 
 /** Inputs and buttons: a 44px target in the look of `ui/Select`. */
-export const FIELD = `ds:m-0 ds:min-h-[44px] ds:min-w-[44px] ds:max-w-full ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-3 ds:py-0 ds:text-sm ds:text-(color:--ds-card-fg) ds:[font:inherit] ${FOCUS_RING}`;
+export const FIELD = `ds:m-0 ds:min-h-[44px] ds:min-w-[44px] ds:max-w-full ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-muted-fg) ds:bg-(--ds-card) ds:px-3 ds:py-0 ds:text-sm ds:text-(color:--ds-card-fg) ds:[font:inherit] ${FOCUS_RING}`;
 
 export const BUTTON = `${FIELD} ds:inline-flex ds:cursor-pointer ds:items-center ds:justify-between ds:gap-2`;

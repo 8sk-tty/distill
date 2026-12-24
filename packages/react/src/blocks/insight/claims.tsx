@@ -2,8 +2,9 @@
  * The claims of an insight in the Renderer (m6.md 3.3). `checkClaims` of the schema package does the
  * comparison; this module only gives it the rows a `url` dataset got from another block's fetch,
  * sends the diagnostics the parser could not, and draws the badge (`showClaimWarnings`, screen only),
- * for which the block's first line keeps room (`claimRoom`, styles/index.css; a header from the
- * `blockHeader` slot keeps it as a column). It never starts a fetch.
+ * for which the block keeps room (`claimRoom`, styles/index.css: on wide screens and slides at the end of
+ * the first line, a header from the `blockHeader` slot keeping it as a column; on narrow and medium screens a
+ * row at the top of the card). It never starts a fetch.
  *
  * Only an insight that is drawn is checked here: the parser already covers the inline claims of the
  * whole document.
@@ -222,9 +223,12 @@ function placeOnSlide(anchor: HTMLElement, detail: HTMLElement, offset: number) 
  * detail's alone (no edit form, menu or slide gets it), and it is above the blocks, edit buttons and
  * sticky table headers around it. ArrowUp and ArrowDown on the badge scroll a long one, and Tab moves into it. The badge hangs from a line of no
  * height on the card's top edge, inside the card (a clipping host or a slide would cut it outside), so it
- * changes no height; the first line of the block keeps room for it (`claimRoom`). The detail is as wide as
+ * changes no height; on wide screens and slides the first line of the block keeps room for it (`claimRoom`). The detail is as wide as
  * that line at most, so a narrow block keeps it on the page. On an editable block it opens below the edit
  * buttons, with a strip under the badge for the pointer to cross.
+ * On narrow and medium screens the badge is 44x44 and has a row of its own at the top of the card, at the
+ * card's edge, and the edit buttons are above the card. That row comes with `claimRoom`, not with the badge
+ * (styles/index.css).
  */
 function ClaimBadge({
   context,
@@ -409,7 +413,7 @@ function Checked({
 }
 
 /**
- * What the block's wrapper needs so that its first line keeps room for the badge (styles/index.css).
+ * What the block's wrapper needs so that it keeps room for the badge (styles/index.css).
  * The room is there for every insight whose claims are shown as compared, whatever the result: a `url`
  * claim is compared after the slides have measured the block. On slides `onBlockEdit` alone asks for the
  * room beside the edit buttons: the measuring stage is never `editable` (slides/measure.tsx), and it must

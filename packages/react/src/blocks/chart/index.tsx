@@ -879,7 +879,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
       className={[
         rootProps.className,
         (announcement || marked.status !== undefined) && "ds:relative",
-        announcement && "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)",
+        announcement &&
+          "ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)",
       ]
         .filter(Boolean)
         .join(" ")}
