@@ -49,7 +49,22 @@
       {
         "id": "upper",
         "type": "image",
-        "props": { "src": "https://OK.EXAMPLE/a.png", "alt": "x" }
+        "props": { "src": "https://OK.EXAMPLE/upper.png", "alt": "x" }
+      },
+      {
+        "id": "exact",
+        "type": "image",
+        "props": { "src": "https://ok.example/exact.png", "alt": "x" }
+      },
+      {
+        "id": "other",
+        "type": "image",
+        "props": { "src": "https://other.example/a.png", "alt": "x" }
+      },
+      {
+        "id": "longer",
+        "type": "image",
+        "props": { "src": "https://ok.example.evil.example/a.png", "alt": "x" }
       },
       { "id": "dot", "type": "image", "props": { "src": "https://ok.example./a.png", "alt": "x" } },
       {

@@ -45,7 +45,7 @@
         "id": "links",
         "type": "markdown",
         "props": {
-          "content": "[js](javascript:window.__distillPwned=1) [mixed](JaVaScRiPt:window.__distillPwned=1) [html](data:text/html,x) [svg](data:image/svg+xml,x) [vbs](vbscript:x) [ctrl](\u0001javascript:x) [space]( javascript:x) [rel](//evil.example) [back](\\\\evil.example) [tab](java&#9;script:x)\n\n![image](https://evil.example/pixel.png) ![data](javascript:x)\n\n[safe](https://example.com/safe)"
+          "content": "[js](javascript:window.__distillPwned=1) [mixed](JaVaScRiPt:window.__distillPwned=1) [html](data:text/html,x) [svg](data:image/svg+xml,x) [vbs](vbscript:x) [ctrl](<\u0001javascript:x>) [space](< javascript:x>) [rel](//evil.example) [back](\\\\\\\\evil.example) [tab](java&#9;script:x)\n\n![image](https://evil.example/pixel.png) ![data](javascript:x)\n\n[safe](https://example.com/safe)"
         }
       },
       {

@@ -75,7 +75,11 @@ test.describe("hostile text", () => {
     const seen = await watch(page);
     await open(page, load("hostile-text"));
     const links = page.locator(block("links"));
-    // The one allowed link shows the other ten were looked at by the same renderer.
+    // The one allowed link shows the other ten were looked at by the same renderer. The parser
+    // percent-encodes a URL before `urlTransform`, so these arrive as `%01javascript:x`,
+    // `%20javascript:x`, `%5C%5Cevil.example` and `java%09script:x`. They need the spellings in the
+    // fixture: a bare destination takes no control character, drops a leading space and reads
+    // `\\` as one backslash.
     await expect(links.locator("a")).toHaveCount(1);
     await expect(links.locator("a")).toHaveAttribute("href", "https://example.com/safe");
     for (const text of ["js", "mixed", "html", "svg", "vbs", "ctrl", "space", "rel", "back", "tab"])
@@ -174,7 +178,35 @@ test.describe("hostile text", () => {
 });
 
 test.describe("images", () => {
-  test("hostile sources are not loaded; a long data URI is drawn", async ({ page }) => {
+  test("with imageOrigins only the listed origin is asked for and drawn", async ({ page }) => {
+    const seen = await watch(page);
+    const doc = load("images");
+    const png = Buffer.from(doc.root.children.at(-1).props.src.split(",")[1], "base64");
+    const asked: string[] = [];
+    // Registered after `watch`, so it answers this one origin; no request reaches a real host.
+    await page.route(
+      (url) => url.origin === "https://ok.example",
+      (route) => {
+        asked.push(route.request().url());
+        return route.fulfill({ contentType: "image/png", body: png });
+      },
+    );
+    await open(page, doc, { imageOrigins: "https://ok.example" });
+    for (const id of ["exact", "upper", "long"]) {
+      const image = page.locator(`${block(id)} img`);
+      await image.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+    }
+    await expect(page.locator(`${ROOT} img`)).toHaveCount(3);
+    expect(asked.sort()).toEqual(["https://ok.example/exact.png", "https://ok.example/upper.png"]);
+    await expectHarmless(page, seen);
+  });
+
+  test("with the default empty imageOrigins every https source is blocked; a long data URI is drawn", async ({
+    page,
+  }) => {
     const seen = await watch(page);
     const doc = load("images");
     // m9.md section 6: 100,001 to 3,000,000 characters. Bytes after the PNG's end are ignored.
