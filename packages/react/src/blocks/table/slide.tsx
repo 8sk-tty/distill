@@ -19,7 +19,7 @@ import type { PrintDatasetState } from "../../types.ts";
 import { Card } from "../../ui/index.tsx";
 import { LoadingStatus } from "../../ui/loading-status.tsx";
 import { retryName } from "../../ui/retry-name.ts";
-import { skeletonHeightPx } from "./constants.ts";
+import { SLIDE_SKELETON_HEIGHT_PX } from "./constants.ts";
 import { presentText } from "../present-text.ts";
 import { compileFormats } from "./conditional.ts";
 import { groupCellBlank } from "./display-rows.ts";
@@ -133,7 +133,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
           <LoadingStatus
             title={block.title}
             messages={messages}
-            height={skeletonHeightPx("comfortable")}
+            height={SLIDE_SKELETON_HEIGHT_PX}
           />
         </LoadingSlot>
       ) : (

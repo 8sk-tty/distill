@@ -763,7 +763,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "empty") {
     body = (
       <EmptySlot>
-        <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>
+        <p className="ds:m-0 ds:text-sm ds:wrap-anywhere ds:text-muted-fg">{messages.empty}</p>
       </EmptySlot>
     );
   } else if (decision.view === "all-hidden") {

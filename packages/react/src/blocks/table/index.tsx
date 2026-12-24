@@ -523,8 +523,8 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       width={width}
       reportSettled={reportSettled}
       messages={messages}
-      // The skeleton is never measured: it would be taken as drawn.
-      bodyRef={loading ? undefined : view.drawn?.ref}
+      // Only rows are measured: a skeleton, an error or an empty text would be taken as their height.
+      bodyRef={state === "table" && !waiting ? view.drawn?.ref : undefined}
     >
       {body}
     </TableRoot>

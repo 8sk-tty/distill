@@ -253,6 +253,16 @@ function describedRepeat() {
   return doc;
 }
 
+// And with what the frame draws under each replica: a source and a footnote of two lines.
+function notedRepeat() {
+  const doc = describedRepeat();
+  Object.assign(doc.root.children[0].props.template, {
+    source: "Order system",
+    footnote: "Amounts include tax.\nCancelled orders are left out.",
+  });
+  return doc;
+}
+
 const REPEAT_QUERY = "delay=600&rows=1000&cursor=paged";
 const repeats = [
   { name: "a repeat of a ref table", query: `sample=clean/m6-repeat-ref&${REPEAT_QUERY}` },
@@ -260,6 +270,11 @@ const repeats = [
     name: "a repeat of a ref table with a description and CSV export",
     query: `docUrl=${encodeURIComponent(DOC_PATH)}&csvExport=1&${REPEAT_QUERY}`,
     doc: describedRepeat(),
+  },
+  {
+    name: "a repeat of a ref table with a source and a footnote",
+    query: `docUrl=${encodeURIComponent(DOC_PATH)}&csvExport=1&${REPEAT_QUERY}`,
+    doc: notedRepeat(),
   },
 ];
 
@@ -288,6 +303,8 @@ for (const repeat of repeats) {
     await expect(first).toBeVisible();
     await expect(first.locator("[data-ds-card]")).toHaveCount(0);
     expect((await first.boundingBox())!.height).toBeCloseTo(drawn, 0);
+    // The notes only take their room: they are neither shown nor read.
+    await expect(first.locator("[data-distill-notes]").filter({ visible: true })).toHaveCount(0);
   });
 
   test(`${repeat.name} shifts the layout by less than 0.1`, async ({ page }) => {
@@ -368,3 +385,92 @@ for (const rows of [2, 20]) {
     await expect(status).toHaveCount(0);
   });
 }
+
+// An error or an empty text is not a drawn body: the load after it takes the last height with rows,
+// else that of the first load.
+const searched = (extra: object) =>
+  documentOf({ sales: { type: "ref", sourceKey: "sales", columns } }, [
+    table("orders", "Orders", "sales", extra),
+  ]);
+
+for (const view of [
+  { name: "a table", width: 1280, extra: {} },
+  { name: "cards", width: 375, extra: { props: { mobile: "cards" } } },
+]) {
+  test(`after a failure: ${view.name} loads again at the first-load height`, async ({ page }) => {
+    await open(page, searched(view.extra), { delay: "1500", failResolvers: "1" });
+    await page.setViewportSize({ width: view.width, height: 800 });
+    const card = block(page, "orders");
+    const retry = card.getByRole("button", { name: "Retry Orders" });
+    await expect(retry).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(() => Object.assign(window, { __distillHeal: true }));
+    await retry.click();
+    const status = card.getByRole("status", { name: "Loading Orders" });
+    await expect(status).toBeVisible();
+    expect((await status.boundingBox())!.height).toBe(224);
+  });
+
+  test(`after 0 rows: ${view.name} loads again at the height it had with rows`, async ({
+    page,
+  }) => {
+    await open(page, searched(view.extra), { delay: "1500" });
+    await page.setViewportSize({ width: view.width, height: 800 });
+    const card = block(page, "orders");
+    await expect(page.locator(READY)).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(300);
+    const before = (await card.boundingBox())!.height;
+    const search = page.getByRole("searchbox", { name: "Search" });
+    // on a narrow screen the filters are behind a button
+    if (!(await search.isVisible()))
+      await page.getByRole("button", { name: "Show filters" }).click();
+    await page.evaluate(() => Object.assign(window, { __distillNoRows: true }));
+    await search.fill("zzz");
+    await expect(card).toContainText(FILTERED);
+    await page.evaluate(() => Object.assign(window, { __distillNoRows: false }));
+    // a query not asked before: it loads again
+    await search.fill("Region");
+    const status = card.getByRole("status", { name: "Loading Orders" });
+    await expect(status).toBeVisible();
+    expect((await card.boundingBox())!.height).toBeCloseTo(before, 0);
+  });
+}
+
+test("slides: a failed table that loads again stays inside its planned height", async ({
+  page,
+}) => {
+  const doc = documentOf({ sales: { type: "ref", sourceKey: "sales", columns } }, [
+    table("t", "Orders", "sales", { description: "Orders of the plan, newest first" }),
+    { id: "under", type: "markdown", props: { content: "under" } },
+  ]);
+  await open(page, doc, { mode: "slides", csvExport: "1", delay: "2000", failResolvers: "1" });
+  const retry = block(page, "t").getByRole("button", { name: "Retry Orders" });
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await page.evaluate(() => Object.assign(window, { __distillHeal: true }));
+  await retry.click();
+  await expect(block(page, "t").getByRole("status", { name: "Loading Orders" })).toBeVisible();
+  const card = (await block(page, "t").locator("[data-ds-card]").boundingBox())!;
+  const under = (await block(page, "under").boundingBox())!;
+  expect(card.y + card.height).toBeLessThanOrEqual(under.y + 0.5);
+});
+
+test("a long unbroken emptyMessage wraps inside a narrow card", async ({ page }) => {
+  const emptyMessage = `https://example.com/${"a".repeat(180)}`;
+  const narrow = { emptyMessage, layout: { colSpan: 3 } };
+  const doc = documentOf({ none: { type: "inline", columns, rows: [] } }, [
+    table("t", "Orders", "none", narrow),
+    chart("c", "Revenue", "none", narrow),
+    {
+      id: "r",
+      type: "repeat",
+      dataset: "none",
+      ...narrow,
+      props: { by: "region", template: { id: "rows", type: "table", props: {} } },
+    },
+  ]);
+  await open(page, doc);
+  await expect(page.locator(READY)).toBeVisible();
+  const texts = page.getByText(emptyMessage, { exact: true });
+  await expect(texts).toHaveCount(3);
+  for (const text of await texts.all())
+    expect(await text.evaluate((p) => p.scrollWidth - p.clientWidth)).toBeLessThanOrEqual(0);
+});

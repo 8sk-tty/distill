@@ -30,6 +30,8 @@ export interface ReplicaCard {
   /** A CSV button over the rows. */
   toolbar: boolean;
   bodyHeight: number;
+  /** The source and footnote lines the frame draws under the card, or null. */
+  notes: ReactNode;
 }
 
 /**
@@ -45,7 +47,7 @@ function Placeholder({ title, card }: { title: string; card: ReplicaCard | undef
       {title}
     </Heading>
   );
-  return (
+  const box = (
     <div
       className="ds:box-border ds:flex ds:flex-col ds:gap-[calc(var(--ds-space-unit)*3)] ds:border ds:border-solid ds:border-transparent ds:p-(--ds-card-padding)"
       style={card === undefined ? { height: PLACEHOLDER_HEIGHT } : undefined}
@@ -62,6 +64,16 @@ function Placeholder({ title, card }: { title: string; card: ReplicaCard | undef
       {card?.toolbar && <div style={{ height: TABLE_TOOLBAR_PX }} />}
       {card && <div style={{ height: card.bodyHeight }} />}
     </div>
+  );
+  if (!card?.notes) return box;
+  return (
+    <>
+      {box}
+      {/* Only their room: nobody sees or hears them before the card is there. */}
+      <div aria-hidden="true" className="ds:invisible">
+        {card.notes}
+      </div>
+    </>
   );
 }
 

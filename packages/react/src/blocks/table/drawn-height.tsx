@@ -1,11 +1,12 @@
-// How tall the body of a `ref` table was drawn last. A later load (new sort or filter) takes that
-// height, so that the table does not shrink to the skeleton of the first load (m8.md 3.1).
+// How tall the body of a `ref` table was when it last showed rows. A later load (new sort or filter,
+// retry) takes that height, so that the table does not shrink to the skeleton of the first load
+// (m8.md 3.1). An error or an empty text is not measured.
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
 export interface DrawnHeight {
-  /** `undefined` until the body was drawn once. */
+  /** `undefined` until rows were drawn once. */
   height: number | undefined;
-  /** For the element around a drawn body. */
+  /** For the element around a body with rows. */
   ref(node: HTMLElement | null): void;
 }
 
@@ -28,7 +29,7 @@ export function useDrawnHeight(): DrawnHeight {
   return { height, ref };
 }
 
-/** A drawn body, measured. The loading skeleton is never inside: it would be taken as drawn. */
+/** A body, measured when `drawn` is given: the caller gives it for rows only. */
 export function Drawn({
   drawn,
   children,

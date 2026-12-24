@@ -199,6 +199,8 @@ function instrumented(inner: Resolver, sourceKey: string): Resolver {
     // A spec sets `window.__distillHeal` to let the next call succeed.
     if (failResolvers && !(window as { __distillHeal?: boolean }).__distillHeal)
       throw new Error("e2e: resolver fails");
+    // A spec sets `window.__distillNoRows` to get an answer of no rows (the mock ignores filters).
+    if ((window as { __distillNoRows?: boolean }).__distillNoRows) return { rows: [], total: 0 };
     if (q.page === failPage) throw new Error("e2e: resolver fails on this page");
     return inner(q);
   };

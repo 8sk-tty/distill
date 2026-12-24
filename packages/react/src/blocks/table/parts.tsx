@@ -504,7 +504,12 @@ export function Spacer({ height, columnCount }: { height: number; columnCount: n
 // ---------------------------------------------------------------------------------------
 
 export function Message({ children }: { children: ReactNode }) {
-  return <p className="ds:m-0 ds:py-6 ds:text-center ds:text-sm ds:text-muted-fg">{children}</p>;
+  return (
+    // `wrap-anywhere`: an `emptyMessage` may be one long word (a URL, an id).
+    <p className="ds:m-0 ds:py-6 ds:text-center ds:text-sm ds:wrap-anywhere ds:text-muted-fg">
+      {children}
+    </p>
+  );
 }
 
 export function RetryButton({

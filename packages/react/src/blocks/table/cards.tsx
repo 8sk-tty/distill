@@ -83,7 +83,7 @@ export interface CardViewProps {
   resetKey: string;
   /** The table's loading placeholder. */
   loading: ReactNode;
-  /** Measures a `ref` table's drawn cards: a later load keeps their height. */
+  /** Measures a `ref` table's cards with rows: a later load keeps their height. */
   drawn?: DrawnHeight;
   /** `block.props.totalRow` as written. */
   totalRow?: TotalRowSpec | undefined;
@@ -222,7 +222,12 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
     );
   return (
     <CardRoot {...view} next={waiting ? undefined : decideSettle(data, visibleRows)}>
-      {busy ? body : <Drawn drawn={view.drawn}>{body}</Drawn>}
+      {busy ? (
+        body
+      ) : (
+        // only cards with rows are measured, not an error or an empty text
+        <Drawn drawn={state === "table" ? view.drawn : undefined}>{body}</Drawn>
+      )}
     </CardRoot>
   );
 }
