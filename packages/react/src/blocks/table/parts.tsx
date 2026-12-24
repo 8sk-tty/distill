@@ -118,12 +118,32 @@ export function textColumnsCanWrap(
   columns: readonly Column[],
   availableWidth: number = CONTENT_WIDTH_PX,
 ): boolean {
+  return textColumnWidth(columns, availableWidth) >= MIN_WRAP_TEXT_PX + CELL_PADDING_PX;
+}
+
+/** The width of one of those columns, px; `Infinity` when every column is a fixed one. */
+function textColumnWidth(columns: readonly Column[], availableWidth: number): number {
   const fixed = sparklineColumnsCrowded(columns, availableWidth)
     ? 0
     : columns.filter(sparklineOf).length;
   const shared = columns.length - fixed;
-  const width = (availableWidth - fixed * SPARKLINE_CELL_PX) / shared;
-  return shared === 0 || width >= MIN_WRAP_TEXT_PX + CELL_PADDING_PX;
+  return shared === 0 ? Infinity : (availableWidth - fixed * SPARKLINE_CELL_PX) / shared;
+}
+
+/**
+ * A wrapped print header stops at this many lines (`ds:line-clamp-6`): Chromium repeats a header on the
+ * next pages only while it is short against the page (A4 landscape repeated 169px, not 209px).
+ */
+const HEADER_LINES = 6;
+
+/**
+ * Whether a wrapped header label may be cut at `HEADER_LINES`. An estimate, so it works without layout:
+ * 14px for a full-width character, 8px for a half-width one, and one line spare for how words break.
+ */
+function headerMayBeCut(label: string, columnWidth: number): boolean {
+  let width = 0;
+  for (const char of label) width += char.codePointAt(0)! < 0x2e80 ? 8 : 14;
+  return width > (HEADER_LINES - 1) * (columnWidth - CELL_PADDING_PX);
 }
 
 /**
@@ -193,7 +213,7 @@ export interface TableElementProps {
   unsplittable?: boolean;
   /** Print only: the width the table gets, px (`SparklineColgroup`). */
   availableWidth?: number | undefined;
-  /** A4 print only, not slides: headers wrap and show the whole text. */
+  /** A4 print only, not slides: headers wrap, up to `HEADER_LINES` lines. */
   wrap?: boolean;
   children: ReactNode;
 }
@@ -268,7 +288,16 @@ export function TableElement({
                 scope="col"
                 className={thClass}
                 aria-sort={sortable ? dir : undefined}
-                title={sortable || wrap ? undefined : label}
+                title={
+                  sortable ||
+                  (wrap &&
+                    !headerMayBeCut(
+                      label,
+                      textColumnWidth(columns, availableWidth ?? CONTENT_WIDTH_PX),
+                    ))
+                    ? undefined
+                    : label
+                }
                 {...frozenAttrs(left)}
               >
                 {sortable ? (
@@ -287,6 +316,9 @@ export function TableElement({
                       {dir === "ascending" ? "↑" : dir === "descending" ? "↓" : ""}
                     </span>
                   </button>
+                ) : wrap ? (
+                  // the clamp needs a box of its own: a table cell cannot be one
+                  <span className="ds:line-clamp-6">{label}</span>
                 ) : (
                   label
                 )}

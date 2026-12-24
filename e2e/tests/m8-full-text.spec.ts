@@ -189,6 +189,45 @@ test("print: columns too narrow to wrap stay on one line", async ({ page }) => {
   for (const height of heights) expect(height).toBeLessThan(60);
 });
 
+// Chromium repeats a header only while it is short against the page: 6 lines repeat on A4 portrait and
+// landscape, the 14 lines of this label did not.
+for (const paper of ["portrait", "landscape"]) {
+  test(`print, ${paper}: a header label over 6 lines is cut and the header repeats`, async ({
+    page,
+  }) => {
+    const label = "担当者が自由に記入した備考と対応の状況".repeat(3).slice(0, 55);
+    const many = Array.from({ length: 8 }, (_, i) => ({
+      key: `c${i}`,
+      label: i === 1 ? label : `Col${i}`,
+      type: "string",
+    }));
+    const body = Array.from({ length: 90 }, (_, r) =>
+      Object.fromEntries(many.map((c, i) => [c.key, `v${r}-${i}`])),
+    );
+    const document = {
+      ...doc(),
+      datasets: { d: { type: "inline", columns: many, rows: body } },
+      root: {
+        id: "root",
+        type: "grid",
+        children: [{ id: "t", type: "table", title: "Orders", dataset: "d" }],
+      },
+    };
+    await open(page, document, "&mode=report&target=print");
+    if (paper === "landscape")
+      await page.addStyleTag({ content: "@page distill-a4 { size: 297mm 210mm; margin: 12mm }" });
+    await page.emulateMedia({ media: "print" });
+    const head = page.locator(`${ROOT} thead`);
+    // 6 lines of 20 px and the cell's padding
+    expect((await head.boundingBox())!.height).toBeLessThan(140);
+    await expect(head.locator(`th[title="${label}"]`)).toHaveCount(1);
+    await expect(head.locator("th[title]")).toHaveCount(1);
+    const pages = parsePdf(await page.pdf({ preferCSSPageSize: true }));
+    expect(pages.length).toBeGreaterThanOrEqual(3);
+    for (const p of pages) expect(p.lines.map((l) => l.text).join("")).toContain("Col0");
+  });
+}
+
 for (const target of ["screen", "print"]) {
   test(`slides, ${target}: still one line with "…"`, async ({ page }) => {
     await open(page, doc(), `&mode=slides&target=${target}`);
@@ -330,6 +369,18 @@ test.describe("touch", () => {
     await cellOf(page, LONG_JA).tap();
     await expect(box(page)).toHaveCount(1);
     await cellOf(page, LONG_JA).evaluate((el) => (el.parentElement!.style.display = "none"));
+    await expect(box(page)).toHaveCount(0);
+  });
+
+  test("it closes when something outside the renderer moves its text", async ({ page }) => {
+    await open(page);
+    await cellOf(page, LONG_JA).tap();
+    await expect(box(page)).toHaveCount(1);
+    await page.locator(ROOT).evaluate((el) => {
+      const banner = document.createElement("div");
+      banner.style.height = "40px";
+      el.parentElement!.before(banner);
+    });
     await expect(box(page)).toHaveCount(0);
   });
 

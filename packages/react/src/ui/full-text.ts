@@ -163,8 +163,9 @@ function openBox(root: HTMLElement, anchor: HTMLElement, close: () => void) {
   view.addEventListener("resize", close, options);
   view.addEventListener("beforeprint", close, options);
 
-  // the row is gone or hidden, the text is another, or the layout moved it
-  const observer = new MutationObserver(() => {
+  // The row is gone or hidden, the text is another, or the layout moved it. Looked at once a frame: what
+  // moves it can be outside the root (a banner, a loaded image, a sidebar) and tells nothing inside it.
+  let frame = view.requestAnimationFrame(function check() {
     const now = anchor.getBoundingClientRect();
     if (
       !anchor.isConnected ||
@@ -174,14 +175,14 @@ function openBox(root: HTMLElement, anchor: HTMLElement, close: () => void) {
       now.top !== rect.top
     )
       close();
+    else frame = view.requestAnimationFrame(check);
   });
-  observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true });
 
   return {
     anchor,
     box,
     remove() {
-      observer.disconnect();
+      view.cancelAnimationFrame(frame);
       listening.abort();
       box.remove();
     },
