@@ -75,6 +75,15 @@ export {
   REF_PAGE_SIZE,
   tablePageSize,
 } from "./page-size.ts";
+export {
+  cutRows,
+  invalidLimits,
+  isLongerThan,
+  repeatMax,
+  resolveLimits,
+  type RowCut,
+  type Truncation,
+} from "./limits.ts";
 export { parseForQueries, type ParsedDocument } from "./parse.ts";
 export type { RepeatBlock } from "./blocks/schemas.ts";
 export type { Dataset } from "./dataset.ts";

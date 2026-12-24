@@ -250,4 +250,17 @@ export interface Messages {
   /** Accessible names for a block with a title, instead of `loading` / `retry`. `{title}` */
   loadingBlock: string;
   retryBlock: string;
+  // ----- M9: size limits (m9.md §3.1) -----
+  /** Below a block whose dataset lost rows. `{count}` is how many are used. */
+  rowsTruncated: string;
+  /** Below a block whose dataset lost columns or over-long values. */
+  valuesTruncated: string;
+  /** At the end of a document that lost blocks. `{count}` */
+  blocksTruncated: string;
+  /** At the top of a document that lost filters. `{count}` */
+  filtersDropped: string;
+  /** In place of a chart after `maxCharts`. */
+  chartLimit: string;
+  /** In place of a chart with more than `maxPointsPerChart` points. */
+  chartTooManyPoints: string;
 }

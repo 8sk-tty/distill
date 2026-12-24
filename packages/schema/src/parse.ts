@@ -40,6 +40,7 @@ import {
   type Filter,
 } from "./filter.ts";
 import { checkFormatCombination, isSupportedUnit, type Format } from "./format.ts";
+import { resolveLimits, type DistillLimits } from "./limits.ts";
 import { compareSemver, isSemver } from "./semver.ts";
 import { colorSchemeSchema, paletteSchema, type DocumentTheme } from "./theme.ts";
 import { sanitizeTableSort } from "./sort.ts";
@@ -101,7 +102,20 @@ export type DiagnosticCode =
   | "when_invalid"
   // semantic (M4): the same, for the chart types and sparklines of v0.4
   | "chart_props_invalid"
-  | "sparkline_invalid";
+  | "sparkline_invalid"
+  // semantic (M9): a size limit was passed; the smallest unit is cut or falls back
+  | "blocks_limit_exceeded"
+  | "dataset_rows_truncated"
+  | "dataset_columns_truncated"
+  | "filters_limit_exceeded"
+  | "string_too_long"
+  | "filter_options_limit_exceeded"
+  | "value_too_deep"
+  | "repeat_limit_exceeded"
+  | "claims_limit_exceeded"
+  | "charts_limit_exceeded"
+  // semantic (M9): stands for the diagnostics left out past the 100th of one unit and code
+  | "diagnostics_truncated";
 
 export type DiagnosticSeverity = "error" | "warning";
 export type DiagnosticCategory = "structural" | "semantic";
@@ -169,6 +183,15 @@ export interface ParsedDocument {
   /** The usable parts of `theme`: an invalid field is dropped, the rest is kept. */
   theme?: DocumentTheme;
   root: BlockNode;
+  /** What the size limits left out, for the notices the reader sees. Absent when nothing was. */
+  truncated?: {
+    /** Blocks dropped after `maxBlocks`. */
+    blocks: number;
+    /** Filters dropped or made unusable. */
+    filters: number;
+    /** Datasets that lost rows at the end (`rows`), or columns or over-long cells (`values`). */
+    datasets: { id: string; rows: boolean; values: boolean }[];
+  };
 }
 
 export type ParseResult =
@@ -203,6 +226,11 @@ export interface ParseOptions {
    * `dataset`, `by` and `values` checked.
    */
   blocks?: readonly SchemaBlockDefinition[];
+  /**
+   * Size limits that replace `DEFAULT_LIMITS`, smaller or larger (`maxDepth`, `maxRepeatInstances`
+   * and `maxClaimsPerInsight` only smaller). A value that is not a positive integer is ignored.
+   */
+  limits?: Partial<DistillLimits> | undefined;
 }
 
 export class DistillParseError extends Error {
@@ -220,6 +248,7 @@ export class DistillParseError extends Error {
 
 interface Ctx {
   strict: boolean;
+  limits: DistillLimits;
   diagnostics: Diagnostic[];
   registry: Map<string, SchemaBlockDefinition>;
   /** False when the caller gave no `blocks` at all (e.g. the CLI), so custom blocks cannot be checked. */
@@ -273,6 +302,17 @@ const SEMANTIC_CODES = new Set<DiagnosticCode>([
   "claim_row_not_found",
   "claim_invalid",
   "claim_unverifiable",
+  "blocks_limit_exceeded",
+  "dataset_rows_truncated",
+  "dataset_columns_truncated",
+  "filters_limit_exceeded",
+  "string_too_long",
+  "filter_options_limit_exceeded",
+  "value_too_deep",
+  "repeat_limit_exceeded",
+  "claims_limit_exceeded",
+  "charts_limit_exceeded",
+  "diagnostics_truncated",
 ]);
 
 /**
@@ -311,6 +351,16 @@ const FORWARD_CODES = new Set<DiagnosticCode>([
   "claim_row_not_found",
   "claim_invalid",
   "claim_unverifiable",
+  "blocks_limit_exceeded",
+  "dataset_rows_truncated",
+  "dataset_columns_truncated",
+  "filters_limit_exceeded",
+  "string_too_long",
+  "filter_options_limit_exceeded",
+  "value_too_deep",
+  "repeat_limit_exceeded",
+  "claims_limit_exceeded",
+  "charts_limit_exceeded",
 ]);
 
 function report(
@@ -2467,8 +2517,8 @@ export function safeParseDocument(input: unknown, options: ParseOptions = {}): P
  * The document as `getInitialQueries` reads it (not public): a server has no block registry, so an
  * unregistered custom block is kept instead of falling back.
  */
-export function parseForQueries(input: unknown): ParseResult {
-  return parse(input, {}, true);
+export function parseForQueries(input: unknown, limits?: Partial<DistillLimits>): ParseResult {
+  return parse(input, { limits }, true);
 }
 
 function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean): ParseResult {
@@ -2476,6 +2526,7 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
     keepUnregistered,
     heldRepeats: new WeakMap(),
     strict: options.strict ?? false,
+    limits: resolveLimits(options.limits),
     diagnostics: [],
     registry: new Map((options.blocks ?? []).map((b) => [b.name, b])),
     hasRegistry: options.blocks !== undefined,

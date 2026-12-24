@@ -42,6 +42,10 @@ const RENDERER_CODES = [
   "claim_row_not_found",
   "claim_invalid",
   "claim_unverifiable",
+  "dataset_rows_truncated",
+  "string_too_long",
+  "chart_points_limit_exceeded",
+  "markdown_too_complex",
 ] as const satisfies readonly RendererDiagnosticCode[];
 const allRendererCodesListed: [
   Exclude<RendererDiagnosticCode, (typeof RENDERER_CODES)[number]>,
