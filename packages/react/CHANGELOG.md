@@ -1,5 +1,40 @@
 # @8sk-tty/distill
 
+## 0.7.0
+
+### Minor Changes
+
+- v0.7。配色プリセットと印刷用の配色、チャートの装飾、余白と文字組みのトークンを足す。3 パッケージは固定グループで同じ 0.7.0 になる。
+  
+  0.6 から見た目・動きが変わること。
+  
+  - `density="compact"` は、表の行の高さに加えて、余白と隙間も狭くする（カードの余白 1rem → 0.75rem、格子の隙間 16px → 12px）。KPI カードと callout の余白、`stack` の隙間も同じ比で狭くなる。文字の大きさは変わらない。既定の密度の画面は 0.6 と同じ
+  - 印刷用の表示（印刷ボタン・`target="print"`・Ctrl+P の 3 経路と改ページ表示）の余白と隙間は、mm の固定の値になる（カードの余白 3mm、格子の隙間 4mm ほか）。0.6 より狭いので、改ページの位置やページ数が変わることがある。`target="print"` を画面に出したときも同じ値を使う
+  - スライドと印刷用の表示の本文の文字は 1rem に固定し、Renderer の周りの要素の文字の大きさに従わない（`html` の文字の大きさには従う）
+  - チャートの `props` の `dataLabels` / `legend` / `grid` は、0.6 では知らないキー（`unknown_key`）として無視していた。0.7 では値を検査して描く。すでに同じ名前のキーを書いている文書は、表示が変わるか、不正な値なら `unknown_value` / `field_dropped` が出る
+  
+  足したもの。
+  
+  - 配色プリセット `colorblind`（Okabe-Ito を基にした 7 色）と `grayscale`（4 段の灰色）。`palette` prop と文書の `theme.palette` に書ける。色以外の手がかりも付く: `colorblind` は折れ線と散布図の点の形、`grayscale` は点の形・破線・塗りの模様
+  - `printPalette` prop: 印刷用の表示だけの配色。`theme.palette` と `palette` より優先する
+  - `PALETTE_PRESETS`（各プリセットの明るい用と暗い用の色）と型 `PaletteColors`
+  - チャートの `dataLabels`（値のラベル。既定 `false`）、`legend`（`auto` / `top` / `bottom` / `none`）、`grid`（`horizontal` / `both` / `none`）
+  - 余白と文字組みの公開トークン `--distill-space-unit`・`--distill-card-padding`・`--distill-grid-gap`・`--distill-font-size`・`--distill-line-height`・`--distill-heading-line-height`・`--distill-h2-size`・`--distill-h3-size`・`--distill-h4-size`・`--distill-kpi-value-size`（画面だけに効く）
+  
+  直した不具合。
+  
+  - 行が 1 つだけの折れ線・面のチャートが、描画の完了として扱われず、`readyTimeout`（既定で約 10 秒）まで待っていた。印刷もその分遅れていた
+  
+  動かすときに気をつけること。
+  
+  - `minRenderer: "0.7.0"` を、v0.7 の機能を使う文書に書くことを勧める。0.6 の Renderer は `colorblind` / `grayscale` を知らないプリセット名として捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。`distill validate` の助言は、v0.7 の機能を見ない
+  - 値のラベルは重なりを完全には避けない。系列と点の少ないチャートで使うことを勧める（幅 14px 未満の棒と、高さ 14px 未満の積み上げの区間には出さないので、画面に出る値が印刷に出ないことがある）。積み上げの面のラベルは、面が動いている間も最初から表示される
+
+### Patch Changes
+
+- Updated dependencies
+  - @8sk-tty/distill-schema@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

@@ -85,7 +85,8 @@ const V01_SAMPLES = ["kpi-dashboard", "monthly-report", "ref-table"];
 // Samples that use no v0.2 feature but are not v0.1 samples either: pie / donut are a renderer capability of v0.3
 // (the document is plain v1 JSON), so `validate` has nothing to recommend for them. The same holds for the M4 samples
 // that only use new chart types or plain tables and layout (the M4 chart props are not v0.2 features), and for
-// the M6 samples (`repeat` and insight `claims` came in v0.6).
+// the M6 samples (`repeat` and insight `claims` came in v0.6) and the M7 samples (palette presets and chart
+// decorations came in v0.7).
 const OTHER_SAMPLES_WITHOUT_V02_FEATURES = [
   "pie-chart",
   "m4-charts",
@@ -94,6 +95,9 @@ const OTHER_SAMPLES_WITHOUT_V02_FEATURES = [
   "m6-repeat",
   "m6-repeat-ref",
   "m6-claims",
+  "m7-colorblind",
+  "m7-grayscale",
+  "m7-decorations",
 ];
 
 const sampleFeatures = async (name: string) =>
