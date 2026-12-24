@@ -32,6 +32,7 @@ import {
 } from "./conditional.ts";
 import { CARD_GAP_PX, CARD_PADDING_PX } from "./constants.ts";
 import { detailId, detailItems, DetailList } from "./detail.tsx";
+import { Drawn, type DrawnHeight } from "./drawn-height.tsx";
 import { groupCellBlank, type EntryList, type GroupBySpec } from "./display-rows.ts";
 import { groupText } from "./group.tsx";
 import { useDisplayModel, type DetailState } from "./model.ts";
@@ -45,7 +46,7 @@ import {
   rowsToJudge,
   shouldVirtualize,
 } from "./logic.ts";
-import { DataBar, FOCUS, labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
+import { DataBar, FOCUS_INSET, labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
 import type { RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 import { totalLabel, totalValue, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
@@ -60,6 +61,7 @@ import { sparklineOf } from "./sparkline/column.ts";
 import { SparklineFigure } from "./sparkline/figure.tsx";
 import { ACTIVATABLE } from "../../ui/activation.ts";
 import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
+import { retryName } from "../../ui/retry-name.ts";
 import { useRowActivation } from "./row-click.ts";
 import { useBlockClick } from "../../renderer/block-click.ts";
 
@@ -81,6 +83,8 @@ export interface CardViewProps {
   resetKey: string;
   /** The table's loading placeholder. */
   loading: ReactNode;
+  /** Measures a `ref` table's cards with rows: a later load keeps their height. */
+  drawn?: DrawnHeight;
   /** `block.props.totalRow` as written. */
   totalRow?: TotalRowSpec | undefined;
   /** The block's dataset id: the total and the subtotals are hidden while a filter changes its rows. */
@@ -147,7 +151,7 @@ function InlineCards(view: Omit<CardViewProps, "data"> & { data: InlineDatasetSt
 }
 
 function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState }) {
-  const { data, messages, tier, scrollElement, resetKey, loading } = view;
+  const { data, label, messages, tier, scrollElement, resetKey, loading } = view;
   // The range rendered now is judged (see `RefView`); without one, the range requested while loading.
   const [shown, setShown] = useState<{ key: string; range: [number, number] } | null>(null);
   const range = shown && shown.key === resetKey ? shown.range : undefined;
@@ -177,12 +181,15 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   let body;
-  if (state === "loading" || waiting) body = loading;
+  const busy = state === "loading" || waiting;
+  if (busy) body = loading;
   else if (state === "error")
     body = (
       <ErrorSlot retry={data.retry}>
         <Message>{messages.error}</Message>
-        <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
+        <RetryButton onClick={data.retry} label={retryName(label, messages)}>
+          {messages.retry}
+        </RetryButton>
       </ErrorSlot>
     );
   else if (state === "empty")
@@ -215,7 +222,12 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
     );
   return (
     <CardRoot {...view} next={waiting ? undefined : decideSettle(data, visibleRows)}>
-      {body}
+      {busy ? (
+        body
+      ) : (
+        // only cards with rows are measured, not an error or an empty text
+        <Drawn drawn={state === "table" ? view.drawn : undefined}>{body}</Drawn>
+      )}
     </CardRoot>
   );
 }
@@ -514,7 +526,7 @@ function CardToggle({ toggle }: { toggle: NonNullable<CardToggleProps> }) {
       aria-expanded={toggle.expanded}
       aria-controls={toggle.controls}
       aria-label={toggle.label}
-      className={`ds:absolute ds:top-0 ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
+      className={`ds:absolute ds:top-0 ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS_INSET}`}
       style={{
         insetInlineEnd: 0,
         minHeight: MIN_TOUCH_TARGET_PX,

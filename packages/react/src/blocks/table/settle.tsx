@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import type { Messages } from "../../internal/contracts.ts";
 import type { SettleStatus } from "../../types.ts";
 import { RetryPressContext } from "../../ui/block-slots.tsx";
+import { useFullText } from "../../ui/full-text.ts";
 import {
   RetryHandoffContext,
   type RetryHandoff,
@@ -35,6 +36,7 @@ export function TableRoot({
   reportSettled,
   messages,
   retryable,
+  bodyRef,
   children,
 }: {
   next: SettleStatus | undefined;
@@ -47,9 +49,18 @@ export function TableRoot({
   messages?: Pick<Messages, "loading" | "error"> | undefined;
   /** A table that offers a retry although its `data` is not of kind "ref" (a slide reads it whole). */
   retryable?: boolean | undefined;
+  /** Also gets the root, which is as tall as what it draws (a `ref` table's drawn body). */
+  bodyRef?: ((node: HTMLElement | null) => void) | undefined;
   children: ReactNode;
 }) {
-  const rootRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const setRoot = useCallback(
+    (node: HTMLDivElement | null) => {
+      rootRef.current = node;
+      bodyRef?.(node);
+    },
+    [bodyRef],
+  );
   const latch = useRef<{ key: string; status: SettleStatus } | null>(null);
   useEffect(() => {
     if (latch.current && latch.current.key !== resetKey) {
@@ -62,15 +73,17 @@ export function TableRoot({
     rootRef.current?.setAttribute(SETTLED_ATTR, status);
     reportSettled(status);
   }, [reportSettled, resetKey, next, data, width]);
+  // Touch and pen: a press on a cut text opens it in a box (design v1/m8.md 3.10).
+  useFullText(rootRef);
   const retry = useRetryAnnouncement(rootRef, data, messages, { retryable });
   // Only a ref table can fail after it was drawn (m3.md 3.19): the others get no live region.
-  if (!retry) return <div ref={rootRef}>{children}</div>;
+  if (!retry) return <div ref={setRoot}>{children}</div>;
   return (
     // `ds:relative`: the sr-only note below is `position: absolute`; without a positioned parent it escapes the
     // preview pane's overflow clip and stretches the page (the playground's two-pane layout scrolled the document).
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegation only: the click bubbles up from a retry <button>, which a key press activates too; the root itself is not a control
     <div
-      ref={rootRef}
+      ref={setRoot}
       className={`${FOCUS} ds:relative`}
       onClick={retry.onClick}
       onBlur={retry.onBlur}

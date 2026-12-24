@@ -4,6 +4,7 @@
 // `--ds-block-min-height`) and never gets below the tier's own height, so in flow, in a report or on a narrow screen it
 // is exactly that height. The box is measured on the client: a server render has the figure and its name, but no plot.
 // A drawing that must not get narrower than `minWidth` (a heatmap) sits in a scroll container around the figure.
+// On screen a box around both holds what lies beside the figure (the keyboard trace).
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useIsomorphicLayoutEffect } from "../../layout/tier.ts";
 import { FOCUS } from "../table/parts.tsx";
@@ -75,6 +76,8 @@ export function PlotBox(props: {
   measureRef: (element: HTMLDivElement | null) => void;
   /** The drawing: nothing on screen until the size is known. */
   children: ReactNode;
+  /** Screen only: what lies beside the figure and over it, outside `role="img"` (trace-input.tsx). */
+  beside?: ReactNode;
 }) {
   const { printSize, minWidth } = props;
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -107,10 +110,26 @@ export function PlotBox(props: {
       )}
     </div>
   );
-  if (printSize !== undefined || minWidth === undefined) return figure;
+  if (printSize !== undefined) return figure;
+  // The box what lies beside the figure is placed against: it grows as the figure does.
+  const boxed = (content: ReactNode) => (
+    <div
+      style={{
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        flex: "1 1 auto",
+        minWidth: 0,
+      }}
+    >
+      {content}
+      {props.beside}
+    </div>
+  );
+  if (minWidth === undefined) return boxed(figure);
   // It takes the focus only when there is something to scroll to, so that the keyboard can.
   const scrolls = room !== undefined && minWidth > room.width;
-  return (
+  return boxed(
     <div
       ref={setScroller}
       dir="ltr"
@@ -129,6 +148,6 @@ export function PlotBox(props: {
       }}
     >
       {figure}
-    </div>
+    </div>,
   );
 }

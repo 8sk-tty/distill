@@ -411,7 +411,8 @@ describe("ref states", () => {
     );
     expect(html).toContain("ds:overflow-x-auto");
     expect(html).not.toContain("ds:overflow-auto");
-    expect(html).not.toContain("max-height");
+    // Not the max height of the inner scroller (the row height probe resets `max-height:none`).
+    expect(html).not.toMatch(/max-height:\d/);
     expect(html).toContain('aria-rowcount="100001"');
   });
 });
@@ -518,7 +519,8 @@ describe("failed-row retry and a not-yet-attached scroll container (review round
       html.match(/<button[^>]*>[^<]*<\/button>/g)?.find((b) => b.includes(messages.retry)) ?? "";
     expect(button).toContain("min-height:44px");
     expect(button).toContain("min-width:44px");
-    expect(button).toContain(`margin-block:${(ROW_HEIGHT_PX - 44) / 2}px`);
+    // 1px less than the row: its border line comes on top of what the cell holds.
+    expect(button).toContain(`margin-block:${(ROW_HEIGHT_PX - 1 - 44) / 2}px`);
   });
   test("narrow + scrollElement null: placeholder, no table and nothing mounted", () => {
     const withNull = { ...env, scrollElement: null };

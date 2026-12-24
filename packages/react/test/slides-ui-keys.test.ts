@@ -12,7 +12,13 @@ const press = (key: string, extra: Partial<KeyInput> = {}): KeyInput => ({
   defaultPrevented: false,
   ...extra,
 });
-const plain = { editable: false, interactive: false, tablist: false, scroller: false };
+const plain = {
+  editable: false,
+  interactive: false,
+  tablist: false,
+  scroller: false,
+  trace: false,
+};
 
 /** An element inside something the selector names; `closest` itself is the browser's. */
 const inside = (part: string) => ({
@@ -98,6 +104,35 @@ describe("keyAction", () => {
     expect(kept.map((key) => keyAction(press(key), context))).toEqual([
       "next",
       "prev",
+      "present",
+      "overview",
+      "notes",
+      "escape",
+    ]);
+  });
+
+  test("leaves the arrows, pages and ends to the trace input of a chart, and nothing else", () => {
+    // the trace is an `input`, which would otherwise keep every key
+    const context = keyContext({
+      closest: (selector: string) => (selector.includes("input") ? ({} as Element) : null),
+      matches: ((selector: string) =>
+        selector === "[data-distill-chart-trace]") as unknown as Element["matches"],
+    });
+    expect([context.trace, context.editable]).toEqual([true, false]);
+    for (const key of [
+      "ArrowRight",
+      "ArrowLeft",
+      "ArrowUp",
+      "ArrowDown",
+      "PageDown",
+      "PageUp",
+      "Home",
+      "End",
+    ]) {
+      expect(keyAction(press(key), context)).toBeUndefined();
+    }
+    expect([" ", "f", "g", "n", "Escape"].map((key) => keyAction(press(key), context))).toEqual([
+      "next",
       "present",
       "overview",
       "notes",

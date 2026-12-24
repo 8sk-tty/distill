@@ -17,7 +17,9 @@ import {
   cellOutlined,
   cellTextRole,
   fitRowLabel,
+  HEATMAP_MARGIN_RIGHT,
   heatmapGrid,
+  heatmapTip,
   rowLabelInterval,
 } from "./heatmap-logic.ts";
 import { tipTooltip } from "./tip.tsx";
@@ -138,7 +140,7 @@ function HeatmapPlot({
     <ScatterChart
       width={p.width}
       height={p.height}
-      margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
+      margin={{ top: 4, right: HEATMAP_MARGIN_RIGHT, bottom: 0, left: 0 }}
       accessibilityLayer={false}
     >
       <defs>
@@ -231,11 +233,11 @@ export function heatmapDrawing(p: ChartAdapterProps): Drawing {
         p.themeColors.bg.resolvedColor,
         density ?? 0,
       ),
-      tip: [
-        `${p.x.label}: ${p.x.format(cell.x)}`,
-        `${rowField?.label}: ${rowField?.format(cell.y)}`,
-        `${series?.label}: ${text ?? p.labels.noValue}`,
-      ],
+      tip: heatmapTip(
+        { label: p.x.label, text: p.x.format(cell.x) },
+        { label: rowField?.label, text: rowField?.format(cell.y) },
+        { label: series?.label, text: text ?? p.labels.noValue },
+      ),
     };
   });
   return {

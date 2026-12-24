@@ -8,10 +8,14 @@
  * (server, old host) every replica is mounted, and hydration keeps that. A browser does not run the
  * observer in a hidden document, so ready does not wait for its answer there.
  */
+import { scrollerMaxHeightPx } from "../table/constants.ts";
+import { KeepReading } from "../table/reading-place.tsx";
+import { useRowHeightProbe } from "../table/row-height.tsx";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
 import { ATTR } from "../../internal/contracts.ts";
 import { useReadinessHold } from "../../ready/index.tsx";
+import { TABLE_TOOLBAR_PX } from "../../slides/plan/constants.ts";
 
 const PLACEHOLDER_HEIGHT = 240;
 
@@ -23,20 +27,68 @@ const onVisibility = (changed: () => void) => {
   return () => document.removeEventListener("visibilitychange", changed);
 };
 
-/** Where a drawn card has its title, so that the page does not jump when the card takes its place. */
-function Placeholder({ title }: { title: string }) {
+/** What the card of a replica holds around and under its title. */
+export interface ReplicaCard {
+  description: string | undefined;
+  /** A CSV button over the rows. */
+  toolbar: boolean;
+  /** The density's row height: the body is sized from it unless `--distill-row-height` is set. */
+  rowHeight: number;
+  /** `pagedBy`: a change of that height must not move what is being read. */
+  scroller: HTMLElement | undefined;
+  /** The source and footnote lines the frame draws under the card, or null. */
+  notes: ReactNode;
+}
+
+/**
+ * Where a drawn card has its title, so that the page does not jump when the card takes its place.
+ * With `card` (a replica that will load on its own) it is as tall as that card, so that neither the
+ * card's skeleton nor its rows move what follows (S21).
+ */
+function Placeholder({ title, card }: { title: string; card: ReplicaCard | undefined }) {
   const Heading = `h${useBlockHeadingLevel()}` as const;
-  return (
+  const description = card?.description?.trim() ? card.description : undefined;
+  const { height, atMount, probe } = useRowHeightProbe();
+  const heading = title.trim() !== "" && (
+    <Heading className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
+      {title}
+    </Heading>
+  );
+  const box = (
     <div
-      className="ds:box-border ds:border ds:border-solid ds:border-transparent ds:p-(--ds-card-padding)"
-      style={{ height: PLACEHOLDER_HEIGHT }}
+      className="ds:box-border ds:flex ds:flex-col ds:gap-[calc(var(--ds-space-unit)*3)] ds:border ds:border-solid ds:border-transparent ds:p-(--ds-card-padding)"
+      style={card === undefined ? { height: PLACEHOLDER_HEIGHT } : undefined}
     >
-      {title.trim() !== "" && (
-        <Heading className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
-          {title}
-        </Heading>
+      {description === undefined ? (
+        heading
+      ) : (
+        // The header of ui/card.tsx.
+        <div className="ds:flex ds:flex-col ds:gap-1">
+          {heading}
+          <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
+        </div>
+      )}
+      {card?.toolbar && <div style={{ height: TABLE_TOOLBAR_PX }} />}
+      {card && (
+        <KeepReading
+          rowHeight={height ?? card.rowHeight}
+          atMount={atMount}
+          scroller={card.scroller}
+        >
+          <div style={{ height: scrollerMaxHeightPx(height ?? card.rowHeight) }}>{probe}</div>
+        </KeepReading>
       )}
     </div>
+  );
+  if (!card?.notes) return box;
+  return (
+    <>
+      {box}
+      {/* Only their room: nobody sees or hears them before the card is there. */}
+      <div aria-hidden="true" className="ds:invisible">
+        {card.notes}
+      </div>
+    </>
   );
 }
 
@@ -48,6 +100,7 @@ export function Cell({
   onSeen,
   whole,
   keepTogether,
+  card,
   children,
 }: {
   holdKey: string;
@@ -59,6 +112,8 @@ export function Cell({
   /** Mounted whether seen or not. */
   whole: boolean;
   keepTogether: boolean;
+  /** The replica's card where its height is known before mounting; else a fixed placeholder. */
+  card: ReplicaCard | undefined;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -91,7 +146,7 @@ export function Cell({
       {...(keepTogether ? { [ATTR.break]: "avoid" } : {})}
       style={{ minWidth: 0 }}
     >
-      {mounted ? children : <Placeholder title={title} />}
+      {mounted ? children : <Placeholder title={title} card={card} />}
     </div>
   );
 }

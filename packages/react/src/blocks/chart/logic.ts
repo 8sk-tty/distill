@@ -295,10 +295,9 @@ export type ChartRow = Record<string, string | number | boolean | null>;
  */
 export function categoryPlaces<T>(categories: readonly T[]) {
   const named = categories.filter((at) => at !== null && at !== undefined);
-  const byRow = new Set(named).size < named.length;
-  const positions = categories.map((at, i) =>
-    byRow ? i : named.indexOf(at as (typeof named)[number]),
-  );
+  const places = new Map<T, number>(named.map((at, i) => [at, i]));
+  const byRow = places.size < named.length;
+  const positions = categories.map((at, i) => (byRow ? i : (places.get(at) ?? -1)));
   const values = categories.map((at, i) => (byRow ? i : at));
   return { count: byRow ? categories.length : named.length, positions, values };
 }

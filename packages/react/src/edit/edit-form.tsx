@@ -40,7 +40,7 @@ export interface EditFormProps {
 }
 
 const TEXTAREA =
-  "ds:box-border ds:block ds:min-h-40 ds:w-full ds:resize-y ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-bg) ds:p-3 ds:text-base ds:leading-relaxed ds:text-(color:--ds-fg) ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:aria-invalid:border-(color:--ds-negative)";
+  "ds:box-border ds:block ds:min-h-40 ds:w-full ds:resize-y ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-muted-fg) ds:bg-(--ds-bg) ds:p-3 ds:text-base ds:leading-relaxed ds:text-(color:--ds-fg) ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:aria-invalid:border-(color:--ds-negative)";
 const BUTTON =
   "ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:cursor-pointer ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:text-sm ds:text-(color:--ds-fg) ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:disabled:cursor-not-allowed ds:disabled:opacity-60";
 const PRIMARY =

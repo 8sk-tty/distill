@@ -36,6 +36,7 @@ import { useBlockOverlay } from "./block-overlay.tsx";
 import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
 import { useReplica } from "./replica.tsx";
+import { emptyText, hasRows } from "../ui/empty-text.ts";
 import { datasetUnavailable, UrlAccessContext } from "./dataset-unavailable.ts";
 import { useChartFrame, useChartSupports } from "../blocks/chart/registry.ts";
 import { nodeFallback } from "./diagnostics.ts";
@@ -246,6 +247,15 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     replica,
   });
   const data = useDataset(request);
+  // What this block says when it has no rows (m8.md 3.1). Blocks without a dataset keep "no data".
+  const empty =
+    b.dataset === undefined
+      ? ctx.messages.empty
+      : emptyText(b, { document: ctx.document, state: ctx.state }, ctx.messages, hasRows(data));
+  const messages = useMemo(
+    () => (empty === ctx.messages.empty ? ctx.messages : { ...ctx.messages, empty }),
+    [ctx.messages, empty],
+  );
 
   const isAsync = isAsyncBlock(ctx.registry, node, data);
   const slide = useContext(SlideScopeContext)?.(node);
@@ -297,7 +307,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     () => ({
       width,
       scrollElement: ctx.scrollElement,
-      messages: ctx.messages,
+      messages,
       dir: ctx.dir,
       density: ctx.density,
       domId,
@@ -313,7 +323,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     [
       widthKey,
       ctx.scrollElement,
-      ctx.messages,
+      messages,
       ctx.dir,
       ctx.density,
       domId,

@@ -93,6 +93,8 @@ v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書�
 
 v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書には、`"minRenderer": "0.7.0"` を書くことを勧める。0.6 の Renderer は、知らないプリセット名を捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。
 
+v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minRenderer": "0.8.0"` を書くことを勧める。0.7 の Renderer は `emptyMessage` を無視して既定の文言を出す。CLI は v0.8 の機能も見ない。
+
 - **プリセット名**: 文書の `theme.palette` に `"default"`・`"colorblind"`・`"grayscale"` を書ける
 - **v0.7 で増えた診断の出方**: `legend` / `grid` の知らない文字列は `unknown_value`、型の違う値（`dataLabels` の文字列など）は `field_dropped`。どちらもその指定だけを捨てる。0.6 まではこの 3 つは未知のキーだったので、同じ名前を書いていた文書は結果が変わることがある
 

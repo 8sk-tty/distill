@@ -21,5 +21,13 @@
     .ds-root[data-distill-target="print"] [data-distill-chart] {
       break-inside: avoid;
     }
+
+    /* The keyboard trace (trace-input.tsx) is for the screen: a screen page printed as it is must not keep its ring
+       or text, even while it has the focus. */
+    .ds-root [data-distill-chart-trace],
+    .ds-root [data-distill-chart-trace-ring],
+    .ds-root [data-distill-chart-trace-text] {
+      display: none !important;
+    }
   }
 }

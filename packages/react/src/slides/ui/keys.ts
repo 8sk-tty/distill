@@ -30,6 +30,8 @@ export interface KeyContext {
   tablist: boolean;
   /** Focus is on a box that scrolls sideways (a wide heatmap or table): Left and Right scroll it. */
   scroller: boolean;
+  /** Focus is on the input that traces a chart's points: the keys that move it belong to it, the others do not. */
+  trace: boolean;
 }
 
 // The form's buttons count too: keys inside an open form belong to it, changed or not.
@@ -40,6 +42,19 @@ const INTERACTIVE = 'button, a[href], summary, [role="button"], [role="menuitem"
 // The keys a row of tabs moves with (ui/choice-keys.ts), and Space, which its buttons take.
 const TAB_KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End", " "]);
 
+// The input of a chart's keyboard trace (blocks/chart/trace-input.tsx) and the keys that move it.
+const TRACE = "[data-distill-chart-trace]";
+const TRACE_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "PageUp",
+  "PageDown",
+  "Home",
+  "End",
+]);
+
 const SCROLLER = "[data-distill-chart-scroller], [data-distill-table-scroller]";
 const SCROLL_KEYS = new Set(["ArrowLeft", "ArrowRight"]);
 
@@ -47,8 +62,10 @@ type Focused = Pick<Element, "closest"> &
   Partial<Pick<Element, "matches" | "scrollWidth" | "clientWidth">>;
 
 export function keyContext(element: Focused | null): KeyContext {
+  const trace = element?.matches?.(TRACE) === true;
   return {
-    editable: element?.closest(EDITABLE) != null,
+    trace,
+    editable: !trace && element?.closest(EDITABLE) != null,
     interactive: element?.closest(INTERACTIVE) != null,
     tablist: element?.closest('[role="tablist"]') != null,
     // The box of a table takes the focus also when all of it is in view.
@@ -74,6 +91,7 @@ export function keyAction(event: KeyInput, context: KeyContext): KeyAction | und
   if (event.defaultPrevented || event.isComposing || context.editable) return undefined;
   if (event.ctrlKey || event.metaKey || event.altKey) return undefined;
   if (context.tablist && TAB_KEYS.has(event.key)) return undefined;
+  if (context.trace && TRACE_KEYS.has(event.key)) return undefined;
   if (context.scroller && SCROLL_KEYS.has(event.key)) return undefined;
   if (event.key === " ") {
     if (context.interactive) return undefined;

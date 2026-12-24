@@ -95,8 +95,8 @@ export function tableSettlesItself(data: DatasetState | undefined): boolean {
 }
 
 /** Rows that fit a viewport when it starts exactly on a row boundary (a partly visible row counts). */
-export function visibleRowCount(viewportHeight: number): number {
-  return viewportHeight > 0 ? Math.ceil(viewportHeight / ROW_HEIGHT_PX) : 0;
+export function visibleRowCount(viewportHeight: number, rowHeight = ROW_HEIGHT_PX): number {
+  return viewportHeight > 0 ? Math.ceil(viewportHeight / rowHeight) : 0;
 }
 
 /**
@@ -123,22 +123,27 @@ export function extractRowIndexes(range: {
 }
 
 /** The same windowing as a function of the scroll position (used by tests and as the reference). */
-export function windowRows(input: { scrollTop: number; viewportHeight: number; total: number }): {
+export function windowRows(input: {
+  scrollTop: number;
+  viewportHeight: number;
+  total: number;
+  rowHeight?: number;
+}): {
   start: number;
   end: number;
   paddingTop: number;
   paddingBottom: number;
 } {
-  const { viewportHeight, total } = input;
+  const { viewportHeight, total, rowHeight = ROW_HEIGHT_PX } = input;
   if (total <= 0) return { start: 0, end: 0, paddingTop: 0, paddingBottom: 0 };
   if (viewportHeight <= 0)
-    return { start: 0, end: 0, paddingTop: 0, paddingBottom: total * ROW_HEIGHT_PX };
-  const maxTop = Math.max(0, total * ROW_HEIGHT_PX - viewportHeight);
+    return { start: 0, end: 0, paddingTop: 0, paddingBottom: total * rowHeight };
+  const maxTop = Math.max(0, total * rowHeight - viewportHeight);
   const top = Math.min(Math.max(0, input.scrollTop), maxTop);
-  const first = Math.min(total - 1, Math.floor(top / ROW_HEIGHT_PX));
+  const first = Math.min(total - 1, Math.floor(top / rowHeight));
   const last = Math.max(
     first,
-    Math.min(total - 1, Math.ceil((top + viewportHeight) / ROW_HEIGHT_PX) - 1),
+    Math.min(total - 1, Math.ceil((top + viewportHeight) / rowHeight) - 1),
   );
   const indexes = extractRowIndexes({ startIndex: first, endIndex: last, count: total });
   const start = indexes[0] ?? 0;
@@ -146,8 +151,8 @@ export function windowRows(input: { scrollTop: number; viewportHeight: number; t
   return {
     start,
     end,
-    paddingTop: start * ROW_HEIGHT_PX,
-    paddingBottom: (total - end) * ROW_HEIGHT_PX,
+    paddingTop: start * rowHeight,
+    paddingBottom: (total - end) * rowHeight,
   };
 }
 

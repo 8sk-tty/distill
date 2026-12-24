@@ -43,7 +43,8 @@ export function alignClass(align: unknown, header = false): string {
 
 const PARAGRAPH_CLASS =
   "ds:my-2 ds:leading-[var(--ds-line-height,1.625)] ds:wrap-anywhere ds:first:mt-0 ds:last:mb-0";
-const LINK_CLASS = "ds:text-primary ds:underline ds:underline-offset-2 ds:wrap-anywhere";
+const LINK_CLASS =
+  "ds:text-primary ds:underline ds:underline-offset-2 ds:wrap-anywhere ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 /**
  * On paper nothing may be clipped (no scrolling): in print `pre` wraps and the table fits the page

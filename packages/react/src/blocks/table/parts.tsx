@@ -24,7 +24,11 @@ const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
 const FROZEN_CELL = "ds:sticky ds:z-1 ds:bg-card";
 const SKELETON_BAR = "ds:bg-border ds:motion-safe:animate-pulse";
 // outline (not ring), explicit colour
-export const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
+export const FOCUS =
+  "ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
+/** For a part its cell or scroller would clip: the same ring, drawn inside. */
+export const FOCUS_INSET =
+  "ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 const ALIGN_CLASS = {
   left: "ds:text-start",
@@ -105,6 +109,47 @@ export function sparklineColumnsCrowded(
   return count > 0 && needed > availableWidth;
 }
 
+/** Four full-width characters at 14 px: with less room for its text a wrapped column is a tall strip. */
+const MIN_WRAP_TEXT_PX = 56;
+/** Both sides of a cell (`ds:px-3`). */
+const CELL_PADDING_PX = 24;
+
+/**
+ * Whether the text columns of a print table this wide are wide enough to wrap. The columns split what the
+ * fixed sparkline columns leave; where those are not fixed (crowded), all columns are equal.
+ */
+export function textColumnsCanWrap(
+  columns: readonly Column[],
+  availableWidth: number = CONTENT_WIDTH_PX,
+): boolean {
+  return textColumnWidth(columns, availableWidth) >= MIN_WRAP_TEXT_PX + CELL_PADDING_PX;
+}
+
+/** The width of one of those columns, px; `Infinity` when every column is a fixed one. */
+function textColumnWidth(columns: readonly Column[], availableWidth: number): number {
+  const fixed = sparklineColumnsCrowded(columns, availableWidth)
+    ? 0
+    : columns.filter(sparklineOf).length;
+  const shared = columns.length - fixed;
+  return shared === 0 ? Infinity : (availableWidth - fixed * SPARKLINE_CELL_PX) / shared;
+}
+
+/**
+ * A wrapped print header stops at this many lines (`ds:line-clamp-6`): Chromium repeats a header on the
+ * next pages only while it is short against the page (A4 landscape repeated 169px, not 209px).
+ */
+const HEADER_LINES = 6;
+
+/**
+ * Whether a wrapped header label may be cut at `HEADER_LINES`. An estimate, so it works without layout:
+ * 14px for a full-width character, 8px for a half-width one, and one line spare for how words break.
+ */
+function headerMayBeCut(label: string, columnWidth: number): boolean {
+  let width = 0;
+  for (const char of label) width += char.codePointAt(0)! < 0x2e80 ? 8 : 14;
+  return width > (HEADER_LINES - 1) * (columnWidth - CELL_PADDING_PX);
+}
+
 /**
  * Without sort buttons (print) the columns split the width equally, which would shrink a sparkline: its
  * column gets a fixed width. In a table too narrow for that (`availableWidth`, px; an A4 portrait page
@@ -131,9 +176,13 @@ export function SparklineColgroup({
   );
 }
 
-export function cellClass(column: Column): string {
+/** A text shown whole: it wraps, long unbroken strings too (A4 print, design v1/m8.md 3.10). */
+export const WHOLE_TEXT = "ds:whitespace-normal ds:wrap-anywhere";
+
+/** A cell's text is cut with "…" on one line, unless `whole`: the caller decides (A4 print only). */
+export function cellClass(column: Column, whole = false): string {
   return [
-    "ds:truncate ds:px-3 ds:py-0",
+    whole ? `${WHOLE_TEXT} ds:px-3 ds:py-1` : "ds:truncate ds:px-3 ds:py-0",
     BORDER,
     ALIGN_CLASS[alignOf(column)],
     column.type === "number" ? "ds:[font-variant-numeric:tabular-nums]" : "",
@@ -142,8 +191,9 @@ export function cellClass(column: Column): string {
     .join(" ");
 }
 
-function bodyCellClass(column: Column, left: number | undefined): string {
-  return left === undefined ? cellClass(column) : `${cellClass(column)} ${FROZEN_CELL}`;
+function bodyCellClass(column: Column, left: number | undefined, whole = false): string {
+  const base = cellClass(column, whole);
+  return left === undefined ? base : `${base} ${FROZEN_CELL}`;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -167,6 +217,8 @@ export interface TableElementProps {
   unsplittable?: boolean;
   /** Print only: the width the table gets, px (`SparklineColgroup`). */
   availableWidth?: number | undefined;
+  /** A4 print only, not slides: headers wrap, up to `HEADER_LINES` lines. */
+  wrap?: boolean;
   children: ReactNode;
 }
 
@@ -180,6 +232,7 @@ export function TableElement({
   frozen,
   unsplittable = false,
   availableWidth,
+  wrap = false,
   children,
 }: TableElementProps) {
   const style: CSSProperties = onSort
@@ -225,7 +278,11 @@ export function TableElement({
                   ? "ds:sticky ds:top-0 ds:z-10 ds:bg-card"
                   : ""
                 : `ds:sticky ds:z-20 ds:bg-card${sticky ? " ds:top-0" : ""}`,
-              sortable ? "ds:p-0" : "ds:truncate ds:px-3 ds:py-0",
+              sortable
+                ? "ds:p-0"
+                : wrap
+                  ? `${WHOLE_TEXT} ds:px-3 ds:py-1`
+                  : "ds:truncate ds:px-3 ds:py-0",
             ]
               .filter(Boolean)
               .join(" ");
@@ -235,7 +292,16 @@ export function TableElement({
                 scope="col"
                 className={thClass}
                 aria-sort={sortable ? dir : undefined}
-                title={sortable ? undefined : label}
+                title={
+                  sortable ||
+                  (wrap &&
+                    !headerMayBeCut(
+                      label,
+                      textColumnWidth(columns, availableWidth ?? CONTENT_WIDTH_PX),
+                    ))
+                    ? undefined
+                    : label
+                }
                 {...frozenAttrs(left)}
               >
                 {sortable ? (
@@ -245,7 +311,7 @@ export function TableElement({
                     aria-label={
                       sortByLabel === undefined ? undefined : interpolate(sortByLabel, { label })
                     }
-                    className={`ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2 ${JUSTIFY_CLASS[alignOf(column)]}`}
+                    className={`ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS_INSET} ${JUSTIFY_CLASS[alignOf(column)]}`}
                     style={{ minHeight: MIN_TOUCH_TARGET_PX, height: HEADER_HEIGHT_PX }}
                     title={label}
                   >
@@ -254,6 +320,9 @@ export function TableElement({
                       {dir === "ascending" ? "↑" : dir === "descending" ? "↓" : ""}
                     </span>
                   </button>
+                ) : wrap ? (
+                  // the clamp needs a box of its own: a table cell cannot be one
+                  <span className="ds:line-clamp-6">{label}</span>
                 ) : (
                   label
                 )}
@@ -289,7 +358,7 @@ function ToggleButton({ toggle, rowHeight }: { toggle: DetailToggle; rowHeight: 
       aria-expanded={toggle.expanded}
       aria-controls={toggle.controls}
       aria-label={toggle.label}
-      className={`ds:absolute ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
+      className={`ds:absolute ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS_INSET}`}
       // The button is as tall as its row and 44px wide: a button taller than the row would overlap the buttons of
       // the rows above and below, and a tap near a row's edge could open the neighbour. (A 44px square does
       // not fit a 36px / 29px row; WCAG 2.5.8 asks for 24px.) It is out of the flow (the cell is its containing
@@ -341,6 +410,7 @@ export function DataRow({
   toggle,
   tightSparklines = false,
   activate,
+  wrap = false,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -361,6 +431,8 @@ export function DataRow({
   tightSparklines?: boolean;
   /** `onBlockClick`: the row is focusable and answers a click and Enter. */
   activate?: Activation | undefined;
+  /** A4 print only, not slides: text cells wrap and show the whole text. Number cells stay on one line. */
+  wrap?: boolean;
 }) {
   const rowClass = [print ? "ds:break-inside-avoid" : "", activate ? ACTIVATABLE : ""]
     .filter(Boolean)
@@ -385,7 +457,8 @@ export function DataRow({
         const left = frozen?.[index];
         const look = formats?.cell(row, column.key);
         const hasToggle = toggle !== undefined && index === 0;
-        const padded = bodyCellClass(column, left);
+        const whole = wrap && column.type !== "number";
+        const padded = bodyCellClass(column, left, whole);
         const base = sparkline && tightSparklines ? padded.replace("ds:px-3", "ds:px-1") : padded;
         const className = [
           // The toggle sticks out of the row: nothing may clip it, so the text clips itself.
@@ -399,7 +472,7 @@ export function DataRow({
           <td
             key={column.key}
             className={className}
-            title={sparkline ? undefined : text}
+            title={sparkline || whole ? undefined : text}
             data-distill-tone={look?.tone}
             {...frozenAttrs(left)}
           >
@@ -473,11 +546,12 @@ export function FailedRow({
             data-distill-retry=""
             onClick={onRetry}
             className="ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:underline ds:[font:inherit]"
-            // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding.
+            // In a row shorter than a touch target the 44px button overlaps the row padding. The row's
+            // border line comes on top of what the cell holds, so that gets 1px less than the row.
             style={{
               minHeight: MIN_TOUCH_TARGET_PX,
               minWidth: MIN_TOUCH_TARGET_PX,
-              marginBlock: (rowHeight - MIN_TOUCH_TARGET_PX) / 2,
+              marginBlock: Math.min(0, (rowHeight - 1 - MIN_TOUCH_TARGET_PX) / 2),
             }}
           >
             {messages.retry}
@@ -504,14 +578,29 @@ export function Spacer({ height, columnCount }: { height: number; columnCount: n
 // ---------------------------------------------------------------------------------------
 
 export function Message({ children }: { children: ReactNode }) {
-  return <p className="ds:m-0 ds:py-6 ds:text-center ds:text-sm ds:text-muted-fg">{children}</p>;
+  return (
+    // `wrap-anywhere`: an `emptyMessage` may be one long word (a URL, an id).
+    <p className="ds:m-0 ds:py-6 ds:text-center ds:text-sm ds:wrap-anywhere ds:text-muted-fg">
+      {children}
+    </p>
+  );
 }
 
-export function RetryButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function RetryButton({
+  onClick,
+  label,
+  children,
+}: {
+  onClick: () => void;
+  /** The accessible name, when the button's text alone does not say what is retried. */
+  label?: string | undefined;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
       data-distill-retry=""
+      aria-label={label}
       onClick={onClick}
       className={`ds:mx-auto ds:block ds:cursor-pointer ds:appearance-none ds:rounded-md ds:border ds:border-solid ds:border-border ds:bg-transparent ds:px-4 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS}`}
       style={{ minHeight: MIN_TOUCH_TARGET_PX }}

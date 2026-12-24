@@ -364,7 +364,12 @@ function analyze(src: string): Analysis {
           v.push(`${prop} declared outside .ds-root: ${parentSelectors.join(", ")}`);
         }
         if (prop.startsWith("--distill-")) v.push(`${prop} must only be read, never declared`);
-        if (prop.startsWith("--tw-") && !parentSelectors.every((s) => /\.ds\\:/.test(s))) {
+        // A ds: utility, or the elements that carry one: never a host's element inside a slot, whose own Tailwind
+        // reads the same names.
+        if (
+          prop.startsWith("--tw-") &&
+          !parentSelectors.every((s) => /\.ds\\:|^\.ds-root \[class\*="?ds(\\)?:"?\]$/.test(s))
+        ) {
           v.push(`${prop} declared outside a ds: utility: ${parentSelectors.join(", ")}`);
         }
       }
@@ -573,6 +578,14 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
     expect(bad).toContain("rule outside @layer distill: @layer base");
   });
 
+  test("the analyzer rejects a --tw-* that could reach a host's element", () => {
+    const of = (selector: string) =>
+      analyze(`@layer distill{${selector}{--tw-border-style:solid}}`).violations;
+    for (const selector of [".ds-root", ".ds-root *", ".ds-root [class]", '[class*="ds:"]'])
+      expect(of(selector).join()).toContain("--tw-border-style declared outside a ds: utility");
+    expect(of('.ds-root [class*="ds:"]')).toEqual([]);
+  });
+
   test("analyzer self-test: preflight rules AFTER the @layer properties block are still flagged", () => {
     const props = "@layer properties{@supports (a:b){*,:before,:after,::backdrop{--tw-x:initial}}}";
     const violations = analyze(
@@ -697,6 +710,38 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
       else expect(lumBg).toBeLessThan(lumFg);
     }
     console.log(`contrast ratios:\n  ${rows.join("\n  ")}`);
+  });
+
+  // S22 (docs/design/v1/m8.md 3.5): the pairs the test above and the preset tests do not cover. The print tree
+  // pins the light values (the print tests below), so light is the printed answer too.
+  test("S22: notes, links, sentiment, focus ring and field borders keep their ratio in light and dark", () => {
+    const a = analyze(css);
+    const failed: string[] = [];
+    const rows: string[] = [];
+    for (const [scheme, block] of [
+      ["light", findRule(a, [".ds-root"])],
+      ["dark", findRule(a, DARK_SELECTORS)],
+    ] as const) {
+      const c = (x: string) => defaultOf(block.decls.get(`--ds-${x}`)!);
+      const pairs: [string, string, number][] = [
+        ["muted-fg", "card", 4.5], // M3 notes and sources, axis text
+        ["primary", "bg", 4.5], // link text
+        ["primary", "card", 4.5],
+        ["positive", "bg", 4.5],
+        ["negative", "bg", 4.5],
+        ["fg", "muted", 4.5],
+        ["ring", "muted", 3],
+        ["muted-fg", "bg", 3], // the edge of a text field or a select
+        ["muted-fg", "card", 3],
+      ];
+      for (const [f, b, min] of pairs) {
+        const ratio = contrast(c(f), c(b));
+        rows.push(`${scheme}  ${f} on ${b}  ${ratio.toFixed(2)} (>= ${min})`);
+        if (ratio < min) failed.push(rows.at(-1)!);
+      }
+    }
+    console.log(`S22 ratios:\n  ${rows.join("\n  ")}`);
+    expect(failed).toEqual([]);
   });
 });
 

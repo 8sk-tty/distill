@@ -22,6 +22,7 @@ import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import type { BlockComponentProps, RendererDiagnosticCode } from "../../types.ts";
 import { EmptySlot, ErrorSlot, LoadingSlot, RetryPressContext } from "../../ui/block-slots.tsx";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
+import { LoadingStatus } from "../../ui/loading-status.tsx";
 import { focusIsInside, useRetryAnnouncement } from "../../ui/retry-announcement.ts";
 import { presentText } from "../present-text.ts";
 import type {
@@ -58,6 +59,8 @@ import {
 } from "./plan.ts";
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
+import { createOperableMarks, OperableMarksContext } from "./operable-marks.ts";
+import { TraceInput } from "./trace-input.tsx";
 import { useMarkClick } from "./use-mark-click.ts";
 import {
   ChartAdaptersContext,
@@ -625,6 +628,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
 
   const { draw, status: drawnStatus } = useDraw(held?.key ?? nextKey);
 
+  // Whether the drawing has operable marks (operable-marks.ts), which the keyboard trace stands in for.
+  const [operableMarks] = useState(createOperableMarks);
+
   // reportSettled is a fresh closure on most renders: read it through a ref, never as a dependency.
   const reportRef = useRef(reportSettled);
   useEffect(() => {
@@ -741,7 +747,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const fallback = (
       <Fallback
         kind={decision.reason === "unsupported" ? "unsupported" : "data-error"}
-        // no title: the Card around it already shows it
+        // no title: the Card around it already shows it; the retry button's name still carries it
+        retryTitle={block.title}
         message={decision.reason === "unsupported" ? messages.unsupportedBlock : messages.error}
         blockId={block.id}
         onRetry={decision.reason === "unsupported" || retry === undefined ? undefined : press}
@@ -761,7 +768,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "empty") {
     body = (
       <EmptySlot>
-        <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>
+        <p className="ds:m-0 ds:text-sm ds:wrap-anywhere ds:text-muted-fg">{messages.empty}</p>
       </EmptySlot>
     );
   } else if (decision.view === "all-hidden") {
@@ -777,7 +784,18 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "loading" || waitingForMotion) {
     const skeleton = <Skeleton height={printSize?.height ?? drawHeight} />;
     // the slot is for a dataset that is loading, not for the frame before the first drawing
-    body = decision.view === "loading" ? <LoadingSlot>{skeleton}</LoadingSlot> : skeleton;
+    body =
+      decision.view === "loading" ? (
+        <LoadingSlot>
+          <LoadingStatus
+            title={block.title}
+            messages={messages}
+            height={printSize?.height ?? drawHeight}
+          />
+        </LoadingSlot>
+      ) : (
+        skeleton
+      );
   } else {
     const placement = legendPlacement(tier, placed);
     const c = cp.centerValue;
@@ -792,6 +810,23 @@ export function Chart(props: BlockComponentProps<unknown>) {
         label={figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)}
         describedBy={describedBy}
         operable={marked.props.onMarkClick !== undefined}
+        beside={
+          target === "screen" && (
+            <TraceInput
+              drawing={drawnStatus === "error" ? undefined : drawProps}
+              drawingKey={held?.key ?? nextKey}
+              drawn={drawnStatus === "success"}
+              label={
+                presentText(block.title) ??
+                figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)
+              }
+              words={{
+                noValue: messages.heatmapNoValue,
+                separator: messages.chartAltSeriesSeparator,
+              }}
+            />
+          )
+        }
         printSize={printSize}
         screenHeight={drawHeight}
         minWidth={minWidth}
@@ -805,31 +840,33 @@ export function Chart(props: BlockComponentProps<unknown>) {
       </PlotBox>
     );
     body = (
-      <div className="ds:flex ds:min-h-0 ds:flex-1 ds:flex-col ds:gap-2">
-        {placement === "top" && legendFor()}
-        {isPie ? (
-          <CentredPlot
-            printed={target === "print"}
-            centre={centre}
-            centerValueName={messages.centerValueLabel}
-          >
-            {figure}
-          </CentredPlot>
-        ) : (
-          figure(undefined)
-        )}
-        {cp.chartType === "heatmap" && series[0] !== undefined && (
-          <HeatmapScale color={series[0].color} />
-        )}
-        {placement === "bottom" && legendFor()}
-        {!isPie && (
-          <AnnotationList
-            annotations={marks.annotations}
-            messages={messages}
-            visuallyHidden={!numberedMarks}
-          />
-        )}
-      </div>
+      <OperableMarksContext.Provider value={operableMarks}>
+        <div className="ds:flex ds:min-h-0 ds:flex-1 ds:flex-col ds:gap-2">
+          {placement === "top" && legendFor()}
+          {isPie ? (
+            <CentredPlot
+              printed={target === "print"}
+              centre={centre}
+              centerValueName={messages.centerValueLabel}
+            >
+              {figure}
+            </CentredPlot>
+          ) : (
+            figure(undefined)
+          )}
+          {cp.chartType === "heatmap" && series[0] !== undefined && (
+            <HeatmapScale color={series[0].color} />
+          )}
+          {placement === "bottom" && legendFor()}
+          {!isPie && (
+            <AnnotationList
+              annotations={marks.annotations}
+              messages={messages}
+              visuallyHidden={!numberedMarks}
+            />
+          )}
+        </div>
+      </OperableMarksContext.Provider>
     );
   }
 
@@ -842,7 +879,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
       className={[
         rootProps.className,
         (announcement || marked.status !== undefined) && "ds:relative",
-        announcement && "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)",
+        announcement &&
+          "ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)",
       ]
         .filter(Boolean)
         .join(" ")}

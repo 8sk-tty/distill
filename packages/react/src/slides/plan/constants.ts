@@ -68,6 +68,8 @@ export const KPI_GAP_PX = 8;
 export const TABLE_OMITTED_PX = 29;
 /** The CSV export bar over a table: a 44px button and its bottom padding. */
 export const TABLE_TOOLBAR_PX = 52;
+/** `ds:py-6` above and under the empty text of a table (blocks/table `Message`, 14px on 20px lines). */
+export const TABLE_MESSAGE_PADDING_PX = 48;
 
 export const COVER_TITLE_PX = 56;
 export const COVER_LINE_PX = 32;

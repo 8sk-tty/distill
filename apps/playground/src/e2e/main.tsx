@@ -4,6 +4,7 @@
 //   className=<name> passed to DistillRenderer (a host class on the root)
 //   width=<px> (renderer box width; default full)   rows=<ref total> (default 100000)
 //   delay=<ms> (resolver delay, default 0)   theme=default|shadcn
+//   blockClick=1      passes an onBlockClick handler (rows and KPI items become focusable and pressable)
 // T2.5 additions (all optional; without them the page is unchanged):
 //   scenario=<name>   a document and a parent behaviour from docs.ts / below:
 //                     shared-source | proto-key (key=<sourceKey>) | missing-resolver | missing-resolver-proto | throwing-block |
@@ -16,6 +17,7 @@
 //   heatmapAdapter=1  register a chart adapter for heatmap that needs resolved colours (none is built in yet)
 //   lock=1            (controlled) the parent ignores onStateChange, so the UI cannot change the state
 //   resetSlide=1      (controlled) the parent answers a switch pick with `slide: 0`
+//   blockClick=1      passes `onBlockClick`; window.__distillParent.setBlockClick(on) gives or takes it later
 //   shadow=1          mount inside an open shadow root on #root (document styles do not reach it);
 //                     shadow=styled moves the page's stylesheets into that root, as a host that supports it would
 //   docUrl=<url>      fetch the document from this URL (perf specs serve it with page.route)
@@ -101,6 +103,7 @@ declare global {
       setState(state: DistillState): void;
       renders(): number;
       goToSlide(index: number): void;
+      setBlockClick(on: boolean): void;
       print(): Promise<void> | undefined;
     };
   }
@@ -199,6 +202,8 @@ function instrumented(inner: Resolver, sourceKey: string): Resolver {
     // A spec sets `window.__distillHeal` to let the next call succeed.
     if (failResolvers && !(window as { __distillHeal?: boolean }).__distillHeal)
       throw new Error("e2e: resolver fails");
+    // A spec sets `window.__distillNoRows` to get an answer of no rows (the mock ignores filters).
+    if ((window as { __distillNoRows?: boolean }).__distillNoRows) return { rows: [], total: 0 };
     if (q.page === failPage) throw new Error("e2e: resolver fails on this page");
     return inner(q);
   };
@@ -302,6 +307,7 @@ function App({ loaded }: { loaded: Loaded }) {
     ? controlledProps(urlProps.props)
     : { props: urlProps.props, initialState: NO_STATE };
   const [state, setState] = useState<DistillState>(initialState);
+  const [clickable, setClickable] = useState(params.get("blockClick") === "1");
   const rendersRef = useRef(0);
   rendersRef.current = renders;
   const handle = useRef<DistillHandle>(null);
@@ -314,6 +320,7 @@ function App({ loaded }: { loaded: Loaded }) {
     goToSlide: (index: number) => handle.current?.goToSlide(index),
     rerender: () => setRenders((n) => n + 1),
     setState,
+    setBlockClick: setClickable,
     renders: () => rendersRef.current,
   };
   return (
@@ -342,6 +349,7 @@ function App({ loaded }: { loaded: Loaded }) {
         mode={mode}
         target={target}
         theme={theme}
+        {...(params.get("blockClick") === "1" ? { onBlockClick: () => {} } : {})}
         {...(className ? { className } : {})}
         {...mockUrl}
         {...(resolvers ? { resolvers } : {})}
@@ -368,6 +376,7 @@ function App({ loaded }: { loaded: Loaded }) {
         }}
         onError={(e) => probe.events.push(e)}
         chartAdapters={chartAdapters}
+        {...(clickable ? { onBlockClick: () => {} } : {})}
       />
     </div>
   );

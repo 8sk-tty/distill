@@ -5,7 +5,7 @@
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Column, Formatters } from "../../types.ts";
 import type { GroupBySpec, HeadingEntry } from "./display-rows.ts";
-import { cellClass, CellText, frozenAttrs } from "./parts.tsx";
+import { cellClass, CellText, frozenAttrs, WHOLE_TEXT } from "./parts.tsx";
 import { useShowsWholeDataset } from "./whole-dataset.ts";
 
 /**
@@ -40,6 +40,7 @@ export function HeadingRow({
   frozen,
   rowHeight = ROW_HEIGHT_PX,
   print = false,
+  wrap = false,
 }: {
   entry: HeadingEntry;
   /** The displayed columns. */
@@ -51,6 +52,8 @@ export function HeadingRow({
   frozen?: readonly number[] | undefined;
   rowHeight?: number;
   print?: boolean;
+  /** A4 print only, not slides: the heading's texts wrap and show whole. */
+  wrap?: boolean;
 }) {
   const text = groupText(entry.group, groupColumn, format);
   const rowClass = print ? "ds:break-after-avoid ds:break-inside-avoid" : undefined;
@@ -62,13 +65,13 @@ export function HeadingRow({
         <th
           scope="rowgroup"
           colSpan={columns.length}
-          className={`${cellClass({ key: "", type: "string" }).replace("ds:truncate", "ds:overflow-visible")} ${HEADING_CELL}`}
+          className={`${cellClass({ key: "", type: "string" }, wrap).replace("ds:truncate", "ds:overflow-visible")} ${HEADING_CELL}`}
         >
           {/* Sticks at the inline start, so the group stays in view while the table scrolls sideways.
               The cell must not clip (overflow: hidden makes IT the span's scroll container, and it
               never scrolls); the span truncates itself. */}
           <span
-            className="ds:sticky ds:inline-block ds:max-w-full ds:truncate ds:align-middle"
+            className={`ds:sticky ds:inline-block ds:max-w-full ${wrap ? WHOLE_TEXT : "ds:truncate"} ds:align-middle`}
             style={{ insetInlineStart: 12 }}
           >
             {text}
@@ -81,7 +84,9 @@ export function HeadingRow({
       {columns.map((column, index) => {
         const left = frozen?.[index];
         const sticky = left === undefined ? "" : " ds:sticky ds:z-1";
-        const className = `${cellClass(column)} ${HEADING_CELL}${sticky}`;
+        // The first cell names the group: it is a text whatever its column holds.
+        const whole = wrap && (index === 0 || column.type !== "number");
+        const className = `${cellClass(column, whole)} ${HEADING_CELL}${sticky}`;
         const value = Object.hasOwn(subtotal.values, column.key)
           ? format.cell(subtotal.values[column.key], column)
           : "";
@@ -93,7 +98,7 @@ export function HeadingRow({
               key={column.key}
               scope="rowgroup"
               className={className}
-              title={value === "" ? text : `${text} ${value}`}
+              title={whole ? undefined : value === "" ? text : `${text} ${value}`}
               {...frozenAttrs(left)}
             >
               {value === "" ? (
@@ -106,7 +111,12 @@ export function HeadingRow({
             </th>
           );
         return (
-          <td key={column.key} className={className} title={value} {...frozenAttrs(left)}>
+          <td
+            key={column.key}
+            className={className}
+            title={whole ? undefined : value}
+            {...frozenAttrs(left)}
+          >
             <CellText column={column} text={value} />
           </td>
         );

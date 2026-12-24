@@ -23,7 +23,7 @@ export function Select({ label, items, value, onChange }: ChoiceProps) {
           if (keyed.current && heldDraft()) return;
           onChange(e.target.value);
         }}
-        className="ds:m-0 ds:min-h-[44px] ds:min-w-[44px] ds:w-full ds:max-w-full ds:cursor-pointer ds:appearance-none ds:truncate ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:py-0 ds:pe-10 ds:ps-3 ds:text-sm ds:text-(color:--ds-card-fg) ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
+        className="ds:m-0 ds:min-h-[44px] ds:min-w-[44px] ds:w-full ds:max-w-full ds:cursor-pointer ds:appearance-none ds:truncate ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-muted-fg) ds:bg-(--ds-card) ds:py-0 ds:pe-10 ds:ps-3 ds:text-sm ds:text-(color:--ds-card-fg) ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
       >
         {items.map((i) => (
           <option key={i.id} value={i.id}>

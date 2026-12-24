@@ -15,6 +15,7 @@ import {
   REPEAT_TITLE_GAP_PX,
   SMALL_FONT_PX,
   SMALL_LINE_PX,
+  TABLE_MESSAGE_PADDING_PX,
   TABLE_OMITTED_PX,
   TABLE_TOOLBAR_PX,
   TITLE_FONT_PX,
@@ -270,6 +271,18 @@ export function tableParts(node: OkBlockNode, facts: TableFacts, width: number, 
   };
 }
 
+/**
+ * The height of `rows` rows of a table. Without rows it is that of the text drawn in their place,
+ * wrapped in the card, and never less than one row.
+ */
+export function tableBodyHeight(facts: TableFacts, rows: number, width: number): number {
+  if (rows > 0) return rows * ROW_HEIGHT_PX;
+  if (facts.emptyText === undefined) return ROW_HEIGHT_PX;
+  const inner = width - CARD_CHROME_PX;
+  const text = textHeight([facts.emptyText], inner, SMALL_FONT_PX, SMALL_LINE_PX);
+  return Math.max(ROW_HEIGHT_PX, TABLE_MESSAGE_PADDING_PX + text);
+}
+
 /** The `table` field of a table drawn whole; nothing for other blocks or without facts. */
 export function wholeTable(node: BlockNode, width: number, ctx: Context): { table?: TableSlice } {
   const facts = factsOf(node, ctx);
@@ -415,8 +428,7 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
   const facts = factsOf(node, ctx);
   if (node.status === "ok" && facts) {
     const { chrome, footer } = tableParts(node, facts, width, ctx);
-    // An empty table keeps one line (the "no data" message).
-    return chrome + Math.max(facts.rows, 1) * ROW_HEIGHT_PX + footer;
+    return chrome + tableBodyHeight(facts, facts.rows, width) + footer;
   }
   if (node.status === "ok" && node.block.type === "repeat") {
     const layout = repeatLayout(node, width, ctx);

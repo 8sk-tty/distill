@@ -728,6 +728,8 @@ test("hiding and showing a neighbour keeps the reader on the same content", asyn
   await has("c1 の 1 行目");
 
   await setQ("");
+  // The old plan (c1 and c2 on one slide) stays until the new one is measured: a key pressed before that moves on it.
+  await expect(stage(page).getByText("c2 の 1 行目")).toHaveCount(0);
   await has("c1 の 1 行目");
   await expect(stage(page).getByText("z の 1 行目")).toHaveCount(0);
   await page.keyboard.press("ArrowRight");

@@ -10,6 +10,7 @@ import { allColumnsOf } from "../data/columns.ts";
 import { isDatasetFiltered } from "../data/filtered.ts";
 import { useBulkDataset } from "../data/index.tsx";
 import type { DataRequest, RenderContextValue } from "../internal/contracts.ts";
+import { emptyText, hasRows } from "../ui/empty-text.ts";
 import { datasetUnavailable, UrlAccessContext } from "../renderer/dataset-unavailable.ts";
 import type { RendererInternals } from "../renderer/internals.ts";
 import { documentBlockIds, type ReplicaScope } from "../renderer/replica.tsx";
@@ -18,7 +19,7 @@ import type { TableFacts } from "./plan/index.ts";
 import { slideReplicas } from "./plan/replicas.ts";
 import { isDrawn, resolveNode } from "./plan/tree.ts";
 import { isBareRepeat } from "./bare-repeat.ts";
-import { onlySparklineColumns } from "./table-columns.ts";
+import { offersCsv } from "./table-columns.ts";
 import { slideTableEntries, slideTableFacts } from "./table-entries.ts";
 
 const noSort = () => {};
@@ -161,7 +162,9 @@ export function useSlideTables(
     facts.set(block.id, {
       ...slideTableFacts(entries, { omitted: data.kind === "print" ? data.omitted : 0 }, filtered),
       // The CSV button of the screen table; print plans with it too, so both split alike.
-      toolbar: ctx.csvExport && block.props?.csv !== false && !onlySparklineColumns(displayed),
+      toolbar: offersCsv(ctx.csvExport, block, displayed),
+      // The text the block will show: the same function as its frame (renderer/block-frame).
+      ...(hasRows(data) ? {} : { emptyText: emptyText(block, { document, state }, messages) }),
     });
   }
   const unread = new Set(fetched.map((f) => f.node.block.id).filter((id) => !facts.has(id)));
