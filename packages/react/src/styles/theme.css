@@ -154,9 +154,11 @@
        `.ds-root[data-ds-density="compact"]` below changes only the default inside var(), so a host's --distill-*
        wins in both; density never changes a font size. The three without a default stay unset: each place that
        reads them has its own v0.6 size as the fallback. Print (styles/print) and slides (below) use fixed values. */
-    --ds-space-unit: var(--distill-space-unit, 4px);
-    --ds-card-padding: var(--distill-card-padding, 16px);
+    --ds-space-unit: var(--distill-space-unit, 0.25rem);
+    --ds-card-padding: var(--distill-card-padding, 1rem);
     --ds-grid-gap: var(--distill-grid-gap, 16px);
+    /* Between KPI cards: half a host's grid gap, else v0.6's 0.5rem (not half of the px default). Internal only. */
+    --ds-kpi-gap: calc(var(--distill-grid-gap, 1rem) * 0.5);
     --ds-h2-size: var(--distill-h2-size, 1.25rem);
     --ds-h3-size: var(--distill-h3-size, 1.125rem);
     --ds-h4-size: var(--distill-h4-size, 1rem);
@@ -173,8 +175,9 @@
   }
 
   .ds-root[data-ds-density="compact"] {
-    --ds-card-padding: var(--distill-card-padding, 12px);
+    --ds-card-padding: var(--distill-card-padding, 0.75rem);
     --ds-grid-gap: var(--distill-grid-gap, 12px);
+    --ds-kpi-gap: calc(var(--distill-grid-gap, 0.75rem) * 0.5);
   }
 
   /* An explicit `colorScheme` (the renderer writes data-ds-scheme) means Distill's own light or dark palette, not
@@ -310,20 +313,25 @@
    type never follow the density, a host's --distill-* or the font size around the renderer (design m7.md 3.3). Like
    v0.6 they are in rem (the grid gap, a constant then, in px), so a slide scales as a whole with the root (`html`)
    font size, and screen and print agree. In distill.base, after the theme layer, so that it also beats the compact rule; the second
-   selector keeps a `.ds-root` that a custom block puts on a slide from going back to the screen values. */
+   selector keeps a `.ds-root` that a custom block puts on a slide from going back to the screen values. Only the
+   slide and the stage set the text size: such a nested root inherits it (index.css). */
 @layer distill.base {
   .ds-root :is([data-distill-slide], [data-distill-slide-stage]),
   .ds-root :is([data-distill-slide], [data-distill-slide-stage]) .ds-root {
     --ds-space-unit: 0.25rem;
     --ds-card-padding: 1rem;
     --ds-grid-gap: 16px;
+    --ds-kpi-gap: 0.5rem;
     --ds-h2-size: 1.25rem;
     --ds-h3-size: 1.125rem;
     --ds-h4-size: 1rem;
     --ds-kpi-value-size: 1.25rem;
-    --ds-font-size: 1rem;
+    --ds-font-size: initial;
     --ds-line-height: initial;
     --ds-heading-line-height: initial;
+  }
+
+  .ds-root :is([data-distill-slide], [data-distill-slide-stage]) {
     font-size: 1rem;
     line-height: 1.5;
   }

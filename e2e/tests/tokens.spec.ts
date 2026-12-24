@@ -88,11 +88,12 @@ interface Open {
   print?: boolean;
   target?: "print";
   preview?: boolean;
+  className?: string;
 }
 
 async function open(
   page: Page,
-  { mode = "dashboard", density, css, print, target, preview }: Open = {},
+  { mode = "dashboard", density, css, print, target, preview, className }: Open = {},
 ) {
   await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: DOC }));
   const query = new URLSearchParams({
@@ -101,6 +102,7 @@ async function open(
     ...(density && { density }),
     ...(target && { target }),
     ...(preview && { pagePreview: "1" }),
+    ...(className && { className }),
   });
   await page.goto(`/e2e.html?${query}`);
   await expect(page.locator(SCREEN).first()).toHaveAttribute("data-distill-ready", "true");
@@ -465,4 +467,53 @@ test("a nested .ds-root on a printed slide keeps the slide's sizes", async ({ pa
   await open(page, { mode: "slides", css: NESTED_HOST, print: true });
   const [padding, h2] = await nestedRoot(page, `${PRINT} [data-distill-slide="0"]`);
   expect([padding, h2]).toEqual(["1rem", "1.25rem"]);
+});
+
+/** Padding of the card, the KPI card and the gaps that a root font size scales (the block grid gap is in px). */
+async function scaled(page: Page) {
+  const s = (await sizes(page, SCREEN)).space;
+  const cardGap = await page
+    .locator(`${SCREEN} [data-distill-block="md"] [data-ds-card]`)
+    .evaluate((el) => getComputedStyle(el).rowGap);
+  return [s.card, s.kpiItem, cardGap, s.kpiGrid, s.grid];
+}
+
+test("screen spacing follows the root font size, as in v0.6", async ({ page }) => {
+  const css = "html { font-size: 20px }";
+  await open(page, { css });
+  expect(await scaled(page)).toEqual(["20px 20px", "12.5px 15px", "15px", "10px", "16px"]);
+  await open(page, { css, density: "compact" });
+  expect(await scaled(page)).toEqual(["15px 15px", "9.375px 11.25px", "15px", "7.5px", "12px"]);
+});
+
+test("a nested .ds-root on a slide inherits its font size", async ({ page }) => {
+  await open(page, { mode: "slides", css: NESTED_HOST });
+  const screen = await nestedRoot(page, `${SCREEN} [data-distill-slide="0"]`);
+  expect(screen).toEqual(["1rem", "1.25rem", "13px"]);
+  await open(page, { mode: "slides", css: NESTED_HOST, print: true });
+  const print = await nestedRoot(page, `${PRINT} [data-distill-slide="0"]`);
+  expect(print).toEqual(["1rem", "1.25rem", "13px"]);
+});
+
+test("a host class that sizes the root wins until --distill-font-size is set", async ({ page }) => {
+  // The host's layer order must come before the library's stylesheet, so it goes into the page's own <head>.
+  const host =
+    "@layer theme, base, components, distill, utilities; @layer components { .report { font-size: 14px } }";
+  await page.route(/\/e2e\.html/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("<head>", `<head><style>${host}</style>`);
+    await route.fulfill({ response, body });
+  });
+  const fontSize = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).fontSize);
+  await open(page, { className: "report" });
+  expect(await fontSize(SCREEN)).toBe("14px");
+  expect((await nestedRoot(page, `${SCREEN} [data-ds-card]`))[2]).toBe("13px");
+  await page.addStyleTag({ content: ":root { --distill-font-size: 18px }" });
+  expect(await fontSize(SCREEN)).toBe("18px");
+  await open(page, { mode: "report", className: "report", print: true });
+  expect(await fontSize(PRINT)).toBe("16px");
 });

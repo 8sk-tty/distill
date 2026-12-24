@@ -1,6 +1,7 @@
 // Bare page for e2e (owned by the orchestrator for M1; T1.12 owns the editor UI in src/*.tsx).
 // URL parameters:
 //   sample=clean/monthly-report   mode=dashboard|report|slides   target=screen|print
+//   className=<name> passed to DistillRenderer (a host class on the root)
 //   width=<px> (renderer box width; default full)   rows=<ref total> (default 100000)
 //   delay=<ms> (resolver delay, default 0)   theme=default|shadcn
 // T2.5 additions (all optional; without them the page is unchanged):
@@ -111,6 +112,7 @@ const mode = (params.get("mode") ?? "dashboard") as Mode;
 const target = (params.get("target") ?? "screen") as Target;
 const theme = (params.get("theme") ?? "default") as Theme;
 const width = params.get("width");
+const className = params.get("className");
 const rows = Number(params.get("rows") ?? 100_000);
 const delay = Number(params.get("delay") ?? 0);
 const scenario = params.get("scenario");
@@ -340,6 +342,7 @@ function App({ loaded }: { loaded: Loaded }) {
         mode={mode}
         target={target}
         theme={theme}
+        {...(className ? { className } : {})}
         {...mockUrl}
         {...(resolvers ? { resolvers } : {})}
         {...(csvExport ? { csvExport } : {})}

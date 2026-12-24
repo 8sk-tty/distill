@@ -1156,11 +1156,13 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
   });
 
   test("density: comfortable defaults on .ds-root, compact (0.8x, whole px) only for padding / gap", () => {
-    expect(decl(".ds-root", "--ds-space-unit")).toEqual(["var(--distill-space-unit,4px)"]);
-    expect(decl(".ds-root", "--ds-card-padding")).toEqual(["var(--distill-card-padding,16px)"]);
+    expect(decl(".ds-root", "--ds-space-unit")).toEqual(["var(--distill-space-unit,.25rem)"]);
+    expect(decl(".ds-root", "--ds-card-padding")).toEqual(["var(--distill-card-padding,1rem)"]);
+    expect(decl(".ds-root", "--ds-kpi-gap")).toEqual(["calc(var(--distill-grid-gap,1rem)*.5)"]);
     expect(decl(".ds-root", "--ds-grid-gap")).toEqual(["var(--distill-grid-gap,16px)"]);
     const compact = ".ds-root[data-ds-density=compact]";
-    expect(decl(compact, "--ds-card-padding")).toEqual(["var(--distill-card-padding,12px)"]);
+    expect(decl(compact, "--ds-card-padding")).toEqual(["var(--distill-card-padding,.75rem)"]);
+    expect(decl(compact, "--ds-kpi-gap")).toEqual(["calc(var(--distill-grid-gap,.75rem)*.5)"]);
     expect(decl(compact, "--ds-grid-gap")).toEqual(["var(--distill-grid-gap,12px)"]);
   });
 
@@ -1174,7 +1176,7 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
       expect(decl(".ds-root", `--ds-${token}`)).toEqual([`var(--distill-${token},${fallback})`]);
     for (const token of ["font-size", "line-height", "heading-line-height"])
       expect(decl(".ds-root", `--ds-${token}`)).toEqual([`var(--distill-${token})`]);
-    expect(decl(".ds-root", "font-size")).toEqual(["var(--ds-font-size)"]);
+    expect(decl(".ds-root", "font-size")).toEqual(["var(--ds-font-size,revert-layer)"]);
     expect(decl(".ds-root", "line-height")).toEqual(["var(--ds-line-height,1.5)"]);
   });
 
@@ -1196,13 +1198,14 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
     "--ds-font-size",
     "--ds-line-height",
     "--ds-heading-line-height",
+    "--ds-kpi-gap",
   ];
 
   test("print: fixed values on the print tree in every medium, with no --distill-* in them", () => {
     const values = ["1mm", "3mm", "4mm", "1.25rem", "1.125rem", "1rem", "1.25rem"];
     const unset = ["initial", "initial", "initial"];
     TOKENS.forEach((token, i) =>
-      expect(decl(PRINT_ROOT, token), token).toEqual([[...values, ...unset][i]!]),
+      expect(decl(PRINT_ROOT, token), token).toEqual([[...values, ...unset, "2mm"][i]!]),
     );
     expect(decl(PRINT_ROOT, "font-size")).toEqual(["1rem"]);
   });
@@ -1226,8 +1229,18 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
     TOKENS.slice(0, 7).forEach((token, i) => expect(rules[0]!.decls.get(token)).toBe(values[i]!));
     expect(rules[0]!.decls.get("--ds-line-height")).toBe("initial");
     expect(rules[0]!.decls.get("--ds-heading-line-height")).toBe("initial");
-    expect(rules[0]!.decls.get("font-size")).toBe("1rem");
-    expect(rules[0]!.decls.get("line-height")).toBe("1.5");
+    expect(rules[0]!.decls.get("--ds-font-size")).toBe("initial");
+    expect(rules[0]!.decls.get("--ds-kpi-gap")).toBe(".5rem");
+    // the text size is set on the slide and the stage only: a nested root inherits
+    const text = all().filter(
+      (r) =>
+        r.selectors.some((x) => x.startsWith(".ds-root:is([data-distill-slide]")) &&
+        r.decls.has("line-height"),
+    );
+    expect(text.length).toBe(1);
+    expect(text[0]!.decls.get("font-size")).toBe("1rem");
+    expect(text[0]!.decls.get("line-height")).toBe("1.5");
+    for (const sel of text[0]!.selectors) expect(sel.endsWith(" .ds-root")).toBe(false);
     expect([...rules[0]!.decls.values()].join()).not.toContain("--distill-");
     for (const sel of rules[0]!.selectors) expect(sel.startsWith(".ds-root")).toBe(true);
   });

@@ -83,8 +83,9 @@
     background-color: var(--ds-bg);
     color: var(--ds-fg);
     font-family: var(--ds-font-sans);
-    /* Unset unless a host sets --distill-font-size / --distill-line-height (theme.css): then inherited / 1.5. */
-    font-size: var(--ds-font-size);
+    /* The two tokens are unset unless a host sets --distill-font-size / --distill-line-height (theme.css). Then the
+       font size is left to earlier layers (a host's class on the root) or inherited, and the line height is 1.5. */
+    font-size: var(--ds-font-size, revert-layer);
     line-height: var(--ds-line-height, 1.5);
   }
 
