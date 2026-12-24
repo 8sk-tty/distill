@@ -64,6 +64,8 @@ function PreviewEnvironment({ children }: { children: ReactNode }): ReactNode {
     density: ctx.density,
     domId: undefined,
     palette: ctx.palette,
+    preset: ctx.preset,
+    colorCount: ctx.colorCount,
     imageOrigins: ctx.imageOrigins,
     reviewBadge: ctx.reviewBadge,
     hiddenSeries: NOTHING_HIDDEN,

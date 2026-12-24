@@ -58,6 +58,8 @@ export function PrintCopy({ mode, purpose, onErrorKeys }: PrintCopyProps) {
       target: "print",
       tier: "print",
       palette: printTheme.palette,
+      preset: printTheme.preset,
+      colorCount: printTheme.colorCount,
       density: "comfortable",
       presenting: false,
       editable: false,

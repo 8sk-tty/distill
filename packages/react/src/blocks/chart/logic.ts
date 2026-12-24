@@ -520,6 +520,32 @@ function readAnnotations(raw: unknown): AnnotationProp[] {
   });
 }
 
+/** The types whose plot has grid lines of its own; a scatter does too, and draws both when `grid` is omitted. */
+const GRID_DEFAULT_HORIZONTAL = new Set(["line", "bar", "area", "waterfall"]);
+
+export interface ChartDisplayOptions {
+  dataLabels: boolean;
+  legend: "auto" | "top" | "bottom" | "none";
+  /** Undefined: nothing written on a scatter (its own two directions), or a type without grid lines. */
+  grid: "horizontal" | "both" | "none" | undefined;
+}
+
+/** `dataLabels` / `legend` / `grid` as an adapter gets them (docs/design/v1/m7.md 3.2). */
+export function resolveDisplayOptions(raw: unknown, chartType: string): ChartDisplayOptions {
+  const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const written = p.grid === "horizontal" || p.grid === "both" || p.grid === "none";
+  const grid = written ? (p.grid as ChartDisplayOptions["grid"]) : undefined;
+  return {
+    dataLabels: p.dataLabels === true,
+    legend: p.legend === "top" || p.legend === "bottom" || p.legend === "none" ? p.legend : "auto",
+    grid: GRID_DEFAULT_HORIZONTAL.has(chartType)
+      ? (grid ?? "horizontal")
+      : chartType === "scatter"
+        ? grid
+        : undefined,
+  };
+}
+
 /** `block.props` is validated by the schema parser; stay defensive because the type here is `unknown`. */
 export function readChartProps(raw: unknown): ChartProps {
   const p = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;

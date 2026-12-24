@@ -13,6 +13,7 @@ import {
   type ChartStyle,
   type ChartThemeColors,
   type DistillRendererProps,
+  PALETTE_PRESETS,
   type Mode,
   type ReferenceTone,
   type ResolvedField,
@@ -30,6 +31,18 @@ type Expect<T extends true> = T;
 type Flat<T> = { [K in keyof T]: T[K] };
 
 export const builtIn: ChartAdapter = rechartsAdapter;
+
+// The grayscale preset: what a host passes, and what the second series of a line chart then carries.
+export const grayscaleProps = {
+  palette: "grayscale",
+  printPalette: "grayscale",
+} satisfies Pick<DistillRendererProps, "palette" | "printPalette">;
+export const grayscaleStyle = {
+  dash: "6 3",
+  marker: "square",
+  patternId: "distill-diagonal-1",
+} satisfies ChartStyle;
+export const grayscaleColors: readonly string[] = PALETTE_PRESETS.grayscale.light;
 
 export type Checks = [
   Expect<Equal<DistillRendererProps["chartAdapters"], readonly ChartAdapter[] | undefined>>,
@@ -149,6 +162,9 @@ export type Checks = [
         }[];
         axes?: { primary?: AxisOptions; secondary?: AxisOptions };
         centerValue?: { value: number | null; label?: string; format?: Format };
+        dataLabels?: boolean;
+        legend?: "auto" | "top" | "bottom" | "none";
+        grid?: "horizontal" | "both" | "none";
       } & Record<string, unknown>
     >
   >,

@@ -4,6 +4,8 @@
  * Server-side functions (parseDocument, toJSONSchema...) come from `@8sk-tty/distill-schema`.
  */
 export { DistillRenderer } from "./renderer/distill-renderer.tsx";
+// The series colours of the palette presets (m7.md 3.1).
+export { PALETTE_PRESETS, type PaletteColors } from "./theme/palettes.ts";
 export { defineBlock } from "./renderer/registry.ts";
 export { useDistillPrint } from "./print/pipeline/index.ts";
 export { rechartsAdapter } from "./blocks/chart/recharts-adapter.tsx";
