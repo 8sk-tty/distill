@@ -1,8 +1,9 @@
 // The edit button and the review menu next to it (m3.md 3.17), drawn in the frame's `actions` slot.
-// The slot is a zero-height row at the inline-end edge, so an editable block does not move; the buttons hang
-// over the block's top corner. On narrow and medium screens, above an insight with its own fold button or claim
-// badge, the row has the buttons' height instead, so that they do not cover those (styles/index.css). They are invisible (opacity, never display:none, so they stay in the tab
-// order) until the block is hovered or something inside has focus, and always visible on a touch screen.
+// On wide screens and slides the slot is a zero-height row at the inline-end edge, so an editable block does
+// not move; the buttons hang over the block's top corner. On narrow and medium screens the row always has the
+// buttons' height, above the block, so that they cover nothing of it (styles/index.css). They are invisible
+// (opacity, never display:none, so they stay in the tab order) until the block is hovered or something inside
+// has focus, and always visible on a touch screen.
 import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";
 
@@ -92,7 +93,8 @@ export function EditActions({
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- routes Esc of the focusable buttons inside */}
       <div
         ref={rowRef}
-        className="ds:relative ds:z-10 ds:flex ds:gap-1 ds:p-1"
+        // The open list lies over a claim badge (z-10, later in the document).
+        className={`ds:relative ${menuShown ? "ds:z-20" : "ds:z-10"} ds:flex ds:gap-1 ds:p-1`}
         onKeyDown={onMenuKeyDown}
       >
         <button

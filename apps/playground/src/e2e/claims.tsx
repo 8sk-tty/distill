@@ -13,6 +13,8 @@
 // `?header=pass|row`: a `blockHeader` slot, `children` as they are or in a flex row beside a button.
 // `?shadow=1`: the page is in an open shadow root.
 // `?edit=Bearbeiten`: the label of the edit button (e2e/tests/m8-finish.spec.ts).
+// `?case=correct`: two insights with a long title, one whose claims all match and one without claims.
+// `?hold=1`: the `url` rows are withheld until `window.__claims.release()`.
 // The "print" button calls `handle.print()`. `window.__claims` records the diagnostics and the fetches.
 import {
   DistillRenderer,
@@ -32,10 +34,13 @@ declare global {
     __claims: {
       diagnostics: { code: string; blockId?: string; path?: (string | number)[] }[];
       fetches: number;
+      release(): void;
     };
   }
 }
-window.__claims = { diagnostics: [], fetches: 0 };
+let release = () => {};
+const released = new Promise<void>((resolve) => (release = resolve));
+window.__claims = { diagnostics: [], fetches: 0, release };
 
 const params = new URLSearchParams(location.search);
 
@@ -109,6 +114,13 @@ const cases: Record<string, unknown[]> = {
   ],
   notitle: [one(undefined)],
   long: [one("北部と南部の解約率についての考察".repeat(5))],
+  correct: [
+    {
+      ...insight("right", [claim("sales", "North", 0.091)]),
+      title: "北部と南部の解約率についての考察".repeat(5),
+    },
+    { ...insight("none", []), title: "北部と南部の解約率についての考察".repeat(5) },
+  ],
 };
 const table = { id: "long-table", type: "table", title: "long", dataset: "long" };
 const n = Number(params.get("n") ?? 10);
@@ -213,6 +225,7 @@ function App() {
           allowedUrls={["https://example.com/"]}
           urlHandler={async () => {
             window.__claims.fetches += 1;
+            if (params.get("hold") === "1") await released;
             return { rows };
           }}
           onError={(event) => {

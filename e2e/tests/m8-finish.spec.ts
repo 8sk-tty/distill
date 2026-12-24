@@ -420,6 +420,105 @@ for (const [what, sample, selector] of [
   });
 }
 
+// The room comes from parts that are there from the first render, so nothing moves when a part comes or goes.
+for (const width of [375, 800]) {
+  test(`the edit form opens and closes without a jump, ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/claims.html?editable=1&case=notitle");
+    await expect(page.locator("[data-distill-claim-badge] button")).toBeVisible();
+    const edit = page.locator("[data-distill-edit-button]");
+    const top = () =>
+      page
+        .locator("[data-distill-edit-actions] + div")
+        .evaluate((content) => content.getBoundingClientRect().top + window.scrollY);
+    const before = await top();
+    await edit.click();
+    const form = page.locator("[data-distill-edit-form]");
+    await expect(form).toBeVisible();
+    expect(await top()).toBe(before);
+    const button = (await edit.boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual((await form.boundingBox())!.y + 0.5);
+    await page.locator("[data-distill-edit-cancel]").click();
+    await expect(form).toHaveCount(0);
+    expect(await top()).toBe(before);
+  });
+
+  test(`the edit buttons do not lie on the title of an insight without warnings, ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/claims.html?editable=1&case=correct&mode=report");
+    await expect(page.locator(`${ROOT}[data-distill-ready="true"]`)).toHaveCount(1);
+    await expect(page.locator("[data-distill-claim-badge]")).toHaveCount(0);
+    for (const id of ["right", "none"]) {
+      const block = page.locator(`[data-distill-block="${id}"]`);
+      const title = (await block.locator("[data-ds-block-title]").boundingBox())!;
+      for (const selector of ["[data-distill-edit-button]", "[data-distill-edit-menu]"]) {
+        const button = (await block.locator(selector).boundingBox())!;
+        expect(button.y + button.height, `${id} ${selector}`).toBeLessThanOrEqual(title.y + 0.5);
+      }
+    }
+  });
+}
+
+for (const mode of ["dashboard", "report"] as const) {
+  for (const editable of [false, true]) {
+    test(`a claim badge that follows a fetch moves nothing: ${mode}${editable ? ", editable" : ""}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto(`/claims.html?hold=1&mode=${mode}${editable ? "&editable=1" : ""}`);
+      const block = page.locator('[data-distill-block="remote-wrong"]');
+      const text = block.getByText("北部の解約率は 12.4% でした。");
+      await expect(text).toBeVisible();
+      // the inline claims are compared by now
+      await expect(
+        page.locator('[data-distill-block="wrong"] [data-distill-claim-badge] button'),
+      ).toBeVisible();
+      await expect(block.locator("[data-distill-claim-badge]")).toHaveCount(0);
+      const at = () =>
+        Promise.all(
+          [block, text].map((part) =>
+            part.evaluate((el) => el.getBoundingClientRect().top + window.scrollY),
+          ),
+        );
+      const before = await at();
+      await page.evaluate(() =>
+        (window as unknown as { __claims: { release(): void } }).__claims.release(),
+      );
+      await expect(block.locator("[data-distill-claim-badge] button")).toBeVisible();
+      expect(await at()).toEqual(before);
+    });
+  }
+}
+
+for (const [what, width, query] of [
+  ["narrow", 375, ""],
+  ["wide", 1280, ""],
+  ["slides", 1280, "&mode=slides"],
+] as const) {
+  test(`the open review menu lies over the claim badge: ${what}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/claims.html?editable=1${query}`);
+    const block = page.locator('[data-distill-block="wrong"]:visible').last();
+    await expect(block.locator("[data-distill-claim-badge] button")).toBeVisible();
+    await block.locator("[data-distill-edit-menu]").click();
+    const items = block.locator("[data-distill-edit-action]");
+    await expect(items.first()).toBeVisible();
+    const covered = await items.evaluateAll((all) =>
+      all.flatMap((item) => {
+        const box = item.getBoundingClientRect();
+        return [box.x + box.width / 2, box.right - 3]
+          .filter((x) => !item.contains(document.elementFromPoint(x, box.y + box.height / 2)))
+          .map(
+            (x) => `${item.textContent} at ${Math.round(x - box.x)} of ${Math.round(box.width)}`,
+          );
+      }),
+    );
+    expect(covered).toEqual([]);
+  });
+}
+
 test("print leaves no room for the edit row of a folded insight", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.goto("/claims.html?editable=1&case=notitle");

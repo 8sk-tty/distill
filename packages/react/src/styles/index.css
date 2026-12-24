@@ -126,7 +126,8 @@
 }
 
 /* Narrow and medium screens: 44x44 targets that do not cover each other (docs/design/v1/m8.md 3.6), in px so
-   that a smaller root font size does not shrink them. Slides are scaled as a whole and keep their layout. In the
+   that a smaller root font size does not shrink them. The room depends only on what is there from the first
+   render, so nothing moves when a fold button or a claim badge comes or goes. Slides are scaled as a whole and keep their layout. In the
    utilities layer, to take over from the utilities of the components. */
 @layer distill.utilities {
   @media screen {
@@ -134,18 +135,16 @@
         [data-distill-tier="narrow"],
         [data-distill-tier="medium"]
       ) {
-      /* The edit buttons get a row above an insight that has its own buttons at that corner, the fold button or
-         the claim badge, so it does not matter how long their labels are or how small the card's padding is. */
-      [data-distill-block]:has(
-          [data-distill-settled] > button[aria-expanded],
-          [data-distill-claim-badge]
-        )
-        > [data-distill-edit-actions] {
+      /* The edit buttons have a row of their own above every editable block, so they cover nothing of it,
+         however long their labels are or small the card's padding is. */
+      [data-distill-edit-actions] {
         height: auto;
       }
 
-      /* The claim badge has the top of the card to itself (blocks/insight/claims.tsx). */
-      [data-distill-claim-badge] + [data-ds-card] {
+      /* The claim badge has the top of the card to itself (blocks/insight/claims.tsx). The room is kept for
+         every insight whose claims are compared: the badge of a `url` claim comes after the fetch, and where
+         all claims match the strip stays empty. */
+      [data-distill-claim-room] > [data-ds-card] {
         padding-top: max(var(--ds-card-padding), 44px);
       }
       [data-distill-claim-badge] > span {
