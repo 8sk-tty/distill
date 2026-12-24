@@ -121,8 +121,7 @@ export const resolveRootTheme: ResolveRootTheme = (input) => {
     if (choice.kind !== "invalid") fromDocument = choice;
   }
 
-  const chosen =
-    (input.target === "print" ? fromPrintProp : undefined) ?? fromDocument ?? fromProp;
+  const chosen = (input.target === "print" ? fromPrintProp : undefined) ?? fromDocument ?? fromProp;
   const documentScheme = isScheme(doc?.colorScheme) ? doc.colorScheme : undefined;
   const scheme = documentScheme ?? input.colorScheme;
 

@@ -121,8 +121,9 @@ export function RechartsChart(p: ChartAdapterProps) {
     p.mode,
     p.target,
     tier,
-    series.map((s) => [s.key, s.label, s.color, s.hidden]),
-    p.slices?.map((s) => [s.key, s.colorIndex, s.hidden]),
+    series.map((s) => [s.key, s.label, s.color, s.hidden, s.style]),
+    p.slices?.map((s) => [s.key, s.colorIndex, s.hidden, s.style]),
+    p.toneStyles,
   ]);
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- a restart key: the memo body reads none of the inputs
   const values = useMemo(() => ({}), [valuesKey, rows]);

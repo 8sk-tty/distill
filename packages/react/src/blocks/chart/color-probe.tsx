@@ -13,20 +13,30 @@ import { useChartColors } from "./use-chart-colors.ts";
 
 /** Renders nothing but a hidden probe, and only when a chart of one of `types` needs colours read. */
 export function ChartColorProbe({ types }: { types: readonly string[] }): ReactNode {
-  const { palette } = useRenderContext();
+  const { palette, colorCount } = useRenderContext();
   const adapters = useContext(ChartAdaptersContext);
   const resolved = types.some(
     (type) =>
       type === "heatmap" ||
       selectChartAdapter(adapters, rechartsAdapter, type)?.needsResolvedColor === true,
   );
-  return resolved ? <Probe palette={palette} /> : null;
+  return resolved ? (
+    <Probe palette={palette} count={colorCount ?? seriesColorCount(palette)} />
+  ) : null;
 }
 
-function Probe({ palette }: { palette: readonly string[] | undefined }): ReactNode {
+function Probe({
+  palette,
+  count: screenCount,
+}: {
+  palette: readonly string[] | undefined;
+  count: number;
+}): ReactNode {
   const themeInput = useInternals()?.themeInput;
   const [host, setHost] = useState<HTMLSpanElement | null>(null);
-  const count = seriesColorCount(palette);
+  const printTheme = themeInput && resolveRootTheme({ ...themeInput, target: "print" });
+  // the print palette may have more colours (`printPalette`)
+  const count = Math.max(screenCount, printTheme?.colorCount ?? 0);
   const colors = [
     ...new Set([
       ...Array.from({ length: count }, (_, i) => seriesColor(i, count)),
@@ -41,7 +51,7 @@ function Probe({ palette }: { palette: readonly string[] | undefined }): ReactNo
     snapshot: false,
     colors,
     themeKey: JSON.stringify([themeInput, palette]),
-    printStyle: themeInput ? resolveRootTheme({ ...themeInput, target: "print" }).style : {},
+    printStyle: printTheme?.style ?? {},
     prepare: colors,
   });
   return <span ref={setHost} hidden />;

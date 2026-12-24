@@ -36,7 +36,7 @@ export interface ResolvedField {
   formatSpec?: Format;
 }
 
-/** A cue besides colour (M7). Every field is optional; the Renderer passes `{}` until then. */
+/** A cue besides colour (the colorblind and grayscale palettes). Every field is optional; `{}` without one. */
 export interface ChartStyle {
   dash?: string;
   marker?: "circle" | "square" | "triangle" | "diamond" | "cross" | "none";
@@ -121,6 +121,15 @@ export type ChartOptions = {
   axes?: { primary?: AxisOptions; secondary?: AxisOptions };
   /** Donut only. The adapter does not draw it. */
   centerValue?: { value: number | null; label?: string; format?: Format };
+  /** Resolved: false when the document does not ask for value labels. */
+  dataLabels?: boolean;
+  /** Resolved (`auto` when not written). The Renderer draws the legend; an adapter has nothing to draw. */
+  legend?: "auto" | "top" | "bottom" | "none";
+  /**
+   * Line, bar, area, waterfall: resolved, `horizontal` when not written. Scatter: left out when not written
+   * (its own two directions). Pie, donut, funnel, heatmap: no grid lines, left out.
+   */
+  grid?: "horizontal" | "both" | "none";
 } & Record<string, unknown>;
 
 export interface ChartAdapterProps {
@@ -136,7 +145,7 @@ export interface ChartAdapterProps {
   slices?: readonly ChartSlice[];
   colorCount: number;
   themeColors: ChartThemeColors;
-  /** Waterfall only: the cue besides colour of each kind of bar (`{}` until M7). */
+  /** Waterfall only: the cue besides colour of each kind of bar. */
   toneStyles?: Readonly<Record<"increase" | "decrease" | "total", ChartStyle>>;
   stacked: boolean;
   rows: readonly Readonly<Row>[];

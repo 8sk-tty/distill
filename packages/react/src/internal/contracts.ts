@@ -158,6 +158,10 @@ export interface RenderContextValue {
    * means the v0.1 CSS-variable resolution. The root writes them as `--ds-series-N`.
    */
   palette: readonly string[] | undefined;
+  /** The palette's preset, undefined for a custom list; left out: the default one. */
+  preset?: PalettePreset;
+  /** How many colours the series cycle over; left out: counted from `palette`. */
+  colorCount?: number;
   /** The `dir` prop resolved against the locale: "auto" is rtl for ar / he / fa / ur. Default "ltr". */
   dir: "ltr" | "rtl";
   /** Default "comfortable". The print tree always has "comfortable" (print ignores density). */
@@ -305,6 +309,9 @@ export interface BlockEnvironment {
   domId: string | undefined;
   /** See `RenderContextValue.palette`. */
   palette: readonly string[] | undefined;
+  /** See `RenderContextValue`. */
+  preset?: PalettePreset;
+  colorCount?: number;
   imageOrigins: readonly string[];
   reviewBadge: boolean;
   /** Series this chart has hidden through the legend (state `hiddenSeries[block.id]`). */

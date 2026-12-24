@@ -150,6 +150,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     const cursorResolverKeys = useMemo(() => resolverKeySet(cursorKeysStr), [cursorKeysStr]);
     // Rev 3 M5: inline object / array props are compared by value, so they start no generation.
     const paletteProp = useStableValue(props.palette);
+    const printPaletteProp = useStableValue(props.printPalette);
     const messagesProp = useStableValue(props.messages);
     const imageOrigins = useStableValue(props.imageOrigins ?? NO_ORIGINS);
     // The host's handler is read through `latest`; only whether there is one is a context value.
@@ -410,10 +411,11 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       () => ({
         documentTheme,
         palette: paletteProp,
+        printPalette: printPaletteProp,
         colorScheme: colorSchemeProp,
         allowDocumentTheme,
       }),
-      [documentTheme, paletteProp, colorSchemeProp, allowDocumentTheme],
+      [documentTheme, paletteProp, printPaletteProp, colorSchemeProp, allowDocumentTheme],
     );
     const rootTheme = useMemo(
       () => resolveRootTheme({ ...themeInput, target: effectiveTarget }),
@@ -553,6 +555,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
               emit,
               scrollElement: props.scrollElement,
               palette: rootTheme.palette,
+              preset: rootTheme.preset,
+              colorCount: rootTheme.colorCount,
               dir,
               density,
               presenting: slides.presenting,

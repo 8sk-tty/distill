@@ -123,7 +123,7 @@ export function seriesFormatOf(
   return s?.format ?? columns.find((c) => c.key === field)?.format;
 }
 
-const kindOf = (s: ConfiguredSeries, chartType: string): SeriesKind => {
+export const kindOf = (s: ConfiguredSeries, chartType: string): SeriesKind => {
   if (s.type === "bar" || s.type === "line" || s.type === "area") return s.type;
   return chartType === "line" || chartType === "area" ? chartType : "bar";
 };

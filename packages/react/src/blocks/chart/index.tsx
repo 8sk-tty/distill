@@ -6,6 +6,7 @@ import type { Column, Format } from "@8sk-tty/distill-schema";
 import {
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -27,6 +28,7 @@ import type {
   ChartAdapterProps,
   ChartMarks,
   ChartOptions,
+  ChartStyle,
   ChartThemeColors,
   ResolvedField,
 } from "./adapter.ts";
@@ -39,13 +41,21 @@ import { AnnotationList } from "./annotation-list.tsx";
 import { chartAltText } from "./alt.ts";
 import { CentredPlot } from "./centred-plot.tsx";
 import { THEME_COLORS, TONE_COLOR } from "./colors.ts";
+import { markCue, toneCue, type MarkCue, type ToneName } from "./cues.ts";
 import { drawKey, useDraw } from "./draw.ts";
+import { PatternDefs, type ChartPattern } from "./pattern-defs.tsx";
 import { valueFormat, xFormat } from "./fields.ts";
 import { useChartColors } from "./use-chart-colors.ts";
 import { ChartLegend, type LegendItem } from "./legend.tsx";
 import { isAllHidden, toggleHidden } from "./legend-logic.ts";
 import { buildPieSlices, pieSkippedDiagnostic, pieStateDiagnostics } from "./pie-logic.ts";
-import { annotationUnmatchedDiagnostics, planMarks, planSeries, seriesFormatOf } from "./plan.ts";
+import {
+  annotationUnmatchedDiagnostics,
+  kindOf,
+  planMarks,
+  planSeries,
+  seriesFormatOf,
+} from "./plan.ts";
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
 import { useMarkClick } from "./use-mark-click.ts";
@@ -61,6 +71,7 @@ import {
   printChartSize,
   slidesPrintChartSize,
   readChartProps,
+  resolveDisplayOptions,
   screenChartHeight,
   seriesColor,
   seriesColorCount,
@@ -115,6 +126,8 @@ const NOT_ADAPTER_OPTIONS = new Set([
   "centerValue",
   "referenceLines",
   "annotations",
+  // the Renderer draws the legend itself
+  "legend",
 ]);
 
 /** The chart types that draw the first series and no other (m4.md 3.9; the schema warns `chart_option_ignored`). */
@@ -129,7 +142,10 @@ function totalsOf(props: unknown, rows: readonly Readonly<Record<string, unknown
 
 export function Chart(props: BlockComponentProps<unknown>) {
   const { block, data, mode, target, tier, format, reportSettled } = props;
-  const { width, messages, hiddenSeries, setHiddenSeries, palette, slide } = useBlockEnvironment();
+  const env = useBlockEnvironment();
+  const { width, messages, hiddenSeries, setHiddenSeries, palette, preset, slide } = env;
+  // ids in `url(#...)` must hold neither a space nor `)`, which a host's `identifierPrefix` could bring
+  const uid = useId().replace(/[^\w-]/g, "-");
   const read = readChartProps(block.props);
   const singleSeries = SINGLE_SERIES.has(read.chartType);
   const cp = singleSeries ? { ...read, series: read.series.slice(0, 1) } : read;
@@ -147,7 +163,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // oxlint-disable-next-line react-hooks/exhaustive-deps -- a restart key: the memo body reads none of it
   const stableFormat = useMemo(() => format, [formatKey]);
   const isPie = cp.chartType === "pie" || cp.chartType === "donut";
-  const colorCount = seriesColorCount(palette);
+  const colorCount = env.colorCount ?? seriesColorCount(palette);
   // A slide may ask for its own size (`BlockEnvironment.slide`).
   const screenHeight = slide?.height ?? screenChartHeight(tier);
   // On slides the size follows the grid span, or the size the slide gives.
@@ -383,15 +399,52 @@ export function Chart(props: BlockComponentProps<unknown>) {
     (() => {
       if (announcement.press()) setRetried(true);
     });
-  const series = (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => ({
-    ...field,
-    color: seriesColor(i, colorCount),
-    hidden: hidden.includes(field.key),
-    style: {},
-  }));
+  // The cues besides colour of the palette preset (cues.ts). One pattern per colour and kind, written by this chart.
+  const patterns = new Map<string, ChartPattern>();
+  const styleOf = ({ pattern, ...cue }: MarkCue, color: string): ChartStyle => {
+    if (pattern === undefined) return cue;
+    const patternId = `distill-${pattern}-${color.replace(/[^\w-]/g, "")}${uid}`;
+    patterns.set(patternId, { id: patternId, kind: pattern, color });
+    return { ...cue, patternId };
+  };
+  const series = (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => {
+    const color = seriesColor(i, colorCount);
+    const configured = cp.series[i];
+    const kind =
+      cp.chartType === "scatter"
+        ? "point"
+        : SINGLE_SERIES.has(cp.chartType) || configured === undefined
+          ? "bar"
+          : kindOf(configured, cp.chartType);
+    return {
+      ...field,
+      color,
+      hidden: hidden.includes(field.key),
+      // a pie's cues are its slices'
+      style: isPie ? {} : styleOf(markCue(preset, i, kind), color),
+    };
+  });
   const slices = isPie
-    ? pie.slices.map((sl) => ({ ...sl, color: seriesColor(sl.colorIndex, colorCount), style: {} }))
+    ? pie.slices.map((sl) => {
+        const color = seriesColor(sl.colorIndex, colorCount);
+        // the colour the slice really has (the ends of a pie are corrected), on the cycle of its position
+        const index = Math.floor(sl.index / colorCount) * colorCount + sl.colorIndex;
+        return { ...sl, color, style: styleOf(markCue(preset, index, "slice"), color) };
+      })
     : undefined;
+  const toneColor = (tone: ToneName): string =>
+    tone === "total"
+      ? (series[0]?.color ?? THEME_COLORS.mutedFg.color)
+      : THEME_COLORS[tone === "increase" ? "positive" : "negative"].color;
+  const toneStyle = (tone: ToneName) => styleOf(toneCue(preset, tone), toneColor(tone));
+  const toneStyles =
+    cp.chartType === "waterfall"
+      ? {
+          increase: toneStyle("increase"),
+          decrease: toneStyle("decrease"),
+          total: toneStyle("total"),
+        }
+      : undefined;
   const needsColors = adapter?.needsResolvedColor === true;
   // A heatmap picks each cell's text colour by contrast, so every adapter gets these three as numbers.
   const contrastColors = cp.chartType === "heatmap";
@@ -414,6 +467,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
           : [];
   const screenTheme = themeInput && resolveRootTheme({ ...themeInput, target: "screen" });
   const snapshot = internals?.dataPurpose === "snapshot";
+  const printTheme = themeInput && resolveRootTheme({ ...themeInput, target: "print" });
+  // Ctrl+P may print another palette, with more colours than the screen's (`printPalette`): prepare those too.
+  const preparedCount = Math.max(colorCount, printTheme?.colorCount ?? 0);
   const { colorScheme, resolved } = useChartColors({
     host,
     setting: screenTheme?.colorScheme,
@@ -421,10 +477,10 @@ export function Chart(props: BlockComponentProps<unknown>) {
     snapshot,
     colors: [...new Set(toResolve)],
     themeKey: JSON.stringify([themeInput, palette]),
-    printStyle: themeInput ? resolveRootTheme({ ...themeInput, target: "print" }).style : {},
+    printStyle: printTheme?.style ?? {},
     prepare: needsColors
       ? [
-          ...Array.from({ length: colorCount }, (_, i) => seriesColor(i, colorCount)),
+          ...Array.from({ length: preparedCount }, (_, i) => seriesColor(i, preparedCount)),
           ...Object.values(THEME_COLORS).map((t) => t.color),
           ...Object.values(TONE_COLOR),
         ]
@@ -457,15 +513,14 @@ export function Chart(props: BlockComponentProps<unknown>) {
       options: {
         ...(block.props as Record<string, unknown>),
         ...options,
+        ...resolveDisplayOptions(block.props, cp.chartType),
         referenceLines: undefined,
         annotations: undefined,
       } as ChartOptions,
       marks: { ...marks, referenceLines: marks.referenceLines.map(painted) },
       ...(slices !== undefined ? { slices: slices.map(painted) } : {}),
       colorCount,
-      ...(cp.chartType === "waterfall"
-        ? { toneStyles: { increase: {}, decrease: {}, total: {} } }
-        : {}),
+      ...(toneStyles !== undefined ? { toneStyles } : {}),
       themeColors: Object.fromEntries(
         Object.entries(THEME_COLORS).map(([name, color]) => [name, painted(color)]),
       ) as unknown as ChartThemeColors,
@@ -495,6 +550,11 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const usedOptions = [
     ...Object.entries((block.props ?? {}) as Record<string, unknown>)
       .filter(([name, v]) => !NOT_ADAPTER_OPTIONS.has(name) && v !== undefined && v !== false)
+      // a type without grid lines ignores `grid`: not a thing the adapter fails to draw
+      .filter(
+        ([name]) =>
+          name !== "grid" || resolveDisplayOptions(block.props, cp.chartType).grid !== undefined,
+      )
       .map(([name]) => name),
     // only what is left to draw after the plan
     ...(marks.referenceLines.length > 0 ? ["referenceLines"] : []),
@@ -755,6 +815,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         .join(" ")}
       onBlur={announcement?.onBlur}
     >
+      <PatternDefs patterns={[...patterns.values()]} />
       <Card title={presentText(block.title)} description={presentText(block.description)}>
         {body}
         {marked.status !== undefined && (
