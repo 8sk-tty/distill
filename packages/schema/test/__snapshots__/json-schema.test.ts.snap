@@ -1869,6 +1869,26 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                     "minLength": 1,
                     "type": "string",
                   },
+                  "dataLabels": {
+                    "type": "boolean",
+                  },
+                  "grid": {
+                    "enum": [
+                      "horizontal",
+                      "both",
+                      "none",
+                    ],
+                    "type": "string",
+                  },
+                  "legend": {
+                    "enum": [
+                      "auto",
+                      "top",
+                      "bottom",
+                      "none",
+                    ],
+                    "type": "string",
+                  },
                   "percentField": {
                     "minLength": 1,
                     "type": "string",
@@ -6538,6 +6558,26 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                                 "minLength": 1,
                                 "type": "string",
                               },
+                              "dataLabels": {
+                                "type": "boolean",
+                              },
+                              "grid": {
+                                "enum": [
+                                  "horizontal",
+                                  "both",
+                                  "none",
+                                ],
+                                "type": "string",
+                              },
+                              "legend": {
+                                "enum": [
+                                  "auto",
+                                  "top",
+                                  "bottom",
+                                  "none",
+                                ],
+                                "type": "string",
+                              },
                               "percentField": {
                                 "minLength": 1,
                                 "type": "string",
@@ -9266,6 +9306,8 @@ exports[`toJSONSchema matches the snapshot 1`] = `
             {
               "enum": [
                 "default",
+                "colorblind",
+                "grayscale",
               ],
               "type": "string",
             },

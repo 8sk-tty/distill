@@ -1,0 +1,802 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.7.0",
+  "meta": {
+    "title": "M7 grayscale palette",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "UTC",
+    "generatedAt": "2026-12-01T00:00:00Z",
+    "author": "Distill samples"
+  },
+  "theme": {
+    "palette": "grayscale"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date",
+          "label": "Month",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "north",
+          "type": "number",
+          "label": "North"
+        },
+        {
+          "key": "south",
+          "type": "number",
+          "label": "South"
+        },
+        {
+          "key": "east",
+          "type": "number",
+          "label": "East"
+        },
+        {
+          "key": "west",
+          "type": "number",
+          "label": "West"
+        },
+        {
+          "key": "central",
+          "type": "number",
+          "label": "Central"
+        },
+        {
+          "key": "online",
+          "type": "number",
+          "label": "Online"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "north": 120,
+          "south": 96,
+          "east": 80,
+          "west": 64,
+          "central": 45,
+          "online": 30
+        },
+        {
+          "month": "2026-02-01",
+          "north": 135,
+          "south": 101,
+          "east": 92,
+          "west": 60,
+          "central": 52,
+          "online": 38
+        },
+        {
+          "month": "2026-03-01",
+          "north": 150,
+          "south": 99,
+          "east": 104,
+          "west": 72,
+          "central": 50,
+          "online": 47
+        },
+        {
+          "month": "2026-04-01",
+          "north": 142,
+          "south": 118,
+          "east": 110,
+          "west": 85,
+          "central": 58,
+          "online": 55
+        },
+        {
+          "month": "2026-05-01",
+          "north": 168,
+          "south": 125,
+          "east": 108,
+          "west": 90,
+          "central": 66,
+          "online": 69
+        },
+        {
+          "month": "2026-06-01",
+          "north": 181,
+          "south": 131,
+          "east": 122,
+          "west": 97,
+          "central": 71,
+          "online": 84
+        }
+      ]
+    },
+    "shares": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "type": "string",
+          "label": "Region"
+        },
+        {
+          "key": "sales",
+          "type": "number",
+          "label": "Sales"
+        },
+        {
+          "key": "share",
+          "type": "number",
+          "label": "Share",
+          "format": {
+            "style": "percent"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "region": "North",
+          "sales": 896,
+          "share": 0.28
+        },
+        {
+          "region": "South",
+          "sales": 672,
+          "share": 0.21
+        },
+        {
+          "region": "East",
+          "sales": 608,
+          "share": 0.19
+        },
+        {
+          "region": "West",
+          "sales": 480,
+          "share": 0.15
+        },
+        {
+          "region": "Central",
+          "sales": 352,
+          "share": 0.11
+        },
+        {
+          "region": "Online",
+          "sales": 192,
+          "share": 0.06
+        }
+      ]
+    },
+    "points": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "price",
+          "type": "number",
+          "label": "Price"
+        },
+        {
+          "key": "units",
+          "type": "number",
+          "label": "Units"
+        },
+        {
+          "key": "product",
+          "type": "string",
+          "label": "Product"
+        }
+      ],
+      "rows": [
+        {
+          "price": 10,
+          "units": 200,
+          "product": "Product 1"
+        },
+        {
+          "price": 13,
+          "units": 198,
+          "product": "Product 2"
+        },
+        {
+          "price": 16,
+          "units": 196,
+          "product": "Product 3"
+        },
+        {
+          "price": 19,
+          "units": 173,
+          "product": "Product 4"
+        },
+        {
+          "price": 22,
+          "units": 171,
+          "product": "Product 5"
+        },
+        {
+          "price": 25,
+          "units": 169,
+          "product": "Product 6"
+        },
+        {
+          "price": 28,
+          "units": 146,
+          "product": "Product 7"
+        },
+        {
+          "price": 31,
+          "units": 144,
+          "product": "Product 8"
+        },
+        {
+          "price": 34,
+          "units": 142,
+          "product": "Product 9"
+        },
+        {
+          "price": 37,
+          "units": 119,
+          "product": "Product 10"
+        },
+        {
+          "price": 40,
+          "units": 117,
+          "product": "Product 11"
+        },
+        {
+          "price": 43,
+          "units": 115,
+          "product": "Product 12"
+        },
+        {
+          "price": 46,
+          "units": 92,
+          "product": "Product 13"
+        },
+        {
+          "price": 49,
+          "units": 90,
+          "product": "Product 14"
+        }
+      ]
+    },
+    "heat": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "day",
+          "type": "string",
+          "label": "Day"
+        },
+        {
+          "key": "hour",
+          "type": "string",
+          "label": "Hour"
+        },
+        {
+          "key": "visits",
+          "type": "number",
+          "label": "Visits"
+        }
+      ],
+      "rows": [
+        {
+          "day": "Mon",
+          "hour": "09",
+          "visits": 10
+        },
+        {
+          "day": "Mon",
+          "hour": "12",
+          "visits": 15
+        },
+        {
+          "day": "Mon",
+          "hour": "15",
+          "visits": 20
+        },
+        {
+          "day": "Mon",
+          "hour": "18",
+          "visits": 25
+        },
+        {
+          "day": "Tue",
+          "hour": "09",
+          "visits": 17
+        },
+        {
+          "day": "Tue",
+          "hour": "12",
+          "visits": 22
+        },
+        {
+          "day": "Tue",
+          "hour": "15",
+          "visits": 27
+        },
+        {
+          "day": "Tue",
+          "hour": "18",
+          "visits": 32
+        },
+        {
+          "day": "Wed",
+          "hour": "09",
+          "visits": 24
+        },
+        {
+          "day": "Wed",
+          "hour": "12",
+          "visits": 29
+        },
+        {
+          "day": "Wed",
+          "hour": "15",
+          "visits": 34
+        },
+        {
+          "day": "Wed",
+          "hour": "18",
+          "visits": 39
+        },
+        {
+          "day": "Thu",
+          "hour": "09",
+          "visits": 31
+        },
+        {
+          "day": "Thu",
+          "hour": "12",
+          "visits": 36
+        },
+        {
+          "day": "Thu",
+          "hour": "15",
+          "visits": 41
+        },
+        {
+          "day": "Thu",
+          "hour": "18",
+          "visits": 46
+        }
+      ]
+    },
+    "funnel": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "step",
+          "type": "string",
+          "label": "Step"
+        },
+        {
+          "key": "count",
+          "type": "number",
+          "label": "Count"
+        },
+        {
+          "key": "rate",
+          "type": "number",
+          "label": "Rate",
+          "format": {
+            "style": "percent"
+          }
+        }
+      ],
+      "rows": [
+        {
+          "step": "Visit",
+          "count": 10000,
+          "rate": null
+        },
+        {
+          "step": "Sign up",
+          "count": 4200,
+          "rate": 0.42
+        },
+        {
+          "step": "Trial",
+          "count": 1800,
+          "rate": 0.4286
+        },
+        {
+          "step": "Paid",
+          "count": 620,
+          "rate": 0.3444
+        }
+      ]
+    },
+    "waterfall": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "item",
+          "type": "string",
+          "label": "Item"
+        },
+        {
+          "key": "change",
+          "type": "number",
+          "label": "Change"
+        },
+        {
+          "key": "total",
+          "type": "boolean",
+          "label": "Total"
+        },
+        {
+          "key": "running",
+          "type": "number",
+          "label": "Running total"
+        }
+      ],
+      "rows": [
+        {
+          "item": "Start",
+          "change": 1000,
+          "total": true,
+          "running": 1000
+        },
+        {
+          "item": "New",
+          "change": 320,
+          "total": false,
+          "running": 1320
+        },
+        {
+          "item": "Upsell",
+          "change": 140,
+          "total": false,
+          "running": 1460
+        },
+        {
+          "item": "Churn",
+          "change": -210,
+          "total": false,
+          "running": 1250
+        },
+        {
+          "item": "Downgrade",
+          "change": -60,
+          "total": false,
+          "running": 1190
+        },
+        {
+          "item": "End",
+          "change": 1190,
+          "total": true,
+          "running": 1190
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "kpis",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "North sales",
+              "value": 181,
+              "sparkline": {
+                "values": [
+                  120,
+                  135,
+                  150,
+                  142,
+                  168,
+                  181
+                ]
+              }
+            },
+            {
+              "label": "South sales",
+              "value": 131,
+              "sparkline": {
+                "values": [
+                  96,
+                  101,
+                  99,
+                  118,
+                  125,
+                  131
+                ]
+              }
+            },
+            {
+              "label": "East sales",
+              "value": 122,
+              "sparkline": {
+                "values": [
+                  80,
+                  92,
+                  104,
+                  110,
+                  108,
+                  122
+                ]
+              }
+            },
+            {
+              "label": "West sales",
+              "value": 97,
+              "sparkline": {
+                "values": [
+                  64,
+                  60,
+                  72,
+                  85,
+                  90,
+                  97
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "line",
+        "type": "chart",
+        "title": "Sales by region (line)",
+        "dataset": "monthly",
+        "props": {
+          "chartType": "line",
+          "x": "month",
+          "series": [
+            {
+              "field": "north"
+            },
+            {
+              "field": "south"
+            },
+            {
+              "field": "east"
+            },
+            {
+              "field": "west"
+            },
+            {
+              "field": "central"
+            },
+            {
+              "field": "online"
+            }
+          ],
+          "alt": "Monthly sales of six regions."
+        }
+      },
+      {
+        "id": "bar-grouped",
+        "type": "chart",
+        "title": "Sales by region (grouped bar)",
+        "dataset": "monthly",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "north"
+            },
+            {
+              "field": "south"
+            },
+            {
+              "field": "east"
+            },
+            {
+              "field": "west"
+            },
+            {
+              "field": "central"
+            },
+            {
+              "field": "online"
+            }
+          ],
+          "alt": "Monthly sales of six regions, side by side."
+        }
+      },
+      {
+        "id": "bar-stacked",
+        "type": "chart",
+        "title": "Sales by region (stacked bar)",
+        "dataset": "monthly",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "north"
+            },
+            {
+              "field": "south"
+            },
+            {
+              "field": "east"
+            },
+            {
+              "field": "west"
+            },
+            {
+              "field": "central"
+            },
+            {
+              "field": "online"
+            }
+          ],
+          "stacked": true,
+          "alt": "Monthly sales of six regions, stacked."
+        }
+      },
+      {
+        "id": "area",
+        "type": "chart",
+        "title": "Sales by region (area)",
+        "dataset": "monthly",
+        "props": {
+          "chartType": "area",
+          "x": "month",
+          "series": [
+            {
+              "field": "north"
+            },
+            {
+              "field": "south"
+            },
+            {
+              "field": "east"
+            },
+            {
+              "field": "west"
+            },
+            {
+              "field": "central"
+            },
+            {
+              "field": "online"
+            }
+          ],
+          "stacked": true,
+          "alt": "Stacked area of monthly sales of six regions."
+        }
+      },
+      {
+        "id": "combo",
+        "type": "chart",
+        "title": "North and south (combo)",
+        "dataset": "monthly",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "north",
+              "type": "bar"
+            },
+            {
+              "field": "south",
+              "type": "line"
+            },
+            {
+              "field": "east",
+              "type": "area"
+            }
+          ],
+          "alt": "North as bars, south as a line and east as an area."
+        }
+      },
+      {
+        "id": "pie",
+        "type": "chart",
+        "title": "Share by region (pie)",
+        "dataset": "shares",
+        "props": {
+          "chartType": "pie",
+          "x": "region",
+          "series": [
+            {
+              "field": "sales"
+            }
+          ],
+          "percentField": "share",
+          "alt": "Share of sales of six regions."
+        }
+      },
+      {
+        "id": "donut",
+        "type": "chart",
+        "title": "Share by region (donut)",
+        "dataset": "shares",
+        "props": {
+          "chartType": "donut",
+          "x": "region",
+          "series": [
+            {
+              "field": "sales"
+            }
+          ],
+          "percentField": "share",
+          "centerValue": {
+            "value": 3200,
+            "label": "Total"
+          },
+          "alt": "Share of sales of six regions, total 3,200."
+        }
+      },
+      {
+        "id": "scatter",
+        "type": "chart",
+        "title": "Price and units",
+        "dataset": "points",
+        "props": {
+          "chartType": "scatter",
+          "x": "price",
+          "series": [
+            {
+              "field": "units"
+            }
+          ],
+          "pointLabel": "product",
+          "alt": "Units against price."
+        }
+      },
+      {
+        "id": "waterfall",
+        "type": "chart",
+        "title": "Change in the base",
+        "dataset": "waterfall",
+        "props": {
+          "chartType": "waterfall",
+          "x": "item",
+          "series": [
+            {
+              "field": "change"
+            }
+          ],
+          "cumulative": "running",
+          "totalFlag": "total",
+          "alt": "How the base changes from start to end."
+        }
+      },
+      {
+        "id": "funnel",
+        "type": "chart",
+        "title": "Conversion funnel",
+        "dataset": "funnel",
+        "props": {
+          "chartType": "funnel",
+          "x": "step",
+          "series": [
+            {
+              "field": "count"
+            }
+          ],
+          "conversion": "rate",
+          "alt": "Counts at each step of the sign-up funnel."
+        }
+      },
+      {
+        "id": "heatmap",
+        "type": "chart",
+        "title": "Visits by day and hour",
+        "dataset": "heat",
+        "props": {
+          "chartType": "heatmap",
+          "x": "hour",
+          "series": [
+            {
+              "field": "visits"
+            }
+          ],
+          "y": "day",
+          "alt": "Visits by hour of the day for four weekdays."
+        }
+      }
+    ]
+  }
+}

@@ -634,7 +634,9 @@
             {
               "type": "string",
               "enum": [
-                "default"
+                "default",
+                "colorblind",
+                "grayscale"
               ]
             },
             {
@@ -3215,6 +3217,26 @@
                       "value"
                     ],
                     "additionalProperties": false
+                  },
+                  "dataLabels": {
+                    "type": "boolean"
+                  },
+                  "legend": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "top",
+                      "bottom",
+                      "none"
+                    ]
+                  },
+                  "grid": {
+                    "type": "string",
+                    "enum": [
+                      "horizontal",
+                      "both",
+                      "none"
+                    ]
                   },
                   "alt": {
                     "type": "string",
@@ -7995,6 +8017,26 @@
                                   "value"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "dataLabels": {
+                                "type": "boolean"
+                              },
+                              "legend": {
+                                "type": "string",
+                                "enum": [
+                                  "auto",
+                                  "top",
+                                  "bottom",
+                                  "none"
+                                ]
+                              },
+                              "grid": {
+                                "type": "string",
+                                "enum": [
+                                  "horizontal",
+                                  "both",
+                                  "none"
+                                ]
                               },
                               "alt": {
                                 "type": "string",

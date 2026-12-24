@@ -439,6 +439,11 @@ function isTransformEntryEnum(path: readonly PropertyKey[]): boolean {
   );
 }
 
+/** A chart's `legend` or `grid`: an unknown string there is a value a newer document may use (m7.md §3.2). */
+function isChartDecorationEnum(path: readonly PropertyKey[]): boolean {
+  return path.length === 2 && path[0] === "props" && (path[1] === "legend" || path[1] === "grid");
+}
+
 /**
  * Whether `issue` comes from a newer `when` operator: the unknown `op` itself, or the `value` of the
  * same condition, whose shape may be newer too. The whole `when` is then reported as unknown,
@@ -538,7 +543,7 @@ const CONTAINER_DROPPABLE = new Set([
  * a transform costs only the bad entry of its `filter` or `sort` when the bad part is one.
  * A v0.3 display option costs only itself (a table's `groupBy`, `rowDetail`, one conditional
  * format; a chart's `axes`, `referenceLines`, `annotations`, `percentField`, `centerValue`, `alt`,
- * a series' `type` and `axis`; a KPI item's `target` and `sparkline`). The options that already
+ * a series' `type` and `axis`; `dataLabels`, `legend`, `grid`; a KPI item's `target` and `sparkline`). The options that already
  * existed in v0.2 keep falling back. An insight drops its `claims` as a whole (v0.6).
  */
 function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | undefined {
@@ -643,9 +648,12 @@ const CHART_OPTIONS = new Set([
   "cumulative",
   "totalFlag",
   "crossFilter",
+  "dataLabels",
+  "legend",
+  "grid",
 ]);
 
-/** Drops an invalid chart display option (v0.3, the column props of v0.4, `crossFilter` of v0.5), or a series' own `type` / `axis`; not `chartType`, `x` or `series`. */
+/** Drops an invalid chart display option (v0.3, the column props of v0.4, `crossFilter` of v0.5, the decorations of v0.7), or a series' own `type` / `axis`; not `chartType`, `x` or `series`. */
 function repairChartProp(path: readonly PropertyKey[]): Repair | undefined {
   const option = path[1];
   if (typeof option === "string" && CHART_OPTIONS.has(option))
@@ -746,12 +754,14 @@ function validateUnit<T>(
       path: inputPath(result.removed, repair.path) as DiagnosticPath,
       issues: its,
       // Read before any repair. A plain enum field is dropped as `field_dropped` (as it always was);
-      // a value inside a union (a newer `when.op`) or the `op` / `dir` of a transform entry (a newer
-      // filter op) is `unknown_value`: its entry is the smallest part.
+      // a value inside a union (a newer `when.op`), the `op` / `dir` of a transform entry (a newer
+      // filter op) or a chart's `legend` / `grid` is `unknown_value`: only the smallest part is dropped.
       unknown: its.every(
         (i) =>
           isNewerWhenIssue(current, i, its) ||
-          ((i.code === "invalid_union" || isTransformEntryEnum(i.path)) &&
+          ((i.code === "invalid_union" ||
+            isTransformEntryEnum(i.path) ||
+            (mode === "chart" && isChartDecorationEnum(i.path))) &&
             isUnknownEnumValue(current, i)),
       ),
     }));
@@ -802,7 +812,8 @@ function reportRepairs(
           : "Invalid cell treated as missing"
         : "Invalid field dropped";
     // A value a newer document may use is `unknown_value`: one inside a union (an unknown
-    // `when.op`) or the `op` / `dir` of a transform entry (an unknown filter `op`, sort `dir`).
+    // `when.op`), the `op` / `dir` of a transform entry (an unknown filter `op`, sort `dir`) or a
+    // chart's `legend` / `grid`.
     const code = d.unknown ? "unknown_value" : "field_dropped";
     report(ctx, code, [...base, ...d.path], `${what}: ${describeIssues(d.issues)}`, { blockId });
   }

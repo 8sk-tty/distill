@@ -19,7 +19,7 @@ type Assert<T extends true> = T;
 type Covers<Wanted, Listed extends Wanted> = [Wanted] extends [Listed] ? true : false;
 
 // The Renderer exports the types, not the value lists. ListsAreExhaustive stops compiling when a value is added there.
-const PALETTES = ["default"] as const satisfies readonly PalettePreset[];
+const PALETTES = ["default", "colorblind", "grayscale"] as const satisfies readonly PalettePreset[];
 const COLOR_SCHEMES = ["light", "dark", "auto"] as const satisfies readonly Prop<"colorScheme">[];
 const DIRS = ["ltr", "rtl", "auto"] as const satisfies readonly Prop<"dir">[];
 const DENSITIES = ["comfortable", "compact"] as const satisfies readonly Prop<"density">[];
