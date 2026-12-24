@@ -673,8 +673,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const visibleLabels = seriesLabels.filter((_, i) => !hidden.includes(cp.series[i]?.field ?? ""));
   // On screen the figure's name is the automatic alt text (or `props.alt`); in print it stays the title /
   // description / series names the printed figure always had (a PDF has no alt text, and the label is unchanged).
-  // With `legend: "none"` the name is the only text that says which series there are: a name without them (the
-  // title, or `props.alt`) gets them appended.
+  // With `legend: "none"` the name is the only text that says what the legend said: the series are appended to a
+  // name that is not the automatic one listing them (the title, or `props.alt`), and a pie's slices to any name.
   const figureName = (names: string[]): string => {
     const name =
       target === "print"
@@ -688,8 +688,17 @@ export function Chart(props: BlockComponentProps<unknown>) {
             alt: cp.alt,
           });
     if (legend !== "none") return name;
-    const listed = names.join(target === "print" ? ", " : messages.chartAltSeriesSeparator);
-    return name.includes(listed) ? name : `${name} (${listed})`;
+    const separator = target === "print" ? ", " : messages.chartAltSeriesSeparator;
+    if (isPie) {
+      // the legend of a pie named its slices, which no name of a series lists
+      const sliceNames = drawnSlices.map((sl) => sl.label);
+      return sliceNames.length === 0 ? name : `${name} (${sliceNames.join(separator)})`;
+    }
+    const listsNames =
+      target === "print"
+        ? (presentText(block.title) ?? presentText(block.description)) === undefined
+        : !cp.alt?.trim();
+    return listsNames ? name : `${name} (${names.join(separator)})`;
   };
   // One entry per series; pie / donut: one per drawn slice (never the skipped rows). A single-series
   // cartesian chart has nothing to switch, so it has no legend, except in the all-hidden view: restored

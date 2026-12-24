@@ -3,6 +3,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { act } from "react";
 import type { Root } from "react-dom/client";
+import { shownWidth } from "../src/blocks/chart/adapters/heatmap-logic.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type { DistillRendererProps } from "../src/types.ts";
 import { tick } from "./data-helpers.ts";
@@ -385,5 +386,177 @@ describe("report print", () => {
     const plain = await plotSize({});
     expect(Number(plain[1])).toBeGreaterThan(0);
     expect(await plotSize(props)).toEqual(plain);
+  });
+});
+
+// Where the labels and notes lie against the plot, the marks and each other.
+describe("label placement", () => {
+  const num = (e: FakeElement, name: string) => Number(e.getAttribute(name));
+  const xAxis = (el: FakeElement) =>
+    el.find((e) => hasClass(e, "recharts-cartesian-axis-line") && tag(e) === "line")[0]!;
+  const plotBottom = (el: FakeElement) => num(xAxis(el), "y1");
+  const plotLeft = (el: FakeElement) => num(xAxis(el), "x1");
+  const labelOf = (el: FakeElement, text: string) =>
+    labels(el).find((e) => e.textContent === text)!;
+  const note = (el: FakeElement) =>
+    el.find((e) => e.hasAttribute("data-distill-chart-annotation"))[0]!;
+  const noteText = (el: FakeElement) => note(el).find((e) => tag(e) === "text")[0]!;
+  const noteDot = (el: FakeElement) => note(el).find((e) => tag(e) === "circle")[0]!;
+  const symbolCenters = (el: FakeElement) =>
+    el
+      .find((e) => hasClass(e, "recharts-symbols"))
+      .map((s) => ({
+        cy: Number(/, ([-\d.]+)\)/.exec(s.getAttribute("transform")!)![1]),
+        d: s.getAttribute("d")!,
+      }));
+
+  test.each([
+    ["at the axis end", {}],
+    ["cut by min", { axes: { primary: { min: -50 } } }],
+  ])("a negative bar %s is labelled inside the plot", async (_, extra) => {
+    const rows = [{ region: "East", a: -100, b: 100, c: 50 }];
+    const el = await draw("bar", { dataLabels: true, ...extra }, { rows });
+    expect(num(labelOf(el, "-$100"), "y")).toBeLessThanOrEqual(plotBottom(el) - 2);
+  });
+
+  test.each(["bar", "area"])("stacked %s: a segment cut by min is measured cut", async (type) => {
+    // of the first series 1 is left above min, a sliver
+    const rows = [
+      { region: "East", a: 41, b: 100 },
+      { region: "West", a: 41, b: 100 },
+    ];
+    const series = [{ field: "a" }, { field: "b" }];
+    const axes = { primary: { min: 40 } };
+    const el = await draw(type, { dataLabels: true, stacked: true, series, axes }, { rows });
+    expect(texts(el)).toEqual(["$100", "$100"]);
+  });
+
+  test("stacked area: the label sits in the visible part of a cut segment", async () => {
+    const rows = [
+      { region: "East", a: 50, b: 20 },
+      { region: "West", a: 50, b: 20 },
+    ];
+    const series = [{ field: "a" }, { field: "b" }];
+    const axes = { primary: { min: 40 } };
+    const el = await draw("area", { dataLabels: true, stacked: true, series, axes }, { rows });
+    expect(num(labelOf(el, "$50"), "y")).toBeLessThanOrEqual(plotBottom(el));
+  });
+
+  test("a grouped zero is written, a stacked zero and a null are not", async () => {
+    const rows = [{ region: "East", a: 10, b: 0, c: null }];
+    expect(texts(await draw("bar", { dataLabels: true }, { rows }))).toEqual(["$10", "$0"]);
+    const stacked = await draw("bar", { dataLabels: true, stacked: true }, { rows });
+    expect(texts(stacked)).toEqual(["$10"]);
+    const plain = await draw("bar", {}, { rows });
+    expect(plain.find((e) => hasClass(e, "recharts-bar-rectangle"))).toHaveLength(1);
+  });
+
+  const noted = { annotations: [{ x: "West", series: "a", text: "Campaign" }] };
+
+  test.each(["bar", "line", "area"])("%s: a note goes above its value label", async (type) => {
+    const el = await draw(type, { dataLabels: true, series: [{ field: "a" }], ...noted });
+    // the label reaches about 10px above its baseline
+    expect(num(noteText(el), "y")).toBeLessThanOrEqual(num(labelOf(el, "$1,100"), "y") - 12);
+    // and the note's 12px text stays in the svg
+    expect(num(noteText(el), "y")).toBeGreaterThanOrEqual(10);
+  });
+
+  test("scatter: a note goes above its value label", async () => {
+    const el = await draw("scatter", {
+      dataLabels: true,
+      x: "a",
+      series: [{ field: "b" }],
+      annotations: [{ x: 1000, series: "b", text: "Top" }],
+    });
+    const y = num(noteText(el), "y");
+    expect(y).toBeLessThanOrEqual(num(labelOf(el, "$800"), "y") - 12);
+    expect(y).toBeGreaterThanOrEqual(10);
+  });
+
+  test("narrow: the number badge goes above the value label", async () => {
+    const props = { dataLabels: true, series: [{ field: "a" }], ...noted };
+    const el = await draw("line", props, { box: NARROW });
+    const badge = note(el).find((e) => tag(e) === "circle" && e.getAttribute("r") === "8")[0]!;
+    expect(num(badge, "cy") + 8).toBeLessThanOrEqual(num(labelOf(el, "$1,100"), "y") - 10);
+    expect(num(badge, "cy") - 8).toBeGreaterThanOrEqual(0);
+  });
+
+  test("without labels a note keeps its place", async () => {
+    const el = await draw("line", { series: [{ field: "a" }], ...noted });
+    expect(num(noteText(el), "y")).toBe(num(noteDot(el), "cy") - 10);
+  });
+
+  test.each(["line", "area", "scatter"])("%s: labels stay right of the axis", async (type) => {
+    const rows = [
+      { region: "East", a: 1, b: 123456789 },
+      { region: "West", a: 2, b: 123456000 },
+      { region: "North", a: 3, b: 123450000 },
+    ];
+    const props = { dataLabels: true, series: [{ field: "b" }] };
+    const el = await draw(type, type === "scatter" ? { ...props, x: "a" } : props, { rows });
+    const label = labelOf(el, "$123,456,789");
+    const half = shownWidth(label.textContent, 11) / 2;
+    expect(num(label, "x") - half).toBeGreaterThanOrEqual(plotLeft(el));
+  });
+
+  const bubble = (palette?: "colorblind") => {
+    const rows = [
+      { region: "East", a: 1, b: 50, c: 1 },
+      { region: "West", a: 2, b: 100, c: 100 },
+    ];
+    // the third series takes the first marker shape that reaches further than a circle
+    const series = palette ? [{ field: "a" }, { field: "b" }, { field: "c" }] : [{ field: "b" }];
+    const axes = { primary: { max: 100 } };
+    const props = { dataLabels: true, x: "a", size: "c", series, axes };
+    return draw("scatter", props, { rows }, palette ? { palette } : {});
+  };
+
+  test("the largest bubble at the top edge is labelled above itself", async () => {
+    const el = await bubble();
+    const top = Math.min(...symbolCenters(el).map((s) => s.cy));
+    const y = num(labelOf(el, "$100"), "y");
+    expect(y).toBeLessThanOrEqual(top - 16 - 3);
+    expect(y - 9).toBeGreaterThanOrEqual(0);
+  });
+
+  test("a marker bubble: the label clears the shape's reach", async () => {
+    const el = await bubble("colorblind");
+    // the triangle's top vertex, from the path of the biggest one
+    const tips = symbolCenters(el)
+      .filter((s) => s.d.startsWith("M0,-"))
+      .map((s) => ({ cy: s.cy, up: -Number(/^M0,(-[\d.]+)/.exec(s.d)![1]) }));
+    const biggest = tips.reduce((a, b) => (b.up > a.up ? b : a));
+    expect(biggest.up).toBeGreaterThan(16);
+    // the third series is drawn last
+    const y = num(
+      labels(el)
+        .filter((e) => e.textContent === "$100")
+        .at(-1)!,
+      "y",
+    );
+    expect(y).toBeLessThanOrEqual(biggest.cy - biggest.up - 3);
+    expect(y - 9).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("legend none: the names the legend would have said", () => {
+  const one = { legend: "none", series: [{ field: "a" }] };
+
+  test("a name inside another word does not count as listed", async () => {
+    const el = await draw("bar", { ...one, alt: "Annual revenue" });
+    expect(figureName(el)).toBe("Annual revenue (A)");
+  });
+
+  test("print without a title lists the series once", async () => {
+    const el = await draw("bar", { legend: "none" }, { title: null }, { target: "print" });
+    expect(figureName(el)).toBe("A, B, C");
+  });
+
+  test.each(["pie", "donut"])("%s: the slices are named", async (type) => {
+    const written = figureName(await draw(type, { ...one, alt: "Sales." }));
+    expect(written).toBe("Sales. (East, West, North)");
+    expect(figureName(await draw(type, one))).toEndWith(" (East, West, North)");
+    const printed = await draw(type, one, {}, { target: "print" });
+    expect(figureName(printed)).toBe("Sales (East, West, North)");
   });
 });

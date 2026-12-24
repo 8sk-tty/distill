@@ -85,10 +85,12 @@ interface MarkShape {
   anchor: TextAnchor;
   colors: ChartThemeColors;
   inert?: boolean;
+  /** Raises the text or badge, not the dot: the mark's value label sits there. */
+  lift?: number;
 }
 
 /** The mark of an annotation on a series: a ringed dot, with the text above it or a number badge above it. */
-export function pointShape({ text, n, anchor, colors, inert }: MarkShape) {
+export function pointShape({ text, n, anchor, colors, inert, lift = 0 }: MarkShape) {
   return function PointMark(props: { cx?: number; cy?: number }) {
     const { cx, cy } = props;
     if (cx === undefined || cy === undefined) return <g />;
@@ -103,11 +105,11 @@ export function pointShape({ text, n, anchor, colors, inert }: MarkShape) {
           strokeWidth={2}
         />
         {text === undefined ? (
-          <Badge x={cx} y={cy - 14} n={n} colors={colors} />
+          <Badge x={cx} y={cy - 14 - lift} n={n} colors={colors} />
         ) : (
           <text
             x={cx}
-            y={cy - 10}
+            y={cy - 10 - lift}
             textAnchor={anchor}
             fontSize={12}
             fill={colors.fg.color}
@@ -191,6 +193,8 @@ export function annotationElements(
   anchorAxis: AxisId,
   colors: ChartThemeColors,
   inert?: boolean,
+  /** How far the note of a mark with a value label is raised (`pointShape`). */
+  liftOf?: (a: ChartMarks["annotations"][number]) => number,
 ) {
   return annotations.map((a) => {
     const shape = {
@@ -217,7 +221,7 @@ export function annotationElements(
         yAxisId={a.axis}
         ifOverflow="visible"
         r={4}
-        shape={pointShape(shape)}
+        shape={pointShape({ ...shape, lift: liftOf?.(a) ?? 0 })}
       />
     );
   });

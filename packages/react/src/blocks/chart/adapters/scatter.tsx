@@ -4,7 +4,14 @@ import type { ComponentProps } from "react";
 import { Scatter, ScatterChart, Symbols, XAxis, ZAxis } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
-import { labelledKey, LABEL_HEADROOM, SeriesLabels, showsDataLabels } from "../data-labels.tsx";
+import {
+  labelledKey,
+  LABEL_HEADROOM,
+  LABEL_LIFT,
+  NOTE_LABEL_HEADROOM,
+  SeriesLabels,
+  showsDataLabels,
+} from "../data-labels.tsx";
 import { gridElement } from "../grid.tsx";
 import { ANIMATION_MS } from "../logic.ts";
 import { Mark, markId, wrapsMarks } from "../mark-layer.tsx";
@@ -77,6 +84,23 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
     p.tier,
     sets.reduce((n, set) => n + set.points.length, 0),
   );
+  /** How far a shape's top is above its centre, as a share of its radius. */
+  const riseOf = (index: number): number =>
+    REACH[shapeOf(p.series[index]!.style.marker)].up / REACH.circle.up;
+  // An annotation on a labelled point is raised above the label, which is above the point's shape.
+  const liftOf = (a: ChartAdapterProps["marks"]["annotations"][number]): number => {
+    if (!labelled || a.y === undefined) return 0;
+    const set = sets.find((s) => p.series[s.index]!.key === a.series);
+    if (set === undefined) return 0;
+    const area = set.points.find((point) => point.x === a.x && point.y === a.y)?.area;
+    if (area === undefined) return LABEL_LIFT;
+    return Math.sqrt(area / Math.PI) * riseOf(set.index) + LABEL_LIFT - 4;
+  };
+  const headroom = marks.annotations.some((a) => liftOf(a) > 0)
+    ? NOTE_LABEL_HEADROOM
+    : LABEL_HEADROOM;
+  // A bubble reaches up past its centre, and its label sits above that; a plain point's label fits in the headroom.
+  const marginTop = !labelled ? top : bubbles ? top + headroom : Math.max(top, headroom);
   return {
     groups: sets.filter((set) => set.points.length > 0).length,
     render: ({ animate, yAxisWidths }) => (
@@ -84,7 +108,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
         width={p.width}
         height={p.height}
         margin={{
-          top: labelled ? Math.max(top, LABEL_HEADROOM) : top,
+          top: marginTop,
           right: 16,
           bottom: 0,
           left: 0,
@@ -167,6 +191,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
                   yAxisId={yAxisId}
                   width={p.width}
                   colors={themeColors}
+                  {...(bubbles ? { rise: riseOf(set.index) } : {})}
                 />
               )}
             </Scatter>
@@ -187,6 +212,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
           axisId,
           themeColors,
           p.onMarkClick !== undefined,
+          liftOf,
         )}
       </ScatterChart>
     ),

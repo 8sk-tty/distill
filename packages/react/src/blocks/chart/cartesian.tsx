@@ -25,7 +25,14 @@ import type {
   ResolvedField,
   ResolvedSeries,
 } from "./adapter.ts";
-import { labelledKey, LABEL_HEADROOM, SeriesLabels, showsDataLabels } from "./data-labels.tsx";
+import {
+  labelledKey,
+  LABEL_HEADROOM,
+  LABEL_LIFT,
+  NOTE_LABEL_HEADROOM,
+  SeriesLabels,
+  showsDataLabels,
+} from "./data-labels.tsx";
 import { gridElement } from "./grid.tsx";
 import { printTick } from "./print-tick.tsx";
 import {
@@ -160,9 +167,22 @@ export function CartesianPlot(p: CartesianPlotProps) {
     rows.length * plan.series.filter((s) => !s.hidden).length,
   );
 
+  // An annotation on a mark whose value label sits at its end (not in a stacked segment) is raised above the label.
+  const liftOf = (a: ChartMarks["annotations"][number]): number =>
+    labelled &&
+    a.y !== undefined &&
+    plan.series.some(
+      (s) => !s.hidden && s.field === a.series && (s.kind === "line" || s.stackId === undefined),
+    )
+      ? LABEL_LIFT
+      : 0;
+  const headroom = marks.annotations.some((a) => liftOf(a) > 0)
+    ? NOTE_LABEL_HEADROOM
+    : LABEL_HEADROOM;
+
   const chartProps = {
     data: rows,
-    margin: { top: labelled ? LABEL_HEADROOM : 8, right: 20, bottom: 0, left: 0 },
+    margin: { top: labelled ? headroom : 8, right: 20, bottom: 0, left: 0 },
     accessibilityLayer: false,
     width: p.size.width,
     height: p.size.height,
@@ -291,6 +311,15 @@ export function CartesianPlot(p: CartesianPlotProps) {
           {...(patternId === undefined ? {} : { stroke: color })}
           stackId={s.stackId}
           maxBarSize={48}
+          // With labels, a shape of our own even where the marks are not wrapped: Recharts drops a bar of no height
+          // before it reaches the labels, unless the bar has a custom shape.
+          {...(labelled && !p.wraps
+            ? {
+                shape: (bar: BarShape) => (
+                  <Rectangle {...(bar as ComponentProps<typeof Rectangle>)} />
+                ),
+              }
+            : {})}
           {...(p.wraps
             ? {
                 shape: (bar: BarShape) => {
@@ -389,6 +418,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       marks.anchorAxis,
       themeColors,
       p.operable,
+      liftOf,
     ),
   ];
 
