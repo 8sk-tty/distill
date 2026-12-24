@@ -2,6 +2,7 @@
 // (which of them exist, their numbers). Functions that return Recharts elements (not components): Recharts reads
 // its children's props from the chart. All text is SVG text of plain strings, never HTML.
 import type { Format } from "@8sk-tty/distill-schema";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { ReferenceDot, ReferenceLine } from "recharts";
 import type { Formatters } from "../../types.ts";
 import type { ChartMarks, ChartThemeColors } from "./adapter.ts";
@@ -182,6 +183,18 @@ function Badge(p: { x: number; y: number; n: number; colors: ChartThemeColors })
   );
 }
 
+/** A note that follows the drawn value labels: it is raised by `by` only while `over` says one is there. */
+export interface NoteLift {
+  subscribe(listener: () => void): () => void;
+  over(): boolean;
+  by: number;
+}
+
+function Raised(p: { lift: NoteLift; children: (lift: number) => ReactNode }) {
+  const over = useSyncExternalStore(p.lift.subscribe, p.lift.over, p.lift.over);
+  return p.children(over ? p.lift.by : 0);
+}
+
 /**
  * One element per drawn annotation. `numbered`: a narrow screen draws only the number (the list below the figure
  * holds the text); otherwise the text is in the figure. `anchorOf` gives the text anchor of an x (the plot's ends
@@ -194,8 +207,11 @@ export function annotationElements(
   anchorAxis: AxisId,
   colors: ChartThemeColors,
   inert?: boolean,
-  /** How far a note is raised to clear the value labels (`pointShape`, `bandShape`). */
-  liftOf?: (a: ChartMarks["annotations"][number]) => number,
+  /**
+   * How far a note is raised to clear the value labels (`pointShape`, `bandShape`): a number, or a `NoteLift` that
+   * follows the labels drawn.
+   */
+  liftOf?: (a: ChartMarks["annotations"][number]) => number | NoteLift,
 ) {
   return annotations.map((a) => {
     const shape = {
@@ -204,7 +220,14 @@ export function annotationElements(
       anchor: anchorOf(a.x),
       colors,
       inert,
-      lift: liftOf?.(a) ?? 0,
+    };
+    const lift = liftOf?.(a) ?? 0;
+    /** The mark drawn by `mark` (`pointShape` or `bandShape`), at the lift of the moment. */
+    const lifted = <P extends object>(mark: (shape: MarkShape) => (props: P) => ReactNode) => {
+      if (typeof lift === "number") return mark({ ...shape, lift });
+      return (props: P) => (
+        <Raised lift={lift}>{(by) => mark({ ...shape, lift: by })(props)}</Raised>
+      );
     };
     return a.y === undefined || a.series === undefined ? (
       <ReferenceLine
@@ -213,7 +236,7 @@ export function annotationElements(
         yAxisId={anchorAxis}
         ifOverflow="visible"
         stroke={colors.mutedFg.color}
-        shape={bandShape(shape)}
+        shape={lifted(bandShape) as never}
       />
     ) : (
       <ReferenceDot
@@ -223,7 +246,7 @@ export function annotationElements(
         yAxisId={a.axis}
         ifOverflow="visible"
         r={4}
-        shape={pointShape(shape)}
+        shape={lifted(pointShape) as never}
       />
     );
   });

@@ -16,7 +16,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useState } from "react";
 import type { Tier } from "../../types.ts";
 import type {
   ChartAdapterProps,
@@ -34,10 +34,12 @@ import {
   showsDataLabels,
   StackedAreaLabels,
 } from "./data-labels.tsx";
+import { createDrawnLabels } from "./drawn-labels.ts";
 import { gridElement } from "./grid.tsx";
 import { printTick } from "./print-tick.tsx";
 import {
   ANIMATION_MS,
+  categoryPlaces,
   maxVisibleTicks,
   thinValues,
   uniqueTickValues,
@@ -144,6 +146,7 @@ interface DotShape {
 }
 
 export function CartesianPlot(p: CartesianPlotProps) {
+  const [drawn] = useState(createDrawnLabels);
   const { plan, marks, rows, tier, animate, themeColors } = p;
   const formatX = (v: unknown): string => p.x.format(v as Row[string]);
   // Each series is read with its own format (resolved by the Renderer), each axis with `axisFormat`.
@@ -169,7 +172,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
   );
 
   // An annotation on a mark whose value label sits at its end (not in a stacked segment) is raised above the label;
-  // one on a category is raised above the plot, whose top a labelled mark may reach.
+  // one on a category is raised above the plot, whose top a labelled mark may reach. The top margin goes by these
+  // marks alone, not by which labels thinning leaves, so thinning never changes the layout.
   const liftOf = (a: ChartMarks["annotations"][number]): number =>
     labelled &&
     (a.y === undefined ||
@@ -182,6 +186,16 @@ export function CartesianPlot(p: CartesianPlotProps) {
   const headroom = marks.annotations.some((a) => liftOf(a) > 0)
     ? NOTE_LABEL_HEADROOM
     : LABEL_HEADROOM;
+
+  // The note itself is raised only over a label that is drawn (`drawn-labels.ts`).
+  const places = categoryPlaces(xValues);
+  const noteLift = (a: ChartMarks["annotations"][number]) => {
+    const by = liftOf(a);
+    const place = places.positions[xValues.findIndex((v) => String(v) === String(a.x))] ?? -1;
+    if (by === 0 || place < 0) return by;
+    const field = a.y === undefined ? undefined : a.series;
+    return { by, subscribe: drawn.subscribe, over: () => drawn.has(place, field) };
+  };
 
   const chartProps = {
     data: rows,
@@ -299,6 +313,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       yAxisId: s.axis,
       width: p.size.width,
       colors: themeColors,
+      drawn,
     };
     const labels =
       labelled &&
@@ -431,7 +446,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
       marks.anchorAxis,
       themeColors,
       p.operable,
-      liftOf,
+      noteLift,
     ),
   ];
 
