@@ -71,7 +71,10 @@ export function TotalBody({
   pinned = false,
   frozen,
   rowHeight = ROW_HEIGHT_PX,
+  wrap = false,
 }: {
+  /** A4 print only, not slides: the label and the text values wrap and show whole. */
+  wrap?: boolean;
   totalRow: TotalRowSpec;
   columns: readonly Column[];
   format: Formatters;
@@ -104,19 +107,20 @@ export function TotalBody({
             position = `ds:sticky ds:bottom-0 ds:bg-card ${left === undefined ? "ds:z-2" : "ds:z-3"}`;
           else if (left !== undefined) position = "ds:sticky ds:z-1 ds:bg-card";
           const Cell = isLabel ? "th" : "td";
+          const whole = wrap && (isLabel || column.type !== "number");
           return (
             <Cell
               key={column.key}
               scope={isLabel ? "row" : undefined}
               className={[
-                cellClass(column),
+                cellClass(column, whole),
                 // An inset shadow, not a border: collapsed borders do not move with a sticky cell.
                 "ds:font-semibold ds:[box-shadow:inset_0_2px_0_var(--ds-border)]",
                 position,
               ]
                 .filter(Boolean)
                 .join(" ")}
-              title={text || undefined}
+              title={whole ? undefined : text || undefined}
               {...frozenAttrs(left)}
             >
               {isLabel ? text : <CellText column={column} text={text} />}

@@ -131,9 +131,13 @@ export function SparklineColgroup({
   );
 }
 
-export function cellClass(column: Column): string {
+/** A text shown whole: it wraps, long unbroken strings too (A4 print, design v1/m8.md 3.10). */
+export const WHOLE_TEXT = "ds:whitespace-normal ds:wrap-anywhere";
+
+/** A cell's text is cut with "…" on one line, unless `whole`: the caller decides (A4 print only). */
+export function cellClass(column: Column, whole = false): string {
   return [
-    "ds:truncate ds:px-3 ds:py-0",
+    whole ? `${WHOLE_TEXT} ds:px-3 ds:py-1` : "ds:truncate ds:px-3 ds:py-0",
     BORDER,
     ALIGN_CLASS[alignOf(column)],
     column.type === "number" ? "ds:[font-variant-numeric:tabular-nums]" : "",
@@ -142,8 +146,9 @@ export function cellClass(column: Column): string {
     .join(" ");
 }
 
-function bodyCellClass(column: Column, left: number | undefined): string {
-  return left === undefined ? cellClass(column) : `${cellClass(column)} ${FROZEN_CELL}`;
+function bodyCellClass(column: Column, left: number | undefined, whole = false): string {
+  const base = cellClass(column, whole);
+  return left === undefined ? base : `${base} ${FROZEN_CELL}`;
 }
 
 // ---------------------------------------------------------------------------------------
@@ -167,6 +172,8 @@ export interface TableElementProps {
   unsplittable?: boolean;
   /** Print only: the width the table gets, px (`SparklineColgroup`). */
   availableWidth?: number | undefined;
+  /** A4 print only, not slides: headers wrap and show the whole text. */
+  wrap?: boolean;
   children: ReactNode;
 }
 
@@ -180,6 +187,7 @@ export function TableElement({
   frozen,
   unsplittable = false,
   availableWidth,
+  wrap = false,
   children,
 }: TableElementProps) {
   const style: CSSProperties = onSort
@@ -225,7 +233,11 @@ export function TableElement({
                   ? "ds:sticky ds:top-0 ds:z-10 ds:bg-card"
                   : ""
                 : `ds:sticky ds:z-20 ds:bg-card${sticky ? " ds:top-0" : ""}`,
-              sortable ? "ds:p-0" : "ds:truncate ds:px-3 ds:py-0",
+              sortable
+                ? "ds:p-0"
+                : wrap
+                  ? `${WHOLE_TEXT} ds:px-3 ds:py-1`
+                  : "ds:truncate ds:px-3 ds:py-0",
             ]
               .filter(Boolean)
               .join(" ");
@@ -235,7 +247,7 @@ export function TableElement({
                 scope="col"
                 className={thClass}
                 aria-sort={sortable ? dir : undefined}
-                title={sortable ? undefined : label}
+                title={sortable || wrap ? undefined : label}
                 {...frozenAttrs(left)}
               >
                 {sortable ? (
@@ -341,6 +353,7 @@ export function DataRow({
   toggle,
   tightSparklines = false,
   activate,
+  wrap = false,
 }: {
   row: Row;
   columns: readonly Column[];
@@ -361,6 +374,8 @@ export function DataRow({
   tightSparklines?: boolean;
   /** `onBlockClick`: the row is focusable and answers a click and Enter. */
   activate?: Activation | undefined;
+  /** A4 print only, not slides: text cells wrap and show the whole text. Number cells stay on one line. */
+  wrap?: boolean;
 }) {
   const rowClass = [print ? "ds:break-inside-avoid" : "", activate ? ACTIVATABLE : ""]
     .filter(Boolean)
@@ -385,7 +400,8 @@ export function DataRow({
         const left = frozen?.[index];
         const look = formats?.cell(row, column.key);
         const hasToggle = toggle !== undefined && index === 0;
-        const padded = bodyCellClass(column, left);
+        const whole = wrap && column.type !== "number";
+        const padded = bodyCellClass(column, left, whole);
         const base = sparkline && tightSparklines ? padded.replace("ds:px-3", "ds:px-1") : padded;
         const className = [
           // The toggle sticks out of the row: nothing may clip it, so the text clips itself.
@@ -399,7 +415,7 @@ export function DataRow({
           <td
             key={column.key}
             className={className}
-            title={sparkline ? undefined : text}
+            title={sparkline || whole ? undefined : text}
             data-distill-tone={look?.tone}
             {...frozenAttrs(left)}
           >

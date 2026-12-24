@@ -5,7 +5,7 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 
 /** A click that lands on one of these belongs to the control, not to the row. */
-const CONTROLS = "a[href], button, input, select, textarea, summary, label";
+export const CONTROLS = "a[href], button, input, select, textarea, summary, label";
 
 /** A drag that selected text of the element ends in a click on it; that is not an activation. */
 function selectsText(element: Element): boolean {

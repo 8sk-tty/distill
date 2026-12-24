@@ -4,6 +4,7 @@
 //   className=<name> passed to DistillRenderer (a host class on the root)
 //   width=<px> (renderer box width; default full)   rows=<ref total> (default 100000)
 //   delay=<ms> (resolver delay, default 0)   theme=default|shadcn
+//   blockClick=1      passes an onBlockClick handler (rows and KPI items become focusable and pressable)
 // T2.5 additions (all optional; without them the page is unchanged):
 //   scenario=<name>   a document and a parent behaviour from docs.ts / below:
 //                     shared-source | proto-key (key=<sourceKey>) | missing-resolver | missing-resolver-proto | throwing-block |
@@ -344,6 +345,7 @@ function App({ loaded }: { loaded: Loaded }) {
         mode={mode}
         target={target}
         theme={theme}
+        {...(params.get("blockClick") === "1" ? { onBlockClick: () => {} } : {})}
         {...(className ? { className } : {})}
         {...mockUrl}
         {...(resolvers ? { resolvers } : {})}

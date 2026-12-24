@@ -115,6 +115,7 @@ export function PrintTable({
           groupColumn={groupColumn}
           format={format}
           print
+          wrap
         />,
       );
       continue;
@@ -136,6 +137,7 @@ export function PrintTable({
             : undefined
         }
         print
+        wrap
         tightSparklines={tightSparklines}
       />,
     );
@@ -162,6 +164,7 @@ export function PrintTable({
         columns={columns}
         unsplittable={groups.length === 1}
         availableWidth={availableWidth}
+        wrap
       >
         {expanded ? (
           // A row, its detail (and the heading before the first row of a group) never split across pages.
@@ -195,7 +198,13 @@ export function PrintTable({
             total && (
               <table className={`${TABLE_CLASS} ds:break-before-avoid`}>
                 <SparklineColgroup columns={columns} availableWidth={availableWidth} />
-                <TotalBody totalRow={total} columns={columns} format={format} messages={messages} />
+                <TotalBody
+                  totalRow={total}
+                  columns={columns}
+                  format={format}
+                  messages={messages}
+                  wrap
+                />
               </table>
             )
           }

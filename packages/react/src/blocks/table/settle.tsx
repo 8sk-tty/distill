@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import type { Messages } from "../../internal/contracts.ts";
 import type { SettleStatus } from "../../types.ts";
 import { RetryPressContext } from "../../ui/block-slots.tsx";
+import { useFullText } from "../../ui/full-text.ts";
 import {
   RetryHandoffContext,
   type RetryHandoff,
@@ -72,6 +73,8 @@ export function TableRoot({
     rootRef.current?.setAttribute(SETTLED_ATTR, status);
     reportSettled(status);
   }, [reportSettled, resetKey, next, data, width]);
+  // Touch and pen: a press on a cut text opens it in a box (design v1/m8.md 3.10).
+  useFullText(rootRef);
   const retry = useRetryAnnouncement(rootRef, data, messages, { retryable });
   // Only a ref table can fail after it was drawn (m3.md 3.19): the others get no live region.
   if (!retry) return <div ref={setRoot}>{children}</div>;
