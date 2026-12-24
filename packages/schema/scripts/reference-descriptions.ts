@@ -360,7 +360,7 @@ export const descriptions: Readonly<Texts> = {
             "値をマークの近くに書く。既定 `false`。型が違う場合は、この指定だけ取り除いて `field_dropped` を出す（厳格モードではエラー）",
           legend:
             "凡例の位置。`auto`（既定）・`top`・`bottom`・`none`（出さない）。知らない値は、この指定だけ取り除いて `unknown_value` を出す（厳格モードではエラー）",
-          grid: "目盛り線。`horizontal`（値の軸に平行な線。既定）・`both`（分類の軸の線も引く）・`none`。`pie`・`donut`・`funnel` では無視する。知らない値は、この指定だけ取り除いて `unknown_value` を出す（厳格モードではエラー）",
+          grid: "目盛り線。`horizontal`（値の軸に平行な線。既定）・`both`（分類の軸の線も引く）・`none`。`scatter` は、省略すると両方向の線を引く。`pie`・`donut`・`funnel`・`heatmap` では無視する。知らない値は、この指定だけ取り除いて `unknown_value` を出す（厳格モードではエラー）",
           alt: "グラフが見えない読み手のための説明文（1〜1000 文字）",
           y: "`heatmap` の行の列の `key`（string か date）。`x` が列になる。`heatmap` では必須で、無いと `chart_props_invalid`。ほかの種類では無視して `chart_option_ignored` を出す",
           size: "`scatter` の点の大きさの列の `key`（number）。ほかの種類では無視して `chart_option_ignored` を出す",

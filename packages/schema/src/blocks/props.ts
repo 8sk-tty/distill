@@ -149,7 +149,7 @@ export const chartPropsSchema = z.strictObject({
   dataLabels: z.boolean().optional(),
   /** Where the legend goes; "none" hides it. The renderer's default is "auto". */
   legend: z.enum(["auto", "top", "bottom", "none"]).optional(),
-  /** Gridlines; "both" adds those of the category axis. The renderer's default is "horizontal". */
+  /** Gridlines; "both" adds those of the category axis. Without it, scatter draws both directions and the others "horizontal". */
   grid: z.enum(["horizontal", "both", "none"]).optional(),
   /** Text for readers who cannot see the chart. */
   alt: text(1, 1000).optional(),

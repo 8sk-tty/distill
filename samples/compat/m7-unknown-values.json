@@ -1,7 +1,7 @@
 {
   "$schema": "../../schema/v1.json",
   "version": "1",
-  "minRenderer": "0.2.0",
+  "minRenderer": "0.7.0",
   "meta": {
     "title": "M7 unknown palette and decoration values",
     "locale": "en-US",
