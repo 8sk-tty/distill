@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PAGE } from "../src/internal/geometry.ts";
+import { PALETTE_PRESETS } from "../src/theme/palettes.ts";
 
 /**
  * Guards the isolation guarantees of the shipped stylesheet (ADR 0003) on the real build output.
@@ -472,7 +473,7 @@ function analyze(src: string): Analysis {
 
 function parseColour(raw: string): [number, number, number] {
   const s = raw.trim();
-  let m = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)/.exec(s);
+  let m = /^oklch\(\s*([\d.]+)(%?)\s*([\d.]+)\s+([\d.]+)/.exec(s);
   if (m) {
     const L = parseFloat(m[1]!) / (m[2] ? 100 : 1);
     const C = parseFloat(m[3]!);
@@ -1067,6 +1068,82 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
       }
     }
     console.log(`preset and tone contrast:\n  ${rows.join("\n  ")}`);
+  });
+
+  /** sRGB `#rrggbb` of a colour as written in the stylesheet (`oklch()` or hex). */
+  const hex = (colour: string): string => {
+    const byte = (c: number) =>
+      Math.round((c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255);
+    return `#${parseColour(colour)
+      .map((c) => byte(c).toString(16).padStart(2, "0"))
+      .join("")}`;
+  };
+  const presetProp = (name: string, n: number) =>
+    name === "default" ? `--ds-preset-${n}` : `--ds-preset-${name}-${n}`;
+
+  test("the preset variables are PALETTE_PRESETS: light on the root, dark under a dark host (m7.md 3.1)", () => {
+    const a = analyze(css);
+    for (const [scheme, rule] of [
+      ["light", findRule(a, [".ds-root"])],
+      ["dark", findRule(a, DARK_SELECTORS)],
+    ] as const) {
+      for (const [name, preset] of Object.entries(PALETTE_PRESETS)) {
+        preset[scheme].forEach((colour, i) => {
+          const prop = presetProp(name, i + 1);
+          expect(hex(rule.decls.get(prop) ?? ""), `${scheme} ${prop}`).toBe(colour);
+        });
+      }
+    }
+  });
+
+  test("print and the page preview pin the light colour of every preset with !important (m7.md 3.1)", () => {
+    const light = all().find(
+      (r) =>
+        r.selectors.length === 1 &&
+        r.selectors[0] === ".ds-root" &&
+        r.decls.has("--ds-bg") &&
+        !r.context.includes("media:print"),
+    )!;
+    const pinned = all().filter(
+      (r) => r.decls.has("--ds-bg") && important(r.decls.get("--ds-preset-1")),
+    );
+    expect(pinned.length).toBe(2); // print/base.css and print/preview.css
+    for (const rule of pinned) {
+      for (const [name, preset] of Object.entries(PALETTE_PRESETS)) {
+        preset.light.forEach((_colour, i) => {
+          const prop = presetProp(name, i + 1);
+          const value = rule.decls.get(prop);
+          expect(important(value), `${prop} is !important`).toBe(true);
+          expect(bare(value), prop).toBe(light.decls.get(prop)!);
+        });
+      }
+    }
+  });
+
+  // S17 (m7.md 5): the colours are fixed by the design, so a failure is reported, not corrected here.
+  test("S17: every preset colour keeps 3:1 against the page and the card, light and dark", () => {
+    const a = analyze(css);
+    const rows: string[] = [];
+    for (const [scheme, rule, designPage] of [
+      ["light", findRule(a, [".ds-root"]), "#ffffff"],
+      ["dark", findRule(a, DARK_SELECTORS), "#0b0d12"],
+    ] as const) {
+      const surfaces = {
+        page: defaultOf(rule.decls.get("--ds-bg")!),
+        card: defaultOf(rule.decls.get("--ds-card")!),
+        "m7.md background": designPage,
+      };
+      for (const [name, preset] of Object.entries(PALETTE_PRESETS)) {
+        for (const [surface, background] of Object.entries(surfaces)) {
+          const ratios = preset[scheme].map((colour) => contrast(colour, background));
+          rows.push(`${scheme} ${name} on ${surface}: min ${Math.min(...ratios).toFixed(2)}`);
+          ratios.forEach((ratio, i) =>
+            expect(ratio, `${scheme} ${name}-${i + 1} on ${surface}`).toBeGreaterThanOrEqual(3),
+          );
+        }
+      }
+    }
+    console.log(`preset contrast (S17):\n  ${rows.join("\n  ")}`);
   });
 
   test("--ds-tone-<tone>-{bg,fg} exist for every tone, each overridable with --distill-tone-*", () => {

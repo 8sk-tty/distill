@@ -75,6 +75,17 @@
       --ds-preset-6: oklch(0.6 0.13 215) !important;
       --ds-preset-7: oklch(0.55 0.17 295) !important;
       --ds-preset-8: oklch(0.55 0.12 25) !important;
+      --ds-preset-colorblind-1: #0072b2 !important;
+      --ds-preset-colorblind-2: #d55e00 !important;
+      --ds-preset-colorblind-3: #007a5a !important;
+      --ds-preset-colorblind-4: #b4307d !important;
+      --ds-preset-colorblind-5: #a35f00 !important;
+      --ds-preset-colorblind-6: #5c5c5c !important;
+      --ds-preset-colorblind-7: #7a6a00 !important;
+      --ds-preset-grayscale-1: #1a1a1a !important;
+      --ds-preset-grayscale-2: #4d4d4d !important;
+      --ds-preset-grayscale-3: #6b6b6b !important;
+      --ds-preset-grayscale-4: #878787 !important;
       /* Series 1-8 skip the host's shadcn `--chart-N` (it may be dark), like the other colours here. They are
          NOT `!important`: a palette (document or prop) is written inline on this root as `--ds-series-N`, and an
          `!important` stylesheet value would beat it and drop the user's colours from the PDF. This layer comes

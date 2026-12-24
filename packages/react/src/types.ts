@@ -293,7 +293,7 @@ export type RendererDiagnosticCode =
   // `unknown_custom_block` instead.
   | "unsupported_block"
   // v0.3
-  | "palette_invalid" // the `palette` prop has an invalid colour → the prop is ignored
+  | "palette_invalid" // the `palette` or `printPalette` prop is invalid → that prop is ignored
   | "message_invalid" // a `messages` value that is not a string → ignored
   | "image_src_blocked" // an image `src` whose origin is not in `imageOrigins` (or not https)
   | "image_load_failed" // an image that did not load → alt text in its frame
@@ -382,6 +382,11 @@ export interface DistillRendererProps {
 
   /** Series colours: a preset name or 1–12 colours. A document `theme.palette` wins unless `allowDocumentTheme` is false. */
   palette?: PalettePreset | readonly string[];
+  /**
+   * The colours of every print route (the print button, `target="print"`, Ctrl+P, the page preview), always the
+   * light ones. It wins over the document's `theme.palette` and over `palette`. Omitted: as on screen.
+   */
+  printPalette?: PalettePreset | readonly string[];
   /** Omitted: as v0.1 (the host's dark class decides). "auto" follows the OS (screen only; print is always light). */
   colorScheme?: "light" | "dark" | "auto";
   /** Whether the document's `theme` may override `palette` / `colorScheme`. Default true. */

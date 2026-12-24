@@ -45,7 +45,7 @@ export interface BuildPieSlicesInput {
   format: Formatters;
   /** The series' own format; the column's is used without it. */
   valueFormat?: Format | undefined;
-  /** How many colours the slices cycle over (the palette length); the default preset's 8 without it. */
+  /** How many colours (grayscale: gray x pattern looks) the slices cycle over; the default preset's 8 without it. */
   colorCount?: number;
 }
 
