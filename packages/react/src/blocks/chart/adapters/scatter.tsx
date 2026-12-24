@@ -1,9 +1,11 @@
 // The scatter and bubble plot (docs/design/v1/m4.md 3.9): two number axes, one set of points per series. With `size`
 // a point's area comes from `scatterSeries` (radius 4 to 16 px), and the z axis hands that area through as it is.
 import type { ComponentProps } from "react";
-import { CartesianGrid, Scatter, ScatterChart, Symbols, XAxis, ZAxis } from "recharts";
+import { Scatter, ScatterChart, Symbols, XAxis, ZAxis } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
+import { labelledKey, LABEL_HEADROOM, SeriesLabels, showsDataLabels } from "../data-labels.tsx";
+import { gridElement } from "../grid.tsx";
 import { ANIMATION_MS } from "../logic.ts";
 import { Mark, markId, wrapsMarks } from "../mark-layer.tsx";
 import { annotationElements, referenceLineElements, type TextAnchor } from "../marks.tsx";
@@ -70,16 +72,26 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
   const reach = sets.map((set) => REACH[shapeOf(p.series[set.index]!.style.marker)]);
   const pad = bubbles ? Math.max(16, ...reach.map((r) => r.side)) : 6;
   const top = bubbles ? Math.max(16, ...reach.map((r) => r.up)) : 16;
+  const labelled = showsDataLabels(
+    p.options.dataLabels,
+    p.tier,
+    sets.reduce((n, set) => n + set.points.length, 0),
+  );
   return {
     groups: sets.filter((set) => set.points.length > 0).length,
     render: ({ animate, yAxisWidths }) => (
       <ScatterChart
         width={p.width}
         height={p.height}
-        margin={{ top, right: 16, bottom: 0, left: 0 }}
+        margin={{
+          top: labelled ? Math.max(top, LABEL_HEADROOM) : top,
+          right: 16,
+          bottom: 0,
+          left: 0,
+        }}
         accessibilityLayer={false}
       >
-        <CartesianGrid stroke={themeColors.border.color} yAxisId={axisId} />
+        {gridElement(p.options.grid ?? "both", themeColors, axisId)}
         <XAxis
           type="number"
           dataKey="x"
@@ -109,11 +121,12 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
           const series = p.series[set.index]!;
           const { marker: shape } = series.style;
           const marker = shapeOf(shape);
+          const yAxisId = plan.series.find((s) => s.index === set.index)?.axis ?? "primary";
           return (
             <Scatter
-              key={series.key}
+              key={labelledKey(series.key, labelled, animate)}
               name={series.label}
-              yAxisId={plan.series.find((s) => s.index === set.index)?.axis ?? "primary"}
+              yAxisId={yAxisId}
               data={set.points}
               dataKey="y"
               fill={series.style.patternId ? `url(#${series.style.patternId})` : series.color}
@@ -143,7 +156,20 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
                 : {})}
               isAnimationActive={animate}
               animationDuration={ANIMATION_MS}
-            />
+            >
+              {labelled && (
+                <SeriesLabels
+                  kind="scatter"
+                  stacked={false}
+                  field="y"
+                  rows={set.points}
+                  format={series.format}
+                  yAxisId={yAxisId}
+                  width={p.width}
+                  colors={themeColors}
+                />
+              )}
+            </Scatter>
           );
         })}
         {referenceLineElements(marks.referenceLines, {

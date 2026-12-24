@@ -1,0 +1,389 @@
+// `dataLabels`, `legend` and `grid` as the Renderer and the built-in adapter draw them (docs/design/v1/m7.md 3.2):
+// real Recharts SVG in the fake DOM.
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { act } from "react";
+import type { Root } from "react-dom/client";
+import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
+import type { DistillRendererProps } from "../src/types.ts";
+import { tick } from "./data-helpers.ts";
+import { FakeElement, installFakeDom, type FakeDom } from "./fake-dom.ts";
+
+let dom: FakeDom;
+let createRoot: typeof import("react-dom/client").createRoot;
+const roots: Root[] = [];
+const STUBS = ["offsetWidth", "getClientRects", "getElementsByClassName", "getRootNode"];
+
+beforeAll(async () => {
+  dom = installFakeDom();
+  Object.defineProperties(FakeElement.prototype, {
+    offsetWidth: {
+      configurable: true,
+      get(this: FakeElement) {
+        return this.box.width;
+      },
+    },
+    getClientRects: { configurable: true, value: () => [] },
+    // Recharts' axes look up their ticks
+    getElementsByClassName: { configurable: true, value: () => [] },
+    // the mark layer listens outside its own box
+    getRootNode: {
+      configurable: true,
+      value(this: FakeElement) {
+        return this.ownerDocument;
+      },
+    },
+  });
+  Object.assign(globalThis.ResizeObserver.prototype, { unobserve() {} });
+  createRoot = (await import("react-dom/client")).createRoot;
+});
+afterAll(() => {
+  for (const key of STUBS) Reflect.deleteProperty(FakeElement.prototype, key);
+  dom.restore();
+});
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => root.unmount());
+});
+
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await tick(32);
+  });
+
+async function mount(props: DistillRendererProps) {
+  const element = dom.document.createElement("div");
+  dom.document.body.appendChild(element);
+  const root = createRoot(element as unknown as Element);
+  roots.push(root);
+  await act(async () => {
+    root.render(<DistillRenderer {...props} />);
+    await tick(32);
+  });
+  await settle();
+  return element;
+}
+
+const WIDE = { width: 900, height: 240 };
+const NARROW = { width: 360, height: 240 };
+
+const FIELDS = ["a", "b", "c"];
+type Row = Record<string, unknown>;
+const ROWS: Row[] = [
+  { region: "East", a: 1000, b: 800, c: 300 },
+  { region: "West", a: 1100, b: 700, c: 320 },
+  { region: "North", a: 1200, b: 600, c: 340 },
+];
+
+interface Options {
+  rows?: Row[];
+  title?: string | null;
+  box?: { width: number; height: number };
+}
+
+const documentOf = (
+  chartType: string,
+  props: Record<string, unknown>,
+  { rows = ROWS, title = "Sales" }: Options,
+) => ({
+  version: "1",
+  meta: { title: "Decorations", locale: "en-US" },
+  datasets: {
+    d: {
+      type: "inline",
+      columns: [
+        { key: "region", label: "Region", type: "string" },
+        ...FIELDS.map((key) => ({
+          key,
+          label: key.toUpperCase(),
+          type: "number",
+          format: { style: "currency", currency: "USD", maximumFractionDigits: 0 },
+        })),
+      ],
+      rows,
+    },
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      {
+        id: "c",
+        type: "chart",
+        ...(title === null ? {} : { title }),
+        dataset: "d",
+        props: { chartType, x: "region", series: FIELDS.map((field) => ({ field })), ...props },
+      },
+    ],
+  },
+});
+
+const draw = (
+  chartType: string,
+  props: Record<string, unknown> = {},
+  options: Options = {},
+  renderer: Partial<DistillRendererProps> = {},
+) => {
+  dom.resize(options.box?.width ?? WIDE.width, options.box?.height ?? WIDE.height);
+  return mount({ document: documentOf(chartType, props, options), ...renderer });
+};
+
+const tag = (el: FakeElement) => el.tagName.toLowerCase();
+const hasClass = (el: FakeElement, name: string) =>
+  (el.getAttribute("class") ?? "").split(" ").includes(name);
+const labels = (el: FakeElement) => el.find((e) => e.hasAttribute("data-distill-data-label"));
+const texts = (el: FakeElement) => labels(el).map((e) => e.textContent);
+const gridLines = (el: FakeElement, direction: "horizontal" | "vertical") =>
+  el
+    .find((e) => hasClass(e, `recharts-cartesian-grid-${direction}`))
+    .flatMap((g) => g.find((e) => tag(e) === "line")).length;
+const legendItems = (el: FakeElement) =>
+  el.find(
+    (e) =>
+      e.hasAttribute("data-distill-legend-item") || e.hasAttribute("data-distill-legend-entry"),
+  );
+const isFigure = (e: FakeElement) =>
+  (e.getAttribute("role") === "img" || e.getAttribute("role") === "group") &&
+  e.getAttribute("aria-label") !== null &&
+  e.getAttribute("dir") === "ltr";
+/** Legend items and the plot's figure, in document order. */
+const order = (el: FakeElement) =>
+  el
+    .find((e) => e.hasAttribute("data-distill-legend-item") || isFigure(e))
+    .map((e) => (isFigure(e) ? "figure" : "legend"))
+    .filter((v, i, all) => v !== all[i - 1]);
+const figureName = (el: FakeElement) => el.find(isFigure)[0]?.getAttribute("aria-label");
+
+const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+const ALL = ROWS.flatMap((r) => FIELDS.map((f) => money(r[f] as number))).sort();
+
+describe("legend", () => {
+  test.each([
+    ["top", WIDE, ["legend", "figure"]],
+    ["top", NARROW, ["legend", "figure"]],
+    ["bottom", WIDE, ["figure", "legend"]],
+    ["bottom", NARROW, ["figure", "legend"]],
+    ["auto", WIDE, ["legend", "figure"]],
+    ["auto", NARROW, ["figure", "legend"]],
+  ] as const)("%s at %o", async (legend, box, expected) => {
+    expect(order(await draw("bar", { legend }, { box }))).toEqual([...expected]);
+  });
+
+  test("top and bottom do not give a single series a legend", async () => {
+    const el = await draw("bar", { legend: "top", series: [{ field: "a" }] });
+    expect(legendItems(el)).toHaveLength(0);
+  });
+
+  test("none: no legend, hiddenSeries is ignored, the name ends with the series", async () => {
+    const el = await draw(
+      "bar",
+      { legend: "none", alt: "Sales by region." },
+      {},
+      { defaultState: { hiddenSeries: { c: ["a", "b", "c"] } } },
+    );
+    expect(legendItems(el)).toHaveLength(0);
+    expect(el.find((e) => hasClass(e, "recharts-bar"))).toHaveLength(3);
+    expect(figureName(el)).toBe("Sales by region. (A, B, C)");
+  });
+
+  test("none: the automatic name lists the series once", async () => {
+    const name = figureName(await draw("bar", { legend: "none" }))!;
+    expect(name.split("A, B, C")).toHaveLength(2);
+  });
+
+  test("none in print: the title is followed by the series", async () => {
+    const el = await draw("bar", { legend: "none" }, {}, { target: "print" });
+    expect(legendItems(el)).toHaveLength(0);
+    expect(figureName(el)).toBe("Sales (A, B, C)");
+  });
+});
+
+describe("grid", () => {
+  const series = [{ field: "b" }];
+  const OWN: Record<string, Record<string, unknown>> = {
+    waterfall: { series },
+    scatter: { x: "a", series },
+  };
+  test.each([
+    ["line", undefined, [true, false]],
+    ["bar", "horizontal", [true, false]],
+    ["bar", "both", [true, true]],
+    ["bar", "none", [false, false]],
+    ["line", "both", [true, true]],
+    ["area", "none", [false, false]],
+    ["waterfall", undefined, [true, false]],
+    ["waterfall", "both", [true, true]],
+    ["waterfall", "none", [false, false]],
+    ["scatter", undefined, [true, true]],
+    ["scatter", "both", [true, true]],
+    ["scatter", "horizontal", [true, false]],
+    ["scatter", "none", [false, false]],
+  ] as const)("%s %s", async (chartType, grid, expected) => {
+    const el = await draw(chartType, { ...OWN[chartType], ...(grid ? { grid } : {}) });
+    expect([gridLines(el, "horizontal") > 0, gridLines(el, "vertical") > 0]).toEqual([...expected]);
+  });
+});
+
+describe("dataLabels", () => {
+  test("off by default", async () => {
+    expect(texts(await draw("bar"))).toEqual([]);
+  });
+
+  test.each(["bar", "line", "area"])("%s: each value in its format, aria-hidden", async (type) => {
+    const el = await draw(type, { dataLabels: true });
+    expect(texts(el).sort()).toEqual(ALL);
+    expect(labels(el).every((e) => e.getAttribute("aria-hidden") === "true")).toBe(true);
+  });
+
+  test("the series format wins over the column's", async () => {
+    const el = await draw("bar", {
+      dataLabels: true,
+      series: [{ field: "a", format: { maximumFractionDigits: 1, minimumFractionDigits: 1 } }],
+    });
+    expect(texts(el)).toEqual(["1,000.0", "1,100.0", "1,200.0"]);
+  });
+
+  test.each(["bar", "line", "area"])("stacked %s: own values, no total", async (type) => {
+    const el = await draw(type, { dataLabels: true, stacked: true });
+    expect(texts(el).sort()).toEqual(ALL);
+  });
+
+  test("a stacked segment under 14px high is left unlabelled", async () => {
+    const rows = [{ region: "East", a: 1000, b: 10, c: 500 }];
+    const el = await draw("bar", { dataLabels: true, stacked: true }, { rows });
+    expect(texts(el).sort()).toEqual([money(1000), money(500)].sort());
+  });
+
+  test("bars under 14px wide are left unlabelled", async () => {
+    const rows = Array.from({ length: 24 }, (_, i) => ({ region: `r${i}`, a: 5, b: 6, c: 7 }));
+    const el = await draw("bar", { dataLabels: true }, { rows, box: { width: 640, height: 240 } });
+    expect(el.find((e) => hasClass(e, "recharts-bar"))).toHaveLength(3);
+    expect(texts(el)).toEqual([]);
+  });
+
+  test("a hidden series has no labels", async () => {
+    const el = await draw(
+      "bar",
+      { dataLabels: true },
+      {},
+      { defaultState: { hiddenSeries: { c: ["b", "c"] } } },
+    );
+    expect(texts(el)).toEqual([money(1000), money(1100), money(1200)]);
+  });
+
+  test("narrow: kept at 12 marks, omitted above", async () => {
+    const four = [...ROWS, { region: "South", a: 1, b: 2, c: 3 }];
+    const five = [...four, { region: "Online", a: 1, b: 2, c: 3 }];
+    const options = (rows: Row[]) => ({ rows, box: NARROW });
+    expect(texts(await draw("line", { dataLabels: true }, options(four)))).toHaveLength(12);
+    expect(texts(await draw("line", { dataLabels: true }, options(five)))).toEqual([]);
+  });
+
+  test.each(["line", "area"])("%s over one row: a label per value, none without", async (type) => {
+    const rows = [{ region: "East", a: 1000, b: null, c: 300 }];
+    const el = await draw(type, { dataLabels: true }, { rows });
+    expect(texts(el).sort()).toEqual([money(1000), money(300)].sort());
+  });
+
+  test("combo: every kind is labelled", async () => {
+    const el = await draw("bar", {
+      dataLabels: true,
+      series: [
+        { field: "a", type: "bar" },
+        { field: "b", type: "line" },
+        { field: "c", type: "area" },
+      ],
+    });
+    expect(texts(el).sort()).toEqual(ALL);
+  });
+
+  test("a negative bar is labelled inside the figure", async () => {
+    const rows = [{ region: "East", a: -50, b: 100, c: -100 }];
+    const el = await draw("bar", { dataLabels: true }, { rows });
+    expect(texts(el)).toHaveLength(3);
+    for (const label of labels(el)) {
+      const y = Number(label.getAttribute("y"));
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(WIDE.height);
+    }
+  });
+
+  test("labels stay inside the figure at the sides and the top", async () => {
+    const rows = ROWS.map((r) => ({ ...r, a: 123456789, b: 1, c: 2 }));
+    const el = await draw("line", { dataLabels: true }, { rows, box: NARROW });
+    expect(labels(el)).toHaveLength(9);
+    for (const label of labels(el)) {
+      const x = Number(label.getAttribute("x"));
+      const half = (label.textContent.length * 11 * 0.5) / 2;
+      expect(x - half).toBeGreaterThanOrEqual(0);
+      expect(x + half).toBeLessThanOrEqual(NARROW.width);
+      // the y is the text's baseline: room for the digits above it
+      expect(Number(label.getAttribute("y"))).toBeGreaterThanOrEqual(9);
+    }
+  });
+
+  test("scatter: the y value of each point", async () => {
+    const el = await draw("scatter", { dataLabels: true, x: "a", series: [{ field: "b" }] });
+    expect(texts(el).sort()).toEqual([money(600), money(700), money(800)]);
+  });
+
+  test.each(["pie", "donut"])("%s: each value outside its slice", async (type) => {
+    const el = await draw(type, { dataLabels: true, series: [{ field: "a" }] });
+    expect(texts(el)).toEqual([money(1000), money(1100), money(1200)]);
+    const sector = el.find((e) => hasClass(e, "recharts-sector"))[0]!;
+    const radius = Number(/A ([\d.]+)/.exec(sector.getAttribute("d")!)![1]);
+    for (const label of labels(el)) {
+      const dx = Number(label.getAttribute("x")) - WIDE.width / 2;
+      const dy = Number(label.getAttribute("y")) - WIDE.height / 2;
+      expect(Math.hypot(dx, dy)).toBeGreaterThan(radius);
+      expect(Math.abs(dy)).toBeLessThan(WIDE.height / 2);
+    }
+  });
+
+  test("pie: a slice under 14px along its rim is left unlabelled", async () => {
+    const rows = [
+      { region: "East", a: 1000 },
+      { region: "West", a: 5 },
+      { region: "North", a: 900 },
+    ];
+    const el = await draw("pie", { dataLabels: true, series: [{ field: "a" }] }, { rows });
+    expect(texts(el)).toEqual([money(1000), money(900)]);
+  });
+
+  test.each(["waterfall", "funnel", "heatmap"])(
+    "%s writes its values once, with and without",
+    async (type) => {
+      const own = {
+        series: [{ field: "a" }],
+        ...(type === "heatmap" ? { y: "region" } : {}),
+      };
+      const written = async (dataLabels: boolean) => {
+        const el = await draw(type, { ...own, dataLabels });
+        return el.find((e) => tag(e) === "text").map((e) => e.textContent);
+      };
+      const off = await written(false);
+      expect(off.join(" ")).toContain("$");
+      expect(await written(true)).toEqual(off);
+    },
+  );
+});
+
+// The report's print size is computed, not measured: no decoration may change it.
+describe("report print", () => {
+  const plotSize = async (props: Record<string, unknown>) => {
+    const el = await draw("bar", props, {}, { target: "print" });
+    const svg = el.find((e) => hasClass(e, "recharts-surface"))[0];
+    return [svg?.getAttribute("width"), svg?.getAttribute("height")];
+  };
+
+  test.each([
+    { legend: "auto" },
+    { legend: "top" },
+    { legend: "bottom" },
+    { legend: "none" },
+    { dataLabels: true },
+  ])("the plot keeps its size with %o", async (props) => {
+    const plain = await plotSize({});
+    expect(Number(plain[1])).toBeGreaterThan(0);
+    expect(await plotSize(props)).toEqual(plain);
+  });
+});

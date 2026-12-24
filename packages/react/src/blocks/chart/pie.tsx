@@ -1,9 +1,11 @@
 // The pie / donut drawing of the Recharts adapter (m3.md 3.10): one sector per drawn slice and a tooltip with the
 // category, the value and the percent. The percent is only what `percentField` holds (R1).
+// With `dataLabels` each slice's value is written outside it (data-labels.tsx).
 import type { ComponentProps, Key } from "react";
 import { Pie, PieChart, type PieSectorShapeProps, Sector, Tooltip } from "recharts";
 import type { Tier } from "../../types.ts";
 import type { ChartSlice, ChartThemeColors } from "./adapter.ts";
+import { labelledKey, sliceLabels } from "./data-labels.tsx";
 import { ANIMATION_MS } from "./logic.ts";
 import { Mark } from "./mark-layer.tsx";
 import { pieTooltipLines } from "./pie-logic.ts";
@@ -43,6 +45,8 @@ export function PieDrawing(p: {
   size: { width: number; height: number };
   printed: boolean;
   themeColors: ChartThemeColors;
+  /** `dataLabels`: the pie is drawn smaller, with each value outside its slice. */
+  labelled: boolean;
   /** The column of the slices' values. */
   field: string | undefined;
   /** The slices are marks (`mark-layer.tsx`). */
@@ -79,13 +83,14 @@ export function PieDrawing(p: {
         />
       )}
       <Pie
+        key={labelledKey("pie", p.labelled, p.animate)}
         data={data}
         dataKey="value"
         nameKey="label"
         cx="50%"
         cy="50%"
         innerRadius={p.chartType === "donut" ? "55%" : 0}
-        outerRadius="85%"
+        outerRadius={p.labelled ? "70%" : "85%"}
         startAngle={90}
         endAngle={-270}
         stroke={p.themeColors.card.color}
@@ -114,7 +119,9 @@ export function PieDrawing(p: {
               },
             }
           : {})}
-      />
+      >
+        {p.labelled && sliceLabels(p.size.width, p.themeColors)}
+      </Pie>
     </PieChart>
   );
 }

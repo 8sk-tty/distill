@@ -6,7 +6,6 @@
 import {
   Bar,
   BarChart,
-  CartesianGrid,
   DefaultZIndexes,
   usePlotArea,
   useXAxisScale,
@@ -17,6 +16,7 @@ import {
 import type { Row } from "@8sk-tty/distill-schema";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
+import { gridElement } from "../grid.tsx";
 import { ANIMATION_MS } from "../logic.ts";
 import { hitBox, Mark } from "../mark-layer.tsx";
 import {
@@ -242,7 +242,7 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
         }}
         accessibilityLayer={false}
       >
-        <CartesianGrid vertical={false} stroke={themeColors.border.color} yAxisId={axisId} />
+        {gridElement(p.options.grid ?? "horizontal", themeColors, axisId)}
         <XAxis
           dataKey="at"
           tick={printed ? printTick(p.width) : { fill: themeColors.mutedFg.color, fontSize: 12 }}

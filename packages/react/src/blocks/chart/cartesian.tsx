@@ -1,13 +1,13 @@
 // The bar / line / area drawing of the Recharts adapter: axes, grid, one Recharts series per planned series, the tooltip
 // from `tooltip.tsx`, reference lines and annotation marks. It only renders the plan of `plan.ts` (which chart class,
 // which axes, which series stack) and the marks it is given: the rules are there.
+// The grid lines are grid.tsx's and the value labels data-labels.tsx's.
 import type { Format, Row } from "@8sk-tty/distill-schema";
 import {
   Area,
   AreaChart,
   Bar,
   BarChart,
-  CartesianGrid,
   ComposedChart,
   Line,
   LineChart,
@@ -18,7 +18,15 @@ import {
 } from "recharts";
 import type { ComponentProps } from "react";
 import type { Tier } from "../../types.ts";
-import type { ChartAdapterProps, ChartMarks, ResolvedField, ResolvedSeries } from "./adapter.ts";
+import type {
+  ChartAdapterProps,
+  ChartMarks,
+  ChartOptions,
+  ResolvedField,
+  ResolvedSeries,
+} from "./adapter.ts";
+import { labelledKey, LABEL_HEADROOM, SeriesLabels, showsDataLabels } from "./data-labels.tsx";
+import { gridElement } from "./grid.tsx";
 import { printTick } from "./print-tick.tsx";
 import {
   ANIMATION_MS,
@@ -47,6 +55,9 @@ export interface CartesianPlotProps {
   axisFormat: ChartAdapterProps["axisFormat"];
   formatNumber: ChartAdapterProps["formatNumber"];
   themeColors: ChartAdapterProps["themeColors"];
+  /** `dataLabels` and `grid` as `ChartAdapterProps.options` holds them. */
+  dataLabels: ChartOptions["dataLabels"];
+  grid: ChartOptions["grid"];
   tier: Tier;
   animate: boolean;
   size: { width: number; height: number };
@@ -143,9 +154,15 @@ export function CartesianPlot(p: CartesianPlotProps) {
     return at === 0 ? "start" : at === xValues.length - 1 ? "end" : "middle";
   };
 
+  const labelled = showsDataLabels(
+    p.dataLabels,
+    tier,
+    rows.length * plan.series.filter((s) => !s.hidden).length,
+  );
+
   const chartProps = {
     data: rows,
-    margin: { top: 8, right: 20, bottom: 0, left: 0 },
+    margin: { top: labelled ? LABEL_HEADROOM : 8, right: 20, bottom: 0, left: 0 },
     accessibilityLayer: false,
     width: p.size.width,
     height: p.size.height,
@@ -165,7 +182,7 @@ export function CartesianPlot(p: CartesianPlotProps) {
     const resolved = p.series[s.index];
     const color = resolved?.color;
     const name = resolved?.label;
-    const key = `${s.field}:${s.index}`;
+    const key = labelledKey(`${s.field}:${s.index}`, labelled, animate);
     const field = s.field;
     // The cues besides colour of the palette preset (cues.ts): none in the default preset.
     const { dash, marker, patternId } = resolved?.style ?? {};
@@ -251,6 +268,18 @@ export function CartesianPlot(p: CartesianPlotProps) {
             .slice(0, plan.series.indexOf(s))
             .filter((o) => !o.hidden && o.kind === "bar" && o.stackId === s.stackId)
             .map((o) => Number((row as Record<string, unknown>)[o.field]) || 0);
+    const labels = labelled && resolved !== undefined && (
+      <SeriesLabels
+        kind={s.kind}
+        stacked={s.stackId !== undefined || s.dataKey !== s.field}
+        field={field}
+        rows={rows}
+        format={resolved.format}
+        yAxisId={s.axis}
+        width={p.size.width}
+        colors={themeColors}
+      />
+    );
     if (s.kind === "bar")
       return (
         <Bar
@@ -283,7 +312,9 @@ export function CartesianPlot(p: CartesianPlotProps) {
               }
             : {})}
           {...common}
-        />
+        >
+          {labels}
+        </Bar>
       );
     if (s.kind === "line")
       return (
@@ -299,7 +330,9 @@ export function CartesianPlot(p: CartesianPlotProps) {
           dot={markDot ?? plainDot}
           activeDot={activeDot}
           {...common}
-        />
+        >
+          {labels}
+        </Line>
       );
     return (
       <Area
@@ -317,17 +350,14 @@ export function CartesianPlot(p: CartesianPlotProps) {
         {...(areaDot ? { dot: areaDot } : {})}
         activeDot={activeDot}
         {...common}
-      />
+      >
+        {labels}
+      </Area>
     );
   });
 
   const children = [
-    <CartesianGrid
-      key="grid"
-      vertical={false}
-      stroke={themeColors.border.color}
-      yAxisId={plan.axes.primary ? "primary" : "secondary"}
-    />,
+    gridElement(p.grid ?? "horizontal", themeColors, plan.axes.primary ? "primary" : "secondary"),
     <XAxis
       key="x"
       dataKey={X_KEY}

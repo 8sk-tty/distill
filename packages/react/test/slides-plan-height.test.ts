@@ -23,6 +23,22 @@ describe("computed heights", () => {
     expect(heightOf(chart)).toBe(320);
   });
 
+  test.each([
+    { legend: "auto" },
+    { legend: "top" },
+    { legend: "bottom" },
+    { legend: "none" },
+    { dataLabels: true },
+  ])("a chart is 320 with %o: legend and labels are drawn inside the card", (options) => {
+    const chart = {
+      id: "c",
+      type: "chart",
+      dataset: "d",
+      props: { chartType: "bar", x: "n", series: [{ field: "n" }], ...options },
+    };
+    expect(heightOf(chart)).toBe(320);
+  });
+
   test("text wraps by code points: surrogate pairs and full-width count once", () => {
     for (const char of ["a", "あ", "𠮷", "😀"]) {
       expect(heightOf(md("m", {}, char.repeat(perLine)))).toBe(34 + 26);
