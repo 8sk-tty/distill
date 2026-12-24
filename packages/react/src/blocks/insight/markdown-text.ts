@@ -2,7 +2,12 @@
  * The text helper of the insight's `format: "markdown"` (m3.md 3.13): the one-line label of the dashboard
  * toggle button. It makes no HTML, only a string that is shown as React text. (The summary itself is drawn
  * by the shared markdown part, `MarkdownContent` with the `headingsAsBold` variant.)
+ *
+ * The work is bounded (m9.md 3.5): only the first 20,000 code points are read, and no pattern or loop
+ * here may be quadratic on them. So headings, links and tags are scanned by hand where the obvious
+ * regular expression backtracks.
  */
+import { withinLength } from "../markdown/limits.ts";
 
 // What is taken out of the text while the markers go, and put back at the end: a code span (its markers and
 // escapes mean nothing inside it) and a backslash escape ("5\*" is a literal star, not the start of an
@@ -17,9 +22,11 @@ const ESCAPE = /\\([!-/:-@[-`{-~])/g;
 // thematic break (`- - -`). `***`, `___` and `===` are the rest of the rules and underlines.
 const DASH_LINE = /^[ \t]*[-|:][-|: \t]*$/;
 const RULE_LINE = /^ {0,3}(?:([*_])(?:[ \t]*\1){2,}|=+)[ \t]*$/;
-// One level of line-start marker (quote, bullet, number), and an ATX heading with its optional closing `#` run.
-const LINE_MARKER = /^ {0,3}(?:>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)/;
-const ATX = /^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
+// One level of line-start marker (quote, bullet, number; sticky, so markers are read one after another),
+// the opening of an ATX heading, and the start of a tag.
+const LINE_MARKER = / {0,3}(?:>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)/y;
+const HEADING_OPEN = /^ {0,3}#{1,6}(?=[ \t]|$)/;
+const TAG_OPEN = /<\/?[A-Za-z]/g;
 // An opener sits at the start or after a non-word character, a closer before a non-word character or the end,
 // and neither has a space inside against the marker: "2**10" and "snake_case_name" hold no pair.
 const STARS = /(^|[^\w*])(\*{1,3})(?=[^*\s])([^*\n]*?[^*\s])\2(?![\w*])/g;
@@ -48,15 +55,72 @@ function flattenBlocks(lines: string[]): string[] {
   return out;
 }
 
+/** The text of an ATX heading line, without its opening and optional closing `#` run; else the line. */
+function headingText(line: string): string {
+  const open = HEADING_OPEN.exec(line);
+  if (!open) return line;
+  const blank = (index: number): boolean => line[index] === " " || line[index] === "\t";
+  let start = open[0].length;
+  while (blank(start)) start += 1;
+  let end = line.length;
+  while (end > start && blank(end - 1)) end -= 1;
+  let hashes = end;
+  while (hashes > start && line[hashes - 1] === "#") hashes -= 1;
+  // A closing run has a space before it: "# a#" keeps its `#`, and so does a heading that is only `#`.
+  if (hashes < end && hashes > start && blank(hashes - 1)) {
+    end = hashes;
+    while (end > start && blank(end - 1)) end -= 1;
+  }
+  return line.slice(start, end);
+}
+
 /** A line without its quote, bullet and number markers (any depth) and its heading marks. */
 function flattenLine(line: string): string {
-  let text = line;
+  let start = 0;
+  LINE_MARKER.lastIndex = 0;
+  while (LINE_MARKER.test(line)) start = LINE_MARKER.lastIndex;
+  return headingText(line.slice(start));
+}
+
+/**
+ * `[label](target)` (or `![alt](target)`) replaced by its label, as
+ * `/\[([^\]]*)\]\([^)]*\)/g` would, in one pass.
+ */
+function withoutTargets(text: string, open: "[" | "!["): string {
+  let out = "";
+  let done = 0;
+  let from = 0;
   for (;;) {
-    const next = text.replace(LINE_MARKER, "");
-    if (next === text) break;
-    text = next;
+    const start = text.indexOf(open, from);
+    if (start < 0) break;
+    const close = text.indexOf("]", start + open.length);
+    if (close < 0) break;
+    // Every opener before `close` ends its label there too, so none of them can do better.
+    from = close + 1;
+    if (text[from] !== "(") continue;
+    const end = text.indexOf(")", from + 1);
+    if (end < 0) break;
+    out += text.slice(done, start) + text.slice(start + open.length, close);
+    done = from = end + 1;
   }
-  return text.replace(ATX, "$1");
+  return out + text.slice(done);
+}
+
+/** Tags replaced by a space, as `/<\/?[A-Za-z][^>\n]*>/g` would, in one pass. */
+function withoutTags(text: string): string {
+  let out = "";
+  let done = 0;
+  TAG_OPEN.lastIndex = 0;
+  for (let match = TAG_OPEN.exec(text); match; match = TAG_OPEN.exec(text)) {
+    let end = TAG_OPEN.lastIndex;
+    while (end < text.length && text[end] !== ">" && text[end] !== "\n") end += 1;
+    // With no `>` on the line, no later `<` of it has one either: go on after it.
+    TAG_OPEN.lastIndex = end;
+    if (text[end] !== ">") continue;
+    out += `${text.slice(done, match.index)} `;
+    done = TAG_OPEN.lastIndex = end + 1;
+  }
+  return out + text.slice(done);
 }
 
 /** Strip emphasis markers that come in a pair, innermost first (a nested `**a *b* c**` needs two rounds). */
@@ -93,18 +157,20 @@ function withoutEmphasis(text: string): string {
 export function markdownPlainText(source: string): string {
   const kept: string[] = [];
   const keep = (text: string): string => `${MARK}${kept.push(text) - 1};`;
-  const text = source
+  const text = withinLength(source)
     .replaceAll(MARK, "")
     .replace(CODE_SPAN, (_all, _fence: string, code: string) => keep(code.replace(/\s+/g, " ")))
     .replace(ESCAPE, (_all, char: string) => keep(char))
     .replace(/^ {0,3}(?:`{3,}(?![^\n]*`)|~{3,}).*$/gm, " ");
-  const flat = flattenBlocks(text.split(/\r\n|\r|\n/))
+  const lines = flattenBlocks(text.split(/\r\n|\r|\n/))
     .map(flattenLine)
-    .join("\n")
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>/g, "$1")
-    .replace(/<\/?[A-Za-z][^>\n]*>/g, " ");
+    .join("\n");
+  const flat = withoutTags(
+    withoutTargets(withoutTargets(lines, "!["), "[").replace(
+      /<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>/g,
+      "$1",
+    ),
+  );
   const line = withoutEmphasis(flat).replace(/\s+/g, " ").trim();
   return (ONLY_MARKERS.test(line) ? "" : line).replace(
     PLACEHOLDER,
