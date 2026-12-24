@@ -13,6 +13,15 @@ export const HEADER_HEIGHT_PX = MIN_TOUCH_TARGET_PX;
 export function scrollerMaxHeightPx(density: "comfortable" | "compact"): number {
   return HEADER_HEIGHT_PX + SCROLLER_MAX_ROWS * rowHeightPx(density);
 }
+/** The loading skeleton: the header and 5 rows (m8.md 3.1). */
+export function skeletonHeightPx(density: "comfortable" | "compact"): number {
+  return HEADER_HEIGHT_PX + 5 * rowHeightPx(density);
+}
+/**
+ * On a slide (always comfortable): the header and 1 row, the least a table is planned at. The plan of
+ * the failed or empty table stays while it loads again, so the card must not grow past it.
+ */
+export const SLIDE_SKELETON_HEIGHT_PX = HEADER_HEIGHT_PX + rowHeightPx("comfortable");
 /** The same at the comfortable density (the default, and what print assumes). */
 export const SCROLLER_MAX_HEIGHT_PX = HEADER_HEIGHT_PX + SCROLLER_MAX_ROWS * ROW_HEIGHT_PX;
 /** Columns never get narrower than this; the table scrolls horizontally inside the block instead. */

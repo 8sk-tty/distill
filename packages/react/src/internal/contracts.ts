@@ -299,7 +299,7 @@ export interface BlockEnvironment {
   /** Width given by the container; the chart picks `PRINT_CHART.full / half` from it. */
   width: SpanWidth;
   scrollElement: HTMLElement | null | undefined;
-  /** Merged messages (locale + the `messages` prop). */
+  /** Merged messages (locale + the `messages` prop); `empty` is what this block says with no rows. */
   messages: Messages;
   // ----- v0.3 -----
   /** Resolved `dir` of the root. */

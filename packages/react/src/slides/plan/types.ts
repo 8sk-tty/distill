@@ -20,6 +20,8 @@ export interface TableFacts {
   filtered: boolean;
   /** The table has a CSV button over its rows. */
   toolbar?: boolean;
+  /** What a table without rows says, as its block shows it (`emptyText`): up to 200 characters that wrap. */
+  emptyText?: string;
 }
 
 /** One replica of a `repeat`, as `ReplicaProvider` (renderer/replica.tsx) takes it. */

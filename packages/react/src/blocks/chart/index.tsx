@@ -22,6 +22,7 @@ import { useBlockDiagnostic } from "../diagnostic-path.ts";
 import type { BlockComponentProps, RendererDiagnosticCode } from "../../types.ts";
 import { EmptySlot, ErrorSlot, LoadingSlot, RetryPressContext } from "../../ui/block-slots.tsx";
 import { Card, Fallback, Skeleton } from "../../ui/index.tsx";
+import { LoadingStatus } from "../../ui/loading-status.tsx";
 import { focusIsInside, useRetryAnnouncement } from "../../ui/retry-announcement.ts";
 import { presentText } from "../present-text.ts";
 import type {
@@ -741,7 +742,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
     const fallback = (
       <Fallback
         kind={decision.reason === "unsupported" ? "unsupported" : "data-error"}
-        // no title: the Card around it already shows it
+        // no title: the Card around it already shows it; the retry button's name still carries it
+        retryTitle={block.title}
         message={decision.reason === "unsupported" ? messages.unsupportedBlock : messages.error}
         blockId={block.id}
         onRetry={decision.reason === "unsupported" || retry === undefined ? undefined : press}
@@ -761,7 +763,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "empty") {
     body = (
       <EmptySlot>
-        <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.empty}</p>
+        <p className="ds:m-0 ds:text-sm ds:wrap-anywhere ds:text-muted-fg">{messages.empty}</p>
       </EmptySlot>
     );
   } else if (decision.view === "all-hidden") {
@@ -777,7 +779,18 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "loading" || waitingForMotion) {
     const skeleton = <Skeleton height={printSize?.height ?? drawHeight} />;
     // the slot is for a dataset that is loading, not for the frame before the first drawing
-    body = decision.view === "loading" ? <LoadingSlot>{skeleton}</LoadingSlot> : skeleton;
+    body =
+      decision.view === "loading" ? (
+        <LoadingSlot>
+          <LoadingStatus
+            title={block.title}
+            messages={messages}
+            height={printSize?.height ?? drawHeight}
+          />
+        </LoadingSlot>
+      ) : (
+        skeleton
+      );
   } else {
     const placement = legendPlacement(tier, placed);
     const c = cp.centerValue;

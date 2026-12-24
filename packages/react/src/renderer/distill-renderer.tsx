@@ -638,7 +638,11 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       }) + (pagePreview ? "|preview" : "");
     // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.
     const retryLabel = messages.retry;
-    const uiMessages = useMemo(() => ({ retry: retryLabel }), [retryLabel]);
+    const retryBlockLabel = messages.retryBlock;
+    const uiMessages = useMemo(
+      () => ({ retry: retryLabel, retryBlock: retryBlockLabel }),
+      [retryLabel, retryBlockLabel],
+    );
 
     const body =
       ctx && doc ? (

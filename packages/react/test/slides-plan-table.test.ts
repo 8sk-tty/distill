@@ -77,6 +77,24 @@ describe("table height and placement", () => {
     expect(ranges(result)[0]).toMatchObject({ start: 0, end: 0, last: true });
   });
 
+  test("an empty text is planned at its wrapped height, with the message's padding", () => {
+    const short = plan([table("t")], facts(0, { emptyText: "No data" }));
+    // 24px above and under one 20px line.
+    expect(short.slides[0]!.items[0]!.height).toBe(34 + 44 + 48 + 20);
+
+    const emptyText = "該当する注文はありません。".repeat(20).slice(0, 200);
+    const third = { layout: { colSpan: 4 } };
+    const result = plan([table("t", third), md("a", third), md("b", third), md("under")], {
+      heights: { a: 10, b: 10, under: 10 },
+      ...facts(0, { emptyText }),
+    });
+    const item = result.slides[0]!.items[0]!;
+    const lines = Math.ceil(200 / Math.floor((item.width - 34) / 14));
+    expect(lines).toBeGreaterThan(5);
+    expect(item.height).toBe(34 + 44 + 48 + lines * 20);
+    expect(codes(result)).toEqual([]);
+  });
+
   test("a table with no facts (failed) is planned at the fallback height and not split", () => {
     const result = plan([table("t")], { tables: () => undefined });
     expect(result.slides[0]!.items[0]!.height).toBe(240);

@@ -33,20 +33,26 @@ import {
 import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
 import { useFetchedRows } from "../../data/index.tsx";
 import { interpolate } from "../../i18n/index.ts";
-import type { SpanWidth } from "../../internal/contracts.ts";
+import type { Messages, SpanWidth } from "../../internal/contracts.ts";
 import { PAIR_GAP_PX } from "../../internal/geometry.ts";
 import { PrintColumnWidth } from "../../internal/print-width.ts";
 import { SectionReactContext } from "../../internal/section-context.ts";
 import { RenderContext, useRenderContext } from "../../renderer/context.ts";
 import { repeatTruncatedDiagnostic } from "../../renderer/diagnostics.ts";
+import { BlockNotes } from "../../renderer/block-notes.tsx";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
 import { BlockEmptySlot } from "../../renderer/slots.tsx";
+import { emptyText } from "../../ui/empty-text.ts";
 import { SlideScopeContext } from "../../renderer/slide-scope.ts";
 import { slideSpanOf } from "../../slides/table-width.ts";
 import { focusIsInside } from "../../ui/retry-announcement.ts";
 import { ChartColorProbe } from "../chart/color-probe.tsx";
+import { presentText } from "../present-text.ts";
+import { scrollerMaxHeightPx } from "../table/constants.ts";
 import { printWidthPx } from "../table/logic.ts";
 import { Cell } from "./cell.tsx";
+import { displayedColumns } from "../table/logic.ts";
+import { offersCsv } from "../../slides/table-columns.ts";
 
 /** The height of a chart in a replica, on screen and in print (not on slides). */
 const REPLICA_CHART_HEIGHT = 200;
@@ -59,6 +65,14 @@ export function replicaColumns(
   if (target === "print" || tier === "print") return Math.min(columns, 3);
   if (tier === "narrow") return 1;
   return tier === "medium" ? Math.min(columns, 2) : columns;
+}
+
+/** The lines the frame will draw under a replica: the same as `useBlockNotes`, which needs its node. */
+function notesOf(template: { source?: string; footnote?: string }, messages: Messages): ReactNode {
+  const source = presentText(template.source);
+  const footnote = presentText(template.footnote);
+  if (source === undefined && footnote === undefined) return null;
+  return <BlockNotes source={source} footnote={footnote} messages={messages} />;
 }
 
 /** The pending template. It says so when it goes away with the focus inside it. */
@@ -218,6 +232,27 @@ export function Repeat({
   // The note belongs to the whole repeat: of several ranges only the last one says it.
   const last = !range || range[1] >= expansion.replicas.length;
   const seenAt = [...seen];
+  // A table replica of a `ref` dataset loads on its own: its placeholder is as tall as the card the
+  // table is drawn in.
+  const { template } = block.props;
+  const card =
+    template.type === "table" && dataset!.type === "ref"
+      ? {
+          description: template.description,
+          toolbar: offersCsv(
+            ctx.csvExport,
+            template,
+            displayedColumns(
+              template.props?.columns,
+              dataset!.columns,
+              template.props?.sparklines,
+              dataset!.columns,
+            ),
+          ),
+          bodyHeight: scrollerMaxHeightPx(ctx.density),
+          notes: notesOf(template, ctx.messages),
+        }
+      : undefined;
   const cells = replicas.map((replica) => {
     const heading = ctx.formatters.cell(replica.value, column);
     return (
@@ -230,6 +265,7 @@ export function Repeat({
         onSeen={onSeen}
         whole={printing || slides}
         keepTogether={printing}
+        card={card}
       >
         <ReplicaProvider repeat={node} replica={replica} by={by} ids={ids} title={heading}>
           {(template) => renderReplica(template, replicaWidth)}
@@ -284,7 +320,9 @@ export function Repeat({
         <PrintColumnWidth.Provider value={printWidth ?? inherited}>
           {expansion.replicas.length === 0 ? (
             <BlockEmptySlot block={block}>
-              <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{ctx.messages.empty}</p>
+              <p className="ds:m-0 ds:text-sm ds:wrap-anywhere ds:text-muted-fg">
+                {emptyText(block, { document: ctx.document, state: ctx.state }, ctx.messages)}
+              </p>
             </BlockEmptySlot>
           ) : sizing ? (
             <SlideScopeContext.Provider value={sizing}>{grid}</SlideScopeContext.Provider>

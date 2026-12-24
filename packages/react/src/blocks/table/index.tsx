@@ -16,11 +16,13 @@ import type {
   SettleStatus,
   Tier,
 } from "../../types.ts";
-import { Card, Skeleton } from "../../ui/index.tsx";
+import { Card } from "../../ui/index.tsx";
+import { LoadingStatus } from "../../ui/loading-status.tsx";
+import { retryName } from "../../ui/retry-name.ts";
 import { allColumnsOf } from "../../data/columns.ts";
 import { PrintColumnWidth } from "../../internal/print-width.ts";
 import { presentText } from "../present-text.ts";
-import { SCROLL_ELEMENT_GRACE_MS, scrollerMaxHeightPx } from "./constants.ts";
+import { SCROLL_ELEMENT_GRACE_MS, skeletonHeightPx, scrollerMaxHeightPx } from "./constants.ts";
 import {
   printWidthPx,
   awaitsScrollElement,
@@ -44,6 +46,8 @@ import { RetryHandoffContext, TableRoot, type RetryHandoff } from "./settle.tsx"
 import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
+import { useDrawnHeight, type DrawnHeight } from "./drawn-height.tsx";
+import { useReplica } from "../../renderer/replica.tsx";
 import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
 
 type TableProps = NonNullable<TableBlock["props"]>;
@@ -66,6 +70,8 @@ interface ViewProps {
   /** Row density of the block environment (print copies always get comfortable). */
   density?: "comfortable" | "compact";
   reportSettled(status: SettleStatus): void;
+  /** The height of the drawn body, kept while a `ref` table loads again. */
+  drawn?: DrawnHeight;
 }
 
 type SlotProps = ViewProps & { data: DatasetState | undefined };
@@ -111,7 +117,15 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
       width={view.width}
       reportSettled={view.reportSettled}
       resetKey={resetKeyOf(view, data)}
-      loading={<Loading messages={view.messages} density={view.density} />}
+      loading={
+        <Loading
+          title={view.block.title}
+          messages={view.messages}
+          density={view.density}
+          drawnHeight={view.drawn?.height}
+        />
+      }
+      drawn={view.drawn}
       totalRow={view.block.props?.totalRow}
       dataset={view.block.dataset}
       {...rowFeatures(view)}
@@ -202,6 +216,7 @@ export function Table({
     block.props?.sparklines,
     allColumns ?? data?.columns,
   );
+  const drawn = useDrawnHeight();
   const rowCount = useKnownRowCount(block.dataset, data);
   const tableView = tableViewOf(data, tier, target, block.props?.mobile, rowCount, columns.length);
   const view: ViewProps = {
@@ -219,6 +234,7 @@ export function Table({
     width,
     density: env.density,
     reportSettled,
+    drawn,
   };
   let content;
   if (data === undefined) {
@@ -272,22 +288,25 @@ function resetKeyOf(view: ViewProps, data: DatasetState): string {
   });
 }
 
-/** The skeleton stands in for the scroller, so it is as tall as the scroller is at the block's density (print: comfortable). */
 function Loading({
+  title,
   messages,
   density = "comfortable",
+  drawnHeight,
 }: {
+  title: string | undefined;
   messages: Messages;
   density?: "comfortable" | "compact" | undefined;
+  /** What the body measured when it was last drawn: a later load keeps it. */
+  drawnHeight?: number | undefined;
 }) {
+  // A replica loads beside others: it takes the drawn height, so that nothing moves (S21).
+  const inReplica = useReplica() !== undefined;
+  const first = inReplica ? scrollerMaxHeightPx(density) : skeletonHeightPx(density);
+  const height = drawnHeight ?? first;
   return (
     <LoadingSlot>
-      {/* `ds:relative`: the sr-only text is `position: absolute` and must not escape the pane's overflow clip. */}
-      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element */}
-      <div role="status" aria-busy="true" className="ds:relative">
-        <span className="ds:sr-only">{messages.loading}</span>
-        <Skeleton height={scrollerMaxHeightPx(density)} />
-      </div>
+      <LoadingStatus title={title} messages={messages} height={height} />
     </LoadingSlot>
   );
 }
@@ -319,7 +338,7 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
         />
       )}
       {displayState(data) === "loading" && data.complete ? (
-        <Loading messages={messages} />
+        <Loading title={view.block.title} messages={messages} />
       ) : (
         <PrintTable
           data={data}
@@ -376,7 +395,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       messages={messages}
     >
       {waiting ? (
-        <Loading messages={messages} density={view.density} />
+        <Loading title={view.block.title} messages={messages} density={view.density} />
       ) : displayState(data) === "empty" ? (
         <EmptySlot>
           <Message>{messages.empty}</Message>
@@ -443,13 +462,24 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   const state = displayState(data);
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
+  const loading = state === "loading" || waiting;
   let body;
-  if (state === "loading" || waiting) body = <Loading messages={messages} density={view.density} />;
+  if (loading)
+    body = (
+      <Loading
+        title={view.block.title}
+        messages={messages}
+        density={view.density}
+        drawnHeight={view.drawn?.height}
+      />
+    );
   else if (state === "error")
     body = (
       <ErrorSlot retry={data.retry}>
         <Message>{messages.error}</Message>
-        <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
+        <RetryButton onClick={data.retry} label={retryName(view.block.title, messages)}>
+          {messages.retry}
+        </RetryButton>
       </ErrorSlot>
     );
   else if (state === "empty")
@@ -493,6 +523,8 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       width={width}
       reportSettled={reportSettled}
       messages={messages}
+      // Only rows are measured: a skeleton, an error or an empty text would be taken as their height.
+      bodyRef={state === "table" && !waiting ? view.drawn?.ref : undefined}
     >
       {body}
     </TableRoot>

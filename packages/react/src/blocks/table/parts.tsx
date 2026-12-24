@@ -504,14 +504,29 @@ export function Spacer({ height, columnCount }: { height: number; columnCount: n
 // ---------------------------------------------------------------------------------------
 
 export function Message({ children }: { children: ReactNode }) {
-  return <p className="ds:m-0 ds:py-6 ds:text-center ds:text-sm ds:text-muted-fg">{children}</p>;
+  return (
+    // `wrap-anywhere`: an `emptyMessage` may be one long word (a URL, an id).
+    <p className="ds:m-0 ds:py-6 ds:text-center ds:text-sm ds:wrap-anywhere ds:text-muted-fg">
+      {children}
+    </p>
+  );
 }
 
-export function RetryButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+export function RetryButton({
+  onClick,
+  label,
+  children,
+}: {
+  onClick: () => void;
+  /** The accessible name, when the button's text alone does not say what is retried. */
+  label?: string | undefined;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
       data-distill-retry=""
+      aria-label={label}
       onClick={onClick}
       className={`ds:mx-auto ds:block ds:cursor-pointer ds:appearance-none ds:rounded-md ds:border ds:border-solid ds:border-border ds:bg-transparent ds:px-4 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS}`}
       style={{ minHeight: MIN_TOUCH_TARGET_PX }}
