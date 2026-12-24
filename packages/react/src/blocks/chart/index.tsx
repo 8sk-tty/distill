@@ -41,7 +41,7 @@ import { AnnotationList } from "./annotation-list.tsx";
 import { chartAltText } from "./alt.ts";
 import { CentredPlot } from "./centred-plot.tsx";
 import { THEME_COLORS, TONE_COLOR } from "./colors.ts";
-import { markCue, toneCue, type MarkCue, type ToneName } from "./cues.ts";
+import { markCue, sliceLookCount, toneCue, type MarkCue, type ToneName } from "./cues.ts";
 import { drawKey, useDraw } from "./draw.ts";
 import { PatternDefs, type ChartPattern } from "./pattern-defs.tsx";
 import { valueFormat, xFormat } from "./fields.ts";
@@ -227,7 +227,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
           hidden,
           format: stableFormat,
           valueFormat: pieSeries.format,
-          colorCount,
+          // over colour x pattern, so the correction of the pie's ends never repeats a slice's gray and pattern
+          colorCount: sliceLookCount(preset, colorCount),
         })
       : { slices: [], skipped: 0, rowKeys: [] };
   const drawnSlices = pie.slices.filter((sl) => !sl.hidden);
@@ -427,9 +428,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const slices = isPie
     ? pie.slices.map((sl) => {
         const color = seriesColor(sl.colorIndex, colorCount);
-        // the colour the slice really has (the ends of a pie are corrected), on the cycle of its position
-        const index = Math.floor(sl.index / colorCount) * colorCount + sl.colorIndex;
-        return { ...sl, color, style: styleOf(markCue(preset, index, "slice"), color) };
+        return {
+          ...sl,
+          colorIndex: sl.colorIndex % colorCount,
+          color,
+          style: styleOf(markCue(preset, sl.colorIndex, "slice"), color),
+        };
       })
     : undefined;
   const toneColor = (tone: ToneName): string =>

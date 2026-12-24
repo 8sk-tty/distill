@@ -19,7 +19,7 @@ const MARKERS = ["circle", "square", "triangle", "diamond", "cross"] as const;
 const DASHES = [undefined, "6 3", "2 3", "8 3 2 3"];
 const PATTERNS = [undefined, "diagonal", "dots", "grid"] as const;
 
-/** `colorIndex` is the series' index; for a pie slice its `colorIndex`. */
+/** `colorIndex` is the series' index; for a pie slice its index over `sliceLookCount` looks. */
 export function markCue(
   preset: PalettePreset | undefined,
   colorIndex: number,
@@ -38,6 +38,14 @@ export function markCue(
     ...(marker === undefined ? {} : { marker }),
     ...(pattern === undefined ? {} : { pattern }),
   };
+}
+
+/**
+ * How many pie slices in a row look different: each gray comes with each pattern in grayscale, elsewhere the
+ * colours alone.
+ */
+export function sliceLookCount(preset: PalettePreset | undefined, colorCount: number): number {
+  return preset === "grayscale" ? colorCount * PATTERNS.length : colorCount;
 }
 
 /** The waterfall's tones: increase, decrease and total apart without colour (grayscale). */

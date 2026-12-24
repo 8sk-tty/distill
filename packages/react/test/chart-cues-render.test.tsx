@@ -192,6 +192,43 @@ describe("series cues", () => {
   });
 });
 
+describe("grayscale pie: no two drawn slices look the same", () => {
+  const looks = (count: number, hidden: string[]) => {
+    const doc = documentOf(chart("pie", { chartType: "pie" }));
+    doc.datasets.d.rows = Array.from({ length: count }, (_, i) => ({
+      region: `r${i}`,
+      a: 10 + i,
+      b: 1,
+      c: 1,
+      d: 1,
+      e: 1,
+    }));
+    return mount({
+      document: doc,
+      palette: "grayscale",
+      defaultState: { hiddenSeries: { pie: hidden } },
+    }).then(() =>
+      drawOf("pie")
+        .slices!.filter((s) => !s.hidden)
+        .map((s) => `${s.color} ${s.style.patternId ?? "plain"}`),
+    );
+  };
+
+  // the closing seam is corrected over gray x pattern, not over the four grays alone
+  test("7 slices with the first two hidden", async () => {
+    const drawn = await looks(7, ["r0", "r1"]);
+    expect(drawn).toHaveLength(5);
+    expect(new Set(drawn).size).toBe(5);
+  });
+
+  test("17 slices: the last one, back at the first look, does not touch it", async () => {
+    const drawn = await looks(17, []);
+    expect(new Set(drawn.slice(0, 16)).size).toBe(16);
+    expect(drawn[16]).not.toBe(drawn[0]);
+    expect(drawn[16]).not.toBe(drawn[15]);
+  });
+});
+
 describe("printPalette", () => {
   const five = documentOf(chart("bar", { chartType: "bar" }));
 
