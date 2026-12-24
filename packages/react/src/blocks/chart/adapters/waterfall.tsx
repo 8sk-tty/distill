@@ -17,7 +17,7 @@ import type { Row } from "@8sk-tty/distill-schema";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
 import { gridElement } from "../grid.tsx";
-import { ANIMATION_MS } from "../logic.ts";
+import { ANIMATION_MS, categoryPlaces } from "../logic.ts";
 import { hitBox, Mark } from "../mark-layer.tsx";
 import {
   annotationElements,
@@ -94,19 +94,6 @@ function Step({
   );
 }
 
-/**
- * The places of the rows on the category axis, as Recharts lays it out: a row with a null category has none.
- * With a repeated category the axis goes by row instead, so every row, a null one too, has its own place.
- * `values` is what the axis scale takes for each row, `positions` the row's place among the `count` places.
- */
-function categoryPlaces(data: readonly Datum[]) {
-  const named = data.map((d) => d.at).filter((at) => at !== null && at !== undefined);
-  const byRow = new Set(named).size < named.length;
-  const positions = data.map((d, i) => (byRow ? i : named.indexOf(d.at as (typeof named)[number])));
-  const values = data.map((d, i) => (byRow ? i : d.at));
-  return { count: byRow ? data.length : named.length, positions, values };
-}
-
 /** The numbers above the bars and the annotations on them, placed by the two axis scales. */
 function AboveBars({
   p,
@@ -130,7 +117,7 @@ function AboveBars({
   const { themeColors, marks } = p;
   // A label is centred on its bar: wider than the category slot, it would run into the neighbours' (the tooltip
   // still has it).
-  const places = categoryPlaces(data);
+  const places = categoryPlaces(data.map((d) => d.at));
   const slot = plot.width / Math.max(1, places.count);
   const centre = (i: number) =>
     (places.positions[i] ?? -1) < 0
@@ -219,7 +206,7 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
   const onBar = marks.annotations.filter((n) => n.series !== undefined && n.y !== undefined);
   const onCategory = marks.annotations.filter((n) => !onBar.includes(n));
   const anchorOf = (x: string | number): TextAnchor => {
-    const places = categoryPlaces(data);
+    const places = categoryPlaces(data.map((d) => d.at));
     const at = places.positions[data.findIndex((d) => String(d.at) === String(x))] ?? -1;
     if (places.count < 2 || at < 0) return "middle";
     return at === 0 ? "start" : at === places.count - 1 ? "end" : "middle";

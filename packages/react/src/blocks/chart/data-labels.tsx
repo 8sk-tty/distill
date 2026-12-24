@@ -2,10 +2,19 @@
 // running or a stack total. A label is decoration (`aria-hidden`): the values are read from the data table.
 // Cartesian and scatter labels stay inside the plot area, so they never cover the axes' text.
 import type { ReactElement } from "react";
-import { LabelList, type LabelListEntry, usePlotArea, useYAxisScale } from "recharts";
+import {
+  DefaultZIndexes,
+  LabelList,
+  type LabelListEntry,
+  usePlotArea,
+  useXAxisScale,
+  useYAxisScale,
+  ZIndexLayer,
+} from "recharts";
 import type { Tier } from "../../types.ts";
 import type { ChartThemeColors } from "./adapter.ts";
 import { shownWidth } from "./adapters/heatmap-logic.ts";
+import { categoryPlaces, type ChartRow, X_KEY } from "./logic.ts";
 import type { AxisId } from "./plan.ts";
 import { halo, type TextAnchor } from "./marks.tsx";
 
@@ -86,7 +95,67 @@ function LabelText(p: {
   );
 }
 
-/** The labels of one series of a cartesian or scatter plot, as a child of its Bar, Line, Area or Scatter. */
+/** The part of a stacked segment inside the plot: an axis `min` / `max` cuts what lies past it. */
+function visiblePart(
+  from: number,
+  to: number,
+  plot: { y: number; height: number } | undefined,
+): { top: number; height: number } {
+  const top = Math.max(Math.min(from, to), plot?.y ?? -Infinity);
+  const bottom = Math.min(Math.max(from, to), plot ? plot.y + plot.height : Infinity);
+  return { top, height: bottom - top };
+}
+
+/**
+ * The labels of one stacked area, placed by the axis scales, not by a `LabelList`: that skips a point past the axis
+ * `max`, though much of the segment under the point may be seen.
+ */
+export function StackedAreaLabels(p: {
+  field: string;
+  /** The fields of the areas drawn under this one, which Recharts has added up below its segment. */
+  below: readonly string[];
+  rows: readonly ChartRow[];
+  format(value: number): string;
+  yAxisId: AxisId;
+  width: number;
+  colors: ChartThemeColors;
+}): ReactElement | null {
+  const plot = usePlotArea();
+  const xScale = useXAxisScale();
+  const yScale = useYAxisScale(p.yAxisId);
+  if (plot === undefined || xScale === undefined || yScale === undefined) return null;
+  const places = categoryPlaces(p.rows.map((row) => row[X_KEY]));
+  return (
+    <ZIndexLayer zIndex={DefaultZIndexes.label}>
+      {p.rows.map((row, i) => {
+        const value = row[p.field];
+        if (typeof value !== "number" || places.positions[i]! < 0) return null;
+        const base = p.below.reduce((sum, field) => sum + (Number(row[field]) || 0), 0);
+        const x = Number(xScale(places.values[i] as string | number, { position: "middle" }));
+        const part = visiblePart(Number(yScale(base)), Number(yScale(base + value)), plot);
+        if (!Number.isFinite(x) || !(part.height >= MIN_ROOM)) return null;
+        return (
+          <LabelText
+            key={i}
+            text={p.format(value)}
+            x={x}
+            y={part.top + part.height / 2 + 4}
+            anchor="middle"
+            left={plot.x}
+            right={plot.x + plot.width}
+            width={p.width}
+            colors={p.colors}
+          />
+        );
+      })}
+    </ZIndexLayer>
+  );
+}
+
+/**
+ * The labels of one series of a cartesian or scatter plot, as a child of its Bar, Line, Area or Scatter
+ * (a stacked area: `StackedAreaLabels`).
+ */
 export function SeriesLabels(p: {
   kind: "bar" | "line" | "area" | "scatter";
   stacked: boolean;
@@ -106,21 +175,16 @@ export function SeriesLabels(p: {
     const value = (row as Record<string, unknown> | undefined)?.[p.field];
     return typeof value === "number" ? value : undefined;
   };
-  /** The height of a value's own stacked segment, in px, upwards for a positive value. */
+  /** The height in px that a stacked line's own value adds. */
   const segment = (value: number): number => {
-    const from = Number(scale?.(0));
-    const to = Number(scale?.(value));
-    return Number.isFinite(from - to) ? from - to : 0;
+    const height = Math.abs(Number(scale?.(0)) - Number(scale?.(value)));
+    return Number.isFinite(height) ? height : 0;
   };
 
-  /** The part of a stacked segment inside the plot: an axis `min` / `max` cuts what lies past it. */
-  const visible = (box: LabelBox, value: number): { top: number; height: number } => {
+  /** The part of a stacked bar's segment that is seen. */
+  const visible = (box: LabelBox) => {
     const from = box.y ?? 0;
-    // a bar's box is the segment; an area's point is its top (its bottom for a negative value)
-    const to = from + (p.kind === "bar" ? (box.height ?? 0) : segment(value));
-    const top = Math.max(Math.min(from, to), plot?.y ?? -Infinity);
-    const bottom = Math.min(Math.max(from, to), plot ? plot.y + plot.height : Infinity);
-    return { top, height: bottom - top };
+    return visiblePart(from, from + (box.height ?? 0), plot);
   };
 
   return (
@@ -132,9 +196,7 @@ export function SeriesLabels(p: {
         if (p.stacked) {
           // a stacked line has no segment to fill: its label is above the point, as a plain line's
           const room =
-            p.kind === "line" || box === undefined
-              ? Math.abs(segment(value))
-              : visible(box, value).height;
+            p.kind === "line" || box === undefined ? segment(value) : visible(box).height;
           if (room < MIN_ROOM) return undefined;
         }
         if (p.kind === "bar" && Math.abs(box?.width ?? MIN_ROOM) < MIN_ROOM) return undefined;
@@ -147,7 +209,7 @@ export function SeriesLabels(p: {
         }
         let y: number;
         if (p.stacked && p.kind !== "line") {
-          const part = visible(box, valueOf(p.rows[props.index ?? -1]) ?? 0);
+          const part = visible(box);
           y = part.top + part.height / 2 + 4;
         } else if (p.kind === "bar" && (box.height ?? 0) < 0) {
           // a negative bar's y is its end: below it, or inside the bar where that would reach the category names
@@ -157,7 +219,8 @@ export function SeriesLabels(p: {
           const half = (box.height ?? 0) / 2;
           y = box.y + half - half * (p.rise ?? 1) - 4;
         } else {
-          y = box.y - (p.kind === "bar" ? 4 : 8);
+          // a bar past the axis `max` is seen up to the plot's top: its label goes there
+          y = p.kind === "bar" ? Math.max(box.y, plot?.y ?? box.y) - 4 : box.y - 8;
         }
         return (
           <LabelText

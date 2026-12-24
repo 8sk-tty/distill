@@ -288,6 +288,21 @@ export const X_KEY = "__x";
 
 export type ChartRow = Record<string, string | number | boolean | null>;
 
+/**
+ * The places of the rows on the category axis, as Recharts lays it out: a row with a null category has none.
+ * With a repeated category the axis goes by row instead, so every row, a null one too, has its own place.
+ * `values` is what the axis scale takes for each row, `positions` the row's place among the `count` places.
+ */
+export function categoryPlaces<T>(categories: readonly T[]) {
+  const named = categories.filter((at) => at !== null && at !== undefined);
+  const byRow = new Set(named).size < named.length;
+  const positions = categories.map((at, i) =>
+    byRow ? i : named.indexOf(at as (typeof named)[number]),
+  );
+  const values = categories.map((at, i) => (byRow ? i : at));
+  return { count: byRow ? categories.length : named.length, positions, values };
+}
+
 /** Series values must be finite numbers; anything else becomes a gap (`null`). Never sorts or slices. */
 export function toChartRows(
   rows: readonly Row[],

@@ -442,6 +442,59 @@ describe("label placement", () => {
     expect(num(labelOf(el, "$50"), "y")).toBeLessThanOrEqual(plotBottom(el));
   });
 
+  // Recharts skips the label of an area's point past the axis, though most of its segment may be seen.
+  test.each(["bar", "area"])("stacked %s: a segment cut by max keeps its value", async (type) => {
+    const rows = [
+      { region: "East", a: 40, b: 60 },
+      { region: "West", a: 40, b: 60 },
+      { region: "North", a: 90, b: 60 },
+    ];
+    const series = [{ field: "a" }, { field: "b" }];
+    const axes = { primary: { max: 80 } };
+    const el = await draw(type, { dataLabels: true, stacked: true, series, axes }, { rows });
+    // North: a fills the plot, b lies outside it
+    expect(texts(el)).toEqual(["$40", "$40", "$90", "$60", "$60"]);
+    const [a, , , b] = labels(el);
+    // each in the middle of what is seen: 0 to 40 and 40 to 80
+    const height = (label: FakeElement) => plotBottom(el) - (num(label, "y") - 4);
+    expect(height(b!)).toBeCloseTo(3 * height(a!), 0);
+  });
+
+  test("stacked area: a repeated category labels each of its rows", async () => {
+    const rows = [
+      { region: "East", a: 40, b: 60 },
+      { region: "East", a: 50, b: 70 },
+      { region: "North", a: 45, b: null },
+    ];
+    const series = [{ field: "a" }, { field: "b" }];
+    const el = await draw("area", { dataLabels: true, stacked: true, series }, { rows });
+    expect(texts(el)).toEqual(["$40", "$50", "$45", "$60", "$70"]);
+    const xs = labels(el).map((e) => num(e, "x"));
+    expect(new Set(xs.slice(0, 3)).size).toBe(3);
+    expect(xs.slice(3)).toEqual(xs.slice(0, 2));
+  });
+
+  test("the label of a bar cut by max sits at the cut, under a note on its category", async () => {
+    const rows = [
+      { region: "East", a: 60 },
+      { region: "West", a: 100 },
+      { region: "North", a: 80 },
+    ];
+    const el = await draw(
+      "bar",
+      {
+        dataLabels: true,
+        series: [{ field: "a" }],
+        axes: { primary: { max: 80 } },
+        annotations: [{ x: "West", text: "Campaign" }],
+      },
+      { rows },
+    );
+    // North ends at the same height
+    expect(num(labelOf(el, "$100"), "y")).toBeCloseTo(num(labelOf(el, "$80"), "y"), 1);
+    expect(num(noteText(el), "y")).toBeLessThanOrEqual(num(labelOf(el, "$100"), "y") - 12);
+  });
+
   test("a grouped zero is written, a stacked zero and a null are not", async () => {
     const rows = [{ region: "East", a: 10, b: 0, c: null }];
     expect(texts(await draw("bar", { dataLabels: true }, { rows }))).toEqual(["$10", "$0"]);

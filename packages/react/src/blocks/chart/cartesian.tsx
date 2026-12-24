@@ -32,6 +32,7 @@ import {
   NOTE_LABEL_HEADROOM,
   SeriesLabels,
   showsDataLabels,
+  StackedAreaLabels,
 } from "./data-labels.tsx";
 import { gridElement } from "./grid.tsx";
 import { printTick } from "./print-tick.tsx";
@@ -282,26 +283,36 @@ export function CartesianPlot(p: CartesianPlotProps) {
             )
         : undefined;
     const areaDot = markDot ?? loneDot;
-    // the values Recharts has stacked under this series' segment of a row
-    const below = (row: unknown): number[] =>
+    // the series Recharts has stacked under this one, and their values in a row
+    const fieldsBelow =
       s.stackId === undefined
         ? []
         : plan.series
             .slice(0, plan.series.indexOf(s))
-            .filter((o) => !o.hidden && o.kind === "bar" && o.stackId === s.stackId)
-            .map((o) => Number((row as Record<string, unknown>)[o.field]) || 0);
-    const labels = labelled && resolved !== undefined && (
-      <SeriesLabels
-        kind={s.kind}
-        stacked={s.stackId !== undefined || s.dataKey !== s.field}
-        field={field}
-        rows={rows}
-        format={resolved.format}
-        yAxisId={s.axis}
-        width={p.size.width}
-        colors={themeColors}
-      />
-    );
+            .filter((o) => !o.hidden && o.kind === s.kind && o.stackId === s.stackId)
+            .map((o) => o.field);
+    const below = (row: unknown): number[] =>
+      fieldsBelow.map((f) => Number((row as Record<string, unknown>)[f]) || 0);
+    const labelProps = {
+      field,
+      rows,
+      yAxisId: s.axis,
+      width: p.size.width,
+      colors: themeColors,
+    };
+    const labels =
+      labelled &&
+      resolved !== undefined &&
+      (s.kind === "area" && s.stackId !== undefined ? (
+        <StackedAreaLabels {...labelProps} format={resolved.format} below={fieldsBelow} />
+      ) : (
+        <SeriesLabels
+          {...labelProps}
+          format={resolved.format}
+          kind={s.kind}
+          stacked={s.stackId !== undefined || s.dataKey !== s.field}
+        />
+      ));
     if (s.kind === "bar")
       return (
         <Bar
