@@ -2,6 +2,7 @@
 // position kept when the data changes, and the step of PageUp / PageDown.
 import { describe, expect, test } from "bun:test";
 import type { ChartAdapterProps, ResolvedField } from "../src/blocks/chart/adapter.ts";
+import { categoryPlaces } from "../src/blocks/chart/logic.ts";
 import { keptPosition, pageStep, traceUnits } from "../src/blocks/chart/trace.ts";
 
 const num = (v: unknown): string => (typeof v === "number" ? `${v}pt` : String(v));
@@ -160,6 +161,52 @@ describe("funnel: one stage", () => {
   });
 });
 
+describe("funnel: a stage without a category", () => {
+  test("is read without a name, not with a bare separator", () => {
+    expect(texts(props("funnel", [{ x: null, a: 100 }]))).toEqual(["売上: 100pt"]);
+  });
+});
+
+describe("many categories", () => {
+  test("no text is made before it is read", () => {
+    let formatted = 0;
+    const count = (v: unknown): string => {
+      formatted += 1;
+      return String(v);
+    };
+    const rows = Array.from({ length: 1000 }, (_, i) => ({ x: `c${i}`, a: i }));
+    const units = traceUnits(
+      props("line", rows, {
+        x: field("x", "月", count),
+        series: [{ ...series("a", "売上"), format: count }],
+      }),
+      words,
+    );
+    expect(units).toHaveLength(1000);
+    expect(formatted).toBe(0);
+    expect(units[999]!.text).toBe("c999、売上 999");
+    expect(formatted).toBe(2);
+  });
+
+  test("only the row without a category has a value: no unit", () => {
+    const rows = [
+      { x: "a", a: null },
+      { x: null, a: 5 },
+    ];
+    expect(texts(props("line", rows))).toEqual([]);
+  });
+
+  test("the places on the axis cost one look per row", () => {
+    // 50,000 distinct categories: a search per row would be 1.25 billion comparisons, seconds long
+    const categories = Array.from({ length: 50_000 }, (_, i) => `c${i}`);
+    const start = performance.now();
+    const places = categoryPlaces(categories);
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(places.count).toBe(50_000);
+    expect(places.positions[49_999]).toBe(49_999);
+  });
+});
+
 describe("waterfall: one row", () => {
   test("name, increment, cumulative only from the JSON; a row without a value says so", () => {
     const rows = [
@@ -177,6 +224,28 @@ describe("waterfall: one row", () => {
 
   test("no row with a value: no unit", () => {
     expect(texts(props("waterfall", [{ x: "a", a: null }]))).toEqual([]);
+  });
+
+  test("a row without a category has no place on the axis, so no unit", () => {
+    const rows = [
+      { x: "期首", a: 100 },
+      { x: null, a: 20 },
+    ];
+    expect(texts(props("waterfall", rows))).toEqual(["期首、売上: +100"]);
+    expect(texts(props("waterfall", [{ x: null, a: 20 }]))).toEqual([]);
+  });
+
+  test("with a repeated category the axis goes by row: the nameless row is read without a name", () => {
+    const rows = [
+      { x: "入金", a: 100 },
+      { x: null, a: 20 },
+      { x: "入金", a: 5 },
+    ];
+    expect(texts(props("waterfall", rows))).toEqual([
+      "入金、売上: +100",
+      "売上: +20",
+      "入金、売上: +5",
+    ]);
   });
 });
 

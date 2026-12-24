@@ -11,7 +11,8 @@ import { pieTooltipLines } from "./pie-logic.ts";
 export interface TraceUnit {
   /** What makes it the same unit after the data changed; units with one key are told apart by their order. */
   key: string;
-  text: string;
+  /** Categories and heatmap cells make it when it is read: a chart may have many, and most are never traced. */
+  readonly text: string;
   /** Heatmap: where the cell is in the grid, and what its drawing needs to be scrolled to it. */
   cell?: { column: number; row: number; columns: number; axisWidth: number };
 }
@@ -28,21 +29,37 @@ export interface TraceWords {
 
 const isNumber = (v: Cell | undefined): v is number => typeof v === "number" && Number.isFinite(v);
 
+/** One text of the parts; an empty one (a mark without a name) leaves no bare separator. */
+const joined = (parts: readonly string[], words: TraceWords): string =>
+  parts.filter((part) => part !== "").join(words.separator);
+
+/**
+ * Which rows have a place on the category axis: with a repeated category the axis goes by row, a row without one
+ * included (`categoryPlaces`).
+ */
+function placedRows(p: Drawing): (index: number) => boolean {
+  const { positions } = categoryPlaces(p.rows.map((row) => row[p.x.key] ?? null));
+  return (index) => positions[index]! >= 0;
+}
+
 /** Bar, line, area and combo: one category that has a place on the axis, with every visible series. */
 function categoryUnits(p: Drawing, words: TraceWords): TraceUnit[] {
   const shown = p.series.filter((s) => !s.hidden);
-  if (!p.rows.some((row) => shown.some((s) => isNumber(row[s.key])))) return [];
-  const categories = p.rows.map((row) => row[p.x.key] ?? null);
-  // With a repeated category the axis goes by row, a row without one included (`categoryPlaces`).
-  const byRow = categoryPlaces(categories).count === categories.length;
-  return p.rows.flatMap((row, i): TraceUnit[] => {
-    const at = categories[i] ?? null;
-    if (at === null && !byRow) return [];
-    const values = shown.map((s) => {
-      const v = row[s.key];
-      return `${s.label} ${isNumber(v) ? s.format(v) : words.noValue}`;
-    });
-    return [{ key: String(at), text: [p.x.format(at), ...values].join(words.separator) }];
+  const placed = placedRows(p);
+  const rows = p.rows.filter((_, i) => placed(i));
+  if (!rows.some((row) => shown.some((s) => isNumber(row[s.key])))) return [];
+  return rows.map((row) => {
+    const at = row[p.x.key] ?? null;
+    return {
+      key: String(at),
+      get text() {
+        const values = shown.map((s) => {
+          const v = row[s.key];
+          return `${s.label} ${isNumber(v) ? s.format(v) : words.noValue}`;
+        });
+        return joined([p.x.format(at), ...values], words);
+      },
+    };
   });
 }
 
@@ -64,7 +81,7 @@ function scatterUnits(p: Drawing, words: TraceWords): TraceUnit[] {
       const lines = name === undefined ? point.tip : point.tip.slice(1);
       return {
         key: JSON.stringify([series.key, name ?? i]),
-        text: [...(name === undefined ? [] : [name]), series.label, ...lines].join(words.separator),
+        text: joined([name ?? "", series.label, ...lines], words),
       };
     });
   });
@@ -82,14 +99,19 @@ function heatmapUnits(p: Drawing, words: TraceWords): TraceUnit[] {
   return grid.cells
     .map((cell) => ({
       key: JSON.stringify([cell.x, cell.y]),
-      text: heatmapTip(
-        { label: p.x.label, text: p.x.format(cell.x) },
-        { label: y.label, text: y.format(cell.y) },
-        {
-          label: series.label,
-          text: cell.value === null ? words.noValue : series.format(cell.value),
-        },
-      ).join(words.separator),
+      get text() {
+        return joined(
+          heatmapTip(
+            { label: p.x.label, text: p.x.format(cell.x) },
+            { label: y.label, text: y.format(cell.y) },
+            {
+              label: series.label,
+              text: cell.value === null ? words.noValue : series.format(cell.value),
+            },
+          ),
+          words,
+        );
+      },
       cell: {
         column: columns.get(cell.x) ?? 0,
         row: lines.get(cell.y) ?? 0,
@@ -103,6 +125,7 @@ function heatmapUnits(p: Drawing, words: TraceWords): TraceUnit[] {
 function waterfallUnits(p: Drawing, words: TraceWords): TraceUnit[] {
   const series = p.series[0];
   if (series === undefined) return [];
+  const placed = placedRows(p);
   const bars = waterfallBars({
     rows: p.rows,
     x: p.x,
@@ -110,12 +133,12 @@ function waterfallUnits(p: Drawing, words: TraceWords): TraceUnit[] {
     totalFlag: p.extra["totalFlag"],
     cumulative: p.extra["cumulative"],
     formatNumber: p.formatNumber,
-  });
+  }).filter((_, i) => placed(i));
   if (bars.every((bar) => bar.valueText === undefined)) return [];
   return bars.map((bar) => {
     const [name = "", ...rest] = bar.tip;
     const missing = bar.valueText === undefined ? [`${series.label}: ${words.noValue}`] : [];
-    return { key: bar.name, text: [name, ...missing, ...rest].join(words.separator) };
+    return { key: bar.name, text: joined([name, ...missing, ...rest], words) };
   });
 }
 
@@ -128,7 +151,7 @@ export function traceUnits(p: Drawing, words: TraceWords): TraceUnit[] {
         .filter((slice) => !slice.hidden)
         .map((slice) => ({
           key: slice.label,
-          text: pieTooltipLines(slice).join(words.separator),
+          text: joined(pieTooltipLines(slice), words),
         }));
     case "scatter":
       return scatterUnits(p, words);
@@ -144,7 +167,7 @@ export function traceUnits(p: Drawing, words: TraceWords): TraceUnit[] {
         x: p.x,
         series,
         conversion: p.extra["conversion"],
-      }).map((stage) => ({ key: stage.name, text: stage.tip.join(words.separator) }));
+      }).map((stage) => ({ key: stage.name, text: joined(stage.tip, words) }));
     }
     default:
       return categoryUnits(p, words);

@@ -364,7 +364,12 @@ function analyze(src: string): Analysis {
           v.push(`${prop} declared outside .ds-root: ${parentSelectors.join(", ")}`);
         }
         if (prop.startsWith("--distill-")) v.push(`${prop} must only be read, never declared`);
-        if (prop.startsWith("--tw-") && !parentSelectors.every((s) => /\.ds\\:/.test(s))) {
+        // A ds: utility, or the elements that carry one: never a host's element inside a slot, whose own Tailwind
+        // reads the same names.
+        if (
+          prop.startsWith("--tw-") &&
+          !parentSelectors.every((s) => /\.ds\\:|^\.ds-root \[class\*="?ds(\\)?:"?\]$/.test(s))
+        ) {
           v.push(`${prop} declared outside a ds: utility: ${parentSelectors.join(", ")}`);
         }
       }
@@ -571,6 +576,14 @@ describe("dist/styles.css isolation (ADR 0003)", () => {
     expect(bad).toContain("--distill-bg must only be read");
     expect(bad).toContain("@property --tw-unknown is not in the allow-list");
     expect(bad).toContain("rule outside @layer distill: @layer base");
+  });
+
+  test("the analyzer rejects a --tw-* that could reach a host's element", () => {
+    const of = (selector: string) =>
+      analyze(`@layer distill{${selector}{--tw-border-style:solid}}`).violations;
+    for (const selector of [".ds-root", ".ds-root *", ".ds-root [class]", '[class*="ds:"]'])
+      expect(of(selector).join()).toContain("--tw-border-style declared outside a ds: utility");
+    expect(of('.ds-root [class*="ds:"]')).toEqual([]);
   });
 
   test("analyzer self-test: preflight rules AFTER the @layer properties block are still flagged", () => {

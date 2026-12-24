@@ -14,6 +14,14 @@
 
 /* Reset-ish basics, only for the root element and its descendants (no preflight). */
 @layer distill.base {
+  /* Tailwind keeps the initial line style of `outline-2` and `border` in an `@property`, which has no effect in a shadow
+     root's stylesheet: without this no focus ring is drawn there. Only on Distill's own elements, so that a host's
+     Tailwind classes inside a slot keep theirs; the utilities come in a later layer and win. */
+  .ds-root [class*="ds:"] {
+    --tw-outline-style: solid;
+    --tw-border-style: solid;
+  }
+
   /* Axis and value labels line up like the other numbers (docs/design/v1/m8.md 3.3). */
   .ds-root [data-distill-chart-plot] svg text {
     font-variant-numeric: tabular-nums;
