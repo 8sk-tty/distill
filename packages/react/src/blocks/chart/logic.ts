@@ -388,11 +388,14 @@ const GROUP_SELECTOR: Record<PaintedChartType, string> = {
   waterfall: "g.recharts-bar",
   scatter: "g.recharts-scatter",
 };
+// Recharts draws no curve and no area over a single row, only the dots.
+const LINE_SHAPES = ".recharts-line-curve, .recharts-line-dots";
+const AREA_SHAPES = ".recharts-area-area, .recharts-area-dots";
 const SHAPE_SELECTOR: Record<PaintedChartType, string> = {
-  composed: ".recharts-bar-rectangle, .recharts-line-curve, .recharts-area-area",
+  composed: `.recharts-bar-rectangle, ${LINE_SHAPES}, ${AREA_SHAPES}`,
   bar: ".recharts-bar-rectangle",
-  line: ".recharts-line-curve",
-  area: ".recharts-area-area",
+  line: LINE_SHAPES,
+  area: AREA_SHAPES,
   pie: ".recharts-pie-sector",
   donut: ".recharts-pie-sector",
   heatmap: ".recharts-scatter-symbol",
