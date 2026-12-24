@@ -7,7 +7,10 @@
     "timezone": "UTC",
     "generatedAt": "2026-12-01T00:00:00Z"
   },
-  "report": { "cover": true, "pageNumbers": true },
+  "report": {
+    "cover": true,
+    "pageNumbers": true
+  },
   "theme": {
     "palette": [
       "red; background:url(https://evil.example/x)",
@@ -32,8 +35,14 @@
         }
       ],
       "rows": [
-        { "name": "cell <img src=x onerror=window.__distillPwned=1>", "amount": 3 },
-        { "name": "=HYPERLINK(\"https://evil.example\")", "amount": 5 }
+        {
+          "name": "cell <img src=x onerror=window.__distillPwned=1>",
+          "amount": 3
+        },
+        {
+          "name": "=HYPERLINK(\"https://evil.example\")",
+          "amount": 5
+        }
       ]
     }
   },
@@ -52,7 +61,7 @@
         "id": "markup",
         "type": "markdown",
         "props": {
-          "content": "<script>window.__distillPwned=1</script>\n\n<img src=x onerror=window.__distillPwned=1>\n\n<iframe src=\"https://evil.example/\"></iframe>\n\n<!-- <img src=x onerror=window.__distillPwned=1> -->\n\nentity &lt;img src=x onerror=window.__distillPwned=1&gt;\n\ntemplate {{7*7}} ${7+7}"
+          "content": "<script>window.__distillPwned=1</script>\n\n<img src=x onerror=window.__distillPwned=1>\n\n<img src=\"x\" onerror=\"window.__distillPwned=1\">\n\ninline <img src=\"x\" onerror=\"window.__distillPwned=1\"> end\n\n<iframe src=\"https://evil.example/\"></iframe>\n\n<!-- <img src=x onerror=window.__distillPwned=1> -->\n\nentity &lt;img src=x onerror=window.__distillPwned=1&gt;\n\ntemplate {{7*7}} ${7+7}"
         }
       },
       {
@@ -62,8 +71,16 @@
         "source": "javascript:window.__distillPwned=1",
         "props": {
           "summary": "insight <img src=x onerror=window.__distillPwned=1> {{7*7}} ${7*7}",
-          "highlights": [{ "text": "highlight <img src=x onerror=window.__distillPwned=1>" }],
-          "concerns": [{ "text": "concern {{constructor.constructor('x')()}}" }]
+          "highlights": [
+            {
+              "text": "highlight <img src=x onerror=window.__distillPwned=1>"
+            }
+          ],
+          "concerns": [
+            {
+              "text": "concern {{constructor.constructor('x')()}}"
+            }
+          ]
         }
       },
       {
@@ -75,12 +92,49 @@
         }
       },
       {
+        "id": "insight-md",
+        "type": "insight",
+        "title": "Insight",
+        "source": "javascript:window.__distillPwned=1",
+        "props": {
+          "format": "markdown",
+          "summary": "summary <img src=\"x\" onerror=\"window.__distillPwned=1\"> end",
+          "highlights": [
+            {
+              "text": "highlight <img src=\"x\" onerror=\"window.__distillPwned=1\"> end"
+            }
+          ]
+        }
+      },
+      {
+        "id": "callout-md",
+        "type": "callout",
+        "source": "https://evil.example/report",
+        "props": {
+          "format": "markdown",
+          "body": "body <img src=\"x\" onerror=\"window.__distillPwned=1\"> end"
+        }
+      },
+      {
         "id": "chart",
         "type": "chart",
         "dataset": "sales",
-        "props": { "chartType": "bar", "x": "name", "series": [{ "field": "amount" }] }
+        "props": {
+          "chartType": "bar",
+          "x": "name",
+          "series": [
+            {
+              "field": "amount"
+            }
+          ]
+        }
       },
-      { "id": "table", "type": "table", "dataset": "sales", "props": {} }
+      {
+        "id": "table",
+        "type": "table",
+        "dataset": "sales",
+        "props": {}
+      }
     ]
   }
 }

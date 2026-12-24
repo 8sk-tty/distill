@@ -88,6 +88,10 @@ test.describe("hostile text", () => {
     const markup = page.locator(block("markup"));
     await expect(markup).toContainText("entity <img src=x onerror=window.__distillPwned=1>");
     await expect(markup).toContainText("template {{7*7}} ${7+7}");
+    // CommonMark takes a tag as HTML only when a value with `=` is quoted. The unquoted `<img>` is
+    // plain text to it, so it only checks the way from text to the page; the quoted one is dropped.
+    await expect(markup).toContainText(/inline\s+end/);
+    await expect(markup).not.toContainText('src="x"');
     await expect(markup.locator("img, script, iframe")).toHaveCount(0);
     await expectHarmless(page, seen);
   });
@@ -111,6 +115,21 @@ test.describe("hostile text", () => {
     );
     await expect(callout).toContainText("https://evil.example/report");
     await expect(page.locator(`${block("insight")} a, ${block("callout")} a`)).toHaveCount(0);
+    await expectHarmless(page, seen);
+  });
+
+  test('insight and callout with format "markdown": raw HTML is dropped', async ({ page }) => {
+    const seen = await watch(page);
+    await open(page, load("hostile-text"));
+    const insight = page.locator(block("insight-md"));
+    await insight.getByRole("button", { name: "Show details" }).click();
+    const callout = page.locator(block("callout-md"));
+    // The tag is quoted, so the parser takes it as HTML (see the markdown test).
+    await expect(insight).toContainText(/highlight\s+end/);
+    await expect(callout).toContainText(/body\s+end/);
+    await expect(insight.locator("img")).toHaveCount(0);
+    await expect(callout.locator("img")).toHaveCount(0);
+    await expect(callout).not.toContainText("onerror");
     await expectHarmless(page, seen);
   });
 
