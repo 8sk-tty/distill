@@ -88,6 +88,8 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
         {!printed && tipTooltip(p.tier, themeColors, tips)}
         {sets.map((set) => {
           const series = p.series[set.index]!;
+          const { marker: shape } = series.style;
+          const marker = shape === undefined || shape === "none" ? "circle" : shape;
           return (
             <Scatter
               key={series.key}
@@ -97,6 +99,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
               dataKey="y"
               fill={series.style.patternId ? `url(#${series.style.patternId})` : series.color}
               {...(bubbles ? { fillOpacity: 0.7, stroke: series.color } : {})}
+              {...(shape === undefined ? {} : { shape: marker })}
               {...(wrapsMarks(p)
                 ? {
                     shape: (dot: PointShape) => {
@@ -113,7 +116,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
                               data-distill-point-hit=""
                             />
                           )}
-                          <Symbols {...dot} type="circle" />
+                          <Symbols {...dot} type={marker} />
                         </Mark>
                       );
                     },

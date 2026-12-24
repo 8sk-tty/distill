@@ -56,7 +56,7 @@ export function PieDrawing(p: {
     value: s.value,
     valueText: s.valueText,
     percentText: s.percentText,
-    fill: s.color,
+    fill: s.style.patternId === undefined ? s.color : `url(#${s.style.patternId})`,
     rowIndex: s.rowIndex,
   }));
   return (

@@ -408,6 +408,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     patterns.set(patternId, { id: patternId, kind: pattern, color });
     return { ...cue, patternId };
   };
+  const lines = new Set<number>(); // the series drawn as lines: their legend mark is a piece of line
   const series = (isPie ? resolvedSeries.slice(0, 1) : resolvedSeries).map((field, i) => {
     const color = seriesColor(i, colorCount);
     const configured = cp.series[i];
@@ -417,6 +418,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         : SINGLE_SERIES.has(cp.chartType) || configured === undefined
           ? "bar"
           : kindOf(configured, cp.chartType);
+    if (kind === "line") lines.add(i);
     return {
       ...field,
       color,
@@ -686,6 +688,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
           label: sl.label,
           detail: sl.percentText,
           color: seriesColor(sl.colorIndex, colorCount),
+          // the plot's own style of the slice, not computed again
+          cue: { style: slices![i]!.style, line: false },
           hidden: sl.hidden,
         }))
       : cp.series.map((s, i) => ({
@@ -693,6 +697,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
           name: s.field,
           label: seriesLabels[i] ?? s.field,
           color: seriesColor(i, colorCount),
+          cue: { style: series[i]?.style ?? {}, line: lines.has(i) },
           hidden: hidden.includes(s.field),
         }));
     if (!isPie && cp.series.length < 2 && !inAllHiddenView) return null;

@@ -12,6 +12,7 @@ import {
   Line,
   LineChart,
   Rectangle,
+  Symbols,
   XAxis,
   YAxis,
 } from "recharts";
@@ -31,6 +32,7 @@ import {
 import { hitBox, hitGrowth, Mark } from "./mark-layer.tsx";
 import { annotationElements, referenceLineElements, type TextAnchor } from "./marks.tsx";
 import { domainOf, isOneSided, type AxisId, type SeriesPlan } from "./plan.ts";
+import { markerRows } from "./point-markers.ts";
 import { chartTooltip } from "./tooltip.tsx";
 
 export interface CartesianPlotProps {
@@ -54,6 +56,8 @@ export interface CartesianPlotProps {
   operable: boolean;
   /** target="print": no tooltip, and x labels that stay inside the fixed width. */
   printed: boolean;
+  /** The indexes of the rows the selection holds: their points keep their marker on a dense line. */
+  selectedRows: ReadonlySet<number>;
   /** Zoomed-out print only: the width of each Y axis (`measureZoomedAxisWidths`); a missing axis stays automatic. */
   yAxisWidths: Partial<Record<AxisId, number>> | undefined;
 }
@@ -163,6 +167,20 @@ export function CartesianPlot(p: CartesianPlotProps) {
     const name = resolved?.label;
     const key = `${s.field}:${s.index}`;
     const field = s.field;
+    // The cues besides colour of the palette preset (cues.ts): none in the default preset.
+    const { dash, marker, patternId } = resolved?.style ?? {};
+    const dashed = dash === undefined ? {} : { strokeDasharray: dash };
+    const fill = patternId === undefined ? color : `url(#${patternId})`;
+    // A marker takes the place of the dot, on some of the points only where they lie close (point-markers.ts).
+    const marked =
+      marker === undefined ? undefined : markerRows(rows.map((r) => r[field as keyof typeof r]));
+    const dotOf = (cx: number, cy: number, rowIndex: number) => {
+      if (marker === undefined) return <circle cx={cx} cy={cy} r={3} fill={color} stroke={color} />;
+      // a selected point always shows: its marker is what tells it apart
+      const shown = marked!.has(rowIndex) || p.selectedRows.has(rowIndex);
+      if (marker === "none" || !shown) return null;
+      return <Symbols cx={cx} cy={cy} type={marker} size={48} fill={color} stroke={color} />;
+    };
     // A dot of a line or an area as a mark, with a hit box of 24px around it.
     const markDot = p.wraps
       ? (d: DotShape) => {
@@ -177,18 +195,32 @@ export function CartesianPlot(p: CartesianPlotProps) {
               {p.operable && (
                 <circle cx={d.cx} cy={d.cy} r={12} fill="transparent" data-distill-point-hit="" />
               )}
-              <circle cx={d.cx} cy={d.cy} r={3} fill={color} stroke={color} />
+              {dotOf(d.cx, d.cy, rowIndex)}
             </Mark>
           );
         }
       : undefined;
-    const activeDot = {
-      r: 5,
-      fill: color,
-      stroke: themeColors.card.color,
-      // over the dot under the pointer: it must not take the click from it
-      ...(p.operable ? { pointerEvents: "none" } : {}),
-    };
+    // over the dot under the pointer: it must not take the click from it
+    const behind = p.operable ? ({ pointerEvents: "none" } as const) : {};
+    const ring = { fill: color, stroke: themeColors.card.color, ...behind };
+    const activeDot =
+      marker === undefined || marker === "none"
+        ? { r: 5, ...ring }
+        : (d: DotShape) => (
+            <Symbols key={d.index} cx={d.cx!} cy={d.cy!} type={marker} size={120} {...ring} />
+          );
+    // Recharts' own dots, where no cue changes them.
+    const plainDot =
+      marker === undefined
+        ? { r: 3, fill: color, stroke: color }
+        : (d: DotShape) => {
+            const rowIndex = rowIndexOf.get(d.payload);
+            const value = d.payload?.[field];
+            const gap = value === null || value === undefined;
+            if (rowIndex === undefined || gap || typeof d.cx !== "number")
+              return <g key={`none:${d.index}`} />;
+            return <g key={rowIndex}>{dotOf(d.cx, d.cy!, rowIndex)}</g>;
+          };
     // the values Recharts has stacked under this series' segment of a row
     const below = (row: unknown): number[] =>
       s.stackId === undefined
@@ -204,7 +236,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
           yAxisId={s.axis}
           dataKey={s.dataKey}
           name={name}
-          fill={color}
+          fill={fill}
+          {...(patternId === undefined ? {} : { stroke: color })}
           stackId={s.stackId}
           maxBarSize={48}
           {...(p.wraps
@@ -240,7 +273,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
           type="monotone"
           stroke={color}
           strokeWidth={2}
-          dot={markDot ?? { r: 3, fill: color, stroke: color }}
+          {...dashed}
+          dot={markDot ?? plainDot}
           activeDot={activeDot}
           {...common}
         />
@@ -253,8 +287,10 @@ export function CartesianPlot(p: CartesianPlotProps) {
         name={name}
         type="monotone"
         stroke={color}
-        fill={color}
-        fillOpacity={0.25}
+        fill={fill}
+        // a pattern's strokes are thin: faded like a plain fill they would not be told apart
+        fillOpacity={patternId === undefined ? 0.25 : 0.6}
+        {...dashed}
         stackId={s.stackId}
         {...(markDot ? { dot: markDot } : {})}
         activeDot={activeDot}
