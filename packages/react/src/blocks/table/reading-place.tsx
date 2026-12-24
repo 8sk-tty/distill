@@ -3,7 +3,8 @@
 // element is moved until that element is back there. The position is read from the laid out page, so it
 // does not matter how many tables (plain, virtual, loading) changed, or that shorter content has already
 // clamped the scroll position. The browser's scroll anchoring is off meanwhile: it would move a second
-// time, and it cannot look into a table's horizontal scroll wrapper anyway.
+// time, and it cannot look into a table's horizontal scroll wrapper anyway. The height found as a table
+// mounts is not such a change: the browser's anchoring takes the mount as a whole.
 import { Component, type ReactNode } from "react";
 import { MAX_ROW_HEIGHT_PX } from "./row-height.tsx";
 
@@ -47,6 +48,12 @@ function isRead(element: Element, line: number): boolean {
 /** The first innermost element (down to a table row) of `parent` that is being read at `line`. */
 function readIn(parent: Element, line: number): Element | undefined {
   for (const child of (parent.shadowRoot ?? parent).children) {
+    // No box of its own, so nothing to measure: what is in it is laid out as if it were not there.
+    if (child.ownerDocument.defaultView?.getComputedStyle(child).display === "contents") {
+      const inner = readIn(child, line);
+      if (inner) return inner;
+      continue;
+    }
     if (!isRead(child, line)) continue;
     // What is left of a block that has all but scrolled past is not what is being read: keeping it
     // would move what follows by as much as it grows or shrinks.
@@ -90,8 +97,14 @@ export function restorePlace(scroller: HTMLElement): void {
   if (shift !== 0) scroller.scrollTop += shift;
 }
 
+/** The host's scroll element where it pages the tables, and so is scrolled by their heights. */
+export const pagedBy = (tier: string, scrollElement: HTMLElement | null | undefined) =>
+  tier === "narrow" ? (scrollElement ?? undefined) : undefined;
+
 interface KeepReadingProps {
   rowHeight: number;
+  /** `useRowHeightProbe`: this height is the one found at mount, and nothing is noted for it. */
+  atMount: boolean;
   /** The host's scroll element, where the table is paged by it (narrow tier). */
   scroller: HTMLElement | undefined;
   children: ReactNode;
@@ -100,11 +113,14 @@ interface KeepReadingProps {
 /** A class, because only `getSnapshotBeforeUpdate` sees the page before the commit. */
 export class KeepReading extends Component<KeepReadingProps> {
   override getSnapshotBeforeUpdate(previous: KeepReadingProps): null {
-    const { rowHeight, scroller } = this.props;
-    if (scroller && previous.rowHeight !== rowHeight) {
-      holdAnchoring(scroller);
+    const { rowHeight, atMount, scroller } = this.props;
+    if (scroller && !atMount && previous.rowHeight !== rowHeight) {
+      // With nothing found the browser's anchoring stays on: it is all there is then.
       const place = placeIn(scroller);
-      if (place) places.set(scroller, place);
+      if (place) {
+        holdAnchoring(scroller);
+        places.set(scroller, place);
+      }
     }
     return null;
   }

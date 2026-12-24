@@ -5,7 +5,7 @@
 // period, which starts when the first page of data has arrived and the table would show virtual rows (narrow
 // tier), not at first render; until then it shows its loading placeholder), without remounting.
 // `window.__update({ document?, density? })` swaps either in one render.
-// URL parameters: pending=<sourceKey whose resolver never answers>   sample=clean/ref-table   docUrl=<document served by the spec, in place of `sample`>   rows=<ref total, default 100000>   viewportHeight=<container height px, default 500>
+// URL parameters: pending=<sourceKey whose resolver never answers>   sample=clean/ref-table   docUrl=<document served by the spec, in place of `sample`>   rows=<ref total, default 100000>   viewportHeight=<container height px, default 500>   wrapper=contents (a `display: contents` <div> around the renderer)
 import { DistillRenderer, type Resolver } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
 import type { Column } from "@8sk-tty/distill-schema";
@@ -78,19 +78,26 @@ function Host() {
     window.__update = (next) => setShown((prev) => ({ ...prev, ...next }));
     window.__attachScroll = () => setScrollElement(hostRef.current);
   }, []);
+  const renderer = (
+    <DistillRenderer
+      document={shown.document}
+      {...(shown.density ? { density: shown.density } : {})}
+      mode="dashboard"
+      resolvers={resolvers}
+      scrollElement={scrollElement}
+    />
+  );
   return (
     <div
       ref={hostRef}
       data-testid="host-scroller"
       style={{ width: 390, height: viewportHeight, overflow: "auto" }}
     >
-      <DistillRenderer
-        document={shown.document}
-        {...(shown.density ? { density: shown.density } : {})}
-        mode="dashboard"
-        resolvers={resolvers}
-        scrollElement={scrollElement}
-      />
+      {params.get("wrapper") === "contents" ? (
+        <div style={{ display: "contents" }}>{renderer}</div>
+      ) : (
+        renderer
+      )}
     </div>
   );
 }

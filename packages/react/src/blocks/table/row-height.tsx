@@ -2,7 +2,7 @@
 // An invisible element takes the variable as its `height`: the browser resolves the units and throws
 // invalid values away, which reading the variable itself would not do. One reading serves the loading
 // view and the rows. Print, slides and cards do not draw it, and keep their heights.
-import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 export const MIN_ROW_HEIGHT_PX = 28;
 export const MAX_ROW_HEIGHT_PX = 80;
@@ -42,11 +42,20 @@ const PROBE: CSSProperties = {
 /**
  * `height` is the variable's row height where `probe` is drawn, or `undefined` when it is not set (the
  * density's height then applies) and before the first layout (server rendering, hydration). It is read
- * before the first paint and again whenever the probe changes size.
+ * before the first paint and again whenever the probe changes size. `atMount`: `height` is what the
+ * first of those readings found, so going to it is part of the mount and not a change on the page.
  */
-export function useRowHeightProbe(): { height: number | undefined; probe: ReactNode } {
+export function useRowHeightProbe(): {
+  height: number | undefined;
+  atMount: boolean;
+  probe: ReactNode;
+} {
   const [node, ref] = useState<HTMLElement | null>(null);
-  const [height, setHeight] = useState<number>();
+  const [{ height, atMount }, setReading] = useState<{
+    height: number | undefined;
+    atMount: boolean;
+  }>({ height: undefined, atMount: false });
+  const hasRead = useRef(false);
   useLayoutEffect(() => {
     if (!node) return;
     const read = () => {
@@ -54,7 +63,10 @@ export function useRowHeightProbe(): { height: number | undefined; probe: ReactN
       // may have no rects to ask for.)
       if (node.getClientRects?.().length === 0) return;
       const style = node.ownerDocument.defaultView?.getComputedStyle(node);
-      setHeight(parseRowHeight(style?.height ?? ""));
+      const next = parseRowHeight(style?.height ?? "");
+      const first = !hasRead.current;
+      hasRead.current = true;
+      setReading((last) => (last.height === next ? last : { height: next, atMount: first }));
     };
     read();
     if (typeof ResizeObserver === "undefined") return;
@@ -67,5 +79,5 @@ export function useRowHeightProbe(): { height: number | undefined; probe: ReactN
       <span ref={ref} style={PROBE} />
     </span>
   );
-  return { height, probe };
+  return { height, atMount, probe };
 }

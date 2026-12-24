@@ -202,6 +202,42 @@ test.describe("the value of the variable", () => {
     await expectHeights(page, DATA_ROWS, 60);
   });
 
+  for (const [name, height, query, expected] of [
+    ["unset", undefined, "", 36],
+    ["the compact density", undefined, "&density=compact", 29],
+    ["28px", "28px", "", 28],
+    ["36px", "36px", "", 36],
+    ["44px", "44px", "", 44],
+    ["60px", "60px", "", 60],
+  ] as const) {
+    test(`a failed row is as tall as a data row (${name})`, async ({ page }) => {
+      await open(page, refDoc, {
+        ...(height ? { height } : {}),
+        query: `&failPage=1&rows=1000${query}`,
+      });
+      await expect(page.locator(READY)).toBeVisible();
+      await expectHeights(page, DATA_ROWS, expected);
+      await scrollTo(page, SCROLLER, 44 + 150 * expected);
+      const failed = page.locator('tr[data-distill-row-state="failed"]').first();
+      await expect(failed).toBeVisible();
+      const row = (await failed.boundingBox())!.height;
+      const button = (await failed.locator("button[data-distill-retry]").boundingBox())!;
+      console.log(`failed row (${name}): row ${row}, data ${expected}, button ${button.height}`);
+      expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);
+      expect(row).toBe(expected);
+    });
+  }
+
+  test("sets the height of the skeleton of a card table that still waits for its scroll element", async ({
+    page,
+  }) => {
+    const doc = documentOf({ sales: ref("sales") }, [table("cards", "sales", { mobile: "cards" })]);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await open(page, doc, { path: "/e2e-scroll.html", query: "&rows=150", height: "60px" });
+    await page.waitForFunction(() => ((window as unknown as ProbeWindow).__resolved ?? 0) >= 1);
+    await expectHeights(page, `[data-distill-block="cards"] [aria-busy="true"]`, 44 + 5 * 60);
+  });
+
   test("sets the height of the loading skeleton: the header and 5 rows", async ({ page }) => {
     await open(page, refDoc, { height: "60px", query: "&delay=3000" });
     await expectHeights(page, `[data-distill-block="orders"] [aria-busy="true"]`, 44 + 5 * 60);
@@ -406,6 +442,18 @@ test.describe("the reading position in a host scroll element", () => {
   const block = (id: string) => `[data-distill-block="${id}"]`;
   const note = { id: "note", type: "markdown", props: { content: "Read this line." } };
 
+  /** A table per region (inline) or per value of `values` (ref, each loading its own rows). */
+  const repeatOf = (dataset: string, values?: string[]) => ({
+    id: "each",
+    type: "repeat",
+    dataset,
+    props: {
+      by: values ? "team" : "region",
+      ...(values ? { values } : {}),
+      template: { id: "cell", type: "table", props: {} },
+    },
+  });
+
   interface Update {
     document?: object;
     density?: "comfortable" | "compact";
@@ -537,17 +585,111 @@ test.describe("the reading position in a host scroll element", () => {
       columns: [{ key: "region", label: "Region", type: "string" }, ...columns],
       rows: rows(120).map((row, i) => ({ ...row, region: `region-${String(i % 60)}` })),
     };
-    const repeat = {
-      id: "each",
-      type: "repeat",
-      dataset: "regions",
-      props: { by: "region", template: { id: "cell", type: "table", props: {} } },
-    };
-    const doc = documentOf({ regions, few: inline(50) }, [repeat, note, table("small", "few")]);
+    const doc = documentOf({ regions, few: inline(50) }, [
+      repeatOf("regions"),
+      note,
+      table("small", "few"),
+    ]);
     await openHost(page, doc);
     await expectNoteStill(page, block("small"));
     // The jump past them mounted only the replicas near the edge: the others are still placeholders.
     expect(await page.locator(`${block("each")} table`).count()).toBeLessThan(60);
+  });
+
+  test("keeps the text in place while tables mount above it with the variable set", async ({
+    page,
+  }) => {
+    const regions = {
+      type: "inline",
+      columns: [{ key: "region", label: "Region", type: "string" }, ...columns],
+      rows: rows(1600).map((row, i) => ({ ...row, region: `region-${String(i % 8)}` })),
+    };
+    const doc = documentOf({ regions, few: inline(50) }, [
+      repeatOf("regions"),
+      note,
+      table("small", "few"),
+    ]);
+    await openHost(page, doc, { height: "60px" });
+    // What `KeepReading` does is visible on the scroll element: it switches anchoring off.
+    await page.locator(HOST).evaluate((el) => {
+      const seen: string[] = [];
+      (window as unknown as { __anchoring: string[] }).__anchoring = seen;
+      new MutationObserver(() => seen.push(el.style.overflowAnchor)).observe(el, {
+        attributeFilter: ["style"],
+      });
+    });
+    const switchedOff = () =>
+      page.evaluate(() =>
+        (window as unknown as { __anchoring: string[] }).__anchoring.includes("none"),
+      );
+    const mounted = () => page.locator(`${block("each")} table`).count();
+    // Past the repeat at once, and upwards from there: replicas mount above what is being read.
+    await scrollPast(page, block("note"), -40);
+    const first = await mounted();
+    // Upwards from there, further replicas mount above the one being read.
+    for (let step = 0; step < 6; step++) {
+      const before = await page.locator(HOST).evaluate((el) => {
+        el.scrollTop -= 400;
+        const line = el.getBoundingClientRect().top;
+        const read = [...el.querySelectorAll("tbody tr[aria-rowindex], h3, h4")].find(
+          (item) => item.getBoundingClientRect().top > line,
+        )!;
+        (window as unknown as { __read: Element }).__read = read;
+        return read.getBoundingClientRect().top - line;
+      });
+      await page.waitForTimeout(500);
+      const after = await page.locator(HOST).evaluate((el) => {
+        const { __read } = window as unknown as { __read: Element };
+        return __read.getBoundingClientRect().top - el.getBoundingClientRect().top;
+      });
+      expect(Math.abs(after - before), `step ${String(step)}`).toBeLessThanOrEqual(1);
+    }
+    expect(await mounted()).toBeGreaterThan(first);
+    // Mounting is left to the browser's anchoring; a later change of the variable is not.
+    expect(await switchedOff()).toBe(false);
+    await setHeight(page, "28px");
+    await expect.poll(switchedOff).toBe(true);
+  });
+
+  test("keeps the row inside a `display: contents` wrapper", async ({ page }) => {
+    await openHost(page, refDoc, { height: "60px", query: "&wrapper=contents" });
+    await scrollPast(page, `${block("orders")} tbody`, 1500 * 60 + 10);
+    const before = await firstRow(page, block("orders"));
+    expect(before).toBeDefined();
+    await change(page, "28px", block("orders"));
+    expect(await firstRow(page, block("orders"))).toBe(before);
+  });
+
+  test("keeps the text in place below replica placeholders without anchoring", async ({ page }) => {
+    const values = Array.from({ length: 20 }, (_, i) => `p${String(i)}`);
+    const filler = (id: string) => ({
+      id,
+      type: "markdown",
+      props: { content: "Filler.\n\n".repeat(100) },
+    });
+    // No table is ever mounted here: one that is would put the place back for the placeholders too.
+    const doc = documentOf({ orders: ref("orders") }, [
+      filler("before"),
+      repeatOf("orders", values),
+      filler("between"),
+      note,
+      filler("after"),
+    ]);
+    await openHost(page, doc, { attach: false });
+    await page.evaluate(() => (window as unknown as ProbeWindow).__attachScroll());
+    await scrollPast(page, block("note"), -40);
+    expect(Math.abs((await offsetOf(page, block("note"))) - 40)).toBeLessThanOrEqual(1);
+    // As in a browser that does not anchor the scroll position.
+    await page.locator(HOST).evaluate((el) => (el.style.overflowAnchor = "none"));
+    expect(await page.locator(`${block("each")} table`).count()).toBe(0);
+    const scrollHeight = () => page.locator(HOST).evaluate((el) => el.scrollHeight);
+    for (const height of ["60px", "36px"]) {
+      const was = await scrollHeight();
+      await setHeight(page, height);
+      await expect.poll(scrollHeight).not.toBe(was);
+      await page.waitForTimeout(500);
+      expect(Math.abs((await offsetOf(page, block("note"))) - 40)).toBeLessThanOrEqual(1);
+    }
   });
 
   for (const by of ["the variable", "the density"] as const) {

@@ -49,6 +49,7 @@ import { focusIsInside } from "../../ui/retry-announcement.ts";
 import { ChartColorProbe } from "../chart/color-probe.tsx";
 import { presentText } from "../present-text.ts";
 import { rowHeightPx } from "../../internal/constants.ts";
+import { pagedBy } from "../table/reading-place.tsx";
 import { printWidthPx } from "../table/logic.ts";
 import { Cell } from "./cell.tsx";
 import { displayedColumns } from "../table/logic.ts";
@@ -250,6 +251,7 @@ export function Repeat({
             ),
           ),
           rowHeight: rowHeightPx(ctx.density),
+          scroller: pagedBy(ctx.tier, ctx.scrollElement),
           notes: notesOf(template, ctx.messages),
         }
       : undefined;

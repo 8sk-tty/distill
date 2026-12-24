@@ -47,7 +47,7 @@ import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
 import { useDrawnHeight, type DrawnHeight } from "./drawn-height.tsx";
-import { KeepReading } from "./reading-place.tsx";
+import { KeepReading, pagedBy } from "./reading-place.tsx";
 import { useRowHeightProbe } from "./row-height.tsx";
 import { rowHeightPx } from "../../internal/constants.ts";
 import { useReplica } from "../../renderer/replica.tsx";
@@ -121,7 +121,7 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
       reportSettled={view.reportSettled}
       resetKey={resetKeyOf(view, data)}
       loading={
-        <Loading
+        <CardsLoading
           title={view.block.title}
           messages={view.messages}
           rowHeight={rowHeightPx(view.density ?? "comfortable")}
@@ -315,6 +315,21 @@ function Loading({
   );
 }
 
+/**
+ * The skeleton of a `mobile: "cards"` table. While the row count is unknown the table is drawn as rows,
+ * so this skeleton takes over from theirs and follows the variable like it; the cards do not.
+ */
+function CardsLoading(props: Parameters<typeof Loading>[0]) {
+  const { height, probe } = useRowHeightProbe();
+  return (
+    // One box: the probe beside the skeleton would take a gap of its own in the cards' column.
+    <div>
+      <Loading {...props} rowHeight={height ?? props.rowHeight} />
+      {probe}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------------------
 // Print
 // ---------------------------------------------------------------------------------------
@@ -367,10 +382,6 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
   );
 }
 
-/** The host's scroll element where it pages the tables, and so is scrolled by their heights. */
-const pagedBy = (tier: ViewProps["tier"], scrollElement: ViewProps["scrollElement"]) =>
-  tier === "narrow" ? (scrollElement ?? undefined) : undefined;
-
 // ---------------------------------------------------------------------------------------
 // Screen: inline
 // ---------------------------------------------------------------------------------------
@@ -378,7 +389,7 @@ const pagedBy = (tier: ViewProps["tier"], scrollElement: ViewProps["scrollElemen
 function InlineView(view: ViewProps & { data: InlineDatasetState }) {
   const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } =
     view;
-  const { height, probe } = useRowHeightProbe();
+  const { height, atMount, probe } = useRowHeightProbe();
   const rowHeight = height ?? rowHeightPx(view.density ?? "comfortable");
   const source: RowSource = {
     kind: "inline",
@@ -404,7 +415,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       reportSettled={reportSettled}
       messages={messages}
     >
-      <KeepReading rowHeight={rowHeight} scroller={pagedBy(tier, scrollElement)}>
+      <KeepReading rowHeight={rowHeight} atMount={atMount} scroller={pagedBy(tier, scrollElement)}>
         {waiting ? (
           <Loading title={view.block.title} messages={messages} rowHeight={rowHeight} />
         ) : displayState(data) === "empty" ? (
@@ -476,7 +487,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   const loading = state === "loading" || waiting;
-  const { height, probe } = useRowHeightProbe();
+  const { height, atMount, probe } = useRowHeightProbe();
   const rowHeight = height ?? rowHeightPx(view.density ?? "comfortable");
   // The row height of the rows last drawn: their measured height does not serve another one.
   const [drawnAt, setDrawnAt] = useState<number>();
@@ -546,7 +557,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       // Only rows are measured: a skeleton, an error or an empty text would be taken as their height.
       bodyRef={state === "table" && !waiting ? view.drawn?.ref : undefined}
     >
-      <KeepReading rowHeight={rowHeight} scroller={pagedBy(tier, scrollElement)}>
+      <KeepReading rowHeight={rowHeight} atMount={atMount} scroller={pagedBy(tier, scrollElement)}>
         {body}
       </KeepReading>
       {probe}
