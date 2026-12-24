@@ -231,6 +231,7 @@ export function RechartsChart(p: ChartAdapterProps) {
           size={size}
           printed={printed}
           themeColors={p.themeColors}
+          labelled={p.options.dataLabels === true}
           field={series[0]?.key}
           wraps={wrapsMarks(p)}
         />
@@ -244,6 +245,8 @@ export function RechartsChart(p: ChartAdapterProps) {
           axisFormat={p.axisFormat}
           formatNumber={p.formatNumber}
           themeColors={p.themeColors}
+          dataLabels={p.options.dataLabels}
+          grid={p.options.grid}
           tier={tier}
           animate={animate}
           size={size}

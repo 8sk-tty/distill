@@ -367,6 +367,7 @@ describe("two series on one column", () => {
       series: [field("y", "Sales"), field("y", "Trend")],
       extra: {},
       rows,
+      options: {},
       marks: { referenceLines: [], annotations: [], numbered: false },
       themeColors: { border: {}, mutedFg: {}, card: {}, cardFg: {} },
       axisFormat: {},

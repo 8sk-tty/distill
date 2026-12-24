@@ -178,8 +178,12 @@ export function screenChartHeight(tier: Tier): number {
   }
 }
 
-/** Legend below the plot on narrow screens, above it otherwise. */
-export function legendPlacement(tier: Tier): "top" | "bottom" {
+/** Where `legend` says; "auto": below the plot on narrow screens, above it otherwise. */
+export function legendPlacement(
+  tier: Tier,
+  legend: "auto" | "top" | "bottom" = "auto",
+): "top" | "bottom" {
+  if (legend !== "auto") return legend;
   return tier === "narrow" ? "bottom" : "top";
 }
 

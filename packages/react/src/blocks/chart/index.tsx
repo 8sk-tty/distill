@@ -191,8 +191,13 @@ export function Chart(props: BlockComponentProps<unknown>) {
   // Switched-off names (`hiddenSeries[blockId]`): series fields, or slice keys for pie / donut (the category text; a
   // repeated category gets a row-index suffix). A name that matches nothing is never written back (the state layer
   // owns it): a cartesian chart ignores it here, a pie / donut reports it (`series_state_invalid`, `pieStateDiagnostics`).
-  // A type with one series has no legend to switch it back on with, so a stored name does not switch it off.
-  const hidden = useStableArray<string>(singleSeries ? NOTHING_HIDDEN : hiddenSeries);
+  // A type with one series, and `legend: "none"`, have no legend to switch it back on with, so a stored name does
+  // not switch it off.
+  const { legend } = resolveDisplayOptions(block.props, cp.chartType);
+  const placed = legend === "none" ? "auto" : legend;
+  const hidden = useStableArray<string>(
+    singleSeries || legend === "none" ? NOTHING_HIDDEN : hiddenSeries,
+  );
   // Which series, axes and stacks are drawn (plan.ts): the marks hang on these axes; pie / donut do not use it.
   const plan = planSeries({ cp, hidden, columns });
   // oxlint-disable react/exhaustive-deps, react/use-memo -- `.join(...)` / `JSON.stringify` are stable value keys for the series list and the stack groups (fresh arrays on every render)
@@ -668,21 +673,38 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const visibleLabels = seriesLabels.filter((_, i) => !hidden.includes(cp.series[i]?.field ?? ""));
   // On screen the figure's name is the automatic alt text (or `props.alt`); in print it stays the title /
   // description / series names the printed figure always had (a PDF has no alt text, and the label is unchanged).
-  const figureName = (names: string[]): string =>
-    target === "print"
-      ? (presentText(block.title) ?? presentText(block.description) ?? names.join(", "))
-      : chartAltText({
-          messages,
-          chartType: cp.chartType,
-          title: presentText(block.title),
-          seriesNames: names,
-          rowCount: sourceRows.length,
-          alt: cp.alt,
-        });
+  // With `legend: "none"` the name is the only text that says what the legend said: the series are appended to a
+  // name that is not the automatic one listing them (the title, or `props.alt`), and a pie's slices to any name.
+  const figureName = (names: string[]): string => {
+    const name =
+      target === "print"
+        ? (presentText(block.title) ?? presentText(block.description) ?? names.join(", "))
+        : chartAltText({
+            messages,
+            chartType: cp.chartType,
+            title: presentText(block.title),
+            seriesNames: names,
+            rowCount: sourceRows.length,
+            alt: cp.alt,
+          });
+    if (legend !== "none") return name;
+    const separator = target === "print" ? ", " : messages.chartAltSeriesSeparator;
+    if (isPie) {
+      // the legend of a pie named its slices, which no name of a series lists
+      const sliceNames = drawnSlices.map((sl) => sl.label);
+      return sliceNames.length === 0 ? name : `${name} (${sliceNames.join(separator)})`;
+    }
+    const listsNames =
+      target === "print"
+        ? (presentText(block.title) ?? presentText(block.description)) === undefined
+        : !cp.alt?.trim();
+    return listsNames ? name : `${name} (${names.join(separator)})`;
+  };
   // One entry per series; pie / donut: one per drawn slice (never the skipped rows). A single-series
   // cartesian chart has nothing to switch, so it has no legend, except in the all-hidden view: restored
   // state can switch its only series off, and the legend is then the only way back.
   const legendFor = (inAllHiddenView = false): ReactElement | null => {
+    if (legend === "none") return null;
     const items: LegendItem[] = isPie
       ? pie.slices.map((sl, i) => ({
           key: `${sl.key}:${i}`,
@@ -745,9 +767,9 @@ export function Chart(props: BlockComponentProps<unknown>) {
   } else if (decision.view === "all-hidden") {
     body = (
       <div className="ds:flex ds:flex-col ds:gap-2">
-        {legendPlacement(tier) === "top" && legendFor(true)}
+        {legendPlacement(tier, placed) === "top" && legendFor(true)}
         <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.allSeriesHidden}</p>
-        {legendPlacement(tier) === "bottom" && legendFor(true)}
+        {legendPlacement(tier, placed) === "bottom" && legendFor(true)}
       </div>
     );
   } else if (decision.view === "not-loaded") {
@@ -757,7 +779,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
     // the slot is for a dataset that is loading, not for the frame before the first drawing
     body = decision.view === "loading" ? <LoadingSlot>{skeleton}</LoadingSlot> : skeleton;
   } else {
-    const placement = legendPlacement(tier);
+    const placement = legendPlacement(tier, placed);
     const c = cp.centerValue;
     const centre =
       cp.chartType === "donut" && c !== undefined

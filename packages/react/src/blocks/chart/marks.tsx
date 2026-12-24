@@ -85,10 +85,12 @@ interface MarkShape {
   anchor: TextAnchor;
   colors: ChartThemeColors;
   inert?: boolean;
+  /** Raises the text or badge, not the dot: a value label sits there. On a category, above the plot's top. */
+  lift?: number;
 }
 
 /** The mark of an annotation on a series: a ringed dot, with the text above it or a number badge above it. */
-export function pointShape({ text, n, anchor, colors, inert }: MarkShape) {
+export function pointShape({ text, n, anchor, colors, inert, lift = 0 }: MarkShape) {
   return function PointMark(props: { cx?: number; cy?: number }) {
     const { cx, cy } = props;
     if (cx === undefined || cy === undefined) return <g />;
@@ -103,11 +105,11 @@ export function pointShape({ text, n, anchor, colors, inert }: MarkShape) {
           strokeWidth={2}
         />
         {text === undefined ? (
-          <Badge x={cx} y={cy - 14} n={n} colors={colors} />
+          <Badge x={cx} y={cy - 14 - lift} n={n} colors={colors} />
         ) : (
           <text
             x={cx}
-            y={cy - 10}
+            y={cy - 10 - lift}
             textAnchor={anchor}
             fontSize={12}
             fill={colors.fg.color}
@@ -124,9 +126,10 @@ export function pointShape({ text, n, anchor, colors, inert }: MarkShape) {
 /**
  * The mark of an annotation on a category (no series): a faint rule down the plot, the text or badge at the top.
  * Recharts gives a vertical ReferenceLine shape `y1` = the bottom of the plot and `y2` = the top, so the label hangs
- * from `min(y1, y2)` (the top), never from `y1`. Exported for the render test.
+ * from `min(y1, y2)` (the top), never from `y1`. With value labels (`lift`) it goes above the plot instead, clear of
+ * the label of a mark that reaches the top. Exported for the render test.
  */
-export function bandShape({ text, n, anchor, colors, inert }: MarkShape) {
+export function bandShape({ text, n, anchor, colors, inert, lift = 0 }: MarkShape) {
   return function BandMark(props: { x1?: number; x2?: number; y1?: number; y2?: number }) {
     const { x1, y1, y2 } = props;
     if (x1 === undefined || y1 === undefined || y2 === undefined) return <g />;
@@ -143,11 +146,11 @@ export function bandShape({ text, n, anchor, colors, inert }: MarkShape) {
           strokeDasharray="2 3"
         />
         {text === undefined ? (
-          <Badge x={x1} y={top + 10} n={n} colors={colors} />
+          <Badge x={x1} y={lift > 0 ? top - 14 - lift : top + 10} n={n} colors={colors} />
         ) : (
           <text
             x={x1}
-            y={top + 12}
+            y={lift > 0 ? top - 10 - lift : top + 12}
             textAnchor={anchor}
             fontSize={12}
             fill={colors.fg.color}
@@ -191,6 +194,8 @@ export function annotationElements(
   anchorAxis: AxisId,
   colors: ChartThemeColors,
   inert?: boolean,
+  /** How far a note is raised to clear the value labels (`pointShape`, `bandShape`). */
+  liftOf?: (a: ChartMarks["annotations"][number]) => number,
 ) {
   return annotations.map((a) => {
     const shape = {
@@ -199,6 +204,7 @@ export function annotationElements(
       anchor: anchorOf(a.x),
       colors,
       inert,
+      lift: liftOf?.(a) ?? 0,
     };
     return a.y === undefined || a.series === undefined ? (
       <ReferenceLine
