@@ -50,6 +50,9 @@ export function useRowHeightProbe(): { height: number | undefined; probe: ReactN
   useLayoutEffect(() => {
     if (!node) return;
     const read = () => {
+      // Hidden, the probe's height is not computed: the last reading stays. (A DOM that lays nothing out
+      // may have no rects to ask for.)
+      if (node.getClientRects?.().length === 0) return;
       const style = node.ownerDocument.defaultView?.getComputedStyle(node);
       setHeight(parseRowHeight(style?.height ?? ""));
     };

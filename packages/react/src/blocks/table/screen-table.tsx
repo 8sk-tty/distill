@@ -473,12 +473,7 @@ function ElementPagedTable(props: LayoutProps & { scrollElement: HTMLElement }) 
   });
   const clickable = useBlockClick() !== undefined;
   return (
-    <FocusHandOver
-      within={bodyRef}
-      enabled={clickable}
-      rowHeight={props.rowHeight}
-      unanchored={props.scrollElement}
-    >
+    <FocusHandOver within={bodyRef} enabled={clickable} rowHeight={props.rowHeight}>
       <PagedTable {...props} win={win} bodyRef={bodyRef} />
     </FocusHandOver>
   );

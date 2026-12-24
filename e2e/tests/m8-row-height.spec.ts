@@ -401,6 +401,215 @@ test.describe("a change while scrolled, with a host scroll element", () => {
   });
 });
 
+test.describe("the reading position in a host scroll element", () => {
+  const HOST = '[data-testid="host-scroller"]';
+  const block = (id: string) => `[data-distill-block="${id}"]`;
+  const note = { id: "note", type: "markdown", props: { content: "Read this line." } };
+
+  interface Update {
+    document?: object;
+    density?: "comfortable" | "compact";
+  }
+  const update = (page: Page, next: Update) =>
+    page.evaluate(
+      (value) => (window as unknown as { __update(next: unknown): void }).__update(value),
+      next,
+    );
+
+  async function openHost(
+    page: Page,
+    doc: object,
+    { height, query = "", attach = true }: Options & { attach?: boolean } = {},
+  ) {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await open(page, doc, {
+      path: "/e2e-scroll.html",
+      query: `&rows=2000${query}`,
+      ...(height ? { height } : {}),
+    });
+    await expect(page.locator(HOST)).toBeVisible();
+    if (attach) {
+      await page.evaluate(() => (window as unknown as ProbeWindow).__attachScroll());
+      await expect(page.locator(HOST).locator("tbody tr").first()).toBeVisible();
+    }
+    await page.waitForTimeout(500);
+  }
+
+  /** Where `selector` starts, from the top of the host's scroll element. */
+  const offsetOf = (page: Page, selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const host = el.closest('[data-testid="host-scroller"]')!;
+      return el.getBoundingClientRect().top - host.getBoundingClientRect().top;
+    });
+
+  /** Scrolls so that the top of `selector` is `past` px above the top of the scroll element. */
+  async function scrollPast(page: Page, selector: string, past: number) {
+    const offset = await offsetOf(page, selector);
+    await page.locator(HOST).evaluate((el, y) => (el.scrollTop += y), offset + past);
+    await page.waitForTimeout(500);
+  }
+
+  const firstRow = async (page: Page, table: string) =>
+    /(row-|Name )\d+/.exec(
+      (await page.evaluate(
+        ([host, selector, dataRows]) => {
+          const line = document.querySelector(host!)!.getBoundingClientRect().top;
+          return [...document.querySelectorAll(`${selector} ${dataRows}`)].find(
+            (tr) => tr.getBoundingClientRect().bottom > line + 1,
+          )?.textContent;
+        },
+        [HOST, table, DATA_ROWS],
+      )) ?? "",
+    )?.[0];
+
+  async function change(page: Page, height: string, table: string) {
+    await setHeight(page, height);
+    await expectHeights(page, `${table} ${DATA_ROWS}`, Number.parseInt(height, 10));
+    await page.waitForTimeout(500);
+  }
+
+  test("keeps the row when the rows shrink far down a table", async ({ page }) => {
+    await openHost(page, refDoc, { height: "60px" });
+    await scrollPast(page, `${block("orders")} tbody`, 1500 * 60 + 10);
+    const before = await firstRow(page, block("orders"));
+    expect(before).toBeDefined();
+    await change(page, "28px", block("orders"));
+    expect(await firstRow(page, block("orders"))).toBe(before);
+  });
+
+  test("keeps the row when two tables shrink near the end of the page", async ({ page }) => {
+    await openHost(page, twoRefDoc, { height: "60px" });
+    await scrollPast(page, `${block("second")} tbody`, 1970 * 60 + 10);
+    const before = await firstRow(page, block("second"));
+    expect(before).toBeDefined();
+    await change(page, "28px", block("second"));
+    expect(await firstRow(page, block("second"))).toBe(before);
+  });
+
+  /** The note stays where it is while the rows of `table` grow and shrink again. */
+  async function expectNoteStill(page: Page, table: string) {
+    await scrollPast(page, block("note"), -40);
+    const before = await offsetOf(page, block("note"));
+    expect(Math.abs(before - 40)).toBeLessThanOrEqual(1);
+    for (const height of ["60px", "36px"]) {
+      await setHeight(page, height);
+      await expectHeights(page, `${table} tbody tr`, Number.parseInt(height, 10));
+      await page.waitForTimeout(500);
+      expect(Math.abs((await offsetOf(page, block("note"))) - before)).toBeLessThanOrEqual(1);
+    }
+  }
+
+  test("keeps the text in place below a plain table, above a virtual one", async ({ page }) => {
+    const doc = documentOf({ few: inline(50), many: inline(1000) }, [
+      table("small", "few"),
+      note,
+      table("large", "many"),
+    ]);
+    await openHost(page, doc);
+    await expectNoteStill(page, block("small"));
+  });
+
+  test("keeps the text in place on a page of plain tables", async ({ page }) => {
+    const doc = documentOf({ few: inline(50) }, [
+      table("small", "few"),
+      note,
+      table("after", "few"),
+    ]);
+    await openHost(page, doc);
+    await expectNoteStill(page, block("small"));
+  });
+
+  test("keeps the text in place below a loading view", async ({ page }) => {
+    const doc = documentOf({ slow: ref("slow"), few: inline(50), many: inline(1000) }, [
+      table("waiting", "slow"),
+      note,
+      table("large", "many"),
+      table("small", "few"),
+    ]);
+    await openHost(page, doc, { query: "&pending=slow" });
+    await expect(page.locator(`${block("waiting")} [aria-busy="true"]`)).toBeVisible();
+    await expectNoteStill(page, block("small"));
+  });
+
+  test("keeps the text in place below repeat placeholders", async ({ page }) => {
+    const regions = {
+      type: "inline",
+      columns: [{ key: "region", label: "Region", type: "string" }, ...columns],
+      rows: rows(120).map((row, i) => ({ ...row, region: `region-${String(i % 60)}` })),
+    };
+    const repeat = {
+      id: "each",
+      type: "repeat",
+      dataset: "regions",
+      props: { by: "region", template: { id: "cell", type: "table", props: {} } },
+    };
+    const doc = documentOf({ regions, few: inline(50) }, [repeat, note, table("small", "few")]);
+    await openHost(page, doc);
+    await expectNoteStill(page, block("small"));
+    // The jump past them mounted only the replicas near the edge: the others are still placeholders.
+    expect(await page.locator(`${block("each")} table`).count()).toBeLessThan(60);
+  });
+
+  for (const by of ["the variable", "the density"] as const) {
+    test(`keeps the row when ${by} changes while the scroll element is hidden`, async ({
+      page,
+    }) => {
+      await openHost(page, refDoc);
+      await scrollPast(page, `${block("orders")} tbody`, 1000 * 36 + 10);
+      const before = await firstRow(page, block("orders"));
+      expect(before).toBeDefined();
+      const host = page.locator(HOST);
+      const hideAndShow = async (change?: () => Promise<unknown>) => {
+        await host.evaluate((el) => (el.style.display = "none"));
+        await page.waitForTimeout(200);
+        await change?.();
+        await page.waitForTimeout(200);
+        await host.evaluate((el) => (el.style.display = ""));
+        await page.waitForTimeout(500);
+      };
+      // Control: hiding alone keeps the place in this browser.
+      await hideAndShow();
+      expect(await firstRow(page, block("orders"))).toBe(before);
+      await hideAndShow(() =>
+        by === "the variable" ? setHeight(page, "60px") : update(page, { density: "compact" }),
+      );
+      await expectHeights(page, `${block("orders")} ${DATA_ROWS}`, by === "the variable" ? 60 : 29);
+      expect(await firstRow(page, block("orders"))).toBe(before);
+    });
+  }
+
+  for (const path of ["host scroll element", "block's own scroller"] as const) {
+    test(`ends where the list ends when it gets shorter with the new height (${path})`, async ({
+      page,
+    }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const hosted = path === "host scroll element";
+      const listOf = (count: number) => documentOf({ sales: inline(count) }, [table("t", "sales")]);
+      const scroller = hosted ? HOST : `${block("t")} ${SCROLLER}`;
+      const result = async (density?: "compact") => {
+        await openHost(page, listOf(2000), { attach: hosted });
+        await expect(page.locator(scroller)).toBeVisible();
+        await scrollTo(page, scroller, 1500 * 36 + 10);
+        await update(page, { document: listOf(300), ...(density ? { density } : {}) });
+        await page.waitForTimeout(800);
+        return page.locator(scroller).evaluate((el) => ({
+          fromEnd: Math.round(el.scrollHeight - el.clientHeight - el.scrollTop),
+          drawn: [...el.querySelectorAll("tbody tr")].some((tr) =>
+            tr.textContent?.includes("row-00299"),
+          ),
+        }));
+      };
+      const control = await result();
+      expect(control).toEqual({ fromEnd: 0, drawn: true });
+      expect(await result("compact")).toEqual(control);
+      await update(page, { document: listOf(0), density: "comfortable" });
+      await page.waitForTimeout(300);
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
 test.describe("what does not change", () => {
   test("the cards of a narrow table", async ({ page }) => {
     const cardsDoc = documentOf({ few: inline(5) }, [table("cards", "few", { mobile: "cards" })]);

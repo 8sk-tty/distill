@@ -47,6 +47,7 @@ import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
 import { useDrawnHeight, type DrawnHeight } from "./drawn-height.tsx";
+import { KeepReading } from "./reading-place.tsx";
 import { useRowHeightProbe } from "./row-height.tsx";
 import { rowHeightPx } from "../../internal/constants.ts";
 import { useReplica } from "../../renderer/replica.tsx";
@@ -366,6 +367,10 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
   );
 }
 
+/** The host's scroll element where it pages the tables, and so is scrolled by their heights. */
+const pagedBy = (tier: ViewProps["tier"], scrollElement: ViewProps["scrollElement"]) =>
+  tier === "narrow" ? (scrollElement ?? undefined) : undefined;
+
 // ---------------------------------------------------------------------------------------
 // Screen: inline
 // ---------------------------------------------------------------------------------------
@@ -399,31 +404,33 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       reportSettled={reportSettled}
       messages={messages}
     >
-      {waiting ? (
-        <Loading title={view.block.title} messages={messages} rowHeight={rowHeight} />
-      ) : displayState(data) === "empty" ? (
-        <EmptySlot>
-          <Message>{messages.empty}</Message>
-        </EmptySlot>
-      ) : (
-        <ScreenTable
-          source={source}
-          columns={columns}
-          sort={data.sort}
-          setSort={data.setSort}
-          tier={tier}
-          format={format}
-          messages={messages}
-          label={block.title}
-          scrollElement={scrollElement}
-          requestKey=""
-          totalRow={block.props?.totalRow}
-          dataset={block.dataset}
-          frozenColumns={block.props?.frozenColumns}
-          rowHeight={rowHeight}
-          {...rowFeatures(view)}
-        />
-      )}
+      <KeepReading rowHeight={rowHeight} scroller={pagedBy(tier, scrollElement)}>
+        {waiting ? (
+          <Loading title={view.block.title} messages={messages} rowHeight={rowHeight} />
+        ) : displayState(data) === "empty" ? (
+          <EmptySlot>
+            <Message>{messages.empty}</Message>
+          </EmptySlot>
+        ) : (
+          <ScreenTable
+            source={source}
+            columns={columns}
+            sort={data.sort}
+            setSort={data.setSort}
+            tier={tier}
+            format={format}
+            messages={messages}
+            label={block.title}
+            scrollElement={scrollElement}
+            requestKey=""
+            totalRow={block.props?.totalRow}
+            dataset={block.dataset}
+            frozenColumns={block.props?.frozenColumns}
+            rowHeight={rowHeight}
+            {...rowFeatures(view)}
+          />
+        )}
+      </KeepReading>
       {probe}
     </TableRoot>
   );
@@ -539,7 +546,9 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       // Only rows are measured: a skeleton, an error or an empty text would be taken as their height.
       bodyRef={state === "table" && !waiting ? view.drawn?.ref : undefined}
     >
-      {body}
+      <KeepReading rowHeight={rowHeight} scroller={pagedBy(tier, scrollElement)}>
+        {body}
+      </KeepReading>
       {probe}
     </TableRoot>
   );
