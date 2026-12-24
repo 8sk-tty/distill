@@ -1,8 +1,8 @@
 // The value labels of `dataLabels` (docs/design/v1/m7.md 3.2): the row's own value in the series' format, never a
 // running or a stack total. A label is decoration (`aria-hidden`): the values are read from the data table.
 // Cartesian and scatter labels stay inside the plot area, so they never cover the axes' text. Bar, line and area
-// labels of one series that do not fit are thinned out to every k-th category (label-thinning.ts).
-import { type ReactElement, useLayoutEffect } from "react";
+// labels of one series that do not fit are thinned out to every k-th point with a value (label-thinning.ts).
+import { type ReactElement } from "react";
 import {
   DefaultZIndexes,
   LabelList,
@@ -15,7 +15,6 @@ import {
 import type { Tier } from "../../types.ts";
 import type { ChartThemeColors } from "./adapter.ts";
 import { shownWidth } from "./adapters/heatmap-logic.ts";
-import type { DrawnLabels } from "./drawn-labels.ts";
 import { keptInside, labelStep } from "./label-thinning.ts";
 import { categoryPlaces, type ChartRow, X_KEY } from "./logic.ts";
 import type { AxisId } from "./plan.ts";
@@ -76,11 +75,7 @@ function LabelText(p: {
   /** The chart's width, the bounds of a text wider than `left` to `right`. */
   width: number;
   colors: ChartThemeColors;
-  /** Told while the label is drawn: the annotations are raised over the labels that stay (`drawn-labels.ts`). */
-  drawn?: { labels: DrawnLabels; field: string; place: number } | undefined;
 }) {
-  const { labels, field, place } = p.drawn ?? {};
-  useLayoutEffect(() => labels?.add(field!, place!), [labels, field, place]);
   const size = shownWidth(p.text, FONT_SIZE);
   const before = p.anchor === "start" ? 0 : p.anchor === "end" ? size : size / 2;
   return (
@@ -109,6 +104,19 @@ function placesOf(rows: readonly object[]) {
     if (at >= 0) values[at] = places.values[i];
   });
   return { positions: places.positions, values };
+}
+
+/**
+ * The places of a series' points that have a value, each with its number in axis order: only they are thinned over,
+ * so the first of them is always written.
+ */
+function valuedOf(rows: readonly object[], positions: readonly number[], field: string) {
+  const places = new Set<number>();
+  rows.forEach((row, i) => {
+    const value = (row as Record<string, unknown>)[field];
+    if (typeof value === "number" && positions[i]! >= 0) places.add(positions[i]!);
+  });
+  return new Map([...places].sort((a, b) => a - b).map((place, n) => [place, n]));
 }
 
 /** The widest of a series' values as they are written, over every row that has one. */
@@ -154,7 +162,6 @@ export function StackedAreaLabels(p: {
   yAxisId: AxisId;
   width: number;
   colors: ChartThemeColors;
-  drawn: DrawnLabels;
 }): ReactElement | null {
   const plot = usePlotArea();
   const xScale = useXAxisScale();
@@ -162,8 +169,9 @@ export function StackedAreaLabels(p: {
   if (plot === undefined || xScale === undefined || yScale === undefined) return null;
   const places = placesOf(p.rows);
   const xOf = (value: unknown) => Number(xScale(value as string | number, { position: "middle" }));
+  const valued = valuedOf(p.rows, places.positions, p.field);
   const step = labelStep(
-    places.values.map(xOf),
+    [...valued.keys()].map((place) => xOf(places.values[place])),
     widestOf(p.rows, p.field, p.format),
     plot.x,
     plot.x + plot.width,
@@ -174,7 +182,7 @@ export function StackedAreaLabels(p: {
       {p.rows.map((row, i) => {
         const value = row[p.field];
         const place = places.positions[i]!;
-        if (typeof value !== "number" || place < 0 || place % step !== 0) return null;
+        if (typeof value !== "number" || place < 0 || valued.get(place)! % step !== 0) return null;
         const base = p.below.reduce((sum, field) => sum + (Number(row[field]) || 0), 0);
         const x = xOf(places.values[place]);
         const part = visiblePart(Number(yScale(base)), Number(yScale(base + value)), plot);
@@ -190,7 +198,6 @@ export function StackedAreaLabels(p: {
             right={plot.x + plot.width}
             width={p.width}
             colors={p.colors}
-            drawn={{ labels: p.drawn, field: p.field, place }}
           />
         );
       })}
@@ -214,8 +221,6 @@ export function SeriesLabels(p: {
   colors: ChartThemeColors;
   /** A scatter point's reach upwards as a share of its box's half height (a triangle reaches further than a circle). */
   rise?: number;
-  /** Where the labels say they are drawn; scatter labels are not thinned and give none. */
-  drawn?: DrawnLabels;
 }): ReactElement {
   const scale = useYAxisScale(p.yAxisId);
   const xScale = useXAxisScale();
@@ -234,9 +239,12 @@ export function SeriesLabels(p: {
   const places = thinned ? placesOf(p.rows) : undefined;
   const widest = thinned ? widestOf(p.rows, p.field, p.format) : 0;
   const rowOf = new Map<unknown, number>(thinned ? p.rows.map((row, i) => [row, i]) : []);
-  const centres = places?.values.map((value) =>
-    Number(xScale!(value as string | number, { position: "middle" })),
-  );
+  const valued = places ? valuedOf(p.rows, places.positions, p.field) : undefined;
+  const centres = places
+    ? [...valued!.keys()].map((place) =>
+        Number(xScale!(places.values[place] as string | number, { position: "middle" })),
+      )
+    : undefined;
   /** k by how far the series' bars sit from their category's middle (the same for every category). */
   const stepAt = cached((offset) => {
     const left = plot?.x ?? 0;
@@ -244,12 +252,13 @@ export function SeriesLabels(p: {
     const moved = centres!.map((x) => x + offset);
     return labelStep(moved, widest, left, right, p.width);
   });
-  /** The category place of a row's label, and whether thinning keeps it. */
-  const placeOf = (row: unknown, box: LabelBox | undefined) => {
+  /** Whether thinning keeps the label of a row that has a value. */
+  const keeps = (row: unknown, box: LabelBox | undefined) => {
     const place = places?.positions[rowOf.get(row) ?? -1] ?? -1;
-    if (place < 0 || box?.x === undefined) return { place, kept: true };
-    const offset = box.x + (box.width ?? box.upperWidth ?? 0) / 2 - centres![place]!;
-    return { place, kept: place % stepAt(Math.round(offset * 100) / 100) === 0 };
+    if (place < 0 || box?.x === undefined) return true;
+    const x = Number(xScale!(places!.values[place] as string | number, { position: "middle" }));
+    const offset = box.x + (box.width ?? box.upperWidth ?? 0) / 2 - x;
+    return valued!.get(place)! % stepAt(Math.round(offset * 100) / 100) === 0;
   };
 
   /** The part of a stacked bar's segment that is seen. */
@@ -271,9 +280,7 @@ export function SeriesLabels(p: {
           if (room < MIN_ROOM) return undefined;
         }
         if (p.kind === "bar" && Math.abs(box?.width ?? MIN_ROOM) < MIN_ROOM) return undefined;
-        const { place, kept } = placeOf(entry.payload, box);
-        // the content below needs the place too, and a value may only be text
-        return kept ? `${place}:${p.format(value)}` : undefined;
+        return keeps(entry.payload, box) ? p.format(value) : undefined;
       }}
       content={(props: LabelContent) => {
         const box = props.viewBox as LabelBox | undefined;
@@ -295,12 +302,9 @@ export function SeriesLabels(p: {
           // a bar past the axis `max` is seen up to the plot's top: its label goes there
           y = p.kind === "bar" ? Math.max(box.y, plot?.y ?? box.y) - 4 : box.y - 8;
         }
-        const at = props.value.indexOf(":");
-        const place = Number(props.value.slice(0, at));
         return (
           <LabelText
-            text={props.value.slice(at + 1)}
-            drawn={p.drawn && { labels: p.drawn, field: p.field, place }}
+            text={props.value}
             x={box.x + (box.width ?? box.upperWidth ?? 0) / 2}
             y={y}
             anchor="middle"

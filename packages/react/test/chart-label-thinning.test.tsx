@@ -192,12 +192,43 @@ describe("thinned value labels", () => {
     expectEveryKth(el, 500000, 12);
   });
 
-  test("a category without a value counts as a place, and a low bar does not change k", async () => {
-    const full = await draw("bar", month({ a: 100000 }), { series: [{ field: "a" }] });
+  test.each([
+    ["line", {}],
+    ["bar", {}],
+    ["area", {}],
+    ["bar", { combo: true }],
+    ["area", { stacked: true }],
+  ])("%s %o: only the points that have a value are counted", async (type, extra) => {
+    const series =
+      "combo" in extra
+        ? [
+            { field: "a", type: "bar" },
+            { field: "b", type: "line" },
+          ]
+        : type === "bar" // two grouped bars over a month are too thin for any label
+          ? [{ field: "a" }]
+          : [{ field: "a" }, { field: "b" }];
+    /** The places (0 to 30) where `a` is written when it has a value only at `places`; `b` is full. */
+    const written = async (places: number[]) => {
+      const rows = month({ a: 100000, b: 500000 }).map((r, i) =>
+        places.includes(i) ? r : { ...r, a: null },
+      );
+      const el = await draw(type, rows, { ...("stacked" in extra ? extra : {}), series });
+      return seriesLabels(el, 100000).map((l) => l.at);
+    };
+    // a lone value is written wherever it is
+    expect(await written([29])).toEqual([29]);
+    // the first two are too close: the first and the third
+    expect(await written([1, 2, 29])).toEqual([1, 29]);
+    // all of them have room, however the places fall
+    expect(await written([1, 11, 29])).toEqual([1, 11, 29]);
+  });
+
+  test("a low bar does not change which labels are written", async () => {
+    const full = await draw("bar", month({ a: 100000 }));
     const k = expectEveryKth(full, 100000, 31);
-    const rows = month({ a: 100000 }).map((r, i) => (i === k ? { ...r, a: null } : r));
-    const holed = await draw("bar", rows);
-    expect(expectEveryKth(holed, 100000, 31, [k])).toBe(k);
+    const rows = month({ a: 100000 }).map((r, i) => (i === k ? { ...r, a: 1 } : r));
+    expect(expectEveryKth(await draw("bar", rows), 100000, 31, [k])).toBe(k);
   });
 
   test("a row without a category takes no place", async () => {
@@ -213,27 +244,30 @@ describe("thinned value labels", () => {
     expect(expectEveryKth(el, 200000, 31)).toBeGreaterThan(1);
   });
 
-  test.each(["line", "bar"])("%s: a note is raised only over a label that stays", async (type) => {
-    const rows = month({ a: 100000 });
-    const k = expectEveryKth(await draw(type, rows), 100000, 31);
-    expect(k).toBeGreaterThan(1);
-    const note = async (x: string, series?: string) => {
-      const el = await draw(type, rows, {
-        annotations: [{ x, text: "Note", ...(series ? { series } : {}) }],
-      });
-      const mark = el.find((e) => e.hasAttribute("data-distill-chart-annotation"))[0]!;
-      const text = mark.find((e) => tag(e) === "text")[0]!;
-      const shape = mark.find((e) => tag(e) === (series ? "circle" : "line"))[0]!;
-      const from = series
-        ? num(shape, "cy") - 10
-        : Math.min(num(shape, "y1"), num(shape, "y2")) + 12;
-      return { lifted: num(text, "y") < from, plot: el };
-    };
-    for (const series of ["a", undefined]) {
-      expect((await note(day(k), series)).lifted).toBe(true);
-      expect((await note(day(k + 1), series)).lifted).toBe(false);
-    }
-  });
+  test.each(["line", "bar"])(
+    "%s: a note is raised whether or not the label under it is written",
+    async (type) => {
+      const rows = month({ a: 100000 });
+      const k = expectEveryKth(await draw(type, rows), 100000, 31);
+      expect(k).toBeGreaterThan(1);
+      const note = async (x: string, series?: string) => {
+        const el = await draw(type, rows, {
+          annotations: [{ x, text: "Note", ...(series ? { series } : {}) }],
+        });
+        const mark = el.find((e) => e.hasAttribute("data-distill-chart-annotation"))[0]!;
+        const text = mark.find((e) => tag(e) === "text")[0]!;
+        const shape = mark.find((e) => tag(e) === (series ? "circle" : "line"))[0]!;
+        const from = series
+          ? num(shape, "cy") - 10
+          : Math.min(num(shape, "y1"), num(shape, "y2")) + 12;
+        return { lifted: num(text, "y") < from, plot: el };
+      };
+      for (const series of ["a", undefined]) {
+        expect((await note(day(k), series)).lifted).toBe(true);
+        expect((await note(day(k + 1), series)).lifted).toBe(true);
+      }
+    },
+  );
 
   test("thinning leaves the plot's size and top margin as they were", async () => {
     const props = { annotations: [{ x: day(1), series: "a", text: "Note" }] };

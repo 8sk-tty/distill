@@ -1,5 +1,5 @@
 // Which value labels of one series are written when they do not all fit (docs/design/v1/m8.md 3.9): every k-th
-// category from the first, with the smallest k that leaves 4px between the boxes. Every box is as wide as the series'
+// point that has a value, from the first of them, with the smallest k that leaves 4px between the boxes. Every box is as wide as the series'
 // widest text, so which values are left out never goes by how large they are.
 
 /** The least room between two labels of one series. */
@@ -22,7 +22,7 @@ export function keptInside(
 }
 
 /**
- * k for the centred labels whose places are `centres`, one per category in axis order, with or without a value.
+ * k for the centred labels whose places are `centres`, one per point that has a value, in axis order.
  * `size` is the width of the series' widest text.
  */
 export function labelStep(

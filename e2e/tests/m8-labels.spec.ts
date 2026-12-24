@@ -1,5 +1,6 @@
 // M8: value labels of one series that do not fit are thinned out (design v1/m8.md 3.9). A month of daily values at
-// 900px, checked by the boxes the browser draws; and the notes over the labels stay put while the series animate.
+// 900px, checked by the boxes the browser draws; and the notes over the labels, which are raised whether or not their
+// own label is written, stay put while the series animate.
 import { expect, test, type Page } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
@@ -105,6 +106,53 @@ for (const [name, extra] of [
   });
 }
 
+test("a note on a point whose label is thinned out meets no label of the points beside it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.route(`**${DOC_PATH}`, (route) =>
+    route.fulfill({
+      json: {
+        ...DOCUMENT,
+        root: {
+          ...DOCUMENT.root,
+          children: [
+            chart("flat", "line", {
+              series: [{ field: "sales" }],
+              annotations: [{ x: "1/2", series: "sales", text: "Campaign start" }],
+            }),
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto(
+    `${e2eUrl("clean/monthly-report", { width: 900 })}&docUrl=${encodeURIComponent(DOC_PATH)}`,
+  );
+  await expect(page.locator('[data-distill-settled="success"]')).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator(LABEL).first()).toBeVisible();
+  // the second day's own label is one of those left out
+  await expect(page.locator(LABEL).filter({ hasText: "1,201,000" })).toHaveCount(0);
+  const meeting = () =>
+    page.evaluate((label) => {
+      const note = [...document.querySelectorAll("[data-distill-chart-plot] svg text")]
+        .find((e) => e.textContent === "Campaign start")!
+        .getBoundingClientRect();
+      return [...document.querySelectorAll(label)]
+        .filter((e) => {
+          const box = e.getBoundingClientRect();
+          return (
+            box.left < note.right &&
+            box.right > note.left &&
+            box.top < note.bottom &&
+            box.bottom > note.top
+          );
+        })
+        .map((e) => e.textContent);
+    }, LABEL);
+  await expect.poll(meeting).toEqual([]);
+});
+
 // Recharts takes the labels of an animating series back: the notes over them must not move meanwhile.
 const DAYS = (n: number) => Array.from({ length: n }, (_, i) => `1/${i + 1}`);
 /** `cost` inside the range of `sales` leaves the axis as it is, so only `cost` animates when its legend is used. */
@@ -126,7 +174,7 @@ const noted = (id: string, days: number, cost: number) => ({
       annotations: [
         { x: "1/1", series: "sales", text: "point note" },
         { x: "1/1", text: "category note" },
-        // the second day's label is thinned out where the month is shown: this note is not raised
+        // the second day's label is thinned out where the month is shown: this note is raised all the same
         { x: "1/2", series: "sales", text: "second note" },
       ],
     },
