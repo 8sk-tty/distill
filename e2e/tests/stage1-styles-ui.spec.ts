@@ -295,10 +295,7 @@ test.describe("Fallback", () => {
       await expect(fb).toHaveAttribute("data-block-id", `block-${kind}`);
       await expect(fb).toContainText("売上の推移");
       await expect(fb.locator("button")).toHaveCount(0);
-      await expect(fb).toHaveAttribute(
-        "role",
-        kind === "data-error" || kind === "render-error" ? "alert" : "note",
-      );
+      await expect(fb).toHaveAttribute("role", "note");
     }
   });
 

@@ -16,11 +16,13 @@ import type {
   SettleStatus,
   Tier,
 } from "../../types.ts";
-import { Card, Skeleton } from "../../ui/index.tsx";
+import { Card } from "../../ui/index.tsx";
+import { LoadingStatus } from "../../ui/loading-status.tsx";
+import { retryName } from "../../ui/retry-name.ts";
 import { allColumnsOf } from "../../data/columns.ts";
 import { PrintColumnWidth } from "../../internal/print-width.ts";
 import { presentText } from "../present-text.ts";
-import { SCROLL_ELEMENT_GRACE_MS, scrollerMaxHeightPx } from "./constants.ts";
+import { SCROLL_ELEMENT_GRACE_MS, skeletonHeightPx, scrollerMaxHeightPx } from "./constants.ts";
 import {
   printWidthPx,
   awaitsScrollElement,
@@ -44,6 +46,7 @@ import { RetryHandoffContext, TableRoot, type RetryHandoff } from "./settle.tsx"
 import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
+import { useReplica } from "../../renderer/replica.tsx";
 import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
 
 type TableProps = NonNullable<TableBlock["props"]>;
@@ -111,7 +114,7 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
       width={view.width}
       reportSettled={view.reportSettled}
       resetKey={resetKeyOf(view, data)}
-      loading={<Loading messages={view.messages} density={view.density} />}
+      loading={<Loading title={view.block.title} messages={view.messages} density={view.density} />}
       totalRow={view.block.props?.totalRow}
       dataset={view.block.dataset}
       {...rowFeatures(view)}
@@ -272,22 +275,21 @@ function resetKeyOf(view: ViewProps, data: DatasetState): string {
   });
 }
 
-/** The skeleton stands in for the scroller, so it is as tall as the scroller is at the block's density (print: comfortable). */
 function Loading({
+  title,
   messages,
   density = "comfortable",
 }: {
+  title: string | undefined;
   messages: Messages;
   density?: "comfortable" | "compact" | undefined;
 }) {
+  // A replica loads beside others: it takes the drawn height, so that nothing moves (S21).
+  const inReplica = useReplica() !== undefined;
+  const height = inReplica ? scrollerMaxHeightPx(density) : skeletonHeightPx(density);
   return (
     <LoadingSlot>
-      {/* `ds:relative`: the sr-only text is `position: absolute` and must not escape the pane's overflow clip. */}
-      {/* oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- markup is frozen (tests and baselines select `role="status"`); `<output>` would change the element */}
-      <div role="status" aria-busy="true" className="ds:relative">
-        <span className="ds:sr-only">{messages.loading}</span>
-        <Skeleton height={scrollerMaxHeightPx(density)} />
-      </div>
+      <LoadingStatus title={title} messages={messages} height={height} />
     </LoadingSlot>
   );
 }
@@ -319,7 +321,7 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
         />
       )}
       {displayState(data) === "loading" && data.complete ? (
-        <Loading messages={messages} />
+        <Loading title={view.block.title} messages={messages} />
       ) : (
         <PrintTable
           data={data}
@@ -376,7 +378,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       messages={messages}
     >
       {waiting ? (
-        <Loading messages={messages} density={view.density} />
+        <Loading title={view.block.title} messages={messages} density={view.density} />
       ) : displayState(data) === "empty" ? (
         <EmptySlot>
           <Message>{messages.empty}</Message>
@@ -444,12 +446,15 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   let body;
-  if (state === "loading" || waiting) body = <Loading messages={messages} density={view.density} />;
+  if (state === "loading" || waiting)
+    body = <Loading title={view.block.title} messages={messages} density={view.density} />;
   else if (state === "error")
     body = (
       <ErrorSlot retry={data.retry}>
         <Message>{messages.error}</Message>
-        <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
+        <RetryButton onClick={data.retry} label={retryName(view.block.title, messages)}>
+          {messages.retry}
+        </RetryButton>
       </ErrorSlot>
     );
   else if (state === "empty")

@@ -23,19 +23,24 @@ const onVisibility = (changed: () => void) => {
   return () => document.removeEventListener("visibilitychange", changed);
 };
 
-/** Where a drawn card has its title, so that the page does not jump when the card takes its place. */
-function Placeholder({ title }: { title: string }) {
+/**
+ * Where a drawn card has its title, so that the page does not jump when the card takes its place.
+ * With `bodyHeight` (a replica that will load on its own) it is as tall as the card around a body of
+ * that height, so that neither the card's skeleton nor its rows move what follows (S21).
+ */
+function Placeholder({ title, bodyHeight }: { title: string; bodyHeight: number | undefined }) {
   const Heading = `h${useBlockHeadingLevel()}` as const;
   return (
     <div
-      className="ds:box-border ds:border ds:border-solid ds:border-transparent ds:p-(--ds-card-padding)"
-      style={{ height: PLACEHOLDER_HEIGHT }}
+      className="ds:box-border ds:flex ds:flex-col ds:gap-[calc(var(--ds-space-unit)*3)] ds:border ds:border-solid ds:border-transparent ds:p-(--ds-card-padding)"
+      style={bodyHeight === undefined ? { height: PLACEHOLDER_HEIGHT } : undefined}
     >
       {title.trim() !== "" && (
         <Heading className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
           {title}
         </Heading>
       )}
+      {bodyHeight !== undefined && <div style={{ height: bodyHeight }} />}
     </div>
   );
 }
@@ -48,6 +53,7 @@ export function Cell({
   onSeen,
   whole,
   keepTogether,
+  bodyHeight,
   children,
 }: {
   holdKey: string;
@@ -59,6 +65,8 @@ export function Cell({
   /** Mounted whether seen or not. */
   whole: boolean;
   keepTogether: boolean;
+  /** The height of the replica's body where it is known before mounting; else a fixed placeholder. */
+  bodyHeight: number | undefined;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -91,7 +99,7 @@ export function Cell({
       {...(keepTogether ? { [ATTR.break]: "avoid" } : {})}
       style={{ minWidth: 0 }}
     >
-      {mounted ? children : <Placeholder title={title} />}
+      {mounted ? children : <Placeholder title={title} bodyHeight={bodyHeight} />}
     </div>
   );
 }

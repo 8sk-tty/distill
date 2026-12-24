@@ -41,10 +41,12 @@ import { RenderContext, useRenderContext } from "../../renderer/context.ts";
 import { repeatTruncatedDiagnostic } from "../../renderer/diagnostics.ts";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
 import { BlockEmptySlot } from "../../renderer/slots.tsx";
+import { emptyText } from "../../ui/empty-text.ts";
 import { SlideScopeContext } from "../../renderer/slide-scope.ts";
 import { slideSpanOf } from "../../slides/table-width.ts";
 import { focusIsInside } from "../../ui/retry-announcement.ts";
 import { ChartColorProbe } from "../chart/color-probe.tsx";
+import { scrollerMaxHeightPx } from "../table/constants.ts";
 import { printWidthPx } from "../table/logic.ts";
 import { Cell } from "./cell.tsx";
 
@@ -218,6 +220,11 @@ export function Repeat({
   // The note belongs to the whole repeat: of several ranges only the last one says it.
   const last = !range || range[1] >= expansion.replicas.length;
   const seenAt = [...seen];
+  // A table replica of a `ref` dataset loads on its own, to the height the table is drawn at.
+  const bodyHeight =
+    block.props.template.type === "table" && dataset!.type === "ref"
+      ? scrollerMaxHeightPx(ctx.density)
+      : undefined;
   const cells = replicas.map((replica) => {
     const heading = ctx.formatters.cell(replica.value, column);
     return (
@@ -230,6 +237,7 @@ export function Repeat({
         onSeen={onSeen}
         whole={printing || slides}
         keepTogether={printing}
+        bodyHeight={bodyHeight}
       >
         <ReplicaProvider repeat={node} replica={replica} by={by} ids={ids} title={heading}>
           {(template) => renderReplica(template, replicaWidth)}
@@ -284,7 +292,9 @@ export function Repeat({
         <PrintColumnWidth.Provider value={printWidth ?? inherited}>
           {expansion.replicas.length === 0 ? (
             <BlockEmptySlot block={block}>
-              <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{ctx.messages.empty}</p>
+              <p className="ds:m-0 ds:text-sm ds:text-muted-fg">
+                {emptyText(block, { document: ctx.document, state: ctx.state }, ctx.messages)}
+              </p>
             </BlockEmptySlot>
           ) : sizing ? (
             <SlideScopeContext.Provider value={sizing}>{grid}</SlideScopeContext.Provider>

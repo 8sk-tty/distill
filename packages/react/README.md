@@ -175,7 +175,7 @@ v0.7。画面だけに効く。印刷用の表示とスライドは固定の値�
 
 ### ブロック
 
-共通フィールド: `id`（必須、文書内で一意）、`type`（必須）、`title`、`description`、`dataset`、`layout`、`visibility`（`"dashboard" | "report" | "slides"` の配列）、`print`（`maxRows`、`breakBefore`、`keepTogether`）。v0.3 で `source`（出典。1 行、300 文字まで）、`footnote`（注記。複数行、1000 文字まで）、`transform`（inline のデータセットから行を選ぶ。`filter` → `sort` → `limit` → `pick` の順に 1 回だけ適用する。合計や列の追加はしない。inline 以外のデータセットでは `transform_invalid` を出して無視する）が足された。`source` と `footnote` はブロックの下に出る。
+共通フィールド: `id`（必須、文書内で一意）、`type`（必須）、`title`、`description`、`dataset`、`layout`、`visibility`（`"dashboard" | "report" | "slides"` の配列）、`print`（`maxRows`、`breakBefore`、`keepTogether`）。v0.3 で `source`（出典。1 行、300 文字まで）、`footnote`（注記。複数行、1000 文字まで）、`transform`（inline のデータセットから行を選ぶ。`filter` → `sort` → `limit` → `pick` の順に 1 回だけ適用する。合計や列の追加はしない。inline 以外のデータセットでは `transform_invalid` を出して無視する）が足された。`source` と `footnote` はブロックの下に出る。v0.8 で `emptyMessage`（データが 0 件のときの文言。1〜200 文字のプレーンテキスト）が足された（[空・読み込み中・失敗の表示](#空読み込み中失敗の表示)）。
 
 | `type` | 役割 | `props` |
 |---|---|---|
@@ -201,6 +201,22 @@ v0.7。画面だけに効く。印刷用の表示とスライドは固定の値�
 - `insight` を LLM に書かせるときは `@8sk-tty/distill-schema` の `insightSchema`（全キー必須、無いものは `null`）を厳格な構造化出力に使う。`{ id, type: "insight", props }` で包んで文書に入れる
 
 **ブロック種別と列挙値は v1 の中で増えることがある。網羅的な分岐には既定の枝を置く。**
+
+### 空・読み込み中・失敗の表示
+
+`dataset` を使う組み込みのブロック（`chart` / `table` / `repeat`）の表示（v0.8）。`custom` は部品側で決める。
+
+| 状態 | 画面 | 印刷 |
+|---|---|---|
+| 読み込み中 | 動きのない灰色の骨組み（`prefers-reduced-motion: no-preference` のときだけ明滅する）。`role="status"` と `aria-busy="true"` が付き、名前は `loadingBlock`（`title` が無ければ `loading`） | `target="print"` は行が届くのを待つ |
+| 0 件 | `emptyMessage`、無ければ `empty` | 画面と同じ |
+| フィルタで 0 件 | `emptyMessage`、無ければ `emptyFiltered`（そのデータセットに結びついたフィルタに値が入っているとき） | 画面と同じ |
+| 失敗 | 枠と `error`。`ref` / `url` なら「再試行」のボタン（読み上げる名前は `retryBlock`）。`role="alert"` は使わない | 枠と `error`（ボタンは出ない） |
+
+- 骨組みの高さは、チャートは描くときの高さ、表は見出しと 5 行ぶん。`ref` のデータセットを分ける `repeat` の中の表は、届いた後に下が動かないように、描くときの高さ（見出しと 10 行ぶん。見えるまでの仮の枠も同じ）。
+- 再試行は、そのブロックの問い合わせだけを出し直す（同じ問い合わせを使うブロックは一緒に更新される）。
+- 文言はすべて `messages` で差し替えられる。`emptyMessage` は文書の文字列で、HTML としては扱わない。空白だけなら無いものとする。
+- データセットを使わないブロックの `emptyMessage` は使わない。
 
 ### データセット
 

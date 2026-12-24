@@ -16,7 +16,10 @@ import { slideSpanOf } from "../../slides/table-width.ts";
 import { CARD_CHROME_PX, COLUMNS, CONTENT_WIDTH_PX, GAP_PX } from "../../slides/plan/constants.ts";
 import { slideTableEntries } from "../../slides/table-entries.ts";
 import type { PrintDatasetState } from "../../types.ts";
-import { Card, Skeleton } from "../../ui/index.tsx";
+import { Card } from "../../ui/index.tsx";
+import { LoadingStatus } from "../../ui/loading-status.tsx";
+import { retryName } from "../../ui/retry-name.ts";
+import { skeletonHeightPx } from "./constants.ts";
 import { presentText } from "../present-text.ts";
 import { compileFormats } from "./conditional.ts";
 import { groupCellBlank } from "./display-rows.ts";
@@ -115,7 +118,11 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
         <>
           <ErrorSlot retry={retry}>
             <Message>{messages.error}</Message>
-            {retry && <RetryButton onClick={retry}>{messages.retry}</RetryButton>}
+            {retry && (
+              <RetryButton onClick={retry} label={retryName(block.title, messages)}>
+                {messages.retry}
+              </RetryButton>
+            )}
           </ErrorSlot>
         </>
       );
@@ -123,9 +130,11 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
     if (state === "loading")
       return data.complete ? (
         <LoadingSlot>
-          <div aria-busy="true">
-            <Skeleton height={120} />
-          </div>
+          <LoadingStatus
+            title={block.title}
+            messages={messages}
+            height={skeletonHeightPx("comfortable")}
+          />
         </LoadingSlot>
       ) : (
         <Message>{messages.printNotLoaded}</Message>

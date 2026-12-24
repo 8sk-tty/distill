@@ -60,6 +60,7 @@ import { sparklineOf } from "./sparkline/column.ts";
 import { SparklineFigure } from "./sparkline/figure.tsx";
 import { ACTIVATABLE } from "../../ui/activation.ts";
 import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
+import { retryName } from "../../ui/retry-name.ts";
 import { useRowActivation } from "./row-click.ts";
 import { useBlockClick } from "../../renderer/block-click.ts";
 
@@ -147,7 +148,7 @@ function InlineCards(view: Omit<CardViewProps, "data"> & { data: InlineDatasetSt
 }
 
 function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState }) {
-  const { data, messages, tier, scrollElement, resetKey, loading } = view;
+  const { data, label, messages, tier, scrollElement, resetKey, loading } = view;
   // The range rendered now is judged (see `RefView`); without one, the range requested while loading.
   const [shown, setShown] = useState<{ key: string; range: [number, number] } | null>(null);
   const range = shown && shown.key === resetKey ? shown.range : undefined;
@@ -182,7 +183,9 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
     body = (
       <ErrorSlot retry={data.retry}>
         <Message>{messages.error}</Message>
-        <RetryButton onClick={data.retry}>{messages.retry}</RetryButton>
+        <RetryButton onClick={data.retry} label={retryName(label, messages)}>
+          {messages.retry}
+        </RetryButton>
       </ErrorSlot>
     );
   else if (state === "empty")

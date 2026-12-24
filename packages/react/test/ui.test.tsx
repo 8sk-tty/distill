@@ -180,10 +180,14 @@ describe("Fallback", () => {
     expect(out).not.toContain("<strong");
     expect(out).not.toContain("data-block-id");
   });
-  test("role: alert for runtime failures, note for document problems", () => {
-    for (const kind of ["data-error", "render-error"] as const)
-      expect(html(<Fallback kind={kind} message="m" />)).toContain('role="alert"');
-    for (const kind of ["invalid", "unsupported", "missing-resolver"] as const)
+  test("every fallback is a note, never an alert", () => {
+    for (const kind of [
+      "data-error",
+      "render-error",
+      "invalid",
+      "unsupported",
+      "missing-resolver",
+    ] as const)
       expect(html(<Fallback kind={kind} message="m" />)).toContain('role="note"');
   });
   test("retry button only with onRetry, and it is at least 44px", () => {
@@ -196,7 +200,7 @@ describe("Fallback", () => {
   });
   test("the retry label comes from UiMessagesProvider", () => {
     const out = html(
-      <UiMessagesProvider value={{ retry: "再試行" }}>
+      <UiMessagesProvider value={{ retry: "再試行", retryBlock: "{title}を再試行" }}>
         <Fallback kind="data-error" message="m" onRetry={noop} />
       </UiMessagesProvider>,
     );
