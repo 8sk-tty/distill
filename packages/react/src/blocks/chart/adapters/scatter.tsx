@@ -87,9 +87,13 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
   /** How far a shape's top is above its centre, as a share of its radius. */
   const riseOf = (index: number): number =>
     REACH[shapeOf(p.series[index]!.style.marker)].up / REACH.circle.up;
-  // An annotation on a labelled point is raised above the label, which is above the point's shape.
+  // An annotation on a labelled point is raised above the label, which is above the point's shape; one on an x is
+  // raised above the plot, clear of the label of the tallest shape on its top edge.
   const liftOf = (a: ChartAdapterProps["marks"]["annotations"][number]): number => {
-    if (!labelled || a.y === undefined) return 0;
+    if (!labelled) return 0;
+    if (a.y === undefined || a.series === undefined) {
+      return bubbles ? top + LABEL_LIFT - 4 : LABEL_LIFT;
+    }
     const set = sets.find((s) => p.series[s.index]!.key === a.series);
     if (set === undefined) return 0;
     const area = set.points.find((point) => point.x === a.x && point.y === a.y)?.area;

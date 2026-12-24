@@ -167,13 +167,15 @@ export function CartesianPlot(p: CartesianPlotProps) {
     rows.length * plan.series.filter((s) => !s.hidden).length,
   );
 
-  // An annotation on a mark whose value label sits at its end (not in a stacked segment) is raised above the label.
+  // An annotation on a mark whose value label sits at its end (not in a stacked segment) is raised above the label;
+  // one on a category is raised above the plot, whose top a labelled mark may reach.
   const liftOf = (a: ChartMarks["annotations"][number]): number =>
     labelled &&
-    a.y !== undefined &&
-    plan.series.some(
-      (s) => !s.hidden && s.field === a.series && (s.kind === "line" || s.stackId === undefined),
-    )
+    (a.y === undefined ||
+      a.series === undefined ||
+      plan.series.some(
+        (s) => !s.hidden && s.field === a.series && (s.kind === "line" || s.stackId === undefined),
+      ))
       ? LABEL_LIFT
       : 0;
   const headroom = marks.annotations.some((a) => liftOf(a) > 0)

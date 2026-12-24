@@ -481,6 +481,92 @@ describe("label placement", () => {
     expect(num(badge, "cy") - 8).toBeGreaterThanOrEqual(0);
   });
 
+  const band = { annotations: [{ x: "West", text: "Campaign" }] };
+
+  test.each(["bar", "line", "area"])(
+    "%s: a note on a category goes above the labels",
+    async (type) => {
+      const rows = [
+        { region: "East", a: 60 },
+        { region: "West", a: 95 },
+        { region: "North", a: 80 },
+      ];
+      const el = await draw(
+        type,
+        { dataLabels: true, series: [{ field: "a" }], ...band },
+        { rows },
+      );
+      expect(num(noteText(el), "y")).toBeLessThanOrEqual(num(labelOf(el, "$95"), "y") - 12);
+      expect(num(noteText(el), "y")).toBeGreaterThanOrEqual(10);
+    },
+  );
+
+  test.each([false, true])(
+    "scatter: a note on an x goes above the labels (bubbles: %p)",
+    async (sized) => {
+      const rows = [
+        { region: "East", a: 1, b: 50, c: 1 },
+        { region: "West", a: 2, b: 100, c: 100 },
+      ];
+      const el = await draw(
+        "scatter",
+        {
+          dataLabels: true,
+          x: "a",
+          ...(sized ? { size: "c" } : {}),
+          series: [{ field: "b" }],
+          axes: { primary: { max: 100 } },
+          annotations: [{ x: 2, text: "Top" }],
+        },
+        { rows },
+      );
+      expect(num(noteText(el), "y")).toBeLessThanOrEqual(num(labelOf(el, "$100"), "y") - 12);
+      expect(num(noteText(el), "y")).toBeGreaterThanOrEqual(10);
+    },
+  );
+
+  test("narrow: the number badge on a category goes above the labels", async () => {
+    const props = { dataLabels: true, series: [{ field: "a" }], ...band };
+    const el = await draw("line", props, { box: NARROW });
+    const badge = note(el).find((e) => tag(e) === "circle")[0]!;
+    expect(num(badge, "cy") + 8).toBeLessThanOrEqual(num(labelOf(el, "$1,100"), "y") - 10);
+    expect(num(badge, "cy") - 8).toBeGreaterThanOrEqual(0);
+  });
+
+  test("without labels a note on a category hangs from the plot's top", async () => {
+    const top = (el: FakeElement) => {
+      const rule = note(el).find((e) => tag(e) === "line")[0]!;
+      return Math.min(num(rule, "y1"), num(rule, "y2"));
+    };
+    const props = { series: [{ field: "a" }], ...band };
+    const wide = await draw("line", props);
+    expect(num(noteText(wide), "y")).toBe(top(wide) + 12);
+    const narrow = await draw("line", props, { box: NARROW });
+    expect(num(note(narrow).find((e) => tag(e) === "circle")[0]!, "cy")).toBe(top(narrow) + 10);
+  });
+
+  test.each([
+    ["bar", "min", 70, ["$80", "$100"]],
+    ["line", "min", 70, ["$80", "$100"]],
+    ["area", "min", 70, ["$80", "$100"]],
+    ["scatter", "min", 70, ["$80", "$100"]],
+    ["line", "max", 80, ["$60", "$80"]],
+    ["area", "max", 80, ["$60", "$80"]],
+    ["scatter", "max", 80, ["$60", "$80"]],
+    // a bar past the max is still seen, up to the plot's edge
+    ["bar", "max", 80, ["$60", "$80", "$100"]],
+  ])("%s: no label for a mark outside an axis %s", async (type, end, limit, expected) => {
+    const rows = [
+      { region: "East", a: 1, b: 60 },
+      { region: "West", a: 2, b: 80 },
+      { region: "North", a: 3, b: 100 },
+    ];
+    const axes = { primary: { [end as string]: limit } };
+    const props = { dataLabels: true, series: [{ field: "b" }], axes };
+    const el = await draw(type, type === "scatter" ? { ...props, x: "a" } : props, { rows });
+    expect(texts(el)).toEqual(expected);
+  });
+
   test("without labels a note keeps its place", async () => {
     const el = await draw("line", { series: [{ field: "a" }], ...noted });
     expect(num(noteText(el), "y")).toBe(num(noteDot(el), "cy") - 10);
