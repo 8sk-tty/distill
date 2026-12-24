@@ -114,7 +114,9 @@ export function funnelDrawing(p: ChartAdapterProps): Drawing {
     ),
     width: p.width,
   };
+  const patternId = series?.style.patternId;
   const color = series?.color ?? p.themeColors.mutedFg.color;
+  const fill = patternId === undefined ? color : `url(#${patternId})`;
   return {
     groups: stages.length > 0 ? 1 : 0,
     render: ({ animate }) => (
@@ -136,7 +138,7 @@ export function funnelDrawing(p: ChartAdapterProps): Drawing {
             <Stage
               {...props}
               columns={columns}
-              color={color}
+              color={fill}
               themeColors={p.themeColors}
               field={series?.key ?? ""}
               seriesLabel={series?.label ?? ""}

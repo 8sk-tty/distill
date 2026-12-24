@@ -264,6 +264,23 @@ test("a click on a dot of a dense line selects that dot, not a neighbour", async
   }
 });
 
+// the colorblind preset draws a marker on every 10th point only, here less than 3.5 px apart
+test("a click on an unmarked point of a dense line with markers selects it", async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 900 });
+  await visit(page, "/cross-filter.html?doc=dense&palette=colorblind");
+  await expect(marks(page, "dense-line")).toHaveCount(200);
+  await expect(block(page, "dense-line").locator(".recharts-symbols").first()).toBeAttached();
+  // closer than a marker's radius: the marker covers the centre of its neighbour
+  const gap = (await centre(page, "dense-line", 2)).x - (await centre(page, "dense-line", 0)).x;
+  expect(gap / 2).toBeLessThan(3.5);
+  // next to the markers of 0 and 60; then next to the marker that the selection of 57 has added
+  for (const row of [1, 59, 57, 58, 56]) {
+    await clickAt(page, "dense-line", row);
+    await expect.poll(() => clickedRow(page), `row ${row}`).toMatchObject({ name: `p${row}` });
+    await expect(mark(page, "dense-line", row)).toBeFocused();
+  }
+});
+
 test("a click in a dense scatter selects the nearest point, 24 px around a lone one", async ({
   page,
 }) => {

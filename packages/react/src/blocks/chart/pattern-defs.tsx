@@ -9,6 +9,8 @@ export interface ChartPattern {
   kind: PatternKind;
   /** The CSS colour of the mark. */
   color: string;
+  /** Without the card-coloured background: an area lies over the areas before it and must let them show. */
+  bare: boolean;
 }
 
 /** Strokes of an 8 x 8 tile. */
@@ -31,7 +33,7 @@ export function PatternDefs({ patterns }: { patterns: readonly ChartPattern[] })
       <defs>
         {patterns.map((p) => (
           <pattern key={p.id} id={p.id} patternUnits="userSpaceOnUse" width={8} height={8}>
-            <rect width={8} height={8} style={{ fill: "var(--ds-card)" }} />
+            {!p.bare && <rect width={8} height={8} style={{ fill: "var(--ds-card)" }} />}
             <Tile kind={p.kind} color={p.color} />
           </pattern>
         ))}
