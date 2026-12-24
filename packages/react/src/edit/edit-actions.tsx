@@ -1,6 +1,7 @@
 // The edit button and the review menu next to it (m3.md 3.17), drawn in the frame's `actions` slot.
 // The slot is a zero-height row at the inline-end edge, so an editable block does not move; the buttons hang
-// over the block's top corner. They are invisible (opacity, never display:none, so they stay in the tab
+// over the block's top corner. On narrow and medium screens, above an insight with its own fold button or claim
+// badge, the row has the buttons' height instead, so that they do not cover those (styles/index.css). They are invisible (opacity, never display:none, so they stay in the tab
 // order) until the block is hovered or something inside has focus, and always visible on a touch screen.
 import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { Messages } from "../internal/contracts.ts";

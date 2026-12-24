@@ -225,6 +225,8 @@ function placeOnSlide(anchor: HTMLElement, detail: HTMLElement, offset: number) 
  * changes no height; the first line of the block keeps room for it (`claimRoom`). The detail is as wide as
  * that line at most, so a narrow block keeps it on the page. On an editable block it opens below the edit
  * buttons, with a strip under the badge for the pointer to cross.
+ * On narrow and medium screens the badge is 44x44 and has a row of its own at the top of the card, at the
+ * card's edge, and the edit buttons are above the card (styles/index.css).
  */
 function ClaimBadge({
   context,

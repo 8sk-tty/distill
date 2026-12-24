@@ -12,6 +12,7 @@
 // `?toggle=1`: `showClaimWarnings` starts off and the "warnings" button turns it on.
 // `?header=pass|row`: a `blockHeader` slot, `children` as they are or in a flex row beside a button.
 // `?shadow=1`: the page is in an open shadow root.
+// `?edit=Bearbeiten`: the label of the edit button (e2e/tests/m8-finish.spec.ts).
 // The "print" button calls `handle.print()`. `window.__claims` records the diagnostics and the fetches.
 import {
   DistillRenderer,
@@ -208,6 +209,7 @@ function App() {
           {...(params.get("editable") === "1"
             ? { editable: true, reviewBadge: true, onBlockEdit }
             : {})}
+          {...(params.get("edit") ? { messages: { edit: params.get("edit")! } } : {})}
           allowedUrls={["https://example.com/"]}
           urlHandler={async () => {
             window.__claims.fetches += 1;

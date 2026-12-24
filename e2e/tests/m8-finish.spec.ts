@@ -111,6 +111,7 @@ test("a mouse click shows no ring", async ({ page }) => {
   expect(await controls.count()).toBeGreaterThan(0);
   const control = controls.first();
   await control.click();
+  await expect(control).toBeFocused();
   await expect(control).toHaveCSS("outline-style", "none");
 });
 
@@ -205,6 +206,28 @@ test("reduced motion: nothing in any sample has a transition or an animation", a
 // 3.6 hit targets
 // ---------------------------------------------------------------------------------------------------------------------
 
+/**
+ * Opens the closed sections and folded insights: they hold the evidence buttons. Each toggle is clicked once
+ * (sections that are an accordion close each other), from the page, so a part that lies over a toggle does not
+ * stop the run (the hit test reports it).
+ */
+async function expandAll(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const clicked = new Set<Element>();
+    for (;;) {
+      const toggle = [
+        ...document.querySelectorAll<HTMLElement>(
+          ':is(h2, h3, h4, [data-distill-settled]) > button[aria-expanded="false"]',
+        ),
+      ].find((element) => !clicked.has(element) && element.checkVisibility());
+      if (!toggle) return;
+      clicked.add(toggle);
+      toggle.click();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+  });
+}
+
 /** Pressable parts below 44x44 (inside a table row or card: 44 wide, the row's height), and pairs that overlap. */
 async function targets(page: Page): Promise<{ checked: number; wrong: string[] }> {
   return page.evaluate(() => {
@@ -276,18 +299,134 @@ for (const [tier, width] of [
       await page.setViewportSize({ width, height: 800 });
       const wrong: string[] = [];
       let checked = 0;
+      let refs = 0;
+      let entries = 0;
       for (const sample of SAMPLES) {
         await open(page, sample, { mode, editable: 1 } as PageOptions);
         await expect(page.locator(ROOT)).toHaveAttribute("data-distill-tier", tier);
+        await expandAll(page);
+        refs += await page.locator("[data-distill-insight-refs] button").count();
+        entries += await page.locator("nav[data-distill-toc] button").count();
         const result = await targets(page);
         checked += result.checked;
         wrong.push(...result.wrong.map((line) => `${sample} ${line}`));
       }
       expect(checked).toBeGreaterThan(20);
+      // the measured parts really include them
+      expect(refs).toBeGreaterThan(0);
+      if (mode === "report") expect(entries).toBeGreaterThan(0);
       expect(wrong).toEqual([]);
     });
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 3.6 the corner of an editable insight: edit buttons, fold button, claim badge
+// ---------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Of the pressable parts of every insight on the claims page: those below 44x44, those another part covers at
+ * their middle, and the pairs that overlap.
+ */
+async function corner(page: Page): Promise<{ checked: number; wrong: string[] }> {
+  return page.evaluate(() => {
+    const wrong: string[] = [];
+    let checked = 0;
+    for (const block of document.querySelectorAll("[data-distill-block]")) {
+      if (!block.querySelector("[data-distill-settled]")) continue;
+      const parts = [
+        ...block.querySelectorAll<HTMLElement>(
+          "[data-distill-edit-button], [data-distill-edit-menu], [data-distill-settled] > button[aria-expanded], [data-distill-claim-badge] button",
+        ),
+      ].map((el) => {
+        el.scrollIntoView({ block: "center" });
+        const name = `${block.getAttribute("data-distill-block")} "${el.textContent?.trim().slice(0, 12)}"`;
+        const b = el.getBoundingClientRect();
+        if (b.width < 43.5 || b.height < 43.5)
+          wrong.push(`${name}: ${b.width.toFixed(0)}x${b.height.toFixed(0)}`);
+        if (!el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)))
+          wrong.push(`${name}: covered`);
+        return { name, el };
+      });
+      checked += parts.length;
+      for (const [i, a] of parts.entries())
+        for (const b of parts.slice(i + 1)) {
+          const p = a.el.getBoundingClientRect();
+          const q = b.el.getBoundingClientRect();
+          const x = Math.min(p.right, q.right) - Math.max(p.left, q.left);
+          const y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
+          if (x > 0.5 && y > 0.5)
+            wrong.push(`${a.name} overlaps ${b.name} by ${x.toFixed(0)}x${y.toFixed(0)}`);
+        }
+    }
+    return { checked, wrong };
+  });
+}
+
+const CORNERS = [
+  ["a long edit label", "&edit=Bearbeiten", ""],
+  ["a 62.5% root font size", "", "html { font-size: 62.5% }"],
+  ["4 px card padding", "", ":root { --distill-card-padding: 4px }"],
+] as const;
+
+for (const width of [375, 800]) {
+  for (const [what, query, css] of CORNERS) {
+    test(`the corner of an editable insight, ${what}, ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const wrong: string[] = [];
+      // untitled with a claim warning, untitled without one, and titled insights with warnings
+      for (const [name, search] of [
+        ["notitle", "&case=notitle"],
+        ["notitle, no warning", "&case=notitle&warnings=off"],
+        ["titled", ""],
+        ["titled report", "&mode=report"],
+      ] as const) {
+        await page.goto(`/claims.html?editable=1${search}${query}`);
+        await expect(page.locator(`${ROOT}[data-distill-ready="true"]`)).toHaveCount(1);
+        if (!search.includes("warnings=off"))
+          await expect(page.locator("[data-distill-claim-badge] button").first()).toBeVisible();
+        if (css) await page.addStyleTag({ content: css });
+        const result = await corner(page);
+        expect(result.checked).toBeGreaterThan(0);
+        wrong.push(...result.wrong.map((line) => `${name}: ${line}`));
+        if (name === "notitle" && what === "a long edit label" && width === 375) {
+          await page.locator("[data-distill-settled]").first().hover();
+          await page.screenshot({ path: "../.devflow/evidence/fix1-corner-375.png" });
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
+}
+
+// no sample has a one-letter entry or evidence name, so the text is shortened in the page
+for (const [what, sample, selector] of [
+  ["table of contents entry", "m4-toc", "nav[data-distill-toc] button"],
+  ["evidence name", "m3-insight-edit", "[data-distill-insight-refs] button"],
+] as const) {
+  test(`a one-letter ${what} is still 44x44 on narrow`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await open(page, sample, { mode: "report" });
+    await expandAll(page);
+    const button = page.locator(selector).first();
+    if (what === "evidence name")
+      await button.locator("xpath=ancestor::*[@data-distill-block][1]").screenshot({
+        path: "../.devflow/evidence/fix1-refs-375.png",
+      });
+    await button.evaluate((element) => (element.textContent = "A"));
+    const box = (await button.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(43.5);
+    expect(box.height).toBeGreaterThanOrEqual(43.5);
+  });
+}
+
+test("print leaves no room for the edit row of a folded insight", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/claims.html?editable=1&case=notitle");
+  await expect(page.locator("[data-distill-claim-badge] button")).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("[data-distill-edit-actions]")).toBeHidden();
+});
 
 // ---------------------------------------------------------------------------------------------------------------------
 // 3.4 the keyboard rows no other spec presses
@@ -324,10 +463,17 @@ test("slide keys act on the deck that has the focus, and on neither without it",
     ).toBeAttached();
 
   await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("o");
+  await page.keyboard.press("g");
   await on(0, 0);
   await on(1, 0);
-  await expect(page.locator("[data-distill-slides-overview]")).toHaveCount(0);
+  const overview = page.locator("[data-distill-slide-overview]");
+  await expect(overview).toHaveCount(0);
+  // the same key with the focus on a deck opens it: the check above can fail
+  await decks.nth(0).getByRole("button", { name: "Next", exact: true }).focus();
+  await page.keyboard.press("g");
+  await expect(overview).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(overview).toHaveCount(0);
 
   await decks.nth(1).getByRole("button", { name: "Next", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
