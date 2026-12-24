@@ -14,6 +14,20 @@
 
 /* Reset-ish basics, only for the root element and its descendants (no preflight). */
 @layer distill.base {
+  /* Axis and value labels line up like the other numbers (docs/design/v1/m8.md 3.3). */
+  /* Narrow and medium: an editable insight that starts with its fold button leaves the corner to the edit
+     buttons, so the two targets do not overlap (docs/design/v1/m8.md 3.6). */
+  .ds-root:is([data-distill-tier="narrow"], [data-distill-tier="medium"])
+    [data-distill-block]:has(> [data-distill-edit-actions])
+    [data-distill-settled]:first-child
+    > button[aria-expanded] {
+    max-width: calc(100% - 6rem);
+  }
+
+  .ds-root [data-distill-chart-plot] svg text {
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Room for the claim badge on the first line of an insight (blocks/insight/claims.tsx): a hidden copy of
      its label, floated at the line's end (the collapsed insight's button takes it as its last flex item). It
      is as low as it can be, so it shortens that line alone. A header from the `blockHeader` slot is the
@@ -63,6 +77,12 @@
       [data-distill-settled]:first-child
       > button:first-child::after {
       margin-inline-end: 116px;
+    }
+    .ds-root:is([data-distill-tier="narrow"], [data-distill-tier="medium"])
+      [data-distill-claim-room="editable"]
+      [data-distill-settled]:first-child
+      > button:first-child::after {
+      margin-inline-end: 20px;
     }
     .ds-root [data-distill-claim-room] [data-ds-card] > div[data-ds-block-title] {
       display: grid;

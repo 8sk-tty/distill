@@ -46,7 +46,7 @@ import {
   rowsToJudge,
   shouldVirtualize,
 } from "./logic.ts";
-import { DataBar, FOCUS, labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
+import { DataBar, FOCUS_INSET, labelOf, Message, RetryButton, ScrollRegion } from "./parts.tsx";
 import type { RowSource } from "./screen-table.tsx";
 import { TableRoot } from "./settle.tsx";
 import { totalLabel, totalValue, useShownTotalRow, type TotalRowSpec } from "./total.tsx";
@@ -526,7 +526,7 @@ function CardToggle({ toggle }: { toggle: NonNullable<CardToggleProps> }) {
       aria-expanded={toggle.expanded}
       aria-controls={toggle.controls}
       aria-label={toggle.label}
-      className={`ds:absolute ds:top-0 ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
+      className={`ds:absolute ds:top-0 ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS_INSET}`}
       style={{
         insetInlineEnd: 0,
         minHeight: MIN_TOUCH_TARGET_PX,

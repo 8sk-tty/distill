@@ -24,7 +24,11 @@ const BORDER = "ds:border-0 ds:border-b ds:border-solid ds:border-border";
 const FROZEN_CELL = "ds:sticky ds:z-1 ds:bg-card";
 const SKELETON_BAR = "ds:bg-border ds:motion-safe:animate-pulse";
 // outline (not ring), explicit colour
-export const FOCUS = "ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
+export const FOCUS =
+  "ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
+/** For a part its cell or scroller would clip: the same ring, drawn inside. */
+export const FOCUS_INSET =
+  "ds:focus-visible:outline-2 ds:focus-visible:-outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 const ALIGN_CLASS = {
   left: "ds:text-start",
@@ -245,7 +249,7 @@ export function TableElement({
                     aria-label={
                       sortByLabel === undefined ? undefined : interpolate(sortByLabel, { label })
                     }
-                    className={`ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2 ${JUSTIFY_CLASS[alignOf(column)]}`}
+                    className={`ds:m-0 ds:flex ds:w-full ds:cursor-pointer ds:appearance-none ds:items-center ds:gap-1 ds:border-0 ds:bg-transparent ds:px-3 ds:py-0 ds:text-inherit ds:[font:inherit] ${FOCUS_INSET} ${JUSTIFY_CLASS[alignOf(column)]}`}
                     style={{ minHeight: MIN_TOUCH_TARGET_PX, height: HEADER_HEIGHT_PX }}
                     title={label}
                   >
@@ -289,7 +293,7 @@ function ToggleButton({ toggle, rowHeight }: { toggle: DetailToggle; rowHeight: 
       aria-expanded={toggle.expanded}
       aria-controls={toggle.controls}
       aria-label={toggle.label}
-      className={`ds:absolute ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS} ds:focus-visible:-outline-offset-2`}
+      className={`ds:absolute ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:[font:inherit] ${FOCUS_INSET}`}
       // The button is as tall as its row and 44px wide: a button taller than the row would overlap the buttons of
       // the rows above and below, and a tap near a row's edge could open the neighbour. (A 44px square does
       // not fit a 36px / 29px row; WCAG 2.5.8 asks for 24px.) It is out of the flow (the cell is its containing

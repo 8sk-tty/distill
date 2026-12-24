@@ -66,7 +66,7 @@ export function ScreenToc(): ReactNode {
         {(item) => (
           <button
             type="button"
-            className="ds:min-h-11 ds:cursor-pointer ds:border-0 ds:bg-transparent ds:p-0 ds:text-start ds:[font:inherit] ds:text-inherit ds:underline ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)"
+            className="ds:min-h-11 ds:cursor-pointer ds:border-0 ds:bg-transparent ds:p-0 ds:text-start ds:[font:inherit] ds:text-inherit ds:underline ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
             onClick={(event) => {
               const root = event.currentTarget.getRootNode() as Document | ShadowRoot;
               openSectionPath(ctx, item.id);

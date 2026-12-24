@@ -9,7 +9,7 @@ import { useAutoHide } from "./use-auto-hide.ts";
 // 44×44: the smallest touch target (m4.md 3.5).
 const TARGET = { minWidth: 44, minHeight: 44 };
 const BUTTON =
-  "ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-3 ds:text-inherit ds:[font:inherit]";
+  "ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-3 ds:text-inherit ds:[font:inherit] ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 function Control(props: {
   label: string;

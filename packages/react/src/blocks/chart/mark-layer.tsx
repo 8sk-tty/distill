@@ -414,7 +414,7 @@ export function MarkLayer({
 }
 
 const MARK_CLASS =
-  "ds:cursor-pointer ds:hover:brightness-110 ds:focus-visible:outline-2 ds:focus-visible:outline-(color:--ds-ring)";
+  "ds:cursor-pointer ds:hover:brightness-110 ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)";
 
 /** The id of a mark: what `useAimedMark` gives, and what a map of mark data (a tooltip's lines) is keyed by. */
 export const markId = (field: string, series: number, rowIndex: number): string =>

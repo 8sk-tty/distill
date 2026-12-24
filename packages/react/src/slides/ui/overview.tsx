@@ -178,7 +178,7 @@ export function Overview({
                   total: count,
                   title: title ?? "",
                 })}
-                className="ds:cursor-pointer ds:rounded ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-transparent ds:aria-[current=true]:border-2 ds:aria-[current=true]:border-(color:--ds-fg)"
+                className="ds:cursor-pointer ds:rounded ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-transparent ds:aria-[current=true]:border-2 ds:aria-[current=true]:border-(color:--ds-fg) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
                 style={{ position: "absolute", inset: 0 }}
                 onClick={() => onChoose(i)}
               />
