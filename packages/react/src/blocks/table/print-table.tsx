@@ -21,6 +21,7 @@ import {
   sparklineColumnsCrowded,
   TABLE_CLASS,
   TableElement,
+  textColumnsCanWrap,
 } from "./parts.tsx";
 import { TotalBody, TotalRowGate, type TotalRowSpec } from "./total.tsx";
 import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
@@ -71,6 +72,8 @@ export function PrintTable({
   const groupColumn = groupBy ? everyColumn.find((c) => c.key === groupBy.field) : undefined;
   const expanded = rowDetail?.print === "expanded";
   const tightSparklines = sparklineColumnsCrowded(columns, availableWidth);
+  // Decided once: the header, the rows and the total table (a table of its own) must agree.
+  const wrap = textColumnsCanWrap(columns, availableWidth);
   const state = displayState(data);
   if (state === "error")
     return (
@@ -115,6 +118,8 @@ export function PrintTable({
           groupColumn={groupColumn}
           format={format}
           print
+          // Without subtotals the heading spans the table, which is wide enough for it.
+          wrap={wrap || entry.subtotal === undefined}
         />,
       );
       continue;
@@ -136,6 +141,7 @@ export function PrintTable({
             : undefined
         }
         print
+        wrap={wrap}
         tightSparklines={tightSparklines}
       />,
     );
@@ -162,6 +168,7 @@ export function PrintTable({
         columns={columns}
         unsplittable={groups.length === 1}
         availableWidth={availableWidth}
+        wrap={wrap}
       >
         {expanded ? (
           // A row, its detail (and the heading before the first row of a group) never split across pages.
@@ -195,7 +202,13 @@ export function PrintTable({
             total && (
               <table className={`${TABLE_CLASS} ds:break-before-avoid`}>
                 <SparklineColgroup columns={columns} availableWidth={availableWidth} />
-                <TotalBody totalRow={total} columns={columns} format={format} messages={messages} />
+                <TotalBody
+                  totalRow={total}
+                  columns={columns}
+                  format={format}
+                  messages={messages}
+                  wrap={wrap}
+                />
               </table>
             )
           }
