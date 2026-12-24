@@ -82,6 +82,15 @@ const COMPAT: Record<
   "unknown-chart-type": { fallbacks: ["invalid:radar"], survivors: ["after"] },
   "unknown-keys": { fallbacks: [], survivors: ["c"] },
   "min-renderer-too-new": { fallbacks: [], survivors: ["a"] },
+  "m6-repeat-invalid": {
+    fallbacks: ["invalid:no-column", "invalid:ref-without-values", "invalid:wrong-values"],
+    survivors: [],
+  },
+  "filter-id-reserved": { fallbacks: [], survivors: ["by-region"] },
+  "m6-claim-mismatch": { fallbacks: [], survivors: ["insight"] },
+  "m6-claim-row-not-found": { fallbacks: [], survivors: ["insight"] },
+  "m6-claim-invalid": { fallbacks: [], survivors: ["insight"] },
+  "m6-claim-unverifiable": { fallbacks: [], survivors: ["insight"] },
 };
 
 test.describe("compat samples", () => {

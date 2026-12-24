@@ -2,7 +2,7 @@
 
 集計済みデータと AI の考察テキストを 1 つの JSON で受け取り、ダッシュボードと A4 レポートを毎回同じ結果で描画する React ライブラリ。集計・LLM の呼び出し・サーバー側の PDF 生成はしない（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）。
 
-- v0.5 の内容を書く。スライド（`mode="slides"`）は[スライド](#スライド)
+- v0.6 の内容を書く。スライド（`mode="slides"`）は[スライド](#スライド)
 - ESM 専用。`"use client"` はこのパッケージの出力に付く（`@8sk-tty/distill-schema` と CLI には付かない）
 - サーバー側で使う関数（`parseDocument` など）は [`@8sk-tty/distill-schema`](../schema/README.md) から import する
 
@@ -55,8 +55,9 @@ export function Report({ document }: { document: unknown }) {
 | `resolvers` | `Record<string, Resolver>` | 省略可 | `ref` データセットの取得関数（`sourceKey` で引く） |
 | `blocks` | `BlockDefinition[]` | 省略可 | カスタムブロック |
 | `chartAdapters` | `readonly ChartAdapter[]` | 省略可 | チャートを描くアダプター（[チャートのアダプター](#チャートのアダプター)） |
+| `showClaimWarnings` | `boolean` | 省略可 | v0.6。`true` で、データと合わない考察の数値があるブロックに「数値の確認」の印を出す（画面だけ）。既定は `false`（[考察の数値の照合](#考察の数値の照合claims)） |
 | `locale` | `string` | 省略可 | `meta.locale` より優先 |
-| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）、チャートの凡例で隠した系列（`hiddenSeries`）、折りたたみの section の開閉（`openSections`）、スライドの現在の番号（`slide`。0 から。v0.4）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される。`hiddenSeries` と `openSections` の、文書に無い id や形の合わない値は捨てられ、`series_state_invalid` / `section_state_invalid` で通知される |
+| `state` / `defaultState` / `onStateChange` | `DistillState` ほか | 省略可 | switch の選択、表の並び順、フィルタの値（`filters`）、チャートの凡例で隠した系列（`hiddenSeries`）、折りたたみの section の開閉（`openSections`）、`repeat` の複製ごとの並び順と隠した系列（`repeat`。v0.6）、スライドの現在の番号（`slide`。0 から。v0.4）。`state` を渡すと switch の選択と表の並び順は制御される。フィルタは `state.filters` を渡したときだけ制御される。`hiddenSeries` と `openSections` の、文書に無い id や形の合わない値は捨てられ、`series_state_invalid` / `section_state_invalid` で通知される |
 | `csvExport` | `boolean` | 省略可 | `true` で表に CSV の書き出しボタンを出す。既定は `false`（[CSV の書き出し](#csv-の書き出し)） |
 | `onReady` / `onError` | 関数 | 省略可 | 描画完了（`{ errors }`）と診断・エラーの通知。`DistillErrorEvent.kind` の値は後の版で増えうるので、`kind` で分岐する `switch` には既定の枝を置く |
 | `readyTimeout` | `number` | 省略可 | ブロックが完了しないときにエラー扱いにするまでのミリ秒。既定 10000 |
@@ -113,7 +114,7 @@ import "@8sk-tty/distill/styles.css";
 | `filters` | 省略可 | 絞り込み（[フィルタ](#フィルタ)） |
 | `report` | 省略可 | 表紙・ページ番号・目次: `cover`、`pageNumbers`、`toc`（v0.4。どれも既定 `false`）、`tocDepth`（目次に載せる section の深さ。1〜3。v0.4）。目次は画面ではリンクになる。印刷の目次にページ番号は出ない。[表紙とページ番号](#表紙とページ番号) |
 | `theme` | 省略可 | v0.3。`{ palette?, colorScheme? }`。チャートの系列の色（プリセット名か `#rgb` / `#rrggbb` の 1〜12 色）と配色（`light` / `dark` / `auto`）。[テーマ](#テーマ) |
-| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.5 の機能を使う文書には `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
+| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.6 の機能を使う文書には `"0.6.0"`、v0.5 の機能を使う文書には `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
 | `$schema` | 省略可 | JSON Schema の場所 |
 | `x-*` | 省略可 | 文書・ブロック・データセット・列に置ける拡張キー。無視される |
 
@@ -131,11 +132,12 @@ import "@8sk-tty/distill/styles.css";
 | `kpi_grid` | KPI タイル | `items`（必須）: `label`、`value`（数値または `null`）、`format`、`sentiment`、`comparisons`（`label`・`value`・`kind`（`relative` / `absolute`）・`format`・`sentiment`。3 件まで表示し、超えた分は `kpi_comparisons_truncated`）、`target`（`value`・`label`・`format`・`achievement`。達成率は文書に書く。ライブラリは計算しない）、`sparkline`（`values`: 2〜366 件の数値または `null`） |
 | `chart` | チャート | `chartType`、`x`、`series`（1 件以上: `field`、`label`、`format`、`type`（複合: `bar` / `line` / `area`）、`axis`（二軸: `primary` / `secondary`））、`stacked`、`axes`（`primary` / `secondary` の `label`・`format`・`min`・`max`）、`referenceLines`（10 件まで）、`annotations`（20 件まで）、`percentField`・`centerValue`（pie / donut）、`alt`、`y`（heatmap の行の列。必須）、`size`・`pointLabel`（scatter の点の大きさと名前）、`conversion`（funnel の段の間の率）、`cumulative`・`totalFlag`（waterfall の累計と、合計の棒の印）。`y` 以降は v0.4 で、値は文書に書く（ライブラリは計算しない）。`dataset` が必須。pie / donut / heatmap / funnel / waterfall は最初の系列だけを使い、使えない指定（pie / donut の二軸・参照線・注釈、種類に合わない列の指定など）は `chart_option_ignored` を出して無視する。heatmap / funnel の参照線・注釈は描かず、`chart_option_unsupported` を出す |
 | `table` | 表 | `columns`（表示する列のキー）、`defaultSort`（`field`、`dir`）、`totalRow`、`frozenColumns`、`mobile`、`csv`、`groupBy`（グループ化と小計。v0.3）、`conditionalFormats`（条件付き書式。20 件まで。v0.3）、`rowDetail`（行の展開。v0.3）、`sparklines`（行ごとの小さな折れ線・棒。`key`・`label`・`columns`（数値の列 2〜60）・`kind`（`line` / `bar`）。10 件まで。v0.4）（[表の機能](#表の機能)）。`dataset` が必須 |
-| `insight` | AI の考察 | `summary`（必須）、`highlights`、`concerns`（各 `{ text }` の配列、省略または `null`）、`format`（`text` / `markdown`。v0.3）、`refs`（根拠にしたブロックの `blockId`。10 件まで。v0.3）、`reviewStatus`（`ai` / `reviewed` / `edited`。v0.3）、`original`（人が直す前の AI の文章。v0.3） |
+| `insight` | AI の考察 | `summary`（必須）、`highlights`、`concerns`（各 `{ text }` の配列、省略または `null`）、`format`（`text` / `markdown`。v0.3）、`refs`（根拠にしたブロックの `blockId`。10 件まで。v0.3）、`reviewStatus`（`ai` / `reviewed` / `edited`。v0.3）、`original`（人が直す前の AI の文章。v0.3）、`claims`（本文の数値とデータの照合。50 件まで。v0.6。[考察の数値の照合](#考察の数値の照合claims)） |
 | `markdown` | Markdown | `content`（必須）。生の HTML は無効 |
 | `callout` | 注意書きの枠（v0.3） | `body`（必須。1〜10,000 文字）、`tone`（`info` / `warning` / `success`）、`format`（`text` / `markdown`）、`reviewStatus`、`original` |
 | `image` | 画像（v0.3） | `src`（必須。base64 の data URI か https の URL。[既知の制約](#既知の制約)の 10）、`alt`（必須。飾りの画像は空文字）、`caption`、`width`・`height`（px。両方あると、読み込む前に枠の形を取り、表示の幅は `width` か枠の幅の小さい方） |
 | `divider` | 区切り線（v0.3） | `label`（1〜100 文字） |
+| `repeat` | 列の値ごとの繰り返し（v0.6） | `by`（値を分ける列）、`template`（`chart` / `table` / `custom`）、`values`、`max`、`columns`。`dataset` が必須（[繰り返し](#繰り返しrepeat)） |
 | `custom` | 利用者定義 | `name`（必須）と、`defineBlock` で決めた `props`。`dataset`（`ref` / `url`）があるブロックは、データが届くか取得に失敗するまで `data-distill-ready` を待たせる（v0.5） |
 
 - `when`: フィルタの値に応じてブロックを出し分ける（v0.5。[`when`](#when)）
@@ -256,6 +258,7 @@ type ResolvedCondition =
 - `value` は string 列なら文字列、number 列なら数値。`range` は date 列でも datetime 列でも `{ gte?, lt? }`。date 列は `YYYY-MM-DD` で、`lt` は選んだ終わりの日の翌日。datetime 列は `meta.timezone` での日の境界を、オフセット付き ISO 8601 の時刻にしたもの
 - `op` と `type` は v1 の中で値が増えることがある。分岐には既定の枝を置き、知らない値は断る
 - `field` は文書が書いた列のキー。**SQL などに直接埋め込まない**。`sourceKey` ごとの許可リストで実際の列に対応づけ（`sort[].field` も同じ）、値はパラメータで渡す。`contains` を `LIKE` で実装するときは `%`・`_` とエスケープ文字をエスケープする
+- `repeat` の `ref` の複製は、`{ id: "repeat:{repeat の id}", type: "select", conditions: [{ field: by, op: "eq", value }] }` を末尾に足して問い合わせる（v0.6）。resolver は通常のフィルタと同じに扱う
 - フィルタは認可の境界ではない。何を見せてよいかは resolver が決める（[ADR 0001](../../docs/adr/0001-scope-of-responsibility.md)）
 
 ## クロスフィルタ
@@ -278,11 +281,85 @@ type ResolvedCondition =
 | `table_row` | `row`、`index`（表示している順で 0 から） |
 | `kpi_item` | `index` |
 
+- `repeat` の複製の中を押したときは、`blockId` が repeat の id になり、`repeat: { index, value }`（1 始まりの何番目の複製か、その `by` の値）が付く（v0.6）
 - どれも `blockId`・`blockType` と、元のイベント `native` を持つ。`row` は凍結した素の写し。`kind` は v1 の中で増えることがあるので、分岐には既定の枝を置く
 - クロスフィルタのあるチャートでは、フィルタへの書き込みが先で、そのあとに `onBlockClick` を呼ぶ
 - 表の行と KPI の項目は、`onBlockClick` を渡したときだけフォーカスできる（`Enter` で呼ぶ。`Space` では呼ばない）。リンク・ボタン・入力欄などの上のクリックや、文字を選択した直後のクリックでは呼ばない。ハンドラの例外は捕まえない
 - 印刷用の表示では呼ばない
 - 仮想化した表では、`onBlockClick` を渡していないと、フォーカスしていた詳細・カードの開閉ボタンがスクロールで画面の外へ出たときに、フォーカスが失われる
+
+## 繰り返し（`repeat`）
+
+列の値ごとに、同じ形のチャート・テーブル・カスタムブロックを並べる（v0.6）。集計はしない。`by` の値が等しい行に絞って描く。
+
+```json
+{
+  "id": "by-region",
+  "type": "repeat",
+  "title": "地域ごとの売上",
+  "dataset": "sales",
+  "props": {
+    "by": "region",
+    "columns": 3,
+    "template": {
+      "id": "trend",
+      "type": "chart",
+      "props": { "chartType": "line", "x": "month", "series": [{ "field": "sales" }] }
+    }
+  }
+}
+```
+
+| `props` | 内容 |
+|---|---|
+| `by` | 必須。値を分ける列。`datetime` の列は使えない |
+| `template` | 必須。`chart` / `table` / `custom` のブロック |
+| `values` | 並べる値（1〜100 件）。省くと、データセットの全行（フィルタを掛ける前）の値を、最初に現れた順に重複なしで並べる（`null` は除く） |
+| `max` | 描く複製の上限（1〜100。既定 24）。超えた分は「他 {count} 件」を出し、`repeat_truncated` で知らせる |
+| `columns` | 横に並べる数（1〜6。既定 3）。画面の幅が中くらいなら 2 まで、狭いと 1。印刷は 3 まで。スライドは指定のまま |
+
+- **見出し**: 各複製の見出しは `by` の値（列の `format` で整える）。repeat の `title` はまとまりの見出し
+- **説明**: `template` の `description` は、すべての複製の見出しの下に出る。まとまりの説明は repeat の `description` に書く
+- **`template` で使わない指定**: `title`・`when`・`dataset`（repeat の `dataset` を使う）・`visibility`、`layout`（`minHeight` はスライドの高さに使う）、`print`（`maxRows` は複製ごとの行数の上限に使う）。repeat 自身の `transform` は使わず、`transform_invalid` を出す
+- **合計と小計**: 複製は `totalRow` と小計を表示しない（合計はデータセット全体の値で、複製の行と合わないため）
+- **`ref` のデータセット**: `values` が必須で、`template` は `table` だけ、`by` は `boolean` の列にできない。複製ごとに resolver へ問い合わせる（[resolver に渡る `filters`](#resolver-に渡る-filters)）
+- **`url` のデータセット**: `values` を省くと、行が届くまでは `template` を 1 つ描く（読み込み中・エラーと再試行。CSV のボタンは出ない）
+- **描けない指定**: 無い列、型に合わない `values`、上の `ref` の条件に反する指定、使えない種類の `template` は `repeat_invalid` で、repeat を代替表示にする
+- **画面と印刷**: 画面は、見える範囲とその前後 1 行ほどの複製だけを描く（`IntersectionObserver` が無い環境ではすべて）。印刷とスライドはすべての複製を描く。複製が多いと、描画の完了が `readyTimeout` に近づくことがある。画面でまだ描いていない `ref` の複製は、Ctrl+P では行が読み込まれていない旨の表示になる（印刷ボタンか `target="print"` を使う）
+- **操作**: 並び順と凡例の表示は複製ごと（`state.repeat`）。`template` のチャートの `crossFilter` は、repeat 全体を選択元にする（同じ repeat の複製は、その値で絞り込まない）。チャートは動かさず（`animate` が false）、画面と印刷の高さは 200px
+
+## 考察の数値の照合（`claims`）
+
+insight の本文に書いた数値を `props.claims` に並べると、データのセルと比べて、合わなければ診断を出す（v0.6）。**本文の文章は読まない**。比べるのは `claims` に書いた値とデータだけで、文章は書き換えない。
+
+`claims` は LLM 向けの `insightSchema` には含まれない。数値を LLM に渡した側（バッチなど）が作って足す。
+
+```ts
+const claims = [
+  {
+    text: "北の 1 月の解約率", // 本文のどの数値かのメモ（比べない）
+    dataset: "sales",
+    where: { region: "North", month: "2026-01-01" }, // 1〜10 列。ちょうど 1 行に当たること
+    field: "churn", // 数値の列
+    value: 0.124, // データの生の値（12.4% は 0.124）
+    tolerance: 0.0005, // 許す差の絶対値（既定 0）
+  },
+];
+const block = { id: "insight", type: "insight", props: { ...llmOutput, claims } };
+```
+
+| 診断 | 出るとき |
+|---|---|
+| `claim_mismatch` | 値が `tolerance` を超えて違う |
+| `claim_row_not_found` | `where` に当たる行が 1 行でない |
+| `claim_invalid` | データセットが使えない、`field` が数値の列でない、`where` の列が無い、そのセルに数値が無い |
+| `claim_unverifiable` | `ref` のデータセット（照合しない） |
+
+- 厳格モードでは `claim_unverifiable` 以外がエラーになる。`claims` の形が不正なときは、寛容な検証では `claims` 全体を捨てる
+- `inline` のデータセットは、`safeParseDocument` が全行（フィルタと `transform` を掛ける前）と比べる
+- `url` のデータセットは、ほかのブロックが行を取ってきたときに、画面で描かれている insight だけを Renderer が比べる。**照合のために取得はしない**。サーバーやバッチで行を持っているなら `checkClaims(parsed.document, { データセット名: rows })`（[`@8sk-tty/distill-schema`](../schema/README.md)）で比べられる
+- `reviewStatus: "edited"` の insight（人が直した文章）は照合しない
+- `showClaimWarnings` を `true` にすると、`claim_mismatch` があるブロックの画面に「数値の確認」の印を出す。印刷には出ない
 
 ## `when`
 
@@ -398,6 +475,7 @@ const initialData: InitialData = await Promise.all(
 );
 ```
 
+- `ref` の `repeat` は、複製ごとに 1 件の問い合わせになる（v0.6。`state.repeat` の並び順を使う）
 - **サーバーの resolver も、誰に何を見せるかを必ず判定する**。行は HTML に埋め込まれてブラウザに届く
 - 最初の画面は広い画面とみなす。狭い画面で出ないブロックの分も取りに行くことになり、使わなかった組は `initial_data_unused`（開発時だけ）になる
 - 500 行を超える問い合わせは、最初のページだけを返す。残りはクライアントが取りに行く
@@ -501,11 +579,13 @@ v0.4 の機能（`mode="slides"` 向けの `layout.slides.template` と section 
 
 v0.5 の機能（チャートの `crossFilter`、ブロックの `when`、`url` のデータセット）を使う文書には、`"minRenderer": "0.5.0"` を書くことを勧める。0.4 の Renderer は `crossFilter` と `when` を無視して描き、`url` を参照するブロックは代替表示にする。CLI は v0.5 の機能も見ない。
 
+v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書には、`"minRenderer": "0.6.0"` を書くことを勧める。0.5 の Renderer は `repeat` を代替表示にし、`claims` は無視する。CLI は v0.6 の機能も見ない。
+
 ## スライド
 
 `mode="slides"` は、同じ文書を 16:9（1280×720）のスライドとして描く（v0.4）。
 
-- **分け方**: トップレベルの section ごとに新しい 1 枚を始める。1 枚に収まらない中身は次の 1 枚へ送り、タイトルに「続き 2/3」のように出す。ブロックの途中で分けるのは表だけ（行で分ける）。文章などのブロックが 1 枚より高いときは、はみ出した分を切り取り、`slide_block_overflow` を出す。長い文章は、複数のブロックに分けて渡す。`page_break` は次の 1 枚へ送る
+- **分け方**: トップレベルの section ごとに新しい 1 枚を始める。1 枚に収まらない中身は次の 1 枚へ送り、タイトルに「続き 2/3」のように出す。ブロックの途中で分けるのは表（行で分ける）と `repeat`（複製の行の区切りで分ける）。文章などのブロックが 1 枚より高いときは、はみ出した分を切り取り、`slide_block_overflow` を出す。長い文章は、複数のブロックに分けて渡す。`page_break` は次の 1 枚へ送る
 - **操作**: ツールバー、キー（→ / PageDown / Space で次、← / PageUp / Shift+Space で前、Home / End、F で発表、G で一覧、N でノート、Esc）、左右のスワイプ。キーは、フォーカスが Renderer の中にあるか発表中のときだけ効く
 - **発表**: ツールバーか `startPresenting()` で始める。全画面にできないブラウザでは、ページの表示領域いっぱいに出す。`startPresenting()` はクリックなどの操作の中で呼ぶ（ブラウザが全画面にする条件）
 - **編集との関係**: 編集フォームに未保存の下書きがある間は、移動（一覧で別の 1 枚を選ぶ操作を含む）・発表の開始・ノートを閉じる操作・switch の切り替え・フィルタの変更（v0.5）を止め、入力欄にフォーカスを戻す。`ref` の `startPresenting()` と `goToSlide()` も同じ。`state.slide` で指定した移動は止めない

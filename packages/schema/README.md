@@ -84,6 +84,13 @@ v0.5 の機能（チャートの `crossFilter`、ブロックの `when`、`url` 
 - **厳格モードが狭くなる変更**: v0.4 まで予約だった `url` のデータセットの形（`url`（`http(s)`、2048 文字まで）・`format`（`json` / `csv`）・`columns`）を決めた。形が違う・未知のキーがある・フィルタの結びつきが列に合わない url の文書は、0.4 の厳格モードを通っていても落ちることがある。寛容な検証ではそのデータセットだけを使えなくする（[ADR 0002](../../docs/adr/0002-schema-v1.md) D-8）
 - `getInitialQueries(document, { mode, state? })` は、最初の画面で `ref` に出す問い合わせを返す（React に依存しない。サーバーで使う。[`@8sk-tty/distill` の README](../react/README.md#データ-initialdata-と-url)）
 
+v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書には、`"minRenderer": "0.6.0"` を書くことを勧める。0.5 の Renderer は `repeat` を代替表示にし、`claims` は無視する。
+
+- **v0.6 で増えた診断**: `repeat_invalid`（描けない `repeat`。まるごと代替表示）、`filter_id_reserved`（`repeat:` で始まるフィルタの id）、`claim_mismatch`・`claim_row_not_found`・`claim_invalid`・`claim_unverifiable`（考察の数値の照合）。どれも寛容な検証では警告。厳格モードでは `claim_unverifiable` 以外がエラー
+- **厳格モードが狭くなる変更**: `repeat:` で始まるフィルタの id は、`ref` の複製の問い合わせに使うため予約した。厳格モードではエラー。寛容な検証ではフィルタを残して警告し、文書内の `repeat` の id と衝突する `repeat:{id}` だけを外す
+- `getInitialQueries` は、`ref` の `repeat` については複製ごとに 1 件の問い合わせを返す
+- `checkClaims(parsed.document, { データセット名: rows })` は、サーバーやバッチが持つ行で insight の `claims` を照合して診断を返す（`url` のデータセット向け。`inline` は `safeParseDocument` が照合する）。`reviewStatus: "edited"` の insight は照合しない。詳しくは [`@8sk-tty/distill` の README](../react/README.md#考察の数値の照合claims)
+
 ## 関連
 
 - 文書のフィールドの一覧: [`@8sk-tty/distill` の README](../react/README.md#文書のフィールド)

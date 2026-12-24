@@ -154,6 +154,15 @@ const COMPAT: Record<string, { fallbacks: string[]; blocks: string[]; noBlocks?:
   "unknown-chart-type": { fallbacks: ["invalid:radar"], blocks: ["after"] },
   "unknown-keys": { fallbacks: [], blocks: ["c"] },
   "min-renderer-too-new": { fallbacks: [], blocks: ["a"] },
+  "m6-repeat-invalid": {
+    fallbacks: ["invalid:no-column", "invalid:ref-without-values", "invalid:wrong-values"],
+    blocks: [],
+  },
+  "filter-id-reserved": { fallbacks: [], blocks: ["by-region"] },
+  "m6-claim-mismatch": { fallbacks: [], blocks: ["insight"] },
+  "m6-claim-row-not-found": { fallbacks: [], blocks: ["insight"] },
+  "m6-claim-invalid": { fallbacks: [], blocks: ["insight"] },
+  "m6-claim-unverifiable": { fallbacks: [], blocks: ["insight"] },
 };
 
 test.describe("(b) compat samples render tolerantly", () => {
