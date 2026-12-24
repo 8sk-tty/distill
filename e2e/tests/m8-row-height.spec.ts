@@ -207,6 +207,20 @@ test.describe("the value of the variable", () => {
     await expectHeights(page, `[data-distill-block="orders"] [aria-busy="true"]`, 44 + 5 * 60);
   });
 
+  test("drops the height kept for a later load when it was drawn at another row height", async ({
+    page,
+  }) => {
+    await open(page, refDoc, { query: "&delay=1500&rows=20" });
+    await expect(page.locator(READY)).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(300);
+    await page.getByRole("button", { name: "Sales" }).click();
+    const loading = `[data-distill-block="orders"] [aria-busy="true"]`;
+    await expect(page.locator(loading)).toBeVisible();
+    await setHeight(page, "60px");
+    // Not the height of the 36px rows: that of the first load, at the new row height.
+    await expectHeights(page, loading, 44 + 5 * 60);
+  });
+
   test("shows the parts of a 28px row whole", async ({ page }) => {
     await open(page, kindsDoc, { height: "28px" });
     await expect(page.locator(READY)).toBeVisible();
@@ -269,7 +283,11 @@ test.describe("a change while scrolled, inside the block", () => {
     await expect(page.locator(`${big} [data-distill-row-detail]`)).toBeVisible();
     const before = await topRow(page, big, 44);
     await setHeight(page, "60px");
-    await expectHeights(page, `${big} ${DATA_ROWS}:not([data-distill-row-detail]):not(:has([data-distill-row-detail]))`, 60);
+    await expectHeights(
+      page,
+      `${big} ${DATA_ROWS}:not([data-distill-row-detail]):not(:has([data-distill-row-detail]))`,
+      60,
+    );
     await expect(page.locator(`${big} [data-distill-row-detail]`)).toBeVisible();
     await expect(button).toHaveAttribute("aria-expanded", "true");
     expect(await topRow(page, big, 44)).toBe(before);

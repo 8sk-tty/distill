@@ -1,6 +1,6 @@
 // Virtual rows: which indexes to draw, for both scroll paths (the block's own inner scroller, or the
 // host's `scrollElement`), asking the data layer for them, and keeping the focus in the list when the focused
-// entry is unmounted. No markup here.
+// entry is unmounted; and keeping the position when the row height changes. No markup here.
 import { useVirtualizer, type Range, type Virtualizer } from "@tanstack/react-virtual";
 import {
   Component,
