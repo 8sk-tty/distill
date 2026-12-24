@@ -1,0 +1,425 @@
+// M8 3.7 (docs/design/v1/m8.md): the CSS variable `--distill-row-height` sets the height of the rows of a
+// screen table.
+//   - every kind of row, the scroll region and the loading skeleton take the value; rows never wrap
+//   - a change while scrolled keeps the first visible row, the focus, the loaded range and the open detail
+//   - the header row, cards, print and slides do not change
+// The documents are built here and served to the playground's e2e pages (`docUrl`).
+import { expect, type Page, test } from "@playwright/test";
+
+const ROOT = "[data-distill-root]";
+const READY = `${ROOT}[data-distill-ready="true"]`;
+const DOC_PATH = "/e2e-fixtures/m8-row-height.json";
+const VARIABLE = "--distill-row-height";
+const SCROLLER = "[data-distill-table-scroller]";
+const DATA_ROWS = "tbody tr[aria-rowindex]:not([data-distill-spacer])";
+// A table that is not virtualized gives its rows no `aria-rowindex`.
+const PLAIN_ROWS = '[data-distill-block="plain"] tbody tr:not([data-distill-total-row])';
+
+const columns = [
+  { key: "name", label: "Name", type: "string" },
+  { key: "team", label: "Team", type: "string" },
+  { key: "sales", label: "Sales", type: "number" },
+];
+const rows = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    name: `row-${String(i).padStart(5, "0")} with a name that is far too long to fit in its column`,
+    team: i % 2 === 0 ? "east" : "west",
+    sales: i,
+  }));
+
+const inline = (count: number) => ({ type: "inline", columns, rows: rows(count) });
+const ref = (sourceKey: string) => ({ type: "ref", sourceKey, columns });
+const table = (id: string, dataset: string, props: object = {}) => ({
+  id,
+  type: "table",
+  title: id,
+  dataset,
+  props,
+});
+const detail = { rowDetail: { columns: ["name"] } };
+const total = { totalRow: { label: "Total", values: { sales: 1 } } };
+
+function documentOf(datasets: Record<string, object>, children: object[]) {
+  return {
+    version: "1",
+    minRenderer: "0.7.0",
+    meta: { title: "Row height", locale: "en-US" },
+    datasets,
+    root: { id: "root", type: "grid", children },
+  };
+}
+
+const kindsDoc = documentOf({ sales: inline(1000), few: inline(5) }, [
+  table("grouped", "sales", { groupBy: { field: "team" }, ...detail, ...total }),
+  table("plain", "few", total),
+]);
+const bigDoc = documentOf({ sales: inline(10_000) }, [
+  table("big", "sales", { ...detail, ...total }),
+]);
+const refDoc = documentOf({ sales: ref("sales") }, [table("orders", "sales", detail)]);
+const twoRefDoc = documentOf({ a: ref("a"), b: ref("b") }, [
+  table("first", "a", detail),
+  table("second", "b", detail),
+]);
+
+/** What the two e2e pages put on `window`, reduced to what this spec reads. */
+interface ProbeWindow {
+  __distill: { resolverCalls: { page: number }[] };
+  __resolved?: number;
+  __attachScroll: () => void;
+}
+
+interface Options {
+  height?: string;
+  query?: string;
+  path?: string;
+}
+
+/** Opens `doc` on an e2e page; `height` is the value of the variable from the start. */
+async function open(
+  page: Page,
+  doc: object,
+  { height, query = "", path = "/e2e.html" }: Options = {},
+) {
+  // By path: a glob would also match the page, whose query ends with the path.
+  await page.route(
+    (url) => url.pathname === DOC_PATH,
+    (route) => route.fulfill({ json: doc }),
+  );
+  // The script runs before the parser makes <html>, so set the variable when the element appears.
+  if (height)
+    await page.addInitScript(
+      ([name, value]) => {
+        new MutationObserver((_, observer) => {
+          if (!document.documentElement) return;
+          document.documentElement.style.setProperty(name!, value!);
+          observer.disconnect();
+        }).observe(document, { childList: true });
+      },
+      [VARIABLE, height],
+    );
+  await page.goto(`${path}?docUrl=${DOC_PATH}${query}`);
+}
+
+const setHeight = (page: Page, value: string) =>
+  page.evaluate(
+    ([name, v]) => document.documentElement.style.setProperty(name!, v!),
+    [VARIABLE, value],
+  );
+
+async function heightsOf(page: Page, selector: string): Promise<number[]> {
+  return page
+    .locator(selector)
+    .evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
+}
+
+/** Every element `selector` matches is `height` tall (and there is at least one). */
+async function expectHeights(page: Page, selector: string, height: number) {
+  await expect
+    .poll(async () => [...new Set(await heightsOf(page, selector))], { message: selector })
+    .toEqual([height]);
+}
+
+/** Text of the first body row visible below the line `inset` px under the top of `container`. */
+const topRow = (page: Page, container: string, inset: number) =>
+  page.evaluate(
+    ([selector, px, dataRows]) => {
+      const box = document.querySelector(selector as string)!;
+      const line = box.getBoundingClientRect().top + (px as number);
+      const row = [...box.querySelectorAll(dataRows as string)].find(
+        (tr) => tr.getBoundingClientRect().bottom > line + 1,
+      );
+      return row?.textContent;
+    },
+    [container, inset, DATA_ROWS] as const,
+  );
+
+const focusedRow = (page: Page) =>
+  page.evaluate(() => document.activeElement?.closest("tr")?.textContent ?? null);
+
+/** Scrolls `selector` and waits for the rows drawn for that position. */
+async function scrollTo(page: Page, selector: string, top: number) {
+  await page
+    .locator(selector)
+    .first()
+    .evaluate((el, y) => (el.scrollTop = y), top);
+  await page.waitForTimeout(300);
+}
+
+test.describe("the value of the variable", () => {
+  test("sets the height of data, group, total and detail-button rows and of the scroll region", async ({
+    page,
+  }) => {
+    await open(page, kindsDoc, { height: "52px" });
+    await expect(page.locator(READY)).toBeVisible();
+    const grouped = '[data-distill-block="grouped"]';
+    await expectHeights(page, `${grouped} ${DATA_ROWS}`, 52);
+    await expectHeights(page, `${grouped} [data-distill-group-heading]`, 52);
+    await expectHeights(page, `${grouped} [data-distill-total-row]`, 52);
+    await expectHeights(page, `${grouped} tbody button[aria-expanded]`, 52);
+    await expectHeights(page, `${grouped} ${SCROLLER}`, 44 + 10 * 52);
+    // The header row keeps 44px (plus its border line).
+    await expectHeights(page, `${grouped} thead tr`, 45);
+    // A table that is not virtualized.
+    await expectHeights(page, PLAIN_ROWS, 52);
+  });
+
+  test("is rounded, kept between 28 and 80, and ignored when it cannot be read", async ({
+    page,
+  }) => {
+    await open(page, kindsDoc);
+    await expect(page.locator(READY)).toBeVisible();
+    const data = PLAIN_ROWS;
+    await expectHeights(page, data, 36);
+    for (const [value, height] of [
+      ["2.5rem", 40],
+      ["calc(1rem + 20.6px)", 37],
+      ["200px", 80],
+      ["50%", 36],
+      ["20px", 28],
+      ["abc", 36],
+      ["44px", 44],
+      ["0", 36],
+      ["calc(50% + 20px)", 28],
+      ["-10px", 36],
+    ] as const) {
+      await setHeight(page, value);
+      await expectHeights(page, data, height);
+    }
+  });
+
+  test("wins over the compact density", async ({ page }) => {
+    await open(page, kindsDoc, { height: "48px", query: "&density=compact" });
+    await expectHeights(page, PLAIN_ROWS, 48);
+  });
+
+  test("is set on loading and failed rows and on the retry button's row", async ({ page }) => {
+    await open(page, refDoc, { height: "60px", query: "&failPage=1&delay=300&rows=1000" });
+    await expect(page.locator(READY)).toBeVisible();
+    await scrollTo(page, SCROLLER, 44 + 150 * 60);
+    await expectHeights(page, 'tr[data-distill-row-state="failed"]', 60);
+    await scrollTo(page, SCROLLER, 44 + 700 * 60);
+    await expectHeights(page, DATA_ROWS, 60);
+  });
+
+  test("sets the height of the loading skeleton: the header and 5 rows", async ({ page }) => {
+    await open(page, refDoc, { height: "60px", query: "&delay=3000" });
+    await expectHeights(page, `[data-distill-block="orders"] [aria-busy="true"]`, 44 + 5 * 60);
+  });
+
+  test("shows the parts of a 28px row whole", async ({ page }) => {
+    await open(page, kindsDoc, { height: "28px" });
+    await expect(page.locator(READY)).toBeVisible();
+    const clipped = await page
+      .locator('[data-distill-block="grouped"] tbody tr[aria-rowindex] :is(button, a)')
+      .evaluateAll(
+        (els) =>
+          els.filter((el) => {
+            const part = el.getBoundingClientRect();
+            const row = el.closest("tr")!.getBoundingClientRect();
+            return part.top < row.top - 1 || part.bottom > row.bottom + 1;
+          }).length,
+      );
+    expect(clipped).toBe(0);
+  });
+});
+
+test.describe("a change while scrolled, inside the block", () => {
+  const big = `[data-distill-block="big"] ${SCROLLER}`;
+
+  async function scrolledHalfWay(page: Page) {
+    await open(page, bigDoc);
+    await expect(page.locator(READY)).toBeVisible();
+    // Row 5000, 10px of it above the header's edge.
+    await scrollTo(page, big, 5000 * 36 + 10);
+  }
+
+  for (const height of ["60px", "28px"]) {
+    test(`keeps the row under the sticky header (${height})`, async ({ page }) => {
+      await scrolledHalfWay(page);
+      const before = await topRow(page, big, 44);
+      expect(before).toContain("row-05000");
+      await setHeight(page, height);
+      await expectHeights(page, `${big} ${DATA_ROWS}`, Number.parseInt(height, 10));
+      await page.waitForTimeout(300);
+      expect(await topRow(page, big, 44)).toBe(before);
+    });
+
+    test(`keeps the focus on the same row's button (${height})`, async ({ page }) => {
+      await scrolledHalfWay(page);
+      const button = page
+        .locator(`${big} tr`, { hasText: "row-05004" })
+        .locator("button[aria-expanded]");
+      await button.focus();
+      const before = await focusedRow(page);
+      expect(before).toContain("row-05004");
+      await setHeight(page, height);
+      await expectHeights(page, `${big} ${DATA_ROWS}`, Number.parseInt(height, 10));
+      await page.waitForTimeout(300);
+      expect(await focusedRow(page)).toBe(before);
+    });
+  }
+
+  test("keeps an open detail open", async ({ page }) => {
+    await scrolledHalfWay(page);
+    const button = page
+      .locator(`${big} tr`, { hasText: "row-05001" })
+      .locator("button[aria-expanded]");
+    await button.click();
+    await expect(page.locator(`${big} [data-distill-row-detail]`)).toBeVisible();
+    const before = await topRow(page, big, 44);
+    await setHeight(page, "60px");
+    await expectHeights(page, `${big} ${DATA_ROWS}:not([data-distill-row-detail]):not(:has([data-distill-row-detail]))`, 60);
+    await expect(page.locator(`${big} [data-distill-row-detail]`)).toBeVisible();
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(await topRow(page, big, 44)).toBe(before);
+  });
+
+  test("asks for no other range of a ref dataset", async ({ page }) => {
+    await open(page, refDoc, { query: "&rows=10000" });
+    await expect(page.locator(READY)).toBeVisible();
+    const scroller = `[data-distill-block="orders"] ${SCROLLER}`;
+    await scrollTo(page, scroller, 5030 * 36);
+    await expect(page.locator(`${scroller} ${DATA_ROWS}`).first()).toContainText("Name ");
+    await page.waitForTimeout(500);
+    const calls = () =>
+      page.evaluate(() =>
+        (window as unknown as ProbeWindow).__distill.resolverCalls.map((c) => c.page),
+      );
+    const before = await calls();
+    for (const height of ["60px", "28px", "80px", ""]) {
+      await setHeight(page, height);
+      await page.waitForTimeout(400);
+    }
+    expect(await calls()).toEqual(before);
+  });
+
+  test("keeps the position of a table that changes while it is hidden", async ({ page }) => {
+    await scrolledHalfWay(page);
+    const before = await topRow(page, big, 44);
+    const root = page.locator(ROOT);
+    await root.evaluate((el) => (el.parentElement!.style.display = "none"));
+    await setHeight(page, "60px");
+    await page.waitForTimeout(200);
+    await root.evaluate((el) => (el.parentElement!.style.display = ""));
+    await expectHeights(page, `${big} ${DATA_ROWS}`, 60);
+    await page.waitForTimeout(300);
+    expect(await topRow(page, big, 44)).toBe(before);
+  });
+});
+
+test.describe("a change while scrolled, with a host scroll element", () => {
+  const HOST = '[data-testid="host-scroller"]';
+  const second = '[data-distill-block="second"]';
+
+  async function scrolledInTheSecondTable(page: Page) {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await open(page, twoRefDoc, { path: "/e2e-scroll.html", query: "&rows=2000" });
+    await page.waitForFunction(() => ((window as unknown as ProbeWindow).__resolved ?? 0) >= 2);
+    await page.evaluate(() => (window as unknown as ProbeWindow).__attachScroll());
+    await expect(page.locator(READY)).toBeVisible();
+    // Into the second table: the first one is passed whole.
+    const offset = await page.locator(`${second} tbody`).evaluate((body) => {
+      const host = body.closest('[data-testid="host-scroller"]')!;
+      return body.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
+    });
+    await scrollTo(page, HOST, offset + 1000 * 36 + 10);
+    await page.waitForTimeout(500);
+  }
+
+  const top = (page: Page) =>
+    page.evaluate(
+      ([host, table, dataRows]) => {
+        const line = document.querySelector(host!)!.getBoundingClientRect().top;
+        return [...document.querySelectorAll(`${table} ${dataRows}`)].find(
+          (tr) => tr.getBoundingClientRect().bottom > line + 1,
+        )?.textContent;
+      },
+      [HOST, second, DATA_ROWS],
+    );
+
+  for (const height of ["60px", "29px"]) {
+    test(`keeps the first visible row of two tables in one scroll (${height})`, async ({
+      page,
+    }) => {
+      await scrolledInTheSecondTable(page);
+      const before = await top(page);
+      const name = /Name \d+/.exec(before ?? "")?.[0];
+      expect(name).toBeDefined();
+      const button = page
+        .locator(`${second} tr`, { hasText: new RegExp(`${name}(?!\\d)`) })
+        .locator("button[aria-expanded]");
+      await button.evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+      const focused = await focusedRow(page);
+      await setHeight(page, height);
+      await expectHeights(page, `${second} ${DATA_ROWS}`, Number.parseInt(height, 10));
+      await page.waitForTimeout(500);
+      expect(await top(page)).toBe(before);
+      expect(await focusedRow(page)).toBe(focused);
+    });
+  }
+
+  test("moves the focus to the table when its row is no longer drawn", async ({ page }) => {
+    await scrolledInTheSecondTable(page);
+    const lower = page.locator(`${second} ${DATA_ROWS}`).filter({ visible: true });
+    const index = await lower.evaluateAll((trs) => {
+      const host = document.querySelector('[data-testid="host-scroller"]')!.getBoundingClientRect();
+      return trs.filter((tr) => tr.getBoundingClientRect().top < host.bottom - 40).length - 1;
+    });
+    await lower
+      .nth(index)
+      .locator("button[aria-expanded]")
+      .evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
+    await setHeight(page, "80px");
+    await expectHeights(page, `${second} ${DATA_ROWS}`, 80);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const active = document.activeElement;
+          return active === document.body ? "body" : (active?.tagName ?? "none");
+        }),
+      )
+      .not.toBe("body");
+  });
+});
+
+test.describe("what does not change", () => {
+  test("the cards of a narrow table", async ({ page }) => {
+    const cardsDoc = documentOf({ few: inline(5) }, [table("cards", "few", { mobile: "cards" })]);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await open(page, cardsDoc);
+    await expect(page.locator(READY)).toBeVisible();
+    const before = await page.locator('[data-distill-block="cards"]').boundingBox();
+    await setHeight(page, "80px");
+    await page.waitForTimeout(300);
+    expect(await page.locator('[data-distill-block="cards"]').boundingBox()).toEqual(before);
+  });
+
+  for (const [name, query, media] of [
+    ["the print target", "&target=print", "screen"],
+    ["the printed report", "&mode=report&target=print", "print"],
+    ["the browser's print of the screen page", "", "print"],
+    ["slides", "&mode=slides", "screen"],
+  ] as const) {
+    test(`the rows of ${name}`, async ({ page }) => {
+      await page.emulateMedia({ media });
+      const measure = async (height?: string) => {
+        await open(page, kindsDoc, { query, ...(height ? { height } : {}) });
+        await expect(page.locator(READY)).toBeVisible();
+        if (query === "" && media === "print")
+          await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+        await page.waitForTimeout(500);
+        return page
+          .locator("tbody tr")
+          .evaluateAll((els) =>
+            els
+              .filter((el) => el.getClientRects().length > 0)
+              .map((el) => Math.round(el.getBoundingClientRect().height)),
+          );
+      };
+      const unset = await measure();
+      expect(unset.length).toBeGreaterThan(0);
+      expect(await measure("80px")).toEqual(unset);
+    });
+  }
+});

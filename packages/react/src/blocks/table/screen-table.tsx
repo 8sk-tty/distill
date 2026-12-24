@@ -2,10 +2,10 @@
 // (the block's own inner scroller, or the host's `scrollElement`). What is drawn is an entry list
 // (`display-rows.ts`): data rows, plus group headings and the open row detail, which count as rows too.
 import { useMemo, useRef, type Ref } from "react";
-import { rowHeightPx } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters, SortSpec, Tier } from "../../types.ts";
 import { compileFormats, type CompiledFormats, type FormatRule } from "./conditional.ts";
+import { rowHeightPx } from "../../internal/constants.ts";
 import { HEADER_HEIGHT_PX, scrollerMaxHeightPx } from "./constants.ts";
 import { detailId, detailItems, DetailRow } from "./detail.tsx";
 import { groupCellBlank, type EntryList, type GroupBySpec } from "./display-rows.ts";
@@ -71,8 +71,8 @@ export interface ScreenTableProps {
   dataset?: string | undefined;
   /** `block.props.frozenColumns` as written (not clamped yet). */
   frozenColumns?: number | undefined;
-  /** Row density of the block environment (`comfortable` when absent). */
-  density?: "comfortable" | "compact" | undefined;
+  /** The density's row height, or the one `--distill-row-height` sets (row-height.tsx). Comfortable when absent. */
+  rowHeight?: number | undefined;
   /** Every column of the dataset: the group column and the row detail's columns need not be displayed. */
   allColumns?: readonly Column[] | undefined;
   /** `block.props.groupBy` as written. */
@@ -93,9 +93,9 @@ type LayoutProps = ScreenTableProps & {
   total: TotalRowSpec | undefined;
   /** Inline-start offsets of the frozen columns. */
   frozen: readonly number[];
-  /** The density's row height (`rowHeightPx`). */
+  /** See `ScreenTableProps.rowHeight`. */
   rowHeight: number;
-  /** The inner scroller's max height at that density. */
+  /** The inner scroller's max height at that row height. */
   scrollerMaxHeight: number;
   /** What is drawn, in order. */
   list: EntryList;
@@ -105,6 +105,7 @@ type LayoutProps = ScreenTableProps & {
 };
 
 export function ScreenTable(props: ScreenTableProps) {
+  const rowHeight = props.rowHeight ?? rowHeightPx("comfortable");
   const { source, groupBy, dataset } = props;
   // Nothing is frozen on the narrow tier: the frozen columns can be wider than a phone screen, and
   // the other columns would be out of reach.
@@ -115,7 +116,6 @@ export function ScreenTable(props: ScreenTableProps) {
   // A hook, not a wrapper element: a table gaining or losing its total row must not remount
   // (the scroll position would be lost).
   const total = useShownTotalRow(props.totalRow, dataset);
-  const density = props.density ?? "comfortable";
   const allColumns = props.allColumns ?? props.columns;
   const formats = useMemo(
     () => compileFormats(props.conditionalFormats, allColumns),
@@ -139,8 +139,8 @@ export function ScreenTable(props: ScreenTableProps) {
       {...props}
       frozen={frozen}
       total={total}
-      rowHeight={rowHeightPx(density)}
-      scrollerMaxHeight={scrollerMaxHeightPx(density)}
+      rowHeight={rowHeight}
+      scrollerMaxHeight={scrollerMaxHeightPx(rowHeight)}
       list={list}
       formats={formats}
       groupColumn={groupColumn}
@@ -371,15 +371,16 @@ function InnerScrollTable(props: LayoutProps) {
     // The sticky header sits above row 0 inside the same scroll element.
     scrollMargin: HEADER_HEIGHT_PX,
     initialHeight: maxHeight,
+    keepPosition: true,
   });
   useRangeRequest(props, dataIndexesOf(list, win));
   const clickable = useBlockClick() !== undefined;
   return (
-    <FocusHandOver within={scrollerRef} enabled={clickable}>
+    <FocusHandOver within={scrollerRef} enabled={clickable} rowHeight={rowHeight}>
       <ScrollRegion
         label={label}
         className={regionClass(
-          `ds:relative ds:overflow-auto ${NO_TOP_PADDING_FOR_HEADER_FOCUS}`,
+          `ds:relative ds:overflow-auto ds:[overflow-anchor:none] ${NO_TOP_PADDING_FOR_HEADER_FOCUS}`,
           frozen,
         )}
         // Scrolling something into view (keyboard focus) must stop clear of what stays put: the
@@ -468,10 +469,16 @@ function ElementPagedTable(props: LayoutProps & { scrollElement: HTMLElement }) 
     rowHeight: props.rowHeight,
     scrollElement: props.scrollElement,
     bodyRef,
+    keepPosition: true,
   });
   const clickable = useBlockClick() !== undefined;
   return (
-    <FocusHandOver within={bodyRef} enabled={clickable}>
+    <FocusHandOver
+      within={bodyRef}
+      enabled={clickable}
+      rowHeight={props.rowHeight}
+      unanchored={props.scrollElement}
+    >
       <PagedTable {...props} win={win} bodyRef={bodyRef} />
     </FocusHandOver>
   );

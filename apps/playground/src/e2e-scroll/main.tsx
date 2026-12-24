@@ -4,7 +4,7 @@
 // the element itself when the spec calls `window.__attachScroll()` (it must be within the table's 1 s grace
 // period, which starts when the first page of data has arrived and the table would show virtual rows (narrow
 // tier), not at first render; until then it shows its loading placeholder), without remounting.
-// URL parameters: sample=clean/ref-table   rows=<ref total, default 100000>   viewportHeight=<container height px, default 500>
+// URL parameters: sample=clean/ref-table   docUrl=<document served by the spec, in place of `sample`>   rows=<ref total, default 100000>   viewportHeight=<container height px, default 500>
 import { DistillRenderer, type Resolver } from "@8sk-tty/distill";
 import "@8sk-tty/distill/styles.css";
 import type { Column } from "@8sk-tty/distill-schema";
@@ -17,7 +17,8 @@ const name = params.get("sample") ?? "clean/ref-table";
 const rows = Number(params.get("rows") ?? 100_000);
 const viewportHeight = Number(params.get("viewportHeight") ?? 500);
 
-const doc = samples[name];
+const docUrl = params.get("docUrl");
+const doc = docUrl ? await (await fetch(docUrl)).json() : samples[name];
 // A bad URL must show up as a message in the page (and the console), not as a blank page the spec times out on.
 const problem = !doc
   ? `unknown sample "${name}" (known: ${Object.keys(samples)

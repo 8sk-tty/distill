@@ -411,7 +411,8 @@ describe("ref states", () => {
     );
     expect(html).toContain("ds:overflow-x-auto");
     expect(html).not.toContain("ds:overflow-auto");
-    expect(html).not.toContain("max-height");
+    // Not the max height of the inner scroller (the row height probe resets `max-height:none`).
+    expect(html).not.toMatch(/max-height:\d/);
     expect(html).toContain('aria-rowcount="100001"');
   });
 });

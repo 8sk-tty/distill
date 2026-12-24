@@ -60,6 +60,60 @@ function useEntryFunctions(list: EntryList, rowHeight: number, headingHeight: nu
   );
 }
 
+type Virtual = Virtualizer<HTMLElement, Element>;
+
+/** A place in the list: an entry, and how far into it (0 to 1). */
+interface Spot {
+  index: number;
+  into: number;
+}
+
+/** The place at `line`, in the virtualizer's coordinates. */
+function spotAt(virtualizer: Virtual, line: number): Spot | undefined {
+  const item = virtualizer.getVirtualItemForOffset(line);
+  return item && { index: item.index, into: (line - item.start) / item.size };
+}
+
+/** Where `spot` is now, in the virtualizer's coordinates. */
+function lineOf(virtualizer: Virtual, spot: Spot): number {
+  virtualizer.getTotalSize(); // brings the measurements up to date
+  const item = virtualizer.measurementsCache[spot.index];
+  if (!item) return 0;
+  return item.start + Math.min(Math.round(spot.into * item.size), item.size - 1);
+}
+
+/** Writes the kept position to the real scroll element; `false` when it cannot yet (hidden). */
+type Write = () => boolean;
+/** Puts the virtualizer, which now has the new row height, where its rows are to be drawn. */
+type Place = (virtualizer: Virtual) => Write;
+
+/**
+ * Keeps the position when the row height changes (m8.md 3.7). `capture` runs in the render that brings
+ * a new height, while the virtualizer still holds the old measurements. The place is applied to the
+ * virtualizer before the rows are chosen, so that the same rows are drawn (no other range is asked for,
+ * an open detail and the focused row stay), and to the scroll element after the commit.
+ */
+function useKeptPosition(
+  rowHeight: number,
+  capture: ((virtualizer: Virtual, previous: number) => Place | undefined) | undefined,
+): (virtualizer: Virtual) => void {
+  const held = useRef<Virtual | null>(null);
+  const drawn = useRef(rowHeight);
+  const pending = useRef<Place | undefined>(undefined);
+  const write = useRef<Write | undefined>(undefined);
+  if (rowHeight !== drawn.current) {
+    if (held.current) pending.current = capture?.(held.current, drawn.current);
+    drawn.current = rowHeight;
+  }
+  useIsoLayoutEffect(() => {
+    if (write.current?.()) pending.current = undefined;
+  });
+  return (virtualizer) => {
+    held.current = virtualizer;
+    write.current = pending.current?.(virtualizer);
+  };
+}
+
 function windowOf(virtualizer: Virtualizer<HTMLElement, Element>, margin: number): VirtualWindow {
   const items = virtualizer.getVirtualItems();
   const first = items[0];
@@ -83,6 +137,8 @@ export function useInnerScrollRows(options: {
   scrollMargin: number;
   /** Viewport height assumed before the scroller is measured. */
   initialHeight: number;
+  /** Keep the row under the sticky header when `rowHeight` changes (the screen table). */
+  keepPosition?: boolean;
 }): VirtualWindow {
   const {
     list,
@@ -91,8 +147,35 @@ export function useInnerScrollRows(options: {
     scrollerRef,
     scrollMargin,
     initialHeight,
+    keepPosition,
   } = options;
   const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
+  const keep = useKeptPosition(
+    rowHeight,
+    keepPosition
+      ? (old, previous) => {
+          const rect = old.scrollRect;
+          const spot = spotAt(old, (old.scrollOffset ?? 0) + scrollMargin);
+          if (!spot) return undefined;
+          return (next) => {
+            const target = lineOf(next, spot) - scrollMargin;
+            next.scrollOffset = target;
+            // The region holds as many rows as before: assume its new height until it is measured.
+            if (rect && rect.height > scrollMargin) {
+              const body = ((rect.height - scrollMargin) * rowHeight) / previous;
+              next.scrollRect = { width: rect.width, height: scrollMargin + body };
+            }
+            return () => {
+              const element = scrollerRef.current;
+              if (!element || element.clientHeight === 0) return false;
+              element.scrollTop = target;
+              next.scrollOffset = element.scrollTop;
+              return true;
+            };
+          };
+        }
+      : undefined,
+  );
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: list.count,
@@ -104,6 +187,7 @@ export function useInnerScrollRows(options: {
     scrollMargin,
     initialRect: { width: 0, height: initialHeight },
   });
+  keep(virtualizer);
   return windowOf(virtualizer, scrollMargin);
 }
 
@@ -156,10 +240,43 @@ export function useHostScrollRows(options: {
   scrollElement: HTMLElement;
   /** The element that holds row 0. */
   bodyRef: { current: HTMLElement | null };
+  /** Keep the first visible row when `rowHeight` changes (the screen table). */
+  keepPosition?: boolean;
 }): VirtualWindow {
   const { list, rowHeight, headingHeight = rowHeight, scrollElement, bodyRef } = options;
+  const { keepPosition } = options;
   const scrollMargin = useScrollMargin(bodyRef, scrollElement);
   const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
+  // The scroll position moves by how far this table's rows moved, so that several tables in one scroll
+  // add up. It is measured in the DOM: `scrollMargin` is stale while a table above is changing too.
+  const keep = useKeptPosition(
+    rowHeight,
+    keepPosition
+      ? (old) => {
+          const body = bodyRef.current;
+          if (!body || body.getClientRects().length === 0) return undefined;
+          // How far above the top of the scroll element row 0 is.
+          const above =
+            scrollElement.getBoundingClientRect().top +
+            scrollElement.clientTop -
+            body.getBoundingClientRect().top;
+          // The table starts below the top: none of it that moves is above.
+          if (above <= 0) return undefined;
+          const margin = old.options.scrollMargin;
+          const total = old.getTotalSize();
+          const spot = above < total ? spotAt(old, margin + above) : undefined;
+          return (next) => {
+            const shift = spot ? lineOf(next, spot) - margin - above : next.getTotalSize() - total;
+            next.scrollOffset = scrollElement.scrollTop + shift;
+            return () => {
+              scrollElement.scrollTop += shift;
+              next.scrollOffset = scrollElement.scrollTop;
+              return true;
+            };
+          };
+        }
+      : undefined,
+  );
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: list.count,
@@ -170,6 +287,7 @@ export function useHostScrollRows(options: {
     rangeExtractor,
     scrollMargin,
   });
+  keep(virtualizer);
   return windowOf(virtualizer, scrollMargin);
 }
 
@@ -206,7 +324,27 @@ interface FocusHandOverProps {
   within: RefObject<HTMLElement | null>;
   /** `onBlockClick` is given: rows and cards are focusable. */
   enabled: boolean;
+  /** The row height, where it can change: the focus is then handed over also without `onBlockClick`. */
+  rowHeight?: number;
+  /** A host scroll element whose own scroll anchoring would move it a second time. */
+  unanchored?: HTMLElement;
   children: ReactNode;
+}
+
+/** The `overflow-anchor` to put back, per element being held. */
+const anchoring = new WeakMap<HTMLElement, string>();
+
+/** Turns scroll anchoring off on `element` until the change now being committed has been laid out. */
+function holdAnchoring(element: HTMLElement): void {
+  if (anchoring.has(element)) return;
+  anchoring.set(element, element.style.overflowAnchor);
+  element.style.overflowAnchor = "none";
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      element.style.overflowAnchor = anchoring.get(element) ?? "";
+      anchoring.delete(element);
+    }),
+  );
 }
 
 /**
@@ -217,9 +355,11 @@ interface FocusHandOverProps {
  * A class, because only `getSnapshotBeforeUpdate` sees the focus before the removal.
  */
 export class FocusHandOver extends Component<FocusHandOverProps> {
-  override getSnapshotBeforeUpdate(): Element | null {
+  override getSnapshotBeforeUpdate(previous: FocusHandOverProps): Element | null {
+    const resized = previous.rowHeight !== this.props.rowHeight;
+    if (resized && this.props.unanchored) holdAnchoring(this.props.unanchored);
     const list = this.props.within.current;
-    if (!this.props.enabled || !list) return null;
+    if (!(this.props.enabled || resized) || !list) return null;
     const active = (list.getRootNode() as Document | ShadowRoot).activeElement;
     return list.contains(active) ? active : null;
   }

@@ -47,6 +47,8 @@ import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
 import { useDrawnHeight, type DrawnHeight } from "./drawn-height.tsx";
+import { useRowHeightProbe } from "./row-height.tsx";
+import { rowHeightPx } from "../../internal/constants.ts";
 import { useReplica } from "../../renderer/replica.tsx";
 import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
 
@@ -121,7 +123,7 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
         <Loading
           title={view.block.title}
           messages={view.messages}
-          density={view.density}
+          rowHeight={rowHeightPx(view.density ?? "comfortable")}
           drawnHeight={view.drawn?.height}
         />
       }
@@ -291,18 +293,19 @@ function resetKeyOf(view: ViewProps, data: DatasetState): string {
 function Loading({
   title,
   messages,
-  density = "comfortable",
+  rowHeight = rowHeightPx("comfortable"),
   drawnHeight,
 }: {
   title: string | undefined;
   messages: Messages;
-  density?: "comfortable" | "compact" | undefined;
+  /** Absent where the height is fixed (print and slides). */
+  rowHeight?: number | undefined;
   /** What the body measured when it was last drawn: a later load keeps it. */
   drawnHeight?: number | undefined;
 }) {
   // A replica loads beside others: it takes the drawn height, so that nothing moves (S21).
   const inReplica = useReplica() !== undefined;
-  const first = inReplica ? scrollerMaxHeightPx(density) : skeletonHeightPx(density);
+  const first = inReplica ? scrollerMaxHeightPx(rowHeight) : skeletonHeightPx(rowHeight);
   const height = drawnHeight ?? first;
   return (
     <LoadingSlot>
@@ -370,6 +373,8 @@ function PrintView(view: ViewProps & { data: PrintDatasetState }) {
 function InlineView(view: ViewProps & { data: InlineDatasetState }) {
   const { data, messages, columns, format, tier, scrollElement, width, reportSettled, block } =
     view;
+  const { height, probe } = useRowHeightProbe();
+  const rowHeight = height ?? rowHeightPx(view.density ?? "comfortable");
   const source: RowSource = {
     kind: "inline",
     total: data.rows.length,
@@ -395,7 +400,7 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
       messages={messages}
     >
       {waiting ? (
-        <Loading title={view.block.title} messages={messages} density={view.density} />
+        <Loading title={view.block.title} messages={messages} rowHeight={rowHeight} />
       ) : displayState(data) === "empty" ? (
         <EmptySlot>
           <Message>{messages.empty}</Message>
@@ -415,10 +420,11 @@ function InlineView(view: ViewProps & { data: InlineDatasetState }) {
           totalRow={block.props?.totalRow}
           dataset={block.dataset}
           frozenColumns={block.props?.frozenColumns}
-          density={view.density}
+          rowHeight={rowHeight}
           {...rowFeatures(view)}
         />
       )}
+      {probe}
     </TableRoot>
   );
 }
@@ -463,14 +469,21 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   const loading = state === "loading" || waiting;
+  const { height, probe } = useRowHeightProbe();
+  const rowHeight = height ?? rowHeightPx(view.density ?? "comfortable");
+  // The row height of the rows last drawn: their measured height does not serve another one.
+  const [drawnAt, setDrawnAt] = useState<number>();
+  if (state === "table" && !waiting && drawnAt !== rowHeight) setDrawnAt(rowHeight);
   let body;
   if (loading)
     body = (
       <Loading
         title={view.block.title}
         messages={messages}
-        density={view.density}
-        drawnHeight={view.drawn?.height}
+        rowHeight={rowHeight}
+        drawnHeight={
+          drawnAt === undefined || drawnAt === rowHeight ? view.drawn?.height : undefined
+        }
       />
     );
   else if (state === "error")
@@ -504,7 +517,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
         totalRow={block.props?.totalRow}
         dataset={block.dataset}
         frozenColumns={block.props?.frozenColumns}
-        density={view.density}
+        rowHeight={rowHeight}
         {...rowFeatures(view)}
         onRange={(next) =>
           setShown((prev) =>
@@ -527,6 +540,7 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       bodyRef={state === "table" && !waiting ? view.drawn?.ref : undefined}
     >
       {body}
+      {probe}
     </TableRoot>
   );
 }

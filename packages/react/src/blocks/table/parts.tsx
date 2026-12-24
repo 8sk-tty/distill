@@ -473,11 +473,12 @@ export function FailedRow({
             data-distill-retry=""
             onClick={onRetry}
             className="ds:m-0 ds:inline-flex ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:border-0 ds:bg-transparent ds:p-0 ds:text-inherit ds:underline ds:[font:inherit]"
-            // The row is shorter than a touch target: the button itself is 44px and overlaps the row padding.
+            // In a row shorter than a touch target the 44px button overlaps the row padding. A taller row
+            // centres it by itself: a margin there would add the row's border line to its height.
             style={{
               minHeight: MIN_TOUCH_TARGET_PX,
               minWidth: MIN_TOUCH_TARGET_PX,
-              marginBlock: (rowHeight - MIN_TOUCH_TARGET_PX) / 2,
+              marginBlock: Math.min(0, (rowHeight - MIN_TOUCH_TARGET_PX) / 2),
             }}
           >
             {messages.retry}

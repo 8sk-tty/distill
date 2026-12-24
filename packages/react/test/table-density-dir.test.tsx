@@ -39,9 +39,9 @@ describe("density: the row height", () => {
     const loading = ref([], { status: "loading", total: undefined });
     const comfortable = render(loading);
     const compact = render(loading, undefined, { density: "compact" });
-    expect(comfortable).toContain(`height:${skeletonHeightPx("comfortable")}px`);
-    expect(compact).toContain(`height:${skeletonHeightPx("compact")}px`);
-    expect(compact).not.toContain(`height:${skeletonHeightPx("comfortable")}px`);
+    expect(comfortable).toContain(`height:${skeletonHeightPx(ROW_HEIGHT_PX)}px`);
+    expect(compact).toContain(`height:${skeletonHeightPx(ROW_HEIGHT_COMPACT_PX)}px`);
+    expect(compact).not.toContain(`height:${skeletonHeightPx(ROW_HEIGHT_PX)}px`);
   });
 
   test("print ignores the density", () => {
