@@ -175,6 +175,22 @@ test.describe("patterns belong to their own tree", () => {
     });
   }
 
+  test("page preview", async ({ page }) => {
+    await open(page, document_(), { palette: "grayscale", mode: "report", pagePreview: "1" });
+    const paper = page.locator("[data-distill-preview-paper]");
+    await expect(paper.first()).toBeVisible();
+    await expect(page.locator('.ds-root [fill^="url(#"]').first()).toBeAttached();
+    expect((await strayFills(page)).stray).toEqual([]);
+  });
+
+  test("slides, presenting", async ({ page }) => {
+    await open(page, document_(), { palette: "grayscale", mode: "slides" });
+    await page.getByRole("button", { name: /Present|発表/ }).click();
+    await expect(page.locator("[data-distill-presenting]")).toBeAttached();
+    await expect.poll(async () => (await strayFills(page)).count).toBeGreaterThan(0);
+    expect((await strayFills(page)).stray).toEqual([]);
+  });
+
   test("a repeat", async ({ page }) => {
     const repeated = {
       id: "each",
