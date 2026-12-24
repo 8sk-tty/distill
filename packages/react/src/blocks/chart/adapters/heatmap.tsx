@@ -17,6 +17,7 @@ import {
   cellOutlined,
   cellTextRole,
   fitRowLabel,
+  HEATMAP_MARGIN_RIGHT,
   heatmapGrid,
   heatmapTip,
   rowLabelInterval,
@@ -139,7 +140,7 @@ function HeatmapPlot({
     <ScatterChart
       width={p.width}
       height={p.height}
-      margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
+      margin={{ top: 4, right: HEATMAP_MARGIN_RIGHT, bottom: 0, left: 0 }}
       accessibilityLayer={false}
     >
       <defs>

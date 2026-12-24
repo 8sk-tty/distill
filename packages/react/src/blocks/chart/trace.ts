@@ -3,7 +3,7 @@
 // trace says what the marks and the tooltip say and computes nothing of its own.
 import type { Cell } from "@8sk-tty/distill-schema";
 import type { ChartAdapterProps } from "./adapter.ts";
-import { heatmapGrid, heatmapLabelSpace, heatmapTip } from "./adapters/heatmap-logic.ts";
+import { heatmapAxisWidth, heatmapGrid, heatmapTip } from "./adapters/heatmap-logic.ts";
 import { funnelStages, scatterSeries, waterfallBars } from "./adapters/models.ts";
 import { categoryPlaces } from "./logic.ts";
 import { pieTooltipLines } from "./pie-logic.ts";
@@ -13,7 +13,7 @@ export interface TraceUnit {
   key: string;
   text: string;
   /** Heatmap: where the cell is in the grid, and what its drawing needs to be scrolled to it. */
-  cell?: { column: number; row: number; columns: number; labelSpace: number };
+  cell?: { column: number; row: number; columns: number; axisWidth: number };
 }
 
 /** What the adapter is handed to draw. */
@@ -78,7 +78,7 @@ function heatmapUnits(p: Drawing, words: TraceWords): TraceUnit[] {
   const places = (names: readonly string[]) => new Map(names.map((name, i) => [name, i] as const));
   const columns = places(grid.xs);
   const lines = places(grid.ys);
-  const labelSpace = heatmapLabelSpace(grid.ys.map((v) => y.format(v)));
+  const axisWidth = heatmapAxisWidth(grid.ys.map((v) => y.format(v)));
   return grid.cells
     .map((cell) => ({
       key: JSON.stringify([cell.x, cell.y]),
@@ -94,7 +94,7 @@ function heatmapUnits(p: Drawing, words: TraceWords): TraceUnit[] {
         column: columns.get(cell.x) ?? 0,
         row: lines.get(cell.y) ?? 0,
         columns: grid.xs.length,
-        labelSpace,
+        axisWidth,
       },
     }))
     .sort((a, b) => a.cell.row - b.cell.row || a.cell.column - b.cell.column);

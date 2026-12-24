@@ -1,5 +1,5 @@
 // M8: value labels of one series that do not fit are thinned out (design v1/m8.md 3.9). A month of daily values at
-// 900px, checked by the boxes the browser draws.
+// 900px, checked by the boxes the browser draws; and the notes over the labels stay put while the series animate.
 import { expect, test, type Page } from "@playwright/test";
 import { e2eUrl } from "../fixtures/samples.ts";
 
@@ -101,6 +101,89 @@ for (const [name, extra] of [
         expect(count, id).toBeLessThan(rows.length);
       }
       expect(overlaps, id).toBe(0);
+    }
+  });
+}
+
+// Recharts takes the labels of an animating series back: the notes over them must not move meanwhile.
+const DAYS = (n: number) => Array.from({ length: n }, (_, i) => `1/${i + 1}`);
+/** `cost` inside the range of `sales` leaves the axis as it is, so only `cost` animates when its legend is used. */
+const noted = (id: string, days: number, cost: number) => ({
+  dataset: {
+    type: "inline",
+    columns: [
+      { key: "date", label: "Date", type: "string" },
+      { key: "sales", label: "Sales", type: "number" },
+      { key: "cost", label: "Cost", type: "number" },
+    ],
+    rows: DAYS(days).map((date, i) => ({ date, sales: 1000 + (i % 2) * 1000, cost })),
+  },
+  block: {
+    ...chart(id, "line"),
+    dataset: id,
+    props: {
+      ...chart(id, "line").props,
+      annotations: [
+        { x: "1/1", series: "sales", text: "point note" },
+        { x: "1/1", text: "category note" },
+        // the second day's label is thinned out where the month is shown: this note is not raised
+        { x: "1/2", series: "sales", text: "second note" },
+      ],
+    },
+  },
+});
+
+for (const [name, days, cost] of [
+  ["only the toggled series animates", 4, 1500],
+  ["both series animate", 4, 9000],
+  ["a month, one label thinned out", 31, 1500],
+] as const) {
+  test(`notes stay put while a legend entry is toggled: ${name}`, async ({ page }) => {
+    const { dataset, block } = noted("notes", days, cost);
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.route(`**${DOC_PATH}`, (route) =>
+      route.fulfill({
+        json: {
+          ...DOCUMENT,
+          datasets: { notes: dataset },
+          root: { ...DOCUMENT.root, children: [block] },
+        },
+      }),
+    );
+    await page.goto(
+      `${e2eUrl("clean/monthly-report", { width: 900 })}&docUrl=${encodeURIComponent(DOC_PATH)}`,
+    );
+    const settled = page.locator('[data-distill-settled="success"]');
+    await expect(settled).toBeAttached({ timeout: 30_000 });
+    await page.waitForTimeout(1_000);
+    for (const press of ["hide", "show"]) {
+      // the height of each note on every frame, from before the click until the animation is over
+      const seen = page.evaluate(async () => {
+        const ys: Record<string, number[]> = {};
+        const start = performance.now();
+        while (performance.now() - start < 2_000) {
+          await new Promise(requestAnimationFrame);
+          for (const text of document.querySelectorAll("[data-distill-chart-plot] svg text")) {
+            const note = text.textContent!;
+            if (!note.endsWith(" note")) continue;
+            const y = Math.round(Number(text.getAttribute("y")));
+            const list = (ys[note] ??= []);
+            if (list.at(-1) !== y) list.push(y);
+          }
+        }
+        return ys;
+      });
+      await page.getByRole("button", { name: "Toggle Cost" }).click();
+      const ys = await seen;
+      expect(Object.keys(ys).sort(), press).toEqual(["category note", "point note", "second note"]);
+      for (const [note, list] of Object.entries(ys)) {
+        // where the axis changes, a note on a point goes with the point: one way only
+        const sorted = [...list].sort((a, b) => a - b);
+        const oneWay = [sorted, [...sorted].reverse()].some((w) => w.join() === list.join());
+        expect(oneWay, `${press} ${note}: ${list.join(" → ")}`).toBe(true);
+        if (cost < 2000 || note === "category note")
+          expect(list, `${press} ${note}`).toHaveLength(1);
+      }
     }
   });
 }

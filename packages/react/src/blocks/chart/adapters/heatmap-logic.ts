@@ -198,17 +198,30 @@ export function rowLabelInterval(rows: number, chartHeight: number): number {
 /** The tick gap of the row labels and the plot margins around the cells. */
 const AXIS_AND_MARGINS = 32;
 
-/** The x of the middle of a cell in a drawing `width` wide, by estimate: only the adapter knows the axis. */
+/** The adapter's y axis (`width="auto"`) is its widest label and this gap (tick size and margin of Recharts). */
+const ROW_LABEL_GAP = 8;
+
+/** The adapter's plot margin after the last column. */
+export const HEATMAP_MARGIN_RIGHT = 8;
+
+/**
+ * The x of the middle of a cell in a drawing `width` wide, by estimate: `axisWidth` follows the sizing of the
+ * adapter's axis, which only the drawing itself knows exactly.
+ */
 export function heatmapCellCentre(
-  cell: { column: number; columns: number; labelSpace: number },
+  cell: { column: number; columns: number; axisWidth: number },
   width: number,
 ): number {
-  const each = (width - cell.labelSpace) / cell.columns;
-  return cell.labelSpace + (cell.column + 0.5) * each;
+  const each = (width - cell.axisWidth - HEATMAP_MARGIN_RIGHT) / cell.columns;
+  return cell.axisWidth + (cell.column + 0.5) * each;
 }
 
-/** The width the row labels and the axis take beside the cells: the same estimate as `heatmapMinWidth`. */
-export const heatmapLabelSpace = (yLabels: readonly string[]): number =>
+/** The estimate of the width of the y axis with the row labels `yLabels`, for placing a cell (not for room). */
+export const heatmapAxisWidth = (yLabels: readonly string[]): number =>
+  yLabels.reduce((a, label) => Math.max(a, shownWidth(label)), 0) + ROW_LABEL_GAP;
+
+/** The room kept for the row labels and the axis beside the cells, by the upper estimate. */
+const heatmapLabelSpace = (yLabels: readonly string[]): number =>
   yLabels.reduce((a, label) => Math.max(a, textWidth(label)), 0) + AXIS_AND_MARGINS;
 
 /** The narrowest drawing that still gives every column `CELL_MIN` beside row labels `yLabels`. */

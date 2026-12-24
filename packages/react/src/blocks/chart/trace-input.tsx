@@ -70,7 +70,7 @@ function Trace({
     const scroller = input.current?.parentElement?.querySelector("[data-distill-chart-scroller]");
     if (!focused || !cell || !scroller) return;
     scroller.scrollLeft = heatmapCellCentre(cell, scroller.scrollWidth) - scroller.clientWidth / 2;
-  }, [focused, cell?.column, cell?.columns, cell?.labelSpace]);
+  }, [focused, cell?.column, cell?.columns, cell?.axisWidth]);
 
   const move = (to: number) => {
     setPointing(false);
@@ -95,6 +95,8 @@ function Trace({
         onChange={(event) => move(Number(event.target.value))}
         // the browsers' own steps of PageUp / PageDown differ
         onKeyDown={(event) => {
+          // shortcuts are the browser's (as in mark-layer.tsx)
+          if (event.ctrlKey || event.metaKey || event.altKey) return;
           const by = event.key === "PageUp" ? 1 : event.key === "PageDown" ? -1 : 0;
           if (by === 0) return;
           event.preventDefault();

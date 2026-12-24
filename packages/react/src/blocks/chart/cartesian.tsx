@@ -193,8 +193,12 @@ export function CartesianPlot(p: CartesianPlotProps) {
     const by = liftOf(a);
     const place = places.positions[xValues.findIndex((v) => String(v) === String(a.x))] ?? -1;
     if (by === 0 || place < 0) return by;
-    const field = a.y === undefined ? undefined : a.series;
-    return { by, subscribe: drawn.subscribe, over: () => drawn.has(place, field) };
+    // a category note stands over the labels of every series shown
+    const fields =
+      a.y !== undefined && a.series !== undefined
+        ? [a.series]
+        : plan.series.filter((s) => !s.hidden).map((s) => s.field);
+    return { by, subscribe: drawn.subscribe, over: () => drawn.has(place, fields) };
   };
 
   const chartProps = {

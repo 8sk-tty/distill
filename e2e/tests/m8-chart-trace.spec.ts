@@ -17,7 +17,7 @@ type E2eWindow = Window & {
 
 const MONTHS = Array.from({ length: 24 }, (_, i) => `M${i + 1}`);
 const STATIONS = Array.from({ length: 30 }, (_, i) => `S${i + 1}`);
-const LONG = ["A very long row label number one", "A very long row label number two"];
+const LINES = ["North", "South"];
 
 const datasets = {
   months: {
@@ -36,7 +36,7 @@ const datasets = {
       { key: "y", label: "Line", type: "string" },
       { key: "v", label: "Count", type: "number" },
     ],
-    rows: LONG.flatMap((y) => STATIONS.map((x, i) => ({ x, y, v: i }))),
+    rows: LINES.flatMap((y) => STATIONS.map((x, i) => ({ x, y, v: i }))),
   },
 };
 const bar = {
@@ -202,31 +202,58 @@ test("a given adapter keeps it with onBlockClick", async ({ page }) => {
   await expect(page.locator(TEXT)).toHaveText("M1, Sales 100, Cost 50");
 });
 
-test("a heatmap that scrolls shows the traced cell", async ({ page }) => {
-  await open(page, documentOf([heat]), { width: 600 });
-  const scroller = page.locator("[data-distill-chart-scroller]");
-  await toTrace(page, "heat");
-  // cells are drawn row by row, so the first row's cell of a column has the column's index
-  const inView = (column: number) =>
-    expect
-      .poll(() =>
-        scroller.evaluate((el, at) => {
-          const cell = el.querySelectorAll("[data-distill-heatmap-cell]")[at]!;
-          const [box, seen] = [el.getBoundingClientRect(), cell.getBoundingClientRect()];
-          return seen.left >= box.left && seen.right <= box.right;
-        }, column),
-      )
-      .toBe(true);
-  for (let i = 0; i < 29; i++) await page.keyboard.press("ArrowRight");
-  await reads(page, "heat", `Station: S30, Line: ${LONG[0]}, Count: 29`);
-  await inView(29);
-  for (let i = 0; i < 14; i++) await page.keyboard.press("ArrowLeft");
-  await reads(page, "heat", `Station: S16, Line: ${LONG[0]}, Count: 15`);
-  await inView(15);
-  // the scroller is a tab stop of its own, as before, just before the trace
-  await page.keyboard.press("Shift+Tab");
-  await expect(scroller).toBeFocused();
-});
+for (const [name, rowLabels] of [
+  [
+    "long Latin",
+    ["Wholesale and international accounts", "Retail stores in the metropolitan area"],
+  ],
+  [
+    "long Japanese",
+    ["首都圏の直営店舗と提携している販売店の合計", "海外の卸売先と法人向けの直接販売の合計"],
+  ],
+  ["short", ["N", "S"]],
+] as const) {
+  for (const width of [320, 375]) {
+    test(`a heatmap that scrolls shows the traced cell: ${name} row labels at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const rows = rowLabels.flatMap((y) => STATIONS.map((x, i) => ({ x, y, v: i })));
+      const doc = {
+        ...documentOf([heat]),
+        datasets: { cells: { ...datasets.cells, rows } },
+      };
+      await open(page, doc, { width });
+      const scroller = page.locator("[data-distill-chart-scroller]");
+      await toTrace(page, "heat");
+      // cells are drawn row by row, so the first row's cell of a column has the column's index
+      for (const [key, times, column] of [
+        ["Home", 1, 0],
+        ["ArrowRight", 15, 15],
+        ["End", 1, 59],
+        ["ArrowLeft", 30, 29],
+      ] as const) {
+        for (let i = 0; i < times; i++) await page.keyboard.press(key);
+        // the units go row by row: unit 59 is the last column of the second row, unit 29 of the first
+        const row = column === 59 ? 1 : 0;
+        const at = column % STATIONS.length;
+        await reads(page, "heat", `Station: S${at + 1}, Line: ${rowLabels[row]}, Count: ${at}`);
+        await expect
+          .poll(() =>
+            scroller.evaluate((el, index) => {
+              const cell = el.querySelectorAll("[data-distill-heatmap-cell]")[index]!;
+              const [box, seen] = [el.getBoundingClientRect(), cell.getBoundingClientRect()];
+              return [Math.min(0, seen.left - box.left), Math.max(0, seen.right - box.right)];
+            }, column),
+          )
+          .toEqual([0, 0]);
+      }
+      // the scroller is a tab stop of its own, as before, just before the trace
+      await page.keyboard.press("Shift+Tab");
+      await expect(scroller).toBeFocused();
+    });
+  }
+}
 
 test("repeat copies each have their own stop, in order", async ({ page }) => {
   const shops = {

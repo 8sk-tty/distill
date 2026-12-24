@@ -174,4 +174,31 @@ describe("the trace input of a chart", () => {
     const { element } = await mount({ chartAdapters: bare, onBlockClick: () => {} });
     expect(traces(element)).toHaveLength(1);
   });
+
+  test("a key with Ctrl, Meta or Alt is left to the browser", async () => {
+    const { element } = await mount({
+      document: doc({}, [
+        { day: "d1", a: 1 },
+        { day: "d2", a: 2 },
+      ]),
+    });
+    const [input] = traces(element);
+    // the fake DOM dispatches no events: the handler React was given
+    const [, given] = Object.entries(input!).find(([key]) => key.startsWith("__reactProps"))!;
+    const press = async (held: Record<string, boolean>) => {
+      let prevented = false;
+      await act(async () => {
+        (given as { onKeyDown(event: object): void }).onKeyDown({
+          key: "PageUp",
+          ...held,
+          preventDefault: () => (prevented = true),
+        });
+        await tick(32);
+      });
+      return { prevented, reads: input!.getAttribute("aria-valuetext") };
+    };
+    for (const held of ["ctrlKey", "metaKey", "altKey"])
+      expect(await press({ [held]: true })).toEqual({ prevented: false, reads: "d1, Sales 1" });
+    expect(await press({})).toEqual({ prevented: true, reads: "d2, Sales 2" });
+  });
 });
