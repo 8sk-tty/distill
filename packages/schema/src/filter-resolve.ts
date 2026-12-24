@@ -4,6 +4,7 @@ import { type Column, isCellValueValid } from "./dataset.ts";
 import { nextDay, startOfDay } from "./day-bounds.ts";
 import type { ParsedDocument } from "./parse.ts";
 import type { FilterState, ResolvedCondition, ResolvedFilter } from "./query.ts";
+import type { ReplicaAddress } from "./repeat.ts";
 import { DEFAULT_TIME_ZONE, validTimeZone } from "./time-zone.ts";
 
 export interface FilterSource {
@@ -142,7 +143,14 @@ export function resolveDatasetFilters(
   return resolved;
 }
 
-/** True while a filter changes the rows of the dataset (a total row is hidden then). */
-export function isDatasetFiltered(datasetId: string, source: FilterSource): boolean {
-  return resolveDatasetFilters(datasetId, source).length > 0;
+/**
+ * True while the rows shown are not all the rows of the dataset: a filter changes them, or they are
+ * those of one `replica` of a repeat. A total row is hidden then.
+ */
+export function isDatasetFiltered(
+  datasetId: string,
+  source: FilterSource,
+  replica?: ReplicaAddress,
+): boolean {
+  return replica !== undefined || resolveDatasetFilters(datasetId, source).length > 0;
 }

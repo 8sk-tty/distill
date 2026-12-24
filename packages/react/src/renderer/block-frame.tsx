@@ -15,6 +15,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { Repeat } from "../blocks/repeat/index.tsx";
 import { breakAttributes } from "../containers/section-breaks.ts";
 import { useDataset } from "../data/index.tsx";
 import {
@@ -34,6 +35,7 @@ import { BlockBoundary } from "./block-boundary.tsx";
 import { useBlockOverlay } from "./block-overlay.tsx";
 import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
+import { useReplica } from "./replica.tsx";
 import { datasetUnavailable, UrlAccessContext } from "./dataset-unavailable.ts";
 import { useChartSupports } from "../blocks/chart/registry.ts";
 import { nodeFallback } from "./diagnostics.ts";
@@ -220,6 +222,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   const ctx = useRenderContext();
   const internals = useInternals();
   const b = node.block;
+  const replica = useReplica();
 
   const request = buildDataRequest({
     node,
@@ -229,6 +232,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
     setSort: ctx.setSort,
     completeTables: internals.completeTables,
     slides: ctx.mode === "slides",
+    replica,
   });
   const data = useDataset(request);
 
@@ -336,6 +340,14 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
             <BlockFrame key={n.path} node={n} width={w} />
           ) : null
         }
+      />
+    );
+  } else if (b.type === "repeat") {
+    content = (
+      <Repeat
+        node={node}
+        width={width}
+        renderReplica={(n, w) => <BlockFrame key={n.path} node={n} width={w} />}
       />
     );
   } else if (b.type === "page_break") {

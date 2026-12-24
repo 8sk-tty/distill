@@ -34,6 +34,7 @@ export async function exportRefCsv({
   columns,
   sort,
   filters,
+  replica,
   signal,
   save,
   onError,
@@ -43,6 +44,8 @@ export async function exportRefCsv({
   columns: readonly Column[];
   sort: SortSpec[];
   filters: ResolvedFilter[];
+  /** The table is a replica of a `repeat`. */
+  replica?: { by: string; value: string | number | boolean } | undefined;
   signal: AbortSignal;
   save: (file: CsvFile) => void;
   /**
@@ -61,6 +64,7 @@ export async function exportRefCsv({
       sort,
       filters,
       signal,
+      ...(replica && { replica }),
       onReported: () => {
         reported = true;
       },

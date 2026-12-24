@@ -15,6 +15,7 @@ import { rechartsSupports } from "../blocks/chart/registry.ts";
 import { visibleNodes } from "../layout/index.ts";
 import type { EffectiveMode } from "../internal/contracts.ts";
 import type { DistillErrorEvent, Mode, RendererDiagnostic, Tier } from "../types.ts";
+import { withoutReplica } from "./replica.tsx";
 import { isUndrawnType } from "./registry-pending.ts";
 
 /** Values of the schema enum that no adapter draws yet (ADR 0002); the supported ones come from the chart registry. */
@@ -72,6 +73,8 @@ export function nodeFallback(
       ? document.datasets[b.dataset]
       : undefined;
     if (entry === undefined || entry.status !== "ok") return { kind: "data-error" };
+    // Only a repeat of an inline dataset is drawn so far: a `ref` or `url` one asks for nothing.
+    if (b.type === "repeat" && entry.dataset.type !== "inline") return { kind: "unsupported" };
   }
   return undefined;
 }
@@ -131,12 +134,25 @@ export function analyzeCapabilities(
       }
       return; // nothing below it is mounted, so nothing below it is reported
     }
-    if (b.type === "chart" && isReservedChartType(b.props.chartType, supports)) {
+    // The replicas of a repeat draw its template; only an inline dataset has them so far.
+    const entry = b.type === "repeat" ? document.datasets[b.dataset!] : undefined;
+    if (entry?.status === "ok" && entry.dataset.type !== "inline") {
+      diagnostics.push(
+        warn(
+          "unsupported_block",
+          [...path, "type"],
+          `a repeat of a "${entry.dataset.type}" dataset is not drawn by this version`,
+          b.id,
+        ),
+      );
+    }
+    const drawn = b.type === "repeat" ? b.props.template : b;
+    if (drawn.type === "chart" && isReservedChartType(drawn.props.chartType, supports)) {
       diagnostics.push(
         warn(
           "unsupported_chart_type",
-          [...path, "props", "chartType"],
-          `chartType "${b.props.chartType}" is not supported yet`,
+          [...path, ...(b.type === "repeat" ? ["props", "template"] : []), "props", "chartType"],
+          `chartType "${drawn.props.chartType}" is not supported yet`,
           b.id,
         ),
       );
@@ -263,7 +279,8 @@ export function timeoutDiagnostics(
   blockKeys: readonly string[],
 ): RendererDiagnostic[] {
   return blockKeys.map((key) => {
-    const node = findByPath(document.root, key);
+    // A replica's key is below the repeat's path; the diagnostic names the repeat.
+    const node = findByPath(document.root, withoutReplica(key));
     const id = node?.status === "ok" ? node.block.id : node?.id;
     const d: RendererDiagnostic = {
       code: "ready_timeout",

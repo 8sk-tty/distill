@@ -76,6 +76,7 @@ import {
 } from "./stability.ts";
 import {
   applyHiddenSeries,
+  applyReplica,
   applyProvisionalEdit,
   applySort,
   applySwitch,
@@ -212,7 +213,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     );
     // `hiddenSeries` / `openSections` that do not fit the document are dropped (and reported below).
     const cleanState = doc
-      ? sanitizeStateExtras(mergedState, doc.root)
+      ? sanitizeStateExtras(mergedState, doc.root, doc.datasets)
       : { state: mergedState, diagnostics: [] };
     stateRef.current = resolveControlledState(stateRef.current, cleanState.state);
     const state = stateRef.current;
@@ -298,6 +299,15 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     );
     const setHiddenSeries = useCallback(
       (id: string, names: readonly string[]) => update((s) => applyHiddenSeries(s, id, names)),
+      [update],
+    );
+    const setReplicaSort = useCallback(
+      (id: string, n: number, sort: SortSpec[]) => update((s) => applyReplica(s, id, n, { sort })),
+      [update],
+    );
+    const setReplicaHiddenSeries = useCallback(
+      (id: string, n: number, names: readonly string[]) =>
+        update((s) => applyReplica(s, id, n, { hiddenSeries: names })),
       [update],
     );
     const setOpenSection = useCallback(
@@ -513,6 +523,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
               onBlockEdit: hasBlockEditHandler ? onBlockEdit : undefined,
               reviewBadge: props.reviewBadge === true,
               setHiddenSeries,
+              setReplicaSort,
+              setReplicaHiddenSeries,
+              showClaimWarnings: props.showClaimWarnings === true,
               setOpenSection,
               openSectionFor,
               blockDomId,
@@ -545,6 +558,9 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         onBlockEdit,
         props.reviewBadge,
         setHiddenSeries,
+        setReplicaSort,
+        setReplicaHiddenSeries,
+        props.showClaimWarnings,
         setOpenSection,
         openSectionFor,
         blockDomId,

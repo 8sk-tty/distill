@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   buildBlockSchemas,
+  buildTemplateSchema,
   buildCustomVariant,
   type BlockInput,
   type ContainerBlockInput,
@@ -77,7 +78,7 @@ export function documentSchema(options: DocumentSchemaOptions = {}): z.ZodType<D
 
   let blockUnion: z.ZodType;
   const children = z.array(z.lazy(() => blockUnion));
-  const s = buildBlockSchemas(children);
+  const s = buildBlockSchemas(children, buildTemplateSchema(blocks));
   const customs = blocks.length > 0 ? blocks.map(buildCustomVariant) : [s.custom];
   blockUnion = z.union([
     s.grid,
@@ -93,6 +94,7 @@ export function documentSchema(options: DocumentSchemaOptions = {}): z.ZodType<D
     s.callout,
     s.image,
     s.divider,
+    s.repeat,
     ...customs,
   ]);
 

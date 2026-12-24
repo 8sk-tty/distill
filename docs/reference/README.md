@@ -29,6 +29,7 @@ Distill の文書（JSON）に書けるブロックとフィールドの一覧�
 | [`callout`](blocks/callout.md) | 注意書きや補足を目立たせるブロック。文章は `body` に書く。 |
 | [`image`](blocks/image.md) | 画像のブロック。`src` は `data:image/(png\|jpeg\|webp\|gif);base64,…` か `https://…` だけ。SVG・http・相対パスは使えない。 |
 | [`divider`](blocks/divider.md) | 区切り線のブロック。`label` を書くと、線の中に文字を出す。 |
+| [`repeat`](blocks/repeat.md) | 同じグラフや表を、ある列の値ごとに並べるブロック。`props.template` に繰り返すブロックを 1 つ書く。子のブロックは持たない。 |
 | [`custom`](blocks/custom.md) | アプリが `defineBlock` で登録する独自のブロック。登録していない `name` は代替表示になる。 |
 
 ## 検証の規則

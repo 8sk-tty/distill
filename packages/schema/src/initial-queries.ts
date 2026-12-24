@@ -1,6 +1,7 @@
 // The first queries a page will make, built on a server before anything is drawn (m5.md §3.5).
 // Every rule here is the renderer's own: the same functions decide what is drawn and what is asked.
 import { blockFilters } from "./block-request.ts";
+import type { Block } from "./blocks/schemas.ts";
 import { rendersNothing } from "./drawn.ts";
 import { joinEffectiveSort, resolveEffectiveSort } from "./effective-sort.ts";
 import { filtersWithOptions } from "./filter-choices.ts";
@@ -10,6 +11,7 @@ import type { Mode } from "./layout.ts";
 import { DEFAULT_PRINT_MAX_ROWS, tablePageSize } from "./page-size.ts";
 import { type OkBlockNode, type ParsedDocument, parseForQueries } from "./parse.ts";
 import type { FilterState, InitialQuery, InitialQueryState } from "./query.ts";
+import { expandRepeat, type RepeatReplica, replicaBlock, replicaState } from "./repeat.ts";
 import {
   cleanOpenSections,
   collectCollapsibles,
@@ -18,6 +20,7 @@ import {
   settleDrawn,
   walkDrawn,
 } from "./section-open.ts";
+import type { SortSpec } from "./sort.ts";
 
 /** A part of `state` that is not an object is not given: the host may pass anything. */
 function objectPart<T>(part: T): T | undefined {
@@ -46,40 +49,59 @@ function filterValues(document: ParsedDocument, state: InitialQueryState): Filte
   return values;
 }
 
-/** The query of the block's first request, if it asks a resolver for a page. */
-function queryOf(
+/**
+ * The queries of the block's first requests, if it asks a resolver for pages: one, or one per
+ * replica of a repeat.
+ */
+function queriesOf(
   node: OkBlockNode,
   document: ParsedDocument,
   mode: Mode,
   state: InitialQueryState,
   filters: FilterState,
-): InitialQuery | undefined {
+): InitialQuery[] {
   const { block } = node;
   const key = block.dataset;
-  if (key === undefined || !Object.hasOwn(document.datasets, key)) return undefined;
+  if (key === undefined || !Object.hasOwn(document.datasets, key)) return [];
   const entry = document.datasets[key];
-  if (entry?.status !== "ok") return undefined;
+  if (entry?.status !== "ok") return [];
   const { dataset } = entry;
   // A cursor dataset has no page to ask for by number.
-  if (dataset.type !== "ref" || dataset.paging === "cursor") return undefined;
-  const stateSort =
-    state.sort && Object.hasOwn(state.sort, block.id) ? state.sort[block.id] : undefined;
-  const { prefix, user } = resolveEffectiveSort(block, dataset.columns, stateSort, "ref");
-  const sort = joinEffectiveSort(prefix, user);
-  const resolved = blockFilters(block, { document, state: { filters } });
-  const table = block.type === "table";
-  return {
-    datasetKey: key,
-    sourceKey: dataset.sourceKey,
-    page: 0,
-    pageSize: tablePageSize(
-      table ? (block.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
-      table && mode === "slides",
-    ),
-    ...(sort.length > 0 ? { sort } : {}),
-    ...(resolved.length > 0 ? { filters: resolved } : {}),
-    purpose: "screen",
+  if (dataset.type !== "ref" || dataset.paging === "cursor") return [];
+  const source = { document, state: { filters } };
+  const query = (
+    drawn: Block,
+    stateSort: SortSpec[] | undefined,
+    replica?: RepeatReplica,
+  ): InitialQuery => {
+    const { prefix, user } = resolveEffectiveSort(drawn, dataset.columns, stateSort, "ref");
+    const sort = joinEffectiveSort(prefix, user);
+    const resolved = blockFilters(drawn, source, replica);
+    const table = drawn.type === "table";
+    return {
+      datasetKey: key,
+      sourceKey: dataset.sourceKey,
+      page: 0,
+      pageSize: tablePageSize(
+        table ? (drawn.print?.maxRows ?? DEFAULT_PRINT_MAX_ROWS) : Number.POSITIVE_INFINITY,
+        table && mode === "slides",
+      ),
+      ...(sort.length > 0 ? { sort } : {}),
+      ...(resolved.length > 0 ? { filters: resolved } : {}),
+      purpose: "screen",
+    };
   };
+  if (block.type !== "repeat") {
+    const stateSort =
+      state.sort && Object.hasOwn(state.sort, block.id) ? state.sort[block.id] : undefined;
+    return [query(block, stateSort)];
+  }
+  const expansion = expandRepeat(block, dataset);
+  if (expansion === "pending") return [];
+  const drawn = replicaBlock(block);
+  return expansion.replicas.map((replica) =>
+    query(drawn, replicaState(state.repeat, replica)?.sort, replica),
+  );
 }
 
 /**
@@ -107,6 +129,7 @@ export function getInitialQueries(
     filters: objectPart(state.filters),
     openSections:
       openSections && Object.fromEntries(cleanOpenSections(doc.root, openSections).entries),
+    repeat: objectPart(state.repeat),
   };
   const values = filterValues(doc, read);
   const view: SectionView = { mode, tier: "wide", values };
@@ -119,10 +142,10 @@ export function getInitialQueries(
   }
   const queries = new Map<string, InitialQuery>();
   walkDrawn(doc.root, read, view, closed, rendersNothing, (node) => {
-    const query = queryOf(node, doc, mode, read, values);
-    if (!query) return;
-    const id = queryKey(query);
-    if (!queries.has(id)) queries.set(id, query);
+    for (const query of queriesOf(node, doc, mode, read, values)) {
+      const id = queryKey(query);
+      if (!queries.has(id)) queries.set(id, query);
+    }
   });
   return [...queries.values()];
 }

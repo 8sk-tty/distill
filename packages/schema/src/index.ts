@@ -16,6 +16,8 @@ export {
   type InsightBlock,
   type KpiGridBlock,
   type MarkdownBlock,
+  type RepeatBlock,
+  type RepeatTemplate,
   type PageBreakBlock,
   type SchemaBlockDefinition,
   type SectionBlock,
@@ -28,6 +30,7 @@ export {
   CHART_TYPES,
   insightSchema,
   type ChartType,
+  type Claim,
   type Comparison,
   type InsightGeneration,
   type KpiItem,
@@ -36,6 +39,7 @@ export {
 } from "./blocks/props.ts";
 export { type ApplyBlockEditResult, type BlockEdit } from "./block-edit.ts";
 export { applyBlockEdit } from "./edit.ts";
+export { checkClaims } from "./claims.ts";
 export {
   isCellValueValid,
   type Cell,

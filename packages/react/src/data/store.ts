@@ -46,6 +46,7 @@
 //   custom blocks on screen included: they cannot read a `ref` state of rows that come all at once) a
 //   `print`-shaped one. An export reuses that call and never makes one. A failed `print`-shaped state
 //   has `retry()` on screen only, never in a print tree or a snapshot.
+import { replicaRows } from "@8sk-tty/distill-schema/internal";
 import {
   applyTransform,
   type Column,
@@ -151,11 +152,21 @@ export interface DataStore {
   setLocale(locale: string | undefined): void;
   /** Rows of a dataset for an export. Uses no group: the screen cache is not read or changed. */
   collectRows: CollectRows;
+  /**
+   * The unfiltered rows of a `url` dataset once some block's call has answered. A pure read: it
+   * never fetches. `subscribeFetched` is called whenever such a call changes.
+   */
+  fetchedRows(datasetKey: string): readonly Row[] | undefined;
+  subscribeFetched(listener: () => void): () => void;
   /** Test introspection: pages held in the screen cache (any status), optionally of one source. */
   residentPages(sourceKey?: string): number;
 }
 
 /** The one `urlHandler` call of a `url` dataset and what came of it. */
+/** The rows of one replica of a `repeat`; all of them for any other block. */
+const rowsOfReplica = (rows: Row[], replica: DataRequest["replica"]): Row[] =>
+  replica ? replicaRows(rows, replica.by, replica.value) : rows;
+
 interface UrlFetch {
   status: "loading" | "loaded" | "failed";
   rows: Row[];
@@ -395,6 +406,8 @@ class Consumer implements DatasetConsumer {
   /** The block's `transform` (inline datasets only: a ref dataset never reads it). */
   readonly transform: Transform | undefined;
   readonly transformKey: string;
+  /** A replica of a `repeat`: its rows only (inline and url). */
+  readonly replica: DataRequest["replica"];
   readonly maxRows: number;
   /** Rows per resolver page (see the file header). */
   readonly pageSize: number;
@@ -435,6 +448,7 @@ class Consumer implements DatasetConsumer {
     this.transform =
       request.transform === undefined ? undefined : structuredClone(request.transform);
     this.transformKey = transformKey(this.transform);
+    this.replica = request.replica && { ...request.replica };
     this.maxRows = normalizeMaxRows(request.maxRows);
     const whole = this.kind === "full" && request.slides === true && !cursor;
     this.pageSize = tablePageSize(this.maxRows, whole);
@@ -573,6 +587,7 @@ class Store implements DataStore {
   }[] = [];
   private mismatchScheduled = false;
   private readonly urls = new Map<string, UrlFetch>();
+  private readonly fetchedListeners = new Set<{ fn: () => void }>();
   private readonly urlConsumers = new Set<Consumer>();
   private readonly seeds: Seeds;
   /** Groups built from a seed by a read, not adopted by a consumer yet (by group key). */
@@ -650,14 +665,16 @@ class Store implements DataStore {
     if (!ds) throw new Error(`Dataset "${datasetId}" has no rows to export`);
     if (ds.type === "inline") {
       // No cap: these rows are already in the page, so none may be missing from the file.
-      const { rows } = sortRows(filterRows(ds.rows, ds.columns, filters), ds.columns, sort, {
+      const own = rowsOfReplica(ds.rows, options.replica);
+      const { rows } = sortRows(filterRows(own, ds.columns, filters), ds.columns, sort, {
         locale: this.locale,
       });
       return { rows, total: rows.length, truncated: false };
     }
     if (ds.type === "url") {
       const all = await this.exportUrlRows(datasetId, ds, signal, options.onReported);
-      const { rows } = sortRows(filterRows(all, ds.columns, filters), ds.columns, sort, {
+      const own = rowsOfReplica(all, options.replica);
+      const { rows } = sortRows(filterRows(own, ds.columns, filters), ds.columns, sort, {
         locale: this.locale,
       });
       return { rows, total: rows.length, truncated: false };
@@ -873,6 +890,19 @@ class Store implements DataStore {
     entry.version = ++this.clock;
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const c of [...this.urlConsumers]) if (c.datasetKey === datasetKey) c.emit();
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: a listener can unsubscribe while it is called
+    for (const token of [...this.fetchedListeners]) token.fn();
+  }
+
+  fetchedRows(datasetKey: string): readonly Row[] | undefined {
+    const entry = this.urls.get(datasetKey);
+    return entry?.status === "loaded" ? entry.rows : undefined;
+  }
+
+  subscribeFetched(listener: () => void): () => void {
+    const token = { fn: listener };
+    this.fetchedListeners.add(token);
+    return () => void this.fetchedListeners.delete(token);
   }
 
   /** The rows of the call a block already made; an export never makes one. */
@@ -1789,12 +1819,12 @@ class Store implements DataStore {
     // (the consumer keeps a strong reference); the shared map only holds WeakRefs, so a live entry
     // can never be evicted and a dead one is collected. Same (dataset, locale, sort, filters, transform)
     // across consumers still shares one array.
-    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.orderBy)}\u0000${c.filterKey}\u0000${c.transformKey}`;
+    const memoKey = `${this.locale ?? ""}\u0000${sortKey(c.orderBy)}\u0000${c.filterKey}\u0000${c.transformKey}\u0000${c.replica ? JSON.stringify(c.replica) : ""}`;
     if (c.inlineSorted?.memoKey === memoKey) return c.inlineSorted.result;
     const shared = `${c.datasetKey}\u0000${memoKey}`;
     let result = this.inlineSorted.get(shared)?.deref();
     if (!result) {
-      const filtered = filterRows(ds.rows, ds.columns, c.filters);
+      const filtered = filterRows(rowsOfReplica(ds.rows, c.replica), ds.columns, c.filters);
       // `pick` narrows only the columns that are shown; the rows keep every cell, and the sort below
       // reads the dataset's own columns, so a group key that `pick` hides still orders the rows.
       const kept = applyTransform({ columns: ds.columns, rows: filtered }, c.transform, {

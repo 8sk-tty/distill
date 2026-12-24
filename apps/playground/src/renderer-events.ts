@@ -37,6 +37,11 @@ const RENDERER_CODES = [
   "initial_data_unused",
   "url_not_allowed",
   "url_handler_missing",
+  "repeat_truncated",
+  "claim_mismatch",
+  "claim_row_not_found",
+  "claim_invalid",
+  "claim_unverifiable",
 ] as const satisfies readonly RendererDiagnosticCode[];
 const allRendererCodesListed: [
   Exclude<RendererDiagnosticCode, (typeof RENDERER_CODES)[number]>,

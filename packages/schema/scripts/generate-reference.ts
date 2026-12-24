@@ -23,6 +23,8 @@ interface Schema {
   maximum?: number;
   minLength?: number;
   maxLength?: number;
+  minProperties?: number;
+  maxProperties?: number;
   minItems?: number;
   maxItems?: number;
   pattern?: string;
@@ -70,7 +72,9 @@ export interface Shown {
 
 /** Constraints: `constraints()` shows these, for a field's own schema only. */
 const CONSTRAINTS = new Set(
-  "minimum maximum minLength maxLength minItems maxItems pattern format".split(" "),
+  "minimum maximum minLength maxLength minItems maxItems minProperties maxProperties pattern format".split(
+    " ",
+  ),
 );
 /** The JSON Schema keywords the reference accounts for. */
 const KNOWN_KEYWORDS = new Set([
@@ -228,7 +232,8 @@ function build(document: Schema) {
     const union = options(node);
     if (union.length > 0) {
       if (union.every(isBlock)) {
-        if (union.length > 2) return `[ブロック](${base}blocks.md)`;
+        // More than the three of `repeat.props.template`.
+        if (union.length > 3) return `[ブロック](${base}blocks.md)`;
         return union.map((b) => `[${code(kindOf(b))}](${base}blocks/${kindOf(b)}.md)`).join(" | ");
       }
       return [...new Set(union.map((o) => typeText(o, base)))].join(" | ");
@@ -276,6 +281,9 @@ function build(document: Schema) {
       parts.push(`${minItems}〜${maxItems} 件`);
     else if (minItems !== undefined) parts.push(`${minItems} 件以上`);
     else if (maxItems !== undefined) parts.push(`${maxItems} 件以下`);
+    const { minProperties, maxProperties } = schema;
+    if (minProperties !== undefined && maxProperties !== undefined)
+      parts.push(`キーは ${minProperties}〜${maxProperties} 個`);
     // Long patterns (date-time, semver, one-line text) are explained by the description.
     if (schema.format) parts.push(`${schema.format} 形式`);
     else if (schema.pattern && schema.pattern.length <= 40) parts.push(code(schema.pattern));
@@ -529,6 +537,11 @@ function build(document: Schema) {
     const block = blocks.find((b) => JSON.stringify(b.schema) === JSON.stringify(option.schema));
     if (block) repeatsFields(option, block.at);
   }
+  // The variants of `repeat.props.template` are block kinds again, shown on their pages. Noted
+  // last, after the rows their common fields are copies of.
+  const repeatBlock = blocks.find((b) => kindOf(b) === "repeat")!;
+  for (const variant of options(field(field(repeatBlock, "props"), "template")))
+    repeatsFields(variant, blocks.find((b) => kindOf(b) === kindOf(variant))!.at);
   // In the order they were noted, so that a copy of a copy is reached too. A row stands for
   // another field only when it says the same thing.
   for (const [copy, shown] of repeats) {

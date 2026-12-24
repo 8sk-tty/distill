@@ -55,6 +55,7 @@ import {
   toChartRows,
   withLineStacks,
 } from "./logic.ts";
+import { useReplica } from "../../renderer/replica.tsx";
 
 /** Keeps the previous array while its elements are identical (data layers may hand out a new array every render). */
 function useStableArray<T>(next: readonly T[]): readonly T[] {
@@ -263,10 +264,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
   }, [reportsKey, diagnose]);
   // Motion: only a dashboard on screen can animate, and only once the preference is known.
   const reducedMotion = useReducedMotion();
+  const replica = useReplica();
   const needsMotionPreference = mode === "dashboard" && target === "screen";
   const waitingForMotion =
     decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
-  const animate = shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
+  // The replicas of a repeat never animate: many charts draw at once.
+  const animate = !replica && shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
 
   const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));
 

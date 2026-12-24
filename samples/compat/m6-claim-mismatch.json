@@ -1,0 +1,102 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.6.0",
+  "meta": {
+    "title": "Claim mismatch"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "Region",
+          "type": "string"
+        },
+        {
+          "key": "month",
+          "label": "Month",
+          "type": "date"
+        },
+        {
+          "key": "sales",
+          "label": "Sales",
+          "type": "number"
+        },
+        {
+          "key": "churn",
+          "label": "Churn",
+          "type": "number",
+          "format": {
+            "style": "percent",
+            "maximumFractionDigits": 1
+          }
+        }
+      ],
+      "rows": [
+        {
+          "region": "East",
+          "month": "2026-01-01",
+          "sales": 120,
+          "churn": 0.031
+        },
+        {
+          "region": "East",
+          "month": "2026-02-01",
+          "sales": 135,
+          "churn": 0.028
+        },
+        {
+          "region": "West",
+          "month": "2026-01-01",
+          "sales": 95,
+          "churn": 0.042
+        },
+        {
+          "region": "West",
+          "month": "2026-02-01",
+          "sales": 101,
+          "churn": 0.039
+        },
+        {
+          "region": "North",
+          "month": "2026-01-01",
+          "sales": 60,
+          "churn": 0.124
+        },
+        {
+          "region": "North",
+          "month": "2026-02-01",
+          "sales": 72,
+          "churn": 0.118
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "insight",
+        "type": "insight",
+        "props": {
+          "summary": "Churn in the North was 12.4% in January.",
+          "claims": [
+            {
+              "text": "North churn, January",
+              "dataset": "sales",
+              "where": {
+                "region": "North",
+                "month": "2026-01-01"
+              },
+              "field": "churn",
+              "value": 0.142
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

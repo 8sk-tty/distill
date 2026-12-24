@@ -1,0 +1,55 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.6.0",
+  "meta": {
+    "title": "Repeat over a ref dataset"
+  },
+  "datasets": {
+    "orders": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [
+        {
+          "key": "orderId",
+          "label": "Order",
+          "type": "string"
+        },
+        {
+          "key": "plan",
+          "label": "Plan",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "Amount",
+          "type": "number"
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "by-plan",
+        "type": "repeat",
+        "dataset": "orders",
+        "props": {
+          "by": "plan",
+          "values": [
+            "Basic",
+            "Pro"
+          ],
+          "columns": 2,
+          "template": {
+            "id": "rows",
+            "type": "table",
+            "props": {}
+          }
+        }
+      }
+    ]
+  }
+}

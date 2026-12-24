@@ -174,6 +174,11 @@ export interface RenderContextValue {
   reviewBadge: boolean;
   /** Replaces the hidden series of a chart (state `hiddenSeries`; an empty list clears it). */
   setHiddenSeries(blockId: string, names: readonly string[]): void;
+  /** `setSort` / `setHiddenSeries` of replica `n` of a `repeat` (`state.repeat`). */
+  setReplicaSort(repeatId: string, n: number, sort: SortSpec[]): void;
+  setReplicaHiddenSeries(repeatId: string, n: number, names: readonly string[]): void;
+  /** Marks insights whose claims do not match the data (CL draws the mark). Default false. */
+  showClaimWarnings?: boolean;
   /**
    * Opens or closes a collapsible section (state `openSections`). Containers/section-open.ts
    * decides what else changes (an `accordionGroup` closes its siblings).
@@ -495,6 +500,11 @@ export interface DataRequest {
   /** A slides table: with `complete`, the page size is `completePageSize(maxRows)`, not REF_PAGE_SIZE. */
   slides?: boolean;
   /**
+   * A replica of a `repeat` (inline and url datasets): the rows whose `by` equals `value`, taken
+   * before the filters and the `transform`.
+   */
+  replica?: { by: string; value: string | number | boolean };
+  /**
    * The user part of the effective sort (what the table shows and `data.sort` reports):
    * sanitized `state.sort[id] ?? defaultSort ?? transform.sort`. See `ResolveEffectiveSort`.
    */
@@ -538,6 +548,8 @@ export type CollectRows = (
     cap: number;
     /** The block that asks. */
     blockId?: string;
+    /** The block is a replica of a `repeat`: only its rows (see `DataRequest.replica`). */
+    replica?: DataRequest["replica"];
     sort?: SortSpec[];
     filters?: ResolvedFilter[];
     signal?: AbortSignal;

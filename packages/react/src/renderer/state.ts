@@ -1,6 +1,11 @@
 /** Pure state helpers of the renderer (React-free, bun-tested). */
-import type { BlockNode } from "@8sk-tty/distill-schema";
-import { cleanOpenSections, stableStringify } from "@8sk-tty/distill-schema/internal";
+import type { Block, BlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
+import {
+  cleanOpenSections,
+  expandRepeat,
+  replicaState,
+  stableStringify,
+} from "@8sk-tty/distill-schema/internal";
 import type { BlockEdit, DistillState, RendererDiagnostic, SortSpec } from "../types.ts";
 
 export const EMPTY_STATE: DistillState = { switch: {}, sort: {} };
@@ -82,6 +87,36 @@ export function applyHiddenSeries(
   return { ...state, hiddenSeries: { ...state.hiddenSeries, [blockId]: [...names] } };
 }
 
+/**
+ * `applySort` / `applyHiddenSeries` for replica `n` of a `repeat`: `state.repeat[repeatId][n]`.
+ * Empty hidden series remove the key, and empty entries go with it. Same object if unchanged.
+ */
+export function applyReplica(
+  state: DistillState,
+  repeatId: string,
+  n: number,
+  change: { sort: SortSpec[] } | { hiddenSeries: readonly string[] },
+): DistillState {
+  const prev = replicaState(state.repeat, { repeatId, n });
+  const next = { ...prev };
+  if ("sort" in change) next.sort = change.sort;
+  else if (change.hiddenSeries.length > 0) next.hiddenSeries = [...change.hiddenSeries];
+  else delete next.hiddenSeries;
+  if (stableStringify(prev ?? {}) === stableStringify(next)) return state;
+  const entries = new Map(Object.entries(ownEntry(state.repeat, repeatId) ?? {}));
+  if (Object.keys(next).length > 0) entries.set(String(n), next);
+  else entries.delete(String(n));
+  const repeats = new Map(Object.entries(state.repeat ?? {}));
+  if (entries.size > 0) repeats.set(repeatId, Object.fromEntries(entries));
+  else repeats.delete(repeatId);
+  return { ...state, repeat: Object.fromEntries(repeats) };
+}
+
+/** An id such as `constructor` must not read `Object.prototype`. */
+function ownEntry<T>(map: Record<string, T> | undefined, key: string): T | undefined {
+  return map && Object.hasOwn(map, key) ? map[key] : undefined;
+}
+
 const NO_NAMES: readonly string[] = [];
 
 /** The hidden series of a chart as the chart reads them (a malformed entry is none). */
@@ -113,21 +148,23 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 
 function stateDiagnostic(
   code: "series_state_invalid" | "section_state_invalid",
-  key: "hiddenSeries" | "openSections",
+  key: "hiddenSeries" | "openSections" | "repeat",
   id: string | undefined,
   message: string,
+  ...rest: string[]
 ): RendererDiagnostic {
   return {
     code,
     severity: "warning",
     category: "semantic",
-    path: id === undefined ? ["state", key] : ["state", key, id],
+    path: id === undefined ? ["state", key] : ["state", key, id, ...rest],
     message,
   };
 }
 
 /**
- * Checks `state.hiddenSeries` and `state.openSections` against the document: the shape, and that
+ * Checks `state.hiddenSeries`, `state.openSections` and `state.repeat` (`sanitizeRepeat`) against the
+ * document: the shape, and that
  * every id names a block of the document (a chart for `hiddenSeries`, a `collapsible` section for
  * `openSections`: a titled `collapsible` section, the same test the renderer uses; an untitled one has
  * no heading to hold a button and no state). For a chart other than pie / donut every name must be one of
@@ -144,6 +181,7 @@ function stateDiagnostic(
 export function sanitizeStateExtras(
   state: DistillState,
   root: BlockNode,
+  datasets: ParsedDocument["datasets"] = {},
 ): { state: DistillState; diagnostics: RendererDiagnostic[] } {
   const readable =
     isPlainObject(state.switch) && isPlainObject(state.sort)
@@ -155,25 +193,17 @@ export function sanitizeStateExtras(
         };
   const hasSeries = state.hiddenSeries !== undefined;
   const hasSections = state.openSections !== undefined;
-  if (!hasSeries && !hasSections) return { state: readable, diagnostics: [] };
+  const hasRepeat = state.repeat !== undefined;
+  if (!hasSeries && !hasSections && !hasRepeat) return { state: readable, diagnostics: [] };
 
   // chart id -> its `series[].field` names; undefined for a pie / donut (see below).
   const charts = new Map<string, ReadonlySet<string> | undefined>();
+  const repeats = new Map<string, Extract<Block, { type: "repeat" }>>();
   const visit = (node: BlockNode): void => {
     if (node.status !== "ok") return;
     const { block } = node;
-    if (block.type === "chart") {
-      const props = (block.props ?? {}) as { chartType?: unknown; series?: unknown };
-      // A pie / donut hides categories (the values of the x column), which only the data knows:
-      // those names are left unchecked here and the chart ignores the ones it does not have.
-      const byCategory = props.chartType === "pie" || props.chartType === "donut";
-      const fields = Array.isArray(props.series)
-        ? (props.series as { field?: unknown }[]).flatMap((s) =>
-            typeof s?.field === "string" ? [s.field] : [],
-          )
-        : [];
-      charts.set(block.id, byCategory ? undefined : new Set(fields));
-    }
+    if (block.type === "chart") charts.set(block.id, seriesNames(block.props));
+    if (block.type === "repeat") repeats.set(block.id, block);
     for (const child of node.children) visit(child);
   };
   visit(root);
@@ -273,6 +303,11 @@ export function sanitizeStateExtras(
     }
   }
 
+  if (hasRepeat) {
+    const clean = sanitizeRepeat(state.repeat, repeats, datasets, diagnostics);
+    if (stableStringify(clean) !== stableStringify(state.repeat)) next = { ...next, repeat: clean };
+  }
+
   return { state: next, diagnostics };
 }
 
@@ -305,4 +340,83 @@ export function applyProvisionalEdit(
   const next = new Map(base);
   next.set(blockId, edit);
   return { version, edits: next };
+}
+
+/**
+ * The `series[].field` names of a chart, the ones its `hiddenSeries` may hold. Undefined for a pie /
+ * donut: it hides categories (the values of the x column), which only the data knows, so those names
+ * are left unchecked and the chart ignores the ones it does not have.
+ */
+function seriesNames(props: unknown): ReadonlySet<string> | undefined {
+  const { chartType, series } = (props ?? {}) as { chartType?: unknown; series?: unknown };
+  if (chartType === "pie" || chartType === "donut") return undefined;
+  return new Set(
+    Array.isArray(series)
+      ? (series as { field?: unknown }[]).flatMap((s) =>
+          typeof s?.field === "string" ? [s.field] : [],
+        )
+      : [],
+  );
+}
+
+/**
+ * `state.repeat`, in the manner of `hiddenSeries` above: an entry of an id that is no repeat of the
+ * document, or of a number it has no replica for, is dropped without a diagnostic (the data behind a
+ * document changes). Hidden series the template cannot have are dropped with `series_state_invalid`.
+ */
+function sanitizeRepeat(
+  value: unknown,
+  repeats: ReadonlyMap<string, Extract<Block, { type: "repeat" }>>,
+  datasets: ParsedDocument["datasets"],
+  diagnostics: RendererDiagnostic[],
+): NonNullable<DistillState["repeat"]> {
+  const kept = new Map<string, NonNullable<DistillState["repeat"]>[string]>();
+  if (!isPlainObject(value)) {
+    diagnostics.push(
+      stateDiagnostic("series_state_invalid", "repeat", undefined, "state.repeat is not an object"),
+    );
+    return {};
+  }
+  for (const [repeatId, entries] of Object.entries(value)) {
+    const block = repeats.get(repeatId);
+    if (!block || !isPlainObject(entries)) continue;
+    const dataset = datasets[block.dataset!];
+    const expansion = dataset?.status === "ok" ? expandRepeat(block, dataset.dataset) : undefined;
+    // Not known yet (a url dataset without `values`): every number is kept.
+    const count =
+      expansion === "pending" ? Number.POSITIVE_INFINITY : (expansion?.replicas.length ?? 0);
+    const template = block.props.template;
+    const names = template.type === "chart" ? seriesNames(template.props) : new Set<string>();
+    const replicas = new Map<string, NonNullable<DistillState["repeat"]>[string][string]>();
+    for (const [key, entry] of Object.entries(entries)) {
+      const n = Number(key);
+      if (!Number.isInteger(n) || n < 1 || n > count || String(n) !== key) continue;
+      if (!isPlainObject(entry)) continue;
+      const clean: { sort?: SortSpec[]; hiddenSeries?: string[] } = {};
+      if (Array.isArray(entry.sort)) clean.sort = entry.sort as SortSpec[];
+      const hidden: unknown = entry.hiddenSeries;
+      if (hidden !== undefined) {
+        const list = Array.isArray(hidden) ? hidden : [];
+        const fit = list.filter(
+          (v): v is string => typeof v === "string" && (names?.has(v) ?? true),
+        );
+        if (!Array.isArray(hidden) || fit.length !== list.length) {
+          diagnostics.push(
+            stateDiagnostic(
+              "series_state_invalid",
+              "repeat",
+              repeatId,
+              `state.repeat of "${repeatId}" hides series its template does not have`,
+              key,
+              "hiddenSeries",
+            ),
+          );
+        }
+        if (fit.length > 0) clean.hiddenSeries = fit;
+      }
+      if (Object.keys(clean).length > 0) replicas.set(key, clean);
+    }
+    if (replicas.size > 0) kept.set(repeatId, Object.fromEntries(replicas));
+  }
+  return Object.fromEntries(kept);
 }

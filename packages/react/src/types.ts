@@ -92,6 +92,11 @@ export interface DistillState {
    * `section_state_invalid`; of the `true` entries of one `accordionGroup` only the first in
    * document order stays.
    */
+  /**
+   * The sort and the hidden series of each replica of a `repeat`:
+   * `repeat[repeatId][n]`, `n` counting from "1" in value order.
+   */
+  repeat?: Record<string, Record<string, { sort?: SortSpec[]; hiddenSeries?: string[] }>>;
   openSections?: Record<string, boolean>;
 }
 
@@ -309,7 +314,12 @@ export type RendererDiagnosticCode =
   | "slot_error" // a `slots` component threw → the default look for that slot of that block
   | "initial_data_unused" // an `initialData` entry that matches no request (development only)
   | "url_not_allowed" // a `url` dataset outside `allowedUrls` → fallback
-  | "url_handler_missing"; // a `url` dataset without `urlHandler` → fallback
+  | "url_handler_missing" // a `url` dataset without `urlHandler` → fallback
+  | "repeat_truncated" // a `repeat` has more values than it draws (`omittedRows`)
+  | "claim_mismatch" // the four `claim_*`: what `checkClaims` of the schema package found
+  | "claim_row_not_found"
+  | "claim_invalid"
+  | "claim_unverifiable";
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
   code: RendererDiagnosticCode;
@@ -391,6 +401,8 @@ export interface DistillRendererProps {
   onBlockEdit?: (edit: BlockEdit) => void | Promise<void>;
   /** Shows a text badge for `reviewStatus` ("AI" / reviewed / edited). Default false. */
   reviewBadge?: boolean;
+  /** Marks insights whose claims do not match the data. Default false; never printed. */
+  showClaimWarnings?: boolean;
 
   // ----- v1 (M4) -----
 
@@ -448,6 +460,12 @@ export type BlockErrorSlotProps = SlotBlockInfo & {
   retry?: () => void;
 };
 
+/**
+ * The replica of a `repeat` a click came from: its number (from 1) and value. The event's `blockId`
+ * is then the repeat's.
+ */
+type ReplicaOrigin = { index: number; value: string | number | boolean };
+
 /** `kind` may get new values within v1. `row` is a frozen plain copy. */
 export type BlockClickEvent =
   | {
@@ -457,6 +475,7 @@ export type BlockClickEvent =
       row: Readonly<Row>;
       field: string;
       native: MouseEvent | KeyboardEvent | PointerEvent;
+      repeat?: ReplicaOrigin;
     }
   | {
       kind: "table_row";
@@ -465,6 +484,7 @@ export type BlockClickEvent =
       row: Readonly<Row>;
       index: number;
       native: MouseEvent | KeyboardEvent | PointerEvent;
+      repeat?: ReplicaOrigin;
     }
   | {
       kind: "kpi_item";
@@ -472,6 +492,7 @@ export type BlockClickEvent =
       blockType: "kpi_grid";
       index: number;
       native: MouseEvent | KeyboardEvent | PointerEvent;
+      repeat?: ReplicaOrigin;
     };
 
 export type InitialData = { query: InitialQuery; result: ResolverResult }[];
