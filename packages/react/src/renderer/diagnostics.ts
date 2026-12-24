@@ -73,8 +73,6 @@ export function nodeFallback(
       ? document.datasets[b.dataset]
       : undefined;
     if (entry === undefined || entry.status !== "ok") return { kind: "data-error" };
-    // Only a repeat of an inline dataset is drawn so far: a `ref` or `url` one asks for nothing.
-    if (b.type === "repeat" && entry.dataset.type !== "inline") return { kind: "unsupported" };
   }
   return undefined;
 }
@@ -134,18 +132,7 @@ export function analyzeCapabilities(
       }
       return; // nothing below it is mounted, so nothing below it is reported
     }
-    // The replicas of a repeat draw its template; only an inline dataset has them so far.
-    const entry = b.type === "repeat" ? document.datasets[b.dataset!] : undefined;
-    if (entry?.status === "ok" && entry.dataset.type !== "inline") {
-      diagnostics.push(
-        warn(
-          "unsupported_block",
-          [...path, "type"],
-          `a repeat of a "${entry.dataset.type}" dataset is not drawn by this version`,
-          b.id,
-        ),
-      );
-    }
+    // The replicas of a repeat draw its template.
     const drawn = b.type === "repeat" ? b.props.template : b;
     if (drawn.type === "chart" && isReservedChartType(drawn.props.chartType, supports)) {
       diagnostics.push(
@@ -292,4 +279,20 @@ export function timeoutDiagnostics(
     if (id !== undefined) d.blockId = id;
     return d;
   });
+}
+
+/** The values of a `repeat` past its `max`: they are counted on screen, not drawn. */
+export function repeatTruncatedDiagnostic(
+  path: string,
+  blockId: string,
+  omitted: number,
+): RendererDiagnostic {
+  return {
+    code: "repeat_truncated",
+    severity: "warning",
+    category: "semantic",
+    path: [...nodePathToDiagnosticPath(path), "props", "max"],
+    message: `${omitted} values past "max" are not drawn`,
+    blockId,
+  };
 }

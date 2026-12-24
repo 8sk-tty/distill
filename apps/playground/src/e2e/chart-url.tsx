@@ -5,6 +5,7 @@
 // Default: a dashboard with one bar chart. `?slot=error`: a `blockError` slot with its own button.
 // `?mode=slides`: a deck with a table and a chart. `?allowed=none`: `allowedUrls` is empty.
 // `?custom=1`: `target="print"` with a custom block without `async` in place of the chart.
+// `?repeat=1`: a `repeat` of the dataset (a table per region) in place of the chart. Spec: e2e/tests/repeat.spec.ts.
 // `window.__goToSlide(n)` calls the Renderer's handle.
 import {
   DistillRenderer,
@@ -37,6 +38,13 @@ const chart = {
 };
 const table = { id: "table", type: "table", title: "Sales table", dataset: "api" };
 const custom = params.get("custom") === "1";
+const repeat = {
+  id: "repeat",
+  type: "repeat",
+  title: "Sales per region",
+  dataset: "api",
+  props: { by: "region", template: { id: "t", type: "table" } },
+};
 const probe = { id: "probe", type: "custom", name: "x:rows", dataset: "api", props: {} };
 const Rows = defineBlock({
   name: "x:rows",
@@ -64,7 +72,13 @@ const doc = {
   root: {
     id: "root",
     type: "grid",
-    children: custom ? [probe] : slides ? [table, chart] : [chart],
+    children: params.has("repeat")
+      ? [repeat]
+      : custom
+        ? [probe]
+        : slides
+          ? [table, chart]
+          : [chart],
   },
 };
 

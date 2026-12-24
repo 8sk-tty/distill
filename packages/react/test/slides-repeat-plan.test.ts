@@ -1,0 +1,465 @@
+// How the slide planner divides a `repeat` (m6.md 3.2): one block that continues on the next slide at
+// replica row boundaries.
+import { describe, expect, test } from "bun:test";
+import { defineSchemaBlock, parseDocument } from "@8sk-tty/distill-schema";
+import { z } from "zod";
+import {
+  CHART_HEIGHT_PX,
+  FALLBACK_HEIGHT_PX,
+  GAP_PX,
+  SMALL_LINE_PX,
+} from "../src/slides/plan/constants.ts";
+import { planSlides, type PlanInput, type SlidePlan } from "../src/slides/plan/index.ts";
+import { replicaPlotWidth } from "../src/slides/slide.tsx";
+import type { Raw } from "./slides-plan-helpers.ts";
+
+const REGIONS = ["East", "West", "North", "South", "Center", "Islands"];
+const columns = [
+  { key: "region", type: "string", label: "Region" },
+  { key: "sales", type: "number", label: "Sales" },
+];
+const rows = REGIONS.map((region, i) => ({ region, sales: i }));
+
+const custom = defineSchemaBlock({ name: "n", props: z.unknown() });
+
+const chart: Raw = {
+  id: "c",
+  type: "chart",
+  props: { chartType: "bar", x: "region", series: [{ field: "sales" }] },
+};
+const tableTemplate: Raw = { id: "t", type: "table", props: {} };
+/** A template whose planned height is `minHeight`. */
+const tall = (minHeight: number): Raw => ({
+  id: "c",
+  type: "custom",
+  name: "n",
+  props: {},
+  layout: { minHeight },
+});
+const md = (id: string): Raw => ({ id, type: "markdown", props: { content: id } });
+
+const repeat = (template: Raw, props: Raw = {}): Raw => ({
+  id: "rep",
+  type: "repeat",
+  dataset: "d",
+  props: { by: "region", template, ...props },
+});
+
+const plan = (
+  children: Raw[],
+  options: Omit<PlanInput, "document"> = {},
+  dataset: Raw = { type: "inline", columns, rows },
+): SlidePlan =>
+  planSlides({
+    ...options,
+    document: parseDocument(
+      {
+        version: "1",
+        meta: { title: "Deck" },
+        datasets: { d: dataset },
+        root: { id: "root", type: "grid", children },
+      },
+      { blocks: [custom] },
+    ),
+  });
+
+/** Measured heights by block id. */
+const measured = (heights: Record<string, number>): PlanInput["measure"] => ({
+  block: (node) => (node.status === "ok" ? heights[node.block.id] : undefined),
+});
+
+const repeatItems = (result: SlidePlan) =>
+  result.slides.flatMap((slide) =>
+    slide.items.filter((i) => i.node.status === "ok" && i.node.block.id === "rep"),
+  );
+const ranges = (result: SlidePlan) =>
+  repeatItems(result).map((i) => i.replicas && [i.replicas.start, i.replicas.end, i.replicas.last]);
+const codes = (result: SlidePlan) => result.diagnostics.map((d) => `${d.code}:${d.blockId}`);
+
+/** Table facts by replica number: the replica `rep#2` has `rowsOf[1]` rows. */
+const facts = (rowsOf: number[]) => (id: string) => {
+  const count = rowsOf[Number(id.replace("rep#", "")) - 1];
+  return count === undefined ? undefined : { rows: count, omitted: 0, filtered: false };
+};
+
+describe("a repeat that fits one slide", () => {
+  test("is one item as tall as its replica row, without a range", () => {
+    const result = plan([repeat(chart, { values: REGIONS.slice(0, 3) })]);
+    expect(result.slides).toHaveLength(1);
+    expect(repeatItems(result)[0]!.height).toBe(CHART_HEIGHT_PX);
+    expect(ranges(result)).toEqual([undefined]);
+    expect(codes(result)).toEqual([]);
+  });
+
+  test("puts `columns` replicas in a row", () => {
+    const result = plan([repeat(tall(100), { columns: 2 })]);
+    expect(repeatItems(result)[0]!.height).toBe(100 * 3 + GAP_PX * 2);
+  });
+});
+
+describe("a repeat that does not fit", () => {
+  test("continues on the next slide at a replica row boundary", () => {
+    const result = plan([repeat(chart)]);
+    expect(ranges(result)).toEqual([
+      [0, 3, false],
+      [3, 6, true],
+    ]);
+    expect(result.slides.map((s) => `${s.part}/${s.total}`)).toEqual(["1/2", "2/2"]);
+    expect(codes(result)).toEqual([]);
+  });
+
+  test("keeps an uneven last row on its own", () => {
+    const result = plan([repeat(chart, { columns: 2, values: REGIONS.slice(0, 5) })]);
+    expect(ranges(result)).toEqual([
+      [0, 2, false],
+      [2, 4, false],
+      [4, 5, true],
+    ]);
+  });
+
+  test("takes as many rows as fit", () => {
+    const result = plan([repeat(tall(200), { columns: 1 })]);
+    expect(ranges(result)).toEqual([
+      [0, 2, false],
+      [2, 4, false],
+      [4, 6, true],
+    ]);
+  });
+
+  test("starts on the next slide when it fits there whole", () => {
+    const result = plan([md("a"), repeat(chart, { values: ["East"] })], {
+      measure: measured({ a: 400 }),
+    });
+    expect(result.slides).toHaveLength(2);
+    expect(ranges(result)).toEqual([undefined]);
+  });
+
+  test("lets the following block sit under its last part", () => {
+    const result = plan([repeat(tall(200), { columns: 1, values: REGIONS.slice(0, 3) }), md("z")], {
+      measure: measured({ z: 100 }),
+    });
+    expect(result.slides.map((s) => s.items.length)).toEqual([1, 2]);
+    expect(result.slides[1]!.items[1]!.y).toBe(200 + GAP_PX);
+  });
+
+  test("is divided in the hero and two-column templates", () => {
+    for (const template of ["hero", "two-column"]) {
+      const result = plan([
+        {
+          id: "s",
+          type: "section",
+          title: "S",
+          props: {},
+          layout: { slides: { template } },
+          children: [repeat(tall(200), { columns: 1 }), md("b")],
+        },
+      ]);
+      expect(ranges(result)).toEqual([
+        [0, 2, false],
+        [2, 4, false],
+        [4, 6, true],
+      ]);
+    }
+  });
+});
+
+describe("table templates", () => {
+  test("make each replica row as tall as its longest table", () => {
+    const height = (rowsOf: number[]) =>
+      repeatItems(
+        plan([repeat(tableTemplate, { columns: 2, values: REGIONS.slice(0, 2) })], {
+          tables: facts(rowsOf),
+        }),
+      )[0]!.height;
+    expect(height([1, 3])).toBe(height([3, 3]));
+    expect(height([1, 1])).toBeLessThan(height([1, 3]));
+  });
+
+  test("a row higher than a whole slide is clipped and reported once", () => {
+    const result = plan([repeat(tableTemplate, { columns: 1, values: REGIONS.slice(0, 3) })], {
+      tables: facts([40, 40, 2]),
+    });
+    expect(ranges(result)).toEqual([
+      [0, 1, false],
+      [1, 2, false],
+      [2, 3, true],
+    ]);
+    expect(repeatItems(result).map((i) => i.overflow ?? false)).toEqual([true, true, false]);
+    expect(codes(result)).toEqual(["slide_block_overflow:rep"]);
+  });
+});
+
+describe("`max`", () => {
+  test("plans only the replicas drawn, with the omitted line after the last", () => {
+    const result = plan([repeat(tall(250), { columns: 1, max: 3 })]);
+    expect(ranges(result)).toEqual([
+      [0, 2, false],
+      [2, 3, true],
+    ]);
+    expect(repeatItems(result).map((i) => i.height)).toEqual([
+      250 * 2 + GAP_PX,
+      250 + GAP_PX + SMALL_LINE_PX,
+    ]);
+  });
+
+  test("moves the last row on when the omitted line does not fit under it", () => {
+    const result = plan([repeat(tall(260), { columns: 1, max: 2 })]);
+    expect(ranges(result)).toEqual([
+      [0, 1, false],
+      [1, 2, true],
+    ]);
+  });
+});
+
+// The view's numbers (blocks/repeat/index.tsx): a 22 px title line, 4 px and 20 px description lines under
+// it, a 16 px gap under the two, 16 px between replica rows, and a 20 px omitted line or empty display.
+describe("the title of a repeat", () => {
+  const height = (extra: Raw) =>
+    repeatItems(plan([{ ...repeat(tall(100), { values: ["East"] }), ...extra }]))[0]!.height;
+
+  test("adds its line and the gap under it", () => {
+    expect(height({ title: "Regions" })).toBe(100 + 22 + GAP_PX);
+  });
+
+  test("adds every line it wraps to", () => {
+    const title = "A long title of a repeat that cannot be drawn on one line ".repeat(2).trim();
+    expect(height({ title })).toBe(100 + 22 * 2 + GAP_PX);
+  });
+
+  test("adds nothing when it is blank", () => {
+    expect(height({ title: "  " })).toBe(100);
+  });
+
+  test("is counted on every part, and the omitted line on the last", () => {
+    const result = plan([
+      { ...repeat(tall(200), { columns: 1, max: 3 }), title: "Regions" } as Raw,
+    ]);
+    expect(repeatItems(result).map((i) => i.height)).toEqual([
+      22 + GAP_PX + 200 * 2 + GAP_PX,
+      22 + GAP_PX + 200 + GAP_PX + SMALL_LINE_PX,
+    ]);
+  });
+});
+
+describe("the description of a repeat", () => {
+  const height = (extra: Raw) =>
+    repeatItems(plan([{ ...repeat(tall(100), { values: ["East"] }), ...extra }]))[0]!.height;
+
+  test("is planned under the title", () => {
+    expect(height({ title: "Regions", description: "About" })).toBe(100 + 22 + 4 + 20 + GAP_PX);
+  });
+
+  test("is planned without a title", () => {
+    expect(height({ description: "About" })).toBe(100 + 20 + GAP_PX);
+  });
+
+  test("adds every line it wraps to", () => {
+    const description = "A long description of a repeat that cannot be drawn on one line "
+      .repeat(2)
+      .trim();
+    expect(height({ title: "Regions", description })).toBe(100 + 22 + 4 + 20 * 2 + GAP_PX);
+  });
+
+  test("is counted on every part of a divided repeat", () => {
+    const block = {
+      ...repeat(tall(200), { columns: 1, max: 3 }),
+      title: "Regions",
+      description: "About",
+    } as Raw;
+    const head = 22 + 4 + 20 + GAP_PX;
+    expect(repeatItems(plan([block])).map((i) => i.height)).toEqual([
+      head + 200 * 2 + GAP_PX,
+      head + 200 + GAP_PX + SMALL_LINE_PX,
+    ]);
+  });
+});
+
+describe("a repeat with no replicas", () => {
+  const empty = { type: "inline", columns, rows: [] };
+  const height = (extra: Raw, options: Omit<PlanInput, "document"> = {}) =>
+    repeatItems(plan([{ ...repeat(chart), ...extra }], options, empty))[0]!.height;
+
+  test("is planned as tall as its empty display", () => {
+    expect(height({})).toBe(SMALL_LINE_PX);
+  });
+
+  test("keeps its title and description over the empty display", () => {
+    expect(height({ title: "Regions", description: "About" })).toBe(82);
+  });
+
+  test("is planned at its measured height, a `blockEmpty` slot included", () => {
+    expect(height({ title: "Regions" }, { measure: measured({ rep: 300 }) })).toBe(300);
+  });
+});
+
+describe("a url dataset without values", () => {
+  const url = { type: "url", url: "https://example.com/d.json", columns };
+
+  test("takes the fallback height while pending", () => {
+    const result = plan([repeat(chart)], {}, url);
+    expect(repeatItems(result).map((i) => i.height)).toEqual([FALLBACK_HEIGHT_PX]);
+    expect(ranges(result)).toEqual([undefined]);
+  });
+
+  test("is divided once its rows have arrived", () => {
+    const result = plan([repeat(chart)], { rows: (id) => (id === "d" ? rows : undefined) }, url);
+    expect(ranges(result)).toEqual([
+      [0, 3, false],
+      [3, 6, true],
+    ]);
+  });
+});
+
+describe("custom templates", () => {
+  test("are as tall as each replica measures", () => {
+    const asked: unknown[] = [];
+    const result = plan([repeat(tall(100), { columns: 1, values: REGIONS.slice(0, 2) })], {
+      measure: {
+        block: (node, _width, replica) => {
+          if (node.status !== "ok" || node.block.type !== "custom") return undefined;
+          asked.push([replica?.repeat.path, replica?.replica.n, replica?.replica.value]);
+          return 300;
+        },
+      },
+    });
+    expect(ranges(result)).toEqual([
+      [0, 1, false],
+      [1, 2, true],
+    ]);
+    expect(repeatItems(result).map((i) => i.height)).toEqual([300, 300]);
+    const path = repeatItems(result)[0]!.node.path;
+    expect(asked).toContainEqual([path, 2, "West"]);
+  });
+});
+
+describe("a taller `blockHeader` slot", () => {
+  const header: PlanInput["measure"] = {
+    header: (node) => (node.status === "ok" && node.block.id.startsWith("rep#") ? 40 : undefined),
+  };
+  const described = (template: Raw): Raw => ({ ...template, description: "About" });
+
+  test.each([
+    ["chart", described(chart), {}],
+    ["table", described(tableTemplate), { tables: facts([2]) }],
+  ] as const)("adds to a %s replica", (_name, template, options) => {
+    const height = (measure?: PlanInput["measure"]) =>
+      repeatItems(
+        plan([repeat(template, { values: ["East"] })], {
+          ...options,
+          ...(measure ? { measure } : {}),
+        }),
+      )[0]!.height;
+    expect(height(header)).toBe(height() + 40);
+  });
+});
+
+describe("a repeat drawn as one fallback card", () => {
+  test("is one block at the fallback height", () => {
+    const ref = { type: "ref", sourceKey: "s", columns };
+    const result = plan(
+      [repeat(tableTemplate, { values: REGIONS, columns: 1 })],
+      { bare: (node) => node.status === "ok" && node.block.type === "repeat" },
+      ref,
+    );
+    expect(result.slides).toHaveLength(1);
+    expect(repeatItems(result).map((i) => i.height)).toEqual([240]);
+    expect(ranges(result)).toEqual([undefined]);
+    expect(codes(result)).toEqual([]);
+  });
+});
+
+describe("the plot width of a replica chart", () => {
+  test("is never under 1 px", () => {
+    const node = {
+      status: "ok",
+      path: "root",
+      block: { id: "rep", type: "repeat", props: { columns: 60 } },
+      children: [],
+    } as never;
+    expect(replicaPlotWidth(node, 300)).toBe(1);
+  });
+});
+
+// The slide draws a replica's title as its column formats the value (blocks/repeat), so the plan reads
+// its wrapped lines and its `blockHeader` slot from that text.
+describe("the title of a replica", () => {
+  const long = (value: unknown) => `${String(value)} region of the whole company `.repeat(8).trim();
+
+  test("is planned with the lines of the formatted value", () => {
+    const height = (formatCell?: PlanInput["formatCell"]) =>
+      repeatItems(
+        plan([repeat(tableTemplate, { values: ["East"] })], {
+          tables: facts([2]),
+          ...(formatCell ? { formatCell } : {}),
+        }),
+      )[0]!.height;
+    expect(height(long)).toBeGreaterThan(height());
+  });
+
+  test("is what the `blockHeader` slot is measured with", () => {
+    const titles = new Set<unknown>();
+    plan([repeat(chart, { values: ["East"] })], {
+      formatCell: (value, column) => `${column.label} ${String(value)}`,
+      measure: {
+        header: (node) => {
+          if (node.status === "ok") titles.add((node.block as { title?: string }).title);
+          return 0;
+        },
+      },
+    });
+    expect([...titles]).toEqual(["Region East"]);
+  });
+});
+
+describe("a repeat divided in the two-column template", () => {
+  /** A replica under `narrow` px wide is 400 px tall, a wider one 150 px. */
+  const twoColumn = (props: Raw, narrow: number): SlidePlan =>
+    plan(
+      [
+        {
+          id: "s",
+          type: "section",
+          title: "S",
+          props: {},
+          layout: { slides: { template: "two-column" } },
+          children: [{ ...repeat(tall(400), props), title: "Regions" } as Raw, md("b")],
+        },
+      ],
+      {
+        measure: {
+          block: (node, width) =>
+            node.status === "ok" && node.block.type === "custom"
+              ? width < narrow
+                ? 400
+                : 150
+              : undefined,
+        },
+      },
+    );
+
+  test("divides the later parts by the heights at full width", () => {
+    const result = twoColumn({ columns: 1, max: 5 }, 1000);
+    expect(ranges(result)).toEqual([
+      [0, 1, false],
+      [1, 4, false],
+      [4, 5, true],
+    ]);
+    const items = repeatItems(result);
+    expect(items.map((i) => i.width)).toEqual([576, 1168, 1168]);
+    // the title and its gap on every part, the omitted line and its gap on the last
+    const title = 22 + GAP_PX;
+    expect(items.map((i) => i.height)).toEqual([
+      title + 400,
+      title + 150 * 3 + GAP_PX * 2,
+      title + 150 + GAP_PX + SMALL_LINE_PX,
+    ]);
+    expect(codes(result)).toEqual([]);
+  });
+
+  test("keeps the replica rows of several columns", () => {
+    expect(ranges(twoColumn({ columns: 2 }, 400))).toEqual([
+      [0, 2, false],
+      [2, 6, true],
+    ]);
+  });
+});

@@ -14,7 +14,6 @@ import { Pager } from "./paginate.ts";
 import {
   addFooters,
   cellOf,
-  factsOf,
   footersHeight,
   itemsOf,
   place,
@@ -23,6 +22,7 @@ import {
   splittable,
   type Context,
   type Row,
+  repeatLayout,
 } from "./rows.ts";
 import { textHeight } from "./text.ts";
 import { resolveNode, type Entry } from "./tree.ts";
@@ -97,7 +97,7 @@ function cover(
   return paged(rows, new Pager(ctx, { headerHeight }, head));
 }
 
-/** The first child takes the whole area; a table there is split as usual. */
+/** The first child takes the whole area; a table or repeat there is split as usual. */
 function hero(entries: readonly Entry[], ctx: Context, tail: Tail, head: number): Pager | false {
   const index = entries.findIndex(isBlock);
   if (index < 0) return false;
@@ -177,14 +177,25 @@ function twoColumn(
     breakBefore: false,
   };
   if (last) addFooters([leftRow], tail, CONTENT_WIDTH_PX);
-  const facts = factsOf(left.node, ctx);
-  if (facts) {
-    pager.table(leftRow, facts);
-    // The parts after the first use the full width.
+  const divided = splittable(leftRow, ctx);
+  // The parts after the first use the full width. A repeat lays its replica rows out again for it (the
+  // rows recorded at half width stay for the replicas of the first slide); a table's rows do not
+  // change with the width.
+  const repeat = left.node.status === "ok" && left.node.block.type === "repeat";
+  pager.add(
+    leftRow,
+    repeat
+      ? {
+          width: CONTENT_WIDTH_PX,
+          layout: () =>
+            repeatLayout(left.node, CONTENT_WIDTH_PX, { ...ctx, replicaHeights: undefined })!,
+        }
+      : undefined,
+  );
+  if (divided && !repeat)
     for (const draft of pager.drafts.slice(1))
       for (const item of draft.items) item.width = CONTENT_WIDTH_PX;
-  } else pager.add(leftRow);
-  // A split table takes its section's notes to its last part.
+  // A split table or repeat takes its section's notes to its last part.
   if (last && pager.drafts.length === 1)
     addFooters(
       right.map((r) => r.row),

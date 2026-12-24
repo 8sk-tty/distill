@@ -56,7 +56,15 @@ import {
   type StaticEmitState,
   type VersionedReporter,
 } from "./diagnostics.ts";
-import { useChartSupports } from "../blocks/chart/registry.ts";
+import type { ChartAdapter } from "../blocks/chart/adapter.ts";
+import {
+  adapterIdentity,
+  ChartAdaptersContext,
+  chartSupports,
+  thrownTypes,
+  useStableArray,
+} from "../blocks/chart/registry.ts";
+import { isObject } from "../blocks/chart/draw.ts";
 import { DraftHoldContext } from "../filters/draft-hold.ts";
 import { draftField, holdDraft } from "../slides/ui/draft-guard.ts";
 import { SettlingFallback } from "./fallbacks.tsx";
@@ -96,6 +104,7 @@ const NO_RESOLVERS: Record<string, Resolver> = {};
 const NO_CURSOR_RESOLVERS: Record<string, CursorResolver> = {};
 const NO_ORIGINS: readonly string[] = [];
 const NO_URLS: readonly string[] = [];
+const NO_CHART_ADAPTERS: readonly ChartAdapter[] = [];
 const NO_DATASETS = {};
 
 /** R1 / rev 3 M5: keeps the previous identity while the value is equal (compared by value). */
@@ -350,7 +359,14 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     );
     const onReady = useCallback((info: { errors: number }) => latest.current.onReady?.(info), []);
 
-    const supports = useChartSupports();
+    // The provider of the adapters is below: what is asked here comes from the prop.
+    const givenAdapters = useStableArray(props.chartAdapters ?? NO_CHART_ADAPTERS);
+    // An element that is not an object (a host without types) is ignored, not asked.
+    const chartAdapters = useMemo(() => givenAdapters.filter(isObject), [givenAdapters]);
+    const supports = useCallback(
+      (chartType: string) => chartSupports(chartAdapters, chartType),
+      [chartAdapters],
+    );
     // R2: parser + capability diagnostics, emitted once per (document, effective mode), in one effect.
     const capability = useMemo(
       () => (doc ? analyzeCapabilities(doc, mode, registry.custom, tier, supports) : undefined),
@@ -456,6 +472,28 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       result.success && result.rendererSatisfied === false ? doc?.minRenderer : undefined;
     // One render-event guard per renderer, shared by the screen tree and the print copy.
     const [renderGuard] = useState(createRenderEventGuard);
+    // A `supports` that threw counted as false (registry.ts); told here, once per document version, adapter and
+    // chart type the document asks for.
+    useEffect(() => {
+      if (doc === undefined) return;
+      for (const adapter of chartAdapters)
+        for (const type of thrownTypes(adapter, doc.root)) {
+          const claim = `supports:${adapterIdentity(adapter)}:${type}`;
+          if (!renderGuard.claim(version, claim)) continue;
+          emit({
+            kind: "diagnostics",
+            diagnostics: [
+              {
+                code: "chart_adapter_error",
+                severity: "warning",
+                category: "semantic",
+                path: ["root"],
+                message: `The supports of the chart adapter "${adapter.name}" threw for the chart type "${type}", so this adapter does not draw that type.`,
+              },
+            ],
+          });
+        }
+    });
     const internals = useMemo<RendererInternals>(
       () => ({
         dataPurpose: purpose,
@@ -586,8 +624,14 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
       props.pagePreview === true && mode === "report" && effectiveTarget === "screen";
     // Turning the preview on after ready starts a new generation, which waits for its copy.
     const generationKey =
-      buildGenerationKey({ version, mode, target: effectiveTarget, state, tier }) +
-      (pagePreview ? "|preview" : "");
+      buildGenerationKey({
+        version,
+        mode,
+        target: effectiveTarget,
+        state,
+        tier,
+        adapters: chartAdapters,
+      }) + (pagePreview ? "|preview" : "");
     // The Fallback's retry label, localized; memoized so the provider never re-renders its consumers.
     const retryLabel = messages.retry;
     const uiMessages = useMemo(() => ({ retry: retryLabel }), [retryLabel]);
@@ -649,7 +693,11 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           <SlotsContext.Provider value={slots}>
             <BlockClickContext.Provider value={hasBlockClickHandler ? onBlockClick : undefined}>
               <UrlAccessContext.Provider value={urlAccess}>
-                <DraftHoldContext.Provider value={heldDraft}>{tree}</DraftHoldContext.Provider>
+                <DraftHoldContext.Provider value={heldDraft}>
+                  <ChartAdaptersContext.Provider value={chartAdapters}>
+                    {tree}
+                  </ChartAdaptersContext.Provider>
+                </DraftHoldContext.Provider>
               </UrlAccessContext.Provider>
             </BlockClickContext.Provider>
           </SlotsContext.Provider>

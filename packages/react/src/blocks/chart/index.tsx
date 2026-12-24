@@ -3,7 +3,15 @@
 // drawing region to the first adapter that supports the chart type. On screen it also offers the retry of a failed
 // `url` dataset and keeps the focus and the announcement across it (ui/retry-announcement.ts).
 import type { Column, Format } from "@8sk-tty/distill-schema";
-import { useContext, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactElement,
+} from "react";
 import { allColumnsOf } from "../../data/columns.ts";
 import { RenderContext } from "../../renderer/context.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
@@ -23,6 +31,7 @@ import type {
   ResolvedField,
 } from "./adapter.ts";
 import { AdapterBoundary } from "./adapter-boundary.tsx";
+import { useAdapterReport } from "./adapter-report.ts";
 import { heatmapGrid, heatmapScreenHeight, heatmapMinWidth } from "./adapters/heatmap-logic.ts";
 import { HeatmapScale } from "./adapters/heatmap-scale.tsx";
 import { funnelSkippedDiagnostic } from "./adapters/models.ts";
@@ -40,7 +49,12 @@ import { annotationUnmatchedDiagnostics, planMarks, planSeries, seriesFormatOf }
 import { PlotBox, useMeasuredSize } from "./plot-box.tsx";
 import { rechartsAdapter } from "./recharts-adapter.tsx";
 import { useMarkClick } from "./use-mark-click.ts";
-import { ChartAdaptersContext, selectChartAdapter } from "./registry.ts";
+import {
+  ChartAdaptersContext,
+  selectChartAdapter,
+  useAdaptersKey,
+  useStableArray,
+} from "./registry.ts";
 import {
   decideChartView,
   legendPlacement,
@@ -56,15 +70,6 @@ import {
   withLineStacks,
 } from "./logic.ts";
 import { useReplica } from "../../renderer/replica.tsx";
-
-/** Keeps the previous array while its elements are identical (data layers may hand out a new array every render). */
-function useStableArray<T>(next: readonly T[]): readonly T[] {
-  const ref = useRef(next);
-  const prev = ref.current;
-  if (prev !== next && (prev.length !== next.length || prev.some((v, i) => !Object.is(v, next[i]))))
-    ref.current = next;
-  return ref.current;
-}
 
 /**
  * `prefers-reduced-motion: reduce`. `undefined` until it has been read in an effect (SSR-safe:
@@ -98,8 +103,8 @@ const EXTRA_FIELDS = [
   "percentField",
 ] as const;
 
-const ADAPTER_ERROR: RendererDiagnosticCode = "chart_adapter_error";
 const OPTION_UNSUPPORTED: RendererDiagnosticCode = "chart_option_unsupported";
+const ADAPTER_ERROR: RendererDiagnosticCode = "chart_adapter_error";
 
 /** Props the adapter is not asked about: the data fields, what the Renderer draws itself, and the planned marks. */
 const NOT_ADAPTER_OPTIONS = new Set([
@@ -133,6 +138,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
     rechartsAdapter,
     cp.chartType,
   );
+  // Another list of adapters starts another draw, which the next readiness generation waits for.
+  const adapters = useAdaptersKey();
   const meta = useContext(RenderContext)?.document.meta;
   // The formatter is replaced on every render of the frame; its text depends only on these, so the format functions an
   // adapter compares by identity are remade only when one of them changes.
@@ -493,41 +500,35 @@ export function Chart(props: BlockComponentProps<unknown>) {
     ...(marks.referenceLines.length > 0 ? ["referenceLines"] : []),
     ...(marks.annotations.length > 0 ? ["annotations"] : []),
   ];
-  // The built-in heatmap and funnel have no place for a reference line or an annotation.
-  const noMarks =
-    adapter === rechartsAdapter && (cp.chartType === "heatmap" || cp.chartType === "funnel");
   const unsupported =
     decision.view === "chart"
-      ? usedOptions.filter(
-          (name) =>
-            (noMarks && (name === "referenceLines" || name === "annotations")) ||
-            adapter?.supportsOption?.(name) === false,
-        )
+      ? usedOptions.filter((name) => adapter?.supportsOption?.(name, cp.chartType) === false)
       : [];
   const adapterName = adapter?.name ?? "";
   const unsupportedKey = JSON.stringify(unsupported);
+  const report = useAdapterReport(blockId, adapter);
   useEffect(() => {
     for (const name of JSON.parse(unsupportedKey) as string[])
-      diagnose({
-        code: OPTION_UNSUPPORTED,
-        field: ["props", name],
-        message: `The chart adapter "${adapterName}" cannot draw the option "${name}".`,
-      });
-  }, [unsupportedKey, adapterName, diagnose]);
-  const adapterError = {
-    code: ADAPTER_ERROR,
-    field: ["props"],
-    message: `The chart adapter "${adapterName}" could not draw this chart.`,
-  };
-  const reportAdapterError = () => diagnose(adapterError);
+      report(
+        OPTION_UNSUPPORTED,
+        ["props", name],
+        `The chart adapter "${adapterName}" cannot draw the option "${name}".`,
+      );
+  }, [unsupportedKey, adapterName, report]);
+  const reportAdapterError = () =>
+    report(
+      ADAPTER_ERROR,
+      ["props"],
+      `The chart adapter "${adapterName}" could not draw this chart.`,
+    );
   useEffect(() => {
     if (colorsFailed)
-      diagnose({
-        code: ADAPTER_ERROR,
-        field: ["props"],
-        message: `The chart adapter "${adapterName}" could not resolve its colours.`,
-      });
-  }, [colorsFailed, adapterName, diagnose]);
+      report(
+        ADAPTER_ERROR,
+        ["props"],
+        `The chart adapter "${adapterName}" could not resolve its colours.`,
+      );
+  }, [colorsFailed, adapterName, report]);
 
   // Another set of colours (a series hidden, another scheme) takes one commit to read. Dropping the adapter for it
   // would mount it anew, so the whole previous drawing stays, unless the adapter or the chart type changed.
@@ -535,7 +536,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const nextKey =
     nextProps === undefined
       ? undefined
-      : `${printSize ? "" : measured?.assigned}${drawKey(nextProps)}`;
+      : `${adapters}|${printSize ? "" : measured?.assigned}${drawKey(nextProps, adapter?.component)}`;
   const [kept, setKept] = useState<
     { key: string; adapter: typeof adapter; props: NonNullable<typeof nextProps> } | undefined
   >(undefined);
@@ -691,7 +692,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
       cp.chartType === "donut" && c !== undefined
         ? { value: format.number(c.value, c.format), label: c.label }
         : undefined;
-    const Adapter = adapter?.component;
+    // Asked of the adapter, not of its component: a missing `component` must throw, into the boundary below.
+    const Adapter = adapter?.component as ComponentType<ChartAdapterProps>;
     const figure = (describedBy: string | undefined) => (
       <PlotBox
         label={figureName(isPie ? seriesLabels.slice(0, 1) : visibleLabels)}
@@ -702,7 +704,7 @@ export function Chart(props: BlockComponentProps<unknown>) {
         minWidth={minWidth}
         measureRef={setMeasureElement}
       >
-        {Adapter !== undefined && drawProps !== undefined && draw !== undefined && (
+        {adapter !== undefined && drawProps !== undefined && draw !== undefined && (
           <AdapterBoundary onThrow={reportAdapterError}>
             <Adapter {...drawProps} onSettled={draw.onSettled} />
           </AdapterBoundary>

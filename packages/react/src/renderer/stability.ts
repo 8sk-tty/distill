@@ -1,4 +1,6 @@
 /** R1 helpers: identities that must not leak into parsing, fetching or readiness (React-free). */
+import type { ChartAdapter } from "../blocks/chart/adapter.ts";
+import { adaptersKey } from "../blocks/chart/registry.ts";
 import type { CursorResolver, Resolver, DistillState } from "../types.ts";
 import { stableStringify } from "./state.ts";
 
@@ -31,13 +33,16 @@ export function buildGenerationKey(input: {
   state: DistillState;
   /** The tier decides which blocks are mounted (`hidden`), so a tier change is a new generation. */
   tier?: string;
+  /** Another list of chart adapters draws the charts anew, so it is a new generation. */
+  adapters?: readonly ChartAdapter[];
 }): string {
-  const { version, mode, target, state, tier } = input;
+  const { version, mode, target, state, tier, adapters = [] } = input;
   const at = tier === undefined ? "" : `|${tier}`;
   // Only slides on screen draw by `state.slide`; elsewhere it must not restart readiness.
   const { slide: _slide, ...rest } = state;
   const drawn = mode === "slides" && target !== "print" ? state : rest;
-  return `${version}|${mode}|${target}${at}|${stableStringify(drawn)}`;
+  const by = adapters.length === 0 ? "" : `|${adaptersKey(adapters)}`;
+  return `${version}|${mode}|${target}${at}|${stableStringify(drawn)}${by}`;
 }
 
 /**

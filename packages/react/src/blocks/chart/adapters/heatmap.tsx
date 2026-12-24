@@ -114,19 +114,21 @@ function useHatchId(blockId: string): string {
 function HeatmapPlot({
   p,
   data,
-  columns,
-  lines,
+  xs,
+  ys,
   animate,
   yAxisWidth,
 }: {
   p: ChartAdapterProps;
   data: Datum[];
-  columns: number;
-  lines: number;
+  xs: string[];
+  ys: string[];
   animate: boolean;
   yAxisWidth: number | undefined;
 }) {
   const hatch = useHatchId(p.blockId);
+  const columns = Math.max(1, xs.length);
+  const lines = Math.max(1, ys.length);
   const { themeColors, extra } = p;
   const printed = p.target === "print";
   const tick = { fill: themeColors.mutedFg.color, fontSize: 12 };
@@ -148,6 +150,8 @@ function HeatmapPlot({
         type="category"
         dataKey="col"
         scale="band"
+        // an explicit scale makes Recharts take one tick per cell unless they are given
+        ticks={xs}
         allowDuplicatedCategory={false}
         tick={printed ? printTick(p.width) : tick}
         tickLine={false}
@@ -160,6 +164,7 @@ function HeatmapPlot({
         type="category"
         dataKey="row"
         scale="band"
+        ticks={ys}
         reversed
         allowDuplicatedCategory={false}
         width={yAxisWidth ?? "auto"}
@@ -239,8 +244,8 @@ export function heatmapDrawing(p: ChartAdapterProps): Drawing {
       <HeatmapPlot
         p={p}
         data={data}
-        columns={grid?.xs.length ?? 1}
-        lines={grid?.ys.length ?? 1}
+        xs={grid?.xs ?? []}
+        ys={grid?.ys ?? []}
         animate={animate}
         yAxisWidth={yAxisWidths?.primary}
       />

@@ -36,7 +36,8 @@ export function LateWatchers({
   useEffect(() => {
     if (arrived.size === 0) return;
     const frame = requestAnimationFrame(() => {
-      setArrived(new Map());
+      // One that arrived since this frame was asked for stays for the next.
+      setArrived((prev) => new Map([...prev].filter(([key]) => !arrived.has(key))));
       onBatch(arrived);
     });
     return () => cancelAnimationFrame(frame);

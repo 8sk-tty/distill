@@ -1,5 +1,12 @@
 // Local input and output types of the slide plan. Nothing here is part of the public API.
-import type { BlockNode, FilterState, OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
+import type { RepeatReplica } from "@8sk-tty/distill-schema/internal";
+import type {
+  BlockNode,
+  Dataset,
+  FilterState,
+  OkBlockNode,
+  ParsedDocument,
+} from "@8sk-tty/distill-schema";
 
 export type SlideTemplate = "cover" | "hero" | "two-column" | "kpi-chart";
 
@@ -15,6 +22,16 @@ export interface TableFacts {
   toolbar?: boolean;
 }
 
+/** One replica of a `repeat`, as `ReplicaProvider` (renderer/replica.tsx) takes it. */
+export interface MeasureReplica {
+  repeat: OkBlockNode;
+  replica: RepeatReplica;
+  /** The column that splits the rows. */
+  by: string;
+  /** Every id written in the document. */
+  ids: ReadonlySet<string>;
+}
+
 /**
  * Heights read from the DOM. `undefined` (or no function) → the computed height. `block` is the whole
  * frame, source and footnote included; it is not asked for charts, tables or containers holding them.
@@ -22,9 +39,10 @@ export interface TableFacts {
  * `blockHeader` slot; negative when it is shorter).
  */
 export interface Measure {
-  block?(node: BlockNode, widthPx: number): number | undefined;
+  /** `replica`: what `node` is a replica of, to draw it over the rows of its value. */
+  block?(node: BlockNode, widthPx: number, replica?: MeasureReplica): number | undefined;
   heading?(section: OkBlockNode, widthPx: number): number | undefined;
-  header?(node: OkBlockNode, widthPx: number): number | undefined;
+  header?(node: OkBlockNode, widthPx: number, replica?: MeasureReplica): number | undefined;
 }
 
 export interface PlanInput {
@@ -35,7 +53,13 @@ export interface PlanInput {
   values?: FilterState | undefined;
   /** By block id. `undefined`: not loaded (failed), planned at the fallback height and never split. */
   tables?(blockId: string): TableFacts | undefined;
+  /** By dataset id: the rows of a url dataset, which a `repeat` without `values` reads its values from. */
+  rows?(datasetId: string): readonly Record<string, unknown>[] | undefined;
+  /** A cell as the blocks write it: the titles of the replicas of a `repeat`. */
+  formatCell?(value: unknown, column: NonNullable<Dataset["columns"]>[number]): string;
   measure?: Measure;
+  /** Whether a `repeat` is drawn as one fallback card: it is then one block, never divided. */
+  bare?(node: OkBlockNode): boolean;
 }
 
 export interface SlideDiagnostic {
@@ -58,6 +82,13 @@ export interface TableSlice {
   totalHidden: boolean;
   /** Omitted rows to announce (0 except on the last slide). */
   omitted: number;
+}
+
+/** Replicas `[start, end)` of a repeat, in value order. */
+export interface ReplicaSlice {
+  start: number;
+  end: number;
+  last: boolean;
 }
 
 export interface Frame {
@@ -99,6 +130,8 @@ export interface PlannedItem {
   /** Height reserved for `footers` under the item; not part of `height`. */
   footerHeight: number;
   table?: TableSlice;
+  /** The part of a divided repeat that this slide shows. */
+  replicas?: ReplicaSlice;
   /** Does not fit in the content area; it is clipped. */
   overflow?: boolean;
 }
@@ -127,4 +160,6 @@ export interface PlannedSlide {
 export interface SlidePlan {
   slides: PlannedSlide[];
   diagnostics: SlideDiagnostic[];
+  /** By replica path: the height of the row each replica of a `repeat` was planned in. */
+  replicaHeights?: ReadonlyMap<string, number>;
 }
