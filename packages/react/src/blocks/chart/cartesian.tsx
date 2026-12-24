@@ -234,9 +234,13 @@ export function CartesianPlot(p: CartesianPlotProps) {
     // Of an area over one row Recharts draws only a dot, which would take the pattern and the dash and break up.
     const loneDot =
       rows.length === 1 && (patternId !== undefined || dash !== undefined)
-        ? (d: DotShape) => (
-            <circle key={d.index} cx={d.cx} cy={d.cy} r={3} fill={color} stroke={color} />
-          )
+        ? (d: DotShape) =>
+            // no value, no height: a circle without one would sit at the top edge
+            typeof d.cy === "number" ? (
+              <circle key={d.index} cx={d.cx} cy={d.cy} r={3} fill={color} stroke={color} />
+            ) : (
+              <g key={d.index} />
+            )
         : undefined;
     const areaDot = markDot ?? loneDot;
     // the values Recharts has stacked under this series' segment of a row

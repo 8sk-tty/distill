@@ -437,6 +437,16 @@ describe("patterns", () => {
     }
   }
 
+  test("grayscale area of one row: a series without a value draws no dot", async () => {
+    const view = await mount({
+      document: documentOf(chart("area"), [{ region: "East", a: 1, b: null, c: 3, d: 4, e: 5 }]),
+      palette: "grayscale",
+    });
+    const dots = circles(view.element, "3");
+    expect(dots).toHaveLength(4);
+    for (const dot of dots) expect(attr(dot, "cy")).not.toBeNull();
+  });
+
   test("grayscale areas of more rows draw no dots", async () => {
     const view = await mount({ document: documentOf(chart("area")), palette: "grayscale" });
     expect(circles(view.element, "3")).toHaveLength(0);
