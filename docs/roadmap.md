@@ -78,8 +78,8 @@ v1.0 の時点で、レポート・ダッシュボード・スライドに必要
 
 ### M7: v0.7 見た目の拡張
 - 完了条件:
-  - [ ] 配色プリセット（標準・`colorblind`（Okabe-Ito）・`grayscale`（模様付き））と `printPalette`
-  - [ ] チャートの `dataLabels` / `legend` / `grid`、余白と文字組みの `--distill-*` トークンの公開
+  - [x] 配色プリセット（標準・`colorblind`（Okabe-Ito）・`grayscale`（模様付き））と `printPalette`
+  - [x] チャートの `dataLabels` / `legend` / `grid`、余白と文字組みの `--distill-*` トークンの公開
 
 ### M8: v0.8 使う人への配慮
 - 完了条件:

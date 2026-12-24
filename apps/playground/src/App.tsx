@@ -16,7 +16,15 @@ import { lineColumn, type Range } from "./position.ts";
 import { refColumnsBySourceKey } from "./ref-columns.ts";
 import { entriesFromEvent, mergeEntries, type RendererEntry } from "./renderer-events.ts";
 import { mockResolver, mockRowAt, samples } from "./samples.ts";
-import { MODES, readUrlState, WIDTHS, writeUrlState, type Width } from "./url-state.ts";
+import {
+  MODES,
+  PRESETS,
+  readUrlState,
+  WIDTHS,
+  writeUrlState,
+  type Preset,
+  type Width,
+} from "./url-state.ts";
 
 const DEBOUNCE_MS = 200;
 /** Must match `line-height` of `.pg-editor` (used to scroll a jump target into view). */
@@ -55,6 +63,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>(initial.mode);
   const [width, setWidth] = useState<Width | null>(initial.width);
   const [strict, setStrict] = useState(initial.strict);
+  const [palette, setPalette] = useState<Preset | null>(initial.palette);
+  const [printPalette, setPrintPalette] = useState<Preset | null>(initial.printPalette);
   const [text, setText] = useState(() => toText(initial.sample));
   // `committed` follows `text` after a pause, so typing does not re-parse and re-render on every key.
   const [committed, setCommitted] = useState(text);
@@ -66,7 +76,10 @@ export function App() {
     return () => clearTimeout(t);
   }, [text, committed]);
 
-  useEffect(() => writeUrlState({ sample, mode, width, strict }), [sample, mode, width, strict]);
+  useEffect(
+    () => writeUrlState({ sample, mode, width, strict, palette, printPalette }),
+    [sample, mode, width, strict, palette, printPalette],
+  );
 
   const analysis = useMemo(() => analyze(committed), [committed]);
 
@@ -181,6 +194,36 @@ export function App() {
             <option value="full">full</option>
           </select>
         </label>
+        <label>
+          Palette
+          <select
+            data-testid="palette-select"
+            value={palette ?? ""}
+            onChange={(e) => setPalette(PRESETS.find((n) => n === e.target.value) ?? null)}
+          >
+            <option value="">not set</option>
+            {PRESETS.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Print palette
+          <select
+            data-testid="print-palette-select"
+            value={printPalette ?? ""}
+            onChange={(e) => setPrintPalette(PRESETS.find((n) => n === e.target.value) ?? null)}
+          >
+            <option value="">not set</option>
+            {PRESETS.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="pg-check">
           <input
             data-testid="strict-toggle"
@@ -252,6 +295,8 @@ export function App() {
                       resolvers={resolvers}
                       cursorResolvers={cursorResolvers}
                       showClaimWarnings
+                      {...(palette !== null && { palette })}
+                      {...(printPalette !== null && { printPalette })}
                       {...urlProps}
                       onError={onError}
                     />

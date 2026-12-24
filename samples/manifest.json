@@ -58,15 +58,9 @@
       ]
     },
     "m6-claims": {},
-    "m7-colorblind": {
-      "pending": true
-    },
-    "m7-grayscale": {
-      "pending": true
-    },
-    "m7-decorations": {
-      "pending": true
-    }
+    "m7-colorblind": {},
+    "m7-grayscale": {},
+    "m7-decorations": {}
   },
   "compat": {
     "unknown-block": {
@@ -133,7 +127,6 @@
       ]
     },
     "m7-unknown-values": {
-      "pending": true,
       "parser": [
         "field_dropped",
         "unknown_value"

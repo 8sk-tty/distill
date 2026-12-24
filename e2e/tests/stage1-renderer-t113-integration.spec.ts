@@ -163,6 +163,10 @@ const COMPAT: Record<string, { fallbacks: string[]; blocks: string[]; noBlocks?:
   "m6-claim-row-not-found": { fallbacks: [], blocks: ["insight"] },
   "m6-claim-invalid": { fallbacks: [], blocks: ["insight"] },
   "m6-claim-unverifiable": { fallbacks: [], blocks: ["insight"] },
+  "m7-unknown-values": {
+    fallbacks: [],
+    blocks: ["unknown-legend", "unknown-grid", "wrong-labels", "in-slide"],
+  },
 };
 
 test.describe("(b) compat samples render tolerantly", () => {

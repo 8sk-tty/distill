@@ -91,6 +91,10 @@ const COMPAT: Record<
   "m6-claim-row-not-found": { fallbacks: [], survivors: ["insight"] },
   "m6-claim-invalid": { fallbacks: [], survivors: ["insight"] },
   "m6-claim-unverifiable": { fallbacks: [], survivors: ["insight"] },
+  "m7-unknown-values": {
+    fallbacks: [],
+    survivors: ["unknown-legend", "unknown-grid", "wrong-labels", "in-slide"],
+  },
 };
 
 test.describe("compat samples", () => {

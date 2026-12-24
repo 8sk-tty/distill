@@ -91,6 +91,11 @@ v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書�
 - `getInitialQueries` は、`ref` の `repeat` については複製ごとに 1 件の問い合わせを返す
 - `checkClaims(parsed.document, { データセット名: rows })` は、サーバーやバッチが持つ行で insight の `claims` を照合して診断を返す（`url` のデータセット向け。`inline` は `safeParseDocument` が照合する）。`reviewStatus: "edited"` の insight は照合しない。詳しくは [`@8sk-tty/distill` の README](../react/README.md#考察の数値の照合claims)
 
+v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書には、`"minRenderer": "0.7.0"` を書くことを勧める。0.6 の Renderer は、知らないプリセット名を捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。
+
+- **プリセット名**: 文書の `theme.palette` に `"default"`・`"colorblind"`・`"grayscale"` を書ける
+- **v0.7 で増えた診断の出方**: `legend` / `grid` の知らない文字列は `unknown_value`、型の違う値（`dataLabels` の文字列など）は `field_dropped`。どちらもその指定だけを捨てる。0.6 まではこの 3 つは未知のキーだったので、同じ名前を書いていた文書は結果が変わることがある
+
 ## 関連
 
 - 文書のフィールドの一覧: [`@8sk-tty/distill` の README](../react/README.md#文書のフィールド)
