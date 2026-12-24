@@ -204,7 +204,7 @@ export const descriptions: Readonly<Texts> = {
 
   ...fields("/properties/theme", {
     palette:
-      "系列の色。プリセットの名前（`default` だけ）か、`#rgb` / `#rrggbb` の色を 1〜12 個。知らないプリセットは `unknown_value` を出す。色は 16 進だけで、CSS の関数や名前は使えない",
+      "系列の色。プリセットの名前（`default`、色覚配慮の `colorblind`、白黒印刷向けの `grayscale`）か、`#rgb` / `#rrggbb` の色を 1〜12 個。知らないプリセットは `unknown_value` を出す。色は 16 進だけで、CSS の関数や名前は使えない",
     colorScheme: "配色。`light`・`dark`・`auto`（利用者の設定に従う）。省略時は Renderer の設定",
   }),
 
@@ -356,6 +356,11 @@ export const descriptions: Readonly<Texts> = {
             "`pie` と `donut` の割合の列の `key`。割合はバッチ処理で計算して書く（ライブラリは計算しない）",
           centerValue:
             "`donut` だけが使う、中央に出す値。`pie` では無視して `chart_option_ignored` を出す",
+          dataLabels:
+            "値をマークの近くに書く。既定 `false`。型が違う場合は、この指定だけ取り除いて `field_dropped` を出す（厳格モードではエラー）",
+          legend:
+            "凡例の位置。`auto`（既定）・`top`・`bottom`・`none`（出さない）。知らない値は、この指定だけ取り除いて `unknown_value` を出す（厳格モードではエラー）",
+          grid: "目盛り線。`horizontal`（値の軸に平行な線。既定）・`both`（分類の軸の線も引く）・`none`。`pie`・`donut`・`funnel` では無視する。知らない値は、この指定だけ取り除いて `unknown_value` を出す（厳格モードではエラー）",
           alt: "グラフが見えない読み手のための説明文（1〜1000 文字）",
           y: "`heatmap` の行の列の `key`（string か date）。`x` が列になる。`heatmap` では必須で、無いと `chart_props_invalid`。ほかの種類では無視して `chart_option_ignored` を出す",
           size: "`scatter` の点の大きさの列の `key`（number）。ほかの種類では無視して `chart_option_ignored` を出す",

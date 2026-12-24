@@ -1,0 +1,282 @@
+{
+  "$schema": "../../schema/v1.json",
+  "version": "1",
+  "minRenderer": "0.2.0",
+  "meta": {
+    "title": "M7 unknown palette and decoration values",
+    "locale": "en-US",
+    "currency": "USD",
+    "timezone": "UTC",
+    "generatedAt": "2026-12-01T00:00:00Z",
+    "author": "Distill samples"
+  },
+  "theme": {
+    "palette": "neon"
+  },
+  "datasets": {
+    "monthly": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "type": "date",
+          "label": "Month",
+          "format": {
+            "dateStyle": "medium"
+          }
+        },
+        {
+          "key": "north",
+          "type": "number",
+          "label": "North"
+        },
+        {
+          "key": "south",
+          "type": "number",
+          "label": "South"
+        },
+        {
+          "key": "east",
+          "type": "number",
+          "label": "East"
+        },
+        {
+          "key": "west",
+          "type": "number",
+          "label": "West"
+        },
+        {
+          "key": "central",
+          "type": "number",
+          "label": "Central"
+        },
+        {
+          "key": "online",
+          "type": "number",
+          "label": "Online"
+        }
+      ],
+      "rows": [
+        {
+          "month": "2026-01-01",
+          "north": 120,
+          "south": 96,
+          "east": 80,
+          "west": 64,
+          "central": 45,
+          "online": 30
+        },
+        {
+          "month": "2026-02-01",
+          "north": 135,
+          "south": 101,
+          "east": 92,
+          "west": 60,
+          "central": 52,
+          "online": 38
+        },
+        {
+          "month": "2026-03-01",
+          "north": 150,
+          "south": 99,
+          "east": 104,
+          "west": 72,
+          "central": 50,
+          "online": 47
+        },
+        {
+          "month": "2026-04-01",
+          "north": 142,
+          "south": 118,
+          "east": 110,
+          "west": 85,
+          "central": 58,
+          "online": 55
+        },
+        {
+          "month": "2026-05-01",
+          "north": 168,
+          "south": 125,
+          "east": 108,
+          "west": 90,
+          "central": 66,
+          "online": 69
+        },
+        {
+          "month": "2026-06-01",
+          "north": 181,
+          "south": 131,
+          "east": 122,
+          "west": 97,
+          "central": 71,
+          "online": 84
+        }
+      ]
+    },
+    "by-region": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "type": "string",
+          "label": "Region"
+        },
+        {
+          "key": "month",
+          "type": "string",
+          "label": "Month"
+        },
+        {
+          "key": "sales",
+          "type": "number",
+          "label": "Sales"
+        }
+      ],
+      "rows": [
+        {
+          "region": "North",
+          "month": "2026-01-01",
+          "sales": 120
+        },
+        {
+          "region": "North",
+          "month": "2026-02-01",
+          "sales": 135
+        },
+        {
+          "region": "North",
+          "month": "2026-03-01",
+          "sales": 150
+        },
+        {
+          "region": "South",
+          "month": "2026-01-01",
+          "sales": 96
+        },
+        {
+          "region": "South",
+          "month": "2026-02-01",
+          "sales": 101
+        },
+        {
+          "region": "South",
+          "month": "2026-03-01",
+          "sales": 99
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "unknown-legend",
+        "type": "chart",
+        "title": "Unknown legend position",
+        "dataset": "monthly",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "north"
+            },
+            {
+              "field": "south"
+            }
+          ],
+          "legend": "left",
+          "grid": "both"
+        }
+      },
+      {
+        "id": "unknown-grid",
+        "type": "chart",
+        "title": "Unknown gridlines",
+        "dataset": "monthly",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "north"
+            },
+            {
+              "field": "south"
+            }
+          ],
+          "grid": "vertical",
+          "legend": "top"
+        }
+      },
+      {
+        "id": "wrong-labels",
+        "type": "chart",
+        "title": "dataLabels of a wrong type",
+        "dataset": "monthly",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "north"
+            },
+            {
+              "field": "south"
+            }
+          ],
+          "dataLabels": "yes"
+        }
+      },
+      {
+        "id": "repeated",
+        "type": "repeat",
+        "dataset": "by-region",
+        "props": {
+          "by": "region",
+          "template": {
+            "id": "template",
+            "type": "chart",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "sales"
+                }
+              ],
+              "legend": "left"
+            }
+          }
+        }
+      },
+      {
+        "id": "slide",
+        "type": "section",
+        "title": "A slide",
+        "children": [
+          {
+            "id": "in-slide",
+            "type": "chart",
+            "title": "Unknown gridlines in a slide",
+            "dataset": "monthly",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "north"
+                },
+                {
+                  "field": "south"
+                }
+              ],
+              "grid": "vertical"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

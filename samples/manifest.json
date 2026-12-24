@@ -57,7 +57,16 @@
         "orders"
       ]
     },
-    "m6-claims": {}
+    "m6-claims": {},
+    "m7-colorblind": {
+      "pending": true
+    },
+    "m7-grayscale": {
+      "pending": true
+    },
+    "m7-decorations": {
+      "pending": true
+    }
   },
   "compat": {
     "unknown-block": {
@@ -121,6 +130,13 @@
     "m6-claim-unverifiable": {
       "parser": [
         "claim_unverifiable"
+      ]
+    },
+    "m7-unknown-values": {
+      "pending": true,
+      "parser": [
+        "field_dropped",
+        "unknown_value"
       ]
     }
   },

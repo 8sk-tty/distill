@@ -9,12 +9,12 @@ export const COLOR_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const colorSchema = z.string().regex(COLOR_PATTERN, "Expected #rgb or #rrggbb");
 
 /** The palette presets a document can name. */
-export const PALETTE_PRESETS = ["default"] as const;
-export type PalettePreset = (typeof PALETTE_PRESETS)[number];
+export const PALETTE_PRESET_NAMES = ["default", "colorblind", "grayscale"] as const;
+export type PalettePreset = (typeof PALETTE_PRESET_NAMES)[number];
 
 export const COLOR_SCHEMES = ["light", "dark", "auto"] as const;
 
-export const palettePresetSchema = z.enum(PALETTE_PRESETS);
+export const palettePresetSchema = z.enum(PALETTE_PRESET_NAMES);
 export const colorSchemeSchema = z.enum(COLOR_SCHEMES);
 
 /** The colours of the chart series, 1 to 12, or the name of a preset. */
