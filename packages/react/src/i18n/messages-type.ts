@@ -244,4 +244,10 @@ export interface Messages {
   heatmapNoValue: string;
   /** Announced after a cross filter writes (M5). `{label}` is the label of the filter. */
   crossFilterApplied: string;
+  // ----- M8: empty, loading and failed blocks (m8.md §3.1) -----
+  /** Shown instead of `empty` when the filters leave no rows. */
+  emptyFiltered: string;
+  /** Accessible names for a block with a title, instead of `loading` / `retry`. `{title}` */
+  loadingBlock: string;
+  retryBlock: string;
 }

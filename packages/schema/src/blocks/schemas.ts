@@ -79,6 +79,8 @@ function baseShape() {
     source: headerText(300).optional(),
     /** A note of several lines, shown under the block. */
     footnote: multiLineText(1000).optional(),
+    /** The text shown instead of the default one when the block has no data (m8.md §3.1). */
+    emptyMessage: headerText(200).optional(),
     /** Rows a chart or table takes from an inline dataset (m3.md §3.14). */
     transform: transformSchema.optional(),
     /** The block is shown only while every condition holds for the filter values (m5.md §3.2). */

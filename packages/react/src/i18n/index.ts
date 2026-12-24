@@ -157,6 +157,9 @@ export const messages: Record<"ja" | "en", Messages> = {
     pagePreviewPage: "p. {n}（目安）",
     heatmapNoValue: "値なし",
     crossFilterApplied: "{label}: {value} で絞り込みました",
+    emptyFiltered: "条件に合うデータがありません",
+    loadingBlock: "{title}を読み込み中",
+    retryBlock: "{title}を再試行",
   },
   en: {
     loading: "Loading",
@@ -307,6 +310,9 @@ export const messages: Record<"ja" | "en", Messages> = {
     pagePreviewPage: "p. {n} (estimate)",
     heatmapNoValue: "No value",
     crossFilterApplied: "Filtered by {label}: {value}",
+    emptyFiltered: "No data matches the current filters",
+    loadingBlock: "Loading {title}",
+    retryBlock: "Retry {title}",
   },
 };
 
