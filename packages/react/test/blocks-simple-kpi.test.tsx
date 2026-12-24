@@ -310,7 +310,7 @@ describe("kpi_grid block", () => {
       "ds:bg-(--ds-card)",
       "ds:rounded-(--ds-radius)",
       "ds:border-(color:--ds-border)",
-      "ds:p-4",
+      "ds:p-(--ds-card-padding)",
       "ds:text-(color:--ds-card-fg)",
     ];
     const frameIn = (html: string) => FRAME.filter((c) => html.includes(c));
@@ -351,7 +351,7 @@ describe("kpi_grid block", () => {
       const id = out.match(/<section aria-labelledby="([^"]+)"/)?.[1];
       expect(out).toMatch(
         new RegExp(
-          `<h3 id="${id}"[^>]*class="[^"]*ds:text-base[^"]*ds:font-semibold[^"]*">My KPIs</h3>`,
+          `<h3 id="${id}"[^>]*class="[^"]*ds:text-\\(length:--ds-h4-size\\)[^"]*ds:font-semibold[^"]*">My KPIs</h3>`,
         ),
       );
       expect(out).toMatch(

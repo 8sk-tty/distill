@@ -64,15 +64,15 @@ describe("layout", () => {
   test("defaults: vertical, gap md, align stretch", () => {
     const { html } = render(three);
     expect(html).toContain("flex-direction:column");
-    expect(html).toContain("gap:16px");
+    expect(html).toContain("gap:var(--ds-grid-gap)");
     expect(html).toContain("align-items:stretch");
   });
 
   test.each([
     ["none", "gap:0"],
-    ["sm", "gap:8px"],
-    ["md", "gap:16px"],
-    ["lg", "gap:24px"],
+    ["sm", "gap:calc(var(--ds-grid-gap) * 0.5)"],
+    ["md", "gap:var(--ds-grid-gap)"],
+    ["lg", "gap:calc(var(--ds-grid-gap) * 1.5)"],
   ])("gap %s", (gap, css) => {
     expect(render(three, { props: { gap } }).html).toContain(css);
   });

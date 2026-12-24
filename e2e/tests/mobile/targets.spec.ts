@@ -1,5 +1,5 @@
 // M3 T1 touch targets (design m3.md 3.3, 6): at 390 px the shared UI (a switch is a native select on a narrow screen;
-// the tabs are measured at 768 px) stays at 44 px or more in both densities, the density only changes the spacing (card padding, grid gap, row height), and print ignores it.
+// the tabs are measured at 768 px) stays at 44 px or more in both densities, the density only changes the spacing (card padding, grid gap), and print ignores it.
 // Table and KPI targets belong to the table / parts specs. The chart legend, the collapse toggle and the edit button
 // (M3 X1) are at the end of the file.
 import { expect, type Page, test } from "@playwright/test";
@@ -53,17 +53,13 @@ for (const density of ["comfortable", "compact"] as const) {
 }
 
 test.describe("density", () => {
-  test("compact: row height x0.8 (29 px) and tighter spacing; comfortable: 36 px", async ({
-    page,
-  }) => {
+  test("compact: tighter card padding and grid gap than comfortable", async ({ page }) => {
     await open(page, "clean/kpi-dashboard", "comfortable");
-    expect(await rootVar(page, "--ds-row-height")).toBe("36px");
     const comfortableGap = await rootVar(page, "--ds-grid-gap");
     const comfortablePadding = await rootVar(page, "--ds-card-padding");
 
     await open(page, "clean/kpi-dashboard", "compact");
     await expect(page.locator(ROOT)).toHaveAttribute("data-ds-density", "compact");
-    expect(await rootVar(page, "--ds-row-height")).toBe("29px");
     expect(parseFloat(await rootVar(page, "--ds-grid-gap"))).toBeLessThan(
       parseFloat(comfortableGap),
     );
@@ -87,7 +83,8 @@ test.describe("density", () => {
   test("print ignores density: the comfortable values", async ({ page }) => {
     await open(page, "clean/kpi-dashboard", "compact", "print");
     await expect(page.locator(ROOT)).toHaveAttribute("data-ds-density", "comfortable");
-    expect(await rootVar(page, "--ds-row-height")).not.toBe("29px");
+    expect(await rootVar(page, "--ds-card-padding")).toBe("16px");
+    expect(await rootVar(page, "--ds-grid-gap")).toBe("16px");
   });
 });
 

@@ -23,6 +23,13 @@ export interface StackProps {
 }
 
 const GAP_PX = { none: 0, sm: 8, md: 16, lg: 24 } as const;
+/** The drawn gap follows `--ds-grid-gap`; `GAP_PX` is what the print width estimates above assume. */
+const GAP_CSS = {
+  none: 0,
+  sm: "calc(var(--ds-grid-gap) * 0.5)",
+  md: "var(--ds-grid-gap)",
+  lg: "calc(var(--ds-grid-gap) * 1.5)",
+} as const;
 const ALIGN = {
   start: "flex-start",
   center: "center",
@@ -115,7 +122,7 @@ export function Stack({
         display: "flex",
         flexDirection: row ? "row" : "column",
         flexWrap: "nowrap",
-        gap: GAP_PX[gap],
+        gap: GAP_CSS[gap],
         alignItems: ALIGN[align],
         minWidth: 0,
       }}

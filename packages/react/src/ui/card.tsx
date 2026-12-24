@@ -17,7 +17,7 @@ export function Card({ title, description, children, footer }: CardProps) {
       aria-labelledby={hasTitle && !customHeader ? titleId : undefined}
       aria-label={hasTitle && customHeader ? title : undefined}
       data-ds-card=""
-      className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg) ds:in-data-[distill-target=print]:rounded-none ds:in-data-[distill-target=print]:border-x-0 ds:in-data-[distill-target=print]:px-0"
+      className="ds:flex ds:min-w-0 ds:flex-col ds:gap-[calc(var(--ds-space-unit)*3)] ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:p-(--ds-card-padding) ds:text-(color:--ds-card-fg) ds:in-data-[distill-target=print]:rounded-none ds:in-data-[distill-target=print]:border-x-0 ds:in-data-[distill-target=print]:px-0"
     >
       {(hasTitle || hasDescription) && (
         <HeaderSlot>
@@ -25,7 +25,7 @@ export function Card({ title, description, children, footer }: CardProps) {
             {hasTitle && (
               <Heading
                 id={titleId}
-                className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold"
+                className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold"
               >
                 {title}
               </Heading>

@@ -242,7 +242,7 @@ export function Repeat({
       style={{
         display: "grid",
         gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-        gap: PAIR_GAP_PX,
+        gap: "var(--ds-grid-gap)",
         minWidth: 0,
       }}
     >
@@ -261,17 +261,17 @@ export function Repeat({
       style={
         blockBox
           ? { minWidth: 0 }
-          : { display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }
+          : { display: "flex", flexDirection: "column", gap: "var(--ds-grid-gap)", minWidth: 0 }
       }
     >
       {(title !== undefined || description !== undefined) && (
         <div
           data-ds-block-title=""
           className="ds:flex ds:flex-col ds:gap-1"
-          style={blockBox ? { marginBottom: PAIR_GAP_PX } : undefined}
+          style={blockBox ? { marginBottom: "var(--ds-grid-gap)" } : undefined}
         >
           {title !== undefined && (
-            <Heading className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold">
+            <Heading className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
               {title}
             </Heading>
           )}
@@ -300,7 +300,7 @@ export function Repeat({
       {last && omitted > 0 && (
         <p
           className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)"
-          style={blockBox ? { marginTop: PAIR_GAP_PX } : undefined}
+          style={blockBox ? { marginTop: "var(--ds-grid-gap)" } : undefined}
         >
           {interpolate(ctx.messages.omittedRows, { count: ctx.formatters.number(omitted) })}
         </p>

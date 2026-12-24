@@ -20,7 +20,6 @@
 import type { OkBlockNode } from "@8sk-tty/distill-schema";
 import { useContext, useId, useMemo, type ReactNode } from "react";
 import { ATTR, type ContainerComponentProps } from "../internal/contracts.ts";
-import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { SectionReactContext } from "../internal/section-context.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { Grid } from "./grid.tsx";
@@ -30,10 +29,10 @@ import { sectionNumbers } from "./section-numbering.ts";
 import { rendersNothing } from "./switch-logic.ts";
 
 const HEADING_SIZE: Record<HeadingLevel, string> = {
-  2: "ds:text-xl",
-  3: "ds:text-lg",
-  4: "ds:text-base",
-  5: "ds:text-base",
+  2: "ds:text-(length:--ds-h2-size)",
+  3: "ds:text-(length:--ds-h3-size)",
+  4: "ds:text-(length:--ds-h4-size)",
+  5: "ds:text-(length:--ds-h4-size)",
   6: "ds:text-sm",
 };
 
@@ -114,12 +113,12 @@ export function Section(
     <section
       aria-labelledby={title === undefined ? undefined : headingId}
       {...{ [ATTR.sectionLevel]: depth }}
-      style={{ display: "flex", flexDirection: "column", gap: PAIR_GAP_PX, minWidth: 0 }}
+      style={{ display: "flex", flexDirection: "column", gap: "var(--ds-grid-gap)", minWidth: 0 }}
     >
       {title !== undefined && (
         <Heading
           id={headingId}
-          className={`ds:m-0 ds:leading-snug ds:font-semibold ${HEADING_SIZE[level]}`}
+          className={`ds:m-0 ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold ${HEADING_SIZE[level]}`}
         >
           {collapsible && !printing ? (
             <button

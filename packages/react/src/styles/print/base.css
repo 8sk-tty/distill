@@ -121,15 +121,22 @@
       ) !important;
     }
 
-    /* Density tokens under print (M3 3.3, m7 3.3): one fixed set of sizes, whatever `density` is and whatever the host
-       sets in --distill-* (this layer also beats the .ds-root[data-ds-density="compact"] rule of the theme layer).
+    /* Spacing and type tokens under print (m7.md 3.3): one fixed set of sizes, whatever `density` is and whatever the
+       host sets in --distill-* (this layer also beats the .ds-root[data-ds-density="compact"] rule of the theme layer).
        Print tree only, like the light-theme reset above: Ctrl+P prints a normal screen root as it is (ADR 0003).
-       Final values: the comfortable row height (36px), and spacing in mm so a page does not depend on the screen. */
+       Spacing is in mm so a page does not depend on the screen; type is the v0.6 size, and `initial` means that each
+       place uses its own fallback. */
     .ds-root[data-distill-target="print"] {
       --ds-space-unit: 1mm;
       --ds-card-padding: 3mm;
       --ds-grid-gap: 4mm;
-      --ds-row-height: 36px;
+      --ds-h2-size: 1.25rem;
+      --ds-h3-size: 1.125rem;
+      --ds-h4-size: 1rem;
+      --ds-kpi-value-size: 1.25rem;
+      --ds-font-size: initial;
+      --ds-line-height: initial;
+      --ds-heading-line-height: initial;
     }
 
     /* Page breaks (ADR 0002 D-4). `containers/section-breaks.ts` decides where; these rules only obey. */
@@ -157,7 +164,7 @@
          a grid whose every cell is full width is a flex column (`containers/grid.tsx`; it stays a grid when
          halves are paired). With a flex or grid card Chromium cut between the header and a content it cannot
          split (a heading above an untitled table was left alone too), and some tables lost the content after them. The card's gap becomes the header's bottom margin
-         (and a top margin on what follows another child, for a footer): 12px, the same as the screen gap-3.
+         (and a top margin on what follows another child, for a footer): three space units, like the screen gap inside a card.
        - A card holding a table block whose body is one unit that cannot split (`data-distill-unsplittable`, set by
          `PrintTable`: one row, with its detail when expanded, with its group heading when grouped) is
          `break-inside: avoid`. Chromium leaves the title behind on the page before for such a table although the
@@ -182,11 +189,11 @@
     }
 
     .ds-root[data-distill-target="print"] [data-ds-card] > [data-ds-block-title] {
-      margin-bottom: 12px;
+      margin-bottom: calc(var(--ds-space-unit) * 3);
     }
 
     .ds-root[data-distill-target="print"] [data-ds-card] > :not([data-ds-block-title]) + * {
-      margin-top: 12px;
+      margin-top: calc(var(--ds-space-unit) * 3);
     }
 
     .ds-root[data-distill-target="print"]

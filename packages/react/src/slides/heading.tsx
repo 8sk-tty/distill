@@ -12,7 +12,7 @@ export function SlideHeading({
   numbers: SectionNumbers;
 }): ReactNode {
   return (
-    <h3 className="ds:m-0 ds:pb-2 ds:text-lg ds:leading-snug ds:font-semibold">
+    <h3 className="ds:m-0 ds:pb-2 ds:text-(length:--ds-h3-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
       {sectionLabel(section, numbers)}
     </h3>
   );

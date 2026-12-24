@@ -114,7 +114,7 @@ export function Callout({ block, target }: BlockComponentProps<CalloutProps>) {
             <Heading
               id={titleId}
               dir="auto"
-              className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold ds:wrap-anywhere"
+              className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold ds:wrap-anywhere"
             >
               {title}
             </Heading>
@@ -135,7 +135,7 @@ export function Callout({ block, target }: BlockComponentProps<CalloutProps>) {
       data-tone={toneKey}
       aria-labelledby={title !== undefined && !customHeader ? titleId : undefined}
       aria-label={customHeader ? title : undefined}
-      className={`ds:flex ds:min-w-0 ds:gap-3 ds:break-inside-avoid ds:rounded-(--ds-radius) ds:border-0 ds:border-s-4 ds:border-solid ds:px-4 ds:py-3 ${tone.box}`}
+      className={`ds:flex ds:min-w-0 ds:gap-3 ds:break-inside-avoid ds:rounded-(--ds-radius) ds:border-0 ds:border-s-4 ds:border-solid ds:px-(--ds-card-padding) ds:py-[calc(var(--ds-card-padding)*0.75)] ${tone.box}`}
     >
       <span className="ds:sr-only">{messages[tone.name]}</span>
       {tone.icon}
@@ -153,7 +153,7 @@ export function Callout({ block, target }: BlockComponentProps<CalloutProps>) {
         ) : (
           <p
             dir="auto"
-            className="ds:m-0 ds:text-sm ds:leading-relaxed ds:whitespace-pre-line ds:wrap-anywhere"
+            className="ds:m-0 ds:text-sm ds:leading-[var(--ds-line-height,1.625)] ds:whitespace-pre-line ds:wrap-anywhere"
           >
             {body}
           </p>

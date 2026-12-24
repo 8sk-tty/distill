@@ -1155,31 +1155,79 @@ describe("M3 tokens (series, tone, density, block min-height)", () => {
       }
   });
 
-  test("density: comfortable defaults on .ds-root, compact (0.8x, whole px) only for padding / gap / row height", () => {
+  test("density: comfortable defaults on .ds-root, compact (0.8x, whole px) only for padding / gap", () => {
     expect(decl(".ds-root", "--ds-space-unit")).toEqual(["var(--distill-space-unit,4px)"]);
     expect(decl(".ds-root", "--ds-card-padding")).toEqual(["var(--distill-card-padding,16px)"]);
     expect(decl(".ds-root", "--ds-grid-gap")).toEqual(["var(--distill-grid-gap,16px)"]);
-    expect(decl(".ds-root", "--ds-row-height")).toEqual(["var(--distill-row-height,36px)"]);
     const compact = ".ds-root[data-ds-density=compact]";
     expect(decl(compact, "--ds-card-padding")).toEqual(["var(--distill-card-padding,12px)"]);
     expect(decl(compact, "--ds-grid-gap")).toEqual(["var(--distill-grid-gap,12px)"]);
-    expect(decl(compact, "--ds-row-height")).toEqual(["var(--distill-row-height,29px)"]);
   });
 
-  test("print: fixed density values on the print tree only, with no --distill-* in them", () => {
-    expect(decl(PRINT_ROOT, "--ds-space-unit", true)).toEqual(["1mm"]);
-    expect(decl(PRINT_ROOT, "--ds-card-padding", true)).toEqual(["3mm"]);
-    expect(decl(PRINT_ROOT, "--ds-grid-gap", true)).toEqual(["4mm"]);
-    expect(decl(PRINT_ROOT, "--ds-row-height", true)).toEqual(["36px"]);
+  test("type tokens: a host's --distill-* or the v0.6 size; no default for the three that are unset (m7.md 3.3)", () => {
+    for (const [token, fallback] of [
+      ["h2-size", "1.25rem"],
+      ["h3-size", "1.125rem"],
+      ["h4-size", "1rem"],
+      ["kpi-value-size", "1.25rem"],
+    ])
+      expect(decl(".ds-root", `--ds-${token}`)).toEqual([`var(--distill-${token},${fallback})`]);
+    for (const token of ["font-size", "line-height", "heading-line-height"])
+      expect(decl(".ds-root", `--ds-${token}`)).toEqual([`var(--distill-${token})`]);
+    expect(decl(".ds-root", "font-size")).toEqual(["var(--ds-font-size)"]);
+    expect(decl(".ds-root", "line-height")).toEqual(["var(--ds-line-height,1.5)"]);
   });
 
-  test("print: no density token is declared for a screen root (Ctrl+P prints a normal .ds-root as it is, ADR 0003)", () => {
-    const density = ["--ds-space-unit", "--ds-card-padding", "--ds-grid-gap", "--ds-row-height"];
+  test("no --distill-* is declared, so a host's value on any ancestor reaches the library", () => {
+    const declared = all().flatMap((r) =>
+      [...r.decls.keys()].filter((p) => p.startsWith("--distill-")),
+    );
+    expect(declared).toEqual([]);
+  });
+
+  const TOKENS = [
+    "--ds-space-unit",
+    "--ds-card-padding",
+    "--ds-grid-gap",
+    "--ds-h2-size",
+    "--ds-h3-size",
+    "--ds-h4-size",
+    "--ds-kpi-value-size",
+    "--ds-font-size",
+    "--ds-line-height",
+    "--ds-heading-line-height",
+  ];
+
+  test("print: fixed values on the print tree only, with no --distill-* in them", () => {
+    const values = ["1mm", "3mm", "4mm", "1.25rem", "1.125rem", "1rem", "1.25rem"];
+    const unset = ["initial", "initial", "initial"];
+    TOKENS.forEach((token, i) =>
+      expect(decl(PRINT_ROOT, token, true), token).toEqual([[...values, ...unset][i]!]),
+    );
+  });
+
+  test("print: no token is declared for a screen root (Ctrl+P prints a normal .ds-root as it is, ADR 0003)", () => {
     const offenders = all()
-      .filter((r) => r.context.includes("media:print") && density.some((p) => r.decls.has(p)))
+      .filter((r) => r.context.includes("media:print") && TOKENS.some((p) => r.decls.has(p)))
       .flatMap((r) => r.selectors)
       .filter((sel) => !sel.startsWith(PRINT_ROOT));
     expect(offenders).toEqual([]);
+  });
+
+  test("slides: fixed sizes on the slide and the measure stage, with no --distill-* in them", () => {
+    const rules = all().filter(
+      (r) =>
+        r.selectors.some((x) => x.includes("data-distill-slide")) && r.decls.has("--ds-grid-gap"),
+    );
+    expect(rules.length).toBe(1);
+    const values = ["4px", "16px", "16px", "20px", "18px", "16px", "20px"];
+    TOKENS.slice(0, 7).forEach((token, i) => expect(rules[0]!.decls.get(token)).toBe(values[i]!));
+    expect(rules[0]!.decls.get("--ds-line-height")).toBe("initial");
+    expect(rules[0]!.decls.get("--ds-heading-line-height")).toBe("initial");
+    expect(rules[0]!.decls.get("font-size")).toBe("16px");
+    expect(rules[0]!.decls.get("line-height")).toBe("1.5");
+    expect([...rules[0]!.decls.values()].join()).not.toContain("--distill-");
+    for (const sel of rules[0]!.selectors) expect(sel.startsWith(".ds-root")).toBe(true);
   });
 
   test("print forces the LIGHT value of every colour token the dark block overrides (preset, tones), like VARS", () => {

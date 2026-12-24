@@ -54,7 +54,7 @@ export function Fallback({ kind, title, message, blockId, onRetry }: FallbackPro
       role={role}
       data-fallback={kind}
       data-block-id={blockId}
-      className={`ds:flex ds:min-w-0 ds:items-start ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:bg-(--ds-card) ds:p-4 ds:text-(color:--ds-card-fg) ${box}`}
+      className={`ds:flex ds:min-w-0 ds:items-start ds:gap-3 ds:rounded-(--ds-radius) ds:border ds:bg-(--ds-card) ds:p-(--ds-card-padding) ds:text-(color:--ds-card-fg) ${box}`}
     >
       <Icon />
       <div className="ds:flex ds:min-w-0 ds:flex-1 ds:flex-col ds:gap-1 ds:text-sm">

@@ -4,7 +4,8 @@
 // section breaks existed, apart from one intended change: a cartesian chart with a single series has no
 // legend any more (m3.md 3.10: a legend only for 2 or more series, or pie / donut), so the legend lines of
 // the four single-series charts of monthly-report ("売上", "MRR", "売上", "売上") are gone from both
-// references, and the table below them paginates at other rows (its header repeats on other pages). Two
+// references, and the table below them paginates at other rows (its header repeats on other pages). M7 (m7.md
+// 3.3) narrowed print padding and gaps, which moved those repeated headers again; no other text changed. Two
 // references hold that text, both compared with all whitespace removed (where a line wraps depends on the
 // fonts):
 //
