@@ -5,6 +5,7 @@
 //   - print never offers a retry
 //   - axe over the states, light and dark
 // The document is built here and served to the playground's e2e page (`docUrl`).
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -244,21 +245,126 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 // S21 (m8.md section 5): the one sample that shifted by 0.1 or more, a repeat of a ref table on a
 // narrow screen. The placeholder, the skeleton and the drawn replica are the same height.
-test("a repeat of a ref table shifts the layout by less than 0.1", async ({ page }) => {
+// The same sample with what a replica can add over its rows: a description and the CSV button.
+function describedRepeat() {
+  const path = new URL("../../samples/clean/m6-repeat-ref.json", import.meta.url);
+  const doc = JSON.parse(readFileSync(path, "utf8"));
+  doc.root.children[0].props.template.description = "Orders of the plan, newest first";
+  return doc;
+}
+
+const REPEAT_QUERY = "delay=600&rows=1000&cursor=paged";
+const repeats = [
+  { name: "a repeat of a ref table", query: `sample=clean/m6-repeat-ref&${REPEAT_QUERY}` },
+  {
+    name: "a repeat of a ref table with a description and CSV export",
+    query: `docUrl=${encodeURIComponent(DOC_PATH)}&csvExport=1&${REPEAT_QUERY}`,
+    doc: describedRepeat(),
+  },
+];
+
+async function openRepeat(page: Page, { query, doc }: (typeof repeats)[number]): Promise<void> {
+  if (doc) await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: doc }));
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.addInitScript(() => {
-    const shifts: number[] = [];
-    Object.assign(window, { __shifts: shifts });
-    new PerformanceObserver((list) => {
-      for (const entry of list.getEntries()) {
-        const shift = entry as unknown as { value: number; hadRecentInput: boolean };
-        if (!shift.hadRecentInput) shifts.push(shift.value);
-      }
-    }).observe({ type: "layout-shift", buffered: true });
+  await page.goto(`/e2e.html?${query}`);
+}
+
+for (const repeat of repeats) {
+  test(`${repeat.name}: the placeholder is as tall as the drawn replica`, async ({ page }) => {
+    const first = page.locator('[data-ds-replica="1"]');
+    await openRepeat(page, repeat);
+    await expect(page.locator(READY)).toBeVisible();
+    await page.waitForTimeout(300);
+    const drawn = (await first.boundingBox())!.height;
+    // An observer that never answers leaves every replica a placeholder.
+    await page.addInitScript(() => {
+      window.IntersectionObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      } as unknown as typeof IntersectionObserver;
+    });
+    await page.reload();
+    await expect(first).toBeVisible();
+    await expect(first.locator("[data-ds-card]")).toHaveCount(0);
+    expect((await first.boundingBox())!.height).toBeCloseTo(drawn, 0);
   });
-  await page.goto("/e2e.html?sample=clean/m6-repeat-ref&delay=600&rows=1000&cursor=paged");
-  await expect(page.locator(READY)).toBeVisible();
-  await page.waitForTimeout(300);
-  const shifts = await page.evaluate(() => (window as unknown as { __shifts: number[] }).__shifts);
-  expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThan(0.1);
+
+  test(`${repeat.name} shifts the layout by less than 0.1`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const shifts: number[] = [];
+      Object.assign(window, { __shifts: shifts });
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const shift = entry as unknown as { value: number; hadRecentInput: boolean };
+          if (!shift.hadRecentInput) shifts.push(shift.value);
+        }
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await openRepeat(page, repeat);
+    await expect(page.locator(READY)).toBeVisible();
+    await page.waitForTimeout(300);
+    const shifts = await page.evaluate(
+      () => (window as unknown as { __shifts: number[] }).__shifts,
+    );
+    expect(shifts.reduce((sum, value) => sum + value, 0)).toBeLessThan(0.1);
+  });
+}
+
+test("slides: an empty table is planned as tall as its wrapped emptyMessage is drawn", async ({
+  page,
+}) => {
+  const emptyMessage = "該当する注文はありません。".repeat(20).slice(0, 200);
+  const third = { layout: { colSpan: 4 } };
+  const note = (id: string) => ({ id, type: "markdown", ...third, props: { content: id } });
+  const doc = documentOf({ none: { type: "inline", columns, rows: [] } }, [
+    table("t", "Orders", "none", { ...third, emptyMessage }),
+    note("a"),
+    note("b"),
+    { id: "under", type: "markdown", props: { content: "under" } },
+  ]);
+  await page.route(`**${DOC_PATH}`, (route) => route.fulfill({ json: doc }));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(`/slides-gaps.html?${new URLSearchParams({ doc: DOC_PATH })}`);
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+  const card = block(page, "t").locator("[data-ds-card]");
+  await expect(card).toContainText(emptyMessage);
+  // The row under the table starts at its planned height: the drawn card ends before it.
+  const drawn = (await card.boundingBox())!;
+  const under = (await block(page, "under").boundingBox())!;
+  expect(under.y).toBeGreaterThanOrEqual(drawn.y + drawn.height - 0.5);
+  await expect(page.locator("[data-distill-slide-overflow]")).toHaveCount(0);
 });
+
+// Header and 5 rows is the skeleton of the first load only: a later load keeps what was drawn.
+for (const rows of [2, 20]) {
+  test(`loading again: a table of ${rows} rows keeps its drawn height`, async ({ page }) => {
+    await open(page, refDoc, { delay: "1500", rows: String(rows) });
+    const card = block(page, "orders");
+    await expect(page.locator(READY)).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(300);
+    const before = (await card.boundingBox())!.height;
+    await card.getByRole("button", { name: "Sales" }).click();
+    const status = card.getByRole("status", { name: "Loading Orders" });
+    await expect(status).toBeVisible();
+    expect((await card.boundingBox())!.height).toBeCloseTo(before, 0);
+    await expect(status).toHaveCount(0);
+  });
+
+  test(`loading again: cards of ${rows} rows keep their drawn height`, async ({ page }) => {
+    const doc = documentOf({ sales: { type: "ref", sourceKey: "sales", columns } }, [
+      table("orders", "Orders", "sales", { props: { mobile: "cards" } }),
+    ]);
+    await open(page, doc, { delay: "1500", rows: String(rows) });
+    await page.setViewportSize({ width: 375, height: 800 });
+    const card = block(page, "orders");
+    await expect(page.locator(READY)).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(300);
+    const before = (await card.boundingBox())!.height;
+    await card.getByRole("combobox").selectOption({ index: 1 });
+    const status = card.getByRole("status", { name: "Loading Orders" });
+    await expect(status).toBeVisible();
+    expect((await card.boundingBox())!.height).toBeCloseTo(before, 0);
+    await expect(status).toHaveCount(0);
+  });
+}

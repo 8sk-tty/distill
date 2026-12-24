@@ -2,10 +2,15 @@
 import { interpolate } from "../i18n/index.ts";
 import type { Messages } from "../internal/contracts.ts";
 
-/** Undefined without a title: the button's own text ("retry") is the name. */
+/**
+ * Undefined without a title, or when a host's messages give a name without the visible "retry" text
+ * (WCAG 2.5.3): the button's own text is then the name.
+ */
 export function retryName(
   title: string | undefined,
-  messages: Pick<Messages, "retryBlock">,
+  messages: Pick<Messages, "retry" | "retryBlock">,
 ): string | undefined {
-  return title?.trim() ? interpolate(messages.retryBlock, { title }) : undefined;
+  if (!title?.trim()) return undefined;
+  const name = interpolate(messages.retryBlock, { title });
+  return name.toLowerCase().includes(messages.retry.toLowerCase()) ? name : undefined;
 }

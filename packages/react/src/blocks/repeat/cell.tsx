@@ -12,6 +12,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
 import { ATTR } from "../../internal/contracts.ts";
 import { useReadinessHold } from "../../ready/index.tsx";
+import { TABLE_TOOLBAR_PX } from "../../slides/plan/constants.ts";
 
 const PLACEHOLDER_HEIGHT = 240;
 
@@ -23,24 +24,43 @@ const onVisibility = (changed: () => void) => {
   return () => document.removeEventListener("visibilitychange", changed);
 };
 
+/** What the card of a replica holds around and under its title. */
+export interface ReplicaCard {
+  description: string | undefined;
+  /** A CSV button over the rows. */
+  toolbar: boolean;
+  bodyHeight: number;
+}
+
 /**
  * Where a drawn card has its title, so that the page does not jump when the card takes its place.
- * With `bodyHeight` (a replica that will load on its own) it is as tall as the card around a body of
- * that height, so that neither the card's skeleton nor its rows move what follows (S21).
+ * With `card` (a replica that will load on its own) it is as tall as that card, so that neither the
+ * card's skeleton nor its rows move what follows (S21).
  */
-function Placeholder({ title, bodyHeight }: { title: string; bodyHeight: number | undefined }) {
+function Placeholder({ title, card }: { title: string; card: ReplicaCard | undefined }) {
   const Heading = `h${useBlockHeadingLevel()}` as const;
+  const description = card?.description?.trim() ? card.description : undefined;
+  const heading = title.trim() !== "" && (
+    <Heading className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
+      {title}
+    </Heading>
+  );
   return (
     <div
       className="ds:box-border ds:flex ds:flex-col ds:gap-[calc(var(--ds-space-unit)*3)] ds:border ds:border-solid ds:border-transparent ds:p-(--ds-card-padding)"
-      style={bodyHeight === undefined ? { height: PLACEHOLDER_HEIGHT } : undefined}
+      style={card === undefined ? { height: PLACEHOLDER_HEIGHT } : undefined}
     >
-      {title.trim() !== "" && (
-        <Heading className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
-          {title}
-        </Heading>
+      {description === undefined ? (
+        heading
+      ) : (
+        // The header of ui/card.tsx.
+        <div className="ds:flex ds:flex-col ds:gap-1">
+          {heading}
+          <p className="ds:m-0 ds:text-sm ds:text-(color:--ds-muted-fg)">{description}</p>
+        </div>
       )}
-      {bodyHeight !== undefined && <div style={{ height: bodyHeight }} />}
+      {card?.toolbar && <div style={{ height: TABLE_TOOLBAR_PX }} />}
+      {card && <div style={{ height: card.bodyHeight }} />}
     </div>
   );
 }
@@ -53,7 +73,7 @@ export function Cell({
   onSeen,
   whole,
   keepTogether,
-  bodyHeight,
+  card,
   children,
 }: {
   holdKey: string;
@@ -65,8 +85,8 @@ export function Cell({
   /** Mounted whether seen or not. */
   whole: boolean;
   keepTogether: boolean;
-  /** The height of the replica's body where it is known before mounting; else a fixed placeholder. */
-  bodyHeight: number | undefined;
+  /** The replica's card where its height is known before mounting; else a fixed placeholder. */
+  card: ReplicaCard | undefined;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -99,7 +119,7 @@ export function Cell({
       {...(keepTogether ? { [ATTR.break]: "avoid" } : {})}
       style={{ minWidth: 0 }}
     >
-      {mounted ? children : <Placeholder title={title} bodyHeight={bodyHeight} />}
+      {mounted ? children : <Placeholder title={title} card={card} />}
     </div>
   );
 }

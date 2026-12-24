@@ -31,6 +31,7 @@ import {
 import { csvFileName, toCsv, type CsvFile } from "./csv.ts";
 import { useSlideTableData } from "./slide-table.tsx";
 import { useReplica } from "../../renderer/replica.tsx";
+import { offersCsv } from "../../slides/table-columns.ts";
 
 const BUTTON =
   "ds:inline-flex ds:min-w-[44px] ds:cursor-pointer ds:appearance-none ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:py-0 ds:text-sm ds:text-(color:--ds-fg) ds:[font-family:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:aria-disabled:cursor-not-allowed ds:aria-disabled:opacity-50 ds:aria-disabled:hover:bg-(--ds-card)";
@@ -407,8 +408,7 @@ export function TableToolbar({
 }) {
   // Not `useRenderContext()`: without a renderer there is simply no export.
   const context = useContext(RenderContext);
-  // The developer turns export on (`csvExport`); a document can only turn it off.
-  if (context?.csvExport !== true || block.props?.csv === false) return null;
+  if (!context || !offersCsv(context.csvExport, block, columns)) return null;
   const source = block.dataset === undefined ? undefined : context.document.datasets[block.dataset];
   // Before the check for paper: a `url` export that waits for its rows outlives the print snapshot.
   // (A slide table has no button until its rows are there; `SlideExport` draws it then.)

@@ -72,7 +72,7 @@ export function Fallback({
         {onRetry !== undefined && (
           <button
             type="button"
-            aria-label={retryName(retryTitle ?? title, { retryBlock })}
+            aria-label={retryName(retryTitle ?? title, { retry, retryBlock })}
             onClick={onRetry}
             className="ds:mt-2 ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:cursor-pointer ds:items-center ds:justify-center ds:self-start ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-4 ds:text-(color:--ds-fg) ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring)"
           >

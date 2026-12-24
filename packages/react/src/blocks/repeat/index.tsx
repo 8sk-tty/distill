@@ -49,6 +49,8 @@ import { ChartColorProbe } from "../chart/color-probe.tsx";
 import { scrollerMaxHeightPx } from "../table/constants.ts";
 import { printWidthPx } from "../table/logic.ts";
 import { Cell } from "./cell.tsx";
+import { displayedColumns } from "../table/logic.ts";
+import { offersCsv } from "../../slides/table-columns.ts";
 
 /** The height of a chart in a replica, on screen and in print (not on slides). */
 const REPLICA_CHART_HEIGHT = 200;
@@ -220,10 +222,25 @@ export function Repeat({
   // The note belongs to the whole repeat: of several ranges only the last one says it.
   const last = !range || range[1] >= expansion.replicas.length;
   const seenAt = [...seen];
-  // A table replica of a `ref` dataset loads on its own, to the height the table is drawn at.
-  const bodyHeight =
-    block.props.template.type === "table" && dataset!.type === "ref"
-      ? scrollerMaxHeightPx(ctx.density)
+  // A table replica of a `ref` dataset loads on its own: its placeholder is as tall as the card the
+  // table is drawn in.
+  const { template } = block.props;
+  const card =
+    template.type === "table" && dataset!.type === "ref"
+      ? {
+          description: template.description,
+          toolbar: offersCsv(
+            ctx.csvExport,
+            template,
+            displayedColumns(
+              template.props?.columns,
+              dataset!.columns,
+              template.props?.sparklines,
+              dataset!.columns,
+            ),
+          ),
+          bodyHeight: scrollerMaxHeightPx(ctx.density),
+        }
       : undefined;
   const cells = replicas.map((replica) => {
     const heading = ctx.formatters.cell(replica.value, column);
@@ -237,7 +254,7 @@ export function Repeat({
         onSeen={onSeen}
         whole={printing || slides}
         keepTogether={printing}
-        bodyHeight={bodyHeight}
+        card={card}
       >
         <ReplicaProvider repeat={node} replica={replica} by={by} ids={ids} title={heading}>
           {(template) => renderReplica(template, replicaWidth)}

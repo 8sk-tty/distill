@@ -36,7 +36,7 @@ import { useBlockOverlay } from "./block-overlay.tsx";
 import { buildBlockProps } from "./block-props.ts";
 import { useRenderContext } from "./context.ts";
 import { useReplica } from "./replica.tsx";
-import { emptyText } from "../ui/empty-text.ts";
+import { emptyText, hasRows } from "../ui/empty-text.ts";
 import { datasetUnavailable, UrlAccessContext } from "./dataset-unavailable.ts";
 import { useChartFrame, useChartSupports } from "../blocks/chart/registry.ts";
 import { nodeFallback } from "./diagnostics.ts";
@@ -251,7 +251,7 @@ function DataFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) {
   const empty =
     b.dataset === undefined
       ? ctx.messages.empty
-      : emptyText(b, { document: ctx.document, state: ctx.state }, ctx.messages);
+      : emptyText(b, { document: ctx.document, state: ctx.state }, ctx.messages, hasRows(data));
   const messages = useMemo(
     () => (empty === ctx.messages.empty ? ctx.messages : { ...ctx.messages, empty }),
     [ctx.messages, empty],

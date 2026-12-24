@@ -32,6 +32,7 @@ import {
 } from "./conditional.ts";
 import { CARD_GAP_PX, CARD_PADDING_PX } from "./constants.ts";
 import { detailId, detailItems, DetailList } from "./detail.tsx";
+import { Drawn, type DrawnHeight } from "./drawn-height.tsx";
 import { groupCellBlank, type EntryList, type GroupBySpec } from "./display-rows.ts";
 import { groupText } from "./group.tsx";
 import { useDisplayModel, type DetailState } from "./model.ts";
@@ -82,6 +83,8 @@ export interface CardViewProps {
   resetKey: string;
   /** The table's loading placeholder. */
   loading: ReactNode;
+  /** Measures a `ref` table's drawn cards: a later load keeps their height. */
+  drawn?: DrawnHeight;
   /** `block.props.totalRow` as written. */
   totalRow?: TotalRowSpec | undefined;
   /** The block's dataset id: the total and the subtotals are hidden while a filter changes its rows. */
@@ -178,7 +181,8 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
   let body;
-  if (state === "loading" || waiting) body = loading;
+  const busy = state === "loading" || waiting;
+  if (busy) body = loading;
   else if (state === "error")
     body = (
       <ErrorSlot retry={data.retry}>
@@ -218,7 +222,7 @@ function RefCards(view: Omit<CardViewProps, "data"> & { data: RefDatasetState })
     );
   return (
     <CardRoot {...view} next={waiting ? undefined : decideSettle(data, visibleRows)}>
-      {body}
+      {busy ? body : <Drawn drawn={view.drawn}>{body}</Drawn>}
     </CardRoot>
   );
 }

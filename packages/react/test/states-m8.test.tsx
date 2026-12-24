@@ -10,6 +10,7 @@ import type { DistillState } from "../src/types.ts";
 import { emptyText } from "../src/ui/empty-text.ts";
 import { Fallback } from "../src/ui/fallback.tsx";
 import { UiMessagesProvider } from "../src/ui/messages.ts";
+import { retryName } from "../src/ui/retry-name.ts";
 import { ref, render } from "./table-harness.tsx";
 
 const columns = [
@@ -101,6 +102,22 @@ describe("the text of an empty block", () => {
     expect(at("zz")).toBe("FILTERED");
     expect(at("")).toBe("EMPTY");
   });
+  test("a block that has rows but nothing to draw was not filtered to zero", () => {
+    const at = (block: object) =>
+      emptyText(block as never, { document, state: { filters: { q: "zz" } } }, messages, true);
+    expect(at(table("t", "sales"))).toBe("EMPTY");
+    expect(at(table("own", "sales", { emptyMessage: "No sales yet" }))).toBe("No sales yet");
+  });
+  test("a repeat is never filtered to zero: its replicas come from all rows", () => {
+    const repeat = {
+      id: "r",
+      type: "repeat",
+      dataset: "sales",
+      props: { by: "region", template: table("tpl", "sales") },
+    };
+    expect(text(repeat, { q: "zz" })).toBe("EMPTY");
+    expect(text({ ...repeat, emptyMessage: "No regions" }, { q: "zz" })).toBe("No regions");
+  });
   test("the block's emptyMessage wins, filtered or not", () => {
     const own = table("own", "sales", { emptyMessage: "No sales yet" });
     expect(text(own)).toBe("No sales yet");
@@ -133,6 +150,38 @@ describe("empty blocks in the renderer", () => {
       expect(out).not.toContain("No data");
     });
   }
+  test("a pie of zeros with rows under a filter: the plain text, not the filtered one", () => {
+    const out = renderToStaticMarkup(
+      <DistillRenderer
+        document={input([chart("c", "sales", { props: { ...chartProps, chartType: "pie" } })], {
+          sales: inline([{ region: "east", sales: 0 }]),
+        })}
+        defaultState={state("east")}
+      />,
+    );
+    expect(out).toContain(">No data<");
+    expect(out).not.toContain("No data matches the current filters");
+  });
+  test("repeat over no rows under a filter: the plain text", () => {
+    const out = renderToStaticMarkup(
+      <DistillRenderer
+        document={input(
+          [
+            {
+              id: "r",
+              type: "repeat",
+              dataset: "sales",
+              props: { by: "region", template: table("tpl", "sales") },
+            },
+          ],
+          { sales: inline([]) },
+        )}
+        defaultState={state("zz")}
+      />,
+    );
+    expect(out).toContain(">No data<");
+    expect(out).not.toContain("No data matches the current filters");
+  });
   test("repeat over no rows: emptyMessage", () => {
     const out = html(
       [
@@ -209,6 +258,27 @@ describe("a failed block", () => {
       expect(out).not.toContain('role="alert"');
       expect(out).toContain('aria-label="Retry Revenue"');
     }
+  });
+  test("the name contains the visible text, whatever the case, or is left to the button", () => {
+    expect(retryName("Orders", { retry: "Retry", retryBlock: "Retry {title}" })).toBe(
+      "Retry Orders",
+    );
+    expect(retryName("Orders", { retry: "Retry", retryBlock: "{title}: retry" })).toBe(
+      "Orders: retry",
+    );
+    expect(
+      retryName("Orders", { retry: "Try again", retryBlock: "Retry {title}" }),
+    ).toBeUndefined();
+  });
+  test("fallback frame: an overridden retry text stays the name", () => {
+    const messages = { retry: "Try again", retryBlock: "Retry {title}" };
+    const fallback = renderToStaticMarkup(
+      <UiMessagesProvider value={messages}>
+        <Fallback kind="data-error" message="m" retryTitle="Revenue" onRetry={() => {}} />
+      </UiMessagesProvider>,
+    );
+    expect(fallback).toContain(">Try again</button>");
+    expect(fallback).not.toContain("aria-label");
   });
   test("fallback frame without a title: no aria-label on the button", () => {
     const out = renderToStaticMarkup(<Fallback kind="data-error" message="m" onRetry={() => {}} />);

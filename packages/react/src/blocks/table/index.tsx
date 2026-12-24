@@ -46,6 +46,7 @@ import { RetryHandoffContext, TableRoot, type RetryHandoff } from "./settle.tsx"
 import { sparklineOf } from "./sparkline/column.ts";
 import { CardView } from "./cards.tsx";
 import { TableToolbar } from "./toolbar.tsx";
+import { useDrawnHeight, type DrawnHeight } from "./drawn-height.tsx";
 import { useReplica } from "../../renderer/replica.tsx";
 import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
 
@@ -69,6 +70,8 @@ interface ViewProps {
   /** Row density of the block environment (print copies always get comfortable). */
   density?: "comfortable" | "compact";
   reportSettled(status: SettleStatus): void;
+  /** The height of the drawn body, kept while a `ref` table loads again. */
+  drawn?: DrawnHeight;
 }
 
 type SlotProps = ViewProps & { data: DatasetState | undefined };
@@ -114,7 +117,15 @@ export function TableCardViewSlot({ data, ...view }: SlotProps): ReactNode {
       width={view.width}
       reportSettled={view.reportSettled}
       resetKey={resetKeyOf(view, data)}
-      loading={<Loading title={view.block.title} messages={view.messages} density={view.density} />}
+      loading={
+        <Loading
+          title={view.block.title}
+          messages={view.messages}
+          density={view.density}
+          drawnHeight={view.drawn?.height}
+        />
+      }
+      drawn={view.drawn}
       totalRow={view.block.props?.totalRow}
       dataset={view.block.dataset}
       {...rowFeatures(view)}
@@ -205,6 +216,7 @@ export function Table({
     block.props?.sparklines,
     allColumns ?? data?.columns,
   );
+  const drawn = useDrawnHeight();
   const rowCount = useKnownRowCount(block.dataset, data);
   const tableView = tableViewOf(data, tier, target, block.props?.mobile, rowCount, columns.length);
   const view: ViewProps = {
@@ -222,6 +234,7 @@ export function Table({
     width,
     density: env.density,
     reportSettled,
+    drawn,
   };
   let content;
   if (data === undefined) {
@@ -279,14 +292,18 @@ function Loading({
   title,
   messages,
   density = "comfortable",
+  drawnHeight,
 }: {
   title: string | undefined;
   messages: Messages;
   density?: "comfortable" | "compact" | undefined;
+  /** What the body measured when it was last drawn: a later load keeps it. */
+  drawnHeight?: number | undefined;
 }) {
   // A replica loads beside others: it takes the drawn height, so that nothing moves (S21).
   const inReplica = useReplica() !== undefined;
-  const height = inReplica ? scrollerMaxHeightPx(density) : skeletonHeightPx(density);
+  const first = inReplica ? scrollerMaxHeightPx(density) : skeletonHeightPx(density);
+  const height = drawnHeight ?? first;
   return (
     <LoadingSlot>
       <LoadingStatus title={title} messages={messages} height={height} />
@@ -445,9 +462,17 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
   const state = displayState(data);
   const waiting =
     state === "table" && awaitsScrollElement(tier, scrollElement, "ref", source.total);
+  const loading = state === "loading" || waiting;
   let body;
-  if (state === "loading" || waiting)
-    body = <Loading title={view.block.title} messages={messages} density={view.density} />;
+  if (loading)
+    body = (
+      <Loading
+        title={view.block.title}
+        messages={messages}
+        density={view.density}
+        drawnHeight={view.drawn?.height}
+      />
+    );
   else if (state === "error")
     body = (
       <ErrorSlot retry={data.retry}>
@@ -498,6 +523,8 @@ function RefView(view: ViewProps & { data: RefDatasetState }) {
       width={width}
       reportSettled={reportSettled}
       messages={messages}
+      // The skeleton is never measured: it would be taken as drawn.
+      bodyRef={loading ? undefined : view.drawn?.ref}
     >
       {body}
     </TableRoot>

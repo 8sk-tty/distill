@@ -15,6 +15,7 @@ import {
   repeatPartHeight,
   rowHeight,
   splittable,
+  tableBodyHeight,
   tableParts,
   type Context,
   type RepeatLayout,
@@ -129,7 +130,7 @@ export class Pager {
     const footer = parts.footer + below;
     const headingHeight = headingsHeight(headings, this.ctx);
     const count = facts.rows;
-    const whole = chrome + Math.max(count, 1) * ROW_HEIGHT_PX + footer;
+    const whole = chrome + tableBodyHeight(facts, count, cell.width) + footer;
     if (headingHeight + whole > this.space(gap) && this.current.used > 0) {
       const fitsAlone = headingHeight + whole <= CONTENT_HEIGHT_PX;
       const first = Math.floor((this.space(gap) - headingHeight - chrome) / ROW_HEIGHT_PX);
@@ -142,7 +143,7 @@ export class Pager {
       const left = count - start;
       const space = this.space(gap) - above;
       let take = left;
-      let last = chrome + Math.max(left, 1) * ROW_HEIGHT_PX + footer <= space;
+      let last = chrome + tableBodyHeight(facts, left, cell.width) + footer <= space;
       let overflow = false;
       if (!last) {
         take = Math.min(Math.floor((space - chrome) / ROW_HEIGHT_PX), left);
@@ -158,7 +159,7 @@ export class Pager {
         last = take >= left;
         if (last) overflow = true;
       }
-      const height = chrome + Math.max(take, 1) * ROW_HEIGHT_PX + (last ? parts.footer : 0);
+      const height = chrome + tableBodyHeight(facts, take, cell.width) + (last ? parts.footer : 0);
       this.put(
         [
           {
