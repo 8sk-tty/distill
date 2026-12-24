@@ -1,7 +1,14 @@
 // Virtual rows: which indexes to draw, for both scroll paths (the block's own inner scroller, or the
 // host's `scrollElement`), asking the data layer for them, and keeping the focus in the list when the focused
-// entry is unmounted. No markup here.
-import { useVirtualizer, type Range, type Virtualizer } from "@tanstack/react-virtual";
+// entry is unmounted; and keeping the position when the row height changes (the host's `scrollElement` is
+// moved by `reading-place.tsx`). No markup here.
+import {
+  useVirtualizer,
+  type Range,
+  type Virtualizer,
+  measureElement,
+  observeElementRect,
+} from "@tanstack/react-virtual";
 import {
   Component,
   useEffect,
@@ -15,6 +22,7 @@ import {
 import { OVERSCAN_ROWS } from "../../internal/constants.ts";
 import type { EntryList } from "./display-rows.ts";
 import { extractRowIndexes, requestRangeFor, requestRows } from "./logic.ts";
+import { restorePlace } from "./reading-place.tsx";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -60,6 +68,80 @@ function useEntryFunctions(list: EntryList, rowHeight: number, headingHeight: nu
   );
 }
 
+type Virtual = Virtualizer<HTMLElement, Element>;
+
+/** A place in the list: an entry, and how far into it (0 to 1). */
+interface Spot {
+  index: number;
+  into: number;
+}
+
+/** The place at `line`, in the virtualizer's coordinates. */
+function spotAt(virtualizer: Virtual, line: number): Spot | undefined {
+  const item = virtualizer.getVirtualItemForOffset(line);
+  return item && { index: item.index, into: (line - item.start) / item.size };
+}
+
+/** Where `spot` is now, in the virtualizer's coordinates; `undefined` when a shorter list lost it. */
+function lineOf(virtualizer: Virtual, spot: Spot): number | undefined {
+  virtualizer.getTotalSize(); // brings the measurements up to date
+  const item = virtualizer.measurementsCache[spot.index];
+  if (!item) return undefined;
+  return item.start + Math.min(Math.round(spot.into * item.size), item.size - 1);
+}
+
+/** Writes the kept position to the real scroll element; `false` when it cannot yet (hidden). */
+type Write = () => boolean;
+/** Puts the virtualizer, which now has the new row height, where its rows are to be drawn. */
+type Place = (virtualizer: Virtual) => Write;
+
+/**
+ * Keeps the position when the row height changes (m8.md 3.7). `capture` runs in the render that brings
+ * a new height, while the virtualizer still holds the old measurements. The place is applied to the
+ * virtualizer before the rows are chosen, so that the same rows are drawn (no other range is asked for,
+ * an open detail and the focused row stay), and to the scroll element after the commit.
+ */
+function useKeptPosition(
+  rowHeight: number,
+  capture: ((virtualizer: Virtual, previous: number) => Place | undefined) | undefined,
+): { keep: (virtualizer: Virtual) => void; retry: () => void } {
+  const held = useRef<Virtual | null>(null);
+  const drawn = useRef(rowHeight);
+  const pending = useRef<Place | undefined>(undefined);
+  const write = useRef<Write | undefined>(undefined);
+  if (rowHeight !== drawn.current) {
+    if (held.current) pending.current = capture?.(held.current, drawn.current);
+    drawn.current = rowHeight;
+  }
+  const [retry] = useState(() => () => {
+    if (write.current?.()) pending.current = undefined;
+  });
+  useIsoLayoutEffect(retry);
+  const keep = (virtualizer: Virtual) => {
+    held.current = virtualizer;
+    write.current = pending.current?.(virtualizer);
+  };
+  return { keep, retry };
+}
+
+/** Whether `element` is drawn: not itself or inside something with `display: none`. */
+const isShown = (element: Element | null | undefined) =>
+  Boolean(element && element.getClientRects().length > 0);
+
+// While the host's scroll element is hidden, the rows stay drawn at their sizes, so that the browser
+// finds the list as long as it was and keeps the scroll position when the element is shown again.
+const observeShownRect: typeof observeElementRect = (instance, report) =>
+  observeElementRect(instance, (rect) => {
+    if (isShown(instance.scrollElement)) report(rect);
+  });
+const measureShownElement: typeof measureElement = (element, entry, instance) => {
+  const size = measureElement(element, entry, instance);
+  if (size > 0 || isShown(element)) return size;
+  const index = instance.indexFromElement(element);
+  const key = instance.options.getItemKey(index);
+  return instance.itemSizeCache.get(key) ?? instance.options.estimateSize(index);
+};
+
 function windowOf(virtualizer: Virtualizer<HTMLElement, Element>, margin: number): VirtualWindow {
   const items = virtualizer.getVirtualItems();
   const first = items[0];
@@ -83,6 +165,8 @@ export function useInnerScrollRows(options: {
   scrollMargin: number;
   /** Viewport height assumed before the scroller is measured. */
   initialHeight: number;
+  /** Keep the row under the sticky header when `rowHeight` changes (the screen table). */
+  keepPosition?: boolean;
 }): VirtualWindow {
   const {
     list,
@@ -91,8 +175,38 @@ export function useInnerScrollRows(options: {
     scrollerRef,
     scrollMargin,
     initialHeight,
+    keepPosition,
   } = options;
   const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
+  const { keep } = useKeptPosition(
+    rowHeight,
+    keepPosition
+      ? (old, previous) => {
+          const rect = old.scrollRect;
+          const spot = spotAt(old, (old.scrollOffset ?? 0) + scrollMargin);
+          if (!spot) return undefined;
+          return (next) => {
+            const line = lineOf(next, spot);
+            // Gone with a shorter list: the browser ends where the list ends, as without a new height.
+            if (line === undefined) return () => true;
+            const target = line - scrollMargin;
+            next.scrollOffset = target;
+            // The region holds as many rows as before: assume its new height until it is measured.
+            if (rect && rect.height > scrollMargin) {
+              const body = ((rect.height - scrollMargin) * rowHeight) / previous;
+              next.scrollRect = { width: rect.width, height: scrollMargin + body };
+            }
+            return () => {
+              const element = scrollerRef.current;
+              if (!element || element.clientHeight === 0) return false;
+              element.scrollTop = target;
+              next.scrollOffset = element.scrollTop;
+              return true;
+            };
+          };
+        }
+      : undefined,
+  );
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: list.count,
@@ -104,6 +218,7 @@ export function useInnerScrollRows(options: {
     scrollMargin,
     initialRect: { width: 0, height: initialHeight },
   });
+  keep(virtualizer);
   return windowOf(virtualizer, scrollMargin);
 }
 
@@ -118,7 +233,8 @@ function useScrollMargin(
   useIsoLayoutEffect(() => {
     measureRef.current = () => {
       const body = bodyRef.current;
-      if (!body) return;
+      // Hidden, everything measures 0: the last margin stays.
+      if (!body || body.getClientRects().length === 0) return;
       const top = body.getBoundingClientRect().top;
       const next =
         top -
@@ -156,10 +272,61 @@ export function useHostScrollRows(options: {
   scrollElement: HTMLElement;
   /** The element that holds row 0. */
   bodyRef: { current: HTMLElement | null };
+  /** Keep the first visible row when `rowHeight` changes (the screen table). */
+  keepPosition?: boolean;
 }): VirtualWindow {
   const { list, rowHeight, headingHeight = rowHeight, scrollElement, bodyRef } = options;
+  const { keepPosition } = options;
   const scrollMargin = useScrollMargin(bodyRef, scrollElement);
   const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
+  // Here only the rows to draw are chosen; `reading-place.tsx` moves the scroll element. The distance
+  // into this table is measured in the DOM: `scrollMargin` is stale while a table above changes too.
+  const { keep, retry } = useKeptPosition(
+    rowHeight,
+    keepPosition
+      ? (old) => {
+          const body = bodyRef.current;
+          if (!body) return undefined;
+          const margin = old.options.scrollMargin;
+          const total = old.getTotalSize();
+          // Hidden, nothing can be measured: the virtualizer still has the last scroll position.
+          const hidden = body.getClientRects().length === 0;
+          // How far above the top of the scroll element row 0 is.
+          const above = hidden
+            ? (old.scrollOffset ?? 0) - margin
+            : scrollElement.getBoundingClientRect().top +
+              scrollElement.clientTop -
+              body.getBoundingClientRect().top;
+          const spot = above > 0 && above < total ? spotAt(old, margin + above) : undefined;
+          // Hidden, only the table being read has a place of its own to keep.
+          if (hidden && !spot) return undefined;
+          return (next) => {
+            const line = spot && lineOf(next, spot);
+            // How far this table's rows move what is being read.
+            let shift: number | undefined;
+            if (line !== undefined) shift = line - margin - above;
+            else if (!spot && above >= total) shift = next.getTotalSize() - total;
+            if (shift !== undefined && !hidden) next.scrollOffset = scrollElement.scrollTop + shift;
+            else if (line !== undefined) next.scrollOffset = line;
+            return () => {
+              if (hidden) {
+                if (body.getClientRects().length === 0) return false;
+                // At 0 the browser has reset the scroll itself: leave that alone.
+                if (line !== undefined && scrollElement.scrollTop > 0) {
+                  const now =
+                    scrollElement.getBoundingClientRect().top +
+                    scrollElement.clientTop -
+                    body.getBoundingClientRect().top;
+                  scrollElement.scrollTop += line - margin - now;
+                }
+              } else restorePlace(scrollElement);
+              next.scrollOffset = scrollElement.scrollTop;
+              return true;
+            };
+          };
+        }
+      : undefined,
+  );
   // oxlint-disable-next-line react/incompatible-library -- TanStack Virtual returns functions that cannot be memoized; React Compiler is not used here
   const virtualizer = useVirtualizer({
     count: list.count,
@@ -169,7 +336,18 @@ export function useHostScrollRows(options: {
     overscan: OVERSCAN_ROWS,
     rangeExtractor,
     scrollMargin,
+    observeElementRect: observeShownRect,
+    measureElement: measureShownElement,
   });
+  keep(virtualizer);
+  // Shown again, nothing else need render: a place kept while hidden is written from here.
+  useIsoLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(retry);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [bodyRef, retry]);
   return windowOf(virtualizer, scrollMargin);
 }
 
@@ -206,6 +384,8 @@ interface FocusHandOverProps {
   within: RefObject<HTMLElement | null>;
   /** `onBlockClick` is given: rows and cards are focusable. */
   enabled: boolean;
+  /** The row height, where it can change: the focus is then handed over also without `onBlockClick`. */
+  rowHeight?: number;
   children: ReactNode;
 }
 
@@ -217,9 +397,10 @@ interface FocusHandOverProps {
  * A class, because only `getSnapshotBeforeUpdate` sees the focus before the removal.
  */
 export class FocusHandOver extends Component<FocusHandOverProps> {
-  override getSnapshotBeforeUpdate(): Element | null {
+  override getSnapshotBeforeUpdate(previous: FocusHandOverProps): Element | null {
+    const resized = previous.rowHeight !== this.props.rowHeight;
     const list = this.props.within.current;
-    if (!this.props.enabled || !list) return null;
+    if (!(this.props.enabled || resized) || !list) return null;
     const active = (list.getRootNode() as Document | ShadowRoot).activeElement;
     return list.contains(active) ? active : null;
   }

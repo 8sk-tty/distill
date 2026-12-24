@@ -8,6 +8,9 @@
  * (server, old host) every replica is mounted, and hydration keeps that. A browser does not run the
  * observer in a hidden document, so ready does not wait for its answer there.
  */
+import { scrollerMaxHeightPx } from "../table/constants.ts";
+import { KeepReading } from "../table/reading-place.tsx";
+import { useRowHeightProbe } from "../table/row-height.tsx";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBlockHeadingLevel } from "../../containers/section-heading.ts";
 import { ATTR } from "../../internal/contracts.ts";
@@ -29,7 +32,10 @@ export interface ReplicaCard {
   description: string | undefined;
   /** A CSV button over the rows. */
   toolbar: boolean;
-  bodyHeight: number;
+  /** The density's row height: the body is sized from it unless `--distill-row-height` is set. */
+  rowHeight: number;
+  /** `pagedBy`: a change of that height must not move what is being read. */
+  scroller: HTMLElement | undefined;
   /** The source and footnote lines the frame draws under the card, or null. */
   notes: ReactNode;
 }
@@ -42,6 +48,7 @@ export interface ReplicaCard {
 function Placeholder({ title, card }: { title: string; card: ReplicaCard | undefined }) {
   const Heading = `h${useBlockHeadingLevel()}` as const;
   const description = card?.description?.trim() ? card.description : undefined;
+  const { height, atMount, probe } = useRowHeightProbe();
   const heading = title.trim() !== "" && (
     <Heading className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold">
       {title}
@@ -62,7 +69,15 @@ function Placeholder({ title, card }: { title: string; card: ReplicaCard | undef
         </div>
       )}
       {card?.toolbar && <div style={{ height: TABLE_TOOLBAR_PX }} />}
-      {card && <div style={{ height: card.bodyHeight }} />}
+      {card && (
+        <KeepReading
+          rowHeight={height ?? card.rowHeight}
+          atMount={atMount}
+          scroller={card.scroller}
+        >
+          <div style={{ height: scrollerMaxHeightPx(height ?? card.rowHeight) }}>{probe}</div>
+        </KeepReading>
+      )}
     </div>
   );
   if (!card?.notes) return box;
