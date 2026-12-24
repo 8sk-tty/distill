@@ -35,7 +35,7 @@ function boundColumns(filter: Filter, datasets: Datasets): BoundColumn[] {
 }
 
 /** Distinct values of the bound columns, in the order they first appear. */
-function valuesOf(columns: BoundColumn[]): string[] {
+function valuesOf(columns: BoundColumn[], stopAt = Infinity): string[] {
   const values = new Set<string>();
   for (const { field, type, rows } of columns) {
     if (type !== "string" && type !== "number") continue;
@@ -43,9 +43,20 @@ function valuesOf(columns: BoundColumn[]): string[] {
       const cell = Object.hasOwn(row, field) ? row[field] : undefined;
       if (cell === null || cell === undefined || !isCellValueValid(type, cell)) continue;
       values.add(String(cell));
+      if (values.size >= stopAt) return [...values];
     }
   }
   return [...values];
+}
+
+/**
+ * Whether a select offers more than `most` choices, written or read from the data. Stops at the
+ * first one too many.
+ */
+export function hasMoreChoicesThan(filter: Filter, datasets: Datasets, most: number): boolean {
+  if (filter.type !== "select" && filter.type !== "multi_select") return false;
+  if (filter.options?.length) return filter.options.length > most;
+  return valuesOf(boundColumns(filter, datasets), most + 1).length > most;
 }
 
 function withChoices(filter: Filter, datasets: Datasets): CheckedFilter {
