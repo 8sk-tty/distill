@@ -90,7 +90,8 @@
       font-size: 12px;
     }
 
-    /* The print tree inside the preview: the values base.css gives it under print. */
+    /* The print tree inside the preview: the colours base.css gives it under print (its spacing and type rules there
+       apply in every medium). */
     .ds-root [data-distill-preview-content] .ds-root[data-distill-target="print"] {
       width: auto;
       max-width: 186mm;
@@ -159,10 +160,6 @@
         "Apple Color Emoji",
         "Segoe UI Emoji"
       ) !important;
-      --ds-space-unit: 1mm;
-      --ds-card-padding: 3mm;
-      --ds-grid-gap: 4mm;
-      --ds-row-height: 36px;
     }
 
     .ds-root [data-distill-preview-content] [data-ds-card] {
@@ -170,11 +167,11 @@
     }
 
     .ds-root [data-distill-preview-content] [data-ds-card] > [data-ds-block-title] {
-      margin-bottom: 12px;
+      margin-bottom: calc(var(--ds-space-unit) * 3);
     }
 
     .ds-root [data-distill-preview-content] [data-ds-card] > :not([data-ds-block-title]) + * {
-      margin-top: 12px;
+      margin-top: calc(var(--ds-space-unit) * 3);
     }
   }
 

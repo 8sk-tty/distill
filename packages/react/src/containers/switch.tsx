@@ -1,6 +1,5 @@
 import { useId, useRef } from "react";
 import { ATTR, type ContainerComponentProps } from "../internal/contracts.ts";
-import { PAIR_GAP_PX } from "../internal/geometry.ts";
 import { useRenderContext } from "../renderer/context.ts";
 import { useBlockEnvironment } from "../renderer/environment.ts";
 import { Select, Tabs, choicePanelId, choiceTabId } from "../ui/index.tsx";
@@ -98,7 +97,7 @@ export function Switch({ block, childNodes, renderChild }: ContainerComponentPro
       style={{
         display: "flex",
         flexDirection: "column",
-        gap: isStatic && plan.top === "none" ? PAIR_GAP_PX : 12,
+        gap: isStatic && plan.top === "none" ? "var(--ds-grid-gap)" : 12,
         minWidth: 0,
       }}
     >

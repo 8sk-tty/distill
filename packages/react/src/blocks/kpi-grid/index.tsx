@@ -70,10 +70,10 @@ function KpiCard({
   return (
     <li
       {...activate}
-      className={`ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-3 ds:py-2.5 ${activate ? ACTIVATABLE : ""}`.trimEnd()}
+      className={`ds:min-w-0 ds:break-inside-avoid ds:rounded-lg ds:border ds:border-solid ds:border-border ds:px-[calc(var(--ds-card-padding)*0.75)] ds:py-[calc(var(--ds-card-padding)*0.625)] ${activate ? ACTIVATABLE : ""}`.trimEnd()}
     >
       <span className="ds:block ds:text-xs ds:text-muted-fg ds:wrap-anywhere">{item.label}</span>
-      <span className="ds:block ds:text-xl ds:leading-tight ds:font-semibold ds:[font-variant-numeric:tabular-nums] ds:wrap-anywhere">
+      <span className="ds:block ds:text-(length:--ds-kpi-value-size) ds:leading-tight ds:font-semibold ds:[font-variant-numeric:tabular-nums] ds:wrap-anywhere">
         <Bdi>{format.number(item.value, item.format)}</Bdi>
       </span>
       {comparisons.map((picked, i) => {
@@ -166,7 +166,7 @@ function Frameless({
       aria-labelledby={hasTitle && !customHeader ? titleId : undefined}
       aria-label={hasTitle && customHeader ? title : undefined}
       data-ds-card=""
-      className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3"
+      className="ds:flex ds:min-w-0 ds:flex-col ds:gap-[calc(var(--ds-space-unit)*3)]"
     >
       {(hasTitle || hasDescription) && (
         <HeaderSlot>
@@ -174,7 +174,7 @@ function Frameless({
             {hasTitle && (
               <Heading
                 id={titleId}
-                className="ds:m-0 ds:text-base ds:leading-snug ds:font-semibold"
+                className="ds:m-0 ds:text-(length:--ds-h4-size) ds:leading-[var(--ds-heading-line-height,1.375)] ds:font-semibold"
               >
                 {title}
               </Heading>
@@ -243,7 +243,7 @@ export function KpiGrid({
             // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- markup is frozen: `role="list"` keeps list semantics where `list-style: none` removes them (Safari / VoiceOver)
             role="list"
             data-distill-settled={status}
-            className={`ds:m-0 ds:grid ds:list-none ds:gap-2 ds:p-0 ${columns}`}
+            className={`ds:m-0 ds:grid ds:list-none ds:gap-(--ds-kpi-gap) ds:p-0 ${columns}`}
           >
             {items.map((item, i) => (
               <KpiCard
