@@ -23,7 +23,7 @@ import {
   TableElement,
   textColumnsCanWrap,
 } from "./parts.tsx";
-import { fitColumns, strongRows, valueWidthsPx } from "./fit-columns.ts";
+import { fitColumns, strongRows, valueWidthsPx, wrapWidthsPx } from "./fit-columns.ts";
 import { CONTENT_WIDTH_PX } from "../../internal/geometry.ts";
 import { TotalBody, type TotalRowSpec, useShownTotalRow } from "./total.tsx";
 import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
@@ -112,6 +112,7 @@ export function PrintTable({
   const fit = fitColumns({
     columns,
     valueWidths: valueWidthsPx(columns, data.rows, strongRows(entries, shownTotal), format),
+    wrapWidths: wrapWidthsPx(columns, data.rows, strongRows(entries, shownTotal), format),
     availableWidth: width,
     a4: true,
   });

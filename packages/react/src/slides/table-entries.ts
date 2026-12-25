@@ -26,5 +26,6 @@ export function slideTableFacts(
   // An omitted count of unknown size still takes the line that says so.
   const unknown = omittedUnknownOf(data as DatasetState);
   const omitted = unknown ? Math.max(data.omitted, 1) : data.omitted;
-  return { rows: entries.length, omitted, filtered };
+  const headings = entries.flatMap((entry, i) => (entry.kind === "heading" ? [i] : []));
+  return { rows: entries.length, omitted, filtered, ...(headings.length ? { headings } : {}) };
 }

@@ -54,7 +54,6 @@ describe("fitColumns", () => {
     for (const [i, column] of columns.entries())
       if (column.type !== "string")
         expect(result.widths[i]!).toBeGreaterThanOrEqual((widthsOf(columns)[i]! * 12) / 14 + 8);
-    expect(fit(columns, false)).toBeUndefined();
   });
 
   test("gives up when even tight cells cannot hold the values", () => {
@@ -66,6 +65,106 @@ describe("fitColumns", () => {
     const columns = [...table(6), spark];
     const result = fit(columns, true, 800)!;
     expect(result.cols.at(-1)).toBe(result.widths.at(-1)!);
+  });
+});
+
+const LONG = "Average revenue per active customer";
+const labelled = (columns: Column[], label = LONG) =>
+  columns.map((c) => (c.type === "number" ? { ...c, label } : c));
+/** Every number and date column holds its value in one line (at the tight scale when tight). */
+const expectWhole = (result: ReturnType<typeof fitColumns>, columns: readonly Column[]) => {
+  expect(result).toBeDefined();
+  const [scale, padding] = result!.tight ? [12 / 14, 8] : [1, 24];
+  for (const [i, column] of columns.entries())
+    if (column.type === "number")
+      expect(result!.widths[i]!).toBeGreaterThanOrEqual(widthsOf(columns)[i]! * scale + padding);
+};
+
+describe("fitColumns: what is given up for the values", () => {
+  for (const a4 of [true, false]) {
+    test(`lets long headers go before the values (${a4 ? "A4" : "slide"})`, () => {
+      const columns = labelled(table(6));
+      const result = fit(columns, a4);
+      expectWhole(result, columns);
+      expect(result!.tight).toBe(false);
+    });
+
+    test(`changes nothing for a table that needs no fit (${a4 ? "A4" : "slide"})`, () => {
+      expect(fit(labelled(table(4)), a4)).toBeUndefined();
+    });
+
+    test(`never exceeds the available width (${a4 ? "A4" : "slide"})`, () => {
+      for (let count = 3; count <= 20; count++)
+        for (const columns of [table(count), labelled(table(count))])
+          for (const width of [300, PAGE, 1168]) {
+            const result = fitColumns({
+              columns,
+              valueWidths: widthsOf(columns),
+              availableWidth: width,
+              leadWidth: 200,
+              a4,
+            });
+            const sum = result?.widths.reduce((total, w) => total + w, 0) ?? 0;
+            expect(sum).toBeLessThanOrEqual(width + 1e-6);
+          }
+    });
+  }
+
+  test("keeps a wrapped header whole on A4", () => {
+    const columns = labelled(table(6));
+    const result = fit(columns)!;
+    // The rule of `headerMayBeCut` (parts.tsx): 8px a character, five lines.
+    for (const [i, column] of columns.entries())
+      if (column.type === "number")
+        expect(LONG.length * 8).toBeLessThanOrEqual(5 * (result.widths[i]! - 24));
+  });
+
+  test("keeps a short header whole where only a long one has to give way", () => {
+    const columns = [text("t"), ...amounts(2)];
+    columns[1] = { ...columns[1]!, label: `${LONG} ${LONG}` };
+    columns[2] = { ...columns[2]!, label: "Conversion" };
+    const result = fitColumns({
+      columns,
+      valueWidths: [0, 260, 30],
+      availableWidth: 500,
+      a4: false,
+    })!;
+    expect(result.widths[2]!).toBeGreaterThanOrEqual(textWidthPx("Conversion") + 24);
+  });
+
+  test("tightens with wrapped headers on A4", () => {
+    const columns = labelled(table(7));
+    const result = fit(columns);
+    expectWhole(result, columns);
+    expect(result!.tight).toBe(true);
+  });
+
+  test("lets a datetime wrap on A4 before an amount is cut", () => {
+    const at: Column = { key: "at", type: "datetime" };
+    const columns = [text("t"), at, ...amounts(4)];
+    const whole = textWidthPx("Dec 28, 2026, 11:45 PM");
+    const valueWidths = columns.map((c) =>
+      c.type === "number" ? textWidthPx(AMOUNT) : c === at ? whole : 0,
+    );
+    const wrapWidths = columns.map((c) => (c === at ? textWidthPx("2026,") : 0));
+    const result = fitColumns({ columns, valueWidths, wrapWidths, availableWidth: PAGE, a4: true });
+    expectWhole(result, columns);
+    expect(result!.widths[1]!).toBeLessThan(whole);
+    expect(result!.widths[1]!).toBeGreaterThanOrEqual(wrapWidths[1]!);
+  });
+
+  test("gives the first column the width of its total label or group names", () => {
+    const columns = amounts(5);
+    const valueWidths = [20, ...Array(4).fill(210)];
+    const input = { columns, valueWidths, availableWidth: 1168, a4: false };
+    expect(fitColumns({ ...input, leadWidth: 190 })!.widths[0]!).toBeGreaterThanOrEqual(190 + 24);
+  });
+
+  test("gives that label up before an amount", () => {
+    const columns = [...amounts(3), text("a"), text("b")];
+    const input = { columns, valueWidths: widthsOf(columns), availableWidth: 600, a4: false };
+    const result = fitColumns({ ...input, leadWidth: 400 });
+    expectWhole(result, columns);
   });
 });
 

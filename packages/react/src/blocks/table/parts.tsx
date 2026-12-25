@@ -146,9 +146,14 @@ const HEADER_LINES = 6;
  * 14px for a full-width character, 8px for a half-width one, and one line spare for how words break.
  */
 function headerMayBeCut(label: string, columnWidth: number): boolean {
+  return columnWidth < wrappedHeaderWidthPx(label);
+}
+
+/** The narrowest column that keeps a wrapped header label whole, px, by that estimate. */
+export function wrappedHeaderWidthPx(label: string): number {
   let width = 0;
   for (const char of label) width += char.codePointAt(0)! < 0x2e80 ? 8 : 14;
-  return width > (HEADER_LINES - 1) * (columnWidth - CELL_PADDING_PX);
+  return width / (HEADER_LINES - 1) + CELL_PADDING_PX;
 }
 
 /** The class of a print or slide table; a tight one (`fitColumns`) has 12 px text and narrow cells. */

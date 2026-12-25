@@ -14,6 +14,8 @@ export type SlideTemplate = "cover" | "hero" | "two-column" | "kpi-chart";
 export interface TableFacts {
   /** Rows drawn, display entries included (`groupBy` headings). */
   rows: number;
+  /** The indexes among `rows` that are group headings. */
+  headings?: readonly number[];
   /** Rows cut by `print.maxRows`; shown as 「他 N 件」 on the last slide. */
   omitted: number;
   /** A bound filter is on: the total row is hidden (D-5). */

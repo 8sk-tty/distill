@@ -8,8 +8,8 @@ import {
   fitReplicaTables,
   footersHeight,
   headingsHeight,
-  largestCap,
-  recordCap,
+  largestCaps,
+  recordCaps,
   itemsOf,
   controlsHeight,
   recordRows,
@@ -304,13 +304,12 @@ export class Pager {
     room: number,
   ): number | undefined {
     const probe = { ...this.ctx, replicaHeights: undefined };
-    const layoutAt = (replicaCap?: number) => repeatLayout(node, width, { ...probe, replicaCap })!;
-    const { replicas, columns } = layoutAt();
+    const layoutAt = (at: Partial<Context>) => repeatLayout(node, width, { ...probe, ...at })!;
+    const { replicas, columns } = layoutAt({});
     const row = replicas.slice(index * columns, (index + 1) * columns);
-    const cap = largestCap(row, this.ctx, (at) => layoutAt(at).rows[index]! <= room);
-    if (cap === undefined) return undefined;
-    recordCap(row, cap, this.ctx);
-    return layoutAt(cap).rows[index];
+    const caps = largestCaps(row, this.ctx, (at) => layoutAt(at).rows[index]! <= room);
+    if (!caps || !recordCaps(row, caps, this.ctx)) return undefined;
+    return layoutAt({ replicaCaps: caps }).rows[index];
   }
 
   /** A chart row alone on its slide reaches the bottom, less the space for its footers. */

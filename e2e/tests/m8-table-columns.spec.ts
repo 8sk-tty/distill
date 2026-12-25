@@ -1,6 +1,7 @@
 // A table that cannot be scrolled (print, slides; m8.md 3.10): where equal column widths would cut a number or a
 // date, those columns get the width they need. No number, date or header of theirs is cut.
 import { expect, test, type Page } from "@playwright/test";
+import { parsePdf } from "../fixtures/pdf.ts";
 import { e2eUrl } from "../fixtures/samples.ts";
 
 const DOC_PATH = "/e2e-fixtures/table-columns.json";
@@ -37,6 +38,10 @@ const row = (i: number) => ({
   neg: -1234567.89,
   pct: -12.3456,
   at: "2026-12-28T23:45:00Z",
+  city: "Town",
+  zone: "North",
+  area: "East",
+  team: "Blue",
 });
 const TOTAL = { values: { usd: 9876543.21, jpy: 9876543, neg: -9876543.21 } };
 
@@ -196,3 +201,61 @@ for (const route of ["screen", "direct", "button", "ctrl-p"] as const) {
     expect(table!.rowHeight).toBe(36);
   });
 }
+
+/** The amounts of `docOf`, whole, as the PDF prints them. */
+const AMOUNT = "1,234,567.89";
+const usd = (key: string, label: string) =>
+  amount(key, label, { style: "currency", currency: "USD" });
+
+/** The text of the printed PDF, lines joined, without spaces. */
+const pdfText = async (page: Page) =>
+  parsePdf(await page.pdf({ format: "A4", preferCSSPageSize: true, printBackground: true }))
+    .flatMap((p) => p.lines.map((l) => l.text))
+    .join("\n");
+
+/** Every amount of the rows is in the PDF text in full: 3 rows of each amount column. */
+async function expectAmountsInPdf(page: Page, amounts: number) {
+  const text = await pdfText(page);
+  expect(text.split(`$${AMOUNT}`).length - 1).toBe(3 * amounts);
+}
+
+const LONG_HEADER = "Average revenue per active customer";
+const LONG_HEADERS = [NAME, DUE, ...["a", "b", "c", "d"].map((k) => usd(k, LONG_HEADER))];
+
+for (const mode of ["report", "slides"]) {
+  test(`long headers give way to the amounts (${mode})`, async ({ page }) => {
+    const text = (key: string) => ({ key, label: "Place", type: "string" });
+    // On slides it takes ten columns for equal widths to cut an amount.
+    const columns =
+      mode === "slides"
+        ? [...LONG_HEADERS, ...["city", "zone", "area", "team"].map(text)]
+        : LONG_HEADERS;
+    await print(page, docOf("en-US", columns, {}), "direct", mode);
+    await expectAmountsInPdf(page, columns.filter((c) => c.type === "number").length);
+  });
+}
+
+const LABEL = "Grand total of all regions";
+const YEAR = { key: "due", label: "Due", type: "date", format: { dateStyle: "long" } };
+
+test("slides give the first column the width of its total label", async ({ page }) => {
+  const columns = [YEAR, NAME, ...["a", "b", "c", "d", "e", "f"].map((k) => usd(k, k))];
+  const doc = docOf("en-US", columns, { totalRow: { label: LABEL, values: { a: 1 } } });
+  const scope = await print(page, doc, "direct", "slides");
+  const label = page.locator(`${scope} th`, { hasText: LABEL });
+  await expect(label).toBeVisible();
+  expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await expectAmountsInPdf(page, 6);
+});
+
+test("print wraps long datetimes rather than cutting the amounts", async ({ page }) => {
+  const long = (key: string) => ({
+    key,
+    label: "At",
+    type: "datetime",
+    format: { dateStyle: "full", timeStyle: "long" },
+  });
+  const columns = [NAME, long("at"), ...["a", "b", "c", "d"].map((k) => usd(k, k))];
+  await print(page, docOf("en-US", columns, {}), "direct");
+  await expectAmountsInPdf(page, 4);
+});

@@ -776,3 +776,94 @@ test("a resolver table of a repeat says how many rows are left out", async ({ pa
   for (const table of await tables.all())
     await expect(table.getByText(/^[\d,]+ more rows$/)).toBeInViewport({ ratio: 0.99 });
 });
+
+/** `rows` rows for each of `stores`. */
+const salesOf = (
+  stores: readonly string[],
+  rows: number,
+  extra: (i: number, s: string) => object,
+) =>
+  stores.flatMap((store) =>
+    Array.from({ length: rows }, (_, i) => ({
+      store,
+      month: `Row ${i + 1}`,
+      sales: i,
+      ...extra(i, store),
+    })),
+  );
+
+/** What each replica table draws: its data rows, its last row and its omitted line. */
+const readKeptRows = (page: Page) =>
+  page.locator(`${SLIDE} [data-distill-block^="long#"]`).evaluateAll((frames) =>
+    frames.map((frame) => {
+      const rows = [...frame.querySelectorAll("tbody tr")];
+      const line = [...frame.querySelectorAll("*")].find(
+        (el) => el.children.length === 0 && /^[\d,]+ more rows$/.test(el.textContent ?? ""),
+      );
+      let body = frame.parentElement!;
+      while (getComputedStyle(body).overflow !== "hidden" || !body.style.height)
+        body = body.parentElement!;
+      return {
+        data: rows.filter((r) => !r.hasAttribute("data-distill-group-heading")).length,
+        endsWithHeading: rows.at(-1)!.hasAttribute("data-distill-group-heading"),
+        omitted: Number(/\d+/.exec(line?.textContent ?? "")?.[0] ?? 0),
+        linePast: line
+          ? line.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom
+          : Number.POSITIVE_INFINITY,
+      };
+    }),
+  );
+
+async function expectEveryRowCounted(page: Page) {
+  await expect(page.locator(`${SLIDE} [data-distill-block^="long#"]`)).toHaveCount(
+    LONG_STORES.length,
+  );
+  const tables = await readKeptRows(page);
+  for (const table of tables) {
+    expect(table.data).toBeGreaterThan(0);
+    expect(table.data + table.omitted).toBe(LONG_ROWS);
+    expect(table.endsWithHeading).toBe(false);
+    expect(table.linePast).toBeLessThanOrEqual(0.5);
+  }
+}
+
+test("slide print counts the rows of replica tables beside a text that is too tall", async ({
+  page,
+}) => {
+  const long = repeat("long", { id: "t", type: "table", props: {} });
+  Object.assign(long.props, { columns: 2, values: LONG_STORES });
+  const half = { layout: { colSpan: 6 } };
+  const doc = docOf(long, {
+    sales: { ...DOC.datasets.sales, rows: salesOf(LONG_STORES, LONG_ROWS, () => ({})) },
+  });
+  const content = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n\n");
+  Object.assign(doc.root.children[0]!, {
+    children: [
+      { ...long, ...half },
+      { id: "text", type: "markdown", props: { content }, ...half },
+    ],
+  });
+  await open(page, { target: "print" }, doc);
+  await expectEveryRowCounted(page);
+});
+
+test("slide print never ends a cut replica table on a group heading", async ({ page }) => {
+  const long = repeat("long", { id: "t", type: "table", props: { groupBy: { field: "region" } } });
+  Object.assign(long.props, { columns: 2, values: LONG_STORES });
+  // Groups of one row; the second store starts with a group of two, so that the headings of the two
+  // tables sit at indexes of different parity and one of them falls on the last row that fits.
+  const region = (i: number, store: string) => ({
+    region: `Area ${store === LONG_STORES[1] ? Math.max(i, 1) : i + 1}`,
+  });
+  const columns = [
+    ...DOC.datasets.sales.columns,
+    { key: "region", type: "string", label: "Region" },
+  ];
+  const rows = salesOf(LONG_STORES, LONG_ROWS, region);
+  await open(
+    page,
+    { target: "print" },
+    docOf(long, { sales: { ...DOC.datasets.sales, columns, rows } }),
+  );
+  await expectEveryRowCounted(page);
+});

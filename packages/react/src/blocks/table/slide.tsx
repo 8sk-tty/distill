@@ -24,7 +24,7 @@ import { SLIDE_SKELETON_HEIGHT_PX } from "./constants.ts";
 import { presentText } from "../present-text.ts";
 import { compileFormats } from "./conditional.ts";
 import { groupCellBlank } from "./display-rows.ts";
-import { HeadingRow, useSubtotalsShown } from "./group.tsx";
+import { groupText, HeadingRow, useSubtotalsShown } from "./group.tsx";
 import { Table } from "./index.tsx";
 import { decideSettle, displayedColumns, displayState, settleResetKey } from "./logic.ts";
 import {
@@ -36,12 +36,12 @@ import {
   TABLE_CLASS,
   TableElement,
 } from "./parts.tsx";
-import { fitColumns, strongRows, valueWidthsPx } from "./fit-columns.ts";
+import { fitColumns, leadWidthPx, strongRows, valueWidthsPx } from "./fit-columns.ts";
 import { TableRoot } from "./settle.tsx";
 import { SlideGroupDiagnostics } from "./slide-table.tsx";
 import { sparklineOf } from "./sparkline/column.ts";
 import { TableToolbar } from "./toolbar.tsx";
-import { TotalBody, useShownTotalRow } from "./total.tsx";
+import { TotalBody, totalLabel, useShownTotalRow } from "./total.tsx";
 import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
 import { useRowActivation } from "./row-click.ts";
 
@@ -104,16 +104,26 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   );
   // From every row, so the parts of a table divided over slides get the same widths.
   const fitWidth = availableWidth ?? tableWidthPx(COLUMNS);
-  const fit = useMemo(
-    () =>
-      fitColumns({
-        columns,
-        valueWidths: valueWidthsPx(columns, data.rows, strongRows(entries, totalRow), format),
-        availableWidth: fitWidth,
-        a4: false,
-      }),
-    [columns, data.rows, entries, totalRow, format, fitWidth],
-  );
+  const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
+  const fit = useMemo(() => {
+    // The first column also holds the total label and the names of the headings with subtotals.
+    const texts = entries.flatMap((entry) => {
+      if (entry.kind !== "heading" || !entry.subtotal) return [];
+      const [first] = columns;
+      const { values } = entry.subtotal;
+      const value =
+        first && Object.hasOwn(values, first.key) ? format.cell(values[first.key], first) : "";
+      return [`${groupText(entry.group, groupColumn, format)} ${value}`.trim()];
+    });
+    if (totalRow) texts.push(totalLabel(totalRow, messages));
+    return fitColumns({
+      columns,
+      valueWidths: valueWidthsPx(columns, data.rows, strongRows(entries, totalRow), format),
+      leadWidth: leadWidthPx(texts),
+      availableWidth: fitWidth,
+      a4: false,
+    });
+  }, [columns, data.rows, entries, groupColumn, totalRow, format, messages, fitWidth]);
   // Rows that arrived after a failed load (the Ctrl+P snapshot holds the loaded pages) are not what
   // the screen shows, and the slide was not planned for them (m4.md 3.6).
   const unread = useContext(SlidesDeckContext)?.unread.has(block.id ?? "") ?? false;
@@ -125,7 +135,6 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   // A replica of a `repeat` is not divided over slides: its last part may end before the rows do.
   const cut = last ? entries.slice(end).filter((entry) => entry.kind === "data").length : 0;
   const omitted = data.omitted + cut;
-  const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
 
   const body = (): ReactNode => {
     if (state === "error") {
