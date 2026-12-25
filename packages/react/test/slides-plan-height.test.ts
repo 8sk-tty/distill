@@ -1,6 +1,7 @@
 /** Computed heights (m4.md §3.1 「計算だけの高さ」) and the overflow check against real ones. */
 import { describe, expect, test } from "bun:test";
-import { computedHeight, overflowAfterRender } from "../src/slides/plan/index.ts";
+import { blockHeight } from "../src/slides/plan/heights.ts";
+import { computedHeight, overflowAfterRender, planSlides } from "../src/slides/plan/index.ts";
 import { kpis, md, parse, plan, type Raw } from "./slides-plan-helpers.ts";
 
 const heightOf = (block: Raw, width = 1168) => {
@@ -106,5 +107,36 @@ describe("real height over the estimate", () => {
       { code: "slide_block_overflow", blockId: "a" },
       { code: "slide_block_overflow", blockId: "b" },
     ]);
+  });
+});
+
+describe("notices of what the limits cut (m9.md 3.1)", () => {
+  const notices = () => ["Only the first 100 rows are used"];
+  const chart = {
+    id: "c",
+    type: "chart",
+    dataset: "d",
+    props: { chartType: "bar", x: "n", series: [{ field: "n" }] },
+  };
+
+  test.each([
+    ["chart", chart],
+    ["markdown", { id: "m", type: "markdown", dataset: "d", props: { content: "a" } }],
+  ] as const)("a %s is planned taller by its notice", (_, block) => {
+    const { root } = parse([block]);
+    if (root.status !== "ok") throw new Error("root");
+    const node = root.children[0]!;
+    expect(blockHeight(node, 1168, notices())).toBeGreaterThan(blockHeight(node, 1168));
+  });
+
+  test("the planner asks for them", () => {
+    const table = { id: "t", type: "table", dataset: "d", props: {} };
+    const height = (input: Partial<Parameters<typeof planSlides>[0]>) =>
+      planSlides({
+        document: parse([table]),
+        tables: () => ({ rows: 1, omitted: 0, filtered: false, toolbar: false }),
+        ...input,
+      }).slides[0]!.items[0]!.height;
+    expect(height({ notices })).toBeGreaterThan(height({}));
   });
 });

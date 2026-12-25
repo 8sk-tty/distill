@@ -87,6 +87,7 @@ export {
   type ResolvedCondition,
   type ResolvedFilter,
 } from "./query.ts";
+export { DEFAULT_LIMITS, type DistillLimits } from "./limits.ts";
 export { getInitialQueries } from "./initial-queries.ts";
 export { compareSemver, isSemver } from "./semver.ts";
 export { sanitizeTableSort, type SortSpec } from "./sort.ts";

@@ -1,5 +1,6 @@
 // The first queries a page will make, built on a server before anything is drawn (m5.md §3.5).
 // Every rule here is the renderer's own: the same functions decide what is drawn and what is asked.
+import type { DistillLimits } from "./limits.ts";
 import { blockFilters } from "./block-request.ts";
 import type { Block } from "./blocks/schemas.ts";
 import { rendersNothing } from "./drawn.ts";
@@ -113,13 +114,22 @@ function queriesOf(
  *
  * The first screen is assumed wide. Blocks in closed sections are left out (slides open every
  * section), as are cursor datasets and documents that cannot be read. A custom block counts when it
- * has a `ref` dataset: a server has no block registry.
+ * has a `ref` dataset: a server has no block registry. `limits` are the ones the renderer is given:
+ * with others the two can differ on which filters and blocks there are.
  */
 export function getInitialQueries(
   document: unknown,
-  { mode, state = {} }: { mode: Mode; state?: InitialQueryState | undefined },
+  {
+    mode,
+    state = {},
+    limits,
+  }: {
+    mode: Mode;
+    state?: InitialQueryState | undefined;
+    limits?: Partial<DistillLimits> | undefined;
+  },
 ): InitialQuery[] {
-  const parsed = parseForQueries(document);
+  const parsed = parseForQueries(document, limits);
   if (!parsed.success) return [];
   const doc = parsed.document;
   const openSections = objectPart(state.openSections);

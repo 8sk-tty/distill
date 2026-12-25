@@ -95,6 +95,13 @@ v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャート
 
 v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minRenderer": "0.8.0"` を書くことを勧める。0.7 の Renderer は `emptyMessage` を無視して既定の文言を出す。CLI は v0.8 の機能も見ない。
 
+v0.9 で文書の書き方は増えていない（`minRenderer` を上げる必要は無い）。
+
+- **厳格モードが狭くなる変更**: v0.9 から文書の大きさに上限がある。超えると寛容な検証では警告（超えた分を切るか代替表示）、厳格モードではエラー。0.8 の厳格モードを通っていた大きな文書は落ちることがある
+- 上限は `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` で変えられる（型は `DistillLimits`、既定は `DEFAULT_LIMITS`）。CLI は既定の上限で検証する。一覧と診断のコードは [`@8sk-tty/distill` の README](../react/README.md#大きさの上限limits)
+
+v0.7 の補足:
+
 - **プリセット名**: 文書の `theme.palette` に `"default"`・`"colorblind"`・`"grayscale"` を書ける
 - **v0.7 で増えた診断の出方**: `legend` / `grid` の知らない文字列は `unknown_value`、型の違う値（`dataLabels` の文字列など）は `field_dropped`。どちらもその指定だけを捨てる。0.6 まではこの 3 つは未知のキーだったので、同じ名前を書いていた文書は結果が変わることがある
 

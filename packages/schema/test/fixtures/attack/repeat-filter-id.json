@@ -1,0 +1,56 @@
+{
+  "version": "1",
+  "minRenderer": "0.6.0",
+  "meta": {
+    "title": "Reserved filter id"
+  },
+  "datasets": {
+    "sales": {
+      "type": "ref",
+      "sourceKey": "sales",
+      "columns": [
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "repeat:rp",
+      "type": "multi_select",
+      "options": ["north"],
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        }
+      ]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "rp",
+        "type": "repeat",
+        "dataset": "sales",
+        "props": {
+          "by": "region",
+          "values": ["east", "west"],
+          "template": {
+            "id": "t",
+            "type": "table",
+            "props": {}
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "Hostile image sources"
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "img-0",
+        "type": "image",
+        "props": {
+          "src": "javascript:alert(1)",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-1",
+        "type": "image",
+        "props": {
+          "src": "JaVaScRiPt:alert(1)",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-2",
+        "type": "image",
+        "props": {
+          "src": "data:text/html,<script>alert(1)</script>",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-3",
+        "type": "image",
+        "props": {
+          "src": "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-4",
+        "type": "image",
+        "props": {
+          "src": "vbscript:msgbox(1)",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-5",
+        "type": "image",
+        "props": {
+          "src": "\u0001javascript:alert(1)",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-6",
+        "type": "image",
+        "props": {
+          "src": " javascript:alert(1)",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-7",
+        "type": "image",
+        "props": {
+          "src": "//evil.example/a.png",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-8",
+        "type": "image",
+        "props": {
+          "src": "\\\\evil.example\\a.png",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "img-9",
+        "type": "image",
+        "props": {
+          "src": "java\tscript:alert(1)",
+          "alt": "x"
+        }
+      },
+      {
+        "id": "sibling",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}

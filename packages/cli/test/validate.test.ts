@@ -552,3 +552,49 @@ describe("parity with safeParseDocument", () => {
     }
   });
 });
+
+describe("size limits, with the defaults", () => {
+  const many = <T>(length: number, make: (i: number) => T) =>
+    Array.from({ length }, (_, i) => make(i));
+  const dataset = (columns: number, rows: unknown[]) => ({
+    type: "inline",
+    columns: many(columns, (i) => ({ key: `k${i}`, type: "string" })),
+    rows,
+  });
+  const markdown = (id: string, content = "ok") => ({ id, type: "markdown", props: { content } });
+  const rootWith = (children: unknown[]) => ({ root: { id: "root", type: "grid", children } });
+  let deep: unknown = 1;
+  for (let i = 0; i < 100; i++) deep = [deep];
+  const search = (i: number) => ({
+    id: `f${i}`,
+    type: "search",
+    bindings: [{ dataset: "d", field: "k0" }],
+  });
+  const values = many(1001, (i) => ({ k0: `v${i}` }));
+
+  test.each([
+    ["blocks_limit_exceeded", rootWith(many(2000, (i) => markdown(`m${i}`)))],
+    [
+      "dataset_rows_truncated",
+      {
+        datasets: {
+          d: dataset(
+            1,
+            many(100_001, () => ({})),
+          ),
+        },
+      },
+    ],
+    ["dataset_columns_truncated", { datasets: { d: dataset(501, []) } }],
+    ["string_too_long", rootWith([markdown("a", "x".repeat(100_001))])],
+    ["filters_limit_exceeded", { datasets: { d: dataset(1, []) }, filters: many(51, search) }],
+    [
+      "filter_options_limit_exceeded",
+      { datasets: { d: dataset(1, values) }, filters: [{ ...search(0), type: "select" }] },
+    ],
+    ["value_too_deep", rootWith([{ id: "c", type: "custom", name: "any", props: { deep } }])],
+  ])("reports %s", (code, extra) => {
+    const run = validateJson(["-"], doc(extra));
+    expect(run.first.diagnostics.map((d) => d.code)).toContain(code as Diagnostic["code"]);
+  });
+});

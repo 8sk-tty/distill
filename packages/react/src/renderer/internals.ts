@@ -16,6 +16,10 @@ export interface RendererInternals {
   /** Changes with the parsed document; resets failed block boundaries. */
   documentVersion: number;
   readyTimeout: number;
+  /** `limits.maxPointsPerChart`: a chart with more points is not drawn (m9.md 3.4). */
+  maxPointsPerChart: number;
+  /** The document has too many charts for entrance animations (m9.md 3.4). */
+  manyCharts: boolean;
   /** The document's `minRenderer` when this renderer is older than it (a banner shows), else undefined. */
   minRendererNeeded: string | undefined;
   /**

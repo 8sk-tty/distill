@@ -2,7 +2,7 @@
 // planner, print and `getInitialQueries` all take it from here: none of them computes it again.
 // What a replica asks of its dataset is `blockFilters` (block-request.ts) with the replica given.
 import type { Block, RepeatBlock } from "./blocks/schemas.ts";
-import { type Dataset, isCellValueValid } from "./dataset.ts";
+import { type Dataset, distinctValues, scanDistinct } from "./dataset.ts";
 import type { ResolvedFilter } from "./query.ts";
 
 /** `repeat.props.max` when it is not written. */
@@ -30,27 +30,11 @@ export type RepeatExpansion =
 const own = (object: object, key: string): unknown =>
   Object.hasOwn(object, key) ? (object as Record<string, unknown>)[key] : undefined;
 
-/** The distinct values of `by` in the order they first appear, without missing cells. */
-function valuesOf(
-  by: string,
-  dataset: Dataset,
-  rows: readonly Record<string, unknown>[],
-): RepeatValue[] {
-  const type = dataset.columns.find((c) => c.key === by)?.type;
-  if (type === undefined) return [];
-  const values = new Set<RepeatValue>();
-  for (const row of rows) {
-    const cell = own(row, by);
-    if (cell !== null && cell !== undefined && isCellValueValid(type, cell))
-      values.add(cell as RepeatValue);
-  }
-  return [...values];
-}
-
 /**
  * The replicas of `repeat` and how many values `max` left out. `rows` are all the rows of the
  * dataset, before any filter: an inline dataset has its own, a url one passes them when they have
- * arrived. They are read only when `values` is not written.
+ * arrived. They are read only when `values` is not written: the inline rows once per column (see
+ * `distinctValues`), rows handed in every time, as the host may reuse and change that array.
  */
 export function expandRepeat(
   repeat: RepeatBlock,
@@ -64,7 +48,10 @@ export function expandRepeat(
     const given = rows ?? (dataset.type === "inline" ? dataset.rows : undefined);
     if (given === undefined && dataset.type === "url") return "pending";
     // A ref dataset without `values` is `repeat_invalid` and is never drawn: no replicas.
-    all = valuesOf(by, dataset, given ?? []);
+    const type = dataset.columns.find((c) => c.key === by)?.type;
+    const read =
+      dataset.type === "inline" && given === dataset.rows ? distinctValues : scanDistinct;
+    all = type === undefined ? [] : (read(given ?? [], by, type) as readonly RepeatValue[]);
   }
   const replicas = all.slice(0, max).map((value, i): RepeatReplica => {
     const replica: RepeatReplica = { repeatId: repeat.id, n: i + 1, value };

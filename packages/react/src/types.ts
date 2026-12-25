@@ -24,6 +24,7 @@ import type {
   Row,
   SchemaBlockDefinition,
   SortSpec,
+  DistillLimits,
 } from "@8sk-tty/distill-schema";
 import type { ComponentType, ReactNode } from "react";
 import type { z } from "zod";
@@ -320,7 +321,12 @@ export type RendererDiagnosticCode =
   | "claim_mismatch" // the four `claim_*`: what `checkClaims` of the schema package found
   | "claim_row_not_found"
   | "claim_invalid"
-  | "claim_unverifiable";
+  | "claim_unverifiable"
+  // v0.9
+  | "dataset_rows_truncated" // a url dataset returned more rows than the limits → the first ones are used
+  | "string_too_long" // a cell of a url dataset over `maxStringLength` → null
+  | "chart_points_limit_exceeded" // rows × series over `maxPointsPerChart` → a notice instead of the chart
+  | "markdown_too_complex"; // text too long or too nested to format → shown in full, undecorated
 
 export interface RendererDiagnostic extends Omit<Diagnostic, "code"> {
   code: RendererDiagnosticCode;
@@ -434,6 +440,13 @@ export interface DistillRendererProps {
   urlHandler?: (request: UrlRequest) => Promise<UrlResult>;
   /** Prefixes a `url` dataset must match. Default `[]`: every URL is refused. */
   allowedUrls?: readonly string[];
+
+  // ----- v0.9 (M9) -----
+  /**
+   * Size limits that replace `DEFAULT_LIMITS` of the schema package. Give `getInitialQueries` the
+   * same ones. A value that cannot be used is ignored, with a warning in development.
+   */
+  limits?: Partial<DistillLimits>;
 }
 
 // ---------------------------------------------------------------------------

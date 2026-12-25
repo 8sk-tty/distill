@@ -9,12 +9,19 @@ const zodStrict = documentSchema({ blocks });
 const ajv = new Ajv2020({ allErrors: true, validateFormats: false });
 const validate = ajv.compile(toJSONSchema({ blocks }));
 
+// Fixture directories left out: the size limits are the host's, so `v1.json` cannot state them and
+// going over one is a semantic problem (m9.md 3.1).
+const NOT_COMPARED: readonly string[] = ["limits"];
+
 describe("Zod (strict) and Ajv agree", () => {
-  const cases = [
-    ...listFixtures("valid").map((n) => ["valid", n, true] as const),
-    ...listFixtures("semantic").map((n) => ["semantic", n, true] as const),
-    ...listFixtures("invalid").map((n) => ["invalid", n, false] as const),
-  ];
+  const compared = [
+    ["valid", true],
+    ["semantic", true],
+    ["invalid", false],
+  ] as const;
+  const cases = compared
+    .filter(([dir]) => !NOT_COMPARED.includes(dir))
+    .flatMap(([dir, expected]) => listFixtures(dir).map((n) => [dir, n, expected] as const));
   for (const [cat, name, expected] of cases) {
     test(
       `${cat}/${name}: ${expected ? "accepted" : "rejected"} by both`,

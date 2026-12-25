@@ -41,14 +41,16 @@
 //   the same query, once. A read before the group exists builds it aside (`prepared`), so the server
 //   render has the rows; `join` adopts it. Later pages are matched when they would be asked.
 // - A `url` dataset (m5.md 3.6) has one `urlHandler` call per store, behind `allowedUrls`
-//   (./url-allowlist.ts), started by the first screen or print consumer. Once loaded its rows are read
+//   (./url-allowlist.ts), started by the first screen or print consumer. Its rows are cut to the
+//   limits before anything reads them (m9.md 3.7). Once loaded its rows are read
 //   like inline rows; until then a paged table gets a `ref`-shaped state, everything else (charts and
 //   custom blocks on screen included: they cannot read a `ref` state of rows that come all at once) a
 //   `print`-shaped one. An export reuses that call and never makes one. A failed `print`-shaped state
 //   has `retry()` on screen only, never in a print tree or a snapshot.
-import { replicaRows } from "@8sk-tty/distill-schema/internal";
+import { cutRows, replicaRows } from "@8sk-tty/distill-schema/internal";
 import {
   applyTransform,
+  DEFAULT_LIMITS,
   type Column,
   type DatasetEntry,
   type Row,
@@ -66,6 +68,7 @@ import {
   type CollectRows,
   type DataRequest,
   type DataStoreOptions,
+  type UrlCut,
 } from "../internal/contracts.ts";
 import type {
   CursorResolver,
@@ -157,6 +160,8 @@ export interface DataStore {
    * never fetches. `subscribeFetched` is called whenever such a call changes.
    */
   fetchedRows(datasetKey: string): readonly Row[] | undefined;
+  /** What the limits cut from the rows of the `url` call; undefined while nothing is known to be cut. */
+  cutOf(datasetKey: string): UrlCut | undefined;
   subscribeFetched(listener: () => void): () => void;
   /** Test introspection: pages held in the screen cache (any status), optionally of one source. */
   residentPages(sourceKey?: string): number;
@@ -175,6 +180,8 @@ interface UrlFetch {
   controller: AbortController;
   /** Rejects when the call failed. */
   promise: Promise<Row[]>;
+  /** Set with `rows`, when the limits cut something. */
+  cut?: UrlCut;
 }
 
 type UrlDataset = { type: "url"; columns: Column[]; url: string; format: "json" | "csv" };
@@ -664,7 +671,7 @@ class Store implements DataStore {
     const ds = this.dataset(datasetId);
     if (!ds) throw new Error(`Dataset "${datasetId}" has no rows to export`);
     if (ds.type === "inline") {
-      // No cap: these rows are already in the page, so none may be missing from the file.
+      // Every row in use, however many: only those the document limits cut are missing (D-6).
       const own = rowsOfReplica(ds.rows, options.replica);
       const { rows } = sortRows(filterRows(own, ds.columns, filters), ds.columns, sort, {
         locale: this.locale,
@@ -843,16 +850,27 @@ class Store implements DataStore {
     const match = matchUrl(ds.url, this.options.allowedUrls ?? []);
     if (this.urls.has(key) || !handler || !match.allowed) return;
     const controller = new AbortController();
-    const promise = (async () =>
-      urlRows(
-        await handler({
-          url: match.href,
-          format: ds.format,
-          datasetKey: key,
-          purpose: c.purpose === "print" ? "print" : "screen",
-          signal: controller.signal,
-        }),
-      ))();
+    const limits = this.options.limits ?? DEFAULT_LIMITS;
+    let omitted = 0;
+    let blanked = 0;
+    // Cut before the promise resolves: blocks, repeat, claims and CSV read the same rows.
+    const promise = (async () => {
+      const cut = cutRows(
+        urlRows(
+          await handler({
+            url: match.href,
+            format: ds.format,
+            datasetKey: key,
+            purpose: c.purpose === "print" ? "print" : "screen",
+            signal: controller.signal,
+          }),
+        ),
+        ds.columns.map((column) => column.key),
+        limits,
+      );
+      ({ omitted, blanked } = cut);
+      return cut.rows as Row[];
+    })();
     const entry: UrlFetch = {
       status: "loading",
       rows: [],
@@ -868,6 +886,19 @@ class Store implements DataStore {
         if (this.urls.get(key) !== entry) return;
         entry.status = "loaded";
         entry.rows = rows;
+        if (omitted > 0 || blanked > 0) entry.cut = { rows: omitted > 0, values: blanked > 0 };
+        if (omitted > 0)
+          this.reportCut(
+            "dataset_rows_truncated",
+            key,
+            `Dataset "${key}": ${omitted} rows over the limit are not used`,
+          );
+        if (blanked > 0)
+          this.reportCut(
+            "string_too_long",
+            key,
+            `Dataset "${key}": ${blanked} over-long values are empty`,
+          );
         this.validateHead(key, ds.columns, rows, blockId);
         this.emitUrl(key, entry);
       },
@@ -892,6 +923,10 @@ class Store implements DataStore {
     for (const c of [...this.urlConsumers]) if (c.datasetKey === datasetKey) c.emit();
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: a listener can unsubscribe while it is called
     for (const token of [...this.fetchedListeners]) token.fn();
+  }
+
+  cutOf(datasetKey: string): UrlCut | undefined {
+    return this.urls.get(datasetKey)?.cut;
   }
 
   fetchedRows(datasetKey: string): readonly Row[] | undefined {
@@ -2040,6 +2075,16 @@ class Store implements DataStore {
     } catch {
       // a throwing callback must not break the store
     }
+  }
+
+  private reportCut(code: RendererDiagnostic["code"], datasetKey: string, message: string): void {
+    this.reportOnce({
+      code,
+      severity: "warning",
+      category: "semantic",
+      path: ["datasets", datasetKey, "rows"],
+      message,
+    });
   }
 
   private reportMismatch(

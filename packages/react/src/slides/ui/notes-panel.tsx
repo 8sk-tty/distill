@@ -4,6 +4,8 @@ import { useRef, type ReactNode } from "react";
 import { useRenderContext } from "../../renderer/context.ts";
 import { useEditSlot } from "../../renderer/edit-slot.tsx";
 import { useSlidesDeck } from "../context.ts";
+import { BlockSourceContext } from "../../ui/block-slots.tsx";
+import type { SlotBlockSource } from "../../renderer/slots.tsx";
 import { slideNotes } from "./notes.ts";
 import { useReturnFocus } from "./use-return-focus.ts";
 
@@ -26,13 +28,16 @@ function InsightNotes({ node }: { node: OkBlockNode }): ReactNode {
     >
       {slot.actions}
       {slot.replaceContent ?? (
-        <InsightDetails
-          highlights={props.highlights}
-          concerns={props.concerns}
-          messages={messages}
-          markdown={props.format === "markdown"}
-          target={target}
-        />
+        // The block of these texts, for what they report (`markdown_too_complex`).
+        <BlockSourceContext.Provider value={node.block as SlotBlockSource}>
+          <InsightDetails
+            highlights={props.highlights}
+            concerns={props.concerns}
+            messages={messages}
+            markdown={props.format === "markdown"}
+            target={target}
+          />
+        </BlockSourceContext.Provider>
       )}
     </div>
   );

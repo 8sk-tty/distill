@@ -140,6 +140,28 @@ export function useFetchedRows(datasetId: string): readonly Row[] | undefined {
 }
 
 /**
+ * What the limits cut from the `url` datasets among `datasetIds`, once their rows are here: the JSON
+ * of `[id, rows cut, values blanked, rows in use]` entries (a string, so an unchanged answer is the
+ * same snapshot). It never starts a fetch.
+ */
+export function useUrlCuts(datasetIds: readonly string[]): string {
+  const store = useContext(DataContext);
+  const subscribe = useCallback(
+    (listener: () => void) => store?.subscribeFetched(listener) ?? noopUnsubscribe,
+    [store],
+  );
+  const getSnapshot = () =>
+    JSON.stringify(
+      datasetIds.flatMap((id) => {
+        const cut = store?.cutOf(id);
+        const rows = store?.fetchedRows(id);
+        return cut && rows ? [[id, cut.rows, cut.values, rows.length]] : [];
+      }),
+    );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+/**
  * The pre-plan bulk fetch (./bulk.ts): holds one consumer per request while mounted. Keyed by
  * value like `useDataset`; `setSort` of the requests is never called.
  */
