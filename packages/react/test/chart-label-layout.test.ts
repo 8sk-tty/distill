@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   chartTexts,
   pieTexts,
+  pointTexts,
+  stepTexts,
   type LayoutFrame,
   type LayoutInput,
 } from "../src/blocks/chart/label-layout.ts";
@@ -143,5 +145,78 @@ describe("pieTexts", () => {
     const placed = pieTexts(slices(900, 25, 25, 25, 25), 400, 300);
     expect(placed.has("k1")).toBe(true);
     expect(placed.has("k2")).toBe(false);
+  });
+});
+
+describe("pointTexts: scatter and bubble values", () => {
+  // x is a number axis here: the value is the place
+  const numbers: LayoutFrame = { ...frame, x: (value) => Number(value) };
+  const set = (series: number, points: [number, number][], area?: number, rise = 1) => ({
+    series,
+    axis: "primary" as const,
+    rise,
+    format: (value: number) => String(value),
+    points: points.map(([x, y], rowIndex) => ({ rowIndex, x, y, area })),
+  });
+
+  test("above each point by the radius Recharts draws, series then rows", () => {
+    // the plain point is 64px², a radius of 4.51px
+    const [a, b] = pointTexts([set(0, [[100, 100]]), set(1, [[200, 100]])], numbers, 400);
+    expect([a!.key, b!.key]).toEqual(["0:0", "1:0"]);
+    expect(a!.y).toBeCloseTo(200 - Math.sqrt(64 / Math.PI) - 4, 9);
+  });
+
+  test("a bubble: its own area and how far its shape reaches", () => {
+    const [label] = pointTexts([set(0, [[100, 100]], Math.PI * 100, 1.5)], numbers, 400);
+    expect(label!.y).toBeCloseTo(200 - 15 - 4, 9);
+  });
+
+  test("kept between the sides of the plot and inside the top of the chart", () => {
+    const [label] = pointTexts([set(0, [[0, 10_000]])], numbers, 400);
+    expect(label!.x).toBeGreaterThan(0);
+    expect(label!.y).toBe(11);
+  });
+
+  test("of two close points the first keeps its value", () => {
+    const close = set(0, [
+      [100, 100],
+      [101, 101],
+    ]);
+    const own = () => ({ values: pointTexts([close], numbers, 400) });
+    expect([...chartTexts(input({ rows: [], own }), numbers).values.keys()]).toEqual(["0:0"]);
+  });
+});
+
+describe("stepTexts: the numbers of a waterfall", () => {
+  const bar = (at: string, base: number, delta: number, cumulativeText?: string) => ({
+    at,
+    base,
+    delta,
+    valueText: String(delta),
+    cumulativeText,
+  });
+  const bars = [bar("a", 0, 100, "100"), bar("b", 100, 50)];
+  const note = (x: string, y: number) => ({
+    x,
+    y,
+    series: "s",
+    text: "n",
+    axis: "primary" as const,
+    anchor: "middle" as const,
+  });
+
+  test("the increment above the bar, the cumulative value above that", () => {
+    const { values } = stepTexts(bars, {}, "primary", [], frame);
+    expect(values.map((l) => [l.key, l.x, l.y])).toEqual([
+      ["0:value", 100, 196],
+      ["0:cumulative", 100, 182],
+      ["1:value", 300, 146],
+    ]);
+  });
+
+  test("an annotation on a bar is lifted over what is written above it", () => {
+    const notes = [note("b", 150), note("none", 1)];
+    const { annotations } = stepTexts(bars, {}, "primary", notes, frame);
+    expect(annotations.map((a) => [a.x, a.y, a.lift])).toEqual([["b", 150, 20]]);
   });
 });

@@ -1,8 +1,7 @@
 // The value labels of `dataLabels` (docs/design/v1/m7.md 3.2): the row's own value in the series' format, never a
 // running or a stack total. A label is decoration (`aria-hidden`): the values are read from the data table.
-// Cartesian and scatter labels stay inside the plot area, so they never cover the axes' text. Where a cartesian or
-// pie label goes and whether it is written is worked out for the whole chart at once (label-layout.ts); this file
-// draws it there. Scatter labels are placed here, from the point's box.
+// Cartesian and scatter labels stay inside the plot area, so they never cover the axes' text. Where a label goes and
+// whether it is written is worked out for the whole chart at once (label-layout.ts); this file draws it there.
 import { type ReactElement } from "react";
 import {
   DefaultZIndexes,
@@ -19,7 +18,6 @@ import { shownWidth } from "./adapters/heatmap-logic.ts";
 import { chartTexts, type ChartTexts, type LayoutInput, type pieTexts } from "./label-layout.ts";
 import { keptInside } from "./label-thinning.ts";
 import type { ChartRow } from "./logic.ts";
-import type { AxisId } from "./plan.ts";
 import { halo, type TextAnchor } from "./marks.tsx";
 
 const FONT_SIZE = 11;
@@ -44,18 +42,8 @@ export function showsDataLabels(dataLabels: unknown, tier: Tier, marks: number):
   return dataLabels === true && !(tier === "narrow" && marks > NARROW_MARKS);
 }
 
-/** The box of a scatter point, as Recharts hands it to a label. */
-interface LabelBox {
-  x?: number;
-  y?: number;
-  width?: number;
-  upperWidth?: number;
-  height?: number;
-}
-
 interface LabelContent {
   value?: unknown;
-  viewBox?: unknown;
 }
 
 function LabelText(p: {
@@ -171,14 +159,11 @@ export function StackedAreaLabels(
   );
 }
 
-/**
- * The labels of one series of a cartesian plot, as a child of its Bar, Line or Area (a stacked area:
- * `StackedAreaLabels`).
- */
+/** The labels of one series, as a child of its Bar, Line, Area (a stacked area: `StackedAreaLabels`) or Scatter. */
 export function SeriesLabels(
   p: SeriesTexts & {
-    /** The index of each row Recharts draws. */
-    rowIndexOf: ReadonlyMap<unknown, number>;
+    /** The row index of what Recharts draws (a data row, or a scatter point). */
+    rowIndexOf: { get(payload: unknown): number | undefined };
   },
 ): ReactElement {
   const texts = p.useTexts();
@@ -191,46 +176,6 @@ export function SeriesLabels(
       content={(props: LabelContent) => {
         const label = texts?.values.get(String(props.value));
         return label ? <PlacedLabel label={label} width={p.width} colors={p.colors} /> : null;
-      }}
-    />
-  );
-}
-
-/** The labels of a scatter series, as a child of its Scatter: above each point, none left out. */
-export function ScatterLabels(p: {
-  field: string;
-  format(value: number): string;
-  yAxisId: AxisId;
-  width: number;
-  colors: ChartThemeColors;
-  /** The point's reach upwards as a share of its box's half height (a triangle reaches further than a circle). */
-  rise: number;
-}): ReactElement {
-  const plot = usePlotArea();
-  return (
-    <LabelList
-      valueAccessor={(entry: LabelListEntry) => {
-        const value = (entry.payload as Record<string, unknown> | undefined)?.[p.field];
-        return typeof value === "number" ? p.format(value) : undefined;
-      }}
-      content={(props: LabelContent) => {
-        const box = props.viewBox as LabelBox | undefined;
-        if (typeof props.value !== "string" || box?.x === undefined || box.y === undefined) {
-          return null;
-        }
-        const half = (box.height ?? 0) / 2;
-        return (
-          <LabelText
-            text={props.value}
-            x={box.x + (box.width ?? box.upperWidth ?? 0) / 2}
-            y={box.y + half - half * p.rise - 4}
-            anchor="middle"
-            left={plot?.x ?? 0}
-            right={plot ? plot.x + plot.width : p.width}
-            width={p.width}
-            colors={p.colors}
-          />
-        );
       }}
     />
   );

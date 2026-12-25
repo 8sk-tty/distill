@@ -1,8 +1,9 @@
-// Where every text of a cartesian or pie chart goes, worked out from the data and the scales before anything is
+// Where every text of a cartesian, scatter, waterfall or pie chart goes, worked out from the data and the scales before anything is
 // drawn: the labels are drawn at these places (data-labels.tsx), and label-placement.ts decides from them which are
 // written. No React and no DOM: widths are estimates (`shownWidth`).
 import type { ChartSlice } from "./adapter.ts";
 import { shownWidth } from "./adapters/heatmap-logic.ts";
+import { waterfallPlacement, type WaterfallBar } from "./adapters/models.ts";
 import { placeTexts, textBox, type TextBox } from "./label-placement.ts";
 import { keptInside, labelStep } from "./label-thinning.ts";
 import { categoryPlaces, type ChartRow, X_KEY } from "./logic.ts";
@@ -61,10 +62,31 @@ export interface LayoutInput {
   }[];
   /** The chart's width. */
   width: number;
+  /**
+   * A plot that works its value labels out itself (scatter, waterfall; `series` and `rows` are then empty), and the
+   * annotations whose place goes with them.
+   */
+  own?: (frame: LayoutFrame) => OwnTexts;
+}
+
+export interface ValueLabel {
+  /** `series index:row index`, or for a waterfall `row index:value` / `row index:cumulative`. */
+  key: string;
+  /** The middle of the text, and its baseline. */
+  x: number;
+  y: number;
+  width: number;
+  text: string;
+}
+
+export interface OwnTexts {
+  /** The first to keep its place first. */
+  values: readonly ValueLabel[];
+  annotations?: LayoutInput["annotations"];
 }
 
 export interface ChartTexts {
-  /** The value labels that are written, by `series index:row index`, in the order they took their places. */
+  /** The value labels that are written, by their `key`, in the order they took their places. */
   values: ReadonlyMap<string, { x: number; y: number; text: string }>;
   /** The reference lines (by index) whose text goes to the other side of its line. */
   flipped: ReadonlySet<number>;
@@ -118,7 +140,7 @@ function barSlots(series: LayoutInput["series"], band: number) {
 function valueLabels(p: LayoutInput, frame: LayoutFrame) {
   const { plot } = frame;
   const bottom = plot.y + plot.height;
-  const out: { key: string; x: number; y: number; width: number; text: string }[] = [];
+  const out: ValueLabel[] = [];
   if (!p.labelled || p.rows.length === 0) return out;
   const places = placesOf(p.rows);
   const first = places.values[0];
@@ -209,16 +231,97 @@ function valueLabels(p: LayoutInput, frame: LayoutFrame) {
   return out;
 }
 
+/** Recharts' size of a scatter point without a z axis, in px². */
+const POINT_AREA = 64;
+
+/** The y value above each point of a scatter or bubble plot: series in document order, points in row order. */
+export function pointTexts(
+  sets: readonly {
+    series: number;
+    axis: AxisId;
+    /** How far the shape reaches upwards, as a share of its radius (a triangle reaches further than a circle). */
+    rise: number;
+    format(value: number): string;
+    points: readonly { rowIndex: number; x: number; y: number; area?: number | undefined }[];
+  }[],
+  frame: LayoutFrame,
+  chartWidth: number,
+): ValueLabel[] {
+  const { plot } = frame;
+  return sets.flatMap((set) => {
+    const yOf = frame.y(set.axis);
+    if (yOf === undefined) return [];
+    return set.points.flatMap((point) => {
+      const reach = Math.sqrt((point.area ?? POINT_AREA) / Math.PI) * set.rise;
+      const cx = frame.x(point.x, "middle");
+      const cy = yOf(point.y);
+      if (!Number.isFinite(cx) || !Number.isFinite(cy)) return [];
+      const text = set.format(point.y);
+      const width = shownWidth(text, FONT_SIZE);
+      const x = keptInside(cx, width, width / 2, plot.x, plot.x + plot.width, chartWidth);
+      const y = Math.max(FONT_SIZE, cy - reach - 4);
+      return [{ key: `${set.series}:${point.rowIndex}`, x, y, width, text }];
+    });
+  });
+}
+
+/**
+ * The numbers above a waterfall's bars (`waterfallPlacement` leaves out what does not fit first), and its
+ * annotations on a bar, each lifted over what stands above that bar.
+ */
+export function stepTexts(
+  bars: readonly (Pick<WaterfallBar, "base" | "delta" | "valueText" | "cumulativeText"> & {
+    at: ChartRow[string];
+  })[],
+  bounds: { min?: number | undefined; max?: number | undefined },
+  axis: AxisId,
+  notes: readonly Omit<LayoutInput["annotations"][number], "lift">[],
+  frame: LayoutFrame,
+): { values: ValueLabel[]; annotations: LayoutInput["annotations"][number][] } {
+  const yOf = frame.y(axis);
+  if (yOf === undefined) return { values: [], annotations: [] };
+  const places = categoryPlaces(bars.map((bar) => bar.at));
+  const slot = frame.plot.width / Math.max(1, places.count);
+  const placed = bars.map((bar) => waterfallPlacement(bar, bounds, slot));
+  const values = placed.flatMap((label, i) => {
+    if (label.at === undefined || (places.positions[i] ?? -1) < 0) return [];
+    const x = frame.x(places.values[i], "middle");
+    const y = yOf(label.at);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return [];
+    const parts = [
+      ["value", label.value, y - 4],
+      ["cumulative", label.cumulative, y - 18],
+    ] as const;
+    return parts.flatMap(([part, text, baseline]) =>
+      text === undefined
+        ? []
+        : [{ key: `${i}:${part}`, x, y: baseline, width: shownWidth(text, FONT_SIZE), text }],
+    );
+  });
+  const annotations = notes.flatMap((note) => {
+    const i = bars.findIndex((bar) => String(bar.at) === String(note.x));
+    const label = placed[i];
+    return label === undefined || note.y === undefined
+      ? []
+      : [{ ...note, x: bars[i]!.at as string | number, axis, lift: label.lift }];
+  });
+  return { values, annotations };
+}
+
 /** The box of each annotation's text, or of its number badge (`marks.tsx`). */
-function noteBoxes(p: LayoutInput, frame: LayoutFrame): TextBox[] {
-  return p.annotations.flatMap((a) => {
+function noteBoxes(
+  annotations: LayoutInput["annotations"],
+  numbered: boolean,
+  frame: LayoutFrame,
+): TextBox[] {
+  return annotations.flatMap((a) => {
     const x = frame.x(a.x, "middle");
     const onPoint = a.y !== undefined && a.series !== undefined;
     const cy = onPoint ? frame.y(a.axis)?.(a.y!) : frame.plot.y;
     if (cy === undefined || !Number.isFinite(x) || !Number.isFinite(cy)) return [];
     // a category's note hangs from the plot's top, or sits above it when raised
     const hung = !onPoint && a.lift === 0;
-    if (p.numbered) {
+    if (numbered) {
       const at = hung ? cy + 10 : cy - 14 - a.lift;
       return [{ left: x - BADGE, right: x + BADGE, top: at - BADGE, bottom: at + BADGE }];
     }
@@ -257,12 +360,13 @@ function referenceBoxes(p: LayoutInput, frame: LayoutFrame) {
   });
 }
 
-/** The texts of a cartesian chart: which values are written and where, and which reference texts change sides. */
+/** The texts of a cartesian, scatter or waterfall chart: which values are written and where, and which reference texts change sides. */
 export function chartTexts(p: LayoutInput, frame: LayoutFrame): ChartTexts {
-  const labels = valueLabels(p, frame);
+  const own = p.own?.(frame);
+  const labels = own?.values ?? valueLabels(p, frame);
   const references = referenceBoxes(p, frame);
   const placed = placeTexts({
-    fixed: noteBoxes(p, frame),
+    fixed: noteBoxes([...p.annotations, ...(own?.annotations ?? [])], p.numbered, frame),
     references,
     values: labels.map((l) => textBox(l.x, l.y, l.width, "middle", FONT_SIZE)),
   });
