@@ -3,7 +3,7 @@
 // its children's props from the chart. All text is SVG text of plain strings, never HTML.
 import type { Format } from "@8sk-tty/distill-schema";
 import type { ComponentProps } from "react";
-import { ReferenceDot, ReferenceLine } from "recharts";
+import { Label, ReferenceDot, ReferenceLine } from "recharts";
 import type { Formatters } from "../../types.ts";
 import type { ChartMarks, ChartThemeColors } from "./adapter.ts";
 import type { UseChartTexts } from "./data-labels.tsx";
@@ -40,26 +40,30 @@ export const referenceLineText = (
     axisFormat: line.axis === "x" ? undefined : fmt.axisFormats[line.axis],
   });
 
-/** A reference line whose text takes the other side of the line where the chart's layout says so. */
-function PlacedReferenceLine({
+type LineTextPosition =
+  | "insideTopLeft"
+  | "insideTopRight"
+  | "insideBottomLeft"
+  | "insideBottomRight";
+
+/**
+ * A reference line's text, on the other side of its line where the chart's layout says so. The text reads the layout,
+ * not the line: Recharts registers a line again on every render of it, which changes the scales, so a line that
+ * rendered on each change of a scale would loop.
+ */
+function PlacedLineText({
   index,
   useTexts,
-  label,
-  ...props
-}: Omit<ComponentProps<typeof ReferenceLine>, "label"> & {
+  other,
+  text,
+}: {
   index: number;
   useTexts: UseChartTexts;
-  label: { value: string; position: "insideTopLeft" | "insideTopRight" };
+  other: LineTextPosition;
+  text: ComponentProps<typeof Label> & { position: LineTextPosition };
 }) {
   const flipped = useTexts()?.flipped.has(index);
-  // a horizontal line's text goes above it, a vertical line's to its left
-  const other =
-    props.x !== undefined
-      ? "insideTopRight"
-      : label.position === "insideTopRight"
-        ? "insideBottomRight"
-        : "insideBottomLeft";
-  return <ReferenceLine {...props} label={flipped ? { ...label, position: other } : label} />;
+  return <Label {...text} position={flipped ? other : text.position} />;
 }
 
 export function referenceLineElements(
@@ -99,17 +103,26 @@ export function referenceLineElements(
         ? { x: line.value, yAxisId: fmt.anchorAxis }
         : { y: line.value as number, yAxisId: line.axis };
     const key = `ref:${line.index}`;
-    return fmt.useTexts ? (
-      <PlacedReferenceLine
+    // a horizontal line's text goes above it, a vertical line's to its left
+    const other: LineTextPosition =
+      line.axis === "x"
+        ? "insideTopRight"
+        : line.axis === "secondary"
+          ? "insideBottomRight"
+          : "insideBottomLeft";
+    return (
+      <ReferenceLine
         key={key}
-        index={line.index}
-        useTexts={fmt.useTexts}
         {...at}
         {...common}
-        label={label}
+        label={
+          fmt.useTexts ? (
+            <PlacedLineText index={line.index} useTexts={fmt.useTexts} other={other} text={label} />
+          ) : (
+            label
+          )
+        }
       />
-    ) : (
-      <ReferenceLine key={key} {...at} {...common} label={label} />
     );
   });
 }

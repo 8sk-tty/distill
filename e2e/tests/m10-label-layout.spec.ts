@@ -4,6 +4,7 @@
 //   - number badges, stacked areas and pie labels at the chart's edges
 //   - the print copy, slides and `repeat` write the labels the screen writes at the same width
 import { expect, type Page, test } from "@playwright/test";
+import m3Charts from "../../samples/clean/m3-charts.json" with { type: "json" };
 import { e2eUrl, type PageOptions } from "../fixtures/samples.ts";
 
 const DOC_PATH = "/e2e-fixtures/m10-label-layout.json";
@@ -349,3 +350,22 @@ test("a filter change lays the labels out again", async ({ page }) => {
   await expect(labels).toHaveCount(4);
   expect(await overlaps(page, "lines")).toEqual([]);
 });
+
+// Recharts registers a reference line again on every new render of it: a line that rendered on each change of a scale
+// loops, and the chart gives way to the render-error fallback. The sample chart with lines and notes did.
+for (const dataLabels of [true, false]) {
+  test(`the sample chart with lines and notes is drawn, value labels ${dataLabels ? "on" : "off"}`, async ({
+    page,
+  }) => {
+    const sample = JSON.parse(JSON.stringify(m3Charts), (_, value) =>
+      value?.id === "marked" ? { ...value, props: { ...value.props, dataLabels } } : value,
+    ) as object;
+    await open(page, sample);
+    await expect(block(page, "marked").locator("text.recharts-label")).toHaveText([
+      "Goal",
+      "Price change",
+    ]);
+    if (dataLabels) await expect(block(page, "marked").locator(LABEL).first()).toBeVisible();
+    else await expect(block(page, "marked").locator(LABEL)).toHaveCount(0);
+  });
+}
