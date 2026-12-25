@@ -98,6 +98,61 @@ test("the mark sits under the content, above the footer, and is read out", async
   }
 });
 
+test("the source of an opened switch is drawn once, under its last row", async ({ page }) => {
+  const note = `切り替えの出典：${"長い出典の説明。".repeat(20)}`;
+  const sample = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8"));
+  const half = (id: string) => ({
+    id,
+    type: "markdown",
+    props: { content: id },
+    layout: { colSpan: 6 },
+  });
+  const rows = {
+    id: "rows",
+    type: "grid",
+    children: [
+      { id: "long", type: "table", dataset: "orders", props: {} },
+      half("left"),
+      half("right"),
+    ],
+  };
+  const other = { id: "other", type: "markdown", props: { content: "other" } };
+  sample.root.children = [
+    {
+      id: "picked",
+      type: "switch",
+      source: note,
+      props: { control: "tabs" },
+      children: [rows, other],
+    },
+  ];
+  await page.route(`**${DOC_PATH}`, (route) =>
+    route.fulfill({ body: JSON.stringify(sample), contentType: "application/json" }),
+  );
+  await page.goto(
+    e2eUrl("clean/pie-chart", { mode: "slides", target: "print" }) +
+      `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}`,
+  );
+  await expect(page.locator(SLIDE).last()).toContainText("right");
+  const last = page.locator(SLIDE).last();
+  await expect(last.getByText(note)).toHaveCount(1);
+  await expect(page.locator(MARK)).toHaveCount(0);
+  const boxes = await last.evaluate((slide, text) => {
+    const items = [...slide.querySelectorAll("[data-distill-slide-item]")];
+    const drawn = [...slide.querySelectorAll("p, div, span, footer")].filter(
+      (e) => e.textContent?.includes(text) && !e.querySelector("p, div, span, footer"),
+    );
+    return {
+      items: Math.max(...items.map((i) => i.getBoundingClientRect().bottom)),
+      top: drawn[0]!.getBoundingClientRect().top,
+      bottom: drawn[0]!.getBoundingClientRect().bottom,
+      content: items[0]!.parentElement!.getBoundingClientRect().bottom,
+    };
+  }, note);
+  expect(boxes.top).toBeGreaterThanOrEqual(boxes.items - 0.5);
+  expect(boxes.bottom).toBeLessThanOrEqual(boxes.content + 0.5);
+});
+
 test("the edit screen and presenting mark the same slide", async ({ page }) => {
   await page.addInitScript(() => {
     let shown: Element | null = null;

@@ -4,10 +4,14 @@ import type { OkBlockNode } from "@8sk-tty/distill-schema";
 import { CONTENT_HEIGHT_PX, CONTENT_WIDTH_PX, GAP_PX } from "./constants.ts";
 import {
   addFooters,
+  cellNotes,
   cellOf,
+  controlsHeight,
   factsOf,
   fitReplicaTables,
   flatten,
+  footersHeight,
+  headingsHeight,
   repeatLayout,
   rowHeight,
   Rows,
@@ -19,23 +23,14 @@ import {
 import { stackGap } from "./heights.ts";
 import { isDrawn, isHorizontal } from "./tree.ts";
 
-/** A cell as a row of its own, for its height alone on a slide. */
-const alone = (cell: Cell): Row => ({
-  cells: [cell],
-  headings: [],
-  footers: [],
-  gap: GAP_PX,
-  breakBefore: false,
-});
-
 /**
- * Whether a cell fits one slide as it is, its replica tables cut if need be, and by how much it is
- * cut if it does not. A table, and a repeat of several replica rows, is divided over slides: only a
- * replica row higher than a slide is cut.
+ * Whether a row of one cell fits one slide as it is, its headings and notes included and its replica
+ * tables cut if need be, and by how much it is cut if it does not. A table, and a repeat of several
+ * replica rows, is divided over slides: only a replica row higher than a slide is cut.
  */
-function fit(cell: Cell, ctx: Context): { fits: boolean; cut: number } {
+function fit(row: Row, ctx: Context): { fits: boolean; cut: number } {
   const probe = { ...ctx, replicaHeights: undefined, replicaRows: undefined };
-  const row = alone(cell);
+  const cell = row.cells[0]!;
   const divided = splittable(row, probe);
   const drawn = divided ? probe : fitReplicaTables(row, CONTENT_HEIGHT_PX, probe).ctx;
   const over = rowHeight(row, drawn).total - CONTENT_HEIGHT_PX;
@@ -43,31 +38,44 @@ function fit(cell: Cell, ctx: Context): { fits: boolean; cut: number } {
   if (!divided) return { fits: false, cut: over };
   if (factsOf(cell.node, probe)) return { fits: false, cut: 0 };
   const layout = repeatLayout(cell.node, cell.width, probe)!;
-  const highest = layout.head + Math.max(...layout.rows) + layout.notes;
+  // The headings are on the first part; the notes under the cell are on the last.
+  const above = headingsHeight(row.headings, probe);
+  const below = cellNotes(cell.footers, cell.width) + footersHeight(row.footers);
+  const around = controlsHeight(cell.switches) + layout.head + layout.notes;
+  const parts = layout.rows.map(
+    (height, i) =>
+      height + (i === 0 ? above : 0) + (i === layout.rows.length - 1 ? layout.omitted + below : 0),
+  );
+  const highest = around + Math.max(...parts);
   return { fits: false, cut: Math.max(0, highest - CONTENT_HEIGHT_PX) };
 }
 
 /**
- * The width of a cell on a row of its own: its own where it fits (an image gets higher when
+ * A row of one cell at the width it takes alone: its own where the row fits (an image gets higher when
  * widened), else the full one unless that cuts more.
  */
-function widened(cell: Cell, ctx: Context): Cell {
-  const own = { ...cell, x: 0 };
+function widened(row: Row, ctx: Context): Row {
+  const own = { ...row, cells: [{ ...row.cells[0]!, x: 0 }] };
   const now = fit(own, ctx);
   if (now.fits) return own;
-  const full = { ...own, width: CONTENT_WIDTH_PX };
+  const full = { ...own, cells: [{ ...own.cells[0]!, width: CONTENT_WIDTH_PX }] };
   return fit(full, ctx).cut > now.cut ? own : full;
 }
 
 /** Each cell on a row of its own: the headings above the first, the notes under the last. */
 const apart = (row: Row, ctx: Context): Row[] =>
-  row.cells.map((cell, i) => ({
-    cells: [widened(cell, ctx)],
-    headings: i === 0 ? row.headings : [],
-    footers: i === row.cells.length - 1 ? row.footers : [],
-    gap: i === 0 ? row.gap : GAP_PX,
-    breakBefore: i === 0 && row.breakBefore,
-  }));
+  row.cells.map((cell, i) =>
+    widened(
+      {
+        cells: [cell],
+        headings: i === 0 ? row.headings : [],
+        footers: i === row.cells.length - 1 ? row.footers : [],
+        gap: i === 0 ? row.gap : GAP_PX,
+        breakBefore: i === 0 && row.breakBefore,
+      },
+      ctx,
+    ),
+  );
 
 /** The children of a horizontal stack as the cells of one row; undefined with less than two. */
 function sideBySide(row: Row, cell: Cell, node: OkBlockNode, ctx: Context): Row | undefined {
@@ -78,6 +86,8 @@ function sideBySide(row: Row, cell: Cell, node: OkBlockNode, ctx: Context): Row 
   const width = Math.floor((cell.width - gap * (children.length - 1)) / children.length);
   const cells = found.map((child, i) => ({
     ...child,
+    // Page breaks in a horizontal stack do nothing, however many levels are opened.
+    noBreaks: true,
     switches: i === 0 ? [...child.switches, ...cell.switches] : child.switches,
     x: cell.x + i * (width + gap),
     width,
@@ -100,7 +110,7 @@ function inside(row: Row, ctx: Context): Row[] | undefined {
     into.gap = row.gap;
     into.headings = [...row.headings];
     // Page breaks in a switch candidate do nothing, opened or not.
-    into.noBreaks = cell.atomic;
+    into.noBreaks = cell.atomic || cell.noBreaks === true;
     if (!flatten({ ...cell, atomic: false, footers: [] }, into, ctx)) return undefined;
     if (into.rows.length === 0) return undefined;
     rows = into.rows;

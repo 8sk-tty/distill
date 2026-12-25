@@ -31,7 +31,7 @@ import { withoutReplica } from "../renderer/replica.tsx";
 import type { Frame, PlannedItem, PlannedSlide, SlidePlan } from "./plan/index.ts";
 import { areaHeight } from "./plan/paginate.ts";
 import { overflowAfterRender } from "./plan/plan.ts";
-import { controlsHeight, footersHeight } from "./plan/rows.ts";
+import { controlsHeight, footersHeight, ownNotes } from "./plan/rows.ts";
 import { useSlidePrintStyle } from "./print/index.tsx";
 import { spanFor } from "./span.ts";
 import { SwitchControls } from "./switch-control.tsx";
@@ -228,7 +228,11 @@ interface Group {
 /** The height reserved under an item: its own footers and those of the wrappers ending there. */
 const bottomOf = (item: PlannedItem): number => item.y + item.height + item.footerHeight;
 
-const noted = (item: PlannedItem) => item.footers.filter((f) => !isSwitch(f));
+/** The footers of an item that are drawn in a box shared with its row. */
+const noted = (item: PlannedItem) => {
+  const own = ownNotes(item);
+  return item.footers.filter((f) => !own.includes(f));
+};
 
 /**
  * The boxes of the container and section notes. A wrapper's notes go under the lowest item it ends
@@ -343,7 +347,7 @@ function Content({
     (i) => i.y - i.headingHeight,
     Math.min,
   );
-  // A switch's notes are one item's own; container and section notes are shared.
+  // A switch's notes are one item's own unless it was opened; container and section notes are shared.
   const notes = noteGroups(slide.items);
   return (
     <>
@@ -356,7 +360,7 @@ function Content({
         <Item key={(item.switches?.at(-1) ?? item.node).path} item={item} onHeight={onHeight} />
       ))}
       {slide.items.map((item) =>
-        item.footers.some(isSwitch) ? (
+        ownNotes(item).length > 0 ? (
           <div
             key={"s:" + item.node.path}
             style={{
@@ -366,7 +370,7 @@ function Content({
               top: item.y + item.height,
             }}
           >
-            {item.footers.filter(isSwitch).map((f) => (
+            {ownNotes(item).map((f) => (
               <Notes key={f.path} node={f} />
             ))}
           </div>

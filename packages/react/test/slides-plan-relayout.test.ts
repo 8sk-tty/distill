@@ -1,7 +1,12 @@
 /** Rows that do not fit one slide are laid out again, and what is still cut is flagged (m10-rc2.md §4). */
 import { describe, expect, test } from "bun:test";
 import { overflowAfterRender, planSlides } from "../src/slides/plan/index.ts";
-import { CONTENT_WIDTH_PX, SWITCH_CONTROL_PX } from "../src/slides/plan/constants.ts";
+import {
+  CONTENT_HEIGHT_PX,
+  CONTENT_WIDTH_PX,
+  SWITCH_CONTROL_PX,
+} from "../src/slides/plan/constants.ts";
+import { ownNotes } from "../src/slides/plan/rows.ts";
 import {
   box,
   codes,
@@ -75,6 +80,27 @@ describe("a row that does not fit is laid out again", () => {
     );
   });
 
+  test("the source of an opened switch is drawn in one place, at the width the plan reserved", () => {
+    const candidate = grid("g", [table("t"), md("a", half), md("b", half)]);
+    const result = plan([switchOf("sw", [candidate, md("other")], sourced)], {
+      ...facts(30),
+      heights: { a: 100, b: 100 },
+    });
+    const last = result.slides.at(-1)!.items;
+    expect(last.map((i) => idOf(i.node)).slice(-2)).toEqual(["a", "b"]);
+    for (const item of last.slice(-2)) {
+      const note = item.footers.find((f) => idOf(f) === "sw")!;
+      // Not under each cell: the box its frame gives is shared.
+      expect(ownNotes(item).map(idOf)).toEqual([]);
+      expect(item.frames!.get(note)).toEqual({ x: 0, width: CONTENT_WIDTH_PX });
+    }
+  });
+
+  test("the source of a switch that is not opened stays under its block", () => {
+    const result = plan([switchOf("sw", [md("a"), md("other")], sourced), md("b")], {});
+    expect(ownNotes(result.slides[0]!.items[0]!).map(idOf)).toEqual(["sw"]);
+  });
+
   test("a single table a switch selects keeps its control on every part", () => {
     const result = plan([switchOf("sw", [table("t"), md("b")])], facts(30));
     const items = itemsOf(result, "t");
@@ -93,6 +119,32 @@ describe("a row that does not fit is laid out again", () => {
       heights: { a: 10, b: 10 },
     });
     expect(ids(small)).toEqual([["g"]]);
+  });
+
+  const broken = (direction: "vertical" | "horizontal") => {
+    const column = stack("col", "vertical", [md("a"), pageBreak("p"), table("t")], half);
+    const inner =
+      direction === "vertical"
+        ? grid("g", [column, md("side", half)])
+        : stack("g", "horizontal", [column, md("side")]);
+    return inner;
+  };
+  const measured = { ...facts(30), heights: { a: 100, side: 100 } };
+
+  for (const direction of ["vertical", "horizontal"] as const)
+    test(`a page break two levels into a switch candidate does nothing (${direction})`, () => {
+      const result = plan([switchOf("sw", [broken(direction), md("other")])], measured);
+      expect(ids(result)[0]).toEqual(["a", "t"]);
+    });
+
+  test("a page break anywhere inside a horizontal stack does nothing", () => {
+    const result = plan([broken("horizontal")], measured);
+    expect(ids(result)[0]).toEqual(["a", "t"]);
+  });
+
+  test("a page break in a stack that is a grid cell works once the cell is opened", () => {
+    const result = plan([broken("vertical")], measured);
+    expect(ids(result)[0]).toEqual(["a"]);
   });
 
   test("a column beside another block is opened, its lower table on the next slide", () => {
@@ -143,6 +195,38 @@ describe("a row that does not fit is laid out again", () => {
     });
     expect(result.slides).toHaveLength(1);
     expect(itemsOf(result, "t")[0]!.width).toBe(HALF);
+  });
+});
+
+describe("a cell is measured with the headings and notes it is drawn with", () => {
+  /** `near` fits bare at half width, but with no room to spare; the other cell opens the row. */
+  const measured = (children: ReturnType<typeof md>[]) =>
+    planSlides({
+      document: parse(children),
+      measure: {
+        block: (node, width) => {
+          if (node.status !== "ok") return undefined;
+          if (node.block.id === "long") return 900;
+          if (node.block.id !== "near") return undefined;
+          return width === HALF ? CONTENT_HEIGHT_PX - 10 : 200;
+        },
+      },
+    });
+  const nearOf = (result: ReturnType<typeof plan>) => itemsOf(result, "near")[0]!;
+
+  test("the first cell, under a section title", () => {
+    // A nested section: its heading is above the row (a top-level one is the slide's title).
+    const inner = section("s", [md("near", half), md("long", half)]);
+    const result = measured([section("outer", [inner])]);
+    expect(nearOf(result).width).toBe(CONTENT_WIDTH_PX);
+    expect(clipped(result)).toEqual(["long"]);
+  });
+
+  test("the last cell, above a source", () => {
+    const row = grid("g", [md("long", half), md("near", half)], sourced);
+    const result = measured([row]);
+    expect(nearOf(result).width).toBe(CONTENT_WIDTH_PX);
+    expect(clipped(result)).toEqual(["long"]);
   });
 });
 

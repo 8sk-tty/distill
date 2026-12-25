@@ -85,6 +85,8 @@ export interface Cell {
   switches: OkBlockNode[];
   /** Of `switches`, those of an opened container: their control is on its first part only. */
   once?: readonly OkBlockNode[];
+  /** Page breaks still do nothing when this cell is opened. */
+  noBreaks?: boolean;
 }
 
 /** A heading or a container's notes, with the place of that container. */
@@ -129,7 +131,8 @@ export class Rows {
     // Before the first row there is nothing to break from.
     const breakBefore = this.pendingBreak && this.rows.length > 0;
     const { headings, gap } = this;
-    this.rows.push({ cells, headings, footers: [], gap, breakBefore });
+    const kept = this.noBreaks ? cells.map((cell) => ({ ...cell, noBreaks: true })) : cells;
+    this.rows.push({ cells: kept, headings, footers: [], gap, breakBefore });
     this.pendingBreak = false;
     this.headings = [];
   }
@@ -766,6 +769,13 @@ export function itemsOf(row: Row, ctx: Context, y = 0): PlannedItem[] {
     ...drawnAround(cell, row.headings, row.footers),
   }));
 }
+
+/**
+ * The switch notes drawn under an item itself, at its width. Those of an opened switch are framed like
+ * a container's: they are drawn once, however many items list them.
+ */
+export const ownNotes = (item: PlannedItem): OkBlockNode[] =>
+  item.footers.filter((f) => f.block.type === "switch" && !item.frames?.has(f));
 
 /** The `frames` and `switches` of an item; each only when it has one. */
 export function drawnAround(
