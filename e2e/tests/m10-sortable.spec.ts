@@ -139,3 +139,21 @@ test("the card view offers the column only as the sort that is applied to it", a
   await expect(select.locator("option:checked")).toHaveText(/金額/);
   await expect(select.locator("option")).toHaveText(["指定なし", /金額/, /金額/]);
 });
+
+// No column can be sorted by, but the document wrote a sort: leaving it empties the choices under the reader.
+test("the card sort select stays and keeps focus when its last sort is left", async ({ page }) => {
+  const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8"));
+  for (const column of doc.datasets.orders.columns) column.sortable = false;
+  await page.route("**/none-sortable.json", (route) => route.fulfill({ json: doc }));
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(
+    `${e2eUrl(SAMPLE, { rows: 20 })}&docUrl=${encodeURIComponent("/none-sortable.json")}`,
+  );
+  const select = block(page, "orders-table").getByRole("combobox");
+  await expect(select.locator("option")).toHaveText(["指定なし", /注文番号.*降順/]);
+  await select.focus();
+  await select.selectOption({ index: 0 });
+  await expect(select.locator("option")).toHaveText(["指定なし"]);
+  await expect(select).toBeFocused();
+  expect(await axe(page, "orders-table")).toEqual([]);
+});

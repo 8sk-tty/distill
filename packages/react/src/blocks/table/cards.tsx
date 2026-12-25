@@ -284,6 +284,7 @@ function SortSelect({
   messages: Messages;
 }) {
   const first = sort[0];
+  const [shown, setShown] = useState(false);
   // Both directions of a column `canSortBy` allows. A `sortable: false` column has only the direction that is
   // applied to it now, so the select says so and the reader can leave it; it is not offered again after that.
   const directionsOf = (column: Column): readonly SortSpec["dir"][] => {
@@ -303,8 +304,10 @@ function SortSelect({
       })),
     ),
   ];
-  // Nothing but the default to choose (no column to sort by and no applied sort to show): no control.
-  if (choices.length === 1) return null;
+  // Nothing but the default to choose (no column to sort by and no applied sort to show): no control. One that
+  // was shown stays, because leaving the last applied sort must not take the focused select away.
+  if (choices.length > 1 && !shown) setShown(true);
+  if (choices.length === 1 && !shown) return null;
   // A sort on a column without an option (not displayed, or a sparkline) shows the default one.
   const current = choices.find(
     (c) => c.sort[0]?.field === first?.field && c.sort[0]?.dir === first?.dir,
