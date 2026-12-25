@@ -152,7 +152,8 @@ function openBox(root: HTMLElement, anchor: HTMLElement, close: () => void) {
   view.addEventListener(
     "keydown",
     (e) => {
-      if (e.key !== "Escape" || e.isComposing) return;
+      // A prevented key is taken: an open claim detail listens here too, and one Esc closes one thing.
+      if (e.key !== "Escape" || e.isComposing || e.defaultPrevented) return;
       // the box's own Esc: not the host's dialog, not the slide show's
       e.preventDefault();
       e.stopPropagation();

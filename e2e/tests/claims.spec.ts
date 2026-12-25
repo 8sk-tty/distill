@@ -626,6 +626,38 @@ for (const shadow of ["", "&shadow=1"]) {
   }
 }
 
+// The box of a cut table cell (ui/full-text.ts) listens on the window too, and stays open when the focus moves.
+test.describe("touch", () => {
+  test.use({ hasTouch: true, viewport: { width: 900, height: 600 } });
+
+  for (const shadow of ["", "&shadow=1"]) {
+    test(
+      `Escape closes the box of a cut cell, then the detail${shadow && ", in a shadow root"}`,
+      { tag: "@cross-browser" },
+      async ({ page }) => {
+        await open(page, `?case=cut${shadow}`);
+        const full = page.locator("[data-distill-full-text]");
+        const tooltip = badge(page, "wrong").getByRole("tooltip", { includeHidden: true });
+        await block(page, "cut-table").locator("tbody td").first().tap();
+        await expect(full).toBeVisible();
+        // As Tab to a badge in view: nothing scrolls, so the box stays.
+        await badge(page, "wrong")
+          .getByRole("button")
+          .evaluate((e: HTMLElement) => e.focus({ preventScroll: true }));
+        await expect(tooltip).toBeVisible();
+        await settle(page);
+        await expect(full).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(full).toHaveCount(0);
+        await settle(page);
+        await expect(tooltip).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(tooltip).toBeHidden();
+      },
+    );
+  }
+});
+
 test("shadow root: Escape in a scrolling detail returns the focus to the badge", async ({
   page,
 }) => {
