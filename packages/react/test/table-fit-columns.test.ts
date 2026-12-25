@@ -141,7 +141,7 @@ describe("fitColumns: what is given up for the values", () => {
 
   test("lets a datetime wrap on A4 before an amount is cut", () => {
     const at: Column = { key: "at", type: "datetime" };
-    const columns = [text("t"), at, ...amounts(4)];
+    const columns = [text("t"), at, ...amounts(5)];
     const whole = textWidthPx("Dec 28, 2026, 11:45 PM");
     const valueWidths = columns.map((c) =>
       c.type === "number" ? textWidthPx(AMOUNT) : c === at ? whole : 0,
