@@ -272,6 +272,7 @@ const resolvers = {
 ```
 
 - `page` は 0 始まり
+- 500 までのどの `pageSize` にも応える。多くの場合は 100 だが、スライドの表は `print.maxRows`（既定 500、上限 500）行を一度に頼む。返った行が `min(pageSize, total − page × pageSize)` より少ないページは失敗する。1 回の上限が 500 より小さい API は、カーソル方式にするか、関数の中で何回か呼んでつなぐ
 - `sort` は表示中の列だけに整えられて渡る
 - `filters` は、取りにいくデータセットに結びついた、値のある有効なフィルタだけ（無ければ省略）。形は[フィルタ](#フィルタ)
 - `purpose` は `"screen"`（画面）・`"print"`（印刷）・`"export"`（CSV の書き出し）。**`"export"` は v0.2 で足された値**で、`never` の検査をする網羅的な `switch` は v0.2 でコンパイルできなくなる。既定の枝を置いて、知らない値は断る。断ったときは resolver の失敗と同じ代替表示になる
@@ -303,7 +304,7 @@ const rowsResolvers = {
 
 - 渡るのは `sourceKey`・`signal`・`purpose`（`"screen"` / `"print"`）だけ。呼び出しはデータセットごとに 1 回。関数が無ければ `resolver_missing`（`resolvers` や `cursorResolvers` は使わない）
 - 並べ替えと絞り込みは Renderer が行う
-- `url` のデータセットを使えるところすべて（表・チャート・`repeat`・考察の数値の照合・CSV）で使える。呼ぶ時期、失敗と再試行、印刷、[大きさの上限](#大きさの上限limits)も `url` と同じ。CSV は読み込み済みの行を使い、呼び直さない
+- `url` のデータセットを使えるところすべて（表・チャート・`repeat`・考察の数値の照合・CSV）で使える（照合は、ほかのブロックが行を取ってきたときに、描かれている insight だけ。照合のための取得はしない）。呼ぶ時期、失敗と再試行、印刷、[大きさの上限](#大きさの上限limits)も `url` と同じ。CSV は読み込み済みの行を使い、呼び直さない
 - 列は文書の `columns` に従う
 - `options` を省いたフィルタを、このデータセットだけに結びつけると `filter_binding_invalid`
 - `getInitialQueries` の対象外（サーバーで行を持っているなら `inline` で渡す）。`allowedUrls` は当てない
@@ -514,7 +515,7 @@ const block = { id: "insight", type: "insight", props: { ...llmOutput, claims } 
 
 - 厳格モードでは `claim_unverifiable` 以外がエラーになる。`claims` の形が不正なときは、寛容な検証では `claims` 全体を捨てる
 - `inline` のデータセットは、`safeParseDocument` が全行（フィルタと `transform` を掛ける前）と比べる
-- `url` のデータセットは、ほかのブロックが行を取ってきたときに、画面で描かれている insight だけを Renderer が比べる。**照合のために取得はしない**。サーバーやバッチで行を持っているなら `checkClaims(parsed.document, { データセット名: rows })`（[`@8sk-tty/distill-schema`](../schema/README.md)）で比べられる
+- `url` と `paging: "none"` の `ref` のデータセットは、ほかのブロックが行を取ってきたときに、画面で描かれている insight だけを Renderer が比べる。**照合のために取得はしない**。サーバーやバッチで行を持っているなら `checkClaims(parsed.document, { データセット名: rows })`（[`@8sk-tty/distill-schema`](../schema/README.md)）で比べられる
 - `reviewStatus: "edited"` の insight（人が直した文章）は照合しない
 - `showClaimWarnings` を `true` にすると、`claim_mismatch` があるブロックの画面に「数値の確認」の印を出す。印刷には出ない
 

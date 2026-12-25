@@ -37,8 +37,8 @@ ISO 8601 で、`null` は欠損です。
 
 | API の形 | 使うもの | 関数の書き方 |
 |---|---|---|
-| offset / ページ番号 + 総数 | `resolvers` | 要求された `page` と `pageSize` で取る |
-| 1 回の件数が 100 未満に固定 | カーソル方式（`paging: "cursor"`、`cursorResolvers`） | `cursor` に次の番号を入れる |
+| offset / ページ番号 + 総数 | `resolvers` | 要求された `page` と `pageSize`（500 まで）で取る |
+| 1 回の件数の上限が 500 未満 | カーソル方式（`paging: "cursor"`、`cursorResolvers`） | `cursor` に次の番号を入れる |
 | 総数なし（「次がある」だけ） | カーソル方式 | 次が無ければ `nextCursor: null` |
 | 次ページのトークン | カーソル方式 | トークンをそのまま `nextCursor` に |
 | 最後の行の値より後を取る（keyset） | カーソル方式 | 最後の行の値を文字列にする |
@@ -61,12 +61,17 @@ ISO 8601 で、`null` は欠損です。
 
 知らない列と条件は拒否してください。`total` は、絞り込んだあとの全行数です。
 
+関数は、500 までのどの `pageSize` にも応えてください。多くの場合は 100 ですが、スライドの表は `print.maxRows`（既定 500、
+上限 500）行を一度に頼みます。返った行が `pageSize` と残りの行数の小さいほうに足りないと、そのページは失敗します。1 回の
+上限が 500 より小さい API は、カーソル方式にするか、関数の中で何回か呼んでつないでください。
+
 <Code code={source} lang="ts" title="resolvers.ts" />
 
 ## カーソル方式と全行の関数
 
 下の例は、上から順に、1 回 50 件までの API、次ページのトークンを返す API、総数を返さない API、
-全件を返す API です。
+全件を返す API です。カーソル方式の 3 つは並べ替えも絞り込みもできない API の例なので、`sort` か `filters` が
+渡されると失敗させます。
 
 <Code code={shapes} lang="ts" title="data-shapes.ts" />
 
@@ -86,7 +91,7 @@ ISO 8601 で、`null` は欠損です。
 
 - 渡る項目は `sourceKey`・`signal`・`purpose`（`screen` か `print`）だけです。呼び出しはデータセットごとに 1 回で、`rowsResolvers[sourceKey]` が無ければ `resolver_missing` になります（ほかの関数は使いません）。
 - 並べ替えと絞り込みは、届いた行にライブラリが行います。
-- `url` のデータセットと同じように、グラフ・`repeat`・根拠の数値の照合で使えます。呼ぶ時期、失敗と再試行、印刷、大きさの上限も `url` と同じです。CSV は読み込み済みの行を使います。
+- `url` のデータセットと同じように、グラフ・`repeat`・根拠の数値の照合で使えます（照合は、ほかのブロックが行を取ってきたときに、描かれている insight だけです。照合のためには取得しません）。呼ぶ時期、失敗と再試行、印刷、大きさの上限も `url` と同じです。CSV は読み込み済みの行を使います。
 - 列は文書の `columns` に従います。
 - 選択肢（`options`）を省いたフィルタを、このデータセットだけに結びつけると `filter_binding_invalid` になります。
 - `getInitialQueries` は対象にしません。URL の許可リスト（`allowedUrls`）も当てません。
