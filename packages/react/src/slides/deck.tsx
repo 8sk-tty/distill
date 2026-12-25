@@ -19,6 +19,9 @@ import { sectionNumbers } from "../containers/section-numbering.ts";
 import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
+import { useUrlCuts } from "../data/index.tsx";
+import { noticesByBlock, parsedCuts, urlCuts } from "../renderer/dataset-notices.ts";
+import { hasDocumentNotices } from "../renderer/document-notices.tsx";
 import { datasetUnavailable, UrlAccessContext } from "../renderer/dataset-unavailable.ts";
 import { nodeFallback } from "../renderer/diagnostics.ts";
 import { detectMissingResolver } from "../renderer/request.ts";
@@ -34,7 +37,7 @@ import { holdsCustom, MeasureStage, type MeasureRequest } from "./measure.tsx";
 import { PrepareChartColors } from "./prepare-chart-colors.tsx";
 import { clampSlide, planSlides, rebase, type SlidePlan } from "./plan/index.ts";
 import { hiddenPaths, shownTree } from "./plan/shown.ts";
-import { SlidePrintPage, SlidesPrintMount } from "./print/index.tsx";
+import { SlideNoticesPage, SlidePrintPage, SlidesPrintMount } from "./print/index.tsx";
 import { Scaled } from "./scaled.tsx";
 import { followTarget, type LateFollow } from "./follow-slide.ts";
 import { Slide } from "./slide.tsx";
@@ -168,6 +171,8 @@ export function SlidesDeck(): ReactNode {
   const supports = useChartSupports();
   const urlAccess = useContext(UrlAccessContext);
   const fonts = useFontsEpoch();
+  // What the limits cut from the `url` datasets so far: their notices take room on the slides.
+  const fetchedCuts = useUrlCuts(Object.keys(document.datasets));
 
   // Counts up when a late block turns out to have another height than the one planned with.
   const [lateRevision, setLateRevision] = useState(0);
@@ -184,6 +189,7 @@ export function SlidesDeck(): ReactNode {
     state.repeat,
     csvExport,
     fonts,
+    fetchedCuts,
     // The replica titles are formatted with it; `messages` is one object for every locale but `ja`.
     ctx.formatters.locale,
     [...facts],
@@ -258,7 +264,7 @@ export function SlidesDeck(): ReactNode {
    * id of `node`. With the room of a claim badge, for an insight in the same container.
    */
   const keepKey = (node: BlockNode, width: number, replica?: MeasureReplica): string =>
-    `${width}:${ctx.showClaimWarnings}:${ctx.onBlockEdit !== undefined}:${blockReads(node, documentVersion, fonts, state)}${
+    `${width}:${fetchedCuts}:${ctx.showClaimWarnings}:${ctx.onBlockEdit !== undefined}:${blockReads(node, documentVersion, fonts, state)}${
       replica
         ? JSON.stringify([
             replica.replica.value,
@@ -339,6 +345,11 @@ export function SlidesDeck(): ReactNode {
       rows: (id) => rows.get(id),
       formatCell: ctx.formatters.cell,
       bare: (node) => isBareRepeat(document, node, internals, urlAccess, messages),
+      notices: noticesByBlock(
+        new Map([...parsedCuts(document), ...urlCuts(fetchedCuts)]),
+        messages,
+        ctx.formatters,
+      ),
       ...(MEASURE_HEIGHTS
         ? {
             measure: {
@@ -579,6 +590,7 @@ export function SlidesDeck(): ReactNode {
                 {deck.plan.slides.map((_, i) => (
                   <Slide key={i} index={i} />
                 ))}
+                {hasDocumentNotices(document) && <SlideNoticesPage />}
               </SlidePrintPage>
             ) : (
               <>

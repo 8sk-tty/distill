@@ -40,6 +40,7 @@ import { SectionReactContext } from "../../internal/section-context.ts";
 import { RenderContext, useRenderContext } from "../../renderer/context.ts";
 import { repeatTruncatedDiagnostic } from "../../renderer/diagnostics.ts";
 import { BlockNotes } from "../../renderer/block-notes.tsx";
+import { useDatasetNotices } from "../../renderer/dataset-notices.ts";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
 import { BlockEmptySlot } from "../../renderer/slots.tsx";
 import { emptyText } from "../../ui/empty-text.ts";
@@ -69,11 +70,15 @@ export function replicaColumns(
 }
 
 /** The lines the frame will draw under a replica: the same as `useBlockNotes`, which needs its node. */
-function notesOf(template: { source?: string; footnote?: string }, messages: Messages): ReactNode {
+function notesOf(
+  template: { source?: string; footnote?: string },
+  notices: readonly string[],
+  messages: Messages,
+): ReactNode {
   const source = presentText(template.source);
   const footnote = presentText(template.footnote);
-  if (source === undefined && footnote === undefined) return null;
-  return <BlockNotes source={source} footnote={footnote} messages={messages} />;
+  if (notices.length === 0 && source === undefined && footnote === undefined) return null;
+  return <BlockNotes notices={notices} source={source} footnote={footnote} messages={messages} />;
 }
 
 /** The pending template. It says so when it goes away with the focus inside it. */
@@ -125,6 +130,10 @@ export function Repeat({
         : undefined,
     [block, dataset, rows],
   );
+  // What a replica says under it, for the placeholder card of one (the frame says it for the rest).
+  const replicaNotices = useDatasetNotices({
+    dataset: block.type === "repeat" ? block.dataset : undefined,
+  });
   // The template drawn while the rows are on their way. It stands for the repeat, so it has the
   // repeat's title and description, and it offers no CSV: the block goes away with the rows, and an export with it.
   const pending = useMemo<OkBlockNode | undefined>(() => {
@@ -252,7 +261,7 @@ export function Repeat({
           ),
           rowHeight: rowHeightPx(ctx.density),
           scroller: pagedBy(ctx.tier, ctx.scrollElement),
-          notes: notesOf(template, ctx.messages),
+          notes: notesOf(template, replicaNotices, ctx.messages),
         }
       : undefined;
   const cells = replicas.map((replica) => {

@@ -8,6 +8,7 @@ import { ReportCoverSlot } from "../print/pipeline/cover-slot.tsx";
 import type { DistillState, Formatters, Tier } from "../types.ts";
 import { Banner } from "../ui/index.tsx";
 import { BlockFrame } from "./block-frame.tsx";
+import { DocumentNotice } from "./document-notices.tsx";
 import { SlidesView } from "./slides-view.tsx";
 import { PrintToc, ScreenToc } from "./toc.tsx";
 import { useRenderContext } from "./context.ts";
@@ -55,6 +56,8 @@ export function RendererBody({ toc = true }: { toc?: boolean }) {
   const { minRendererNeeded } = useInternals();
   const messages = ctx.messages;
   const summaryReplacesBar = ctx.mode === "report" || ctx.target === "print";
+  // Printed slides say them on a page of their own (slides/deck.tsx).
+  const documentNotices = !(ctx.mode === "slides" && ctx.target === "print");
   return (
     <>
       {ctx.target === "print" && ctx.mode !== "slides" && (
@@ -90,6 +93,7 @@ export function RendererBody({ toc = true }: { toc?: boolean }) {
         />
       )}
       {ctx.mode === "report" && ctx.target === "screen" && <ScreenToc />}
+      {documentNotices && <DocumentNotice kind="filtersDropped" />}
       {/* R3: the root is filtered too, so a hidden root never mounts a frame. */}
       {ctx.mode === "slides" ? (
         <SlidesView
@@ -100,6 +104,7 @@ export function RendererBody({ toc = true }: { toc?: boolean }) {
           <BlockFrame key={n.path} node={n} width={rootWidth(ctx.mode, ctx.tier)} />
         ))
       )}
+      {documentNotices && <DocumentNotice kind="blocksTruncated" />}
     </>
   );
 }

@@ -2,11 +2,51 @@
  * Pure decisions of the chart block (no React, no DOM except the structural `isPainted` probe),
  * so every rule can be tested with `bun test`.
  */
-import type { Column, ColumnType, Format, Row } from "@8sk-tty/distill-schema";
+import type {
+  BlockNode,
+  Column,
+  ColumnType,
+  DistillLimits,
+  Format,
+  ParsedDocument,
+  Row,
+} from "@8sk-tty/distill-schema";
+import { expandRepeat, repeatMax } from "@8sk-tty/distill-schema/internal";
 import type { SpanWidth } from "../../internal/contracts.ts";
 import { PRINT_CHART, CONTENT_WIDTH_PX, HALF_WIDTH_PX } from "../../internal/geometry.ts";
 import type { DatasetState, Mode, SettleStatus, Target, Tier } from "../../types.ts";
 import { rechartsSupports, type RECHARTS_CHART_TYPES } from "./registry.ts";
+
+// ---------------------------------------------------------------------------
+// Size limits (m9.md 3.4)
+// ---------------------------------------------------------------------------
+
+/** Over this many points, or this many charts in the document, a chart has no entrance animation. */
+export const ANIMATED_POINTS_MAX = 1000;
+export const ANIMATED_CHARTS_MAX = 20;
+
+/**
+ * The charts the document draws, as `maxCharts` counts them (m9.md 3.1): each chart block, and for
+ * a `repeat` of charts its replicas (inline: the values there are, up to `max`; otherwise `max`).
+ */
+export function countCharts(
+  node: BlockNode,
+  datasets: ParsedDocument["datasets"],
+  limits: DistillLimits,
+): number {
+  if (node.status !== "ok") return 0;
+  const { block } = node;
+  if (block.type === "chart") return 1;
+  if (block.type === "repeat") {
+    if (block.props.template.type !== "chart") return 0;
+    const max = repeatMax(block.props.max, limits);
+    const entry = datasets[block.dataset!];
+    if (entry?.status !== "ok" || entry.dataset.type !== "inline") return max;
+    const expansion = expandRepeat(block, entry.dataset);
+    return expansion === "pending" ? max : Math.min(expansion.replicas.length, max);
+  }
+  return node.children.reduce((sum, child) => sum + countCharts(child, datasets, limits), 0);
+}
 
 // ---------------------------------------------------------------------------
 // Ticks
@@ -243,6 +283,8 @@ export type ChartView =
   | { view: "empty"; settle: "empty" }
   /** Every series / slice is switched off in the legend: the figure is replaced by a message, the legend stays. */
   | { view: "all-hidden"; settle: "success" }
+  /** More points than `maxPointsPerChart` (m9.md 3.4): a note stands for the figure, ready at once. */
+  | { view: "too-many-points"; settle: "success" }
   | { view: "error"; reason: "unsupported" | "data"; settle: "error" };
 
 /**
@@ -258,6 +300,8 @@ export function decideChartView(input: {
   allHidden?: boolean;
   /** Pie / donut: no row can become a slice (all null / 0 / negative / not a number). Nothing was switched off, so it is empty. */
   nothingToDraw?: boolean;
+  /** Rows after filters x series is over `maxPointsPerChart`. */
+  tooManyPoints?: boolean;
 }): ChartView {
   const { chartType, data } = input;
   if (!(input.supported ?? rechartsSupports(chartType)))
@@ -274,6 +318,7 @@ export function decideChartView(input: {
   if (input.nothingToDraw === true) return { view: "empty", settle: "empty" };
   // Nothing is painted, so there is nothing to wait for.
   if (input.allHidden === true) return { view: "all-hidden", settle: "success" };
+  if (input.tooManyPoints === true) return { view: "too-many-points", settle: "success" };
   return { view: "chart", settle: undefined };
 }
 

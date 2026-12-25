@@ -76,7 +76,9 @@ export function BlockFrame({ node, width }: BlockFrameProps & { width: SpanWidth
           <Fallback
             kind="invalid"
             title={node.title}
-            message={messages.invalidBlock}
+            message={
+              node.reason === "charts_limit_exceeded" ? messages.chartLimit : messages.invalidBlock
+            }
             blockId={node.id}
           />
         </BreakTarget>

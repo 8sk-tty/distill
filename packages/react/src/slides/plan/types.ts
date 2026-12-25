@@ -60,6 +60,8 @@ export interface PlanInput {
   /** A cell as the blocks write it: the titles of the replicas of a `repeat`. */
   formatCell?(value: unknown, column: NonNullable<Dataset["columns"]>[number]): string;
   measure?: Measure;
+  /** The notices drawn under a block whose dataset the limits cut (m9.md 3.1). */
+  notices?(block: OkBlockNode["block"]): readonly string[];
   /** Whether a `repeat` is drawn as one fallback card: it is then one block, never divided. */
   bare?(node: OkBlockNode): boolean;
 }

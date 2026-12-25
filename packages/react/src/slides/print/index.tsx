@@ -6,6 +6,7 @@ import {
   slidePageStyle,
 } from "../../print/cover/slide-page-style.ts";
 import { useRenderContext } from "../../renderer/context.ts";
+import { DocumentNotice } from "../../renderer/document-notices.tsx";
 import { useInternals } from "../../renderer/internals.ts";
 
 /** Mount point of what a Ctrl+P before the plan exists shows (`planned` false). (m4.md 3.6) */
@@ -33,6 +34,19 @@ export function SlidePrintPage({ children }: { children: ReactNode }): ReactNode
       />
       {children}
     </PageName.Provider>
+  );
+}
+
+/**
+ * The notices about the whole document (m9.md 3.1): on screen they stand outside the stage
+ * (renderer/body.tsx), in print on one page of their own after the last slide.
+ */
+export function SlideNoticesPage(): ReactNode {
+  return (
+    <div data-distill-slide-notices style={useSlidePrintStyle()}>
+      <DocumentNotice kind="filtersDropped" />
+      <DocumentNotice kind="blocksTruncated" />
+    </div>
   );
 }
 
