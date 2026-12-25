@@ -370,11 +370,14 @@ const URL_DATASETS = {
 };
 const URL_REPLICAS = 12;
 
+/** The codes of all that `onError` got: those of a `diagnostics` event, else the code of the event itself. */
 const errorCodes = (page: Page) =>
   page.evaluate(() =>
-    (window as unknown as { __distill: { events: { code: string }[] } }).__distill.events.map(
-      (event) => event.code,
-    ),
+    (
+      window as unknown as {
+        __distill: { events: { code?: string; diagnostics?: { code: string }[] }[] };
+      }
+    ).__distill.events.flatMap((e) => (e.diagnostics ?? [e]).map((d) => d.code)),
   );
 
 const urlIds = (repeatId: string) =>
@@ -728,12 +731,7 @@ test("a replica table with more rows than a slide holds says how many are left o
 }) => {
   await open(page, {}, longRepeat());
   await expectCutWithCount(page, SLIDE);
-  const codes = await page.evaluate(() =>
-    (
-      window as unknown as { __distill: { events: { diagnostics?: { code: string }[] }[] } }
-    ).__distill.events.flatMap((e) => (e.diagnostics ?? []).map((d) => d.code)),
-  );
-  expect(codes).toContain("slide_block_overflow");
+  expect(await errorCodes(page)).toContain("slide_block_overflow");
 });
 
 test("presenting a deck keeps the left-out count of its replica tables", async ({ page }) => {
