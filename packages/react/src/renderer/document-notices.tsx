@@ -5,6 +5,7 @@
  * (slides/deck.tsx).
  */
 import type { ParsedDocument } from "@8sk-tty/distill-schema";
+import { MAX_COUNTED } from "@8sk-tty/distill-schema/internal";
 import { interpolate } from "../i18n/index.ts";
 import { useRenderContext } from "./context.ts";
 
@@ -23,12 +24,14 @@ export function DocumentNotice({ kind }: { kind: DocumentNoticeKind }) {
   const { document, messages, formatters } = useRenderContext();
   const count = document.truncated?.[COUNT[kind]] ?? 0;
   if (count === 0) return null;
+  // The parser stops counting blocks there: that many or more. Filters are counted to the end.
+  const more = kind === "blocksTruncated" && count >= MAX_COUNTED ? "+" : "";
   return (
     <p
       data-distill-notice={kind}
       className="ds:m-0 ds:wrap-anywhere ds:text-sm ds:text-(color:--ds-fg)"
     >
-      {interpolate(messages[kind], { count: formatters.number(count) })}
+      {interpolate(messages[kind], { count: `${formatters.number(count)}${more}` })}
     </p>
   );
 }

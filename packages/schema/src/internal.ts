@@ -84,7 +84,7 @@ export {
   type RowCut,
   type Truncation,
 } from "./limits.ts";
-export { parseForQueries, type ParsedDocument } from "./parse.ts";
+export { MAX_COUNTED, parseForQueries, type ParsedDocument } from "./parse.ts";
 export type { RepeatBlock } from "./blocks/schemas.ts";
 export type { Dataset } from "./dataset.ts";
 export {

@@ -198,7 +198,7 @@ export interface ParsedDocument {
   root: BlockNode;
   /** What the size limits left out, for the notices the reader sees. Absent when nothing was. */
   truncated?: {
-    /** Blocks dropped after `maxBlocks`. */
+    /** Blocks dropped after `maxBlocks`. The count stops at 100,000: that many or more. */
     blocks: number;
     /** Filters dropped, made unusable, or taken off one of their datasets. */
     filters: number;
@@ -595,7 +595,7 @@ const DATASET_RULES: UnitRules = {
 };
 
 /** Where the count of dropped blocks stops. */
-const MAX_COUNTED = 100_000;
+export const MAX_COUNTED = 100_000;
 
 /** The blocks in `raw` and below, counted up to `most`. */
 function countBlocks(raw: unknown, most: number): number {
@@ -1601,6 +1601,10 @@ function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEn
       return;
     }
     reportRepairs(ctx, path, r);
+    if (lostChoices(written, f, r.data)) {
+      ctx.truncated.filters++;
+      return;
+    }
     // The ids of the filters a repeat adds to its queries. The filter is kept here; `parse` removes
     // it if it is the id of a repeat of this document.
     if (r.data.id.startsWith("repeat:")) {
@@ -1614,6 +1618,17 @@ function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEn
     parsed.push({ filter: r.data, path, defaultInvalid: input !== f });
   });
   return checkFilters(ctx, parsed, datasets);
+}
+
+/**
+ * Whether the limits took every written choice of a select. An empty list would read as none
+ * written, and offer the values of the data instead.
+ */
+function lostChoices(written: unknown, bounded: unknown, filter: Filter): boolean {
+  if (filter.type !== "select" && filter.type !== "multi_select") return false;
+  const count = (raw: unknown) =>
+    isPlainObject(raw) && Array.isArray(raw.options) ? raw.options.length : 0;
+  return count(written) > 0 && count(bounded) === 0;
 }
 
 interface ParsedFilter {
@@ -2137,9 +2152,17 @@ function limitCharts(ctx: Ctx, root: BlockNode, datasets: Record<string, Dataset
   return visit(root, ["root"]);
 }
 
-/** Diagnostics of a repeat's template name the repeat: the template is not a block of the document. */
-function attributeTo(ctx: Ctx, from: number, blockId: string): void {
-  for (const d of ctx.diagnostics.slice(from)) d.blockId = blockId;
+/**
+ * Runs `check` on a repeat's template. Its diagnostics, listed or only counted, name the repeat: the
+ * template is not a block of the document.
+ */
+function attributedTo<T>(ctx: Ctx, blockId: string, check: () => T): T {
+  const listed = ctx.diagnostics.length;
+  const counted = ctx.unreported.length;
+  const result = check();
+  for (const d of ctx.diagnostics.slice(listed)) d.blockId = blockId;
+  for (const u of ctx.unreported.slice(counted)) u.blockId = blockId;
+  return result;
 }
 
 /**
@@ -2166,10 +2189,8 @@ function walkTemplate(
   delete copy.title;
   delete copy.when;
   copy.dataset = data.dataset;
-  const from = ctx.diagnostics.length;
   // The template is not a nesting level: it is as deep as its repeat.
-  const node = walk(ctx, copy, at, depth, true);
-  attributeTo(ctx, from, id);
+  const node = attributedTo(ctx, id, () => walk(ctx, copy, at, depth, true));
   if (node.status === "invalid") {
     const fallback = invalidNode(ctx, raw, path, node.reason, node.message, null);
     if (node.reason !== "unknown_custom_block" || ctx.hasRegistry) return fallback;
@@ -3023,17 +3044,17 @@ function checkTree(
         if (ds) limitReplicas(ctx, b, ds, p);
         // An unchecked custom template gets no checks of its own, like a standalone one.
         if (ctx.heldRepeats.has(b)) break;
-        const from = ctx.diagnostics.length;
-        const template = visit(
-          {
-            status: "ok",
-            path: `${n.path}.props.template`,
-            block: { ...b.props.template, dataset: b.dataset } as Block,
-            children: [],
-          },
-          true,
+        const template = attributedTo(ctx, b.id, () =>
+          visit(
+            {
+              status: "ok",
+              path: `${n.path}.props.template`,
+              block: { ...b.props.template, dataset: b.dataset } as Block,
+              children: [],
+            },
+            true,
+          ),
         );
-        attributeTo(ctx, from, b.id);
         if (template.status === "invalid") return fallbackOf(n, template.reason, template.message);
         const { dataset: _dataset, ...checked } = template.block;
         b.props.template = checked as RepeatTemplate;

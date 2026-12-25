@@ -688,6 +688,67 @@ describe("diagnostics volume", () => {
   });
 });
 
+describe("written choices that a limit cuts", () => {
+  const long = "x".repeat(30);
+  const run = (
+    options: unknown[],
+    type = "select",
+    source: object = { type: "ref", sourceKey: "r" },
+  ) => {
+    const columns = [{ key: "s", type: "string" }];
+    const r = parse(
+      grid([md("a")], {
+        datasets: { d: { ...source, columns } },
+        filters: [{ id: "f", type, label: "F", bindings: [{ dataset: "d", field: "s" }], options }],
+      }),
+      { limits: { maxStringLength: 20 } },
+    );
+    return [r.document?.filters?.length ?? 0, r.document?.truncated?.filters ?? 0];
+  };
+  const inline = { type: "inline", rows: [{ s: "a" }, { s: "b" }] };
+
+  test("a filter that loses them all is dropped and counted, not given the values of the data", () => {
+    for (const type of ["select", "multi_select"])
+      for (const source of [undefined, inline])
+        expect(run([long, long], type, source)).toEqual([0, 1]);
+  });
+
+  test("a filter that keeps one is kept, and one written without any reads the data", () => {
+    expect(run([long, "a"])).toEqual([1, 0]);
+    expect(run([], "select", inline)).toEqual([1, 0]);
+  });
+});
+
+test("the count of cuts left out of a repeat's template names the repeat", () => {
+  const props = Object.fromEntries(
+    Array.from({ length: 150 }, (_, i) => [`p${i}`, "x".repeat(30)]),
+  );
+  const r = parse(
+    grid(
+      [
+        {
+          id: "r1",
+          type: "repeat",
+          dataset: "d",
+          props: {
+            by: "s",
+            template: { id: "t1", type: "custom", props: { name: "n", props } },
+          },
+        },
+      ],
+      {
+        datasets: {
+          d: { type: "inline", columns: [{ key: "s", type: "string" }], rows: [{ s: "a" }] },
+        },
+      },
+    ),
+    { limits: { maxStringLength: 20 } },
+  );
+  const cut = r.diagnostics.filter((d) => /string_too_long|diagnostics_truncated/.test(d.code));
+  expect(cut).toHaveLength(101);
+  expect(new Set(cut.map((d) => d.blockId))).toEqual(new Set(["r1"]));
+});
+
 test("100,000 rows of 20 columns parse well under 2 s", () => {
   const columns = Array.from({ length: 20 }, (_, i) => ({ key: `c${i}`, type: "number" }));
   const rows = Array.from({ length: 100_000 }, () =>

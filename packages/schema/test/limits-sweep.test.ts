@@ -522,6 +522,8 @@ describe("an over-long string costs the smallest part that holds it", () => {
       ...costs("filters.m", "filters.m.bindings.*.dataset", "filters.m.bindings.*.field"),
       ...costs("filters.d", "filters.d.id", "filters.d.type"),
       ...costs("filters.d", "filters.d.bindings.*.dataset", "filters.d.bindings.*.field"),
+      // Its only written choice: without one the filter would offer the values of the data.
+      "filters.m.options.*": "filters.m",
       // A default is a condition: whole.
       "filters.m.defaultValue.*": "filters.m.defaultValue",
       ...costs("filters.d.defaultValue", "filters.d.defaultValue.from"),

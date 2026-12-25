@@ -399,6 +399,20 @@ describe("what the parser cut", () => {
     expect(at(end)).toBeGreaterThan(at("BODY"));
   });
 
+  test("a count of blocks that stopped at its cap is shown as 100,000+", async () => {
+    for (const [blocks, count] of [
+      [99_999, "99,999"],
+      [100_000, "100,000+"],
+    ] as const) {
+      const restore = parsedAs(() => ({ truncated: { blocks, filters: 0, datasets: [] } }));
+      const v = await mount({
+        document: doc([{ id: "m", type: "markdown", props: { content: "BODY" } }], inlineDataset),
+      });
+      restore();
+      expect(v.text()).toContain(interpolate(MESSAGES.blocksTruncated, { count }));
+    }
+  });
+
   test("a chart over maxCharts says so", async () => {
     const restore = parsedAs((d) => ({
       root: {
