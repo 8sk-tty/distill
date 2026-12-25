@@ -4,6 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToString } from "react-dom/server";
 import { Table } from "../src/blocks/table/index.tsx";
+import { TableElement } from "../src/blocks/table/parts.tsx";
 import { createFormatters, messages as allMessages } from "../src/i18n/index.ts";
 import type { BlockEnvironment } from "../src/internal/contracts.ts";
 import { BlockEnvironmentContext } from "../src/renderer/environment.ts";
@@ -66,6 +67,9 @@ const headersOf = (html: string) =>
   [...html.matchAll(/<th [^>]*>[\s\S]*?<\/th>/g)].map((m) => m[0]);
 const optionsOf = (html: string) =>
   [...html.matchAll(/<option [^>]*>([\s\S]*?)<\/option>/g)].map((m) => m[1]);
+const selectedOf = (html: string) =>
+  [...html.matchAll(/<option [^>]*selected=""[^>]*>([\s\S]*?)<\/option>/g)].map((m) => m[1]);
+const arrow = (glyph: string) => new RegExp('<span aria-hidden="true"[^>]*>' + glyph + "</span>");
 
 for (const [kind, make] of [
   ["inline", inline],
@@ -103,5 +107,54 @@ for (const [kind, make] of [
       expect(cards).not.toContain("<select");
       expect(render(make(none, []))).not.toContain("<button");
     });
+
+    test("a sorted heading shows the direction, hidden from the accessibility tree", () => {
+      for (const [dir, glyph] of [
+        ["asc", "↑"],
+        ["desc", "↓"],
+      ] as const) {
+        const [id] = headersOf(render(make(columns, [{ field: "id", dir }])));
+        expect(id).toMatch(arrow(glyph));
+        expect(id).toContain("ds:truncate");
+        expect(id).toContain(">ID</span>");
+      }
+    });
+
+    test("the card select shows the applied sort on the column, in that direction only", () => {
+      const html = render(make(columns, [{ field: "id", dir: "desc" }]), "narrow");
+      expect(optionsOf(html)).toEqual([
+        "Default order",
+        "ID (descending)",
+        "Amount (ascending)",
+        "Amount (descending)",
+        "Note (ascending)",
+        "Note (descending)",
+      ]);
+      expect(selectedOf(html)).toEqual(["ID (descending)"]);
+    });
+
+    test("once another sort applies, the option of the column is gone", () => {
+      const html = render(make(columns, [{ field: "amount", dir: "asc" }]), "narrow");
+      expect(optionsOf(html)).not.toContain("ID (descending)");
+      expect(selectedOf(html)).toEqual(["Amount (ascending)"]);
+    });
+
+    test("a sort on a column that is not displayed shows the default choice", () => {
+      const html = render(make(columns, [{ field: "other", dir: "asc" }]), "narrow");
+      expect(optionsOf(html)).toHaveLength(5);
+      expect(selectedOf(html)).toEqual(["Default order"]);
+    });
   });
 }
+
+test("a wrapped heading keeps the arrow beside the clamped label", () => {
+  const html = renderToString(
+    <TableElement columns={columns} sort={[{ field: "id", dir: "asc" }]} onSort={() => {}} wrap>
+      {null}
+    </TableElement>,
+  );
+  const [id] = headersOf(html);
+  expect(id).toContain("ds:line-clamp-6");
+  expect(id).toMatch(arrow("↑"));
+  expect(id).toContain("ds:shrink-0");
+});

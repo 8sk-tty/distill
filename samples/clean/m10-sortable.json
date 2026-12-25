@@ -20,7 +20,7 @@
       "type": "ref",
       "sourceKey": "orders",
       "columns": [
-        { "key": "orderId", "label": "注文", "type": "string", "sortable": false },
+        { "key": "orderId", "label": "注文番号（基幹システムが採番した番号で、移行前の古い形式の番号には末尾に枝番が付きます）", "type": "string", "sortable": false },
         { "key": "sales", "label": "金額", "type": "number" }
       ]
     },

@@ -283,11 +283,18 @@ function SortSelect({
   setSort(sort: SortSpec[]): void;
   messages: Messages;
 }) {
+  const first = sort[0];
+  // Both directions of a column `canSortBy` allows. A `sortable: false` column has only the direction that is
+  // applied to it now, so the select says so and the reader can leave it; it is not offered again after that.
+  const directionsOf = (column: Column): readonly SortSpec["dir"][] => {
+    if (canSortBy(column)) return ["asc", "desc"];
+    return !sparklineOf(column) && first?.field === column.key ? [first.dir] : [];
+  };
   // Ids use the column's position: a column key may contain any character.
   const choices: { id: string; label: string; sort: SortSpec[] }[] = [
     { id: "default", label: messages.sortDefault, sort: [] },
     ...columns.flatMap((column, position) =>
-      (canSortBy(column) ? (["asc", "desc"] as const) : []).map((dir) => ({
+      directionsOf(column).map((dir) => ({
         id: `${dir}:${position}`,
         label: interpolate(dir === "asc" ? messages.sortAscending : messages.sortDescending, {
           label: labelOf(column),
@@ -296,8 +303,7 @@ function SortSelect({
       })),
     ),
   ];
-  const first = sort[0];
-  // A sort on a column without an option (not displayed, or `canSortBy` says no) shows the default one.
+  // A sort on a column without an option (not displayed, or a sparkline) shows the default one.
   const current = choices.find(
     (c) => c.sort[0]?.field === first?.field && c.sort[0]?.dir === first?.dir,
   );

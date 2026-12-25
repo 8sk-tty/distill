@@ -31,6 +31,8 @@ const axe = async (page: Page, id: string) =>
       .analyze()
   ).violations;
 
+const arrowOf = (heading: Locator) => heading.locator('span[aria-hidden="true"]');
+
 test("the header has no control, an applied sort keeps aria-sort, and no press asks for a sort", async ({
   page,
 }) => {
@@ -47,6 +49,23 @@ test("the header has no control, an applied sort keeps aria-sort, and no press a
   await expect(header(sales, "地域").getByRole("button")).toHaveCount(0);
   await expect(stock.locator("thead button")).toHaveCount(0);
   await expect(stock.locator("th[aria-sort]")).toHaveCount(0);
+  // The applied sort still shows its direction; a heading without one has no arrow and no room kept for it.
+  await expect(arrowOf(header(sales, "地域"))).toHaveText("↑");
+  await expect(arrowOf(header(orders, "注文"))).toHaveText("↓");
+  await expect(arrowOf(header(stock, "品番"))).toHaveCount(0);
+  // The long label is cut with "…", the arrow beside it is not.
+  const fit = await header(orders, "注文").evaluate((th) => {
+    const arrow = th.querySelector('span[aria-hidden="true"]')!;
+    const label = arrow.previousElementSibling!;
+    const cell = th.getBoundingClientRect();
+    const box = arrow.getBoundingClientRect();
+    return {
+      labelCut: label.scrollWidth > label.clientWidth,
+      arrowWidth: box.width,
+      arrowInside: box.left >= cell.left && box.right <= cell.right,
+    };
+  });
+  expect(fit).toEqual({ labelCut: true, arrowWidth: 12, arrowInside: true });
   // `groupBy` on the column still groups: one heading per region.
   await expect(sales.locator("tbody th", { hasText: "東日本" })).toHaveCount(1);
   await expect(sales.locator("tbody th", { hasText: "西日本" })).toHaveCount(1);
@@ -63,6 +82,7 @@ test("the header has no control, an applied sort keeps aria-sort, and no press a
   await header(orders, "金額").getByRole("button").click();
   await expect(header(orders, "金額")).toHaveAttribute("aria-sort", "ascending");
   await expect(header(orders, "注文")).not.toHaveAttribute("aria-sort");
+  await expect(arrowOf(header(orders, "注文"))).toHaveCount(0);
   await expect.poll(async () => (await sorts(page)).length).toBeGreaterThan(before.length);
   const asked = (await sorts(page)).slice(before.length);
   expect(asked.filter((sort) => sort.includes("orderId"))).toEqual([]);
@@ -71,7 +91,7 @@ test("the header has no control, an applied sort keeps aria-sort, and no press a
     expect(await axe(page, id), id).toEqual([]);
 });
 
-test("the card view leaves the column out of its sort choices", async ({ page }) => {
+test("the card view offers the column only as the sort that is applied to it", async ({ page }) => {
   await open(page, 390);
   const orders = block(page, "orders-table");
   const sales = block(page, "sales-table");
@@ -80,19 +100,23 @@ test("the card view leaves the column out of its sort choices", async ({ page })
 
   await expect(sales.getByRole("combobox").locator("option")).toHaveText([
     "指定なし",
+    /地域.*昇順/,
     /店舗/,
     /店舗/,
     /売上/,
     /売上/,
   ]);
-  await expect(orders.getByRole("combobox").locator("option")).toHaveText([
-    "指定なし",
-    /金額/,
-    /金額/,
-  ]);
+  const select = orders.getByRole("combobox");
+  await expect(select.locator("option")).toHaveText(["指定なし", /注文番号.*降順/, /金額/, /金額/]);
+  await expect(select.locator("option:checked")).toHaveText(/注文番号.*降順/);
   // Nothing left to sort by: no control at all.
   await expect(stock.getByRole("combobox")).toHaveCount(0);
 
   for (const id of ["sales-table", "orders-table", "stock-table"])
     expect(await axe(page, id), id).toEqual([]);
+
+  // Once another choice is picked, the column's option is gone.
+  await select.selectOption({ index: 2 });
+  await expect(select.locator("option:checked")).toHaveText(/金額/);
+  await expect(select.locator("option")).toHaveText(["指定なし", /金額/, /金額/]);
 });

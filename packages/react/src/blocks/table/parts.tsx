@@ -292,10 +292,15 @@ export function TableElement({
           {columns.map((column, index) => {
             const label = labelOf(column);
             const left = frozen?.[index];
-            // Without a sort control the heading is plain text, on screen too.
+            // Without a sort control the heading is plain text, on screen too; an applied sort still shows its arrow.
             const sortable = onSort !== undefined && canSortBy(column);
             const dir =
               onSort !== undefined && !sparklineOf(column) ? ariaSortFor(sort, column.key) : "none";
+            const arrow = (
+              <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:shrink-0">
+                {dir === "ascending" ? "↑" : dir === "descending" ? "↓" : ""}
+              </span>
+            );
             const thClass = [
               "ds:font-semibold",
               BORDER,
@@ -344,10 +349,18 @@ export function TableElement({
                     title={label}
                   >
                     <span className="ds:min-w-0 ds:truncate">{label}</span>
-                    <span aria-hidden="true" className="ds:inline-block ds:w-3 ds:shrink-0">
-                      {dir === "ascending" ? "↑" : dir === "descending" ? "↓" : ""}
-                    </span>
+                    {arrow}
                   </button>
+                ) : dir !== "none" ? (
+                  // The label truncates (or clamps) in its own box, so it never cuts the arrow off.
+                  <span
+                    className={`ds:flex ds:items-center ds:gap-1 ${JUSTIFY_CLASS[alignOf(column)]}`}
+                  >
+                    <span className={`ds:min-w-0 ${wrap ? "ds:line-clamp-6" : "ds:truncate"}`}>
+                      {label}
+                    </span>
+                    {arrow}
+                  </span>
                 ) : wrap ? (
                   // the clamp needs a box of its own: a table cell cannot be one
                   <span className="ds:line-clamp-6">{label}</span>

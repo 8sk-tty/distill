@@ -60,7 +60,8 @@ export function frozenColumnCount(requested: number | undefined, displayed: numb
 
 /**
  * Whether the screen offers a sort control for the column (header button, card select). Not for a sparkline, and
- * not for `sortable: false`: a sort that is already applied to such a column still shows (m10-rc2.md §3.3).
+ * not for `sortable: false`. That removes the control, not the information: a sort already applied to such a
+ * column still shows, as `aria-sort` and an arrow in the header and as the card select's value (m10-rc2.md §3.3).
  */
 export function canSortBy(column: Column): boolean {
   return column.sortable !== false && !sparklineOf(column);
