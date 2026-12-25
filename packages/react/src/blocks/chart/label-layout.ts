@@ -251,8 +251,8 @@ function referenceBoxes(p: LayoutInput, frame: LayoutFrame) {
       box = at(x, y + 5 + hang, end ? "end" : "start");
       other = at(x, y - 5, end ? "end" : "start");
     }
-    // the other side is no place for a text that would leave the chart there
-    const fits = other.top >= 0 && other.left >= 0 && other.right <= p.width;
+    // the other side only where the whole text stays between the plot's sides, off the axes' text, and in the chart
+    const fits = other.top >= 0 && other.left >= plot.x && other.right <= plot.x + plot.width;
     return [{ index: line.index, box, other: fits ? other : undefined }];
   });
 }

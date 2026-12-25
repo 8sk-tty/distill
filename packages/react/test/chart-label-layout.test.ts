@@ -107,6 +107,18 @@ describe("chartTexts: annotations and reference lines", () => {
     expect(flipped({ references: [top], annotations })).toEqual([]);
   });
 
+  test("it stays where the other side would leave the plot, over the axis text", () => {
+    // the plot starts at 40: left of the line at 60 there is no room for the text inside it
+    const inset: LayoutFrame = { ...frame, plot: { ...PLOT, x: 40, width: 360 }, x: () => 60 };
+    const vertical = { index: 0, axis: "x", value: "a", text: "Goal" } as const;
+    const annotations = [{ x: "a", text: "Note", anchor: "start", lift: 0 } as const];
+    const at = (from: LayoutFrame) => [
+      ...chartTexts(input({ references: [vertical], annotations }), from).flipped,
+    ];
+    expect(at({ ...inset, x: () => 200 })).toEqual([0]);
+    expect(at(inset)).toEqual([]);
+  });
+
   test("a value label under a number badge is left out", () => {
     const annotations = [{ ...note, y: 96, lift: 0 }];
     const s = [series(0, "p")];
