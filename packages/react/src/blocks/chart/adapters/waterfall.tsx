@@ -36,7 +36,7 @@ import type { Drawing } from "./drawing.ts";
 import {
   WATERFALL_FONT_SIZE,
   waterfallBars,
-  waterfallPlacement,
+  waterfallPlacements,
   type WaterfallBar,
 } from "./models.ts";
 import { tipTooltip } from "./tip.tsx";
@@ -130,9 +130,7 @@ function AboveBars({
     (places.positions[i] ?? -1) < 0
       ? undefined
       : xScale(places.values[i] as string | number, { position: "middle" });
-  const placed = data.map((d) =>
-    d.kind === undefined ? undefined : waterfallPlacement(d, bounds, slot),
-  );
+  const placed = waterfallPlacements(data, bounds, slot);
   return (
     <ZIndexLayer zIndex={DefaultZIndexes.label}>
       {data.map((_, i) => {

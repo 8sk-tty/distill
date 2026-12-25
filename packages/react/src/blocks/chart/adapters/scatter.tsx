@@ -113,6 +113,8 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
   // A bubble reaches up past its centre, and its label sits above that; a plain point's label fits in the headroom.
   const marginTop = !labelled ? top : bubbles ? top + headroom : Math.max(top, headroom);
   const axisOf = (index: number) => plan.series.find((s) => s.index === index)?.axis ?? "primary";
+  const clipped = (id: "primary" | "secondary"): boolean =>
+    plan.axes[id]?.min !== undefined || plan.axes[id]?.max !== undefined;
   const referenceFormat = { formatX, formatNumber: p.formatNumber, axisFormats: p.axisFormat };
   const useTexts = createChartTexts({
     series: [],
@@ -136,6 +138,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
               series: set.index,
               axis: axisOf(set.index),
               rise: bubbles ? riseOf(set.index) : 1,
+              clipped: clipped(axisOf(set.index)),
               format: p.series[set.index]!.format,
               points: set.points,
             })),

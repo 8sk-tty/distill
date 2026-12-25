@@ -151,7 +151,14 @@ describe("pieTexts", () => {
 describe("pointTexts: scatter and bubble values", () => {
   // x is a number axis here: the value is the place
   const numbers: LayoutFrame = { ...frame, x: (value) => Number(value) };
-  const set = (series: number, points: [number, number][], area?: number, rise = 1) => ({
+  const set = (
+    series: number,
+    points: [number, number][],
+    area?: number,
+    rise = 1,
+    clipped = false,
+  ) => ({
+    clipped,
     series,
     axis: "primary" as const,
     rise,
@@ -177,6 +184,26 @@ describe("pointTexts: scatter and bubble values", () => {
     expect(label!.y).toBe(11);
   });
 
+  // the plot reaches from y = 20 (the value 280) to 300; a plain point has a radius of 4.51px
+  const written = (points: [number, number][], area?: number, clipped = true) =>
+    pointTexts([set(0, points, area, 1, clipped)], numbers, 400).map((label) => label.key);
+
+  test("no value for a point an axis min or max clips away, as Recharts writes none", () => {
+    expect(written([[100, 400]])).toEqual([]);
+    expect(written([[100, -100]])).toEqual([]);
+    // only an axis with a min or a max clips
+    expect(written([[100, 400]], undefined, false)).toEqual(["0:0"]);
+  });
+
+  test("a point centred on the edge is inside; one that only touches it from outside is not", () => {
+    expect(written([[100, 280]])).toEqual(["0:0"]);
+    expect(written([[100, 280 + Math.sqrt(64 / Math.PI)]])).toEqual([]);
+  });
+
+  test("a bubble centred outside that reaches into the plot keeps its value", () => {
+    expect(written([[100, 300]], Math.PI * 900)).toEqual(["0:0"]);
+  });
+
   test("of two close points the first keeps its value", () => {
     const close = set(0, [
       [100, 100],
@@ -192,6 +219,7 @@ describe("stepTexts: the numbers of a waterfall", () => {
     at,
     base,
     delta,
+    kind: "increase" as "increase" | undefined,
     valueText: String(delta),
     cumulativeText,
   });
@@ -218,5 +246,38 @@ describe("stepTexts: the numbers of a waterfall", () => {
     const notes = [note("b", 150), note("none", 1)];
     const { annotations } = stepTexts(bars, {}, "primary", notes, frame);
     expect(annotations.map((a) => [a.x, a.y, a.lift])).toEqual([["b", 150, 20]]);
+  });
+
+  test("nothing for a row without a bar, not even its cumulative value", () => {
+    const gap = { ...bar("b", 0, 0, "100"), kind: undefined, valueText: undefined };
+    const { values, annotations } = stepTexts(
+      [bar("a", 0, 100), gap],
+      {},
+      "primary",
+      [note("b", 1)],
+      frame,
+    );
+    expect(values.map((l) => l.key)).toEqual(["0:value"]);
+    expect(annotations.map((a) => a.lift)).toEqual([0]);
+  });
+
+  test("a repeated category: an annotation stands where the numbers of its bar do", () => {
+    // categories are then placed by row
+    const byRow: LayoutFrame = {
+      ...frame,
+      x: (value, position) =>
+        typeof value === "number"
+          ? value * 100 + { start: 0, middle: 50, end: 100 }[position]
+          : NaN,
+    };
+    for (const [first, second] of [
+      ["b", "c"],
+      [2024, 2025],
+    ]) {
+      const repeated = [first, second, first].map((at) => ({ ...bar("a", 0, 100), at: at! }));
+      const notes = [{ ...note("b", 100), x: second! }];
+      const { annotations } = stepTexts(repeated, {}, "primary", notes, byRow);
+      expect(annotations.map((a) => a.x)).toEqual([1]);
+    }
   });
 });

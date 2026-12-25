@@ -260,6 +260,60 @@ test.describe("the surviving labels", () => {
   });
 });
 
+// Recharts writes nothing for what an axis `min` / `max` clips away or for a row without a bar, so nothing may hold a
+// place for it.
+test.describe("no place is held for a label that is not drawn", () => {
+  test("a clipped scatter point does not cost a visible one its label", async ({ page }) => {
+    const doc = document_([chart("c", "scatter", ["a"], { axes: { primary: { max: 100 } } })], {
+      c: [
+        { x: 5, a: 500 },
+        { x: 5, a: 100 },
+      ],
+    });
+    await open(page, doc);
+    await expect(written(page, "c")).toHaveText(["100"]);
+  });
+
+  test("a bubble centred above the max that reaches into the plot is labelled", async ({
+    page,
+  }) => {
+    const doc = document_(
+      [chart("c", "scatter", ["a"], { size: "s", axes: { primary: { max: 100 } } })],
+      {
+        c: [
+          { x: 2, a: 104, s: 100 },
+          { x: 5, a: 50, s: 1 },
+          { x: 8, a: 130, s: 1 },
+        ],
+      },
+    );
+    await open(page, doc);
+    await expect(written(page, "c")).toHaveText(["104", "50"]);
+  });
+
+  test("a waterfall row without a value shows no cumulative value", async ({ page }) => {
+    const doc = document_(
+      [
+        chart("c", "waterfall", ["a"], {
+          cumulative: "c",
+          annotations: [{ x: "P", series: "a", text: "Start" }],
+        }),
+      ],
+      {
+        c: [
+          { x: "P", a: 50, c: 50 },
+          { x: "Q", a: null as unknown as number, c: 50 },
+          { x: "P", a: 30, c: 80 },
+        ],
+      },
+    );
+    await open(page, doc);
+    const cumulative = block(page, "c").locator("[data-distill-waterfall-cumulative]");
+    await expect(cumulative).toHaveText(["50", "80"]);
+    await expect(notes(page, "c")).toHaveText(["Start"]);
+  });
+});
+
 // The other side of a reference line is used only inside the plot: at an end of an axis it would leave the chart or
 // land on the axis' texts.
 test.describe("a reference line's text at the ends of an axis", () => {

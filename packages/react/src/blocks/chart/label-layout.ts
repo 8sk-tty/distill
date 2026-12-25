@@ -3,7 +3,7 @@
 // written. No React and no DOM: widths are estimates (`shownWidth`).
 import type { ChartSlice } from "./adapter.ts";
 import { shownWidth } from "./adapters/heatmap-logic.ts";
-import { waterfallPlacement, type WaterfallBar } from "./adapters/models.ts";
+import { waterfallPlacements, type WaterfallBar } from "./adapters/models.ts";
 import { placeTexts, textBox, type TextBox } from "./label-placement.ts";
 import { keptInside, labelStep } from "./label-thinning.ts";
 import { categoryPlaces, type ChartRow, X_KEY } from "./logic.ts";
@@ -241,6 +241,8 @@ export function pointTexts(
     axis: AxisId;
     /** How far the shape reaches upwards, as a share of its radius (a triangle reaches further than a circle). */
     rise: number;
+    /** The y axis of the set has a `min` or a `max`: Recharts then clips what lies outside. */
+    clipped: boolean;
     format(value: number): string;
     points: readonly { rowIndex: number; x: number; y: number; area?: number | undefined }[];
   }[],
@@ -252,25 +254,27 @@ export function pointTexts(
     const yOf = frame.y(set.axis);
     if (yOf === undefined) return [];
     return set.points.flatMap((point) => {
-      const reach = Math.sqrt((point.area ?? POINT_AREA) / Math.PI) * set.rise;
+      const radius = Math.sqrt((point.area ?? POINT_AREA) / Math.PI);
       const cx = frame.x(point.x, "middle");
       const cy = yOf(point.y);
       if (!Number.isFinite(cx) || !Number.isFinite(cy)) return [];
+      // Recharts writes no label for a symbol whose box is wholly outside a clipped axis (`isClippedAway`)
+      if (set.clipped && (cy + radius <= plot.y || cy - radius >= plot.y + plot.height)) return [];
       const text = set.format(point.y);
       const width = shownWidth(text, FONT_SIZE);
       const x = keptInside(cx, width, width / 2, plot.x, plot.x + plot.width, chartWidth);
-      const y = Math.max(FONT_SIZE, cy - reach - 4);
+      const y = Math.max(FONT_SIZE, cy - radius * set.rise - 4);
       return [{ key: `${set.series}:${point.rowIndex}`, x, y, width, text }];
     });
   });
 }
 
 /**
- * The numbers above a waterfall's bars (`waterfallPlacement` leaves out what does not fit first), and its
- * annotations on a bar, each lifted over what stands above that bar.
+ * The numbers above a waterfall's bars (`waterfallPlacements` leaves out a row without a bar and what does not fit
+ * first), and its annotations on a bar, each lifted over what stands above that bar.
  */
 export function stepTexts(
-  bars: readonly (Pick<WaterfallBar, "base" | "delta" | "valueText" | "cumulativeText"> & {
+  bars: readonly (Pick<WaterfallBar, "kind" | "base" | "delta" | "valueText" | "cumulativeText"> & {
     at: ChartRow[string];
   })[],
   bounds: { min?: number | undefined; max?: number | undefined },
@@ -282,9 +286,9 @@ export function stepTexts(
   if (yOf === undefined) return { values: [], annotations: [] };
   const places = categoryPlaces(bars.map((bar) => bar.at));
   const slot = frame.plot.width / Math.max(1, places.count);
-  const placed = bars.map((bar) => waterfallPlacement(bar, bounds, slot));
+  const placed = waterfallPlacements(bars, bounds, slot);
   const values = placed.flatMap((label, i) => {
-    if (label.at === undefined || (places.positions[i] ?? -1) < 0) return [];
+    if (label?.at === undefined || (places.positions[i] ?? -1) < 0) return [];
     const x = frame.x(places.values[i], "middle");
     const y = yOf(label.at);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return [];
@@ -300,10 +304,10 @@ export function stepTexts(
   });
   const annotations = notes.flatMap((note) => {
     const i = bars.findIndex((bar) => String(bar.at) === String(note.x));
-    const label = placed[i];
-    return label === undefined || note.y === undefined
+    // the place its bar and numbers have: with a repeated category, the row's index
+    return (places.positions[i] ?? -1) < 0 || note.y === undefined
       ? []
-      : [{ ...note, x: bars[i]!.at as string | number, axis, lift: label.lift }];
+      : [{ ...note, x: places.values[i] as string | number, axis, lift: placed[i]?.lift ?? 0 }];
   });
   return { values, annotations };
 }

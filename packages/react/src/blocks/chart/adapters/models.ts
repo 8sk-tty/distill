@@ -109,6 +109,20 @@ export function waterfallPlacement(
   return { at: Math.min(top, max), value, cumulative, lift };
 }
 
+/**
+ * `waterfallPlacement` of every row that has a bar. A row without a value has none: nothing is written for it, its
+ * cumulative value included, and it lifts no annotation.
+ */
+export function waterfallPlacements(
+  bars: readonly Pick<WaterfallBar, "kind" | "base" | "delta" | "valueText" | "cumulativeText">[],
+  bounds: { min?: number | undefined; max?: number | undefined },
+  slot: number,
+) {
+  return bars.map((bar) =>
+    bar.kind === undefined ? undefined : waterfallPlacement(bar, bounds, slot),
+  );
+}
+
 export interface FunnelStage {
   /** The stage's place in the rows. */
   rowIndex: number;
