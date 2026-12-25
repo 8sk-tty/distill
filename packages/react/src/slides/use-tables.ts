@@ -1,5 +1,5 @@
 // The pre-plan fetch (m4.md 3.1): every table the deck shows is read before it is planned, because the
-// number of its slides depends on its rows. A `repeat` of tables has one table per replica. A `url`
+// number of its slides depends on its rows. A `repeat` of tables has one table per replica. A `url` or `paging: "none"`
 // repeat needs the dataset's rows too: without `values` they give its replicas, and a replica that is
 // neither a chart nor a table is measured over them.
 import type { BlockNode, OkBlockNode, Row } from "@8sk-tty/distill-schema";
@@ -62,7 +62,7 @@ export function useSlideTables(
     (node) =>
       node.block.type !== "repeat" || !isBareRepeat(document, node, internals, urlAccess, messages),
   );
-  // A `url` dataset that may not be fetched stays "loading" for good: the deck must not wait for it.
+  // A `url` dataset that may not be fetched, or a `paging: "none"` one without its function, stays "loading" for good: the deck must not wait for it.
   const unavailable = (node: OkBlockNode) =>
     datasetUnavailable({ document, block: node.block, access: urlAccess, messages }) !== undefined;
 

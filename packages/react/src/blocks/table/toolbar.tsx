@@ -174,7 +174,7 @@ function InlineExport({
 type Arrived = { data: InlineDatasetState; columns: readonly Column[] };
 
 /**
- * The button of a `url` table. One component for the loading and the loaded table, on screen and on
+ * The button of a `url` or `paging: "none"` table. One component for the loading and the loaded table, on screen and on
  * paper (the Ctrl+P snapshot), so that an export asked for while the rows load is kept: the file is
  * made once they arrive, from the screen rows (print rows may be cut at `print.maxRows`). On paper it
  * draws nothing.
@@ -411,7 +411,7 @@ export function TableToolbar({
   const context = useContext(RenderContext);
   if (!context || !offersCsv(context.csvExport, block, columns)) return null;
   const source = block.dataset === undefined ? undefined : context.document.datasets[block.dataset];
-  // Before the check for paper: a `url` export that waits for its rows outlives the print snapshot.
+  // Before the check for paper: a `url` or `paging: "none"` export that waits for its rows outlives the print snapshot.
   // (A slide table has no button until its rows are there; `SlideExport` draws it then.)
   if (
     data !== undefined &&

@@ -82,7 +82,7 @@ function useFontsEpoch(): number {
 type Datasets = ReturnType<typeof useRenderContext>["document"]["datasets"];
 
 /**
- * A measured block must not fetch: no resolver data, no url data but that of `fetched` (the datasets
+ * A measured block must not fetch: no resolver data, no url or `paging: "none"` data but that of `fetched` (the datasets
  * whose rows the deck already has, which the store does not ask for again), no images.
  */
 export function measurable(
@@ -191,7 +191,7 @@ export function SlidesDeck(): ReactNode {
   const supports = useChartSupports();
   const urlAccess = useContext(UrlAccessContext);
   const fonts = useFontsEpoch();
-  // What the limits cut from the `url` datasets so far: their notices take room on the slides.
+  // What the limits cut from the `url` and `paging: "none"` datasets so far: their notices take room on the slides.
   const fetchedCuts = useUrlCuts(Object.keys(document.datasets));
 
   const notices = useMemo(
@@ -226,7 +226,7 @@ export function SlidesDeck(): ReactNode {
     // The replica titles are formatted with it; `messages` is one object for every locale but `ja`.
     ctx.formatters.locale,
     [...facts],
-    // The `url` rows that have arrived, for the replicas; they do not change once they are here.
+    // The `url` and `paging: "none"` rows that have arrived, for the replicas; they do not change once they are here.
     [...rows].map(([id, all]) => [id, all.length]),
     // What decides whether a chart or table is a bare fallback.
     [...internals.resolverKeys],
@@ -535,7 +535,7 @@ export function SlidesDeck(): ReactNode {
       target !== "print" && anchor?.key === stored!.key && anchor.epoch === kept.current.epoch
         ? anchor
         : undefined;
-    // Of the same document: `when` hid or showed blocks, or the notices of cut `url` rows took room,
+    // Of the same document: `when` hid or showed blocks, or the notices of cut `url` or `paging: "none"` rows took room,
     // and the slide numbers moved with them.
     const shown =
       target !== "print" &&

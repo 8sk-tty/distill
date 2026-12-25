@@ -2,8 +2,8 @@
  * The view of a `repeat` (m6.md 3.2): a group named by its title, holding one replica per value of
  * the `by` column, each drawn as the template with the rows of that value and titled by it.
  *
- * Rows: inline ones are in the document; a `url` dataset without `values` is first drawn as the
- * template itself (loading, error and retry as for any block) until its rows are in; a `ref` one
+ * Rows: inline ones are in the document; a `url` or `paging: "none"` dataset without `values` is first drawn as the
+ * template itself (loading, error and retry as for any block) until its rows are in; a paged `ref` one
  * takes its values from `props.values` and each replica asks for its own rows. Focus that was in
  * the pending template goes to the group when the replicas take its place.
  *

@@ -41,7 +41,8 @@
 //   the same query, once. A read before the group exists builds it aside (`prepared`), so the server
 //   render has the rows; `join` adopts it. Later pages are matched when they would be asked.
 // - A `url` dataset (m5.md 3.6) has one `urlHandler` call per store, behind `allowedUrls`
-//   (./url-allowlist.ts), started by the first screen or print consumer. Its rows are cut to the
+//   (./url-allowlist.ts). A `ref` dataset with `paging: "none"` (m10-rc2.md 3.1) is read the same way
+//   through `rowsResolvers[sourceKey]`, without the allowlist. The call is started by the first screen or print consumer. Its rows are cut to the
 //   limits before anything reads them (m9.md 3.7). Once loaded its rows are read
 //   like inline rows; until then a paged table gets a `ref`-shaped state, everything else (charts and
 //   custom blocks on screen included: they cannot read a `ref` state of rows that come all at once) a
@@ -1293,7 +1294,7 @@ class Store implements DataStore {
   }
 
   private reap(): void {
-    // no block reads a url dataset any more: stop the calls still out (a loaded result stays)
+    // no block reads a url or `paging: "none"` dataset any more: stop the calls still out (a loaded result stays)
     if (this.urlConsumers.size === 0)
       for (const [key, e] of this.urls)
         if (e.status === "loading") {
