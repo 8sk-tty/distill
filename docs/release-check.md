@@ -24,13 +24,13 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 | 区分 | 内容 |
 |---|---|
 | パック | `pnpm build` の後、react・schema・CLI の 3 パッケージを `pnpm pack` で一時ディレクトリに出す |
-| 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `README.md`。CLI: `dist/bin.js` `README.md`。どれかが無ければ失敗（どのパッケージも `package.json` も要る） |
+| 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `v1.0.0.json` `README.md`。CLI: `dist/bin.js` `README.md`。どれかが無ければ失敗（どのパッケージも `package.json` も要る） |
 | マニフェスト | パック後の `package.json` に `workspace:` の範囲が無い。`exports` が指すファイルがすべて tarball に入っている（`distill-source` 条件は除く） |
 | 版 | パックした `@8sk-tty/distill` の `dist/index.js` の `VERSION`（`src/version.ts`）が、パックした `package.json` の `version` と同じ。違えば失敗 |
-| JSON Schema | tarball の `v1.json` と `schema/v1.json` がバイト単位で一致 |
+| JSON Schema | tarball の `v1.json`・`v1.0.0.json` が `schema/` の同名ファイルとバイト単位で一致 |
 | サイズ | tarball の大きさと、メインの JS・CSS の生サイズと gzip |
 | 型 | React 18.3 / 19 の利用者（`e2e/consumers/react18`・`react19` の `src` を再利用）を、パックした tarball を入れた一時ディレクトリで `tsc` |
-| Node ESM | パックした schema を import（`e2e/consumers/node/index.mjs` を再利用）。続けて `import schema from "@8sk-tty/distill-schema/v1.json" with { type: "json" }` が `exports` の `./v1.json` 経由で通ること |
+| Node ESM | パックした schema を import（`e2e/consumers/node/index.mjs` を再利用）。続けて `@8sk-tty/distill-schema` の `v1.json`・`schema/v1.json`・`schema/v1.0.0.json` を `with { type: "json" }` で import し、`exports` 経由で通ること |
 | `$schema` | `"$schema": "./node_modules/@8sk-tty/distill-schema/v1.json"` が実際に解決でき、リポジトリの ajv で正しい文書は通り、`version: "2"` の文書は落ちる |
 | Vite | `@8sk-tty/distill` と `@8sk-tty/distill/styles.css` を import する最小のアプリを `vite build`。出力の CSS に `@layer distill` がある |
 | Next | `apps/example-next` の `next build`。**ワークスペースのビルドを使う**（tarball ではない） |

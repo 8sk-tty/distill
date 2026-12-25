@@ -1,0 +1,142 @@
+// The additive-only checker on the react package's kinds (m10.md 3.1, S27): a deliberately broken copy fails
+// with a message that names the entry, and the additions a 1.x release may make pass. The copies are edits of
+// the frozen baseline and of small sources written here.
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  compareDefaults,
+  compareTypes,
+  missingNames,
+  type TypeShape,
+} from "../../schema/test/frozen/additive.ts";
+import { typeClosure } from "../../schema/test/frozen/source.ts";
+import { cssVariables, PROPS, type ReactBaseline } from "./frozen/surface.ts";
+
+const base: ReactBaseline = JSON.parse(
+  readFileSync(join(import.meta.dir, "__snapshots__/frozen-v1.0.0.json"), "utf8"),
+);
+
+const dir = mkdtempSync(join(tmpdir(), "distill-frozen-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const SOURCE = `
+export type Mode = "dashboard" | "report";
+/** A comment with a brace { that must not count. */
+export interface Hooks {
+  onReady?: (info: { ms: number }) => void;
+}
+export interface Props extends Hooks {
+  document: unknown; // trailing comment
+  mode?: Mode | undefined;
+  height?: number | string;
+  format?(value: number): string;
+}
+`;
+
+let files = 0;
+function shapes(source: string): Record<string, TypeShape> {
+  const file = join(dir, `types-${files++}.ts`);
+  writeFileSync(file, source);
+  return typeClosure(file, "Props", {});
+}
+
+const change = (from: string, to: string): string => {
+  expect(SOURCE).toContain(from);
+  return compareTypes(shapes(SOURCE), shapes(SOURCE.replace(from, to)), "Props").join("\n");
+};
+
+describe("Renderer props", () => {
+  test("a prop made required, or a new required prop, fails", () => {
+    expect(change("mode?: Mode", "mode: Mode")).toContain("prop mode made required");
+    expect(change("mode?:", "locale: string;\n  mode?:")).toContain(
+      "prop locale added as required",
+    );
+  });
+
+  test("a removed prop fails", () => {
+    expect(change("  height?: number | string;\n", "")).toContain("prop height removed");
+  });
+
+  test("a narrowed type fails and asks for a human decision", () => {
+    const found = change("height?: number | string;", "height?: number;");
+    expect(found).toContain("prop height type changed from `number | string` to `number`");
+    expect(found).toContain("needs a human decision");
+  });
+
+  test("a widened type cannot be told from a narrowed one, so it fails the same way", () => {
+    expect(change("height?: number | string;", "height?: number | string | null;")).toContain(
+      "prop height type changed",
+    );
+  });
+
+  test("a type the props refer to: a removed value or a changed callback fails", () => {
+    expect(change('| "report"', "")).toContain('type Mode narrowed or changed: "report" is gone');
+    expect(change("ms: number", "ms: string")).toContain(
+      "member of type Hooks: onReady type changed",
+    );
+  });
+
+  test("a new optional prop, a new union value and another wrapping pass", () => {
+    expect(change("mode?:", "locale?: string;\n  mode?:")).toBe("");
+    expect(change('| "report"', '| "report" | "slides"')).toBe("");
+    expect(
+      change("(info: { ms: number }) => void", "(info: {\n    ms: number;\n  }) => void"),
+    ).toBe("");
+  });
+
+  test("the real props: one made required fails by name", () => {
+    const next = structuredClone(base.types);
+    const props = next[PROPS] as Extract<TypeShape, { members: object }>;
+    props.members.mode!.optional = false;
+    expect(compareTypes(base.types, next, PROPS)).toEqual(["prop mode made required"]);
+  });
+});
+
+describe("names", () => {
+  const removed = (kind: string, list: string[], name: string) => {
+    expect(list).toContain(name);
+    return missingNames(
+      kind,
+      list,
+      list.filter((n) => n !== name),
+    );
+  };
+
+  test("a removed export, Renderer code, message key or CSS variable fails by name", () => {
+    expect(removed("export", base.exports, "value DistillRenderer")).toEqual([
+      "export removed: value DistillRenderer",
+    ]);
+    expect(removed("Renderer diagnostic code", base.rendererCodes, "slot_error")).toEqual([
+      "Renderer diagnostic code removed: slot_error",
+    ]);
+    expect(removed("message key", base.messageKeys, "csvExport")).toEqual([
+      "message key removed: csvExport",
+    ]);
+    expect(removed("CSS variable", base.cssVariables, "--distill-primary")).toEqual([
+      "CSS variable removed: --distill-primary",
+    ]);
+  });
+
+  test("new names pass", () => {
+    expect(missingNames("message key", base.messageKeys, [...base.messageKeys, "newKey"])).toEqual(
+      [],
+    );
+  });
+
+  test("CSS variable names are read from the sources, not from comments or wildcards", () => {
+    const css = ":root { --distill-bg: white; color: var(--distill-fg); } /* --distill-gone */";
+    const code = "const v = `var(--distill-chart-${n})`; // --distill-old\n";
+    expect(cssVariables([css, code])).toEqual(["--distill-bg", "--distill-fg"]);
+  });
+});
+
+describe("defaults", () => {
+  test("a changed default fails by name", () => {
+    const next = { ...base.defaults, legend: "none" };
+    expect(compareDefaults(base.defaults, next)).toEqual([
+      'default changed: legend from "auto" to "none"',
+    ]);
+  });
+});

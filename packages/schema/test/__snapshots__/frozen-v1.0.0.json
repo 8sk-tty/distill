@@ -1,0 +1,2856 @@
+{
+  "id": "https://8sk-tty.github.io/distill/schema/v1.json",
+  "subpaths": [
+    ".",
+    "./internal",
+    "./package.json",
+    "./schema/v1.0.0.json",
+    "./schema/v1.json",
+    "./v1.json"
+  ],
+  "exports": [
+    "type ApplyBlockEditResult",
+    "type Block",
+    "type BlockEdit",
+    "type BlockInput",
+    "type BlockNode",
+    "type BlockType",
+    "type CalloutBlock",
+    "type Cell",
+    "type ChartBlock",
+    "type ChartType",
+    "type Claim",
+    "type Column",
+    "type ColumnType",
+    "type Comparison",
+    "type ContainerBlockInput",
+    "type CustomBlock",
+    "type Dataset",
+    "type DatasetEntry",
+    "type Diagnostic",
+    "type DiagnosticCategory",
+    "type DiagnosticCode",
+    "type DiagnosticPath",
+    "type DiagnosticSeverity",
+    "type DistillDocument",
+    "type DistillLimits",
+    "type DividerBlock",
+    "type DocumentSchemaOptions",
+    "type DocumentTheme",
+    "type Filter",
+    "type FilterState",
+    "type FilterValue",
+    "type Format",
+    "type GridBlock",
+    "type ImageBlock",
+    "type InitialQuery",
+    "type InitialQueryState",
+    "type InlineDataset",
+    "type InsightBlock",
+    "type InsightGeneration",
+    "type InvalidBlockNode",
+    "type JSONSchema",
+    "type KpiGridBlock",
+    "type KpiItem",
+    "type Layout",
+    "type MarkdownBlock",
+    "type Meta",
+    "type Mode",
+    "type OkBlockNode",
+    "type PageBreakBlock",
+    "type PalettePreset",
+    "type ParseOptions",
+    "type ParseResult",
+    "type ParsedDocument",
+    "type PrintOptions",
+    "type RefDataset",
+    "type RepeatBlock",
+    "type RepeatTemplate",
+    "type ReportOptions",
+    "type ResolvedCondition",
+    "type ResolvedFilter",
+    "type ReviewStatus",
+    "type Row",
+    "type SchemaBlockDefinition",
+    "type SectionBlock",
+    "type Sentiment",
+    "type SortSpec",
+    "type StackBlock",
+    "type SwitchBlock",
+    "type TableBlock",
+    "type Transform",
+    "type TransformOptions",
+    "type UrlDataset",
+    "type WhenCondition",
+    "value BLOCK_TYPES",
+    "value CHART_TYPES",
+    "value CONTAINER_TYPES",
+    "value DEFAULT_LIMITS",
+    "value DistillParseError",
+    "value MAX_NESTING_DEPTH",
+    "value ROOT_TYPES",
+    "value SCHEMA_URL",
+    "value applyBlockEdit",
+    "value applyTransform",
+    "value checkClaims",
+    "value checkFormatCombination",
+    "value compareSemver",
+    "value defineSchemaBlock",
+    "value documentSchema",
+    "value getInitialQueries",
+    "value insightJsonSchema",
+    "value insightSchema",
+    "value isCellValueValid",
+    "value isSemver",
+    "value parseDocument",
+    "value safeParseDocument",
+    "value sanitizeTableSort",
+    "value toJSONSchema"
+  ],
+  "diagnostics": {
+    "document_not_object": {
+      "category": "structural",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "unsupported_version": {
+      "category": "structural",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "root_invalid": {
+      "category": "structural",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "block_envelope_invalid": {
+      "category": "structural",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "block_invalid": {
+      "category": "structural",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "unknown_block_type": {
+      "category": "structural",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "unknown_value": {
+      "category": "structural",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "unknown_custom_block": {
+      "category": "structural",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "root_not_container": {
+      "category": "structural",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "unknown_key": {
+      "category": "structural",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "field_dropped": {
+      "category": "structural",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "filter_invalid": {
+      "category": "structural",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "filter_default_invalid": {
+      "category": "structural",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "dataset_invalid": {
+      "category": "structural",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "unknown_dataset_type": {
+      "category": "structural",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "period_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "filter_duplicate_id": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "filter_binding_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "duplicate_id": {
+      "category": "semantic",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "dataset_missing": {
+      "category": "semantic",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "dataset_unusable": {
+      "category": "semantic",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "chart_ref_dataset": {
+      "category": "semantic",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "column_not_found": {
+      "category": "semantic",
+      "tolerant": "error",
+      "strict": "error"
+    },
+    "table_reference_removed": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "format_combination": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "switch_default_not_found": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "locale_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "timezone_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "renderer_too_old": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "insight_ref_not_found": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "transform_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "conditional_format_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "chart_option_ignored": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "cross_filter_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "repeat_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "filter_id_reserved": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "claim_mismatch": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "claim_row_not_found": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "claim_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "claim_unverifiable": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "when_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "chart_props_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "sparkline_invalid": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "blocks_limit_exceeded": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "dataset_rows_truncated": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "dataset_columns_truncated": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "filters_limit_exceeded": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "string_too_long": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "filter_options_limit_exceeded": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "value_too_deep": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "repeat_limit_exceeded": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "claims_limit_exceeded": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "charts_limit_exceeded": {
+      "category": "semantic",
+      "tolerant": "warning",
+      "strict": "error"
+    },
+    "diagnostics_truncated": {
+      "category": "semantic",
+      "tolerant": "error",
+      "strict": "error"
+    }
+  },
+  "observed": {
+    "samples/compat/filter-id-reserved.json": {
+      "tolerant": {
+        "filter_id_reserved": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_id_reserved": [
+          "semantic/error"
+        ]
+      }
+    },
+    "samples/compat/m6-claim-invalid.json": {
+      "tolerant": {
+        "claim_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "claim_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "samples/compat/m6-claim-mismatch.json": {
+      "tolerant": {
+        "claim_mismatch": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "claim_mismatch": [
+          "semantic/error"
+        ]
+      }
+    },
+    "samples/compat/m6-claim-row-not-found.json": {
+      "tolerant": {
+        "claim_row_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "claim_row_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "samples/compat/m6-claim-unverifiable.json": {
+      "tolerant": {
+        "claim_unverifiable": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "claim_unverifiable": [
+          "semantic/warning"
+        ]
+      }
+    },
+    "samples/compat/m6-repeat-invalid.json": {
+      "tolerant": {
+        "repeat_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "repeat_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "samples/compat/m7-unknown-values.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ],
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ],
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "samples/compat/min-renderer-too-new.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/compat/unknown-block.json": {
+      "tolerant": {
+        "unknown_block_type": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_block_type": [
+          "structural/error"
+        ]
+      }
+    },
+    "samples/compat/unknown-chart-type.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "samples/compat/unknown-dataset-type.json": {
+      "tolerant": {
+        "unknown_dataset_type": [
+          "structural/warning"
+        ],
+        "dataset_unusable": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "unknown_dataset_type": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "samples/compat/unknown-keys.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "samples/compat/unknown-root.json": {
+      "tolerant": {
+        "unknown_block_type": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_block_type": [
+          "structural/error"
+        ]
+      }
+    },
+    "samples/reserved/segmented-switch.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/reserved/url-dataset.json": {
+      "tolerant": {
+        "dataset_invalid": [
+          "structural/warning"
+        ],
+        "dataset_unusable": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "dataset_invalid": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "samples/edge/kpi-comparisons-truncated.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/filters-dashboard.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/filters.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/kpi-dashboard.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-charts.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-collapse-report.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-insight-edit.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-parts.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-rtl-ar.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-tables.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-charts.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-cover.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-filters.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-half-width.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-long-table.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-nested.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-slides-templates.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-slides.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-sparklines.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-toc.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m5-cross-filter.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m5-url-dataset.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m5-when.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m6-claims.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m6-repeat-ref.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m6-repeat.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m7-colorblind.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m7-decorations.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m7-grayscale.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/monthly-report.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/narrow-overrides.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/nested-layout.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/pie-chart.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/ref-table.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/report-cover.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/section-print-long.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/section-print-many.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/table-features.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/callout-basic.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-alt.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-combo.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-dual-axis.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-pie-donut.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-reference-annotation.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/dataset-ref-cursor.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/divider.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/footnote-crlf.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/image-data-uri.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/image-decorative.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/image-https.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/insight-markdown-refs.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/insight-nulls.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/insight-review-original.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/kpi-target-sparkline.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/layout-rowspan-minheight.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/meta-length-astral.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/minimal.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/monthly-report.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/nesting-depth-6.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/reserved-values.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/section-collapsible.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/source-footnote.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/table-conditional-format.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/table-group-subtotals.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/table-row-detail.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/table-sort-empty-pick.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/theme-color-scheme-auto.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/theme-color-scheme.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/theme-palette-colors.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/theme-palette-preset.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/transform-basic.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/transform-pick-chart-unused-percent-field.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/v02-features.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/attack/colors.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/attack/repeat-filter-id.json": {
+      "tolerant": {
+        "filter_id_reserved": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_id_reserved": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/attack/url-schemes.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/limits/blocks.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/limits/claims.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/limits/dataset.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/limits/filters.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/limits/repeat.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/invalid/block-missing-id.json": {
+      "tolerant": {
+        "block_envelope_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_envelope_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/block-not-object.json": {
+      "tolerant": {
+        "block_envelope_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_envelope_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/block-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/block-unknown-type.json": {
+      "tolerant": {
+        "unknown_block_type": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_block_type": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/callout-body-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/chart-dataset-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/chart-reference-lines-invalid.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/chart-series-empty.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/chart-series-type-unknown.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/chart-type-unknown.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/chart-x-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/column-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/conditional-format-unknown-column-after-invalid.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ],
+        "column_not_found": [
+          "semantic/warning"
+        ],
+        "conditional_format_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/custom-name-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/dataset-cell-object.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "dataset_invalid": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/dataset-column-type-bad.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ],
+        "dataset_unusable": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/dataset-ref-sourcekey-missing.json": {
+      "tolerant": {
+        "dataset_invalid": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      },
+      "strict": {
+        "dataset_invalid": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/dataset-row-not-object.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "dataset_invalid": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/dataset-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/dataset-unknown-type.json": {
+      "tolerant": {
+        "unknown_dataset_type": [
+          "structural/warning"
+        ],
+        "dataset_unusable": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "unknown_dataset_type": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/document-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/fatal-root-missing.json": {
+      "tolerant": {
+        "root_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "root_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/fatal-root-not-object.json": {
+      "tolerant": {
+        "root_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "root_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/fatal-version-2.json": {
+      "tolerant": {
+        "unsupported_version": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "unsupported_version": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/filter-bindings-missing.json": {
+      "tolerant": {
+        "filter_invalid": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "filter_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/filter-default-number-array.json": {
+      "tolerant": {
+        "filter_default_invalid": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "filter_default_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/filter-default-number.json": {
+      "tolerant": {
+        "filter_default_invalid": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "filter_default_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/filter-default-range-unknown-key.json": {
+      "tolerant": {
+        "filter_default_invalid": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "filter_default_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/filter-type-unknown.json": {
+      "tolerant": {
+        "filter_invalid": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "filter_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/filter-x-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/footnote-lone-cr.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/format-currency-lowercase.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/format-digits-21.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "dataset_invalid": [
+          "structural/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/image-http.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/image-svg-data-uri.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/insight-summary-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/kpi-comparison-kind-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/kpi-sentiment-bad.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/kpi-target-invalid.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/kpi-value-string.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/layout-colspan-13.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/layout-colspan-float.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/layout-colspan-zero.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/layout-hidden-on-dashboard.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/layout-rowspan-7.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/layout-template-outside-slides.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/layout-x-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/markdown-content-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-author-bidi.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-author-empty.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-author-newline.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-author-too-long.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-confidentiality-arabic-letter-mark.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-confidentiality-c1-control.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-confidentiality-line-separator.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-confidentiality-too-long.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-generated-at-bad.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-period-format-bad.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-period-from-missing.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-period-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/meta-title-missing.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/min-renderer-not-semver.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/page-break-props.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/print-maxrows-negative.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/report-cover-not-boolean.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/report-not-object.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/report-page-numbers-not-boolean.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/report-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/report-x-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/root-not-container.json": {
+      "tolerant": {
+        "root_not_container": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "root_not_container": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/root-section.json": {
+      "tolerant": {
+        "root_not_container": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "root_not_container": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/root-stack.json": {
+      "tolerant": {
+        "root_not_container": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "root_not_container": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/root-unknown-type.json": {
+      "tolerant": {
+        "unknown_block_type": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_block_type": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/section-accordion-too-long.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/section-children-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/section-numbered-not-boolean.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/section-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/source-bidi-control.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/source-newline.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/stack-align-bad.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/stack-children-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/stack-direction-bad.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/stack-gap-bad.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/stack-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/switch-children-missing.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/switch-control-bad.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-columns-not-array.json": {
+      "tolerant": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-conditional-format-entry-invalid.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-conditional-format-op-unknown.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-csv-not-boolean.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-frozen-columns-float.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-frozen-columns-negative.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-group-by-invalid.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-mobile-unknown.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-row-detail-invalid.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-subtotal-value-invalid.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-total-row-label-not-string.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-total-row-unknown-key.json": {
+      "tolerant": {
+        "unknown_key": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_key": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-total-row-value-boolean.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/table-total-row-values-missing.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/theme-color-css-injection.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/theme-palette-13.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/theme-preset-unknown.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/transform-filter-entry-invalid.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/transform-filter-op-unknown.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/transform-index-after-entry-dropped.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ],
+        "column_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/transform-invalid-on-container.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/transform-invalid-on-table.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "block_invalid": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/transform-sort-dir-unknown.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/invalid/visibility-bad-value.json": {
+      "tolerant": {
+        "unknown_value": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_value": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/chart-pie-center-value.json": {
+      "tolerant": {
+        "chart_option_ignored": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "chart_option_ignored": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/chart-pie-two-series.json": {
+      "tolerant": {
+        "chart_option_ignored": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "chart_option_ignored": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/chart-ref-dataset.json": {
+      "tolerant": {
+        "chart_ref_dataset": [
+          "semantic/error"
+        ]
+      },
+      "strict": {
+        "chart_ref_dataset": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/chart-series-type-on-scatter.json": {
+      "tolerant": {
+        "chart_option_ignored": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "chart_option_ignored": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/chart-type-on-pie.json": {
+      "tolerant": {
+        "chart_option_ignored": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "chart_option_ignored": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/chart-unknown-column.json": {
+      "tolerant": {
+        "column_not_found": [
+          "semantic/error"
+        ]
+      },
+      "strict": {
+        "column_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/conditional-format-bar-no-max.json": {
+      "tolerant": {
+        "conditional_format_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "conditional_format_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/conditional-format-bar-range.json": {
+      "tolerant": {
+        "conditional_format_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "conditional_format_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/conditional-format-bar-row-target.json": {
+      "tolerant": {
+        "conditional_format_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "conditional_format_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/conditional-format-between-reversed.json": {
+      "tolerant": {
+        "conditional_format_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "conditional_format_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/conditional-format-string-gt.json": {
+      "tolerant": {
+        "conditional_format_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "conditional_format_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/conditional-format-tone-missing.json": {
+      "tolerant": {
+        "conditional_format_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "conditional_format_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/conditional-format-unknown-column.json": {
+      "tolerant": {
+        "column_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "column_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/dataset-duplicate-column.json": {
+      "tolerant": {
+        "dataset_invalid": [
+          "semantic/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      },
+      "strict": {
+        "dataset_invalid": [
+          "semantic/error"
+        ],
+        "dataset_unusable": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/dataset-missing.json": {
+      "tolerant": {
+        "dataset_missing": [
+          "semantic/error"
+        ]
+      },
+      "strict": {
+        "dataset_missing": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/duplicate-id.json": {
+      "tolerant": {
+        "duplicate_id": [
+          "semantic/error"
+        ]
+      },
+      "strict": {
+        "duplicate_id": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-binding-column-missing.json": {
+      "tolerant": {
+        "filter_binding_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_binding_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-binding-dataset-missing.json": {
+      "tolerant": {
+        "filter_binding_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_binding_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-binding-option-not-numeric.json": {
+      "tolerant": {
+        "filter_binding_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_binding_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-binding-ref-without-options.json": {
+      "tolerant": {
+        "filter_binding_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_binding_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-binding-type-mismatch.json": {
+      "tolerant": {
+        "filter_binding_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_binding_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-default-date-impossible.json": {
+      "tolerant": {
+        "filter_default_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_default_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-default-not-in-options.json": {
+      "tolerant": {
+        "filter_default_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_default_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-default-shape-mismatch.json": {
+      "tolerant": {
+        "filter_default_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_default_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/filter-duplicate-id.json": {
+      "tolerant": {
+        "filter_duplicate_id": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_duplicate_id": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/format-currency-missing.json": {
+      "tolerant": {
+        "format_combination": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "format_combination": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/format-min-gt-max.json": {
+      "tolerant": {
+        "format_combination": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "format_combination": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/format-timestyle-on-date.json": {
+      "tolerant": {
+        "format_combination": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "format_combination": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/format-unit-missing.json": {
+      "tolerant": {
+        "format_combination": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "format_combination": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/insight-original-too-large.json": {
+      "tolerant": {
+        "field_dropped": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "field_dropped": [
+          "structural/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/insight-ref-not-found.json": {
+      "tolerant": {
+        "insight_ref_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "insight_ref_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/locale-invalid.json": {
+      "tolerant": {
+        "locale_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "locale_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/min-renderer.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/semantic/period-impossible-date.json": {
+      "tolerant": {
+        "period_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "period_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/period-reversed.json": {
+      "tolerant": {
+        "period_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "period_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/switch-default-not-found.json": {
+      "tolerant": {
+        "switch_default_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "switch_default_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/table-columns-unknown-with-pick.json": {
+      "tolerant": {
+        "table_reference_removed": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "table_reference_removed": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/table-sort-hidden-by-pick.json": {
+      "tolerant": {
+        "table_reference_removed": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "table_reference_removed": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/table-subtotal-unknown-column.json": {
+      "tolerant": {
+        "column_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "column_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/table-total-row-prototype-keys.json": {
+      "tolerant": {
+        "column_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "column_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/table-total-row-unknown-column.json": {
+      "tolerant": {
+        "column_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "column_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/table-unknown-column.json": {
+      "tolerant": {
+        "table_reference_removed": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "table_reference_removed": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/timezone-invalid.json": {
+      "tolerant": {
+        "timezone_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "timezone_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/transform-on-ref.json": {
+      "tolerant": {
+        "transform_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "transform_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/transform-pick-omits-chart-column.json": {
+      "tolerant": {
+        "transform_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "transform_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/transform-type-mismatch.json": {
+      "tolerant": {
+        "transform_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "transform_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "packages/schema/test/fixtures/semantic/transform-unknown-column.json": {
+      "tolerant": {
+        "column_not_found": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "column_not_found": [
+          "semantic/error"
+        ]
+      }
+    }
+  },
+  "defaults": {
+    "limits.maxDepth": 32,
+    "limits.maxBlocks": 2000,
+    "limits.maxRowsPerDataset": 100000,
+    "limits.maxColumnsPerDataset": 500,
+    "limits.maxCellsPerDataset": 2000000,
+    "limits.maxStringLength": 100000,
+    "limits.maxFilters": 50,
+    "limits.maxOptionsPerFilter": 1000,
+    "limits.maxRepeatInstances": 100,
+    "limits.maxClaimsPerInsight": 50,
+    "limits.maxCharts": 300,
+    "limits.maxPointsPerChart": 10000,
+    "repeat.props.max": 24,
+    "report print maxRows": 500,
+    "ref page size": 100,
+    "meta.timezone": "UTC"
+  }
+}

@@ -50,6 +50,8 @@
     "**/test-results/**",
     "schema/v1.json",
     "packages/schema/v1.json",
+    "schema/v1.0.0.json",
+    "packages/schema/v1.0.0.json",
     "**/__snapshots__/**",
     "**/*-snapshots/**",
     // Generated: the built v0.1.0 schema package used by the compat test.

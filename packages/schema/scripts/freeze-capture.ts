@@ -1,0 +1,46 @@
+// Writes the frozen v1.0.0 baselines from the code as it is now: run it again just before the release (m10.md
+// 3.1). Nothing else calls it, and it replaces an existing baseline only with --overwrite.
+//   pnpm --filter @8sk-tty/distill-schema freeze:capture [--overwrite]
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { corpus, REPO, surface, validator } from "../test/frozen/surface.ts";
+
+const schema = readFileSync(join(REPO, "schema/v1.json"), "utf8");
+const validate = validator(JSON.parse(schema));
+const documents = corpus();
+const valid = Object.keys(documents).filter((name) => validate(documents[name]));
+
+// A computed path, so that this package's type check does not follow into the react package.
+const react = await import(join(REPO, "packages/react/test/frozen/surface.ts"));
+const reactSurface = react.surface();
+const unread = Object.entries(reactSurface.defaults).filter(([, value]) =>
+  JSON.stringify(value).includes(react.NOT_FOUND),
+);
+if (unread.length > 0) {
+  console.error(`Defaults not found in the code: ${unread.map(([name]) => name).join(", ")}`);
+  process.exit(1);
+}
+
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+const snapshots = "test/__snapshots__/frozen-v1.0.0";
+const files: [string, string][] = [
+  ["schema/v1.0.0.json", schema],
+  ["packages/schema/v1.0.0.json", schema],
+  [`packages/schema/${snapshots}.json`, json(surface(documents))],
+  [`packages/schema/${snapshots}.documents.json`, `${JSON.stringify({ valid, documents })}\n`],
+  [`packages/react/${snapshots}.json`, json(reactSurface)],
+];
+
+const existing = files.filter(([path]) => existsSync(join(REPO, path)));
+if (existing.length > 0 && !process.argv.includes("--overwrite")) {
+  const names = existing.map(([path]) => path).join("\n  ");
+  console.error(
+    `Frozen baselines already exist; nothing was written:\n  ${names}\n` +
+      "Replacing them accepts every change since they were taken. Pass --overwrite to do that.",
+  );
+  process.exit(1);
+}
+for (const [path, content] of files) {
+  writeFileSync(join(REPO, path), content);
+  console.log(`wrote ${path}`);
+}

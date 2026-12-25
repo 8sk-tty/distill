@@ -1,8 +1,11 @@
-// Copies the published JSON Schema (<repo>/schema/v1.json) next to package.json so that the packed
-// tarball ships it as `v1.json` (exports "./v1.json"). Part of `build`; a test checks both files have the same bytes.
+// Copies the published JSON Schemas (<repo>/schema/) next to package.json so that the packed tarball ships them
+// (exports "./v1.json", "./schema/v1.json" and "./schema/v1.0.0.json"). Part of `build`; a test checks that each
+// pair has the same bytes. `v1.0.0.json` is the frozen one: only `freeze:capture` writes its source.
 import { copyFileSync } from "node:fs";
 
-const source = new URL("../../../schema/v1.json", import.meta.url);
-const target = new URL("../v1.json", import.meta.url);
-copyFileSync(source, target);
-console.log(`copied ${source.pathname} -> ${target.pathname}`);
+for (const name of ["v1.json", "v1.0.0.json"]) {
+  const source = new URL(`../../../schema/${name}`, import.meta.url);
+  const target = new URL(`../${name}`, import.meta.url);
+  copyFileSync(source, target);
+  console.log(`copied ${source.pathname} -> ${target.pathname}`);
+}
