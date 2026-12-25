@@ -205,3 +205,20 @@ describe("a filter without options", () => {
     },
   );
 });
+
+describe("an invalid sortable", () => {
+  const withSortable = (dataset: object, sortable: unknown) => ({
+    ...dataset,
+    columns: [{ ...columns[0], sortable }, ...columns.slice(1)],
+  });
+
+  test.each([
+    ["inline", inline, "false"],
+    ["url", url, null],
+    ["ref", ref, 0],
+  ] as const)("is dropped from a column of a %s dataset, which stays usable", (_, dataset, bad) => {
+    const result = parse(withSortable(dataset, bad), [table]);
+    expect(codes(result)).toEqual(["field_dropped"]);
+    expect(result.document?.datasets.d).toMatchObject({ status: "ok", dataset: { columns } });
+  });
+});

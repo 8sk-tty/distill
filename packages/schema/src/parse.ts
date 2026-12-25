@@ -867,7 +867,8 @@ const CONTAINER_DROPPABLE = new Set([
 ]);
 
 /**
- * How tolerant mode repairs an issue, if it can: an invalid `format` is dropped, an invalid cell
+ * How tolerant mode repairs an issue, if it can: an invalid `format` is dropped (and so is an
+ * invalid `sortable` of a dataset column), an invalid cell
  * becomes `null` (missing) and a row that is not an object becomes an empty row. A container
  * (grid, switch, stack, section) also drops its own invalid fields instead of falling back with all
  * its children. A table drops an invalid v0.2 option, which v0.1 ignored altogether. Any block
@@ -896,6 +897,9 @@ function repairOf(path: readonly PropertyKey[], mode: RepairMode): Repair | unde
   for (let i = path.length - 1; i >= 0; i--)
     if (path[i] === "format" && path[i - 1] !== "values")
       return { path: path.slice(0, i + 1), action: "delete" };
+  // A dataset column's bad `sortable` (v1.0) costs only itself: before v1.0 the key was ignored.
+  if (path[0] === "columns" && typeof path[1] === "number" && path[2] === "sortable")
+    return { path: path.slice(0, 3), action: "delete" };
   // Every block: a bad caption line (v0.3 `source`, `footnote`), a bad `emptyMessage` (v0.8), a bad
   // `transform` or a bad v0.3 grid hint costs only itself (a container keeps its children).
   // A bad entry of `transform.filter` / `transform.sort` costs only that entry; any other bad part
