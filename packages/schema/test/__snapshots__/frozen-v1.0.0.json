@@ -688,6 +688,33 @@
         "\"grayscale\""
       ]
     },
+    "ParseOptions": {
+      "members": {
+        "strict": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "rendererVersion": {
+          "optional": true,
+          "type": "string"
+        },
+        "blocks": {
+          "optional": true,
+          "type": "readonly SchemaBlockDefinition[]"
+        },
+        "limits": {
+          "optional": true,
+          "type": "Partial<DistillLimits> | undefined"
+        }
+      },
+      "bases": []
+    },
+    "ParseResult": {
+      "union": [
+        "{success: false; diagnostics: Diagnostic[]}",
+        "{success: true; document: ParsedDocument; diagnostics: Diagnostic[]; rendererSatisfied: boolean | undefined}"
+      ]
+    },
     "ParsedDocument": {
       "members": {
         "$schema": {
@@ -732,33 +759,6 @@
         }
       },
       "bases": []
-    },
-    "ParseOptions": {
-      "members": {
-        "strict": {
-          "optional": true,
-          "type": "boolean"
-        },
-        "rendererVersion": {
-          "optional": true,
-          "type": "string"
-        },
-        "blocks": {
-          "optional": true,
-          "type": "readonly SchemaBlockDefinition[]"
-        },
-        "limits": {
-          "optional": true,
-          "type": "Partial<DistillLimits> | undefined"
-        }
-      },
-      "bases": []
-    },
-    "ParseResult": {
-      "union": [
-        "{success: false; diagnostics: Diagnostic[]}",
-        "{success: true; document: ParsedDocument; diagnostics: Diagnostic[]; rendererSatisfied: boolean | undefined}"
-      ]
     },
     "PrintOptions": {
       "inferred": true
@@ -827,11 +827,13 @@
       "members": {
         "name": {
           "optional": false,
-          "type": "string"
+          "type": "string",
+          "readonly": true
         },
         "props": {
           "optional": false,
-          "type": "P"
+          "type": "P",
+          "readonly": true
         }
       },
       "bases": [],
@@ -894,6 +896,108 @@
     "UrlDataset": {
       "inferred": true
     },
+    "WhenCondition": {
+      "inferred": true
+    },
+    "WithoutChildren": {
+      "union": [
+        "Omit<T, \"children\">"
+      ],
+      "generics": [
+        {
+          "name": "T"
+        }
+      ]
+    },
+    "value BLOCK_TYPES": {
+      "union": [
+        "\"callout\"",
+        "\"chart\"",
+        "\"custom\"",
+        "\"divider\"",
+        "\"grid\"",
+        "\"image\"",
+        "\"insight\"",
+        "\"kpi_grid\"",
+        "\"markdown\"",
+        "\"page_break\"",
+        "\"repeat\"",
+        "\"section\"",
+        "\"stack\"",
+        "\"switch\"",
+        "\"table\""
+      ],
+      "readonly": true
+    },
+    "value CHART_TYPES": {
+      "union": [
+        "\"area\"",
+        "\"bar\"",
+        "\"donut\"",
+        "\"funnel\"",
+        "\"heatmap\"",
+        "\"line\"",
+        "\"pie\"",
+        "\"scatter\"",
+        "\"waterfall\""
+      ],
+      "readonly": true
+    },
+    "value CONTAINER_TYPES": {
+      "union": [
+        "\"grid\"",
+        "\"section\"",
+        "\"stack\"",
+        "\"switch\""
+      ],
+      "readonly": true
+    },
+    "value DEFAULT_LIMITS": {
+      "union": [
+        "Readonly<DistillLimits>"
+      ]
+    },
+    "value DistillParseError": {
+      "members": {
+        "diagnostics": {
+          "optional": false,
+          "type": "Diagnostic[]",
+          "readonly": true
+        },
+        "constructor": {
+          "optional": false,
+          "type": "(diagnostics: Diagnostic[])"
+        }
+      },
+      "bases": [
+        "Error"
+      ]
+    },
+    "value MAX_NESTING_DEPTH": {
+      "union": [
+        "number"
+      ]
+    },
+    "value PALETTE_PRESET_NAMES": {
+      "union": [
+        "\"colorblind\"",
+        "\"default\"",
+        "\"grayscale\""
+      ],
+      "readonly": true
+    },
+    "value ROOT_TYPES": {
+      "union": [
+        "\"grid\"",
+        "\"switch\""
+      ],
+      "readonly": true
+    },
+    "value SCHEMA_URL": {
+      "union": [
+        "string"
+      ]
+    },
     "value applyBlockEdit": {
       "signatures": [
         {
@@ -932,38 +1036,6 @@
           ],
           "returns": "{columns: readonly Column[]; rows: readonly Row[]}"
         }
-      ]
-    },
-    "value BLOCK_TYPES": {
-      "union": [
-        "\"callout\"",
-        "\"chart\"",
-        "\"custom\"",
-        "\"divider\"",
-        "\"grid\"",
-        "\"image\"",
-        "\"insight\"",
-        "\"kpi_grid\"",
-        "\"markdown\"",
-        "\"page_break\"",
-        "\"repeat\"",
-        "\"section\"",
-        "\"stack\"",
-        "\"switch\"",
-        "\"table\""
-      ]
-    },
-    "value CHART_TYPES": {
-      "union": [
-        "\"area\"",
-        "\"bar\"",
-        "\"donut\"",
-        "\"funnel\"",
-        "\"heatmap\"",
-        "\"line\"",
-        "\"pie\"",
-        "\"scatter\"",
-        "\"waterfall\""
       ]
     },
     "value checkClaims": {
@@ -1020,19 +1092,6 @@
         }
       ]
     },
-    "value CONTAINER_TYPES": {
-      "union": [
-        "\"grid\"",
-        "\"section\"",
-        "\"stack\"",
-        "\"switch\""
-      ]
-    },
-    "value DEFAULT_LIMITS": {
-      "union": [
-        "Readonly<DistillLimits>"
-      ]
-    },
     "value defineSchemaBlock": {
       "signatures": [
         {
@@ -1050,21 +1109,6 @@
           ],
           "returns": "SchemaBlockDefinition<P>"
         }
-      ]
-    },
-    "value DistillParseError": {
-      "members": {
-        "diagnostics": {
-          "optional": false,
-          "type": "Diagnostic[]"
-        },
-        "constructor": {
-          "optional": false,
-          "type": "(diagnostics: Diagnostic[])"
-        }
-      },
-      "bases": [
-        "Error"
       ]
     },
     "value documentSchema": {
@@ -1143,18 +1187,6 @@
         }
       ]
     },
-    "value MAX_NESTING_DEPTH": {
-      "union": [
-        "number"
-      ]
-    },
-    "value PALETTE_PRESET_NAMES": {
-      "union": [
-        "\"colorblind\"",
-        "\"default\"",
-        "\"grayscale\""
-      ]
-    },
     "value parseDocument": {
       "signatures": [
         {
@@ -1171,12 +1203,6 @@
           ],
           "returns": "ParsedDocument"
         }
-      ]
-    },
-    "value ROOT_TYPES": {
-      "union": [
-        "\"grid\"",
-        "\"switch\""
       ]
     },
     "value safeParseDocument": {
@@ -1215,11 +1241,6 @@
         }
       ]
     },
-    "value SCHEMA_URL": {
-      "union": [
-        "string"
-      ]
-    },
     "value toJSONSchema": {
       "signatures": [
         {
@@ -1231,19 +1252,6 @@
             }
           ],
           "returns": "JSONSchema"
-        }
-      ]
-    },
-    "WhenCondition": {
-      "inferred": true
-    },
-    "WithoutChildren": {
-      "union": [
-        "Omit<T, \"children\">"
-      ],
-      "generics": [
-        {
-          "name": "T"
         }
       ]
     }
@@ -1307,6 +1315,154 @@
     "additionalProperties": false
   },
   "observed": {
+    "samples/clean/filters-dashboard.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/filters.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/kpi-dashboard.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-charts.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-collapse-report.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-insight-edit.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-parts.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-rtl-ar.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m3-tables.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-charts.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-cover.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-filters.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-half-width.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-long-table.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-page-nested.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-slides-templates.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-slides.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-sparklines.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m4-toc.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m5-cross-filter.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m5-url-dataset.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m5-when.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m6-claims.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m6-repeat-ref.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m6-repeat.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m7-colorblind.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m7-decorations.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/m7-grayscale.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/monthly-report.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/narrow-overrides.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/nested-layout.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/pie-chart.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/ref-table.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/report-cover.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/section-print-long.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/section-print-many.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "samples/clean/table-features.json": {
+      "tolerant": {},
+      "strict": {}
+    },
     "samples/compat/filter-id-reserved.json": {
       "tolerant": {
         "filter_id_reserved": [
@@ -1467,6 +1623,10 @@
         ]
       }
     },
+    "samples/edge/kpi-comparisons-truncated.json": {
+      "tolerant": {},
+      "strict": {}
+    },
     "samples/reserved/segmented-switch.json": {
       "tolerant": {},
       "strict": {}
@@ -1488,298 +1648,6 @@
           "semantic/error"
         ]
       }
-    },
-    "samples/edge/kpi-comparisons-truncated.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/filters-dashboard.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/filters.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/kpi-dashboard.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m3-charts.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m3-collapse-report.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m3-insight-edit.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m3-parts.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m3-rtl-ar.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m3-tables.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-charts.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-page-cover.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-page-filters.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-page-half-width.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-page-long-table.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-page-nested.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-slides-templates.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-slides.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-sparklines.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m4-toc.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m5-cross-filter.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m5-url-dataset.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m5-when.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m6-claims.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m6-repeat-ref.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m6-repeat.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m7-colorblind.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m7-decorations.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/m7-grayscale.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/monthly-report.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/narrow-overrides.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/nested-layout.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/pie-chart.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/ref-table.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/report-cover.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/section-print-long.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/section-print-many.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "samples/clean/table-features.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/callout-basic.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/chart-alt.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/chart-combo.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/chart-dual-axis.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/chart-pie-donut.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/chart-reference-annotation.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/dataset-ref-cursor.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/divider.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/footnote-crlf.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/image-data-uri.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/image-decorative.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/image-https.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/insight-markdown-refs.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/insight-nulls.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/insight-review-original.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/kpi-target-sparkline.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/layout-rowspan-minheight.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/meta-length-astral.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/minimal.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/monthly-report.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/nesting-depth-6.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/reserved-values.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/section-collapsible.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/source-footnote.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/table-conditional-format.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/table-group-subtotals.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/table-row-detail.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/table-sort-empty-pick.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/theme-color-scheme-auto.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/theme-color-scheme.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/theme-palette-colors.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/theme-palette-preset.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/transform-basic.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/transform-pick-chart-unused-percent-field.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/valid/v02-features.json": {
-      "tolerant": {},
-      "strict": {}
     },
     "packages/schema/test/fixtures/attack/colors.json": {
       "tolerant": {
@@ -1816,26 +1684,6 @@
           "structural/error"
         ]
       }
-    },
-    "packages/schema/test/fixtures/limits/blocks.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/limits/claims.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/limits/dataset.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/limits/filters.json": {
-      "tolerant": {},
-      "strict": {}
-    },
-    "packages/schema/test/fixtures/limits/repeat.json": {
-      "tolerant": {},
-      "strict": {}
     },
     "packages/schema/test/fixtures/invalid/block-missing-id.json": {
       "tolerant": {
@@ -3199,6 +3047,26 @@
         ]
       }
     },
+    "packages/schema/test/fixtures/limits/blocks.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/limits/claims.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/limits/dataset.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/limits/filters.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/limits/repeat.json": {
+      "tolerant": {},
+      "strict": {}
+    },
     "packages/schema/test/fixtures/semantic/chart-pie-center-value.json": {
       "tolerant": {
         "chart_option_ignored": [
@@ -3760,6 +3628,146 @@
           "semantic/error"
         ]
       }
+    },
+    "packages/schema/test/fixtures/valid/callout-basic.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-alt.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-combo.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-dual-axis.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-pie-donut.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/chart-reference-annotation.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/dataset-ref-cursor.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/divider.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/footnote-crlf.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/image-data-uri.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/image-decorative.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/image-https.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/insight-markdown-refs.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/insight-nulls.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/insight-review-original.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/kpi-target-sparkline.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/layout-rowspan-minheight.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/meta-length-astral.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/minimal.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/monthly-report.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/nesting-depth-6.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/reserved-values.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/section-collapsible.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/source-footnote.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/table-conditional-format.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/table-group-subtotals.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/table-row-detail.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/table-sort-empty-pick.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/theme-color-scheme-auto.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/theme-color-scheme.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/theme-palette-colors.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/theme-palette-preset.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/transform-basic.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/transform-pick-chart-unused-percent-field.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/v02-features.json": {
+      "tolerant": {},
+      "strict": {}
     },
     "not an object": {
       "tolerant": {

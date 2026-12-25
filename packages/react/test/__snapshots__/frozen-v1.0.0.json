@@ -168,11 +168,13 @@
       "members": {
         "name": {
           "optional": false,
-          "type": "string"
+          "type": "string",
+          "readonly": true
         },
         "props": {
           "optional": false,
-          "type": "S"
+          "type": "S",
+          "readonly": true
         },
         "component": {
           "optional": false,
@@ -1303,11 +1305,13 @@
       "members": {
         "light": {
           "optional": false,
-          "type": "readonly string[]"
+          "type": "readonly string[]",
+          "readonly": true
         },
         "dark": {
           "optional": false,
-          "type": "readonly string[]"
+          "type": "readonly string[]",
+          "readonly": true
         }
       },
       "bases": []
@@ -1659,11 +1663,13 @@
       "members": {
         "name": {
           "optional": false,
-          "type": "string"
+          "type": "string",
+          "readonly": true
         },
         "props": {
           "optional": false,
-          "type": "P"
+          "type": "P",
+          "readonly": true
         }
       },
       "bases": [],
@@ -1815,6 +1821,39 @@
       },
       "bases": []
     },
+    "WithoutChildren": {
+      "union": [
+        "Omit<T, \"children\">"
+      ],
+      "generics": [
+        {
+          "name": "T"
+        }
+      ]
+    },
+    "value DistillRenderer": {
+      "union": [
+        "import(\"react\").ForwardRefExoticComponent<DistillRendererProps & import(\"react\").RefAttributes<DistillHandle>>"
+      ]
+    },
+    "value PALETTE_PRESETS": {
+      "union": [
+        "Readonly<Record<PalettePreset, PaletteColors>>"
+      ]
+    },
+    "value PALETTE_PRESET_NAMES": {
+      "union": [
+        "\"colorblind\"",
+        "\"default\"",
+        "\"grayscale\""
+      ],
+      "readonly": true
+    },
+    "value VERSION": {
+      "union": [
+        "string"
+      ]
+    },
     "value defineBlock": {
       "signatures": [
         {
@@ -1834,23 +1873,6 @@
         }
       ]
     },
-    "value DistillRenderer": {
-      "union": [
-        "import(\"react\").ForwardRefExoticComponent<DistillRendererProps & import(\"react\").RefAttributes<DistillHandle>>"
-      ]
-    },
-    "value PALETTE_PRESET_NAMES": {
-      "union": [
-        "\"colorblind\"",
-        "\"default\"",
-        "\"grayscale\""
-      ]
-    },
-    "value PALETTE_PRESETS": {
-      "union": [
-        "Readonly<Record<PalettePreset, PaletteColors>>"
-      ]
-    },
     "value rechartsAdapter": {
       "union": [
         "ChartAdapter"
@@ -1867,21 +1889,6 @@
             }
           ],
           "returns": "UseDistillPrint"
-        }
-      ]
-    },
-    "value VERSION": {
-      "union": [
-        "string"
-      ]
-    },
-    "WithoutChildren": {
-      "union": [
-        "Omit<T, \"children\">"
-      ],
-      "generics": [
-        {
-          "name": "T"
         }
       ]
     }

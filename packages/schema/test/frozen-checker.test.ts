@@ -5,15 +5,24 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  applyDecisions,
   compareDefaults,
   compareJsonSchema,
   compareObserved,
   compareParsed,
+  HUMAN,
   missingNames,
   type Observed,
 } from "./frozen/additive.ts";
 import { exportNames } from "./frozen/source.ts";
-import { isLimit, REPO, type SchemaBaseline } from "./frozen/surface.ts";
+import {
+  corpus,
+  isLimit,
+  listEntries,
+  parsedResults,
+  REPO,
+  type SchemaBaseline,
+} from "./frozen/surface.ts";
 
 const json = (path: string) => JSON.parse(readFileSync(join(REPO, path), "utf8"));
 const published = json("schema/v1.0.0.json");
@@ -108,6 +117,44 @@ describe("JSON Schema: additions pass", () => {
   });
 });
 
+describe("JSON Schema: a new name is compared with what was accepted there", () => {
+  const open = { type: "object", properties: { a: { type: "string" } } };
+  const closed = { ...open, additionalProperties: false };
+  const adding = (from: object, sub: object) =>
+    compareJsonSchema(
+      from,
+      edited(from, (s) => (s.properties.b = sub)),
+    );
+
+  test("a constrained property on an open object fails", () => {
+    expect(adding(open, { type: "string" })).toEqual(["$.b: type restriction added (string)"]);
+    expect(
+      adding({ ...open, additionalProperties: { type: "string" } }, { type: "number" }),
+    ).toEqual(["$.b: type narrowed, string removed"]);
+    expect(
+      adding({ ...closed, patternProperties: { "^b": { type: "string" } } }, { type: "number" }),
+    ).toContain("$.b: type narrowed, string removed");
+  });
+
+  test("a new optional property that accepts what was accepted passes", () => {
+    expect(adding(closed, { type: "string" })).toEqual([]);
+    expect(adding(open, {})).toEqual([]);
+    expect(
+      adding({ ...open, additionalProperties: { type: "string" } }, { type: "string" }),
+    ).toEqual([]);
+  });
+
+  test("a new pattern is compared the same way", () => {
+    const pattern = (from: object) =>
+      compareJsonSchema(
+        from,
+        edited(from, (s) => (s.patternProperties = { "^x-": { type: "string" } })),
+      );
+    expect(pattern(open)).toEqual(["$.^x-: type restriction added (string)"]);
+    expect(pattern(closed)).toEqual([]);
+  });
+});
+
 describe("diagnostics", () => {
   const CODES = new Set(["column_not_found", "invalid_format", "field_dropped"]);
   const seen: Observed = {
@@ -152,6 +199,54 @@ describe("diagnostics", () => {
   });
 });
 
+describe("diagnostics that disappear", () => {
+  const CODES = new Set(["unknown_value"]);
+  const report = { unknown_value: ["structural/warning"] };
+  const seen: Observed = {
+    "a.json": { tolerant: report, strict: report },
+    "b.json": { tolerant: report, strict: report },
+  };
+  const silent = (...names: string[]) =>
+    edited(seen, (o) => {
+      for (const name of names) o[name] = { tolerant: {}, strict: {} };
+    });
+
+  test("a code no frozen document reports any more fails in both modes", () => {
+    expect(compareObserved(seen, silent("a.json", "b.json"), CODES)).toEqual([
+      "diagnostic unknown_value: no frozen document reports structural/warning in tolerant mode any more",
+      "diagnostic unknown_value: no frozen document reports structural/warning in strict mode any more",
+    ]);
+  });
+
+  test("a value that became valid passes while another document or a current case reports it", () => {
+    expect(compareObserved(seen, silent("a.json"), CODES)).toEqual([]);
+    const witness: Observed = { new_case: { tolerant: report, strict: report } };
+    expect(compareObserved(seen, silent("a.json", "b.json"), CODES, witness)).toEqual([]);
+  });
+});
+
+describe("decisions of a human", () => {
+  const asks = `$: pattern added or changed; ${HUMAN}`;
+  const removal = "export removed: value x";
+  const decide = (difference: string, reason = "checked: accepts more") => [{ difference, reason }];
+
+  test("accepts exactly the line that asked for one", () => {
+    expect(applyDecisions([asks, removal], decide(asks))).toEqual([removal]);
+  });
+
+  test("cannot accept a removal, needs a reason, and fails when nothing matches", () => {
+    expect(applyDecisions([removal], decide(removal))).toEqual([
+      removal,
+      `decision cannot accept this difference: ${removal}`,
+    ]);
+    expect(applyDecisions([asks], decide(asks, " "))).toEqual([
+      asks,
+      `decision without a reason: ${asks}`,
+    ]);
+    expect(applyDecisions([], decide(asks))).toEqual([`decision matches no difference: ${asks}`]);
+  });
+});
+
 describe("tolerant parse results", () => {
   const parsed = { "doc.json": { root: { type: "grid", children: [{ id: "a", title: "t" }] } } };
   const after = (edit: (copy: any) => void) => compareParsed(parsed, edited(parsed, edit));
@@ -166,6 +261,36 @@ describe("tolerant parse results", () => {
     expect(after((c) => c["doc.json"].root.children.pop())).toEqual([
       "parse result of doc.json: result.root.children changed length",
     ]);
+  });
+
+  test("message wording is not compared, the reason is", () => {
+    const node = { status: "invalid", reason: "unknown_value", message: 'expected one of "a"' };
+    const after = (edit: object) =>
+      compareParsed({ d: { root: node } }, { d: { root: { ...node, ...edit } } });
+    expect(after({ message: 'expected one of "a"|"b"' })).toEqual([]);
+    expect(after({ reason: "block_invalid" })).toEqual([
+      "parse result of d: result.root.reason changed",
+    ]);
+  });
+
+  test("no message is stored", () => {
+    const results = parsedResults({
+      d: {
+        document: {
+          version: "1",
+          meta: { title: "t" },
+          datasets: { bad: { type: "sql" } },
+          root: { id: "r", type: "grid", children: [{ id: "x", type: "nope", props: {} }] },
+        },
+      },
+    });
+    expect(JSON.stringify(results)).toContain("unknown_block_type");
+    expect(JSON.stringify(results)).not.toContain('"message"');
+    const stored = readFileSync(
+      join(REPO, "packages/schema/test/__snapshots__/frozen-v1.0.0.documents.json"),
+      "utf8",
+    );
+    expect(JSON.stringify(JSON.parse(stored).parsed)).not.toMatch(/"message"|expected one of/);
   });
 
   test("an added key passes", () => {
@@ -211,6 +336,13 @@ describe("defaults and limits", () => {
       "limit lowered: limits.maxBlocks from 2000 to 1999",
     ]);
     expect(changed((d) => (d["limits.maxBlocks"] = 3000))).toEqual([]);
+  });
+});
+
+describe("the order of the baselines", () => {
+  test("does not depend on the order the file system lists directories in", () => {
+    const reversed = (path: string) => listEntries(path).reverse();
+    expect(Object.keys(corpus(reversed))).toEqual(Object.keys(corpus()));
   });
 });
 

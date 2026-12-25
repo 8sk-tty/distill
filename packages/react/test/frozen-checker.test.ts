@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
   compareDefaults,
   compareTypes,
+  HUMAN,
   missingNames,
   type TypeShape,
 } from "../../schema/test/frozen/additive.ts";
@@ -167,6 +168,95 @@ export type Rows = { a: string; b: number }[];
     expect(strings.length).toBeGreaterThan(500);
     expect(balanced("ResolverResult}[")).toBe(false);
     expect(strings.filter((s) => !balanced(s))).toEqual([]);
+  });
+});
+
+describe("unions of objects", () => {
+  const API = `
+export type Result = { success: true; data: string } | { success: false; error: string };
+export type Loose = { a: string } | { b: string };
+export type Mode = { m: "x" | "y" };
+`;
+  const closure = (source: string) => {
+    const file = join(dir, `union-${files++}.d.ts`);
+    writeFileSync(file, source);
+    return typeClosure(file, ["type Result", "type Loose", "type Mode"], {});
+  };
+  const found = (from: string, to: string) => {
+    expect(API).toContain(from);
+    return compareTypes(closure(API), closure(API.replace(from, to)), "");
+  };
+
+  test("a new optional member of one branch, or a new branch, passes", () => {
+    expect(found("data: string", "data: string; note?: string")).toEqual([]);
+    expect(found("error: string }", "error: string } | { success: null }")).toEqual([]);
+  });
+
+  test("the members of a paired branch follow the member rules", () => {
+    expect(found("data: string", "data: string; n: number")).toEqual([
+      "member of type Result: branch success=true: n added as required",
+    ]);
+    expect(found("data: string", "other?: string")).toEqual([
+      "member of type Result: branch success=true: data removed",
+    ]);
+  });
+
+  test("a branch whose discriminator is gone is a removal, not a decision", () => {
+    const [line] = found(" | { success: false; error: string }", "");
+    expect(line).toContain("type Result narrowed or changed");
+    expect(line).not.toContain(HUMAN);
+  });
+
+  test("a branch that cannot be paired asks for a human", () => {
+    const [line] = found("{ b: string }", "{ b: string; c?: string }");
+    expect(line).toContain("type Loose");
+    expect(line).toContain(HUMAN);
+  });
+
+  test("a removed literal of a member is a narrowing, not a decision", () => {
+    expect(found('m: "x" | "y"', 'm: "x"')).toEqual([
+      'member of type Mode: m narrowed: "y" is gone',
+    ]);
+  });
+});
+
+describe("readonly", () => {
+  const API = `
+export interface Box {
+  value: string;
+}
+export type Rows = { a: string }[];
+export type Fixed = readonly { a: string }[];
+`;
+  const closure = (source: string) => {
+    const file = join(dir, `readonly-${files++}.d.ts`);
+    writeFileSync(file, source);
+    return typeClosure(file, ["type Box", "type Rows", "type Fixed"], {});
+  };
+  const found = (from: string, to: string, base = API) => {
+    expect(base).toContain(from);
+    return compareTypes(closure(base), closure(base.replace(from, to)), "").join("\n");
+  };
+
+  test("adding it to a member or an array is reported", () => {
+    expect(found("value:", "readonly value:")).toContain("Box: value made readonly");
+    expect(found("Rows = {", "Rows = readonly {")).toContain("type Rows made readonly");
+  });
+
+  test("removing it: a member passes, an array asks for a human", () => {
+    const locked = API.replace("value:", "readonly value:");
+    expect(found("readonly value:", "value:", locked)).toBe("");
+    expect(found("Fixed = readonly ", "Fixed = ")).toContain("type Fixed is no longer readonly");
+  });
+
+  test("a new optional readonly member passes", () => {
+    expect(found("value: string;", "value: string;\n  readonly more?: string;")).toBe("");
+  });
+
+  test("names are ordered by code units, not by locale", () => {
+    const file = join(dir, `order-${files++}.d.ts`);
+    writeFileSync(file, "export type abc = string;\nexport type Zed = string;\n");
+    expect(Object.keys(typeClosure(file, ["type abc", "type Zed"], {}))).toEqual(["Zed", "abc"]);
   });
 });
 

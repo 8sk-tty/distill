@@ -4,11 +4,19 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { compareDefaults, compareTypes, missingNames } from "../../schema/test/frozen/additive.ts";
+import {
+  applyDecisions,
+  compareDefaults,
+  compareTypes,
+  missingNames,
+} from "../../schema/test/frozen/additive.ts";
 import { PROPS, surface, type ReactBaseline } from "./frozen/surface.ts";
 
 const base: ReactBaseline = JSON.parse(
   readFileSync(join(import.meta.dir, "__snapshots__/frozen-v1.0.0.json"), "utf8"),
+);
+const decisions = JSON.parse(
+  readFileSync(join(import.meta.dir, "__snapshots__/frozen-v1.0.0.decisions.json"), "utf8"),
 );
 const now = surface();
 
@@ -26,7 +34,7 @@ describe("frozen at v1.0.0: the react package", () => {
 
   test("Renderer props and the types they refer to keep their members, types and required state", () => {
     expect(Object.keys(base.types[PROPS] ?? {})).not.toEqual([]);
-    expect(compareTypes(base.types, now.types, PROPS)).toEqual([]);
+    expect(applyDecisions(compareTypes(base.types, now.types, PROPS), decisions)).toEqual([]);
   });
 
   test("Renderer diagnostic codes, message keys and CSS variables are all there", () => {

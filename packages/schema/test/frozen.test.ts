@@ -5,6 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  applyDecisions,
   compareDefaults,
   compareJsonSchema,
   compareObserved,
@@ -12,6 +13,7 @@ import {
   compareTypes,
   missingNames,
 } from "./frozen/additive.ts";
+import { CASES } from "./frozen/cases.ts";
 import {
   inputs,
   isLimit,
@@ -32,8 +34,17 @@ const all = inputs(frozen.documents, frozen.cases);
 const now = surface(all);
 
 describe("frozen at v1.0.0: the schema package", () => {
-  test("v1.json accepts every document v1.0.0.json accepts", () => {
-    expect(compareJsonSchema(json("schema/v1.0.0.json"), json("schema/v1.json"))).toEqual([]);
+  // One test for everything a human may decide, so that a decision matching nothing is noticed.
+  test("v1.json, the insight output schema and every exported type are still compatible", () => {
+    const differences = [
+      ...compareJsonSchema(json("schema/v1.0.0.json"), json("schema/v1.json")),
+      ...compareJsonSchema(base.insightSchema, now.insightSchema).map(
+        (line) => `insight output schema: ${line}`,
+      ),
+      // Every exported type, and what exported functions take and return.
+      ...compareTypes(base.types, now.types, ""),
+    ];
+    expect(applyDecisions(differences, json(`${snapshots}.decisions.json`))).toEqual([]);
   });
 
   test("the documents that were valid are still valid", () => {
@@ -50,8 +61,9 @@ describe("frozen at v1.0.0: the schema package", () => {
   };
 
   test("diagnostic codes keep their class and severity in both modes", () => {
-    const found = observe(all);
-    expect(compareObserved(base.observed, found, new Set(codes(base.types)))).toEqual([]);
+    const known = new Set(codes(base.types));
+    const witnesses = observe(inputs({}, CASES));
+    expect(compareObserved(base.observed, observe(all), known, witnesses)).toEqual([]);
   });
 
   test("every diagnostic code is reported by a frozen document in both modes", () => {
@@ -73,14 +85,6 @@ describe("frozen at v1.0.0: the schema package", () => {
     expect(now.id).toBe(base.id);
     expect(missingNames("package entry", base.subpaths, now.subpaths)).toEqual([]);
     expect(missingNames("export", base.exports, now.exports)).toEqual([]);
-  });
-
-  test("every exported type, and what exported functions take and return, are still compatible", () => {
-    expect(compareTypes(base.types, now.types, "")).toEqual([]);
-  });
-
-  test("the insight output schema accepts what it accepted", () => {
-    expect(compareJsonSchema(base.insightSchema, now.insightSchema)).toEqual([]);
   });
 
   test("the exported values exist at run time", async () => {

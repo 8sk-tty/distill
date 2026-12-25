@@ -14,9 +14,9 @@ import {
 import { DEFAULT_PRINT_MAX_ROWS, REF_PAGE_SIZE } from "../../src/page-size.ts";
 import { DEFAULT_REPEAT_MAX } from "../../src/repeat.ts";
 import { DEFAULT_TIME_ZONE } from "../../src/time-zone.ts";
-import type { Observed, TypeShape } from "./additive.ts";
+import { type Observed, type TypeShape, unworded } from "./additive.ts";
 import type { Case } from "./cases.ts";
-import { emitDeclarations, exportNames, typeClosure } from "./source.ts";
+import { byCodeUnit, emitDeclarations, exportNames, typeClosure } from "./source.ts";
 
 export const REPO = join(import.meta.dir, "../../../..");
 const PACKAGE = join(REPO, "packages/schema");
@@ -91,7 +91,7 @@ function written(node: BlockNode): unknown {
     : block;
 }
 
-/** The tolerant parse result of each input, as far as a renderer reads it. */
+/** The tolerant parse result of each input, as far as a renderer reads it, without message wording. */
 export function parsedResults(all: Record<string, Case>): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(all).map(([name, input]) => {
@@ -106,7 +106,7 @@ export function parsedResults(all: Record<string, Case>): Record<string, unknown
       );
       const out = { ...document, datasets, root: written(document.root) };
       const plain = rendererSatisfied ? out : { ...out, rendererSatisfied };
-      return [name, JSON.parse(JSON.stringify(plain))];
+      return [name, unworded(JSON.parse(JSON.stringify(plain)))];
     }),
   );
 }
@@ -118,13 +118,15 @@ export function validator(schema: object): (document: unknown) => boolean {
   return new Ajv({ strict: false, validateFormats: false }).compile(schema);
 }
 
+export const listEntries = (path: string) => readdirSync(path, { withFileTypes: true });
+
 /** The samples and the test documents of this repository. */
-export function corpus(): Record<string, unknown> {
+export function corpus(list = listEntries): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const root of ["samples", "packages/schema/test/fixtures"]) {
-    for (const dir of readdirSync(join(REPO, root), { withFileTypes: true })) {
+    for (const dir of list(join(REPO, root)).sort((a, b) => byCodeUnit(a.name, b.name))) {
       if (!dir.isDirectory()) continue;
-      for (const file of readdirSync(join(REPO, root, dir.name)).sort()) {
+      for (const file of readdirSync(join(REPO, root, dir.name)).sort(byCodeUnit)) {
         if (!file.endsWith(".json")) continue;
         const json = JSON.parse(readFileSync(join(REPO, root, dir.name, file), "utf8"));
         if (json && typeof json === "object" && "version" in json)

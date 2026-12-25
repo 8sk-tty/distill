@@ -17,3 +17,7 @@
 - これに当てはまらない壊れる変更は v2 にする（`version: "2"`、`v2.json`、`migrate()`）。
 
 凍結した内容は、`packages/schema/test/frozen.test.ts` と `packages/react/test/frozen.test.ts` が `test/__snapshots__/frozen-v1.0.0*.json` と比べる。失敗したら、基準ではなく変更を直す。基準を書くのは `pnpm --filter @8sk-tty/distill-schema freeze:capture` だけで、今ある基準を上書きするには `--overwrite` が要る（v1.0.0 を出す直前に 1 回使う。出した後は使わない）。
+
+「needs a human decision」と出た行だけは、人が確かめて追加だと判断できれば受け入れられる。そのパッケージの `test/__snapshots__/frozen-v1.0.0.decisions.json` に `[{ "difference": "<失敗した行そのまま>", "reason": "<受け入れる理由>" }]` を書き、変更と一緒にレビューする。削除・列挙値の削減・診断の変更・既定値の変更は受け入れられない。今の差分のどれにも一致しない項目と、理由が空の項目は失敗になる（基準を取り直したら項目を消す）。
+
+診断のコードは、どれかの凍結文書が今も同じ分類と重大度で出していることを確かめる。受け付ける値を広げて、そのコードを出す文書がなくなったときは、まだ出る小さな文書を `packages/schema/test/frozen/cases.ts` に足す。

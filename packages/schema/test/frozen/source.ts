@@ -70,6 +70,9 @@ export function exportNames(source: string): string[] {
   return out.sort();
 }
 
+/** The order of a baseline must not depend on the machine or its locale. */
+export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** Splits at `separators` that are not inside brackets or strings. */
 function split(text: string, separators: string): string[] {
   const out: string[] = [];
@@ -220,14 +223,15 @@ function members(body: string): Record<string, Member> {
   for (const part of split(body, ";,")) {
     // What a class keeps to itself is not public.
     if (/^(private |#private$)/.test(part)) continue;
-    const match = /^(?:readonly )?("[^"]*"|'[^']*'|\[[^\]]*\]|[\w$]+)(\?)?\s*([\s\S]*)$/.exec(part);
-    if (!match || !/^[:(<]/.test(match[3]!))
+    const match = /^(readonly )?("[^"]*"|'[^']*'|\[[^\]]*\]|[\w$]+)(\?)?\s*([\s\S]*)$/.exec(part);
+    if (!match || !/^[:(<]/.test(match[4]!))
       throw new Error(`cannot read the type member \`${part}\``);
-    const [, key = "", optional, rest = ""] = match;
+    const [, readonly, key = "", optional, rest = ""] = match;
     const type = tidy(rest.replace(/^:/, ""));
     // Overloads of one method are one entry.
     const before = Object.hasOwn(out, key) ? out[key] : undefined;
     out[key] = { optional: Boolean(optional), type: before ? `${before.type}; ${type}` : type };
+    if (readonly) out[key].readonly = true;
   }
   return out;
 }
@@ -277,6 +281,17 @@ const isLiteral = (text: string) =>
 
 const literal = (text: string) => members(text.slice(1, -1));
 
+/** The parts of a union as stored; one part for anything else. */
+export const unionParts = (type: string): string[] => split(type, "|");
+
+/** A string, number or boolean literal, `null` or `undefined`. */
+export const isLiteralType = (type: string): boolean =>
+  /^("(\\.|[^"\\])*"|'(\\.|[^'\\])*'|-?\d+(\.\d+)?|true|false|null|undefined)$/.test(type);
+
+/** The members of a union part that is an object literal. */
+export const objectMembers = (part: string): Record<string, Member> | undefined =>
+  isLiteral(part) ? literal(part) : undefined;
+
 function typeShape(text: string): TypeShape {
   // What Zod infers is frozen by the JSON Schema, not by its text.
   if (/^z\.(output|input|infer)</.test(text)) return { inferred: true };
@@ -285,7 +300,10 @@ function typeShape(text: string): TypeShape {
   const single = text.replace(/^\|/, "").trim();
   if (single.endsWith("[]")) {
     const element = single.slice(0, -2).replace(/^readonly /, "");
-    if (isLiteral(element)) return { members: literal(element), bases: [], array: true };
+    if (isLiteral(element)) {
+      const shape: TypeShape = { members: literal(element), bases: [], array: true };
+      return single.startsWith("readonly ") ? { ...shape, readonly: true } : shape;
+    }
   }
   const parts = split(single, "&");
   if (parts.some(isLiteral))
@@ -321,7 +339,8 @@ function constShape(body: string): TypeShape {
   const text = body.slice(1).trim();
   if (/^z\.Zod\w+</.test(text)) return { inferred: true };
   const values = tuple(text);
-  return values ? { union: values } : typeShape(text);
+  if (!values) return typeShape(text);
+  return text.startsWith("readonly ") ? { union: values, readonly: true } : { union: values };
 }
 
 function shapeOf(found: Declaration[], packages: Packages): TypeShape {
@@ -394,5 +413,5 @@ export function typeClosure(
     for (const [reference] of text.matchAll(/\b[A-Z]\w*\b/g))
       queue.push([found[0]!.file, reference, "type", false]);
   }
-  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => byCodeUnit(a, b)));
 }
