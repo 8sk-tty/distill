@@ -28,6 +28,14 @@ export interface EditActionsProps {
 const BUTTON =
   "ds:inline-flex ds:min-h-[44px] ds:min-w-[44px] ds:cursor-pointer ds:items-center ds:justify-center ds:rounded-(--ds-radius) ds:border ds:border-solid ds:border-(color:--ds-border) ds:bg-(--ds-card) ds:px-3 ds:text-sm ds:text-(color:--ds-fg) ds:[font:inherit] ds:hover:bg-(--ds-muted) ds:focus-visible:outline-2 ds:focus-visible:outline-offset-2 ds:focus-visible:outline-(color:--ds-ring) ds:disabled:cursor-not-allowed ds:disabled:opacity-60";
 
+/** Whether `target` is an ancestor of `node`, through any shadow root between them. */
+function surrounds(target: EventTarget | undefined, node: Node): boolean {
+  let up: Node | null = node.parentNode;
+  while (up !== null && up !== target)
+    up = up.parentNode ?? (up as Partial<ShadowRoot>).host ?? null;
+  return up !== null;
+}
+
 export function EditActions({
   messages,
   blockTitle,
@@ -64,11 +72,24 @@ export function EditActions({
       const row = rowRef.current;
       if (row !== null && !event.composedPath().includes(row)) setMenuOpen(false);
     };
+    // Safari does not focus a clicked button: an Esc after it goes to the body (or another ancestor of the
+    // row, as a host's focusable dialog), and never passes through the row's own handler.
+    const escape = (event: globalThis.KeyboardEvent) => {
+      const row = rowRef.current;
+      if (event.key !== "Escape" || event.defaultPrevented || row === null) return;
+      if (!surrounds(event.composedPath()[0], row)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMenuOpen(false);
+      row.querySelector<HTMLButtonElement>("[data-distill-edit-menu]")?.focus();
+    };
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("focusin", away);
+    document.addEventListener("keydown", escape, true);
     return () => {
       document.removeEventListener("pointerdown", away, true);
       document.removeEventListener("focusin", away);
+      document.removeEventListener("keydown", escape, true);
     };
   }, [menuShown]);
 
@@ -87,7 +108,9 @@ export function EditActions({
     >
       {/* Always rendered and empty until there is something to say: a region that appears together with
           its text is often not announced. It is outside the form, which closes after a save. */}
-      <span aria-live="polite" data-distill-edit-status="" className="ds:sr-only">
+      {/* Pinned to the start: left where the flex row puts it (the end), Safari places its margin box so that
+          the page scrolls 1px sideways. */}
+      <span aria-live="polite" data-distill-edit-status="" className="ds:sr-only ds:inset-s-0">
         {status}
       </span>
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- routes Esc of the focusable buttons inside */}

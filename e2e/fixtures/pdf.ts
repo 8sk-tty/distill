@@ -55,6 +55,11 @@ export interface PdfPage {
    * older reading that ignores `cm` and stays as it is for the specs that rely on it.
    */
   rows: PdfRow[];
+  /**
+   * The text runs in the order of the content stream (NFKC), each with its baseline like `PdfRow.top`. Chromium paints
+   * one block after another, so a wrapped paragraph stays whole here even beside another column, which `rows` mixes.
+   */
+  runs: { text: string; top: number }[];
   /** Paint operations: the colour that was current when a path was filled or stroked. */
   paints: PdfPaint[];
   /** All lines, top to bottom, joined with "\n". */
@@ -440,6 +445,7 @@ export function parsePdf(buf: Buffer): PdfPage[] {
       height: box[3] ?? 0,
       lines,
       rows,
+      runs: runs.map((r) => ({ text: r.text.normalize("NFKC"), top: r.top })),
       paints: parsePaints(stream),
       text: lines.map((l) => l.text).join("\n"),
     };

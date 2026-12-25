@@ -585,6 +585,7 @@ test.describe("the check fails on a broken print", () => {
         height: 842,
         lines: [],
         rows: [],
+        runs: [],
         text: "",
         paints: [
           { kind: "fill", rect: true, colour: [0.02, 0.02, 0.03] },
@@ -608,6 +609,7 @@ test.describe("the check fails on a broken print", () => {
         height: 842,
         lines: [],
         rows: [],
+        runs: [],
         text: "",
         paints: [
           // dark --ds-muted (#262626), a dark blue tone background, a dark card

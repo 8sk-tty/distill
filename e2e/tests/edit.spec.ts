@@ -343,6 +343,19 @@ test.describe(
       });
     });
 
+    // Safari does not focus a clicked button, so the key arrives from outside the row of buttons.
+    test("Esc closes the list that the mouse opened, and focus goes to its button", async ({
+      page,
+    }) => {
+      await open(page, "clean/m3-parts");
+      const root = page.locator(block("note-edited"));
+      await root.locator("[data-distill-edit-menu]").click();
+      await expect(root.locator("[data-distill-edit-menu-list]")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(root.locator("[data-distill-edit-menu-list]")).toHaveCount(0);
+      await expect(root.locator("[data-distill-edit-menu]")).toBeFocused();
+    });
+
     test("a press outside the buttons closes the list", async ({ page }) => {
       await open(page, "clean/m3-insight-edit");
       const root = page.locator(block("callout-ai"));
@@ -829,5 +842,20 @@ test.describe("insight edit", () => {
     // Each field has its label.
     for (const name of ["Summary", "Highlights", "Concerns"])
       await expect(form.getByLabel(name)).toHaveCount(1);
+  });
+});
+
+// The status text is read by screen readers only; it must not widen the page.
+test.describe("callout edit: a phone-wide page", { tag: "@cross-browser" }, () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the edit buttons and their status text add no sideways scroll", async ({ page }) => {
+    await open(page, "clean/m3-parts", { editable: "1" }, { width: undefined });
+    await expect(page.locator("[data-distill-edit-status]").first()).toBeAttached();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(0);
   });
 });

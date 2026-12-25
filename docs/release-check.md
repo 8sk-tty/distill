@@ -95,6 +95,20 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 - Renderer が 0.3.0 になり `minRenderer: "0.3.0"` を満たしたので、M3 のサンプル（clean 6 件・props 2 件）の `pending` を外した
 - `pnpm build`、`pnpm --filter @8sk-tty/distill-schema smoke`、`pnpm check:consumers` はいずれも終了コード 0。`next build` はワークスペースのビルドで確認
 
+## 全部の例の axe と PDF（1.0.0-rc の前）
+
+```sh
+E2E_FULL=1 pnpm --filter distill-e2e exec playwright test --project=chromium full-axe full-pdf --workers=4
+```
+
+- `samples/clean` と `samples/edge` はフォルダから読むので、例を足すと対象に入る
+- axe: 全部の例 × 3 モード × 明暗（`e2e/tests/full-axe.spec.ts`。`a11y.spec.ts` が確かめる明るい配色の dashboard と report は除く）
+- PDF: 全部の例 × 3 モード × 印刷の 3 経路の中身（`e2e/tests/full-pdf.spec.ts`）。期待値は文書の JSON から作る（`e2e/fixtures/expected-print.ts`）。README に書いた欠け（スライドより高いブロック、列の多い表の「…」）は spec の先頭に名前で挙げる。表の行・合計行・小計行と KPI の数値は、文書が持つ件数以上が紙にあることを数える。表の行とグループの見出しは、文書の順（`defaultSort`・`transform.sort`・`groupBy`）に並ぶことも確かめる。絞り込みの条件は「ラベル: 値」の全体を確かめる。Ctrl+P は resolver の表も読み込み済みの行と省略行数まで確かめ、目次の無い経路どうしでは `ctrlp` と `direct` の文字が一致することも見る
+- 見えないもの: 期待していない所（チャートのラベル、markdown の表）にも同じ並びの文字がある行の欠け。ほかにも同じ行が印刷される表の順序（`clean/m3-tables` の `detailed` と `no-csv`、12 行の `revenue-table`）。経路の間で差が出ない余分な内容
+- 開いている不具合: スライドは表の `rowDetail.print: "expanded"` の詳細を出さない（A4 は出す。例は `clean/m3-tables` の `detailed`）。spec の `MISSING_ON_SLIDES` に挙げてあり、直したら外す
+- 所要時間の目安: 約 5.5〜8.5 分（4 並列、2026-12-25 の実測は 320 秒、474 秒、509 秒。同じ機械で動くほかの作業で延びる）
+- 手動の印刷確認（実際の印刷ダイアログ）は含まない
+
 ## 版を上げるときの手順
 
 `packages/react/src/version.ts` の `VERSION` は文字列リテラルで、`minRenderer` の判定に使われる。`changeset version` は `package.json` の `version` だけを上げるので、そのままだと `VERSION` が古いまま残る。`scripts/sync-version.mjs` が `packages/react/package.json` の `version` を `version.ts` の文字列リテラルに書き込む（コメントは残す。同じ値なら何もしない。`VERSION` の行が見つからなければメッセージを出して終了コード 1）。
