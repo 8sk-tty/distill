@@ -418,7 +418,7 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
     document: doc([claim({ value: 999 })], {
       datasets: { d: { type: "ref", sourceKey: "s", columns: DATASET.columns } },
     }),
-    shown: "そのまま描く（`ref` のデータセットは照らし合わせない）",
+    shown: "そのまま描く（`paging` が `page` か `cursor` の `ref` は照らし合わせない）",
     check: claimStays,
   },
   value_too_deep: {

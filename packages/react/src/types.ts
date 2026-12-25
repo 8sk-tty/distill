@@ -169,7 +169,7 @@ export interface RowsResolverResult {
 
 export type RowsResolver = (query: RowsResolverQuery) => Promise<RowsResolverResult>;
 
-/** State of one row of a ref dataset on screen. */
+/** State of one row of a paged ref dataset on screen. */
 export type RowState =
   | { state: "loaded"; row: Row }
   | { state: "pending" }

@@ -621,7 +621,7 @@ function CardItem({
     );
   }
   const opened = detail?.openIndex === index;
-  // A ref dataset has no heading rows: the group's value shows on the first card of a group only.
+  // A paged ref dataset has no heading rows: the group's value shows on the first card of a group only.
   const blank =
     groupBy &&
     source.kind === "ref" &&

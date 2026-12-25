@@ -196,7 +196,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
               if (entry.kind === "detail") return null;
               const row = data.rows[entry.dataIndex];
               if (!row) return null;
-              // As in print: a ref dataset shows the group value on the first row of a group only.
+              // As in print: a paged ref dataset shows the group value on the first row of a group only.
               const blank =
                 refData &&
                 groupBy !== undefined &&

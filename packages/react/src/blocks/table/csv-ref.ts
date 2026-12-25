@@ -1,4 +1,4 @@
-// CSV export of a ref dataset (ADR 0002 D-6): the rows come through the resolver, page by page.
+// CSV export of a paged ref dataset (ADR 0002 D-6): the rows come through the resolver, page by page.
 // Pure: no DOM, no React.
 import type { TableBlock } from "@8sk-tty/distill-schema";
 import { joinEffectiveSort, resolveEffectiveSort } from "../../data/sort.ts";
