@@ -94,6 +94,82 @@ describe("Renderer props", () => {
   });
 });
 
+describe("exported signatures, arrays and type parameters", () => {
+  const API = `
+export declare function use(ref: string, ms?: number): number;
+export interface Box<T = unknown> {
+  value: T;
+}
+export type Rows = { a: string; b: number }[];
+`;
+  const closure = (source: string) => {
+    const file = join(dir, `api-${files++}.d.ts`);
+    writeFileSync(file, source);
+    return typeClosure(file, ["value use", "type Box", "type Rows"], {});
+  };
+  const found = (from: string, to: string) => {
+    expect(API).toContain(from);
+    return compareTypes(closure(API), closure(API.replace(from, to)), "").join("\n");
+  };
+
+  test("a new required parameter or a changed return type fails", () => {
+    expect(found("ms?: number", "ms?: number, extra: string")).toContain(
+      "type value use: signature changed",
+    );
+    expect(found("): number;", "): string;")).toContain("type value use: signature changed");
+  });
+
+  test("a new optional parameter passes", () => {
+    expect(found("ms?: number", "ms?: number, extra?: string")).toBe("");
+  });
+
+  test("an array of objects is read as its element", () => {
+    expect(closure(API).Rows).toMatchObject({ array: true, members: { b: { type: "number" } } });
+    expect(found("b: number", "b?: number")).toContain("b made optional");
+    expect(found("b: number }[]", "b: number }")).toContain("type Rows changed shape");
+  });
+
+  test("a type parameter: a new one with a default passes, a changed or bare one fails", () => {
+    expect(found("<T = unknown>", "<T = unknown, U = string>")).toBe("");
+    expect(found("<T = unknown>", "<T = never>")).toContain("type Box: type parameters changed");
+    expect(found("<T = unknown>", "<T extends object = object>")).toContain(
+      "type Box: type parameters changed",
+    );
+    expect(found("<T = unknown>", "<T = unknown, U>")).toContain("type parameters changed");
+  });
+
+  test("a member it cannot read throws instead of being stored", () => {
+    expect(() => closure(API.replace("value: T;", "get value(): T;"))).toThrow(
+      "cannot read the type member",
+    );
+  });
+
+  test("every bracket of every stored type is closed", () => {
+    const schema = JSON.parse(
+      readFileSync(
+        join(import.meta.dir, "../../schema/test/__snapshots__/frozen-v1.0.0.json"),
+        "utf8",
+      ),
+    );
+    const strings: string[] = [];
+    JSON.stringify([base.types, schema.types], (_key, value) => {
+      if (typeof value === "string") strings.push(value);
+      return value;
+    });
+    const balanced = (text: string) => {
+      const open: string[] = [];
+      for (const c of text.replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'|=>/g, "")) {
+        if ("{([<".includes(c)) open.push("})]>"["{([<".indexOf(c)]!);
+        else if ("})]>".includes(c) && open.pop() !== c) return false;
+      }
+      return open.length === 0;
+    };
+    expect(strings.length).toBeGreaterThan(500);
+    expect(balanced("ResolverResult}[")).toBe(false);
+    expect(strings.filter((s) => !balanced(s))).toEqual([]);
+  });
+});
+
 describe("names", () => {
   const removed = (kind: string, list: string[], name: string) => {
     expect(list).toContain(name);

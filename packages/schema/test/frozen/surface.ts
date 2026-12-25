@@ -6,14 +6,17 @@ import { z } from "zod";
 import {
   DEFAULT_LIMITS,
   defineSchemaBlock,
+  insightJsonSchema,
+  type BlockNode,
   safeParseDocument,
   SCHEMA_URL,
 } from "../../src/index.ts";
 import { DEFAULT_PRINT_MAX_ROWS, REF_PAGE_SIZE } from "../../src/page-size.ts";
 import { DEFAULT_REPEAT_MAX } from "../../src/repeat.ts";
 import { DEFAULT_TIME_ZONE } from "../../src/time-zone.ts";
-import type { DiagnosticRule, Observed } from "./additive.ts";
-import { exportNames, read } from "./source.ts";
+import type { Observed, TypeShape } from "./additive.ts";
+import type { Case } from "./cases.ts";
+import { emitDeclarations, exportNames, typeClosure } from "./source.ts";
 
 export const REPO = join(import.meta.dir, "../../../..");
 const PACKAGE = join(REPO, "packages/schema");
@@ -22,38 +25,23 @@ export type SchemaBaseline = {
   id: string;
   subpaths: string[];
   exports: string[];
-  diagnostics: Record<string, DiagnosticRule>;
+  types: Record<string, TypeShape>;
+  /** The LLM output schema of insights, which v1.json does not cover. */
+  insightSchema: object;
   observed: Observed;
   defaults: Record<string, unknown>;
 };
 
-/** The documents the baseline froze, with the names of those the published JSON Schema accepted then. */
-export type FrozenDocuments = { valid: string[]; documents: Record<string, unknown> };
-
-function stringSet(text: string, name: string): Set<string> {
-  const block = new RegExp(`const ${name} = new Set<DiagnosticCode>\\(\\[([^\\]]*)\\]`).exec(text);
-  if (!block) throw new Error(`parse.ts: ${name} not found`);
-  return new Set([...block[1]!.matchAll(/"(\w+)"/g)].map((m) => m[1]!));
-}
-
-/** Class and severity of every `DiagnosticCode`, from the tables `report()` of parse.ts reads. */
-export function diagnosticRules(): Record<string, DiagnosticRule> {
-  const text = read(join(PACKAGE, "src/parse.ts"));
-  const union = /export type DiagnosticCode\s*=([^;]*);/.exec(text);
-  if (!union) throw new Error("parse.ts: DiagnosticCode not found");
-  const semantic = stringSet(text, "SEMANTIC_CODES");
-  const forward = stringSet(text, "FORWARD_CODES");
-  return Object.fromEntries(
-    [...union[1]!.matchAll(/"(\w+)"/g)].map(([, code = ""]) => [
-      code,
-      {
-        category: semantic.has(code) ? "semantic" : "structural",
-        tolerant: forward.has(code) ? "warning" : "error",
-        strict: "error",
-      },
-    ]),
-  );
-}
+/**
+ * The documents the baseline froze: those of the repository (with the names of those the published JSON Schema
+ * accepted then) and the cases of cases.ts. `parsed` holds the tolerant parse results that are not the input.
+ */
+export type FrozenDocuments = {
+  valid: string[];
+  documents: Record<string, unknown>;
+  cases: Record<string, Case>;
+  parsed: Record<string, unknown>;
+};
 
 /** The custom block the test documents use. */
 const funnel = defineSchemaBlock({
@@ -63,11 +51,22 @@ const funnel = defineSchemaBlock({
   }),
 });
 
-export function observe(documents: Record<string, unknown>): Observed {
-  const run = (document: unknown, strict: boolean) => {
+/** The documents and the cases as one set, each with the options it is parsed with. */
+export function inputs(
+  documents: Record<string, unknown>,
+  cases: Record<string, Case>,
+): Record<string, Case> {
+  const plain = Object.entries(documents).map(([name, document]) => [name, { document }]);
+  return { ...Object.fromEntries(plain), ...cases };
+}
+
+const parse = ({ document, options }: Case, strict: boolean) =>
+  safeParseDocument(document, { strict, blocks: [funnel], ...options });
+
+export function observe(all: Record<string, Case>): Observed {
+  const run = (input: Case, strict: boolean) => {
     const found: Record<string, string[]> = {};
-    const result = safeParseDocument(document, { strict, blocks: [funnel] });
-    for (const d of result.diagnostics) {
+    for (const d of parse(input, strict).diagnostics) {
       const pair = `${d.category}/${d.severity}`;
       const pairs = (found[d.code] ??= []);
       if (!pairs.includes(pair)) pairs.push(pair);
@@ -75,10 +74,40 @@ export function observe(documents: Record<string, unknown>): Observed {
     return found;
   };
   return Object.fromEntries(
-    Object.entries(documents).map(([name, document]) => [
+    Object.entries(all).map(([name, input]) => [
       name,
-      { tolerant: run(document, false), strict: run(document, true) },
+      { tolerant: run(input, false), strict: run(input, true) },
     ]),
+  );
+}
+
+/** A parsed block tree written the way a document writes it, so that an unchanged document equals its input. */
+function written(node: BlockNode): unknown {
+  if (node.status !== "ok") return node;
+  const { children } = node;
+  const block = node.block as unknown as Record<string, unknown>;
+  return children.length > 0 || "children" in block
+    ? { ...block, children: children.map(written) }
+    : block;
+}
+
+/** The tolerant parse result of each input, as far as a renderer reads it. */
+export function parsedResults(all: Record<string, Case>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(all).map(([name, input]) => {
+      const result = parse(input, false);
+      if (!result.success) return [name, { success: false }];
+      const { document, rendererSatisfied } = result;
+      const datasets = Object.fromEntries(
+        Object.entries(document.datasets).map(([key, entry]) => [
+          key,
+          entry.status === "ok" ? entry.dataset : entry,
+        ]),
+      );
+      const out = { ...document, datasets, root: written(document.root) };
+      const plain = rendererSatisfied ? out : { ...out, rendererSatisfied };
+      return [name, JSON.parse(JSON.stringify(plain))];
+    }),
   );
 }
 
@@ -119,14 +148,26 @@ export function defaults(): Record<string, unknown> {
 
 export const isLimit = (name: string): boolean => name.startsWith("limits.");
 
-export function surface(documents: Record<string, unknown>): SchemaBaseline {
+/** Every exported type and value, and the types of this package their signatures name. */
+function publicTypes(exports: string[]): Record<string, TypeShape> {
+  const emitted = emitDeclarations(["packages/schema/tsconfig.surface.json"]);
+  try {
+    return typeClosure(emitted.at(join(PACKAGE, "src/index.ts")), exports, {});
+  } finally {
+    emitted.remove();
+  }
+}
+
+export function surface(all: Record<string, Case>): SchemaBaseline {
   const manifest = JSON.parse(readFileSync(join(PACKAGE, "package.json"), "utf8"));
+  const exports = exportNames(readFileSync(join(PACKAGE, "src/index.ts"), "utf8"));
   return {
     id: SCHEMA_URL,
     subpaths: Object.keys(manifest.exports).sort(),
-    exports: exportNames(readFileSync(join(PACKAGE, "src/index.ts"), "utf8")),
-    diagnostics: diagnosticRules(),
-    observed: observe(documents),
+    exports,
+    types: publicTypes(exports),
+    insightSchema: insightJsonSchema(),
+    observed: observe(all),
     defaults: defaults(),
   };
 }

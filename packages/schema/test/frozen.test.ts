@@ -6,14 +6,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   compareDefaults,
-  compareDiagnosticRules,
   compareJsonSchema,
   compareObserved,
+  compareParsed,
+  compareTypes,
   missingNames,
 } from "./frozen/additive.ts";
 import {
+  inputs,
   isLimit,
   observe,
+  parsedResults,
   REPO,
   surface,
   validator,
@@ -25,7 +28,8 @@ const json = (path: string) => JSON.parse(readFileSync(join(REPO, path), "utf8")
 const snapshots = "packages/schema/test/__snapshots__/frozen-v1.0.0";
 const base: SchemaBaseline = json(`${snapshots}.json`);
 const frozen: FrozenDocuments = json(`${snapshots}.documents.json`);
-const now = surface(frozen.documents);
+const all = inputs(frozen.documents, frozen.cases);
+const now = surface(all);
 
 describe("frozen at v1.0.0: the schema package", () => {
   test("v1.json accepts every document v1.0.0.json accepts", () => {
@@ -38,15 +42,45 @@ describe("frozen at v1.0.0: the schema package", () => {
     expect(frozen.valid.filter((name) => !validate(frozen.documents[name]))).toEqual([]);
   });
 
+  /** The codes of a `DiagnosticCode` union stored in a baseline. */
+  const codes = (types: SchemaBaseline["types"]): string[] => {
+    const shape = types.DiagnosticCode;
+    if (!shape || !("union" in shape)) throw new Error("DiagnosticCode is not a union");
+    return shape.union.map((literal) => JSON.parse(literal) as string);
+  };
+
   test("diagnostic codes keep their class and severity in both modes", () => {
-    expect(compareDiagnosticRules(base.diagnostics, now.diagnostics)).toEqual([]);
-    expect(compareObserved(base.observed, observe(frozen.documents))).toEqual([]);
+    const found = observe(all);
+    expect(compareObserved(base.observed, found, new Set(codes(base.types)))).toEqual([]);
+  });
+
+  test("every diagnostic code is reported by a frozen document in both modes", () => {
+    for (const mode of ["tolerant", "strict"] as const) {
+      const seen = new Set(Object.values(base.observed).flatMap((doc) => Object.keys(doc[mode])));
+      expect(codes(base.types).filter((code) => !seen.has(code))).toEqual([]);
+    }
+  });
+
+  test("tolerant parsing still keeps what it kept of every frozen document", () => {
+    const stored = Object.entries(all).map(([name, input]) => [
+      name,
+      Object.hasOwn(frozen.parsed, name) ? frozen.parsed[name] : input.document,
+    ]);
+    expect(compareParsed(Object.fromEntries(stored), parsedResults(all))).toEqual([]);
   });
 
   test("the schema URL, the package entries and the export names are all there", () => {
     expect(now.id).toBe(base.id);
     expect(missingNames("package entry", base.subpaths, now.subpaths)).toEqual([]);
     expect(missingNames("export", base.exports, now.exports)).toEqual([]);
+  });
+
+  test("every exported type, and what exported functions take and return, are still compatible", () => {
+    expect(compareTypes(base.types, now.types, "")).toEqual([]);
+  });
+
+  test("the insight output schema accepts what it accepted", () => {
+    expect(compareJsonSchema(base.insightSchema, now.insightSchema)).toEqual([]);
   });
 
   test("the exported values exist at run time", async () => {

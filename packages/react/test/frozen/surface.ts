@@ -3,8 +3,9 @@
 // that cannot be found any more reads as NOT_FOUND, which the checker reports as a change.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { TypeShape } from "../../../schema/test/frozen/additive.ts";
+import type { Places, TypeShape } from "../../../schema/test/frozen/additive.ts";
 import {
+  emitDeclarations,
   exportNames,
   read,
   stripComments,
@@ -81,6 +82,59 @@ function numbers(pattern: RegExp): number[] {
   for (const file of sources())
     for (const m of read(file).matchAll(pattern)) found.add(Number(m[1]));
   return [...found].sort((a, b) => a - b);
+}
+
+const SCHEMA_SRC = join(PACKAGE, "../schema/src");
+
+/** Both packages' sources without comments: a default may be applied in either. */
+function appliedSources(): string[] {
+  const schema = (readdirSync(SCHEMA_SRC, { recursive: true }) as string[])
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts"))
+    .sort()
+    .map((f) => join(SCHEMA_SRC, f));
+  return [...sources(), ...schema].map((f) => stripComments(readFileSync(f, "utf8")));
+}
+
+/**
+ * Every place that applies a default, as the number of places per value written there. A default
+ * read from one place and applied in another cannot change unseen: see `compareDefaults`.
+ */
+export function applications(texts: string[]): Record<string, Places> {
+  const table: Record<string, RegExp> = {
+    density: /density \?\? "(\w+)"/g,
+    "row height when not given": /rowHeight(?: =| \?\?) rowHeightPx\("(\w+)"\)/g,
+    "repeat.props.columns":
+      /(?:columns : undefined\) \?\?|\bREPEAT_COLUMNS =|columns \?\?) (\d+|REPEAT_COLUMNS)\b/g,
+    grid: /\bgrid \?\? "(\w+)"/g,
+    dataLabels: /dataLabels === (true)/g,
+    "crossFilter.field": /spec\.field : (x);|crossFilter\.field \?\? b\.props\.(x)\b/g,
+    "url dataset format": /ds\.format \?\? "(\w+)"/g,
+    allowedUrls: /allowedUrls(?: \?\? |: readonly string\[\] = )(NO_URLS\b|\[\])/g,
+    showClaimWarnings: /showClaimWarnings === (true)/g,
+    "dataset paging (not cursor)": /\.paging === "(cursor)"/g,
+    "format (not markdown)": /format === "(markdown)"/g,
+    "series axis": /\.axis \?\? "(\w+)"/g,
+    "sort dir (not desc)": /\.dir === "(desc)"/g,
+    "conditional format style": /rule\.style \?\? "(\w+)"/g,
+    "conditional format target": /rule\.target \?\? "(\w+)"/g,
+    "conditional format bar min": /rule\.min \?\? (\d+)/g,
+    "section collapsible": /props\??\.collapsible === (true)/g,
+    "section defaultOpen": /props\??\.defaultOpen !== (false)/g,
+    "layout.colSpan": /(?:colSpan \?\?|\bCOLUMNS =) (\d+|COLUMNS)\b/g,
+    "layout.minHeight": /minHeight \?\? (\d+)|wholeIn\(minHeight, 0, 1200, (\d+)\)/g,
+    slide: /slide \?\? (\d+)/g,
+  };
+  return Object.fromEntries(
+    Object.entries(table).map(([name, pattern]) => {
+      const places: Record<string, number> = {};
+      for (const text of texts)
+        for (const [, ...groups] of text.matchAll(pattern)) {
+          const value = groups.find((g) => g !== undefined)!;
+          places[value] = (places[value] ?? 0) + 1;
+        }
+      return [`${name}: places`, { places }];
+    }),
+  );
 }
 
 /** printPalette omitted: print keeps the screen palette, on the light scheme. */
@@ -216,21 +270,33 @@ export function defaults(): Record<string, unknown> {
     // Renderer
     readyTimeout: DEFAULT_READY_TIMEOUT_MS,
     csvExport: when(renderer, /props\.csvExport === true/, false),
+    ...applications(appliedSources()),
   };
 }
 
 export function surface(): ReactBaseline {
   const manifest = JSON.parse(readFileSync(join(PACKAGE, "package.json"), "utf8"));
-  const types = typeClosure(
-    join(SRC, "types.ts"),
-    PROPS,
-    { "@8sk-tty/distill-schema": SCHEMA_ENTRY },
-    ["Messages"],
-  );
+  const exports = exportNames(readFileSync(join(SRC, "index.ts"), "utf8"));
+  const emitted = emitDeclarations([
+    "packages/schema/tsconfig.surface.json",
+    "packages/react/tsconfig.surface.json",
+  ]);
+  let types: Record<string, TypeShape>;
+  try {
+    types = typeClosure(
+      emitted.at(join(SRC, "index.ts")),
+      exports,
+      { "@8sk-tty/distill-schema": emitted.at(SCHEMA_ENTRY) },
+      // Its keys are frozen as `messageKeys`.
+      ["Messages"],
+    );
+  } finally {
+    emitted.remove();
+  }
   const codes = types.RendererDiagnosticCode;
   return {
     subpaths: Object.keys(manifest.exports).sort(),
-    exports: exportNames(readFileSync(join(SRC, "index.ts"), "utf8")),
+    exports,
     types,
     rendererCodes:
       codes && "union" in codes ? codes.union.map((code) => code.replaceAll('"', "")) : [],

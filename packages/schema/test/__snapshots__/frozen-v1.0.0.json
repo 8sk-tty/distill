@@ -107,277 +107,1204 @@
     "value sanitizeTableSort",
     "value toJSONSchema"
   ],
-  "diagnostics": {
-    "document_not_object": {
-      "category": "structural",
-      "tolerant": "error",
-      "strict": "error"
+  "types": {
+    "ApplyBlockEditResult": {
+      "union": [
+        "{ok: false; reason: \"document_invalid\" | \"block_not_found\" | \"block_not_editable\" | \"edit_invalid\" | \"no_original\"}",
+        "{ok: true; document: unknown; changed: boolean; warnings: \"original_not_kept\"[]}"
+      ]
     },
-    "unsupported_version": {
-      "category": "structural",
-      "tolerant": "error",
-      "strict": "error"
+    "AsTemplate": {
+      "union": [
+        "Omit<T, \"dataset\" | \"title\" | \"when\">"
+      ],
+      "generics": [
+        {
+          "name": "T"
+        }
+      ]
     },
-    "root_invalid": {
-      "category": "structural",
-      "tolerant": "error",
-      "strict": "error"
+    "Block": {
+      "union": [
+        "CalloutBlock",
+        "ChartBlock",
+        "CustomBlock",
+        "DividerBlock",
+        "GridBlock",
+        "ImageBlock",
+        "InsightBlock",
+        "KpiGridBlock",
+        "MarkdownBlock",
+        "PageBreakBlock",
+        "RepeatBlock",
+        "SectionBlock",
+        "StackBlock",
+        "SwitchBlock",
+        "TableBlock"
+      ]
     },
-    "block_envelope_invalid": {
-      "category": "structural",
-      "tolerant": "error",
-      "strict": "error"
+    "BlockEdit": {
+      "union": [
+        "{op: \"edit\"; blockId: string; callout: {body: string}}",
+        "{op: \"edit\"; blockId: string; insight: {summary: string; highlights: string[]; concerns: string[]}}",
+        "{op: \"markReviewed\"; blockId: string}",
+        "{op: \"restoreOriginal\"; blockId: string}"
+      ]
     },
-    "block_invalid": {
-      "category": "structural",
-      "tolerant": "error",
-      "strict": "error"
+    "BlockInput": {
+      "union": [
+        "((StackBlock | SectionBlock) & {children: BlockInput[]})",
+        "CalloutBlock",
+        "ChartBlock",
+        "ContainerBlockInput",
+        "CustomBlock",
+        "DividerBlock",
+        "ImageBlock",
+        "InsightBlock",
+        "KpiGridBlock",
+        "MarkdownBlock",
+        "PageBreakBlock",
+        "RepeatBlock",
+        "TableBlock"
+      ]
     },
-    "unknown_block_type": {
-      "category": "structural",
-      "tolerant": "warning",
-      "strict": "error"
+    "BlockNode": {
+      "union": [
+        "InvalidBlockNode",
+        "OkBlockNode"
+      ]
     },
-    "unknown_value": {
-      "category": "structural",
-      "tolerant": "warning",
-      "strict": "error"
+    "BlockType": {
+      "union": [
+        "\"callout\"",
+        "\"chart\"",
+        "\"custom\"",
+        "\"divider\"",
+        "\"grid\"",
+        "\"image\"",
+        "\"insight\"",
+        "\"kpi_grid\"",
+        "\"markdown\"",
+        "\"page_break\"",
+        "\"repeat\"",
+        "\"section\"",
+        "\"stack\"",
+        "\"switch\"",
+        "\"table\""
+      ]
     },
-    "unknown_custom_block": {
-      "category": "structural",
-      "tolerant": "warning",
-      "strict": "error"
+    "CalloutBlock": {
+      "union": [
+        "NodeOutput<\"callout\">"
+      ]
     },
-    "root_not_container": {
-      "category": "structural",
-      "tolerant": "error",
-      "strict": "error"
+    "Cell": {
+      "inferred": true
     },
-    "unknown_key": {
-      "category": "structural",
-      "tolerant": "warning",
-      "strict": "error"
+    "ChartBlock": {
+      "union": [
+        "NodeOutput<\"chart\">"
+      ]
     },
-    "field_dropped": {
-      "category": "structural",
-      "tolerant": "warning",
-      "strict": "error"
+    "ChartType": {
+      "union": [
+        "\"area\"",
+        "\"bar\"",
+        "\"donut\"",
+        "\"funnel\"",
+        "\"heatmap\"",
+        "\"line\"",
+        "\"pie\"",
+        "\"scatter\"",
+        "\"waterfall\""
+      ]
     },
-    "filter_invalid": {
-      "category": "structural",
-      "tolerant": "warning",
-      "strict": "error"
+    "Claim": {
+      "inferred": true
     },
-    "filter_default_invalid": {
-      "category": "structural",
-      "tolerant": "warning",
-      "strict": "error"
+    "Column": {
+      "inferred": true
     },
-    "dataset_invalid": {
-      "category": "structural",
-      "tolerant": "error",
-      "strict": "error"
+    "ColumnType": {
+      "inferred": true
     },
-    "unknown_dataset_type": {
-      "category": "structural",
-      "tolerant": "warning",
-      "strict": "error"
+    "Comparison": {
+      "inferred": true
     },
-    "period_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "ContainerBlockInput": {
+      "members": {
+        "children": {
+          "optional": false,
+          "type": "BlockInput[]"
+        }
+      },
+      "bases": [
+        "(GridBlock | SwitchBlock)"
+      ]
     },
-    "filter_duplicate_id": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "CustomBlock": {
+      "union": [
+        "NodeOutput<\"custom\">"
+      ]
     },
-    "filter_binding_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "Dataset": {
+      "inferred": true
     },
-    "duplicate_id": {
-      "category": "semantic",
-      "tolerant": "error",
-      "strict": "error"
+    "DatasetEntry": {
+      "union": [
+        "{status: \"invalid\"; reason: DiagnosticCode; message: string}",
+        "{status: \"ok\"; dataset: Dataset}"
+      ]
     },
-    "dataset_missing": {
-      "category": "semantic",
-      "tolerant": "error",
-      "strict": "error"
+    "DatasetRows": {
+      "union": [
+        "Readonly<Record<string, readonly Row[]>>"
+      ]
     },
-    "dataset_unusable": {
-      "category": "semantic",
-      "tolerant": "error",
-      "strict": "error"
+    "Diagnostic": {
+      "members": {
+        "code": {
+          "optional": false,
+          "type": "DiagnosticCode"
+        },
+        "severity": {
+          "optional": false,
+          "type": "DiagnosticSeverity"
+        },
+        "category": {
+          "optional": false,
+          "type": "DiagnosticCategory"
+        },
+        "path": {
+          "optional": false,
+          "type": "DiagnosticPath"
+        },
+        "message": {
+          "optional": false,
+          "type": "string"
+        },
+        "blockId": {
+          "optional": true,
+          "type": "string"
+        }
+      },
+      "bases": []
     },
-    "chart_ref_dataset": {
-      "category": "semantic",
-      "tolerant": "error",
-      "strict": "error"
+    "DiagnosticCategory": {
+      "union": [
+        "\"semantic\"",
+        "\"structural\""
+      ]
     },
-    "column_not_found": {
-      "category": "semantic",
-      "tolerant": "error",
-      "strict": "error"
+    "DiagnosticCode": {
+      "union": [
+        "\"block_envelope_invalid\"",
+        "\"block_invalid\"",
+        "\"blocks_limit_exceeded\"",
+        "\"chart_option_ignored\"",
+        "\"chart_props_invalid\"",
+        "\"chart_ref_dataset\"",
+        "\"charts_limit_exceeded\"",
+        "\"claim_invalid\"",
+        "\"claim_mismatch\"",
+        "\"claim_row_not_found\"",
+        "\"claim_unverifiable\"",
+        "\"claims_limit_exceeded\"",
+        "\"column_not_found\"",
+        "\"conditional_format_invalid\"",
+        "\"cross_filter_invalid\"",
+        "\"dataset_columns_truncated\"",
+        "\"dataset_invalid\"",
+        "\"dataset_missing\"",
+        "\"dataset_rows_truncated\"",
+        "\"dataset_unusable\"",
+        "\"diagnostics_truncated\"",
+        "\"document_not_object\"",
+        "\"duplicate_id\"",
+        "\"field_dropped\"",
+        "\"filter_binding_invalid\"",
+        "\"filter_default_invalid\"",
+        "\"filter_duplicate_id\"",
+        "\"filter_id_reserved\"",
+        "\"filter_invalid\"",
+        "\"filter_options_limit_exceeded\"",
+        "\"filters_limit_exceeded\"",
+        "\"format_combination\"",
+        "\"insight_ref_not_found\"",
+        "\"locale_invalid\"",
+        "\"period_invalid\"",
+        "\"renderer_too_old\"",
+        "\"repeat_invalid\"",
+        "\"repeat_limit_exceeded\"",
+        "\"root_invalid\"",
+        "\"root_not_container\"",
+        "\"sparkline_invalid\"",
+        "\"string_too_long\"",
+        "\"switch_default_not_found\"",
+        "\"table_reference_removed\"",
+        "\"timezone_invalid\"",
+        "\"transform_invalid\"",
+        "\"unknown_block_type\"",
+        "\"unknown_custom_block\"",
+        "\"unknown_dataset_type\"",
+        "\"unknown_key\"",
+        "\"unknown_value\"",
+        "\"unsupported_version\"",
+        "\"value_too_deep\"",
+        "\"when_invalid\""
+      ]
     },
-    "table_reference_removed": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "DiagnosticPath": {
+      "union": [
+        "(string | number)[]"
+      ]
     },
-    "format_combination": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "DiagnosticSeverity": {
+      "union": [
+        "\"error\"",
+        "\"warning\""
+      ]
     },
-    "switch_default_not_found": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "DistillDocument": {
+      "members": {
+        "$schema": {
+          "optional": true,
+          "type": "string"
+        },
+        "version": {
+          "optional": false,
+          "type": "\"1\""
+        },
+        "minRenderer": {
+          "optional": true,
+          "type": "string"
+        },
+        "meta": {
+          "optional": false,
+          "type": "Meta"
+        },
+        "datasets": {
+          "optional": true,
+          "type": "Record<string, Dataset>"
+        },
+        "filters": {
+          "optional": true,
+          "type": "Filter[]"
+        },
+        "report": {
+          "optional": true,
+          "type": "ReportOptions"
+        },
+        "theme": {
+          "optional": true,
+          "type": "DocumentTheme"
+        },
+        "root": {
+          "optional": false,
+          "type": "ContainerBlockInput"
+        }
+      },
+      "bases": []
     },
-    "locale_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "DistillLimits": {
+      "members": {
+        "maxDepth": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxBlocks": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxRowsPerDataset": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxColumnsPerDataset": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxCellsPerDataset": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxStringLength": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxFilters": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxOptionsPerFilter": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxRepeatInstances": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxClaimsPerInsight": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxCharts": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxPointsPerChart": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "bases": []
     },
-    "timezone_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "DividerBlock": {
+      "union": [
+        "NodeOutput<\"divider\">"
+      ]
     },
-    "renderer_too_old": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "DocumentSchemaOptions": {
+      "members": {
+        "blocks": {
+          "optional": true,
+          "type": "readonly SchemaBlockDefinition[]"
+        }
+      },
+      "bases": []
     },
-    "insight_ref_not_found": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "DocumentTheme": {
+      "inferred": true
     },
-    "transform_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "Filter": {
+      "inferred": true
     },
-    "conditional_format_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "FilterState": {
+      "union": [
+        "Record<string, FilterValue>"
+      ]
     },
-    "chart_option_ignored": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "FilterValue": {
+      "inferred": true
     },
-    "cross_filter_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "Format": {
+      "inferred": true
     },
-    "repeat_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "FormatContext": {
+      "members": {
+        "currency": {
+          "optional": true,
+          "type": "string | undefined"
+        },
+        "columnType": {
+          "optional": true,
+          "type": "string | undefined"
+        }
+      },
+      "bases": []
     },
-    "filter_id_reserved": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "GridBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"grid\">>"
+      ]
     },
-    "claim_mismatch": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "ImageBlock": {
+      "union": [
+        "NodeOutput<\"image\">"
+      ]
     },
-    "claim_row_not_found": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "InitialQuery": {
+      "members": {
+        "datasetKey": {
+          "optional": false,
+          "type": "string"
+        },
+        "sourceKey": {
+          "optional": false,
+          "type": "string"
+        },
+        "page": {
+          "optional": false,
+          "type": "number"
+        },
+        "pageSize": {
+          "optional": false,
+          "type": "number"
+        },
+        "sort": {
+          "optional": true,
+          "type": "SortSpec[]"
+        },
+        "filters": {
+          "optional": true,
+          "type": "ResolvedFilter[]"
+        },
+        "purpose": {
+          "optional": false,
+          "type": "\"screen\""
+        }
+      },
+      "bases": []
     },
-    "claim_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "InitialQueryState": {
+      "members": {
+        "switch": {
+          "optional": true,
+          "type": "Record<string, string>"
+        },
+        "sort": {
+          "optional": true,
+          "type": "Record<string, SortSpec[]>"
+        },
+        "filters": {
+          "optional": true,
+          "type": "FilterState"
+        },
+        "openSections": {
+          "optional": true,
+          "type": "Record<string, boolean>"
+        },
+        "repeat": {
+          "optional": true,
+          "type": "Record<string, Record<string, {sort?: SortSpec[]}>>"
+        }
+      },
+      "bases": []
     },
-    "claim_unverifiable": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "InlineDataset": {
+      "inferred": true
     },
-    "when_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "InsightBlock": {
+      "union": [
+        "NodeOutput<\"insight\">"
+      ]
     },
-    "chart_props_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "InsightGeneration": {
+      "inferred": true
     },
-    "sparkline_invalid": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "InvalidBlockNode": {
+      "members": {
+        "status": {
+          "optional": false,
+          "type": "\"invalid\""
+        },
+        "path": {
+          "optional": false,
+          "type": "string"
+        },
+        "id": {
+          "optional": true,
+          "type": "string"
+        },
+        "type": {
+          "optional": true,
+          "type": "string"
+        },
+        "title": {
+          "optional": true,
+          "type": "string"
+        },
+        "numbered": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "reason": {
+          "optional": false,
+          "type": "DiagnosticCode"
+        },
+        "message": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "bases": []
     },
-    "blocks_limit_exceeded": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "JSONSchema": {
+      "union": [
+        "Record<string, unknown>"
+      ]
     },
-    "dataset_rows_truncated": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "KpiGridBlock": {
+      "union": [
+        "NodeOutput<\"kpi_grid\">"
+      ]
     },
-    "dataset_columns_truncated": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "KpiItem": {
+      "inferred": true
     },
-    "filters_limit_exceeded": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "Layout": {
+      "inferred": true
     },
-    "string_too_long": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "MarkdownBlock": {
+      "union": [
+        "NodeOutput<\"markdown\">"
+      ]
     },
-    "filter_options_limit_exceeded": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "Meta": {
+      "inferred": true
     },
-    "value_too_deep": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "Mode": {
+      "inferred": true
     },
-    "repeat_limit_exceeded": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "NodeOutput": {
+      "inferred": true,
+      "generics": [
+        {
+          "name": "K",
+          "constraint": "BlockType"
+        }
+      ]
     },
-    "claims_limit_exceeded": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "OkBlockNode": {
+      "members": {
+        "status": {
+          "optional": false,
+          "type": "\"ok\""
+        },
+        "path": {
+          "optional": false,
+          "type": "string"
+        },
+        "block": {
+          "optional": false,
+          "type": "Block"
+        },
+        "children": {
+          "optional": false,
+          "type": "BlockNode[]"
+        }
+      },
+      "bases": []
     },
-    "charts_limit_exceeded": {
-      "category": "semantic",
-      "tolerant": "warning",
-      "strict": "error"
+    "PageBreakBlock": {
+      "union": [
+        "NodeOutput<\"page_break\">"
+      ]
     },
-    "diagnostics_truncated": {
-      "category": "semantic",
-      "tolerant": "error",
-      "strict": "error"
+    "PalettePreset": {
+      "union": [
+        "\"colorblind\"",
+        "\"default\"",
+        "\"grayscale\""
+      ]
+    },
+    "ParsedDocument": {
+      "members": {
+        "$schema": {
+          "optional": true,
+          "type": "string"
+        },
+        "version": {
+          "optional": false,
+          "type": "\"1\""
+        },
+        "minRenderer": {
+          "optional": true,
+          "type": "string"
+        },
+        "meta": {
+          "optional": false,
+          "type": "Meta"
+        },
+        "datasets": {
+          "optional": false,
+          "type": "Record<string, DatasetEntry>"
+        },
+        "filters": {
+          "optional": false,
+          "type": "Filter[]"
+        },
+        "report": {
+          "optional": true,
+          "type": "ReportOptions"
+        },
+        "theme": {
+          "optional": true,
+          "type": "DocumentTheme"
+        },
+        "root": {
+          "optional": false,
+          "type": "BlockNode"
+        },
+        "truncated": {
+          "optional": true,
+          "type": "{blocks: number; filters: number; datasets: {id: string; rows: boolean; values: boolean}[]}"
+        }
+      },
+      "bases": []
+    },
+    "ParseOptions": {
+      "members": {
+        "strict": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "rendererVersion": {
+          "optional": true,
+          "type": "string"
+        },
+        "blocks": {
+          "optional": true,
+          "type": "readonly SchemaBlockDefinition[]"
+        },
+        "limits": {
+          "optional": true,
+          "type": "Partial<DistillLimits> | undefined"
+        }
+      },
+      "bases": []
+    },
+    "ParseResult": {
+      "union": [
+        "{success: false; diagnostics: Diagnostic[]}",
+        "{success: true; document: ParsedDocument; diagnostics: Diagnostic[]; rendererSatisfied: boolean | undefined}"
+      ]
+    },
+    "PrintOptions": {
+      "inferred": true
+    },
+    "RefDataset": {
+      "inferred": true
+    },
+    "RepeatBlock": {
+      "members": {
+        "props": {
+          "optional": false,
+          "type": "Omit<RepeatNode[\"props\"], \"template\"> & {template: RepeatTemplate}"
+        }
+      },
+      "bases": [
+        "Omit<RepeatNode, \"props\">"
+      ]
+    },
+    "RepeatNode": {
+      "union": [
+        "NodeOutput<\"repeat\">"
+      ]
+    },
+    "RepeatTemplate": {
+      "union": [
+        "AsTemplate<ChartBlock>",
+        "AsTemplate<CustomBlock>",
+        "AsTemplate<TableBlock>"
+      ]
+    },
+    "ReportOptions": {
+      "inferred": true
+    },
+    "ResolvedCondition": {
+      "union": [
+        "{field: string; op: \"contains\"; value: string}",
+        "{field: string; op: \"eq\"; value: string | number}",
+        "{field: string; op: \"in\"; value: (string | number)[]}",
+        "{field: string; op: \"range\"; value: {gte?: string; lt?: string}}"
+      ]
+    },
+    "ResolvedFilter": {
+      "members": {
+        "id": {
+          "optional": false,
+          "type": "string"
+        },
+        "type": {
+          "optional": false,
+          "type": "Filter[\"type\"]"
+        },
+        "conditions": {
+          "optional": false,
+          "type": "ResolvedCondition[]"
+        }
+      },
+      "bases": []
+    },
+    "ReviewStatus": {
+      "inferred": true
+    },
+    "Row": {
+      "inferred": true
+    },
+    "SchemaBlockDefinition": {
+      "members": {
+        "name": {
+          "optional": false,
+          "type": "string"
+        },
+        "props": {
+          "optional": false,
+          "type": "P"
+        }
+      },
+      "bases": [],
+      "generics": [
+        {
+          "name": "P",
+          "constraint": "z.ZodType",
+          "default": "z.ZodType"
+        }
+      ]
+    },
+    "SectionBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"section\">>"
+      ]
+    },
+    "Sentiment": {
+      "inferred": true
+    },
+    "SortSpec": {
+      "members": {
+        "field": {
+          "optional": false,
+          "type": "string"
+        },
+        "dir": {
+          "optional": false,
+          "type": "\"asc\" | \"desc\""
+        }
+      },
+      "bases": []
+    },
+    "StackBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"stack\">>"
+      ]
+    },
+    "SwitchBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"switch\">>"
+      ]
+    },
+    "TableBlock": {
+      "union": [
+        "NodeOutput<\"table\">"
+      ]
+    },
+    "Transform": {
+      "inferred": true
+    },
+    "TransformOptions": {
+      "members": {
+        "locale": {
+          "optional": true,
+          "type": "string | undefined"
+        }
+      },
+      "bases": []
+    },
+    "UrlDataset": {
+      "inferred": true
+    },
+    "value applyBlockEdit": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "unknown"
+            },
+            {
+              "optional": false,
+              "type": "BlockEdit"
+            }
+          ],
+          "returns": "ApplyBlockEditResult"
+        }
+      ]
+    },
+    "value applyTransform": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "{columns: readonly Column[]; rows: readonly Row[]}"
+            },
+            {
+              "optional": false,
+              "type": "Transform | undefined"
+            },
+            {
+              "optional": true,
+              "type": "TransformOptions"
+            }
+          ],
+          "returns": "{columns: readonly Column[]; rows: readonly Row[]}"
+        }
+      ]
+    },
+    "value BLOCK_TYPES": {
+      "union": [
+        "\"callout\"",
+        "\"chart\"",
+        "\"custom\"",
+        "\"divider\"",
+        "\"grid\"",
+        "\"image\"",
+        "\"insight\"",
+        "\"kpi_grid\"",
+        "\"markdown\"",
+        "\"page_break\"",
+        "\"repeat\"",
+        "\"section\"",
+        "\"stack\"",
+        "\"switch\"",
+        "\"table\""
+      ]
+    },
+    "value CHART_TYPES": {
+      "union": [
+        "\"area\"",
+        "\"bar\"",
+        "\"donut\"",
+        "\"funnel\"",
+        "\"heatmap\"",
+        "\"line\"",
+        "\"pie\"",
+        "\"scatter\"",
+        "\"waterfall\""
+      ]
+    },
+    "value checkClaims": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "ParsedDocument"
+            },
+            {
+              "optional": true,
+              "type": "DatasetRows"
+            }
+          ],
+          "returns": "Diagnostic[]"
+        }
+      ]
+    },
+    "value checkFormatCombination": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "Format"
+            },
+            {
+              "optional": true,
+              "type": "FormatContext"
+            }
+          ],
+          "returns": "string[]"
+        }
+      ]
+    },
+    "value compareSemver": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "returns": "-1 | 0 | 1"
+        }
+      ]
+    },
+    "value CONTAINER_TYPES": {
+      "union": [
+        "\"grid\"",
+        "\"section\"",
+        "\"stack\"",
+        "\"switch\""
+      ]
+    },
+    "value DEFAULT_LIMITS": {
+      "union": [
+        "Readonly<DistillLimits>"
+      ]
+    },
+    "value defineSchemaBlock": {
+      "signatures": [
+        {
+          "generics": [
+            {
+              "name": "P",
+              "constraint": "z.ZodType"
+            }
+          ],
+          "args": [
+            {
+              "optional": false,
+              "type": "{name: string; props: P}"
+            }
+          ],
+          "returns": "SchemaBlockDefinition<P>"
+        }
+      ]
+    },
+    "value DistillParseError": {
+      "members": {
+        "diagnostics": {
+          "optional": false,
+          "type": "Diagnostic[]"
+        },
+        "constructor": {
+          "optional": false,
+          "type": "(diagnostics: Diagnostic[])"
+        }
+      },
+      "bases": [
+        "Error"
+      ]
+    },
+    "value documentSchema": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": true,
+              "type": "DocumentSchemaOptions"
+            }
+          ],
+          "returns": "z.ZodType<DistillDocument>"
+        }
+      ]
+    },
+    "value getInitialQueries": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "unknown"
+            },
+            {
+              "optional": false,
+              "type": "{mode: Mode; state?: InitialQueryState | undefined; limits?: Partial<DistillLimits> | undefined}"
+            }
+          ],
+          "returns": "InitialQuery[]"
+        }
+      ]
+    },
+    "value insightJsonSchema": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [],
+          "returns": "JSONSchema"
+        }
+      ]
+    },
+    "value insightSchema": {
+      "inferred": true
+    },
+    "value isCellValueValid": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "ColumnType"
+            },
+            {
+              "optional": false,
+              "type": "unknown"
+            }
+          ],
+          "returns": "boolean"
+        }
+      ]
+    },
+    "value isSemver": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "returns": "boolean"
+        }
+      ]
+    },
+    "value MAX_NESTING_DEPTH": {
+      "union": [
+        "number"
+      ]
+    },
+    "value PALETTE_PRESET_NAMES": {
+      "union": [
+        "\"colorblind\"",
+        "\"default\"",
+        "\"grayscale\""
+      ]
+    },
+    "value parseDocument": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "unknown"
+            },
+            {
+              "optional": true,
+              "type": "ParseOptions"
+            }
+          ],
+          "returns": "ParsedDocument"
+        }
+      ]
+    },
+    "value ROOT_TYPES": {
+      "union": [
+        "\"grid\"",
+        "\"switch\""
+      ]
+    },
+    "value safeParseDocument": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "unknown"
+            },
+            {
+              "optional": true,
+              "type": "ParseOptions"
+            }
+          ],
+          "returns": "ParseResult"
+        }
+      ]
+    },
+    "value sanitizeTableSort": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "readonly string[]"
+            },
+            {
+              "optional": false,
+              "type": "readonly SortSpec[]"
+            }
+          ],
+          "returns": "{sort: SortSpec[]; removed: string[]}"
+        }
+      ]
+    },
+    "value SCHEMA_URL": {
+      "union": [
+        "string"
+      ]
+    },
+    "value toJSONSchema": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": true,
+              "type": "DocumentSchemaOptions"
+            }
+          ],
+          "returns": "JSONSchema"
+        }
+      ]
+    },
+    "WhenCondition": {
+      "inferred": true
+    },
+    "WithoutChildren": {
+      "union": [
+        "Omit<T, \"children\">"
+      ],
+      "generics": [
+        {
+          "name": "T"
+        }
+      ]
     }
+  },
+  "insightSchema": {
+    "type": "object",
+    "properties": {
+      "summary": {
+        "type": "string"
+      },
+      "highlights": {
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "concerns": {
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "summary",
+      "highlights",
+      "concerns"
+    ],
+    "additionalProperties": false
   },
   "observed": {
     "samples/compat/filter-id-reserved.json": {
@@ -2830,6 +3757,264 @@
       },
       "strict": {
         "column_not_found": [
+          "semantic/error"
+        ]
+      }
+    },
+    "not an object": {
+      "tolerant": {
+        "document_not_object": [
+          "structural/error"
+        ]
+      },
+      "strict": {
+        "document_not_object": [
+          "structural/error"
+        ]
+      }
+    },
+    "renderer too old": {
+      "tolerant": {
+        "renderer_too_old": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "renderer_too_old": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many blocks": {
+      "tolerant": {
+        "blocks_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "blocks_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many charts": {
+      "tolerant": {
+        "charts_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "charts_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many claims": {
+      "tolerant": {
+        "claims_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "claims_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many rows": {
+      "tolerant": {
+        "dataset_rows_truncated": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "dataset_rows_truncated": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many columns": {
+      "tolerant": {
+        "dataset_columns_truncated": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "dataset_columns_truncated": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many filters": {
+      "tolerant": {
+        "filters_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filters_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many filter choices": {
+      "tolerant": {
+        "filter_options_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_options_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
+    "too many replicas": {
+      "tolerant": {
+        "repeat_limit_exceeded": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "repeat_limit_exceeded": [
+          "semantic/error"
+        ]
+      }
+    },
+    "text too long": {
+      "tolerant": {
+        "string_too_long": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "string_too_long": [
+          "semantic/error"
+        ]
+      }
+    },
+    "nested too deep": {
+      "tolerant": {
+        "value_too_deep": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "value_too_deep": [
+          "semantic/error"
+        ]
+      }
+    },
+    "chart options that do not fit the chart": {
+      "tolerant": {
+        "chart_props_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "chart_props_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "sparkline of one column": {
+      "tolerant": {
+        "sparkline_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "sparkline_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "condition on a filter that does not exist": {
+      "tolerant": {
+        "when_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "when_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "cross filter on a filter that does not exist": {
+      "tolerant": {
+        "cross_filter_invalid": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "cross_filter_invalid": [
+          "semantic/error"
+        ]
+      }
+    },
+    "custom block nobody registered": {
+      "tolerant": {
+        "unknown_custom_block": [
+          "structural/warning"
+        ]
+      },
+      "strict": {
+        "unknown_custom_block": [
+          "structural/error"
+        ]
+      }
+    },
+    "many of one kind left out": {
+      "tolerant": {
+        "string_too_long": [
+          "semantic/warning"
+        ],
+        "diagnostics_truncated": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "string_too_long": [
+          "semantic/error"
+        ],
+        "diagnostics_truncated": [
+          "semantic/error"
+        ]
+      }
+    },
+    "one id used many times": {
+      "tolerant": {
+        "duplicate_id": [
+          "semantic/error"
+        ],
+        "diagnostics_truncated": [
+          "semantic/error"
+        ]
+      },
+      "strict": {
+        "duplicate_id": [
+          "semantic/error"
+        ],
+        "diagnostics_truncated": [
+          "semantic/error"
+        ]
+      }
+    },
+    "many warnings of a filter left out": {
+      "tolerant": {
+        "filter_binding_invalid": [
+          "semantic/warning"
+        ],
+        "diagnostics_truncated": [
+          "semantic/warning"
+        ]
+      },
+      "strict": {
+        "filter_binding_invalid": [
+          "semantic/error"
+        ],
+        "diagnostics_truncated": [
           "semantic/error"
         ]
       }

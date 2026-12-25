@@ -81,6 +81,22 @@
     "value useDistillPrint"
   ],
   "types": {
+    "ApplyBlockEditResult": {
+      "union": [
+        "{ok: false; reason: \"document_invalid\" | \"block_not_found\" | \"block_not_editable\" | \"edit_invalid\" | \"no_original\"}",
+        "{ok: true; document: unknown; changed: boolean; warnings: \"original_not_kept\"[]}"
+      ]
+    },
+    "AsTemplate": {
+      "union": [
+        "Omit<T, \"dataset\" | \"title\" | \"when\">"
+      ],
+      "generics": [
+        {
+          "name": "T"
+        }
+      ]
+    },
     "AxisOptions": {
       "members": {
         "label": {
@@ -140,7 +156,13 @@
           "type": "(status: SettleStatus): void"
         }
       },
-      "bases": []
+      "bases": [],
+      "generics": [
+        {
+          "name": "P",
+          "default": "unknown"
+        }
+      ]
     },
     "BlockDefinition": {
       "members": {
@@ -162,7 +184,14 @@
         }
       },
       "bases": [
-        "z.ZodType = z.ZodType> extends SchemaBlockDefinition<S>"
+        "SchemaBlockDefinition<S>"
+      ],
+      "generics": [
+        {
+          "name": "S",
+          "constraint": "z.ZodType",
+          "default": "z.ZodType"
+        }
       ]
     },
     "BlockEdit": {
@@ -203,6 +232,23 @@
         "SlotBlockInfo"
       ]
     },
+    "BlockInput": {
+      "union": [
+        "((StackBlock | SectionBlock) & {children: BlockInput[]})",
+        "CalloutBlock",
+        "ChartBlock",
+        "ContainerBlockInput",
+        "CustomBlock",
+        "DividerBlock",
+        "ImageBlock",
+        "InsightBlock",
+        "KpiGridBlock",
+        "MarkdownBlock",
+        "PageBreakBlock",
+        "RepeatBlock",
+        "TableBlock"
+      ]
+    },
     "BlockStateSlotProps": {
       "members": {
         "children": {
@@ -214,10 +260,13 @@
         "SlotBlockInfo"
       ]
     },
-    "Cell": {
+    "CalloutBlock": {
       "union": [
-        "z.output<typeof cellSchema>"
+        "NodeOutput<\"callout\">"
       ]
+    },
+    "Cell": {
+      "inferred": true
     },
     "ChartAdapter": {
       "members": {
@@ -364,6 +413,11 @@
         }
       },
       "bases": []
+    },
+    "ChartBlock": {
+      "union": [
+        "NodeOutput<\"chart\">"
+      ]
     },
     "ChartColor": {
       "members": {
@@ -536,13 +590,20 @@
       "bases": []
     },
     "Column": {
-      "union": [
-        "z.output<typeof columnSchema>"
-      ]
+      "inferred": true
     },
     "ColumnType": {
-      "union": [
-        "z.output<typeof columnTypeSchema>"
+      "inferred": true
+    },
+    "ContainerBlockInput": {
+      "members": {
+        "children": {
+          "optional": false,
+          "type": "BlockInput[]"
+        }
+      },
+      "bases": [
+        "(GridBlock | SwitchBlock)"
       ]
     },
     "CursorResolver": {
@@ -599,6 +660,14 @@
         }
       },
       "bases": []
+    },
+    "CustomBlock": {
+      "union": [
+        "NodeOutput<\"custom\">"
+      ]
+    },
+    "Dataset": {
+      "inferred": true
     },
     "DatasetState": {
       "union": [
@@ -711,6 +780,47 @@
         "\"warning\""
       ]
     },
+    "DistillDocument": {
+      "members": {
+        "$schema": {
+          "optional": true,
+          "type": "string"
+        },
+        "version": {
+          "optional": false,
+          "type": "\"1\""
+        },
+        "minRenderer": {
+          "optional": true,
+          "type": "string"
+        },
+        "meta": {
+          "optional": false,
+          "type": "Meta"
+        },
+        "datasets": {
+          "optional": true,
+          "type": "Record<string, Dataset>"
+        },
+        "filters": {
+          "optional": true,
+          "type": "Filter[]"
+        },
+        "report": {
+          "optional": true,
+          "type": "ReportOptions"
+        },
+        "theme": {
+          "optional": true,
+          "type": "DocumentTheme"
+        },
+        "root": {
+          "optional": false,
+          "type": "ContainerBlockInput"
+        }
+      },
+      "bases": []
+    },
     "DistillErrorEvent": {
       "union": [
         "{kind: \"diagnostics\"; diagnostics: (Diagnostic | RendererDiagnostic)[]}",
@@ -719,6 +829,31 @@
         "{kind: \"render\"; blockId: string; error: unknown}",
         "{kind: \"resolver\"; blockId: string; sourceKey: string; error: unknown}"
       ]
+    },
+    "DistillHandle": {
+      "members": {
+        "print": {
+          "optional": false,
+          "type": "(): Promise<void>"
+        },
+        "getState": {
+          "optional": false,
+          "type": "(): DistillState"
+        },
+        "startPresenting": {
+          "optional": false,
+          "type": "(): Promise<void>"
+        },
+        "stopPresenting": {
+          "optional": false,
+          "type": "(): void"
+        },
+        "goToSlide": {
+          "optional": false,
+          "type": "(index: number): void"
+        }
+      },
+      "bases": []
     },
     "DistillLimits": {
       "members": {
@@ -984,10 +1119,16 @@
       },
       "bases": []
     },
-    "Filter": {
+    "DividerBlock": {
       "union": [
-        "z.output<typeof filterSchema>"
+        "NodeOutput<\"divider\">"
       ]
+    },
+    "DocumentTheme": {
+      "inferred": true
+    },
+    "Filter": {
+      "inferred": true
     },
     "FilterState": {
       "union": [
@@ -995,14 +1136,10 @@
       ]
     },
     "FilterValue": {
-      "union": [
-        "z.output<typeof filterValueSchema>"
-      ]
+      "inferred": true
     },
     "Format": {
-      "union": [
-        "z.output<typeof formatSchema>"
-      ]
+      "inferred": true
     },
     "Formatters": {
       "members": {
@@ -1033,6 +1170,16 @@
       },
       "bases": []
     },
+    "GridBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"grid\">>"
+      ]
+    },
+    "ImageBlock": {
+      "union": [
+        "NodeOutput<\"image\">"
+      ]
+    },
     "InitialData": {
       "members": {
         "query": {
@@ -1041,10 +1188,11 @@
         },
         "result": {
           "optional": false,
-          "type": "ResolverResult}["
+          "type": "ResolverResult"
         }
       },
-      "bases": []
+      "bases": [],
+      "array": true
     },
     "InitialQuery": {
       "members": {
@@ -1112,12 +1260,57 @@
       },
       "bases": []
     },
+    "InsightBlock": {
+      "union": [
+        "NodeOutput<\"insight\">"
+      ]
+    },
+    "KpiGridBlock": {
+      "union": [
+        "NodeOutput<\"kpi_grid\">"
+      ]
+    },
+    "MarkdownBlock": {
+      "union": [
+        "NodeOutput<\"markdown\">"
+      ]
+    },
+    "Meta": {
+      "inferred": true
+    },
     "Mode": {
       "union": [
         "\"dashboard\"",
         "\"report\"",
         "\"slides\""
       ]
+    },
+    "NodeOutput": {
+      "inferred": true,
+      "generics": [
+        {
+          "name": "K",
+          "constraint": "BlockType"
+        }
+      ]
+    },
+    "PageBreakBlock": {
+      "union": [
+        "NodeOutput<\"page_break\">"
+      ]
+    },
+    "PaletteColors": {
+      "members": {
+        "light": {
+          "optional": false,
+          "type": "readonly string[]"
+        },
+        "dark": {
+          "optional": false,
+          "type": "readonly string[]"
+        }
+      },
+      "bases": []
     },
     "PalettePreset": {
       "union": [
@@ -1166,6 +1359,13 @@
         }
       },
       "bases": []
+    },
+    "PrintStatus": {
+      "union": [
+        "\"idle\"",
+        "\"preparing\"",
+        "\"printing\""
+      ]
     },
     "ReadyInfo": {
       "members": {
@@ -1286,6 +1486,29 @@
         "\"url_not_allowed\""
       ]
     },
+    "RepeatBlock": {
+      "members": {
+        "props": {
+          "optional": false,
+          "type": "Omit<RepeatNode[\"props\"], \"template\"> & {template: RepeatTemplate}"
+        }
+      },
+      "bases": [
+        "Omit<RepeatNode, \"props\">"
+      ]
+    },
+    "RepeatNode": {
+      "union": [
+        "NodeOutput<\"repeat\">"
+      ]
+    },
+    "RepeatTemplate": {
+      "union": [
+        "AsTemplate<ChartBlock>",
+        "AsTemplate<CustomBlock>",
+        "AsTemplate<TableBlock>"
+      ]
+    },
     "ReplicaOrigin": {
       "members": {
         "index": {
@@ -1298,6 +1521,9 @@
         }
       },
       "bases": []
+    },
+    "ReportOptions": {
+      "inferred": true
     },
     "ResolvedCondition": {
       "union": [
@@ -1416,10 +1642,11 @@
       },
       "bases": []
     },
+    "ReviewStatus": {
+      "inferred": true
+    },
     "Row": {
-      "union": [
-        "z.output<typeof rowSchema>"
-      ]
+      "inferred": true
     },
     "RowState": {
       "union": [
@@ -1439,8 +1666,18 @@
           "type": "P"
         }
       },
-      "bases": [
-        "z.ZodType = z.ZodType>"
+      "bases": [],
+      "generics": [
+        {
+          "name": "P",
+          "constraint": "z.ZodType",
+          "default": "z.ZodType"
+        }
+      ]
+    },
+    "SectionBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"section\">>"
       ]
     },
     "SettleStatus": {
@@ -1496,6 +1733,21 @@
       },
       "bases": []
     },
+    "StackBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"stack\">>"
+      ]
+    },
+    "SwitchBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"switch\">>"
+      ]
+    },
+    "TableBlock": {
+      "union": [
+        "NodeOutput<\"table\">"
+      ]
+    },
     "Target": {
       "union": [
         "\"print\"",
@@ -1549,6 +1801,89 @@
         }
       },
       "bases": []
+    },
+    "UseDistillPrint": {
+      "members": {
+        "print": {
+          "optional": false,
+          "type": "(): Promise<void>"
+        },
+        "status": {
+          "optional": false,
+          "type": "PrintStatus"
+        }
+      },
+      "bases": []
+    },
+    "value defineBlock": {
+      "signatures": [
+        {
+          "generics": [
+            {
+              "name": "S",
+              "constraint": "z.ZodType"
+            }
+          ],
+          "args": [
+            {
+              "optional": false,
+              "type": "{name: string; props: S; component: ComponentType<BlockComponentProps<z.output<S>>>; async?: boolean}"
+            }
+          ],
+          "returns": "BlockDefinition<S>"
+        }
+      ]
+    },
+    "value DistillRenderer": {
+      "union": [
+        "import(\"react\").ForwardRefExoticComponent<DistillRendererProps & import(\"react\").RefAttributes<DistillHandle>>"
+      ]
+    },
+    "value PALETTE_PRESET_NAMES": {
+      "union": [
+        "\"colorblind\"",
+        "\"default\"",
+        "\"grayscale\""
+      ]
+    },
+    "value PALETTE_PRESETS": {
+      "union": [
+        "Readonly<Record<PalettePreset, PaletteColors>>"
+      ]
+    },
+    "value rechartsAdapter": {
+      "union": [
+        "ChartAdapter"
+      ]
+    },
+    "value useDistillPrint": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "RefObject<DistillHandle | null>"
+            }
+          ],
+          "returns": "UseDistillPrint"
+        }
+      ]
+    },
+    "value VERSION": {
+      "union": [
+        "string"
+      ]
+    },
+    "WithoutChildren": {
+      "union": [
+        "Omit<T, \"children\">"
+      ],
+      "generics": [
+        {
+          "name": "T"
+        }
+      ]
     }
   },
   "rendererCodes": [
@@ -1886,6 +2221,115 @@
     ],
     "value label gap (px)": 4,
     "readyTimeout": 10000,
-    "csvExport": false
+    "csvExport": false,
+    "density: places": {
+      "places": {
+        "comfortable": 4
+      }
+    },
+    "row height when not given: places": {
+      "places": {
+        "comfortable": 2
+      }
+    },
+    "repeat.props.columns: places": {
+      "places": {
+        "3": 2,
+        "REPEAT_COLUMNS": 2
+      }
+    },
+    "grid: places": {
+      "places": {
+        "both": 1,
+        "horizontal": 3
+      }
+    },
+    "dataLabels: places": {
+      "places": {
+        "true": 3
+      }
+    },
+    "crossFilter.field: places": {
+      "places": {
+        "x": 2
+      }
+    },
+    "url dataset format: places": {
+      "places": {
+        "json": 1
+      }
+    },
+    "allowedUrls: places": {
+      "places": {
+        "[]": 3,
+        "NO_URLS": 1
+      }
+    },
+    "showClaimWarnings: places": {
+      "places": {
+        "true": 2
+      }
+    },
+    "dataset paging (not cursor): places": {
+      "places": {
+        "cursor": 4
+      }
+    },
+    "format (not markdown): places": {
+      "places": {
+        "markdown": 5
+      }
+    },
+    "series axis: places": {
+      "places": {
+        "primary": 1
+      }
+    },
+    "sort dir (not desc): places": {
+      "places": {
+        "desc": 2
+      }
+    },
+    "conditional format style: places": {
+      "places": {
+        "tone": 2
+      }
+    },
+    "conditional format target: places": {
+      "places": {
+        "cell": 1
+      }
+    },
+    "conditional format bar min: places": {
+      "places": {
+        "0": 2
+      }
+    },
+    "section collapsible: places": {
+      "places": {
+        "true": 2
+      }
+    },
+    "section defaultOpen: places": {
+      "places": {
+        "false": 1
+      }
+    },
+    "layout.colSpan: places": {
+      "places": {
+        "12": 4,
+        "COLUMNS": 1
+      }
+    },
+    "layout.minHeight: places": {
+      "places": {
+        "0": 2
+      }
+    },
+    "slide: places": {
+      "places": {
+        "0": 1
+      }
+    }
   }
 }

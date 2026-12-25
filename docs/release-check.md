@@ -23,6 +23,7 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 | 区分 | 内容 |
 |---|---|
+| 凍結の基準 | 版が `1.0.0` かその先行版（`1.0.0-rc.0` など）のときだけ、ビルドより先に `freeze:capture --check` を回す。今のコードから作り直した公開面を全部の基準ファイルと `schema/v1.0.0.json`（`schema/v1.json` と同一のはず）に突き合わせ、何も書かず、古いファイル名を出して `FAIL`。直すには `pnpm --filter @8sk-tty/distill-schema freeze:capture --overwrite` で取り直して差分を確認する。1.0.0 より後は追加が正当なので回さない |
 | パック | `pnpm build` の後、react・schema・CLI の 3 パッケージを `pnpm pack` で一時ディレクトリに出す |
 | 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `v1.0.0.json` `README.md`。CLI: `dist/bin.js` `README.md`。どれかが無ければ失敗（どのパッケージも `package.json` も要る） |
 | マニフェスト | パック後の `package.json` に `workspace:` の範囲が無い。`exports` が指すファイルがすべて tarball に入っている（`distill-source` 条件は除く） |

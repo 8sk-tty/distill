@@ -6,9 +6,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   compareDefaults,
-  compareDiagnosticRules,
   compareJsonSchema,
   compareObserved,
+  compareParsed,
   missingNames,
   type Observed,
 } from "./frozen/additive.ts";
@@ -109,29 +109,7 @@ describe("JSON Schema: additions pass", () => {
 });
 
 describe("diagnostics", () => {
-  const rules = (edit: (d: SchemaBaseline["diagnostics"]) => void) =>
-    compareDiagnosticRules(base.diagnostics, edited(base.diagnostics, edit));
-
-  test("a removed code fails", () => {
-    expect(rules((d) => delete d.duplicate_id)).toEqual(["diagnostic code removed: duplicate_id"]);
-  });
-
-  test("a changed severity or class fails", () => {
-    expect(base.diagnostics.column_not_found!.tolerant).toBe("error");
-    expect(rules((d) => (d.column_not_found!.tolerant = "warning"))).toEqual([
-      "diagnostic column_not_found: tolerant-mode severity changed from error to warning",
-    ]);
-    expect(rules((d) => (d.column_not_found!.category = "structural"))).toEqual([
-      "diagnostic column_not_found: class changed from semantic to structural",
-    ]);
-  });
-
-  test("a new code passes", () => {
-    expect(
-      rules((d) => (d.brand_new = { category: "semantic", tolerant: "warning", strict: "error" })),
-    ).toEqual([]);
-  });
-
+  const CODES = new Set(["column_not_found", "invalid_format", "field_dropped"]);
   const seen: Observed = {
     "doc.json": {
       tolerant: { column_not_found: ["semantic/warning"] },
@@ -144,15 +122,24 @@ describe("diagnostics", () => {
       seen,
       (o) => (o["doc.json"].tolerant.column_not_found = ["semantic/error"]),
     );
-    expect(compareObserved(seen, louder).join()).toContain(
+    expect(compareObserved(seen, louder, CODES).join()).toContain(
       "diagnostic column_not_found: class/severity changed in tolerant mode on doc.json",
     );
     const rejected = edited(
       seen,
       (o) => (o["doc.json"].tolerant.invalid_format = ["structural/error"]),
     );
-    expect(compareObserved(seen, rejected)).toEqual([
+    expect(compareObserved(seen, rejected, CODES)).toEqual([
       "diagnostic invalid_format: new tolerant-mode error on doc.json",
+    ]);
+  });
+
+  test("what a document reports: a warning of v1.0.0 it did not have fails in tolerant mode", () => {
+    const lossy = edited(seen, (o) => {
+      o["doc.json"].tolerant.field_dropped = ["semantic/warning"];
+    });
+    expect(compareObserved(seen, lossy, CODES)).toEqual([
+      "diagnostic field_dropped: newly reported in tolerant mode on doc.json",
     ]);
   });
 
@@ -161,7 +148,28 @@ describe("diagnostics", () => {
       o["doc.json"].tolerant.new_hint = ["semantic/warning"];
       o["doc.json"].strict.new_check = ["semantic/error"];
     });
-    expect(compareObserved(seen, next)).toEqual([]);
+    expect(compareObserved(seen, next, CODES)).toEqual([]);
+  });
+});
+
+describe("tolerant parse results", () => {
+  const parsed = { "doc.json": { root: { type: "grid", children: [{ id: "a", title: "t" }] } } };
+  const after = (edit: (copy: any) => void) => compareParsed(parsed, edited(parsed, edit));
+
+  test("a dropped or changed value fails by path", () => {
+    expect(after((c) => delete c["doc.json"].root.children[0].title)).toEqual([
+      "parse result of doc.json: result.root.children.0.title removed",
+    ]);
+    expect(after((c) => (c["doc.json"].root.type = "stack"))).toEqual([
+      "parse result of doc.json: result.root.type changed",
+    ]);
+    expect(after((c) => c["doc.json"].root.children.pop())).toEqual([
+      "parse result of doc.json: result.root.children changed length",
+    ]);
+  });
+
+  test("an added key passes", () => {
+    expect(after((c) => (c["doc.json"].root.children[0].note = "n"))).toEqual([]);
   });
 });
 
@@ -203,5 +211,20 @@ describe("defaults and limits", () => {
       "limit lowered: limits.maxBlocks from 2000 to 1999",
     ]);
     expect(changed((d) => (d["limits.maxBlocks"] = 3000))).toEqual([]);
+  });
+});
+
+describe("release:check and the freeze", () => {
+  test("stale baselines are checked for 1.0.0 and its prereleases only", async () => {
+    // A computed path: the release scripts are plain JavaScript outside this package.
+    const { needsFrozenCheck } = await import(join(REPO, "scripts/release-check/frozen.mjs"));
+    expect(["1.0.0", "1.0.0-rc.0", "1.0.0-rc.12"].map(needsFrozenCheck)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(["0.9.0", "1.0.1", "1.1.0", "1.0.10", "2.0.0", "11.0.0"].map(needsFrozenCheck)).toEqual(
+      Array(6).fill(false),
+    );
   });
 });

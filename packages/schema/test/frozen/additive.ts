@@ -14,35 +14,20 @@ export function missingNames(
   return base.filter((name) => !have.has(name)).map((name) => `${kind} removed: ${name}`);
 }
 
-export type DiagnosticRule = { category: string; tolerant: string; strict: string };
 /** Per document and mode: the "category/severity" pairs each code came out with. */
 export type Observed = Record<string, Record<"tolerant" | "strict", Record<string, string[]>>>;
 
-export function compareDiagnosticRules(
-  base: Record<string, DiagnosticRule>,
-  now: Record<string, DiagnosticRule>,
-): string[] {
-  const out: string[] = [];
-  for (const [code, rule] of Object.entries(base)) {
-    const current = now[code];
-    if (!current) {
-      out.push(`diagnostic code removed: ${code}`);
-      continue;
-    }
-    for (const key of ["category", "tolerant", "strict"] as const) {
-      if (current[key] === rule[key]) continue;
-      const what = key === "category" ? "class" : `${key}-mode severity`;
-      out.push(`diagnostic ${code}: ${what} changed from ${rule[key]} to ${current[key]}`);
-    }
-  }
-  return out;
-}
-
 /**
  * What the frozen documents really report. A code a document already had keeps its class and severity. In
- * tolerant mode a document gets no new error; in strict mode a new error is allowed, with a changeset (m10.md 3.1).
+ * tolerant mode a document gets no code of v1.0.0 (`codes`) it did not have, warnings included, because it
+ * would lose something it showed, and no new error either. In strict mode a new code is allowed, with a
+ * changeset (m10.md 3.1).
  */
-export function compareObserved(base: Observed, now: Observed): string[] {
+export function compareObserved(
+  base: Observed,
+  now: Observed,
+  codes: ReadonlySet<string>,
+): string[] {
   const out: string[] = [];
   for (const [doc, modes] of Object.entries(base)) {
     for (const mode of ["tolerant", "strict"] as const) {
@@ -57,6 +42,8 @@ export function compareObserved(base: Observed, now: Observed): string[] {
           );
         else if (mode === "tolerant" && added.some((pair) => pair.endsWith("/error")))
           out.push(`diagnostic ${code}: new tolerant-mode error on ${doc}`);
+        else if (mode === "tolerant" && codes.has(code))
+          out.push(`diagnostic ${code}: newly reported in tolerant mode on ${doc}`);
       }
     }
   }
@@ -64,6 +51,19 @@ export function compareObserved(base: Observed, now: Observed): string[] {
 }
 
 /** Defaults are equal. `atLeast` names are limits: they may grow, never shrink. */
+/** How many places of the sources apply each value of one default. */
+export type Places = { places: Record<string, number> };
+
+const placesOf = (value: unknown): Record<string, number> | undefined =>
+  typeof value === "object" && value !== null && "places" in value
+    ? (value as Places).places
+    : undefined;
+
+/** More places for a value that was applied before are an addition; anything else is a change. */
+const samePlaces = (base: Record<string, number>, now: Record<string, number>): boolean =>
+  Object.keys(now).every((value) => value in base) &&
+  Object.entries(base).every(([value, count]) => (now[value] ?? 0) >= count);
+
 export function compareDefaults(
   base: Record<string, unknown>,
   now: Record<string, unknown>,
@@ -76,7 +76,14 @@ export function compareDefaults(
       continue;
     }
     const current = now[name];
-    if (atLeast(name)) {
+    const places = placesOf(value);
+    if (places) {
+      const found = placesOf(current) ?? {};
+      if (!samePlaces(places, found))
+        out.push(
+          `default changed: ${name} from ${JSON.stringify(places)} to ${JSON.stringify(found)}`,
+        );
+    } else if (atLeast(name)) {
       if (typeof current !== "number" || current < (value as number))
         out.push(`limit lowered: ${name} from ${value} to ${String(current)}`);
     } else if (JSON.stringify(current) !== JSON.stringify(value)) {
@@ -93,13 +100,42 @@ export function compareDefaults(
 // ---------------------------------------------------------------------------
 
 export type Member = { optional: boolean; type: string };
-export type TypeShape = { members: Record<string, Member>; bases: string[] } | { union: string[] };
+export type Param = { name: string; constraint?: string; default?: string };
+export type Arg = { optional: boolean; type: string };
+export type Signature = { generics: Param[]; args: Arg[]; returns: string };
+export type TypeShape = { generics?: Param[] } & (
+  | { members: Record<string, Member>; bases: string[]; array?: boolean }
+  | { union: string[] }
+  | { signatures: Signature[] }
+  /** Inferred by Zod: the JSON Schema check covers it. */
+  | { inferred: true }
+);
 
 const HUMAN = "needs a human decision (compatible or narrowed cannot be told from the text)";
 
+/** A new type parameter with a default is an addition; anything else is a change. */
+const sameGenerics = (base: Param[] = [], now: Param[] = []): boolean =>
+  base.every((param, i) => JSON.stringify(param) === JSON.stringify(now[i])) &&
+  now.slice(base.length).every((param) => param.default !== undefined);
+
+/** A call written for `base` still type-checks against `now` and returns the same. */
+const stillAccepts = (base: Signature, now: Signature): boolean =>
+  sameGenerics(base.generics, now.generics) &&
+  base.returns === now.returns &&
+  base.args.every((arg, i) => {
+    const next = now.args[i];
+    return next !== undefined && next.type === arg.type && (next.optional || !arg.optional);
+  }) &&
+  now.args.slice(base.args.length).every((arg) => arg.optional);
+
+const shapeName = (shape: TypeShape): string =>
+  ["members", "union", "signatures", "inferred"].find((key) => key in shape)! +
+  ("array" in shape ? "[]" : "");
+
 /**
- * `props` names the Renderer props interface: there, making a prop optional is fine. Everywhere else a type the
- * props refer to may gain union values and optional members; every other change fails.
+ * `props` names the Renderer props interface: there, making a prop optional is fine. Everywhere else a type
+ * the public surface refers to may gain union values, optional members, optional parameters and type
+ * parameters with a default; every other change fails.
  */
 export function compareTypes(
   base: Record<string, TypeShape>,
@@ -112,19 +148,28 @@ export function compareTypes(
     const current = now[name];
     if (!current) {
       out.push(`type removed: ${name}`);
-    } else if ("union" in shape) {
-      if (!("union" in current)) out.push(`type ${name} changed shape: ${HUMAN}`);
-      else
-        for (const part of shape.union)
-          if (!current.union.includes(part))
-            out.push(`type ${name} narrowed or changed: ${part} is gone; ${HUMAN}`);
-    } else if ("union" in current) {
+      continue;
+    }
+    if (shapeName(shape) !== shapeName(current)) {
       out.push(`type ${name} changed shape: ${HUMAN}`);
-    } else {
-      if (JSON.stringify(shape.bases) !== JSON.stringify(current.bases))
+      continue;
+    }
+    if (!sameGenerics(shape.generics, current.generics))
+      out.push(`type ${name}: type parameters changed; ${HUMAN}`);
+    if ("union" in shape) {
+      for (const part of shape.union)
+        if (!(current as typeof shape).union.includes(part))
+          out.push(`type ${name} narrowed or changed: ${part} is gone; ${HUMAN}`);
+    } else if ("signatures" in shape) {
+      for (const signature of shape.signatures)
+        if (!(current as typeof shape).signatures.some((next) => stillAccepts(signature, next)))
+          out.push(`type ${name}: signature changed from ${JSON.stringify(signature)}; ${HUMAN}`);
+    } else if ("members" in shape) {
+      const { members, bases } = current as typeof shape;
+      if (JSON.stringify(shape.bases) !== JSON.stringify(bases))
         out.push(`type ${name}: base types changed; ${HUMAN}`);
       for (const [key, member] of Object.entries(shape.members)) {
-        const next = current.members[key];
+        const next = members[key];
         if (!next) {
           out.push(`${label} ${key} removed`);
           continue;
@@ -137,7 +182,7 @@ export function compareTypes(
             `${label} ${key} type changed from \`${member.type}\` to \`${next.type}\`: ${HUMAN}`,
           );
       }
-      for (const [key, member] of Object.entries(current.members))
+      for (const [key, member] of Object.entries(members))
         if (!shape.members[key] && !member.optional) out.push(`${label} ${key} added as required`);
     }
   }
@@ -285,4 +330,29 @@ export function compareJsonSchema(base: Json, now: Json): string[] {
   };
 
   return [...new Set(walk(base, now, "$"))];
+}
+
+/** Where `now` no longer holds what `base` held. Added keys are fine. */
+function lost(base: unknown, now: unknown, path: string): string[] {
+  if (Object.is(base, now)) return [];
+  if (typeof base !== "object" || base === null) return [`${path} changed`];
+  if (typeof now !== "object" || now === null || Array.isArray(base) !== Array.isArray(now))
+    return [`${path} changed`];
+  if (Array.isArray(base) && base.length !== (now as unknown[]).length)
+    return [`${path} changed length`];
+  return Object.entries(base).flatMap(([key, value]) =>
+    Object.hasOwn(now, key)
+      ? lost(value, (now as Record<string, unknown>)[key], `${path}.${key}`)
+      : [`${path}.${key} removed`],
+  );
+}
+
+/** The tolerant parse result of every frozen document still holds what it held at v1.0.0. */
+export function compareParsed(
+  base: Record<string, unknown>,
+  now: Record<string, unknown>,
+): string[] {
+  return Object.entries(base).flatMap(([name, result]) =>
+    lost(result, now[name], "result").map((line) => `parse result of ${name}: ${line}`),
+  );
 }
