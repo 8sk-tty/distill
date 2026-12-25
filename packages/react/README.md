@@ -17,7 +17,7 @@ pnpm add @8sk-tty/distill react react-dom react-is zod
 | `react` / `react-dom` / `react-is` | `^18.3.0 \|\| ^19.0.0`（3 つは同じ版にそろえる） |
 | `zod` | `^4.0.0` |
 
-`@8sk-tty/distill-schema` は依存として入る。`tailwindcss` は不要（ビルド済みの CSS を同梱している）。
+`@8sk-tty/distill-schema` は依存として入る。アプリのコードから直接 import する（検証・サーバー・バッチ）ときは、アプリの依存にも `pnpm add @8sk-tty/distill-schema` で加える（pnpm では、依存の依存は import できない）。`tailwindcss` は不要（ビルド済みの CSS を同梱している）。
 
 ## 最小の使い方
 
@@ -803,8 +803,8 @@ v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minR
 | `maxStringLength` | 100,000 | 1 つの文字列の文字数（画像の `src` など、項目ごとに上限が決まっているものは除く） | セルは空に、ブロックの項目は無かったことにする（必須の項目ならブロックを代替表示） | `string_too_long` |
 | `maxFilters` | 50 | フィルタ | 後ろのフィルタを捨てる | `filters_limit_exceeded` |
 | `maxOptionsPerFilter` | 1,000 | 1 つのフィルタの選択肢（データから作るものも含む） | そのフィルタを使えなくする | `filter_options_limit_exceeded` |
-| `maxRepeatInstances` | 100（最大） | `repeat` の複製（文書の `max` を省くと 24 のまま） | `max` を上限まで下げる | `repeat_limit_exceeded` |
-| `maxClaimsPerInsight` | 50（最大） | 1 つの考察の `claims` | 先頭から上限までを照合する | `claims_limit_exceeded` |
+| `maxRepeatInstances` | 100（最大） | `repeat` の複製（文書の `max` を省くと 24 のまま） | 上限を 100 より下げたとき、`max` をそこまで下げる。文書の `max` が 100 を超えるときは代替表示 | `repeat_limit_exceeded`（100 を超えるときは `block_invalid`） |
+| `maxClaimsPerInsight` | 50（最大） | 1 つの考察の `claims` | 上限を 50 より下げたとき、先頭から上限までを照合する。50 を超えて書くと、その `claims` は全部使わない | `claims_limit_exceeded`（50 を超えるときは `field_dropped`） |
 | `maxCharts` | 300 | チャート（`repeat` の中は複製の数だけ数える） | 後ろのチャートを代替表示 | `charts_limit_exceeded` |
 | `maxPointsPerChart` | 10,000 | フィルタの後の行 × 系列 | グラフの代わりに知らせを出す。絞り込みで減れば描く | `chart_points_limit_exceeded` |
 
