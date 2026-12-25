@@ -111,7 +111,9 @@ describe("chartTexts: annotations and reference lines", () => {
     // the plot starts at 40: left of the line at 60 there is no room for the text inside it
     const inset: LayoutFrame = { ...frame, plot: { ...PLOT, x: 40, width: 360 }, x: () => 60 };
     const vertical = { index: 0, axis: "x", value: "a", text: "Goal" } as const;
-    const annotations = [{ x: "a", text: "Note", anchor: "start", lift: 0 } as const];
+    const annotations = [
+      { x: "a", text: "Note", axis: "primary", anchor: "start", lift: 0 } as const,
+    ];
     const at = (from: LayoutFrame) => [
       ...chartTexts(input({ references: [vertical], annotations }), from).flipped,
     ];
