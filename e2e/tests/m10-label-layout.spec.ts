@@ -1,5 +1,8 @@
 // M10: the layout of a chart's texts in the browser (label-layout.ts, label-placement.ts).
-//   - the places computed for bar labels against the bars Recharts draws: a copy of its bar layout must not drift
+//   - the places computed for bar and pie labels against what Recharts draws: a copy of its layout must not drift
+//   - which labels survive fixed collisions; a chart without one keeps them all
+//   - a reference line's text changes sides only inside the plot
+//   - reference lines with annotations never make a chart render without end
 //   - hidden series, filters and new sizes move the labels, never the annotations
 //   - number badges, stacked areas and pie labels at the chart's edges
 //   - the print copy, slides and `repeat` write the labels the screen writes at the same width
@@ -109,6 +112,18 @@ test.describe("computed bar label places against the drawn bars", () => {
       chart: chart("bars", "bar", ["a", "b"]),
       rows: rows(5, (i) => ({ a: -40 - i, b: 30 + i })),
     },
+    {
+      name: "two axes",
+      chart: chart("bars", "bar", ["a", "b"], {
+        series: [{ field: "a" }, { field: "b", axis: "secondary" }],
+      }),
+      rows: rows(3, (i) => ({ a: 5 + i, b: 7000 + i * 900 })),
+    },
+    {
+      name: "an axis clipped by min and max",
+      chart: chart("bars", "bar", ["a", "b"], { axes: { primary: { min: 20, max: 50 } } }),
+      rows: rows(3, (i) => ({ a: [30, 80, 45][i]!, b: [40, 35, 25][i]! })),
+    },
   ];
 
   for (const c of CASES) {
@@ -122,8 +137,10 @@ test.describe("computed bar label places against the drawn bars", () => {
         labels: [...root.querySelectorAll("[data-distill-data-label]")].map((e) => ({
           x: Number(e.getAttribute("x")),
           y: Number(e.getAttribute("y")),
-          value: Number(e.textContent),
+          value: Number(e.textContent!.replaceAll(",", "")),
         })),
+        // a bar past the axis' max is cut at the plot's top
+        plotTop: root.querySelector<SVGGraphicsElement>(".recharts-cartesian-grid")!.getBBox().y,
         bars: [...root.querySelectorAll<SVGGraphicsElement>(".recharts-bar-rectangle path")].map(
           (e) => {
             const { x, y, width, height } = e.getBBox();
@@ -132,24 +149,246 @@ test.describe("computed bar label places against the drawn bars", () => {
         ),
       }));
       expect(found.bars).toHaveLength(marks);
-      const order = <T extends { x: number; y?: number; top?: number }>(list: T[]) =>
-        [...list].sort((a, b) =>
-          Math.abs(a.x - b.x) > 1 ? a.x - b.x : (a.y ?? a.top!) - (b.y ?? b.top!),
-        );
-      const bars = order(found.bars);
-      order(found.labels).forEach((label, i) => {
-        const bar = bars[i]!;
+      found.labels.forEach((label, i) => {
         // a negative bar's label goes under its end, or inside the bar where the plot has no room under it
-        const baselines = stacked
-          ? [(bar.top + bar.bottom) / 2 + 4]
-          : label.value < 0
-            ? [bar.bottom + 12, bar.bottom - 4]
-            : [bar.top - 4];
-        const off = Math.min(...baselines.map((at) => Math.abs(label.y - at)));
-        expect(Math.abs(label.x - bar.x), `x of label ${i}`).toBeLessThanOrEqual(0.5);
-        expect(off, `baseline of label ${i}`).toBeLessThanOrEqual(0.5);
+        const off = found.bars
+          .filter((bar) => Math.abs(label.x - bar.x) <= 0.5)
+          .flatMap((bar) =>
+            stacked
+              ? [(bar.top + bar.bottom) / 2 + 4]
+              : label.value < 0
+                ? [bar.bottom + 12, bar.bottom - 4]
+                : [Math.max(bar.top, found.plotTop) - 4],
+          )
+          .map((baseline) => Math.abs(label.y - baseline));
+        expect(Math.min(...off), `place of label ${i}`).toBeLessThanOrEqual(0.5);
       });
     });
+  }
+});
+
+// The sector's path is what Recharts drew; the label stands 6px outside its rim, at the middle of its angle.
+test("pie labels stand by the sectors Recharts draws", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  const doc = document_([chart("pie", "pie", ["a"])], {
+    pie: rows(4, (i) => ({ a: [40, 30, 20, 10][i]! })),
+  });
+  await open(page, doc, { width: 900 });
+  await expect(block(page, "pie").locator(LABEL)).toHaveCount(4);
+  const off = await block(page, "pie").evaluate((root) => {
+    const labels = [...root.querySelectorAll("[data-distill-data-label]")];
+    return [...root.querySelectorAll(".recharts-sector")].map((sector, i) => {
+      // M start A r,r,0,large,sweep, end L centre Z
+      const n = sector
+        .getAttribute("d")!
+        .match(/-?[\d.]+(e-?\d+)?/g)!
+        .map(Number);
+      const [x1, y1, r, , , large, , x2, y2, cx, cy] = n as number[];
+      const unit = (x: number, y: number) => [(x - cx!) / r!, (y - cy!) / r!];
+      const [ax, ay] = unit(x1!, y1!);
+      const [bx, by] = unit(x2!, y2!);
+      const flip = large === 1 ? -1 : 1;
+      const [mx, my] = [(ax! + bx!) * flip, (ay! + by!) * flip];
+      const length = Math.hypot(mx, my);
+      const x = cx! + ((r! + 6) * mx) / length;
+      const y = cy! + ((r! + 6) * my) / length + 4 + (4 * my) / length;
+      const label = labels[i]!;
+      return Math.max(
+        Math.abs(Number(label.getAttribute("x")) - x),
+        Math.abs(Number(label.getAttribute("y")) - y),
+      );
+    });
+  });
+  expect(off).toHaveLength(4);
+  for (const distance of off) expect(distance).toBeLessThanOrEqual(0.5);
+});
+
+const notes = (page: Page, id: string) =>
+  block(page, id).locator("[data-distill-chart-annotation] text");
+const lineTexts = (page: Page, id: string) => block(page, id).locator("text.recharts-label");
+const written = (page: Page, id: string) => block(page, id).locator(LABEL);
+
+// Which values survive, to the letter: a test that only looks for overlaps passes on a chart that writes nothing.
+test.describe("the surviving labels", () => {
+  const near = rows(4, (i) => ({ a: 1000 + i * 100, b: 1005 + i * 100, c: 100 + i }));
+  const CASES = [
+    {
+      name: "of two nearly equal lines, the first series keeps its labels",
+      chart: chart("c", "line", ["a", "b"]),
+      rows: near,
+      labels: ["1,000", "1,100", "1,200", "1,300"],
+    },
+    {
+      name: "the order of the series decides, not the size of the value",
+      chart: chart("c", "line", ["b", "a"]),
+      rows: near,
+      labels: ["1,005", "1,105", "1,205", "1,305"],
+    },
+    {
+      name: "a chart without collisions keeps every label",
+      chart: chart("c", "line", ["a", "c"], {
+        annotations: [{ x: "M2", text: "Campaign" }],
+        referenceLines: [{ axis: "primary", value: 600, label: "Goal" }],
+      }),
+      rows: near,
+      labels: ["1,000", "1,100", "1,200", "1,300", "100", "101", "102", "103"],
+      notes: ["Campaign"],
+      lines: ["Goal"],
+    },
+  ];
+  for (const c of CASES) {
+    test(c.name, async ({ page }) => {
+      await page.setViewportSize({ width: 900, height: 900 });
+      await open(page, document_([c.chart], { c: c.rows }), { width: 900 });
+      await expect(written(page, "c")).toHaveText(c.labels);
+      await expect(notes(page, "c")).toHaveText(c.notes ?? []);
+      await expect(lineTexts(page, "c")).toHaveText(c.lines ?? []);
+    });
+  }
+
+  test("of small pie slices side by side, the one drawn first keeps its label", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 900 });
+    const doc = document_([chart("c", "pie", ["a"])], {
+      c: rows(8, (i) => ({ a: [80, 2.6, 2.7, 2.8, 2.9, 3, 3.1, 2.9][i]! })),
+    });
+    await open(page, doc, { width: 900 });
+    // the two 2.9 slices lose to the slice drawn before them
+    await expect(written(page, "c")).toHaveText(["80", "2.6", "2.7", "2.8", "3", "3.1"]);
+    expect(await overlaps(page, "c")).toEqual([]);
+  });
+});
+
+// The other side of a reference line is used only inside the plot: at an end of an axis it would leave the chart or
+// land on the axis' texts.
+test.describe("a reference line's text at the ends of an axis", () => {
+  const data = rows(3, (i) => ({ a: 40 + i * 30 }));
+  const CASES = [
+    {
+      name: "a horizontal line at the top of the domain",
+      type: "bar",
+      line: { axis: "primary", value: 100, label: "Ceiling for the whole of the fiscal year" },
+      note: { x: "M1", text: "Campaign started" },
+      // the other side is above the chart: the two authored texts stay on each other
+      meet: true,
+    },
+    {
+      name: "a horizontal line at the bottom of the domain",
+      type: "bar",
+      line: { axis: "primary", value: 0, label: "Floor" },
+      note: { x: "M1", text: "Campaign started" },
+    },
+    {
+      name: "a vertical line at the first category",
+      type: "line",
+      line: { axis: "x", value: "M1", label: "Go" },
+      note: { x: "M1", text: "Campaign started" },
+      // the other side is over the y axis' texts
+      meet: true,
+    },
+    {
+      name: "a vertical line at the last category",
+      type: "bar",
+      line: { axis: "x", value: "M3", label: "End" },
+      note: { x: "M3", text: "Campaign started" },
+    },
+  ];
+  for (const c of CASES) {
+    test(c.name, async ({ page }) => {
+      await page.setViewportSize({ width: 900, height: 900 });
+      // no value labels: the annotation then hangs inside the plot, where the line's text is
+      const marked = chart("c", c.type, ["a"], {
+        dataLabels: false,
+        axes: { primary: { min: 0, max: 100 } },
+        annotations: [c.note],
+        referenceLines: [c.line],
+      });
+      await open(page, document_([marked], { c: data }), { width: 900 });
+      await expect(lineTexts(page, "c")).toHaveText([c.line.label]);
+      await expect(notes(page, "c")).toHaveText([c.note.text]);
+      const found = await block(page, "c").evaluate((root) => {
+        const box = (e: Element) => e.getBoundingClientRect();
+        const text = box(root.querySelector("text.recharts-label")!);
+        const chart = box(root.querySelector("svg.recharts-surface")!);
+        const plot = box(root.querySelector(".recharts-cartesian-grid")!);
+        const ticks = [...root.querySelectorAll("text.recharts-cartesian-axis-tick-value")];
+        const axes = ticks
+          .filter((e) => {
+            const b = box(e);
+            return (
+              b.left < text.right &&
+              text.left < b.right &&
+              b.top < text.bottom &&
+              text.top < b.bottom
+            );
+          })
+          .map((e) => e.textContent);
+        return {
+          ticks: ticks.length,
+          axes,
+          left: text.left - plot.left,
+          right: plot.right - text.right,
+          top: text.top - chart.top,
+          bottom: chart.bottom - text.bottom,
+        };
+      });
+      // both axes: at least the three categories and two values
+      expect(found.ticks).toBeGreaterThanOrEqual(5);
+      expect(found.axes).toEqual([]);
+      expect((await overlaps(page, "c")).length).toBe(c.meet ? 1 : 0);
+      for (const room of [found.left, found.right, found.top, found.bottom])
+        expect(room).toBeGreaterThanOrEqual(-0.5);
+    });
+  }
+});
+
+// Recharts registers a reference line again on every new render of it (the loop the sample chart below had): every
+// chart type that can hold a line together with an annotation.
+test.describe("lines with annotations on every chart type", () => {
+  const marks = {
+    annotations: [{ x: "M2", text: "Campaign" }],
+    referenceLines: [{ axis: "primary", value: 45, label: "Goal" }],
+  };
+  const both = { series: [{ field: "a" }, { field: "b" }] };
+  const data = rows(4, (i) => ({ a: 40 + i, b: 41 + i, n: i }));
+  for (const dataLabels of [true, false]) {
+    for (const [route, options] of [
+      ["screen", { width: 900 }],
+      ["print", { width: 900, target: "print" }],
+    ] as const) {
+      test(`${route}, value labels ${dataLabels ? "on" : "off"}`, async ({ page }) => {
+        const errors: string[] = [];
+        page.on("console", (m) => void (m.type() === "error" && errors.push(m.text())));
+        page.on("pageerror", (e) => void errors.push(e.message));
+        const add = { ...marks, dataLabels };
+        const charts = [
+          chart("bar", "bar", ["a", "b"], add),
+          chart("line", "line", ["a", "b"], add),
+          chart("area", "area", ["a", "b"], add),
+          chart("combo", "bar", [], {
+            ...add,
+            series: [both.series[0], { field: "b", type: "line" }],
+          }),
+          chart("scatter", "scatter", ["a", "b"], {
+            ...add,
+            x: "n",
+            annotations: [{ x: 1, text: "Campaign" }],
+          }),
+          chart("waterfall", "waterfall", ["a"], add),
+        ];
+        await page.setViewportSize({ width: 900, height: 900 });
+        const datasets = Object.fromEntries(charts.map((c) => [c.id, data]));
+        await open(page, document_(charts, datasets), options);
+        for (const c of charts) {
+          await block(page, c.id).scrollIntoViewIfNeeded();
+          await expect(lineTexts(page, c.id)).toHaveText(["Goal"]);
+          await expect(notes(page, c.id)).toHaveText(["Campaign"]);
+        }
+        await expect(page.locator(READY).first()).toHaveAttribute("data-distill-errors", "0");
+        expect(errors).toEqual([]);
+      });
+    }
   }
 });
 
