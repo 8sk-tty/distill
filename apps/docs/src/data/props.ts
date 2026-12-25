@@ -37,7 +37,7 @@ export const PROPS: Record<keyof DistillRendererProps, PropRow> = {
   },
   onError: {
     type: "(event: DistillErrorEvent) => void",
-    description: "取得や描画の失敗を受け取る",
+    description: "診断と、描画・取得・CSV の書き出しの失敗を受け取る",
   },
   state: {
     type: "DistillState",

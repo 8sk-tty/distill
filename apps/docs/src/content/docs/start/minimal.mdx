@@ -14,6 +14,7 @@ CSS を 1 回読み込み、`DistillRenderer` に `JSON.parse` した文書を�
 不正なブロックは代替表示になり、文書全体は失敗しません。文書全体が代替表示になるのは、
 「文書がオブジェクトでない」「`version` が `"1"` でない」「`root` が無い」の 3 つです。
 
-サーバーやバッチで文書を検証するときは、`@8sk-tty/distill-schema` の関数を使います。
+サーバーやバッチで文書を検証するときは、`@8sk-tty/distill-schema` の関数を使います。このパッケージは、
+アプリの依存にも追加します（[インストール](/start/install/)）。
 
 <Code code={validate} lang="ts" title="validate.ts" />

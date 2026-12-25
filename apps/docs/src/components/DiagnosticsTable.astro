@@ -5,6 +5,7 @@ import {
   SEVERITY_LABELS,
   type DiagnosticRow,
 } from "../data/diagnostics.ts";
+import InlineCode from "./InlineCode.astro";
 
 const { from } = Astro.props as { from: DiagnosticRow["from"] };
 const rows = Object.entries(DIAGNOSTICS).filter(([, row]) => row.from === from);
@@ -23,7 +24,7 @@ const rows = Object.entries(DIAGNOSTICS).filter(([, row]) => row.from === from);
           <td style="white-space: nowrap">{CATEGORY_LABELS[row.category]}</td>
           <td style="white-space: nowrap">{row.tolerant.map((s) => SEVERITY_LABELS[s]).join("・")}</td>
           <td style="white-space: nowrap">{row.strict.map((s) => SEVERITY_LABELS[s]).join("・")}</td>
-          <td>{row.shown}</td>
+          <td><InlineCode text={row.shown} /></td>
         </tr>
       ))
     }

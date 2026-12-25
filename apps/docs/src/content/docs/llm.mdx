@@ -13,11 +13,14 @@ import source from "../../snippets/llm.ts?raw";
 3. 数値を LLM に計算させません。集計済みの値を渡し、文章だけを書かせます。
 4. 文章に書いた数値は、`claims` でデータと照らし合わせます。
 
+このサンプルは `@8sk-tty/distill-schema` を import します。アプリの依存にも追加します
+（[インストール](/start/install/)）。
+
 <Code code={source} lang="ts" title="make-document.ts" />
 
 - `insightSchema` に `claims` はありません。`claims` はバッチが組み立てます。
 - `claims` の `value` には、データからではなく、文章に書いてある数値を入れます。データの値を入れると、
   照合が必ず通ります。
-- `claims` に挙げていない数値は照らし合わせません。
+- `claims` に挙げていない数値は照らし合わせません。このサンプルが挙げるのは、要約の「売上は」に続く数値だけです。読み取れない書き方（「180万円」など）の返答は受け付けません。
 
 集計済みの CSV から文書を作るサンプルは `examples/`（Node と Python）にあります。

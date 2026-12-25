@@ -9,6 +9,8 @@ import button from "../../snippets/print-button.tsx?raw";
 印刷の経路は 3 つです。A4 の改ページの規則はどれも同じで、違うのは、描くモードと、
 表紙・ページ番号・余白の文字が出るかどうかです。サーバー側で PDF を作る機能はありません。
 
+表紙は文書の `report.cover`、ページ番号と余白の文字（機密区分）は `report.pageNumbers` を指定したときに出ます。
+
 | 経路 | 描くモード | 表紙・ページ番号・余白の文字 | 向いている使い方 |
 |---|---|---|---|
 | 印刷ボタン（`useDistillPrint`） | report（`mode="slides"` のときは slides） | 出る | 利用者が画面から印刷する |

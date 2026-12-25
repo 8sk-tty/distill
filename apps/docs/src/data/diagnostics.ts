@@ -47,6 +47,8 @@ const renderer = (shown: string, severity: Severity = "warning"): DiagnosticRow 
 
 const DOCUMENT = "文書全体が代替表示「このブロックは表示できません」になる";
 const BLOCK = "そのブロックが代替表示「このブロックは表示できません」になる";
+const UNSUPPORTED =
+  "そのブロックが代替表示「このブロックはこの版の Distill では表示できません」になる";
 const AS_IS = "画面は変わらない";
 
 export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, DiagnosticRow> = {
@@ -80,9 +82,12 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
   // Filters
   filter_invalid: forward("structural", "そのフィルタを外す"),
   filter_default_invalid: row("both", ["warning"], ["error"], "`defaultValue` を無視する"),
-  filter_duplicate_id: forward("semantic", "あとのフィルタを無視する"),
+  filter_duplicate_id: forward("semantic", "同じ `id` のフィルタをどれも外す"),
   filter_binding_invalid: forward("semantic", "その結びつきを無視する"),
-  filter_id_reserved: forward("semantic", "そのフィルタを外す"),
+  filter_id_reserved: forward(
+    "semantic",
+    "フィルタは残す（同じ文書の repeat の id が `r` のとき、`repeat:r` だけは外す）",
+  ),
   cross_filter_invalid: forward("semantic", "`crossFilter` を無視する"),
 
   // Datasets, columns, charts and tables
@@ -159,9 +164,9 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
   // Renderer: filters and view state
   filters_ignored: renderer("現在の版では出ない（v0.2 より前の版の診断）"),
   filter_state_unknown: renderer("その値を無視する"),
-  filter_state_invalid: renderer("その値を捨てる"),
-  series_state_invalid: renderer("その状態を無視する"),
-  section_state_invalid: renderer("その状態を無視する"),
+  filter_state_invalid: renderer("その値のうち、合わない部分だけを捨てる"),
+  series_state_invalid: renderer("合わない指定だけを捨てる"),
+  section_state_invalid: renderer("合わない指定だけを捨てる"),
 
   // Renderer: data
   unsupported_dataset: renderer("現在の版では出ない（v0.5 より前の版の診断）"),
@@ -175,8 +180,8 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
 
   // Renderer: blocks
   unsupported_mode: renderer("現在の版では出ない（v0.4 より前の版の診断）"),
-  unsupported_block: renderer(BLOCK),
-  unsupported_chart_type: renderer(BLOCK),
+  unsupported_block: renderer(UNSUPPORTED),
+  unsupported_chart_type: renderer(UNSUPPORTED),
   unsupported_control: renderer("タブとして描画する"),
   ready_timeout: renderer(
     "画面は変わらない。描画の完了を知らせるとき、そのブロックをエラーに数える",
@@ -187,7 +192,9 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
   kpi_comparisons_truncated: renderer("カードに出せる件数だけを表示する"),
   chart_value_skipped: renderer("描けない値を飛ばす"),
   chart_annotation_unmatched: renderer("その注釈を描かない"),
-  chart_adapter_error: renderer(BLOCK),
+  chart_adapter_error: renderer(
+    "描けないときは、代替表示「表示できませんでした」になる。`supports` が失敗したアダプタは使わない",
+  ),
   chart_option_unsupported: renderer("その指定を無視して、グラフは描く"),
   chart_points_limit_exceeded: renderer("グラフの代わりに知らせを出す。絞り込みで点が減れば描く"),
   table_group_ref_limited: renderer("見出し行と小計を出さない"),

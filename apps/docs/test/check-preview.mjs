@@ -149,6 +149,9 @@ async function checkPage(page, path, theme) {
       { timeout: 5000 },
     )
     .catch(() => {}); // Left as it is, axe reports it below.
+  // Markdown is not read in the cells the tables are built from, so a backtick there shows as is.
+  const raw = await page.locator("th, td").filter({ hasText: "`" }).allInnerTexts();
+  assert.deepEqual(raw, [], `${path}: a table cell shows a backtick`);
   const { violations } = await new AxeBuilder({ page }).analyze();
   return violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")

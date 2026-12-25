@@ -1,5 +1,6 @@
 ---
 import { PROPS } from "../data/props.ts";
+import InlineCode from "./InlineCode.astro";
 ---
 
 <!-- It scrolls sideways when narrow, so the keyboard has to reach it. -->
@@ -14,7 +15,7 @@ import { PROPS } from "../data/props.ts";
           <td><code>{name}</code></td>
           <td><code>{row.type}</code></td>
           <td>{row.required ? "必須" : ""}</td>
-          <td>{row.description}</td>
+          <td><InlineCode text={row.description} /></td>
         </tr>
       ))
     }
