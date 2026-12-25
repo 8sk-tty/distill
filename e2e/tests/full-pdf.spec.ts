@@ -68,7 +68,7 @@ const CUT_ON_SLIDE_CELLS: Record<string, { table: RegExp; column: string }> = {
   "clean/table-features": { table: /^table#frozen /, column: "note" },
 };
 /**
- * Not printed on slides although the document asks for it: a product defect, open (see docs/release-check.md).
+ * Not printed on slides although the document asks for it: a documented limit (README, known limit 24).
  * - The slide table does not draw `rowDetail.print: "expanded"`.
  */
 const MISSING_ON_SLIDES: Record<string, RegExp> = {
