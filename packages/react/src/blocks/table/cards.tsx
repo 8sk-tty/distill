@@ -38,6 +38,7 @@ import { groupText } from "./group.tsx";
 import { useDisplayModel, type DetailState } from "./model.ts";
 import {
   awaitsScrollElement,
+  canSortBy,
   cardHeightPx,
   cardSlotHeightPx,
   decideSettle,
@@ -253,7 +254,7 @@ function CardRoot({
       messages={messages}
     >
       <div className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">
-        {displayState(data) !== "empty" && columns.length > 0 && (
+        {displayState(data) !== "empty" && (
           <SortSelect
             columns={columns}
             sort={data.sort}
@@ -282,12 +283,18 @@ function SortSelect({
   setSort(sort: SortSpec[]): void;
   messages: Messages;
 }) {
+  const first = sort[0];
+  // Both directions of a column `canSortBy` allows. A `sortable: false` column has only the direction that is
+  // applied to it now, so the select says so and the reader can leave it; it is not offered again after that.
+  const directionsOf = (column: Column): readonly SortSpec["dir"][] => {
+    if (canSortBy(column)) return ["asc", "desc"];
+    return !sparklineOf(column) && first?.field === column.key ? [first.dir] : [];
+  };
   // Ids use the column's position: a column key may contain any character.
   const choices: { id: string; label: string; sort: SortSpec[] }[] = [
     { id: "default", label: messages.sortDefault, sort: [] },
-    // A sparkline cannot be sorted by.
     ...columns.flatMap((column, position) =>
-      (sparklineOf(column) ? [] : (["asc", "desc"] as const)).map((dir) => ({
+      directionsOf(column).map((dir) => ({
         id: `${dir}:${position}`,
         label: interpolate(dir === "asc" ? messages.sortAscending : messages.sortDescending, {
           label: labelOf(column),
@@ -296,8 +303,9 @@ function SortSelect({
       })),
     ),
   ];
-  const first = sort[0];
-  // A sort on a column that is not displayed has no option of its own: the default one is shown.
+  // Nothing but the default to choose (no column to sort by and no applied sort to show): no control.
+  if (choices.length === 1) return null;
+  // A sort on a column without an option (not displayed, or a sparkline) shows the default one.
   const current = choices.find(
     (c) => c.sort[0]?.field === first?.field && c.sort[0]?.dir === first?.dir,
   );
