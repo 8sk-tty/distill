@@ -254,7 +254,7 @@ function CardRoot({
       messages={messages}
     >
       <div className="ds:flex ds:min-w-0 ds:flex-col ds:gap-3">
-        {displayState(data) !== "empty" && columns.some(canSortBy) && (
+        {displayState(data) !== "empty" && (
           <SortSelect
             columns={columns}
             sort={data.sort}
@@ -303,6 +303,8 @@ function SortSelect({
       })),
     ),
   ];
+  // Nothing but the default to choose (no column to sort by and no applied sort to show): no control.
+  if (choices.length === 1) return null;
   // A sort on a column without an option (not displayed, or a sparkline) shows the default one.
   const current = choices.find(
     (c) => c.sort[0]?.field === first?.field && c.sort[0]?.dir === first?.dir,

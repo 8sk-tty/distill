@@ -1,8 +1,10 @@
 // Columns with `sortable: false` (m10-rc2.md §3.3), on an inline, a ref and a url dataset of one document.
 // A sort the document wrote on such a column still applies, and the screen never asks a resolver for a new one.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { e2eUrl } from "../fixtures/samples.ts";
+import { e2eUrl, SAMPLES_DIR } from "../fixtures/samples.ts";
 
 const SAMPLE = "clean/m10-sortable";
 
@@ -53,22 +55,9 @@ test("the header has no control, an applied sort keeps aria-sort, and no press a
   await expect(arrowOf(header(sales, "地域"))).toHaveText("↑");
   await expect(arrowOf(header(orders, "注文"))).toHaveText("↓");
   await expect(arrowOf(header(stock, "品番"))).toHaveCount(0);
-  // The long label is cut with "…", the arrow beside it is not.
-  const fit = await header(orders, "注文").evaluate((th) => {
-    const arrow = th.querySelector('span[aria-hidden="true"]')!;
-    const label = arrow.previousElementSibling!;
-    const cell = th.getBoundingClientRect();
-    const box = arrow.getBoundingClientRect();
-    return {
-      labelCut: label.scrollWidth > label.clientWidth,
-      arrowWidth: box.width,
-      arrowInside: box.left >= cell.left && box.right <= cell.right,
-    };
-  });
-  expect(fit).toEqual({ labelCut: true, arrowWidth: 12, arrowInside: true });
   // `groupBy` on the column still groups: one heading per region.
-  await expect(sales.locator("tbody th", { hasText: "東日本" })).toHaveCount(1);
-  await expect(sales.locator("tbody th", { hasText: "西日本" })).toHaveCount(1);
+  await expect(sales.locator("tbody th", { hasText: "イースト" })).toHaveCount(1);
+  await expect(sales.locator("tbody th", { hasText: "ウエスト" })).toHaveCount(1);
 
   const before = await sorts(page);
   expect(before.length).toBeGreaterThan(0);
@@ -89,6 +78,36 @@ test("the header has no control, an applied sort keeps aria-sort, and no press a
 
   for (const id of ["sales-table", "orders-table", "stock-table"])
     expect(await axe(page, id), id).toEqual([]);
+});
+
+// A label this long is cut on a slide, so it is not in the sample: the spec serves its own copy of the document.
+test("a long label of a sorted column is cut beside the arrow, which stays whole", async ({
+  page,
+}) => {
+  const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8"));
+  doc.datasets.orders.columns[0].label =
+    "注文番号（基幹システムが採番した番号で、移行前の古い形式の番号には末尾に枝番が付きます）";
+  await page.route("**/long-label.json", (route) => route.fulfill({ json: doc }));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(
+    `${e2eUrl(SAMPLE, { rows: 20 })}&docUrl=${encodeURIComponent("/long-label.json")}`,
+  );
+  const heading = header(block(page, "orders-table"), "注文番号");
+  await expect(arrowOf(heading)).toHaveText("↓");
+
+  const fit = await heading.evaluate((th) => {
+    const arrow = th.querySelector('span[aria-hidden="true"]')!;
+    const label = arrow.previousElementSibling!;
+    const cell = th.getBoundingClientRect();
+    const box = arrow.getBoundingClientRect();
+    return {
+      labelCut: label.scrollWidth > label.clientWidth,
+      arrowWidth: box.width,
+      arrowInside: box.left >= cell.left && box.right <= cell.right,
+    };
+  });
+  expect(fit).toEqual({ labelCut: true, arrowWidth: 12, arrowInside: true });
+  expect(await axe(page, "orders-table")).toEqual([]);
 });
 
 test("the card view offers the column only as the sort that is applied to it", async ({ page }) => {

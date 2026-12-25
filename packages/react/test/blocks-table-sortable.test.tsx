@@ -101,11 +101,17 @@ for (const [kind, make] of [
       ]);
     });
 
-    test("with no column to sort by there is no card select and no header button", () => {
-      const cards = render(make(none, [{ field: "id", dir: "asc" }]), "narrow");
+    test("with no column to sort by and no applied sort there is no card select and no header button", () => {
+      const cards = render(make(none, []), "narrow");
       expect(cards).toContain("data-distill-card");
       expect(cards).not.toContain("<select");
       expect(render(make(none, []))).not.toContain("<button");
+    });
+
+    test("with no column to sort by, an applied sort on one of them still shows the card select", () => {
+      const html = render(make(none, [{ field: "id", dir: "asc" }]), "narrow");
+      expect(optionsOf(html)).toEqual(["Default order", "ID (ascending)"]);
+      expect(selectedOf(html)).toEqual(["ID (ascending)"]);
     });
 
     test("a sorted heading shows the direction, hidden from the accessibility tree", () => {
