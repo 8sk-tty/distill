@@ -581,6 +581,51 @@ test("Escape closes only the detail while an edit form is open, then reaches the
   await expect(asked).toHaveCount(0);
 });
 
+// Both listen for the key outside their own elements. After a click in Safari the focus is on the body; here
+// it is put there by hand, so that Chromium takes the same path.
+for (const shadow of ["", "&shadow=1"]) {
+  for (const first of ["the menu", "the detail"] as const) {
+    test(
+      `Escape closes only the detail before the edit menu, ${first} opened first${shadow && ", in a shadow root"}`,
+      { tag: "@cross-browser" },
+      async ({ page }) => {
+        await open(page, `?editable=1${shadow}`);
+        const menu = block(page, "wrong").locator("[data-distill-edit-menu]");
+        const list = block(page, "wrong").locator("[data-distill-edit-menu-list]");
+        const tooltip = badge(page, "remote-wrong").getByRole("tooltip", { includeHidden: true });
+        const hover = async () => {
+          await badge(page, "remote-wrong").getByRole("button").hover();
+          await expect(tooltip).toBeVisible();
+        };
+        const blur = () =>
+          page.evaluate(() => {
+            let active = document.activeElement;
+            while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+            (active as HTMLElement | null)?.blur();
+          });
+        if (first === "the menu") {
+          await menu.click();
+          await blur();
+          await hover();
+        } else {
+          await hover();
+          // By key: the pointer stays on the badge.
+          await menu.press("Enter");
+          await blur();
+        }
+        await expect(list).toBeVisible();
+        await expect(tooltip).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(tooltip).toBeHidden();
+        await settle(page);
+        await expect(list).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(list).toHaveCount(0);
+      },
+    );
+  }
+}
+
 test("shadow root: Escape in a scrolling detail returns the focus to the badge", async ({
   page,
 }) => {

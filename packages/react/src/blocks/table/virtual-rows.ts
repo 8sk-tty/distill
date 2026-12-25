@@ -179,7 +179,7 @@ export function useInnerScrollRows(options: {
     keepPosition,
   } = options;
   const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
-  const { keep } = useKeptPosition(
+  const { keep, retry } = useKeptPosition(
     rowHeight,
     keepPosition
       ? (old, previous) => {
@@ -222,7 +222,19 @@ export function useInnerScrollRows(options: {
     measureElement: measureShownElement,
   });
   keep(virtualizer);
+  useRetryOnResize(scrollerRef, retry);
   return windowOf(virtualizer, scrollMargin);
+}
+
+/** Shown again, nothing else need render: a place kept while `ref` was hidden is written from here. */
+function useRetryOnResize(ref: { current: HTMLElement | null }, retry: () => void): void {
+  useIsoLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(retry);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, retry]);
 }
 
 /** Offset of the first body row inside the host's `scrollElement`. */
@@ -343,14 +355,7 @@ export function useHostScrollRows(options: {
     measureElement: measureShownElement,
   });
   keep(virtualizer);
-  // Shown again, nothing else need render: a place kept while hidden is written from here.
-  useIsoLayoutEffect(() => {
-    const body = bodyRef.current;
-    if (!body || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(retry);
-    observer.observe(body);
-    return () => observer.disconnect();
-  }, [bodyRef, retry]);
+  useRetryOnResize(bodyRef, retry);
   return windowOf(virtualizer, scrollMargin);
 }
 

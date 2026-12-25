@@ -600,6 +600,8 @@ test.describe("the reading position in a host scroll element", () => {
     expect(await page.locator(`${block("each")} table`).count()).toBeLessThan(60);
   });
 
+  // Chromium only, a Safari known limit: a new table renders at the density's row height and again at the
+  // variable's before paint, and WebKit then drops its scroll anchoring correction, so the text jumps.
   test("keeps the text in place while tables mount above it with the variable set", async ({
     page,
   }) => {
@@ -696,6 +698,8 @@ test.describe("the reading position in a host scroll element", () => {
     }
   });
 
+  // Chromium only, a Safari known limit: WebKit itself returns the scroll element to the top when it is
+  // hidden and shown and its content has a `container-type` element.
   for (const by of ["the variable", "the density"] as const) {
     test(`keeps the row when ${by} changes while the scroll element is hidden`, async ({
       page,
@@ -723,6 +727,78 @@ test.describe("the reading position in a host scroll element", () => {
       expect(await firstRow(page, block("orders"))).toBe(before);
     });
   }
+
+  // The place cannot be written while the scroller is hidden, and its drawn size may be the assumed one
+  // already, so that no render follows when it is shown.
+  for (const [name, densities] of [
+    ["stays while hidden", []],
+    ["changes while hidden", ["compact"]],
+    ["changes and changes back while hidden", ["compact", "comfortable"]],
+  ] as const) {
+    test(
+      `keeps the row of the block's own scroller when the density ${name}`,
+      { tag: "@cross-browser" },
+      async ({ page }) => {
+        await openHost(page, documentOf({ sales: inline(2000) }, [table("t", "sales")]), {
+          attach: false,
+        });
+        const scroller = `${block("t")} ${SCROLLER}`;
+        await expect(page.locator(scroller)).toBeVisible();
+        await scrollTo(page, scroller, 1000 * 36 + 10);
+        const before = await topRow(page, scroller, 46);
+        expect(before).toContain("row-01000");
+        const host = page.locator(HOST);
+        await host.evaluate((el) => (el.style.display = "none"));
+        await page.waitForTimeout(200);
+        for (const density of densities) {
+          await update(page, { density });
+          await page.waitForTimeout(200);
+        }
+        await host.evaluate((el) => (el.style.display = ""));
+        await page.waitForTimeout(500);
+        expect(await topRow(page, scroller, 46)).toBe(before);
+      },
+    );
+  }
+
+  test(
+    "shows the cards of the block's own scroller again after the density changed while hidden",
+    { tag: "@cross-browser" },
+    async ({ page }) => {
+      const doc = documentOf({ sales: inline(2000) }, [table("t", "sales", { mobile: "cards" })]);
+      await openHost(page, doc, { attach: false });
+      const cards = `${block("t")} [data-distill-card]`;
+      await expect(page.locator(cards).first()).toBeVisible();
+      /** Cards inside the part of their scroller that is on screen. */
+      const inView = () =>
+        page.locator(cards).evaluateAll((els) => {
+          let box = els[0]!.parentElement!;
+          while (box.scrollHeight <= box.clientHeight) box = box.parentElement!;
+          const { top, bottom } = box.getBoundingClientRect();
+          return els.filter((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.bottom > top && rect.top < bottom;
+          }).length;
+        });
+      await page
+        .locator(cards)
+        .first()
+        .evaluate((el) => {
+          let box = el.parentElement!;
+          while (box.scrollHeight <= box.clientHeight) box = box.parentElement!;
+          box.scrollTop = 20_000;
+        });
+      await page.waitForTimeout(500);
+      const host = page.locator(HOST);
+      await host.evaluate((el) => (el.style.display = "none"));
+      await page.waitForTimeout(200);
+      await update(page, { density: "compact" });
+      await page.waitForTimeout(200);
+      await host.evaluate((el) => (el.style.display = ""));
+      await page.waitForTimeout(500);
+      expect(await inView()).toBeGreaterThan(0);
+    },
+  );
 
   for (const path of ["host scroll element", "block's own scroller"] as const) {
     test(`ends where the list ends when it gets shorter with the new height (${path})`, async ({
