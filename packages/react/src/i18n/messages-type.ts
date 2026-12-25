@@ -257,7 +257,7 @@ export interface Messages {
   valuesTruncated: string;
   /** At the end of a document that lost blocks. `{count}` */
   blocksTruncated: string;
-  /** At the top of a document that lost filters, or some of their datasets. `{count}` */
+  /** At the top of a document that lost filters, their defaults, some of their datasets or conditions of a block. `{count}` */
   filtersDropped: string;
   /** In place of a chart after `maxCharts`. */
   chartLimit: string;

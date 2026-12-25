@@ -200,7 +200,10 @@ export interface ParsedDocument {
   truncated?: {
     /** Blocks dropped after `maxBlocks`. The count stops at 100,000: that many or more. */
     blocks: number;
-    /** Filters dropped, made unusable, or taken off one of their datasets. */
+    /**
+     * Filters dropped, made unusable, taken off one of their datasets or left without their default,
+     * and the entries of a block's `transform.filter` that were removed.
+     */
     filters: number;
     /** Datasets that lost rows at the end (`rows`), or columns or over-long cells (`values`). */
     datasets: { id: string; rows: boolean; values: boolean }[];
@@ -1615,7 +1618,8 @@ function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEn
         `Filter id "${r.data.id}" is reserved: ids starting with "repeat:" are for repeat blocks`,
       );
     }
-    parsed.push({ filter: r.data, path, defaultInvalid: input !== f });
+    const defaultCut = found !== undefined && childOf(found, "defaultValue") !== undefined;
+    parsed.push({ filter: r.data, path, defaultInvalid: input !== f, defaultCut });
   });
   return checkFilters(ctx, parsed, datasets);
 }
@@ -1636,6 +1640,17 @@ interface ParsedFilter {
   path: DiagnosticPath;
   /** The written default was not a `FilterValue` and is already removed. */
   defaultInvalid: boolean;
+  /** A limit removed the written default. */
+  defaultCut: boolean;
+}
+
+/** How many entries of the `transform.filter` of a block the limits removed. */
+function lostConditions(written: unknown, bounded: unknown): number {
+  const count = (raw: unknown) => {
+    const entries = getAt(raw, ["transform", "filter"]);
+    return Array.isArray(entries) ? entries.length : 0;
+  };
+  return count(written) - count(bounded);
 }
 
 /**
@@ -1659,7 +1674,7 @@ function checkFilters(
   for (const { filter } of parsed) counts.set(filter.id, (counts.get(filter.id) ?? 0) + 1);
 
   const out: Filter[] = [];
-  for (const { filter, path, defaultInvalid } of parsed) {
+  for (const { filter, path, defaultInvalid, defaultCut } of parsed) {
     if ((counts.get(filter.id) ?? 0) > 1) {
       report(
         ctx,
@@ -1670,14 +1685,15 @@ function checkFilters(
       continue;
     }
     const { bindings, overLimit } = usableBindings(ctx, filter, path, datasets);
-    // Also when other bindings are left: the dataset it came off is shown unfiltered.
-    if (overLimit) ctx.truncated.filters++;
+    // Also when other bindings are left, or only the default is gone: some data is shown unfiltered.
+    const counted = overLimit || (defaultCut && bindings.length > 0);
+    if (counted) ctx.truncated.filters++;
     // A filter written without bindings is kept; one that lost them all has nothing to filter.
     if (bindings.length === 0 && filter.bindings.length > 0) continue;
     filter.bindings = bindings;
     const most = ctx.limits.maxOptionsPerFilter;
     if (hasMoreChoicesThan(filter, datasets, most)) {
-      if (!overLimit) ctx.truncated.filters++;
+      if (!counted) ctx.truncated.filters++;
       report(
         ctx,
         "filter_options_limit_exceeded",
@@ -2058,6 +2074,9 @@ function walk(
       data.props = p.data;
     }
   }
+
+  // Its rows are shown without the condition.
+  if (found) ctx.truncated.filters += lostConditions(written, raw);
 
   if (type === "repeat") {
     const failed = walkTemplate(ctx, raw, data, path, depth);

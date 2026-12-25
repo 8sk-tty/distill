@@ -19,16 +19,17 @@
   }
 
   /* The filter summary and the `minRenderer` banner are drawn before the slides: together they are one page of their
-     own, without a number. Nothing to break from when there is no slide yet (the notice of an early Ctrl+P). The
-     page has no margin, so they keep the inset themselves (`!important`: the summary's `ds:m-0` is a utility). */
+     own, without a number. A deck without slides can still have the page of the document notices. Nothing to break
+     from when there is neither yet (the notice of an early Ctrl+P). The page has no margin, so they keep the inset
+     themselves (`!important`: the summary's `ds:m-0` is a utility). */
   @media print {
     .ds-root[data-distill-target="print"]
       > :is([data-tone], [data-distill-filter-summary])
-      ~ [data-distill-slides]:has([data-distill-slide]) {
+      ~ [data-distill-slides]:has([data-distill-slide], [data-distill-slide-notices]) {
       break-before: page;
     }
 
-    .ds-root[data-distill-target="print"]:has([data-distill-slide])
+    .ds-root[data-distill-target="print"]:has([data-distill-slide], [data-distill-slide-notices])
       > :is([data-tone], [data-distill-filter-summary]) {
       margin: 2rem 2rem 0 !important;
     }

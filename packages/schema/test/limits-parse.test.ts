@@ -402,6 +402,51 @@ describe("filters", () => {
     expect(wrong.truncated?.filters ?? 0).toBe(0);
   });
 
+  test("a condition a limit removes from a block's transform is counted: its rows are unfiltered", () => {
+    const table = (values: string[]) => ({
+      id: "t",
+      type: "table",
+      dataset: "d",
+      transform: { filter: values.map((value) => ({ field: "region", op: "eq", value })) },
+    });
+    const input = (...blocks: unknown[]) =>
+      grid(blocks, {
+        datasets: {
+          d: {
+            type: "inline",
+            columns: [{ key: "region", type: "string" }],
+            rows: [{ region: "a" }],
+          },
+        },
+      });
+    const lost = (doc: unknown) =>
+      parse(doc, { limits: { maxStringLength: 20 } }).document.truncated?.filters ?? 0;
+    const long = "x".repeat(21);
+    expect(lost(input(table(["a"])))).toBe(0);
+    expect(lost(input(table([long])))).toBe(1);
+    expect(lost(input(table([long, "a", long])))).toBe(2);
+    const template = { ...table([long]), dataset: undefined };
+    const each = { id: "each", type: "repeat", dataset: "d", props: { by: "region", template } };
+    expect(lost(input(each))).toBe(1);
+  });
+
+  test("a filter whose default a limit removes is kept and counted once", () => {
+    const input = fixture("filters");
+    const long = "x".repeat(41);
+    input.filters[1].type = "search";
+    delete input.filters[1].options;
+    input.filters[1].defaultValue = "";
+    expect(parse(input).document.truncated).toBeUndefined();
+    input.filters[1].defaultValue = long;
+    expect(parse(input).document.truncated).toBeUndefined();
+    const { document } = parse(input, { limits: { maxStringLength: 40 } });
+    expect(document.filters.map((f) => [f.id, f.defaultValue])).toEqual([
+      ["f1", undefined],
+      ["f2", undefined],
+    ]);
+    expect(document.truncated).toEqual({ blocks: 0, filters: 1, datasets: [] });
+  });
+
   test("getInitialQueries and the parsed document agree on the filters", () => {
     const columns = [{ key: "region", type: "string" }];
     const input = grid([{ id: "t", type: "table", dataset: "r" }], {

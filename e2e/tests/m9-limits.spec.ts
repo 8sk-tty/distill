@@ -359,3 +359,28 @@ test("slides in print: document notices are on one extra last page", async ({ pa
   const last = squeeze(pdf.at(-1)!.text);
   for (const text of [FILTERS_CUT, BLOCKS_CUT]) expect(last).toContain(squeeze(text));
 });
+
+test("slides in print with no slide: the filter summary keeps its margin and its page", async ({
+  page,
+}) => {
+  const doc = {
+    ...allDoc,
+    filters: [
+      {
+        ...search("kept", "big"),
+        type: "select",
+        options: ["region-1", "region-2"],
+        defaultValue: "region-1",
+      },
+      search("lost", "big"),
+    ],
+    root: { ...allDoc.root, when: [{ filter: "kept", op: "eq", value: "region-2" }] },
+  };
+  const pdf = await printed(page, "direct", doc, ALL_LIMITS, { mode: "slides" });
+  await expect(page.locator(SLIDE)).toHaveCount(0);
+  expect(pdf).toHaveLength(2);
+  expect(squeeze(pdf[0]!.text)).toContain(squeeze("Search kept"));
+  expect(squeeze(pdf[1]!.text)).toContain(squeeze(FILTERS_CUT));
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("[data-distill-filter-summary]")).toHaveCSS("margin-left", "32px");
+});
