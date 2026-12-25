@@ -139,8 +139,12 @@ export function useDatasetNotices(block: object): string[] {
   const { document, messages, formatters } = useRenderContext();
   const repeat = (block as Block).type === "repeat" ? (block as RepeatBlock) : undefined;
   const rows = useFetchedRows(repeat?.dataset ?? "");
-  const ids =
-    repeat && withoutReplicas(document, repeat, rows) ? [repeat.dataset] : datasetsOf(block);
+  // Kept between renders: without written values it reads every row.
+  const own = useMemo(
+    () => repeat !== undefined && withoutReplicas(document, repeat, rows),
+    [document, repeat, rows],
+  );
+  const ids = repeat && own ? [repeat.dataset] : datasetsOf(block);
   const fetched = useUrlCuts(ids);
   const parsed = useMemo(() => parsedCuts(document), [document]);
   return noticeLines(ids, mergedCuts(parsed, fetched), messages, formatters);

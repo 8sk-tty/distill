@@ -777,6 +777,29 @@ describe("a repeat the limits left without replicas", () => {
     });
   }
 
+  test("the fetched rows are not read again when only the frame is drawn again", async () => {
+    let reads = 0;
+    const row = {
+      get region() {
+        reads++;
+        return null;
+      },
+      sales: 1,
+      cost: 1,
+    };
+    const props: DistillRendererProps = {
+      document: doc([repeat], urlDataset),
+      urlHandler: async () => ({ rows: [row] }) as UrlResult,
+      allowedUrls: ALLOWED,
+    };
+    const v = await mount(props);
+    const before = reads;
+    expect(before).toBeGreaterThan(0);
+    await v.render({ ...props, messages: { empty: "NONE" } });
+    expect(v.text()).toContain("NONE");
+    expect(reads).toBe(before);
+  });
+
   test("the slide plan leaves room for it", () => {
     const parsed = schema.parseDocument(doc([repeat], inlineDataset) as never);
     const node = (parsed.root as schema.OkBlockNode).children[0]!;
