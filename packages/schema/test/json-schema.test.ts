@@ -51,6 +51,19 @@ describe("toJSONSchema", () => {
     expect(manifest.exports["./v1.json"]).toBe("./v1.json");
   });
 
+  test("v1.0.0.json ships too, and both are exported under ./schema/", () => {
+    const repoCopy = readFileSync(join(import.meta.dir, "../../../schema/v1.0.0.json"));
+    const packageCopy = readFileSync(join(import.meta.dir, "../v1.0.0.json"));
+    expect(Buffer.compare(packageCopy, repoCopy)).toBe(0);
+    const manifest = JSON.parse(readFileSync(join(import.meta.dir, "../package.json"), "utf8")) as {
+      files: string[];
+      exports: Record<string, unknown>;
+    };
+    expect(manifest.files).toContain("v1.0.0.json");
+    expect(manifest.exports["./schema/v1.json"]).toBe("./v1.json");
+    expect(manifest.exports["./schema/v1.0.0.json"]).toBe("./v1.0.0.json");
+  });
+
   test("x-* is allowed exactly on document, block, dataset and column", () => {
     const hasX = (o: JS) =>
       o.additionalProperties === false && o.patternProperties?.["^x-"] !== undefined;

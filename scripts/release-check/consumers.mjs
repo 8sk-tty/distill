@@ -102,15 +102,16 @@ function nodeConsumer({ workDir, tarballs, logFile }) {
   const result = run("node", ["index.mjs"], { cwd: dir, logFile });
   record(result.status === 0 ? "ok" : "FAIL", label, result.output.trim().split("\n").at(-1));
 
-  // The "./v1.json" subpath goes through the package's `exports` map (the README promises this import).
-  const subpathLabel =
-    "consumer node ESM (packed schema tarball): import @8sk-tty/distill-schema/v1.json through exports";
+  // The JSON Schema subpaths go through the package's `exports` map (the README promises these imports).
+  const subpaths = ["v1.json", "schema/v1.json", "schema/v1.0.0.json"];
+  const subpathLabel = `consumer node ESM (packed schema tarball): import ${subpaths.join(", ")} through exports`;
   writeFileSync(
     join(dir, "subpath.mjs"),
     [
-      `import schema from "${SCHEMA}/v1.json" with { type: "json" };`,
-      `if (typeof schema.$id !== "string" || schema.$schema === undefined) throw new Error("v1.json subpath import failed");`,
-      `console.log("v1.json subpath ok: " + schema.$id);`,
+      ...subpaths.map((path, i) => `import s${i} from "${SCHEMA}/${path}" with { type: "json" };`),
+      `for (const schema of [${subpaths.map((_, i) => `s${i}`).join(", ")}])`,
+      `  if (typeof schema.$id !== "string" || schema.$schema === undefined) throw new Error("JSON Schema subpath import failed");`,
+      `console.log("JSON Schema subpaths ok: " + s0.$id);`,
       "",
     ].join("\n"),
   );
