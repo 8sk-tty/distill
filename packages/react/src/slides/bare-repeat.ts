@@ -20,6 +20,7 @@ export function isBareRepeat(
       node.block,
       internals.resolverKeys,
       internals.cursorResolverKeys,
+      internals.rowsResolverKeys,
     ) !== undefined ||
     datasetUnavailable({ document, block: node.block, access, messages }) !== undefined
   );

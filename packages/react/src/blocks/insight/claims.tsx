@@ -1,6 +1,6 @@
 /**
  * The claims of an insight in the Renderer (m6.md 3.3). `checkClaims` of the schema package does the
- * comparison; this module only gives it the rows a `url` dataset got from another block's fetch,
+ * comparison; this module only gives it the rows a `url` or `paging: "none"` dataset got from another block's fetch,
  * sends the diagnostics the parser could not, and draws the badge (`showClaimWarnings`, screen only),
  * for which the block keeps room (`claimRoom`, styles/index.css: on wide screens and slides at the end of
  * the first line, a header from the `blockHeader` slot keeping it as a column; on narrow and medium screens a
@@ -9,6 +9,7 @@
  * Only an insight that is drawn is checked here: the parser already covers the inline claims of the
  * whole document.
  */
+import { holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import {
   checkClaims,
   type BlockNode,
@@ -56,7 +57,8 @@ function urlDatasets(document: ParsedDocument, claims: readonly Claim[]): string
   const ids = new Set(claims.map((claim) => claim.dataset));
   return [...ids].filter((id) => {
     const entry = Object.hasOwn(document.datasets, id) ? document.datasets[id] : undefined;
-    return entry?.status === "ok" && entry.dataset.type === "url";
+    if (entry?.status !== "ok") return false;
+    return entry.dataset.type !== "inline" && holdsAllRows(entry.dataset);
   });
 }
 
@@ -142,7 +144,7 @@ function describe(
   rows: Rows,
 ): Mismatch | null {
   const entry = document.datasets[claim.dataset];
-  if (entry?.status !== "ok" || entry.dataset.type === "ref") return null;
+  if (entry?.status !== "ok" || !holdsAllRows(entry.dataset)) return null;
   const { dataset } = entry;
   const all = dataset.type === "inline" ? dataset.rows : rows[claim.dataset];
   const where = Object.entries(claim.where);
@@ -418,7 +420,7 @@ function Checked({
 /**
  * What the block's wrapper needs so that it keeps room for the badge (styles/index.css).
  * The room is there for every insight whose claims are shown as compared, whatever the result: a `url`
- * claim is compared after the slides have measured the block. On slides `onBlockEdit` alone asks for the
+ * or `paging: "none"` claim is compared after the slides have measured the block. On slides `onBlockEdit` alone asks for the
  * room beside the edit buttons: the measuring stage is never `editable` (slides/measure.tsx), and it must
  * measure the room the slide draws.
  */

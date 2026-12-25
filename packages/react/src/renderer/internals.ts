@@ -32,6 +32,8 @@ export interface RendererInternals {
 
   /** Names of the `cursorResolvers` the host gave (by name, not identity), like `resolverKeys`. */
   cursorResolverKeys: ReadonlySet<string>;
+  /** Names of the `rowsResolvers` the host gave (rc.2), like `resolverKeys`. */
+  rowsResolverKeys: ReadonlySet<string>;
   /**
    * The theme inputs, so the print copy can call `resolveRootTheme({ ...themeInput, target: "print" })`
    * itself. `palette` is compared by value.

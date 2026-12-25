@@ -625,14 +625,13 @@ describe("resolvers: a cursor dataset uses cursorResolvers only", () => {
       datasets: { audit: cursorEntry(), orders: refEntry("orders") },
     } as never;
     const block = (dataset: string) => ({ id: "b", type: "table", dataset }) as never;
-    expect(detectMissingResolver(document, block("audit"), new Set(["audit"]))).toBeDefined();
-    expect(
-      detectMissingResolver(document, block("audit"), new Set(), new Set(["audit"])),
-    ).toBeUndefined();
-    expect(
-      detectMissingResolver(document, block("orders"), new Set(), new Set(["orders"])),
-    ).toBeDefined();
-    expect(detectMissingResolver(document, block("orders"), new Set(["orders"]))).toBeUndefined();
+    const none = new Set<string>();
+    const audit = new Set(["audit"]);
+    const orders = new Set(["orders"]);
+    expect(detectMissingResolver(document, block("audit"), audit, none, audit)).toBeDefined();
+    expect(detectMissingResolver(document, block("audit"), none, audit, none)).toBeUndefined();
+    expect(detectMissingResolver(document, block("orders"), none, orders, orders)).toBeDefined();
+    expect(detectMissingResolver(document, block("orders"), orders, none, none)).toBeUndefined();
   });
 
   test("consumerKey tells a cursor request from a page one", () => {

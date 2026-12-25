@@ -77,6 +77,7 @@ function ThumbnailEnvironment({ children }: { children: ReactNode }): ReactNode 
       ...internals,
       resolverKeys: NONE,
       cursorResolverKeys: NONE,
+      rowsResolverKeys: NONE,
       claimRenderEvent: () => false,
     }),
     [internals],

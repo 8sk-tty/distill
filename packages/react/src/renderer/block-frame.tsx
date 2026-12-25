@@ -185,6 +185,7 @@ function CheckedFrame({ node, width }: { node: OkBlockNode; width: SpanWidth }) 
     b,
     internals.resolverKeys,
     internals.cursorResolverKeys,
+    internals.rowsResolverKeys,
   );
   if (missing) {
     // A thumbnail takes the resolvers away on purpose: nothing failed, so no `blockError`.

@@ -1,7 +1,7 @@
 /** R1 helpers: identities that must not leak into parsing, fetching or readiness (React-free). */
 import type { ChartAdapter } from "../blocks/chart/adapter.ts";
 import { adaptersKey } from "../blocks/chart/registry.ts";
-import type { CursorResolver, Resolver, DistillState } from "../types.ts";
+import type { CursorResolver, Resolver, RowsResolver, DistillState } from "../types.ts";
 import { stableStringify } from "./state.ts";
 
 /** Keeps the previous array while its elements are the same. */
@@ -56,10 +56,10 @@ export function stableValue<T>(prev: T | undefined, next: T): T {
 
 /**
  * Which resolvers exist, by name (not by identity). Only values that are functions count.
- * Used for `resolvers` and for `cursorResolvers`.
+ * Used for `resolvers`, `cursorResolvers` and `rowsResolvers`.
  */
 export function resolverKeyString(
-  resolvers: Record<string, Resolver | CursorResolver> | undefined,
+  resolvers: Record<string, Resolver | CursorResolver | RowsResolver> | undefined,
 ): string {
   return Object.entries(resolvers ?? {})
     .filter(([, fn]) => typeof fn === "function")
