@@ -10,6 +10,13 @@ export const MARKDOWN_MAX_CODE_POINTS = 20_000;
 const MAX_LINE_MARKERS = 100;
 /** The deepest node of a parsed tree that is still drawn, in levels below the root. */
 export const MARKDOWN_MAX_DEPTH = 100;
+/**
+ * The most table cells drawn, over all tables of a text and with the header. A cell that is written
+ * takes two characters, so only tables with missing cells come near it.
+ */
+const MAX_TABLE_CELLS = 10_000;
+/** The most characters of addresses drawn for references: the longest definition times their number. */
+const MAX_REFERENCED_CHARACTERS = 1_000_000;
 
 /** `text` up to its first `MARKDOWN_MAX_CODE_POINTS` code points. Reads no further than that. */
 export function withinLength(text: string): string {
@@ -20,19 +27,41 @@ export function withinLength(text: string): string {
   return text.slice(0, end);
 }
 
+interface TreeNode {
+  type?: string;
+  children?: readonly TreeNode[];
+  /** The columns of a table. */
+  align?: readonly unknown[] | null;
+  /** The address and title of a definition. */
+  url?: string;
+  title?: string | null;
+}
+
 /**
- * A remark plugin that throws on a tree deeper than `MARKDOWN_MAX_DEPTH`. It walks without
- * recursion, and counts the parsed tree (the characters of the source say nothing about nesting).
+ * A remark plugin that throws on a tree deeper than `MARKDOWN_MAX_DEPTH`, or one that draws far more
+ * than its source holds: a table gives each row a cell per column, however few it wrote, and each
+ * reference repeats the address of its definition. It walks without recursion, and counts the
+ * parsed tree (the characters of the source say nothing about nesting).
  */
-export function remarkDepthLimit() {
+export function remarkTreeLimits() {
   return (tree: unknown): void => {
-    const stack: [node: unknown, depth: number][] = [[tree, 0]];
+    let cells = 0;
+    let references = 0;
+    let longest = 0;
+    const stack: [node: TreeNode, depth: number][] = [[tree as TreeNode, 0]];
     for (let entry = stack.pop(); entry; entry = stack.pop()) {
       const [node, depth] = entry;
       if (depth > MARKDOWN_MAX_DEPTH) throw new RangeError("markdown: nested too deeply");
-      for (const child of (node as { children?: readonly unknown[] }).children ?? [])
-        stack.push([child, depth + 1]);
+      const children = node.children ?? [];
+      if (node.type === "table") cells += (node.align?.length ?? 0) * children.length;
+      else if (node.type === "linkReference" || node.type === "imageReference") references += 1;
+      else if (node.type === "definition")
+        longest = Math.max(longest, (node.url?.length ?? 0) + (node.title?.length ?? 0));
+      for (const child of children) stack.push([child, depth + 1]);
     }
+    if (cells > MAX_TABLE_CELLS) throw new RangeError("markdown: too many table cells");
+    if (references * longest > MAX_REFERENCED_CHARACTERS)
+      throw new RangeError("markdown: too much text behind its references");
   };
 }
 

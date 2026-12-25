@@ -14,6 +14,12 @@ import { FakeElement, installFakeDom, type FakeDom } from "./fake-dom.ts";
 const fill = (unit: string, length: number) =>
   unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
 const quotes = (n: number) => `${"> ".repeat(n)}deep`;
+/** A table of `cols` columns whose `rows` body rows have one cell each. The parser fills the rest. */
+const table = (cols: number, rows: number) =>
+  `${"a|".repeat(cols)}\n${"-|".repeat(cols)}\n${"a\n".repeat(rows)}`;
+/** `count` links to one address of `size` characters. */
+const references = (size: number, count: number) =>
+  `[a]: ${"https://a.b/".padEnd(size, "z")}\n\n${"[a] ".repeat(count)}`;
 
 /** Every input is drawn as plain text: over the length limit, nested too deep, or breaking the parser. */
 const PLAIN: [name: string, source: string][] = [
@@ -21,6 +27,8 @@ const PLAIN: [name: string, source: string][] = [
   ["depth 101", quotes(99)],
   ["`> ` x 10,000", "> ".repeat(10_000)],
   ["`- ` x 1,500", `${"- ".repeat(1_500)}deep`],
+  ["two tables of 100 x 51 cells", `${table(100, 50)}\n${table(100, 50)}`],
+  ["an address of 1,001 characters linked 1,000 times", references(1_001, 1_000)],
   ["`*a_ ` to 100,000", fill("*a_ ", 100_000)],
   ["`**a` to 100,000", fill("**a", 100_000)],
   ["`~~a` to 100,000", fill("~~a", 100_000)],
@@ -56,6 +64,11 @@ describe("MarkdownContent limits (SSR)", () => {
   test("depth 100 is still formatted", () => {
     expect(ssr(quotes(98))).toContain("<blockquote");
     expect(ssr(quotes(99))).not.toContain("<blockquote");
+  });
+
+  test("10,000 table cells and 1,000,000 characters of repeated addresses are still formatted", () => {
+    expect(ssr(table(100, 99))).toContain("<table");
+    expect(ssr(references(1_000, 1_000))).toContain("<a ");
   });
 
   test.each(["block", "headingsAsParagraph", "headingsAsBold", "inlineOnly"] as const)(

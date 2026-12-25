@@ -8,7 +8,7 @@ import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { isAllowedHref, isWebHref } from "./href.ts";
 import { BlockSourceContext, SettledEmpty } from "../../ui/block-slots.tsx";
 import { useBlockDiagnostic } from "../diagnostic-path.ts";
-import { MARKDOWN_MAX_CODE_POINTS, remarkDepthLimit, tooHeavyToParse } from "./limits.ts";
+import { MARKDOWN_MAX_CODE_POINTS, remarkTreeLimits, tooHeavyToParse } from "./limits.ts";
 
 interface MarkdownProps {
   content: string;
@@ -244,13 +244,13 @@ const COMPONENTS: Record<"screen" | "print", Record<MarkdownVariant, Components>
   },
 };
 
-const REMARK_PLUGINS = [remarkGfm, remarkDepthLimit];
+const REMARK_PLUGINS = [remarkGfm, remarkTreeLimits];
 
 /** `urlTransform` runs before `components`; both apply the same allow-list. */
 const urlTransform = (url: string): string => (isAllowedHref(url) ? url.trim() : "");
 
 /**
- * The drawn markdown, or nothing when the source is too heavy to parse, too deeply nested or cannot be parsed
+ * The drawn markdown, or nothing when the source is too heavy to parse, its tree is over a limit or it cannot be parsed
  * (m9.md 3.5). `ReactMarkdown` has no hooks and is called as a function, so that what it throws is
  * caught here: an error boundary would not catch it in SSR.
  */
@@ -306,7 +306,7 @@ export function MarkdownContent({
       code: "markdown_too_complex",
       // One field for every text of the block, so a block is reported once.
       field: ["props"],
-      message: `This text is over ${MARKDOWN_MAX_CODE_POINTS} characters, nested too deeply (in a line or as a whole) or cannot be parsed, so it is shown without formatting.`,
+      message: `This text is over ${MARKDOWN_MAX_CODE_POINTS} characters, nested too deeply (in a line or as a whole), has too many table cells or links to long addresses, or cannot be parsed, so it is shown without formatting.`,
     });
   }, [plain, blockId, report]);
   if (formatted !== undefined) return formatted;
