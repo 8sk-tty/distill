@@ -158,6 +158,7 @@ const EXPECTED: readonly string[] = [
   String.raw`react/src/blocks/table/csv.ts /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20\uFE66\uFE62\uFE63\uFE6B\u2212]/`,
   String.raw`react/src/blocks/table/csv.ts /^[\p{Default_Ignorable_Code_Point}\s.\u2800]*$/u`,
   String.raw`react/src/blocks/table/csv.ts /^[\s.]+/`,
+  String.raw`react/src/blocks/table/fit-columns.ts /[ \u2009]+/`,
   String.raw`react/src/blocks/table/row-height.tsx /^\d+(\.\d+)?px$/`,
   String.raw`react/src/data/url-allowlist.ts /%2f|%5c/i`,
   String.raw`react/src/data/url-allowlist.ts /[\t\n\r]/g`,

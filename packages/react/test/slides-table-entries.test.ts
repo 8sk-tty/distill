@@ -38,6 +38,11 @@ describe("slideTableFacts", () => {
       showSubtotals: false,
     });
     const data = { omitted: 4, complete: true };
-    expect(slideTableFacts(entries, data, true)).toEqual({ rows: 5, omitted: 4, filtered: true });
+    expect(slideTableFacts(entries, data, true)).toEqual({
+      rows: 5,
+      omitted: 4,
+      filtered: true,
+      headings: [0, 3],
+    });
   });
 });

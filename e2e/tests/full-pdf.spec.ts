@@ -45,19 +45,28 @@ const UNREADABLE = /\p{Script=Arabic}/u;
 
 /**
  * Declared cuts, by the README: what may be missing on paper. Everything else of these documents is still required.
- * - Slides: a block, or one row of repeat copies, that is taller than a slide is cut at its edge
- *   (README, slides "分け方"; m4.md 3.1). The first text of each such block must still print.
+ * - Slides: a block that is taller than a slide is cut at its edge (README, slides "分け方"; m4.md 3.1). The first
+ *   text of each such block must still print.
  */
 const CUT_ON_SLIDES: Record<string, RegExp> = {
   "clean/m4-slides": /^markdown#sl-long$/,
   "clean/section-print-many": /^markdown#long-notes$/,
-  "clean/m6-repeat-ref": /^table#by-plan\[/,
 };
 /**
- * - A table of 9 or more columns ends its cells in "…" on A4, Ctrl+P included, and slides keep the ellipsis (README
- *   known limit 23): a text of such a table may print as its beginning and "…".
+ * Slides draw only the rows of a replica table that fit, then one line with the number of the others (README, slides
+ * "分け方"; m6.md 3.2). How many fit is not in the document, so each such table is held to the relation: its header, its
+ * first rows, then a line that counts all the rest.
  */
-const CUT_CELLS: Record<string, RegExp> = { "clean/table-features": /^table#frozen / };
+const ROWS_LEFT_OUT: Record<string, RegExp> = { "clean/m6-repeat-ref": /^table#by-plan\[/ };
+/** A line of left-out rows, after `squashText` (the count before "morerows" runs into the cell before it). */
+const LEFT_OUT_LINE = /morerows|他[\d,]+件/g;
+/**
+ * - A slide table keeps one line per row, so the long notes of the ten columns end in "…" there (README known limit
+ *   23). A4 prints them whole.
+ */
+const CUT_ON_SLIDE_CELLS: Record<string, { table: RegExp; column: string }> = {
+  "clean/table-features": { table: /^table#frozen /, column: "note" },
+};
 /**
  * Not printed on slides although the document asks for it: a product defect, open (see docs/release-check.md).
  * - The slide table does not draw `rowDetail.print: "expanded"`.
@@ -82,12 +91,12 @@ const isBlank = (page: PdfPage, marginBox: boolean, slides: boolean): boolean =>
 
 const literal = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The pattern of the cells of one row; a cell of a table with cut cells may end in "…" ("..." after NFKC). */
-function rowSource(cells: string[], cut: boolean): string {
+/** The pattern of the cells of one row; the cell at `cut` may end in "…" ("..." after NFKC). */
+function rowSource(cells: string[], cut: number): string {
   return cells
-    .map((c) => {
+    .map((c, i) => {
       const cell = squashText(c);
-      if (!cut || cell.length < 3) return literal(cell);
+      if (i !== cut || cell.length < 3) return literal(cell);
       const beginnings = [];
       for (let n = cell.length - 1; n >= 2; n--) beginnings.push(literal(`${cell.slice(0, n)}...`));
       return `(?:${[literal(cell), ...beginnings].join("|")})`;
@@ -103,7 +112,7 @@ function rowSource(cells: string[], cut: boolean): string {
  * keeps a wrapped cell whole; it has no lines, so no headings).
  */
 function orderViolations(
-  sequences: { from: string; cells: string[]; cut: boolean }[],
+  sequences: { from: string; cells: string[]; cut: number }[],
   pages: PdfPage[],
   marginBox: boolean,
 ): string[] {
@@ -156,10 +165,63 @@ function orderViolations(
   return out;
 }
 
+/**
+ * Holds each table of `tables` to its drawn rows and left-out line, in paint order (which keeps the copies apart), and
+ * returns what else must be on paper: the document without the rows that the line counts. A table that fails keeps all
+ * its rows.
+ */
+function withoutLeftOutRows(expected: Expected, tables: RegExp, paint: string) {
+  const violations: string[] = [];
+  const blocks = [...new Set(expected.sequences.map((s) => s.from.split(" ")[0]!))].filter((b) =>
+    tables.test(b),
+  );
+  const lines = paint.match(LEFT_OUT_LINE)?.length ?? 0;
+  if (lines !== blocks.length)
+    violations.push(`${lines} lines of left-out rows for ${blocks.length} tables`);
+  const drawn = new Map<string, number>();
+  let from = 0;
+  for (const block of blocks) {
+    const rows = expected.sequences.filter((s) => s.from.startsWith(`${block} row `));
+    let text = squashText(
+      expected.texts
+        .filter((t) => t.from === `${block} header`)
+        .map((t) => t.text)
+        .join(""),
+    );
+    for (let kept = 1; kept < rows.length && !drawn.has(block); kept++) {
+      text += squashText(rows[kept - 1]!.cells.join(""));
+      const left = (rows.length - kept).toLocaleString("en-US");
+      for (const line of [`${left} more rows`, `他 ${left} 件`]) {
+        const whole = text + squashText(line);
+        const at = paint.indexOf(whole, from);
+        if (at < 0) continue;
+        drawn.set(block, kept);
+        from = at + whole.length;
+      }
+    }
+    if (!drawn.has(block))
+      violations.push(
+        `${block}: no header, first rows and a line counting the rest of its ${rows.length} rows`,
+      );
+  }
+  const printed = (entry: { from: string }) => {
+    const [block, word, n] = entry.from.split(" ");
+    return word !== "row" || Number(n) <= (drawn.get(block!) ?? Number.POSITIVE_INFINITY);
+  };
+  return {
+    violations,
+    expected: {
+      ...expected,
+      texts: expected.texts.filter(printed),
+      sequences: expected.sequences.filter(printed),
+    },
+  };
+}
+
 function contentViolations(
   sample: string,
   printed: PrintedSample,
-  expected: Expected,
+  document: Expected,
   path: PrintPath,
   slides: boolean,
 ) {
@@ -170,9 +232,22 @@ function contentViolations(
     printed.pages.flatMap((p) => bodyRows(p, marginBox).map((r) => r.text)).join(""),
   );
   const has = (text: string) => all.includes(squashText(text)) || rows.includes(squashText(text));
-  const out: string[] = [];
+  const leftOut = slides ? ROWS_LEFT_OUT[sample] : undefined;
+  const { expected, violations } = leftOut
+    ? withoutLeftOutRows(document, leftOut, all)
+    : { expected: document, violations: [] };
+  const out: string[] = [...violations];
   const cutOnSlide = (from: string) => slides && CUT_ON_SLIDES[sample]?.test(from) === true;
-  const cutCells = (from: string) => CUT_CELLS[sample]?.test(from) === true;
+  const cutCells = slides ? CUT_ON_SLIDE_CELLS[sample] : undefined;
+  const cutText = (from: string) =>
+    cutCells?.table.test(from) === true && from.endsWith(`, ${cutCells.column}`);
+  /** Which cell of a row of `from` may be cut; -1 for none. */
+  const cutAt = (from: string) => {
+    if (!cutCells?.table.test(from) || !/ row \d+ of \d+$/.test(from)) return -1;
+    const first = `${from.split(" ")[0]} row 1 of `;
+    const keys = expected.texts.filter((t) => t.from.startsWith(first));
+    return keys.findIndex((t) => t.from.endsWith(`, ${cutCells.column}`));
+  };
   const missingOnSlide = (from: string) => slides && MISSING_ON_SLIDES[sample]?.test(from) === true;
   /** A beginning of at least two characters, then the ellipsis ("..." after NFKC). */
   const ellipsised = (text: string) => {
@@ -190,14 +265,14 @@ function contentViolations(
       !UNREADABLE.test(t.text) &&
       !(cutOnSlide(t.from) && firstOf.get(blockOf(t.from)) !== t) &&
       !has(t.text) &&
-      !(cutCells(t.from) && ellipsised(t.text)),
+      !(cutText(t.from) && ellipsised(t.text)),
   );
   for (const t of missing.slice(0, 15)) out.push(`missing ${t.from}: "${t.text}"`);
   if (missing.length > 15) out.push(`... and ${missing.length - 15} more missing texts`);
   for (const t of expected.forbidden)
     if (has(t.text)) out.push(`hidden text printed ${t.from}: "${t.text}"`);
 
-  // Rows and numbers, counted (see the top of this file). A cell of a table with cut cells may end in "…".
+  // Rows and numbers, counted (see the top of this file). A declared cut cell may end in "…".
   const firstRow = new Map<string, Expected["sequences"][number]>();
   for (const s of expected.sequences)
     if (!firstRow.has(blockOf(s.from))) firstRow.set(blockOf(s.from), s);
@@ -208,7 +283,7 @@ function contentViolations(
         !missingOnSlide(s.from) &&
         !(cutOnSlide(s.from) && firstRow.get(blockOf(s.from)) !== s),
     )
-    .map((s) => ({ ...s, full: squashText(s.cells.join("")), cut: cutCells(s.from) }));
+    .map((s) => ({ ...s, full: squashText(s.cells.join("")), cut: cutAt(s.from) }));
   out.push(...orderViolations(sequences, printed.pages, marginBox));
 
   const short: string[] = [];
@@ -218,7 +293,9 @@ function contentViolations(
     if (counted.has(source)) continue;
     counted.add(source);
     const pattern = new RegExp(source, "g");
-    const want = sequences.filter((o) => (s.cut || !o.cut) && o.full.search(pattern) >= 0).length;
+    const want = sequences.filter(
+      (o) => (s.cut >= 0 || o.cut < 0) && o.full.search(pattern) >= 0,
+    ).length;
     const found = Math.max(all.match(pattern)?.length ?? 0, rows.match(pattern)?.length ?? 0);
     if (found < want)
       short.push(`${s.from}: "${s.cells.join(" | ")}" is printed ${found} of ${want} times`);
@@ -252,8 +329,7 @@ function contentViolations(
       if (
         on.length === 1 &&
         !texts[on[0]!]!.includes(squashText(table.head)) &&
-        !cutOnSlide(table.from) &&
-        !cutCells(table.from)
+        !cutOnSlide(table.from)
       ) {
         out.push(
           `${table.from}: page ${on[0]! + 1} has row "${cell}" but no header "${table.head}"`,

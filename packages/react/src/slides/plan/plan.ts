@@ -173,11 +173,13 @@ export function planSlides(input: PlanInput): SlidePlan {
   const { document } = input;
   const selection = input.selection ?? {};
   const replicaHeights = new Map<string, number>();
+  const replicaRows = new Map<string, number>();
   const ctx = {
     ...input,
     datasets: document.datasets,
     ids: documentBlockIds(document.root),
     replicaHeights,
+    replicaRows,
   };
   const root = shownTree(document.root, input.values);
   if (root === undefined) return { slides: [], diagnostics: [] };
@@ -222,6 +224,7 @@ export function planSlides(input: PlanInput): SlidePlan {
     slides,
     diagnostics: [...diagnostics, ...clipped.values()],
     ...(replicaHeights.size > 0 ? { replicaHeights } : {}),
+    ...(replicaRows.size > 0 ? { replicaRows } : {}),
   };
 }
 

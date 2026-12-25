@@ -13,6 +13,7 @@ import {
 } from "./constants.ts";
 import { TONE_CLASS, type CompiledFormats } from "./conditional.ts";
 import { ariaSortFor, frozenColumnCount } from "./logic.ts";
+import type { ColumnFit } from "./fit-columns.ts";
 import { sparklineOf } from "./sparkline/column.ts";
 import { SparklineFigure } from "./sparkline/figure.tsx";
 import { SPARKLINE_WIDTH } from "./sparkline/scale.ts";
@@ -95,9 +96,9 @@ export function CellText({ column, text }: { column: Column; text: string }) {
 }
 
 /** A column with a fixed width: the figure and the cell's side padding. */
-const SPARKLINE_CELL_PX = SPARKLINE_WIDTH + 24;
+export const SPARKLINE_CELL_PX = SPARKLINE_WIDTH + 24;
 /** The narrowest data column that still shows some text. */
-const MIN_DATA_COLUMN_PX = 48;
+export const MIN_DATA_COLUMN_PX = 48;
 
 /** Whether fixed sparkline columns would squeeze the data columns too far in a table this wide. */
 export function sparklineColumnsCrowded(
@@ -110,9 +111,9 @@ export function sparklineColumnsCrowded(
 }
 
 /** Four full-width characters at 14 px: with less room for its text a wrapped column is a tall strip. */
-const MIN_WRAP_TEXT_PX = 56;
+export const MIN_WRAP_TEXT_PX = 56;
 /** Both sides of a cell (`ds:px-3`). */
-const CELL_PADDING_PX = 24;
+export const CELL_PADDING_PX = 24;
 
 /**
  * Whether the text columns of a print table this wide are wide enough to wrap. The columns split what the
@@ -126,7 +127,7 @@ export function textColumnsCanWrap(
 }
 
 /** The width of one of those columns, px; `Infinity` when every column is a fixed one. */
-function textColumnWidth(columns: readonly Column[], availableWidth: number): number {
+export function textColumnWidth(columns: readonly Column[], availableWidth: number): number {
   const fixed = sparklineColumnsCrowded(columns, availableWidth)
     ? 0
     : columns.filter(sparklineOf).length;
@@ -145,10 +146,21 @@ const HEADER_LINES = 6;
  * 14px for a full-width character, 8px for a half-width one, and one line spare for how words break.
  */
 function headerMayBeCut(label: string, columnWidth: number): boolean {
+  return columnWidth < wrappedHeaderWidthPx(label);
+}
+
+/** The narrowest column that keeps a wrapped header label whole, px, by that estimate. */
+export function wrappedHeaderWidthPx(label: string): number {
   let width = 0;
   for (const char of label) width += char.codePointAt(0)! < 0x2e80 ? 8 : 14;
-  return width > (HEADER_LINES - 1) * (columnWidth - CELL_PADDING_PX);
+  return width / (HEADER_LINES - 1) + CELL_PADDING_PX;
 }
+
+/** The class of a print or slide table; a tight one (`fitColumns`) has 12 px text and narrow cells. */
+export const tableClass = (tight: boolean | undefined): string =>
+  tight
+    ? `${TABLE_CLASS.replace("ds:text-sm", "ds:text-xs")} ds:[&_td]:px-1 ds:[&_th]:px-1`
+    : TABLE_CLASS;
 
 /**
  * Without sort buttons (print) the columns split the width equally, which would shrink a sparkline: its
@@ -159,10 +171,21 @@ function headerMayBeCut(label: string, columnWidth: number): boolean {
 export function SparklineColgroup({
   columns,
   availableWidth,
+  fit,
 }: {
   columns: readonly Column[];
   availableWidth?: number | undefined;
+  /** The widths of a table whose numbers or dates equal widths would cut (`fitColumns`). */
+  fit?: ColumnFit | undefined;
 }) {
+  if (fit)
+    return (
+      <colgroup>
+        {columns.map((column, index) => (
+          <col key={column.key} style={{ width: fit.cols[index] }} />
+        ))}
+      </colgroup>
+    );
   if (!columns.some(sparklineOf) || sparklineColumnsCrowded(columns, availableWidth)) return null;
   return (
     <colgroup>
@@ -217,6 +240,8 @@ export interface TableElementProps {
   unsplittable?: boolean;
   /** Print only: the width the table gets, px (`SparklineColgroup`). */
   availableWidth?: number | undefined;
+  /** Print and slides: column widths that keep numbers and dates whole. */
+  fit?: ColumnFit | undefined;
   /** A4 print only, not slides: headers wrap, up to `HEADER_LINES` lines. */
   wrap?: boolean;
   children: ReactNode;
@@ -233,6 +258,7 @@ export function TableElement({
   unsplittable = false,
   availableWidth,
   wrap = false,
+  fit,
   children,
 }: TableElementProps) {
   const style: CSSProperties = onSort
@@ -245,7 +271,7 @@ export function TableElement({
       // Print: the body is one unit that cannot split (the header row and that unit are all there is), so the print
       // CSS keeps the whole card on one page (`styles/print/base.css`); only the table block sets it.
       data-distill-unsplittable={unsplittable ? "" : undefined}
-      className={TABLE_CLASS}
+      className={tableClass(fit?.tight)}
       style={style}
       aria-rowcount={rowCount === undefined ? undefined : rowCount + 1}
     >
@@ -256,7 +282,7 @@ export function TableElement({
           ))}
         </colgroup>
       ) : (
-        <SparklineColgroup columns={columns} availableWidth={availableWidth} />
+        <SparklineColgroup columns={columns} availableWidth={availableWidth} fit={fit} />
       )}
       <thead className="ds:table-header-group">
         <tr
@@ -297,7 +323,8 @@ export function TableElement({
                   (wrap &&
                     !headerMayBeCut(
                       label,
-                      textColumnWidth(columns, availableWidth ?? CONTENT_WIDTH_PX),
+                      fit?.widths[index] ??
+                        textColumnWidth(columns, availableWidth ?? CONTENT_WIDTH_PX),
                     ))
                     ? undefined
                     : label
