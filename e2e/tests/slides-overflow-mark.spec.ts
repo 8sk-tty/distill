@@ -1,0 +1,142 @@
+// Rows that do not fit a slide are laid out again, and what is still cut is marked wherever the slide is shown: the
+// edit screen, while presenting and in print (m10-rc2.md §4). The sample has one section for each line of §4.4.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { parsePdf } from "../fixtures/pdf.ts";
+import { e2eUrl, SAMPLES_DIR } from "../fixtures/samples.ts";
+
+const SAMPLE = "edge/slides-overflow";
+const DOC_PATH = "/e2e-fixtures/slides-overflow.json";
+const SLIDE = "[data-distill-slide]";
+const MARK = "[data-distill-slide-overflow]";
+const READY = '[data-distill-ready="true"]';
+const TEXT = "このスライドに入りきらない内容があります";
+/** The sections with something no layout can fit, each on one slide. */
+const CUT = ["1 行分も入らない repeat", "高い文章", "表紙の高い文章"];
+
+interface Win {
+  __distillParent: { setState(s: object): void; startPresenting(): void };
+}
+
+async function open(page: Page, options: Record<string, string>) {
+  await page.goto(e2eUrl(SAMPLE, { mode: "slides", ...options }));
+  await expect(page.locator(READY).first()).toBeAttached({ timeout: 30_000 });
+}
+
+/** What each slide of the print tree shows. Lengths are in the slide's own pixels. */
+const slides = (page: Page) =>
+  page.locator(SLIDE).evaluateAll((all) =>
+    all.map((slide) => {
+      const box = slide.getBoundingClientRect();
+      const scale = box.height / 720;
+      const y = (n: number) => (n - box.top) / scale;
+      const mark = slide.querySelector("[data-distill-slide-overflow]");
+      const item = slide.querySelector("[data-distill-slide-item]");
+      const content = (item?.parentElement ?? slide).getBoundingClientRect();
+      const lowest = [...slide.querySelectorAll("[data-distill-slide-item]")].map((i) =>
+        y(i.getBoundingClientRect().bottom),
+      );
+      return {
+        title: slide.getAttribute("data-distill-slide-title")!,
+        marked: mark !== null,
+        hidden: Boolean(mark?.closest("[aria-hidden]")),
+        markTop: mark ? y(mark.getBoundingClientRect().top) : undefined,
+        markBottom: mark ? y(mark.getBoundingClientRect().bottom) : undefined,
+        contentBottom: y(content.bottom),
+        lowest: Math.max(0, ...lowest),
+        rows: [...slide.querySelectorAll("[data-distill-table] tbody tr")].map(
+          (r) => r.querySelector("td, th")?.textContent ?? "",
+        ),
+        text: slide.textContent ?? "",
+      };
+    }),
+  );
+
+/** Whether a slide title (`1 name（続き 2/3）`) is that of the section. */
+const of = (title: string, section: string) =>
+  title.replace(/（.*）$/, "").replace(/^[0-9]+ /, "") === section;
+
+test("every row is on some slide, and only what cannot fit is marked", async ({ page }) => {
+  await open(page, { target: "print" });
+  await expect(page.locator(MARK).first()).toBeVisible();
+  const all = await slides(page);
+  for (const section of ["横並びの表", "横並びの stack", "切り替えの中の表"]) {
+    const rows = all.filter((s) => of(s.title, section)).flatMap((s) => s.rows);
+    expect(
+      rows.filter((r) => r.startsWith("品目")),
+      section,
+    ).toHaveLength(30);
+  }
+  expect(
+    all.filter((s) => s.marked).map((s) => CUT.find((section) => of(s.title, section))),
+  ).toEqual(CUT);
+  // Nothing runs off an unmarked slide.
+  for (const slide of all.filter((s) => !s.marked))
+    expect(slide.lowest, slide.title).toBeLessThanOrEqual(slide.contentBottom + 0.5);
+  // Under the long text, the second repeat goes to the next slide.
+  const column = all.filter((s) => of(s.title, "1 列に積んだもの"));
+  expect(column.length).toBeGreaterThan(1);
+  for (const region of ["West", "North"])
+    expect(column.map((s) => s.text).join()).toContain(region);
+  const switched = all.filter((s) => of(s.title, "切り替えの中の表"));
+  expect(switched.length).toBeGreaterThan(1);
+  expect(switched.at(-1)!.text).toContain("切り替えの注記");
+  const cover = all.find((s) => of(s.title, "表紙の高い文章"))!;
+  for (const line of ["副題の行", "作成者の行"]) expect(cover.text).toContain(line);
+});
+
+test("the mark sits under the content, above the footer, and is read out", async ({ page }) => {
+  await open(page, { target: "print" });
+  await expect(page.locator(MARK).first()).toBeVisible();
+  const marked = (await slides(page)).filter((s) => s.marked);
+  expect(marked).toHaveLength(CUT.length);
+  for (const slide of marked) {
+    expect(slide.contentBottom, slide.title).toBeLessThanOrEqual(slide.markTop! + 0.5);
+    expect(slide.markBottom!, slide.title).toBeLessThanOrEqual(720 - 72 + 0.5);
+    expect(slide.hidden, slide.title).toBe(false);
+  }
+});
+
+test("the edit screen and presenting mark the same slide", async ({ page }) => {
+  await page.addInitScript(() => {
+    let shown: Element | null = null;
+    const enter = (element: Element | null) => {
+      shown = element;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    };
+    Object.defineProperty(Document.prototype, "fullscreenElement", { get: () => shown });
+    Element.prototype.requestFullscreen = async function () {
+      enter(this);
+    };
+    document.exitFullscreen = async () => enter(null);
+  });
+  await open(page, { target: "print" });
+  await expect(page.locator(MARK).first()).toBeVisible();
+  const all = await slides(page);
+  const index = all.findIndex((s) => of(s.title, "高い文章"));
+  const body = readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8");
+  await page.route(`**${DOC_PATH}`, (route) =>
+    route.fulfill({ body, contentType: "application/json" }),
+  );
+  await page.goto(
+    e2eUrl("clean/pie-chart", { mode: "slides" }) +
+      `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}`,
+  );
+  await expect(page.locator(READY).first()).toBeAttached();
+  await page.evaluate((slide) => {
+    (window as unknown as Win).__distillParent.setState({ switch: {}, sort: {}, slide });
+  }, index);
+  const stage = page.locator(`[data-distill-slide="${index}"]`);
+  await expect(stage.locator(MARK)).toHaveText(TEXT);
+  await page.evaluate(() => (window as unknown as Win).__distillParent.startPresenting());
+  await expect(page.locator("[data-distill-presenting]")).toBeAttached();
+  await expect(stage.locator(MARK)).toHaveText(TEXT);
+});
+
+test("Ctrl+P and the print button print the mark", async ({ page }) => {
+  await open(page, {});
+  const pdf = parsePdf(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
+  const found = pdf.filter((p) => p.text.replace(/\s/g, "").includes(TEXT));
+  expect(found).toHaveLength(CUT.length);
+});

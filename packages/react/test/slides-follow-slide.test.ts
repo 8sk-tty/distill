@@ -3,7 +3,16 @@ import { parseDocument, type OkBlockNode } from "@8sk-tty/distill-schema";
 import { followSlide, followTarget, holdsSwitch } from "../src/slides/follow-slide.ts";
 import { planSlides, type PlannedSlide, type SlidePlan } from "../src/slides/plan/index.ts";
 import type { FilterState } from "../src/types.ts";
-import { grid, ids, md, section, stack, switchOf, type Raw } from "./slides-plan-helpers.ts";
+import {
+  grid,
+  ids,
+  md,
+  pageBreak,
+  section,
+  stack,
+  switchOf,
+  type Raw,
+} from "./slides-plan-helpers.ts";
 
 const node = (path: string) => ({ path }) as OkBlockNode;
 
@@ -78,7 +87,7 @@ describe("followTarget", () => {
 describe("followTarget: content that `when` moved under another path", () => {
   const when = { when: [{ filter: "f", op: "set" }] };
   const shownValues = { f: "x" };
-  const tall = { a: 500, c1: 300, c2: 300, x: 500, y: 500, z: 500 };
+  const tall = { a: 500, c1: 200, c2: 200, x: 500, y: 500, z: 500 };
   const heights = { ...tall, n: 100, only: 500 };
 
   /** The slide the deck moves to from `from` of the plan before, or `from` when it stays. */
@@ -118,7 +127,7 @@ describe("followTarget: content that `when` moved under another path", () => {
     const { shown, hidden } = both([
       md("a"),
       grid("row", [
-        stack("c", "vertical", [md("c1"), md("c2")], { layout: { colSpan: 6 } }),
+        stack("c", "vertical", [md("c1"), pageBreak("p"), md("c2")], { layout: { colSpan: 6 } }),
         md("n", { layout: { colSpan: 6 }, ...when }),
       ]),
       md("z"),

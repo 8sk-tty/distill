@@ -42,6 +42,8 @@ export const SLIDE_HEIGHT_PX = 720;
 const SIDE_PX = 56;
 const EDGE_PX = 40;
 const BAND_PX = 32;
+/** The overflow mark: the content area of a marked slide is this much shorter. */
+const MARK_PX = 24;
 
 /** Slides of a plan whose overflow was reported: a slide is drawn again on every visit. */
 const reported = new WeakMap<SlidePlan, Set<number>>();
@@ -318,7 +320,7 @@ function Content({
 }: {
   slide: PlannedSlide;
   height: number;
-  onOverflow(diagnostics: SlidePlan["diagnostics"], clipped: boolean): void;
+  onOverflow(diagnostics: SlidePlan["diagnostics"]): void;
 }): ReactNode {
   const { plan, numbers } = useSlidesDeck();
   const heights = useRef(new Map<PlannedItem, number>());
@@ -330,7 +332,7 @@ function Content({
         { slides: [slide], diagnostics: plan.diagnostics },
         (i) => heights.current.get(i) ?? i.height,
       );
-      onOverflow(after, after.length > 0 || slide.items.some((i) => i.overflow));
+      onOverflow(after);
     },
     [slide, plan, onOverflow],
   );
@@ -427,23 +429,27 @@ function CoverHeader({ slide }: { slide: PlannedSlide }): ReactNode {
 
 /** Slide `index` of the deck around it. */
 export function Slide({ index }: { index: number }): ReactNode {
-  const { document, messages, report, target, presenting } = useRenderContext();
+  const { document, messages, report } = useRenderContext();
   const { plan, stale, count, numbers } = useSlidesDeck();
   const slide = plan.slides[index]!;
-  const [clipped, setClipped] = useState(false);
+  // What the plan cuts is marked from the first render; measuring only adds to it.
+  const [measured, setMeasured] = useState<PlannedSlide>();
+  const marked = measured === slide || slide.items.some((i) => i.clipped);
   const onOverflow = useCallback(
-    (diagnostics: SlidePlan["diagnostics"], now: boolean) => {
+    (diagnostics: SlidePlan["diagnostics"]) => {
       // The new blocks in the old layout: what does not fit there says nothing about the document.
       if (stale) return;
       const done = reported.get(plan) ?? new Set<number>();
       reported.set(plan, done);
       if (!done.has(index) && diagnostics.length > 0) {
         done.add(index);
-        for (const d of diagnostics) report(d);
+        // A table cut to fewer rows is in the plan's own diagnostics already.
+        for (const d of diagnostics)
+          if (!plan.diagnostics.some((p) => p.code === d.code && p.path === d.path)) report(d);
       }
-      setClipped(now);
+      setMeasured(diagnostics.length > 0 ? slide : undefined);
     },
-    [plan, stale, index, report],
+    [plan, slide, stale, index, report],
   );
   const title = slideTitle(slide, numbers, messages);
   const cover = !slide.titleArea;
@@ -486,21 +492,32 @@ export function Slide({ index }: { index: number }): ReactNode {
                 left: 0,
                 top: cover ? 0 : TITLE_AREA_PX,
                 width: CONTENT_WIDTH_PX,
-                height,
+                height: height - (marked ? MARK_PX : 0),
                 overflow: "hidden",
               }}
             >
               {cover && <CoverHeader slide={slide} />}
-              <Content slide={slide} height={height} onOverflow={onOverflow} />
+              <Content
+                slide={slide}
+                height={height - (marked ? MARK_PX : 0)}
+                onOverflow={onOverflow}
+              />
             </div>
           </div>
         </SwitchControls>
       </div>
-      {clipped && target === "screen" && !presenting && (
+      {marked && (
         <p
           data-distill-slide-overflow=""
           className="ds:m-0 ds:rounded ds:border ds:border-border ds:bg-card ds:px-2 ds:text-sm"
-          style={{ position: "absolute", right: SIDE_PX, bottom: EDGE_PX + BAND_PX }}
+          style={{
+            position: "absolute",
+            right: SIDE_PX,
+            bottom: EDGE_PX + BAND_PX,
+            boxSizing: "border-box",
+            height: MARK_PX,
+            lineHeight: `${MARK_PX - 2}px`,
+          }}
         >
           {messages.slideOverflow}
         </p>

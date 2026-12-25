@@ -101,11 +101,11 @@ describe("table height and placement", () => {
     expect(ranges(result)).toEqual([]);
   });
 
-  test("a table sharing a row is not split", () => {
+  test("a table sharing a row it fits is not split", () => {
     const half = { layout: { colSpan: 6 } };
-    const result = plan([table("t", half), md("a", half)], { heights: { a: 10 }, ...facts(30) });
+    const result = plan([table("t", half), md("a", half)], { heights: { a: 10 }, ...facts(10) });
     expect(result.slides).toHaveLength(1);
-    expect(codes(result)).toEqual(["slide_block_overflow:t"]);
+    expect(codes(result)).toEqual([]);
   });
 
   test("a table that is not split still carries its flags", () => {

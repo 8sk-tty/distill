@@ -11,7 +11,6 @@ const PAGE_POINTS = { width: 960, height: 540 };
 const PDF_OPTIONS = { preferCSSPageSize: true, printBackground: true } as const;
 const NEVER_IN_PRINT = [
   "[data-distill-slides-ui]",
-  "[data-distill-slide-overflow]",
   "[data-distill-edit-actions]",
   "[data-distill-edit-form]",
   "[data-distill-notes-panel]",
@@ -209,7 +208,7 @@ test.describe("slides print", () => {
       expect(text).toContain(part);
   });
 
-  test("the screen deck used for this has the overflow mark and edit UI that print drops", async ({
+  test("the screen deck used for this has the overflow mark print keeps and edit UI print drops", async ({
     page,
   }) => {
     const { dom } = await print(page, "direct");

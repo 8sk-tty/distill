@@ -139,6 +139,8 @@ export interface PlannedItem {
   /** The part of a divided repeat that this slide shows. */
   replicas?: ReplicaSlice;
   /** Does not fit in the content area; it is clipped. */
+  /** Content is cut at the slide edge or runs into what is under it: the slide is marked. */
+  clipped?: boolean;
   overflow?: boolean;
 }
 

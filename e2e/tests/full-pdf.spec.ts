@@ -51,6 +51,8 @@ const UNREADABLE = /\p{Script=Arabic}/u;
 const CUT_ON_SLIDES: Record<string, RegExp> = {
   "clean/m4-slides": /^markdown#sl-long$/,
   "clean/section-print-many": /^markdown#long-notes$/,
+  // One block of each is higher than a slide whatever the layout.
+  "edge/slides-overflow": /^(markdown#(text-long|covered-long)|table#minimum-repeat\[)/,
 };
 /**
  * Slides draw only the rows of a replica table that fit, then one line with the number of the others (README, slides
