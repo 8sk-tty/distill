@@ -1,0 +1,35 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "divider の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "before",
+        "type": "markdown",
+        "props": {
+          "content": "上の内容"
+        }
+      },
+      {
+        "id": "line",
+        "type": "divider",
+        "props": {
+          "label": "ここから明細"
+        }
+      },
+      {
+        "id": "after",
+        "type": "markdown",
+        "props": {
+          "content": "下の内容"
+        }
+      }
+    ]
+  }
+}

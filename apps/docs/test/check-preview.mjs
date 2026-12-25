@@ -1,17 +1,22 @@
-// Does a Renderer embedded in the Starlight page work (S28, docs/design/v1/m10.md 5)?
+// Does a Renderer embedded in the Starlight page work (S28, docs/design/v1/m10.md 5), and does every
+// page of the built site? The front page is checked in detail; the build modes then open every page in
+// light and dark (console, requests, live examples, axe) and run one Japanese and one English search.
 //   node test/check-preview.mjs             build, then `astro preview` on port 5821
 //   node test/check-preview.mjs --react18   the same with React 18.3
-//   node test/check-preview.mjs --dev       `astro dev` on port 5822 (development React reports more; React 19 only)
+//   node test/check-preview.mjs --dev       `astro dev` on port 5822 (development React reports more; React 19
+//                                           only; the front page only)
 // Run `pnpm build` at the root first. Uses the Playwright of the e2e package. Not part of `pnpm test`.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const app = fileURLToPath(new URL("..", import.meta.url));
-const { chromium } = createRequire(join(app, "../../e2e/package.json"))("@playwright/test");
+const fromE2e = createRequire(join(app, "../../e2e/package.json"));
+const { chromium } = fromE2e("@playwright/test");
+const { AxeBuilder } = fromE2e("@axe-core/playwright");
 const astroPackage = createRequire(join(app, "package.json")).resolve("astro/package.json");
 const astro = join(dirname(astroPackage), "bin/astro.mjs");
 const evidence = join(app, "../../.devflow/evidence");
@@ -32,6 +37,13 @@ const env = {
   ASTRO_PREVIEW_BACKGROUND: "0",
 };
 const label = `${dev ? "dev" : "preview"}-react${react}`;
+
+// The reference pages are copies made before a build.
+const copied = spawnSync(process.execPath, ["scripts/copy-reference.mjs"], {
+  cwd: app,
+  encoding: "utf8",
+});
+assert.equal(copied.status, 0, copied.stdout + copied.stderr);
 
 if (!dev) {
   const built = spawnSync(process.execPath, [astro, "build", ...config], {
@@ -93,6 +105,75 @@ function removeLibraryCss() {
   return removed;
 }
 
+// Every page of the build. 404.html is left out: it answers with status 404.
+function builtPages() {
+  return readdirSync(join(app, react18 ? "dist/react18" : "dist"), { recursive: true })
+    .map((file) => `/${file.replaceAll("\\", "/")}`)
+    .filter((file) => file.endsWith("/index.html"))
+    .map((file) => file.slice(0, -"index.html".length))
+    .sort();
+}
+
+const hasExample = (path) =>
+  path === "/" || path === "/write/slides/" || /^\/write\/blocks\/[^/]+\/$/.test(path);
+
+async function checkPage(page, path, theme) {
+  const response = await page.goto(origin + path);
+  assert.equal(response.status(), 200, path);
+  await page.locator(`html[data-theme="${theme}"]`).waitFor();
+  await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important}" });
+  const islands = page.locator("astro-island");
+  const count = await islands.count();
+  for (let i = 0; i < count; i++) {
+    const island = islands.nth(i);
+    // Several examples on one page hydrate only when they are scrolled to.
+    if (count > 1) assert.equal(await island.getAttribute("client"), "visible", path);
+    await island.locator(".live-example").scrollIntoViewIfNeeded();
+    await page.locator("astro-island").nth(i).and(page.locator(":not([ssr])")).waitFor();
+    const root = island.locator(".ds-root").first();
+    await root.and(page.locator('[data-distill-ready="true"]')).waitFor();
+    assert.equal(await root.getAttribute("data-distill-errors"), "0", `${path}: a block failed`);
+    assert.ok((await root.boundingBox()).height > 20, `${path}: the example has no height`);
+    assert.equal(await island.getByRole("alert").count(), 0, `${path}: the example shows an alert`);
+  }
+  if (hasExample(path)) assert.ok(count > 0, `${path}: no live example`);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // A scrolling code block becomes focusable when the page is idle.
+  await page
+    .waitForFunction(
+      () =>
+        [...document.querySelectorAll(".expressive-code pre")].every(
+          (pre) => pre.scrollWidth <= pre.clientWidth || pre.hasAttribute("tabindex"),
+        ),
+      null,
+      { timeout: 5000 },
+    )
+    .catch(() => {}); // Left as it is, axe reports it below.
+  // Markdown is not read in the cells the tables are built from, so a backtick there shows as is.
+  const raw = await page.locator("th, td").filter({ hasText: "`" }).allInnerTexts();
+  assert.deepEqual(raw, [], `${path}: a table cell shows a backtick`);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  return violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map(
+      (v) =>
+        `${path} (${theme}) ${v.impact} ${v.id}: ${v.nodes.length} node(s), e.g. ${v.nodes[0].target.join(" ")}`,
+    );
+}
+
+async function search(page, query) {
+  await page.goto(origin);
+  await page.locator("site-search button[data-open-modal]").click();
+  await page.locator("site-search input").fill(query);
+  const results = page.locator("site-search .pagefind-ui__result-title a");
+  await results.first().waitFor();
+  const found = await results.evaluateAll((links) =>
+    links.map((link) => `${link.textContent.trim()} ${link.getAttribute("href")}`),
+  );
+  console.log(`search "${query}": ${found.length} result(s) shown`);
+  for (const line of found) console.log(`  ${line}`);
+}
+
 let browser;
 try {
   const html = await waitForServer();
@@ -103,17 +184,22 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1500 } });
   const requests = [];
   const problems = [];
-  page.on("request", (request) => requests.push(request.url()));
-  page.on("console", (message) => {
-    if (["error", "warning"].includes(message.type()) || /hydrat/i.test(message.text()))
-      problems.push(`${message.type()}: ${message.text()}`);
-  });
-  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-  // Nothing outside this machine is let through, and any attempt stays in `requests`.
-  await page.route(
-    (url) => url.hostname !== "localhost",
-    (route) => route.abort(),
-  );
+  async function watch(watched) {
+    watched.on("request", (request) => requests.push(request.url()));
+    watched.on("console", (message) => {
+      if (["error", "warning"].includes(message.type()) || /hydrat/i.test(message.text()))
+        problems.push(`${watched.url()} ${message.type()}: ${message.text()}`);
+    });
+    watched.on("pageerror", (error) =>
+      problems.push(`${watched.url()} pageerror: ${error.message}`),
+    );
+    // Nothing outside this machine is let through, and any attempt stays in `requests`.
+    await watched.route(
+      (url) => url.hostname !== "localhost",
+      (route) => route.abort(),
+    );
+  }
+  await watch(page);
 
   await page.goto(origin);
   // Astro removes `ssr` from an island once it is hydrated.
@@ -183,9 +269,31 @@ try {
   const after = await page.evaluate(outsideStyles);
   assert.deepEqual(after, before);
 
+  if (!dev) {
+    const pages = builtPages();
+    const findings = [];
+    for (const theme of ["light", "dark"]) {
+      // A new context: no stored theme, so Starlight follows the emulated color scheme.
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        colorScheme: theme,
+      });
+      const swept = await context.newPage();
+      await watch(swept);
+      for (const path of pages) findings.push(...(await checkPage(swept, path, theme)));
+      if (theme === "light") {
+        await search(swept, "改ページ");
+        await search(swept, "resolver");
+      }
+      await context.close();
+    }
+    console.log(`pages opened: ${pages.length}, in light and dark`);
+    console.log(`axe serious/critical: ${findings.length}`);
+    assert.deepEqual(findings, []);
+  }
+
   const hosts = [...new Set(requests.map((url) => new URL(url).host))];
-  console.log(`requests (${requests.length}):`);
-  for (const url of new Set(requests)) console.log(`  ${url}`);
+  console.log(`requests: ${requests.length}, hosts: ${hosts.join(", ")}`);
   assert.deepEqual(
     hosts.filter((host) => host !== "" && host !== `localhost:${port}`),
     [],

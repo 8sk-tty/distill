@@ -1,0 +1,18 @@
+---
+title: "Next.js の例"
+description: "App Router で描画する。"
+---
+
+import { Code } from "@astrojs/starlight/components";
+import layout from "../../../snippets/next/layout.tsx?raw";
+import view from "../../../snippets/next/distill-view.tsx?raw";
+import home from "../../../snippets/next/page.tsx?raw";
+
+App Router では、`resolvers` が関数のため Server Component から渡せません。client コンポーネントを 1 つ挟みます。
+より多くの例（フィルタ、`initialData`、`url` のデータセット、印刷）は `apps/example-next` にあります。
+
+<Code code={layout} lang="tsx" title="app/layout.tsx" />
+
+<Code code={view} lang="tsx" title="app/distill-view.tsx" />
+
+<Code code={home} lang="tsx" title="app/page.tsx" />

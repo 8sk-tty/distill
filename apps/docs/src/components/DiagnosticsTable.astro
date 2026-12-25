@@ -1,0 +1,32 @@
+---
+import {
+  CATEGORY_LABELS,
+  DIAGNOSTICS,
+  SEVERITY_LABELS,
+  type DiagnosticRow,
+} from "../data/diagnostics.ts";
+import InlineCode from "./InlineCode.astro";
+
+const { from } = Astro.props as { from: DiagnosticRow["from"] };
+const rows = Object.entries(DIAGNOSTICS).filter(([, row]) => row.from === from);
+---
+
+<!-- It scrolls sideways when narrow, so the keyboard has to reach it. -->
+<table tabindex="0">
+  <thead>
+    <tr><th>コード</th><th>区分</th><th>寛容</th><th>厳格</th><th>代わりに表示するもの</th></tr>
+  </thead>
+  <tbody>
+    {
+      rows.map(([code, row]) => (
+        <tr id={code}>
+          <td><code>{code}</code></td>
+          <td style="white-space: nowrap">{CATEGORY_LABELS[row.category]}</td>
+          <td style="white-space: nowrap">{row.tolerant.map((s) => SEVERITY_LABELS[s]).join("・")}</td>
+          <td style="white-space: nowrap">{row.strict.map((s) => SEVERITY_LABELS[s]).join("・")}</td>
+          <td><InlineCode text={row.shown} /></td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

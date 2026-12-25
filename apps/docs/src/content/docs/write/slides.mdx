@@ -1,0 +1,22 @@
+---
+title: "スライド"
+description: "同じ文書を 16:9 で表示する。"
+---
+
+import { LiveExample } from "../../../components/LiveExample.tsx";
+import slides from "../../../examples/slides.json";
+
+`mode="slides"` は、同じ文書を 16:9 のスライドとして描きます。
+
+- トップレベルの section ごとに、新しい 1 枚を始めます。
+- 1 枚に収まらない中身は次の 1 枚へ送ります。分けるのは表（行で）と `repeat`（複製の行で）です。
+  それ以外のブロックが 1 枚より高いと、はみ出し、`slide_block_overflow` を出します。
+- `page_break` は次の 1 枚へ送ります。section の `notes` は発表者ノートです。
+
+操作や発表、編集との関係は `packages/react/README.md` の「スライド」を参照してください。
+
+## 例
+
+下の JSON は書き換えられます。書き換えると、すぐに描画へ反映されます。
+
+<LiveExample client:load initial={slides} mode="slides" />

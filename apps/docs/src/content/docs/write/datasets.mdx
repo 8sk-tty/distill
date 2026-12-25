@@ -1,0 +1,50 @@
+---
+title: "データセット"
+description: "グラフや表が読むデータ。"
+---
+
+import { Code } from "@astrojs/starlight/components";
+import source from "../../../snippets/resolvers.ts?raw";
+
+`datasets` は、名前とデータセットの組です。`chart`・`table`・`repeat`・`custom` が `dataset` の名前で参照します。
+
+`ref` のデータセットを使えないブロックや、条件が付くブロックがあります。
+
+| ブロック | 使えるデータセット |
+|---|---|
+| `chart` | `inline` と `url`（`ref` は代替表示、`chart_ref_dataset`） |
+| `table`・`custom` | `inline`・`ref`・`url` |
+| `repeat` | `inline` と `url`。`ref` は、`template` が `table` で `values` があるときだけ（ほかは `repeat_invalid`） |
+
+`transform` は `inline` のデータセットだけで使えます。
+
+| `type` | 行の置き場所 |
+|---|---|
+| `inline` | 文書の `rows` |
+| `ref` | Renderer の `resolvers[sourceKey]`（`paging: "cursor"` は `cursorResolvers[sourceKey]`） |
+| `url` | Renderer の `urlHandler`。`allowedUrls` に一致する URL だけ |
+
+どの型も `columns`（`key` と `type`）が必須です。`date` は `YYYY-MM-DD`、`datetime` はオフセット付きの
+ISO 8601 で、`null` は欠損です。
+
+ライブラリは集計しません。集計済みの行を渡してください。
+
+## `ref` の resolver
+
+`ref` では、並べ替え、絞り込み、ページの切り出しは resolver の仕事です。ライブラリは返った行をそのまま
+表示します。resolver には次の項目が渡ります。
+
+| 項目 | 内容 |
+|---|---|
+| `sourceKey` | データセットの `sourceKey` |
+| `page`・`pageSize` | 返すページ（0 から）と、1 ページの行数 |
+| `sort` | 並べ替え（`field` と `dir`）。無いことがあります |
+| `filters` | このデータに結びついた、値のあるフィルタ。無いことがあります。行は、すべてのフィルタで、どれか 1 つの条件に合う必要があります |
+| `purpose` | `screen`・`print`・`export`（CSV は全ページを読みます） |
+| `signal` | 中止の `AbortSignal` |
+
+知らない列と条件は拒否してください。`total` は、絞り込んだあとの全行数です。
+
+<Code code={source} lang="ts" title="resolvers.ts" />
+
+フィールドの一覧は[データセットのリファレンス](/reference/datasets/)を参照してください。

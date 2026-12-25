@@ -1,0 +1,17 @@
+---
+// Starlight's search button is named "検索" while it also shows its shortcut, so a voice user cannot
+// say what they see (axe label-content-name-mismatch, serious). The name is made from the shown text.
+// The name is not removed instead: on a narrow screen the text is hidden and the button would have none.
+import Default from "@astrojs/starlight/components/Search.astro";
+---
+
+<Default><slot /></Default>
+
+<script>
+  // Starlight writes the platform's shortcut at DOMContentLoaded; `load` comes after it.
+  addEventListener("load", () => {
+    const button = document.querySelector("site-search button[data-open-modal]");
+    const shown = button?.textContent?.replace(/\s+/g, " ").trim();
+    if (shown) button?.setAttribute("aria-label", shown);
+  });
+</script>

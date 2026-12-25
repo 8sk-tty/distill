@@ -1,0 +1,18 @@
+---
+title: "grid"
+description: "12 列のグリッド。"
+---
+
+import { LiveExample } from "../../../../components/LiveExample.tsx";
+import example from "../../../../examples/blocks/grid.json";
+
+12 列のグリッドに子を並べるコンテナです。文書の `root` は `grid` か `switch` にします。
+子の幅は `layout.colSpan`（1〜12）で決めます。
+
+フィールドの一覧は[`grid` のリファレンス](/reference/blocks/grid/)を参照してください。
+
+## 例
+
+下の JSON は書き換えられます。書き換えると、すぐに描画へ反映されます。
+
+<LiveExample client:load initial={example} />

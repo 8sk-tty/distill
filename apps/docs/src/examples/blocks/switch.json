@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "switch の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "月",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "売上",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "1月",
+          "amount": 120
+        },
+        {
+          "month": "2月",
+          "amount": 180
+        },
+        {
+          "month": "3月",
+          "amount": 150
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "view",
+        "type": "switch",
+        "title": "売上の見方",
+        "props": {
+          "control": "tabs"
+        },
+        "children": [
+          {
+            "id": "chart",
+            "type": "chart",
+            "title": "グラフ",
+            "dataset": "sales",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "amount",
+                  "label": "売上"
+                }
+              ]
+            }
+          },
+          {
+            "id": "table",
+            "type": "table",
+            "title": "表",
+            "dataset": "sales",
+            "props": {}
+          }
+        ]
+      }
+    ]
+  }
+}
