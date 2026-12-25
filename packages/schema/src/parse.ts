@@ -200,7 +200,7 @@ export interface ParsedDocument {
   truncated?: {
     /** Blocks dropped after `maxBlocks`. */
     blocks: number;
-    /** Filters dropped or made unusable. */
+    /** Filters dropped, made unusable, or taken off one of their datasets. */
     filters: number;
     /** Datasets that lost rows at the end (`rows`), or columns or over-long cells (`values`). */
     datasets: { id: string; rows: boolean; values: boolean }[];
@@ -1655,15 +1655,14 @@ function checkFilters(
       continue;
     }
     const { bindings, overLimit } = usableBindings(ctx, filter, path, datasets);
+    // Also when other bindings are left: the dataset it came off is shown unfiltered.
+    if (overLimit) ctx.truncated.filters++;
     // A filter written without bindings is kept; one that lost them all has nothing to filter.
-    if (bindings.length === 0 && filter.bindings.length > 0) {
-      if (overLimit) ctx.truncated.filters++;
-      continue;
-    }
+    if (bindings.length === 0 && filter.bindings.length > 0) continue;
     filter.bindings = bindings;
     const most = ctx.limits.maxOptionsPerFilter;
     if (hasMoreChoicesThan(filter, datasets, most)) {
-      ctx.truncated.filters++;
+      if (!overLimit) ctx.truncated.filters++;
       report(
         ctx,
         "filter_options_limit_exceeded",
@@ -2048,7 +2047,6 @@ function walk(
   if (type === "repeat") {
     const failed = walkTemplate(ctx, raw, data, path, depth);
     if (failed) return failed;
-    limitReplicas(ctx, data as unknown as RepeatBlock, path);
   }
   if (type === "insight")
     limitClaims(ctx, data as unknown as Extract<Block, { type: "insight" }>, path);
@@ -2068,12 +2066,17 @@ function walk(
   return { status: "ok", path: pathToString(path), block: data as unknown as Block, children };
 }
 
-/** `maxRepeatInstances` is written into the block: everything that expands a repeat reads `max`. */
-function limitReplicas(ctx: Ctx, block: RepeatBlock, path: DiagnosticPath): void {
-  const asked = block.props.max ?? DEFAULT_REPEAT_MAX;
-  const max = repeatMax(block.props.max, ctx.limits);
-  if (max >= asked) return;
+/**
+ * `maxRepeatInstances` is written into the block: everything that expands a repeat reads `max`.
+ * Reported when the document asks for more: by its `max`, or, without one, by the values known here.
+ */
+function limitReplicas(ctx: Ctx, block: RepeatBlock, dataset: Dataset, path: DiagnosticPath): void {
+  const written = block.props.max;
+  const max = repeatMax(written, ctx.limits);
+  if (max >= (written ?? DEFAULT_REPEAT_MAX)) return;
+  const known = expandRepeat(block, dataset);
   block.props.max = max;
+  if (written === undefined && (known === "pending" || known.replicas.length <= max)) return;
   report(
     ctx,
     "repeat_limit_exceeded",
@@ -2114,10 +2117,10 @@ function limitCharts(ctx: Ctx, root: BlockNode, datasets: Record<string, Dataset
     const entry = Object.hasOwn(datasets, block.dataset as string)
       ? datasets[block.dataset as string]
       : undefined;
-    if (entry?.status !== "ok" || entry.dataset.type !== "inline")
-      return block.props.max ?? DEFAULT_REPEAT_MAX;
-    const expanded = expandRepeat(block, entry.dataset);
-    return expanded === "pending" ? 0 : expanded.replicas.length;
+    const expanded = entry?.status === "ok" ? expandRepeat(block, entry.dataset) : "pending";
+    return expanded === "pending"
+      ? (block.props.max ?? DEFAULT_REPEAT_MAX)
+      : expanded.replicas.length;
   };
   const visit = (node: BlockNode, path: DiagnosticPath): BlockNode => {
     if (node.status !== "ok") return node;
@@ -3017,6 +3020,7 @@ function checkTree(
             problem.at,
           ]);
         }
+        if (ds) limitReplicas(ctx, b, ds, p);
         // An unchecked custom template gets no checks of its own, like a standalone one.
         if (ctx.heldRepeats.has(b)) break;
         const from = ctx.diagnostics.length;

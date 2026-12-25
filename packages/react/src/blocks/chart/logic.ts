@@ -27,7 +27,8 @@ export const ANIMATED_CHARTS_MAX = 20;
 
 /**
  * The charts the document draws, as `maxCharts` counts them (m9.md 3.1): each chart block, and for
- * a `repeat` of charts its replicas (inline: the values there are, up to `max`; otherwise `max`).
+ * a `repeat` of charts its replicas (the values there are, up to `max`; `max` while a url dataset
+ * without written `values` has not said which they are).
  */
 export function countCharts(
   node: BlockNode,
@@ -41,7 +42,7 @@ export function countCharts(
     if (block.props.template.type !== "chart") return 0;
     const max = repeatMax(block.props.max, limits);
     const entry = datasets[block.dataset!];
-    if (entry?.status !== "ok" || entry.dataset.type !== "inline") return max;
+    if (entry?.status !== "ok") return max;
     const expansion = expandRepeat(block, entry.dataset);
     return expansion === "pending" ? max : Math.min(expansion.replicas.length, max);
   }

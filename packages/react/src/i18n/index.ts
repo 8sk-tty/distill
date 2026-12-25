@@ -164,7 +164,7 @@ export const messages: Record<"ja" | "en", Messages> = {
     valuesTruncated: "データが大きいため、一部の列や値を表示していません",
     blocksTruncated: "ブロックが多いため、{count} 個を表示していません",
     filtersDropped:
-      "フィルタを {count} 個使えません。絞り込む前のデータが表示されている場合があります",
+      "{count} 個のフィルタが、すべてまたは一部のデータに効きません。絞り込む前のデータが表示されている場合があります",
     chartLimit: "グラフの数が上限を超えたため、表示していません",
     chartTooManyPoints:
       "データの点が多すぎるため、グラフを表示していません。フィルタで絞り込むと表示できる場合があります",
@@ -324,7 +324,8 @@ export const messages: Record<"ja" | "en", Messages> = {
     rowsTruncated: "Too much data. Rows shown, from the top: {count}",
     valuesTruncated: "Too much data. Some columns or values are not shown",
     blocksTruncated: "Too many blocks. Blocks not shown: {count}",
-    filtersDropped: "Unavailable filters: {count}. The data shown may be unfiltered",
+    filtersDropped:
+      "Filters not applied to some or all data: {count}. The data shown may be unfiltered",
     chartLimit: "Not shown: the document has too many charts",
     chartTooManyPoints:
       "Not shown: this chart has too many data points. Filtering the data may bring it back",

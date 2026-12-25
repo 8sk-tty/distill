@@ -17,7 +17,7 @@ const SCRIPT = `/@fs${join(import.meta.dirname, "../fixtures/limits/page.js")}`;
 
 const ROWS_CUT = "Too much data. Rows shown, from the top: 3";
 const VALUES_CUT = "Too much data. Some columns or values are not shown";
-const FILTERS_CUT = "Unavailable filters: 1. The data shown may be unfiltered";
+const FILTERS_CUT = "Filters not applied to some or all data: 1. The data shown may be unfiltered";
 const BLOCKS_CUT = "Too many blocks. Blocks not shown:";
 const CHART_LIMIT = "Not shown: the document has too many charts";
 const TOO_MANY_POINTS = "Not shown: this chart has too many data points";

@@ -8,6 +8,7 @@ import { act, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
 import { type ChartAdapter, type ChartAdapterProps, defineBlock } from "../src/index.ts";
+import { countCharts } from "../src/blocks/chart/logic.ts";
 import { getMessages, interpolate } from "../src/i18n/index.ts";
 import { datasetsOf } from "../src/renderer/dataset-notices.ts";
 import { followTarget } from "../src/slides/follow-slide.ts";
@@ -326,6 +327,26 @@ describe("entrance animation", () => {
   test("20 charts animate, more do not", async () => {
     expect(await animations(charts(20), 2)).toEqual(new Set([true]));
     expect(await animations(charts(21), 2)).toEqual(new Set([false]));
+  });
+
+  test("the written values of a repeat on a url dataset are counted, not its max", async () => {
+    const input = doc(
+      [
+        {
+          id: "each",
+          type: "repeat",
+          dataset: "api",
+          props: { by: "region", values: ["a", "b"], template: { ...chart(["sales"]), id: "t" } },
+        },
+      ],
+      urlDataset,
+    );
+    const parsed = schema.safeParseDocument(input);
+    if (!parsed.success) throw new Error("not a document");
+    const count = (limits = schema.DEFAULT_LIMITS) =>
+      countCharts(parsed.document.root, parsed.document.datasets, limits);
+    expect(count()).toBe(2);
+    expect(count({ ...schema.DEFAULT_LIMITS, maxRepeatInstances: 1 })).toBe(1);
   });
 
   test("the replicas of a repeat count towards the 20 charts", async () => {

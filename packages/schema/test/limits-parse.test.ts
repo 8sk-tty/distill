@@ -368,6 +368,40 @@ describe("filters", () => {
     expect(parse(input(1001)).document.filters).toHaveLength(0);
   });
 
+  test("a filter that a cut column takes off one of its datasets is counted, and kept", () => {
+    const set = (keys: string[]) => ({
+      type: "inline",
+      columns: keys.map((key) => ({ key, type: "string" })),
+      rows: [Object.fromEntries(keys.map((key) => [key, "x"]))],
+    });
+    const input = grid([md("a")], {
+      datasets: { a: set(["region"]), b: set(["other", "region"]) },
+      filters: [
+        {
+          id: "f",
+          type: "select",
+          bindings: ["a", "b"].map((dataset) => ({ dataset, field: "region" })),
+        },
+      ],
+    });
+    expect(parse(input).document.truncated).toBeUndefined();
+    const { document } = parse(input, { limits: { maxColumnsPerDataset: 1 } });
+    expect(document.filters[0]?.bindings.map((b) => b.dataset)).toEqual(["a"]);
+    expect(document.truncated?.filters).toBe(1);
+
+    // Counted once, also when the choices are too many as well.
+    input.datasets.a.rows = [{ region: "x" }, { region: "y" }];
+    const both = parse(input, { limits: { maxColumnsPerDataset: 1, maxOptionsPerFilter: 1 } });
+    expect(both.document.filters).toEqual([]);
+    expect(both.document.truncated?.filters).toBe(1);
+
+    // A binding that was wrong from the start is not the work of a limit.
+    input.datasets.a.rows = [{ region: "x" }];
+    input.filters[0].bindings[1].field = "nope";
+    const wrong = parse(input, { limits: { maxColumnsPerDataset: 1 } }).document;
+    expect(wrong.truncated?.filters ?? 0).toBe(0);
+  });
+
   test("getInitialQueries and the parsed document agree on the filters", () => {
     const columns = [{ key: "region", type: "string" }];
     const input = grid([{ id: "t", type: "table", dataset: "r" }], {
@@ -406,6 +440,35 @@ describe("repeat, claims, charts", () => {
     expect(parse(input, { limits: { maxRepeatInstances: 10 } }).diagnostics).toEqual([]);
   });
 
+  test("a repeat without max is reported only when the limit leaves replicas out", () => {
+    const limits = { maxRepeatInstances: 3 };
+    const found = (change: (input: Json) => void) => {
+      const input = fixture("repeat");
+      delete input.root.children[0].props.max;
+      change(input);
+      const r = parse(input, { limits, strict: true });
+      return [replicas(r), codes(r.diagnostics)];
+    };
+    const values = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
+    const url = (input: Json) => {
+      const { columns } = input.datasets.sales;
+      input.datasets.sales = { type: "url", url: "https://example.com/a.json", columns };
+    };
+    const rows = (n: number) => (input: Json) => {
+      input.datasets.sales.rows = values(n).map((region) => ({ region, sales: 1 }));
+    };
+    const write = (n: number) => (input: Json) => {
+      url(input);
+      input.root.children[0].props.values = values(n);
+    };
+    expect(found(rows(3))).toEqual([3, []]);
+    expect(found(rows(4))).toEqual([3, ["repeat_limit_exceeded"]]);
+    expect(found(write(3))).toEqual([3, []]);
+    expect(found(write(4))).toEqual([3, ["repeat_limit_exceeded"]]);
+    // Its values are not known yet.
+    expect(found(url)).toEqual([3, []]);
+  });
+
   test("maxClaimsPerInsight checks the first claims only", () => {
     limitCase(
       "claims_limit_exceeded",
@@ -437,6 +500,19 @@ describe("repeat, claims, charts", () => {
       id: "r",
     });
     expect(child(small, 1).status).toBe("ok");
+  });
+
+  test("maxCharts counts the written values of a repeat on a url dataset, and max without them", () => {
+    const input = fixture("repeat");
+    const { columns } = input.datasets.sales;
+    input.datasets.sales = { type: "url", url: "https://example.com/a.json", columns };
+    const { props } = input.root.children[0];
+    delete props.max;
+    const over = (maxCharts: number) => codes(parse(input, { limits: { maxCharts } }).diagnostics);
+    props.values = ["a", "b"];
+    expect([over(2), over(1)]).toEqual([[], ["charts_limit_exceeded"]]);
+    delete props.values;
+    expect([over(24), over(23)]).toEqual([[], ["charts_limit_exceeded"]]);
   });
 
   test("13 repeats of 24 values: the 13th is over the default 300 charts", () => {
