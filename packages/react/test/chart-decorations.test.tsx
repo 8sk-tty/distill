@@ -272,7 +272,7 @@ describe("dataLabels", () => {
   });
 
   test("narrow: kept at 12 marks, omitted above", async () => {
-    const four = [...ROWS, { region: "South", a: 1, b: 2, c: 3 }];
+    const four = [...ROWS, { region: "South", a: 1000, b: 700, c: 300 }];
     const five = [...four, { region: "Online", a: 1, b: 2, c: 3 }];
     const options = (rows: Row[]) => ({ rows, box: NARROW });
     expect(texts(await draw("line", { dataLabels: true }, options(four)))).toHaveLength(12);
@@ -309,7 +309,7 @@ describe("dataLabels", () => {
   });
 
   test("labels stay inside the figure at the sides and the top", async () => {
-    const rows = ROWS.map((r) => ({ ...r, a: 123456789, b: 1, c: 2 }));
+    const rows = ROWS.map((r) => ({ ...r, a: 123456789, b: 40000000, c: 80000000 }));
     const el = await draw("line", { dataLabels: true }, { rows, box: NARROW });
     expect(labels(el)).toHaveLength(9);
     for (const label of labels(el)) {
@@ -641,7 +641,8 @@ describe("label placement", () => {
   const bubble = (palette?: "colorblind") => {
     const rows = [
       { region: "East", a: 1, b: 50, c: 1 },
-      { region: "West", a: 2, b: 100, c: 100 },
+      // with three series, b stays away from the largest point of c: of two labels on one point only one is written
+      { region: "West", a: 2, b: palette ? 20 : 100, c: 100 },
     ];
     // the third series takes the first marker shape that reaches further than a circle
     const series = palette ? [{ field: "a" }, { field: "b" }, { field: "c" }] : [{ field: "b" }];
@@ -666,13 +667,7 @@ describe("label placement", () => {
       .map((s) => ({ cy: s.cy, up: -Number(/^M0,(-[\d.]+)/.exec(s.d)![1]) }));
     const biggest = tips.reduce((a, b) => (b.up > a.up ? b : a));
     expect(biggest.up).toBeGreaterThan(16);
-    // the third series is drawn last
-    const y = num(
-      labels(el)
-        .filter((e) => e.textContent === "$100")
-        .at(-1)!,
-      "y",
-    );
+    const y = num(labelOf(el, "$100"), "y");
     expect(y).toBeLessThanOrEqual(biggest.cy - biggest.up - 3);
     expect(y - 9).toBeGreaterThanOrEqual(0);
   });

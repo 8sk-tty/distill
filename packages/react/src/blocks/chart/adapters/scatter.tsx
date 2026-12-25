@@ -5,7 +5,9 @@ import { Scatter, ScatterChart, Symbols, XAxis, ZAxis } from "recharts";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
 import {
+  createChartTexts,
   labelledKey,
+  switchedKey,
   LABEL_HEADROOM,
   LABEL_LIFT,
   NOTE_LABEL_HEADROOM,
@@ -13,9 +15,15 @@ import {
   showsDataLabels,
 } from "../data-labels.tsx";
 import { gridElement } from "../grid.tsx";
+import { pointTexts } from "../label-layout.ts";
 import { ANIMATION_MS } from "../logic.ts";
 import { Mark, markId, wrapsMarks } from "../mark-layer.tsx";
-import { annotationElements, referenceLineElements, type TextAnchor } from "../marks.tsx";
+import {
+  annotationElements,
+  referenceLineElements,
+  referenceLineText,
+  type TextAnchor,
+} from "../marks.tsx";
 import type { SeriesPlan } from "../plan.ts";
 import { printTick } from "../print-tick.tsx";
 import type { Drawing } from "./drawing.ts";
@@ -105,6 +113,42 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
     : LABEL_HEADROOM;
   // A bubble reaches up past its centre, and its label sits above that; a plain point's label fits in the headroom.
   const marginTop = !labelled ? top : bubbles ? top + headroom : Math.max(top, headroom);
+  const axisOf = (index: number) => plan.series.find((s) => s.index === index)?.axis ?? "primary";
+  const clipped = (id: "primary" | "secondary"): boolean =>
+    plan.axes[id]?.min !== undefined || plan.axes[id]?.max !== undefined;
+  const referenceFormat = { formatX, formatNumber: p.formatNumber, axisFormats: p.axisFormat };
+  const useTexts = createChartTexts({
+    series: [],
+    rows: [],
+    format: String,
+    labelled,
+    axes: plan.axes,
+    annotations: marks.annotations.map((a) => ({ ...a, anchor: anchorOf(a.x), lift: liftOf(a) })),
+    numbered: marks.numbered,
+    references: marks.referenceLines.map((line) => ({
+      index: line.index,
+      axis: line.axis,
+      value: line.value,
+      text: referenceLineText(line, referenceFormat),
+    })),
+    width: p.width,
+    own: (frame) => ({
+      values: labelled
+        ? pointTexts(
+            sets.map((set) => ({
+              series: set.index,
+              axis: axisOf(set.index),
+              rise: bubbles ? riseOf(set.index) : 1,
+              clipped: clipped(axisOf(set.index)),
+              format: p.series[set.index]!.format,
+              points: set.points,
+            })),
+            frame,
+            p.width,
+          )
+        : [],
+    }),
+  });
   return {
     groups: sets.filter((set) => set.points.length > 0).length,
     render: ({ animate, yAxisWidths }) => (
@@ -149,10 +193,10 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
           const series = p.series[set.index]!;
           const { marker: shape } = series.style;
           const marker = shapeOf(shape);
-          const yAxisId = plan.series.find((s) => s.index === set.index)?.axis ?? "primary";
+          const yAxisId = axisOf(set.index);
           return (
             <Scatter
-              key={labelledKey(series.key, labelled, animate)}
+              key={labelledKey(`${series.key}:${switchedKey(p.series)}`, labelled, animate)}
               name={series.label}
               yAxisId={yAxisId}
               data={set.points}
@@ -187,24 +231,19 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
             >
               {labelled && (
                 <SeriesLabels
-                  kind="scatter"
-                  stacked={false}
-                  field="y"
-                  rows={set.points}
-                  format={series.format}
-                  yAxisId={yAxisId}
+                  series={set.index}
+                  useTexts={useTexts}
                   width={p.width}
                   colors={themeColors}
-                  {...(bubbles ? { rise: riseOf(set.index) } : {})}
+                  rowIndexOf={{ get: (point) => (point as ScatterPoint | undefined)?.rowIndex }}
                 />
               )}
             </Scatter>
           );
         })}
         {referenceLineElements(marks.referenceLines, {
-          formatX,
-          formatNumber: p.formatNumber,
-          axisFormats: p.axisFormat,
+          ...referenceFormat,
+          useTexts,
           anchorAxis: axisId,
           colors: themeColors,
           inert: p.onMarkClick !== undefined,
