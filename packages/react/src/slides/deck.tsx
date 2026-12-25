@@ -52,8 +52,14 @@ import { LateWatchers } from "./watch.tsx";
  * verdict of the measuring spike (S5) is provisional.
  */
 const MEASURE_HEIGHTS = true as boolean;
-/** A measured height can change the layout and ask for new widths; past this, computed ones stand. */
-const MAX_PASSES = 5;
+/**
+ * A measured height can change the layout and ask for new widths; past this many passes, and one more
+ * for each level of blocks, computed heights stand. A row is opened one level at a time, and each
+ * side-by-side level can cost a pass.
+ */
+const BASE_PASSES = 5;
+const depthOf = (node: BlockNode): number =>
+  node.status === "ok" ? 1 + node.children.reduce((most, c) => Math.max(most, depthOf(c)), 0) : 1;
 /** The part of the ready timeout kept back for planning and drawing after the last wait. */
 const DEADLINE_MARGIN = 0.1;
 /** The `performance.now()` that lies `ms` ahead. */
@@ -315,7 +321,8 @@ export function SlidesDeck(): ReactNode {
     if (!ready || stored?.inputs === inputs) return undefined;
     const values = current?.values ?? NO_SIZES;
     const missing = new Map<string, MeasureRequest>();
-    const measuring = MEASURE_HEIGHTS && (current?.passes ?? 0) < MAX_PASSES;
+    const measuring =
+      MEASURE_HEIGHTS && (current?.passes ?? 0) < BASE_PASSES + depthOf(document.root);
     const late = new Map<string, MeasureRequest>();
     const read = (
       kind: MeasureRequest["kind"],

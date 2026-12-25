@@ -883,6 +883,88 @@ test("in a shadow root the focus stays on a tab whose control moves", async ({ p
   }
 });
 
+/** `depth` horizontal stacks nested in one another, each opened only once the one around it is. */
+function nested(depth: number): object {
+  // The plan computes 240px for a custom block at any width; this one draws 300.
+  const custom = (id: string) => ({ id, type: "custom", name: "e2e-slow-settles", props: {} });
+  const column = (id: string, direction: string, children: object[]) => ({
+    id,
+    type: "stack",
+    props: { direction },
+    children,
+  });
+  let node: object = column("v", "vertical", [custom("a"), custom("b")]);
+  for (let i = 0; i < depth; i++)
+    node = column(`s${i}`, "vertical", [
+      column(`h${i}`, "horizontal", [node, markdown(`c${i}`, `c${i}`)]),
+    ]);
+  const half = { layout: { span: 6 } };
+  return {
+    id: "g",
+    type: "grid",
+    children: [{ ...node, ...half }, markdown("d", "d", half)],
+  };
+}
+
+// Only measured heights open the innermost column and place its second block under the first.
+for (const depth of [1, 5])
+  test(`blocks opened out of ${depth} nested rows are placed by their measured heights`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      Object.assign(window, { __distillLateMs: 0, __distillLateHeight: 300 }),
+    );
+    const body = JSON.stringify(doc(nested(depth)));
+    await page.route(`**${DOC_PATH}`, (route) =>
+      route.fulfill({ body, contentType: "application/json" }),
+    );
+    await page.goto(
+      e2eUrl("clean/pie-chart", { mode: "slides" }) +
+        `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}`,
+    );
+    await expect(page.locator(ROOT)).toHaveAttribute("data-distill-ready", "true");
+    await page.locator("[data-distill-slide-box]").focus();
+    const number = page.locator(`${SLIDE} [data-distill-slide-page]`);
+    const seen: string[] = [];
+    for (;;) {
+      const found = await page.locator(SLIDE).evaluate((slide, item) => {
+        const frame = slide.getBoundingClientRect();
+        const scale = frame.height / 720;
+        const boxes = [...slide.querySelectorAll<HTMLElement>(item)].map((e) => {
+          const r = e.getBoundingClientRect();
+          return {
+            ids: [...e.querySelectorAll("[data-distill-block]")].map((b) =>
+              b.getAttribute("data-distill-block")!,
+            ),
+            left: r.left / scale,
+            right: r.right / scale,
+            top: (r.top - frame.top) / scale,
+            bottom: (r.bottom - frame.top) / scale,
+          };
+        });
+        const wrong = boxes.flatMap((a, i) => [
+          ...(a.bottom > 648.5 ? [`below the content: ${a.bottom}`] : []),
+          ...boxes
+            .slice(i + 1)
+            .filter(
+              (b) =>
+                Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1,
+            )
+            .map((b) => `overlap: top ${b.top}, above bottom ${a.bottom}`),
+        ]);
+        return { wrong, ids: boxes.flatMap((b) => b.ids) };
+      }, ITEM);
+      expect(found.wrong).toEqual([]);
+      seen.push(...found.ids);
+      const [at, count] = (await number.innerText()).split("/").map(Number);
+      if (at === count) break;
+      await page.keyboard.press("ArrowRight");
+      await expect(number).toHaveText(`${at! + 1} / ${count}`);
+    }
+    expect(seen.filter((id) => id === "a" || id === "b").sort()).toEqual(["a", "b"]);
+  });
+
 test("R14 a deck in a shadow root leaves focus outside it alone", async ({ page }) => {
   // The block that shrinks moves the first item of slide 1 to slide 0; the host holds back.
   const shrinks = { id: "shrinks", type: "custom", name: "e2e-shrink-settles", props: {} };
@@ -903,6 +985,73 @@ test("R14 a deck in a shadow root leaves focus outside it alone", async ({ page 
   });
   await expect(page.locator('[data-distill-slide="1"]')).toHaveCount(0);
   await expect(page.locator("#outside")).toBeFocused();
+});
+
+// A block the planner widens (its row did not fit one slide) divides its columns over the width it was
+// given, not over its share in the document.
+test("a widened table and repeat have the columns of the same blocks placed alone", async ({
+  page,
+}) => {
+  const months = ["m1", "m2", "m3", "m4"];
+  const trends = ["t1", "t2", "t3", "t4", "t5"];
+  const props = {
+    columns: ["name", ...trends],
+    sparklines: trends.map((key) => ({ key, label: key, columns: months })),
+  };
+  const table = (id: string) => ({ id, type: "table", dataset: "rows", props });
+  const repeat = (id: string) => ({
+    id,
+    type: "repeat",
+    dataset: "rows",
+    props: { by: "g", columns: 1, template: { id: `${id}-t`, type: "table", props } },
+  });
+  const beside = (id: string, children: object[]) => ({
+    id,
+    type: "stack",
+    props: { direction: "horizontal" },
+    children,
+  });
+  await visit(page, {
+    version: "1",
+    meta: { title: "Widened", locale: "en-US" },
+    datasets: {
+      rows: {
+        type: "inline",
+        columns: [
+          { key: "g", type: "string", label: "Group" },
+          { key: "name", type: "string", label: "Name" },
+          ...months.map((key) => ({ key, type: "number", label: key })),
+        ],
+        rows: Array.from({ length: 40 }, (_, i) => ({
+          g: i % 2 ? "b" : "a",
+          name: `Item ${i + 1}`,
+          ...Object.fromEntries(months.map((key, m) => [key, i + m])),
+        })),
+      },
+    },
+    root: {
+      id: "root",
+      type: "grid",
+      children: [
+        beside("h", [table("first"), table("second")]),
+        table("solo"),
+        beside("rh", [repeat("left"), markdown("long", "word ".repeat(600))]),
+        repeat("alone"),
+      ],
+    },
+  });
+  await ready(page);
+  /** The column widths of the first part of a block, on whichever slide it is. */
+  const columns = async (id: string) => {
+    await page.keyboard.press("Home");
+    const head = page.locator(`${SLIDE} [data-distill-block="${id}"] thead tr`).first();
+    for (let i = 0; i < 30 && !(await head.isVisible()); i++)
+      await page.keyboard.press("ArrowRight");
+    return head.evaluate((tr) => Array.from(tr.children, (th) => (th as HTMLElement).offsetWidth));
+  };
+  await page.locator("[data-distill-slide-box]").focus();
+  expect(await columns("first")).toEqual(await columns("solo"));
+  expect(await columns("left#1")).toEqual(await columns("alone#1"));
 });
 
 test("R14 a deck in a shadow root takes back focus that was lost inside it", async ({ page }) => {

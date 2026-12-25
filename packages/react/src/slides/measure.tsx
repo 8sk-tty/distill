@@ -24,6 +24,9 @@ import { unsettledLog } from "./late.ts";
 import type { MeasureReplica } from "./plan/index.ts";
 import { replicaTitle } from "./plan/replicas.ts";
 import { spanFor } from "./span.ts";
+import { COLUMNS, CONTENT_WIDTH_PX, GAP_PX } from "./plan/constants.ts";
+import { shareOfWidth, slideSpanOf } from "./table-width.ts";
+import { SlideWidthContext } from "../renderer/slide-scope.ts";
 
 export interface MeasureRequest {
   key: string;
@@ -98,14 +101,32 @@ function HeaderProbe({ node, replica }: Pick<MeasureRequest, "node" | "replica">
   );
 }
 
+const PX_PER_COLUMN = (CONTENT_WIDTH_PX + GAP_PX) / COLUMNS;
+
 /** The block of a request, a replica inside its scope. */
 function Measured({ request }: { request: MeasureRequest }): ReactNode {
   const { node, width, replica } = request;
-  const { document, formatters } = useRenderContext();
+  const { document, formatters, state } = useRenderContext();
   const frame = (drawn: BlockNode) => (
     <BlockFrame node={drawn} width={{ kind: "grid", span: spanFor(width) }} />
   );
-  if (!replica) return frame(node);
+  if (!replica) {
+    // Asked at another width than the document gives (an opened row): a repeat in it divides that one.
+    const id = node.status === "ok" ? node.block.id : undefined;
+    const share = id === undefined ? undefined : slideSpanOf(document.root, id, state.switch);
+    const planned = shareOfWidth(width);
+    return (
+      <SlideWidthContext.Provider
+        value={
+          share === undefined || Math.abs(share - planned) * PX_PER_COLUMN <= 1
+            ? undefined
+            : { node, share: planned }
+        }
+      >
+        {frame(node)}
+      </SlideWidthContext.Provider>
+    );
+  }
   // The replica's title as the repeat's view writes it: the value formatted as its column.
   const { dataset: id } = replica.repeat.block as { dataset?: string };
   const entry = document.datasets[id!];

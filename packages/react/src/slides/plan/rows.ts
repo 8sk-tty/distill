@@ -83,6 +83,12 @@ export interface Cell {
   footers: OkBlockNode[];
   /** Every switch the cell was reached through, innermost first: each has a control on top. */
   switches: OkBlockNode[];
+  /** Of `switches`, those of an opened container: their control is on its first part only. */
+  once?: readonly OkBlockNode[];
+  /** Page breaks still do nothing when this cell is opened. */
+  noBreaks?: boolean;
+  /** A cell of a row the planner opened. */
+  opened?: boolean;
 }
 
 /** A heading or a container's notes, with the place of that container. */
@@ -127,7 +133,8 @@ export class Rows {
     // Before the first row there is nothing to break from.
     const breakBefore = this.pendingBreak && this.rows.length > 0;
     const { headings, gap } = this;
-    this.rows.push({ cells, headings, footers: [], gap, breakBefore });
+    const kept = this.noBreaks ? cells.map((cell) => ({ ...cell, noBreaks: true })) : cells;
+    this.rows.push({ cells: kept, headings, footers: [], gap, breakBefore });
     this.pendingBreak = false;
     this.headings = [];
   }
@@ -193,7 +200,7 @@ export function place(
 }
 
 /** A container alone on its row gives its own rows, so breaks and tables work inside it. */
-function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
+export function flatten(cell: Cell, into: Rows, ctx: Context): boolean {
   const { node, atomic } = cell;
   if (atomic || node.status !== "ok") return false;
   const { type } = node.block;
@@ -497,7 +504,8 @@ const leavingOut =
  *
  * What cannot be made to fit even with its tables cut to their fewest entries changes nothing for the
  * others: such a replica, and such a block of `blocks` (the blocks inside the cell, inner ones first)
- * beside another. It stays as it is. Undefined when nothing is helped by leaving rows out.
+ * beside another. Its tables are cut to their fewest entries (m10-rc2.md §4.2). Undefined when no
+ * table has a row to leave out.
  */
 export function largestCaps(
   replicas: readonly SlideReplica[],
@@ -509,6 +517,8 @@ export function largestCaps(
   const hopeless = new Set<string>();
   const shut = new Set<BlockNode>();
   let able: { path: string; low: number; rows: number }[] = [];
+  /** Tables that cannot fit: cut to their fewest entries all the same. */
+  const stuck = new Map<string, number>();
   for (const { node } of replicas) {
     // A template is a chart, a table or a custom block: only a table has rows to leave out.
     const facts = factsOf(node, ctx);
@@ -518,16 +528,23 @@ export function largestCaps(
       ignored: new Set(paths.filter((path) => path !== node.path)),
       beside: towards(node.path, shut),
     };
-    if (!fits(alone)) hopeless.add(node.path);
-    else if (facts && low > 0) able.push({ path: node.path, low, rows: facts.rows });
+    if (!fits(alone)) {
+      hopeless.add(node.path);
+      if (low > 0) stuck.set(node.path, low);
+    } else if (facts && low > 0) able.push({ path: node.path, low, rows: facts.rows });
   }
   const floors = new Map(able.map((r) => [r.path, r.low]));
   for (const block of blocks) {
     const probe = { replicaCaps: floors, ignored: hopeless, beside: towards(block.path, shut) };
     if (!fits(probe)) shut.add(block);
   }
-  able = able.filter((r) => ![...shut].some((block) => holdsPath(block.path, r.path)));
-  if (able.length === 0) return undefined;
+  able = able.filter((r) => {
+    const out = [...shut].some((block) => holdsPath(block.path, r.path));
+    if (out) stuck.set(r.path, r.low);
+    return !out;
+  });
+  const rest = () => (stuck.size > 0 ? stuck : undefined);
+  if (able.length === 0) return rest();
   const holds = (caps: ReadonlyMap<string, number>) =>
     fits({ replicaCaps: caps, ignored: hopeless, beside: leavingOut(shut) });
   /** The highest cap from `low` to `high` that `ok` holds for; `low` is known to. */
@@ -545,7 +562,10 @@ export function largestCaps(
   const shared = Math.max(...lows);
   const roomy = holds(at(shared));
   const least = roomy ? shared : Math.min(...lows);
-  if (!roomy && !holds(at(least))) return undefined;
+  if (!roomy && !holds(at(least))) {
+    for (const r of able) stuck.set(r.path, r.low);
+    return stuck;
+  }
   const most = roomy ? Math.max(...able.map((r) => r.rows - 1)) : shared - 1;
   const common = search(least, most, (cap) => holds(at(cap)));
   const caps = at(common);
@@ -561,7 +581,7 @@ export function largestCaps(
       : search(common, rows - 1, (value) => holds(raised(value)));
     for (const r of own) caps.set(r.path, Math.max(r.low, cap));
   }
-  return caps;
+  return new Map([...stuck, ...caps]);
 }
 
 /** Records the replica tables that `caps` cuts; true when there is one. */
@@ -752,18 +772,26 @@ export function itemsOf(row: Row, ctx: Context, y = 0): PlannedItem[] {
   }));
 }
 
-/** The `frames` and `switches` of an item; each only when it has one. */
+/**
+ * The switch notes drawn under an item itself, at its width. Those of an opened switch are framed like
+ * a container's: they are drawn once, however many items list them.
+ */
+export const ownNotes = (item: PlannedItem): OkBlockNode[] =>
+  item.footers.filter((f) => f.block.type === "switch" && !item.frames?.has(f));
+
+/** The `frames`, `switches` and `opened` of an item; each only when it has one. */
 export function drawnAround(
   cell: Cell,
   headings: readonly Framed[],
   footers: readonly Framed[],
-): Pick<PlannedItem, "frames" | "switches"> {
+): Pick<PlannedItem, "frames" | "switches" | "opened"> {
   const framed = [...headings, ...footers];
   return {
     ...(framed.length > 0
       ? { frames: new Map(framed.map(({ node, x, width }) => [node, { x, width }])) }
       : {}),
     ...(cell.switches.length > 0 ? { switches: cell.switches } : {}),
+    ...(cell.opened ? { opened: true } : {}),
   };
 }
 

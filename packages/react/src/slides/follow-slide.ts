@@ -122,7 +122,8 @@ function followSurvivor(
  * The slide a new plan should move to. Neither follow moves a reader whose asked slide changed since
  * its trigger (a host that set its own slide wins); for `shown` the caller leaves it out then. The
  * used switch wins over the others: it is what the reader just did. A late block that the new plan no
- * longer has gives way to `shown`.
+ * longer has gives way to `shown`; without that, its height may have opened or closed a container, so
+ * the first slide with a part or the whole of it is taken.
  */
 export function followTarget(
   slides: readonly PlannedSlide[],
@@ -133,7 +134,12 @@ export function followTarget(
   shown?: ShownFollow,
 ): number | undefined {
   if (used && used.asked === asked) return followSlide(slides, drawn, holdsSwitch(used.path));
-  const found = late && late.asked === asked ? followBlock(slides, drawn, late) : undefined;
-  if (found !== undefined || !shown) return found;
-  return followSurvivor(slides, drawn, shown);
+  const read = late?.asked === asked ? late : undefined;
+  const found = read && followBlock(slides, drawn, read);
+  if (found !== undefined) return found;
+  const survivor = shown && followSurvivor(slides, drawn, shown);
+  if (survivor !== undefined || !read) return survivor;
+  return followSlide(slides, drawn, (slide) =>
+    slide.items.some((item) => related(item.node.path, read.path, [])),
+  );
 }

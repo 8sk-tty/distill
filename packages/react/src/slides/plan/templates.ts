@@ -1,4 +1,5 @@
-// The four section templates (m4.md §3.3). Each returns false when its condition is not met.
+// The four section templates (m4.md §3.3). Each returns false when its condition is not met; `hero`
+// and `two-column` also when they would cut something (m10-rc2.md §4.2).
 import type { OkBlockNode, ParsedDocument } from "@8sk-tty/distill-schema";
 import { presentText } from "../../blocks/present-text.ts";
 import {
@@ -116,7 +117,8 @@ function hero(entries: readonly Entry[], ctx: Context, tail: Tail, head: number)
     const { total } = rowHeight(row, fitted.ctx);
     const item = itemsOf(row, fitted.ctx)[0]!;
     item.height = Math.max(item.height, area - item.footerHeight);
-    if (fitted.cut.size > 0 || total > area) item.overflow = true;
+    if (total > area) return false;
+    if (fitted.cut.size > 0) item.overflow = true;
     pager.put([item], item.height + item.footerHeight, GAP_PX);
   }
   return rest(others, pager, ctx, tail);
@@ -180,6 +182,12 @@ function twoColumn(
   };
   if (last) addFooters([leftRow], tail, CONTENT_WIDTH_PX);
   const divided = splittable(leftRow, ctx);
+  // The pager would open a left block that is too high: the template is for a block that stays whole.
+  if (!divided) {
+    const probe = { ...ctx, replicaHeights: undefined, replicaRows: undefined };
+    const fitted = fitReplicaTables(leftRow, area, probe);
+    if (rowHeight(leftRow, fitted.ctx).total > area) return false;
+  }
   // The parts after the first use the full width. A repeat lays its replica rows out again for it (the
   // rows recorded at half width stay for the replicas of the first slide); a table's rows do not
   // change with the width.
@@ -228,6 +236,20 @@ function kpiChart(
   return paginate([{ ...grid, full: true }, ...others], ctx, tail, head);
 }
 
+/**
+ * Runs a template that is left out when it cuts something. It lays out in maps of its own, which are
+ * kept only with it: the default layout must not find the replica rows of a layout that was not used.
+ */
+function uncut(ctx: Context, run: (own: Context) => Pager | false): Pager | false {
+  const replicaHeights = new Map<string, number>();
+  const replicaRows = new Map<string, number>();
+  const pager = run({ ...ctx, replicaHeights, replicaRows });
+  if (!pager || pager.drafts.some((d) => d.items.some((i) => i.clipped))) return false;
+  for (const [path, height] of replicaHeights) ctx.replicaHeights?.set(path, height);
+  for (const [path, rows] of replicaRows) ctx.replicaRows?.set(path, rows);
+  return pager;
+}
+
 export function applyTemplate(
   template: SlideTemplate,
   section: OkBlockNode,
@@ -241,9 +263,9 @@ export function applyTemplate(
     case "cover":
       return cover(entries, section, ctx, meta, tail, head);
     case "hero":
-      return hero(entries, ctx, tail, head);
+      return uncut(ctx, (own) => hero(entries, own, tail, head));
     case "two-column":
-      return twoColumn(entries, ctx, tail, head);
+      return uncut(ctx, (own) => twoColumn(entries, own, tail, head));
     case "kpi-chart":
       return kpiChart(entries, ctx, tail, head);
     default:

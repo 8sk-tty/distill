@@ -117,9 +117,9 @@ export interface PlannedItem {
   /**
    * Wrappers whose source / footnote are drawn below, innermost first: the switches this item was
    * reached through, then the opened containers and the top-level section that end at its row.
-   * A switch's notes belong to this item alone, at its width. A container or section can be listed
-   * by several items of a slide: its notes are drawn once, at its own width, below the row or
-   * columns.
+   * A switch's notes belong to this item alone, at its width, unless the switch was opened (it then
+   * has a frame). That switch, a container or a section can be listed by several items of a slide:
+   * its notes are drawn once, at its own width, below the row or columns.
    */
   footers: OkBlockNode[];
   /**
@@ -133,12 +133,16 @@ export interface PlannedItem {
    * (`PlannedSlide.switches`).
    */
   switches?: OkBlockNode[];
+  /** An item of a row the planner opened: `width` can differ from its share in the document. */
+  opened?: boolean;
   /** Height reserved for `footers` under the item; not part of `height`. */
   footerHeight: number;
   table?: TableSlice;
   /** The part of a divided repeat that this slide shows. */
   replicas?: ReplicaSlice;
   /** Does not fit in the content area; it is clipped. */
+  /** Content is cut at the slide edge or runs into what is under it: the slide is marked. */
+  clipped?: boolean;
   overflow?: boolean;
 }
 

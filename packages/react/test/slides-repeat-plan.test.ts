@@ -554,27 +554,27 @@ describe("replica tables with more rows than a slide holds", () => {
     for (const item of result.slides[0]!.items) expectFull(item.y + item.height);
   });
 
-  test("cuts the rows in a horizontal stack although its neighbour is too tall", () => {
+  test("opens a horizontal stack whose side is too tall, and cuts the rows", () => {
     const result = plan([inStack(repeat(tableTemplate, two), md("side"))], {
       tables: facts([40, 40]),
       measure: measured({ side: 900 }),
     });
     expect(besideCap(result, 1)).toBeLessThan(40);
-    expect(codes(result)).toEqual(["slide_block_overflow:row"]);
+    expect(codes(result)).toEqual(["slide_block_overflow:rep", "slide_block_overflow:side"]);
   });
 
   for (const [where, beside] of [
     ["of a divided repeat", false],
     ["beside another block", true],
   ] as const)
-    test(`cuts the other copies of a row ${where} when one is too tall without its table`, () => {
+    test(`draws one row of a copy too tall without its table, and cuts the others ${where}`, () => {
       const own = repeat(tableTemplate, two);
       const result = plan([beside ? sideBySide(own, md("side")) : own], {
         tables: facts([40, 40]),
         measure: tallEast(900),
       });
       const cap = beside ? besideCap : capped;
-      expect(cap(result, 1)).toBeUndefined();
+      expect(cap(result, 1)).toBe(1);
       expect(cap(result, 2)).toBeLessThan(40);
       expect(codes(result)).toContain("slide_block_overflow:rep");
     });
@@ -596,13 +596,13 @@ describe("replica tables with more rows than a slide holds", () => {
     expect(repeatItems(result)[0]!.height).toBe(repeatItems(flat)[0]!.height - ROW_HEIGHT_PX);
   });
 
-  test("leaves a grouped table that has no room for a data row as it was", () => {
+  test("cuts a grouped table with no room for a data row to a heading and a row", () => {
     const flat = plan([repeat(tableTemplate, one)], { tables: facts([40]) });
     // Room for one entry, which in a grouped table is a heading.
     const measure = tallEast((capped(flat, 1)! - 1) * ROW_HEIGHT_PX);
     expect(capped(plan([repeat(tableTemplate, one)], { tables: facts([40]), measure }), 1)).toBe(1);
     const result = plan([repeat(tableTemplate, one)], { tables: grouped([0]), measure });
-    expect(result.replicaRows).toBeUndefined();
+    expect(capped(result, 1)).toBe(2);
     expect(codes(result)).toEqual(["slide_block_overflow:rep"]);
   });
 
@@ -651,12 +651,12 @@ describe("replica tables with more rows than a slide holds", () => {
           measure: measured({ ...heights, intro: 50 }),
         });
         const cap = capAt(result, `${path}.children[0].replicas[0]`)!;
-        const alone = plan([wrap(inStack(repeat(tableTemplate, two), md("blank")))], {
+        // The stack is opened, so the repeat has a slide to itself, under nothing.
+        const alone = plan([inStack(repeat(tableTemplate, two), md("blank"))], {
           tables: facts([40, 40]),
-          measure: measured({ intro: 50 }),
         });
         expect(cap).toBeLessThan(40);
-        expect(cap).toBe(capAt(alone, `${path}.children[0].replicas[0]`)!);
+        expect(cap).toBe(capAt(alone, "root.children[0].children[0].replicas[0]")!);
         expect(codes(result).length).toBe(1);
       });
 
