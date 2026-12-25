@@ -1,6 +1,7 @@
 /**
  * The limits of the markdown text the library parses (m9.md 3.5). Over them, the text is shown in
- * full but undecorated, so no document can hang the browser or overflow the stack of a parser.
+ * full but undecorated. This bounds the work, not the time: a hostile source just under the length
+ * limit is still parsed, and some shapes (nested list markers above all) take seconds.
  */
 
 /** The longest source that is parsed, in code points. */

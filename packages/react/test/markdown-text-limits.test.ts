@@ -40,6 +40,8 @@ describe("markdownPlainText on hostile input", () => {
     [fill("[a][", 100_000)],
     [fill("`a", 100_000)],
     ["`".repeat(100_000)],
+    // the code fence: a long run, other text, then one more backtick
+    ["`".repeat(10_000) + "a`" + "b".repeat(9_900)],
   ])("%#: under 50 ms", (source) => {
     expect(time(source)).toBeLessThan(50);
   });

@@ -161,7 +161,8 @@ export function markdownPlainText(source: string): string {
     .replaceAll(MARK, "")
     .replace(CODE_SPAN, (_all, _fence: string, code: string) => keep(code.replace(/\s+/g, " ")))
     .replace(ESCAPE, (_all, char: string) => keep(char))
-    .replace(/^ {0,3}(?:`{3,}(?![^\n]*`)|~{3,}).*$/gm, " ");
+    // A code fence. `(?!`)` takes the whole run: a shorter one would rescan the line for every length.
+    .replace(/^ {0,3}(?:`{3,}(?!`)(?![^\n]*`)|~{3,}).*$/gm, " ");
   const lines = flattenBlocks(text.split(/\r\n|\r|\n/))
     .map(flattenLine)
     .join("\n");

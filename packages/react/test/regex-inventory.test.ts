@@ -143,7 +143,7 @@ const EXPECTED: readonly string[] = [
   String.raw`react/src/blocks/insight/markdown-text.ts /\s/`,
   String.raw`react/src/blocks/insight/markdown-text.ts /^ {0,3}#{1,6}(?=[ \t]|$)/`,
   String.raw`react/src/blocks/insight/markdown-text.ts /^ {0,3}(?:([*_])(?:[ \t]*\1){2,}|=+)[ \t]*$/`,
-  "react/src/blocks/insight/markdown-text.ts /^ {0,3}(?:`{3,}(?![^\\n]*`)|~{3,}).*$/gm",
+  "react/src/blocks/insight/markdown-text.ts /^ {0,3}(?:`{3,}(?!`)(?![^\\n]*`)|~{3,}).*$/gm",
   String.raw`react/src/blocks/insight/markdown-text.ts /^[ \t]*[-|:][-|: \t]*$/`,
   String.raw`react/src/blocks/insight/markdown-text.ts /^[*_~\s]+$/`,
   "react/src/blocks/insight/markdown-text.ts RegExp(`${",
@@ -250,6 +250,34 @@ const UNITS = [
 ];
 const PREFIXES = ["", "a", "# ", "# a", "<", "0.0.0-", "data:image/png;base64,", "https://"];
 const SUFFIXES = ["", "!"];
+/** A long run, other text, then the same again: what follows a run can make a pattern back off it. */
+const MIDDLES = ["a", " ", "\n"];
+const TAILS = ["b", " "];
+
+const fill = (unit: string, length: number) =>
+  unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
+
+/** The hostile inputs of one length, each with how it is written in a failure. */
+function* hostile(length: number): Generator<[input: string, label: () => string]> {
+  const name = (unit: string, count: number) => `${JSON.stringify(unit)} x ${count}`;
+  for (const unit of UNITS) {
+    const body = fill(unit, length);
+    for (const prefix of PREFIXES)
+      for (const suffix of SUFFIXES)
+        yield [
+          prefix + body + suffix,
+          () => `${JSON.stringify(prefix)} + ${name(unit, length)} + ${JSON.stringify(suffix)}`,
+        ];
+    const run = fill(unit, length / 2);
+    for (const middle of MIDDLES)
+      for (const tail of TAILS)
+        yield [
+          run + middle + unit + fill(tail, length / 2),
+          () =>
+            `${name(unit, length / 2)} + ${JSON.stringify(middle + unit)} + ${name(tail, length / 2)}`,
+        ];
+  }
+}
 
 /** The first hostile input on which `pattern` takes 50 ms or more, shortest length first. */
 function slowInput(pattern: RegExp): string | undefined {
@@ -257,22 +285,16 @@ function slowInput(pattern: RegExp): string | undefined {
   const flags = pattern.sticky || pattern.global ? pattern.flags : `${pattern.flags}g`;
   const re = new RegExp(pattern.source, flags);
   for (const length of LENGTHS)
-    for (const unit of UNITS) {
-      const body = unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
-      for (const prefix of PREFIXES)
-        for (const suffix of SUFFIXES) {
-          const input = prefix + body + suffix;
-          // The fastest of three, so a busy machine does not fail a linear pattern.
-          let best = Infinity;
-          for (let run = 0; run < 3 && best >= 50; run += 1) {
-            re.lastIndex = 0;
-            const start = performance.now();
-            input.replace(re, "");
-            best = Math.min(best, performance.now() - start);
-          }
-          if (best >= 50)
-            return `${JSON.stringify(prefix)} + ${JSON.stringify(unit)} x ${length} + ${JSON.stringify(suffix)}: ${Math.round(best)} ms`;
-        }
+    for (const [input, label] of hostile(length)) {
+      // The fastest of three, so a busy machine does not fail a linear pattern.
+      let best = Infinity;
+      for (let run = 0; run < 3 && best >= 50; run += 1) {
+        re.lastIndex = 0;
+        const start = performance.now();
+        input.replace(re, "");
+        best = Math.min(best, performance.now() - start);
+      }
+      if (best >= 50) return `${label()}: ${Math.round(best)} ms`;
     }
   return undefined;
 }
