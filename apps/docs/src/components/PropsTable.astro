@@ -1,0 +1,23 @@
+---
+import { PROPS } from "../data/props.ts";
+import InlineCode from "./InlineCode.astro";
+---
+
+<!-- It scrolls sideways when narrow, so the keyboard has to reach it. -->
+<table tabindex="0">
+  <thead>
+    <tr><th>props</th><th>型</th><th>必須</th><th>説明</th></tr>
+  </thead>
+  <tbody>
+    {
+      Object.entries(PROPS).map(([name, row]) => (
+        <tr>
+          <td><code>{name}</code></td>
+          <td><code>{row.type}</code></td>
+          <td>{row.required ? "必須" : ""}</td>
+          <td><InlineCode text={row.description} /></td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>

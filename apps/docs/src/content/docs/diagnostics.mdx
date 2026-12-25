@@ -1,0 +1,24 @@
+---
+title: "診断コード"
+description: "検証と描画の診断の一覧。"
+---
+
+import DiagnosticsTable from "../../components/DiagnosticsTable.astro";
+
+診断は `{ code, severity, category, path, message }` の形です。`safeParseDocument` の結果と、
+Renderer の `onError`・画面の動きに対応します。文書を作るバッチでは、厳格モード（`strict: true`）で
+診断が 0 件になることを確かめます。
+
+- 区分の「構造」は形の誤り、「意味」は中身の参照などの誤りです。
+- 「寛容」は既定の解析、「厳格」は `strict: true` の解析の重さです。Renderer だけが出す診断の重さは 1 つです。
+- `claim_unverifiable` は、厳格モードでも警告です。
+- `diagnostics_truncated` は、まとめた診断のうち最も重いものと同じ重さです。
+- 同じ単位の同じコードは 100 件まで並べます。
+
+## 解析が出す診断
+
+<DiagnosticsTable from="parser" />
+
+## Renderer だけが出す診断
+
+<DiagnosticsTable from="renderer" />

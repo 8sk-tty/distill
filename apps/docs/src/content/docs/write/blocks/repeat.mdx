@@ -1,0 +1,18 @@
+---
+title: "repeat"
+description: "列の値ごとの繰り返し。"
+---
+
+import { LiveExample } from "../../../../components/LiveExample.tsx";
+import example from "../../../../examples/blocks/repeat.json";
+
+`by` の列の値ごとに、`template`（`chart` / `table` / `custom`）を 1 つずつ並べます。
+並べる数は `max`（省略時は 24、上限 100）、列の数は `columns` で決めます。`dataset` が必須です。
+
+フィールドの一覧は[`repeat` のリファレンス](/reference/blocks/repeat/)を参照してください。
+
+## 例
+
+下の JSON は書き換えられます。書き換えると、すぐに描画へ反映されます。
+
+<LiveExample client:load initial={example} />

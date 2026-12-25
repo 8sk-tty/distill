@@ -1,0 +1,60 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "chart の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "month",
+          "label": "月",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "売上",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "month": "1月",
+          "amount": 120
+        },
+        {
+          "month": "2月",
+          "amount": 180
+        },
+        {
+          "month": "3月",
+          "amount": 150
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "chart",
+        "type": "chart",
+        "title": "月ごとの売上",
+        "dataset": "sales",
+        "props": {
+          "chartType": "bar",
+          "x": "month",
+          "series": [
+            {
+              "field": "amount",
+              "label": "売上"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "custom の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "note",
+        "type": "custom",
+        "name": "note_card",
+        "props": {
+          "summary": "これはアプリが登録した独自のブロックです。",
+          "concerns": [],
+          "highlights": [
+            {
+              "text": "props は登録したスキーマで検証します。"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

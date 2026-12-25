@@ -1,0 +1,20 @@
+---
+title: "stack"
+description: "縦または横に並べる。"
+---
+
+import { LiveExample } from "../../../../components/LiveExample.tsx";
+import example from "../../../../examples/blocks/stack.json";
+
+子を縦か横に 1 列で並べるコンテナです。向きは `direction`、間隔は `gap`、揃え方は `align` で決めます。
+子の `colSpan` は使いません。`root` には置けません。
+
+印刷では、横並びの `stack` の下の改ページは、その行の前の 1 つの改ページになります。
+
+フィールドの一覧は[`stack` のリファレンス](/reference/blocks/stack/)を参照してください。
+
+## 例
+
+下の JSON は書き換えられます。書き換えると、すぐに描画へ反映されます。
+
+<LiveExample client:load initial={example} />
