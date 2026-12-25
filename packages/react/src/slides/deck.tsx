@@ -194,6 +194,19 @@ export function SlidesDeck(): ReactNode {
   // What the limits cut from the `url` datasets so far: their notices take room on the slides.
   const fetchedCuts = useUrlCuts(Object.keys(document.datasets));
 
+  const notices = useMemo(
+    () => noticesByBlock(mergedCuts(parsedCuts(document), fetchedCuts), messages, ctx.formatters),
+    [document, fetchedCuts, messages, ctx.formatters],
+  );
+  /** The notices drawn in `node`, which take room in its measured height. */
+  const noticesIn = (node: BlockNode): string[] =>
+    node.status === "ok"
+      ? [
+          ...notices(node.block, node.block.type === "repeat"),
+          ...(node.children ?? []).flatMap(noticesIn),
+        ]
+      : [];
+
   // Counts up when a late block turns out to have another height than the one planned with.
   const [lateRevision, setLateRevision] = useState(0);
   const [, setWatched] = useState(0);
@@ -249,10 +262,7 @@ export function SlidesDeck(): ReactNode {
     fetchedCuts: string;
   }>();
   const current = sizes.inputs === inputs ? sizes : undefined;
-  /**
-   * What the reader was on when late heights, or cut `url` rows that arrived, asked for a new plan,
-   * until that plan is drawn.
-   */
+  /** What the reader was on when late heights asked for a new plan, until that plan is drawn. */
   const lateAnchor = useRef<LateFollow & { key: string; epoch: number }>(undefined);
   const root = useRef<HTMLDivElement>(null);
   /**
@@ -261,8 +271,8 @@ export function SlidesDeck(): ReactNode {
    */
   const held = useRef<{ element: Element; until?: number }>(undefined);
   const asked = controller?.slide ?? currentSlide(state.slide);
-  /** What `when` hid and the slide asked for, as last drawn. */
-  const seen = useRef({ hidden, asked });
+  /** What `when` hid, what was cut and the slide asked for, as last drawn. */
+  const seen = useRef({ hidden, asked, fetchedCuts });
   // Read while the blocks a filter just hid are still in the DOM.
   if (!sameSet(seen.current.hidden, hidden)) {
     const focused = focusIn(root.current);
@@ -290,7 +300,7 @@ export function SlidesDeck(): ReactNode {
    * id of `node`. With the room of a claim badge, for an insight in the same container.
    */
   const keepKey = (node: BlockNode, width: number, replica?: MeasureReplica): string =>
-    `${width}:${fetchedCuts}:${ctx.showClaimWarnings}:${ctx.onBlockEdit !== undefined}:${blockReads(node, documentVersion, fonts, state)}${
+    `${width}:${JSON.stringify(noticesIn(node))}:${ctx.showClaimWarnings}:${ctx.onBlockEdit !== undefined}:${blockReads(node, documentVersion, fonts, state)}${
       replica
         ? JSON.stringify([
             replica.replica.value,
@@ -371,11 +381,7 @@ export function SlidesDeck(): ReactNode {
       rows: (id) => rows.get(id),
       formatCell: ctx.formatters.cell,
       bare: (node) => isBareRepeat(document, node, internals, urlAccess, messages),
-      notices: noticesByBlock(
-        mergedCuts(parsedCuts(document), fetchedCuts),
-        messages,
-        ctx.formatters,
-      ),
+      notices,
       ...(MEASURE_HEIGHTS
         ? {
             measure: {
@@ -401,12 +407,6 @@ export function SlidesDeck(): ReactNode {
     // Read while the old slide is still in the DOM.
     const focused = stored ? focusIn(root.current) : undefined;
     held.current = focused && { element: focused };
-    // Their notices take room, so blocks move on to later slides. Taken as the new plan is stored:
-    // a reader who moved on while the rows were on their way is followed from where they are now.
-    if (stored && stored.fetchedCuts !== fetchedCuts) {
-      const at = clampSlide(asked, stored.plan.slides.length);
-      lateAnchor.current = anchorOn(stored.plan, at, asked, key, kept.current.epoch);
-    }
     setStored({
       inputs,
       version: documentVersion,
@@ -485,15 +485,19 @@ export function SlidesDeck(): ReactNode {
   // Clamped here only: `state.slide` is left as the host set it, except to follow a used control.
   const index = clampSlide(asked, count);
   /** The last plan made for what was shown, followed from. */
-  const followed = useRef<{ plan?: SlidePlan; hidden: ReadonlySet<string>; version?: number }>({
-    hidden,
-  });
-  /** The slide the host asked for in the same update that hid or showed blocks. */
+  const followed = useRef<{
+    plan?: SlidePlan;
+    hidden: ReadonlySet<string>;
+    version?: number;
+    fetchedCuts?: string;
+  }>({ hidden });
+  /** The slide the host asked for in the same update that hid or showed blocks, or brought cut rows. */
   const hostSlide = useRef<number>(undefined);
   useIsomorphicLayoutEffect(() => {
     const last = seen.current;
-    if (!sameSet(last.hidden, hidden) && last.asked !== asked) hostSlide.current = asked;
-    seen.current = { hidden, asked };
+    const changed = !sameSet(last.hidden, hidden) || last.fetchedCuts !== fetchedCuts;
+    if (changed && last.asked !== asked) hostSlide.current = asked;
+    seen.current = { hidden, asked, fetchedCuts };
   });
   const reading = useRef({ plan, index, asked, key: stored?.key });
   useIsomorphicLayoutEffect(() => {
@@ -514,7 +518,7 @@ export function SlidesDeck(): ReactNode {
     const before = followed.current;
     const replanned = before.plan !== plan;
     followed.current = plan
-      ? { plan, hidden: stored!.hidden, version: stored!.version }
+      ? { plan, hidden: stored!.hidden, version: stored!.version, fetchedCuts: stored!.fetchedCuts }
       : { hidden };
     const element = root.current;
     if (!element || !plan) return;
@@ -529,13 +533,14 @@ export function SlidesDeck(): ReactNode {
       target !== "print" && anchor?.key === stored!.key && anchor.epoch === kept.current.epoch
         ? anchor
         : undefined;
-    // Of the same document: `when` hid or showed blocks, and the slide numbers moved with them.
+    // Of the same document: `when` hid or showed blocks, or the notices of cut `url` rows took room,
+    // and the slide numbers moved with them.
     const shown =
       target !== "print" &&
       replanned &&
       before.plan &&
       before.version === stored!.version &&
-      !sameSet(before.hidden, stored!.hidden) &&
+      (!sameSet(before.hidden, stored!.hidden) || before.fetchedCuts !== stored!.fetchedCuts) &&
       hostSlide.current !== asked
         ? { before: before.plan.slides, at: clampSlide(asked, before.plan.slides.length) }
         : undefined;
@@ -606,6 +611,12 @@ export function SlidesDeck(): ReactNode {
         <SlidesPrintMount planned={plan !== undefined} />
         {target !== "print" && <PrepareChartColors />}
         {plan === undefined && <Skeleton height={320} />}
+        {/* With no slide, the notices about the whole document still have their page. */}
+        {target === "print" && plan && count === 0 && hasDocumentNotices(document) && (
+          <SlidePrintPage>
+            <SlideNoticesPage />
+          </SlidePrintPage>
+        )}
         {deck && (
           <SlidesDeckContext.Provider value={deck}>
             {target === "print" ? (

@@ -377,7 +377,8 @@ export function repeatLayout(
     rows,
     head: repeatHeadHeight(block, width, replicas.length),
     omitted: expansion.omitted > 0 ? GAP_PX + SMALL_LINE_PX : 0,
-    notes: notesHeight(block, width),
+    // Without a replica to say what was cut, the repeat does (renderer/dataset-notices.ts).
+    notes: notesHeight(block, width, replicas.length ? [] : ctx.notices?.(block, true)),
   };
   recordRows(layout, ctx);
   return layout;

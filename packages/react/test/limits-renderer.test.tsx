@@ -4,12 +4,14 @@
 import * as schema from "@8sk-tty/distill-schema";
 import { fakeAdapters } from "../../../apps/playground/src/e2e/chart-adapter-fixture.tsx";
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { act } from "react";
+import { act, useEffect } from "react";
 import type { Root } from "react-dom/client";
 import { z } from "zod";
 import { type ChartAdapter, type ChartAdapterProps, defineBlock } from "../src/index.ts";
 import { getMessages, interpolate } from "../src/i18n/index.ts";
 import { datasetsOf } from "../src/renderer/dataset-notices.ts";
+import { followTarget } from "../src/slides/follow-slide.ts";
+import { cellHeight } from "../src/slides/plan/rows.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type {
   DatasetState,
@@ -495,5 +497,253 @@ describe("which blocks say their dataset was cut", () => {
   test("an insight says it for the datasets of its claims, not for its own", () => {
     const props = { claims: [{ dataset: "c" }, { dataset: "c" }] };
     expect(datasetsOf({ type: "insight", dataset: "d", props })).toEqual(["c"]);
+  });
+});
+
+/** A url dataset whose rows are not answered before `answer()`. */
+function gated(rows: object[] = ROWS) {
+  let answer = () => {};
+  const gate = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const urlHandler = async () => {
+    await gate;
+    return { rows } as UrlResult;
+  };
+  return { answer: () => answer(), urlHandler };
+}
+
+const attributeOf = (el: FakeElement, name: string) => el.getAttribute(name);
+/** The one slide on screen: its number, title and blocks. */
+function onScreen(v: { element: FakeElement }) {
+  const [slide] = v.element.find((el) => el.hasAttribute("data-distill-slide"));
+  return {
+    index: Number(attributeOf(slide!, "data-distill-slide")),
+    title: attributeOf(slide!, "data-distill-slide-title"),
+    blocks: slide!
+      .find((el) => el.hasAttribute("data-distill-block"))
+      .map((el) => attributeOf(el, "data-distill-block")),
+  };
+}
+const slideCount = (v: { element: FakeElement }) =>
+  Number(
+    attributeOf(
+      v.element.find((el) => el.hasAttribute("data-distill-slides"))[0]!,
+      "data-distill-slides",
+    ),
+  );
+
+const picture = (id: string, height = 200) => ({
+  id,
+  type: "image",
+  props: { src: "https://example.com/api/picture.png", alt: "", width: 100, height },
+});
+/** A chart and an image that fills the rest of its slide: the notice a cut adds takes them apart. */
+const pair = (i: number, extra: object = {}) => [
+  { ...chart(["sales"]), id: `c${i}`, ...extra },
+  picture(`i${i}`),
+];
+const pairs = (children: object[]) => ({ id: "pairs", type: "stack", children });
+const CUT = { allowedUrls: ALLOWED, limits: { maxRowsPerDataset: 3 }, mode: "slides" } as const;
+const SEARCH = { id: "f", type: "search", label: "Search" };
+
+describe("slides: cut rows that arrive move the blocks", () => {
+  test("another document keeps the slide number", async () => {
+    const first = doc([pairs([1, 2, 3, 4].flatMap((i) => pair(i)))], urlDataset);
+    // Three slides of its own come first, so the paths of the first document are elsewhere in it.
+    const tall = (name: string, count: number) =>
+      Array.from({ length: count }, (_, i) => picture(`${name}${i}`, 600));
+    const second = doc(
+      [pairs([{ ...pairs(tall("q", 3)), id: "lead" }, ...tall("p", 10)])],
+      urlDataset,
+    );
+    const asked: (number | undefined)[] = [];
+    const props = {
+      ...CUT,
+      urlHandler: async () => ({ rows: ROWS }) as UrlResult,
+      defaultState: { slide: 3 },
+      onStateChange: (s: { slide?: number }) => asked.push(s.slide),
+    };
+    const v = await mount({ document: first, ...props });
+    // The host takes no report: the number it keeps is its own, followed only for this document.
+    const before = onScreen(v).index;
+    asked.length = 0;
+    await v.render({ document: second, ...props });
+    expect(asked).toEqual([]);
+    expect(onScreen(v).index).toBe(before);
+  });
+
+  /**
+   * Four slides of two blocks, the reader on the fourth: a picture, then a chart. A filter hides the
+   * picture and shows a table that is still loading, which holds the new plan until `loaded()`. The
+   * chart stays on screen meanwhile: without a block that reads them, the rows' request is aborted.
+   */
+  async function heldPlan() {
+    const [c4, i4] = pair(4);
+    const first = { ...i4!, when: [{ filter: "f", op: "unset" }] };
+    const table = {
+      id: "table",
+      type: "table",
+      dataset: "ref",
+      props: {},
+      when: [{ filter: "f", op: "set" }],
+    };
+    const document = {
+      ...doc([pairs([...[1, 2, 3].flatMap((i) => pair(i)), first, c4!]), table], urlDataset),
+      datasets: {
+        api: urlDataset,
+        other: inlineDataset,
+        ref: { type: "ref", sourceKey: "s", columns: COLUMNS },
+      },
+      filters: [{ ...SEARCH, bindings: [{ dataset: "other", field: "region" }] }],
+    };
+    const g = gated();
+    let loaded = () => {};
+    const resolvers = {
+      s: async () => {
+        await new Promise<void>((resolve) => {
+          loaded = resolve;
+        });
+        return { rows: ROWS, total: ROWS.length };
+      },
+    };
+    const asked: (number | undefined)[] = [];
+    const props = (slide: number, filters: Record<string, string>) => ({
+      document,
+      ...CUT,
+      urlHandler: g.urlHandler,
+      resolvers,
+      state: { slide, filters, switch: {}, sort: {} },
+      onStateChange: (s: { slide?: number }) => asked.push(s.slide),
+    });
+    const v = await mount(props(3, {}));
+    expect(onScreen(v).blocks).toEqual(["i4", "c4"]);
+    const arrive = async () => {
+      g.answer();
+      await sleep(100);
+      loaded();
+      await sleep(300);
+    };
+    return { v, asked, props, arrive };
+  }
+
+  test("the reader keeps their place when a filter hides their block in the same replan", async () => {
+    const { v, asked, props, arrive } = await heldPlan();
+    await v.render(props(3, { f: "East" }));
+    await arrive();
+    const moved = asked.at(-1);
+    expect(moved).toBeDefined();
+    await v.render(props(moved!, { f: "East" }));
+    expect(onScreen(v).blocks).toContain("c4");
+  });
+
+  test("a host that sets its own slide as it hides blocks wins over the cut rows", async () => {
+    const { v, asked, props, arrive } = await heldPlan();
+    await v.render(props(1, { f: "East" }));
+    await arrive();
+    expect(asked).toEqual([]);
+    expect(onScreen(v).index).toBe(1);
+  });
+
+  test("a followed block that is gone falls back to the next survivor", () => {
+    const slide = (path: string) => ({ items: [{ node: { path } }] });
+    const before = [slide("a"), slide("b")] as never;
+    const after = [slide("x"), slide("y"), slide("b")] as never;
+    const gone = { path: "a", asked: 0 };
+    expect(followTarget(after, 0, 0, undefined, gone, { before, at: 0 })).toBe(2);
+  });
+
+  test("a custom block that reads nothing changed is not mounted again", async () => {
+    let mounts = 0;
+    function CountedProbe() {
+      useEffect(() => void (mounts += 1), []);
+      return null;
+    }
+    const Counter = defineBlock({
+      name: "x:counter",
+      props: z.object({}),
+      component: CountedProbe,
+    });
+    const custom = { id: "counter", type: "custom", name: "x:counter", props: {} };
+    const g = gated();
+    const v = await mount({
+      document: doc([pairs([...[1, 2, 3, 4].flatMap((i) => pair(i)), custom])], urlDataset),
+      ...CUT,
+      urlHandler: g.urlHandler,
+      blocks: [Counter],
+    });
+    const before = mounts;
+    const count = slideCount(v);
+    expect(before).toBeGreaterThan(0);
+    g.answer();
+    await sleep(300);
+    expect(slideCount(v)).toBeGreaterThan(count);
+    expect(mounts).toBe(before);
+  });
+});
+
+describe("slides in print with no slide", () => {
+  test("the document notices are still printed, and the deck is ready", async () => {
+    const restore = parsedAs(() => ({ truncated: { blocks: 4, filters: 2, datasets: [] } }));
+    const v = await mount({
+      document: {
+        ...doc([], inlineDataset),
+        filters: [{ ...SEARCH, bindings: [] }],
+        root: { id: "root", type: "grid", when: [{ filter: "f", op: "set" }], children: [] },
+      },
+      mode: "slides",
+      target: "print",
+    });
+    restore();
+    expect(slideCount(v)).toBe(0);
+    expect(v.count("data-distill-slide-notices")).toBe(1);
+    expect(v.text()).toContain(interpolate(MESSAGES.filtersDropped, { count: "2" }));
+    expect(v.text()).toContain(interpolate(MESSAGES.blocksTruncated, { count: "4" }));
+    expect(v.ready).toEqual([0]);
+  });
+});
+
+describe("a repeat the limits left without replicas", () => {
+  const repeat = {
+    id: "each",
+    type: "repeat",
+    dataset: "api",
+    props: { by: "region", template: { id: "t", type: "table", props: {} } },
+  };
+  const long = ROWS.map((row) => ({ ...row, region: "x".repeat(200) }));
+  // The pending template asks where the focus is as it leaves; the fake DOM cannot say.
+  let element: { getRootNode?: () => unknown; contains?: () => boolean };
+  beforeAll(() => {
+    element = Object.getPrototypeOf(dom.document.createElement("div")) as typeof element;
+    element.getRootNode = () => dom.document;
+    element.contains = () => false;
+  });
+  afterAll(() => {
+    delete element.getRootNode;
+    delete element.contains;
+  });
+
+  for (const mode of ["dashboard", "report", "slides"] as const) {
+    test(`says once what was cut (${mode})`, async () => {
+      const v = await mount({
+        document: doc([repeat], urlDataset),
+        mode,
+        urlHandler: async () => ({ rows: long }) as UrlResult,
+        allowedUrls: ALLOWED,
+        limits: { maxStringLength: 100 },
+      });
+      expect(v.text().split(MESSAGES.valuesTruncated)).toHaveLength(2);
+    });
+  }
+
+  test("the slide plan leaves room for it", () => {
+    const parsed = schema.parseDocument(doc([repeat], inlineDataset) as never);
+    const node = (parsed.root as schema.OkBlockNode).children[0]!;
+    const datasets = {
+      api: { status: "ok", dataset: { type: "inline", columns: COLUMNS, rows: [] } },
+    };
+    const height = (lines: string[]) =>
+      cellHeight(node, 600, { datasets, selection: {}, notices: () => lines } as never);
+    expect(height([MESSAGES.valuesTruncated])).toBeGreaterThan(height([]));
   });
 });

@@ -11,7 +11,8 @@
  * a replica is as wide as its column: the repeat's own width (a span or a stack's column) divided by
  * the columns.
  * The title and the description stay with the first replica row: in print the group is a block box,
- * not a flex one. A repeat with no replica says so where the replicas would be.
+ * not a flex one. A repeat with no replica says so where the replicas would be; what the limits cut
+ * from its data is then said under the repeat itself, since no replica does (renderer/dataset-notices.ts).
  *
  * On screen only the replicas that have come into view, and those a row around them, are drawn
  * (`cell.tsx`); print and slides draw all. `range` draws `[from, to)` of the replicas; one that is

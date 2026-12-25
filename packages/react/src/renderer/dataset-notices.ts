@@ -3,11 +3,13 @@
  * what it cut in `ParsedDocument.truncated` (inline rows; columns and cells of any dataset), the
  * data store what it cut from fetched `url` rows. Only a block that draws from a dataset says so:
  * a chart, table or custom block its own `dataset`, an insight those its claims are checked
- * against. A container says nothing, nor does a `repeat`: each of its replicas does.
+ * against. A container says nothing. Nor does a `repeat`, since each of its replicas does; one the
+ * limits or its data left without a replica says it itself.
  */
-import type { BlockType, ParsedDocument } from "@8sk-tty/distill-schema";
+import type { Block, BlockType, ParsedDocument } from "@8sk-tty/distill-schema";
+import { expandRepeat } from "@8sk-tty/distill-schema/internal";
 import { useMemo } from "react";
-import { useUrlCuts } from "../data/index.tsx";
+import { useFetchedRows, useUrlCuts } from "../data/index.tsx";
 import { interpolate } from "../i18n/index.ts";
 import type { Messages } from "../internal/contracts.ts";
 import type { Formatters } from "../types.ts";
@@ -50,6 +52,22 @@ export function datasetsOf(block: object): string[] {
   if (from !== "claims" || !Array.isArray(props?.claims)) return [];
   const ids = (props.claims as { dataset?: unknown }[]).map((claim) => claim?.dataset);
   return [...new Set(ids.filter((id) => typeof id === "string"))];
+}
+
+type RepeatBlock = Extract<Block, { type: "repeat" }>;
+
+/** Whether no replica will say what was cut: the values are known, and there are none. */
+function withoutReplicas(
+  document: ParsedDocument,
+  block: RepeatBlock,
+  rows: Parameters<typeof expandRepeat>[2],
+): boolean {
+  const entry = Object.hasOwn(document.datasets, block.dataset)
+    ? document.datasets[block.dataset]
+    : undefined;
+  if (entry?.status !== "ok") return false;
+  const expansion = expandRepeat(block, entry.dataset, rows);
+  return expansion !== "pending" && expansion.replicas.length === 0;
 }
 
 /**
@@ -102,18 +120,27 @@ export function noticeLines(
   return [...lines];
 }
 
-/** The text notices of each block, for the slide planner. */
+/**
+ * The text notices of each block, for the slide planner. `ownRepeat`: the block is a `repeat` that
+ * says those of its dataset itself.
+ */
 export function noticesByBlock(
   cuts: ReadonlyMap<string, DatasetCut>,
   messages: Pick<Messages, "rowsTruncated" | "valuesTruncated">,
   formatters: Pick<Formatters, "number">,
-): (block: object) => string[] {
-  return (block) => noticeLines(datasetsOf(block), cuts, messages, formatters);
+): (block: object, ownRepeat?: boolean) => string[] {
+  return (block, ownRepeat) => {
+    const ids = ownRepeat ? [(block as RepeatBlock).dataset] : datasetsOf(block);
+    return noticeLines(ids, cuts, messages, formatters);
+  };
 }
 
 export function useDatasetNotices(block: object): string[] {
   const { document, messages, formatters } = useRenderContext();
-  const ids = datasetsOf(block);
+  const repeat = (block as Block).type === "repeat" ? (block as RepeatBlock) : undefined;
+  const rows = useFetchedRows(repeat?.dataset ?? "");
+  const ids =
+    repeat && withoutReplicas(document, repeat, rows) ? [repeat.dataset] : datasetsOf(block);
   const fetched = useUrlCuts(ids);
   const parsed = useMemo(() => parsedCuts(document), [document]);
   return noticeLines(ids, mergedCuts(parsed, fetched), messages, formatters);
