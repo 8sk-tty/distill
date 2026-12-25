@@ -75,10 +75,18 @@ export function placeTexts(p: {
     notes.add(box);
     placed.add(box);
   }
-  // Only an annotation moves a reference line's text; where both sides meet one, it is drawn as usual.
-  const flipped = p.references.map(({ box, other }) => {
-    const flip = other !== undefined && notes.meets(box) && !notes.meets(other);
-    placed.add(flip ? other : box);
+  // Only an annotation moves a reference line's text, and only to a side that meets no annotation and no other
+  // reference text: the earlier ones where they ended up, the later ones where they are by default. Else it stays.
+  // A chart has few reference lines, so each is compared with all of them.
+  const texts = p.references.map((reference) => reference.box);
+  const flipped = p.references.map(({ box, other }, i) => {
+    const flip =
+      other !== undefined &&
+      notes.meets(box) &&
+      !notes.meets(other) &&
+      !texts.some((text, j) => j !== i && meets(other, text));
+    if (flip) texts[i] = other;
+    placed.add(texts[i]!);
     return flip;
   });
   const kept = p.values.map((box) => {

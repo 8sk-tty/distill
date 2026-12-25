@@ -260,6 +260,27 @@ test.describe("the surviving labels", () => {
   });
 });
 
+test("a reference line's text does not change sides onto another one's", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 900 });
+  const marked = chart("c", "line", ["a"], {
+    dataLabels: false,
+    axes: { primary: { min: 0, max: 100 } },
+    // the annotation hangs on the lower line's text; the other side of that line is where the upper one's is
+    annotations: [{ x: "M1", series: "a", text: "Campaign started" }],
+    referenceLines: [
+      { axis: "primary", value: 52, label: "Upper" },
+      { axis: "primary", value: 40, label: "Lower" },
+    ],
+  });
+  await open(page, document_([marked], { c: rows(3, (i) => ({ a: 30 + i * 30 })) }), {
+    width: 900,
+  });
+  await expect(lineTexts(page, "c")).toHaveText(["Upper", "Lower"]);
+  await expect(notes(page, "c")).toHaveText(["Campaign started"]);
+  // the authored texts that stay on each other are the annotation and its line's, never the two lines'
+  expect(await overlaps(page, "c")).toEqual(["Campaign started / Lower"]);
+});
+
 // Recharts writes nothing for what an axis `min` / `max` clips away or for a row without a bar, so nothing may hold a
 // place for it.
 test.describe("no place is held for a label that is not drawn", () => {

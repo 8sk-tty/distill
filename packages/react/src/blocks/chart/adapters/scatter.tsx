@@ -7,6 +7,7 @@ import { valueAxis } from "../cartesian.tsx";
 import {
   createChartTexts,
   labelledKey,
+  switchedKey,
   LABEL_HEADROOM,
   LABEL_LIFT,
   NOTE_LABEL_HEADROOM,
@@ -195,7 +196,7 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
           const yAxisId = axisOf(set.index);
           return (
             <Scatter
-              key={labelledKey(series.key, labelled, animate)}
+              key={labelledKey(`${series.key}:${switchedKey(p.series)}`, labelled, animate)}
               name={series.label}
               yAxisId={yAxisId}
               data={set.points}

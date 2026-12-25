@@ -82,6 +82,35 @@ describe("placeTexts: a reference line's text", () => {
     expect(flipped([note(20, 100), note(20, 80)])).toEqual([false]);
   });
 
+  describe("does not go onto another reference line's text", () => {
+    const clear = { box: textBox(10, 80, 60, "start", 12) };
+    const crowded = { box: primary, other };
+    const notes = [note(20, 100)];
+
+    test("one earlier in the list", () => {
+      const placed = placeTexts({ fixed: notes, references: [clear, crowded], values: [] });
+      expect(placed.flipped).toEqual([false, false]);
+    });
+
+    test("one later in the list", () => {
+      const placed = placeTexts({ fixed: notes, references: [crowded, clear], values: [] });
+      expect(placed.flipped).toEqual([false, false]);
+    });
+
+    test("of two that want the same place, only the first goes there", () => {
+      const lower = {
+        box: textBox(10, 60, 60, "start", 12),
+        other: textBox(10, 80, 60, "start", 12),
+      };
+      const placed = placeTexts({
+        fixed: [note(20, 100), note(20, 60)],
+        references: [crowded, lower],
+        values: [],
+      });
+      expect(placed.flipped).toEqual([true, false]);
+    });
+  });
+
   test("is never left out, and the value labels give way to it where it is drawn", () => {
     const placed = placeTexts({
       fixed: [note(20, 100)],

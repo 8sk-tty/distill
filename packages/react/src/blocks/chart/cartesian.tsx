@@ -34,6 +34,7 @@ import {
   NOTE_LABEL_HEADROOM,
   SeriesLabels,
   showsDataLabels,
+  switchedKey,
   StackedAreaLabels,
 } from "./data-labels.tsx";
 import { gridElement } from "./grid.tsx";
@@ -231,12 +232,13 @@ export function CartesianPlot(p: CartesianPlotProps) {
     })),
     width: p.size.width,
   });
+  const switched = switchedKey(plan.series);
   const seriesElements = plan.series.map((s) => {
     if (s.hidden) return null;
     const resolved = p.series[s.index];
     const color = resolved?.color;
     const name = resolved?.label;
-    const key = labelledKey(`${s.field}:${s.index}`, labelled, animate);
+    const key = labelledKey(`${s.field}:${s.index}:${switched}`, labelled, animate);
     const field = s.field;
     // The cues besides colour of the palette preset (cues.ts): none in the default preset.
     const { dash, marker, patternId } = resolved?.style ?? {};

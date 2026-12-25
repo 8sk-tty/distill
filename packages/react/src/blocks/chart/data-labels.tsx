@@ -38,6 +38,14 @@ export const NOTE_LABEL_HEADROOM = LABEL_HEADROOM + 20;
 export const labelledKey = (key: string, labelled: boolean, animate: boolean): string =>
   labelled && !animate ? `${key}:still` : key;
 
+/**
+ * Which series the legend has switched off, for the key of EVERY series element. Recharts lays out its bars, sums its
+ * stacks and draws its items in the order they registered: a series mounted again on its own would go last. A change of
+ * this mounts them all again together, in the series' order, which the value labels' places also go by.
+ */
+export const switchedKey = (series: readonly { hidden: boolean }[]): string =>
+  series.map((s) => (s.hidden ? "0" : "1")).join("");
+
 export function showsDataLabels(dataLabels: unknown, tier: Tier, marks: number): boolean {
   return dataLabels === true && !(tier === "narrow" && marks > NARROW_MARKS);
 }

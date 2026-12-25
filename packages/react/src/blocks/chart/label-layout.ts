@@ -112,8 +112,9 @@ function placesOf(rows: readonly ChartRow[]) {
 /**
  * The middle of each bar series' slot, measured from the start of its category's band, and the slot's width. A copy
  * of `combineAllBarPositions` of Recharts 3.11.3 for how `cartesian.tsx` draws bars (no `barSize`, the default gaps,
- * `maxBarSize` 48): series of one `stackId` share a slot, the stacks come first. e2e/tests/m10-label-layout.spec.ts
- * compares these places with the drawn bars.
+ * `maxBarSize` 48): series of one `stackId` share a slot, the stacks come first. Recharts takes the series in the order
+ * they registered, which `switchedKey` (data-labels.tsx) keeps the series' own. e2e/tests/m10-label-layout.spec.ts and
+ * m10-label-legend.spec.ts compare these places with the drawn bars.
  */
 function barSlots(series: LayoutInput["series"], band: number) {
   const bars = series.filter((s) => !s.hidden && s.kind === "bar");
