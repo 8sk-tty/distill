@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SCHEMA_URL, toJSONSchema } from "../src/index.ts";
 import { funnelBlock } from "./helpers.ts";
@@ -51,17 +51,20 @@ describe("toJSONSchema", () => {
     expect(manifest.exports["./v1.json"]).toBe("./v1.json");
   });
 
-  test("v1.0.0.json ships too, and both are exported under ./schema/", () => {
-    const repoCopy = readFileSync(join(import.meta.dir, "../../../schema/v1.0.0.json"));
-    const packageCopy = readFileSync(join(import.meta.dir, "../v1.0.0.json"));
-    expect(Buffer.compare(packageCopy, repoCopy)).toBe(0);
+  test("every version in schema/ ships: copied, in files, and exported under ./schema/", () => {
+    const repo = join(import.meta.dir, "../../../schema");
+    const versions = readdirSync(repo).filter((name) => name.endsWith(".json"));
+    expect(versions).toEqual(expect.arrayContaining(["v1.json", "v1.0.0.json"]));
     const manifest = JSON.parse(readFileSync(join(import.meta.dir, "../package.json"), "utf8")) as {
       files: string[];
       exports: Record<string, unknown>;
     };
-    expect(manifest.files).toContain("v1.0.0.json");
-    expect(manifest.exports["./schema/v1.json"]).toBe("./v1.json");
-    expect(manifest.exports["./schema/v1.0.0.json"]).toBe("./v1.0.0.json");
+    for (const name of versions) {
+      const packageCopy = readFileSync(join(import.meta.dir, "..", name));
+      expect(Buffer.compare(packageCopy, readFileSync(join(repo, name)))).toBe(0);
+      expect(manifest.files).toContain(name);
+      expect(manifest.exports[`./schema/${name}`]).toBe(`./${name}`);
+    }
   });
 
   test("x-* is allowed exactly on document, block, dataset and column", () => {
