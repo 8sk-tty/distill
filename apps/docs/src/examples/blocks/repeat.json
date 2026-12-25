@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "repeat の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {
+    "regional": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "label": "地域",
+          "type": "string"
+        },
+        {
+          "key": "month",
+          "label": "月",
+          "type": "string"
+        },
+        {
+          "key": "amount",
+          "label": "売上",
+          "type": "number"
+        }
+      ],
+      "rows": [
+        {
+          "region": "東日本",
+          "month": "1月",
+          "amount": 60
+        },
+        {
+          "region": "東日本",
+          "month": "2月",
+          "amount": 75
+        },
+        {
+          "region": "東日本",
+          "month": "3月",
+          "amount": 90
+        },
+        {
+          "region": "西日本",
+          "month": "1月",
+          "amount": 80
+        },
+        {
+          "region": "西日本",
+          "month": "2月",
+          "amount": 95
+        },
+        {
+          "region": "西日本",
+          "month": "3月",
+          "amount": 110
+        }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "regions",
+        "type": "repeat",
+        "title": "地域ごとの売上",
+        "dataset": "regional",
+        "props": {
+          "by": "region",
+          "columns": 2,
+          "template": {
+            "id": "region-chart",
+            "type": "chart",
+            "props": {
+              "chartType": "bar",
+              "x": "month",
+              "series": [
+                {
+                  "field": "amount",
+                  "label": "売上"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  }
+}

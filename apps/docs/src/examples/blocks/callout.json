@@ -1,0 +1,31 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "callout の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "info",
+        "type": "callout",
+        "title": "集計の条件",
+        "props": {
+          "body": "税抜きの金額です。"
+        }
+      },
+      {
+        "id": "warning",
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "format": "markdown",
+          "body": "3月は**速報値**です。"
+        }
+      }
+    ]
+  }
+}

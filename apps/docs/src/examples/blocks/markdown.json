@@ -1,0 +1,21 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "markdown の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "note",
+        "type": "markdown",
+        "props": {
+          "content": "## まとめ\n\n- **2月**が最多\n- 3月は減少\n\n| 月 | 売上 |\n| --- | --- |\n| 2月 | 180 |"
+        }
+      }
+    ]
+  }
+}

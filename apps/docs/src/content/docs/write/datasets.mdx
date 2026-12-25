@@ -1,0 +1,24 @@
+---
+title: "データセット"
+description: "グラフや表が読むデータ。"
+---
+
+import { Code } from "@astrojs/starlight/components";
+import source from "../../../snippets/resolvers.ts?raw";
+
+`datasets` は、名前とデータセットの組です。`chart`・`table`・`repeat`・`custom` が `dataset` の名前で参照します。
+
+| `type` | 行の置き場所 |
+|---|---|
+| `inline` | 文書の `rows` |
+| `ref` | Renderer の `resolvers[sourceKey]`（`paging: "cursor"` は `cursorResolvers[sourceKey]`） |
+| `url` | Renderer の `urlHandler`。`allowedUrls` に一致する URL だけ |
+
+どの型も `columns`（`key` と `type`）が必須です。`date` は `YYYY-MM-DD`、`datetime` はオフセット付きの
+ISO 8601 で、`null` は欠損です。
+
+ライブラリは集計しません。集計済みの行を渡してください。`ref` の resolver は次の形です。
+
+<Code code={source} lang="ts" title="resolvers.ts" />
+
+フィールドの一覧は[データセットのリファレンス](/reference/datasets/)を参照してください。

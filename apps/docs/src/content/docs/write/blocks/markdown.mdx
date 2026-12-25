@@ -1,0 +1,17 @@
+---
+title: "markdown"
+description: "Markdown の文章。"
+---
+
+import { LiveExample } from "../../../../components/LiveExample.tsx";
+import example from "../../../../examples/blocks/markdown.json";
+
+Markdown（GitHub Flavored Markdown）を表示します。生の HTML は無効で、HTML としては描画しません。
+
+フィールドの一覧は[`markdown` のリファレンス](/reference/blocks/markdown/)を参照してください。
+
+## 例
+
+下の JSON は書き換えられます。書き換えると、すぐに描画へ反映されます。
+
+<LiveExample client:load initial={example} />

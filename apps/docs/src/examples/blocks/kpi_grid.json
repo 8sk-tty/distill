@@ -1,0 +1,54 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "kpi_grid の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "kpis",
+        "type": "kpi_grid",
+        "props": {
+          "items": [
+            {
+              "label": "売上",
+              "value": 4500000,
+              "format": {
+                "style": "currency",
+                "currency": "JPY"
+              },
+              "comparisons": [
+                {
+                  "label": "前月比",
+                  "value": 0.124,
+                  "kind": "relative",
+                  "sentiment": "positive"
+                }
+              ],
+              "target": {
+                "value": 5000000,
+                "achievement": 0.9
+              }
+            },
+            {
+              "label": "解約率",
+              "value": 0.018,
+              "format": {
+                "style": "percent",
+                "maximumFractionDigits": 1
+              },
+              "sentiment": "negative",
+              "sparkline": {
+                "values": [0.012, 0.013, null, 0.015, 0.018]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

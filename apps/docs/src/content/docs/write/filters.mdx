@@ -1,0 +1,21 @@
+---
+title: "フィルタ"
+description: "データの絞り込み。"
+---
+
+`filters` に書いた絞り込みは、dashboard の画面ではフィルタの帯になります。report と印刷では、
+かかっているフィルタの一覧が先頭に出ます。
+
+| `type` | 値 |
+|---|---|
+| `select` | 文字列 |
+| `multi_select` | 文字列の配列 |
+| `date_range` | `{ from?, to? }`（`YYYY-MM-DD`） |
+| `search` | 文字列（部分一致） |
+
+- フィルタどうしは AND です。
+- 絞り込むのは `dataset` を持つブロックです。KPI と insight は変わりません。
+- フィルタは見せ方です。行はすべてブラウザに届くので、秘密を隠す目的では使えません（[安全](/security/)）。
+
+値の決まり方と、制御する使い方は `packages/react/README.md` の「フィルタ」を参照してください。
+フィールドの一覧は[フィルタのリファレンス](/reference/filters/)にあります。

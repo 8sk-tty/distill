@@ -1,0 +1,18 @@
+---
+title: "switch"
+description: "表示の切り替え。"
+---
+
+import { LiveExample } from "../../../../components/LiveExample.tsx";
+import example from "../../../../examples/blocks/switch.json";
+
+子を 1 つずつ切り替えて表示するコンテナです。`control` は `tabs` / `select` / `segmented` です。
+`segmented` は、警告を出して `tabs` として描きます。印刷での出し方は `printAs`（`all` / `current` / `hide`）で決めます。
+
+フィールドの一覧は[`switch` のリファレンス](/reference/blocks/switch/)を参照してください。
+
+## 例
+
+下の JSON は書き換えられます。書き換えると、すぐに描画へ反映されます。
+
+<LiveExample client:load initial={example} />

@@ -1,0 +1,27 @@
+---
+import { DIAGNOSTICS, type DiagnosticRow } from "../data/diagnostics.ts";
+
+const { from } = Astro.props as { from: DiagnosticRow["from"] };
+const rows = Object.entries(DIAGNOSTICS).filter(([, row]) => row.from === from);
+const category = { structure: "構造", semantic: "意味", both: "構造・意味" } as const;
+const severity = { error: "エラー", warning: "警告" } as const;
+---
+
+<table>
+  <thead>
+    <tr><th>コード</th><th>区分</th><th>寛容</th><th>厳格</th><th>代わりに表示するもの</th></tr>
+  </thead>
+  <tbody>
+    {
+      rows.map(([code, row]) => (
+        <tr id={code}>
+          <td><code>{code}</code></td>
+          <td>{category[row.category]}</td>
+          <td>{row.tolerant.map((s) => severity[s]).join("・")}</td>
+          <td>{row.strict.map((s) => severity[s]).join("・")}</td>
+          <td>{row.shown}</td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>
