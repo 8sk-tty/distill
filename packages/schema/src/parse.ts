@@ -2862,7 +2862,7 @@ function checkTree(
           return toInvalid(
             n,
             "chart_ref_dataset",
-            `Chart "${b.id}" needs an inline dataset; "${b.dataset}" is a ref dataset`,
+            `Chart "${b.id}" needs a dataset that holds all its rows (inline, url, or ref with paging "none"); "${b.dataset}" is a paged ref dataset`,
             [...p, "dataset"],
           );
         }
