@@ -222,7 +222,7 @@ v0.7。画面だけに効く。印刷用の表示とスライドは固定の値�
 | `custom` | 利用者定義 | `name`（必須）と、`defineBlock` で決めた `props`。`dataset`（`ref` / `url`）があるブロックは、データが届くか取得に失敗するまで `data-distill-ready` を待たせる（v0.5） |
 
 - `when`: フィルタの値に応じてブロックを出し分ける（v0.5。[`when`](#when)）
-- `layout`: `colSpan`（1〜12）、`rowSpan`（dashboard で占める行数。1〜6。v0.3）、`minHeight`（枠の最小の高さ。px、0〜1200。v0.3）、モード別の上書き（`layout.dashboard` / `layout.report` / `layout.slides` の `colSpan` と `order`）、画面幅別の上書き（`layout.narrow` / `layout.medium` の `colSpan`・`order`・`hidden`）が反映される。section の `layout.slides.template`（`cover` / `hero` / `two-column` / `kpi-chart`。v0.4）は、スライドの並べ方を選ぶ。中身が合わなければ `slide_template_ignored` を出して、通常の並びで描く
+- `layout`: `colSpan`（1〜12）、`rowSpan`（dashboard で占める行数。1〜6。v0.3）、`minHeight`（枠の最小の高さ。px、0〜1200。v0.3）、モード別の上書き（`layout.dashboard` / `layout.report` / `layout.slides` の `colSpan` と `order`）、画面幅別の上書き（`layout.narrow` / `layout.medium` の `colSpan`・`order`・`hidden`）が反映される。section の `layout.slides.template`（`cover` / `hero` / `two-column` / `kpi-chart`。v0.4）は、スライドの並べ方を選ぶ。中身が合わないとき、または `hero` / `two-column` で 1 枚に入らない行が出るときは、`slide_template_ignored` を出して、通常の並びで描く
 - `chartType` の値: `bar` / `line` / `area`、v0.3 から `pie` / `donut`、v0.4 から `scatter` / `heatmap` / `funnel` / `waterfall`。scatter の `x` は数値の列。v0.5 の `crossFilter`（`{ "filter", "field"? }`）は[クロスフィルタ](#クロスフィルタ)
 - `insight` を LLM に書かせるときは `@8sk-tty/distill-schema` の `insightSchema`（全キー必須、無いものは `null`）を厳格な構造化出力に使う。`{ id, type: "insight", props }` で包んで文書に入れる
 
@@ -772,7 +772,9 @@ rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、
 
 `mode="slides"` は、同じ文書を 16:9（1280×720）のスライドとして描く（v0.4）。
 
-- **分け方**: トップレベルの section ごとに新しい 1 枚を始める。1 枚に収まらない中身は次の 1 枚へ送り、タイトルに「続き 2/3」のように出す。ブロックの途中で分けるのは表（行で分ける）と `repeat`（複製の行の区切りで分ける）。`repeat` の中の表は次の 1 枚へ分けず、1 枚に入る行だけを描いて、省いた件数を「他 {count} 件」で示す。入る行数は `repeat` を置いた場所ごとに、その場所に実際にある高さから決める。同じ行に複数の `repeat` があるときは、同じ行数で切ってから、空きのある `repeat` の行を書いた順に増やす（1 つの `repeat` の複製はどれも同じ上限）。表の行を減らしても収まらない隣のブロック（複数のブロックを積んだ入れ物や、複製が何段にもなるグラフの `repeat` を含む）は自分だけがはみ出し、ほかの表の行数は変えない。グループ分けした表は、グループの見出しで終わらせない。データの行が 1 行も入らないときは、行を省かずに切り取って `slide_block_overflow` を出す。文章などのブロックが 1 枚より高いときは、はみ出した分を切り取り、`slide_block_overflow` を出す。長い文章は、複数のブロックに分けて渡す。`page_break` は次の 1 枚へ送る
+- **分け方**: トップレベルの section ごとに新しい 1 枚を始める。1 枚に収まらない中身は次の 1 枚へ送り、タイトルに「続き 2/3」のように出す。ブロックの途中で分けるのは表（行で分ける）と `repeat`（複製の行の区切りで分ける）。`repeat` の中の表は次の 1 枚へ分けず、1 枚に入る行だけを描いて、省いた件数を「他 {count} 件」で示す。入る行数は `repeat` を置いた場所ごとに、その場所に実際にある高さから決める。同じ行に複数の `repeat` があるときは、同じ行数で切ってから、空きのある `repeat` の行を書いた順に増やす（1 つの `repeat` の複製はどれも同じ上限）。グループ分けした表は、グループの見出しで終わらせない。`repeat` の中の表が最少の行数でも入らないときは、最少の行数で描く。`page_break` は次の 1 枚へ送る
+- **横並びが 1 枚に入らないとき**: 並んだブロックを 1 つずつ別の行にして組み直す（`1.0.0-rc.2`）。今の幅で入るブロックは幅を変えず、入らないブロックは全幅にする（全幅にするとかえって多く切れるものは、今の幅のまま）。中に積んだ表は、通常の表と同じように複数枚に分ける。横並びの `stack` と、`switch` で選ばれた入れ物も同じ。組み直すと枚数が増えることがある。`hero` と `two-column` のテンプレートで切れる行が出る section は、テンプレートをやめて通常の並びで描き、`slide_template_ignored` を出す
+- **それでも入らないとき**: 1 つで 1 枚より高いブロック（長い文章など）と、最少の行数でも入らない `repeat` の複製は、はみ出した分を 1 枚の端で切り取り、`slide_block_overflow` を出す。その 1 枚の下の帯、ページ番号の手前に「このスライドに入りきらない内容があります」の印を出す。`repeat` の表の行を省いただけのときも `slide_block_overflow` は出るが、印は出ない（省いた件数の行がある）。印は画面・発表中・印刷のどれでも出る（発表中は、操作のバーが出ている間だけ印に重なることがある）。長い文章は、複数のブロックに分けて渡す
 - **操作**: ツールバー、キー（→ / PageDown / Space で次、← / PageUp / Shift+Space で前、Home / End、F で発表、G で一覧、N でノート、Esc）、左右のスワイプ。キーは、フォーカスが Renderer の中にあるか発表中のときだけ効く
 - **発表**: ツールバーか `startPresenting()` で始める。全画面にできないブラウザでは、ページの表示領域いっぱいに出す。`startPresenting()` はクリックなどの操作の中で呼ぶ（ブラウザが全画面にする条件）
 - **編集との関係**: 編集フォームに未保存の下書きがある間は、移動（一覧で別の 1 枚を選ぶ操作を含む）・発表の開始・ノートを閉じる操作・switch の切り替え・フィルタの変更（v0.5）を止め、入力欄にフォーカスを戻す。`ref` の `startPresenting()` と `goToSlide()` も同じ。`state.slide` で指定した移動は止めない

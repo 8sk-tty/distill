@@ -159,7 +159,7 @@ function ignoredTemplates(
       diagnostic(
         "slide_template_ignored",
         node,
-        "The slide template applies only to a top-level section that meets its condition.",
+        "The slide template applies only to a top-level section that meets its condition and is not cut off by it.",
       ),
     );
   if (node.status !== "ok") return;
