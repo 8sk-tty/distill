@@ -1,6 +1,6 @@
 {
   "name": "@8sk-tty/distill-cli",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Command line tools for Distill documents.",
   "repository": {
