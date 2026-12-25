@@ -23,7 +23,7 @@ export interface Cut {
 export interface CutNode {
   /** The value here was over a limit. */
   cut?: CutKind;
-  /** The value here was removed because of a cut inside it (`UnitRules.whole`). */
+  /** The value here was removed because of a cut inside it (`UnitRules.whole`, `parts`). */
   dropped?: CutKind;
   /**
    * The nodes below, by key. A lone one is held without a Map (`key`, `only`): a document nested to
@@ -72,6 +72,11 @@ export interface UnitRules {
   extensible?: ReadonlySet<string>;
   /** Removed whole when anything inside is cut: what is left of a condition would mean another. */
   whole?: ReadonlySet<string>;
+  /**
+   * Optional parts and list entries, with the keys they cannot do without: a cut of one of those
+   * removes the part, so the block around it stays.
+   */
+  parts?: ReadonlyMap<string, readonly string[]>;
 }
 
 interface Done {
@@ -84,8 +89,8 @@ interface Done {
 /** Every pattern a rule names, and its ancestors: anywhere else the rules make no difference. */
 function ruledPatterns(rules: UnitRules): Set<string> {
   const out = new Set([""]);
-  for (const set of [rules.ownLimit, rules.skip, rules.extensible, rules.whole])
-    for (const pattern of set ?? []) {
+  for (const set of [rules.ownLimit, rules.skip, rules.extensible, rules.whole, rules.parts])
+    for (const pattern of set?.keys() ?? []) {
       const parts = pattern.split(".");
       for (let i = 1; i <= parts.length; i++) out.add(parts.slice(0, i).join("."));
     }
@@ -192,9 +197,15 @@ export function boundValue(
 
     // `node` is set by `enter`, which TypeScript does not follow.
     const here = node as CutNode | undefined;
-    if (here && rules.whole?.has(pattern) && here.long + here.deep > 0) {
-      here.dropped = here.long > 0 ? "long" : "deep";
-      out = GONE;
+    if (here) {
+      const lost = rules.parts?.get(pattern)?.some((key) => {
+        const child = childOf(here, key);
+        return child?.cut ?? child?.dropped;
+      });
+      if (lost || (rules.whole?.has(pattern) && here.long + here.deep > 0)) {
+        here.dropped = here.long > 0 ? "long" : "deep";
+        out = GONE;
+      }
     }
     let into = memo;
     if (here?.deep) {

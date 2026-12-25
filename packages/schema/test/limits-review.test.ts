@@ -65,10 +65,11 @@ const table = (extra: Record<string, unknown>, props: Record<string, unknown> = 
 describe("cost", () => {
   let deep: unknown = 1;
   for (let i = 0; i < 65; i++) deep = [deep];
-  // A 65-deep array is wrong where text belongs, cut or not; the long text is only the cut.
+  // A 65-deep array is wrong where text belongs, cut or not: the block is invalid. A long text costs
+  // only its highlight, so the block stays with none left.
   const cases = [
     ["cut deep inside", deep, {}, "block_invalid"],
-    ["cut for length, which explains every issue", LONG, limits, "string_too_long"],
+    ["cut for length, each costing its entry", LONG, limits, undefined],
   ] as const;
 
   for (const [what, text, over, reason] of cases)
@@ -82,6 +83,7 @@ describe("cost", () => {
       console.log(`100,000 values ${what}: ${Math.round(ms)} ms`);
       expect(ms).toBeLessThan(60_000);
       expect(child(r, 0).reason).toBe(reason);
+      if (!reason) expect(child(r, 0).block.props.highlights).toEqual([]);
     }, 600_000);
 });
 

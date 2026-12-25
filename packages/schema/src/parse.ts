@@ -533,16 +533,54 @@ const PROPS_WHOLE: Partial<Record<BlockType, string[]>> = {
   insight: ["props.claims.*"],
 };
 
+/**
+ * The optional parts and list entries of `props` that have keys they cannot do without. A cut of one
+ * of those costs the part, not the block. A list left shorter than its minimum still does.
+ */
+const PROPS_PARTS: Partial<Record<BlockType, Record<string, string[]>>> = {
+  callout: { original: ["body"] },
+  chart: {
+    "annotations.*": ["x"],
+    "referenceLines.*": ["value"],
+    "series.*": ["field"],
+  },
+  insight: {
+    "concerns.*": ["text"],
+    "highlights.*": ["text"],
+    original: ["summary"],
+    "original.concerns.*": ["text"],
+    "original.highlights.*": ["text"],
+    "refs.*": ["blockId"],
+  },
+  kpi_grid: {
+    "items.*": ["label", "value"],
+    "items.*.comparisons.*": ["value", "kind"],
+  },
+  table: { "defaultSort.*": ["field", "dir"], "groupBy.subtotals.*": ["group"] },
+};
+
+/** The entry of a by-type table for `type`, which the document wrote. */
+function ofType<T>(table: Partial<Record<BlockType, T>>, type: unknown): T | undefined {
+  return typeof type === "string" && Object.hasOwn(table, type)
+    ? table[type as BlockType]
+    : undefined;
+}
+
 function blockRules(type: unknown): UnitRules {
-  const props = typeof type === "string" && Object.hasOwn(PROPS_OWN, type) ? type : undefined;
   return {
     ownLimit: new Set([
       ...ENVELOPE_OWN,
-      ...(PROPS_OWN[props as BlockType] ?? []).map((p) => `props.${p}`),
+      ...(ofType(PROPS_OWN, type) ?? []).map((p) => `props.${p}`),
     ]),
     skip: new Set(type === "repeat" ? ["children", "props.template"] : ["children"]),
     extensible: new Set([""]),
-    whole: new Set([...WHOLE, ...(PROPS_WHOLE[props as BlockType] ?? [])]),
+    whole: new Set([...WHOLE, ...(ofType(PROPS_WHOLE, type) ?? [])]),
+    parts: new Map(
+      Object.entries(ofType(PROPS_PARTS, type) ?? {}).map(([part, keys]) => [
+        `props.${part}`,
+        keys,
+      ]),
+    ),
   };
 }
 
@@ -1842,6 +1880,24 @@ function reportUnknownKeys(
 /** Nesting deeper than this is treated as an invalid block, so that parsing never overflows the stack. */
 export const MAX_NESTING_DEPTH = 32;
 
+/** The first of `root`, `root-2`, … that no block or repeat template in the tree is written with. */
+function freeRootId(root: unknown): string {
+  const taken = new Set<unknown>();
+  const seen = new Set<object>();
+  const pending = [root];
+  while (pending.length > 0) {
+    const block = pending.pop();
+    if (!isPlainObject(block) || seen.has(block)) continue;
+    seen.add(block);
+    taken.add(block.id);
+    if (isPlainObject(block.props)) pending.push(block.props.template);
+    if (Array.isArray(block.children)) for (const child of block.children) pending.push(child);
+  }
+  let id = "root";
+  for (let n = 2; taken.has(id); n++) id = `root-${n}`;
+  return id;
+}
+
 function walk(
   ctx: Ctx,
   written: unknown,
@@ -1861,12 +1917,16 @@ function walk(
       "A block contains itself",
     );
   }
-  const { value: raw, found } = bounded(
+  const { value: bound, found } = bounded(
     ctx,
     written,
     path,
     blockRules(isPlainObject(written) ? written.type : undefined),
   );
+  // Without the root there is no document, so a cut `id` of the root gets a stand-in.
+  const idCut = found && childOf(found, "id")?.cut;
+  const standIn = isRoot && idCut !== undefined && isPlainObject(bound);
+  const raw = standIn ? { ...bound, id: freeRootId(written) } : bound;
   if (depth > ctx.limits.maxDepth) {
     // Over what the parser ever reads it is an invalid block; over a host's lower limit, the limit.
     return invalidNode(
@@ -1877,7 +1937,7 @@ function walk(
       `Blocks are nested more than ${ctx.limits.maxDepth} levels deep`,
     );
   }
-  const envelopeCut = found && (childOf(found, "id")?.cut ?? childOf(found, "type")?.cut);
+  const envelopeCut = (standIn ? undefined : idCut) ?? (found && childOf(found, "type")?.cut);
   if (envelopeCut) {
     const code = CUT_CODES[envelopeCut];
     return invalidNode(ctx, raw, path, code, "A block is over a size limit", null);
