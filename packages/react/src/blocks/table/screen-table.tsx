@@ -387,7 +387,8 @@ function InnerScrollTable(props: LayoutProps) {
         // sticky header, the pinned total row and the frozen columns.
         style={{
           maxHeight,
-          scrollPaddingTop: HEADER_HEIGHT_PX,
+          // 1px more than the header row: its collapsed bottom border lies over the rows as well.
+          scrollPaddingTop: HEADER_HEIGHT_PX + 1,
           scrollPaddingBottom: total ? rowHeight : undefined,
           scrollPaddingInlineStart: frozenWidthPx(columns, frozen),
         }}

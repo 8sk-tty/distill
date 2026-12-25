@@ -244,8 +244,11 @@ test.describe("the multi_select list", () => {
     await expect(ui.region).toBeFocused();
   });
 
-  test("a click on a button below the open list still lands", async ({ page }) => {
-    const ui = await open(page);
+  const lands = "a click on a button below the open list still lands";
+  test(lands, { tag: "@cross-browser" }, async ({ page }) => {
+    // Narrow enough that "Clear all" wraps to a row below the list: how wide the date inputs are, and so
+    // what fits on the first row, differs between browsers.
+    const ui = await open(page, { width: 1000 });
     const before = await ui.clearAll.boundingBox();
     await ui.region.click();
     // The list is in the page flow, so closing it moves the button.

@@ -348,18 +348,22 @@ test.describe("a change while scrolled, inside the block", () => {
     expect(await calls()).toEqual(before);
   });
 
-  test("keeps the position of a table that changes while it is hidden", async ({ page }) => {
-    await scrolledHalfWay(page);
-    const before = await topRow(page, big, 44);
-    const root = page.locator(ROOT);
-    await root.evaluate((el) => (el.parentElement!.style.display = "none"));
-    await setHeight(page, "60px");
-    await page.waitForTimeout(200);
-    await root.evaluate((el) => (el.parentElement!.style.display = ""));
-    await expectHeights(page, `${big} ${DATA_ROWS}`, 60);
-    await page.waitForTimeout(300);
-    expect(await topRow(page, big, 44)).toBe(before);
-  });
+  test(
+    "keeps the position of a table that changes while it is hidden",
+    { tag: "@cross-browser" },
+    async ({ page }) => {
+      await scrolledHalfWay(page);
+      const before = await topRow(page, big, 44);
+      const root = page.locator(ROOT);
+      await root.evaluate((el) => (el.parentElement!.style.display = "none"));
+      await setHeight(page, "60px");
+      await page.waitForTimeout(200);
+      await root.evaluate((el) => (el.parentElement!.style.display = ""));
+      await expectHeights(page, `${big} ${DATA_ROWS}`, 60);
+      await page.waitForTimeout(300);
+      expect(await topRow(page, big, 44)).toBe(before);
+    },
+  );
 });
 
 test.describe("a change while scrolled, with a host scroll element", () => {

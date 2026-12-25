@@ -128,8 +128,9 @@ function useKeptPosition(
 const isShown = (element: Element | null | undefined) =>
   Boolean(element && element.getClientRects().length > 0);
 
-// While the host's scroll element is hidden, the rows stay drawn at their sizes, so that the browser
-// finds the list as long as it was and keeps the scroll position when the element is shown again.
+// While the scroll element (the host's, or the block's own) is hidden, the rows stay drawn at their
+// sizes, so that the browser finds the list as long as it was and keeps the scroll position when the
+// element is shown again.
 const observeShownRect: typeof observeElementRect = (instance, report) =>
   observeElementRect(instance, (rect) => {
     if (isShown(instance.scrollElement)) report(rect);
@@ -217,6 +218,8 @@ export function useInnerScrollRows(options: {
     rangeExtractor,
     scrollMargin,
     initialRect: { width: 0, height: initialHeight },
+    observeElementRect: observeShownRect,
+    measureElement: measureShownElement,
   });
   keep(virtualizer);
   return windowOf(virtualizer, scrollMargin);
