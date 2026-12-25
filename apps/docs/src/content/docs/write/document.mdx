@@ -1,0 +1,20 @@
+---
+title: "文書"
+description: "文書の全体の形。"
+---
+
+import { Code } from "@astrojs/starlight/components";
+import sample from "../../../examples/sales.json?raw";
+
+文書は 1 つの JSON です。`version`・`meta`・`root` が必須で、`datasets`・`filters`・`report`・`theme`・
+`minRenderer` は省略できます。
+
+<Code code={sample} lang="json" title="最小の文書の例" />
+
+- ブロックには文書内で一意の `id` と `type` が必要です。
+- 知らないキーは無視し、警告（`unknown_key`）を出します。拡張には `x-` で始まるキーを使います。
+- ブロックの種別と列挙値は、v1 の中で増えることがあります（[変更の規則](/changes/)）。
+- 補完には JSON Schema（`@8sk-tty/distill-schema/v1.json`。このパッケージはアプリの依存にも追加します）を使います。
+
+フィールドの一覧は[文書のリファレンス](/reference/document/)、ブロックに共通のフィールドは
+[ブロックのリファレンス](/reference/blocks/)を参照してください。

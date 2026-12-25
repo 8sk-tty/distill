@@ -1,11 +1,12 @@
 // The pie / donut drawing of the Recharts adapter (m3.md 3.10): one sector per drawn slice and a tooltip with the
 // category, the value and the percent. The percent is only what `percentField` holds (R1).
-// With `dataLabels` each slice's value is written outside it (data-labels.tsx).
+// With `dataLabels` each slice's value is written outside it (label-layout.ts, data-labels.tsx).
 import type { ComponentProps, Key } from "react";
 import { Pie, PieChart, type PieSectorShapeProps, Sector, Tooltip } from "recharts";
 import type { Tier } from "../../types.ts";
 import type { ChartSlice, ChartThemeColors } from "./adapter.ts";
 import { labelledKey, sliceLabels } from "./data-labels.tsx";
+import { pieTexts } from "./label-layout.ts";
 import { ANIMATION_MS } from "./logic.ts";
 import { Mark } from "./mark-layer.tsx";
 import { pieTooltipLines } from "./pie-logic.ts";
@@ -120,7 +121,8 @@ export function PieDrawing(p: {
             }
           : {})}
       >
-        {p.labelled && sliceLabels(p.size.width, p.themeColors)}
+        {p.labelled &&
+          sliceLabels(pieTexts(p.slices, p.size.width, p.size.height), p.size.width, p.themeColors)}
       </Pie>
     </PieChart>
   );

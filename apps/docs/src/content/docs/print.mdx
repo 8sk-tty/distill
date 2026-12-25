@@ -1,0 +1,37 @@
+---
+title: "印刷と PDF"
+description: "3 つの印刷の経路と違い。"
+---
+
+import { Code } from "@astrojs/starlight/components";
+import button from "../../snippets/print-button.tsx?raw";
+
+印刷の経路は 3 つです。A4 の改ページの規則はどれも同じで、違うのは、描くモードと、
+表紙・ページ番号・余白の文字が出るかどうかです。サーバー側で PDF を作る機能はありません。
+
+表紙は文書の `report.cover`、ページ番号と余白の文字（機密区分）は `report.pageNumbers` を指定したときに出ます。
+
+| 経路 | 描くモード | 表紙・ページ番号・余白の文字 | 向いている使い方 |
+|---|---|---|---|
+| 印刷ボタン（`useDistillPrint`） | report（`mode="slides"` のときは slides） | 出る | 利用者が画面から印刷する |
+| `target="print"` | `mode` のとおり | 出る | Playwright などで自動的に PDF を作る |
+| Ctrl+P | `mode` のとおり | 出ない | ブラウザの標準の印刷 |
+
+スライドの印刷では、どの経路でも表紙とページ番号は出ず、1 枚ごとの「n / N」が出ます。
+
+## 印刷ボタン
+
+<Code code={button} lang="tsx" title="report-with-button.tsx" />
+
+## `target="print"`
+
+印刷用の表示をそのまま画面に出します。`data-distill-ready="true"` を待ち、`data-distill-errors` が `0`
+であることを確かめてから PDF にします。
+
+## Ctrl+P
+
+ホストの画面は隠さず、Distill の部分だけを印刷向けに描き直します。resolver は呼び直さないため、
+`ref` のデータセットは画面に読み込み済みの行だけが印刷されます。
+
+改ページの規則と確かめた規模は `packages/react/README.md` の「印刷」、確認できていないブラウザは
+`docs/print-check.md` を参照してください。

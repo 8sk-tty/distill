@@ -17,6 +17,6 @@
 ## 文書
 
 - リリース前の確認: [docs/release-check.md](docs/release-check.md)
-- 印刷の手動確認: [docs/print-check.md](docs/print-check.md)
+- 印刷の手動確認: [docs/release/v1.0-print-check.md](docs/release/v1.0-print-check.md)（v1.0。以前の結果は [docs/print-check.md](docs/print-check.md)）
 - 現状と決定事項: [docs/status.md](docs/status.md)
 - 設計書: [docs/design/distill-design.html](docs/design/distill-design.html)

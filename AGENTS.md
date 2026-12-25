@@ -25,7 +25,9 @@
 - registry: `pnpm --filter distill-registry test`（コピー用部品の `registry/test`。`pnpm test` にも入る）
 - 利用者側の確認: `pnpm check:consumers`（`pnpm build` の後。React 18.3 / 19 と example-next で dist の型、Node の ESM で schema を import）
 - 依存の脆弱性: `pnpm audit --prod --audit-level high`（配布する依存だけ。CI でも走る）
-- e2e: `pnpm e2e`（Playwright。初回は `pnpm --filter distill-e2e exec playwright install chromium`。JS はソースを参照するのでビルド不要、CSS だけ自動でビルドする。worktree ごとに `PLAYGROUND_PORT` を変える。既定 5173）。`pnpm e2e` は chromium だけ（`test` が `--project=chromium` 固定なので、`pnpm e2e -- --project=webkit` は chromium も回る。ほかのブラウザは `pnpm --filter distill-e2e exec playwright test --project=<名前>` か `test:xb`）。単一 spec は `pnpm --filter distill-e2e exec playwright test --project=chromium <spec>`（`--project` を付けないと firefox / webkit も起動し、入れていない環境で落ちる）。`pnpm --filter distill-e2e test:xb` は `@cross-browser` を付けた spec だけを Firefox と WebKit で回す（初回は `pnpm --filter distill-e2e exec playwright install firefox webkit`）
+- ドキュメントサイト（`apps/docs`）: 最初に `pnpm build`（サイトはライブラリの `dist` を読む。内部リンクの検査も走る）。テストは `pnpm --filter distill-docs test`（`pnpm test` にも入る）。ブラウザの確認は `node apps/docs/test/check-preview.mjs`（全ページを明暗で開き、コンソール・外部通信・実例の描画・axe と検索を調べる。`--react18` は React 18.3、`--dev` は `astro dev` でトップページだけ。初回は e2e の chromium が必要。ポートは 5821 / 5822。`pnpm test` と CI には入らない）。`astro` を直接動かすエージェントは `ASTRO_DEV_BACKGROUND=0` と `ASTRO_PREVIEW_BACKGROUND=0` を付ける
+- e2e: `pnpm e2e`（Playwright。初回は `pnpm --filter distill-e2e exec playwright install chromium`。JS はソースを参照するのでビルド不要、CSS だけ自動でビルドする。worktree ごとに `PLAYGROUND_PORT` を変える。既定 5173）。`pnpm e2e` は chromium だけ（`test` が `--project=chromium` 固定なので、`pnpm e2e -- --project=webkit` は chromium も回る。ほかのブラウザは `pnpm --filter distill-e2e exec playwright test --project=<名前>` か `test:xb`）。単一 spec は `pnpm --filter distill-e2e exec playwright test --project=chromium <spec>`（`--project` を付けないと firefox / webkit も起動し、入れていない環境で落ちる）。`pnpm --filter distill-e2e test:xb` は `@cross-browser` を付けた spec だけを Firefox と WebKit で回す（初回は `pnpm --filter distill-e2e exec playwright install firefox webkit`）。macOS で Firefox が「Could not find profile folder」で起動しないときは、`CFFIXED_USER_HOME=<空の一時フォルダ>` を付ける（中に `Library/Caches` と `Library/Application Support` を作っておく）
+- 全部の例の確認（1.0.0-rc の前。長いので既定では飛ばす）: `E2E_FULL=1 pnpm --filter distill-e2e exec playwright test --project=chromium full-axe full-pdf --workers=4`（`samples/clean` と `samples/edge` の全部 × 3 モード。axe は明暗、PDF は 3 経路の中身。約 8.5 分。2026-12-25 の実測で、ほかの作業と共有する機械（負荷平均 約 20））
 - スキーマを変えたら `pnpm --filter @8sk-tty/distill-schema generate:json-schema` で `schema/v1.json` を作り直す（テストで差分を検出）。JSON Schema のスナップショットは `bun test -u` で更新し、差分をレビューする
 
 - テスト・型・lint の対象から `.worktrees/` を除外する（メインのチェックアウトで走らせると、ネストした worktree の複製コードまで拾う）。各 worktree の中で実行する。
@@ -33,7 +35,7 @@
 ## ドメイン
 - 用語: `GLOSSARY.md`
 - 決定記録: `docs/adr/`。範囲と版は `docs/roadmap.md`、M3 以降の詳細設計は `docs/design/v1/`、それ以外の仕様は `docs/design/distill-design.html`（食い違ったら ADR を優先し、設計書を直す。版の表記は `docs/roadmap.md` を優先する）
-- 境界（並列化の単位）: `packages/schema` / `packages/react` / `packages/cli` / `registry` / `apps/playground` / `apps/example-next` / `e2e`（M10 から `apps/docs` も）
+- 境界（並列化の単位）: `packages/schema` / `packages/react` / `packages/cli` / `registry` / `apps/playground` / `apps/example-next` / `apps/docs` / `examples` / `e2e`
 
 ## プロジェクト固有の注意
 - `packages/schema` は zod 以外に依存しない（React を import しない）。サーバーで使う関数は schema パッケージからだけ出す

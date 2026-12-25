@@ -252,23 +252,26 @@ function ClaimBadge({
   const slides = context.mode === "slides";
   const above = place?.above === true;
 
-  // Also for a detail the pointer opened, with the focus elsewhere. Capture on the document, and stopped:
-  // nothing below (an edit form or menu, React's own handlers) gets the key. The default is prevented too:
+  // Also for a detail the pointer opened, with the focus elsewhere. Capture on the window, and stopped: it
+  // runs before the listeners an edit form or menu puts on the document, in whatever order they were added,
+  // and nothing below (React's own handlers either) gets the key. The default is prevented too:
   // the slide keys leave a prevented key alone (slides/ui/keys.ts), so Escape does not end the presentation.
+  // The box of a cut table cell (ui/full-text.ts) listens on the window too, where stopping does not reach:
+  // whichever of the two heard the key first prevented it, and the other leaves it alone.
   useEffect(() => {
-    const document = anchorRef.current?.ownerDocument;
-    if (!open || !document) return;
+    const view = anchorRef.current?.ownerDocument.defaultView;
+    if (!open || !view) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented) return;
       event.preventDefault();
       event.stopPropagation();
-      // A hidden detail cannot keep the focus. The scope: in a shadow root the document sees only the host.
+      // A hidden detail cannot keep the focus. The scope: in a shadow root the window sees only the host.
       const detail = detailRef.current;
       if (detail?.contains(scopeOf(detail).activeElement)) buttonRef.current?.focus();
       setDismissed(true);
     };
-    document.addEventListener("keydown", onKeyDown, true);
-    return () => document.removeEventListener("keydown", onKeyDown, true);
+    view.addEventListener("keydown", onKeyDown, true);
+    return () => view.removeEventListener("keydown", onKeyDown, true);
   }, [open]);
 
   useIsomorphicLayoutEffect(() => {

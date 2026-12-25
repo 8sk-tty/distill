@@ -14,6 +14,7 @@ import { Pager } from "./paginate.ts";
 import {
   addFooters,
   cellOf,
+  fitReplicaTables,
   footersHeight,
   itemsOf,
   place,
@@ -111,10 +112,11 @@ function hero(entries: readonly Entry[], ctx: Context, tail: Tail, head: number)
   if (!others.some(isBlock)) addFooters([row], tail, CONTENT_WIDTH_PX);
   if (splittable(row, ctx)) pager.add(row);
   else {
-    const { total } = rowHeight(row, ctx);
-    const item = itemsOf(row, ctx)[0]!;
+    const fitted = fitReplicaTables(row, area, ctx);
+    const { total } = rowHeight(row, fitted.ctx);
+    const item = itemsOf(row, fitted.ctx)[0]!;
     item.height = Math.max(item.height, area - item.footerHeight);
-    if (total > area) item.overflow = true;
+    if (fitted.cut.size > 0 || total > area) item.overflow = true;
     pager.put([item], item.height + item.footerHeight, GAP_PX);
   }
   return rest(others, pager, ctx, tail);

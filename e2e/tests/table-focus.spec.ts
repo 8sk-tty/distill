@@ -92,54 +92,61 @@ test.describe("table focus: frozen columns", () => {
 });
 
 test.describe("table focus: sticky header", () => {
-  test("Shift+Tab onto a Retry button under it brings it out", async ({ page }) => {
-    // The one focusable element of a body row is the Retry button of a failed row. The playground's
-    // resolver builds each row with `Object.fromEntries`, so a page can be made to fail from here.
-    await page.addInitScript(() => {
-      const original = Object.fromEntries.bind(Object);
-      Object.fromEntries = ((entries: Iterable<readonly [PropertyKey, unknown]>) => {
-        const list = Array.from(entries);
-        const failing = (window as { failLedger?: boolean }).failLedger;
-        if (failing && list.some(([key]) => key === "postedOn")) {
-          throw new Error("e2e: this ledger page fails");
-        }
-        return original(list);
-      }) as typeof Object.fromEntries;
-    });
-    await open(page, WIDTH);
-    const ledger = scrollerOf(page, "Ledger");
-    await expect(ledger.getByText("Entry 1", { exact: true })).toBeVisible();
-    await page.evaluate(() => {
-      (window as { failLedger?: boolean }).failLedger = true;
-    });
-    // Rows 550 and 551 are in the middle of a data page: moving a few rows asks for no other page,
-    // which would load the failed one again and take the buttons away.
-    await ledger.evaluate((el) => {
-      el.scrollTop = 550 * 36;
-    });
-    const retry = (rowIndex: number) =>
-      ledger.locator(`tr[aria-rowindex="${rowIndex}"]`).getByRole("button", { name: "Retry" });
-    const target = retry(552);
-    await expect(target).toBeAttached();
-    const offset = (await box(target)).y - (await box(ledger)).y;
-    await ledger.evaluate((el, by) => {
-      el.scrollTop += by;
-    }, offset);
-    const header = ledger.locator("thead th").first();
-    expect(await bottomOf(target), "the button starts out hidden").toBeLessThanOrEqual(
-      (await bottomOf(header)) + 0.5,
-    );
+  test(
+    "Shift+Tab onto a Retry button under it brings it out",
+    { tag: "@cross-browser" },
+    async ({ page, browserName }) => {
+      // Safari on macOS reaches buttons with Option+Tab only, unless the person turned on Tab for every
+      // control; WebKit on Linux (CI) reaches them with Tab.
+      const optionTab = browserName === "webkit" && process.platform === "darwin";
+      const backwards = optionTab ? "Alt+Shift+Tab" : "Shift+Tab";
+      // The one focusable element of a body row is the Retry button of a failed row. The playground's
+      // resolver builds each row with `Object.fromEntries`, so a page can be made to fail from here.
+      await page.addInitScript(() => {
+        const original = Object.fromEntries.bind(Object);
+        Object.fromEntries = ((entries: Iterable<readonly [PropertyKey, unknown]>) => {
+          const list = Array.from(entries);
+          const failing = (window as { failLedger?: boolean }).failLedger;
+          if (failing && list.some(([key]) => key === "postedOn")) {
+            throw new Error("e2e: this ledger page fails");
+          }
+          return original(list);
+        }) as typeof Object.fromEntries;
+      });
+      await open(page, WIDTH);
+      const ledger = scrollerOf(page, "Ledger");
+      await expect(ledger.getByText("Entry 1", { exact: true })).toBeVisible();
+      await page.evaluate(() => {
+        (window as { failLedger?: boolean }).failLedger = true;
+      });
+      // Rows 550 and 551 are in the middle of a data page: moving a few rows asks for no other page,
+      // which would load the failed one again and take the buttons away.
+      await ledger.evaluate((el) => {
+        el.scrollTop = 550 * 36;
+      });
+      const retry = (rowIndex: number) =>
+        ledger.locator(`tr[aria-rowindex="${rowIndex}"]`).getByRole("button", { name: "Retry" });
+      const target = retry(552);
+      await expect(target).toBeAttached();
+      const offset = (await box(target)).y - (await box(ledger)).y;
+      await ledger.evaluate((el, by) => {
+        el.scrollTop += by;
+      }, offset);
+      const header = ledger.locator("thead th").first();
+      expect(await bottomOf(target), "the button starts out hidden").toBeLessThanOrEqual(
+        (await bottomOf(header)) + 0.5,
+      );
 
-    await focusWithoutScrolling(retry(553));
-    await page.keyboard.press("Shift+Tab");
-
-    await expect(target).toBeFocused();
-    await expect
-      .poll(async () => (await box(target)).y - (await bottomOf(header)), {
-        message: "px from the header's bottom edge to the focused button",
-      })
-      .toBeGreaterThanOrEqual(-0.5);
-  });
+      await focusWithoutScrolling(retry(553));
+      await page.keyboard.press(backwards);
+      await expect(target).toBeFocused();
+      await expect
+        .poll(async () => (await box(target)).y - (await bottomOf(header)), {
+          message: "px from the header's bottom edge to the focused button",
+        })
+        .toBeGreaterThanOrEqual(-0.5);
+    },
+  );
 });
 
 test.describe("table focus: no jumps on the header buttons", () => {

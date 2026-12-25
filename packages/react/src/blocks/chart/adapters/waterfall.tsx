@@ -1,7 +1,8 @@
 // The waterfall plot (docs/design/v1/m4.md 3.9): a stacked bar chart of an invisible base and the drawn step. An
 // increase is the positive colour, a decrease the negative one, a total the first palette colour, each with the cue
 // besides colour of `toneStyles`. Above a bar: its increment (a total: its value) and, above that, the document's
-// cumulative value; an annotation on the series goes above both. These are one layer over the bars, outside the
+// cumulative value; an annotation on the series goes above both. A number that would meet an annotation, the text of
+// a reference line or a number before it is left out (label-placement.ts). These are one layer over the bars, outside the
 // clip an explicit min / max puts on them.
 import {
   Bar,
@@ -17,6 +18,8 @@ import type { Row } from "@8sk-tty/distill-schema";
 import type { ChartAdapterProps } from "../adapter.ts";
 import { valueAxis } from "../cartesian.tsx";
 import { gridElement } from "../grid.tsx";
+import { createChartTexts, type UseChartTexts } from "../data-labels.tsx";
+import { stepTexts } from "../label-layout.ts";
 import { ANIMATION_MS, categoryPlaces } from "../logic.ts";
 import { hitBox, Mark } from "../mark-layer.tsx";
 import {
@@ -24,6 +27,7 @@ import {
   halo,
   pointShape,
   referenceLineElements,
+  referenceLineText,
   type TextAnchor,
 } from "../marks.tsx";
 import type { AxisId, SeriesPlan } from "../plan.ts";
@@ -32,7 +36,7 @@ import type { Drawing } from "./drawing.ts";
 import {
   WATERFALL_FONT_SIZE,
   waterfallBars,
-  waterfallPlacement,
+  waterfallPlacements,
   type WaterfallBar,
 } from "./models.ts";
 import { tipTooltip } from "./tip.tsx";
@@ -102,6 +106,7 @@ function AboveBars({
   bounds,
   notes,
   anchorOf,
+  useTexts,
 }: {
   p: ChartAdapterProps;
   data: Datum[];
@@ -109,10 +114,12 @@ function AboveBars({
   bounds: { min?: number | undefined; max?: number | undefined };
   notes: ChartAdapterProps["marks"]["annotations"];
   anchorOf: (x: string | number) => TextAnchor;
+  useTexts: UseChartTexts;
 }) {
   const plot = usePlotArea();
   const scale = useYAxisScale(axisId);
   const xScale = useXAxisScale();
+  const texts = useTexts();
   if (plot === undefined || scale === undefined || xScale === undefined) return null;
   const { themeColors, marks } = p;
   // A label is centred on its bar: wider than the category slot, it would run into the neighbours' (the tooltip
@@ -123,17 +130,13 @@ function AboveBars({
     (places.positions[i] ?? -1) < 0
       ? undefined
       : xScale(places.values[i] as string | number, { position: "middle" });
-  const placed = data.map((d) =>
-    d.kind === undefined ? undefined : waterfallPlacement(d, bounds, slot),
-  );
+  const placed = waterfallPlacements(data, bounds, slot);
   return (
     <ZIndexLayer zIndex={DefaultZIndexes.label}>
-      {placed.map((label, i) => {
-        const y = label?.at === undefined ? undefined : scale(label.at);
-        const x = centre(i);
-        if (label === undefined || x === undefined || y === undefined) return null;
+      {data.map((_, i) => {
+        const value = texts?.values.get(`${i}:value`);
+        const cumulative = texts?.values.get(`${i}:cumulative`);
         const text = {
-          x,
           textAnchor: "middle",
           fontSize: WATERFALL_FONT_SIZE,
           ...halo(themeColors),
@@ -142,19 +145,26 @@ function AboveBars({
           // a zero step's label lies on its hit box, so the labels take no pointer
           // oxlint-disable-next-line react/no-array-index-key -- one label group per row, in row order
           <g key={i} pointerEvents="none">
-            {label.value !== undefined && (
-              <text {...text} data-distill-waterfall-value="" y={y - 4} fill={themeColors.fg.color}>
-                {label.value}
+            {value !== undefined && (
+              <text
+                {...text}
+                data-distill-waterfall-value=""
+                x={value.x}
+                y={value.y}
+                fill={themeColors.fg.color}
+              >
+                {value.text}
               </text>
             )}
-            {label.cumulative !== undefined && (
+            {cumulative !== undefined && (
               <text
                 {...text}
                 data-distill-waterfall-cumulative=""
-                y={y - 18}
+                x={cumulative.x}
+                y={cumulative.y}
                 fill={themeColors.mutedFg.color}
               >
-                {label.cumulative}
+                {cumulative.text}
               </text>
             )}
           </g>
@@ -214,6 +224,29 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
   const formatX = (v: unknown): string => p.x.format(v as Row[string]);
   const axisId = marks.anchorAxis;
   const axis = plan.axes[axisId];
+  const bounds = { min: axis?.min, max: axis?.max };
+  const referenceFormat = { formatX, formatNumber: p.formatNumber, axisFormats: p.axisFormat };
+  const useTexts = createChartTexts({
+    series: [],
+    rows: [],
+    format: String,
+    labelled: true,
+    axes: plan.axes,
+    // on a category alone: hung from the top of the plot, as on every chart
+    annotations: onCategory.map((a) => ({ ...a, anchor: anchorOf(a.x), lift: 0 })),
+    numbered: marks.numbered,
+    references: marks.referenceLines.map((line) => ({
+      index: line.index,
+      axis: line.axis,
+      value: line.value,
+      text: referenceLineText(line, referenceFormat),
+    })),
+    width: p.width,
+    own: (frame) => {
+      const notes = onBar.map((a) => ({ ...a, anchor: anchorOf(a.x) }));
+      return stepTexts(data, bounds, axisId, notes, frame);
+    },
+  });
   return {
     groups: data.some((d) => d.kind !== undefined) ? 1 : 0,
     render: ({ animate, yAxisWidths }) => (
@@ -270,9 +303,8 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
           shape={(props: StepProps) => <Step {...props} p={p} />}
         />
         {referenceLineElements(marks.referenceLines, {
-          formatX,
-          formatNumber: p.formatNumber,
-          axisFormats: p.axisFormat,
+          ...referenceFormat,
+          useTexts,
           anchorAxis: axisId,
           colors: themeColors,
           inert: p.onMarkClick !== undefined,
@@ -289,9 +321,10 @@ export function waterfallDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawin
           p={p}
           data={data}
           axisId={axisId}
-          bounds={{ min: axis?.min, max: axis?.max }}
+          bounds={bounds}
           notes={onBar}
           anchorOf={anchorOf}
+          useTexts={useTexts}
         />
       </BarChart>
     ),

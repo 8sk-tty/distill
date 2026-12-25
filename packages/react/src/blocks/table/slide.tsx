@@ -1,5 +1,6 @@
 // The table on a slide (m4.md 3.4): the rows the plan gave this slide, the header on every slide, the
-// total row and the omitted line on the last one. No virtual scroll, sort controls or frozen columns;
+// total row and the omitted line on the last one (in a `repeat`, a table that does not fit counts the
+// rows it leaves out there). No virtual scroll, sort controls or frozen columns;
 // the columns are of equal width, except that sparkline columns keep their figure's width where that
 // leaves the data columns enough room, and cells end in an ellipsis. A table without a slice (a
 // composite cell) is drawn whole.
@@ -23,7 +24,7 @@ import { SLIDE_SKELETON_HEIGHT_PX } from "./constants.ts";
 import { presentText } from "../present-text.ts";
 import { compileFormats } from "./conditional.ts";
 import { groupCellBlank } from "./display-rows.ts";
-import { HeadingRow, useSubtotalsShown } from "./group.tsx";
+import { groupText, HeadingRow, useSubtotalsShown } from "./group.tsx";
 import { Table } from "./index.tsx";
 import { decideSettle, displayedColumns, displayState, settleResetKey } from "./logic.ts";
 import {
@@ -35,11 +36,12 @@ import {
   TABLE_CLASS,
   TableElement,
 } from "./parts.tsx";
+import { fitColumns, leadWidthPx, strongRows, valueWidthsPx } from "./fit-columns.ts";
 import { TableRoot } from "./settle.tsx";
 import { SlideGroupDiagnostics } from "./slide-table.tsx";
 import { sparklineOf } from "./sparkline/column.ts";
 import { TableToolbar } from "./toolbar.tsx";
-import { TotalBody, useShownTotalRow } from "./total.tsx";
+import { TotalBody, totalLabel, useShownTotalRow } from "./total.tsx";
 import { EmptySlot, ErrorSlot, LoadingSlot } from "../../ui/block-slots.tsx";
 import { useRowActivation } from "./row-click.ts";
 
@@ -100,6 +102,28 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
       }),
     [data.rows, allColumns, groupBy, refData, showSubtotals],
   );
+  // From every row, so the parts of a table divided over slides get the same widths.
+  const fitWidth = availableWidth ?? tableWidthPx(COLUMNS);
+  const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
+  const fit = useMemo(() => {
+    // The first column also holds the total label and the names of the headings with subtotals.
+    const texts = entries.flatMap((entry) => {
+      if (entry.kind !== "heading" || !entry.subtotal) return [];
+      const [first] = columns;
+      const { values } = entry.subtotal;
+      const value =
+        first && Object.hasOwn(values, first.key) ? format.cell(values[first.key], first) : "";
+      return [`${groupText(entry.group, groupColumn, format)} ${value}`.trim()];
+    });
+    if (totalRow) texts.push(totalLabel(totalRow, messages));
+    return fitColumns({
+      columns,
+      valueWidths: valueWidthsPx(columns, data.rows, strongRows(entries, totalRow), format),
+      leadWidth: leadWidthPx(texts),
+      availableWidth: fitWidth,
+      a4: false,
+    });
+  }, [columns, data.rows, entries, groupColumn, totalRow, format, messages, fitWidth]);
   // Rows that arrived after a failed load (the Ctrl+P snapshot holds the loaded pages) are not what
   // the screen shows, and the slide was not planned for them (m4.md 3.6).
   const unread = useContext(SlidesDeckContext)?.unread.has(block.id ?? "") ?? false;
@@ -108,7 +132,9 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const state = target === "print" && unread && shown === "table" ? "error" : shown;
   const last = slide?.last ?? true;
   const [start, end] = slide?.rows ?? [0, entries.length];
-  const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
+  // A replica of a `repeat` is not divided over slides: its last part may end before the rows do.
+  const cut = last ? entries.slice(end).filter((entry) => entry.kind === "data").length : 0;
+  const omitted = data.omitted + cut;
 
   const body = (): ReactNode => {
     if (state === "error") {
@@ -151,7 +177,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
     };
     return (
       <>
-        <TableElement columns={columns} availableWidth={availableWidth}>
+        <TableElement columns={columns} availableWidth={availableWidth} fit={fit}>
           <tbody>
             {entries.slice(start, end).map((entry) => {
               if (entry.kind === "heading")
@@ -195,17 +221,17 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
             })}
           </tbody>
         </TableElement>
-        {last && data.omitted > 0 && (
+        {last && omitted > 0 && (
           <p className="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">
             {omittedUnknownOf(data)
               ? messages.rowsOmittedUnknown
-              : interpolate(messages.omittedRows, { count: format.number(data.omitted) })}
+              : interpolate(messages.omittedRows, { count: format.number(omitted) })}
           </p>
         )}
         {last && totalRow !== undefined && (
           // A table of its own, as in print: both get the same column widths, so the columns line up.
           <table className={TABLE_CLASS}>
-            <SparklineColgroup columns={columns} availableWidth={availableWidth} />
+            <SparklineColgroup columns={columns} availableWidth={availableWidth} fit={fit} />
             <TotalBody totalRow={totalRow} columns={columns} format={format} messages={messages} />
           </table>
         )}

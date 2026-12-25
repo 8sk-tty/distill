@@ -1,23 +1,29 @@
-// One M3 sample (`?sample=clean/<name>`, also one the manifest marks `pending`) on each of the three print paths, for
-// e2e/tests/print-structure.spec.ts. The page has no host text or padding, so the three paths print the same report.
+// One sample (`?sample=clean/<name>` or `edge/<name>`, also one the manifest marks `pending`) on each of the three print
+// paths, for e2e/tests/print-structure.spec.ts, full-pdf.spec.ts and the manual print check. The page has no host text
+// or padding in print, so the three paths print the same document.
 //   path=button   screen tree + a `useDistillPrint` button (#print-button): the offscreen print copy
 //   path=direct   `target="print"` mounted directly
 //   path=ctrlp    the screen tree alone; page.pdf() fires `beforeprint`, which is what Ctrl+P does. Ctrl+P prints the
 //                 host's own page (no named @page, ADR 0003), so this host declares the A4 / 12mm page `distill-a4`
 //                 has, as an unnamed @page (the same as e2e/tests/pages.spec.ts)
+// `mode=dashboard|report|slides` is the mode of the mounted Renderer (default report). The print button prints in
+// report mode unless the mode is slides.
 // The same URL parameters as the e2e page (../e2e/url-props.ts): hiddenSeries=, openSections=, dir=, colorScheme=,
 // editable=1 (an `onBlockEdit` host that applies the edit), and `variant=` (closed-ref, closed-chart, closed-evidence:
 // a named sample with a case it does not hold; see `withVariant`). Ref tables are served by a small generated resolver
-// (`rows=<n>`, default 40). window.__printSample.ready turns true when the renderer reports it is ready.
+// (`rows=<n>`, default 40), `paging: "cursor"` ones by the cursor fixture and `url` datasets by mock-url.ts. window.__printSample.ready turns true when the renderer reports it is ready.
 import {
   DistillRenderer,
   useDistillPrint,
   type DistillHandle,
+  type Mode,
   type Resolver,
 } from "@8sk-tty/distill";
 import type { Column } from "@8sk-tty/distill-schema";
 import { useMemo, useRef, useState, type ReactElement } from "react";
-import { allSamples, mockResolver } from "../samples.ts";
+import { mockUrlProps } from "../mock-url.ts";
+import { allSamples, mockResolver, mockRows } from "../samples.ts";
+import { buildCursorResolvers } from "../e2e/cursor-fixture.ts";
 import { makeEditHost } from "../e2e/edit-host.ts";
 import { readUrlProps } from "../e2e/url-props.ts";
 
@@ -31,20 +37,26 @@ declare global {
 const probe: NonNullable<Window["__printSample"]> = { ready: false, errors: 0, edits: [] };
 window.__printSample = probe;
 
-type RefDataset = { type?: string; sourceKey?: string; columns?: Column[] };
+type RefDataset = { type?: string; sourceKey?: string; columns?: Column[]; paging?: string };
 
-/** One generated resolver per ref sourceKey, over the union of the columns of its datasets. */
-function resolversOf(doc: unknown, total: number): Record<string, Resolver> {
+/** The union of the columns of the ref datasets per sourceKey, of the cursor ones or of the others. */
+function refColumns(doc: unknown, cursor: boolean): Map<string, Column[]> {
   const datasets = (doc as { datasets?: Record<string, RefDataset> } | null)?.datasets ?? {};
   const byKey = new Map<string, Map<string, Column>>();
   for (const ds of Object.values(datasets)) {
     if (ds.type !== "ref" || ds.sourceKey === undefined) continue;
+    if ((ds.paging === "cursor") !== cursor) continue;
     const columns = byKey.get(ds.sourceKey) ?? new Map<string, Column>();
     for (const c of ds.columns ?? []) if (!columns.has(c.key)) columns.set(c.key, c);
     byKey.set(ds.sourceKey, columns);
   }
+  return new Map([...byKey].map(([key, columns]) => [key, [...columns.values()]]));
+}
+
+/** One generated page resolver per ref sourceKey. */
+function resolversOf(doc: unknown, total: number): Record<string, Resolver> {
   const out = Object.create(null) as Record<string, Resolver>;
-  for (const [key, columns] of byKey) out[key] = mockResolver([...columns.values()], total);
+  for (const [key, columns] of refColumns(doc, false)) out[key] = mockResolver(columns, total);
   return out;
 }
 
@@ -99,6 +111,14 @@ const base = withVariant(
 );
 const total = Number(params.get("rows") ?? 40);
 const resolvers = resolversOf(base, total);
+const cursorResolvers = buildCursorResolvers(
+  refColumns(base, true),
+  (columns) => mockRows(columns, total),
+  { withTotal: true, delayMs: 0, log: Object.create(null) },
+);
+const mockUrl = mockUrlProps(base);
+const requested = params.get("mode");
+const mode: Mode = requested === "dashboard" || requested === "slides" ? requested : "report";
 
 function M3SamplePage(): ReactElement {
   const [edited, setEdited] = useState<unknown>(undefined);
@@ -123,14 +143,21 @@ function M3SamplePage(): ReactElement {
     <div>
       {path === "ctrlp" ? <style>{"@page { size: 210mm 297mm; margin: 12mm; }"}</style> : null}
       {path === "button" ? (
-        <button id="print-button" type="button" aria-label="Print" onClick={() => void print()} />
+        <>
+          <style>{"@media print { #print-button { display: none } }"}</style>
+          <button id="print-button" type="button" aria-label="Print" onClick={() => void print()}>
+            Print
+          </button>
+        </>
       ) : null}
       <DistillRenderer
         ref={ref}
         document={doc}
-        mode="report"
+        mode={mode}
         {...(path === "direct" ? { target: "print" as const } : {})}
         resolvers={resolvers}
+        cursorResolvers={cursorResolvers}
+        {...mockUrl}
         {...urlProps.props}
         {...(urlProps.props.editable ? { onBlockEdit } : {})}
         onReady={({ errors }) => Object.assign(probe, { ready: true, errors })}

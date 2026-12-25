@@ -1,5 +1,15 @@
 # @8sk-tty/distill-schema
 
+## 1.0.0-rc.1
+
+### Major Changes
+
+- v1.0 の安定版。スキーマ v1、公開の関数と型、Renderer の props、診断のコード、文言のキー、CSS の変数の名前を固定しました。1.x で行うのは追加だけです。0.9.0 で書いた文書とコードは、そのまま使えます。
+
+### Minor Changes
+
+- 4bf9b0d: 固定した版の JSON Schema `v1.0.0.json` を同梱し、`exports` に `./schema/v1.json` と `./schema/v1.0.0.json` を足した。`./v1.json` は今までどおり使える。
+
 ## 0.9.0
 
 ### Minor Changes

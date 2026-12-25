@@ -174,7 +174,8 @@ async function drag(page: Page, from: Locator, to: Locator) {
 }
 
 for (const shadow of ["", "&shadow=1"]) {
-  test(`a drag that selects text sends nothing${shadow}`, async ({ page }) => {
+  const title = `a drag that selects text sends nothing${shadow}`;
+  test(title, { tag: "@cross-browser" }, async ({ page }) => {
     await open(page, `click=1${shadow}`);
     const cells = bodyRows(page).first().locator("td");
     await drag(page, cells.nth(1), cells.nth(1));

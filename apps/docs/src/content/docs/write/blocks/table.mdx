@@ -1,0 +1,22 @@
+---
+title: "table"
+description: "表。"
+---
+
+import { LiveExample } from "../../../../components/LiveExample.tsx";
+import example from "../../../../examples/blocks/table.json";
+
+`dataset` の行を表にします。並び順（`defaultSort`）、合計行（`totalRow`）、グループ化（`groupBy`）、
+条件付き書式（`conditionalFormats`）、行の展開（`rowDetail`）、行ごとの小さなグラフ（`sparklines`）を指定できます。
+合計や小計の値は文書に書きます。
+
+`rowDetail` の `print: "expanded"` は、A4 の印刷で行の詳細を出す指定です。スライドには出ません。
+スライドにも必要な内容は、列か別のブロックにしてください。
+
+フィールドの一覧は[`table` のリファレンス](/reference/blocks/table/)を参照してください。
+
+## 例
+
+下の JSON は書き換えられます。書き換えると、すぐに描画へ反映されます。
+
+<LiveExample client:load initial={example} />

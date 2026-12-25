@@ -1,5 +1,13 @@
 # @8sk-tty/distill-cli
 
+## 1.0.0-rc.1
+
+### Patch Changes
+
+- Updated dependencies [4bf9b0d]
+- Updated dependencies
+  - @8sk-tty/distill-schema@1.0.0-rc.1
+
 ## 0.9.0
 
 ### Minor Changes

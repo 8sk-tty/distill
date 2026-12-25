@@ -1,6 +1,6 @@
 // Blocks → rows of the 12-column grid (the unit that is never divided), and their heights.
 import type { ParsedDocument } from "@8sk-tty/distill-schema";
-import { drawnBlock } from "../../renderer/replica.tsx";
+import { drawnBlock, withoutReplica } from "../../renderer/replica.tsx";
 import type { BlockNode, OkBlockNode } from "@8sk-tty/distill-schema";
 import { HEADER_HEIGHT_PX } from "../../blocks/table/constants.ts";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
@@ -48,7 +48,29 @@ export type Context = Pick<
   ids?: ReadonlySet<string> | undefined;
   /** Filled with the row height of each replica laid out, for `SlidePlan.replicaHeights`. */
   replicaHeights?: Map<string, number> | undefined;
+  /** Filled with the entries drawn by each replica table that does not fit, for `SlidePlan.replicaRows`. */
+  replicaRows?: Map<string, number> | undefined;
+  /** By replica path: the most entries its tables may draw, for rows that must be cut. */
+  replicaCaps?: ReadonlyMap<string, number> | undefined;
+  /** Replica paths left out of the height of their row of replicas, while the caps are being found. */
+  ignored?: ReadonlySet<string> | undefined;
+  /** Also while the caps are being found: the height of blocks side by side, when not the tallest's. */
+  beside?: ((sides: readonly Side[]) => number) | undefined;
+  /**
+   * Also while the caps are being found: a block other than a repeat that is higher than this by itself
+   * counts as no height, so that a neighbour that is too tall does not stop a repeat from being cut.
+   */
+  limit?: number | undefined;
 };
+
+/** One of the blocks drawn side by side, and what it takes of their common height. */
+export interface Side {
+  node: BlockNode;
+  height: number;
+}
+
+const besideHeight = (sides: readonly Side[], ctx: Context): number =>
+  ctx.beside ? ctx.beside(sides) : Math.max(0, ...sides.map((s) => s.height));
 
 export interface Cell {
   /** The block drawn (a switch is already its selected candidate). */
@@ -341,14 +363,13 @@ export function repeatLayout(
   const block = node.block as RepeatNodeBlock;
   const columns = block.props.columns ?? REPEAT_COLUMNS;
   const each = Math.floor((width - GAP_PX * (columns - 1)) / columns);
-  // A replica has the rows of one value, so its table draws no total row (ADR 0002 D-5).
-  const tables: Context["tables"] = (id) => {
-    const facts = ctx.tables?.(id);
-    return facts && { ...facts, filtered: true };
-  };
   const { measure } = ctx;
   const contextOf = (replica: SlideReplica): Context => ({
-    tables,
+    // A replica has the rows of one value, so its table draws no total row (ADR 0002 D-5).
+    tables: (id) => {
+      const facts = ctx.tables?.(id);
+      return facts && capped({ ...facts, filtered: true }, ctx.replicaCaps?.get(replica.node.path));
+    },
     notices: ctx.notices,
     ...(measure
       ? {
@@ -368,8 +389,10 @@ export function repeatLayout(
   const { replicas } = expansion;
   const rows: number[] = [];
   for (let start = 0; start < replicas.length; start += columns) {
-    const row = replicas.slice(start, start + columns);
-    rows.push(Math.max(...row.map((r) => cellHeight(r.node, each, contextOf(r)))));
+    const row = replicas
+      .slice(start, start + columns)
+      .filter((r) => !ctx.ignored?.has(r.node.path));
+    rows.push(Math.max(0, ...row.map((r) => cellHeight(r.node, each, contextOf(r)))));
   }
   const layout = {
     replicas,
@@ -413,6 +436,206 @@ function repeatHeadHeight(block: RepeatNodeBlock, width: number, replicas: numbe
   return replicas === 0 ? named + SMALL_LINE_PX : named;
 }
 
+/**
+ * The entries a table cut to `cap` draws. A group heading is never the last of them, so what is left
+ * ends with a data row; 0 when no data row would be left.
+ */
+function drawnEntries(facts: TableFacts, cap: number): number {
+  const headings = new Set(facts.headings);
+  let end = Math.min(cap, facts.rows);
+  while (end > 0 && headings.has(end - 1)) end--;
+  return end;
+}
+
+/**
+ * A table that draws `cap` entries at most; the rows left out take the omitted line. A table that
+ * would be left without a data row stays whole.
+ */
+function capped(facts: TableFacts, cap: number | undefined): TableFacts {
+  if (cap === undefined || facts.rows <= cap) return facts;
+  const rows = drawnEntries(facts, cap);
+  return rows === 0 ? facts : { ...facts, rows, omitted: Math.max(facts.omitted, 1) };
+}
+
+/** The fewest entries a table can be cut to: up to its first data row. */
+function fewestEntries(facts: TableFacts): number {
+  const headings = new Set(facts.headings);
+  let first = 0;
+  while (headings.has(first)) first++;
+  return first + 1;
+}
+
+type Probe = Pick<Context, "replicaCaps" | "ignored" | "beside">;
+
+const holdsPath = (outer: string, path: string): boolean =>
+  path === outer || path.startsWith(`${outer}.`);
+
+/**
+ * Side by side, only what is on the way to `path` (or inside it) counts; where nothing is, the least
+ * that any side takes. So a probe asks whether that one block can fit at all. The blocks of `without`
+ * never count: they are already known not to.
+ */
+const towards =
+  (path: string, without: ReadonlySet<BlockNode>) =>
+  (sides: readonly Side[]): number => {
+    const kept = sides.filter((s) => !without.has(s.node));
+    const on = kept.filter((s) => holdsPath(s.node.path, path) || holdsPath(path, s.node.path));
+    if (on.length > 0) return Math.max(...on.map((s) => s.height));
+    return kept.length > 0 ? Math.min(...kept.map((s) => s.height)) : 0;
+  };
+
+const leavingOut =
+  (without: ReadonlySet<BlockNode>) =>
+  (sides: readonly Side[]): number =>
+    Math.max(0, ...sides.filter((s) => !without.has(s.node)).map((s) => s.height));
+
+/**
+ * The most entries the tables of these replicas can draw for `fits` to hold, by replica path: first one
+ * cap for all of them, then, repeat by repeat in document order, as many more as there is room for. The
+ * replicas of one repeat have one cap. A table never goes under its own fewest entries, so where there
+ * is no room for more, a table whose fewest are more than another's draws more.
+ *
+ * What cannot be made to fit even with its tables cut to their fewest entries changes nothing for the
+ * others: such a replica, and such a block of `blocks` (the blocks inside the cell, inner ones first)
+ * beside another. It stays as it is. Undefined when nothing is helped by leaving rows out.
+ */
+export function largestCaps(
+  replicas: readonly SlideReplica[],
+  ctx: Context,
+  fits: (probe: Probe) => boolean,
+  blocks: readonly BlockNode[] = [],
+): ReadonlyMap<string, number> | undefined {
+  const paths = replicas.map((r) => r.node.path);
+  const hopeless = new Set<string>();
+  const shut = new Set<BlockNode>();
+  let able: { path: string; low: number; rows: number }[] = [];
+  for (const { node } of replicas) {
+    // A template is a chart, a table or a custom block: only a table has rows to leave out.
+    const facts = factsOf(node, ctx);
+    const low = facts && fewestEntries(facts) < facts.rows ? fewestEntries(facts) : 0;
+    const alone: Probe = {
+      replicaCaps: new Map(low > 0 ? [[node.path, low]] : []),
+      ignored: new Set(paths.filter((path) => path !== node.path)),
+      beside: towards(node.path, shut),
+    };
+    if (!fits(alone)) hopeless.add(node.path);
+    else if (facts && low > 0) able.push({ path: node.path, low, rows: facts.rows });
+  }
+  const floors = new Map(able.map((r) => [r.path, r.low]));
+  for (const block of blocks) {
+    const probe = { replicaCaps: floors, ignored: hopeless, beside: towards(block.path, shut) };
+    if (!fits(probe)) shut.add(block);
+  }
+  able = able.filter((r) => ![...shut].some((block) => holdsPath(block.path, r.path)));
+  if (able.length === 0) return undefined;
+  const holds = (caps: ReadonlyMap<string, number>) =>
+    fits({ replicaCaps: caps, ignored: hopeless, beside: leavingOut(shut) });
+  /** The highest cap from `low` to `high` that `ok` holds for; `low` is known to. */
+  const search = (low: number, high: number, ok: (cap: number) => boolean) => {
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (ok(middle)) low = middle;
+      else high = middle - 1;
+    }
+    return low;
+  };
+  // A cap under the fewest entries of a table would leave it whole, so each table keeps at least those.
+  const at = (cap: number) => new Map(able.map((r) => [r.path, Math.max(r.low, cap)]));
+  const lows = able.map((r) => r.low);
+  const shared = Math.max(...lows);
+  const roomy = holds(at(shared));
+  const least = roomy ? shared : Math.min(...lows);
+  if (!roomy && !holds(at(least))) return undefined;
+  const most = roomy ? Math.max(...able.map((r) => r.rows - 1)) : shared - 1;
+  const common = search(least, most, (cap) => holds(at(cap)));
+  const caps = at(common);
+  for (const repeat of new Set(able.map((r) => withoutReplica(r.path)))) {
+    const own = able.filter((r) => withoutReplica(r.path) === repeat);
+    const rows = Math.max(...own.map((r) => r.rows));
+    const raised = (cap: number) =>
+      new Map([...caps, ...own.map((r) => [r.path, Math.max(r.low, cap)] as const)]);
+    if (rows <= common) continue;
+    // Whole tables first: without the line for the left-out rows they can be lower than all but one row.
+    const cap = holds(raised(rows))
+      ? rows
+      : search(common, rows - 1, (value) => holds(raised(value)));
+    for (const r of own) caps.set(r.path, Math.max(r.low, cap));
+  }
+  return caps;
+}
+
+/** Records the replica tables that `caps` cuts; true when there is one. */
+export function recordCaps(
+  replicas: readonly SlideReplica[],
+  caps: ReadonlyMap<string, number>,
+  ctx: Context,
+): boolean {
+  let cut = false;
+  for (const { node } of replicas) {
+    const facts = factsOf(node, ctx);
+    if (!facts) continue;
+    const drawn = capped(facts, caps.get(node.path)).rows;
+    if (drawn === facts.rows) continue;
+    ctx.replicaRows?.set(node.path, drawn);
+    cut = true;
+  }
+  return cut;
+}
+
+/** The repeats drawn in a cell, containers and switches included. */
+function repeatsIn(raw: BlockNode, ctx: Context): OkBlockNode[] {
+  const node = resolveNode(raw, ctx.selection ?? {});
+  if (!node || node.status !== "ok") return [];
+  if (node.block.type === "repeat") return [node];
+  return node.children.filter(isDrawn).flatMap((child) => repeatsIn(child, ctx));
+}
+
+/** The blocks inside a cell, inner ones first; what a repeat draws is its replicas, not blocks. */
+function blocksIn(raw: BlockNode, ctx: Context): BlockNode[] {
+  const node = resolveNode(raw, ctx.selection ?? {});
+  if (!node || node.status !== "ok" || node.block.type === "repeat") return [];
+  return node.children.filter(isDrawn).flatMap((child) => {
+    const found = resolveNode(child, ctx.selection ?? {});
+    return found ? [...blocksIn(found, ctx), found] : [];
+  });
+}
+
+/**
+ * A row that is not divided into slides and is higher than `space`: in each of its cells that is too
+ * high for it, the replica tables of the repeats draw as many rows as let that cell fit. A cell that
+ * cannot be made to fit, or has no repeat, keeps its own overflow mark and changes nothing for the
+ * others. Returns the context to lay the row out with, and the cells that lost rows.
+ */
+export function fitReplicaTables(
+  row: Row,
+  space: number,
+  ctx: Context,
+): { ctx: Context; cut: ReadonlySet<BlockNode> } {
+  const cut = new Set<BlockNode>();
+  if (rowHeight(row, ctx).total <= space) return { ctx, cut };
+  const probe = { ...ctx, replicaHeights: undefined };
+  const all = new Map<string, number>();
+  for (const cell of row.cells) {
+    const alone = { ...row, cells: [cell] };
+    const { total, heading, footer, notes } = rowHeight(alone, probe);
+    if (total <= space) continue;
+    const limit = space - heading - footer - notes[0]! - controlsHeight(cell.switches);
+    const replicas = repeatsIn(cell.node, ctx).flatMap(
+      (repeat) => repeatLayout(repeat, cell.width, probe)?.replicas ?? [],
+    );
+    const caps = largestCaps(
+      replicas,
+      ctx,
+      (at) => rowHeight(alone, { ...probe, ...at, limit }).total <= space,
+      blocksIn(cell.node, ctx),
+    );
+    if (!caps) continue;
+    for (const [path, cap] of caps) all.set(path, cap);
+    if (recordCaps(replicas, caps, ctx)) cut.add(cell.node);
+  }
+  return { ctx: cut.size > 0 ? { ...ctx, replicaCaps: all } : ctx, cut };
+}
+
 /** The height of the part of a repeat that draws the replica rows `[start, end)`. */
 export function repeatPartHeight(layout: RepeatLayout, start: number, end: number): number {
   const rows = layout.rows.slice(start, end);
@@ -430,6 +653,16 @@ const noticesOf = (node: BlockNode, ctx: Context): readonly string[] | undefined
 
 /** The height of one block at a width, containers included. */
 export function cellHeight(node: BlockNode, width: number, ctx: Context): number {
+  const height = drawnHeight(node, width, ctx);
+  const over = ctx.limit !== undefined && height > ctx.limit && !holdsBlocks(node);
+  return over ? 0 : height;
+}
+
+/** A container or a repeat: its height is that of what is in it. */
+const holdsBlocks = (node: BlockNode): boolean =>
+  node.status === "ok" && ["grid", "stack", "section", "repeat"].includes(node.block.type);
+
+function drawnHeight(node: BlockNode, width: number, ctx: Context): number {
   const facts = factsOf(node, ctx);
   if (node.status === "ok" && facts) {
     const { chrome, footer } = tableParts(node, facts, width, ctx);
@@ -465,17 +698,17 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
     const children = node.children.filter(isDrawn);
     const gap = stackGap(node);
     const each = (width - gap * (children.length - 1)) / children.length;
-    const tallest = Math.max(
-      0,
-      ...children.map((child) => {
-        const cell = cellOf(child, ctx);
-        const at = Math.floor(each);
-        if (!cell) return 0;
-        const above = controlsHeight(cell.switches);
-        return above + cellHeight(cell.node, at, ctx) + cellNotes(cell.footers, at);
-      }),
-    );
-    return tallest + notes;
+    const at = Math.floor(each);
+    const sides = children.flatMap((child) => {
+      const cell = cellOf(child, ctx);
+      if (!cell) return [];
+      const height =
+        controlsHeight(cell.switches) +
+        cellHeight(cell.node, at, ctx) +
+        cellNotes(cell.footers, at);
+      return [{ node: cell.node, height }];
+    });
+    return besideHeight(sides, ctx) + notes;
   }
   const inner = new Rows();
   // Nothing measured here is divided into slides, so page breaks do nothing.
@@ -496,7 +729,8 @@ export function rowHeight(row: Row, ctx: Context) {
     (c) => controlsHeight(c.switches) + cellHeight(c.node, c.width, ctx),
   );
   const notes = row.cells.map((c) => cellNotes(c.footers, c.width));
-  const tallest = Math.max(...heights.map((h, i) => h + notes[i]!));
+  const sides = row.cells.map((c, i) => ({ node: c.node, height: heights[i]! + notes[i]! }));
+  const tallest = besideHeight(sides, ctx);
   return { heading, heights, notes, footer, total: heading + tallest + footer };
 }
 

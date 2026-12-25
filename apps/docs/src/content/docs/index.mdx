@@ -1,0 +1,22 @@
+---
+title: 生きた例
+description: JSON を書き換えて、描画の結果を確かめる。
+---
+
+import { LiveExample } from "../../components/LiveExample.tsx";
+import sales from "../../examples/sales.json";
+
+下の JSON を書き換えると、すぐに描画へ反映されます。
+
+<LiveExample client:load initial={sales} />
+
+## 使っているもの
+
+| パッケージ               | 役割 |
+| ------------------------ | ---- |
+| `@8sk-tty/distill`        | 描画 |
+| `@8sk-tty/distill-schema` | 検証 |
+
+```tsx
+<DistillRenderer document={document} />
+```

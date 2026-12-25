@@ -1,0 +1,25 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "image の例",
+    "locale": "ja-JP"
+  },
+  "datasets": {},
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "image",
+        "type": "image",
+        "props": {
+          "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAoElEQVR4nNXPyQ3AIBAEQZJxZA6UQAjBOSA/LPmBEMeyx4zUAXSlXOp1P7ylXOpX+MopgJTRAugYfQARYwSgYMwB4IxVACxjDwDIkACgGHIACOMUEM7QAQQyNAEhDH2AM8MK4MawBTgwPACmDD+AEcMboM6IASgyIgEqjHjAIQMFIGZgAQQMRMAWAxewyEAHTBkcgAGDCdBl8AEaBivgZ7zpCSzxbzjQfQAAAABJRU5ErkJggg==",
+          "alt": "青の2色の図形",
+          "caption": "data URI の画像",
+          "width": 320,
+          "height": 160
+        }
+      }
+    ]
+  }
+}

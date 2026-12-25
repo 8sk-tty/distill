@@ -48,7 +48,9 @@ const parsed = parseDocument(json);
 ```
 
 - `import schema from "@8sk-tty/distill-schema/v1.json" with { type: "json" }` でも読める。コードから作るなら `toJSONSchema()`
-- `$id` は `https://8sk-tty.github.io/distill/schema/v1.json`（まだ公開していない）。版ごとに固定した `v1.0.0.json` は v1.0 で出す
+- `v1.0.0.json` は v1.0.0 の時点で固定した版。1.x で項目が増えるのは `v1.json` だけ。`$schema` のパスは `./node_modules/@8sk-tty/distill-schema/v1.0.0.json`
+- import では `@8sk-tty/distill-schema/schema/v1.json` と `@8sk-tty/distill-schema/schema/v1.0.0.json` も使える。この 2 つは `exports` の別名で、ファイルの場所ではない（`$schema` の相対パスには書けない）
+- `$id` は `https://8sk-tty.github.io/distill/schema/v1.json`（まだ公開していない。`v1.0.0.json` の `$id` も同じ）
 - リポジトリの `schema/v1.json` と同じ内容。スキーマを変えたら `pnpm --filter @8sk-tty/distill-schema generate:json-schema` で作り直す
 
 ## v0.2 で増えた診断

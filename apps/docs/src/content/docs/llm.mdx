@@ -1,0 +1,27 @@
+---
+title: "LLM との組み合わせ"
+description: "考察の文章を LLM に書かせる。"
+---
+
+import { Code } from "@astrojs/starlight/components";
+import source from "../../snippets/llm.ts?raw";
+
+考察の文章を LLM に書かせるときは、次の 4 つを守ります。ライブラリは LLM を呼びません。
+
+1. `insightJsonSchema()`（`insightSchema` の JSON Schema）を、LLM の構造化出力の機能に渡します。
+2. 返った JSON を `insightSchema` で検証し、失敗したら作り直します。
+3. 数値を LLM に計算させません。集計済みの値を渡し、文章だけを書かせます。
+4. 文章に書いた数値は、`claims` でデータと照らし合わせます。
+
+このサンプルは `@8sk-tty/distill-schema` を import します。アプリの依存にも追加します
+（[インストール](/start/install/)）。
+
+<Code code={source} lang="ts" title="make-document.ts" />
+
+- `insightSchema` に `claims` はありません。`claims` はバッチが組み立てます。
+- `claims` の `value` には、データからではなく、文章に書いてある数値を入れます。データの値を入れると、
+  照合が必ず通ります。
+- `claims` に挙げていない数値は照らし合わせません。このサンプルが挙げるのは、要約の `<月>の売上は` に続く数値だけです。読み取れない書き方（「180万円」など）の返答は受け付けません。
+- このサンプルが確かめるのは、要約の `<最新の月>の売上は` の形の文だけです。「前月の売上は」のように別の形で「売上は」と書いた返答は受け付けません。要約のほかの数値と、`highlights` と `concerns` の文章にある数値（根拠や提案の数値を含む）は確かめません。
+
+集計済みの CSV から文書を作るサンプルは `examples/`（Node と Python）にあります。

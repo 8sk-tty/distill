@@ -1,6 +1,6 @@
 {
   "name": "@8sk-tty/distill-schema",
-  "version": "0.9.0",
+  "version": "1.0.0-rc.1",
   "description": "Schema and validation for Distill documents (React-free).",
   "repository": {
     "type": "git",
@@ -22,11 +22,14 @@
       "import": "./dist/internal.js"
     },
     "./v1.json": "./v1.json",
+    "./schema/v1.json": "./v1.json",
+    "./schema/v1.0.0.json": "./v1.0.0.json",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "v1.json"
+    "v1.json",
+    "v1.0.0.json"
   ],
   "scripts": {
     "build": "tsdown && node scripts/copy-json-schema.mjs",
@@ -34,7 +37,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "smoke": "node scripts/smoke-node.mjs",
     "generate:json-schema": "bun scripts/generate-json-schema.ts",
-    "reference": "bun scripts/generate-reference.ts"
+    "reference": "bun scripts/generate-reference.ts",
+    "freeze:capture": "bun --conditions=distill-source scripts/freeze-capture.ts"
   },
   "peerDependencies": {
     "zod": "^4.0.0"

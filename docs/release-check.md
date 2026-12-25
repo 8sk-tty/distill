@@ -23,14 +23,15 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 | 区分 | 内容 |
 |---|---|
+| 凍結の基準 | 版が `1.0.0` かその先行版（`1.0.0-rc.0` など）のときだけ、ビルドより先に `freeze:capture --check` を回す。今のコードから作り直した公開面を全部の基準ファイルと `schema/v1.0.0.json`（`schema/v1.json` と同一のはず）に突き合わせ、何も書かず、古いファイル名を出して `FAIL`。直すには `pnpm --filter @8sk-tty/distill-schema freeze:capture --overwrite` で取り直して差分を確認する。1.0.0 より後は追加が正当なので回さない |
 | パック | `pnpm build` の後、react・schema・CLI の 3 パッケージを `pnpm pack` で一時ディレクトリに出す |
-| 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `README.md`。CLI: `dist/bin.js` `README.md`。どれかが無ければ失敗（どのパッケージも `package.json` も要る） |
+| 必須ファイル | react: `dist/index.js` `dist/index.d.ts` `dist/styles.css` `README.md`。schema: `dist/index.js` `dist/index.d.ts` `v1.json` `v1.0.0.json` `README.md`。CLI: `dist/bin.js` `README.md`。どれかが無ければ失敗（どのパッケージも `package.json` も要る） |
 | マニフェスト | パック後の `package.json` に `workspace:` の範囲が無い。`exports` が指すファイルがすべて tarball に入っている（`distill-source` 条件は除く） |
 | 版 | パックした `@8sk-tty/distill` の `dist/index.js` の `VERSION`（`src/version.ts`）が、パックした `package.json` の `version` と同じ。違えば失敗 |
-| JSON Schema | tarball の `v1.json` と `schema/v1.json` がバイト単位で一致 |
+| JSON Schema | tarball の `v1.json`・`v1.0.0.json` が `schema/` の同名ファイルとバイト単位で一致 |
 | サイズ | tarball の大きさと、メインの JS・CSS の生サイズと gzip |
 | 型 | React 18.3 / 19 の利用者（`e2e/consumers/react18`・`react19` の `src` を再利用）を、パックした tarball を入れた一時ディレクトリで `tsc` |
-| Node ESM | パックした schema を import（`e2e/consumers/node/index.mjs` を再利用）。続けて `import schema from "@8sk-tty/distill-schema/v1.json" with { type: "json" }` が `exports` の `./v1.json` 経由で通ること |
+| Node ESM | パックした schema を import（`e2e/consumers/node/index.mjs` を再利用）。続けて `@8sk-tty/distill-schema` の `v1.json`・`schema/v1.json`・`schema/v1.0.0.json` を `with { type: "json" }` で import し、`exports` 経由で通ること |
 | `$schema` | `"$schema": "./node_modules/@8sk-tty/distill-schema/v1.json"` が実際に解決でき、リポジトリの ajv で正しい文書は通り、`version: "2"` の文書は落ちる |
 | Vite | `@8sk-tty/distill` と `@8sk-tty/distill/styles.css` を import する最小のアプリを `vite build`。出力の CSS に `@layer distill` がある |
 | Next | `apps/example-next` の `next build`。**ワークスペースのビルドを使う**（tarball ではない） |
@@ -94,6 +95,20 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 - Renderer が 0.3.0 になり `minRenderer: "0.3.0"` を満たしたので、M3 のサンプル（clean 6 件・props 2 件）の `pending` を外した
 - `pnpm build`、`pnpm --filter @8sk-tty/distill-schema smoke`、`pnpm check:consumers` はいずれも終了コード 0。`next build` はワークスペースのビルドで確認
 
+## 全部の例の axe と PDF（1.0.0-rc の前）
+
+```sh
+E2E_FULL=1 pnpm --filter distill-e2e exec playwright test --project=chromium full-axe full-pdf --workers=4
+```
+
+- `samples/clean` と `samples/edge` はフォルダから読むので、例を足すと対象に入る
+- axe: 全部の例 × 3 モード × 明暗（`e2e/tests/full-axe.spec.ts`。`a11y.spec.ts` が確かめる明るい配色の dashboard と report は除く）
+- PDF: 全部の例 × 3 モード × 印刷の 3 経路の中身（`e2e/tests/full-pdf.spec.ts`）。期待値は文書の JSON から作る（`e2e/fixtures/expected-print.ts`）。README に書いた欠け（スライドより高いブロック、スライドでの列の多い表の長い値の「…」）は spec の先頭に名前で挙げる。repeat の表のうちスライドに入りきらないものは、見出し・先頭の行・省いた件数の行が続き、出した行と省いた件数の和が全行になることを数える。表の行・合計行・小計行と KPI の数値は、文書が持つ件数以上が紙にあることを数える。表の行とグループの見出しは、文書の順（`defaultSort`・`transform.sort`・`groupBy`）に並ぶことも確かめる。絞り込みの条件は「ラベル: 値」の全体を確かめる。Ctrl+P は resolver の表も読み込み済みの行と省略行数まで確かめ、目次の無い経路どうしでは `ctrlp` と `direct` の文字が一致することも見る
+- 見えないもの: 期待していない所（チャートのラベル、markdown の表）にも同じ並びの文字がある行の欠け。ほかにも同じ行が印刷される表の順序（`clean/m3-tables` の `detailed` と `no-csv`、12 行の `revenue-table`）。経路の間で差が出ない余分な内容
+- 既知の制限: スライドは表の `rowDetail.print: "expanded"` の詳細を出さない（A4 は出す。例は `clean/m3-tables` の `detailed`。README の「既知の制約」24）。spec の `MISSING_ON_SLIDES` に挙げてあり、出すようにしたら外す
+- 所要時間の目安: 約 5.5〜8.5 分（4 並列、2026-12-25 の実測は 320 秒、474 秒、509 秒。同じ機械で動くほかの作業で延びる）
+- 手動の印刷確認（実際の印刷ダイアログ）は含まない
+
 ## 版を上げるときの手順
 
 `packages/react/src/version.ts` の `VERSION` は文字列リテラルで、`minRenderer` の判定に使われる。`changeset version` は `package.json` の `version` だけを上げるので、そのままだと `VERSION` が古いまま残る。`scripts/sync-version.mjs` が `packages/react/package.json` の `version` を `version.ts` の文字列リテラルに書き込む（コメントは残す。同じ値なら何もしない。`VERSION` の行が見つからなければメッセージを出して終了コード 1）。
@@ -108,8 +123,8 @@ pnpm release:check --keep       # 一時ディレクトリを残す（失敗し�
 
 - `next build` は tarball ではなくワークスペースのビルドで確認した。tarball での確認は未実施
 - 実際の npm レジストリからの install は未確認（公開していない）
-- 版を付けた `v1.0.0.json` は未対応（v1.0 で出す。ADR 0002）。`$id` の URL（GitHub Pages）には置かない（社内向けのため。2026-12-10）
-- 印刷の手動確認: [print-check.md](print-check.md)（Safari / Firefox / iOS は未確認）
+- JSON Schema は、`$id` の URL（GitHub Pages）には置かない（社内向けのため。2026-12-10）
+- 印刷の手動確認: [release/v1.0-print-check.md](release/v1.0-print-check.md)。以前の結果は [print-check.md](print-check.md)（Safari / Firefox / iOS は未確認）
 - ajv が `strict mode: use allowUnionTypes ...`（`datasets` の `rows`）の警告を出す。検証の結果には影響しないが、公開する JSON Schema を strict な ajv で読むと出る
 
 ## 公開前に決めること（2026-12-10 に決定）

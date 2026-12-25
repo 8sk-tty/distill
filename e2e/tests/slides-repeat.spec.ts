@@ -370,11 +370,14 @@ const URL_DATASETS = {
 };
 const URL_REPLICAS = 12;
 
+/** The codes of all that `onError` got: those of a `diagnostics` event, else the code of the event itself. */
 const errorCodes = (page: Page) =>
   page.evaluate(() =>
-    (window as unknown as { __distill: { events: { code: string }[] } }).__distill.events.map(
-      (event) => event.code,
-    ),
+    (
+      window as unknown as {
+        __distill: { events: { code?: string; diagnostics?: { code: string }[] }[] };
+      }
+    ).__distill.events.flatMap((e) => (e.diagnostics ?? [e]).map((d) => d.code)),
   );
 
 const urlIds = (repeatId: string) =>
@@ -670,4 +673,248 @@ test("a custom replica that grows when sorted is planned again, and only it", as
   expect(slides.flat().map((r) => r.id)).toEqual(ids("own"));
   for (const replica of slides.flat()) expect(replica.past, replica.id).toBeLessThanOrEqual(0.5);
   expect([...new Set(await measured())]).toEqual([STORES[0]]);
+});
+
+const LONG_ROWS = 40;
+const LONG_STORES = ["Tokyo", "Osaka"];
+/** Two replica tables side by side, each with more rows than a slide holds. */
+const longRepeat = () => {
+  const node = repeat("long", { id: "t", type: "table", props: {} });
+  Object.assign(node.props, { columns: 2, values: LONG_STORES });
+  return docOf(node, {
+    sales: {
+      ...DOC.datasets.sales,
+      rows: LONG_STORES.flatMap((store) =>
+        Array.from({ length: LONG_ROWS }, (_, i) => ({ store, month: `Row ${i + 1}`, sales: i })),
+      ),
+    },
+  });
+};
+
+/** What each replica table of `scope` shows: its rows, its omitted line and whether the slide cuts it. */
+const readCutTables = (page: Page, scope: string) =>
+  page.locator(`${scope} [data-distill-block^="long#"]`).evaluateAll((frames) =>
+    frames.map((frame) => {
+      let body = frame.parentElement!;
+      while (getComputedStyle(body).overflow !== "hidden" || !body.style.height)
+        body = body.parentElement!;
+      const line = [...frame.querySelectorAll("*")].find(
+        (el) => el.children.length === 0 && /^[\d,]+ more rows$/.test(el.textContent ?? ""),
+      );
+      return {
+        rows: frame.querySelectorAll("tbody tr").length,
+        line: line?.textContent ?? "",
+        linePast: line
+          ? line.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom
+          : Number.POSITIVE_INFINITY,
+        height: (frame as HTMLElement).offsetHeight,
+      };
+    }),
+  );
+
+async function expectCutWithCount(page: Page, scope: string) {
+  await expect(page.locator(`${scope} [data-distill-block^="long#"]`)).toHaveCount(
+    LONG_STORES.length,
+  );
+  const tables = await readCutTables(page, scope);
+  for (const table of tables) {
+    expect(table.rows).toBeGreaterThan(0);
+    expect(table.rows).toBeLessThan(LONG_ROWS);
+    expect(table.line).toBe(`${LONG_ROWS - table.rows} more rows`);
+    expect(table.linePast).toBeLessThanOrEqual(0.5);
+    expect(table.height).toBe(tables[0]!.height);
+  }
+}
+
+test("a replica table with more rows than a slide holds says how many are left out", async ({
+  page,
+}) => {
+  await open(page, {}, longRepeat());
+  await expectCutWithCount(page, SLIDE);
+  expect(await errorCodes(page)).toContain("slide_block_overflow");
+});
+
+test("presenting a deck keeps the left-out count of its replica tables", async ({ page }) => {
+  await open(page, {}, longRepeat());
+  await page.evaluate(() =>
+    (
+      window as unknown as { __distillParent: { startPresenting(): void } }
+    ).__distillParent.startPresenting(),
+  );
+  await expectCutWithCount(page, SLIDE);
+});
+
+for (const route of ["direct", "button", "ctrl-p"] as const) {
+  test(`slide print (${route}) keeps the left-out count of replica tables`, async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => {};
+    });
+    await open(page, route === "direct" ? { target: "print" } : {}, longRepeat());
+    let scope = SLIDE;
+    if (route === "button") {
+      scope = `[data-distill-print-copy] ${SLIDE}`;
+      await page.evaluate(() => {
+        void (window as unknown as { __distillParent: { print(): void } }).__distillParent.print();
+      });
+      await expect(page.locator(scope).first()).toBeAttached({ timeout: 30_000 });
+      await page.emulateMedia({ media: "print" });
+    }
+    if (route === "ctrl-p") {
+      // The print tree of Ctrl+P is built by the `beforeprint` listener.
+      await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+      await page.emulateMedia({ media: "print" });
+    }
+    await expectCutWithCount(page, scope);
+  });
+}
+
+test("a resolver table of a repeat says how many rows are left out", async ({ page }) => {
+  await page.goto(e2eUrl("clean/m6-repeat-ref", { mode: "slides" }));
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+  const tables = page.locator(`${SLIDE} [data-distill-block^="by-plan#"]`);
+  await expect(tables).toHaveCount(2);
+  for (const table of await tables.all())
+    await expect(table.getByText(/^[\d,]+ more rows$/)).toBeInViewport({ ratio: 0.99 });
+});
+
+/** `rows` rows for each of `stores`. */
+const salesOf = (
+  stores: readonly string[],
+  rows: number,
+  extra: (i: number, s: string) => object,
+) =>
+  stores.flatMap((store) =>
+    Array.from({ length: rows }, (_, i) => ({
+      store,
+      month: `Row ${i + 1}`,
+      sales: i,
+      ...extra(i, store),
+    })),
+  );
+
+/** What each replica table draws: its data rows, its last row and its omitted line. */
+const readKeptRows = (page: Page) =>
+  page.locator(`${SLIDE} [data-distill-block^="long#"]`).evaluateAll((frames) =>
+    frames.map((frame) => {
+      const rows = [...frame.querySelectorAll("tbody tr")];
+      const line = [...frame.querySelectorAll("*")].find(
+        (el) => el.children.length === 0 && /^[\d,]+ more rows$/.test(el.textContent ?? ""),
+      );
+      let body = frame.parentElement!;
+      while (getComputedStyle(body).overflow !== "hidden" || !body.style.height)
+        body = body.parentElement!;
+      return {
+        data: rows.filter((r) => !r.hasAttribute("data-distill-group-heading")).length,
+        endsWithHeading: rows.at(-1)!.hasAttribute("data-distill-group-heading"),
+        omitted: Number(/\d+/.exec(line?.textContent ?? "")?.[0] ?? 0),
+        linePast: line
+          ? line.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom
+          : Number.POSITIVE_INFINITY,
+      };
+    }),
+  );
+
+async function expectEveryRowCounted(page: Page) {
+  await expect(page.locator(`${SLIDE} [data-distill-block^="long#"]`)).toHaveCount(
+    LONG_STORES.length,
+  );
+  const tables = await readKeptRows(page);
+  for (const table of tables) {
+    expect(table.data).toBeGreaterThan(0);
+    expect(table.data + table.omitted).toBe(LONG_ROWS);
+    expect(table.endsWithHeading).toBe(false);
+    expect(table.linePast).toBeLessThanOrEqual(0.5);
+  }
+}
+
+test("slide print counts the rows of replica tables beside a text that is too tall", async ({
+  page,
+}) => {
+  const long = repeat("long", { id: "t", type: "table", props: {} });
+  Object.assign(long.props, { columns: 2, values: LONG_STORES });
+  const half = { layout: { colSpan: 6 } };
+  const doc = docOf(long, {
+    sales: { ...DOC.datasets.sales, rows: salesOf(LONG_STORES, LONG_ROWS, () => ({})) },
+  });
+  const content = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n\n");
+  Object.assign(doc.root.children[0]!, {
+    children: [
+      { ...long, ...half },
+      { id: "text", type: "markdown", props: { content }, ...half },
+    ],
+  });
+  await open(page, { target: "print" }, doc);
+  await expectEveryRowCounted(page);
+});
+
+/** Paragraphs that fit a slide once, and not twice. */
+const PARAGRAPHS = Array.from({ length: 9 }, (_, i) => `Line ${i + 1}`).join("\n\n");
+
+/** A slide of these blocks side by side in one cell, with the long tables of `LONG_STORES`. */
+const stackedDoc = (...children: object[]) =>
+  docOf(
+    { id: "row", type: "stack", props: { direction: "horizontal" }, children },
+    { sales: { ...DOC.datasets.sales, rows: salesOf(LONG_STORES, LONG_ROWS, () => ({})) } },
+  );
+
+const storeRepeat = (id: string, props: object) => {
+  const made = repeat(id, { id: `${id}-t`, type: "table", props: {} });
+  Object.assign(made.props, props);
+  return made;
+};
+
+test("slide print counts the rows of replica tables beside a stack that is too tall", async ({
+  page,
+}) => {
+  const text = (id: string) => ({ id, type: "markdown", props: { content: PARAGRAPHS } });
+  const side = { id: "side", type: "stack", children: [text("first"), text("second")] };
+  await open(
+    page,
+    { target: "print" },
+    stackedDoc(storeRepeat("long", { columns: 2, values: LONG_STORES }), side),
+  );
+  await expectEveryRowCounted(page);
+});
+
+test("slide print leaves a repeat the rows it has room for beside a taller one", async ({
+  page,
+}) => {
+  const one = storeRepeat("one", { values: LONG_STORES.slice(0, 1) });
+  await open(
+    page,
+    { target: "print" },
+    stackedDoc(storeRepeat("long", { columns: 1, values: LONG_STORES }), one),
+  );
+  await expectEveryRowCounted(page);
+  const kept = await readKeptRows(page);
+  const single = await page.locator(`${SLIDE} [data-distill-block^="one#"] tbody tr`).count();
+  expect(single).toBeGreaterThan(kept[0]!.data * 2);
+  const past = await page.locator(`${SLIDE} [data-distill-block^="one#"]`).evaluate((frame) => {
+    let body = frame.parentElement!;
+    while (getComputedStyle(body).overflow !== "hidden" || !body.style.height)
+      body = body.parentElement!;
+    return frame.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
+  });
+  expect(past).toBeLessThanOrEqual(0.5);
+});
+
+test("slide print never ends a cut replica table on a group heading", async ({ page }) => {
+  const long = repeat("long", { id: "t", type: "table", props: { groupBy: { field: "region" } } });
+  Object.assign(long.props, { columns: 2, values: LONG_STORES });
+  // Groups of one row; the second store starts with a group of two, so that the headings of the two
+  // tables sit at indexes of different parity and one of them falls on the last row that fits.
+  const region = (i: number, store: string) => ({
+    region: `Area ${store === LONG_STORES[1] ? Math.max(i, 1) : i + 1}`,
+  });
+  const columns = [
+    ...DOC.datasets.sales.columns,
+    { key: "region", type: "string", label: "Region" },
+  ];
+  const rows = salesOf(LONG_STORES, LONG_ROWS, region);
+  await open(
+    page,
+    { target: "print" },
+    docOf(long, { sales: { ...DOC.datasets.sales, columns, rows } }),
+  );
+  await expectEveryRowCounted(page);
 });

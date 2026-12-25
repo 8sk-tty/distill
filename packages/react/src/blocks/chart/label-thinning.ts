@@ -1,8 +1,9 @@
 // Which value labels of one series are written when they do not all fit (docs/design/v1/m8.md 3.9): every k-th
-// point that has a value, from the first of them, with the smallest k that leaves 4px between the boxes. Every box is as wide as the series'
-// widest text, so which values are left out never goes by how large they are.
+// point that has a value, from the first of them, with the smallest k that leaves 4px between the boxes. Every box is
+// as wide as the series' widest text, so which values are left out never goes by how large they are. What is left is
+// then set against the other texts of the chart (label-placement.ts).
 
-/** The least room between two labels of one series. */
+/** The least room between two texts side by side. */
 export const LABEL_GAP = 4;
 
 /**

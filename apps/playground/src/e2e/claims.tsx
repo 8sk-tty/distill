@@ -8,6 +8,7 @@
 // title, or with a long one. `?case=fit&n=N`: an insight whose title is N characters, over a second insight.
 // `?case=kept&n=N`: the insight of `fit` beside a custom block in a row, over a second insight.
 // `?case=covered|sticky`: an insight with 20 mismatches over a second mismatching insight, or over a long table.
+// `?case=cut`: a table with a text cut with "…" over a mismatching insight.
 // `?case=when`: a block `when` hides until the "show" button, then two `url` claims and an inline one.
 // `?toggle=1`: `showClaimWarnings` starts off and the "warnings" button turns it on.
 // `?header=pass|row`: a `blockHeader` slot, `children` as they are or in a flex row beside a button.
@@ -142,6 +143,10 @@ Object.assign(cases, {
     insight("right", [claim("sales", "North", 0.091)]),
   ],
   covered: [insight("wrong", twenty), insight("below", twenty)],
+  cut: [
+    { id: "cut-table", type: "table", title: "cut", dataset: "cut" },
+    insight("wrong", [claim("sales", "North", 0.124)]),
+  ],
   sticky: [insight("wrong", twenty), table],
   when: [
     { ...insight("hidden", []), when: [{ filter: "f", op: "set" }] },
@@ -156,7 +161,13 @@ const long = {
   columns,
   rows: Array.from({ length: 60 }, (_, i) => ({ region: `R${i}`, churn: 0.1 })),
 };
+const cut = {
+  type: "inline",
+  columns: [{ key: "note", label: "備考", type: "string" }],
+  rows: [{ note: "北部の拠点の担当者による改善提案のまとめ。".repeat(8) }],
+};
 const extra: Record<string, object> = {
+  cut: { datasets: { ...sample.datasets, cut } },
   sticky: { datasets: { ...sample.datasets, long } },
   when: { filters: [{ id: "f", type: "search", bindings: [] }] },
 };

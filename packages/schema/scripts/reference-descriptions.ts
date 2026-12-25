@@ -306,7 +306,8 @@ export const descriptions: Readonly<Texts> = {
         value: "指標の値。欠損は `null`",
         format: "値の整形",
         sentiment: "値の良し悪し。色を決める（増減の向きではない）。省略時は `neutral`",
-        comparisons: "前月比などの比較。表示するのは先頭の 1 件",
+        comparisons:
+          "前月比などの比較。表示するのは先頭の 3 件まで（超えた分は `kpi_comparisons_truncated`）",
         target: "目標。達成率はバッチ処理で計算して `achievement` に書く（ライブラリは計算しない）",
         sparkline: "カードに添える小さな推移の線。値はバッチ処理で用意する",
       }),

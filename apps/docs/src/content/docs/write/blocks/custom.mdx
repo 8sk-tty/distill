@@ -1,0 +1,32 @@
+---
+title: "custom"
+description: "アプリが定義する独自のブロック。"
+---
+
+import { Code } from "@astrojs/starlight/components";
+import { CustomLiveExample } from "../../../../components/CustomLiveExample.tsx";
+import schemaSource from "../../../../components/example-blocks.ts?raw";
+import componentSource from "../../../../components/CustomLiveExample.tsx?raw";
+import example from "../../../../examples/blocks/custom.json";
+
+アプリが `defineBlock` で登録した独自のブロックです。文書は `name` と `props` を持ちます。
+`props` は登録した Zod スキーマで検証し、合わなければ代替表示にします。登録していない `name` は
+`unknown_custom_block` になります。
+
+下の例の `note_card` は、このページ用に登録しています。
+
+フィールドの一覧は[`custom` のリファレンス](/reference/blocks/custom/)を参照してください。
+
+## 例
+
+下の JSON は書き換えられます。書き換えると、すぐに描画へ反映されます。
+
+<CustomLiveExample client:load initial={example} />
+
+## 登録のしかた
+
+この例は `insightSchema` を props のスキーマに使っています。アプリでは、自分の Zod スキーマを渡します。
+
+<Code code={schemaSource} lang="ts" title="example-blocks.ts" />
+
+<Code code={componentSource} lang="tsx" title="CustomLiveExample.tsx" />

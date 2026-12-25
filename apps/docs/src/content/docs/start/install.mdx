@@ -1,0 +1,27 @@
+---
+title: "インストール"
+description: "パッケージの入れ方。"
+---
+
+Distill は ESM 専用の React ライブラリです。パッケージは非公開で、npm には公開していません。
+このリポジトリの workspace（`workspace:*`）か、ビルドした結果を使います。
+
+リポジトリの中では、次のとおりに依存を入れてビルドします。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+アプリに入れるときの指定は、`packages/react/README.md` の「インストール」のとおりです。
+
+```sh
+pnpm add @8sk-tty/distill react react-dom react-is zod
+```
+
+- `react` / `react-dom` / `react-is` は `^18.3.0` か `^19.0.0` で、3 つを同じ版にそろえます。
+- `zod` は `^4.0.0` です。
+- `@8sk-tty/distill-schema` は `@8sk-tty/distill` の依存として入ります。ただし、アプリのコードから直接
+  import するとき（文書の検証、LLM、サーバーの処理）は、アプリの依存にも追加します。pnpm は、依存の
+  依存をアプリから使えるようにしません。`tailwindcss` は不要です（ビルド済みの CSS を同梱しています）。
+- `"use client"` は `@8sk-tty/distill` の出力に付いています。

@@ -128,8 +128,9 @@ function useKeptPosition(
 const isShown = (element: Element | null | undefined) =>
   Boolean(element && element.getClientRects().length > 0);
 
-// While the host's scroll element is hidden, the rows stay drawn at their sizes, so that the browser
-// finds the list as long as it was and keeps the scroll position when the element is shown again.
+// While the scroll element (the host's, or the block's own) is hidden, the rows stay drawn at their
+// sizes, so that the browser finds the list as long as it was and keeps the scroll position when the
+// element is shown again.
 const observeShownRect: typeof observeElementRect = (instance, report) =>
   observeElementRect(instance, (rect) => {
     if (isShown(instance.scrollElement)) report(rect);
@@ -178,7 +179,7 @@ export function useInnerScrollRows(options: {
     keepPosition,
   } = options;
   const { estimateSize, getItemKey } = useEntryFunctions(list, rowHeight, headingHeight);
-  const { keep } = useKeptPosition(
+  const { keep, retry } = useKeptPosition(
     rowHeight,
     keepPosition
       ? (old, previous) => {
@@ -217,9 +218,23 @@ export function useInnerScrollRows(options: {
     rangeExtractor,
     scrollMargin,
     initialRect: { width: 0, height: initialHeight },
+    observeElementRect: observeShownRect,
+    measureElement: measureShownElement,
   });
   keep(virtualizer);
+  useRetryOnResize(scrollerRef, retry);
   return windowOf(virtualizer, scrollMargin);
+}
+
+/** Shown again, nothing else need render: a place kept while `ref` was hidden is written from here. */
+function useRetryOnResize(ref: { current: HTMLElement | null }, retry: () => void): void {
+  useIsoLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(retry);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, retry]);
 }
 
 /** Offset of the first body row inside the host's `scrollElement`. */
@@ -340,14 +355,7 @@ export function useHostScrollRows(options: {
     measureElement: measureShownElement,
   });
   keep(virtualizer);
-  // Shown again, nothing else need render: a place kept while hidden is written from here.
-  useIsoLayoutEffect(() => {
-    const body = bodyRef.current;
-    if (!body || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(retry);
-    observer.observe(body);
-    return () => observer.disconnect();
-  }, [bodyRef, retry]);
+  useRetryOnResize(bodyRef, retry);
   return windowOf(virtualizer, scrollMargin);
 }
 

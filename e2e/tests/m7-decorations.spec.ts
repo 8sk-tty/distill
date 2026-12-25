@@ -13,11 +13,11 @@ const LABEL = "[data-distill-data-label]";
 
 /** The labels each chart of the sample writes. A stacked segment under 14px writes none, so those are "some". */
 const LABELS: Record<string, number | "some"> = {
-  line: 36,
+  line: 28, // 36 marks: see `combo`
   "bar-grouped": 36,
   "bar-stacked": "some",
   area: "some",
-  combo: 18,
+  combo: 14, // 18 marks; a label meeting an earlier series' one is left out
   pie: 6,
   donut: 6,
   scatter: 14,
@@ -127,7 +127,7 @@ test.describe("wide", () => {
     test(`labels stay inside their plot, ${colorScheme}`, async ({ page }) => {
       await open(page, { colorScheme });
       await labelled(page);
-      await expect.poll(async () => (await factsOf(page))["combo"]!.labels).toBe(18);
+      await expect.poll(async () => (await factsOf(page))["combo"]!.labels).toBe(14);
       expectDecorations(await factsOf(page));
     });
   }

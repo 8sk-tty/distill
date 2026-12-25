@@ -7,12 +7,43 @@ import type { KeyboardEvent, MouseEvent } from "react";
 /** A click that lands on one of these belongs to the control, not to the row. */
 export const CONTROLS = "a[href], button, input, select, textarea, summary, label";
 
+/**
+ * The selection's ranges with their ends inside the shadow root, for the browsers that have no
+ * `ShadowRoot.getSelection` (Safari, Firefox); `undefined` where `getComposedRanges` is missing too.
+ */
+function shadowRanges(selection: Selection, root: Node): StaticRange[] | undefined {
+  const { getComposedRanges } = selection as unknown as {
+    getComposedRanges?(...args: unknown[]): StaticRange[];
+  };
+  if (!getComposedRanges) return undefined;
+  try {
+    return getComposedRanges.call(selection, { shadowRoots: [root] });
+  } catch {
+    // The first form of the method took the roots themselves.
+    return getComposedRanges.call(selection, root);
+  }
+}
+
 /** A drag that selected text of the element ends in a click on it; that is not an activation. */
 function selectsText(element: Element): boolean {
   // A shadow root has its own selection where the browser offers it (Chromium).
-  const root = element.getRootNode() as Node & { getSelection?(): Selection | null };
-  const selection = root.getSelection?.() ?? element.ownerDocument.getSelection();
-  if (!selection || selection.isCollapsed) return false;
+  const root = element.getRootNode() as Node & {
+    host?: Element;
+    getSelection?(): Selection | null;
+  };
+  const own = root.getSelection?.();
+  const selection = own ?? element.ownerDocument.getSelection();
+  if (!selection) return false;
+  const composed = !own && root.host ? shadowRanges(selection, root) : undefined;
+  if (composed)
+    return composed.some((ends) => {
+      // Not `selection.isCollapsed`: from the document, a selection in a shadow root can look like a caret.
+      const range = element.ownerDocument.createRange();
+      range.setStart(ends.startContainer, ends.startOffset);
+      range.setEnd(ends.endContainer, ends.endOffset);
+      return !range.collapsed && range.intersectsNode(element);
+    });
+  if (selection.isCollapsed) return false;
   for (let i = 0; i < selection.rangeCount; i++)
     if (selection.getRangeAt(i).intersectsNode(element)) return true;
   return false;
