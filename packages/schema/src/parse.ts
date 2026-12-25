@@ -26,6 +26,7 @@ import {
 } from "./blocks/schemas.ts";
 import {
   DATASET_TYPES,
+  holdsAllRows,
   cellSchema,
   inlineDatasetSchema,
   isCellValueValid,
@@ -2256,7 +2257,7 @@ function repeatProblem(
   const type = dataset.columns.find((c) => c.key === by)?.type;
   if (type === undefined) return { at: "by", message: `by refers to unknown column ${by}` };
   if (type === "datetime") return { at: "by", message: "by cannot be a datetime column" };
-  if (dataset.type === "ref") {
+  if (!holdsAllRows(dataset)) {
     if (values === undefined) return { at: "values", message: "a ref dataset needs values" };
     if (template.type !== "table")
       return { at: "template", message: "a ref dataset allows only a table template" };
@@ -2853,7 +2854,7 @@ function checkTree(
         break;
       }
       case "chart": {
-        if (ds?.type === "ref") {
+        if (ds && !holdsAllRows(ds)) {
           return toInvalid(
             n,
             "chart_ref_dataset",

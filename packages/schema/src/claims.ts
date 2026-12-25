@@ -3,7 +3,7 @@
  * changed: the result is diagnostics only.
  */
 import type { Claim } from "./blocks/props.ts";
-import type { Row } from "./dataset.ts";
+import { holdsAllRows, type Row } from "./dataset.ts";
 import type { BlockNode, Diagnostic, DiagnosticPath, ParsedDocument } from "./parse.ts";
 
 type DatasetRows = Readonly<Record<string, readonly Row[]>>;
@@ -77,7 +77,7 @@ function claimProblem(
   const entry = Object.hasOwn(document.datasets, key) ? document.datasets[key] : undefined;
   if (entry?.status !== "ok") return ["claim_invalid", `dataset "${key}" cannot be read`];
   const { dataset } = entry;
-  if (dataset.type === "ref")
+  if (!holdsAllRows(dataset))
     return ["claim_unverifiable", `dataset "${key}" is a ref dataset; its rows are not compared`];
   const types = new Map(dataset.columns.map((c) => [c.key, c.type]));
   if (types.get(claim.field) !== "number")
@@ -111,8 +111,8 @@ function claimProblem(
 
 /**
  * The problems of every insight's claims, as warnings (`safeParseDocument` makes them errors in
- * strict mode, except `claim_unverifiable`). A url dataset is compared only when `datasetRows`
- * (dataset key to rows) has its rows. An insight that a person edited (`reviewStatus: "edited"`) is
+ * strict mode, except `claim_unverifiable`). A url or `paging: "none"` dataset is compared only
+ * when `datasetRows` (dataset key to rows) has its rows. An insight that a person edited (`reviewStatus: "edited"`) is
  * not compared: claims describe the text the AI wrote.
  */
 export function checkClaims(document: ParsedDocument, datasetRows: DatasetRows = {}): Diagnostic[] {

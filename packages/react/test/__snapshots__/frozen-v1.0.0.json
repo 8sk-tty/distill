@@ -64,6 +64,9 @@
     "type ReviewStatus",
     "type Row",
     "type RowState",
+    "type RowsResolver",
+    "type RowsResolverQuery",
+    "type RowsResolverResult",
     "type SettleStatus",
     "type SlotBlockInfo",
     "type SortSpec",
@@ -1012,6 +1015,10 @@
           "optional": true,
           "type": "Record<string, CursorResolver>"
         },
+        "rowsResolvers": {
+          "optional": true,
+          "type": "Record<string, RowsResolver>"
+        },
         "editable": {
           "optional": true,
           "type": "boolean"
@@ -1658,6 +1665,37 @@
         "{state: \"loaded\"; row: Row}",
         "{state: \"pending\"}"
       ]
+    },
+    "RowsResolver": {
+      "union": [
+        "(query: RowsResolverQuery) => Promise<RowsResolverResult>"
+      ]
+    },
+    "RowsResolverQuery": {
+      "members": {
+        "sourceKey": {
+          "optional": false,
+          "type": "string"
+        },
+        "purpose": {
+          "optional": false,
+          "type": "\"screen\" | \"print\""
+        },
+        "signal": {
+          "optional": false,
+          "type": "AbortSignal"
+        }
+      },
+      "bases": []
+    },
+    "RowsResolverResult": {
+      "members": {
+        "rows": {
+          "optional": false,
+          "type": "Row[]"
+        }
+      },
+      "bases": []
     },
     "SchemaBlockDefinition": {
       "members": {
