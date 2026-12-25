@@ -28,11 +28,14 @@
 //   has one `CursorPager` (./cursor-pager.ts, m10-rc2.md 3.2), which cuts the responses into pages of
 //   100, keeps the cursors and checks them, and is asked "give me page p". A `nextCursor` that is not a
 //   string, is over MAX_CURSOR_LENGTH, or repeats an earlier one fails the page and reports
-//   `cursor_invalid` / `cursor_repeated`. On screen one page past the last read one can be asked, so
-//   without a total the row count is rows read + 1 loading row (so is a total at or below the rows
-//   read while a cursor follows them). A print or "full" group that reaches its row cap reads on until
-//   it is known whether rows follow. When a response read again changed its row count with others after
-//   it, its page fails; asking again restarts the group from the first row with a new pager.
+//   `cursor_invalid` / `cursor_repeated`. One failed call is reported once, however many pages waited
+//   for it. While a cursor follows, the row count is never below the rows read + 1 loading row: that
+//   without a total, and also with a total at or below the rows read. Rows read and not yet asked for
+//   are loading rows. A print or "full" group that reaches its row cap reads on until it is known
+//   whether rows follow; if only that question fails, the rows stay, more rows follow in an unknown
+//   number and it is not asked again (the CSV export: `truncated`). When a response read again changed
+//   its row count with others after it, its page fails; asking again for THAT page restarts the group
+//   from the first row with a new pager.
 // - Failed pages are retried when the page NEWLY enters a consumer's window (scrolling back), on
 //   `retry()`, and when a consumer attaches. A "full" group (a `complete` ref table on screen) lives as
 //   long as the screen: a consumer that attaches asks for its failed pages again (its state has no
@@ -214,9 +217,13 @@ class MissingResolverError extends Error {
  */
 interface CursorChain {
   pager: CursorPager;
-  known: number;
-  /** A response changed under the pager: the next time a failed page is asked, everything starts over. */
-  stale: boolean;
+  /**
+   * Pages that failed because a response changed under the pager, kept when they are evicted: asking
+   * for one of them again starts everything over.
+   */
+  changed: Set<number>;
+  /** Counts whose question failed after their rows were read: more follow (unknown how many). */
+  unanswered: Set<number>;
   /** The question "do rows follow the first `count`?" that is being asked, if any. */
   confirm: { count: number; controller: AbortController } | undefined;
 }
@@ -283,10 +290,12 @@ function normalizeResult(
   return { rows: page as Row[], total: Math.floor(total) };
 }
 
-/** The last page that can be asked: the end when it was read, else the page after the last full one. */
+/** The last page that can be asked: the end when it was read, else the page of the first row not read. */
 const cursorTail = (chain: CursorChain): number => {
-  const end = chain.pager.end;
-  return end === undefined ? chain.known : Math.max(0, Math.ceil(end / REF_PAGE_SIZE) - 1);
+  const { end, rows } = chain.pager;
+  return end === undefined
+    ? Math.floor(rows / REF_PAGE_SIZE)
+    : Math.max(0, Math.ceil(end / REF_PAGE_SIZE) - 1);
 };
 
 /**
@@ -297,12 +306,10 @@ const cursorTotalIsExact = (chain: CursorChain): boolean =>
   chain.pager.end !== undefined ||
   (chain.pager.total !== undefined && chain.pager.total > chain.pager.rows);
 
-/** The row count of a cursor group: the end, else what the resolver announced, else the full pages + 1 loading row. */
+/** The row count of a cursor group: the end, else what the resolver announced, else the rows read + 1 loading row. */
 function cursorTotal(chain: CursorChain): number {
   if (chain.pager.end !== undefined) return chain.pager.end;
-  return cursorTotalIsExact(chain)
-    ? (chain.pager.total as number)
-    : chain.known * REF_PAGE_SIZE + 1;
+  return cursorTotalIsExact(chain) ? (chain.pager.total as number) : chain.pager.rows + 1;
 }
 
 /** Whether the group's total is a count (announced or the exact end), not rows read + 1. */
@@ -510,8 +517,8 @@ class Store implements DataStore {
   private locale: string | undefined;
   private readonly scheduler: StoreScheduler;
   private readonly cursorHeldRows: number | undefined;
-  /** A failed cursor call fails every page that waited for it: the app hears about it once. */
-  private readonly toldErrors = new WeakSet<object>();
+  /** A failed cursor call fails every page that waited for it: the app hears about it once per call. */
+  private readonly toldCalls = new WeakSet<object>();
   private readonly datasets: Record<string, DatasetEntry>;
   private readonly groups = new Map<string, Group>();
   private readonly reported = new Set<string>();
@@ -754,10 +761,20 @@ class Store implements DataStore {
         }
         if (got.more !== false && rows.length < o.cap) continue;
         // A cap reached exactly proves nothing: it reads on until it is known whether rows follow.
-        const more = await Promise.race([
-          o.aborted,
-          new Promise<boolean>((done, fail) => pager.hasMore(o.cap, o.signal, done, fail)),
-        ]);
+        let more = true;
+        try {
+          more = await Promise.race([
+            o.aborted,
+            new Promise<boolean>((done, fail) => pager.hasMore(o.cap, o.signal, done, fail)),
+          ]);
+        } catch (error) {
+          o.signal.throwIfAborted();
+          // Every row up to the cap is read and a cursor follows: only the question failed. The rows
+          // are exported as truncated, and the failure is reported.
+          if (error instanceof CursorError)
+            this.reportCursor(error, datasetId, o.sourceKey, o.blockId);
+          else this.tellResolverError(o.blockId, o.sourceKey, error);
+        }
         const total = pager.end ?? Math.max(pager.total ?? 0, pager.rows);
         return { rows, total, truncated: more || total > rows.length };
       }
@@ -1139,8 +1156,8 @@ class Store implements DataStore {
 
   private newChain(g: Group): CursorChain {
     const chain: CursorChain = {
-      known: 0,
-      stale: false,
+      changed: new Set(),
+      unanswered: new Set(),
       confirm: undefined,
       pager: new CursorPager({
         call: (cursor, signal) => {
@@ -1149,8 +1166,8 @@ class Store implements DataStore {
           const purpose = g.kind === "print" ? "print" : "screen";
           return resolver(this.cursorQuery(g, purpose, cursor, signal));
         },
-        onTailChanged: (fromPage) => {
-          if (g.cursor === chain) this.dropFrom(g, chain, fromPage);
+        onRead: (changedFrom) => {
+          if (g.cursor === chain) this.onRead(g, chain, changedFrom);
         },
         heldRows: this.cursorHeldRows,
       }),
@@ -1158,14 +1175,27 @@ class Store implements DataStore {
     return chain;
   }
 
-  /** The last response changed: the loaded pages from `fromPage` on are read again. */
-  private dropFrom(g: Group, chain: CursorChain, fromPage: number): void {
-    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the loop body deletes
-    for (const [page, e] of [...g.entries])
-      if (page >= fromPage && e.status === "loaded") g.entries.delete(page);
-    chain.known = Math.min(chain.known, fromPage);
-    g.total = cursorTotal(chain);
+  /**
+   * The pager took a response: the row count follows it, whether or not a page is delivered. When the
+   * last response changed, the loaded pages from `changedFrom` on are dropped and those a window still
+   * shows are asked for again.
+   */
+  private onRead(g: Group, chain: CursorChain, changedFrom: number | undefined): void {
+    const total = cursorTotal(chain);
+    if (changedFrom === undefined) {
+      if (g.total === undefined || g.total === total) return; // the first page tells the first total
+    } else {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the loop body deletes
+      for (const [page, e] of [...g.entries])
+        if (page >= changedFrom && e.status === "loaded") g.entries.delete(page);
+    }
+    g.total = total;
     this.bump(g);
+    // Later: the pager serves what it holds first.
+    queueMicrotask(() => {
+      this.pump(g);
+      this.notify(g);
+    });
   }
 
   /** Forgets everything a cursor group read: its pages, its responses, its end and its total. */
@@ -1408,12 +1438,12 @@ class Store implements DataStore {
    * fit in one round of PRINT_FETCH_CONCURRENCY are asked for later instead of aborting the round.
    */
   private dropFailed(g: Group, c: Consumer): void {
-    if (g.cursor?.stale && !this.printHealthy(g, c)) {
+    const need = this.printNeed(c, g.total);
+    if (g.cursor && [...g.cursor.changed].some((page) => page < need)) {
       this.restart(g);
       return;
     }
     const dropped: number[] = [];
-    const need = this.printNeed(c, g.total);
     for (const [page, e] of g.entries) if (page < need && e.status === "failed") dropped.push(page);
     for (const page of dropped) g.entries.delete(page);
     if (dropped.length > 0) this.bump(g);
@@ -1454,11 +1484,9 @@ class Store implements DataStore {
   private pump(g: Group, retry?: ReadonlySet<number>): void {
     if (this.groups.get(g.key) !== g) return;
     let wanted = this.wanted(g);
-    // A failed page asked again, or entered again after it was evicted: a stale group starts over.
-    if (
-      g.cursor?.stale &&
-      wanted.some((p) => retry?.has(p) && g.entries.get(p)?.status !== "loaded")
-    ) {
+    // A page that failed as changed, asked again or entered again after it was evicted: start over.
+    const changed = g.cursor?.changed;
+    if (changed && wanted.some((p) => retry?.has(p) && changed.has(p))) {
       this.restart(g);
       wanted = this.wanted(g);
     }
@@ -1504,7 +1532,8 @@ class Store implements DataStore {
     let needed: Consumer | undefined;
     for (const c of g.consumers) {
       if (!c.demand || !this.printHealthy(g, c)) continue;
-      if (chain.pager.moreAfter(c.maxRows) !== "unknown") continue;
+      if (chain.pager.moreAfter(c.maxRows) !== "unknown" || chain.unanswered.has(c.maxRows))
+        continue;
       let loaded = g.total !== undefined && c.maxRows <= g.total;
       for (let p = 0, n = this.printNeed(c, g.total); loaded && p < n; p++)
         loaded = g.entries.get(p)?.status === "loaded";
@@ -1533,15 +1562,13 @@ class Store implements DataStore {
         this.pump(g);
         this.notify(g);
       },
-      (error) => {
+      (error, call) => {
         if (!settled()) return;
-        // Shown by the last page the cap needs: a "full" consumer's retry asks for it again.
-        const page = Math.max(0, pageCount(count, g.pageSize) - 1);
-        const entry = g.entries.get(page);
-        if (!entry) return;
-        entry.blockId = blockId;
-        if (error instanceof CursorChangedError) chain.stale = true;
-        this.fail(g, page, entry, error);
+        // Every row up to the cap is here and a cursor follows: only the question failed. The rows
+        // stay, more follow in an unknown number, and it is not asked again.
+        chain.unanswered.add(count);
+        this.report(g, blockId, error, call);
+        this.bump(g);
         this.pump(g);
         this.notify(g);
       },
@@ -1607,9 +1634,9 @@ class Store implements DataStore {
       page,
       entry.controller.signal,
       (result) => this.onCursorPage(g, chain, page, entry, result),
-      (error) => {
-        if (error instanceof CursorChangedError) chain.stale = true;
-        this.onFailure(g, page, entry, error);
+      (error, call) => {
+        if (error instanceof CursorChangedError) chain.changed.add(page);
+        this.onFailure(g, page, entry, error, call);
       },
     );
   }
@@ -1622,8 +1649,7 @@ class Store implements DataStore {
     result: CursorPage,
   ): void {
     if (!this.isCurrent(g, page, entry)) return; // stale (aborted, evicted, group gone): dropped
-    if (result.more !== false && result.rows.length === REF_PAGE_SIZE)
-      chain.known = Math.max(chain.known, page + 1);
+    chain.changed.delete(page);
     entry.status = "loaded";
     entry.rows = result.rows;
     g.total = cursorTotal(chain);
@@ -1678,17 +1704,22 @@ class Store implements DataStore {
     this.notify(g);
   }
 
-  private onFailure(g: Group, page: number, entry: PageEntry, error: unknown): void {
+  private onFailure(g: Group, page: number, entry: PageEntry, error: unknown, call?: object): void {
     if (!this.isCurrent(g, page, entry)) return; // aborted requests are never failures
-    this.fail(g, page, entry, error);
+    this.fail(g, page, entry, error, call);
     if (g.kind !== "paged") this.pump(g); // pages nobody healthy needs any more are aborted
     this.notify(g);
   }
 
-  private fail(g: Group, page: number, entry: PageEntry, error: unknown): void {
+  private fail(g: Group, page: number, entry: PageEntry, error: unknown, call?: object): void {
     entry.status = "failed";
     entry.error = error;
     this.bump(g);
+    this.report(g, entry.blockId, error, call);
+  }
+
+  /** Tells the app why a read failed. `call`: a cursor call, told once however many waited for it. */
+  private report(g: Group, blockId: string, error: unknown, call?: object): void {
     if (error instanceof MissingResolverError) {
       for (const [datasetKey, m] of this.members(g))
         this.reportMissingResolver(datasetKey, g.sourceKey, m.blockId);
@@ -1699,12 +1730,16 @@ class Store implements DataStore {
         this.reportCursor(error, datasetKey, g.sourceKey, m.blockId);
       return;
     }
-    if (g.cursor && typeof error === "object" && error !== null) {
-      if (this.toldErrors.has(error)) return;
-      this.toldErrors.add(error);
+    if (call) {
+      if (this.toldCalls.has(call)) return;
+      this.toldCalls.add(call);
     }
+    this.tellResolverError(blockId, g.sourceKey, error);
+  }
+
+  private tellResolverError(blockId: string, sourceKey: string, error: unknown): void {
     try {
-      this.options.onResolverError(entry.blockId, g.sourceKey, error);
+      this.options.onResolverError(blockId, sourceKey, error);
     } catch {
       // a throwing callback must not break the store
     }
@@ -2107,7 +2142,12 @@ class Store implements DataStore {
       for (const row of e.rows) rows.push(row); // a loop: no spread arguments, nothing can overflow the stack
     }
     // At the cap it is not ready before it is known whether rows follow (`confirmMore`).
-    if (g.cursor && limit <= rows.length && g.cursor.pager.moreAfter(limit) === "unknown")
+    if (
+      g.cursor &&
+      limit <= rows.length &&
+      g.cursor.pager.moreAfter(limit) === "unknown" &&
+      !g.cursor.unanswered.has(limit)
+    )
       return { ...loading, total };
     const slice = rows.length > need ? rows.slice(0, need) : rows;
     const exact = totalIsExact(g);

@@ -20,6 +20,7 @@ const entry = (): DatasetEntry =>
 
 interface Call {
   offset: number;
+  seq: number;
   signal: AbortSignal;
   resolve(count?: number): void;
   reject(error?: unknown): void;
@@ -40,18 +41,23 @@ interface SetupInit {
 function setup(init: SetupInit) {
   const source = makeRows(0, init.rows);
   const calls: Call[] = [];
-  const control = { auto: init.auto ?? true, sizes: init.sizes };
+  // `trailing`: the response that holds the last row still has a cursor; the one after it says null.
+  const control = { auto: init.auto ?? true, sizes: init.sizes, trailing: false };
   const resolver: CursorResolver = (query) =>
     new Promise<CursorResolverResult>((resolve, reject) => {
       const [offset, seq] = (query.cursor ?? "0:0").split(":").map(Number) as [number, number];
       const call: Call = {
         offset,
+        seq,
         signal: query.signal,
         resolve(count = control.sizes(seq)) {
           const end = Math.min(offset + count, source.length);
           resolve({
             rows: source.slice(offset, end),
-            nextCursor: end >= source.length ? null : `${end}:${seq + 1}`,
+            nextCursor:
+              end >= source.length && (!control.trailing || offset >= source.length)
+                ? null
+                : `${end}:${seq + 1}`,
             ...(init.total !== undefined ? { total: init.total } : {}),
           });
         },
@@ -454,6 +460,258 @@ describe("limits", () => {
   });
 });
 
+describe("the row count while a cursor follows", () => {
+  test("an announced total that the rows read reach does not collapse to the pages handed out", async () => {
+    const s = setup({ rows: 1234, sizes: () => 617, total: 1234 });
+    s.control.trailing = true;
+    const m = s.mount();
+    await settle();
+    expect(m.state().total).toBe(1234);
+    await scroll(m, 0, 700);
+    expect(m.state().total).toBe(1235);
+    expect(await scroll(m, 0, 1234)).toEqual(s.source);
+    await scroll(m, 1200, 1234);
+    await settle();
+    expect(m.state().total).toBe(1234);
+  });
+
+  test("rows read but not handed out are counted, shown as loading, then loaded", async () => {
+    const s = setup({ rows: 500, sizes: () => 500, total: 500 });
+    s.control.trailing = true;
+    const m = s.mount();
+    await settle();
+    expect(m.state().total).toBe(501);
+    expect(m.state().getRow(450).state).toBe("pending");
+    m.state().ensureRange(450, 451);
+    await settle();
+    expect(m.state().getRow(450)).toMatchObject({ state: "loaded", row: s.source[450] });
+    expect(s.calls).toHaveLength(1);
+  });
+
+  test("a changed last response counts its own rows, and a failure after it can be reached", async () => {
+    const s = setup({ rows: 11_950, sizes: (seq) => (seq === 0 ? 6000 : 5950) });
+    const m = s.mount();
+    await settle();
+    await scroll(m, 0, 11_950);
+    await scroll(m, 0, 100); // the second response is released
+    s.control.auto = false;
+    s.control.trailing = true;
+    const before = s.calls.length;
+    m.state().ensureRange(11_900, 11_901);
+    await settle();
+    s.calls[before]?.resolve();
+    await settle();
+    expect(m.state().total).toBe(11_951);
+    expect(s.calls[before + 1]?.offset).toBe(11_950);
+    s.calls[before + 1]?.reject();
+    await settle();
+    expect(m.state().total).toBe(11_951);
+    expect(m.state().getRow(11_900).state).toBe("failed");
+  });
+
+  test("a page dropped by a changed last response and still in the window is asked again", async () => {
+    const s = setup({ rows: 1250, sizes: (seq) => (seq === 0 ? 1000 : 250), held: 0 });
+    const m = s.mount();
+    await settle();
+    await scroll(m, 0, 1250);
+    await scroll(m, 0, 100);
+    await scroll(m, 1100, 1101); // page 11, from the second response; then it is released again
+    s.control.trailing = true;
+    m.state().ensureRange(1100, 1250); // page 12 asks for the second response: it changed
+    await settle();
+    expect(m.state().getRow(1100).state).toBe("loaded");
+    expect(m.state().getRow(1249).state).toBe("loaded");
+    expect(m.state().total).toBe(1250);
+  });
+  test("a page dropped in a window is asked again even if the call after the change fails", async () => {
+    const s = setup({ rows: 1250, sizes: (seq) => (seq === 0 ? 1000 : 250), held: 0 });
+    const m = s.mount();
+    await settle();
+    await scroll(m, 0, 1250);
+    await scroll(m, 0, 100);
+    await scroll(m, 1100, 1101);
+    s.control.auto = false;
+    s.control.trailing = true;
+    const before = s.calls.length;
+    m.state().ensureRange(1100, 1250);
+    await settle();
+    s.calls[before]?.resolve();
+    await settle();
+    s.calls[before + 1]?.reject();
+    await settle();
+    expect(m.state().getRow(1100).state).toBe("loaded");
+    expect(m.state().getRow(1200).state).toBe("failed");
+  });
+});
+
+describe("only a page that failed as changed restarts the group", () => {
+  async function failedChanged() {
+    const s = setup({ rows: 1000, sizes: () => 50, held: 0 });
+    const m = s.mount();
+    await settle();
+    await scroll(m, 0, 1000);
+    s.control.sizes = () => 40;
+    m.state().ensureRange(0, 1);
+    await settle();
+    expect(m.state().getRow(0).state).toBe("failed");
+    s.control.sizes = () => 50;
+    return { s, m };
+  }
+
+  test("entering a page that never failed reads it, without starting over", async () => {
+    const { s, m } = await failedChanged();
+    const before = s.calls.length;
+    m.state().ensureRange(500, 501);
+    await settle();
+    expect(m.state().getRow(500)).toMatchObject({ state: "loaded", row: s.source[500] });
+    expect(s.calls.slice(before).map((c) => c.offset)).not.toContain(0);
+  });
+
+  test("the failed page, evicted meanwhile and entered again, starts over", async () => {
+    const { s, m } = await failedChanged();
+    m.state().ensureRange(500, 501);
+    await settle();
+    const before = s.calls.length;
+    m.state().ensureRange(0, 1);
+    await settle();
+    expect(s.calls[before]?.offset).toBe(0);
+    expect(m.state().getRow(0).state).toBe("loaded");
+  });
+});
+
+describe("one report per failed call", () => {
+  for (const [name, reason] of [
+    ["the same Error object", new Error("same")],
+    ["a string", "same"],
+  ] as const) {
+    test(`two failed calls rejecting with ${name} are reported twice`, async () => {
+      const s = setup({ rows: 1000, sizes: () => 100, auto: false });
+      const m = s.mount();
+      await settle();
+      s.calls[0]?.reject(reason);
+      await settle();
+      expect(s.errors).toHaveLength(1);
+      m.state().retry();
+      await settle();
+      s.calls[1]?.reject(reason);
+      await settle();
+      expect(s.errors).toHaveLength(2);
+      for (const call of [2, 3]) {
+        const rejected = s.store.collectRows("t", { cap: 100 }).catch((error: unknown) => error);
+        await settle();
+        s.calls[call]?.reject(reason);
+        expect(await rejected).toBe(reason);
+      }
+      expect(s.errors).toHaveLength(4);
+    });
+
+    test(`pages that wait for one call report ${name} once`, async () => {
+      const s = setup({ rows: 1000, sizes: () => 200, held: 0 });
+      const m = s.mount();
+      await settle();
+      await scroll(m, 0, 1000);
+      s.control.auto = false;
+      const before = s.calls.length;
+      m.state().ensureRange(0, 200);
+      await settle();
+      s.calls[before]?.reject(reason);
+      await settle();
+      expect(m.state().getRow(0).state).toBe("failed");
+      expect(m.state().getRow(100).state).toBe("failed");
+      expect(s.errors).toHaveLength(1);
+    });
+  }
+});
+
+describe("only the question whether a row follows the cap fails", () => {
+  const CONSUMERS = [
+    ["print", { blockId: "p", purpose: "print" as const, maxRows: 500 }],
+    ["full", { blockId: "f", complete: true, maxRows: 500 }],
+  ] as const;
+
+  for (const [name, extra] of CONSUMERS) {
+    test(`${name}: the rows stay, with the note that more follow`, async () => {
+      const s = setup({ rows: 600, sizes: () => 100, auto: false });
+      const m = s.mount(extra);
+      await settle();
+      for (let i = 0; i < 5; i++) {
+        s.calls[i]?.resolve();
+        await settle();
+      }
+      expect(m.print(500).status).toBe("loading");
+      s.calls[5]?.reject();
+      await settle();
+      const state = m.print(500);
+      expect(state.status).toBe("ready");
+      if (state.status !== "ready") return;
+      expect(state.rows).toEqual(s.source.slice(0, 500));
+      expect(omittedUnknownOf(state)).toBe(true);
+      expect(s.errors).toHaveLength(1);
+      s.mount(extra);
+      await settle();
+      expect(s.calls).toHaveLength(6);
+    });
+  }
+
+  test("a failure while reading rows up to the cap stays an error", async () => {
+    const s = setup({ rows: 600, sizes: () => 100, auto: false });
+    const m = s.mount({ blockId: "p", purpose: "print", maxRows: 500 });
+    await settle();
+    for (let i = 0; i < 4; i++) {
+      s.calls[i]?.resolve();
+      await settle();
+    }
+    s.calls[4]?.reject();
+    await settle();
+    expect(m.print(500).status).toBe("error");
+  });
+
+  test("a repeated cursor on that call keeps the rows and reports cursor_repeated", async () => {
+    let calls = 0;
+    const reports: RendererDiagnostic[] = [];
+    const store = createDataStore(
+      {
+        datasets: { t: entry() },
+        resolvers: {},
+        cursorResolvers: {
+          api: () => {
+            const n = calls++;
+            return Promise.resolve({
+              rows: makeRows(n * 100, (n + 1) * 100),
+              nextCursor: n === 5 ? "c0" : `c${n}`,
+            });
+          },
+        },
+        onResolverError: () => {},
+        report: (d) => reports.push(d),
+      },
+      { scheduler: manualScheduler() },
+    );
+    const consumer = store.createConsumer(
+      request({ datasetKey: "t", blockId: "p", purpose: "print", maxRows: 500 }),
+    );
+    consumer.subscribe(() => {});
+    for (let i = 0; i < 20; i++) await settle();
+    expect(consumer.read("print", 500)).toMatchObject({ status: "ready", omitted: 1 });
+    expect(reports.map((r) => r.code)).toEqual(["cursor_repeated"]);
+    expect(calls).toBe(6);
+  });
+
+  test("CSV: the rows are exported, marked as truncated", async () => {
+    const s = setup({ rows: 600, sizes: () => 100, auto: false });
+    const out = s.store.collectRows("t", { cap: 500 });
+    out.catch(() => {});
+    await settle();
+    for (let i = 0; i < 5; i++) {
+      s.calls[i]?.resolve();
+      await settle();
+    }
+    s.calls[5]?.reject();
+    await expect(out).resolves.toMatchObject({ rows: s.source.slice(0, 500), truncated: true });
+    expect(s.errors).toHaveLength(1);
+  });
+});
+
 /** Deterministic random numbers in [0, 1). */
 function mulberry32(seed: number): () => number {
   let a = seed;
@@ -477,8 +735,25 @@ test("random response sizes, released pages, aborts and failures give the source
     const s = setup({ rows: count, sizes: sizeOf, auto: false, held });
     let m = s.mount();
     let answered = 0;
+    // The rows of the responses the current group took, and the last total it showed.
+    let read = 0;
+    let shown = 0;
+
+    const answer = (call: Call, fails: boolean) => {
+      if (fails) return call.reject();
+      if (!call.signal.aborted)
+        read = Math.max(read, Math.min(call.offset + sizeOf(call.seq), count));
+      call.resolve();
+    };
 
     const check = () => {
+      const total = m.state().total;
+      if (total !== undefined) {
+        const least = read < count ? read + 1 : count;
+        if (total < least || total < shown)
+          throw new Error(`seed ${seed}: total ${total} after ${shown}, ${read} rows read`);
+        shown = total;
+      }
       for (let i = 0; i < count; i += 7) {
         if (i >= (m.state().total ?? 0)) break;
         const row = m.state().getRow(i);
@@ -497,13 +772,13 @@ test("random response sizes, released pages, aborts and failures give the source
       } else if (what === 5) {
         m.off();
         s.scheduler.flush();
+        read = shown = 0;
         m = s.mount();
       } else {
         const call = s.calls[answered];
         if (call) {
           answered++;
-          if (int(8) === 0) call.reject();
-          else call.resolve();
+          answer(call, int(8) === 0);
         }
       }
       await settle();
@@ -511,7 +786,7 @@ test("random response sizes, released pages, aborts and failures give the source
     }
 
     s.control.auto = true;
-    for (const call of s.calls.slice(answered)) call.resolve();
+    for (const call of s.calls.slice(answered)) answer(call, false);
     await settle();
     m.state().retry();
     await settle();

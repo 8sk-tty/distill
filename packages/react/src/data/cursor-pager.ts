@@ -9,7 +9,8 @@
 //   - a released response is asked again with its remembered cursor;
 //   - there is one call at a time. Pages waiting for one response share it, and its signal is
 //     aborted only when no page waits any more.
-// No React, no store types: the store hands in the call and hears about a changed tail.
+// No React, no store types: the store hands in the call and hears about every response taken (a changed
+// tail included), and each failure comes with the call that failed.
 import { MAX_CURSOR_LENGTH } from "../internal/constants.ts";
 import type { Row } from "../types.ts";
 
@@ -57,8 +58,11 @@ export interface CursorPage {
 export interface CursorPagerConfig {
   /** One call of the resolver. */
   call: (cursor: string | undefined, signal: AbortSignal) => unknown;
-  /** The last response changed: the pages from `fromPage` on are to be read again. */
-  onTailChanged?: (fromPage: number) => void;
+  /**
+   * A response was taken (`rows`, `end` and `total` say what it holds). `changedFrom`: the last response
+   * changed, and the pages from there on are to be read again.
+   */
+  onRead?: (changedFrom: number | undefined) => void;
   heldRows?: number | undefined;
 }
 
@@ -75,7 +79,8 @@ interface Waiter {
   to: number;
   /** Delivers and returns true once what is held answers it. */
   serve: () => boolean;
-  fail: (error: unknown) => void;
+  /** `call` stands for the call that failed: waiters of one call get the same one. */
+  fail: (error: unknown, call: object) => void;
 }
 
 interface Flight {
@@ -126,7 +131,7 @@ export class CursorPager {
     page: number,
     signal: AbortSignal,
     done: (result: CursorPage) => void,
-    fail: (error: unknown) => void,
+    fail: (error: unknown, call: object) => void,
   ): void {
     const from = page * CURSOR_PAGE_SIZE;
     const to = from + CURSOR_PAGE_SIZE;
@@ -149,7 +154,7 @@ export class CursorPager {
     count: number,
     signal: AbortSignal,
     done: (more: boolean) => void,
-    fail: (error: unknown) => void,
+    fail: (error: unknown, call: object) => void,
   ): void {
     this.wait(signal, {
       from: count,
@@ -255,10 +260,10 @@ export class CursorPager {
         if (error === undefined) {
           this.flight = undefined;
           this.flush();
-        } else this.reject(waiting, error);
+        } else this.reject(waiting, error, flight);
       },
       (error) => {
-        if (this.flight === flight) this.reject(this.waiting(index), error);
+        if (this.flight === flight) this.reject(this.waiting(index), error, flight);
       },
     );
   }
@@ -268,10 +273,10 @@ export class CursorPager {
   }
 
   /** A call failed: every page that waited for it fails, the others go on. */
-  private reject(failed: Waiter[], error: unknown): void {
+  private reject(failed: Waiter[], error: unknown, call: object): void {
     for (const w of failed) this.waiters.delete(w);
     this.flight = undefined;
-    for (const w of failed) w.fail(error);
+    for (const w of failed) w.fail(error, call);
     this.flush();
   }
 
@@ -281,6 +286,7 @@ export class CursorPager {
     if (parsed instanceof Error) return parsed;
     const { rows, total } = parsed;
     const record = this.records[index];
+    let changedFrom: number | undefined;
     if (record && index < this.records.length - 1) {
       // In the middle of the chain: the remembered cursor stays, whatever this one says.
       if (rows.length !== record.count) return new CursorChangedError(record.count, rows.length);
@@ -292,7 +298,7 @@ export class CursorPager {
         record.count = rows.length;
         record.next = next;
         this.handedOut = Math.min(this.handedOut, record.start);
-        this.config.onTailChanged?.(Math.floor(record.start / CURSOR_PAGE_SIZE));
+        changedFrom = Math.floor(record.start / CURSOR_PAGE_SIZE);
       } else {
         const last = this.records.at(-1);
         this.records.push({
@@ -307,6 +313,7 @@ export class CursorPager {
     if (total !== undefined) this.announced = total;
     this.held.delete(index);
     this.held.set(index, rows);
+    this.config.onRead?.(changedFrom);
     if (!record) {
       this.emptyRun = rows.length === 0 ? this.emptyRun + 1 : 0;
       if (this.emptyRun >= MAX_EMPTY_RUN) {
