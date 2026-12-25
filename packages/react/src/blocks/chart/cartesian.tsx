@@ -1,7 +1,8 @@
 // The bar / line / area drawing of the Recharts adapter: axes, grid, one Recharts series per planned series, the tooltip
 // from `tooltip.tsx`, reference lines and annotation marks. It only renders the plan of `plan.ts` (which chart class,
 // which axes, which series stack) and the marks it is given: the rules are there.
-// The grid lines are grid.tsx's and the value labels data-labels.tsx's.
+// The grid lines are grid.tsx's and the value labels data-labels.tsx's; which values and reference texts go where is
+// label-layout.ts's.
 import type { Format, Row } from "@8sk-tty/distill-schema";
 import {
   Area,
@@ -26,6 +27,7 @@ import type {
   ResolvedSeries,
 } from "./adapter.ts";
 import {
+  createChartTexts,
   labelledKey,
   LABEL_HEADROOM,
   LABEL_LIFT,
@@ -46,7 +48,12 @@ import {
   type ChartRow,
 } from "./logic.ts";
 import { hitBox, hitGrowth, Mark } from "./mark-layer.tsx";
-import { annotationElements, referenceLineElements, type TextAnchor } from "./marks.tsx";
+import {
+  annotationElements,
+  referenceLineElements,
+  referenceLineText,
+  type TextAnchor,
+} from "./marks.tsx";
 import { domainOf, isOneSided, type AxisId, type SeriesPlan } from "./plan.ts";
 import { markerRows } from "./point-markers.ts";
 import { chartTooltip } from "./tooltip.tsx";
@@ -201,6 +208,29 @@ export function CartesianPlot(p: CartesianPlotProps) {
 
   // Recharts hands a shape the chart row it draws; its index is the data row's.
   const rowIndexOf = new Map<unknown, number>(rows.map((r, i) => [r, i]));
+
+  const referenceFormat = {
+    formatX,
+    formatNumber: p.formatNumber,
+    axisFormats: p.axisFormat,
+  };
+  // Every text's place, shared by the series and the reference lines (label-layout.ts).
+  const useTexts = createChartTexts({
+    series: plan.series,
+    rows,
+    format: (index, value) => p.series[index]?.format(value) ?? String(value),
+    labelled,
+    axes: plan.axes,
+    annotations: marks.annotations.map((a) => ({ ...a, anchor: anchorOf(a.x), lift: liftOf(a) })),
+    numbered: marks.numbered,
+    references: marks.referenceLines.map((line) => ({
+      index: line.index,
+      axis: line.axis,
+      value: line.value,
+      text: referenceLineText(line, referenceFormat),
+    })),
+    width: p.size.width,
+  });
   const seriesElements = plan.series.map((s) => {
     if (s.hidden) return null;
     const resolved = p.series[s.index];
@@ -294,25 +324,14 @@ export function CartesianPlot(p: CartesianPlotProps) {
             .map((o) => o.field);
     const below = (row: unknown): number[] =>
       fieldsBelow.map((f) => Number((row as Record<string, unknown>)[f]) || 0);
-    const labelProps = {
-      field,
-      rows,
-      yAxisId: s.axis,
-      width: p.size.width,
-      colors: themeColors,
-    };
+    const labelProps = { series: s.index, useTexts, width: p.size.width, colors: themeColors };
     const labels =
       labelled &&
       resolved !== undefined &&
       (s.kind === "area" && s.stackId !== undefined ? (
-        <StackedAreaLabels {...labelProps} format={resolved.format} below={fieldsBelow} />
+        <StackedAreaLabels {...labelProps} rows={rows} />
       ) : (
-        <SeriesLabels
-          {...labelProps}
-          format={resolved.format}
-          kind={s.kind}
-          stacked={s.stackId !== undefined || s.dataKey !== s.field}
-        />
+        <SeriesLabels {...labelProps} rowIndexOf={rowIndexOf} />
       ));
     if (s.kind === "bar")
       return (
@@ -418,9 +437,8 @@ export function CartesianPlot(p: CartesianPlotProps) {
     ...(p.printed ? [] : [chartTooltip({ tier, formatX, formatValue, colors: themeColors })]),
     ...seriesElements,
     ...referenceLineElements(marks.referenceLines, {
-      formatX,
-      formatNumber: p.formatNumber,
-      axisFormats: p.axisFormat,
+      ...referenceFormat,
+      useTexts,
       anchorAxis: marks.anchorAxis,
       colors: themeColors,
       inert: p.operable,

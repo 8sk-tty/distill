@@ -2,9 +2,11 @@
 // (which of them exist, their numbers). Functions that return Recharts elements (not components): Recharts reads
 // its children's props from the chart. All text is SVG text of plain strings, never HTML.
 import type { Format } from "@8sk-tty/distill-schema";
+import type { ComponentProps } from "react";
 import { ReferenceDot, ReferenceLine } from "recharts";
 import type { Formatters } from "../../types.ts";
 import type { ChartMarks, ChartThemeColors } from "./adapter.ts";
+import type { UseChartTexts } from "./data-labels.tsx";
 import { referenceLineLabel, type AxisId } from "./plan.ts";
 
 /** Where an annotation's text sits against its mark: it starts / ends at the plot's first / last category. */
@@ -20,29 +22,62 @@ const pointerEventsOf = (inert: boolean | undefined) => (inert ? "none" : undefi
 export const halo = (colors: ChartThemeColors) =>
   ({ stroke: colors.card.color, strokeWidth: 3, paintOrder: "stroke" }) as const;
 
+interface ReferenceTextFormat {
+  formatX: (v: unknown) => string;
+  formatNumber: Formatters["number"];
+  /** The format of each drawn y axis (what its ticks are written with). */
+  axisFormats: Readonly<Partial<Record<AxisId, Format | undefined>>>;
+}
+
+/** What is written beside a reference line. */
+export const referenceLineText = (
+  line: ChartMarks["referenceLines"][number],
+  fmt: ReferenceTextFormat,
+): string =>
+  referenceLineLabel(line, {
+    format: { number: fmt.formatNumber },
+    formatX: fmt.formatX,
+    axisFormat: line.axis === "x" ? undefined : fmt.axisFormats[line.axis],
+  });
+
+/** A reference line whose text takes the other side of the line where the chart's layout says so. */
+function PlacedReferenceLine({
+  index,
+  useTexts,
+  label,
+  ...props
+}: Omit<ComponentProps<typeof ReferenceLine>, "label"> & {
+  index: number;
+  useTexts: UseChartTexts;
+  label: { value: string; position: "insideTopLeft" | "insideTopRight" };
+}) {
+  const flipped = useTexts()?.flipped.has(index);
+  // a horizontal line's text goes above it, a vertical line's to its left
+  const other =
+    props.x !== undefined
+      ? "insideTopRight"
+      : label.position === "insideTopRight"
+        ? "insideBottomRight"
+        : "insideBottomLeft";
+  return <ReferenceLine {...props} label={flipped ? { ...label, position: other } : label} />;
+}
+
 export function referenceLineElements(
   lines: ChartMarks["referenceLines"],
-  fmt: {
-    formatX: (v: unknown) => string;
-    formatNumber: Formatters["number"];
-    /** The format of each drawn y axis (what its ticks are written with). */
-    axisFormats: Readonly<Partial<Record<AxisId, Format | undefined>>>;
+  fmt: ReferenceTextFormat & {
     /** A drawn Y axis: a vertical line has no axis of its own, but Recharts looks one up by id to know its length. */
     anchorAxis: AxisId;
     colors: ChartThemeColors;
     inert?: boolean;
+    /** The layout of the chart's texts (cartesian); absent: every text stays where it is by default. */
+    useTexts?: UseChartTexts;
   },
 ) {
   const pointerEvents = pointerEventsOf(fmt.inert);
   return lines.map((line) => {
     const { color } = line;
-    const text = referenceLineLabel(line, {
-      format: { number: fmt.formatNumber },
-      formatX: fmt.formatX,
-      axisFormat: line.axis === "x" ? undefined : fmt.axisFormats[line.axis],
-    });
     const label = {
-      value: text,
+      value: referenceLineText(line, fmt),
       position: line.axis === "secondary" ? "insideTopRight" : "insideTopLeft",
       fill: color,
       fontSize: 12,
@@ -57,23 +92,24 @@ export function referenceLineElements(
       // inside the domain or sits beyond the data on an axis side that is open: the axis grows to it. "discard"
       // would drop a target line above or below the data. The same goes for x on a scatter, whose x axis is numeric.
       ifOverflow: "extendDomain",
-      label,
       ...(pointerEvents && { pointerEvents }),
     } as const;
-    return line.axis === "x" ? (
-      <ReferenceLine
-        key={`ref:${line.index}`}
-        x={line.value}
-        yAxisId={fmt.anchorAxis}
+    const at =
+      line.axis === "x"
+        ? { x: line.value, yAxisId: fmt.anchorAxis }
+        : { y: line.value as number, yAxisId: line.axis };
+    const key = `ref:${line.index}`;
+    return fmt.useTexts ? (
+      <PlacedReferenceLine
+        key={key}
+        index={line.index}
+        useTexts={fmt.useTexts}
+        {...at}
         {...common}
+        label={label}
       />
     ) : (
-      <ReferenceLine
-        key={`ref:${line.index}`}
-        y={line.value as number}
-        yAxisId={line.axis}
-        {...common}
-      />
+      <ReferenceLine key={key} {...at} {...common} label={label} />
     );
   });
 }

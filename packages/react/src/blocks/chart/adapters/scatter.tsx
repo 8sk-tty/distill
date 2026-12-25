@@ -9,7 +9,7 @@ import {
   LABEL_HEADROOM,
   LABEL_LIFT,
   NOTE_LABEL_HEADROOM,
-  SeriesLabels,
+  ScatterLabels,
   showsDataLabels,
 } from "../data-labels.tsx";
 import { gridElement } from "../grid.tsx";
@@ -186,16 +186,13 @@ export function scatterDrawing(p: ChartAdapterProps, plan: SeriesPlan): Drawing 
               animationDuration={ANIMATION_MS}
             >
               {labelled && (
-                <SeriesLabels
-                  kind="scatter"
-                  stacked={false}
+                <ScatterLabels
                   field="y"
-                  rows={set.points}
                   format={series.format}
                   yAxisId={yAxisId}
                   width={p.width}
                   colors={themeColors}
-                  {...(bubbles ? { rise: riseOf(set.index) } : {})}
+                  rise={bubbles ? riseOf(set.index) : 1}
                 />
               )}
             </Scatter>

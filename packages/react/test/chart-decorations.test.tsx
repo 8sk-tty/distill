@@ -272,7 +272,7 @@ describe("dataLabels", () => {
   });
 
   test("narrow: kept at 12 marks, omitted above", async () => {
-    const four = [...ROWS, { region: "South", a: 1, b: 2, c: 3 }];
+    const four = [...ROWS, { region: "South", a: 1000, b: 700, c: 300 }];
     const five = [...four, { region: "Online", a: 1, b: 2, c: 3 }];
     const options = (rows: Row[]) => ({ rows, box: NARROW });
     expect(texts(await draw("line", { dataLabels: true }, options(four)))).toHaveLength(12);
@@ -309,7 +309,7 @@ describe("dataLabels", () => {
   });
 
   test("labels stay inside the figure at the sides and the top", async () => {
-    const rows = ROWS.map((r) => ({ ...r, a: 123456789, b: 1, c: 2 }));
+    const rows = ROWS.map((r) => ({ ...r, a: 123456789, b: 40000000, c: 80000000 }));
     const el = await draw("line", { dataLabels: true }, { rows, box: NARROW });
     expect(labels(el)).toHaveLength(9);
     for (const label of labels(el)) {
