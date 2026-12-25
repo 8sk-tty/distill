@@ -133,6 +133,8 @@ export interface PlannedItem {
    * (`PlannedSlide.switches`).
    */
   switches?: OkBlockNode[];
+  /** An item of a row the planner opened: `width` can differ from its share in the document. */
+  opened?: boolean;
   /** Height reserved for `footers` under the item; not part of `height`. */
   footerHeight: number;
   table?: TableSlice;

@@ -76,6 +76,22 @@ describe("followTarget", () => {
     expect(followTarget(slides, 0, 1, { path: "sw", asked: 0 }, late)).toBe(1);
   });
 
+  // The late block made its row too high: the plan now has the container's children, or the reverse.
+  test("a late settle that opened or closed the anchored container goes to its slide", () => {
+    const opened = [of(item("root.children[0]")), of(item("root.children[1].children[0]"))];
+    const inner = { path: "root.children[1]", asked: 0 };
+    expect(followTarget(opened, 0, 0, undefined, inner)).toBe(1);
+    const closed = [of(item("root.children[0]")), of(item("root.children[1]"))];
+    const outer = { path: "root.children[1].children[0]", asked: 0 };
+    expect(followTarget(closed, 0, 0, undefined, outer)).toBe(1);
+    expect(followTarget(opened, 0, 1, undefined, inner)).toBeUndefined();
+  });
+
+  test("the late block's own path wins over a related one", () => {
+    const parts = [of(item("root.children[1].children[0]")), of(item("root.children[1]"))];
+    expect(followTarget(parts, 0, 0, undefined, { path: "root.children[1]", asked: 0 })).toBe(1);
+  });
+
   test("finds the part of a split table that has the row being read", () => {
     const parts = [of(item("t", { start: 0, end: 5 })), of(item("t", { start: 5, end: 9 }))];
     expect(followTarget(parts, 0, 1, undefined, { path: "t", start: 6, asked: 1 })).toBe(1);

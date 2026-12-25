@@ -45,7 +45,7 @@ import { useDatasetNotices } from "../../renderer/dataset-notices.ts";
 import { documentBlockIds, ReplicaProvider, replicaPath } from "../../renderer/replica.tsx";
 import { BlockEmptySlot } from "../../renderer/slots.tsx";
 import { emptyText } from "../../ui/empty-text.ts";
-import { SlideScopeContext } from "../../renderer/slide-scope.ts";
+import { SlideScopeContext, SlideWidthContext } from "../../renderer/slide-scope.ts";
 import { slideSpanOf } from "../../slides/table-width.ts";
 import { focusIsInside } from "../../ui/retry-announcement.ts";
 import { ChartColorProbe } from "../chart/color-probe.tsx";
@@ -163,6 +163,7 @@ export function Repeat({
 
   const printing = ctx.target === "print" || ctx.tier === "print";
   const slides = ctx.mode === "slides";
+  const opened = useContext(SlideWidthContext);
   const written = (block.type === "repeat" ? block.props.columns : undefined) ?? 3;
   // Slides take it as it is: the planner divides the replica rows by it, and fewer columns clip.
   const columns = slides ? written : replicaColumns(written, ctx.tier, ctx.target);
@@ -174,8 +175,8 @@ export function Repeat({
       ? {
           kind: "grid",
           span:
-            (slideSpanOf(document.root, block.id!, ctx.state.switch) ?? Math.floor(width.span)) /
-            columns,
+            (slideSpanOf(document.root, block.id!, ctx.state.switch, opened) ??
+              Math.floor(width.span)) / columns,
         }
       : width;
   // A chart reads its size from the slide scope: that is how a replica's chart gets its own.

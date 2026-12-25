@@ -14,7 +14,7 @@ import type { SlideScope } from "../internal/contracts.ts";
 import { BlockFrame } from "../renderer/block-frame.tsx";
 import { useBlockNotes } from "../renderer/block-notes.tsx";
 import { useRenderContext } from "../renderer/context.ts";
-import { SlideScopeContext } from "../renderer/slide-scope.ts";
+import { SlideScopeContext, SlideWidthContext } from "../renderer/slide-scope.ts";
 import { useSlidesDeck } from "./context.ts";
 import { SlideHeading } from "./heading.tsx";
 import {
@@ -34,6 +34,7 @@ import { overflowAfterRender } from "./plan/plan.ts";
 import { controlsHeight, footersHeight, ownNotes } from "./plan/rows.ts";
 import { useSlidePrintStyle } from "./print/index.tsx";
 import { spanFor } from "./span.ts";
+import { shareOfWidth } from "./table-width.ts";
 import { SwitchControls } from "./switch-control.tsx";
 import { slideTitle } from "./titles.ts";
 
@@ -42,7 +43,10 @@ export const SLIDE_HEIGHT_PX = 720;
 const SIDE_PX = 56;
 const EDGE_PX = 40;
 const BAND_PX = 32;
-/** The overflow mark: the content area of a marked slide is this much shorter. */
+/**
+ * The overflow mark. It is drawn in the footer band and is lower than it: the content area of a
+ * marked slide keeps its height, since the plan placed the blocks for it.
+ */
 const MARK_PX = 24;
 
 /** Slides of a plan whose overflow was reported: a slide is drawn again on every visit. */
@@ -198,6 +202,11 @@ function Item({
     [scopes, repeats, node, chrome, item.width, replicaHeights, replicaRows],
   );
 
+  const opened = useMemo(
+    () => (item.opened ? { node, share: shareOfWidth(item.width) } : undefined),
+    [item.opened, item.width, node],
+  );
+
   return (
     <div
       data-distill-slide-item=""
@@ -205,9 +214,11 @@ function Item({
     >
       <div ref={body} style={{ display: "flow-root" }}>
         <SlideScopeContext.Provider value={lookup}>
-          <SwitchControls switches={switches}>
-            <BlockFrame node={node} width={{ kind: "grid", span: spanFor(item.width) }} />
-          </SwitchControls>
+          <SlideWidthContext.Provider value={opened}>
+            <SwitchControls switches={switches}>
+              <BlockFrame node={node} width={{ kind: "grid", span: spanFor(item.width) }} />
+            </SwitchControls>
+          </SlideWidthContext.Provider>
         </SlideScopeContext.Provider>
       </div>
     </div>
@@ -496,36 +507,16 @@ export function Slide({ index }: { index: number }): ReactNode {
                 left: 0,
                 top: cover ? 0 : TITLE_AREA_PX,
                 width: CONTENT_WIDTH_PX,
-                height: height - (marked ? MARK_PX : 0),
+                height,
                 overflow: "hidden",
               }}
             >
               {cover && <CoverHeader slide={slide} />}
-              <Content
-                slide={slide}
-                height={height - (marked ? MARK_PX : 0)}
-                onOverflow={onOverflow}
-              />
+              <Content slide={slide} height={height} onOverflow={onOverflow} />
             </div>
           </div>
         </SwitchControls>
       </div>
-      {marked && (
-        <p
-          data-distill-slide-overflow=""
-          className="ds:m-0 ds:rounded ds:border ds:border-border ds:bg-card ds:px-2 ds:text-sm"
-          style={{
-            position: "absolute",
-            right: SIDE_PX,
-            bottom: EDGE_PX + BAND_PX,
-            boxSizing: "border-box",
-            height: MARK_PX,
-            lineHeight: `${MARK_PX - 2}px`,
-          }}
-        >
-          {messages.slideOverflow}
-        </p>
-      )}
       <div
         className="ds:text-sm ds:text-muted-fg"
         style={{
@@ -535,15 +526,34 @@ export function Slide({ index }: { index: number }): ReactNode {
           width: CONTENT_WIDTH_PX,
           height: BAND_PX,
           display: "grid",
-          gridTemplateColumns: "1fr auto 1fr",
+          // The mark is never cut: the document title on the left gives up the room for it.
+          gridTemplateColumns: marked
+            ? "minmax(0, 1fr) auto minmax(max-content, 1fr)"
+            : "1fr auto 1fr",
           alignItems: "end",
           columnGap: GAP_PX,
         }}
       >
         <span className="ds:truncate">{document.meta.title}</span>
         <span>{presentText(document.meta.confidentiality)}</span>
-        <span data-distill-slide-page="" className="ds:text-end">
-          {index + 1} / {count}
+        <span style={{ display: "flex", justifyContent: "end", alignItems: "end", gap: GAP_PX }}>
+          {marked && (
+            <p
+              data-distill-slide-overflow=""
+              className="ds:m-0 ds:rounded ds:border ds:border-border ds:bg-card ds:px-2 ds:text-fg"
+              style={{
+                boxSizing: "border-box",
+                height: MARK_PX,
+                lineHeight: `${MARK_PX - 2}px`,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {messages.slideOverflow}
+            </p>
+          )}
+          <span data-distill-slide-page="">
+            {index + 1} / {count}
+          </span>
         </span>
       </div>
     </div>

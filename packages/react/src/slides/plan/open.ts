@@ -128,5 +128,9 @@ function inside(row: Row, ctx: Context): Row[] | undefined {
   return rows;
 }
 
-export const openRow = (row: Row, ctx: Context): Row[] | undefined =>
-  row.cells.length > 1 ? apart(row, ctx) : inside(row, ctx);
+export function openRow(row: Row, ctx: Context): Row[] | undefined {
+  const rows = row.cells.length > 1 ? apart(row, ctx) : inside(row, ctx);
+  // Their widths are the planner's from here on, not the document's.
+  for (const opened of rows ?? []) for (const cell of opened.cells) cell.opened = true;
+  return rows;
+}

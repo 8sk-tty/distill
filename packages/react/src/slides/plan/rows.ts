@@ -87,6 +87,8 @@ export interface Cell {
   once?: readonly OkBlockNode[];
   /** Page breaks still do nothing when this cell is opened. */
   noBreaks?: boolean;
+  /** A cell of a row the planner opened. */
+  opened?: boolean;
 }
 
 /** A heading or a container's notes, with the place of that container. */
@@ -777,18 +779,19 @@ export function itemsOf(row: Row, ctx: Context, y = 0): PlannedItem[] {
 export const ownNotes = (item: PlannedItem): OkBlockNode[] =>
   item.footers.filter((f) => f.block.type === "switch" && !item.frames?.has(f));
 
-/** The `frames` and `switches` of an item; each only when it has one. */
+/** The `frames`, `switches` and `opened` of an item; each only when it has one. */
 export function drawnAround(
   cell: Cell,
   headings: readonly Framed[],
   footers: readonly Framed[],
-): Pick<PlannedItem, "frames" | "switches"> {
+): Pick<PlannedItem, "frames" | "switches" | "opened"> {
   const framed = [...headings, ...footers];
   return {
     ...(framed.length > 0
       ? { frames: new Map(framed.map(({ node, x, width }) => [node, { x, width }])) }
       : {}),
     ...(cell.switches.length > 0 ? { switches: cell.switches } : {}),
+    ...(cell.opened ? { opened: true } : {}),
   };
 }
 

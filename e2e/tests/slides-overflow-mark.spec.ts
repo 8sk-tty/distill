@@ -2,6 +2,7 @@
 // edit screen, while presenting and in print (m10-rc2.md §4). The sample has one section for each line of §4.4.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 import { parsePdf } from "../fixtures/pdf.ts";
 import { e2eUrl, SAMPLES_DIR } from "../fixtures/samples.ts";
@@ -86,17 +87,152 @@ test("every row is on some slide, and only what cannot fit is marked", async ({ 
   for (const line of ["副題の行", "作成者の行"]) expect(cover.text).toContain(line);
 });
 
-test("the mark sits under the content, above the footer, and is read out", async ({ page }) => {
+test("the mark is in the footer band, under the content, and is read out", async ({ page }) => {
   await open(page, { target: "print" });
   await expect(page.locator(MARK).first()).toBeVisible();
   const marked = (await slides(page)).filter((s) => s.marked);
   expect(marked).toHaveLength(CUT.length);
   for (const slide of marked) {
     expect(slide.contentBottom, slide.title).toBeLessThanOrEqual(slide.markTop! + 0.5);
-    expect(slide.markBottom!, slide.title).toBeLessThanOrEqual(720 - 72 + 0.5);
+    expect(slide.markBottom!, slide.title).toBeLessThanOrEqual(720 - 40 + 0.5);
     expect(slide.hidden, slide.title).toBe(false);
   }
 });
+
+/** A grey PNG of that size. */
+function png(width: number, height: number): string {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const edges = Buffer.alloc(8);
+    edges.writeUInt32BE(data.length, 0);
+    edges.writeUInt32BE(crc32(body), 4);
+    return Buffer.concat([edges.subarray(0, 4), body, edges.subarray(4)]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth; colour type 0 (grey)
+  const pixels = Buffer.alloc((width + 1) * height, 160);
+  for (let row = 0; row < height; row++) pixels[row * (width + 1)] = 0;
+  const file = Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(pixels)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${file.toString("base64")}`;
+}
+
+/**
+ * An image drawn higher than planned (it states no size) above a table that ends at the bottom of the
+ * content area. With `source`, the notes of the grid around them are what ends there.
+ */
+const tallImage = (title: string, confidentiality: string, rows: number, source?: string) => ({
+  version: "1",
+  meta: { title, confidentiality },
+  datasets: {
+    d: {
+      type: "inline",
+      columns: [{ key: "name", type: "string", label: "品目" }],
+      rows: Array.from({ length: rows }, (_, i) => ({ name: `品目${i + 1}` })),
+    },
+  },
+  root: {
+    id: "root",
+    type: "grid",
+    children: [
+      {
+        id: "noted",
+        type: "grid",
+        ...(source === undefined ? {} : { source }),
+        children: [
+          { id: "picture", type: "image", props: { src: png(40, 400), alt: "図" } },
+          {
+            id: "table",
+            type: "table",
+            dataset: "d",
+            props: {},
+            // On its own, what a table states around its rows takes its card to the bottom.
+            ...(source === undefined
+              ? { title: "表", description: "説明", source: "出典" }
+              : { description: "説明" }),
+          },
+        ],
+      },
+    ],
+  },
+});
+
+for (const [name, rows, document] of [
+  ["a table at the bottom", 3, tallImage("文書", "社外秘", 3)],
+  [
+    "notes at the bottom and long footer texts",
+    4,
+    tallImage("とても長い文書の題名".repeat(12), "取扱注意の区分".repeat(6), 4, "下の注記"),
+  ],
+] as const)
+  test(`a mark takes nothing from the content, with ${name}`, async ({ page }) => {
+    const body = JSON.stringify(document);
+    await page.route(`**${DOC_PATH}`, (route) =>
+      route.fulfill({ body, contentType: "application/json" }),
+    );
+    await page.goto(
+      e2eUrl("clean/pie-chart", { mode: "slides" }) +
+        `&scenario=controlled&docUrl=${encodeURIComponent(DOC_PATH)}`,
+    );
+    await expect(page.locator(MARK)).toBeVisible();
+    const seen = await page
+      .locator(SLIDE)
+      .first()
+      .evaluate((slide) => {
+        const box = slide.getBoundingClientRect();
+        const scale = box.height / 720;
+        const rect = (e: Element) => {
+          const r = e.getBoundingClientRect();
+          return {
+            left: (r.left - box.left) / scale,
+            right: (r.right - box.left) / scale,
+            top: (r.top - box.top) / scale,
+            bottom: (r.bottom - box.top) / scale,
+          };
+        };
+        const content = slide.querySelector("[data-distill-slide-item]")!.parentElement!;
+        const rows = slide.querySelectorAll("[data-distill-table] tbody tr");
+        const note = [...content.querySelectorAll("*")].find(
+          (e) => e.children.length === 0 && e.textContent?.includes("下の注記"),
+        );
+        const mark = slide.querySelector<HTMLElement>("[data-distill-slide-overflow]")!;
+        const number = slide.querySelector("[data-distill-slide-page]")!;
+        const band = slide.lastElementChild!;
+        return {
+          rows: rows.length,
+          content: rect(content),
+          row: rect(rows[rows.length - 1]!),
+          card: rect(slide.querySelector("[data-distill-table]")!.closest("[data-distill-block]")!),
+          note: note && rect(note),
+          mark: rect(mark),
+          number: rect(number),
+          texts: [...band.querySelectorAll(":scope > span")].slice(0, 2).map(rect),
+          cut: mark.scrollWidth > mark.clientWidth,
+        };
+      });
+    // The content box keeps its height, so the last row and the notes stay where planned.
+    expect(seen.rows).toBe(rows);
+    const lowest = seen.note ?? seen.card;
+    // Near enough to the bottom that a shorter box would have cut or moved it.
+    expect(lowest.bottom).toBeGreaterThan(720 - 72 - 24);
+    expect(seen.card.bottom).toBeLessThanOrEqual(seen.content.bottom + 0.5);
+    expect(seen.row.bottom).toBeLessThanOrEqual(seen.content.bottom + 0.5);
+    expect(seen.content.bottom).toBeCloseTo(720 - 72, 0);
+    if (seen.note) expect(seen.note.top).toBeGreaterThanOrEqual(seen.row.bottom - 0.5);
+    // The mark is in the footer band (32px, 40px above the edge), before the page number.
+    expect(seen.mark.top).toBeGreaterThanOrEqual(720 - 72 - 0.5);
+    expect(seen.mark.bottom).toBeLessThanOrEqual(720 - 40 + 0.5);
+    expect(seen.mark.right).toBeLessThanOrEqual(seen.number.left + 0.5);
+    expect(seen.number.right).toBeLessThanOrEqual(1280 - 56 + 0.5);
+    for (const text of seen.texts) expect(text.right).toBeLessThanOrEqual(seen.mark.left + 0.5);
+    expect(seen.cut).toBe(false);
+  });
 
 test("the source of an opened switch is drawn once, under its last row", async ({ page }) => {
   const note = `切り替えの出典：${"長い出典の説明。".repeat(20)}`;
