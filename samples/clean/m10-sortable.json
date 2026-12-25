@@ -1,0 +1,67 @@
+{
+  "version": "1",
+  "meta": { "title": "並べ替えできない列", "locale": "ja-JP", "timezone": "Asia/Tokyo" },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        { "key": "region", "label": "地域", "type": "string", "sortable": false },
+        { "key": "store", "label": "店舗", "type": "string" },
+        { "key": "amount", "label": "売上", "type": "number" }
+      ],
+      "rows": [
+        { "region": "西日本", "store": "大阪店", "amount": 320 },
+        { "region": "東日本", "store": "仙台店", "amount": 180 },
+        { "region": "西日本", "store": "福岡店", "amount": 260 },
+        { "region": "東日本", "store": "東京店", "amount": 540 }
+      ]
+    },
+    "orders": {
+      "type": "ref",
+      "sourceKey": "orders",
+      "columns": [
+        { "key": "orderId", "label": "注文", "type": "string", "sortable": false },
+        { "key": "sales", "label": "金額", "type": "number" }
+      ]
+    },
+    "stock": {
+      "type": "url",
+      "url": "https://example.com/stock.json",
+      "columns": [
+        { "key": "sku", "label": "品番", "type": "string", "sortable": false },
+        { "key": "count", "label": "在庫", "type": "number", "sortable": false }
+      ]
+    }
+  },
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "sales-table",
+        "type": "table",
+        "title": "店舗別の売上",
+        "dataset": "sales",
+        "props": {
+          "mobile": "cards",
+          "groupBy": { "field": "region" },
+          "defaultSort": [{ "field": "region", "dir": "asc" }]
+        }
+      },
+      {
+        "id": "orders-table",
+        "type": "table",
+        "title": "注文",
+        "dataset": "orders",
+        "props": { "mobile": "cards", "defaultSort": [{ "field": "orderId", "dir": "desc" }] }
+      },
+      {
+        "id": "stock-table",
+        "type": "table",
+        "title": "在庫",
+        "dataset": "stock",
+        "props": { "mobile": "cards" }
+      }
+    ]
+  }
+}

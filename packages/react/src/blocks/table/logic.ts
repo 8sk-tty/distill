@@ -14,7 +14,7 @@ import {
   ROW_HEIGHT_PX,
   VIRTUALIZE_ABOVE_ROWS,
 } from "../../internal/constants.ts";
-import { sparklineColumn, type SparklineSpec } from "./sparkline/column.ts";
+import { sparklineColumn, sparklineOf, type SparklineSpec } from "./sparkline/column.ts";
 import type { Column, DatasetState, RowState, SettleStatus, SortSpec } from "../../types.ts";
 
 /**
@@ -57,6 +57,14 @@ export function frozenColumnCount(requested: number | undefined, displayed: numb
 // ---------------------------------------------------------------------------------------
 // Sort
 // ---------------------------------------------------------------------------------------
+
+/**
+ * Whether the screen offers a sort control for the column (header button, card select). Not for a sparkline, and
+ * not for `sortable: false`: a sort that is already applied to such a column still shows (m10-rc2.md §3.3).
+ */
+export function canSortBy(column: Column): boolean {
+  return column.sortable !== false && !sparklineOf(column);
+}
 
 /** Header click: none -> asc -> desc -> none for that column; a single-column sort replaces the spec. */
 export function nextSort(current: readonly SortSpec[], field: string): SortSpec[] {

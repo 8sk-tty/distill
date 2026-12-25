@@ -60,7 +60,12 @@
     "m6-claims": {},
     "m7-colorblind": {},
     "m7-grayscale": {},
-    "m7-decorations": {}
+    "m7-decorations": {},
+    "m10-sortable": {
+      "resolvers": [
+        "orders"
+      ]
+    }
   },
   "compat": {
     "unknown-block": {
