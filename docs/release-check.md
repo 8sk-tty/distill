@@ -105,7 +105,7 @@ E2E_FULL=1 pnpm --filter distill-e2e exec playwright test --project=chromium ful
 - axe: 全部の例 × 3 モード × 明暗（`e2e/tests/full-axe.spec.ts`。`a11y.spec.ts` が確かめる明るい配色の dashboard と report は除く）
 - PDF: 全部の例 × 3 モード × 印刷の 3 経路の中身（`e2e/tests/full-pdf.spec.ts`）。期待値は文書の JSON から作る（`e2e/fixtures/expected-print.ts`）。README に書いた欠け（スライドより高いブロック、列の多い表の「…」）は spec の先頭に名前で挙げる。表の行・合計行・小計行と KPI の数値は、文書が持つ件数以上が紙にあることを数える
 - 開いている不具合: スライドは表の `rowDetail.print: "expanded"` の詳細を出さない（A4 は出す。例は `clean/m3-tables` の `detailed`）。spec の `MISSING_ON_SLIDES` に挙げてあり、直したら外す
-- 所要時間の目安: 約 5.5 分（4 並列、2026-12-25 の実測は 320 秒）
+- 所要時間の目安: 約 5.5〜8 分（4 並列、2026-12-25 の実測は 320 秒と 474 秒。同じ機械で動くほかの作業で延びる）
 - 手動の印刷確認（実際の印刷ダイアログ）は含まない
 
 ## 版を上げるときの手順
