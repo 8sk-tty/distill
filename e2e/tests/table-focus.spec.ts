@@ -96,8 +96,10 @@ test.describe("table focus: sticky header", () => {
     "Shift+Tab onto a Retry button under it brings it out",
     { tag: "@cross-browser" },
     async ({ page, browserName }) => {
-      // Safari reaches buttons with Option+Tab only, unless the person turned on "Tab to each item".
-      const backwards = browserName === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab";
+      // Safari on macOS reaches buttons with Option+Tab only, unless the person turned on Tab for every
+      // control; WebKit on Linux (CI) reaches them with Tab.
+      const optionTab = browserName === "webkit" && process.platform === "darwin";
+      const backwards = optionTab ? "Alt+Shift+Tab" : "Shift+Tab";
       // The one focusable element of a body row is the Retry button of a failed row. The playground's
       // resolver builds each row with `Object.fromEntries`, so a page can be made to fail from here.
       await page.addInitScript(() => {

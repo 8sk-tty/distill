@@ -492,7 +492,8 @@ const leavingOut =
 /**
  * The most entries the tables of these replicas can draw for `fits` to hold, by replica path: first one
  * cap for all of them, then, repeat by repeat in document order, as many more as there is room for. The
- * replicas of one repeat have one cap.
+ * replicas of one repeat have one cap. A table never goes under its own fewest entries, so where there
+ * is no room for more, a table whose fewest are more than another's draws more.
  *
  * What cannot be made to fit even with its tables cut to their fewest entries changes nothing for the
  * others: such a replica, and such a block of `blocks` (the blocks inside the cell, inner ones first)
@@ -538,22 +539,27 @@ export function largestCaps(
     }
     return low;
   };
-  const at = (cap: number) => new Map(able.map((r) => [r.path, cap]));
-  const least = Math.max(...able.map((r) => r.low));
-  if (!holds(at(least))) return undefined;
-  const most = Math.max(...able.map((r) => r.rows - 1));
+  // A cap under the fewest entries of a table would leave it whole, so each table keeps at least those.
+  const at = (cap: number) => new Map(able.map((r) => [r.path, Math.max(r.low, cap)]));
+  const lows = able.map((r) => r.low);
+  const shared = Math.max(...lows);
+  const roomy = holds(at(shared));
+  const least = roomy ? shared : Math.min(...lows);
+  if (!roomy && !holds(at(least))) return undefined;
+  const most = roomy ? Math.max(...able.map((r) => r.rows - 1)) : shared - 1;
   const common = search(least, most, (cap) => holds(at(cap)));
   const caps = at(common);
   for (const repeat of new Set(able.map((r) => withoutReplica(r.path)))) {
     const own = able.filter((r) => withoutReplica(r.path) === repeat);
     const rows = Math.max(...own.map((r) => r.rows));
-    const raised = (cap: number) => new Map([...caps, ...own.map((r) => [r.path, cap] as const)]);
+    const raised = (cap: number) =>
+      new Map([...caps, ...own.map((r) => [r.path, Math.max(r.low, cap)] as const)]);
     if (rows <= common) continue;
     // Whole tables first: without the line for the left-out rows they can be lower than all but one row.
     const cap = holds(raised(rows))
       ? rows
       : search(common, rows - 1, (value) => holds(raised(value)));
-    for (const r of own) caps.set(r.path, cap);
+    for (const r of own) caps.set(r.path, Math.max(r.low, cap));
   }
   return caps;
 }

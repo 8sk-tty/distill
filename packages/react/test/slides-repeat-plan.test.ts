@@ -730,6 +730,28 @@ describe("replica tables with more rows than a slide holds", () => {
     expect(capAt(result, "root.children[0].children[0].replicas[0]")).toBeLessThan(6);
   });
 
+  test("cuts stacked tables down to the fewest rows of each, a grouped one needing one more", () => {
+    // `rep` can be cut to 1 entry; `other` is grouped, so its fewest are a heading and a row.
+    const pair = column("both", md("pad"), repeat(tableTemplate, one), other(tableTemplate, one));
+    const caps = (pad: number) => {
+      const result = plan([sideBySide(pair, md("aside"))], {
+        tables: (id) => ({
+          rows: 40,
+          omitted: 0,
+          filtered: false,
+          headings: id.startsWith("other#") ? [0] : [],
+        }),
+        measure: measured({ pad }),
+      });
+      const path = "root.children[0].children[0]";
+      return [1, 2].map((n) => capAt(result, `${path}.children[${n}].replicas[0]`));
+    };
+    let pad = 1;
+    while (pad < AREA && caps(pad).join() !== "2,2") pad += ROW_HEIGHT_PX;
+    expect(caps(pad)).toEqual([2, 2]);
+    expect(caps(pad + ROW_HEIGHT_PX)).toEqual([1, 2]);
+  });
+
   test("changes nothing for tables that fit", () => {
     const result = plan([repeat(tableTemplate, { values: REGIONS.slice(0, 3) })], {
       tables: facts([3, 3, 3]),
