@@ -1,5 +1,12 @@
 # @8sk-tty/distill-cli
 
+## 1.0.0-rc.2
+
+### Patch Changes
+
+- Updated dependencies [d3210ec]
+  - @8sk-tty/distill-schema@1.0.0-rc.2
+
 ## 1.0.0-rc.1
 
 ### Patch Changes
