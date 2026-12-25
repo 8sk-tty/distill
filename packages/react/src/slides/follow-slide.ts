@@ -25,7 +25,10 @@ export interface UsedFollow {
   asked: number;
 }
 
-/** What the reader was on when a late block settled: the slide's first block, and the number asked for. */
+/**
+ * What the reader was on when a late block settled or cut `url` rows arrived: the slide's first block,
+ * and the number asked for.
+ */
 export interface LateFollow {
   path: string;
   /** The first row entry of a split table's part, or the first replica of a divided repeat's. */

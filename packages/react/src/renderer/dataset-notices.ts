@@ -1,10 +1,11 @@
 /**
- * What a reader is told under a block whose dataset the limits cut (m9.md 3.1): inline rows are cut
- * by the parser (`ParsedDocument.truncated`), `url` rows by the data store. A block uses its own
- * `dataset` and, for an insight, the datasets its claims are checked against. A `repeat` says
- * nothing itself: each of its replicas does.
+ * What a reader is told under a block whose dataset the limits cut (m9.md 3.1). The parser says
+ * what it cut in `ParsedDocument.truncated` (inline rows; columns and cells of any dataset), the
+ * data store what it cut from fetched `url` rows. Only a block that draws from a dataset says so:
+ * a chart, table or custom block its own `dataset`, an insight those its claims are checked
+ * against. A container says nothing, nor does a `repeat`: each of its replicas does.
  */
-import type { ParsedDocument } from "@8sk-tty/distill-schema";
+import type { BlockType, ParsedDocument } from "@8sk-tty/distill-schema";
 import { useMemo } from "react";
 import { useUrlCuts } from "../data/index.tsx";
 import { interpolate } from "../i18n/index.ts";
@@ -19,37 +20,69 @@ export interface DatasetCut {
   count: number;
 }
 
+/** Where the datasets a block draws from are named. A new block type has to be put here. */
+const DRAWS_FROM: Record<BlockType, "dataset" | "claims" | "nothing"> = {
+  chart: "dataset",
+  table: "dataset",
+  custom: "dataset",
+  insight: "claims",
+  grid: "nothing",
+  switch: "nothing",
+  stack: "nothing",
+  section: "nothing",
+  kpi_grid: "nothing",
+  markdown: "nothing",
+  page_break: "nothing",
+  callout: "nothing",
+  image: "nothing",
+  divider: "nothing",
+  repeat: "nothing",
+};
+
 export function datasetsOf(block: object): string[] {
   const { type, dataset, props } = block as {
-    type?: unknown;
+    type?: BlockType;
     dataset?: unknown;
     props?: { claims?: unknown };
   };
-  if (type === "repeat") return [];
-  const ids = typeof dataset === "string" ? [dataset] : [];
-  if (type === "insight" && Array.isArray(props?.claims)) {
-    for (const claim of props.claims as { dataset?: unknown }[]) {
-      if (typeof claim?.dataset === "string") ids.push(claim.dataset);
-    }
-  }
-  return [...new Set(ids)];
+  const from = type !== undefined && Object.hasOwn(DRAWS_FROM, type) ? DRAWS_FROM[type] : undefined;
+  if (from === "dataset") return typeof dataset === "string" ? [dataset] : [];
+  if (from !== "claims" || !Array.isArray(props?.claims)) return [];
+  const ids = (props.claims as { dataset?: unknown }[]).map((claim) => claim?.dataset);
+  return [...new Set(ids.filter((id) => typeof id === "string"))];
 }
 
-/** The cuts the parser made, by dataset id. */
+/**
+ * The cuts the parser made, by dataset id. It cuts rows from `inline` data only, so only there is
+ * the number of rows in use known.
+ */
 export function parsedCuts(document: ParsedDocument): Map<string, DatasetCut> {
   const cuts = new Map<string, DatasetCut>();
   for (const { id, rows, values } of document?.truncated?.datasets ?? []) {
     const entry = Object.hasOwn(document.datasets, id) ? document.datasets[id] : undefined;
-    if (entry?.status !== "ok" || entry.dataset.type !== "inline") continue;
-    cuts.set(id, { rows, values, count: entry.dataset.rows.length });
+    if (entry?.status !== "ok") continue;
+    const inline = entry.dataset.type === "inline" ? entry.dataset.rows : undefined;
+    cuts.set(id, { rows: rows && inline !== undefined, values, count: inline?.length ?? 0 });
   }
   return cuts;
 }
 
-/** The answer of `useUrlCuts` as cuts by dataset id. */
-export function urlCuts(snapshot: string): Map<string, DatasetCut> {
-  const entries = JSON.parse(snapshot) as [string, boolean, boolean, number][];
-  return new Map(entries.map(([id, rows, values, count]) => [id, { rows, values, count }]));
+/** The parser's cuts and those of the fetched rows (`useUrlCuts`): neither hides the other. */
+export function mergedCuts(
+  parsed: ReadonlyMap<string, DatasetCut>,
+  fetched: string,
+): Map<string, DatasetCut> {
+  const cuts = new Map(parsed);
+  const entries = JSON.parse(fetched) as [string, boolean, boolean, number][];
+  for (const [id, rows, values, count] of entries) {
+    const known = cuts.get(id);
+    cuts.set(id, {
+      rows: rows || (known?.rows ?? false),
+      values: values || (known?.values ?? false),
+      count: rows ? count : (known?.count ?? count),
+    });
+  }
+  return cuts;
 }
 
 /** The notice lines for the datasets `ids`, each sentence once. */
@@ -83,5 +116,5 @@ export function useDatasetNotices(block: object): string[] {
   const ids = datasetsOf(block);
   const fetched = useUrlCuts(ids);
   const parsed = useMemo(() => parsedCuts(document), [document]);
-  return noticeLines(ids, new Map([...parsed, ...urlCuts(fetched)]), messages, formatters);
+  return noticeLines(ids, mergedCuts(parsed, fetched), messages, formatters);
 }

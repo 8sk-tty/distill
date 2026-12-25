@@ -131,9 +131,7 @@ export function Repeat({
     [block, dataset, rows],
   );
   // What a replica says under it, for the placeholder card of one (the frame says it for the rest).
-  const replicaNotices = useDatasetNotices({
-    dataset: block.type === "repeat" ? block.dataset : undefined,
-  });
+  const replicaNotices = useDatasetNotices(block.type === "repeat" ? replicaBlock(block) : block);
   // The template drawn while the rows are on their way. It stands for the repeat, so it has the
   // repeat's title and description, and it offers no CSV: the block goes away with the rows, and an export with it.
   const pending = useMemo<OkBlockNode | undefined>(() => {

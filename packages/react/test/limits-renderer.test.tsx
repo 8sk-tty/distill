@@ -9,6 +9,7 @@ import type { Root } from "react-dom/client";
 import { z } from "zod";
 import { type ChartAdapter, type ChartAdapterProps, defineBlock } from "../src/index.ts";
 import { getMessages, interpolate } from "../src/i18n/index.ts";
+import { datasetsOf } from "../src/renderer/dataset-notices.ts";
 import { DistillRenderer } from "../src/renderer/distill-renderer.tsx";
 import type {
   DatasetState,
@@ -389,5 +390,110 @@ describe("what the parser cut", () => {
     restore();
     expect(v.text()).toContain(MESSAGES.chartLimit);
     expect(v.text()).not.toContain(MESSAGES.invalidBlock);
+  });
+});
+
+describe("a ref or url dataset that lost columns", () => {
+  const cutColumns = () =>
+    parsedAs(() => ({
+      truncated: { blocks: 0, filters: 0, datasets: [{ id: "api", rows: false, values: true }] },
+    }));
+  const refDataset = { type: "ref", sourceKey: "s", columns: COLUMNS };
+  const table = { id: "table", type: "table", dataset: "api", props: {} };
+  const resolvers = { s: async () => ({ rows: ROWS, total: ROWS.length }) };
+  const times = (all: string, text: string) => all.split(text).length - 1;
+
+  for (const [where, props] of [
+    ["on screen", {}],
+    ["in print", { target: "print" }],
+    ["on slides", { mode: "slides" }],
+  ] as const) {
+    test(`a ref table says so ${where}`, async () => {
+      const restore = cutColumns();
+      const v = await mount({ document: doc([table], refDataset), resolvers, ...props });
+      restore();
+      expect(times(v.text(), MESSAGES.valuesTruncated)).toBeGreaterThan(0);
+      expect(v.text()).not.toContain(MESSAGES.rowsTruncated.split("{")[0]!);
+    });
+  }
+
+  test("a url dataset keeps the parser's notice beside the one for the fetched rows", async () => {
+    const restore = cutColumns();
+    const v = await mount({
+      document: doc([table], urlDataset),
+      urlHandler: async () => ({ rows: ROWS }) as UrlResult,
+      allowedUrls: ALLOWED,
+      limits: { maxRowsPerDataset: 3 },
+    });
+    restore();
+    expect(times(v.text(), MESSAGES.valuesTruncated)).toBe(1);
+    expect(times(v.text(), notice(3))).toBe(1);
+  });
+
+  const repeat = {
+    id: "each",
+    type: "repeat",
+    dataset: "api",
+    props: {
+      by: "region",
+      values: ["East", "West"],
+      template: { id: "t", type: "table", props: {} },
+    },
+  };
+
+  test("the replicas of a ref repeat say so", async () => {
+    const restore = cutColumns();
+    const v = await mount({ document: doc([repeat], refDataset), resolvers });
+    restore();
+    expect(times(v.text(), MESSAGES.valuesTruncated)).toBe(2);
+  });
+
+  test("the placeholders of a ref repeat keep room for it", async () => {
+    Object.assign(globalThis, {
+      IntersectionObserver: class {
+        observe() {}
+        disconnect() {}
+      },
+    });
+    const restore = cutColumns();
+    const v = await mount({ document: doc([repeat], refDataset), resolvers });
+    restore();
+    Reflect.deleteProperty(globalThis, "IntersectionObserver");
+    expect(v.element.find((el) => el.tagName === "TABLE").length).toBe(0);
+    expect(times(v.text(), MESSAGES.valuesTruncated)).toBe(2);
+  });
+});
+
+// A block type is either drawn from its `dataset` or not; a new one has to be put in one list.
+describe("which blocks say their dataset was cut", () => {
+  const DRAWN = ["chart", "table", "custom"];
+  const NOT_DRAWN = [
+    "grid",
+    "switch",
+    "stack",
+    "section",
+    "kpi_grid",
+    "insight",
+    "markdown",
+    "page_break",
+    "callout",
+    "image",
+    "divider",
+    "repeat",
+  ];
+
+  test("every block type is classified", () => {
+    expect([...DRAWN, ...NOT_DRAWN].sort()).toEqual([...schema.BLOCK_TYPES].sort());
+  });
+
+  test.each([...schema.BLOCK_TYPES])("%s", (type) => {
+    expect(datasetsOf({ type, dataset: "d", props: {} })).toEqual(
+      DRAWN.includes(type) ? ["d"] : [],
+    );
+  });
+
+  test("an insight says it for the datasets of its claims, not for its own", () => {
+    const props = { claims: [{ dataset: "c" }, { dataset: "c" }] };
+    expect(datasetsOf({ type: "insight", dataset: "d", props })).toEqual(["c"]);
   });
 });

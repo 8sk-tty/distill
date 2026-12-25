@@ -20,7 +20,7 @@ import { useIsomorphicLayoutEffect } from "../layout/tier.ts";
 import { normalizeTimeout, useReadinessHold } from "../ready/index.tsx";
 import { RenderContext, useRenderContext } from "../renderer/context.ts";
 import { useUrlCuts } from "../data/index.tsx";
-import { noticesByBlock, parsedCuts, urlCuts } from "../renderer/dataset-notices.ts";
+import { mergedCuts, noticesByBlock, parsedCuts } from "../renderer/dataset-notices.ts";
 import { hasDocumentNotices } from "../renderer/document-notices.tsx";
 import { datasetUnavailable, UrlAccessContext } from "../renderer/dataset-unavailable.ts";
 import { nodeFallback } from "../renderer/diagnostics.ts";
@@ -144,6 +144,26 @@ function focusIn(deck: Element | null): Element | undefined {
   return focused && deck.contains(focused) ? focused : undefined;
 }
 
+/** The first block of the slide at `at`, to be found again in the plan made under `key`. */
+function anchorOn(
+  plan: SlidePlan | undefined,
+  at: number,
+  asked: number,
+  key: string,
+  epoch: number,
+): (LateFollow & { key: string; epoch: number }) | undefined {
+  const item = plan?.slides[at]?.items[0];
+  return (
+    item && {
+      path: item.node.path,
+      start: (item.table ?? item.replicas)?.start,
+      asked,
+      key,
+      epoch,
+    }
+  );
+}
+
 export function SlidesDeck(): ReactNode {
   const outer = useRenderContext();
   // The deck and all it draws see the document without the blocks `when` hides (m5.md 3.2), so tables,
@@ -226,8 +246,14 @@ export function SlidesDeck(): ReactNode {
     /** The custom blocks this plan read before they had settled. */
     late: readonly MeasureRequest[];
     key: string;
+    fetchedCuts: string;
   }>();
   const current = sizes.inputs === inputs ? sizes : undefined;
+  /**
+   * What the reader was on when late heights, or cut `url` rows that arrived, asked for a new plan,
+   * until that plan is drawn.
+   */
+  const lateAnchor = useRef<LateFollow & { key: string; epoch: number }>(undefined);
   const root = useRef<HTMLDivElement>(null);
   /**
    * What had the focus in the deck when a new plan, which can take its element away, was drawn (late
@@ -346,7 +372,7 @@ export function SlidesDeck(): ReactNode {
       formatCell: ctx.formatters.cell,
       bare: (node) => isBareRepeat(document, node, internals, urlAccess, messages),
       notices: noticesByBlock(
-        new Map([...parsedCuts(document), ...urlCuts(fetchedCuts)]),
+        mergedCuts(parsedCuts(document), fetchedCuts),
         messages,
         ctx.formatters,
       ),
@@ -375,6 +401,12 @@ export function SlidesDeck(): ReactNode {
     // Read while the old slide is still in the DOM.
     const focused = stored ? focusIn(root.current) : undefined;
     held.current = focused && { element: focused };
+    // Their notices take room, so blocks move on to later slides. Taken as the new plan is stored:
+    // a reader who moved on while the rows were on their way is followed from where they are now.
+    if (stored && stored.fetchedCuts !== fetchedCuts) {
+      const at = clampSlide(asked, stored.plan.slides.length);
+      lateAnchor.current = anchorOn(stored.plan, at, asked, key, kept.current.epoch);
+    }
     setStored({
       inputs,
       version: documentVersion,
@@ -384,6 +416,7 @@ export function SlidesDeck(): ReactNode {
       unread,
       late: draft.late,
       key,
+      fetchedCuts,
     });
   }
 
@@ -462,8 +495,6 @@ export function SlidesDeck(): ReactNode {
     if (!sameSet(last.hidden, hidden) && last.asked !== asked) hostSlide.current = asked;
     seen.current = { hidden, asked };
   });
-  /** What the reader was on when late heights asked for a new plan, until that plan is drawn. */
-  const lateAnchor = useRef<LateFollow & { key: string; epoch: number }>(undefined);
   const reading = useRef({ plan, index, asked, key: stored?.key });
   useIsomorphicLayoutEffect(() => {
     reading.current = { plan, index, asked, key: stored?.key };
@@ -473,15 +504,7 @@ export function SlidesDeck(): ReactNode {
     // As planned with: no new plan, only a render that drops the watchers.
     if (!applyLate(kept.current, heights)) return setWatched((n) => n + 1);
     const { plan: shown, index: at, asked: number, key: shownKey } = reading.current;
-    const item = shown?.slides[at]?.items[0];
-    if (item)
-      lateAnchor.current ??= {
-        path: item.node.path,
-        start: (item.table ?? item.replicas)?.start,
-        asked: number,
-        key: shownKey!,
-        epoch,
-      };
+    lateAnchor.current ??= anchorOn(shown, at, number, shownKey!, epoch);
     setLateRevision((n) => n + 1);
   }, []);
   // After `setSlideCount` above: `goToSlide` clamps to it.
@@ -499,7 +522,7 @@ export function SlidesDeck(): ReactNode {
     // A host that did not take the pick, or a slide number that changed by itself: nothing to follow.
     const live =
       use && replanned && !use.followed && state.switch[use.id] === use.candidate ? use : undefined;
-    // Only for a plan that late heights alone asked for.
+    // Only for the plan it was taken for.
     const anchor = replanned ? lateAnchor.current : undefined;
     if (replanned) lateAnchor.current = undefined;
     const late =

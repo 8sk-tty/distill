@@ -82,6 +82,9 @@ const allDoc = documentOf(
 const ALL_LIMITS = { ...URL_LIMITS, maxFilters: 1, maxCharts: 1, maxBlocks: 5 };
 const ALL_TEXTS = [ROWS_CUT, VALUES_CUT, FILTERS_CUT, BLOCKS_CUT, CHART_LIMIT];
 
+/** Never answered: a slide plans an image from its `width` and `height`. */
+const PICTURE = "https://data.example.test/picture.png";
+
 const block = (page: Page, id: string) => page.locator(`[data-distill-block="${id}"]`);
 
 async function open(
@@ -89,6 +92,8 @@ async function open(
   doc: object,
   limits: object,
   query: Record<string, string> = {},
+  /** The rows of the url dataset are not answered before this resolves. */
+  gate: Promise<void> = Promise.resolve(),
 ): Promise<void> {
   // a playground page with its script swapped: the dev server's HTML carries the preamble the sources need
   await page.route(`**${PAGE_PATH}*`, async (route) => {
@@ -100,13 +105,14 @@ async function open(
   await page.route(`**${DOC_PATH}`, (route) =>
     route.fulfill({ contentType: "application/json", body: JSON.stringify(doc) }),
   );
-  await page.route(API, (route) =>
-    route.fulfill({
+  await page.route(API, async (route) => {
+    await gate;
+    await route.fulfill({
       headers: { "access-control-allow-origin": "*" },
       contentType: "application/json",
       body: JSON.stringify({ rows: urlRows }),
-    }),
-  );
+    });
+  });
   await page.setViewportSize({ width: 1280, height: 900 });
   const params = new URLSearchParams({ doc: DOC_PATH, limits: JSON.stringify(limits), ...query });
   await page.goto(`${PAGE_PATH}?${params}`);
@@ -252,6 +258,58 @@ test("slides: the notices of a block fit on its slide", async ({ page }) => {
   await expect(page.locator(READY)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(ROWS_CUT).filter({ visible: true }).first()).toBeVisible();
   await expect.poll(() => misplaced(page)).toEqual([]);
+});
+
+/**
+ * Charts of a url dataset, each with an image that fills the rest of its slide: the notice the cut adds to a chart
+ * takes the pair apart, so chart 4 moves from the fourth slide to a later one.
+ */
+const movingDoc = documentOf({ api: { type: "url", url: API, columns } }, [
+  {
+    id: "pairs",
+    type: "stack",
+    children: [1, 2, 3, 4].flatMap((i) => [
+      chart(`c${i}`, "api"),
+      { id: `i${i}`, type: "image", props: { src: PICTURE, alt: "", width: 100, height: 200 } },
+    ]),
+  },
+]);
+
+/** The fourth slide of `movingDoc`, on screen while its rows are still on their way. */
+async function onFourthSlide(page: Page) {
+  let answer = () => {};
+  const gate = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await open(page, movingDoc, { maxRowsPerDataset: 3 }, { mode: "slides" }, gate);
+  const deck = page.locator("[data-distill-slides]");
+  await expect(deck).toHaveAttribute("data-distill-slides", "4");
+  await page.locator("[data-distill-slide-box]").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await expect(block(page, "c4")).toBeVisible();
+  return { deck, answer: () => answer() };
+}
+
+test("slides: rows that are cut after the reader arrived keep them on the same block", async ({
+  page,
+}) => {
+  const { deck, answer } = await onFourthSlide(page);
+  answer();
+  await expect(deck).toHaveAttribute("data-distill-slides", "8");
+  await expect(page.getByText(ROWS_CUT).filter({ visible: true })).toHaveCount(1);
+  await expect(block(page, "c4")).toBeVisible();
+});
+
+test("slides: a reader who moves on before the cut rows arrive is not pulled back", async ({
+  page,
+}) => {
+  const { deck, answer } = await onFourthSlide(page);
+  await page.keyboard.press("ArrowLeft");
+  await expect(block(page, "c3")).toBeVisible();
+  answer();
+  await expect(deck).toHaveAttribute("data-distill-slides", "8");
+  await expect(block(page, "c3")).toBeVisible();
+  await expect(block(page, "c4")).toBeHidden();
 });
 
 test("slides in print: the notices of a block fit on its page", async ({ page }) => {
