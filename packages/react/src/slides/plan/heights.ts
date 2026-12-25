@@ -58,12 +58,18 @@ export function descriptionHeight(block: Block, width: number): number {
   );
 }
 
-/** Source and footnote, drawn below the content of any block, containers included. */
-export function notesHeight(block: Block, width: number): number {
+/**
+ * What is drawn below the content of any block, containers included: the notices of what the limits
+ * cut (m9.md 3.1), then source and footnote.
+ */
+export function notesHeight(block: Block, width: number, notices: readonly string[] = []): number {
   const notes = [
-    ["Source: ", presentText(block.source)],
-    ["Note: ", presentText(block.footnote)],
-  ].flatMap(([label, text]) => (text === undefined ? [] : [`${label}${text}`]));
+    ...notices,
+    ...[
+      ["Source: ", presentText(block.source)],
+      ["Note: ", presentText(block.footnote)],
+    ].flatMap(([label, text]) => (text === undefined ? [] : [`${label}${text}`])),
+  ];
   if (notes.length === 0) return 0;
   const lines = notes.flatMap((note) => note.split("\n"));
   return (
@@ -92,13 +98,23 @@ function kpiCardHeight(items: readonly KpiItem[], width: number): number {
   );
 }
 
-export function blockHeight(node: BlockNode, width: number): number {
+export function blockHeight(
+  node: BlockNode,
+  width: number,
+  notices: readonly string[] = [],
+): number {
   if (node.status !== "ok") return FALLBACK_HEIGHT_PX;
   const { block } = node;
   // A chart is this tall with everything it draws.
-  if (block.type === "chart") return CHART_HEIGHT_PX;
+  if (block.type === "chart")
+    return (
+      CHART_HEIGHT_PX +
+      (notices.length === 0
+        ? 0
+        : notesHeight({ ...block, source: undefined, footnote: undefined }, width, notices))
+    );
   const props = (block as { props?: Record<string, unknown> }).props ?? {};
-  const notes = notesHeight(block, width);
+  const notes = notesHeight(block, width, notices);
   const inner = width - CARD_CHROME_PX;
   const card = (content: number) =>
     CARD_CHROME_PX + titleHeight(block, inner) + descriptionHeight(block, inner) + content + notes;

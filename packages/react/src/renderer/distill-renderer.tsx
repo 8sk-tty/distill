@@ -1,6 +1,7 @@
 // Composition root of the renderer (T1.1). Keeps the exported component, props and handle, and
 // the calls into the print seams (stage 2 implements them without editing this folder).
 import { safeParseDocument } from "@8sk-tty/distill-schema";
+import { resolveLimits } from "@8sk-tty/distill-schema/internal";
 import {
   forwardRef,
   useCallback,
@@ -20,6 +21,7 @@ import { DEFAULT_READY_TIMEOUT_MS } from "../internal/constants.ts";
 import { createBlockDomIds } from "../internal/block-dom-id.ts";
 import { ATTR, type RenderContextValue } from "../internal/contracts.ts";
 import { warnInvalidLimits } from "../internal/limits.ts";
+import { ANIMATED_CHARTS_MAX, countCharts } from "../blocks/chart/logic.ts";
 import { resolveRootTheme, useColorScheme } from "../theme/index.ts";
 import { filtersWithOptions } from "../filters/options.ts";
 import { controlledFilters, createFilterHolder, withFilters } from "../internal/filter-state.ts";
@@ -499,9 +501,18 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           });
         }
     });
+    const { maxPointsPerChart } = resolveLimits(limits);
+    const manyCharts = useMemo(
+      () =>
+        doc !== undefined &&
+        countCharts(doc.root, doc.datasets, resolveLimits(limits)) > ANIMATED_CHARTS_MAX,
+      [doc, limits],
+    );
     const internals = useMemo<RendererInternals>(
       () => ({
         dataPurpose: purpose,
+        maxPointsPerChart,
+        manyCharts,
         // a slide plan needs every row of a table, not the pages a scroller would ask for
         completeTables: mode === "slides",
         resolverKeys,
@@ -515,6 +526,8 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         setProvisionalEdit,
       }),
       [
+        maxPointsPerChart,
+        manyCharts,
         purpose,
         mode,
         resolverKeys,
@@ -676,6 +689,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           initialData: props.initialData,
           urlHandler: hasUrlHandler ? urlHandler : undefined,
           allowedUrls,
+          limits: resolveLimits(limits),
           onResolverError,
           report,
         }}

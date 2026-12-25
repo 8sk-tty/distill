@@ -40,7 +40,7 @@ import type { PlanInput, PlannedItem, TableFacts, TableSlice } from "./types.ts"
 
 export type Context = Pick<
   PlanInput,
-  "selection" | "tables" | "rows" | "measure" | "bare" | "formatCell"
+  "selection" | "tables" | "rows" | "measure" | "bare" | "formatCell" | "notices"
 > & {
   /** The document's datasets: how many replicas a `repeat` draws comes from them. */
   datasets?: ParsedDocument["datasets"] | undefined;
@@ -264,7 +264,7 @@ export function tableParts(node: OkBlockNode, facts: TableFacts, width: number, 
       titleHeight(node.block, width - CARD_CHROME_PX) +
       descriptionHeight(node.block, width - CARD_CHROME_PX) +
       headerExtra(node, width, ctx) +
-      notesHeight(node.block, width) +
+      notesHeight(node.block, width, ctx.notices?.(node.block)) +
       (facts.toolbar ? TABLE_TOOLBAR_PX : 0) +
       HEADER_HEIGHT_PX,
     footer: (facts.omitted > 0 ? TABLE_OMITTED_PX : 0) + (showTotal ? ROW_HEIGHT_PX : 0),
@@ -349,6 +349,7 @@ export function repeatLayout(
   const { measure } = ctx;
   const contextOf = (replica: SlideReplica): Context => ({
     tables,
+    notices: ctx.notices,
     ...(measure
       ? {
           measure: {
@@ -376,7 +377,8 @@ export function repeatLayout(
     rows,
     head: repeatHeadHeight(block, width, replicas.length),
     omitted: expansion.omitted > 0 ? GAP_PX + SMALL_LINE_PX : 0,
-    notes: notesHeight(block, width),
+    // Without a replica to say what was cut, the repeat does (renderer/dataset-notices.ts).
+    notes: notesHeight(block, width, replicas.length ? [] : ctx.notices?.(block, true)),
   };
   recordRows(layout, ctx);
   return layout;
@@ -423,6 +425,9 @@ export function repeatPartHeight(layout: RepeatLayout, start: number, end: numbe
   );
 }
 
+const noticesOf = (node: BlockNode, ctx: Context): readonly string[] | undefined =>
+  node.status === "ok" ? ctx.notices?.(node.block) : undefined;
+
 /** The height of one block at a width, containers included. */
 export function cellHeight(node: BlockNode, width: number, ctx: Context): number {
   const facts = factsOf(node, ctx);
@@ -438,15 +443,18 @@ export function cellHeight(node: BlockNode, width: number, ctx: Context): number
       if (drawn !== undefined) return drawn;
     }
     // Not known yet: the fallback height, until the plan is made again.
-    return layout ? repeatPartHeight(layout, 0, layout.rows.length) : blockHeight(node, width);
+    return layout
+      ? repeatPartHeight(layout, 0, layout.rows.length)
+      : blockHeight(node, width, noticesOf(node, ctx));
   }
   const measured = unmeasured(node, ctx) ? undefined : ctx.measure?.block?.(node, width);
   if (measured !== undefined) return measured;
-  if (node.status !== "ok") return blockHeight(node, width);
+  if (node.status !== "ok") return blockHeight(node, width, noticesOf(node, ctx));
   const { type } = node.block;
   if (type === "chart" || type === "table")
-    return blockHeight(node, width) + headerExtra(node, width, ctx);
-  if (type !== "grid" && type !== "stack" && type !== "section") return blockHeight(node, width);
+    return blockHeight(node, width, noticesOf(node, ctx)) + headerExtra(node, width, ctx);
+  if (type !== "grid" && type !== "stack" && type !== "section")
+    return blockHeight(node, width, noticesOf(node, ctx));
 
   const heading =
     type === "section" && presentText(node.block.title) !== undefined

@@ -33,7 +33,7 @@ export interface LateFollow {
   asked: number;
 }
 
-/** The plan before `when` hid or showed blocks, and the slide of it the reader was on. */
+/** The plan before `when` hid or showed blocks or cut rows arrived, and the reader's slide of it. */
 export interface ShownFollow {
   before: readonly PlannedSlide[];
   at: number;
@@ -121,7 +121,8 @@ function followSurvivor(
 /**
  * The slide a new plan should move to. Neither follow moves a reader whose asked slide changed since
  * its trigger (a host that set its own slide wins); for `shown` the caller leaves it out then. The
- * used switch wins over the others: it is what the reader just did.
+ * used switch wins over the others: it is what the reader just did. A late block that the new plan no
+ * longer has gives way to `shown`.
  */
 export function followTarget(
   slides: readonly PlannedSlide[],
@@ -132,7 +133,7 @@ export function followTarget(
   shown?: ShownFollow,
 ): number | undefined {
   if (used && used.asked === asked) return followSlide(slides, drawn, holdsSwitch(used.path));
-  if (late && late.asked === asked) return followBlock(slides, drawn, late);
-  if (shown) return followSurvivor(slides, drawn, shown);
-  return undefined;
+  const found = late && late.asked === asked ? followBlock(slides, drawn, late) : undefined;
+  if (found !== undefined || !shown) return found;
+  return followSurvivor(slides, drawn, shown);
 }

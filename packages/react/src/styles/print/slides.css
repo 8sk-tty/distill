@@ -6,8 +6,15 @@
   /* One slide is one page (m4.md 3.6). The page size itself is the runtime <style> of slides/print.
      The break goes between slides only: one after the last slide printed a blank page on Ctrl+P. */
   @media print {
-    .ds-root[data-distill-target="print"] [data-distill-slide] ~ [data-distill-slide] {
+    .ds-root[data-distill-target="print"]
+      [data-distill-slide]
+      ~ :is([data-distill-slide], [data-distill-slide-notices]) {
       break-before: page;
+    }
+
+    /* The page of the document notices has no margin either. */
+    .ds-root[data-distill-target="print"] [data-distill-slide-notices] {
+      padding: 2rem;
     }
   }
 

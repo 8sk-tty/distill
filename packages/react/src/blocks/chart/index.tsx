@@ -2,7 +2,7 @@
 // colours, marks, slices, formatting, size), draws the card, the figure, the legend and the notes, and hands the
 // drawing region to the first adapter that supports the chart type. On screen it also offers the retry of a failed
 // `url` dataset and keeps the focus and the announcement across it (ui/retry-announcement.ts).
-import type { Column, Format } from "@8sk-tty/distill-schema";
+import { DEFAULT_LIMITS, type Column, type Format } from "@8sk-tty/distill-schema";
 import {
   useContext,
   useEffect,
@@ -80,6 +80,7 @@ import {
   seriesColorCount,
   seriesLabel,
   shouldAnimate,
+  ANIMATED_POINTS_MAX,
   toChartRows,
   withLineStacks,
 } from "./logic.ts";
@@ -268,13 +269,26 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const allHidden = isPie
     ? pie.slices.length > 0 && drawnSlices.length === 0
     : isAllHidden(fields, hidden);
+  const internals = useContext(InternalsContext);
+  // Over the limit nothing is cut off or thinned out: the whole figure gives way (m9.md 3.4).
+  const points = sourceRows.length * (isPie ? 1 : cp.series.length);
   const decision = decideChartView({
     chartType: cp.chartType,
     supported: adapter !== undefined,
     data,
     allHidden,
     nothingToDraw: (isPie && pie.slices.length === 0) || noStage,
+    tooManyPoints: points > (internals?.maxPointsPerChart ?? DEFAULT_LIMITS.maxPointsPerChart),
   });
+  const overPoints = decision.view === "too-many-points";
+  useEffect(() => {
+    if (!overPoints) return;
+    diagnose({
+      code: "chart_points_limit_exceeded",
+      field: ["dataset"],
+      message: `Chart "${blockId}" has more data points than maxPointsPerChart and is not drawn.`,
+    });
+  }, [blockId, overPoints, diagnose]);
   // Two more reports from the rows, same path and same rules as `chart_value_skipped` (an effect, one per value and
   // document):
   // - a pie / donut `hiddenSeries[blockId]` value that is no slice key (`renderer/state.ts` cannot know the keys: they
@@ -301,7 +315,12 @@ export function Chart(props: BlockComponentProps<unknown>) {
   const waitingForMotion =
     decision.view === "chart" && needsMotionPreference && reducedMotion === undefined;
   // The replicas of a repeat never animate: many charts draw at once.
-  const animate = !replica && shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
+  // Nor does a large chart, or any chart of a document with many (m9.md 3.4).
+  const animate =
+    !replica &&
+    points <= ANIMATED_POINTS_MAX &&
+    internals?.manyCharts !== true &&
+    shouldAnimate({ mode, target, reducedMotion: reducedMotion ?? true });
 
   const seriesLabels = cp.series.map((s) => seriesLabel(s, columns));
 
@@ -389,7 +408,6 @@ export function Chart(props: BlockComponentProps<unknown>) {
     printSize === undefined && measured !== undefined && measured.assigned !== assigned;
 
   // Colours and colour scheme. The inputs of the theme are optional: a block rendered on its own has none.
-  const internals = useContext(InternalsContext);
   const themeInput = internals?.themeInput;
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   // Retry of a failed `url` dataset: on screen only (the print tree never asks again). `retried` keeps
@@ -779,6 +797,8 @@ export function Chart(props: BlockComponentProps<unknown>) {
         {legendPlacement(tier, placed) === "bottom" && legendFor(true)}
       </div>
     );
+  } else if (decision.view === "too-many-points") {
+    body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.chartTooManyPoints}</p>;
   } else if (decision.view === "not-loaded") {
     body = <p className="ds:m-0 ds:text-sm ds:text-muted-fg">{messages.chartPrintNotLoaded}</p>;
   } else if (decision.view === "loading" || waitingForMotion) {

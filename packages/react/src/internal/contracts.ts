@@ -39,6 +39,7 @@ import type {
   BlockNode,
   DatasetEntry,
   Diagnostic,
+  DistillLimits,
   Layout,
   Meta,
   OkBlockNode,
@@ -493,6 +494,14 @@ export interface DataStoreOptions {
   initialData?: InitialData | undefined;
   urlHandler?: ((request: UrlRequest) => Promise<UrlResult>) | undefined;
   allowedUrls?: readonly string[];
+  /** The limits the rows of `url` datasets are cut to (m9.md 3.7); the defaults without it. */
+  limits?: DistillLimits | undefined;
+}
+
+/** What the limits cut from the rows of a `url` dataset: rows left out, over-long cells blanked. */
+export interface UrlCut {
+  rows: boolean;
+  values: boolean;
 }
 
 export interface DataRequest {
