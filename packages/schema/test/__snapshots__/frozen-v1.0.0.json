@@ -3653,7 +3653,15 @@
       "tolerant": {},
       "strict": {}
     },
+    "packages/schema/test/fixtures/valid/column-sortable.json": {
+      "tolerant": {},
+      "strict": {}
+    },
     "packages/schema/test/fixtures/valid/dataset-ref-cursor.json": {
+      "tolerant": {},
+      "strict": {}
+    },
+    "packages/schema/test/fixtures/valid/dataset-ref-paging-none.json": {
       "tolerant": {},
       "strict": {}
     },

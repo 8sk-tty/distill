@@ -12,6 +12,8 @@ export const columnSchema = extensible({
   format: formatSchema.optional(),
   align: z.enum(["left", "center", "right"]).optional(),
   unit: z.string().optional(),
+  /** `false` takes away the sort control of the column (default true). A written sort still applies. */
+  sortable: z.boolean().optional(),
 });
 
 export const cellSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
@@ -27,8 +29,11 @@ export const refDatasetSchema = extensible({
   type: z.literal("ref"),
   sourceKey: z.string().min(1),
   columns: z.array(columnSchema),
-  /** How the rows are read: by page number (default) or by a cursor the source returns (m3.md §3.19). */
-  paging: z.enum(["page", "cursor"]).optional(),
+  /**
+   * How the rows are read: by page number (default), by a cursor the source returns (m3.md §3.19), or
+   * all at once (`"none"`, m10-rc2.md §3.1).
+   */
+  paging: z.enum(["page", "cursor", "none"]).optional(),
 });
 
 /** An absolute `http:` or `https:` URL with a host, without spaces or control characters. */
@@ -65,6 +70,14 @@ export type InlineDataset = z.output<typeof inlineDatasetSchema>;
 export type RefDataset = z.output<typeof refDatasetSchema>;
 export type UrlDataset = z.output<typeof urlDatasetSchema>;
 export type Dataset = z.output<typeof datasetSchema>;
+
+/**
+ * Whether the renderer has every row of the dataset (now, or once they arrive): inline, url, and a ref
+ * with `paging: "none"` (m10-rc2.md §3.1). The other ref datasets are read a page at a time.
+ */
+export function holdsAllRows(dataset: Dataset): boolean {
+  return dataset.type !== "ref" || dataset.paging === "none";
+}
 
 const dateValue = z.iso.date();
 const datetimeValue = z.iso.datetime({ offset: true });

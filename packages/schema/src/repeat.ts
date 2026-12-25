@@ -2,7 +2,7 @@
 // planner, print and `getInitialQueries` all take it from here: none of them computes it again.
 // What a replica asks of its dataset is `blockFilters` (block-request.ts) with the replica given.
 import type { Block, RepeatBlock } from "./blocks/schemas.ts";
-import { type Dataset, distinctValues, scanDistinct } from "./dataset.ts";
+import { type Dataset, distinctValues, holdsAllRows, scanDistinct } from "./dataset.ts";
 import type { ResolvedFilter } from "./query.ts";
 
 /** `repeat.props.max` when it is not written. */
@@ -18,12 +18,15 @@ export type RepeatValue = string | number | boolean;
 export type ReplicaAddress = { repeatId: string; n: number; value: RepeatValue };
 
 export type RepeatReplica = ReplicaAddress & {
-  /** A `ref` replica only: the filter its query adds. Inline and url replicas use `replicaRows`. */
+  /** A paged `ref` replica only: the filter its query adds. The others use `replicaRows`. */
   filter?: ResolvedFilter;
 };
 
 export type RepeatExpansion =
-  /** A url dataset without `values` whose rows have not arrived: the replicas are not known yet. */
+  /**
+   * A url or `paging: "none"` dataset without `values` whose rows have not arrived: the replicas are
+   * not known yet.
+   */
   "pending" | { replicas: RepeatReplica[]; omitted: number };
 
 /** Own property `key` of a row or of a host's object. */
@@ -32,8 +35,8 @@ const own = (object: object, key: string): unknown =>
 
 /**
  * The replicas of `repeat` and how many values `max` left out. `rows` are all the rows of the
- * dataset, before any filter: an inline dataset has its own, a url one passes them when they have
- * arrived. They are read only when `values` is not written: the inline rows once per column (see
+ * dataset, before any filter: an inline dataset has its own, a url or `paging: "none"` one passes them
+ * when they have arrived. They are read only when `values` is not written: the inline rows once per column (see
  * `distinctValues`), rows handed in every time, as the host may reuse and change that array.
  */
 export function expandRepeat(
@@ -46,8 +49,8 @@ export function expandRepeat(
   if (values !== undefined) all = values;
   else {
     const given = rows ?? (dataset.type === "inline" ? dataset.rows : undefined);
-    if (given === undefined && dataset.type === "url") return "pending";
-    // A ref dataset without `values` is `repeat_invalid` and is never drawn: no replicas.
+    if (given === undefined && holdsAllRows(dataset)) return "pending";
+    // A paged ref dataset without `values` is `repeat_invalid` and is never drawn: no replicas.
     const type = dataset.columns.find((c) => c.key === by)?.type;
     const read =
       dataset.type === "inline" && given === dataset.rows ? distinctValues : scanDistinct;
@@ -55,8 +58,8 @@ export function expandRepeat(
   }
   const replicas = all.slice(0, max).map((value, i): RepeatReplica => {
     const replica: RepeatReplica = { repeatId: repeat.id, n: i + 1, value };
-    // A boolean `by` of a ref dataset is `repeat_invalid`.
-    if (dataset.type === "ref" && typeof value !== "boolean")
+    // A boolean `by` of a paged ref dataset is `repeat_invalid`.
+    if (!holdsAllRows(dataset) && typeof value !== "boolean")
       replica.filter = {
         id: `repeat:${repeat.id}`,
         type: "select",
@@ -67,7 +70,7 @@ export function expandRepeat(
   return { replicas, omitted: all.length - replicas.length };
 }
 
-/** The rows an inline or url replica is drawn from. */
+/** The rows a replica is drawn from, when the dataset holds all its rows. */
 export function replicaRows<R extends Record<string, unknown>>(
   rows: readonly R[],
   by: string,

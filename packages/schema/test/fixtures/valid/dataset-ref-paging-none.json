@@ -1,0 +1,43 @@
+{
+  "version": "1",
+  "meta": { "title": "全行を返す関数のデータセット", "locale": "ja-JP", "timezone": "Asia/Tokyo" },
+  "datasets": {
+    "sales": {
+      "type": "ref",
+      "sourceKey": "sales",
+      "paging": "none",
+      "columns": [
+        { "key": "region", "label": "地域", "type": "string" },
+        { "key": "amount", "label": "金額", "type": "number" }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "region",
+      "type": "select",
+      "label": "地域",
+      "options": ["東", "西"],
+      "bindings": [{ "dataset": "sales", "field": "region" }]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "chart",
+        "type": "chart",
+        "dataset": "sales",
+        "props": { "chartType": "bar", "x": "region", "series": [{ "field": "amount" }] }
+      },
+      { "id": "table", "type": "table", "dataset": "sales" },
+      {
+        "id": "by-region",
+        "type": "repeat",
+        "dataset": "sales",
+        "props": { "by": "region", "template": { "id": "one", "type": "table" } }
+      }
+    ]
+  }
+}

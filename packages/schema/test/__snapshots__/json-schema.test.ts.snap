@@ -8512,6 +8512,9 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                     "label": {
                       "type": "string",
                     },
+                    "sortable": {
+                      "type": "boolean",
+                    },
                     "type": {
                       "enum": [
                         "string",
@@ -8661,6 +8664,9 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                     "label": {
                       "type": "string",
                     },
+                    "sortable": {
+                      "type": "boolean",
+                    },
                     "type": {
                       "enum": [
                         "string",
@@ -8687,6 +8693,7 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                 "enum": [
                   "page",
                   "cursor",
+                  "none",
                 ],
                 "type": "string",
               },
@@ -8803,6 +8810,9 @@ exports[`toJSONSchema matches the snapshot 1`] = `
                     },
                     "label": {
                       "type": "string",
+                    },
+                    "sortable": {
+                      "type": "boolean",
                     },
                     "type": {
                       "enum": [

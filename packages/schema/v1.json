@@ -193,6 +193,9 @@
                     },
                     "unit": {
                       "type": "string"
+                    },
+                    "sortable": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -346,6 +349,9 @@
                     },
                     "unit": {
                       "type": "string"
+                    },
+                    "sortable": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -362,7 +368,8 @@
                 "type": "string",
                 "enum": [
                   "page",
-                  "cursor"
+                  "cursor",
+                  "none"
                 ]
               }
             },
@@ -498,6 +505,9 @@
                     },
                     "unit": {
                       "type": "string"
+                    },
+                    "sortable": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
