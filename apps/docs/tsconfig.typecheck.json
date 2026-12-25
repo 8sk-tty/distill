@@ -1,0 +1,11 @@
+// apps/docs has no @types/react of its own, so the copy of packages/react is used. Kept out of
+// tsconfig.json: Astro applies `paths` there to the build too, and the build must load React itself.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "react": ["../../packages/react/node_modules/@types/react"],
+      "react/*": ["../../packages/react/node_modules/@types/react/*"]
+    }
+  }
+}

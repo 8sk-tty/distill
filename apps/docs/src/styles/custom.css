@@ -1,0 +1,17 @@
+/*
+ * The order matters: Starlight's reset has to lose to the library's `ds:` utilities, so `distill` comes
+ * after `starlight`. The library CSS is imported here, and nowhere else, so that nothing declares its
+ * layers earlier.
+ */
+@layer starlight, distill;
+@import "@8sk-tty/distill/styles.css";
+
+.live-example textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: var(--sl-font-mono);
+  font-size: var(--sl-text-xs);
+  color: var(--sl-color-white);
+  background: var(--sl-color-bg);
+  border: 1px solid var(--sl-color-gray-5);
+}
