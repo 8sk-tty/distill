@@ -35,7 +35,7 @@
 ## ドメイン
 - 用語: `GLOSSARY.md`
 - 決定記録: `docs/adr/`。範囲と版は `docs/roadmap.md`、M3 以降の詳細設計は `docs/design/v1/`、それ以外の仕様は `docs/design/distill-design.html`（食い違ったら ADR を優先し、設計書を直す。版の表記は `docs/roadmap.md` を優先する）
-- 境界（並列化の単位）: `packages/schema` / `packages/react` / `packages/cli` / `registry` / `apps/playground` / `apps/example-next` / `e2e`（M10 から `apps/docs` も）
+- 境界（並列化の単位）: `packages/schema` / `packages/react` / `packages/cli` / `registry` / `apps/playground` / `apps/example-next` / `apps/docs` / `examples` / `e2e`
 
 ## プロジェクト固有の注意
 - `packages/schema` は zod 以外に依存しない（React を import しない）。サーバーで使う関数は schema パッケージからだけ出す
