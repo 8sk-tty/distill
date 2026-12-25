@@ -43,7 +43,8 @@ import {
   type ReportOptions,
 } from "./document.ts";
 import { isExtensionKey } from "./extensible.ts";
-import { hasMoreChoicesThan } from "./filter-choices.ts";
+import { hasMoreChoicesThan, withChoices } from "./filter-choices.ts";
+import { check as checkFilterValue } from "./filter-state.ts";
 import {
   bindingProblem,
   defaultValueProblem,
@@ -201,8 +202,9 @@ export interface ParsedDocument {
     /** Blocks dropped after `maxBlocks`. The count stops at 100,000: that many or more. */
     blocks: number;
     /**
-     * Filters dropped, made unusable, taken off one of their datasets or left without their default,
-     * and the entries of a block's `transform.filter` that were removed.
+     * Filters dropped, made unusable, taken off one of their datasets or left without their default
+     * (also when the rows that held it were cut), and the conditions of a block's `transform.filter`
+     * that were removed, themselves or with their column.
      */
     filters: number;
     /** Datasets that lost rows at the end (`rows`), or columns or over-long cells (`values`). */
@@ -1721,11 +1723,25 @@ function checkFilters(
           { category: "semantic" },
         );
         delete filter.defaultValue;
-      }
+      } else if (!counted && defaultLeftTheChoices(ctx, filter, datasets)) ctx.truncated.filters++;
     }
     out.push(filter);
   }
   return out;
+}
+
+/**
+ * Whether the default is not one of the choices read from rows that a limit cut: the renderer will
+ * ignore it. Whether the removed rows held it is not known any more.
+ */
+function defaultLeftTheChoices(
+  ctx: Ctx,
+  filter: Filter,
+  datasets: Record<string, DatasetEntry>,
+): boolean {
+  if (filter.options?.length) return false;
+  if (!filter.bindings.some((b) => ctx.truncated.datasets.has(b.dataset))) return false;
+  return checkFilterValue(withChoices(filter, datasets), filter.defaultValue).value === undefined;
 }
 
 function usableBindings(
@@ -2758,6 +2774,13 @@ function checkTree(
           // An entry is reported at its index in the written JSON, not in the repaired array.
           const [key, index, ...rest] = problem.path;
           const written = typeof index === "number" ? entriesOf(key)?.[index] : undefined;
+          // The rows are shown without a condition whose column a limit removed.
+          if (
+            key === "filter" &&
+            problem.code === "column_not_found" &&
+            ctx.cutColumns.get(b.dataset ?? "")?.has(b.transform.filter![index as number]!.field)
+          )
+            ctx.truncated.filters++;
           const at =
             written === undefined || typeof written !== "object"
               ? problem.path

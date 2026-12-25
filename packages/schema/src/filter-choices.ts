@@ -57,7 +57,8 @@ export function hasMoreChoicesThan(filter: Filter, datasets: Datasets, most: num
   return valuesOf(boundColumns(filter, datasets), most + 1).length > most;
 }
 
-function withChoices(filter: Filter, datasets: Datasets): CheckedFilter {
+/** `filter` with its choices filled in: the written ones, or the values of the bound columns. */
+export function withChoices(filter: Filter, datasets: Datasets): CheckedFilter {
   if (filter.type !== "select" && filter.type !== "multi_select") return filter;
   const columns = boundColumns(filter, datasets);
   // As numbers only when every bound column is one; with a string column, "1" and "1.0" differ.

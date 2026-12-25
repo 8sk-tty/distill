@@ -447,6 +447,56 @@ describe("filters", () => {
     expect(document.truncated).toEqual({ blocks: 0, filters: 1, datasets: [] });
   });
 
+  test("a condition on a column a limit removed is counted, one on an unknown column is not", () => {
+    const table = (field: string) => ({
+      id: "t",
+      type: "table",
+      dataset: "d",
+      transform: {
+        filter: [{ field, op: "eq", value: "x" }],
+        sort: [{ field, direction: "asc" }],
+      },
+    });
+    const lost = (block: unknown) => {
+      const columns = ["a", "region"].map((key) => ({ key, type: "string" }));
+      const datasets = { d: { type: "inline", columns, rows: [{ a: "x", region: "x" }] } };
+      const limits = { maxColumnsPerDataset: 1 };
+      return parse(grid([block], { datasets }), { limits }).document.truncated?.filters ?? 0;
+    };
+    expect(lost(table("a"))).toBe(0);
+    expect(lost(table("region"))).toBe(1);
+    expect(lost(table("nope"))).toBe(0);
+    const template = { ...table("region"), dataset: undefined };
+    const each = { id: "each", type: "repeat", dataset: "d", props: { by: "a", template } };
+    expect(lost(each)).toBe(1);
+  });
+
+  test("a default whose rows a limit removed is counted: it is no longer one of the choices", () => {
+    const lost = (filter: object, limits: Partial<DistillLimits> = { maxRowsPerDataset: 2 }) => {
+      const datasets = {
+        d: {
+          type: "inline",
+          columns: [{ key: "region", type: "string" }],
+          rows: ["east", "north", "west"].map((region) => ({ region })),
+        },
+      };
+      const bindings = [{ dataset: "d", field: "region" }];
+      const filters = [{ id: "f", type: "select", bindings, ...filter }];
+      return parse(grid([md("a")], { datasets, filters }), { limits }).document.truncated?.filters;
+    };
+    expect(lost({ defaultValue: "west" })).toBe(1);
+    expect(lost({ defaultValue: "east" })).toBe(0);
+    expect(lost({ defaultValue: "" })).toBe(0);
+    expect(lost({})).toBe(0);
+    // Written choices do not come from the rows.
+    expect(lost({ defaultValue: "west", options: ["east", "west"] })).toBe(0);
+    // Nothing was cut: the default was wrong from the start.
+    expect(lost({ defaultValue: "nope" }, {})).toBeUndefined();
+    // One default that is left still filters.
+    expect(lost({ type: "multi_select", defaultValue: ["east", "west"] })).toBe(0);
+    expect(lost({ type: "multi_select", defaultValue: ["west"] })).toBe(1);
+  });
+
   test("getInitialQueries and the parsed document agree on the filters", () => {
     const columns = [{ key: "region", type: "string" }];
     const input = grid([{ id: "t", type: "table", dataset: "r" }], {
