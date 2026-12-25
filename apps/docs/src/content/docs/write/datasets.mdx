@@ -5,23 +5,25 @@ description: "グラフや表が読むデータ。"
 
 import { Code } from "@astrojs/starlight/components";
 import source from "../../../snippets/resolvers.ts?raw";
+import shapes from "../../../snippets/data-shapes.ts?raw";
 
 `datasets` は、名前とデータセットの組です。`chart`・`table`・`repeat`・`custom` が `dataset` の名前で参照します。
 
-`ref` のデータセットを使えないブロックや、条件が付くブロックがあります。
+`ref` のデータセットは、`paging` が `page`（既定）か `cursor` なら行を分けて受け取るため、使えないブロックや条件が付くブロックがあります。
+`paging: "none"` の `ref` は全行を持つので、`url` と同じように使えます。
 
 | ブロック | 使えるデータセット |
 |---|---|
-| `chart` | `inline` と `url`（`ref` は代替表示、`chart_ref_dataset`） |
+| `chart` | `inline`・`url`・`paging: "none"` の `ref`（`page` と `cursor` の `ref` は代替表示、`chart_ref_dataset`） |
 | `table`・`custom` | `inline`・`ref`・`url` |
-| `repeat` | `inline` と `url`。`ref` は、`template` が `table` で `values` があるときだけ（ほかは `repeat_invalid`） |
+| `repeat` | `inline`・`url`・`paging: "none"` の `ref`。`page` と `cursor` の `ref` は、`template` が `table` で `values` があるときだけ（ほかは `repeat_invalid`） |
 
 `transform` は `inline` のデータセットだけで使えます。
 
 | `type` | 行の置き場所 |
 |---|---|
 | `inline` | 文書の `rows` |
-| `ref` | Renderer の `resolvers[sourceKey]`（`paging: "cursor"` は `cursorResolvers[sourceKey]`） |
+| `ref` | Renderer の `resolvers[sourceKey]`（`paging: "cursor"` は `cursorResolvers[sourceKey]`、`paging: "none"` は `rowsResolvers[sourceKey]`） |
 | `url` | Renderer の `urlHandler`。`allowedUrls` に一致する URL だけ |
 
 どの型も `columns`（`key` と `type`）が必須です。`date` は `YYYY-MM-DD`、`datetime` はオフセット付きの
@@ -29,9 +31,23 @@ ISO 8601 で、`null` は欠損です。
 
 ライブラリは集計しません。集計済みの行を渡してください。
 
-## `ref` の resolver
+## API の形と関数
 
-`ref` では、並べ替え、絞り込み、ページの切り出しは resolver の仕事です。ライブラリは返った行をそのまま
+`ref` は、行を返す関数をアプリが渡すデータセットです。API の形に合わせて、`paging` と prop を選びます。
+
+| API の形 | 使うもの | 関数の書き方 |
+|---|---|---|
+| offset / ページ番号 + 総数 | `resolvers` | 要求された `page` と `pageSize` で取る |
+| 1 回の件数が 100 未満に固定 | カーソル方式（`paging: "cursor"`、`cursorResolvers`） | `cursor` に次の番号を入れる |
+| 総数なし（「次がある」だけ） | カーソル方式 | 次が無ければ `nextCursor: null` |
+| 次ページのトークン | カーソル方式 | トークンをそのまま `nextCursor` に |
+| 最後の行の値より後を取る（keyset） | カーソル方式 | 最後の行の値を文字列にする |
+| 件数がばらばら・空のページがある | カーソル方式 | 返ってきた行をそのまま返す |
+| ページングなし（全件） | `paging: "none"`、`rowsResolvers` | 全行を返す |
+
+## ページ番号の resolver（`resolvers`）
+
+`ref` の `page`（既定）では、並べ替え、絞り込み、ページの切り出しは resolver の仕事です。ライブラリは返った行をそのまま
 表示します。resolver には次の項目が渡ります。
 
 | 項目 | 内容 |
@@ -46,5 +62,34 @@ ISO 8601 で、`null` は欠損です。
 知らない列と条件は拒否してください。`total` は、絞り込んだあとの全行数です。
 
 <Code code={source} lang="ts" title="resolvers.ts" />
+
+## カーソル方式と全行の関数
+
+下の例は、上から順に、1 回 50 件までの API、次ページのトークンを返す API、総数を返さない API、
+全件を返す API です。
+
+<Code code={shapes} lang="ts" title="data-shapes.ts" />
+
+### カーソル方式（`cursorResolvers`）
+
+- 渡る項目は `page` の代わりに `cursor`（前の応答の `nextCursor`。最初は無し）で、ほかは同じです。
+- 1 回の応答は、10,000 行まで何行でも返せます。空でもかまいません。`pageSize`（100）は目安です。表は応答を 100 行のページに詰め直します。10,000 行を超えると失敗するので、そのときは `paging: "none"` を使ってください。
+- 空の応答が 100 回続くと失敗します。空のページが何度も続く API では、関数の中で読み飛ばしてください。
+- 読むのは先頭から順で、離れた行へ直接飛べるのは `resolvers` だけです。呼び出しは 1 つずつなので、遅い応答があると後ろのページも遅れます。
+- 1 回の件数が少ない API は、最初の表示までに何度も呼びます。API が許す最大の件数を指定してください。
+- 全行の並べ替えと絞り込みには、API 側の対応（か `paging: "none"`）が要ります。並べ替えや絞り込みを変えると、最初から読み直します。
+- 読んでいる間にデータが変わると、行が重なったり抜けたりします。読み直した応答の行数が前と違い、その後ろも読んでいた場合は、そのページを失敗にします。再試行は先頭から読み直し、表は 1 行目に戻ります。
+- cursor の期限が短い API では、読み直せないことがあります。
+- 印刷の `print.maxRows` と CSV の上限（10,000 行）に達すると、続きがあるかを知るために、上限の先を 1 回以上呼ぶことがあります。その呼び出しだけが失敗した場合は、集めた行は残ります。
+
+### 全行を返す関数（`rowsResolvers`）
+
+- 渡る項目は `sourceKey`・`signal`・`purpose`（`screen` か `print`）だけです。呼び出しはデータセットごとに 1 回で、`rowsResolvers[sourceKey]` が無ければ `resolver_missing` になります（ほかの関数は使いません）。
+- 並べ替えと絞り込みは、届いた行にライブラリが行います。
+- `url` のデータセットと同じように、グラフ・`repeat`・根拠の数値の照合で使えます。呼ぶ時期、失敗と再試行、印刷、大きさの上限も `url` と同じです。CSV は読み込み済みの行を使います。
+- 列は文書の `columns` に従います。
+- 選択肢（`options`）を省いたフィルタを、このデータセットだけに結びつけると `filter_binding_invalid` になります。
+- `getInitialQueries` は対象にしません。URL の許可リスト（`allowedUrls`）も当てません。
+- `"none"` を使う文書には `minRenderer: "1.0.0"` を勧めます。`1.0.0-rc.x` はこの指定を満たさないので、rc の間は書かないでください。
 
 フィールドの一覧は[データセットのリファレンス](/reference/datasets/)を参照してください。

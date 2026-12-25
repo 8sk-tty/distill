@@ -102,6 +102,12 @@ v0.9 で文書の書き方は増えていない（`minRenderer` を上げる必�
 - **厳格モードが狭くなる変更**: v0.9 から文書の大きさに上限がある。超えると寛容な検証では警告（超えた分を切るか代替表示）、厳格モードではエラー。0.8 の厳格モードを通っていた大きな文書は落ちることがある
 - 上限は `safeParseDocument(document, { limits })` と `getInitialQueries(document, { limits })` で変えられる（型は `DistillLimits`、既定は `DEFAULT_LIMITS`）。CLI は既定の上限で検証する。一覧と診断のコードは [`@8sk-tty/distill` の README](../react/README.md#大きさの上限limits)
 
+rc.2 の機能（`ref` の `paging: "none"`、列の `sortable`）を使う文書には、`"minRenderer": "1.0.0"` を書くことを勧める。`1.0.0-rc.x` はこの指定を満たさないので、rc の間は書かない。
+
+- `paging: "none"` の `ref` は全行を持つデータセットとして扱う。チャート・`repeat` で使え、insight の `claims` は描画時に照合する。`options` を省いたフィルタをこのデータセットだけに結びつけると `filter_binding_invalid`
+- `getInitialQueries` は、`paging` が `cursor` と `none` の `ref` には問い合わせを返さない
+- `sortable: false` は画面の並べ替えの操作を止めるだけで、`defaultSort`・`groupBy`・`state.sort` は効く
+
 v0.7 の補足:
 
 - **プリセット名**: 文書の `theme.palette` に `"default"`・`"colorblind"`・`"grayscale"` を書ける

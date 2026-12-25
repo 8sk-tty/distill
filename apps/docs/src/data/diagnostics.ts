@@ -134,7 +134,7 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
     "semantic",
     ["warning"],
     ["warning"],
-    "そのまま描く（`ref` のデータセットは照らし合わせない）",
+    "そのまま描く（`paging` が `page` か `cursor` の `ref` は照らし合わせない）",
   ),
 
   // Limits

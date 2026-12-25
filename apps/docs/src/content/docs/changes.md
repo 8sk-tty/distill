@@ -18,6 +18,15 @@ description: "v1 の中で変わること、変わらないこと。"
 
 壊す変更は `version: "2"` にし、`migrate()` を用意します。
 
+## 1.0.0 の rc.2 で足したもの
+
+- `ref` の `paging: "none"` と、Renderer の `rowsResolvers`
+- 列の `sortable`
+- カーソル方式（`cursorResolvers`）の応答は、100 行ちょうどでなくてもよい（10,000 行まで）
+
+`"none"` か `sortable` を使う文書には `minRenderer: "1.0.0"` を勧めます。`1.0.0-rc.x` はこの指定を
+満たさないので、rc の間は書かないでください。
+
 ## 変更の書き方
 
 v1.0 の後の changeset は、次のように書きます。

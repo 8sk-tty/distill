@@ -42,7 +42,7 @@ export function Report({ document }: { document: unknown }) {
 | `VERSION` | このパッケージの版（`minRenderer` の判定に使う） |
 | `rechartsAdapter` | 組み込みのチャートアダプター（[チャートのアダプター](#チャートのアダプター)） |
 | 型だけの再エクスポート | `@8sk-tty/distill-schema` の型 `DistillDocument`、`Cell`、`Column`、`Diagnostic`、`Format`、`Row`、`FilterValue`、`DocumentTheme`、`PalettePreset`、`ReviewStatus`、`BlockEdit`、`ApplyBlockEditResult`。関数や Zod スキーマ（`parseDocument` / `safeParseDocument` / `documentSchema` / `toJSONSchema` など）は再エクスポートしない。それらは `@8sk-tty/distill-schema` から import する |
-| 型 | `DistillRendererProps`、`DistillHandle`、`DistillState`、`BlockDefinition`、`BlockComponentProps`、`Resolver`、`ResolverQuery`、`ResolverResult`、`CursorResolver`、`CursorResolverQuery`、`CursorResolverResult`、`Messages`、`Mode`、`Target`、`Tier`、`Theme`、`PrintStatus`、`UseDistillPrint`、v0.5 の `DistillSlots`・`SlotBlockInfo`・`BlockHeaderSlotProps`・`BlockStateSlotProps`・`BlockErrorSlotProps`・`BlockClickEvent`・`InitialData`・`InitialQuery`・`UrlRequest`・`UrlResult` ほか |
+| 型 | `DistillRendererProps`、`DistillHandle`、`DistillState`、`BlockDefinition`、`BlockComponentProps`、`Resolver`、`ResolverQuery`、`ResolverResult`、`CursorResolver`、`CursorResolverQuery`、`CursorResolverResult`、`RowsResolver`、`RowsResolverQuery`、`RowsResolverResult`、`Messages`、`Mode`、`Target`、`Tier`、`Theme`、`PrintStatus`、`UseDistillPrint`、v0.5 の `DistillSlots`・`SlotBlockInfo`・`BlockHeaderSlotProps`・`BlockStateSlotProps`・`BlockErrorSlotProps`・`BlockClickEvent`・`InitialData`・`InitialQuery`・`UrlRequest`・`UrlResult` ほか |
 
 ### `DistillRenderer` の props
 
@@ -52,7 +52,7 @@ export function Report({ document }: { document: unknown }) {
 | `mode` | `"dashboard" \| "report" \| "slides"` | 省略可 | 既定は `dashboard` |
 | `target` | `"screen" \| "print"` | 省略可 | `"print"` は印刷用の木をそのまま描く（自動 PDF 用）。既定は `screen` |
 | `theme` | `"default" \| "shadcn"` | 省略可 | `"shadcn"` のときだけ shadcn の CSS 変数を読む |
-| `resolvers` | `Record<string, Resolver>` | 省略可 | `ref` データセットの取得関数（`sourceKey` で引く） |
+| `resolvers` | `Record<string, Resolver>` | 省略可 | `paging: "page"`（既定）の `ref` データセットの取得関数（`sourceKey` で引く） |
 | `blocks` | `BlockDefinition[]` | 省略可 | カスタムブロック |
 | `chartAdapters` | `readonly ChartAdapter[]` | 省略可 | チャートを描くアダプター（[チャートのアダプター](#チャートのアダプター)） |
 | `showClaimWarnings` | `boolean` | 省略可 | v0.6。`true` で、データと合わない考察の数値があるブロックに「数値の確認」の印を出す（画面だけ）。既定は `false`（[考察の数値の照合](#考察の数値の照合claims)） |
@@ -72,6 +72,7 @@ export function Report({ document }: { document: unknown }) {
 | `dir` | `"ltr" \| "rtl" \| "auto"` | 省略可 | v0.3。既定は `ltr`。`"auto"` は、使う言語（`locale` prop ＞ `meta.locale`）が ar / he / fa / ur のときだけ `rtl`。チャートの内部は `rtl` でも左から右（[既知の制約](#既知の制約)の 8） |
 | `imageOrigins` | `string[]` | 省略可 | v0.3。`image` ブロックが読み込んでよい https の origin（`https://cdn.example.com` の形）。https の画像は、ここに一致するときだけ表示する。既定は空（data URI は関係なく表示する）。[既知の制約](#既知の制約)の 10 |
 | `cursorResolvers` | `Record<string, CursorResolver>` | 省略可 | v0.3。`paging: "cursor"` の `ref` データセットの取得関数（`sourceKey` で引く）。[既知の制約](#既知の制約)の 11 |
+| `rowsResolvers` | `Record<string, RowsResolver>` | 省略可 | rc.2。`paging: "none"` の `ref` データセットの全行を返す関数（`sourceKey` で引く。[全行を返す関数](#全行を返す関数rowsresolvers)） |
 | `editable` / `onBlockEdit` | `boolean` / 関数 | 省略可 | v0.3。`editable` を `true` にすると、画面の insight と callout に編集の UI が出る（印刷では出ない）。`onBlockEdit` に、保存された編集（`BlockEdit`）が渡る。`@8sk-tty/distill-schema` の `applyBlockEdit` で JSON に反映する。保存は利用側の仕事。`onBlockEdit` が無いと `edit_handler_missing` |
 | `reviewBadge` | `boolean` | 省略可 | v0.3。`true` で、`reviewStatus`（`ai` / `reviewed` / `edited`）を持つ insight と callout に文字のバッジを出す。既定は `false` |
 | `pagePreview` | `boolean` | 省略可 | v0.4。`true` で、`mode="report"` の画面に A4 の改ページの位置を出す。既定は `false`（[改ページ表示](#改ページ表示)） |
@@ -194,7 +195,7 @@ v0.7。画面だけに効く。印刷用の表示とスライドは固定の値�
 | `filters` | 省略可 | 絞り込み（[フィルタ](#フィルタ)） |
 | `report` | 省略可 | 表紙・ページ番号・目次: `cover`、`pageNumbers`、`toc`（v0.4。どれも既定 `false`）、`tocDepth`（目次に載せる section の深さ。1〜3。v0.4）。目次は画面ではリンクになる。印刷の目次にページ番号は出ない。[表紙とページ番号](#表紙とページ番号) |
 | `theme` | 省略可 | v0.3。`{ palette?, colorScheme? }`。チャートの系列の色（プリセット名か `#rgb` / `#rrggbb` の 1〜12 色）と配色（`light` / `dark` / `auto`）。[テーマ](#テーマ) |
-| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.8 の機能を使う文書には `"0.8.0"`、v0.7 の機能までなら `"0.7.0"`、v0.6 の機能までなら `"0.6.0"`、v0.5 の機能までなら `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める（[`minRenderer`](#minrenderer)） |
+| `minRenderer` | 省略可 | 必要な `@8sk-tty/distill` の最低バージョン（semver）。v0.8 の機能を使う文書には `"0.8.0"`、v0.7 の機能までなら `"0.7.0"`、v0.6 の機能までなら `"0.6.0"`、v0.5 の機能までなら `"0.5.0"`、v0.4 の機能までなら `"0.4.0"`、v0.3 の機能までなら `"0.3.0"`、v0.2 の機能だけを使う文書には `"0.2.0"` を書くことを勧める。rc.2 の機能は `"1.0.0"`（rc の間は書かない）（[`minRenderer`](#minrenderer)） |
 | `$schema` | 省略可 | JSON Schema の場所 |
 | `x-*` | 省略可 | 文書・ブロック・データセット・列に置ける拡張キー。無視される |
 
@@ -248,10 +249,10 @@ v0.7。画面だけに効く。印刷用の表示とスライドは固定の値�
 | `type` | フィールド |
 |---|---|
 | `inline` | `columns`（必須）、`rows`（必須: キー → 文字列・数値・真偽値・`null`） |
-| `ref` | `sourceKey`（必須）、`columns`（必須）、`paging`（`page`（既定）/ `cursor`。v0.3）。行は `page` なら `resolvers[sourceKey]`、`cursor` なら `cursorResolvers[sourceKey]` が返す |
+| `ref` | `sourceKey`（必須）、`columns`（必須）、`paging`（`page`（既定）/ `cursor`（v0.3） / `none`（rc.2））。行は `page` なら `resolvers[sourceKey]`、`cursor` なら `cursorResolvers[sourceKey]`、`none` なら `rowsResolvers[sourceKey]` が返す |
 | `url` | v0.5。`url`・`format`（`json`（既定） / `csv`）・`columns`。ホストの `urlHandler` が取得し、`allowedUrls` に一致する URL だけを許す（[データ](#データ-initialdata-と-url)） |
 
-列（`columns[]`）: `key`（必須）、`type`（必須: `string` / `number` / `boolean` / `date` / `datetime`）、`label`、`format`、`align`（`left` / `center` / `right`）、`unit`。`date` は `YYYY-MM-DD`（暦日のまま表示。タイムゾーンでずらさない）、`datetime` は ISO 8601（オフセット付き）。`null` は欠損で、どの型でも使える。
+列（`columns[]`）: `key`（必須）、`type`（必須: `string` / `number` / `boolean` / `date` / `datetime`）、`label`、`format`、`align`（`left` / `center` / `right`）、`unit`、`sortable`（rc.2。既定 `true`。[並べ替えできない列](#並べ替えできない列sortable-false)）。`date` は `YYYY-MM-DD`（暦日のまま表示。タイムゾーンでずらさない）、`datetime` は ISO 8601（オフセット付き）。`null` は欠損で、どの型でも使える。
 
 `ref` の resolver:
 
@@ -275,6 +276,38 @@ const resolvers = {
 - `filters` は、取りにいくデータセットに結びついた、値のある有効なフィルタだけ（無ければ省略）。形は[フィルタ](#フィルタ)
 - `purpose` は `"screen"`（画面）・`"print"`（印刷）・`"export"`（CSV の書き出し）。**`"export"` は v0.2 で足された値**で、`never` の検査をする網羅的な `switch` は v0.2 でコンパイルできなくなる。既定の枝を置いて、知らない値は断る。断ったときは resolver の失敗と同じ代替表示になる
 - `signal` は並び替えやスクロールで不要になった取得の中断に使う
+
+#### カーソル方式（`cursorResolvers`）
+
+`paging: "cursor"` の `ref` は、`page` の代わりに `cursor`（前の応答の `nextCursor`。最初は無し）を受け取り、`{ rows, nextCursor, total? }` を返す。`nextCursor: null` が終わり。
+
+- 1 回の応答は、10,000 行まで何行でもよい（空でもよい）。`pageSize`（100）は目安で、Renderer が応答を 100 行のページに詰め直す。10,000 行を超えると失敗する。全件を一度に返すなら `paging: "none"` を使う
+- 空の応答が 100 回続くと失敗する。空のページが何度も続く API は、関数の中で読み飛ばす
+- 読むのは先頭から順。離れた行へ直接飛べるのは `resolvers` だけ。呼び出しは 1 つずつなので、遅い応答は後ろのページも遅らせる
+- 1 回の件数が少ないと、最初の表示までに何度も呼ぶ。API が許す最大の件数を使う
+- 全行の並べ替えと絞り込みは、API 側の対応（か `paging: "none"`）が要る。並べ替えや絞り込みを変えると、最初から読み直す
+- 読んでいる間にデータが変わると、行が重なったり抜けたりする。読み直した応答の行数が前と違い、その後ろも読んでいた場合は、そのページを失敗にする。再試行は先頭から全部を読み直し、表は 1 行目に戻る
+- cursor の期限が短い API では、手放したページを読み直せないことがある
+- 印刷の `print.maxRows` と CSV の 10,000 行に達したときは、続きがあるかを知るために、上限の先を 1 回以上呼ぶことがある。その呼び出し（空の応答が 100 回続いた場合を含む）だけが失敗したときは、集めた行を残し、ほかにも行があるかもしれない（件数は不明）ものとして扱う。失敗は 1 回通知し、CSV の結果は `truncated: true` になる
+- `total` は省略できる。無いときは、読んだ行数に 1 を足した数をスクロールの長さにし、省略の知らせに件数を出さない
+
+#### 全行を返す関数（`rowsResolvers`）
+
+`paging: "none"` の `ref` は、`rowsResolvers[sourceKey]` が全行を一度に返す。
+
+```ts
+const rowsResolvers = {
+  regions: async ({ signal }) => ({ rows: await listRegions({ signal }) }),
+};
+```
+
+- 渡るのは `sourceKey`・`signal`・`purpose`（`"screen"` / `"print"`）だけ。呼び出しはデータセットごとに 1 回。関数が無ければ `resolver_missing`（`resolvers` や `cursorResolvers` は使わない）
+- 並べ替えと絞り込みは Renderer が行う
+- `url` のデータセットを使えるところすべて（表・チャート・`repeat`・考察の数値の照合・CSV）で使える。呼ぶ時期、失敗と再試行、印刷、[大きさの上限](#大きさの上限limits)も `url` と同じ。CSV は読み込み済みの行を使い、呼び直さない
+- 列は文書の `columns` に従う
+- `options` を省いたフィルタを、このデータセットだけに結びつけると `filter_binding_invalid`
+- `getInitialQueries` の対象外（サーバーで行を持っているなら `inline` で渡す）。`allowedUrls` は当てない
+- `paging` が `page` か `cursor` の `ref` は、これまでどおりチャートで使えない
 
 ### 整形（`format`）
 
@@ -357,8 +390,8 @@ v0.7。チャートの `props` に書く。
 
 - フィルタどうしは AND。空の値（`""`・`[]`・`{}`・空白だけの search）は絞り込まない
 - 絞り込まれるのは `dataset` を持つブロック（chart・table・custom）。KPI と insight は絞り込まない
-- `options` を省くと、結びついた inline のデータセットの値から作る。`ref` や `url` だけに結びついた `select` / `multi_select` は選択肢が要る
-- inline と `url` のデータセットは Renderer が絞り込む。`ref` は resolver に `filters` を渡す
+- `options` を省くと、結びついた inline のデータセットの値から作る。`ref` や `url`（`paging: "none"` の `ref` を含む）だけに結びついた `select` / `multi_select` は選択肢が要る
+- inline・`url`・`paging: "none"` の `ref` は Renderer が絞り込む。`page` と `cursor` の `ref` は resolver に `filters` を渡す
 - 値の決まり方: 制御しない場合は、最初の描画で `defaultState.filters` ＞ `filter.defaultValue`。`state.filters` を渡す場合は `state.filters` が正本で、そこに無い id は値なし（`defaultValue` も使わない）。フィルタが制御されるのは `state.filters` を渡したときだけで、`state` だけを渡して `filters` が無い（または `filters: null` の）ときは制御されず、制御しない場合と同じく `defaultState.filters` ＞ `filter.defaultValue` になる。`onStateChange` と `getState()` は検査の後の値を返す
 - `state.filters` は URL などから来る信用できない値として検査される。文書に無い id（`filter_state_unknown`）や、type に合わない値・選択肢に無い値・正しくない日付・200 文字を超える search（`filter_state_invalid`）は捨てられ、診断として通知される
 - 印刷（`purpose: "print"`）も、検査の後の同じフィルタで絞り込む。かかっているフィルタは印刷の先頭に一覧で出る
@@ -446,10 +479,10 @@ type ResolvedCondition =
 - **説明**: `template` の `description` は、すべての複製の見出しの下に出る。まとまりの説明は repeat の `description` に書く
 - **`template` で使わない指定**: `title`・`when`・`dataset`（repeat の `dataset` を使う）・`visibility`、`layout`（`minHeight` はスライドの高さに使う）、`print`（`maxRows` は複製ごとの行数の上限に使う）。repeat 自身の `transform` は使わず、`transform_invalid` を出す
 - **合計と小計**: 複製は `totalRow` と小計を表示しない（合計はデータセット全体の値で、複製の行と合わないため）
-- **`ref` のデータセット**: `values` が必須で、`template` は `table` だけ、`by` は `boolean` の列にできない。複製ごとに resolver へ問い合わせる（[resolver に渡る `filters`](#resolver-に渡る-filters)）
-- **`url` のデータセット**: `values` を省くと、行が届くまでは `template` を 1 つ描く（読み込み中・エラーと再試行。CSV のボタンは出ない）
+- **`paging` が `page` か `cursor` の `ref`**: `values` が必須で、`template` は `table` だけ、`by` は `boolean` の列にできない。複製ごとに resolver へ問い合わせる（[resolver に渡る `filters`](#resolver-に渡る-filters)）
+- **`url` と `paging: "none"` の `ref`**: `values` を省くと、行が届くまでは `template` を 1 つ描く（読み込み中・エラーと再試行。CSV のボタンは出ない）
 - **描けない指定**: 無い列、型に合わない `values`、上の `ref` の条件に反する指定、使えない種類の `template` は `repeat_invalid` で、repeat を代替表示にする
-- **画面と印刷**: 画面は、見える範囲とその前後 1 行ほどの複製だけを描く（`IntersectionObserver` が無い環境ではすべて）。印刷とスライドはすべての複製を描く。複製が多いと、描画の完了が `readyTimeout` に近づくことがある。画面でまだ描いていない `ref` の複製は、Ctrl+P では行が読み込まれていない旨の表示になる（印刷ボタンか `target="print"` を使う）
+- **画面と印刷**: 画面は、見える範囲とその前後 1 行ほどの複製だけを描く（`IntersectionObserver` が無い環境ではすべて）。印刷とスライドはすべての複製を描く。複製が多いと、描画の完了が `readyTimeout` に近づくことがある。画面でまだ描いていない `page` と `cursor` の `ref` の複製は、Ctrl+P では行が読み込まれていない旨の表示になる（印刷ボタンか `target="print"` を使う）
 - **操作**: 並び順と凡例の表示は複製ごと（`state.repeat`）。`template` のチャートの `crossFilter` は、repeat 全体を選択元にする（同じ repeat の複製は、その値で絞り込まない）。チャートは動かさず（`animate` が false）、画面と印刷の高さは 200px
 
 ## 考察の数値の照合（`claims`）
@@ -477,7 +510,7 @@ const block = { id: "insight", type: "insight", props: { ...llmOutput, claims } 
 | `claim_mismatch` | 値が `tolerance` を超えて違う |
 | `claim_row_not_found` | `where` に当たる行が 1 行でない |
 | `claim_invalid` | データセットが使えない、`field` が数値の列でない、`where` の列が無い、そのセルに数値が無い |
-| `claim_unverifiable` | `ref` のデータセット（照合しない） |
+| `claim_unverifiable` | `paging` が `page` か `cursor` の `ref` のデータセット（照合しない） |
 
 - 厳格モードでは `claim_unverifiable` 以外がエラーになる。`claims` の形が不正なときは、寛容な検証では `claims` 全体を捨てる
 - `inline` のデータセットは、`safeParseDocument` が全行（フィルタと `transform` を掛ける前）と比べる
@@ -599,6 +632,7 @@ const initialData: InitialData = await Promise.all(
 );
 ```
 
+- 問い合わせを返すのは `paging: "page"`（既定）の `ref` だけ。`cursor` と `none` には返さない
 - `ref` の `repeat` は、複製ごとに 1 件の問い合わせになる（v0.6。`state.repeat` の並び順を使う）
 - **サーバーの resolver も、誰に何を見せるかを必ず判定する**。行は HTML に埋め込まれてブラウザに届く
 - 最初の画面は広い画面とみなす。狭い画面で出ないブロックの分も取りに行くことになり、使わなかった組は `initial_data_unused`（開発時だけ）になる
@@ -651,15 +685,15 @@ export function Report({ document }: { document: unknown }) {
 `<DistillRenderer csvExport />` のときだけ、表の上に書き出しのボタンが出る（既定は出ない）。文書の表の `props.csv: false` はその表だけ止める。文書だけで書き出しを有効にすることはできない。ボタンは画面だけで、印刷には出ない。
 
 - **inline のデータセット**: 使っている行をすべて書き出す。書き出しだけの上限は無い。[大きさの上限](#大きさの上限limits)で切った行は、画面と同じく含まない（ファイルに注記は入らない）
-- **`url` のデータセット**: 画面が読み込んだ行を書き出す（inline と同じ扱い。取り直さない）。読み込んでいなければ書き出しは失敗する
-- **`ref` のデータセット**: resolver を `purpose: "export"` で呼び、全ページを 0 ページ目から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。resolver の失敗の原因は `kind: "resolver"` で `onError` に届く。行を集めた後にファイルの組み立てや保存（ダウンロードの開始）が失敗したとき（例: sandbox 付きの iframe がダウンロードを止める）、行をそもそも頼めなかったとき（例: データセットに出せる行が無い）も、表は残り、画面には「失敗した」と出て、原因は `kind: "export"` で `onError` に届く（`blockId` は表のブロック。`kind: "render"` はブロックの描画の失敗だけ）。inline の表も同じ: ファイルの組み立てや保存が失敗したら、表は残り、画面には「失敗した」と出て（`onError` を渡していなくても出る。並べ替え・絞り込み・データが変わると消え、続けて失敗したらもう一度読み上げられる）、原因は `kind: "export"` で届く
+- **`url` と `paging: "none"` の `ref` のデータセット**: 画面が読み込んだ行を書き出す（inline と同じ扱い。取り直さない）。読み込んでいなければ書き出しは失敗する
+- **`paging` が `page` か `cursor` の `ref` のデータセット**: `resolvers`（`cursor` なら `cursorResolvers`）を `purpose: "export"` で呼び、先頭から 1 つずつ順に取る（並行しない）。上限は 10,000 行（印刷の `print.maxRows` とは別）。上限で切ったときは画面に知らせる。resolver が失敗したとき、中断したとき（`signal` の abort、表が画面から消えたとき）はファイルを作らない。resolver の失敗の原因は `kind: "resolver"` で `onError` に届く。行を集めた後にファイルの組み立てや保存（ダウンロードの開始）が失敗したとき（例: sandbox 付きの iframe がダウンロードを止める）、行をそもそも頼めなかったとき（例: データセットに出せる行が無い）も、表は残り、画面には「失敗した」と出て、原因は `kind: "export"` で `onError` に届く（`blockId` は表のブロック。`kind: "render"` はブロックの描画の失敗だけ）。inline の表も同じ: ファイルの組み立てや保存が失敗したら、表は残り、画面には「失敗した」と出て（`onError` を渡していなくても出る。並べ替え・絞り込み・データが変わると消え、続けて失敗したらもう一度読み上げられる）、原因は `kind: "export"` で届く
 - **中身**: 表示している列を、今の並び順とフィルタで書き出す。値は整形しない（日付は ISO、数値はそのまま、欠損と列の型に合わない値は空）。合計行は含めない。UTF-8（BOM 付き）、CRLF、RFC 4180 のクォート。ファイル名はブロックの `title`（無ければ `id`）＋ `.csv`
 - **数式の無効化**: 見出しとセルのどちらも、`=` `+` `-` `@`（全角・小字形を含む）、`−`（U+2212）、タブ・CR・LF のどれかで始まる文字列には、先頭に `'` を足す（数値には足さない）
 
 ### resolver を書く人へ
 
 - **認可の判断は開発者のもの**: `purpose` を見ない resolver は、書き出しに画面と同じデータを返す。`csvExport` を有効にすることは、その表のデータを全ページ書き出させてよいという判断になる。書き出しを記録・禁止したい resolver は `purpose === "export"` を見る
-- **ページの取り方**: `pageSize` は Renderer が決め、約束しない（どの `pageSize` にも応える）。`pageSize` より多い行を返したページは先頭の `pageSize` 行に切る。集めた行が `min(total, 10,000)` に達したら止める
+- **ページの取り方**（ここから 2 つは `resolvers`）: `pageSize` は Renderer が決め、約束しない（どの `pageSize` にも応える）。`pageSize` より多い行を返したページは先頭の `pageSize` 行に切る。集めた行が `min(total, 10,000)` に達したら止める
 - **行が足りないと失敗**: どのページも（最後のページを含む）、返った行が `min(pageSize, total − それまでに集めた行数, 10,000 − それまでに集めた行数)` より少ないと、書き出しは失敗してファイルを作らない。終わる前に空のページを返した場合も同じ。書き出し中に `total` が減ったら、新しい `total` で同じ規則を当てる
 - **書き出し中のデータの変化**: ページ番号で取るので、書き出し中にデータが変わると、行が重なったり抜けたりする
 
@@ -690,6 +724,14 @@ export function Report({ document }: { document: unknown }) {
 | スライド（画面と印刷） | 1 行と「…」のまま（1 枚に収まる行数を変えないため） |
 
 箱が開くのは、押した時点で実際に省略されている文字だけ。並べ替えや開閉のボタン、リンクを押したときは、それぞれの動きをする。
+
+### 並べ替えできない列（`sortable: false`）
+
+列に `sortable: false` を指定すると、見出しのボタンと、カード表示の並べ替えの選択肢を出さない（どの種類のデータセットでも使える）。
+
+- `state.sort`・`defaultSort`・`groupBy` は効く。そのため resolver には、そこから来る並び順が渡る（見出しを押して渡ることはない）
+- 実際にその列で並んでいるときは、矢印・`aria-sort`・カード表示の選択中の値が出る
+- `defaultSort` がこの列にあると、ほかの列で並べ替えた読み手は、画面からは既定の順に戻せない
 
 ## stack と section
 
@@ -722,6 +764,8 @@ v0.6 の機能（`repeat` ブロック、insight の `claims`）を使う文書�
 v0.7 の機能（配色プリセット `colorblind` / `grayscale`、チャートの `dataLabels` / `legend` / `grid`）を使う文書には、`"minRenderer": "0.7.0"` を書くことを勧める。0.6 の Renderer は、知らないプリセット名を捨てて既定の配色で描き、`dataLabels` / `legend` / `grid` は無視する。CLI は v0.7 の機能も見ない。
 
 v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minRenderer": "0.8.0"` を書くことを勧める。0.7 の Renderer は `emptyMessage` を無視して既定の文言を出す。CLI は v0.8 の機能も見ない。
+
+rc.2 の機能（`paging: "none"`、列の `sortable`）を使う文書には、`"minRenderer": "1.0.0"` を書くことを勧める。`1.0.0-rc.x` はこの指定を満たさないので、rc の間は書かない。
 
 ## スライド
 
@@ -776,7 +820,7 @@ v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minR
 
 印刷の規則:
 
-- フィルタがかかっているときは、印刷の先頭に、かかっているフィルタの一覧が出る。印刷ボタンと `target="print"` では、`ref` のデータセットを `purpose: "print"` で、画面と同じフィルタをかけて取り直す。Ctrl+P では resolver を呼び直さない。印刷されるのは、画面に読み込み済みの `ref` の行（先頭から切れ目なく続く分、`print.maxRows` まで）だけで、スクロールしていない分は含まれない
+- フィルタがかかっているときは、印刷の先頭に、かかっているフィルタの一覧が出る。印刷ボタンと `target="print"` では、`page` と `cursor` の `ref` のデータセットを `purpose: "print"` で、画面と同じフィルタをかけて取り直す。Ctrl+P では resolver を呼び直さない。印刷されるのは、画面に読み込み済みの `page` と `cursor` の `ref` の行（先頭から切れ目なく続く分、`print.maxRows` まで）だけで、スクロールしていない分は含まれない
 - トップレベルの section は、2 つ目以降のうち全幅の列にあるものが前で改ページする（`print.breakBefore` で変えられる）。入れ子の section は改ページせず流し込む
 - 見出しと、表・チャート・markdown・insight・KPI グリッドのタイトル（説明があれば説明も）を、ページの末尾に取り残さない（タイトルと説明は下のブロックと同じページに送る）。半分幅 2 つの組がページの境目にかかったら、組ごと次のページへ送る。続けて並んだ改ページは 1 つにまとめる
 - **横並びの `stack` の下の改ページ**: 横並びの `stack` の下にある `page_break`（`print.breakBefore: true` も同じ。深さは問わない）は、その位置では改ページせず、最も外側の横並びの `stack` の前の 1 つの改ページになる。行の中にも後にも改ページは入らない。行の末尾に `page_break` を置くと、その行が次のページへ移るだけで、行の後ろのブロックは移らない
@@ -813,7 +857,7 @@ v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minR
 - 正の整数でない値と、「最大」を超える値は無視して既定を使い、開発時に警告する
 - 既定より大きくすると、描画が遅くなり、ブラウザが止まることがある。canvas で描くアダプターなら `maxPointsPerChart` を上げてよい
 - 上限は 1 つずつの保護。300 個のチャートがすべて 10,000 点、のような組み合わせの速さは保証しない
-- `ref` のデータセットは 1 ページずつ取るので、行の上限は当てない
+- `paging` が `page` か `cursor` の `ref` のデータセットは 1 ページずつ取るので、行の上限は当てない。`paging: "none"` の行には、`url` と同じ上限を当てる
 - 条件（`when`・`transform.filter`・フィルタの既定値）の中の文字列が長すぎると、その条件をまとめて外す。`when` なら常に表示になる
 - フィルタや条件を捨てると、絞り込む前のデータが出る。見せてはいけない行を隠す目的でフィルタを使わない（[安全](#安全)）
 - `limits` で変えられない保護もある: 20,000 文字を超える markdown と、解析や表示が重くなりすぎる markdown（入れ子が 100 段を超える、1 行の先頭にリストや引用の印が 100 個を超えて続く、表のセルが 10,000 個を超えるなど）は、装飾なしの文字として全文を出す（`markdown_too_complex`）。同じブロック・データセット・フィルタの同じ診断は 100 件までで、残りは `diagnostics_truncated` にまとめる
@@ -854,7 +898,7 @@ v0.8 の機能（ブロックの `emptyMessage`）を使う文書には、`"minR
 8. **RTL のチャート**（`dir="rtl"`）: チャートの内部（軸・系列の並び・ツールチップ）は左から右のまま描く。Recharts が `dir="rtl"` で反転しないことを Chromium で確かめたため、チャートの描画領域に `dir="ltr"` を付けている。タイトル・凡例・注釈の一覧・テーブルは RTL に従う。二軸の第 2 軸は、RTL でも右に出る
 9. **`transform` と `totalRow` / `subtotals`**: `transform`（`filter` → `sort` → `limit` → `pick`）は表の行だけを変え、`totalRow` と `subtotals` の値は JSON のまま（再計算しない）。行を減らした表に合計を出すなら、文書の側で合わせる。M2 のフィルタ（`filters` と画面の絞り込み）を先に当て、そのあとに `transform` を当てる。`limit` はフィルタ後の上位 N 件で、CSV の書き出しは `transform` 後の行と `pick` した列を出す。画面・印刷・スナップショットで結果は同じ
 10. **`imageOrigins`**: `src` は、`data:image/(png|jpeg|webp|gif);base64,…` か `https://…` だけ書ける。SVG の data URI・http・相対パスは検証で弾かれ、そのブロックが代替表示になる（`block_invalid`）。https の URL は、origin が `imageOrigins` のどれかと一致するときだけ表示し、一致しないときは alt を枠の中に出して `image_src_blocked` を出す（data URI は `imageOrigins` と関係なく表示する）。`imageOrigins` の要素は `https://host` の形（パス・クエリ・ユーザー情報なし）で書く
-11. **カーソル型ページング**（`paging: "cursor"`）: 先頭から順に読み、`total` が無ければ件数は出さない。印刷（印刷ボタン・`target="print"`）は `nextCursor` が null になるか `print.maxRows` に達するまで読み、Ctrl+P は読み込み済みの行だけを印刷する。`nextCursor` が文字列でない・4,096 文字を超える場合は `cursor_invalid`、それまでに返したどれかと同じ値が返ったら（直前に限らない）`cursor_repeated` で止まる
+11. **カーソル型ページング**（`paging: "cursor"`）: 先頭から順に読み、`total` が無ければ省略の知らせに件数を出さない（[カーソル方式](#カーソル方式cursorresolvers)）。印刷（印刷ボタン・`target="print"`）は `nextCursor` が null になるか `print.maxRows` に達するまで読み、Ctrl+P は読み込み済みの行だけを印刷する。`nextCursor` が文字列でない・4,096 文字を超える場合は `cursor_invalid`、それまでに返したどれかと同じ値が返ったら（直前に限らない）`cursor_repeated` で止まる。応答の行数の制限、空の応答、途中でデータが変わったときは[カーソル方式](#カーソル方式cursorresolvers)
 12. **編集（`editable`）と IME**: 考察・コールアウトの編集フォームは、変換中の Esc と Ctrl+Enter を無視する。実際の日本語入力などでは確かめておらず、合成イベントのテストだけ。入力方式によっては、確定のキーが保存として扱われないか確認してほしい
 13. **チャートの範囲外の注釈・参照線**: 軸の `min` / `max` を指定したとき、範囲の外にある注釈・参照線は診断なしで描かない。どの x の値・系列にも合わない注釈は `chart_annotation_unmatched`
 14. **軸の片側だけの指定**: 軸の `min` と `max` の片方だけを指定すると、指定した側の端は指定した値のまま、もう片側はきりのよい値になる。目盛りは指定した値の内側のきりのよい値に付くので、指定した側の端の値は、きりのよい値でない限り目盛りの数字として出ない。端の数字が要るときは、きりのよい値を指定する
