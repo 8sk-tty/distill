@@ -1,0 +1,2342 @@
+{
+  "subpaths": [
+    ".",
+    "./package.json",
+    "./styles.css"
+  ],
+  "exports": [
+    "type ApplyBlockEditResult",
+    "type AxisOptions",
+    "type BlockClickEvent",
+    "type BlockComponentProps",
+    "type BlockDefinition",
+    "type BlockEdit",
+    "type BlockErrorSlotProps",
+    "type BlockHeaderSlotProps",
+    "type BlockStateSlotProps",
+    "type Cell",
+    "type ChartAdapter",
+    "type ChartAdapterProps",
+    "type ChartColor",
+    "type ChartMarks",
+    "type ChartOptions",
+    "type ChartSlice",
+    "type ChartStyle",
+    "type ChartThemeColors",
+    "type Column",
+    "type CursorResolver",
+    "type CursorResolverQuery",
+    "type CursorResolverResult",
+    "type DatasetState",
+    "type Diagnostic",
+    "type DistillDocument",
+    "type DistillErrorEvent",
+    "type DistillHandle",
+    "type DistillRendererProps",
+    "type DistillSlots",
+    "type DistillState",
+    "type DocumentTheme",
+    "type FilterState",
+    "type FilterValue",
+    "type Format",
+    "type Formatters",
+    "type InitialData",
+    "type InitialQuery",
+    "type InlineDatasetState",
+    "type Messages",
+    "type Mode",
+    "type PaletteColors",
+    "type PalettePreset",
+    "type PrintDatasetState",
+    "type PrintStatus",
+    "type ReadyInfo",
+    "type RefDatasetState",
+    "type ReferenceTone",
+    "type RendererDiagnostic",
+    "type RendererDiagnosticCode",
+    "type ResolvedCondition",
+    "type ResolvedField",
+    "type ResolvedFilter",
+    "type ResolvedSeries",
+    "type Resolver",
+    "type ResolverQuery",
+    "type ResolverResult",
+    "type ReviewStatus",
+    "type Row",
+    "type RowState",
+    "type SettleStatus",
+    "type SlotBlockInfo",
+    "type SortSpec",
+    "type Target",
+    "type Theme",
+    "type Tier",
+    "type UrlRequest",
+    "type UrlResult",
+    "type UseDistillPrint",
+    "value DistillRenderer",
+    "value PALETTE_PRESETS",
+    "value VERSION",
+    "value defineBlock",
+    "value rechartsAdapter",
+    "value useDistillPrint"
+  ],
+  "types": {
+    "ApplyBlockEditResult": {
+      "union": [
+        "{ok: false; reason: \"document_invalid\" | \"block_not_found\" | \"block_not_editable\" | \"edit_invalid\" | \"no_original\"}",
+        "{ok: true; document: unknown; changed: boolean; warnings: \"original_not_kept\"[]}"
+      ]
+    },
+    "AsTemplate": {
+      "union": [
+        "Omit<T, \"dataset\" | \"title\" | \"when\">"
+      ],
+      "generics": [
+        {
+          "name": "T"
+        }
+      ]
+    },
+    "AxisOptions": {
+      "members": {
+        "label": {
+          "optional": true,
+          "type": "string"
+        },
+        "min": {
+          "optional": true,
+          "type": "number"
+        },
+        "max": {
+          "optional": true,
+          "type": "number"
+        },
+        "format": {
+          "optional": true,
+          "type": "Format"
+        }
+      },
+      "bases": []
+    },
+    "BlockClickEvent": {
+      "union": [
+        "{kind: \"chart_mark\"; blockId: string; blockType: \"chart\"; row: Readonly<Row>; field: string; native: MouseEvent | KeyboardEvent | PointerEvent; repeat?: ReplicaOrigin}",
+        "{kind: \"kpi_item\"; blockId: string; blockType: \"kpi_grid\"; index: number; native: MouseEvent | KeyboardEvent | PointerEvent; repeat?: ReplicaOrigin}",
+        "{kind: \"table_row\"; blockId: string; blockType: \"table\"; row: Readonly<Row>; index: number; native: MouseEvent | KeyboardEvent | PointerEvent; repeat?: ReplicaOrigin}"
+      ]
+    },
+    "BlockComponentProps": {
+      "members": {
+        "block": {
+          "optional": false,
+          "type": "{id: string; type: string; title?: string; description?: string; dataset?: string; props: P}"
+        },
+        "data": {
+          "optional": true,
+          "type": "DatasetState"
+        },
+        "mode": {
+          "optional": false,
+          "type": "Mode"
+        },
+        "target": {
+          "optional": false,
+          "type": "Target"
+        },
+        "tier": {
+          "optional": false,
+          "type": "Tier"
+        },
+        "format": {
+          "optional": false,
+          "type": "Formatters"
+        },
+        "reportSettled": {
+          "optional": false,
+          "type": "(status: SettleStatus): void"
+        }
+      },
+      "bases": [],
+      "generics": [
+        {
+          "name": "P",
+          "default": "unknown"
+        }
+      ]
+    },
+    "BlockDefinition": {
+      "members": {
+        "name": {
+          "optional": false,
+          "type": "string",
+          "readonly": true
+        },
+        "props": {
+          "optional": false,
+          "type": "S",
+          "readonly": true
+        },
+        "component": {
+          "optional": false,
+          "type": "ComponentType<BlockComponentProps<z.output<S>>>"
+        },
+        "async": {
+          "optional": false,
+          "type": "boolean"
+        }
+      },
+      "bases": [
+        "SchemaBlockDefinition<S>"
+      ],
+      "generics": [
+        {
+          "name": "S",
+          "constraint": "z.ZodType",
+          "default": "z.ZodType"
+        }
+      ]
+    },
+    "BlockEdit": {
+      "union": [
+        "{op: \"edit\"; blockId: string; callout: {body: string}}",
+        "{op: \"edit\"; blockId: string; insight: {summary: string; highlights: string[]; concerns: string[]}}",
+        "{op: \"markReviewed\"; blockId: string}",
+        "{op: \"restoreOriginal\"; blockId: string}"
+      ]
+    },
+    "BlockErrorSlotProps": {
+      "members": {
+        "children": {
+          "optional": false,
+          "type": "ReactNode"
+        },
+        "retry": {
+          "optional": true,
+          "type": "() => void"
+        }
+      },
+      "bases": [
+        "SlotBlockInfo"
+      ]
+    },
+    "BlockHeaderSlotProps": {
+      "members": {
+        "headingLevel": {
+          "optional": false,
+          "type": "2 | 3 | 4 | 5 | 6"
+        },
+        "children": {
+          "optional": false,
+          "type": "ReactNode"
+        }
+      },
+      "bases": [
+        "SlotBlockInfo"
+      ]
+    },
+    "BlockInput": {
+      "union": [
+        "((StackBlock | SectionBlock) & {children: BlockInput[]})",
+        "CalloutBlock",
+        "ChartBlock",
+        "ContainerBlockInput",
+        "CustomBlock",
+        "DividerBlock",
+        "ImageBlock",
+        "InsightBlock",
+        "KpiGridBlock",
+        "MarkdownBlock",
+        "PageBreakBlock",
+        "RepeatBlock",
+        "TableBlock"
+      ]
+    },
+    "BlockStateSlotProps": {
+      "members": {
+        "children": {
+          "optional": false,
+          "type": "ReactNode"
+        }
+      },
+      "bases": [
+        "SlotBlockInfo"
+      ]
+    },
+    "CalloutBlock": {
+      "union": [
+        "NodeOutput<\"callout\">"
+      ]
+    },
+    "Cell": {
+      "inferred": true
+    },
+    "ChartAdapter": {
+      "members": {
+        "name": {
+          "optional": false,
+          "type": "string"
+        },
+        "supports": {
+          "optional": false,
+          "type": "(chartType: string): boolean"
+        },
+        "supportsOption": {
+          "optional": true,
+          "type": "(name: string, chartType: string): boolean"
+        },
+        "needsResolvedColor": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "component": {
+          "optional": false,
+          "type": "ComponentType<ChartAdapterProps>"
+        }
+      },
+      "bases": []
+    },
+    "ChartAdapterProps": {
+      "members": {
+        "blockId": {
+          "optional": false,
+          "type": "string"
+        },
+        "chartType": {
+          "optional": false,
+          "type": "string"
+        },
+        "x": {
+          "optional": false,
+          "type": "ResolvedField"
+        },
+        "series": {
+          "optional": false,
+          "type": "ResolvedSeries[]"
+        },
+        "extra": {
+          "optional": false,
+          "type": "Readonly<Record<string, ResolvedField>>"
+        },
+        "options": {
+          "optional": false,
+          "type": "Readonly<ChartOptions>"
+        },
+        "marks": {
+          "optional": false,
+          "type": "ChartMarks"
+        },
+        "slices": {
+          "optional": true,
+          "type": "readonly ChartSlice[]"
+        },
+        "colorCount": {
+          "optional": false,
+          "type": "number"
+        },
+        "themeColors": {
+          "optional": false,
+          "type": "ChartThemeColors"
+        },
+        "toneStyles": {
+          "optional": true,
+          "type": "Readonly<Record<\"increase\" | \"decrease\" | \"total\", ChartStyle>>"
+        },
+        "stacked": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "rows": {
+          "optional": false,
+          "type": "readonly Readonly<Row>[]"
+        },
+        "axisFormat": {
+          "optional": false,
+          "type": "Readonly<Partial<Record<\"primary\" | \"secondary\", Format>>>"
+        },
+        "formatNumber": {
+          "optional": false,
+          "type": "(value: number | null, format?: Format): string"
+        },
+        "width": {
+          "optional": false,
+          "type": "number"
+        },
+        "height": {
+          "optional": false,
+          "type": "number"
+        },
+        "mode": {
+          "optional": false,
+          "type": "Mode"
+        },
+        "target": {
+          "optional": false,
+          "type": "Target"
+        },
+        "tier": {
+          "optional": false,
+          "type": "Tier"
+        },
+        "animate": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "colorScheme": {
+          "optional": false,
+          "type": "\"light\" | \"dark\""
+        },
+        "selectedValue": {
+          "optional": true,
+          "type": "string"
+        },
+        "selectedValues": {
+          "optional": true,
+          "type": "readonly string[]"
+        },
+        "selectedField": {
+          "optional": true,
+          "type": "string"
+        },
+        "toggles": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "onMarkClick": {
+          "optional": true,
+          "type": "(datum: {row: Readonly<Row>; field: string; native?: MouseEvent | KeyboardEvent | PointerEvent}): void"
+        },
+        "onSettled": {
+          "optional": false,
+          "type": "(status: SettleStatus): void"
+        },
+        "labels": {
+          "optional": false,
+          "type": "{empty: string; noValue: string}"
+        }
+      },
+      "bases": []
+    },
+    "ChartBlock": {
+      "union": [
+        "NodeOutput<\"chart\">"
+      ]
+    },
+    "ChartColor": {
+      "members": {
+        "color": {
+          "optional": false,
+          "type": "string"
+        },
+        "resolvedColor": {
+          "optional": true,
+          "type": "string"
+        }
+      },
+      "bases": []
+    },
+    "ChartMarks": {
+      "members": {
+        "referenceLines": {
+          "optional": false,
+          "type": "readonly (ChartColor & {index: number; axis: \"x\" | \"primary\" | \"secondary\"; value: number | string; label?: string | undefined; tone: ReferenceTone})[]"
+        },
+        "annotations": {
+          "optional": false,
+          "type": "readonly {n: number; index: number; x: string | number; series?: string | undefined; y?: number | undefined; axis: \"primary\" | \"secondary\"; text: string}[]"
+        },
+        "anchorAxis": {
+          "optional": false,
+          "type": "\"primary\" | \"secondary\""
+        },
+        "numbered": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "unmatched": {
+          "optional": false,
+          "type": "readonly number[]"
+        }
+      },
+      "bases": []
+    },
+    "ChartOptions": {
+      "members": {
+        "series": {
+          "optional": true,
+          "type": "{field: string; type?: \"bar\" | \"line\" | \"area\"; axis?: \"primary\" | \"secondary\"}[]"
+        },
+        "axes": {
+          "optional": true,
+          "type": "{primary?: AxisOptions; secondary?: AxisOptions}"
+        },
+        "centerValue": {
+          "optional": true,
+          "type": "{value: number | null; label?: string; format?: Format}"
+        },
+        "dataLabels": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "legend": {
+          "optional": true,
+          "type": "\"auto\" | \"top\" | \"bottom\" | \"none\""
+        },
+        "grid": {
+          "optional": true,
+          "type": "\"horizontal\" | \"both\" | \"none\""
+        }
+      },
+      "bases": [
+        "Record<string, unknown>"
+      ]
+    },
+    "ChartSlice": {
+      "members": {
+        "key": {
+          "optional": false,
+          "type": "string"
+        },
+        "label": {
+          "optional": false,
+          "type": "string"
+        },
+        "value": {
+          "optional": false,
+          "type": "number"
+        },
+        "valueText": {
+          "optional": false,
+          "type": "string"
+        },
+        "percentText": {
+          "optional": true,
+          "type": "string | undefined"
+        },
+        "index": {
+          "optional": false,
+          "type": "number"
+        },
+        "rowIndex": {
+          "optional": false,
+          "type": "number"
+        },
+        "colorIndex": {
+          "optional": false,
+          "type": "number"
+        },
+        "style": {
+          "optional": false,
+          "type": "ChartStyle"
+        },
+        "hidden": {
+          "optional": false,
+          "type": "boolean"
+        }
+      },
+      "bases": [
+        "ChartColor"
+      ]
+    },
+    "ChartStyle": {
+      "members": {
+        "dash": {
+          "optional": true,
+          "type": "string"
+        },
+        "marker": {
+          "optional": true,
+          "type": "\"circle\" | \"square\" | \"triangle\" | \"diamond\" | \"cross\" | \"none\""
+        },
+        "patternId": {
+          "optional": true,
+          "type": "string"
+        }
+      },
+      "bases": []
+    },
+    "ChartThemeColors": {
+      "members": {
+        "fg": {
+          "optional": false,
+          "type": "ChartColor"
+        },
+        "bg": {
+          "optional": false,
+          "type": "ChartColor"
+        },
+        "mutedFg": {
+          "optional": false,
+          "type": "ChartColor"
+        },
+        "border": {
+          "optional": false,
+          "type": "ChartColor"
+        },
+        "card": {
+          "optional": false,
+          "type": "ChartColor"
+        },
+        "cardFg": {
+          "optional": false,
+          "type": "ChartColor"
+        },
+        "positive": {
+          "optional": false,
+          "type": "ChartColor"
+        },
+        "negative": {
+          "optional": false,
+          "type": "ChartColor"
+        }
+      },
+      "bases": []
+    },
+    "Column": {
+      "inferred": true
+    },
+    "ColumnType": {
+      "inferred": true
+    },
+    "ContainerBlockInput": {
+      "members": {
+        "children": {
+          "optional": false,
+          "type": "BlockInput[]"
+        }
+      },
+      "bases": [
+        "(GridBlock | SwitchBlock)"
+      ]
+    },
+    "CursorResolver": {
+      "union": [
+        "(query: CursorResolverQuery) => Promise<CursorResolverResult>"
+      ]
+    },
+    "CursorResolverQuery": {
+      "members": {
+        "sourceKey": {
+          "optional": false,
+          "type": "string"
+        },
+        "pageSize": {
+          "optional": false,
+          "type": "number"
+        },
+        "sort": {
+          "optional": true,
+          "type": "SortSpec[]"
+        },
+        "purpose": {
+          "optional": false,
+          "type": "\"screen\" | \"print\" | \"export\""
+        },
+        "filters": {
+          "optional": true,
+          "type": "ResolvedFilter[]"
+        },
+        "signal": {
+          "optional": false,
+          "type": "AbortSignal"
+        },
+        "cursor": {
+          "optional": true,
+          "type": "string"
+        }
+      },
+      "bases": []
+    },
+    "CursorResolverResult": {
+      "members": {
+        "rows": {
+          "optional": false,
+          "type": "Row[]"
+        },
+        "nextCursor": {
+          "optional": false,
+          "type": "string | null"
+        },
+        "total": {
+          "optional": true,
+          "type": "number"
+        }
+      },
+      "bases": []
+    },
+    "CustomBlock": {
+      "union": [
+        "NodeOutput<\"custom\">"
+      ]
+    },
+    "Dataset": {
+      "inferred": true
+    },
+    "DatasetState": {
+      "union": [
+        "InlineDatasetState",
+        "PrintDatasetState",
+        "RefDatasetState"
+      ]
+    },
+    "Diagnostic": {
+      "members": {
+        "code": {
+          "optional": false,
+          "type": "DiagnosticCode"
+        },
+        "severity": {
+          "optional": false,
+          "type": "DiagnosticSeverity"
+        },
+        "category": {
+          "optional": false,
+          "type": "DiagnosticCategory"
+        },
+        "path": {
+          "optional": false,
+          "type": "DiagnosticPath"
+        },
+        "message": {
+          "optional": false,
+          "type": "string"
+        },
+        "blockId": {
+          "optional": true,
+          "type": "string"
+        }
+      },
+      "bases": []
+    },
+    "DiagnosticCategory": {
+      "union": [
+        "\"semantic\"",
+        "\"structural\""
+      ]
+    },
+    "DiagnosticCode": {
+      "union": [
+        "\"block_envelope_invalid\"",
+        "\"block_invalid\"",
+        "\"blocks_limit_exceeded\"",
+        "\"chart_option_ignored\"",
+        "\"chart_props_invalid\"",
+        "\"chart_ref_dataset\"",
+        "\"charts_limit_exceeded\"",
+        "\"claim_invalid\"",
+        "\"claim_mismatch\"",
+        "\"claim_row_not_found\"",
+        "\"claim_unverifiable\"",
+        "\"claims_limit_exceeded\"",
+        "\"column_not_found\"",
+        "\"conditional_format_invalid\"",
+        "\"cross_filter_invalid\"",
+        "\"dataset_columns_truncated\"",
+        "\"dataset_invalid\"",
+        "\"dataset_missing\"",
+        "\"dataset_rows_truncated\"",
+        "\"dataset_unusable\"",
+        "\"diagnostics_truncated\"",
+        "\"document_not_object\"",
+        "\"duplicate_id\"",
+        "\"field_dropped\"",
+        "\"filter_binding_invalid\"",
+        "\"filter_default_invalid\"",
+        "\"filter_duplicate_id\"",
+        "\"filter_id_reserved\"",
+        "\"filter_invalid\"",
+        "\"filter_options_limit_exceeded\"",
+        "\"filters_limit_exceeded\"",
+        "\"format_combination\"",
+        "\"insight_ref_not_found\"",
+        "\"locale_invalid\"",
+        "\"period_invalid\"",
+        "\"renderer_too_old\"",
+        "\"repeat_invalid\"",
+        "\"repeat_limit_exceeded\"",
+        "\"root_invalid\"",
+        "\"root_not_container\"",
+        "\"sparkline_invalid\"",
+        "\"string_too_long\"",
+        "\"switch_default_not_found\"",
+        "\"table_reference_removed\"",
+        "\"timezone_invalid\"",
+        "\"transform_invalid\"",
+        "\"unknown_block_type\"",
+        "\"unknown_custom_block\"",
+        "\"unknown_dataset_type\"",
+        "\"unknown_key\"",
+        "\"unknown_value\"",
+        "\"unsupported_version\"",
+        "\"value_too_deep\"",
+        "\"when_invalid\""
+      ]
+    },
+    "DiagnosticPath": {
+      "union": [
+        "(string | number)[]"
+      ]
+    },
+    "DiagnosticSeverity": {
+      "union": [
+        "\"error\"",
+        "\"warning\""
+      ]
+    },
+    "DistillDocument": {
+      "members": {
+        "$schema": {
+          "optional": true,
+          "type": "string"
+        },
+        "version": {
+          "optional": false,
+          "type": "\"1\""
+        },
+        "minRenderer": {
+          "optional": true,
+          "type": "string"
+        },
+        "meta": {
+          "optional": false,
+          "type": "Meta"
+        },
+        "datasets": {
+          "optional": true,
+          "type": "Record<string, Dataset>"
+        },
+        "filters": {
+          "optional": true,
+          "type": "Filter[]"
+        },
+        "report": {
+          "optional": true,
+          "type": "ReportOptions"
+        },
+        "theme": {
+          "optional": true,
+          "type": "DocumentTheme"
+        },
+        "root": {
+          "optional": false,
+          "type": "ContainerBlockInput"
+        }
+      },
+      "bases": []
+    },
+    "DistillErrorEvent": {
+      "union": [
+        "{kind: \"diagnostics\"; diagnostics: (Diagnostic | RendererDiagnostic)[]}",
+        "{kind: \"export\"; blockId: string; error: unknown}",
+        "{kind: \"fatal\"; diagnostics: Diagnostic[]}",
+        "{kind: \"render\"; blockId: string; error: unknown}",
+        "{kind: \"resolver\"; blockId: string; sourceKey: string; error: unknown}"
+      ]
+    },
+    "DistillHandle": {
+      "members": {
+        "print": {
+          "optional": false,
+          "type": "(): Promise<void>"
+        },
+        "getState": {
+          "optional": false,
+          "type": "(): DistillState"
+        },
+        "startPresenting": {
+          "optional": false,
+          "type": "(): Promise<void>"
+        },
+        "stopPresenting": {
+          "optional": false,
+          "type": "(): void"
+        },
+        "goToSlide": {
+          "optional": false,
+          "type": "(index: number): void"
+        }
+      },
+      "bases": []
+    },
+    "DistillLimits": {
+      "members": {
+        "maxDepth": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxBlocks": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxRowsPerDataset": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxColumnsPerDataset": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxCellsPerDataset": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxStringLength": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxFilters": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxOptionsPerFilter": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxRepeatInstances": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxClaimsPerInsight": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxCharts": {
+          "optional": false,
+          "type": "number"
+        },
+        "maxPointsPerChart": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "bases": []
+    },
+    "DistillRendererProps": {
+      "members": {
+        "document": {
+          "optional": false,
+          "type": "unknown"
+        },
+        "mode": {
+          "optional": true,
+          "type": "Mode"
+        },
+        "target": {
+          "optional": true,
+          "type": "Target"
+        },
+        "theme": {
+          "optional": true,
+          "type": "Theme"
+        },
+        "resolvers": {
+          "optional": true,
+          "type": "Record<string, Resolver>"
+        },
+        "blocks": {
+          "optional": true,
+          "type": "readonly BlockDefinition[]"
+        },
+        "locale": {
+          "optional": true,
+          "type": "string"
+        },
+        "onReady": {
+          "optional": true,
+          "type": "(info: ReadyInfo): void"
+        },
+        "onError": {
+          "optional": true,
+          "type": "(event: DistillErrorEvent): void"
+        },
+        "state": {
+          "optional": true,
+          "type": "DistillState"
+        },
+        "defaultState": {
+          "optional": true,
+          "type": "Partial<DistillState>"
+        },
+        "onStateChange": {
+          "optional": true,
+          "type": "(state: DistillState): void"
+        },
+        "readyTimeout": {
+          "optional": true,
+          "type": "number"
+        },
+        "scrollElement": {
+          "optional": true,
+          "type": "HTMLElement | null"
+        },
+        "className": {
+          "optional": true,
+          "type": "string"
+        },
+        "csvExport": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "palette": {
+          "optional": true,
+          "type": "PalettePreset | readonly string[]"
+        },
+        "printPalette": {
+          "optional": true,
+          "type": "PalettePreset | readonly string[]"
+        },
+        "colorScheme": {
+          "optional": true,
+          "type": "\"light\" | \"dark\" | \"auto\""
+        },
+        "allowDocumentTheme": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "messages": {
+          "optional": true,
+          "type": "Partial<Messages>"
+        },
+        "density": {
+          "optional": true,
+          "type": "\"comfortable\" | \"compact\""
+        },
+        "dir": {
+          "optional": true,
+          "type": "\"ltr\" | \"rtl\" | \"auto\""
+        },
+        "imageOrigins": {
+          "optional": true,
+          "type": "readonly string[]"
+        },
+        "cursorResolvers": {
+          "optional": true,
+          "type": "Record<string, CursorResolver>"
+        },
+        "editable": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "onBlockEdit": {
+          "optional": true,
+          "type": "(edit: BlockEdit) => void | Promise<void>"
+        },
+        "reviewBadge": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "showClaimWarnings": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "chartAdapters": {
+          "optional": true,
+          "type": "readonly ChartAdapter[]"
+        },
+        "pagePreview": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "onPresentingChange": {
+          "optional": true,
+          "type": "(presenting: boolean) => void"
+        },
+        "slots": {
+          "optional": true,
+          "type": "DistillSlots"
+        },
+        "onBlockClick": {
+          "optional": true,
+          "type": "(event: BlockClickEvent) => void"
+        },
+        "initialData": {
+          "optional": true,
+          "type": "InitialData"
+        },
+        "urlHandler": {
+          "optional": true,
+          "type": "(request: UrlRequest) => Promise<UrlResult>"
+        },
+        "allowedUrls": {
+          "optional": true,
+          "type": "readonly string[]"
+        },
+        "limits": {
+          "optional": true,
+          "type": "Partial<DistillLimits>"
+        }
+      },
+      "bases": []
+    },
+    "DistillSlots": {
+      "members": {
+        "blockHeader": {
+          "optional": true,
+          "type": "ComponentType<BlockHeaderSlotProps>"
+        },
+        "blockLoading": {
+          "optional": true,
+          "type": "ComponentType<BlockStateSlotProps>"
+        },
+        "blockEmpty": {
+          "optional": true,
+          "type": "ComponentType<BlockStateSlotProps>"
+        },
+        "blockError": {
+          "optional": true,
+          "type": "ComponentType<BlockErrorSlotProps>"
+        }
+      },
+      "bases": []
+    },
+    "DistillState": {
+      "members": {
+        "slide": {
+          "optional": true,
+          "type": "number"
+        },
+        "switch": {
+          "optional": false,
+          "type": "Record<string, string>"
+        },
+        "sort": {
+          "optional": false,
+          "type": "Record<string, SortSpec[]>"
+        },
+        "filters": {
+          "optional": true,
+          "type": "FilterState"
+        },
+        "hiddenSeries": {
+          "optional": true,
+          "type": "Record<string, string[]>"
+        },
+        "repeat": {
+          "optional": true,
+          "type": "Record<string, Record<string, {sort?: SortSpec[]; hiddenSeries?: string[]}>>"
+        },
+        "openSections": {
+          "optional": true,
+          "type": "Record<string, boolean>"
+        }
+      },
+      "bases": []
+    },
+    "DividerBlock": {
+      "union": [
+        "NodeOutput<\"divider\">"
+      ]
+    },
+    "DocumentTheme": {
+      "inferred": true
+    },
+    "Filter": {
+      "inferred": true
+    },
+    "FilterState": {
+      "union": [
+        "Record<string, FilterValue>"
+      ]
+    },
+    "FilterValue": {
+      "inferred": true
+    },
+    "Format": {
+      "inferred": true
+    },
+    "Formatters": {
+      "members": {
+        "locale": {
+          "optional": false,
+          "type": "string"
+        },
+        "timeZone": {
+          "optional": false,
+          "type": "string"
+        },
+        "number": {
+          "optional": false,
+          "type": "(value: number | null, format?: Format): string"
+        },
+        "date": {
+          "optional": false,
+          "type": "(value: string, format?: Format): string"
+        },
+        "datetime": {
+          "optional": false,
+          "type": "(value: string, format?: Format): string"
+        },
+        "cell": {
+          "optional": false,
+          "type": "(value: unknown, column: Column): string"
+        }
+      },
+      "bases": []
+    },
+    "GridBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"grid\">>"
+      ]
+    },
+    "ImageBlock": {
+      "union": [
+        "NodeOutput<\"image\">"
+      ]
+    },
+    "InitialData": {
+      "members": {
+        "query": {
+          "optional": false,
+          "type": "InitialQuery"
+        },
+        "result": {
+          "optional": false,
+          "type": "ResolverResult"
+        }
+      },
+      "bases": [],
+      "array": true
+    },
+    "InitialQuery": {
+      "members": {
+        "datasetKey": {
+          "optional": false,
+          "type": "string"
+        },
+        "sourceKey": {
+          "optional": false,
+          "type": "string"
+        },
+        "page": {
+          "optional": false,
+          "type": "number"
+        },
+        "pageSize": {
+          "optional": false,
+          "type": "number"
+        },
+        "sort": {
+          "optional": true,
+          "type": "SortSpec[]"
+        },
+        "filters": {
+          "optional": true,
+          "type": "ResolvedFilter[]"
+        },
+        "purpose": {
+          "optional": false,
+          "type": "\"screen\""
+        }
+      },
+      "bases": []
+    },
+    "InlineDatasetState": {
+      "members": {
+        "kind": {
+          "optional": false,
+          "type": "\"inline\""
+        },
+        "status": {
+          "optional": false,
+          "type": "\"ready\" | \"empty\""
+        },
+        "columns": {
+          "optional": false,
+          "type": "Column[]"
+        },
+        "rows": {
+          "optional": false,
+          "type": "readonly Row[]"
+        },
+        "total": {
+          "optional": false,
+          "type": "number"
+        },
+        "sort": {
+          "optional": false,
+          "type": "SortSpec[]"
+        },
+        "setSort": {
+          "optional": false,
+          "type": "(sort: SortSpec[]): void"
+        }
+      },
+      "bases": []
+    },
+    "InsightBlock": {
+      "union": [
+        "NodeOutput<\"insight\">"
+      ]
+    },
+    "KpiGridBlock": {
+      "union": [
+        "NodeOutput<\"kpi_grid\">"
+      ]
+    },
+    "MarkdownBlock": {
+      "union": [
+        "NodeOutput<\"markdown\">"
+      ]
+    },
+    "Meta": {
+      "inferred": true
+    },
+    "Mode": {
+      "union": [
+        "\"dashboard\"",
+        "\"report\"",
+        "\"slides\""
+      ]
+    },
+    "NodeOutput": {
+      "inferred": true,
+      "generics": [
+        {
+          "name": "K",
+          "constraint": "BlockType"
+        }
+      ]
+    },
+    "PageBreakBlock": {
+      "union": [
+        "NodeOutput<\"page_break\">"
+      ]
+    },
+    "PaletteColors": {
+      "members": {
+        "light": {
+          "optional": false,
+          "type": "readonly string[]",
+          "readonly": true
+        },
+        "dark": {
+          "optional": false,
+          "type": "readonly string[]",
+          "readonly": true
+        }
+      },
+      "bases": []
+    },
+    "PalettePreset": {
+      "union": [
+        "\"colorblind\"",
+        "\"default\"",
+        "\"grayscale\""
+      ]
+    },
+    "PrintDatasetState": {
+      "members": {
+        "kind": {
+          "optional": false,
+          "type": "\"print\""
+        },
+        "status": {
+          "optional": false,
+          "type": "\"loading\" | \"ready\" | \"empty\" | \"error\""
+        },
+        "columns": {
+          "optional": false,
+          "type": "Column[]"
+        },
+        "rows": {
+          "optional": false,
+          "type": "readonly Row[]"
+        },
+        "total": {
+          "optional": false,
+          "type": "number"
+        },
+        "omitted": {
+          "optional": false,
+          "type": "number"
+        },
+        "complete": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "error": {
+          "optional": true,
+          "type": "unknown"
+        },
+        "retry": {
+          "optional": true,
+          "type": "() => void"
+        }
+      },
+      "bases": []
+    },
+    "PrintStatus": {
+      "union": [
+        "\"idle\"",
+        "\"preparing\"",
+        "\"printing\""
+      ]
+    },
+    "ReadyInfo": {
+      "members": {
+        "errors": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "bases": []
+    },
+    "RefDatasetState": {
+      "members": {
+        "kind": {
+          "optional": false,
+          "type": "\"ref\""
+        },
+        "status": {
+          "optional": false,
+          "type": "\"loading\" | \"ready\" | \"empty\" | \"error\""
+        },
+        "columns": {
+          "optional": false,
+          "type": "Column[]"
+        },
+        "total": {
+          "optional": false,
+          "type": "number | undefined"
+        },
+        "sort": {
+          "optional": false,
+          "type": "SortSpec[]"
+        },
+        "setSort": {
+          "optional": false,
+          "type": "(sort: SortSpec[]): void"
+        },
+        "getRow": {
+          "optional": false,
+          "type": "(index: number): RowState"
+        },
+        "ensureRange": {
+          "optional": false,
+          "type": "(start: number, end: number): void"
+        },
+        "error": {
+          "optional": true,
+          "type": "unknown"
+        },
+        "retry": {
+          "optional": false,
+          "type": "(): void"
+        }
+      },
+      "bases": []
+    },
+    "ReferenceTone": {
+      "union": [
+        "\"negative\"",
+        "\"neutral\"",
+        "\"positive\"",
+        "\"warning\""
+      ]
+    },
+    "RendererDiagnostic": {
+      "members": {
+        "code": {
+          "optional": false,
+          "type": "RendererDiagnosticCode"
+        }
+      },
+      "bases": [
+        "Omit<Diagnostic, \"code\">"
+      ]
+    },
+    "RendererDiagnosticCode": {
+      "union": [
+        "\"cell_type_mismatch\"",
+        "\"chart_adapter_error\"",
+        "\"chart_annotation_unmatched\"",
+        "\"chart_option_unsupported\"",
+        "\"chart_points_limit_exceeded\"",
+        "\"chart_value_skipped\"",
+        "\"claim_invalid\"",
+        "\"claim_mismatch\"",
+        "\"claim_row_not_found\"",
+        "\"claim_unverifiable\"",
+        "\"cursor_invalid\"",
+        "\"cursor_repeated\"",
+        "\"dataset_rows_truncated\"",
+        "\"edit_handler_missing\"",
+        "\"filter_state_invalid\"",
+        "\"filter_state_unknown\"",
+        "\"filters_ignored\"",
+        "\"image_load_failed\"",
+        "\"image_src_blocked\"",
+        "\"initial_data_unused\"",
+        "\"kpi_comparisons_truncated\"",
+        "\"markdown_too_complex\"",
+        "\"message_invalid\"",
+        "\"palette_invalid\"",
+        "\"ready_timeout\"",
+        "\"repeat_truncated\"",
+        "\"resolver_missing\"",
+        "\"section_state_invalid\"",
+        "\"series_state_invalid\"",
+        "\"slide_block_overflow\"",
+        "\"slide_template_ignored\"",
+        "\"slot_error\"",
+        "\"string_too_long\"",
+        "\"table_group_ref_limited\"",
+        "\"table_subtotal_unmatched\"",
+        "\"unsupported_block\"",
+        "\"unsupported_chart_type\"",
+        "\"unsupported_control\"",
+        "\"unsupported_dataset\"",
+        "\"unsupported_mode\"",
+        "\"url_handler_missing\"",
+        "\"url_not_allowed\""
+      ]
+    },
+    "RepeatBlock": {
+      "members": {
+        "props": {
+          "optional": false,
+          "type": "Omit<RepeatNode[\"props\"], \"template\"> & {template: RepeatTemplate}"
+        }
+      },
+      "bases": [
+        "Omit<RepeatNode, \"props\">"
+      ]
+    },
+    "RepeatNode": {
+      "union": [
+        "NodeOutput<\"repeat\">"
+      ]
+    },
+    "RepeatTemplate": {
+      "union": [
+        "AsTemplate<ChartBlock>",
+        "AsTemplate<CustomBlock>",
+        "AsTemplate<TableBlock>"
+      ]
+    },
+    "ReplicaOrigin": {
+      "members": {
+        "index": {
+          "optional": false,
+          "type": "number"
+        },
+        "value": {
+          "optional": false,
+          "type": "string | number | boolean"
+        }
+      },
+      "bases": []
+    },
+    "ReportOptions": {
+      "inferred": true
+    },
+    "ResolvedCondition": {
+      "union": [
+        "{field: string; op: \"contains\"; value: string}",
+        "{field: string; op: \"eq\"; value: string | number}",
+        "{field: string; op: \"in\"; value: (string | number)[]}",
+        "{field: string; op: \"range\"; value: {gte?: string; lt?: string}}"
+      ]
+    },
+    "ResolvedField": {
+      "members": {
+        "key": {
+          "optional": false,
+          "type": "string"
+        },
+        "label": {
+          "optional": false,
+          "type": "string"
+        },
+        "type": {
+          "optional": false,
+          "type": "ColumnType | undefined"
+        },
+        "format": {
+          "optional": false,
+          "type": "(value: Cell) => string"
+        },
+        "formatSpec": {
+          "optional": true,
+          "type": "Format"
+        }
+      },
+      "bases": []
+    },
+    "ResolvedFilter": {
+      "members": {
+        "id": {
+          "optional": false,
+          "type": "string"
+        },
+        "type": {
+          "optional": false,
+          "type": "Filter[\"type\"]"
+        },
+        "conditions": {
+          "optional": false,
+          "type": "ResolvedCondition[]"
+        }
+      },
+      "bases": []
+    },
+    "ResolvedSeries": {
+      "members": {
+        "hidden": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "style": {
+          "optional": false,
+          "type": "ChartStyle"
+        }
+      },
+      "bases": [
+        "ResolvedField",
+        "ChartColor"
+      ]
+    },
+    "Resolver": {
+      "union": [
+        "(query: ResolverQuery) => Promise<ResolverResult>"
+      ]
+    },
+    "ResolverQuery": {
+      "members": {
+        "sourceKey": {
+          "optional": false,
+          "type": "string"
+        },
+        "page": {
+          "optional": false,
+          "type": "number"
+        },
+        "pageSize": {
+          "optional": false,
+          "type": "number"
+        },
+        "sort": {
+          "optional": true,
+          "type": "SortSpec[]"
+        },
+        "purpose": {
+          "optional": false,
+          "type": "\"screen\" | \"print\" | \"export\""
+        },
+        "filters": {
+          "optional": true,
+          "type": "ResolvedFilter[]"
+        },
+        "signal": {
+          "optional": false,
+          "type": "AbortSignal"
+        }
+      },
+      "bases": []
+    },
+    "ResolverResult": {
+      "members": {
+        "rows": {
+          "optional": false,
+          "type": "Row[]"
+        },
+        "total": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "bases": []
+    },
+    "ReviewStatus": {
+      "inferred": true
+    },
+    "Row": {
+      "inferred": true
+    },
+    "RowState": {
+      "union": [
+        "{state: \"failed\"; error: unknown}",
+        "{state: \"loaded\"; row: Row}",
+        "{state: \"pending\"}"
+      ]
+    },
+    "SchemaBlockDefinition": {
+      "members": {
+        "name": {
+          "optional": false,
+          "type": "string",
+          "readonly": true
+        },
+        "props": {
+          "optional": false,
+          "type": "P",
+          "readonly": true
+        }
+      },
+      "bases": [],
+      "generics": [
+        {
+          "name": "P",
+          "constraint": "z.ZodType",
+          "default": "z.ZodType"
+        }
+      ]
+    },
+    "SectionBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"section\">>"
+      ]
+    },
+    "SettleStatus": {
+      "union": [
+        "\"empty\"",
+        "\"error\"",
+        "\"success\""
+      ]
+    },
+    "SlotBlockInfo": {
+      "members": {
+        "id": {
+          "optional": false,
+          "type": "string"
+        },
+        "type": {
+          "optional": false,
+          "type": "string"
+        },
+        "title": {
+          "optional": true,
+          "type": "string"
+        },
+        "description": {
+          "optional": true,
+          "type": "string"
+        },
+        "mode": {
+          "optional": false,
+          "type": "Mode"
+        },
+        "target": {
+          "optional": false,
+          "type": "Target"
+        },
+        "tier": {
+          "optional": false,
+          "type": "Tier"
+        }
+      },
+      "bases": []
+    },
+    "SortSpec": {
+      "members": {
+        "field": {
+          "optional": false,
+          "type": "string"
+        },
+        "dir": {
+          "optional": false,
+          "type": "\"asc\" | \"desc\""
+        }
+      },
+      "bases": []
+    },
+    "StackBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"stack\">>"
+      ]
+    },
+    "SwitchBlock": {
+      "union": [
+        "WithoutChildren<NodeOutput<\"switch\">>"
+      ]
+    },
+    "TableBlock": {
+      "union": [
+        "NodeOutput<\"table\">"
+      ]
+    },
+    "Target": {
+      "union": [
+        "\"print\"",
+        "\"screen\""
+      ]
+    },
+    "Theme": {
+      "union": [
+        "\"default\"",
+        "\"shadcn\""
+      ]
+    },
+    "Tier": {
+      "union": [
+        "\"medium\"",
+        "\"narrow\"",
+        "\"print\"",
+        "\"wide\""
+      ]
+    },
+    "UrlRequest": {
+      "members": {
+        "url": {
+          "optional": false,
+          "type": "string"
+        },
+        "format": {
+          "optional": false,
+          "type": "\"json\" | \"csv\""
+        },
+        "datasetKey": {
+          "optional": false,
+          "type": "string"
+        },
+        "purpose": {
+          "optional": false,
+          "type": "\"screen\" | \"print\""
+        },
+        "signal": {
+          "optional": false,
+          "type": "AbortSignal"
+        }
+      },
+      "bases": []
+    },
+    "UrlResult": {
+      "members": {
+        "rows": {
+          "optional": false,
+          "type": "Row[]"
+        }
+      },
+      "bases": []
+    },
+    "UseDistillPrint": {
+      "members": {
+        "print": {
+          "optional": false,
+          "type": "(): Promise<void>"
+        },
+        "status": {
+          "optional": false,
+          "type": "PrintStatus"
+        }
+      },
+      "bases": []
+    },
+    "WithoutChildren": {
+      "union": [
+        "Omit<T, \"children\">"
+      ],
+      "generics": [
+        {
+          "name": "T"
+        }
+      ]
+    },
+    "value DistillRenderer": {
+      "union": [
+        "import(\"react\").ForwardRefExoticComponent<DistillRendererProps & import(\"react\").RefAttributes<DistillHandle>>"
+      ]
+    },
+    "value PALETTE_PRESETS": {
+      "union": [
+        "Readonly<Record<PalettePreset, PaletteColors>>"
+      ]
+    },
+    "value PALETTE_PRESET_NAMES": {
+      "union": [
+        "\"colorblind\"",
+        "\"default\"",
+        "\"grayscale\""
+      ],
+      "readonly": true
+    },
+    "value VERSION": {
+      "union": [
+        "string"
+      ]
+    },
+    "value defineBlock": {
+      "signatures": [
+        {
+          "generics": [
+            {
+              "name": "S",
+              "constraint": "z.ZodType"
+            }
+          ],
+          "args": [
+            {
+              "optional": false,
+              "type": "{name: string; props: S; component: ComponentType<BlockComponentProps<z.output<S>>>; async?: boolean}"
+            }
+          ],
+          "returns": "BlockDefinition<S>"
+        }
+      ]
+    },
+    "value rechartsAdapter": {
+      "union": [
+        "ChartAdapter"
+      ]
+    },
+    "value useDistillPrint": {
+      "signatures": [
+        {
+          "generics": [],
+          "args": [
+            {
+              "optional": false,
+              "type": "RefObject<DistillHandle | null>"
+            }
+          ],
+          "returns": "UseDistillPrint"
+        }
+      ]
+    }
+  },
+  "rendererCodes": [
+    "cell_type_mismatch",
+    "chart_adapter_error",
+    "chart_annotation_unmatched",
+    "chart_option_unsupported",
+    "chart_points_limit_exceeded",
+    "chart_value_skipped",
+    "claim_invalid",
+    "claim_mismatch",
+    "claim_row_not_found",
+    "claim_unverifiable",
+    "cursor_invalid",
+    "cursor_repeated",
+    "dataset_rows_truncated",
+    "edit_handler_missing",
+    "filter_state_invalid",
+    "filter_state_unknown",
+    "filters_ignored",
+    "image_load_failed",
+    "image_src_blocked",
+    "initial_data_unused",
+    "kpi_comparisons_truncated",
+    "markdown_too_complex",
+    "message_invalid",
+    "palette_invalid",
+    "ready_timeout",
+    "repeat_truncated",
+    "resolver_missing",
+    "section_state_invalid",
+    "series_state_invalid",
+    "slide_block_overflow",
+    "slide_template_ignored",
+    "slot_error",
+    "string_too_long",
+    "table_group_ref_limited",
+    "table_subtotal_unmatched",
+    "unsupported_block",
+    "unsupported_chart_type",
+    "unsupported_control",
+    "unsupported_dataset",
+    "unsupported_mode",
+    "url_handler_missing",
+    "url_not_allowed"
+  ],
+  "messageKeys": [
+    "allSeriesHidden",
+    "annotationsLabel",
+    "blocksTruncated",
+    "bodyLabel",
+    "cancel",
+    "cardDetail",
+    "centerValueLabel",
+    "charsOver",
+    "charsRemaining",
+    "chartAltNoTitle",
+    "chartAltSeriesSeparator",
+    "chartAltWithTitle",
+    "chartLimit",
+    "chartPrintNotLoaded",
+    "chartTooManyPoints",
+    "chartTypeArea",
+    "chartTypeBar",
+    "chartTypeDonut",
+    "chartTypeFunnel",
+    "chartTypeHeatmap",
+    "chartTypeLine",
+    "chartTypePie",
+    "chartTypeScatter",
+    "chartTypeWaterfall",
+    "claimDetail",
+    "claimWarning",
+    "collapseRow",
+    "concernsLabel",
+    "conditionDateFrom",
+    "conditionDateRange",
+    "conditionDateTo",
+    "conditionItem",
+    "conditionSearch",
+    "conditionSeparator",
+    "conditionValueSeparator",
+    "conditionsLabel",
+    "continueEditing",
+    "continuedPage",
+    "coverAuthor",
+    "coverConfidentiality",
+    "coverGeneratedAt",
+    "coverPeriod",
+    "crossFilterApplied",
+    "csvExport",
+    "csvExportNamed",
+    "csvExported",
+    "csvExporting",
+    "csvFailed",
+    "csvTruncated",
+    "currentCandidate",
+    "discardChanges",
+    "discardConfirm",
+    "edit",
+    "editListHint",
+    "editListNote",
+    "editMenu",
+    "editPreview",
+    "editSource",
+    "empty",
+    "emptyFiltered",
+    "error",
+    "expandRow",
+    "filterAll",
+    "filterApply",
+    "filterClear",
+    "filterClearAll",
+    "filterDateFrom",
+    "filterDateOrder",
+    "filterDateTo",
+    "filterNoOptions",
+    "filterSearchPlaceholder",
+    "filterSelectPlaceholder",
+    "filterSelectedCount",
+    "filtersActiveCount",
+    "filtersDropped",
+    "filtersHide",
+    "filtersLabel",
+    "filtersShow",
+    "footnoteLabel",
+    "heatmapNoValue",
+    "highlightsLabel",
+    "imageBlocked",
+    "imageLoadFailed",
+    "insightCollapse",
+    "insightExpand",
+    "invalidBlock",
+    "itemsOver",
+    "kpiAchievement",
+    "kpiDecrease",
+    "kpiIncrease",
+    "kpiTarget",
+    "legendLabel",
+    "legendToggle",
+    "loadMore",
+    "loading",
+    "loadingBlock",
+    "markReviewed",
+    "missingResolver",
+    "omittedRows",
+    "pageBreak",
+    "pagePreviewNotice",
+    "pagePreviewPage",
+    "printLoadedRowsOnly",
+    "printNotLoaded",
+    "refsLabel",
+    "rendererTooOld",
+    "restoreOriginal",
+    "retry",
+    "retryBlock",
+    "reviewAi",
+    "reviewEdited",
+    "reviewReviewed",
+    "rowDetailLabel",
+    "rowsOmittedUnknown",
+    "rowsTruncated",
+    "save",
+    "saveFailed",
+    "saved",
+    "saving",
+    "sectionCollapse",
+    "sectionExpand",
+    "seriesHidden",
+    "slideAnnouncement",
+    "slideContinued",
+    "slideLabel",
+    "slideLabelUntitled",
+    "slideNext",
+    "slideNotes",
+    "slideOverflow",
+    "slideOverview",
+    "slideOverviewClose",
+    "slidePresent",
+    "slidePresentExit",
+    "slidePrev",
+    "slideRoleDescription",
+    "sortAscending",
+    "sortBy",
+    "sortDefault",
+    "sortDescending",
+    "sortSelect",
+    "sourceLabel",
+    "summaryLabel",
+    "tableRegion",
+    "tableToolbar",
+    "tableView",
+    "tableViewCards",
+    "tableViewRows",
+    "tocTitle",
+    "toneInfo",
+    "toneSuccess",
+    "toneWarning",
+    "totalRow",
+    "unsupportedBlock",
+    "valuesTruncated"
+  ],
+  "cssVariables": [
+    "--distill-bg",
+    "--distill-border",
+    "--distill-card",
+    "--distill-card-fg",
+    "--distill-card-padding",
+    "--distill-chart-1",
+    "--distill-chart-10",
+    "--distill-chart-11",
+    "--distill-chart-12",
+    "--distill-chart-2",
+    "--distill-chart-3",
+    "--distill-chart-4",
+    "--distill-chart-5",
+    "--distill-chart-6",
+    "--distill-chart-7",
+    "--distill-chart-8",
+    "--distill-chart-9",
+    "--distill-fg",
+    "--distill-font-sans",
+    "--distill-font-size",
+    "--distill-grid-gap",
+    "--distill-h2-size",
+    "--distill-h3-size",
+    "--distill-h4-size",
+    "--distill-heading-line-height",
+    "--distill-info",
+    "--distill-kpi-value-size",
+    "--distill-line-height",
+    "--distill-muted",
+    "--distill-muted-fg",
+    "--distill-negative",
+    "--distill-positive",
+    "--distill-primary",
+    "--distill-primary-fg",
+    "--distill-radius",
+    "--distill-ring",
+    "--distill-row-height",
+    "--distill-space-unit",
+    "--distill-tone-danger-bg",
+    "--distill-tone-danger-fg",
+    "--distill-tone-emphasis-bg",
+    "--distill-tone-emphasis-fg",
+    "--distill-tone-info-bg",
+    "--distill-tone-info-fg",
+    "--distill-tone-neutral-bg",
+    "--distill-tone-neutral-fg",
+    "--distill-tone-success-bg",
+    "--distill-tone-success-fg",
+    "--distill-tone-warning-bg",
+    "--distill-tone-warning-fg",
+    "--distill-warning"
+  ],
+  "defaults": {
+    "allowDocumentTheme": true,
+    "density": "comfortable",
+    "dir omitted / auto, Arabic / auto, English": [
+      "ltr",
+      "rtl",
+      "ltr"
+    ],
+    "dir auto rtl languages": [
+      "ar",
+      "he",
+      "fa",
+      "ur"
+    ],
+    "callout tone": "info",
+    "callout format (not markdown)": "text",
+    "insight format (not markdown)": "text",
+    "reviewBadge": false,
+    "editable": false,
+    "imageOrigins": "[]",
+    "palette default colour count": 8,
+    "palette and colorScheme omitted": {
+      "preset": "default",
+      "palette": "from CSS",
+      "scheme": "from the host",
+      "style": []
+    },
+    "kpi target label message": "kpiTarget",
+    "combo series type on a line / bar chart": [
+      "line",
+      "bar"
+    ],
+    "series axis": "primary",
+    "annotation axis": "primary",
+    "annotation tone": "neutral",
+    "table sort first dir": "asc",
+    "group sort dir": "asc",
+    "rowDetail.print": "hide",
+    "conditional format style": "tone",
+    "conditional format target": "cell",
+    "conditional format bar min": "0",
+    "section collapsible": false,
+    "section defaultOpen": true,
+    "layout.rowSpan": "1",
+    "layout.minHeight": "0",
+    "layout.colSpan": "12",
+    "dataset paging (not cursor)": "page",
+    "pagePreview": false,
+    "report.toc": false,
+    "report.tocDepth": "2",
+    "sparklines[].kind": "line",
+    "DistillState.slide": 0,
+    "crossFilter.field": "x",
+    "url dataset format": "json",
+    "allowedUrls": "[]",
+    "repeat.props.columns": 3,
+    "claim.tolerance": "0",
+    "showClaimWarnings": false,
+    "dataLabels": false,
+    "legend": "auto",
+    "grid": "horizontal",
+    "grid of scatter": "both",
+    "printPalette": "as on screen, light",
+    "skeleton table rows": 5,
+    "focus ring widths (px)": [
+      2
+    ],
+    "focus ring offsets (px)": [
+      2
+    ],
+    "tap target (px)": 44,
+    "tap target classes (px)": [
+      44
+    ],
+    "row height comfortable (px)": 36,
+    "row height compact (px)": 29,
+    "--distill-row-height range (px)": [
+      28,
+      80
+    ],
+    "value label gap (px)": 4,
+    "readyTimeout": 10000,
+    "csvExport": false,
+    "density: places": {
+      "places": {
+        "comfortable": 4
+      }
+    },
+    "row height when not given: places": {
+      "places": {
+        "comfortable": 2
+      }
+    },
+    "repeat.props.columns: places": {
+      "places": {
+        "3": 2,
+        "REPEAT_COLUMNS": 2
+      }
+    },
+    "grid: places": {
+      "places": {
+        "both": 1,
+        "horizontal": 3
+      }
+    },
+    "dataLabels: places": {
+      "places": {
+        "true": 3
+      }
+    },
+    "crossFilter.field: places": {
+      "places": {
+        "x": 2
+      }
+    },
+    "url dataset format: places": {
+      "places": {
+        "json": 1
+      }
+    },
+    "allowedUrls: places": {
+      "places": {
+        "[]": 3,
+        "NO_URLS": 1
+      }
+    },
+    "showClaimWarnings: places": {
+      "places": {
+        "true": 2
+      }
+    },
+    "dataset paging (not cursor): places": {
+      "places": {
+        "cursor": 4
+      }
+    },
+    "format (not markdown): places": {
+      "places": {
+        "markdown": 5
+      }
+    },
+    "series axis: places": {
+      "places": {
+        "primary": 1
+      }
+    },
+    "sort dir (not desc): places": {
+      "places": {
+        "desc": 2
+      }
+    },
+    "conditional format style: places": {
+      "places": {
+        "tone": 2
+      }
+    },
+    "conditional format target: places": {
+      "places": {
+        "cell": 1
+      }
+    },
+    "conditional format bar min: places": {
+      "places": {
+        "0": 2
+      }
+    },
+    "section collapsible: places": {
+      "places": {
+        "true": 2
+      }
+    },
+    "section defaultOpen: places": {
+      "places": {
+        "false": 1
+      }
+    },
+    "layout.colSpan: places": {
+      "places": {
+        "12": 4,
+        "COLUMNS": 1
+      }
+    },
+    "layout.minHeight: places": {
+      "places": {
+        "0": 2
+      }
+    },
+    "slide: places": {
+      "places": {
+        "0": 1
+      }
+    }
+  }
+}

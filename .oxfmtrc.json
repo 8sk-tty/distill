@@ -22,6 +22,8 @@
     "**/CHANGELOG.md",
     "schema/v1.json",
     "packages/schema/v1.json",
+    "schema/v1.0.0.json",
+    "packages/schema/v1.0.0.json",
     "samples/**",
     "packages/schema/test/fixtures/**",
     "registry/public/r/**"

@@ -7,7 +7,14 @@ const PACKAGES = [
   {
     name: "@8sk-tty/distill-schema",
     dir: "packages/schema",
-    required: ["dist/index.js", "dist/index.d.ts", "v1.json", "README.md", "package.json"],
+    required: [
+      "dist/index.js",
+      "dist/index.d.ts",
+      "v1.json",
+      "v1.0.0.json",
+      "README.md",
+      "package.json",
+    ],
     sized: ["dist/index.js"],
   },
   {
@@ -137,14 +144,16 @@ export function packAll({ workDir, skipBuild }) {
     }
   }
 
-  // The schema package ships the same JSON Schema as the repository (a test checks the working-tree copies too).
-  const jsonLabel = "@8sk-tty/distill-schema: packed v1.json equals schema/v1.json";
-  if (!schemaFiles.includes("v1.json")) {
-    record("FAIL", jsonLabel, "v1.json is not in the tarball");
-  } else {
-    const shipped = readFromTarball(tarballs["@8sk-tty/distill-schema"], "v1.json");
-    const repoCopy = readFileSync(join(REPO, "schema/v1.json"));
-    record(repoCopy.equals(shipped) ? "ok" : "FAIL", jsonLabel);
+  // The schema package ships the same JSON Schemas as the repository (a test checks the working-tree copies too).
+  for (const name of ["v1.json", "v1.0.0.json"]) {
+    const jsonLabel = `@8sk-tty/distill-schema: packed ${name} equals schema/${name}`;
+    if (!schemaFiles.includes(name)) {
+      record("FAIL", jsonLabel, `${name} is not in the tarball`);
+    } else {
+      const shipped = readFromTarball(tarballs["@8sk-tty/distill-schema"], name);
+      const repoCopy = readFileSync(join(REPO, "schema", name));
+      record(repoCopy.equals(shipped) ? "ok" : "FAIL", jsonLabel);
+    }
   }
 
   console.log("\nSizes (from the tarballs)");
