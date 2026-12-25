@@ -1,11 +1,14 @@
 // What a reader must find on paper, derived from the document JSON (never from the output) for tests/full-pdf.spec.ts.
 // The rules are the README's and docs/design/v1 (m3.md, m4.md, m5.md): `visibility` is judged by the mode that prints,
 // `when` by the filters' default values, a switch prints by `printAs` (slides: the selected candidate), closed sections
-// print open, a table prints at most `print.maxRows` rows after `transform` and `defaultSort`. Values are written with
-// the library's own formatter (its rules have unit tests); the ref rows are the ones apps/playground/src/mock-rows.ts
-// generates for the print page.
+// print open, a table prints at most `print.maxRows` rows after `transform` and `defaultSort`, in the columns of
+// `props.columns`, else of a non-empty `transform.pick` (inline data), else all of them. Values are written with the
+// library's own formatter (its rules have unit tests); the display rules around it (which columns, which comparison
+// format, when totals show) are written again here, so that a change of them in the library is seen. The rows of ref
+// and url datasets are the ones the print page serves (apps/playground/src/mock-rows.ts and mock-url.ts).
 import { createFormatters } from "../../packages/react/src/i18n/index.ts";
 import { mockRows } from "../../apps/playground/src/mock-rows.ts";
+import { mockUrlProps } from "../../apps/playground/src/mock-url.ts";
 
 type Json = any;
 export type PrintMode = "dashboard" | "report" | "slides";
@@ -14,12 +17,25 @@ export interface ExpectedText {
   /** Where in the document it comes from. */
   from: string;
   text: string;
+  /** Written by a table of a resolver's dataset: Ctrl+P prints only what the screen has loaded of it. */
+  ref?: boolean;
+}
+
+/**
+ * Texts printed one right after the other (a table row, a total row, a number with its label). The PDF holds each one
+ * at least as often as the document asks for it.
+ */
+export interface ExpectedSequence {
+  from: string;
+  cells: string[];
+  ref?: boolean;
 }
 
 export interface ExpectedTable {
   from: string;
   /** The header label of the first column: it must be on every page that holds a row of this table. */
   head: string;
+  ref: boolean;
   /** The first cell of each printed row, as printed. */
   firstCells: string[];
 }
@@ -31,6 +47,7 @@ export interface Expected {
   /** Section and block titles: none may be the last row of a page. */
   headings: ExpectedText[];
   tables: ExpectedTable[];
+  sequences: ExpectedSequence[];
   /** Ids of the chart blocks that are drawn (a repeated chart once per copy). */
   charts: string[];
   /** A table with rows that come from a resolver (Ctrl+P prints only the loaded ones). */
@@ -57,6 +74,33 @@ function markdownPieces(source: string): string[] {
     )
     .map((piece) => piece.trim())
     .filter((piece) => piece.length > 0);
+}
+
+/** The rows the print page serves for each `url` dataset (its mock handler makes them; nothing is fetched). */
+export async function urlRowsOf(doc: Json): Promise<Record<string, Json[]>> {
+  const { urlHandler } = mockUrlProps(doc);
+  const out: Record<string, Json[]> = {};
+  for (const [key, dataset] of Object.entries<Json>(doc.datasets ?? {})) {
+    if (dataset.type !== "url") continue;
+    const result: Json = await urlHandler({ url: dataset.url, datasetKey: key } as never);
+    out[key] = result.rows;
+  }
+  return out;
+}
+
+/** The keys of the columns a table draws (README, table `columns`; m3.md 3.14; m4.md 3.10). */
+function columnKeys(dataset: Json, block: Json): string[] {
+  const props = block.props ?? {};
+  const all: string[] = dataset.columns.map((c: Json) => c.key);
+  const pick: string[] | undefined = dataset.type === "inline" ? block.transform?.pick : undefined;
+  const base = pick !== undefined && pick.length > 0 ? pick : all;
+  const figures: Json[] = props.sparklines ?? [];
+  const named: string[] = (props.columns ?? []).filter(
+    (key: string) => base.includes(key) || figures.some((f) => f.key === key),
+  );
+  if (named.length > 0) return named;
+  const sources = new Set(figures.flatMap((f) => f.columns ?? []));
+  return [...base.filter((key) => !sources.has(key)), ...figures.map((f) => f.key)];
 }
 
 const compare = (a: unknown, b: unknown): number => {
@@ -150,7 +194,11 @@ function sorted(rows: Json[], sort: Json[] | undefined): Json[] {
       });
 }
 
-export function expectedPrint(doc: Json, mode: PrintMode): Expected {
+export function expectedPrint(
+  doc: Json,
+  mode: PrintMode,
+  urlRows: Record<string, Json[]>,
+): Expected {
   const locale: string = doc.meta?.locale ?? "en-US";
   const format = createFormatters({ locale: undefined as never, meta: doc.meta ?? {} });
   const ja = locale.startsWith("ja");
@@ -160,13 +208,17 @@ export function expectedPrint(doc: Json, mode: PrintMode): Expected {
     forbidden: [],
     headings: [],
     tables: [],
+    sequences: [],
     charts: [],
     hasRef: false,
   };
 
-  const add = (from: string, text: unknown, shown: boolean) => {
+  const add = (from: string, text: unknown, shown: boolean, ref = false) => {
     if (typeof text !== "string" || text.trim() === "") return;
-    (shown ? out.texts : out.forbidden).push({ from, text });
+    (shown ? out.texts : out.forbidden).push({ from, text, ref });
+  };
+  const sequence = (from: string, cells: string[], shown: boolean, ref = false) => {
+    if (shown && cells.some((c) => c.trim() !== "")) out.sequences.push({ from, cells, ref });
   };
   const prose = (from: string, body: unknown, markdown: boolean, shown: boolean) => {
     if (typeof body !== "string") return;
@@ -260,13 +312,50 @@ export function expectedPrint(doc: Json, mode: PrintMode): Expected {
       case "kpi_grid":
         title(true);
         for (const item of props.items) {
+          const value = format.number(item.value, item.format);
           add(`${from} label`, item.label, drawn);
-          add(`${from} value of ${item.label}`, format.number(item.value, item.format), drawn);
-          // A tile shows three comparisons at most (README, kpi_grid).
-          (item.comparisons ?? []).forEach((c: Json, i: number) =>
-            add(`${from} comparison label`, c.label, drawn && i < 3),
+          add(`${from} value of ${item.label}`, value, drawn);
+          sequence(`${from} tile ${item.label}`, [item.label, value], drawn);
+          // A tile shows three comparisons at most (README, kpi_grid). Without its own format a relative one is a
+          // signed percent with one decimal, an absolute one is in the item's format with a sign.
+          (item.comparisons ?? []).forEach((c: Json, i: number) => {
+            const own =
+              c.format ??
+              (c.kind === "relative"
+                ? {
+                    style: "percent",
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                    signDisplay: "exceptZero",
+                  }
+                : { ...item.format, signDisplay: item.format?.signDisplay ?? "exceptZero" });
+            const change = format.number(c.value, own);
+            add(`${from} comparison label`, c.label, drawn && i < 3);
+            add(`${from} comparison of ${item.label}`, change, drawn && i < 3);
+            sequence(`${from} comparison of ${item.label}`, [change], drawn && i < 3);
+          });
+          const target = item.target;
+          if (target === undefined) continue;
+          const goal = format.number(target.value, target.format ?? item.format);
+          add(`${from} target label`, target.label, drawn);
+          add(`${from} target of ${item.label}`, goal, drawn);
+          sequence(
+            `${from} target of ${item.label}`,
+            [target.label ?? (ja ? "目標" : "Target"), goal],
+            drawn,
           );
-          add(`${from} target label`, item.target?.label, drawn);
+          if (target.achievement === undefined) continue;
+          const reached = format.number(target.achievement, {
+            style: "percent",
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          });
+          add(`${from} achievement of ${item.label}`, reached, drawn);
+          sequence(
+            `${from} achievement of ${item.label}`,
+            [ja ? "達成率" : "Achievement", reached],
+            drawn,
+          );
         }
         break;
       case "chart":
@@ -276,7 +365,7 @@ export function expectedPrint(doc: Json, mode: PrintMode): Expected {
       case "table": {
         title(true);
         const dataset = doc.datasets[block.dataset];
-        const columns: Json[] = (props.columns ?? dataset.columns.map((c: Json) => c.key)).map(
+        const columns: Json[] = columnKeys(dataset, block).map(
           (key: string) =>
             dataset.columns.find((c: Json) => c.key === key) ?? {
               ...props.sparklines.find((s: Json) => s.key === key),
@@ -284,11 +373,22 @@ export function expectedPrint(doc: Json, mode: PrintMode): Expected {
             },
         );
         const ref = dataset.type === "ref";
+        const filtered = (doc.filters ?? []).some(
+          (f: Json) =>
+            values[f.id] !== undefined && f.bindings.some((b: Json) => b.dataset === block.dataset),
+        );
         let rows: Json[];
         if (ref) rows = mockRows(dataset.columns, REF_TOTAL);
-        else if (dataset.type === "url") rows = [];
-        else rows = sorted(inlineRows(doc, block.dataset, block, values), props.defaultSort);
+        else if (dataset.type === "url") {
+          if (filtered)
+            throw new Error("expected-print: a filtered url dataset is not written here");
+          rows = sorted(urlRows[block.dataset]!, props.defaultSort);
+        } else rows = sorted(inlineRows(doc, block.dataset, block, values), props.defaultSort);
         if (repeat) rows = rows.filter((r) => r[repeat.field] === repeat.value);
+        // A grouped inline table is in group order first; a ref dataset has no group headings and no subtotals.
+        const group = ref ? undefined : props.groupBy;
+        if (group !== undefined)
+          rows = sorted(rows, [{ field: group.field, dir: group.dir ?? "asc" }]);
         if (ref && drawn) out.hasRef = true;
         const max = block.print?.maxRows ?? 500;
         const printed = rows.slice(0, max);
@@ -297,26 +397,69 @@ export function expectedPrint(doc: Json, mode: PrintMode): Expected {
             `${from} omitted rows`,
             ja ? `他 ${rows.length - max} 件` : `${rows.length - max} more rows`,
             true,
+            ref,
           );
         if (rows.length > 0)
-          for (const column of columns) add(`${from} header`, column.label ?? column.key, drawn);
+          for (const column of columns)
+            add(`${from} header`, column.label ?? column.key, drawn, ref);
+        const text = (row: Json, column: Json) =>
+          column.type === "sparkline" ? "" : format.cell(row[column.key], column);
+        // Totals and subtotals are written for the whole dataset: not under a filter, nor in a repeat copy.
+        const whole = !filtered && repeat === undefined;
+        const written = (given: Json) =>
+          columns.map((c) =>
+            c.type !== "sparkline" && Object.hasOwn(given, c.key)
+              ? format.cell(given[c.key], c)
+              : "",
+          );
+        const figures = (name: string, cells: string[]) => {
+          for (const cell of cells) add(`${from} ${name}`, cell, drawn, ref);
+          sequence(`${from} ${name}`, cells, drawn, ref);
+        };
+        let current: unknown;
         printed.forEach((row, i) => {
-          for (const column of columns.filter((c) => c.type !== "sparkline"))
-            add(
-              `${from} row ${i + 1} of ${printed.length}, ${column.key}`,
-              format.cell(row[column.key], column),
-              drawn,
-            );
+          if (group !== undefined && (i === 0 || row[group.field] !== current)) {
+            current = row[group.field];
+            const column = dataset.columns.find((c: Json) => c.key === group.field);
+            const name =
+              current === null || current === undefined || current === ""
+                ? "—"
+                : format.cell(current, column);
+            const subtotal = whole
+              ? group.subtotals?.find((s: Json) => s.group === current)
+              : undefined;
+            const cells = subtotal ? written(subtotal.values) : [""];
+            cells[0] = `${name}${cells[0]}`;
+            figures(`group ${name}`, cells);
+          }
+          const cells = columns.map((c) => text(row, c));
+          cells.forEach((cell, n) =>
+            add(`${from} row ${i + 1} of ${printed.length}, ${columns[n].key}`, cell, drawn, ref),
+          );
+          sequence(`${from} row ${i + 1} of ${printed.length}`, cells, drawn, ref);
           if (props.rowDetail?.print === "expanded")
             for (const key of props.rowDetail.columns) {
               const column = dataset.columns.find((c: Json) => c.key === key);
-              add(`${from} row ${i + 1} detail ${key}`, format.cell(row[key], column), drawn);
+              const value = format.cell(row[key], column);
+              add(`${from} row ${i + 1} detail ${key}`, value, drawn, ref);
+              sequence(
+                `${from} row ${i + 1} detail ${key}`,
+                [column.label ?? column.key, value],
+                drawn,
+                ref,
+              );
             }
         });
+        if (props.totalRow !== undefined && whole && printed.length > 0) {
+          const cells = written(props.totalRow.values);
+          cells[0] = props.totalRow.label ?? (ja ? "合計" : "Total");
+          figures("total row", cells);
+        }
         if (drawn && printed.length > 0 && props.groupBy === undefined) {
           const first = columns[0];
           out.tables.push({
             from,
+            ref,
             head: first.label ?? first.key,
             firstCells: printed.map((row) => format.cell(row[first.key], first)),
           });

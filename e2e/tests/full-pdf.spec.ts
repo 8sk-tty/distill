@@ -1,9 +1,16 @@
 // Every document in samples/clean and samples/edge x 3 modes, printed through the three print paths, and the PDF
 // inspected (m10.md 3.2). Long, so opt-in: E2E_FULL=1. What must be on paper comes from the document JSON
 // (fixtures/expected-print.ts), not from the output.
+//
+// A text of the document is looked for anywhere in the PDF, so that alone cannot tell which block printed it. Table
+// rows, total and subtotal rows and the numbers of KPI tiles are therefore counted: their texts, joined row by row and
+// cell by cell, must occur at least as often as the document has rows that contain them. Counting single cells would
+// mean nothing (`80` is inside other numbers). The higher of two counts is taken: in paint order, which keeps a wrapped
+// cell whole, and in printed lines, which puts a value that is painted later (a data bar's) back in its row. Not seen: a row lost while the same run of texts is printed elsewhere by
+// something that is not expected here (a chart label, a markdown table); a changed order of equal rows.
 import { expect, test } from "@playwright/test";
 import { EVERY_SAMPLE, FULL, readSample } from "../fixtures/all-samples.ts";
-import { expectedPrint, squashText, type Expected } from "../fixtures/expected-print.ts";
+import { expectedPrint, squashText, urlRowsOf, type Expected } from "../fixtures/expected-print.ts";
 import type { PdfPage } from "../fixtures/pdf.ts";
 import {
   BOX,
@@ -34,10 +41,17 @@ const CUT_ON_SLIDES: Record<string, RegExp> = {
   "clean/m6-repeat-ref": /^table#by-plan\[/,
 };
 /**
- * - On A4 a table of 9 or more columns ends its cells in "…" (README known limit 23): a text of such a table may print
- *   as its beginning and "…". Ctrl+P prints at the host's width.
+ * - A table of 9 or more columns ends its cells in "…" on A4, Ctrl+P included, and slides keep the ellipsis (README
+ *   known limit 23): a text of such a table may print as its beginning and "…".
  */
-const CUT_ON_A4: Record<string, RegExp> = { "clean/table-features": /^table#frozen / };
+const CUT_CELLS: Record<string, RegExp> = { "clean/table-features": /^table#frozen / };
+/**
+ * Not printed on slides although the document asks for it: a product defect, open (see docs/release-check.md).
+ * - The slide table does not draw `rowDetail.print: "expanded"`.
+ */
+const MISSING_ON_SLIDES: Record<string, RegExp> = {
+  "clean/m3-tables": /^table#detailed row \d+ detail /,
+};
 
 /** The text of one page in paint order, without the running footer of the margin boxes. */
 const pageText = (page: PdfPage, marginBox: boolean): string =>
@@ -48,10 +62,12 @@ const pageText = (page: PdfPage, marginBox: boolean): string =>
       .join(""),
   );
 
-/** A page with no text in its body and nothing painted in a colour. */
-const isBlank = (page: PdfPage, marginBox: boolean): boolean =>
-  bodyRows(page, marginBox).length === 0 &&
+/** A page with no text in its body (a slide's `n / N` number is not body text) and nothing painted in a colour. */
+const isBlank = (page: PdfPage, marginBox: boolean, slides: boolean): boolean =>
+  bodyRows(page, marginBox).every((r) => slides && /^\d+\s*\/\s*\d+$/.test(r.text.trim())) &&
   page.paints.every((p) => p.colour.every((c) => c > 0.99));
+
+const literal = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function contentViolations(
   sample: string,
@@ -69,10 +85,10 @@ function contentViolations(
   const has = (text: string) => all.includes(squashText(text)) || rows.includes(squashText(text));
   const out: string[] = [];
   // Ctrl+P prints the rows the screen has loaded of a resolver's table, and not its omitted-rows count.
-  const skip = (from: string) => path === "ctrlp" && expected.hasRef && from.startsWith("table#");
+  const skip = (item: { ref?: boolean }) => path === "ctrlp" && item.ref === true;
   const cutOnSlide = (from: string) => slides && CUT_ON_SLIDES[sample]?.test(from) === true;
-  const cutOnA4 = (from: string) =>
-    !slides && path !== "ctrlp" && CUT_ON_A4[sample]?.test(from) === true;
+  const cutCells = (from: string) => CUT_CELLS[sample]?.test(from) === true;
+  const missingOnSlide = (from: string) => slides && MISSING_ON_SLIDES[sample]?.test(from) === true;
   /** A beginning of at least two characters, then the ellipsis ("..." after NFKC). */
   const ellipsised = (text: string) => {
     const full = squashText(text);
@@ -87,18 +103,55 @@ function contentViolations(
   const missing = expected.texts.filter(
     (t) =>
       !UNREADABLE.test(t.text) &&
-      !skip(t.from) &&
+      !skip(t) &&
       !(cutOnSlide(t.from) && firstOf.get(blockOf(t.from)) !== t) &&
       !has(t.text) &&
-      !(cutOnA4(t.from) && ellipsised(t.text)),
+      !(cutCells(t.from) && ellipsised(t.text)),
   );
   for (const t of missing.slice(0, 15)) out.push(`missing ${t.from}: "${t.text}"`);
   if (missing.length > 15) out.push(`... and ${missing.length - 15} more missing texts`);
   for (const t of expected.forbidden)
     if (has(t.text)) out.push(`hidden text printed ${t.from}: "${t.text}"`);
 
+  // Rows and numbers, counted (see the top of this file). A cell of a table with cut cells may end in "…".
+  const firstRow = new Map<string, Expected["sequences"][number]>();
+  for (const s of expected.sequences)
+    if (!firstRow.has(blockOf(s.from))) firstRow.set(blockOf(s.from), s);
+  const sequences = expected.sequences
+    .filter(
+      (s) =>
+        !s.cells.some((c) => UNREADABLE.test(c)) &&
+        !skip(s) &&
+        !missingOnSlide(s.from) &&
+        !(cutOnSlide(s.from) && firstRow.get(blockOf(s.from)) !== s),
+    )
+    .map((s) => ({ ...s, full: squashText(s.cells.join("")), cut: cutCells(s.from) }));
+  const short: string[] = [];
+  const counted = new Set<string>();
+  for (const s of sequences) {
+    const source = s.cells
+      .map((c) => {
+        const cell = squashText(c);
+        if (!s.cut || cell.length < 3) return literal(cell);
+        const beginnings = [];
+        for (let n = cell.length - 1; n >= 2; n--)
+          beginnings.push(literal(`${cell.slice(0, n)}...`));
+        return `(?:${[literal(cell), ...beginnings].join("|")})`;
+      })
+      .join("");
+    if (counted.has(source)) continue;
+    counted.add(source);
+    const pattern = new RegExp(source, "g");
+    const want = sequences.filter((o) => (s.cut || !o.cut) && o.full.search(pattern) >= 0).length;
+    const found = Math.max(all.match(pattern)?.length ?? 0, rows.match(pattern)?.length ?? 0);
+    if (found < want)
+      short.push(`${s.from}: "${s.cells.join(" | ")}" is printed ${found} of ${want} times`);
+  }
+  out.push(...short.slice(0, 15));
+  if (short.length > 15) out.push(`... and ${short.length - 15} more rows or numbers`);
+
   printed.pages.forEach((page, i) => {
-    if (isBlank(page, marginBox)) out.push(`page ${i + 1} is blank`);
+    if (isBlank(page, marginBox, slides)) out.push(`page ${i + 1} is blank`);
   });
 
   const { charts, root } = printed.facts;
@@ -123,9 +176,9 @@ function contentViolations(
       if (
         on.length === 1 &&
         !texts[on[0]!]!.includes(squashText(table.head)) &&
-        !skip(table.from) &&
+        !skip(table) &&
         !cutOnSlide(table.from) &&
-        !cutOnA4(table.from)
+        !cutCells(table.from)
       ) {
         out.push(
           `${table.from}: page ${on[0]! + 1} has row "${cell}" but no header "${table.head}"`,
@@ -174,16 +227,25 @@ for (const sample of EVERY_SAMPLE) {
   const doc = readSample<any>(sample);
   for (const mode of MODES) {
     test(`${sample}: ${mode} prints what the document says`, async ({ browser }) => {
-      const printed = {} as Record<PrintPath, PrintedSample>;
-      for (const path of PRINT_PATHS) {
+      const urlRows = await urlRowsOf(doc);
+      const print = async (path: PrintPath, query: Record<string, string> = {}) => {
         const context = await browser.newContext();
         const page = await context.newPage();
-        printed[path] = await printSample(page, { sample, path, query: { sample, mode } });
+        const result = await printSample(page, {
+          sample,
+          path,
+          query: { sample, mode, ...query },
+        });
         await context.close();
+        return result;
+      };
+      const printed = {} as Record<PrintPath, PrintedSample>;
+      for (const path of PRINT_PATHS) {
+        printed[path] = await print(path);
 
         // The button prints report mode unless the Renderer is in slides.
         const printMode = path === "button" && mode !== "slides" ? "report" : mode;
-        const expected = expectedPrint(doc, printMode);
+        const expected = expectedPrint(doc, printMode, urlRows);
         const cover = doc.report?.cover === true && hasMarginBox(path) && printMode !== "slides";
         if (cover) expected.texts.push({ from: "cover title", text: doc.meta.title });
         expect
@@ -195,13 +257,15 @@ for (const sample of EVERY_SAMPLE) {
       }
 
       // The paths give the same text. Ctrl+P differs by design: no cover or table of contents, and only the loaded
-      // rows of a resolver's table. The button prints report mode, so it is compared where the mode is report or slides.
-      const body = (path: PrintPath) => {
+      // rows of a resolver's table. For that last one, both are printed again with a resolver that has no rows, so that
+      // everything else is still compared. The button prints report mode, so it is compared where the mode is report or
+      // slides.
+      const body = (path: PrintPath, result = printed[path]) => {
         const marginBox = hasMarginBox(path) && mode !== "slides";
         const skipPages =
           hasMarginBox(path) && mode !== "slides" && doc.report?.cover === true ? 1 : 0;
         return [
-          ...printed[path].pages
+          ...result.pages
             .slice(skipPages)
             .map((p) => pageText(p, marginBox))
             .join(""),
@@ -210,8 +274,14 @@ for (const sample of EVERY_SAMPLE) {
           .join("");
       };
       if (mode !== "dashboard") expect.soft(body("button"), "button = direct").toBe(body("direct"));
-      if (!expectedPrint(doc, mode).hasRef && !doc.report?.toc)
-        expect.soft(body("ctrlp"), "ctrlp = direct").toBe(body("direct"));
+      if (doc.report?.toc) return;
+      const same = expectedPrint(doc, mode, urlRows).hasRef
+        ? {
+            ctrlp: await print("ctrlp", { rows: "0" }),
+            direct: await print("direct", { rows: "0" }),
+          }
+        : printed;
+      expect.soft(body("ctrlp", same.ctrlp), "ctrlp = direct").toBe(body("direct", same.direct));
     });
   }
 }
