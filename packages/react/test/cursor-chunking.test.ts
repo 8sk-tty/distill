@@ -3,7 +3,7 @@
 // source's rows, in order, whatever the response sizes are.
 import { describe, expect, test } from "bun:test";
 import type { DatasetEntry } from "@8sk-tty/distill-schema";
-import { omittedUnknownOf } from "../src/data/columns.ts";
+import { omittedUnknownOf, retryOutcomeOf } from "../src/data/columns.ts";
 import { createDataStore } from "../src/data/store.ts";
 import type { DataStoreOptions } from "../src/internal/contracts.ts";
 import type {
@@ -194,10 +194,33 @@ describe("released pages are read again", () => {
     expect(await scroll(m, 0, 100)).toEqual(s.source.slice(0, 100));
     expect(s.calls).toHaveLength(13);
     expect(s.calls[12]?.offset).toBe(0);
-    // Reading it back pushed out the oldest of the others (rows 2,000 to 2,999), not the rest.
+    // Reading it back pushed out the oldest of the others (rows 1,000 to 1,999), not the rest.
     expect(await scroll(m, 3000, 3100)).toEqual(s.source.slice(3000, 3100));
     expect(s.calls).toHaveLength(13);
   });
+
+  /** Reads rows 0 to `to`, then goes back a page at a time to the first row. */
+  async function thereAndBack(rows: number, size: number, to: number) {
+    const s = setup({ rows, sizes: () => size });
+    const m = s.mount();
+    await settle();
+    await scroll(m, 0, to);
+    const read = s.calls.length;
+    for (let i = Math.floor((to - 1) / 100) * 100; i >= 0; i -= 100)
+      expect(await scroll(m, i, i + 1)).toEqual(s.source.slice(i, i + 1));
+    return s.calls.slice(read).map((c) => c.offset);
+  }
+
+  for (const [rows, size, to, again] of [
+    [20_000, 10_000, 10_050, []],
+    [30_000, 10_000, 20_050, [0]],
+    [18_000, 6000, 6050, []],
+    [18_000, 6000, 12_050, [0]],
+  ] as const) {
+    test(`${size}-row responses, read to row ${to} and back: a released one is asked once`, async () => {
+      expect(await thereAndBack(rows, size, to)).toEqual([...again]);
+    });
+  }
 
   test("only the missing responses are asked, with their remembered cursors", async () => {
     const s = setup({ rows: 900, sizes: () => 60, held: 0 });
@@ -489,7 +512,7 @@ describe("the row count while a cursor follows", () => {
   });
 
   test("a changed last response counts its own rows, and a failure after it can be reached", async () => {
-    const s = setup({ rows: 11_950, sizes: (seq) => (seq === 0 ? 6000 : 5950) });
+    const s = setup({ rows: 11_950, sizes: (seq) => (seq === 0 ? 6000 : 5950), held: 0 });
     const m = s.mount();
     await settle();
     await scroll(m, 0, 11_950);
@@ -515,7 +538,9 @@ describe("the row count while a cursor follows", () => {
     await settle();
     await scroll(m, 0, 1250);
     await scroll(m, 0, 100);
-    await scroll(m, 1100, 1101); // page 11, from the second response; then it is released again
+    await scroll(m, 1100, 1101); // page 11, from the second response
+    // Another table reads the first response again: the second is released, page 11 stays loaded.
+    await scroll(s.mount({ blockId: "other" }), 0, 100);
     s.control.trailing = true;
     m.state().ensureRange(1100, 1250); // page 12 asks for the second response: it changed
     await settle();
@@ -530,6 +555,7 @@ describe("the row count while a cursor follows", () => {
     await scroll(m, 0, 1250);
     await scroll(m, 0, 100);
     await scroll(m, 1100, 1101);
+    await scroll(s.mount({ blockId: "other" }), 0, 100);
     s.control.auto = false;
     s.control.trailing = true;
     const before = s.calls.length;
@@ -577,6 +603,41 @@ describe("only a page that failed as changed restarts the group", () => {
     expect(s.calls[before]?.offset).toBe(0);
     expect(m.state().getRow(0).state).toBe("loaded");
   });
+});
+
+describe("the retry that starts over is waited for", () => {
+  /** Row 500 failed because its response, read again, has another row count. */
+  async function changed() {
+    const s = setup({ rows: 1000, sizes: () => 50, held: 0 });
+    const m = s.mount();
+    await settle();
+    await scroll(m, 0, 1000);
+    s.control.sizes = () => 40;
+    m.state().ensureRange(500, 501);
+    await settle();
+    expect(m.state().getRow(500).state).toBe("failed");
+    s.control.sizes = () => 50;
+    s.control.auto = false;
+    return { s, m };
+  }
+
+  for (const [name, settleCall, outcome] of [
+    ["arrives", (call: Call) => call.resolve(100), "done"],
+    ["fails", (call: Call) => call.reject(), "failed"],
+  ] as const) {
+    test(`waiting until the first page of the new read ${name}`, async () => {
+      const { s, m } = await changed();
+      const before = s.calls.length;
+      m.state().retry();
+      expect(retryOutcomeOf(m.state())).toBe("waiting");
+      await settle();
+      expect(s.calls[before]?.offset).toBe(0);
+      expect(retryOutcomeOf(m.state())).toBe("waiting");
+      settleCall(s.calls[before] as Call);
+      await settle();
+      expect(retryOutcomeOf(m.state())).toBe(outcome);
+    });
+  }
 });
 
 describe("one report per failed call", () => {

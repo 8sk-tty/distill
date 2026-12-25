@@ -367,7 +367,10 @@ class Consumer implements DatasetConsumer {
   pendingWindow: { first: number; last: number } | null = null;
   /** Whether this consumer has fetch demand (screen consumers; frozen, not removed, in snapshot). */
   demand = false;
-  /** The pages the last `retry()` restarted (they were failed, the retry asked for them again). */
+  /**
+   * The pages the last `retry()` restarted (they were failed, the retry asked for them again). A retry
+   * that started a cursor group over: page 0, the first page of the new read.
+   */
   restarted: readonly number[] = [];
   group: Group | null = null;
   private readonly listeners = new Set<{ fn: () => void }>();
@@ -1874,8 +1877,11 @@ class Store implements DataStore {
     if (g.total === undefined) pages.add(0);
     const failed: number[] = [];
     for (const [page, e] of g.entries) if (e.status === "failed") failed.push(page);
+    const chain = g.cursor;
     this.pump(g, pages);
-    c.restarted = failed.filter((page) => g.entries.get(page)?.status === "loading");
+    // A group started over holds none of the failed pages: page 0 of the new read stands for them.
+    c.restarted =
+      g.cursor === chain ? failed.filter((page) => g.entries.get(page)?.status === "loading") : [0];
     this.notify(g);
   }
 

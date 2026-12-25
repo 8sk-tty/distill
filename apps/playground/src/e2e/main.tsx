@@ -30,6 +30,7 @@
 //                       and `defaultState` is not passed
 //   cursor=paged|no-total   (1 = paged) serve `paging: "cursor"` datasets from e2e/fixtures/resolver.ts; no-total leaves `total` out.
 //   cursorSizes=37,0,250  with cursor=: rows per response, in a cycle (url-props.ts)
+//   cursorChange=1        with cursorSizes=: one response read again holds a row less (url-props.ts)
 //                       Both fill window.__distill.cursorQueries (each query, by sourceKey); any other value means no cursor resolver
 //   sample=<name>       any sample, also one the manifest marks `pending` (the playground's own list hides those)
 //   editable=1          also passes an `onBlockEdit` host that applies the edit with applyBlockEdit (window.__distill.edits logs each one);
@@ -247,6 +248,7 @@ function buildCursor(doc: unknown, fixture: CursorFixture) {
     withTotal: fixture === "paged",
     delayMs: delay,
     sizes: urlProps.cursorSizes,
+    changeOnce: urlProps.cursorChange,
     log: probe.cursorQueries,
     track(q) {
       const call = { sourceKey: q.sourceKey, page: -1, aborted: false, cursor: q.cursor ?? null };

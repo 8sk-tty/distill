@@ -4,8 +4,9 @@
 // cursors, their checks and a record of every response (cursor, first row, row count), and it gives
 // page N on request:
 //   - responses are read from the start, in order, until the page is full or `nextCursor` is null;
-//   - the rows kept are those not handed out yet, and the latest responses up to 10,000 rows. A
-//     response that is exactly one page is not kept: reading it again costs the same one call;
+//   - the rows kept are those of the response read last and, before it, the latest ones up to 10,000
+//     rows together (so at most 10,000 + that response, and what a waiting page needs). A response that
+//     is exactly one page is not kept once handed out: reading it again costs the same one call;
 //   - a released response is asked again with its remembered cursor;
 //   - there is one call at a time. Pages waiting for one response share it, and its signal is
 //     aborted only when no page waits any more.
@@ -17,7 +18,7 @@ import type { Row } from "../types.ts";
 export const CURSOR_PAGE_SIZE = 100;
 /** The most rows one response may hold. */
 const MAX_RESPONSE_ROWS = 10_000;
-/** The most rows of responses kept to be read again (the rows not handed out yet included). */
+/** The most rows of responses kept to be read again, besides the response read last. */
 const HELD_ROWS = 10_000;
 /** This many empty responses in a row stop the reading (a resolver that never ends). */
 const MAX_EMPTY_RUN = 100;
@@ -364,11 +365,15 @@ export class CursorPager {
     return { rows, more: this.moreAfter(to) };
   }
 
-  /** Releases rows: the responses that are one page, then the oldest ones over the budget. */
+  /**
+   * Releases rows: the responses that are one page and handed out, then the oldest ones over the budget.
+   * The response read last is not counted and stays: else rows not asked for yet could fill the budget
+   * and a response read again would be dropped after every page.
+   */
   private trim(): void {
     const needed = (r: ResponseRecord): boolean => {
       for (const w of this.waiters) if (r.start < w.to && r.start + r.count > w.from) return true;
-      return r.start + r.count > this.handedOut; // not handed out yet
+      return false;
     };
     let total = 0;
     for (const [i, rows] of this.held) {
@@ -376,13 +381,15 @@ export class CursorPager {
       const onePage =
         r.start % CURSOR_PAGE_SIZE === 0 &&
         (r.count === CURSOR_PAGE_SIZE || (r.next === null && r.count < CURSOR_PAGE_SIZE));
-      if (onePage && !needed(r)) this.held.delete(i);
+      if (onePage && !needed(r) && r.start + r.count <= this.handedOut) this.held.delete(i);
       else total += rows.length;
     }
     const budget = this.config.heldRows ?? HELD_ROWS;
+    const latest = [...this.held.keys()].at(-1); // `accept` puts a response read at the end
+    if (latest !== undefined) total -= (this.held.get(latest) as Row[]).length;
     for (const [i, rows] of this.held) {
       if (total <= budget) break;
-      if (needed(this.records[i] as ResponseRecord)) continue;
+      if (i === latest || needed(this.records[i] as ResponseRecord)) continue;
       this.held.delete(i);
       total -= rows.length;
     }
