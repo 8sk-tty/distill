@@ -235,6 +235,22 @@ for (const mode of ["report", "slides"]) {
   });
 }
 
+test("slides cut long headers before a name that equal widths showed", async ({ page }) => {
+  const keys = ["a", "b", "c", "d", "e", "f", "g"];
+  const columns = [NAME, ...keys.map((k) => usd(k, LONG_HEADER))];
+  const doc = docOf("en-US", columns, {});
+  // One amount a little wider than the equal width, and names that fit it.
+  doc.datasets.d.rows.forEach((r, i) => {
+    r.name = `Northwest hub ${i + 1}`;
+    if (i === 0) r.a = 1234567890.12;
+  });
+  const scope = await print(page, doc, "direct", "slides");
+  const [table] = await read(page, scope, [0, 1, 2, 3, 4, 5, 6, 7]);
+  const cut = table!.cut.filter((text) => !text?.startsWith(LONG_HEADER));
+  expect(cut).toEqual([]);
+  expect(table!.cols).toBe(columns.length);
+});
+
 const LABEL = "Grand total of all regions";
 const YEAR = { key: "due", label: "Due", type: "date", format: { dateStyle: "long" } };
 

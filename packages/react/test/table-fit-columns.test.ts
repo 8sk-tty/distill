@@ -168,6 +168,70 @@ describe("fitColumns: what is given up for the values", () => {
   });
 });
 
+/** A name column and seven currency columns with long headers on a slide, one value over the equal width. */
+const NAMES = 1134;
+const named = () => [text("name"), ...labelled(amounts(7), "Avg revenue / customer")];
+const namedWidths = (columns: readonly Column[], name: number) =>
+  columns.map((c, i) => (c.type === "string" ? name : i === 1 ? 130 : 90));
+
+describe("fitColumns: text columns against headers", () => {
+  test("cuts headers on a slide before a text value equal widths showed", () => {
+    const columns = named();
+    const valueWidths = namedWidths(columns, 100);
+    const result = fitColumns({ columns, valueWidths, availableWidth: NAMES, a4: false })!;
+    expect(result.widths[0]!).toBeGreaterThanOrEqual(100 + 24);
+    for (const i of [1, 2, 7])
+      expect(result.widths[i]!).toBeGreaterThanOrEqual(valueWidths[i]! + 24);
+  });
+
+  test("asks no more than its equal width for a long text", () => {
+    const columns = named();
+    const valueWidths = namedWidths(columns, 900);
+    const result = fitColumns({ columns, valueWidths, availableWidth: NAMES, a4: false })!;
+    expect(result.widths[0]!).toBeCloseTo(NAMES / 8, 5);
+  });
+
+  test("takes text down to the minimum only when the numbers need the room", () => {
+    const columns = named();
+    const valueWidths = columns.map((c, i) => (c.type === "string" ? 100 : i === 1 ? 160 : 115));
+    const result = fitColumns({ columns, valueWidths, availableWidth: NAMES, a4: false })!;
+    expect(result.widths[0]!).toBeLessThan(100 + 24);
+    expect(result.widths[0]!).toBeGreaterThanOrEqual(56 + 24);
+    for (const i of [1, 2, 7])
+      expect(result.widths[i]!).toBeGreaterThanOrEqual(valueWidths[i]! + 24);
+  });
+
+  test("gives spare width to text before headers on A4", () => {
+    const columns = [text("name"), ...labelled(amounts(3), LONG)];
+    const valueWidths = [150, 190, 90, 90];
+    const result = fitColumns({ columns, valueWidths, availableWidth: PAGE, a4: true })!;
+    expect(result.widths[0]!).toBeGreaterThanOrEqual(150 + 24);
+  });
+
+  test("asks no more than its equal width for a long total label either", () => {
+    const columns = named();
+    const valueWidths = namedWidths(columns, 40);
+    const input = { columns, valueWidths, availableWidth: NAMES, a4: false };
+    expect(fitColumns({ ...input, leadWidth: 900 })!.widths[0]!).toBeCloseTo(NAMES / 8, 5);
+  });
+
+  test("gives a sparkline column its fixed width beside a text wish", () => {
+    const spark = { key: "s", type: "number", sparkline: { fields: ["n0"] } } as Column;
+    const columns = [...named().slice(0, -1), spark];
+    const valueWidths = namedWidths(columns, 100).map((w, i) => (i === 7 ? 0 : w));
+    const result = fitColumns({ columns, valueWidths, availableWidth: NAMES, a4: false })!;
+    expect(result.widths[0]!).toBeGreaterThanOrEqual(100 + 24);
+    expect(result.cols[7]).toBe(result.widths[7]!);
+  });
+
+  test("counts the total label of a first text column in its wish", () => {
+    const columns = named();
+    const valueWidths = namedWidths(columns, 40);
+    const input = { columns, valueWidths, availableWidth: NAMES, a4: false };
+    expect(fitColumns({ ...input, leadWidth: 110 })!.widths[0]!).toBeGreaterThanOrEqual(110 + 24);
+  });
+});
+
 describe("valueWidthsPx", () => {
   const format = { cell: (v: unknown) => (v == null ? "" : String(v)) } as unknown as Formatters;
 
@@ -175,6 +239,7 @@ describe("valueWidthsPx", () => {
     const columns = [text("t"), ...amounts(1)];
     const widths = valueWidthsPx(columns, [{ n0: "1" }, { n0: "22" }], [{ n0: "333333" }], format);
     expect(widths[0]).toBe(0);
+    expect(valueWidthsPx(columns, [{ t: "abc" }], [], format)[0]).toBe(textWidthPx("abc"));
     // extra rows are bold
     expect(widths[1]).toBeGreaterThan(textWidthPx("333333"));
   });

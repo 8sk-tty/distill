@@ -1,9 +1,10 @@
 // Column widths of a table that cannot be scrolled: print and slides (design v1/m8.md 3.10). Such a table splits
 // its width equally; where that would cut a number or a date with "…", the number, date and datetime columns get
-// the width their longest printed value needs, and the text columns share the rest. A value wins over a label:
-// where not everything fits, headers wrap (A4) or are cut (slides), and last the total label and group names in
-// the first column are cut. Widths are estimated from the formatted values, without layout, so the server and
-// the client agree.
+// the width their longest printed value needs, and the text columns share the rest, each first up to what its
+// values need (never more than its equal width). A value wins over a label: where not everything fits, headers
+// wrap (A4) or are cut (slides), then text values are cut down to a minimum (slides), and last the total label
+// and group names in the first column of numbers or dates are cut. Widths are estimated from the formatted
+// values, without layout, so the server and the client agree.
 import type { Column, Formatters, Row } from "../../types.ts";
 import {
   CELL_PADDING_PX,
@@ -48,6 +49,7 @@ export function textWidthPx(text: string): number {
   return width;
 }
 
+/** A column whose values are never cut if it can be helped. The others hold text. */
 const measured = (column: Column) =>
   !sparklineOf(column) &&
   (column.type === "number" || column.type === "date" || column.type === "datetime");
@@ -64,7 +66,7 @@ export function strongRows(
   return total ? [...rows, total.values] : rows;
 }
 
-/** The longest of each measured column's printed values, px by `measure` (0 for other columns). */
+/** The longest of each column's printed values, px by `measure` (0 for a sparkline column). */
 function longestPx(
   columns: readonly Column[],
   rows: readonly (Row | undefined)[],
@@ -73,7 +75,7 @@ function longestPx(
   measure: (text: string, column: Column) => number,
 ): number[] {
   return columns.map((column) => {
-    if (!measured(column)) return 0;
+    if (sparklineOf(column)) return 0;
     let longest = 0;
     const read = (value: unknown, scale: number) => {
       longest = Math.max(
@@ -88,8 +90,8 @@ function longestPx(
 }
 
 /**
- * The longest printed value of each number and date column, px (0 for other columns). `strong` are the rows drawn
- * semibold (subtotals, total).
+ * The longest printed value of each column, px (0 for a sparkline column). `strong` are the rows drawn semibold
+ * (subtotals, total).
  */
 export function valueWidthsPx(
   columns: readonly Column[],
@@ -109,7 +111,9 @@ export function wrapWidthsPx(
 ): number[] {
   // A no-break space does not wrap, so only the breaking ones split.
   return longestPx(columns, rows, strong, format, (text, column) =>
-    column.type === "number" ? 0 : Math.max(0, ...text.split(/[ \u2009]+/).map(textWidthPx)),
+    column.type === "date" || column.type === "datetime"
+      ? Math.max(0, ...text.split(/[ \u2009]+/).map(textWidthPx))
+      : 0,
   );
 }
 
@@ -123,6 +127,8 @@ export function leadWidthPx(texts: readonly string[]): number {
 
 interface Layout {
   tight: boolean;
+  /** A text column must hold its wish, not only the minimum (slides, where text does not wrap). */
+  text: boolean;
   /** What a header must have: its one line, its wrapped lines, or only a few characters. */
   header: "line" | "wrapped" | "small";
   /** Dates and datetimes take more than one line. */
@@ -134,24 +140,24 @@ interface Layout {
 const layoutOf = (
   tight: boolean,
   header: Layout["header"],
-  wrapDates = false,
-  lead = true,
-): Layout => ({ tight, header, wrapDates, lead });
+  { text = false, wrapDates = false, lead = true } = {},
+): Layout => ({ tight, header, text, wrapDates, lead });
 
 /** What is tried, in order; the first that fits is taken. */
 const SLIDE_LAYOUTS = [
-  layoutOf(false, "line"),
+  layoutOf(false, "line", { text: true }),
   // Slide headers do not wrap: here they are cut.
+  layoutOf(false, "small", { text: true }),
   layoutOf(false, "small"),
-  layoutOf(false, "small", false, false),
+  layoutOf(false, "small", { lead: false }),
 ];
 const A4_LAYOUTS = [
   layoutOf(false, "line"),
   layoutOf(false, "wrapped"),
   layoutOf(true, "wrapped"),
-  layoutOf(false, "wrapped", true),
-  layoutOf(true, "wrapped", true),
-  layoutOf(true, "small", true, false),
+  layoutOf(false, "wrapped", { wrapDates: true }),
+  layoutOf(true, "wrapped", { wrapDates: true }),
+  layoutOf(true, "small", { wrapDates: true, lead: false }),
 ];
 
 /** The widths to write, or undefined: the table keeps its equal widths (nothing is cut, or nothing would help). */
@@ -185,19 +191,25 @@ export function fitColumns({
   if (!cut) return undefined;
   const crowded = sparklineColumnsCrowded(columns, availableWidth);
   const fixed = (column: Column) => sparklineOf(column) !== undefined && !crowded;
-  const attempt = ({ tight, header, wrapDates, lead }: Layout): ColumnFit | undefined => {
+  const attempt = ({ tight, header, text, wrapDates, lead }: Layout): ColumnFit | undefined => {
     const scale = tight ? TIGHT_SCALE : 1;
     const padding = tight ? TIGHT_PADDING_PX : CELL_PADDING_PX;
     const cellPx = (content: number) => content * scale + padding + SLACK_PX;
-    // `wishes`: the width that shows a measured column's header, label and values on one line.
+    // `wishes`: for a measured column the width that shows its header, label and values on one line; for a text
+    // column the one that shows its values and label, up to its equal width (its header is not a value).
     const wishes: number[] = [];
     const widths = columns.map((column, i) => {
       if (fixed(column)) return SPARKLINE_CELL_PX;
       if (sparklineOf(column)) return MIN_DATA_COLUMN_PX;
-      if (!measured(column)) return MIN_WRAP_TEXT_PX + padding;
+      const first = i === 0 ? leadWidth : 0;
+      if (!measured(column)) {
+        const least = MIN_WRAP_TEXT_PX + padding;
+        const wish = Math.max(least, Math.min(equal, cellPx(Math.max(valueWidths[i]!, first))));
+        wishes[i] = wish;
+        return text ? wish : least;
+      }
       const label = labelOf(column);
       const line = textWidthPx(label) * BOLD_SCALE;
-      const first = i === 0 ? leadWidth : 0;
       wishes[i] = cellPx(Math.max(line, valueWidths[i]!, first));
       const value = wrapDates && column.type !== "number" ? wrapWidths?.[i] : undefined;
       const least = Math.max(value ?? valueWidths[i]!, lead ? first : 0);
@@ -207,11 +219,16 @@ export function fitColumns({
     });
     let rest = availableWidth - widths.reduce((sum, width) => sum + width, 0);
     if (rest < 0) return undefined;
-    // Columns that miss the least get it first, so a short header stays whole beside a long one.
+    // Text gets its wish before headers do; of each, the columns that miss the least come first, so a short
+    // header stays whole beside a long one.
     const short = widths
       .map((width, i) => ({ i, deficit: (wishes[i] ?? width) - width }))
       .filter(({ deficit }) => deficit > 0)
-      .sort((a, b) => a.deficit - b.deficit);
+      .sort(
+        (a, b) =>
+          Number(measured(columns[a.i]!)) - Number(measured(columns[b.i]!)) ||
+          a.deficit - b.deficit,
+      );
     for (const { i, deficit } of short) {
       const given = Math.min(deficit, rest);
       widths[i]! += given;
