@@ -33,12 +33,17 @@ async function api(page: Page, statuses: number[], rows = ROWS) {
   };
 }
 
-/** Presses Tab until the button has the focus. */
+/**
+ * Presses Tab until the button has the focus. Safari on macOS moves to buttons with Option+Tab
+ * unless the user turned on Tab for every control, and Playwright's WebKit keeps that default.
+ */
 async function tabTo(page: Page, name: string) {
+  const webkit = page.context().browser()?.browserType().name() === "webkit";
+  const key = webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   const button = page.locator(CHART).getByRole("button", { name });
   await expect(button).toBeVisible();
   for (let i = 0; i < 10; i++) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(key);
     if (await button.evaluate((el) => el === document.activeElement)) return;
   }
   await expect(button).toBeFocused();

@@ -21,6 +21,7 @@ test-results/
 
 # app build output
 .next/
+.astro/
 apps/playground/dist/
 e2e/hosts/*/dist/
 e2e/hosts/tw4/public/host.css

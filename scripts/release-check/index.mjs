@@ -1,4 +1,5 @@
 // pnpm release:check: build, pack both packages into a temp dir, check the tarballs, then run the consumers on the tarballs.
+// At version 1.0.0 (and its prereleases) it also fails when a frozen baseline is stale (frozen.mjs).
 //
 //   node scripts/release-check/index.mjs [--skip-build] [--no-next] [--keep] [--allow-unverified]
 //
@@ -13,12 +14,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkConsumers } from "./consumers.mjs";
+import { checkFrozen } from "./frozen.mjs";
 import { packAll } from "./pack.mjs";
 import { record, results } from "./lib.mjs";
 
 const args = new Set(process.argv.slice(2));
 const workDir = mkdtempSync(join(tmpdir(), "distill-release-check-"));
 console.log(`work dir: ${workDir}\n`);
+
+checkFrozen({ workDir });
 
 let packed;
 try {

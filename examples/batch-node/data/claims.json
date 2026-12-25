@@ -1,0 +1,7 @@
+[
+  { "text": "東日本の 3 月の売上", "month": "2026-03-01", "field": "east", "value": 1420000 },
+  { "text": "北日本の 2 月の売上", "month": "2026-02-01", "field": "north", "value": 720000 },
+  { "text": "北日本の 3 月の売上", "month": "2026-03-01", "field": "north", "value": 810000 },
+  { "text": "西日本の 2 月の売上", "month": "2026-02-01", "field": "west", "value": 1010000 },
+  { "text": "西日本の 3 月の売上", "month": "2026-03-01", "field": "west", "value": 980000 }
+]
