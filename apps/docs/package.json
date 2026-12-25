@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev --port 5822",
-    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+    "test": "bun test --conditions=distill-source test",
+    "dev": "node scripts/copy-reference.mjs && ASTRO_TELEMETRY_DISABLED=1 astro dev --port 5822",
+    "build": "node scripts/copy-reference.mjs && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/check-links.mjs",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview --port 5821",
     "typecheck": "ASTRO_TELEMETRY_DISABLED=1 astro sync && tsc -p tsconfig.typecheck.json"
   },

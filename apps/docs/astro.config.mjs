@@ -2,6 +2,7 @@
 // The library's dist is read here, so `pnpm build` at the root comes first.
 import react from "@astrojs/react";
 import starlight from "@astrojs/starlight";
+import { sidebar } from "./src/sidebar.mjs";
 import { defineConfig, passthroughImageService } from "astro/config";
 
 export default defineConfig({
@@ -13,6 +14,7 @@ export default defineConfig({
       title: "Distill",
       locales: { root: { label: "日本語", lang: "ja" } },
       customCss: ["./src/styles/custom.css"],
+      sidebar,
     }),
     react(),
   ],
