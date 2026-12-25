@@ -74,6 +74,15 @@ const replicaScope = (height: number, width: number | undefined): SlideScope => 
   return scope;
 };
 
+const cuts = new Map<number, SlideScope>();
+
+/** One scope for each number of rows a replica table is cut to, as for `replicaScope`. */
+const cutScope = (rows: number): SlideScope => {
+  const scope = cuts.get(rows) ?? { rows: [0, rows], last: true };
+  cuts.set(rows, scope);
+  return scope;
+};
+
 /** The plot width of a replica: its column of the repeat's grid, without the card. */
 export const replicaPlotWidth = (node: OkBlockNode, width: number): number => {
   const columns = (node.block as { props: { columns?: number } }).props.columns ?? REPEAT_COLUMNS;
@@ -96,7 +105,7 @@ function Item({
   const { node, table } = item;
   const switches = item.switches ?? NO_SWITCHES;
   const { headers, plan } = useSlidesDeck();
-  const { replicaHeights } = plan;
+  const { replicaHeights, replicaRows } = plan;
   const body = useRef<HTMLDivElement>(null);
   const charts = useMemo(() => chartsIn(node), [node]);
   const repeats = useMemo(() => chartRepeatsIn(node), [node]);
@@ -167,13 +176,15 @@ function Item({
     }
     return made;
   }, [node, start, end, last, charts, chrome, own, item.width, headers]);
-  // The frames of replica charts are made while drawing, so they are known here by their path below
-  // the repeat's.
+  // The frames of replicas are made while drawing, so they are known here by their path below the
+  // repeat's: a chart takes its plot size, a table that does not fit the rows it draws.
   const lookup = useCallback(
     (n: BlockNode): SlideScope | undefined => {
       const scope = scopes.get(n);
       const path = withoutReplica(n.path);
       if (scope || path === n.path || n.status !== "ok") return scope;
+      const rows = replicaRows?.get(n.path);
+      if (rows !== undefined) return cutScope(rows);
       const repeat = repeats.find((r) => r.path === path);
       if (!repeat) return undefined;
       const whole = replicaHeights?.get(n.path) ?? CHART_HEIGHT_PX;
@@ -182,7 +193,7 @@ function Item({
       const width = repeat === node ? replicaPlotWidth(node, item.width) : undefined;
       return replicaScope(Math.max(1, whole - around), width);
     },
-    [scopes, repeats, node, chrome, item.width, replicaHeights],
+    [scopes, repeats, node, chrome, item.width, replicaHeights, replicaRows],
   );
 
   return (

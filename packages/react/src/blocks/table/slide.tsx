@@ -1,5 +1,6 @@
 // The table on a slide (m4.md 3.4): the rows the plan gave this slide, the header on every slide, the
-// total row and the omitted line on the last one. No virtual scroll, sort controls or frozen columns;
+// total row and the omitted line on the last one (in a `repeat`, a table that does not fit counts the
+// rows it leaves out there). No virtual scroll, sort controls or frozen columns;
 // the columns are of equal width, except that sparkline columns keep their figure's width where that
 // leaves the data columns enough room, and cells end in an ellipsis. A table without a slice (a
 // composite cell) is drawn whole.
@@ -108,6 +109,9 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const state = target === "print" && unread && shown === "table" ? "error" : shown;
   const last = slide?.last ?? true;
   const [start, end] = slide?.rows ?? [0, entries.length];
+  // A replica of a `repeat` is not divided over slides: its last part may end before the rows do.
+  const cut = last ? entries.slice(end).filter((entry) => entry.kind === "data").length : 0;
+  const omitted = data.omitted + cut;
   const groupColumn = groupBy ? allColumns.find((c) => c.key === groupBy.field) : undefined;
 
   const body = (): ReactNode => {
@@ -195,11 +199,11 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
             })}
           </tbody>
         </TableElement>
-        {last && data.omitted > 0 && (
+        {last && omitted > 0 && (
           <p className="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">
             {omittedUnknownOf(data)
               ? messages.rowsOmittedUnknown
-              : interpolate(messages.omittedRows, { count: format.number(data.omitted) })}
+              : interpolate(messages.omittedRows, { count: format.number(omitted) })}
           </p>
         )}
         {last && totalRow !== undefined && (

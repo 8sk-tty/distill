@@ -166,4 +166,6 @@ export interface SlidePlan {
   diagnostics: SlideDiagnostic[];
   /** By replica path: the height of the row each replica of a `repeat` was planned in. */
   replicaHeights?: ReadonlyMap<string, number>;
+  /** By replica path: the entries a replica table draws when not all of them fit on a slide. */
+  replicaRows?: ReadonlyMap<string, number>;
 }

@@ -3,8 +3,10 @@
 import { describe, expect, test } from "bun:test";
 import { defineSchemaBlock, parseDocument } from "@8sk-tty/distill-schema";
 import { z } from "zod";
+import { ROW_HEIGHT_PX } from "../src/internal/constants.ts";
 import {
   CHART_HEIGHT_PX,
+  CONTENT_HEIGHT_PX,
   FALLBACK_HEIGHT_PX,
   GAP_PX,
   SMALL_LINE_PX,
@@ -461,5 +463,66 @@ describe("a repeat divided in the two-column template", () => {
       [0, 2, false],
       [2, 6, true],
     ]);
+  });
+});
+
+// A replica table is never divided over slides, so it draws the rows that fit and counts the rest.
+describe("replica tables with more rows than a slide holds", () => {
+  const AREA = CONTENT_HEIGHT_PX;
+  const pathOf = (n: number) => `root.children[0].replicas[${n - 1}]`;
+  const capped = (result: SlidePlan, n: number) => result.replicaRows?.get(pathOf(n));
+  /** The item holds as many rows as fit: it is inside the slide, and one more row would not be. */
+  const expectFull = (height: number) => {
+    expect(height).toBeLessThanOrEqual(AREA);
+    expect(height + ROW_HEIGHT_PX).toBeGreaterThan(AREA);
+  };
+
+  test("draws the rows that fit in one row of copies, all of the same height", () => {
+    const result = plan([repeat(tableTemplate, { values: REGIONS.slice(0, 3) })], {
+      tables: facts([40, 40, 2]),
+    });
+    expect(result.slides).toHaveLength(1);
+    expectFull(repeatItems(result)[0]!.height);
+    expect(capped(result, 1)).toBeGreaterThan(0);
+    expect(capped(result, 1)).toBeLessThan(40);
+    expect(capped(result, 2)).toBe(capped(result, 1));
+    expect(capped(result, 3)).toBeUndefined();
+    expect(new Set([1, 2, 3].map((n) => result.replicaHeights!.get(pathOf(n)))).size).toBe(1);
+    expect(codes(result)).toEqual(["slide_block_overflow:rep"]);
+  });
+
+  test("cuts only the rows of copies that do not fit, one slide each", () => {
+    const result = plan([repeat(tableTemplate, { values: REGIONS.slice(0, 3), columns: 1 })], {
+      tables: facts([2, 40, 2]),
+    });
+    expect(capped(result, 1)).toBeUndefined();
+    expect(capped(result, 2)).toBeLessThan(40);
+    expect(capped(result, 3)).toBeUndefined();
+    expectFull(repeatItems(result).find((i) => i.replicas?.start === 1)!.height);
+    expect(codes(result)).toEqual(["slide_block_overflow:rep"]);
+  });
+
+  test("leaves room for the block beside it", () => {
+    const beside: Raw = { ...md("side"), layout: { span: 6 } };
+    const half = { ...repeat(tableTemplate, { values: REGIONS.slice(0, 2) }), layout: { span: 6 } };
+    const result = plan([half, beside], { tables: facts([40, 40]) });
+    expectFull(repeatItems(result)[0]!.height);
+    expect(capped(result, 1)).toBeLessThan(40);
+    expect(codes(result)).toEqual(["slide_block_overflow:rep"]);
+  });
+
+  test("changes nothing for tables that fit", () => {
+    const result = plan([repeat(tableTemplate, { values: REGIONS.slice(0, 3) })], {
+      tables: facts([3, 3, 3]),
+    });
+    expect(result.replicaRows).toBeUndefined();
+    expect(codes(result)).toEqual([]);
+  });
+
+  test("leaves a copy that is too tall for another reason as it was", () => {
+    const result = plan([repeat(tall(900), { values: REGIONS.slice(0, 3) })]);
+    expect(result.replicaRows).toBeUndefined();
+    expect(repeatItems(result)[0]!.height).toBe(900);
+    expect(codes(result)).toEqual(["slide_block_overflow:rep"]);
   });
 });

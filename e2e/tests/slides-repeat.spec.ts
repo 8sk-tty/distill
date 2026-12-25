@@ -671,3 +671,110 @@ test("a custom replica that grows when sorted is planned again, and only it", as
   for (const replica of slides.flat()) expect(replica.past, replica.id).toBeLessThanOrEqual(0.5);
   expect([...new Set(await measured())]).toEqual([STORES[0]]);
 });
+
+const LONG_ROWS = 40;
+const LONG_STORES = ["Tokyo", "Osaka"];
+/** Two replica tables side by side, each with more rows than a slide holds. */
+const longRepeat = () => {
+  const node = repeat("long", { id: "t", type: "table", props: {} });
+  Object.assign(node.props, { columns: 2, values: LONG_STORES });
+  return docOf(node, {
+    sales: {
+      ...DOC.datasets.sales,
+      rows: LONG_STORES.flatMap((store) =>
+        Array.from({ length: LONG_ROWS }, (_, i) => ({ store, month: `Row ${i + 1}`, sales: i })),
+      ),
+    },
+  });
+};
+
+/** What each replica table of `scope` shows: its rows, its omitted line and whether the slide cuts it. */
+const readCutTables = (page: Page, scope: string) =>
+  page.locator(`${scope} [data-distill-block^="long#"]`).evaluateAll((frames) =>
+    frames.map((frame) => {
+      let body = frame.parentElement!;
+      while (getComputedStyle(body).overflow !== "hidden" || !body.style.height)
+        body = body.parentElement!;
+      const line = [...frame.querySelectorAll("*")].find(
+        (el) => el.children.length === 0 && /^[\d,]+ more rows$/.test(el.textContent ?? ""),
+      );
+      return {
+        rows: frame.querySelectorAll("tbody tr").length,
+        line: line?.textContent ?? "",
+        linePast: line
+          ? line.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom
+          : Number.POSITIVE_INFINITY,
+        height: (frame as HTMLElement).offsetHeight,
+      };
+    }),
+  );
+
+async function expectCutWithCount(page: Page, scope: string) {
+  await expect(page.locator(`${scope} [data-distill-block^="long#"]`)).toHaveCount(
+    LONG_STORES.length,
+  );
+  const tables = await readCutTables(page, scope);
+  for (const table of tables) {
+    expect(table.rows).toBeGreaterThan(0);
+    expect(table.rows).toBeLessThan(LONG_ROWS);
+    expect(table.line).toBe(`${LONG_ROWS - table.rows} more rows`);
+    expect(table.linePast).toBeLessThanOrEqual(0.5);
+    expect(table.height).toBe(tables[0]!.height);
+  }
+}
+
+test("a replica table with more rows than a slide holds says how many are left out", async ({
+  page,
+}) => {
+  await open(page, {}, longRepeat());
+  await expectCutWithCount(page, SLIDE);
+  const codes = await page.evaluate(() =>
+    (
+      window as unknown as { __distill: { events: { diagnostics?: { code: string }[] }[] } }
+    ).__distill.events.flatMap((e) => (e.diagnostics ?? []).map((d) => d.code)),
+  );
+  expect(codes).toContain("slide_block_overflow");
+});
+
+test("presenting a deck keeps the left-out count of its replica tables", async ({ page }) => {
+  await open(page, {}, longRepeat());
+  await page.evaluate(() =>
+    (
+      window as unknown as { __distillParent: { startPresenting(): void } }
+    ).__distillParent.startPresenting(),
+  );
+  await expectCutWithCount(page, SLIDE);
+});
+
+for (const route of ["direct", "button", "ctrl-p"] as const) {
+  test(`slide print (${route}) keeps the left-out count of replica tables`, async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => {};
+    });
+    await open(page, route === "direct" ? { target: "print" } : {}, longRepeat());
+    let scope = SLIDE;
+    if (route === "button") {
+      scope = `[data-distill-print-copy] ${SLIDE}`;
+      await page.evaluate(() => {
+        void (window as unknown as { __distillParent: { print(): void } }).__distillParent.print();
+      });
+      await expect(page.locator(scope).first()).toBeAttached({ timeout: 30_000 });
+      await page.emulateMedia({ media: "print" });
+    }
+    if (route === "ctrl-p") {
+      // The print tree of Ctrl+P is built by the `beforeprint` listener.
+      await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+      await page.emulateMedia({ media: "print" });
+    }
+    await expectCutWithCount(page, scope);
+  });
+}
+
+test("a resolver table of a repeat says how many rows are left out", async ({ page }) => {
+  await page.goto(e2eUrl("clean/m6-repeat-ref", { mode: "slides" }));
+  await expect(page.locator(ROOT).first()).toHaveAttribute("data-distill-ready", "true");
+  const tables = page.locator(`${SLIDE} [data-distill-block^="by-plan#"]`);
+  await expect(tables).toHaveCount(2);
+  for (const table of await tables.all())
+    await expect(table.getByText(/^[\d,]+ more rows$/)).toBeInViewport({ ratio: 0.99 });
+});

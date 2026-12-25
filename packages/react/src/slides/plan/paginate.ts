@@ -5,8 +5,11 @@ import { CONTENT_HEIGHT_PX, TITLE_AREA_PX } from "./constants.ts";
 import {
   cellNotes,
   factsOf,
+  fitReplicaTables,
   footersHeight,
   headingsHeight,
+  largestCap,
+  recordCap,
   itemsOf,
   controlsHeight,
   recordRows,
@@ -102,12 +105,16 @@ export class Pager {
       else this.repeat(row, repeatLayout(node, width, this.ctx)!, widen);
       return;
     }
-    const { total } = rowHeight(row, this.ctx);
+    let { total } = rowHeight(row, this.ctx);
     if (total > this.space(row.gap) && this.current.used > 0) this.next();
     const area = areaHeight(this.current.titleArea, this.current.head);
+    const fitted = fitReplicaTables(row, this.space(row.gap), this.ctx);
+    if (fitted.cut.size > 0) total = rowHeight(row, fitted.ctx).total;
     this.put(
-      itemsOf(row, this.ctx).map((item) =>
-        item.y + item.height + item.footerHeight > area ? { ...item, overflow: true } : item,
+      itemsOf(row, fitted.ctx).map((item) =>
+        fitted.cut.has(item.node) || item.y + item.height + item.footerHeight > area
+          ? { ...item, overflow: true }
+          : item,
       ),
       total,
       row.gap,
@@ -195,8 +202,9 @@ export class Pager {
 
   /**
    * Places a repeat, divided at replica rows when it does not fit one slide: its omitted line and
-   * the notes of its wrappers on the last part only. A row higher than a slide is clipped. With
-   * `widen`, the parts after the first slide take that width, their rows laid out again for it.
+   * the notes of its wrappers on the last part only. A row higher than a slide draws the table rows
+   * that fit (a replica's table is not divided); what is still too high is clipped. With `widen`, the
+   * parts after the first slide take that width, their rows laid out again for it.
    */
   private repeat(row: Row, own: RepeatLayout, widen?: Widen): void {
     const { headings, gap } = row;
@@ -240,8 +248,20 @@ export class Pager {
         }
       }
       const last = end === count;
-      const height = partHeight(start, end);
-      const overflow = height + (last ? below : 0) > space;
+      let height = partHeight(start, end);
+      let cut = false;
+      // One row alone on its slide and still too high.
+      if (end === start + 1 && height + (last ? below : 0) > space) {
+        const room = space - (height - layout.rows[start]!) - (last ? below : 0);
+        const fitted = this.fitRow(cell.node as OkBlockNode, width, start, room);
+        if (fitted !== undefined) {
+          layout = { ...layout, rows: layout.rows.map((h, i) => (i === start ? fitted : h)) };
+          recordRows(layout, this.ctx, start);
+          height = partHeight(start, end);
+          cut = true;
+        }
+      }
+      const overflow = cut || height + (last ? below : 0) > space;
       const range = {
         start: start * layout.columns,
         end: Math.min(end * layout.columns, layout.replicas.length),
@@ -271,6 +291,22 @@ export class Pager {
       start = end;
       this.next();
     }
+  }
+
+  /**
+   * Cuts the tables of replica row `index` to the rows that let it fit in `room`, and returns its new
+   * height; undefined when that does not help.
+   */
+  private fitRow(node: OkBlockNode, width: number, index: number, room: number): number | undefined {
+    const probe = { ...this.ctx, replicaHeights: undefined };
+    const layoutAt = (replicaCap?: number) =>
+      repeatLayout(node, width, { ...probe, replicaCap })!;
+    const { replicas, columns } = layoutAt();
+    const row = replicas.slice(index * columns, (index + 1) * columns);
+    const cap = largestCap(row, this.ctx, (at) => layoutAt(at).rows[index]! <= room);
+    if (cap === undefined) return undefined;
+    recordCap(row, cap, this.ctx);
+    return layoutAt(cap).rows[index];
   }
 
   /** A chart row alone on its slide reaches the bottom, less the space for its footers. */
