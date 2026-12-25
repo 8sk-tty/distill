@@ -10,7 +10,8 @@ const { from } = Astro.props as { from: DiagnosticRow["from"] };
 const rows = Object.entries(DIAGNOSTICS).filter(([, row]) => row.from === from);
 ---
 
-<table>
+<!-- It scrolls sideways when narrow, so the keyboard has to reach it. -->
+<table tabindex="0">
   <thead>
     <tr><th>コード</th><th>区分</th><th>寛容</th><th>厳格</th><th>代わりに表示するもの</th></tr>
   </thead>
