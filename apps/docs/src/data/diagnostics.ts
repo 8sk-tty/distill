@@ -18,6 +18,13 @@ export interface DiagnosticRow {
 
 type Category = DiagnosticRow["category"];
 
+export const CATEGORY_LABELS: Record<Category, string> = {
+  structural: "構造",
+  semantic: "意味",
+  both: "構造・意味",
+};
+export const SEVERITY_LABELS: Record<Severity, string> = { error: "エラー", warning: "警告" };
+
 const row = (
   category: Category,
   tolerant: Severity[],

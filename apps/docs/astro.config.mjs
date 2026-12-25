@@ -15,6 +15,7 @@ export default defineConfig({
       locales: { root: { label: "日本語", lang: "ja" } },
       customCss: ["./src/styles/custom.css"],
       sidebar,
+      components: { Search: "./src/components/Search.astro" },
     }),
     react(),
   ],

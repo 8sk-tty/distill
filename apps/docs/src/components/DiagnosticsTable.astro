@@ -1,10 +1,13 @@
 ---
-import { DIAGNOSTICS, type DiagnosticRow } from "../data/diagnostics.ts";
+import {
+  CATEGORY_LABELS,
+  DIAGNOSTICS,
+  SEVERITY_LABELS,
+  type DiagnosticRow,
+} from "../data/diagnostics.ts";
 
 const { from } = Astro.props as { from: DiagnosticRow["from"] };
 const rows = Object.entries(DIAGNOSTICS).filter(([, row]) => row.from === from);
-const category = { structure: "構造", semantic: "意味", both: "構造・意味" } as const;
-const severity = { error: "エラー", warning: "警告" } as const;
 ---
 
 <table>
@@ -16,9 +19,9 @@ const severity = { error: "エラー", warning: "警告" } as const;
       rows.map(([code, row]) => (
         <tr id={code}>
           <td><code>{code}</code></td>
-          <td>{category[row.category]}</td>
-          <td>{row.tolerant.map((s) => severity[s]).join("・")}</td>
-          <td>{row.strict.map((s) => severity[s]).join("・")}</td>
+          <td style="white-space: nowrap">{CATEGORY_LABELS[row.category]}</td>
+          <td style="white-space: nowrap">{row.tolerant.map((s) => SEVERITY_LABELS[s]).join("・")}</td>
+          <td style="white-space: nowrap">{row.strict.map((s) => SEVERITY_LABELS[s]).join("・")}</td>
           <td>{row.shown}</td>
         </tr>
       ))

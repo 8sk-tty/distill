@@ -6,7 +6,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { safeParseDocument, type Diagnostic } from "@8sk-tty/distill-schema";
 import { funnelBlock } from "../../../packages/schema/test/helpers.ts";
-import { DIAGNOSTICS, type DiagnosticRow } from "../src/data/diagnostics.ts";
+import {
+  CATEGORY_LABELS,
+  DIAGNOSTICS,
+  SEVERITY_LABELS,
+  type DiagnosticRow,
+} from "../src/data/diagnostics.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
 const parser = readFileSync(join(ROOT, "packages/schema/src/parse.ts"), "utf8");
@@ -219,4 +224,13 @@ describe("renderer codes", () => {
       expect(row.category, code).toBe("semantic");
     }
   });
+});
+
+// The .astro table is not type-checked, so the labels it looks up are checked here.
+test("every category and severity on the page has a label", () => {
+  const all = Object.values(DIAGNOSTICS);
+  expect(all.filter((r) => !CATEGORY_LABELS[r.category]).map((r) => r.category)).toEqual([]);
+  expect(
+    all.flatMap((r) => [...r.tolerant, ...r.strict]).filter((s) => !SEVERITY_LABELS[s]),
+  ).toEqual([]);
 });
