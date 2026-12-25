@@ -15,6 +15,14 @@ export function file(dir, name, content) {
   return path;
 }
 
+export function python(args) {
+  // Not skipped: without python3 the Python sample is unchecked.
+  if (!Bun.which("python3")) {
+    throw new Error("python3 was not found on PATH; it is needed to test examples/batch-python");
+  }
+  return run("python3", [join(PYTHON_DIR, "build.py"), ...args]);
+}
+
 /** Real processes, as a batch job starts them. */
 export function run(command, args) {
   const result = Bun.spawnSync([command, ...args], {

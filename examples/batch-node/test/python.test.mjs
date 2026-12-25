@@ -1,15 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { data, file, NODE_DIR, PYTHON_DIR, readJson, run, temp } from "./helpers.mjs";
-
-function python(args) {
-  // Not skipped: without python3 the Python sample is unchecked.
-  if (!Bun.which("python3")) {
-    throw new Error("python3 was not found on PATH; it is needed to test examples/batch-python");
-  }
-  return run("python3", [join(PYTHON_DIR, "build.py"), ...args]);
-}
+import { data, file, NODE_DIR, python, readJson, run, temp } from "./helpers.mjs";
 
 describe("batch-python/build.py", () => {
   test("writes the same document as the Node sample", () => {

@@ -1,7 +1,8 @@
 // Aggregated CSV + saved insight text → a Distill document, validated in strict mode.
+// The --out file of an earlier run is removed first, so a failed run leaves no document.
 // node build.mjs [--csv <file>] [--insight <file>] [--claims <file>] [--out <file>]
 // examples/batch-python/build.py writes the same document; change both together.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { check } from "./check.mjs";
@@ -14,6 +15,9 @@ const REGIONS = [
 ];
 const HEADER = ["month", ...REGIONS.map(([key]) => key)];
 const YEN = { style: "currency", maximumFractionDigits: 0 };
+/** A month is written as its first day. */
+const MONTH = /^[0-9]{4}-(0[1-9]|1[0-2])-01$/;
+const CLAIM_KEYS = ["text", "month", "field", "value", "tolerance"];
 
 /** Enough for this sample: no value contains a comma, and there are no quotes. */
 function readCsv(file) {
@@ -21,6 +25,7 @@ function readCsv(file) {
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/);
   if (lines[0] !== HEADER.join(",")) throw new Error(`${file}: expected ${HEADER.join(",")}`);
+  let last = "";
   return lines.slice(1).flatMap((line, i) => {
     if (line === "") return [];
     const values = line.split(",");
@@ -28,14 +33,20 @@ function readCsv(file) {
       throw new Error(`${file}: line ${i + 2} has ${values.length} values, not ${HEADER.length}`);
     }
     const row = HEADER.map((key, n) => [key, cell(`${file}: line ${i + 2}`, key, values[n])]);
+    const month = row[0][1];
+    if (month <= last) throw new Error(`${file}: line ${i + 2}: month is not after the one above`);
+    last = month;
     return [Object.fromEntries(row)];
   });
 }
 
 /** Checked here: validation does not compare the cells of a dataset with its column types. */
 function cell(where, key, text) {
+  if (key === "month") {
+    if (!MONTH.test(text)) throw new Error(`${where}: month is not YYYY-MM-01`);
+    return text;
+  }
   if (text === "") return null;
-  if (key === "month") return text;
   if (!/^-?[0-9]+(\.[0-9]+)?$/.test(text)) throw new Error(`${where}: ${key} is not a number`);
   return Number(text);
 }
@@ -48,6 +59,27 @@ function readJson(file) {
   }
 }
 
+/** The claims as the insight block takes them; a mistyped key must not be dropped silently. */
+function readClaims(file) {
+  const claims = readJson(file);
+  if (!Array.isArray(claims)) throw new Error(`${file}: expected a list of claims`);
+  return claims.map((claim, i) => {
+    const where = `${file}: claim ${i + 1}`;
+    if (claim === null || typeof claim !== "object" || Array.isArray(claim)) {
+      throw new Error(`${where} is not an object`);
+    }
+    const unknown = Object.keys(claim).find((key) => !CLAIM_KEYS.includes(key));
+    if (unknown !== undefined) throw new Error(`${where} has an unknown key "${unknown}"`);
+    const missing = ["month", "field", "value"].find((key) => !Object.hasOwn(claim, key));
+    if (missing !== undefined) throw new Error(`${where} lacks "${missing}"`);
+    const { month, ...rest } = claim;
+    return { ...rest, dataset: "sales", where: { month } };
+  });
+}
+
+/** Counts months, so that the month before is one less. */
+const monthNumber = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+
 /** The sales of all regions in one month; null when a region has no number. */
 function total(row) {
   let sum = 0;
@@ -59,10 +91,13 @@ function total(row) {
 }
 
 function buildDocument(rows, insight, claims) {
-  const current = total(rows.at(-1));
-  const previous = total(rows.at(-2));
+  const [before, latest] = [rows.at(-2), rows.at(-1)];
+  const current = total(latest);
+  // Only the calendar month before is compared with: a month may be missing.
+  const adjacent = before && monthNumber(latest.month) - monthNumber(before.month) === 1;
+  const previous = adjacent ? total(before) : null;
   const item = { label: "今月の売上", value: current, format: YEN };
-  if (current !== null && previous) {
+  if (current !== null && previous > 0) {
     item.comparisons = [
       {
         label: "前月比",
@@ -102,17 +137,7 @@ function buildDocument(rows, insight, claims) {
           type: "insight",
           // The text is what an LLM wrote; the claims are the numbers it states, checked here
           // against the data.
-          props: {
-            ...insight,
-            reviewStatus: "ai",
-            claims: claims.map(({ text, month, field, value }) => ({
-              text,
-              dataset: "sales",
-              where: { month },
-              field,
-              value,
-            })),
-          },
+          props: { ...insight, reviewStatus: "ai", claims },
         },
         {
           id: "chart",
@@ -136,15 +161,23 @@ try {
       out: { type: "string", default: join(HERE, "out/document.json") },
     },
   });
+  rmSync(values.out, { force: true });
   const document = buildDocument(
     readCsv(values.csv),
     readJson(values.insight),
-    readJson(values.claims),
+    readClaims(values.claims),
   );
   // An invalid document is not written, so that the next step of a batch cannot pick it up.
   if (check(document)) {
     mkdirSync(dirname(values.out), { recursive: true });
-    writeFileSync(values.out, `${JSON.stringify(document, null, 2)}\n`);
+    // Renamed into place, so that nobody reads a half-written document.
+    const draft = `${values.out}.tmp`;
+    try {
+      writeFileSync(draft, `${JSON.stringify(document, null, 2)}\n`);
+      renameSync(draft, values.out);
+    } finally {
+      rmSync(draft, { force: true });
+    }
     console.log(`OK ${values.out}`);
   } else {
     process.exitCode = 1;
