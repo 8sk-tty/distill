@@ -1,5 +1,15 @@
 import type { z } from "zod";
-import { boundValue, type Cut, MAX_VALUE_DEPTH, type UnitRules } from "./bounded.ts";
+import {
+  boundValue,
+  childOf,
+  cutBehind,
+  type CutNode,
+  inputIndex,
+  listCuts,
+  MAX_VALUE_DEPTH,
+  type UnitRules,
+  writtenPath,
+} from "./bounded.ts";
 import { totalValueSchema } from "./blocks/props.ts";
 import { checkClaims } from "./claims.ts";
 import {
@@ -284,8 +294,23 @@ interface Ctx {
     filters: number;
     datasets: Map<string, { rows: boolean; values: boolean }>;
   };
-  /** Problems counted but not listed (the cells `cutRows` does not name), for `capDiagnostics`. */
-  unreported: { path: DiagnosticPath; code: DiagnosticCode; count: number }[];
+  /**
+   * Problems counted but not listed (the cells `cutRows` does not name, the cuts past the 100th of
+   * a unit), for `capDiagnostics`.
+   */
+  unreported: {
+    path: DiagnosticPath;
+    code: DiagnosticCode;
+    count: number;
+    blockId?: string | undefined;
+  }[];
+  /**
+   * What `bounded` removed from each unit, keyed by the JSON of the unit's path: `report` turns the
+   * indexes of what is left into those of the input.
+   */
+  units: Map<string, CutNode>;
+  /** Keys of the columns `cutColumns` removed, per dataset. */
+  cutColumns: Map<string, Set<string>>;
 }
 
 const SEMANTIC_CODES = new Set<DiagnosticCode>([
@@ -388,6 +413,8 @@ function report(
     category?: DiagnosticCategory;
     forward?: boolean;
     severity?: DiagnosticSeverity;
+    /** `path` is already one into the input, not into what `bounded` left of it. */
+    written?: boolean;
   } = {},
 ): void {
   const forward = extra.forward ?? FORWARD_CODES.has(code);
@@ -395,7 +422,7 @@ function report(
     code,
     severity: extra.severity ?? (forward && !ctx.strict ? "warning" : "error"),
     category: extra.category ?? (SEMANTIC_CODES.has(code) ? "semantic" : "structural"),
-    path,
+    path: extra.written ? path : writtenPath(ctx.units, path),
     message,
   };
   if (extra.blockId !== undefined) d.blockId = extra.blockId;
@@ -425,6 +452,16 @@ function describeIssues(issues: readonly z.core.$ZodIssue[]): string {
 }
 
 const CUT_CODES = { long: "string_too_long", deep: "value_too_deep" } as const;
+/** The reasons of a dataset that a limit made unusable. */
+const LIMIT_REASONS = new Set<DiagnosticCode>(Object.values(CUT_CODES));
+
+/** `issues` of the unit at `base`, their paths as written in the input. */
+function writtenIssues(ctx: Ctx, base: DiagnosticPath, issues: readonly Issue[]): Issue[] {
+  return issues.map((issue) => ({
+    ...issue,
+    path: writtenPath(ctx.units, [...base, ...issue.path]).slice(base.length),
+  }));
+}
 
 /** `value` within the limits (see `boundValue`), each cut reported at `base`. */
 function bounded(
@@ -432,38 +469,38 @@ function bounded(
   value: unknown,
   base: DiagnosticPath,
   rules: UnitRules = {},
-): { value: unknown; cuts: Cut[] } {
+): { value: unknown; found: CutNode | undefined } {
   const r = boundValue(value, ctx.limits.maxStringLength, rules);
+  if (!r.found) return r;
+  ctx.units.set(JSON.stringify(base), r.found);
   const id = isPlainObject(r.value) && base[0] === "root" ? r.value.id : undefined;
   const blockId = typeof id === "string" && id !== "" ? id : undefined;
-  for (const cut of r.cuts) {
+  const { cuts, omitted } = listCuts(r.found, MAX_PER_UNIT);
+  for (const cut of cuts) {
     const what =
       cut.kind === "long"
         ? `Text over ${ctx.limits.maxStringLength} characters removed`
         : `A value that refers to itself or nests more than ${MAX_VALUE_DEPTH} levels removed`;
-    report(ctx, CUT_CODES[cut.kind], [...base, ...cut.path], what, { blockId });
+    const path = [...base, ...cut.path];
+    report(ctx, CUT_CODES[cut.kind], path, what, { blockId, written: true });
   }
+  for (const kind of ["long", "deep"] as const)
+    if (omitted[kind] > 0)
+      ctx.unreported.push({ path: base, code: CUT_CODES[kind], count: omitted[kind], blockId });
   return r;
 }
 
-const startsWith = (path: readonly PropertyKey[], prefix: readonly PropertyKey[]): boolean =>
-  prefix.every((part, i) => path[i] === part);
-
 /**
- * The limit that made a unit unusable, when every issue is about something `bounded` removed. The
- * cut is already reported, so the fallback adds no diagnostic of its own.
+ * The limit that made a unit unusable, when cuts explain every issue. The cut is already reported,
+ * so the fallback adds no diagnostic of its own.
  */
-function limitBehind(cuts: readonly Cut[], issues: readonly Issue[]): DiagnosticCode | undefined {
-  let code: DiagnosticCode | undefined;
-  for (const issue of issues) {
-    const cut = cuts.find(
-      (c) =>
-        startsWith(issue.path, c.path) || (issue.path.length > 0 && startsWith(c.path, issue.path)),
-    );
-    if (!cut) return undefined;
-    code ??= CUT_CODES[cut.kind];
-  }
-  return code;
+function limitBehind(
+  found: CutNode | undefined,
+  issues: readonly Issue[],
+  prefix: readonly PropertyKey[] = [],
+): DiagnosticCode | undefined {
+  const kind = found && cutBehind(found, issues, prefix);
+  return kind && CUT_CODES[kind];
 }
 
 /** Exempt from `maxStringLength`: the fields of a block with a `maxLength` of their own. */
@@ -485,6 +522,17 @@ const PROPS_OWN: Partial<Record<BlockType, string[]>> = {
   table: ["sparklines.*.label"],
 };
 
+/**
+ * A condition on what is shown or checked is never narrowed or widened by a limit: a cut inside one
+ * removes all of it, with the effect an invalid one has (a `when` or a claim as a whole, one entry
+ * of a transform's `filter`, the `crossFilter`, a filter's default).
+ */
+const WHOLE = ["when", "transform.filter.*"];
+const PROPS_WHOLE: Partial<Record<BlockType, string[]>> = {
+  chart: ["props.crossFilter"],
+  insight: ["props.claims.*"],
+};
+
 function blockRules(type: unknown): UnitRules {
   const props = typeof type === "string" && Object.hasOwn(PROPS_OWN, type) ? type : undefined;
   return {
@@ -494,10 +542,13 @@ function blockRules(type: unknown): UnitRules {
     ]),
     skip: new Set(type === "repeat" ? ["children", "props.template"] : ["children"]),
     extensible: new Set([""]),
+    whole: new Set([...WHOLE, ...(PROPS_WHOLE[props as BlockType] ?? [])]),
   };
 }
 
 const META_RULES: UnitRules = { ownLimit: new Set(["author", "confidentiality"]) };
+
+const FILTER_RULES: UnitRules = { whole: new Set(["defaultValue"]) };
 
 const DATASET_RULES: UnitRules = {
   ownLimit: new Set(["url"]),
@@ -582,8 +633,8 @@ function capDiagnostics(ctx: Ctx): Diagnostic[] {
       if (d.severity === "error") group.severity = "error";
     }
   }
-  for (const { code, path, count } of ctx.unreported) {
-    const group = groupOf(code, path);
+  for (const { code, path, count, blockId } of ctx.unreported) {
+    const group = groupOf(code, path, blockId);
     group.omitted += count;
     if (ctx.strict) group.severity = "error";
   }
@@ -622,16 +673,6 @@ interface UnitResult<T> {
 
 /** Input indexes (ascending) of the elements repair removed from an array, keyed by the array's input path. */
 type RemovedElements = Map<string, number[]>;
-
-/** The index in the input of the element now at `index`, when the `gone` input indexes are removed. */
-function inputIndex(gone: readonly number[] | undefined, index: number): number {
-  let out = index;
-  for (const g of gone ?? []) {
-    if (g > out) break;
-    out++;
-  }
-  return out;
-}
 
 /** `path` (into the repaired value) as a path into the input: every array index is its input index. */
 function inputPath(removed: RemovedElements, path: readonly PropertyKey[]): PropertyKey[] {
@@ -1001,7 +1042,7 @@ function validateUnit<T>(
     const entries = [...byPath.values()];
     const batch = entries.map(({ repair, issues: its }) => ({
       path: inputPath(result.removed, repair.path) as DiagnosticPath,
-      issues: its,
+      issues: its.map((i) => ({ ...i, path: inputPath(result.removed, i.path) })),
       // Read before any repair. A plain enum field is dropped as `field_dropped` (as it always was);
       // a value inside a union (a newer `when.op`), the `op` / `dir` of a transform entry (a newer
       // filter op) or a chart's `legend` / `grid` is `unknown_value`: only the smallest part is dropped.
@@ -1042,6 +1083,7 @@ function reportRepairs(
   base: DiagnosticPath,
   r: UnitResult<unknown>,
   blockId?: string,
+  found = ctx.units.get(JSON.stringify(base)),
 ): void {
   for (const i of r.ignored) {
     if (i.code !== "unrecognized_keys") continue;
@@ -1054,6 +1096,8 @@ function reportRepairs(
     );
   }
   for (const d of r.dropped) {
+    // What a cut left invalid was reported as the cut.
+    if (limitBehind(found, d.issues)) continue;
     const what =
       d.path[0] === "rows"
         ? d.path.length === 2
@@ -1064,7 +1108,8 @@ function reportRepairs(
     // `when.op`), the `op` / `dir` of a transform entry (an unknown filter `op`, sort `dir`) or a
     // chart's `legend` / `grid`.
     const code = d.unknown ? "unknown_value" : "field_dropped";
-    report(ctx, code, [...base, ...d.path], `${what}: ${describeIssues(d.issues)}`, { blockId });
+    const issues = writtenIssues(ctx, base, d.issues);
+    report(ctx, code, [...base, ...d.path], `${what}: ${describeIssues(issues)}`, { blockId });
   }
 }
 
@@ -1076,7 +1121,7 @@ function strictUnknownKeys(issues: Issue[]): boolean {
 // Document parts
 // ---------------------------------------------------------------------------
 
-function parseMeta(ctx: Ctx, raw: unknown): Meta {
+function parseMeta(ctx: Ctx, raw: unknown, found: CutNode | undefined): Meta {
   const path: DiagnosticPath = ["meta"];
   if (!isPlainObject(raw)) {
     report(ctx, "field_dropped", path, "meta must be an object; using an empty title");
@@ -1087,6 +1132,10 @@ function parseMeta(ctx: Ctx, raw: unknown): Meta {
   for (let attempt = 0; attempt < 8; attempt++) {
     const r = metaSchema.safeParse(current);
     if (r.success) return r.data;
+    // A field that a cut left incomplete goes without a second diagnostic.
+    const silent = new Set(
+      r.error.issues.filter((i) => limitBehind(found, [i])).map((i) => i.path[0]),
+    );
     for (const i of r.error.issues) {
       if (i.code === "unrecognized_keys") {
         const at = i.path as DiagnosticPath;
@@ -1112,6 +1161,8 @@ function parseMeta(ctx: Ctx, raw: unknown): Meta {
           [...path, "title"],
           `meta.title is invalid (${i.message}); using an empty title`,
         );
+      } else if (silent.has(key)) {
+        delete current[key as string];
       } else if (Object.hasOwn(current, key)) {
         // A field with several issues is dropped, and reported, once.
         delete current[key as string];
@@ -1165,11 +1216,13 @@ function checkMetaSemantics(ctx: Ctx, meta: Meta): Meta {
 }
 
 /** Repaired in both modes, like `meta`: a bad option costs only itself. */
-function parseReport(ctx: Ctx, raw: unknown): ReportOptions | undefined {
+function parseReport(ctx: Ctx, written: unknown): ReportOptions | undefined {
+  const { value: raw, found } = bounded(ctx, written, ["report"]);
   if (raw === undefined) return undefined;
   const r = validateUnit(reportSchema, raw, false, "fields");
   if (!r.ok) {
-    report(ctx, "field_dropped", ["report"], `report dropped: ${describeIssues(r.issues)}`);
+    if (!limitBehind(found, r.issues))
+      report(ctx, "field_dropped", ["report"], `report dropped: ${describeIssues(r.issues)}`);
     return undefined;
   }
   reportRepairs(ctx, ["report"], r);
@@ -1181,7 +1234,8 @@ function parseReport(ctx: Ctx, raw: unknown): ReportOptions | undefined {
  * is not `#rgb` / `#rrggbb`, more than 12 colours) or `colorScheme` costs only itself. A preset or
  * scheme a newer document may use is `unknown_value`; anything else is `field_dropped`.
  */
-function parseTheme(ctx: Ctx, raw: unknown): DocumentTheme | undefined {
+function parseTheme(ctx: Ctx, written: unknown): DocumentTheme | undefined {
+  const { value: raw, found } = bounded(ctx, written, ["theme"]);
   if (raw === undefined) return undefined;
   const path: DiagnosticPath = ["theme"];
   if (!isPlainObject(raw)) {
@@ -1195,7 +1249,7 @@ function parseTheme(ctx: Ctx, raw: unknown): DocumentTheme | undefined {
   if (raw.palette !== undefined) {
     const r = paletteSchema.safeParse(raw.palette);
     if (r.success) out.palette = r.data;
-    else {
+    else if (!limitBehind(found, r.error.issues, ["palette"])) {
       report(
         ctx,
         typeof raw.palette === "string" ? "unknown_value" : "field_dropped",
@@ -1301,8 +1355,9 @@ function cutColumns(ctx: Ctx, key: string, raw: Record<string, unknown>): Record
     .slice(most)
     .map(columnKey)
     .filter((k): k is string => typeof k === "string" && !used.has(k));
-  if (!Array.isArray(rows) || gone.length === 0) return { ...raw, columns: kept };
   const goneKeys = new Set(gone);
+  ctx.cutColumns.set(key, goneKeys);
+  if (!Array.isArray(rows) || gone.length === 0) return { ...raw, columns: kept };
   const trimmed = rows.map((row: unknown) =>
     isPlainObject(row)
       ? Object.fromEntries(Object.entries(row).filter(([k]) => !goneKeys.has(k)))
@@ -1357,14 +1412,14 @@ function parseDataset(ctx: Ctx, key: string, written: unknown, meta: Meta): Data
   const limited = isPlainObject(written)
     ? cutDatasetRows(ctx, key, cutColumns(ctx, key, written))
     : written;
-  const { value: raw, cuts } = bounded(ctx, limited, path, DATASET_RULES);
+  const { value: raw, found } = bounded(ctx, limited, path, DATASET_RULES);
   const overLimit = (reason: DiagnosticCode): DatasetEntry => ({
     status: "invalid",
     reason,
     message: `Dataset "${key}" is over a size limit`,
   });
-  const typeCut = cuts.find((c) => c.path.length === 1 && c.path[0] === "type");
-  if (typeCut) return overLimit(CUT_CODES[typeCut.kind]);
+  const typeCut = found && childOf(found, "type")?.cut;
+  if (typeCut) return overLimit(CUT_CODES[typeCut]);
   if (!isPlainObject(raw) || typeof raw.type !== "string") {
     const message = `Dataset "${key}" must be an object with a "type"`;
     report(ctx, "dataset_invalid", path, message);
@@ -1380,9 +1435,10 @@ function parseDataset(ctx: Ctx, key: string, written: unknown, meta: Meta): Data
   const validated = validateUnit(schema, raw, ctx.strict, type === "url" ? "url" : "default");
   const r = type === "inline" ? checkProtoCells(validated, raw, ctx.strict) : validated;
   if (!r.ok || !r.data) {
-    const limit = limitBehind(cuts, r.issues);
+    const limit = limitBehind(found, r.issues);
     if (limit) return overLimit(limit);
-    const message = `Dataset "${key}" is invalid: ${describeIssues(r.issues)}`;
+    const issues = writtenIssues(ctx, path, r.issues);
+    const message = `Dataset "${key}" is invalid: ${describeIssues(issues)}`;
     const enumOnly = r.issues.length > 0 && r.issues.every((i) => isUnknownEnumValue(raw, i));
     const reason: DiagnosticCode = strictUnknownKeys(r.issues)
       ? "unknown_key"
@@ -1490,17 +1546,20 @@ function parseFilters(ctx: Ctx, raw: unknown, datasets: Record<string, DatasetEn
   }
   raw.slice(0, most).forEach((written, i) => {
     const path: DiagnosticPath = ["filters", i];
-    const { value: f, cuts } = bounded(ctx, written, path);
+    const { value: f, found } = bounded(ctx, written, path, FILTER_RULES);
     const input = dropMalformedDefault(f);
     const r = validateUnit(filterSchema, input, ctx.strict, "none");
     if (!r.ok || !r.data) {
-      if (limitBehind(cuts, r.issues)) {
+      if (limitBehind(found, r.issues)) {
         ctx.truncated.filters++;
         return;
       }
       if (strictUnknownKeys(r.issues))
         reportUnknownKeys(ctx, path, r.issues, `Filter ${i}`, undefined);
-      else report(ctx, "filter_invalid", path, `Filter dropped: ${describeIssues(r.issues)}`);
+      else {
+        const issues = writtenIssues(ctx, path, r.issues);
+        report(ctx, "filter_invalid", path, `Filter dropped: ${describeIssues(issues)}`);
+      }
       return;
     }
     reportRepairs(ctx, path, r);
@@ -1557,9 +1616,12 @@ function checkFilters(
       );
       continue;
     }
-    const bindings = usableBindings(ctx, filter, path, datasets);
+    const { bindings, overLimit } = usableBindings(ctx, filter, path, datasets);
     // A filter written without bindings is kept; one that lost them all has nothing to filter.
-    if (bindings.length === 0 && filter.bindings.length > 0) continue;
+    if (bindings.length === 0 && filter.bindings.length > 0) {
+      if (overLimit) ctx.truncated.filters++;
+      continue;
+    }
     filter.bindings = bindings;
     const most = ctx.limits.maxOptionsPerFilter;
     if (hasMoreChoicesThan(filter, datasets, most)) {
@@ -1603,18 +1665,24 @@ function usableBindings(
   filter: Filter,
   path: DiagnosticPath,
   datasets: Record<string, DatasetEntry>,
-): Filter["bindings"] {
+): { bindings: Filter["bindings"]; overLimit: boolean } {
+  // Whether a binding goes because a limit took its column or its dataset.
+  let overLimit = false;
   const checked = filter.bindings.map(
     (binding): { binding: typeof binding; source?: Dataset["type"]; problem?: string } => {
       const name = binding.dataset;
       const entry = Object.hasOwn(datasets, name) ? datasets[name] : undefined;
       if (!entry) return { binding, problem: `dataset "${name}" is not defined` };
-      if (entry.status === "invalid")
+      if (entry.status === "invalid") {
+        overLimit ||= LIMIT_REASONS.has(entry.reason);
         return { binding, problem: `dataset "${name}" cannot be used` };
+      }
       const ds = entry.dataset;
       const column = ds.columns.find((c) => c.key === binding.field);
-      if (!column)
+      if (!column) {
+        overLimit ||= ctx.cutColumns.get(name)?.has(binding.field) ?? false;
         return { binding, problem: `dataset "${name}" has no column "${binding.field}"` };
+      }
       const problem = bindingProblem(filter, column);
       return problem ? { binding, problem } : { binding, source: ds.type };
     },
@@ -1638,7 +1706,7 @@ function usableBindings(
         `Filter "${filter.id}": ${problem}; the binding is ignored`,
       );
   });
-  return out;
+  return { bindings: out, overLimit };
 }
 
 // ---------------------------------------------------------------------------
@@ -1793,7 +1861,7 @@ function walk(
       "A block contains itself",
     );
   }
-  const { value: raw, cuts } = bounded(
+  const { value: raw, found } = bounded(
     ctx,
     written,
     path,
@@ -1809,11 +1877,9 @@ function walk(
       `Blocks are nested more than ${ctx.limits.maxDepth} levels deep`,
     );
   }
-  const envelopeCut = cuts.find(
-    (c) => c.path.length === 1 && (c.path[0] === "id" || c.path[0] === "type"),
-  );
+  const envelopeCut = found && (childOf(found, "id")?.cut ?? childOf(found, "type")?.cut);
   if (envelopeCut) {
-    const code = CUT_CODES[envelopeCut.kind];
+    const code = CUT_CODES[envelopeCut];
     return invalidNode(ctx, raw, path, code, "A block is over a size limit", null);
   }
   if (
@@ -1846,7 +1912,7 @@ function walk(
   const schema = nodeSchemas[type as BlockType] as unknown as z.ZodType<Record<string, unknown>>;
   const r = validateUnit(schema, raw, ctx.strict, REPAIR_MODES[type as BlockType] ?? "default");
   if (!r.ok || !r.data) {
-    const limit = limitBehind(cuts, r.issues);
+    const limit = limitBehind(found, r.issues);
     if (limit)
       return invalidNode(ctx, raw, path, limit, `Block "${raw.id}" is over a size limit`, null);
     // An enum value we do not know (a newer document) is a warning; a missing field is an error.
@@ -1859,7 +1925,8 @@ function walk(
       : enumOnly
         ? "unknown_value"
         : "block_invalid";
-    const message = `Block "${raw.id}" (${type}) is invalid: ${describeIssues(r.issues)}`;
+    const issues = writtenIssues(ctx, path, r.issues);
+    const message = `Block "${raw.id}" (${type}) is invalid: ${describeIssues(issues)}`;
     if (!unknownOnly) return invalidNode(ctx, raw, path, code, message);
     reportUnknownKeys(ctx, path, r.issues, `Block "${raw.id}" (${type})`, raw.id);
     return invalidNode(ctx, raw, path, code, message, null);
@@ -1901,20 +1968,19 @@ function walk(
     }
     const p = def && validateUnit(def.props, data.props, ctx.strict, "none");
     if (p && !p.ok) {
-      const limit = limitBehind(
-        cuts,
-        p.issues.map((i) => ({ ...i, path: ["props", ...i.path] })),
-      );
+      const limit = limitBehind(found, p.issues, ["props"]);
       if (limit)
         return invalidNode(ctx, raw, path, limit, `Custom block "${name}" is over a limit`, null);
-      const message = `Custom block "${name}" has invalid props: ${describeIssues(p.issues)}`;
+      const issues = writtenIssues(ctx, [...path, "props"], p.issues);
+      const message = `Custom block "${name}" has invalid props: ${describeIssues(issues)}`;
       if (!strictUnknownKeys(p.issues))
         return invalidNode(ctx, raw, path, "block_invalid", message, [...path, "props"]);
       reportUnknownKeys(ctx, [...path, "props"], p.issues, `Custom block "${name}" props`, raw.id);
       return invalidNode(ctx, raw, path, "unknown_key", message, null);
     }
     if (p) {
-      reportRepairs(ctx, [...path, "props"], p, raw.id);
+      // The cuts are the block's, and the props are one key down.
+      reportRepairs(ctx, [...path, "props"], p, raw.id, found && childOf(found, "props"));
       data.props = p.data;
     }
   }
@@ -2971,6 +3037,8 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
     ancestors: new Set(),
     truncated: { blocks: 0, filters: 0, datasets: new Map() },
     unreported: [],
+    units: new Map(),
+    cutColumns: new Map(),
   };
 
   if (!isPlainObject(input)) {
@@ -3022,10 +3090,14 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
 
   const limitedMeta = bounded(ctx, input.meta, ["meta"], META_RULES);
   // The title is required: an over-long one becomes empty, not a second problem.
-  const titleCut = limitedMeta.cuts.some((c) => c.path.length === 1 && c.path[0] === "title");
+  const titleCut = limitedMeta.found && childOf(limitedMeta.found, "title")?.cut;
   const meta = checkMetaSemantics(
     ctx,
-    parseMeta(ctx, titleCut ? { ...(limitedMeta.value as object), title: "" } : limitedMeta.value),
+    parseMeta(
+      ctx,
+      titleCut ? { ...(limitedMeta.value as object), title: "" } : limitedMeta.value,
+      limitedMeta.found,
+    ),
   );
 
   // Keys are defined as own properties so that "__proto__" is kept; lookups use Object.hasOwn.
@@ -3046,8 +3118,8 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
   }
 
   const written = parseFilters(ctx, input.filters, datasets);
-  const reportOptions = parseReport(ctx, bounded(ctx, input.report, ["report"]).value);
-  const theme = parseTheme(ctx, bounded(ctx, input.theme, ["theme"]).value);
+  const reportOptions = parseReport(ctx, input.report);
+  const theme = parseTheme(ctx, input.theme);
   const tree = walk(ctx, input.root, ["root"]);
   // A repeat adds the filter `repeat:{id}` to its queries: a document filter of that id is removed.
   const taken = new Set(
@@ -3076,7 +3148,8 @@ function parse(input: unknown, options: ParseOptions, keepUnregistered: boolean)
   if (typeof envelope.minRenderer === "string") document.minRenderer = envelope.minRenderer;
   for (const d of checkClaims(document)) {
     const fatal = ctx.strict && d.code !== "claim_unverifiable";
-    ctx.diagnostics.push(fatal ? { ...d, severity: "error" } : d);
+    const path = writtenPath(ctx.units, d.path);
+    ctx.diagnostics.push({ ...d, path, ...(fatal ? { severity: "error" } : {}) });
   }
 
   let rendererSatisfied: boolean | undefined;
