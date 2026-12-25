@@ -48,10 +48,10 @@ const cursorsOf = (all: Query[], purpose: string): (string | undefined)[] =>
 const rowCount = async (scroller: Locator): Promise<number> =>
   Number(await scroller.locator("table").getAttribute("aria-rowcount"));
 
-/** `cursor=` and `csvExport=` are host switches of the e2e page, not PageOptions: they go on the URL by hand. */
+/** `cursor=`, `cursorSizes=` and `csvExport=` are host switches of the e2e page, not PageOptions: they go on the URL by hand. */
 async function open(
   page: Page,
-  query: { cursor: "paged" | "no-total"; csvExport?: "1" },
+  query: { cursor: "paged" | "no-total"; cursorSizes?: string; csvExport?: "1" },
   options: Parameters<typeof e2eUrl>[1] = {},
 ) {
   await page.goto(`${e2eUrl(SAMPLE, options)}&${new URLSearchParams(query)}`);
@@ -143,6 +143,47 @@ test.describe("cursor paging (audit-table), print", () => {
     await expect(table.getByText(/\d+ more rows/)).toHaveCount(0);
   });
 });
+
+// m10-rc2.md 3.2: a response of any size is cut into the pages of 100 the table reads.
+for (const [name, cursorSizes] of [
+  ["37 rows per response", "37"],
+  ["uneven and empty responses", "37,0,1,250,0,0,99,100,3"],
+] as const) {
+  test.describe(`cursor paging (audit-table), ${name}`, () => {
+    for (const cursor of ["paged", "no-total"] as const) {
+      test(`cursor=${cursor}: scrolling reaches the last row`, async ({ page }) => {
+        await open(page, { cursor, cursorSizes }, { rows: 450 });
+        const scroller = scrollerOf(page);
+        await expect(scroller.getByText("Actor 1", { exact: true })).toBeVisible();
+        await expect(async () => {
+          await scroller.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+          await expect(scroller.getByText("Actor 450", { exact: true })).toBeVisible({
+            timeout: 500,
+          });
+        }).toPass();
+        // The end was read: the length is exact (+ the header row).
+        await expect.poll(() => rowCount(scroller)).toBe(451);
+        // The rows in the middle are the ones of the source, not shifted by the response sizes.
+        await scroller.evaluate((el, top) => {
+          el.scrollTop = top;
+        }, 200 * ROW_HEIGHT_PX);
+        await expect(scroller.getByText("Actor 201", { exact: true })).toBeVisible();
+        await expect(scroller.getByText("Actor 202", { exact: true })).toBeVisible();
+      });
+    }
+
+    test("print shows the first 500 rows in order and omits the rest", async ({ page }) => {
+      await open(page, { cursor: "paged", cursorSizes }, { target: "print", rows: 700 });
+      const table = block(page, "audit-table");
+      await expect(table.locator("tbody tr")).toHaveCount(500);
+      for (const n of [1, 37, 38, 100, 101, 500])
+        await expect(table.locator("tbody tr").nth(n - 1)).toContainText(`Actor ${n}`);
+      await expect(table.getByText("200 more rows")).toBeVisible();
+    });
+  });
+}
 
 test.describe("cursor paging (audit-table), Ctrl+P", () => {
   test("prints the rows already loaded with the loaded-rows note, and asks for nothing more", async ({

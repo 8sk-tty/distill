@@ -24,14 +24,15 @@
 //   the group is still the live group for its key (identity check: a request token). That covers
 //   sort changes (X -> Y -> X) and resolvers that ignore AbortSignal.
 // - A `paging: "cursor"` dataset has its own groups (the group key says so) and reads
-//   `cursorResolvers[sourceKey]`, never `resolvers`. Page p is asked with the `nextCursor` of page
-//   p - 1, so the pages are read one after the other; the chain of cursors is kept per group
-//   (an evicted page is asked again with its own cursor). A `nextCursor` that is not a string, is over
-//   MAX_CURSOR_LENGTH, or repeats an earlier one fails its page and reports `cursor_invalid` /
-//   `cursor_repeated`. Without a total, the row count is rows read + 1 loading row (so is a total at
-//   or below the rows read: a cursor still follows them). A page with a cursor after it holds exactly
-//   pageSize rows and no page holds more; a page that breaks this fails, on screen, in print and in the
-//   CSV export alike.
+//   `cursorResolvers[sourceKey]`, never `resolvers`. A call may return any number of rows: each group
+//   has one `CursorPager` (./cursor-pager.ts, m10-rc2.md 3.2), which cuts the responses into pages of
+//   100, keeps the cursors and checks them, and is asked "give me page p". A `nextCursor` that is not a
+//   string, is over MAX_CURSOR_LENGTH, or repeats an earlier one fails the page and reports
+//   `cursor_invalid` / `cursor_repeated`. On screen one page past the last read one can be asked, so
+//   without a total the row count is rows read + 1 loading row (so is a total at or below the rows
+//   read while a cursor follows them). A print or "full" group that reaches its row cap reads on until
+//   it is known whether rows follow. When a response read again changed its row count with others after
+//   it, its page fails; asking again restarts the group from the first row with a new pager.
 // - Failed pages are retried when the page NEWLY enters a consumer's window (scrolling back), on
 //   `retry()`, and when a consumer attaches. A "full" group (a `complete` ref table on screen) lives as
 //   long as the screen: a consumer that attaches asks for its failed pages again (its state has no
@@ -58,12 +59,7 @@ import {
   type Transform,
 } from "@8sk-tty/distill-schema";
 import { queryKey } from "@8sk-tty/distill-schema/internal";
-import {
-  KEPT_PAGES_AROUND,
-  MAX_CURSOR_LENGTH,
-  REF_PAGE_SIZE,
-  tablePageSize,
-} from "../internal/constants.ts";
+import { KEPT_PAGES_AROUND, REF_PAGE_SIZE, tablePageSize } from "../internal/constants.ts";
 import {
   filtersKey,
   type CollectRows,
@@ -93,6 +89,7 @@ import {
   registerRetryProbe,
   type RetryOutcome,
 } from "./columns.ts";
+import { CursorChangedError, CursorError, CursorPager, type CursorPage } from "./cursor-pager.ts";
 import { findMismatchColumns, sortRows, type SortResult } from "./compare.ts";
 import { filterRows } from "./filter-match.ts";
 import { isProduction, parseInitialData, type Seed, type Seeds } from "./initial.ts";
@@ -133,6 +130,8 @@ export const defaultScheduler: StoreScheduler = {
 export interface DataStoreConfig {
   locale?: string | undefined;
   scheduler?: StoreScheduler;
+  /** The rows a cursor dataset's pager keeps to read pages again (default 10,000; tests lower it). */
+  cursorHeldRows?: number;
 }
 
 export interface DatasetConsumer {
@@ -209,31 +208,17 @@ class MissingResolverError extends Error {
   }
 }
 
-/** A `nextCursor` the store refuses: it stops the reading (`cursor_invalid` / `cursor_repeated`). */
-class CursorError extends Error {
-  constructor(
-    readonly code: "cursor_invalid" | "cursor_repeated",
-    message: string,
-  ) {
-    super(message);
-    this.name = "CursorError";
-  }
-}
-
 /**
- * What a cursor group knows about its chain of pages. Page p is asked with `starts[p]` (page 0 has
- * none), which is the `nextCursor` of page p - 1; so a page can only be fetched once the one before
- * it has been read, and an evicted page is asked again with the cursor it was first read with.
+ * A cursor group: the pager that reads its responses, and how far the pages can be asked. `known` is
+ * the TAIL, the last page that can be asked while the end is not read: the one after the last full page.
  */
 interface CursorChain {
-  /** `starts[p]`: the cursor of page p. Dense; `starts.length - 1` is the TAIL, the last page that can be fetched. */
-  starts: (string | undefined)[];
-  /** Every cursor of the chain (the start of every page after the first): a repeat of ANY of them stops the reading. */
-  seen: Set<string>;
-  /** The row count once a page said `nextCursor: null`. */
-  ended: number | undefined;
-  /** The `total` the latest page announced (an invalid one is ignored). */
-  announced: number | undefined;
+  pager: CursorPager;
+  known: number;
+  /** A response changed under the pager: the next time a failed page is asked, everything starts over. */
+  stale: boolean;
+  /** The question "do rows follow the first `count`?" that is being asked, if any. */
+  confirm: { count: number; controller: AbortController } | undefined;
 }
 
 interface PageEntry {
@@ -298,89 +283,26 @@ function normalizeResult(
   return { rows: page as Row[], total: Math.floor(total) };
 }
 
-/**
- * Ingestion of a cursor result, once: `{ rows: object[], nextCursor, total? }` or an Error. The
- * `nextCursor` is judged by the caller (it knows the chain), and so is the page size (`cursorPageError`):
- * the rows are never cut here, so a page the screen, the print and the CSV export read is the same page.
- */
-function normalizeCursorResult(
-  result: unknown,
-): { rows: Row[]; received: number; nextCursor: unknown; total: number | undefined } | Error {
-  if (typeof result !== "object" || result === null)
-    return new Error(
-      "The cursor resolver returned no result object ({ rows, nextCursor } is required)",
-    );
-  const { rows, nextCursor, total } = result as {
-    rows?: unknown;
-    nextCursor?: unknown;
-    total?: unknown;
-  };
-  if (!Array.isArray(rows)) return new Error("The cursor resolver result has no rows array");
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    if (typeof row !== "object" || row === null || Array.isArray(row))
-      return new Error(
-        `The cursor resolver result has an invalid row at index ${i} (a plain object is required)`,
-      );
-  }
-  return {
-    rows: rows as Row[],
-    received: rows.length,
-    nextCursor,
-    total:
-      typeof total === "number" && Number.isFinite(total) && total >= 0
-        ? Math.floor(total)
-        : undefined,
-  };
-}
-
-/** The verdict on a `nextCursor`: null (the end), the cursor to use, or the error that stops the reading. */
-function judgeCursor(next: unknown, seen: ReadonlySet<string>): string | null | CursorError {
-  if (next === null) return null;
-  if (typeof next !== "string")
-    return new CursorError("cursor_invalid", "The nextCursor is not a string");
-  if (next.length > MAX_CURSOR_LENGTH)
-    return new CursorError(
-      "cursor_invalid",
-      `The nextCursor is ${next.length} characters long (the limit is ${MAX_CURSOR_LENGTH})`,
-    );
-  if (seen.has(next))
-    return new CursorError("cursor_repeated", "The resolver returned a cursor it returned before");
-  return next;
-}
+/** The last page that can be asked: the end when it was read, else the page after the last full one. */
+const cursorTail = (chain: CursorChain): number => {
+  const end = chain.pager.end;
+  return end === undefined ? chain.known : Math.max(0, Math.ceil(end / REF_PAGE_SIZE) - 1);
+};
 
 /**
- * The page-size rule, one for the screen, the print and the CSV export: a page with a cursor after it
- * holds exactly `pageSize` rows (pages are numbered by index / pageSize), and no page holds more (the
- * rows are never cut, so the three outputs agree). An Error to fail the page with, or undefined.
- */
-function cursorPageError(page: number, received: number, more: boolean): Error | undefined {
-  if (more && received !== REF_PAGE_SIZE)
-    return new Error(
-      `The cursor resolver returned ${received} rows for page ${page} with more to follow; it must return exactly pageSize (${REF_PAGE_SIZE}) rows until the last page`,
-    );
-  if (received > REF_PAGE_SIZE)
-    return new Error(
-      `The cursor resolver returned ${received} rows for page ${page}; a page holds at most pageSize (${REF_PAGE_SIZE}) rows`,
-    );
-  return undefined;
-}
-
-/** The full pages of a chain whose successor is known: the rows that are certainly there. */
-const cursorRead = (chain: CursorChain): number => (chain.starts.length - 1) * REF_PAGE_SIZE;
-
-/**
- * Whether the chain's row count is a count: the end, or an announced total that is above what the
- * chain already proves (a total at or below it is wrong: a cursor still follows the rows read).
+ * Whether the chain's row count is a count: the end, or an announced total that is above what was
+ * read (a total at or below it is wrong: a cursor still follows the rows read).
  */
 const cursorTotalIsExact = (chain: CursorChain): boolean =>
-  chain.ended !== undefined ||
-  (chain.announced !== undefined && chain.announced > cursorRead(chain));
+  chain.pager.end !== undefined ||
+  (chain.pager.total !== undefined && chain.pager.total > chain.pager.rows);
 
-/** The row count of a cursor group: the end, else what the resolver announced, else the rows read + 1 loading row. */
+/** The row count of a cursor group: the end, else what the resolver announced, else the full pages + 1 loading row. */
 function cursorTotal(chain: CursorChain): number {
-  if (chain.ended !== undefined) return chain.ended;
-  return cursorTotalIsExact(chain) ? (chain.announced as number) : cursorRead(chain) + 1;
+  if (chain.pager.end !== undefined) return chain.pager.end;
+  return cursorTotalIsExact(chain)
+    ? (chain.pager.total as number)
+    : chain.known * REF_PAGE_SIZE + 1;
 }
 
 /** Whether the group's total is a count (announced or the exact end), not rows read + 1. */
@@ -587,6 +509,9 @@ class Store implements DataStore {
   private options: DataStoreOptions;
   private locale: string | undefined;
   private readonly scheduler: StoreScheduler;
+  private readonly cursorHeldRows: number | undefined;
+  /** A failed cursor call fails every page that waited for it: the app hears about it once. */
+  private readonly toldErrors = new WeakSet<object>();
   private readonly datasets: Record<string, DatasetEntry>;
   private readonly groups = new Map<string, Group>();
   private readonly reported = new Set<string>();
@@ -617,6 +542,7 @@ class Store implements DataStore {
     this.datasets = options.datasets;
     this.locale = config.locale;
     this.scheduler = config.scheduler ?? defaultScheduler;
+    this.cursorHeldRows = config.cursorHeldRows;
     this.seeds = parseInitialData(options.initialData);
   }
 
@@ -810,53 +736,54 @@ class Store implements DataStore {
       aborted: Promise<never>;
     },
   ): Promise<{ rows: Row[]; total: number; truncated: boolean }> {
+    const pager = new CursorPager({
+      call: (cursor, signal) => resolver(this.cursorQuery(o, "export", cursor, signal)),
+      heldRows: this.cursorHeldRows,
+    });
     const rows: Row[] = [];
-    const seen = new Set<string>();
-    let announced: number | undefined;
-    let counted = 0; // every row the resolver sent, the ones the cap cut included
-    let pages = 0;
-    let cursor: string | undefined;
-    for (;;) {
-      o.signal.throwIfAborted();
-      const query: CursorResolverQuery = {
-        sourceKey: o.sourceKey,
-        pageSize: REF_PAGE_SIZE,
-        ...(o.sort.length > 0 ? { sort: o.sort.map((s) => ({ ...s })) } : {}),
-        purpose: "export",
-        ...(o.filters.length > 0 ? { filters: structuredClone(o.filters) } : {}),
-        signal: o.signal,
-        ...(cursor !== undefined ? { cursor } : {}),
-      };
-      const result = normalizeCursorResult(
-        await Promise.race([o.aborted, (async () => resolver(query))()]),
-      );
-      if (result instanceof Error) throw result;
-      const next = judgeCursor(result.nextCursor, seen);
-      if (next instanceof CursorError) {
-        this.reportCursor(next, datasetId, o.sourceKey, o.blockId);
-        throw next;
+    try {
+      for (let page = 0; ; page++) {
+        o.signal.throwIfAborted();
+        const got = await Promise.race([
+          o.aborted,
+          new Promise<CursorPage>((done, fail) => pager.read(page, o.signal, done, fail)),
+        ]);
+        for (const row of got.rows) {
+          if (rows.length >= o.cap) break;
+          rows.push(row);
+        }
+        if (got.more !== false && rows.length < o.cap) continue;
+        // A cap reached exactly proves nothing: it reads on until it is known whether rows follow.
+        const more = await Promise.race([
+          o.aborted,
+          new Promise<boolean>((done, fail) => pager.hasMore(o.cap, o.signal, done, fail)),
+        ]);
+        const total = pager.end ?? Math.max(pager.total ?? 0, pager.rows);
+        return { rows, total, truncated: more || total > rows.length };
       }
-      // The same page-size rule as the screen: a page that is wrong stops the export (an endless
-      // run of empty pages with fresh cursors would never end).
-      const wrong = cursorPageError(pages, result.received, next !== null);
-      if (wrong !== undefined) throw wrong;
-      pages++;
-      if (result.total !== undefined) announced = result.total;
-      counted += result.rows.length;
-      for (const row of result.rows) {
-        if (rows.length >= o.cap) break;
-        rows.push(row);
-      }
-      // The end: what was sent is the dataset (the cap may have cut it).
-      if (next === null) return { rows, total: counted, truncated: counted > rows.length };
-      // The cap cut rows already (a page was cut, or a total says more exist): the announced total, else
-      // what was read, is all that is known. A cap reached exactly at the end of a full page proves
-      // nothing yet (the next page may be empty with a null cursor), so the export reads one page on.
-      if (rows.length >= o.cap && (counted > rows.length || (announced ?? 0) > rows.length))
-        return { rows, total: Math.max(announced ?? counted, counted), truncated: true };
-      seen.add(next);
-      cursor = next;
+    } catch (error) {
+      if (error instanceof CursorError) this.reportCursor(error, datasetId, o.sourceKey, o.blockId);
+      throw error;
+    } finally {
+      pager.dispose();
     }
+  }
+
+  private cursorQuery(
+    o: { sourceKey: string; sort: SortSpec[]; filters: ResolvedFilter[] },
+    purpose: CursorResolverQuery["purpose"],
+    cursor: string | undefined,
+    signal: AbortSignal,
+  ): CursorResolverQuery {
+    return {
+      sourceKey: o.sourceKey,
+      pageSize: REF_PAGE_SIZE,
+      ...(o.sort.length > 0 ? { sort: o.sort.map((s) => ({ ...s })) } : {}),
+      purpose,
+      ...(o.filters.length > 0 ? { filters: structuredClone(o.filters) } : {}),
+      signal,
+      ...(cursor !== undefined ? { cursor } : {}),
+    };
   }
 
   // -------------------------------------------------------------------------
@@ -1193,7 +1120,7 @@ class Store implements DataStore {
   }
 
   private newGroup(c: Consumer, sourceKey: string, cursor: boolean, key: string): Group {
-    return {
+    const group: Group = {
       key,
       kind: c.kind,
       sourceKey,
@@ -1202,20 +1129,60 @@ class Store implements DataStore {
       filters: c.filters,
       entries: new Map(),
       total: undefined,
-      ...(cursor
-        ? {
-            cursor: {
-              starts: [undefined],
-              seen: new Set(),
-              ended: undefined,
-              announced: undefined,
-            },
-          }
-        : {}),
       version: 0,
       dataVersion: 0,
       consumers: new Set(),
     };
+    if (cursor) group.cursor = this.newChain(group);
+    return group;
+  }
+
+  private newChain(g: Group): CursorChain {
+    const chain: CursorChain = {
+      known: 0,
+      stale: false,
+      confirm: undefined,
+      pager: new CursorPager({
+        call: (cursor, signal) => {
+          const resolver = cursorResolverOf(this.options, g.sourceKey);
+          if (!resolver) throw new MissingResolverError(g.sourceKey);
+          const purpose = g.kind === "print" ? "print" : "screen";
+          return resolver(this.cursorQuery(g, purpose, cursor, signal));
+        },
+        onTailChanged: (fromPage) => {
+          if (g.cursor === chain) this.dropFrom(g, chain, fromPage);
+        },
+        heldRows: this.cursorHeldRows,
+      }),
+    };
+    return chain;
+  }
+
+  /** The last response changed: the loaded pages from `fromPage` on are read again. */
+  private dropFrom(g: Group, chain: CursorChain, fromPage: number): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the loop body deletes
+    for (const [page, e] of [...g.entries])
+      if (page >= fromPage && e.status === "loaded") g.entries.delete(page);
+    chain.known = Math.min(chain.known, fromPage);
+    g.total = cursorTotal(chain);
+    this.bump(g);
+  }
+
+  /** Forgets everything a cursor group read: its pages, its responses, its end and its total. */
+  private restart(g: Group): void {
+    this.release(g);
+    g.entries.clear();
+    g.total = undefined;
+    g.cursor = this.newChain(g);
+    for (const c of g.consumers) if (c.asked && c.window) c.window = this.clampToTail(g, c.asked);
+    this.bump(g);
+  }
+
+  /** Aborts every call a group has out. */
+  private release(g: Group): void {
+    g.cursor?.pager.dispose();
+    g.cursor?.confirm?.controller.abort();
+    for (const e of g.entries.values()) if (e.status === "loading") e.controller.abort();
   }
 
   // -------------------------------------------------------------------------
@@ -1311,7 +1278,7 @@ class Store implements DataStore {
         }
       }
       if (g.consumers.size === 0) {
-        for (const e of g.entries.values()) if (e.status === "loading") e.controller.abort();
+        this.release(g);
         this.groups.delete(g.key);
       } else {
         this.pump(g);
@@ -1334,7 +1301,7 @@ class Store implements DataStore {
     w: { first: number; last: number },
   ): { first: number; last: number } {
     if (!g.cursor) return w;
-    const last = Math.min(w.last, g.cursor.starts.length - 1);
+    const last = Math.min(w.last, cursorTail(g.cursor));
     return { first: Math.min(w.first, last), last };
   }
 
@@ -1411,19 +1378,18 @@ class Store implements DataStore {
   }
 
   /**
-   * A cursor page can only be asked once the one before it has been read: the pages up to the TAIL (the
-   * last page whose cursor is known). On screen the tail itself is read only when a window reaches it
+   * A cursor source is read in order: the pages up to the TAIL (the last page that can be asked). On screen the tail itself is read only when a window reaches it
    * (the last loaded row or the loading row is visible; `ensureRange` clamps a window to the virtual
    * total), so one next page at a time. Print reads the pages it needs, in order.
    */
   private reachable(g: Group, chain: CursorChain, pages: number[]): number[] {
-    const tail = chain.starts.length - 1;
+    const tail = cursorTail(chain);
     if (g.kind !== "paged") return pages.filter((p) => p <= tail);
     const out = pages.filter((p) => p < tail);
     for (const c of g.consumers) {
       if (c.demand && c.windowPages().last >= tail) {
         // the end of the data (nothing past the tail) was reached with the tail itself
-        if (!out.includes(tail) && (chain.ended === undefined || pages.includes(tail)))
+        if (!out.includes(tail) && (chain.pager.end === undefined || pages.includes(tail)))
           out.push(tail);
         break;
       }
@@ -1442,6 +1408,10 @@ class Store implements DataStore {
    * fit in one round of PRINT_FETCH_CONCURRENCY are asked for later instead of aborting the round.
    */
   private dropFailed(g: Group, c: Consumer): void {
+    if (g.cursor?.stale && !this.printHealthy(g, c)) {
+      this.restart(g);
+      return;
+    }
     const dropped: number[] = [];
     const need = this.printNeed(c, g.total);
     for (const [page, e] of g.entries) if (page < need && e.status === "failed") dropped.push(page);
@@ -1483,8 +1453,18 @@ class Store implements DataStore {
 
   private pump(g: Group, retry?: ReadonlySet<number>): void {
     if (this.groups.get(g.key) !== g) return;
-    const wanted = this.wanted(g);
+    let wanted = this.wanted(g);
+    // A failed page asked again, or entered again after it was evicted: a stale group starts over.
+    if (
+      g.cursor?.stale &&
+      wanted.some((p) => retry?.has(p) && g.entries.get(p)?.status !== "loaded")
+    ) {
+      this.restart(g);
+      wanted = this.wanted(g);
+    }
     const wantedSet = new Set(wanted);
+    // A cursor group aborts what it drops after the new pages joined: they may wait for the same call.
+    const dropped: PageEntry[] = [];
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const [page, e] of [...g.entries]) {
       // A page in flight inside the kept margin of any window is not aborted by a small scroll
@@ -1494,7 +1474,8 @@ class Store implements DataStore {
         !wantedSet.has(page) &&
         !(g.kind === "paged" && this.inKeptMargin(g, page))
       ) {
-        e.controller.abort();
+        if (g.cursor) dropped.push(e);
+        else e.controller.abort();
         g.entries.delete(page);
       }
     }
@@ -1511,6 +1492,60 @@ class Store implements DataStore {
       else if (e.status === "loaded" && e.rows === undefined && this.needsRows(g, page))
         this.start(g, page);
     }
+    for (const e of dropped) e.controller.abort();
+    if (g.cursor && g.kind !== "paged") this.confirmMore(g, g.cursor);
+  }
+
+  /**
+   * A print or "full" group at its row cap: whether rows follow is part of what it shows, so it reads on
+   * until that is known. One question at a time.
+   */
+  private confirmMore(g: Group, chain: CursorChain): void {
+    let needed: Consumer | undefined;
+    for (const c of g.consumers) {
+      if (!c.demand || !this.printHealthy(g, c)) continue;
+      if (chain.pager.moreAfter(c.maxRows) !== "unknown") continue;
+      let loaded = g.total !== undefined && c.maxRows <= g.total;
+      for (let p = 0, n = this.printNeed(c, g.total); loaded && p < n; p++)
+        loaded = g.entries.get(p)?.status === "loaded";
+      if (!loaded) continue;
+      if (chain.confirm?.count === c.maxRows) return;
+      needed ??= c;
+    }
+    chain.confirm?.controller.abort();
+    chain.confirm = undefined;
+    if (!needed) return;
+    const { maxRows: count, blockId } = needed;
+    const controller = new AbortController();
+    chain.confirm = { count, controller };
+    const settled = (): boolean => {
+      if (this.groups.get(g.key) !== g || chain.confirm?.controller !== controller) return false;
+      chain.confirm = undefined;
+      return true;
+    };
+    chain.pager.hasMore(
+      count,
+      controller.signal,
+      () => {
+        if (!settled()) return;
+        g.total = cursorTotal(chain);
+        this.bump(g);
+        this.pump(g);
+        this.notify(g);
+      },
+      (error) => {
+        if (!settled()) return;
+        // Shown by the last page the cap needs: a "full" consumer's retry asks for it again.
+        const page = Math.max(0, pageCount(count, g.pageSize) - 1);
+        const entry = g.entries.get(page);
+        if (!entry) return;
+        entry.blockId = blockId;
+        if (error instanceof CursorChangedError) chain.stale = true;
+        this.fail(g, page, entry, error);
+        this.pump(g);
+        this.notify(g);
+      },
+    );
   }
 
   private start(g: Group, page: number): void {
@@ -1564,79 +1599,36 @@ class Store implements DataStore {
   }
 
   private startCursor(g: Group, chain: CursorChain, page: number, entry: PageEntry): void {
-    const resolver = cursorResolverOf(this.options, g.sourceKey);
-    if (!resolver) {
+    if (!cursorResolverOf(this.options, g.sourceKey)) {
       this.fail(g, page, entry, new MissingResolverError(g.sourceKey));
       return;
     }
-    const cursor = chain.starts[page];
-    const query: CursorResolverQuery = {
-      sourceKey: g.sourceKey,
-      pageSize: REF_PAGE_SIZE,
-      ...(g.sort.length > 0 ? { sort: g.sort.map((s) => ({ ...s })) } : {}),
-      purpose: g.kind === "print" ? "print" : "screen",
-      ...(g.filters.length > 0 ? { filters: structuredClone(g.filters) } : {}),
-      signal: entry.controller.signal,
-      ...(cursor !== undefined ? { cursor } : {}),
-    };
-    let promise: Promise<unknown>;
-    try {
-      promise = Promise.resolve(resolver(query));
-    } catch (error) {
-      promise = Promise.reject(error);
-    }
-    promise.then(
-      (result) => this.onCursorResult(g, chain, page, entry, result),
-      (error) => this.onFailure(g, page, entry, error),
+    chain.pager.read(
+      page,
+      entry.controller.signal,
+      (result) => this.onCursorPage(g, chain, page, entry, result),
+      (error) => {
+        if (error instanceof CursorChangedError) chain.stale = true;
+        this.onFailure(g, page, entry, error);
+      },
     );
   }
 
-  private onCursorResult(
+  private onCursorPage(
     g: Group,
     chain: CursorChain,
     page: number,
     entry: PageEntry,
-    result: unknown,
+    result: CursorPage,
   ): void {
     if (!this.isCurrent(g, page, entry)) return; // stale (aborted, evicted, group gone): dropped
-    const parsed = normalizeCursorResult(result);
-    if (parsed instanceof Error) {
-      this.onFailure(g, page, entry, parsed);
-      return;
-    }
-    // A page whose successor is known (it is read again after an eviction) keeps the chain it had:
-    // only the TAIL's nextCursor is new, so only it is judged.
-    const successorKnown = page + 1 < chain.starts.length;
-    let next: string | null = null;
-    if (!successorKnown) {
-      const verdict = judgeCursor(parsed.nextCursor, chain.seen);
-      if (verdict instanceof CursorError) {
-        this.onFailure(g, page, entry, verdict);
-        return;
-      }
-      next = verdict;
-    }
-    // Pages are numbered by index / pageSize, so a page that is followed by another is a full one, and
-    // no page is longer (the same rule as the CSV export: the three outputs agree).
-    const wrong = cursorPageError(page, parsed.received, successorKnown || next !== null);
-    if (wrong !== undefined) {
-      this.onFailure(g, page, entry, wrong);
-      return;
-    }
-    if (!successorKnown) {
-      if (next !== null) {
-        chain.starts.push(next);
-        chain.seen.add(next);
-        // The tail read again may have grown a successor: the data did not end at it after all.
-        chain.ended = undefined;
-      } else chain.ended = page * REF_PAGE_SIZE + parsed.rows.length;
-    }
-    if (parsed.total !== undefined) chain.announced = parsed.total;
+    if (result.more !== false && result.rows.length === REF_PAGE_SIZE)
+      chain.known = Math.max(chain.known, page + 1);
     entry.status = "loaded";
-    entry.rows = parsed.rows;
+    entry.rows = result.rows;
     g.total = cursorTotal(chain);
     for (const [datasetKey, m] of this.members(g))
-      this.validateRows(datasetKey, m.columns, parsed.rows, m.blockId);
+      this.validateRows(datasetKey, m.columns, result.rows, m.blockId);
     if (g.kind !== "paged" && !this.needsRows(g, page)) entry.rows = undefined;
     this.bump(g);
     const entering = this.walkAhead(g);
@@ -1706,6 +1698,10 @@ class Store implements DataStore {
       for (const [datasetKey, m] of this.members(g))
         this.reportCursor(error, datasetKey, g.sourceKey, m.blockId);
       return;
+    }
+    if (g.cursor && typeof error === "object" && error !== null) {
+      if (this.toldErrors.has(error)) return;
+      this.toldErrors.add(error);
     }
     try {
       this.options.onResolverError(entry.blockId, g.sourceKey, error);
@@ -1871,8 +1867,8 @@ class Store implements DataStore {
     let entry = g.entries.get(pageOf(index, g.pageSize));
     // Past a failed tail nothing can be asked (the cursor of the next page was never read): those rows
     // are failed too, so the table shows the retry button instead of loading rows forever.
-    if (!entry && g.cursor && pageOf(index, g.pageSize) > g.cursor.starts.length - 1) {
-      const tail = g.entries.get(g.cursor.starts.length - 1);
+    if (!entry && g.cursor && pageOf(index, g.pageSize) > cursorTail(g.cursor)) {
+      const tail = g.entries.get(cursorTail(g.cursor));
       if (tail?.status === "failed") entry = tail;
     }
     if (!entry || entry.status === "loading") return PENDING;
@@ -2110,6 +2106,9 @@ class Store implements DataStore {
       if (e?.status !== "loaded" || !e.rows) return { ...loading, total };
       for (const row of e.rows) rows.push(row); // a loop: no spread arguments, nothing can overflow the stack
     }
+    // At the cap it is not ready before it is known whether rows follow (`confirmMore`).
+    if (g.cursor && limit <= rows.length && g.cursor.pager.moreAfter(limit) === "unknown")
+      return { ...loading, total };
     const slice = rows.length > need ? rows.slice(0, need) : rows;
     const exact = totalIsExact(g);
     const state: PrintDatasetState = {

@@ -13,6 +13,11 @@ export interface CursorFixtureOptions {
   withTotal: boolean;
   /** Answer this long after the query arrives (delay=). */
   delayMs: number;
+  /**
+   * The rows of the 1st, 2nd, ... response, repeated in a cycle, whatever `pageSize` asks (cursorSizes=). 0 is an
+   * empty response. The cursor names the step, so a response asked again is the same.
+   */
+  sizes?: number[] | undefined;
   /** Receives each sourceKey's query log, once the key's resolver is first called. */
   log: Record<string, RecordedCursorQuery[]>;
   /** Told of every call the moment it arrives (before the delay), aborted or not, so a page can count and watch it. */
@@ -26,7 +31,7 @@ export interface CursorFixtureOptions {
 export function buildCursorResolvers(
   columnsByKey: Map<string, Column[]>,
   makeRows: (columns: Column[]) => Row[],
-  { withTotal, delayMs, log, track }: CursorFixtureOptions,
+  { withTotal, delayMs, sizes, log, track }: CursorFixtureOptions,
 ): Record<string, CursorResolver> {
   const resolvers = Object.create(null) as Record<string, CursorResolver>;
   for (const [sourceKey, columns] of columnsByKey) {
@@ -45,8 +50,34 @@ export function buildCursorResolvers(
       if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
       // The Renderer aborts while the answer is on its way: an aborted call must not be answered.
       q.signal.throwIfAborted();
-      return made.resolver(q);
+      return sizes ? sized(made.resolver, sizes, q, withTotal) : made.resolver(q);
     };
   }
   return resolvers;
+}
+
+/** One response of `sizes` rows: the cursor is "<step>|<the cursor of the recorded resolver>". */
+async function sized(
+  resolver: CursorResolver,
+  sizes: number[],
+  query: CursorResolverQuery,
+  withTotal: boolean,
+) {
+  const { cursor, ...rest } = query;
+  const bar = cursor?.indexOf("|") ?? -1;
+  const step = cursor === undefined ? 0 : Number(cursor.slice(0, bar));
+  const inner = cursor === undefined ? "" : cursor.slice(bar + 1);
+  const size = sizes[step % sizes.length] as number;
+  const result = await resolver({
+    ...rest,
+    ...(inner ? { cursor: inner } : {}),
+    pageSize: Math.max(1, size),
+  });
+  const empty = size === 0;
+  const next = empty ? inner : result.nextCursor;
+  return {
+    rows: empty ? [] : result.rows,
+    nextCursor: next === null ? null : `${step + 1}|${next}`,
+    ...(withTotal ? { total: result.total as number } : {}),
+  };
 }
