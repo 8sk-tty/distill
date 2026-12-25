@@ -3,7 +3,8 @@
 // One pager serves one store group (or one CSV export) and is dropped with it. It owns the real
 // cursors, their checks and a record of every response (cursor, first row, row count), and it gives
 // page N on request:
-//   - responses are read from the start, in order, until the page is full or `nextCursor` is null;
+//   - responses are read from the start, in order, until the page is full (or the rows of it that are
+//     needed are there) or `nextCursor` is null;
 //   - the rows kept are those of the response read last and, before it, the latest ones up to 10,000
 //     rows together (so at most 10,000 + that response, and what a waiting page needs). A response that
 //     is exactly one page is not kept once handed out: reading it again costs the same one call;
@@ -78,6 +79,8 @@ interface Waiter {
   /** The rows [from, to) it needs; a `hasMore` question needs the rows from `from` on. */
   from: number;
   to: number;
+  /** A `hasMore` question: it only ever extends the chain. */
+  question: boolean;
   /** Delivers and returns true once what is held answers it. */
   serve: () => boolean;
   /** `call` stands for the call that failed: waiters of one call get the same one. */
@@ -127,18 +130,23 @@ export class CursorPager {
     this.flight = undefined;
   }
 
-  /** The page number `page`. `done` or `fail` is called once, later; neither after an abort. */
+  /**
+   * The page number `page`, or its first `limit` rows: nothing past them is asked for. `done` or `fail`
+   * is called once, later; neither after an abort.
+   */
   read(
     page: number,
     signal: AbortSignal,
     done: (result: CursorPage) => void,
     fail: (error: unknown, call: object) => void,
+    limit: number = CURSOR_PAGE_SIZE,
   ): void {
     const from = page * CURSOR_PAGE_SIZE;
-    const to = from + CURSOR_PAGE_SIZE;
+    const to = from + Math.max(1, Math.min(limit, CURSOR_PAGE_SIZE));
     this.wait(signal, {
       from,
       to,
+      question: false,
       serve: () => {
         if (this.missing(from, to) !== undefined) return false;
         const result = this.slice(from, to);
@@ -160,6 +168,7 @@ export class CursorPager {
     this.wait(signal, {
       from: count,
       to: count + 1,
+      question: true,
       serve: () => {
         const more = this.moreAfter(count);
         if (more === "unknown") return false;
@@ -214,7 +223,7 @@ export class CursorPager {
 
   /** What the waiter still has to read: a `hasMore` question only ever extends the chain. */
   private needed(waiter: Waiter): number | undefined {
-    if (waiter.to - waiter.from > 1) return this.missing(waiter.from, waiter.to);
+    if (!waiter.question) return this.missing(waiter.from, waiter.to);
     return this.moreAfter(waiter.from) === "unknown" ? this.records.length : undefined;
   }
 

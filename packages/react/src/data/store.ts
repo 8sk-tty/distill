@@ -230,6 +230,10 @@ interface CursorChain {
 
 interface PageEntry {
   status: "loading" | "loaded" | "failed";
+  /**
+   * The rows once loaded. In a print or "full" cursor group a page is read as far as a consumer's cap
+   * reaches; while it is read on for a larger cap, and when that fails, the rows read before stay.
+   */
   rows: readonly Row[] | undefined;
   rowStates: (RowState | undefined)[] | undefined;
   error: unknown;
@@ -756,7 +760,9 @@ class Store implements DataStore {
         o.signal.throwIfAborted();
         const got = await Promise.race([
           o.aborted,
-          new Promise<CursorPage>((done, fail) => pager.read(page, o.signal, done, fail)),
+          new Promise<CursorPage>((done, fail) =>
+            pager.read(page, o.signal, done, fail, o.cap - rows.length),
+          ),
         ]);
         for (const row of got.rows) {
           if (rows.length >= o.cap) break;
@@ -1446,16 +1452,47 @@ class Store implements DataStore {
       this.restart(g);
       return;
     }
-    const dropped: number[] = [];
-    for (const [page, e] of g.entries) if (page < need && e.status === "failed") dropped.push(page);
-    for (const page of dropped) g.entries.delete(page);
+    const dropped: [number, PageEntry][] = [];
+    for (const [page, e] of g.entries)
+      if (page < need && e.status === "failed") dropped.push([page, e]);
+    for (const [page, e] of dropped) {
+      if (e.rows) {
+        // Reading on failed: the rows before it stay, and the pump reads on again.
+        e.status = "loaded";
+        e.error = undefined;
+      } else g.entries.delete(page);
+    }
     if (dropped.length > 0) this.bump(g);
   }
 
   private printHealthy(g: Group, c: Consumer): boolean {
-    for (let p = 0, n = this.printNeed(c, g.total); p < n; p++)
-      if (g.entries.get(p)?.status === "failed") return false;
+    for (let p = 0, n = this.printNeed(c, g.total); p < n; p++) {
+      const e = g.entries.get(p);
+      if (e?.status === "failed" && !this.covers(g, p, e, c.maxRows)) return false;
+    }
     return true;
+  }
+
+  /** Whether the rows held of a page are all that a cap of `limit` rows shows of it. */
+  private covers(g: Group, page: number, e: PageEntry, limit: number): boolean {
+    const need = Math.min(limit, g.total ?? limit) - page * g.pageSize;
+    return e.rows !== undefined && e.rows.length >= Math.min(g.pageSize, need);
+  }
+
+  /**
+   * How many rows of a page to read next in a print or "full" cursor group: up to the smallest cap that
+   * is not covered yet, so a call that only a larger cap needs cannot fail the others. Undefined: none.
+   */
+  private rowsToRead(g: Group, page: number): number | undefined {
+    const e = g.entries.get(page);
+    let rows: number | undefined;
+    for (const c of g.consumers) {
+      if (!c.demand || page >= this.printNeed(c, g.total) || !this.printHealthy(g, c)) continue;
+      if (e && this.covers(g, page, e, c.maxRows)) continue;
+      const need = Math.max(1, Math.min(g.pageSize, c.maxRows - page * g.pageSize));
+      rows = Math.min(rows ?? need, need);
+    }
+    return rows;
   }
 
   /** A loaded page with fewer rows than the CURRENT total allows (the total grew after it loaded). */
@@ -1522,6 +1559,14 @@ class Store implements DataStore {
       else if (retry?.has(page) && this.isShort(g, page, e)) this.start(g, page); // the total grew after it loaded
       else if (e.status === "loaded" && e.rows === undefined && this.needsRows(g, page))
         this.start(g, page);
+      else if (
+        g.cursor &&
+        g.kind !== "paged" &&
+        e.status === "loaded" &&
+        e.rows &&
+        this.rowsToRead(g, page) !== undefined
+      )
+        this.start(g, page); // read for a smaller cap: read on
     }
     for (const e of dropped) e.controller.abort();
     if (g.cursor && g.kind !== "paged") this.confirmMore(g, g.cursor);
@@ -1538,8 +1583,10 @@ class Store implements DataStore {
       if (chain.pager.moreAfter(c.maxRows) !== "unknown" || chain.unanswered.has(c.maxRows))
         continue;
       let loaded = g.total !== undefined && c.maxRows <= g.total;
-      for (let p = 0, n = this.printNeed(c, g.total); loaded && p < n; p++)
-        loaded = g.entries.get(p)?.status === "loaded";
+      for (let p = 0, n = this.printNeed(c, g.total); loaded && p < n; p++) {
+        const e = g.entries.get(p);
+        loaded = e !== undefined && (e.status === "loaded" || this.covers(g, p, e, c.maxRows));
+      }
       if (!loaded) continue;
       if (chain.confirm?.count === c.maxRows) return;
       needed ??= c;
@@ -1581,9 +1628,11 @@ class Store implements DataStore {
   private start(g: Group, page: number): void {
     const previous = g.entries.get(page);
     const blockId = this.initiator(g, page);
+    const bounded = g.cursor !== undefined && g.kind !== "paged";
+    const limit = bounded ? this.rowsToRead(g, page) : undefined;
     const entry: PageEntry = {
       status: "loading",
-      rows: undefined,
+      rows: bounded ? previous?.rows : undefined,
       rowStates: undefined,
       error: undefined,
       controller: new AbortController(),
@@ -1594,7 +1643,7 @@ class Store implements DataStore {
       this.bump(g);
     }
     if (g.cursor) {
-      this.startCursor(g, g.cursor, page, entry);
+      this.startCursor(g, g.cursor, page, entry, limit);
       return;
     }
     const { sourceKey, pageSize, sort, filters } = g;
@@ -1628,7 +1677,14 @@ class Store implements DataStore {
     );
   }
 
-  private startCursor(g: Group, chain: CursorChain, page: number, entry: PageEntry): void {
+  /** `limit`: how many rows of the page are needed (all of them when undefined). */
+  private startCursor(
+    g: Group,
+    chain: CursorChain,
+    page: number,
+    entry: PageEntry,
+    limit: number | undefined,
+  ): void {
     if (!cursorResolverOf(this.options, g.sourceKey)) {
       this.fail(g, page, entry, new MissingResolverError(g.sourceKey));
       return;
@@ -1641,6 +1697,7 @@ class Store implements DataStore {
         if (error instanceof CursorChangedError) chain.changed.add(page);
         this.onFailure(g, page, entry, error, call);
       },
+      limit,
     );
   }
 
@@ -2086,7 +2143,7 @@ class Store implements DataStore {
       const cap = Math.min(limit, total);
       for (let page = 0; rows.length < cap; page++) {
         const e = g.entries.get(page);
-        if (e?.status !== "loaded" || !e.rows) break;
+        if (!e?.rows) break;
         const allowed = Math.max(0, Math.min(g.pageSize, total - page * g.pageSize));
         const n = Math.min(e.rows.length, allowed);
         for (let i = 0; i < n && rows.length < cap; i++) rows.push(e.rows[i] as Row);
@@ -2139,12 +2196,13 @@ class Store implements DataStore {
     const count = need <= 0 ? 0 : pageCount(need, g.pageSize);
     for (let page = 0; page < count; page++) {
       const e = g.entries.get(page);
-      if (e?.status === "failed") return { ...loading, status: "error", total, error: e.error };
+      if (e?.status === "failed" && !this.covers(g, page, e, limit))
+        return { ...loading, status: "error", total, error: e.error };
     }
     const rows: Row[] = [];
     for (let page = 0; page < count; page++) {
       const e = g.entries.get(page);
-      if (e?.status !== "loaded" || !e.rows) return { ...loading, total };
+      if (!e?.rows || (g.cursor && !this.covers(g, page, e, limit))) return { ...loading, total };
       for (const row of e.rows) rows.push(row); // a loop: no spread arguments, nothing can overflow the stack
     }
     // At the cap it is not ready before it is known whether rows follow (`confirmMore`).

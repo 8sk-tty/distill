@@ -714,6 +714,84 @@ describe("only the question whether a row follows the cap fails", () => {
     });
   }
 
+  for (const extra of [
+    { blockId: "p", purpose: "print" as const },
+    { blockId: "f", complete: true },
+  ])
+    for (const [maxRows, size] of [
+      [50, 50],
+      [1, 1],
+      [150, 50],
+      [101, 101],
+    ] as const)
+      test(`${extra.blockId}: a maxRows of ${maxRows} read by ${size} is not a full page`, async () => {
+        const s = setup({ rows: 600, sizes: () => size, auto: false });
+        const m = s.mount({ ...extra, maxRows });
+        await settle();
+        const needed = Math.ceil(maxRows / size);
+        for (let i = 0; i < needed; i++) {
+          s.calls[i]?.resolve();
+          await settle();
+        }
+        expect(m.print(maxRows).status).toBe("loading");
+        s.calls[needed]?.reject();
+        await settle();
+        const state = m.print(maxRows);
+        expect(state.status).toBe("ready");
+        if (state.status !== "ready") return;
+        expect(state.rows).toEqual(s.source.slice(0, maxRows));
+        expect(omittedUnknownOf(state)).toBe(true);
+        expect(s.errors).toHaveLength(1);
+        expect(s.calls).toHaveLength(needed + 1);
+      });
+
+  test("no call is made past the cap once a row after it is read", async () => {
+    const s = setup({ rows: 600, sizes: () => 10 });
+    const m = s.mount({ blockId: "p", purpose: "print", maxRows: 15 });
+    await settle();
+    expect(m.print(15)).toMatchObject({ status: "ready", rows: s.source.slice(0, 15) });
+    expect(s.calls).toHaveLength(2);
+  });
+
+  test("tables of one source with other caps: only the one that lacks rows fails, and a retry reads on", async () => {
+    const s = setup({ rows: 600, sizes: () => 50, auto: false });
+    const small = s.mount({ blockId: "a", complete: true, maxRows: 50 });
+    const large = s.mount({ blockId: "b", complete: true, maxRows: 80 });
+    await settle();
+    s.calls[0]?.resolve();
+    await settle();
+    s.calls[1]?.reject();
+    await settle();
+    expect(small.print(50)).toMatchObject({ status: "ready", rows: s.source.slice(0, 50) });
+    expect(large.print(80).status).toBe("error");
+    expect(s.errors).toHaveLength(1);
+    // A table that joins drops the failed read; the rows the small one shows stay.
+    const late = s.mount({ blockId: "c", complete: true, maxRows: 120 });
+    await settle();
+    expect(small.print(50).status).toBe("ready");
+    for (let i = 2; i < 4; i++) {
+      s.calls[i]?.resolve();
+      await settle();
+    }
+    expect(large.print(80)).toMatchObject({ status: "ready", rows: s.source.slice(0, 80) });
+    expect(late.print(120)).toMatchObject({ status: "ready", rows: s.source.slice(0, 120) });
+    expect(s.calls.map((c) => c.offset)).toEqual([0, 50, 50, 100]);
+  });
+
+  test("CSV: a cap inside a page is not a full page either", async () => {
+    const s = setup({ rows: 600, sizes: () => 50, auto: false });
+    const out = s.store.collectRows("t", { cap: 150 });
+    for (let i = 0; i < 3; i++) {
+      await settle();
+      s.calls[i]?.resolve();
+    }
+    await settle();
+    s.calls[3]?.reject();
+    expect(await out).toMatchObject({ rows: s.source.slice(0, 150), truncated: true });
+    expect(s.errors).toHaveLength(1);
+    expect(s.calls).toHaveLength(4);
+  });
+
   test("a failure while reading rows up to the cap stays an error", async () => {
     const s = setup({ rows: 600, sizes: () => 100, auto: false });
     const m = s.mount({ blockId: "p", purpose: "print", maxRows: 500 });
