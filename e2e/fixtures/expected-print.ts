@@ -17,8 +17,6 @@ export interface ExpectedText {
   /** Where in the document it comes from. */
   from: string;
   text: string;
-  /** Written by a table of a resolver's dataset: Ctrl+P prints only what the screen has loaded of it. */
-  ref?: boolean;
 }
 
 /**
@@ -28,14 +26,12 @@ export interface ExpectedText {
 export interface ExpectedSequence {
   from: string;
   cells: string[];
-  ref?: boolean;
 }
 
 export interface ExpectedTable {
   from: string;
   /** The header label of the first column: it must be on every page that holds a row of this table. */
   head: string;
-  ref: boolean;
   /** The first cell of each printed row, as printed. */
   firstCells: string[];
 }
@@ -50,8 +46,6 @@ export interface Expected {
   sequences: ExpectedSequence[];
   /** Ids of the chart blocks that are drawn (a repeated chart once per copy). */
   charts: string[];
-  /** A table with rows that come from a resolver (Ctrl+P prints only the loaded ones). */
-  hasRef: boolean;
 }
 
 /** Print rows of the generated ref datasets (the page's default, `rows=40`). */
@@ -194,6 +188,23 @@ function sorted(rows: Json[], sort: Json[] | undefined): Json[] {
       });
 }
 
+/** The value of one printed filter condition, by the filter's type (ADR 0002 D-5; the wording of the library). */
+function conditionValue(
+  type: string,
+  value: any,
+  date: (day: string) => string,
+  ja: boolean,
+): string {
+  if (type === "multi_select") return value.join(ja ? "／" : " / ");
+  if (type === "search") return ja ? `「${value}」を含む` : `contains “${value}”`;
+  if (type !== "date_range") return String(value);
+  const from = value.from === undefined ? undefined : date(value.from);
+  const to = value.to === undefined ? undefined : date(value.to);
+  if (from === undefined) return ja ? `${to}まで` : `Until ${to}`;
+  if (to === undefined) return ja ? `${from}以降` : `From ${from}`;
+  return ja ? `${from}〜${to}` : `${from} to ${to}`;
+}
+
 export function expectedPrint(
   doc: Json,
   mode: PrintMode,
@@ -210,15 +221,14 @@ export function expectedPrint(
     tables: [],
     sequences: [],
     charts: [],
-    hasRef: false,
   };
 
-  const add = (from: string, text: unknown, shown: boolean, ref = false) => {
+  const add = (from: string, text: unknown, shown: boolean) => {
     if (typeof text !== "string" || text.trim() === "") return;
-    (shown ? out.texts : out.forbidden).push({ from, text, ref });
+    (shown ? out.texts : out.forbidden).push({ from, text });
   };
-  const sequence = (from: string, cells: string[], shown: boolean, ref = false) => {
-    if (shown && cells.some((c) => c.trim() !== "")) out.sequences.push({ from, cells, ref });
+  const sequence = (from: string, cells: string[], shown: boolean) => {
+    if (shown && cells.some((c) => c.trim() !== "")) out.sequences.push({ from, cells });
   };
   const prose = (from: string, body: unknown, markdown: boolean, shown: boolean) => {
     if (typeof body !== "string") return;
@@ -389,7 +399,6 @@ export function expectedPrint(
         const group = ref ? undefined : props.groupBy;
         if (group !== undefined)
           rows = sorted(rows, [{ field: group.field, dir: group.dir ?? "asc" }]);
-        if (ref && drawn) out.hasRef = true;
         const max = block.print?.maxRows ?? 500;
         const printed = rows.slice(0, max);
         if (drawn && rows.length > max)
@@ -397,11 +406,9 @@ export function expectedPrint(
             `${from} omitted rows`,
             ja ? `他 ${rows.length - max} 件` : `${rows.length - max} more rows`,
             true,
-            ref,
           );
         if (rows.length > 0)
-          for (const column of columns)
-            add(`${from} header`, column.label ?? column.key, drawn, ref);
+          for (const column of columns) add(`${from} header`, column.label ?? column.key, drawn);
         const text = (row: Json, column: Json) =>
           column.type === "sparkline" ? "" : format.cell(row[column.key], column);
         // Totals and subtotals are written for the whole dataset: not under a filter, nor in a repeat copy.
@@ -413,8 +420,8 @@ export function expectedPrint(
               : "",
           );
         const figures = (name: string, cells: string[]) => {
-          for (const cell of cells) add(`${from} ${name}`, cell, drawn, ref);
-          sequence(`${from} ${name}`, cells, drawn, ref);
+          for (const cell of cells) add(`${from} ${name}`, cell, drawn);
+          sequence(`${from} ${name}`, cells, drawn);
         };
         let current: unknown;
         printed.forEach((row, i) => {
@@ -434,19 +441,18 @@ export function expectedPrint(
           }
           const cells = columns.map((c) => text(row, c));
           cells.forEach((cell, n) =>
-            add(`${from} row ${i + 1} of ${printed.length}, ${columns[n].key}`, cell, drawn, ref),
+            add(`${from} row ${i + 1} of ${printed.length}, ${columns[n].key}`, cell, drawn),
           );
-          sequence(`${from} row ${i + 1} of ${printed.length}`, cells, drawn, ref);
+          sequence(`${from} row ${i + 1} of ${printed.length}`, cells, drawn);
           if (props.rowDetail?.print === "expanded")
             for (const key of props.rowDetail.columns) {
               const column = dataset.columns.find((c: Json) => c.key === key);
               const value = format.cell(row[key], column);
-              add(`${from} row ${i + 1} detail ${key}`, value, drawn, ref);
+              add(`${from} row ${i + 1} detail ${key}`, value, drawn);
               sequence(
                 `${from} row ${i + 1} detail ${key}`,
                 [column.label ?? column.key, value],
                 drawn,
-                ref,
               );
             }
         });
@@ -459,7 +465,6 @@ export function expectedPrint(
           const first = columns[0];
           out.tables.push({
             from,
-            ref,
             head: first.label ?? first.key,
             firstCells: printed.map((row) => format.cell(row[first.key], first)),
           });
@@ -474,9 +479,18 @@ export function expectedPrint(
     prose(`${from} footnote`, block.footnote, false, drawn);
   }
 
-  // The filters that narrow the print are listed at its top.
-  for (const filter of doc.filters ?? [])
-    if (values[filter.id] !== undefined) add(`filter#${filter.id} condition`, filter.label, true);
+  // The filters that narrow the print are listed at its top, each as its label and value.
+  for (const filter of doc.filters ?? []) {
+    const value: any = values[filter.id];
+    if (value === undefined || value === "" || value.length === 0) continue;
+    const label = filter.label?.trim() ? filter.label : filter.id;
+    const written = conditionValue(filter.type, value, format.date, ja);
+    add(
+      `filter#${filter.id} condition`,
+      ja ? `${label}：${written}` : `${label}: ${written}`,
+      true,
+    );
+  }
   walk(doc.root, true);
   const shown = squashText(out.texts.map((t) => t.text).join(""));
   out.forbidden = out.forbidden.filter((t) => {
