@@ -73,6 +73,7 @@ import {
 import type {
   CursorResolver,
   CursorResolverQuery,
+  RowsResolver,
   DatasetState,
   InlineDatasetState,
   PrintDatasetState,
@@ -184,16 +185,19 @@ interface UrlFetch {
   cut?: UrlCut;
 }
 
-type UrlDataset = { type: "url"; columns: Column[]; url: string; format: "json" | "csv" };
+/** A dataset whose rows all come from one call: `url`, or a `ref` with `paging: "none"`. */
+type WholeDataset =
+  | { type: "url"; columns: Column[]; url: string; format: "json" | "csv" }
+  | { type: "none"; columns: Column[]; sourceKey: string };
 
-/** The rows of a `urlHandler` result, or a throw: it must hold plain objects. */
-function urlRows(result: unknown): Row[] {
+/** The rows of a `urlHandler` or `rowsResolvers` result, or a throw: it must hold plain objects. */
+function wholeRows(result: unknown, source: string): Row[] {
   const rows: unknown = (result as { rows?: unknown } | null | undefined)?.rows;
   if (
     !Array.isArray(rows) ||
     !rows.every((r) => typeof r === "object" && r !== null && !Array.isArray(r))
   )
-    throw new Error("urlHandler must resolve to { rows: Row[] } of plain objects");
+    throw new Error(`${source} must resolve to { rows: Row[] } of plain objects`);
   return rows as Row[];
 }
 
@@ -572,6 +576,12 @@ function cursorResolverOf(
   return resolvers && Object.hasOwn(resolvers, sourceKey) ? resolvers[sourceKey] : undefined;
 }
 
+/** `rowsResolvers[sourceKey]`, own keys only. */
+function rowsResolverOf(options: DataStoreOptions, sourceKey: string): RowsResolver | undefined {
+  const resolvers = options.rowsResolvers;
+  return resolvers && Object.hasOwn(resolvers, sourceKey) ? resolvers[sourceKey] : undefined;
+}
+
 class Store implements DataStore {
   private options: DataStoreOptions;
   private locale: string | undefined;
@@ -620,7 +630,15 @@ class Store implements DataStore {
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
     for (const c of [...this.urlConsumers]) {
       const ds = this.dataset(c.datasetKey);
-      if (ds?.type === "url" && c.demand && !this.urls.has(c.datasetKey)) this.fetchUrl(c, ds);
+      if ((ds?.type !== "url" && ds?.type !== "none") || !c.demand) continue;
+      const failed = this.urls.get(c.datasetKey)?.error;
+      if (
+        ds.type === "none" &&
+        failed instanceof MissingResolverError &&
+        rowsResolverOf(options, ds.sourceKey)
+      )
+        this.urls.delete(c.datasetKey);
+      if (!this.urls.has(c.datasetKey)) this.fetchWhole(c, ds);
     }
     // A resolver that was missing may exist now: restart exactly those pages. Nothing else moves.
     // oxlint-disable-next-line unicorn/no-useless-spread -- snapshot: the collection can be changed while it is iterated (callbacks unsubscribe, the loop body deletes)
@@ -678,8 +696,8 @@ class Store implements DataStore {
       });
       return { rows, total: rows.length, truncated: false };
     }
-    if (ds.type === "url") {
-      const all = await this.exportUrlRows(datasetId, ds, signal, options.onReported);
+    if (ds.type === "url" || ds.type === "none") {
+      const all = await this.exportWholeRows(datasetId, ds, signal, options.onReported);
       const own = rowsOfReplica(all, options.replica);
       const { rows } = sortRows(filterRows(own, ds.columns, filters), ds.columns, sort, {
         locale: this.locale,
@@ -841,30 +859,72 @@ class Store implements DataStore {
   }
 
   // -------------------------------------------------------------------------
-  // url datasets (m5.md 3.6)
+  // url datasets (m5.md 3.6) and `ref` datasets with `paging: "none"` (m10-rc2.md 3.1)
   // -------------------------------------------------------------------------
 
-  private fetchUrl(c: Consumer, ds: UrlDataset): void {
-    const key = c.datasetKey;
+  /** The one call of a whole dataset; undefined when none can be made (the block says why). */
+  private wholeCall(
+    c: Consumer,
+    ds: WholeDataset,
+    signal: AbortSignal,
+  ): (() => Promise<Row[]>) | undefined {
+    const purpose = c.purpose === "print" ? "print" : "screen";
+    if (ds.type === "none") {
+      const resolver = rowsResolverOf(this.options, ds.sourceKey);
+      if (!resolver) return undefined;
+      return async () =>
+        wholeRows(await resolver({ sourceKey: ds.sourceKey, purpose, signal }), "rowsResolvers");
+    }
     const handler = this.options.urlHandler;
     const match = matchUrl(ds.url, this.options.allowedUrls ?? []);
-    if (this.urls.has(key) || !handler || !match.allowed) return;
+    if (!handler || !match.allowed) return undefined;
+    return async () =>
+      wholeRows(
+        await handler({
+          url: match.href,
+          format: ds.format,
+          datasetKey: c.datasetKey,
+          purpose,
+          signal,
+        }),
+        "urlHandler",
+      );
+  }
+
+  /** A `paging: "none"` dataset without its function: failed at once, until `setOptions` brings one. */
+  private failMissing(c: Consumer, sourceKey: string): void {
+    const error = new MissingResolverError(sourceKey);
+    const promise = Promise.reject(error);
+    promise.catch(() => {}); // only an export awaits it
+    const entry: UrlFetch = {
+      status: "failed",
+      rows: [],
+      error,
+      version: ++this.clock,
+      controller: new AbortController(),
+      promise,
+    };
+    this.urls.set(c.datasetKey, entry);
+    this.reportMissingResolver(c.datasetKey, sourceKey, c.blockId);
+    this.emitUrl(c.datasetKey, entry);
+  }
+
+  private fetchWhole(c: Consumer, ds: WholeDataset): void {
+    const key = c.datasetKey;
+    if (this.urls.has(key)) return;
     const controller = new AbortController();
+    const call = this.wholeCall(c, ds, controller.signal);
+    if (!call) {
+      if (ds.type === "none") this.failMissing(c, ds.sourceKey);
+      return;
+    }
     const limits = this.options.limits ?? DEFAULT_LIMITS;
     let omitted = 0;
     let blanked = 0;
     // Cut before the promise resolves: blocks, repeat, claims and CSV read the same rows.
     const promise = (async () => {
       const cut = cutRows(
-        urlRows(
-          await handler({
-            url: match.href,
-            format: ds.format,
-            datasetKey: key,
-            purpose: c.purpose === "print" ? "print" : "screen",
-            signal: controller.signal,
-          }),
-        ),
+        await call(),
         ds.columns.map((column) => column.key),
         limits,
       );
@@ -907,7 +967,7 @@ class Store implements DataStore {
         entry.status = "failed";
         entry.error = error;
         try {
-          this.options.onResolverError(blockId, key, error);
+          this.options.onResolverError(blockId, ds.type === "none" ? ds.sourceKey : key, error);
         } catch {
           // a throwing callback must not break the store
         }
@@ -941,14 +1001,14 @@ class Store implements DataStore {
   }
 
   /** The rows of the call a block already made; an export never makes one. */
-  private async exportUrlRows(
+  private async exportWholeRows(
     datasetKey: string,
-    ds: UrlDataset,
+    ds: WholeDataset,
     signal: AbortSignal,
     onReported: (() => void) | undefined,
   ): Promise<Row[]> {
     const entry = this.urls.get(datasetKey);
-    if (!entry || !matchUrl(ds.url, this.options.allowedUrls ?? []).allowed)
+    if (!entry || (ds.type === "url" && !matchUrl(ds.url, this.options.allowedUrls ?? []).allowed))
       throw new Error(`Dataset "${datasetKey}" has no rows to export`);
     const done = new AbortController(); // removes the listener below
     const aborted = new Promise<never>((_, reject) => {
@@ -973,7 +1033,7 @@ class Store implements DataStore {
 
   private readUrl(
     c: Consumer,
-    ds: UrlDataset,
+    ds: WholeDataset,
     purpose: Purpose,
     maxRows: number,
     partial: boolean,
@@ -1029,12 +1089,14 @@ class Store implements DataStore {
   ):
     | { type: "inline"; columns: Column[]; rows: Row[] }
     | { type: "ref"; columns: Column[]; sourceKey: string; cursor: boolean }
-    | UrlDataset
+    | WholeDataset
     | undefined {
     const entry = this.datasets[datasetKey];
     if (entry?.status !== "ok") return undefined;
     const ds = entry.dataset;
     if (ds.type === "inline") return { type: "inline", columns: ds.columns, rows: ds.rows };
+    if (ds.type === "ref" && ds.paging === "none")
+      return { type: "none", columns: ds.columns, sourceKey: ds.sourceKey };
     if (ds.type === "ref")
       return {
         type: "ref",
@@ -1060,11 +1122,11 @@ class Store implements DataStore {
       this.validateHead(c.datasetKey, ds.columns, ds.rows, c.blockId);
       return;
     }
-    if (ds.type === "url") {
+    if (ds.type === "url" || ds.type === "none") {
       this.urlConsumers.add(c);
       if (c.kind === "print" || c.purpose === "screen") {
         c.demand = true;
-        this.fetchUrl(c, ds);
+        this.fetchWhole(c, ds);
       }
       return;
     }
@@ -1761,10 +1823,10 @@ class Store implements DataStore {
   retry(c: Consumer): void {
     if (c.kind === "print" || c.purpose !== "screen") return;
     const ds = this.dataset(c.datasetKey);
-    if (ds?.type === "url") {
+    if (ds?.type === "url" || ds?.type === "none") {
       if (this.urls.get(c.datasetKey)?.status !== "failed") return;
       this.urls.delete(c.datasetKey);
-      this.fetchUrl(c, ds);
+      this.fetchWhole(c, ds);
       return;
     }
     const g = this.liveGroup(c);
@@ -1842,7 +1904,8 @@ class Store implements DataStore {
   read(c: Consumer, purpose: Purpose, maxRows: number, partial = false): DatasetState | undefined {
     const ds = this.dataset(c.datasetKey);
     if (!ds) return undefined;
-    if (ds.type === "url") return this.readUrl(c, ds, purpose, maxRows, partial);
+    if (ds.type === "url" || ds.type === "none")
+      return this.readUrl(c, ds, purpose, maxRows, partial);
     return ds.type === "inline"
       ? this.readInline(c, ds, purpose, maxRows)
       : this.readRef(c, ds, purpose, maxRows, partial);

@@ -231,6 +231,7 @@ export function SlidesDeck(): ReactNode {
     // What decides whether a chart or table is a bare fallback.
     [...internals.resolverKeys],
     [...internals.cursorResolverKeys],
+    [...internals.rowsResolverKeys],
     urlAccess,
     // They change the room an insight's first line keeps for its claim badge.
     ctx.showClaimWarnings,
@@ -357,6 +358,7 @@ export function SlidesDeck(): ReactNode {
         node.block,
         internals.resolverKeys,
         internals.cursorResolverKeys,
+        internals.rowsResolverKeys,
       ) !== undefined ||
       datasetUnavailable({ document, block: node.block, access: urlAccess, messages }) !==
         undefined;

@@ -423,7 +423,7 @@ export interface DistillRendererProps {
   imageOrigins?: readonly string[];
   /** Resolvers of `paging: "cursor"` datasets, by `sourceKey`. */
   cursorResolvers?: Record<string, CursorResolver>;
-  /** Resolvers of `paging: "none"` datasets, by `sourceKey`. Not read yet (rc.2 wires it up). */
+  /** Resolvers of `paging: "none"` datasets, by `sourceKey`. */
   rowsResolvers?: Record<string, RowsResolver>;
   /** Shows the edit UI on insight and callout blocks (needs `onBlockEdit`). Default false. */
   editable?: boolean;

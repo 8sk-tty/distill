@@ -52,6 +52,7 @@ import type {
   BlockDefinition,
   BlockEdit,
   CursorResolver,
+  RowsResolver,
   DatasetState,
   DistillErrorEvent,
   DistillState,
@@ -488,6 +489,8 @@ export interface DataStoreOptions {
   resolvers: Record<string, Resolver>;
   onResolverError(blockId: string, sourceKey: string, error: unknown): void;
   report(diagnostic: RendererDiagnostic): void;
+  /** The functions of `paging: "none"` datasets (rc.2), read like `urlHandler`. */
+  rowsResolvers?: Record<string, RowsResolver> | undefined;
   /** Resolvers of `paging: "cursor"` datasets (v0.3), read through the renderer's `latest` ref. */
   cursorResolvers?: Record<string, CursorResolver>;
   // v0.5 (M5): prefetched rows and `url` datasets. The store does not read them yet.

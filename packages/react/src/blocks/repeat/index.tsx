@@ -20,7 +20,7 @@
  * chart template's replicas that were not, the colours it needs are read on screen beforehand.
  */
 import type { Block, OkBlockNode } from "@8sk-tty/distill-schema";
-import { expandRepeat, replicaBlock } from "@8sk-tty/distill-schema/internal";
+import { expandRepeat, replicaBlock, holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import {
   type ReactNode,
   useCallback,
@@ -245,7 +245,7 @@ export function Repeat({
   // table is drawn in.
   const { template } = block.props;
   const card =
-    template.type === "table" && dataset!.type === "ref"
+    template.type === "table" && !holdsAllRows(dataset!)
       ? {
           description: template.description,
           toolbar: offersCsv(

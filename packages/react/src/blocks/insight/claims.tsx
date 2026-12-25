@@ -9,6 +9,7 @@
  * Only an insight that is drawn is checked here: the parser already covers the inline claims of the
  * whole document.
  */
+import { holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import {
   checkClaims,
   type BlockNode,
@@ -56,7 +57,8 @@ function urlDatasets(document: ParsedDocument, claims: readonly Claim[]): string
   const ids = new Set(claims.map((claim) => claim.dataset));
   return [...ids].filter((id) => {
     const entry = Object.hasOwn(document.datasets, id) ? document.datasets[id] : undefined;
-    return entry?.status === "ok" && entry.dataset.type === "url";
+    if (entry?.status !== "ok") return false;
+    return entry.dataset.type !== "inline" && holdsAllRows(entry.dataset);
   });
 }
 
@@ -142,7 +144,7 @@ function describe(
   rows: Rows,
 ): Mismatch | null {
   const entry = document.datasets[claim.dataset];
-  if (entry?.status !== "ok" || entry.dataset.type === "ref") return null;
+  if (entry?.status !== "ok" || !holdsAllRows(entry.dataset)) return null;
   const { dataset } = entry;
   const all = dataset.type === "inline" ? dataset.rows : rows[claim.dataset];
   const where = Object.entries(claim.where);

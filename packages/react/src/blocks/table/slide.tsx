@@ -5,6 +5,7 @@
 // leaves the data columns enough room, and cells end in an ellipsis. A table without a slice (a
 // composite cell) is drawn whole.
 // A failed resolver offers a retry on screen.
+import { holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import { useContext, useMemo, type ReactNode } from "react";
 import { allColumnsOf, fullRetryOf, omittedUnknownOf } from "../../data/columns.ts";
 import { interpolate } from "../../i18n/index.ts";
@@ -82,8 +83,9 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
   const csvColumns = columns.filter((column) => !sparklineOf(column));
   const onlySparklines = onlySparklineColumns(columns);
   const source = block.dataset === undefined ? undefined : document?.datasets[block.dataset];
-  const refData = source?.status === "ok" && source.dataset.type === "ref";
-  const urlData = source?.status === "ok" && source.dataset.type === "url";
+  const refData = source?.status === "ok" && !holdsAllRows(source.dataset);
+  // Rows that come from one call: `url`, or a `ref` with `paging: "none"`.
+  const urlData = source?.status === "ok" && source.dataset.type !== "inline" && !refData;
   const groupBy = block.props?.groupBy;
   const showSubtotals = useSubtotalsShown(groupBy, block.dataset);
   const totalRow = useShownTotalRow(block.props?.totalRow, block.dataset);

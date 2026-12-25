@@ -1,4 +1,5 @@
 // Table toolbar, above the rows or cards: the CSV export button (ADR 0002 D-6).
+import { holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import type { TableBlock } from "@8sk-tty/distill-schema";
 import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { blockFilters } from "../../data/filtered.ts";
@@ -416,7 +417,8 @@ export function TableToolbar({
     data !== undefined &&
     !(context.mode === "slides" && data.kind === "print") &&
     source?.status === "ok" &&
-    source.dataset.type === "url"
+    source.dataset.type !== "inline" &&
+    holdsAllRows(source.dataset)
   ) {
     return (
       <UrlExport

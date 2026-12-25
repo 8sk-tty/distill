@@ -33,6 +33,7 @@ import type {
   BlockDefinition,
   BlockEdit,
   CursorResolver,
+  RowsResolver,
   DistillErrorEvent,
   DistillHandle,
   DistillRendererProps,
@@ -105,6 +106,7 @@ import { SlotsContext } from "./slots.tsx";
 const NO_BLOCKS: readonly BlockDefinition[] = [];
 const NO_RESOLVERS: Record<string, Resolver> = {};
 const NO_CURSOR_RESOLVERS: Record<string, CursorResolver> = {};
+const NO_ROWS_RESOLVERS: Record<string, RowsResolver> = {};
 const NO_ORIGINS: readonly string[] = [];
 const NO_URLS: readonly string[] = [];
 const NO_CHART_ADAPTERS: readonly ChartAdapter[] = [];
@@ -151,6 +153,10 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
     cursorResolversRef.current = props.cursorResolvers ?? NO_CURSOR_RESOLVERS;
     const cursorKeysStr = resolverKeyString(props.cursorResolvers);
     const cursorResolverKeys = useMemo(() => resolverKeySet(cursorKeysStr), [cursorKeysStr]);
+    const rowsResolversRef = useRef<Record<string, RowsResolver>>(NO_ROWS_RESOLVERS);
+    rowsResolversRef.current = props.rowsResolvers ?? NO_ROWS_RESOLVERS;
+    const rowsKeysStr = resolverKeyString(props.rowsResolvers);
+    const rowsResolverKeys = useMemo(() => resolverKeySet(rowsKeysStr), [rowsKeysStr]);
     // Rev 3 M5: inline object / array props are compared by value, so they start no generation.
     const paletteProp = useStableValue(props.palette);
     const printPaletteProp = useStableValue(props.printPalette);
@@ -521,6 +527,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         minRendererNeeded,
         claimRenderEvent: renderGuard.claim,
         cursorResolverKeys,
+        rowsResolverKeys,
         themeInput,
         provisionalEdits,
         setProvisionalEdit,
@@ -536,6 +543,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
         minRendererNeeded,
         renderGuard,
         cursorResolverKeys,
+        rowsResolverKeys,
         themeInput,
         provisionalEdits,
         setProvisionalEdit,
@@ -686,6 +694,7 @@ export const DistillRenderer = forwardRef<DistillHandle, DistillRendererProps>(
           datasets: doc?.datasets ?? NO_DATASETS,
           resolvers: resolversRef.current,
           cursorResolvers: cursorResolversRef.current,
+          rowsResolvers: rowsResolversRef.current,
           initialData: props.initialData,
           urlHandler: hasUrlHandler ? urlHandler : undefined,
           allowedUrls,

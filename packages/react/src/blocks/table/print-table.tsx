@@ -3,6 +3,7 @@
 // has none (as on screen): the group value shows on the first row of a group only. `rowDetail.print: "expanded"`
 // puts each row's detail right under it, the two kept on one page (`rowDetail.print: "hide"` draws none).
 // Print reports no diagnostics (the screen does).
+import { holdsAllRows } from "@8sk-tty/distill-schema/internal";
 import { useContext, useMemo, type ReactNode } from "react";
 import { omittedUnknownOf } from "../../data/columns.ts";
 import { interpolate } from "../../i18n/index.ts";
@@ -28,13 +29,13 @@ import { CONTENT_WIDTH_PX } from "../../internal/geometry.ts";
 import { TotalBody, type TotalRowSpec, useShownTotalRow } from "./total.tsx";
 import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
 
-/** Whether the block's dataset is a ref dataset; reads the context without requiring it. */
+/** Whether the block's dataset is a paged ref dataset; reads the context without requiring it. */
 function useIsRefDataset(dataset: string | undefined): boolean {
   const document = useContext(RenderContext)?.document;
   if (dataset === undefined || !document || !Object.hasOwn(document.datasets, dataset))
     return false;
   const entry = document.datasets[dataset];
-  return entry?.status === "ok" && entry.dataset.type === "ref";
+  return entry?.status === "ok" && !holdsAllRows(entry.dataset);
 }
 
 export function PrintTable({
