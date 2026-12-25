@@ -328,7 +328,10 @@ test("every notice on one page, and axe over them", async ({ page }) => {
   await expect(page.locator(READY)).toBeVisible();
   for (const text of ALL_TEXTS) await expect(page.getByText(text).first()).toBeVisible();
   await expect(block(page, "cut").getByText(ROWS_CUT)).toBeVisible();
-  await expect(block(page, "over")).toContainText(CHART_LIMIT);
+  // A placeholder has no block id. Only the second chart has one: the first is drawn.
+  await expect(block(page, "first")).toBeVisible();
+  await expect(block(page, "over")).toHaveCount(0);
+  await expect(page.getByText(CHART_LIMIT)).toHaveCount(1);
   await expect(block(page, "dropped")).toHaveCount(0);
   await expect(page.locator(`${ROOT} [role="alert"]`)).toHaveCount(0);
   await expectAccessible(page);

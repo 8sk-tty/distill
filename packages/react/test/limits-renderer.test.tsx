@@ -200,8 +200,14 @@ describe("a url dataset over the limits", () => {
 
   test("an over-long string cell is blanked", async () => {
     seen.length = 0;
-    const v = await view({ limits: { maxStringLength: 4 } });
-    expect(rowsSeen()?.map((r) => r.region)).toEqual(["East", "West", null, null, "Mid"]);
+    // The limit is on every string of the document, so it has to leave the url of the dataset.
+    const atLimit = "r".repeat(URL_.length);
+    const regions = ["East", atLimit, `${atLimit}r`, "Mid"];
+    const v = await view(
+      { limits: { maxStringLength: URL_.length } },
+      regions.map((region, i) => ({ region, sales: i, cost: i })),
+    );
+    expect(rowsSeen()?.map((r) => r.region)).toEqual(["East", atLimit, null, "Mid"]);
     expect(v.text()).toContain(MESSAGES.valuesTruncated);
     expect(v.codes().filter((c) => c === "string_too_long")).toHaveLength(1);
   });
