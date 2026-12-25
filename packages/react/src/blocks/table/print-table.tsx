@@ -19,11 +19,13 @@ import {
   Message,
   SparklineColgroup,
   sparklineColumnsCrowded,
-  TABLE_CLASS,
+  tableClass,
   TableElement,
   textColumnsCanWrap,
 } from "./parts.tsx";
-import { TotalBody, TotalRowGate, type TotalRowSpec } from "./total.tsx";
+import { fitColumns, strongRows, valueWidthsPx } from "./fit-columns.ts";
+import { CONTENT_WIDTH_PX } from "../../internal/geometry.ts";
+import { TotalBody, type TotalRowSpec, useShownTotalRow } from "./total.tsx";
 import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
 
 /** Whether the block's dataset is a ref dataset; reads the context without requiring it. */
@@ -72,8 +74,7 @@ export function PrintTable({
   const groupColumn = groupBy ? everyColumn.find((c) => c.key === groupBy.field) : undefined;
   const expanded = rowDetail?.print === "expanded";
   const tightSparklines = sparklineColumnsCrowded(columns, availableWidth);
-  // Decided once: the header, the rows and the total table (a table of its own) must agree.
-  const wrap = textColumnsCanWrap(columns, availableWidth);
+  const shownTotal = useShownTotalRow(totalRow, dataset);
   const state = displayState(data);
   if (state === "error")
     return (
@@ -106,6 +107,15 @@ export function PrintTable({
     const row = data.rows[index];
     return row ? ({ state: "loaded", row } as const) : ({ state: "pending" } as const);
   };
+  // Decided once: the header, the rows and the total table (a table of its own) must agree.
+  const width = availableWidth ?? CONTENT_WIDTH_PX;
+  const fit = fitColumns({
+    columns,
+    valueWidths: valueWidthsPx(columns, data.rows, strongRows(entries, shownTotal), format),
+    availableWidth: width,
+    a4: true,
+  });
+  const wrap = fit !== undefined || textColumnsCanWrap(columns, availableWidth);
   const groups: ReactNode[][] = [];
   let pending: ReactNode[] = [];
   for (const entry of entries) {
@@ -169,6 +179,7 @@ export function PrintTable({
         unsplittable={groups.length === 1}
         availableWidth={availableWidth}
         wrap={wrap}
+        fit={fit}
       >
         {expanded ? (
           // A row, its detail (and the heading before the first row of a group) never split across pages.
@@ -196,23 +207,17 @@ export function PrintTable({
       {/* After the omitted line, because it covers every row. A table of its own: both tables split
           the width the same way (equally, or with the same sparkline widths), so the columns line up. No page break
           before it (nor before the omitted line), so it never starts a page without rows. */}
-      {totalRow !== undefined && (
-        <TotalRowGate totalRow={totalRow} dataset={dataset}>
-          {(total) =>
-            total && (
-              <table className={`${TABLE_CLASS} ds:break-before-avoid`}>
-                <SparklineColgroup columns={columns} availableWidth={availableWidth} />
-                <TotalBody
-                  totalRow={total}
-                  columns={columns}
-                  format={format}
-                  messages={messages}
-                  wrap={wrap}
-                />
-              </table>
-            )
-          }
-        </TotalRowGate>
+      {shownTotal && (
+        <table className={`${tableClass(fit?.tight)} ds:break-before-avoid`}>
+          <SparklineColgroup columns={columns} availableWidth={availableWidth} fit={fit} />
+          <TotalBody
+            totalRow={shownTotal}
+            columns={columns}
+            format={format}
+            messages={messages}
+            wrap={wrap}
+          />
+        </table>
       )}
       {!data.complete && (
         <p className="ds:m-0 ds:pt-2 ds:text-sm ds:text-muted-fg">{messages.printLoadedRowsOnly}</p>

@@ -2,7 +2,6 @@
 // Hidden while the table shows only some rows of the dataset (./whole-dataset.ts), because the written
 // values no longer match.
 import type { TableBlock } from "@8sk-tty/distill-schema";
-import type { ReactNode } from "react";
 import { ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages } from "../../internal/contracts.ts";
 import type { Column, Formatters } from "../../types.ts";
@@ -42,20 +41,6 @@ export function totalValue(
   // A sparkline column has no total (m4.md §3.10).
   if (sparklineOf(column) || !Object.hasOwn(totalRow.values, column.key)) return undefined;
   return format.cell(totalRow.values[column.key], column);
-}
-
-/** `useShownTotalRow` as an element, for the print table (it returns early before the total). */
-export function TotalRowGate({
-  totalRow,
-  dataset,
-  children,
-}: {
-  totalRow: TotalRowSpec;
-  dataset: string | undefined;
-  children: (shown: TotalRowSpec | undefined) => ReactNode;
-}) {
-  const shown = useShownTotalRow(totalRow, dataset);
-  return children(shown);
 }
 
 /**

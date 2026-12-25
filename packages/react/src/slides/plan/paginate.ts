@@ -297,10 +297,14 @@ export class Pager {
    * Cuts the tables of replica row `index` to the rows that let it fit in `room`, and returns its new
    * height; undefined when that does not help.
    */
-  private fitRow(node: OkBlockNode, width: number, index: number, room: number): number | undefined {
+  private fitRow(
+    node: OkBlockNode,
+    width: number,
+    index: number,
+    room: number,
+  ): number | undefined {
     const probe = { ...this.ctx, replicaHeights: undefined };
-    const layoutAt = (replicaCap?: number) =>
-      repeatLayout(node, width, { ...probe, replicaCap })!;
+    const layoutAt = (replicaCap?: number) => repeatLayout(node, width, { ...probe, replicaCap })!;
     const { replicas, columns } = layoutAt();
     const row = replicas.slice(index * columns, (index + 1) * columns);
     const cap = largestCap(row, this.ctx, (at) => layoutAt(at).rows[index]! <= room);

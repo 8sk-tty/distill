@@ -36,6 +36,7 @@ import {
   TABLE_CLASS,
   TableElement,
 } from "./parts.tsx";
+import { fitColumns, strongRows, valueWidthsPx } from "./fit-columns.ts";
 import { TableRoot } from "./settle.tsx";
 import { SlideGroupDiagnostics } from "./slide-table.tsx";
 import { sparklineOf } from "./sparkline/column.ts";
@@ -101,6 +102,18 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
       }),
     [data.rows, allColumns, groupBy, refData, showSubtotals],
   );
+  // From every row, so the parts of a table divided over slides get the same widths.
+  const fitWidth = availableWidth ?? tableWidthPx(COLUMNS);
+  const fit = useMemo(
+    () =>
+      fitColumns({
+        columns,
+        valueWidths: valueWidthsPx(columns, data.rows, strongRows(entries, totalRow), format),
+        availableWidth: fitWidth,
+        a4: false,
+      }),
+    [columns, data.rows, entries, totalRow, format, fitWidth],
+  );
   // Rows that arrived after a failed load (the Ctrl+P snapshot holds the loaded pages) are not what
   // the screen shows, and the slide was not planned for them (m4.md 3.6).
   const unread = useContext(SlidesDeckContext)?.unread.has(block.id ?? "") ?? false;
@@ -155,7 +168,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
     };
     return (
       <>
-        <TableElement columns={columns} availableWidth={availableWidth}>
+        <TableElement columns={columns} availableWidth={availableWidth} fit={fit}>
           <tbody>
             {entries.slice(start, end).map((entry) => {
               if (entry.kind === "heading")
@@ -209,7 +222,7 @@ function SlideTable(props: Props & { data: PrintDatasetState }): ReactNode {
         {last && totalRow !== undefined && (
           // A table of its own, as in print: both get the same column widths, so the columns line up.
           <table className={TABLE_CLASS}>
-            <SparklineColgroup columns={columns} availableWidth={availableWidth} />
+            <SparklineColgroup columns={columns} availableWidth={availableWidth} fit={fit} />
             <TotalBody totalRow={totalRow} columns={columns} format={format} messages={messages} />
           </table>
         )}
