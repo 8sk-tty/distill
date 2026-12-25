@@ -87,6 +87,12 @@ const LAYOUT: PropertyDescriptorMap = {
     },
   },
   getClientRects: { configurable: true, value: () => [] },
+  contains: {
+    configurable: true,
+    value(this: FakeElement, other: unknown): boolean {
+      return find(this, (e) => e === other) !== undefined;
+    },
+  },
   focus: { configurable: true, value: () => {} },
 };
 
@@ -98,7 +104,7 @@ const documentOf = (children: object[]) => ({
 });
 const markdown = (id: string, content: string) => ({ id, type: "markdown", props: { content } });
 
-async function mount(document: object, mode: "dashboard" | "report" = "dashboard") {
+async function mount(document: object, mode: "dashboard" | "report" | "slides" = "dashboard") {
   const events: DistillErrorEvent[] = [];
   const element = dom.document.createElement("div");
   dom.document.body.appendChild(element);
@@ -120,6 +126,15 @@ async function mount(document: object, mode: "dashboard" | "report" = "dashboard
       .filter((d) => d.code === "markdown_too_complex")
       .map((d) => d.blockId);
   return { element, reported };
+}
+
+function find(element: FakeElement, wanted: (e: FakeElement) => boolean): FakeElement | undefined {
+  if (wanted(element)) return element;
+  for (const child of element.childNodes) {
+    const found = child instanceof FakeElement ? find(child, wanted) : undefined;
+    if (found) return found;
+  }
+  return undefined;
 }
 
 describe("MarkdownContent limits (Renderer, DOM)", () => {
@@ -169,6 +184,28 @@ describe("MarkdownContent limits (Renderer, DOM)", () => {
       "report",
     );
     expect([...reported()].sort()).toEqual(["call", "ins"]);
+  });
+
+  // The slide draws the summary only: the highlights are drawn by the speaker notes panel.
+  test.each([
+    ["a plain summary", "fine", []],
+    ["a summary too complex as well", quotes(200), ["ins"]],
+  ])("the speaker notes report an insight once: %s", async (_name, summary, before) => {
+    const insight = {
+      id: "ins",
+      type: "insight",
+      props: { summary, format: "markdown", highlights: [{ text: quotes(201) }] },
+    };
+    const { element, reported } = await mount(documentOf([insight]), "slides");
+    expect(reported()).toEqual(before);
+    const toggle = find(element, (e) => e.getAttribute("data-distill-slides-toggle") === "notes")!;
+    const key = Object.keys(toggle).find((k) => k.startsWith("__reactProps"))!;
+    await act(async () => {
+      (toggle as unknown as Record<string, { onClick(): void }>)[key]!.onClick();
+      await tick(32);
+    });
+    expect(element.textContent).toContain(quotes(201));
+    expect(reported()).toEqual(["ins"]);
   });
 
   test("the Renderer does not throw in SSR", () => {

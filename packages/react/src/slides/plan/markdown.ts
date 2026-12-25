@@ -1,6 +1,6 @@
-// Estimated height of rendered markdown (classes in `blocks/markdown/index.tsx`). A text over the length
-// limit is drawn as plain text there, and is measured as such here.
-import { withinLength } from "../../blocks/markdown/limits.ts";
+// Estimated height of rendered markdown (classes in `blocks/markdown/index.tsx`). A text too heavy to
+// parse (`tooHeavyToParse`) is drawn as plain text there, and is measured as such here.
+import { tooHeavyToParse } from "../../blocks/markdown/limits.ts";
 import {
   BODY_FONT_PX,
   BODY_LINE_PX,
@@ -107,7 +107,7 @@ export function markdownHeight(
   style: MarkdownStyle = BODY,
 ): number {
   // The parser is not run here, so a text that is too deep or rejected (also drawn plain) is not seen.
-  if (withinLength(markdown).length < markdown.length)
+  if (tooHeavyToParse(markdown))
     return textHeight(markdown.split("\n"), width, style.fontPx, style.linePx);
   const parts = partsOf(markdown, width, style);
   return parts.reduce((sum, part, i) => {
