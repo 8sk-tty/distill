@@ -7,7 +7,7 @@
 // views it only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows. A table with
 // too many cards to scroll through shows its rows instead (`cardListFits`). The total row is one more
 // card, after the list.
-import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages, SpanWidth } from "../../internal/contracts.ts";
@@ -65,6 +65,7 @@ import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
 import { retryName } from "../../ui/retry-name.ts";
 import { useRowActivation } from "./row-click.ts";
 import { useBlockClick } from "../../renderer/block-click.ts";
+import { RenderContext } from "../../renderer/context.ts";
 
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
 const CARD_SCROLLER_MAX_HEIGHT_PX = 480;
@@ -284,7 +285,9 @@ function SortSelect({
   messages: Messages;
 }) {
   const first = sort[0];
-  const [shown, setShown] = useState(false);
+  const document = useContext(RenderContext)?.document;
+  /** The document in which the reader left the applied sort with this select. */
+  const [leftIn, setLeftIn] = useState<typeof document>(undefined);
   // Both directions of a column `canSortBy` allows. A `sortable: false` column has only the direction that is
   // applied to it now, so the select says so and the reader can leave it; it is not offered again after that.
   const directionsOf = (column: Column): readonly SortSpec["dir"][] => {
@@ -304,10 +307,10 @@ function SortSelect({
       })),
     ),
   ];
-  // Nothing but the default to choose (no column to sort by and no applied sort to show): no control. One that
-  // was shown stays, because leaving the last applied sort must not take the focused select away.
-  if (choices.length > 1 && !shown) setShown(true);
-  if (choices.length === 1 && !shown) return null;
+  // Nothing but the default to choose (no column to sort by and no applied sort to show): no control. It
+  // stays after the reader left the last applied sort, which must not take the focused select away, but only in
+  // that document: another one looks the same whatever was shown before it.
+  if (choices.length === 1 && (leftIn === undefined || leftIn !== document)) return null;
   // A sort on a column without an option (not displayed, or a sparkline) shows the default one.
   const current = choices.find(
     (c) => c.sort[0]?.field === first?.field && c.sort[0]?.dir === first?.dir,
@@ -317,7 +320,11 @@ function SortSelect({
       label={messages.sortSelect}
       items={choices}
       value={current?.id ?? "default"}
-      onChange={(id) => setSort(choices.find((c) => c.id === id)?.sort ?? [])}
+      onChange={(id) => {
+        const next = choices.find((c) => c.id === id)?.sort ?? [];
+        setLeftIn(next.length === 0 ? document : undefined);
+        setSort(next);
+      }}
     />
   );
 }

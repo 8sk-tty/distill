@@ -18,6 +18,27 @@ const sorts = (page: Page) =>
     (window as unknown as E2eWindow).__distill.resolverQueries.map((q) => JSON.stringify(q.sort)),
   );
 
+/** Removes the sort that the document wrote on the orders table. */
+function leaveUnsorted(doc: unknown): void {
+  let removed = 0;
+  JSON.stringify(doc, (_key, value) => {
+    if (value?.id === "orders-table") {
+      delete value.props.defaultSort;
+      removed += 1;
+    }
+    return value;
+  });
+  expect(removed).toBe(1);
+}
+
+/** Passes another document to the mounted Renderer. */
+const showDocument = (page: Page, doc: unknown) =>
+  page.evaluate((next) => {
+    (
+      window as unknown as { __distill: { showDocument(doc: unknown): void } }
+    ).__distill.showDocument(next);
+  }, doc);
+
 async function open(page: Page, width: number): Promise<void> {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(e2eUrl(SAMPLE, { rows: 20 }));
@@ -156,4 +177,22 @@ test("the card sort select stays and keeps focus when its last sort is left", as
   await expect(select.locator("option")).toHaveText(["指定なし"]);
   await expect(select).toBeFocused();
   expect(await axe(page, "orders-table")).toEqual([]);
+
+  // Another document starts afresh: nothing to sort by and no sort, so no control, as when it is opened directly.
+  leaveUnsorted(doc);
+  await showDocument(page, doc);
+  await expect(select).toHaveCount(0);
+});
+
+test("a document with nothing to sort by has no card sort select after one that had it", async ({
+  page,
+}) => {
+  await open(page, 390);
+  const select = block(page, "orders-table").getByRole("combobox");
+  await expect(select).toHaveCount(1);
+  const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8"));
+  for (const column of doc.datasets.orders.columns) column.sortable = false;
+  leaveUnsorted(doc);
+  await showDocument(page, doc);
+  await expect(select).toHaveCount(0);
 });
