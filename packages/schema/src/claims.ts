@@ -22,10 +22,56 @@ function within(cell: number, value: number, tolerance: number): boolean {
   return Math.abs(cell - value) <= tolerance + (exact ? 0 : 2 * Number.EPSILON * size);
 }
 
+/** The rows that hold the values of a `where`: how many, and the first of them. */
+type Match = { count: number; row: Row };
+
+/** One column, read once: its cells, and for each value the places of the rows that hold it. */
+type Column = { cells: unknown[]; places: Map<unknown, number[]> };
+
+type RowIndex = Map<readonly Row[], Map<string, Column>>;
+
+function columnOf(index: RowIndex, rows: readonly Row[], name: string): Column {
+  let columns = index.get(rows);
+  if (!columns) index.set(rows, (columns = new Map()));
+  let column = columns.get(name);
+  if (!column) {
+    column = { cells: [], places: new Map() };
+    for (const [place, row] of rows.entries()) {
+      const cell = cellOf(row, name);
+      column.cells.push(cell);
+      const places = column.places.get(cell);
+      if (places) places.push(place);
+      else column.places.set(cell, [place]);
+    }
+    columns.set(name, column);
+  }
+  return column;
+}
+
+/** Only the rows of the rarest value of `where` are compared, and no cell is read a second time. */
+function matchOf(
+  index: RowIndex,
+  rows: readonly Row[],
+  where: readonly (readonly [string, unknown])[],
+): Match | undefined {
+  const wanted = where.map(([name, value]) => {
+    const column = columnOf(index, rows, name);
+    return { cells: column.cells, value, places: column.places.get(value) ?? [] };
+  });
+  const rarest = wanted.reduce((a, b) => (b.places.length < a.places.length ? b : a));
+  const places =
+    wanted.length === 1
+      ? rarest.places
+      : rarest.places.filter((place) => wanted.every((w) => w.cells[place] === w.value));
+  const first = places[0];
+  return first === undefined ? undefined : { count: places.length, row: rows[first] as Row };
+}
+
 function claimProblem(
   claim: Claim,
   document: ParsedDocument,
   datasetRows: DatasetRows,
+  index: RowIndex,
 ): Problem | undefined {
   const key = claim.dataset;
   const entry = Object.hasOwn(document.datasets, key) ? document.datasets[key] : undefined;
@@ -47,13 +93,13 @@ function claimProblem(
         ? datasetRows[key]
         : undefined;
   if (rows === undefined) return undefined;
-  const found = rows.filter((row) => where.every(([column, v]) => cellOf(row, column) === v));
+  const match = matchOf(index, rows, where);
   const condition = where.map(([column, v]) => `${column} = ${JSON.stringify(v)}`).join(", ");
-  if (found.length !== 1) {
-    const count = found.length === 0 ? "No row has" : `${found.length} rows have`;
+  if (match?.count !== 1) {
+    const count = match === undefined ? "No row has" : `${match.count} rows have`;
     return ["claim_row_not_found", `${count} ${condition}; exactly one is needed`];
   }
-  const cell = cellOf(found[0] as Row, claim.field);
+  const cell = cellOf(match.row, claim.field);
   if (typeof cell !== "number")
     return ["claim_invalid", `"${claim.field}" has no number where ${condition}`];
   if (within(cell, claim.value, claim.tolerance ?? 0)) return undefined;
@@ -71,12 +117,13 @@ function claimProblem(
  */
 export function checkClaims(document: ParsedDocument, datasetRows: DatasetRows = {}): Diagnostic[] {
   const out: Diagnostic[] = [];
+  const index: RowIndex = new Map();
   const visit = (node: BlockNode, path: DiagnosticPath): void => {
     if (node.status !== "ok") return;
     const { block } = node;
     if (block.type === "insight" && block.props.reviewStatus !== "edited") {
       block.props.claims?.forEach((claim, i) => {
-        const problem = claimProblem(claim, document, datasetRows);
+        const problem = claimProblem(claim, document, datasetRows, index);
         if (problem === undefined) return;
         const [code, message] = problem;
         out.push({

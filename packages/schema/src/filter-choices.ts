@@ -2,7 +2,7 @@
  * Choices of select / multi_select filters (ADR 0002 D-5). The value checks and the filter bar both
  * read the filters from here, so they agree on what can be chosen.
  */
-import { type ColumnType, isCellValueValid } from "./dataset.ts";
+import { type ColumnType, distinctValues } from "./dataset.ts";
 import type { Filter } from "./filter.ts";
 import { type CheckedFilter, choiceNumber } from "./filter-state.ts";
 import type { ParsedDocument } from "./parse.ts";
@@ -35,17 +35,26 @@ function boundColumns(filter: Filter, datasets: Datasets): BoundColumn[] {
 }
 
 /** Distinct values of the bound columns, in the order they first appear. */
-function valuesOf(columns: BoundColumn[]): string[] {
+function valuesOf(columns: BoundColumn[], stopAt = Infinity): string[] {
   const values = new Set<string>();
   for (const { field, type, rows } of columns) {
     if (type !== "string" && type !== "number") continue;
-    for (const row of rows) {
-      const cell = Object.hasOwn(row, field) ? row[field] : undefined;
-      if (cell === null || cell === undefined || !isCellValueValid(type, cell)) continue;
+    for (const cell of distinctValues(rows, field, type)) {
       values.add(String(cell));
+      if (values.size >= stopAt) return [...values];
     }
   }
   return [...values];
+}
+
+/**
+ * Whether a select offers more than `most` choices, written or read from the data. Collects no
+ * further than the first one too many; a column is read whole, once (`distinctValues`).
+ */
+export function hasMoreChoicesThan(filter: Filter, datasets: Datasets, most: number): boolean {
+  if (filter.type !== "select" && filter.type !== "multi_select") return false;
+  if (filter.options?.length) return filter.options.length > most;
+  return valuesOf(boundColumns(filter, datasets), most + 1).length > most;
 }
 
 function withChoices(filter: Filter, datasets: Datasets): CheckedFilter {

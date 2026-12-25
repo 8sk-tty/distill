@@ -88,3 +88,36 @@ export function isCellValueValid(type: ColumnType, value: unknown): boolean {
       return datetimeValue.safeParse(value).success;
   }
 }
+
+const distinct = new WeakMap<object, Map<string, readonly unknown[]>>();
+
+/** The distinct valid values of a column, in the order they first appear, without missing cells. */
+export function scanDistinct(
+  rows: readonly Record<string, unknown>[],
+  column: string,
+  type: ColumnType,
+): readonly unknown[] {
+  const found = new Set<unknown>();
+  for (const row of rows) {
+    const cell = Object.hasOwn(row, column) ? row[column] : undefined;
+    if (cell !== null && cell !== undefined && isCellValueValid(type, cell)) found.add(cell);
+  }
+  return [...found];
+}
+
+/**
+ * `scanDistinct`, remembered for the rows array, so that many blocks and filters on one column read
+ * it once. Only for the rows of a parsed inline dataset, which nothing changes after parsing.
+ */
+export function distinctValues(
+  rows: readonly Record<string, unknown>[],
+  column: string,
+  type: ColumnType,
+): readonly unknown[] {
+  let byColumn = distinct.get(rows);
+  if (!byColumn) distinct.set(rows, (byColumn = new Map()));
+  const key = JSON.stringify([type, column]);
+  let values = byColumn.get(key);
+  if (!values) byColumn.set(key, (values = scanDistinct(rows, column, type)));
+  return values;
+}

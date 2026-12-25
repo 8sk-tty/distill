@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "meta": {
+    "title": "limits"
+  },
+  "datasets": {
+    "sales": {
+      "type": "inline",
+      "columns": [
+        {
+          "key": "region",
+          "type": "string"
+        },
+        {
+          "key": "sales",
+          "type": "number"
+        },
+        {
+          "key": "note",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "region": "northern",
+          "sales": 1,
+          "note": "n"
+        },
+        {
+          "region": "southern",
+          "sales": 2,
+          "note": "n"
+        },
+        {
+          "region": "east",
+          "sales": 3,
+          "note": "n"
+        }
+      ]
+    }
+  },
+  "filters": [
+    {
+      "id": "f1",
+      "type": "select",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "region"
+        }
+      ]
+    },
+    {
+      "id": "f2",
+      "type": "search",
+      "bindings": [
+        {
+          "dataset": "sales",
+          "field": "note"
+        }
+      ]
+    }
+  ],
+  "root": {
+    "id": "root",
+    "type": "grid",
+    "children": [
+      {
+        "id": "a",
+        "type": "markdown",
+        "props": {
+          "content": "ok"
+        }
+      }
+    ]
+  }
+}
