@@ -847,6 +847,57 @@ test("slide print counts the rows of replica tables beside a text that is too ta
   await expectEveryRowCounted(page);
 });
 
+/** Paragraphs that fit a slide once, and not twice. */
+const PARAGRAPHS = Array.from({ length: 9 }, (_, i) => `Line ${i + 1}`).join("\n\n");
+
+/** A slide of these blocks side by side in one cell, with the long tables of `LONG_STORES`. */
+const stackedDoc = (...children: object[]) =>
+  docOf(
+    { id: "row", type: "stack", props: { direction: "horizontal" }, children },
+    { sales: { ...DOC.datasets.sales, rows: salesOf(LONG_STORES, LONG_ROWS, () => ({})) } },
+  );
+
+const storeRepeat = (id: string, props: object) => {
+  const made = repeat(id, { id: `${id}-t`, type: "table", props: {} });
+  Object.assign(made.props, props);
+  return made;
+};
+
+test("slide print counts the rows of replica tables beside a stack that is too tall", async ({
+  page,
+}) => {
+  const text = (id: string) => ({ id, type: "markdown", props: { content: PARAGRAPHS } });
+  const side = { id: "side", type: "stack", children: [text("first"), text("second")] };
+  await open(
+    page,
+    { target: "print" },
+    stackedDoc(storeRepeat("long", { columns: 2, values: LONG_STORES }), side),
+  );
+  await expectEveryRowCounted(page);
+});
+
+test("slide print leaves a repeat the rows it has room for beside a taller one", async ({
+  page,
+}) => {
+  const one = storeRepeat("one", { values: LONG_STORES.slice(0, 1) });
+  await open(
+    page,
+    { target: "print" },
+    stackedDoc(storeRepeat("long", { columns: 1, values: LONG_STORES }), one),
+  );
+  await expectEveryRowCounted(page);
+  const kept = await readKeptRows(page);
+  const single = await page.locator(`${SLIDE} [data-distill-block^="one#"] tbody tr`).count();
+  expect(single).toBeGreaterThan(kept[0]!.data * 2);
+  const past = await page.locator(`${SLIDE} [data-distill-block^="one#"]`).evaluate((frame) => {
+    let body = frame.parentElement!;
+    while (getComputedStyle(body).overflow !== "hidden" || !body.style.height)
+      body = body.parentElement!;
+    return frame.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom;
+  });
+  expect(past).toBeLessThanOrEqual(0.5);
+});
+
 test("slide print never ends a cut replica table on a group heading", async ({ page }) => {
   const long = repeat("long", { id: "t", type: "table", props: { groupBy: { field: "region" } } });
   Object.assign(long.props, { columns: 2, values: LONG_STORES });

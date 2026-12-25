@@ -516,7 +516,7 @@ describe("replica tables with more rows than a slide holds", () => {
   });
 
   test("cuts only the rows of copies that do not fit, one slide each", () => {
-    const result = plan([repeat(tableTemplate, { values: REGIONS.slice(0, 3), columns: 1 })], {
+    const result = plan([repeat(tableTemplate, { values: REGIONS.slice(0, 2), columns: 1 })], {
       tables: facts([2, 40, 2]),
     });
     expect(capped(result, 1)).toBeUndefined();
@@ -604,6 +604,130 @@ describe("replica tables with more rows than a slide holds", () => {
     const result = plan([repeat(tableTemplate, one)], { tables: grouped([0]), measure });
     expect(result.replicaRows).toBeUndefined();
     expect(codes(result)).toEqual(["slide_block_overflow:rep"]);
+  });
+
+  /** A vertical stack: several blocks in one column. */
+  const column = (id: string, ...children: Raw[]): Raw => ({
+    id,
+    type: "stack",
+    props: { direction: "vertical" },
+    children,
+  });
+  /** Table facts by repeat: `rep`, and any other repeat of another id. */
+  const byRepeat = (rep: number, other: number) => (id: string) => ({
+    rows: id.startsWith("rep#") ? rep : other,
+    omitted: 0,
+    filtered: false,
+  });
+  const capAt = (result: SlidePlan, path: string) => result.replicaRows?.get(path);
+  /** The paths of the two sides of a horizontal stack, alone or under a short text. */
+  const STACKS = [
+    ["", (row: Raw) => row, "root.children[0]"],
+    [
+      " under a text in one cell",
+      (row: Raw) => sideBySide(column("outer", md("intro"), row), md("aside")),
+      "root.children[0].children[0].children[1]",
+    ],
+  ] as const;
+
+  const other = (template: Raw, props: Raw = {}): Raw => ({
+    ...repeat(template, props),
+    id: "other",
+  });
+  const tallNeighbours: [string, Raw, Record<string, number>][] = [
+    ["a stack of two blocks", column("side", md("a"), md("b")), { a: 400, b: 400 }],
+    ["a repeat of charts with several replica rows", other(chart, { columns: 1 }), {}],
+    [
+      "a stack of its own repeat and texts",
+      column("side", other(tableTemplate, two), md("a"), md("b")),
+      { a: 400, b: 400 },
+    ],
+  ];
+  for (const [neighbour, block, heights] of tallNeighbours)
+    for (const [where, wrap, path] of STACKS)
+      test(`cuts the rows beside ${neighbour} that is too tall${where}`, () => {
+        const result = plan([wrap(inStack(repeat(tableTemplate, two), block))], {
+          tables: facts([40, 40]),
+          measure: measured({ ...heights, intro: 50 }),
+        });
+        const cap = capAt(result, `${path}.children[0].replicas[0]`)!;
+        const alone = plan([wrap(inStack(repeat(tableTemplate, two), md("blank")))], {
+          tables: facts([40, 40]),
+          measure: measured({ intro: 50 }),
+        });
+        expect(cap).toBeLessThan(40);
+        expect(cap).toBe(capAt(alone, `${path}.children[0].replicas[0]`)!);
+        expect(codes(result).length).toBe(1);
+      });
+
+  const stack = () => column("side", md("a"), md("b"));
+  const wrapped: [string, Raw, Record<string, number>][] = [
+    [
+      "a switch showing a stack",
+      { id: "sw", type: "switch", props: { control: "tabs" }, children: [stack(), md("z")] },
+      { a: 400, b: 400 },
+    ],
+    [
+      "a section holding a stack",
+      { id: "sec", type: "section", children: [stack()] },
+      { a: 400, b: 400 },
+    ],
+    ["a stack measured as a whole", stack(), { side: 800 }],
+    [
+      "a stack nested beside a short text",
+      column("deep", { ...inStack(md("short"), stack()), id: "inner" }),
+      { a: 400, b: 400 },
+    ],
+  ];
+  for (const [neighbour, block, heights] of wrapped)
+    test(`cuts the rows beside ${neighbour} that is too tall`, () => {
+      const result = plan([inStack(repeat(tableTemplate, two), block)], {
+        tables: facts([40, 40]),
+        measure: measured(heights),
+      });
+      const alone = plan([inStack(repeat(tableTemplate, two), md("blank"))], {
+        tables: facts([40, 40]),
+      });
+      const path = "root.children[0].children[0].replicas[0]";
+      expect(capAt(alone, path)).toBeLessThan(40);
+      expect(capAt(result, path)).toBe(capAt(alone, path)!);
+    });
+
+  test("cuts the rows beside a block that only fits without what is above the pair", () => {
+    // 416px is under the slide, but not under what the 200px above leave of it.
+    const pair = inStack(repeat(tableTemplate, two), column("side", md("a"), md("b")));
+    const result = plan([sideBySide(column("outer", md("intro"), pair), md("aside"))], {
+      tables: facts([40, 40]),
+      measure: measured({ intro: 200, a: 200, b: 200 }),
+    });
+    const path = "root.children[0].children[0].children[1].children[0].replicas[0]";
+    expect(capAt(result, path)).toBeLessThan(40);
+  });
+
+  for (const [where, wrap, path] of STACKS)
+    test(`lets each repeat of a cell keep the rows it has room for${where}`, () => {
+      const many = repeat(tableTemplate, { values: REGIONS.slice(0, 2), columns: 1 });
+      const single = other(tableTemplate, one);
+      const result = plan([wrap(inStack(many, single))], {
+        tables: byRepeat(40, 40),
+        measure: measured({ intro: 50 }),
+      });
+      const first = [0, 1].map((n) => capAt(result, `${path}.children[0].replicas[${n}]`));
+      const second = capAt(result, `${path}.children[1].replicas[0]`)!;
+      expect(new Set(first).size).toBe(1);
+      expect(second).toBeGreaterThan(first[0]! * 2);
+      const alone = plan([wrap(inStack(single, md("blank")))], {
+        tables: byRepeat(40, 40),
+        measure: measured({ intro: 50 }),
+      });
+      expect(second).toBe(capAt(alone, `${path}.children[0].replicas[0]`)!);
+    });
+
+  test("leaves a repeat whole when the cap of another one is what it takes to fit", () => {
+    const many = repeat(tableTemplate, { values: REGIONS.slice(0, 2), columns: 1 });
+    const result = plan([inStack(many, other(tableTemplate, one))], { tables: byRepeat(40, 6) });
+    expect(capAt(result, "root.children[0].children[1].replicas[0]")).toBeUndefined();
+    expect(capAt(result, "root.children[0].children[0].replicas[0]")).toBeLessThan(6);
   });
 
   test("changes nothing for tables that fit", () => {
