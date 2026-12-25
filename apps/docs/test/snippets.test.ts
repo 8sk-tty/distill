@@ -42,26 +42,58 @@ describe("LLM snippet", () => {
     await expect(makeDocument(async () => wrong, rows)).rejects.toThrow();
   });
 
-  const made = (summary: string, amount = 180) =>
+  const made = (summary: string, amount = 180, month = "2月") =>
     makeDocument(
       async () => JSON.stringify({ summary, highlights: null, concerns: null }),
-      [{ month: "2月", amount }],
+      [{ month, amount }],
     );
 
+  test("asks for sentences that name the latest month", async () => {
+    let instruction = "";
+    await makeDocument(async (request) => {
+      instruction = request.instruction;
+      return reply;
+    }, rows);
+    expect(instruction).toContain("「2月の売上はX円でした。」");
+  });
+
   test.each([
-    ["a decimal the data does not have", "売上は180.9でした。"],
-    ["a scale unit", "売上は180万円でした。"],
-    ["a Latin scale unit", "売上は180Mでした。"],
-    ["digits split by a stray comma", "売上は180,5でした。"],
-    ["a second, different number", "売上は180円です。内訳では売上は150円です。"],
+    ["another month", "1月の売上は180円でした。"],
+    ["the month before", "前月の売上は180円でした。"],
+    ["no month", "売上は180円でした。"],
+    ["a month named in the middle of a clause", "今年の2月の売上は180円でした。"],
+    ["a second sentence about another month", "2月の売上は180でした。1月の売上は180でした。"],
+  ])("rejects a sentence about %s", async (_, summary) => {
+    await expect(made(summary)).rejects.toThrow();
+  });
+
+  test("does not take 11月 for 1月", async () => {
+    await expect(made("11月の売上は180円でした。", 180, "1月")).rejects.toThrow();
+  });
+
+  test.each([
+    ["one sentence", "2月の売上は180円でした。"],
+    ["two sentences", "2月の売上は180円でした。2月の売上は180です。"],
+    ["a sentence after a comma", "好調で、2月の売上は180でした。"],
+    ["a sentence after a line break", "まとめ\n2月の売上は180でした。"],
+  ])("accepts %s about the latest month", async (_, summary) => {
+    strictlyClean(await made(summary));
+  });
+
+  test.each([
+    ["a decimal the data does not have", "2月の売上は180.9でした。"],
+    ["a scale unit", "2月の売上は180万円でした。"],
+    ["a Latin scale unit", "2月の売上は180Mでした。"],
+    ["digits split by a stray comma", "2月の売上は180,5でした。"],
+    ["a second, different number", "2月の売上は180円です。2月の売上は150円です。"],
   ])("rejects %s", async (_, summary) => {
     await expect(made(summary)).rejects.toThrow();
   });
 
   test.each([
-    ["a decimal", "売上は180.5でした。", 180.5],
-    ["thousands separators and 円", "売上は1,234,567円です。", 1234567],
-    ["a negative number", "売上は-20、前月より下がりました。", -20],
+    ["a decimal", "2月の売上は180.5でした。", 180.5],
+    ["thousands separators and 円", "2月の売上は1,234,567円です。", 1234567],
+    ["a negative number", "2月の売上は-20、前月より下がりました。", -20],
   ])("accepts %s that matches the data", async (_, summary, amount) => {
     strictlyClean(await made(summary, amount));
   });

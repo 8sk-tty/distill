@@ -11,7 +11,7 @@ description: "数値と日付の表示。"
 - `dateStyle`、`timeStyle`
 
 `style: "currency"` には `format.currency` か `meta.currency` が、`style: "unit"` には `format.unit` が必要です。
-組み合わせが正しくない書式は、`format_combination` を出して既定の書式にします。
+組み合わせが正しくない書式には `format_combination` を出します。`date` 列の `timeStyle` は、その指定だけを外して残りを使います。ほかの組み合わせ（小数の桁の下限が上限より大きい、通貨や単位の指定がない、対応していない単位）は、書式をまるごと外して既定の書式にします。
 表示の言語は `meta.locale`（Renderer の `locale` があればそちら）です。
 
 フィールドの一覧は[整形のリファレンス](/reference/format/)を参照してください。

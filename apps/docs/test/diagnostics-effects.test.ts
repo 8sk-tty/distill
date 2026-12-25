@@ -9,7 +9,14 @@ import {
   type ParsedDocument,
   type ParseOptions,
 } from "@8sk-tty/distill-schema";
+import {
+  checkFilterState,
+  DEFAULT_TIME_ZONE,
+  selectedCandidate,
+  validTimeZone,
+} from "@8sk-tty/distill-schema/internal";
 import { CASES } from "../../../packages/schema/test/frozen/cases.ts";
+import { sanitizeStateExtras } from "../../../packages/react/src/renderer/state.ts";
 import { DIAGNOSTICS } from "../src/data/diagnostics.ts";
 
 const DOCUMENT = "文書全体が代替表示「このブロックは表示できません」になる";
@@ -100,6 +107,32 @@ type Effect = {
   check?: (d: ParsedDocument) => void;
 };
 
+const reasons = (d: ParsedDocument) =>
+  children(d).map((c) => (c.status === "ok" ? "ok" : c.reason));
+/** A block that stays, with the claim the check could not confirm still in it. */
+const claimStays = (d: ParsedDocument) => {
+  expect(statuses(d)).toEqual(["ok"]);
+  expect(props(d).claims).toHaveLength(1);
+};
+const selfHolding = (field: "source" | "content") => {
+  const node: { [key: string]: unknown; props: { [key: string]: unknown } } = md("a");
+  if (field === "source") node.source = node;
+  else node.props.content = node.props;
+  return doc([node]);
+};
+const dated = (format: object) =>
+  doc([table()], {
+    datasets: {
+      d: {
+        ...DATASET,
+        columns: [...DATASET.columns.slice(0, 2), { key: "day", type: "date", format }],
+      },
+    },
+  });
+const dayFormat = (d: ParsedDocument) => {
+  const found = d.datasets.d;
+  return found?.status === "ok" ? found.dataset.columns[2]?.format : null;
+};
 const fallsBack = (d: ParsedDocument) => expect(statuses(d)).toContain("invalid");
 
 const frozen = (name: string) => CASES[name] as { document: unknown; options?: ParseOptions };
@@ -121,7 +154,7 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
   timezone_invalid: {
     document: { ...doc([]), meta: { title: "t", timezone: "Moon/Base" } },
     shown: "UTC を使う",
-    check: (d) => expect(d.meta.timezone).toBeUndefined(),
+    check: (d) => expect(validTimeZone(d.meta.timezone) ?? DEFAULT_TIME_ZONE).toBe("UTC"),
   },
   period_invalid: {
     document: {
@@ -155,7 +188,10 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
   unknown_value: {
     document: doc([chart({ legend: "floating" })]),
     shown: "そのフィールドを落とす（必須なら、ブロックの代替表示）",
-    check: (d) => expect(props(d).legend).toBeUndefined(),
+    check: (d) => {
+      expect(props(d).legend).toBeUndefined();
+      expect(statuses(parsed(doc([chart({ chartType: "spiral" })])))).toEqual(["invalid"]);
+    },
   },
   unknown_key: {
     document: doc([md("a", { sparkle: true })]),
@@ -168,9 +204,9 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
     check: (d) => expect(kept(d).source).toBeUndefined(),
   },
   insight_ref_not_found: {
-    document: doc([insight({ refs: [{ blockId: "gone" }] })]),
+    document: doc([insight({ refs: [{ blockId: "gone" }, { blockId: "a" }] }), md("a")]),
     shown: "その参照を外す",
-    check: (d) => expect(props(d).refs ?? []).toEqual([]),
+    check: (d) => expect(props(d).refs).toEqual([{ blockId: "a" }]),
   },
   when_invalid: {
     ...frozen("condition on a filter that does not exist"),
@@ -183,11 +219,19 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
         id: "s",
         type: "switch",
         props: { control: "tabs", defaultValue: "gone" },
-        children: [md("a")],
+        children: [{ id: "broken", type: "hologram" }, md("a")],
       },
     ]),
     shown: "代替表示にならない先頭の候補を表示する",
-    check: (d) => expect(statuses(d)).toEqual(["ok"]),
+    check: (d) => {
+      const node = first(d);
+      if (node.status !== "ok") throw new Error("the switch fell back");
+      const candidates = node.children.map((c) => ({
+        id: c.status === "ok" ? c.block.id : c.id,
+        usable: c.status === "ok",
+      }));
+      expect(selectedCandidate(candidates as never, undefined, "gone")?.id).toBe("a");
+    },
   },
   repeat_invalid: {
     document: doc([
@@ -197,9 +241,9 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
     check: fallsBack,
   },
   filter_invalid: {
-    document: doc([], { filters: [{ id: "f", type: "select" }] }),
+    document: doc([], { filters: [{ id: "f", type: "select" }, select("g")] }),
     shown: "そのフィルタを外す",
-    check: (d) => expect(d.filters).toEqual([]),
+    check: (d) => expect(d.filters.map((f) => f.id)).toEqual(["g"]),
   },
   filter_default_invalid: {
     document: doc([], { filters: [select("f", { defaultValue: 3 })] }),
@@ -230,7 +274,17 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
   filter_id_reserved: {
     document: doc([], { filters: [select("repeat:r")] }),
     shown: "フィルタは残す（同じ文書の repeat の id が `r` のとき、`repeat:r` だけは外す）",
-    check: (d) => expect(d.filters.map((f) => f.id)).toEqual(["repeat:r"]),
+    check: (d) => {
+      expect(d.filters.map((f) => f.id)).toEqual(["repeat:r"]);
+      const repeat = {
+        id: "r",
+        type: "repeat",
+        dataset: "d",
+        props: { by: "name", template: chart() },
+      };
+      const clash = doc([repeat], { filters: [select("repeat:r"), select("repeat:x")] });
+      expect(parsed(clash).filters.map((f) => f.id)).toEqual(["repeat:x"]);
+    },
   },
   cross_filter_invalid: {
     ...frozen("cross filter on a filter that does not exist"),
@@ -273,7 +327,11 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
   column_not_found: {
     document: doc([chart({ x: "gone" })]),
     shown: "必須の列なら、ブロックの代替表示。任意の指定なら、その指定だけ外す",
-    check: fallsBack,
+    check: (d) => {
+      fallsBack(d);
+      const optional = parsed(doc([table({ totalRow: { values: { gone: 1, a: 3 } } })]));
+      expect(props(optional).totalRow).toEqual({ values: { a: 3 } });
+    },
   },
   chart_props_invalid: {
     ...frozen("chart options that do not fit the chart"),
@@ -286,38 +344,55 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
     check: (d) => expect(props(d).series).toEqual([{ field: "a" }]),
   },
   table_reference_removed: {
-    document: doc([table({ defaultSort: [{ field: "gone", dir: "asc" }] })]),
+    document: doc([
+      table({
+        defaultSort: [
+          { field: "gone", dir: "asc" },
+          { field: "a", dir: "desc" },
+        ],
+      }),
+    ]),
     shown: "その参照を外す",
-    check: (d) => expect(props(d).defaultSort ?? []).toEqual([]),
+    check: (d) => expect(props(d).defaultSort).toEqual([{ field: "a", dir: "desc" }]),
   },
   format_combination: {
-    document: doc([table()], {
-      datasets: {
-        d: {
-          ...DATASET,
-          columns: [
-            ...DATASET.columns.slice(0, 2),
-            { key: "day", type: "date", format: { kind: "date", timeStyle: "short" } },
-          ],
-        },
-      },
-    }),
-    shown: "その書式を外し、既定の書式にする",
-    check: (d) => expect(statuses(d)).toEqual(["ok"]),
+    document: dated({ dateStyle: "long", timeStyle: "short" }),
+    shown:
+      "`date` 列の `timeStyle` は、その指定だけを外して残りを使う。ほかの組み合わせ（小数の桁の下限が上限より大きい、通貨や単位の指定がない、対応していない単位）は、書式をまるごと外して既定の書式にする",
+    check: (d) => {
+      expect(dayFormat(d)).toEqual({ dateStyle: "long" });
+      for (const format of [
+        { minimumFractionDigits: 2, maximumFractionDigits: 1 },
+        { style: "currency", useGrouping: false },
+        { style: "unit", useGrouping: false },
+        { style: "unit", unit: "parsec", useGrouping: false },
+      ]) {
+        const { diagnostics } = parse(dated(format));
+        expect(diagnostics.map((x) => x.code)).toEqual(["format_combination"]);
+        expect(dayFormat(parsed(dated(format)))).toBeUndefined();
+      }
+    },
   },
   transform_invalid: {
     document: doc([table({}, { transform: { limit: 1 } })], {
       datasets: { d: { type: "ref", sourceKey: "s", columns: DATASET.columns } },
     }),
     shown: "`transform`（またはその一部）を無視する",
-    check: (d) => expect(kept(d).transform).toBeUndefined(),
+    check: (d) => {
+      expect(kept(d).transform).toBeUndefined();
+      const filter = [{ field: "a", op: "contains", value: "x" }];
+      const partial = doc([table({}, { transform: { filter, limit: 1 } })]);
+      expect(kept(parsed(partial)).transform).toEqual({ limit: 1 });
+    },
   },
   conditional_format_invalid: {
     document: doc([
-      table({ conditionalFormats: [{ column: "name", when: { op: "gt", value: 1 } }] }),
+      table({
+        conditionalFormats: [{ column: "name", when: { op: "gt", value: 1 }, tone: "positive" }],
+      }),
     ]),
     shown: "その条件付き書式を外す",
-    check: (d) => expect(statuses(d)).toEqual(["ok"]),
+    check: (d) => expect(props(d).conditionalFormats).toBeUndefined(),
   },
   sparkline_invalid: {
     ...frozen("sparkline of one column"),
@@ -327,35 +402,64 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
   claim_mismatch: {
     document: doc([claim({ value: 9 })]),
     shown: "そのまま描く。`showClaimWarnings` のときは画面に「数値の確認」の印を出す",
-    check: (d) => expect(statuses(d)).toEqual(["ok"]),
+    check: claimStays,
   },
   claim_row_not_found: {
     document: doc([claim({ where: { name: "west" } })]),
     shown: "そのまま描く",
-    check: (d) => expect(statuses(d)).toEqual(["ok"]),
+    check: claimStays,
   },
   claim_invalid: {
     document: doc([claim({ field: "gone" })]),
     shown: "そのまま描く",
-    check: (d) => expect(statuses(d)).toEqual(["ok"]),
+    check: claimStays,
   },
   claim_unverifiable: {
-    document: doc([claim({})], {
+    document: doc([claim({ value: 999 })], {
       datasets: { d: { type: "ref", sourceKey: "s", columns: DATASET.columns } },
     }),
     shown: "そのまま描く（`ref` のデータセットは照らし合わせない）",
-    check: (d) => expect(statuses(d)).toEqual(["ok"]),
+    check: claimStays,
   },
-  value_too_deep: { ...frozen("nested too deep"), shown: BLOCK, check: () => {} },
+  value_too_deep: {
+    document: selfHolding("source"),
+    shown: `深すぎる値や自分を含む値は、その値だけを落とす（必須なら、ブロックの代替表示）。ブロックの入れ子がホストの下げた \`maxDepth\` を超えたときと、ブロックが自分を含むときは、${BLOCK}`,
+    check: (d) => {
+      // A value: removed alone, and the block stays unless the value was required.
+      expect(statuses(d)).toEqual(["ok"]);
+      expect(kept(d).source).toBeUndefined();
+      expect(props(d).content).toBe("ok");
+      expect(reasons(parsed(selfHolding("content")))).toEqual(["value_too_deep"]);
+      // Blocks nested past a lowered maxDepth, and a block that contains itself: a fallback.
+      const { document, options } = frozen("nested too deep");
+      const nested = JSON.stringify(parsed(document, options).root);
+      expect(nested).toContain('"reason":"value_too_deep"');
+      const loop = { id: "g", type: "grid", children: [] as unknown[] };
+      loop.children.push(loop);
+      const looped = first(parsed(doc([loop])));
+      if (looped.status !== "ok") throw new Error("the outer block fell back");
+      expect(looped.children.map((c) => (c.status === "ok" ? "ok" : c.reason))).toEqual([
+        "value_too_deep",
+      ]);
+    },
+  },
   blocks_limit_exceeded: {
     ...frozen("too many blocks"),
     shown: "上限より後のブロックを落とす",
-    check: (d) => expect(children(d)).toHaveLength(1),
+    check: (d) => expect(children(d).map((c) => c.status === "ok" && c.block.id)).toEqual(["a"]),
   },
   dataset_rows_truncated: {
     ...frozen("too many rows"),
     shown: "先頭の上限の行数だけを使う",
-    check: (d) => expect(d.truncated?.datasets).toEqual([{ id: "d", rows: true, values: false }]),
+    check: (d) => {
+      const written = frozen("too many rows").document as {
+        datasets: { d: { rows: unknown[] } };
+      };
+      expect(written.datasets.d.rows.length).toBeGreaterThan(2);
+      const found = d.datasets.d;
+      if (found?.status !== "ok" || found.dataset.type !== "inline") throw new Error("no rows");
+      expect(found.dataset.rows as unknown[]).toEqual(written.datasets.d.rows.slice(0, 2));
+    },
   },
   dataset_columns_truncated: {
     ...frozen("too many columns"),
@@ -366,7 +470,19 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
     document: doc([md("a", { title: "long text" })]),
     options: { limits: { maxStringLength: 8 } },
     shown: "セルは空にする。フィールドは無いものとする（必須なら、ブロックの代替表示）",
-    check: (d) => expect(kept(d).title).toBeUndefined(),
+    check: (d) => {
+      expect(kept(d).title).toBeUndefined();
+      const options = { limits: { maxStringLength: 8 } };
+      const required = parsed(doc([md("a", { props: { content: "long text" } })]), options);
+      expect(statuses(required)).toEqual(["invalid"]);
+      const rows = [{ name: "long text", a: 1, day: "2026-01-01" }];
+      const cells = parsed(doc([table()], { datasets: { d: { ...DATASET, rows } } }), {
+        limits: { maxStringLength: 8 },
+      });
+      const found = cells.datasets.d;
+      if (found?.status !== "ok" || found.dataset.type !== "inline") throw new Error("no rows");
+      expect((found.dataset.rows[0] as { name?: unknown }).name ?? null).toBeNull();
+    },
   },
   filters_limit_exceeded: {
     ...frozen("too many filters"),
@@ -386,7 +502,12 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
   claims_limit_exceeded: {
     ...frozen("too many claims"),
     shown: "先頭の上限の件数だけを照らし合わせる",
-    check: (d) => expect(props(d).claims).toHaveLength(1),
+    check: (d) => {
+      const written = frozen("too many claims").document as {
+        root: { children: { props: { claims: unknown[] } }[] };
+      };
+      expect(props(d).claims).toEqual([written.root.children[0]!.props.claims[0]]);
+    },
   },
   charts_limit_exceeded: {
     ...frozen("too many charts"),
@@ -396,7 +517,8 @@ const EFFECTS: Record<DiagnosticCode, Effect> = {
   diagnostics_truncated: {
     ...frozen("one id used many times"),
     shown: "画面は変わらない（診断の一覧を打ち切った知らせ）",
-    check: () => {},
+    // The blocks past the last diagnostic listed are treated like the others.
+    check: (d) => expect(reasons(d)).toEqual(Array(120).fill("duplicate_id")),
   },
 };
 
@@ -436,6 +558,7 @@ describe("past the highest value of a limit", () => {
     let node: object = md("leaf");
     for (let i = 0; i < 33; i++) node = { id: "g" + i, type: "grid", children: [node] };
     expect(codes(doc([node]))).toEqual(["block_invalid"]);
+    expect(JSON.stringify(parsed(doc([node])).root)).toContain('"reason":"block_invalid"');
   });
 
   test("the security page says so", async () => {
@@ -461,10 +584,49 @@ describe("renderer rows", () => {
     expect(DIAGNOSTICS[code].shown).toContain(`「${message(key)}」`);
   });
 
-  test.each(["filter_state_invalid", "series_state_invalid", "section_state_invalid"] as const)(
-    "%s drops only what does not fit",
-    (code) => {
-      expect(DIAGNOSTICS[code].shown).toContain("だけ");
-    },
-  );
+  test.each([
+    ["renderer_too_old", "rendererTooOld"],
+    ["claim_mismatch", "claimWarning"],
+  ] as const)("%s quotes what the screen shows", (code, key) => {
+    expect(DIAGNOSTICS[code].shown).toContain(`「${message(key)}」`);
+  });
+
+  test("filter_state_invalid drops only the part that does not fit", () => {
+    const { filters } = parsed(doc([], { filters: [select("f", { type: "multi_select" })] }));
+    // The renderer adds the choices it lists to each filter before it checks a state.
+    const listed = filters.map((f) => ({ ...f, options: ["north", "south"] }));
+    const { values, diagnostics } = checkFilterState(listed, { f: ["north", "west"] });
+    expect(diagnostics.map((d) => d.code)).toEqual(["filter_state_invalid"]);
+    expect(values).toEqual({ f: ["north"] });
+    expect(DIAGNOSTICS.filter_state_invalid.shown).toBe("その値のうち、合わない部分だけを捨てる");
+  });
+
+  const sanitized = (extra: object) => {
+    const section = {
+      id: "s1",
+      type: "section",
+      title: "s1",
+      props: { collapsible: true },
+      children: [md("s1-text")],
+    };
+    const { root, datasets } = parsed(doc([chart(), section]));
+    return sanitizeStateExtras({ switch: {}, sort: {}, ...extra }, root, datasets);
+  };
+
+  test("series_state_invalid drops only what does not fit", () => {
+    const { state, diagnostics } = sanitized({ hiddenSeries: { b: ["a", "gone"], x: ["a"] } });
+    expect(diagnostics.map((d) => d.code)).toEqual([
+      "series_state_invalid",
+      "series_state_invalid",
+    ]);
+    expect(state.hiddenSeries).toEqual({ b: ["a"] });
+    expect(DIAGNOSTICS.series_state_invalid.shown).toBe("合わない指定だけを捨てる");
+  });
+
+  test("section_state_invalid drops only what does not fit", () => {
+    const { state, diagnostics } = sanitized({ openSections: { s1: true, gone: true } });
+    expect(diagnostics.map((d) => d.code)).toEqual(["section_state_invalid"]);
+    expect(state.openSections).toEqual({ s1: true });
+    expect(DIAGNOSTICS.section_state_invalid.shown).toBe("合わない指定だけを捨てる");
+  });
 });

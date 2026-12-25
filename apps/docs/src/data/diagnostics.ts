@@ -117,7 +117,7 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
     "semantic",
     ["warning"],
     ["error", "warning"],
-    "その書式を外し、既定の書式にする",
+    "`date` 列の `timeStyle` は、その指定だけを外して残りを使う。ほかの組み合わせ（小数の桁の下限が上限より大きい、通貨や単位の指定がない、対応していない単位）は、書式をまるごと外して既定の書式にする",
   ),
   transform_invalid: forward("semantic", "`transform`（またはその一部）を無視する"),
   conditional_format_invalid: forward("semantic", "その条件付き書式を外す"),
@@ -138,7 +138,10 @@ export const DIAGNOSTICS: Record<DiagnosticCode | RendererDiagnosticCode, Diagno
   ),
 
   // Limits
-  value_too_deep: forward("semantic", BLOCK),
+  value_too_deep: forward(
+    "semantic",
+    `深すぎる値や自分を含む値は、その値だけを落とす（必須なら、ブロックの代替表示）。ブロックの入れ子がホストの下げた \`maxDepth\` を超えたときと、ブロックが自分を含むときは、${BLOCK}`,
+  ),
   blocks_limit_exceeded: forward("semantic", "上限より後のブロックを落とす"),
   dataset_rows_truncated: forward("semantic", "先頭の上限の行数だけを使う"),
   dataset_columns_truncated: forward("semantic", "先頭の上限の列数だけを使う"),
