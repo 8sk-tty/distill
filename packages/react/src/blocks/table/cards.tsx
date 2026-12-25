@@ -7,7 +7,7 @@
 // views it only calls `setSort`, `ensureRange` and `retry`, and never sorts or slices rows. A table with
 // too many cards to scroll through shows its rows instead (`cardListFits`). The total row is one more
 // card, after the list.
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { interpolate } from "../../i18n/index.ts";
 import { MIN_TOUCH_TARGET_PX, ROW_HEIGHT_PX } from "../../internal/constants.ts";
 import type { Messages, SpanWidth } from "../../internal/contracts.ts";
@@ -65,7 +65,6 @@ import { EmptySlot, ErrorSlot } from "../../ui/block-slots.tsx";
 import { retryName } from "../../ui/retry-name.ts";
 import { useRowActivation } from "./row-click.ts";
 import { useBlockClick } from "../../renderer/block-click.ts";
-import { RenderContext } from "../../renderer/context.ts";
 
 /** Fixed max height of the cards' own scroller (used without a host `scrollElement`). */
 const CARD_SCROLLER_MAX_HEIGHT_PX = 480;
@@ -273,10 +272,6 @@ function CardRoot({
 // Sort: there are no headers to click, so a select
 // ---------------------------------------------------------------------------------------
 
-function sameDocument(a: object, b: object | undefined): boolean {
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
-}
-
 function SortSelect({
   columns,
   sort,
@@ -289,18 +284,17 @@ function SortSelect({
   messages: Messages;
 }) {
   const first = sort[0];
-  const document = useContext(RenderContext)?.document;
-  /** The document in which the reader left the applied sort with this select. */
-  const [leftIn, setLeftIn] = useState<typeof document>(undefined);
   // Both directions of a column `canSortBy` allows. A `sortable: false` column has only the direction that is
-  // applied to it now, so the select says so and the reader can leave it; it is not offered again after that.
+  // applied to it now, so the select says so; once the reader picks another choice it is not offered again.
   const directionsOf = (column: Column): readonly SortSpec["dir"][] => {
     if (canSortBy(column)) return ["asc", "desc"];
     return !sparklineOf(column) && first?.field === column.key ? [first.dir] : [];
   };
   // Ids use the column's position: a column key may contain any character.
+  // With no column to sort by, an applied sort is only shown, as in the headers: no default to leave it for.
+  // Leaving it would empty the select and take it away from under the reader's focus.
   const choices: { id: string; label: string; sort: SortSpec[] }[] = [
-    { id: "default", label: messages.sortDefault, sort: [] },
+    ...(columns.some(canSortBy) ? [{ id: "default", label: messages.sortDefault, sort: [] }] : []),
     ...columns.flatMap((column, position) =>
       directionsOf(column).map((dir) => ({
         id: `${dir}:${position}`,
@@ -311,11 +305,8 @@ function SortSelect({
       })),
     ),
   ];
-  // Nothing but the default to choose (no column to sort by and no applied sort to show): no control. It
-  // stays after the reader left the last applied sort, which must not take the focused select away, but only in
-  // that document: another one looks the same whatever was shown before it. By value, because a host may pass
-  // an equal new object on every render (which already costs it a parse each time).
-  if (choices.length === 1 && !(leftIn && sameDocument(leftIn, document))) return null;
+  // No column to sort by and no applied sort to show: no control.
+  if (choices.length === 0) return null;
   // A sort on a column without an option (not displayed, or a sparkline) shows the default one.
   const current = choices.find(
     (c) => c.sort[0]?.field === first?.field && c.sort[0]?.dir === first?.dir,
@@ -325,11 +316,7 @@ function SortSelect({
       label={messages.sortSelect}
       items={choices}
       value={current?.id ?? "default"}
-      onChange={(id) => {
-        const next = choices.find((c) => c.id === id)?.sort ?? [];
-        setLeftIn(next.length === 0 ? document : undefined);
-        setSort(next);
-      }}
+      onChange={(id) => setSort(choices.find((c) => c.id === id)?.sort ?? [])}
     />
   );
 }

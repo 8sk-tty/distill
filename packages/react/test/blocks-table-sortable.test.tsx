@@ -108,9 +108,9 @@ for (const [kind, make] of [
       expect(render(make(none, []))).not.toContain("<button");
     });
 
-    test("with no column to sort by, an applied sort on one of them still shows the card select", () => {
+    test("with no column to sort by, an applied sort on one of them is the only choice of the card select", () => {
       const html = render(make(none, [{ field: "id", dir: "asc" }]), "narrow");
-      expect(optionsOf(html)).toEqual(["Default order", "ID (ascending)"]);
+      expect(optionsOf(html)).toEqual(["ID (ascending)"]);
       expect(selectedOf(html)).toEqual(["ID (ascending)"]);
     });
 

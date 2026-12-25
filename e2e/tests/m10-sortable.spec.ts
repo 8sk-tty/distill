@@ -18,27 +18,6 @@ const sorts = (page: Page) =>
     (window as unknown as E2eWindow).__distill.resolverQueries.map((q) => JSON.stringify(q.sort)),
   );
 
-/** Removes the sort that the document wrote on the orders table. */
-function leaveUnsorted(doc: unknown): void {
-  let removed = 0;
-  JSON.stringify(doc, (_key, value) => {
-    if (value?.id === "orders-table") {
-      delete value.props.defaultSort;
-      removed += 1;
-    }
-    return value;
-  });
-  expect(removed).toBe(1);
-}
-
-/** Passes another document to the mounted Renderer. */
-const showDocument = (page: Page, doc: unknown) =>
-  page.evaluate((next) => {
-    (
-      window as unknown as { __distill: { showDocument(doc: unknown): void } }
-    ).__distill.showDocument(next);
-  }, doc);
-
 async function open(page: Page, width: number): Promise<void> {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(e2eUrl(SAMPLE, { rows: 20 }));
@@ -161,8 +140,10 @@ test("the card view offers the column only as the sort that is applied to it", a
   await expect(select.locator("option")).toHaveText(["指定なし", /金額/, /金額/]);
 });
 
-// No column can be sorted by, but the document wrote a sort: leaving it empties the choices under the reader.
-test("the card sort select stays and keeps focus when its last sort is left", async ({ page }) => {
+// No column can be sorted by, but the document wrote a sort: it is shown, and there is nothing to leave it for.
+test("a table with no sortable column shows its applied sort as the only choice", async ({
+  page,
+}) => {
   const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8"));
   for (const column of doc.datasets.orders.columns) column.sortable = false;
   await page.route("**/none-sortable.json", (route) => route.fulfill({ json: doc }));
@@ -171,32 +152,7 @@ test("the card sort select stays and keeps focus when its last sort is left", as
     `${e2eUrl(SAMPLE, { rows: 20 })}&docUrl=${encodeURIComponent("/none-sortable.json")}`,
   );
   const select = block(page, "orders-table").getByRole("combobox");
-  await expect(select.locator("option")).toHaveText(["指定なし", /注文番号.*降順/]);
-  await select.focus();
-  await select.selectOption({ index: 0 });
-  await expect(select.locator("option")).toHaveText(["指定なし"]);
-  await expect(select).toBeFocused();
+  await expect(select.locator("option")).toHaveText([/注文番号.*降順/]);
+  await expect(select.locator("option:checked")).toHaveText(/注文番号.*降順/);
   expect(await axe(page, "orders-table")).toEqual([]);
-
-  // The same document as a new object, as from a host that parses the JSON on every render.
-  await showDocument(page, doc);
-  await expect(select).toBeFocused();
-
-  // Another document starts afresh: nothing to sort by and no sort, so no control, as when it is opened directly.
-  leaveUnsorted(doc);
-  await showDocument(page, doc);
-  await expect(select).toHaveCount(0);
-});
-
-test("a document with nothing to sort by has no card sort select after one that had it", async ({
-  page,
-}) => {
-  await open(page, 390);
-  const select = block(page, "orders-table").getByRole("combobox");
-  await expect(select).toHaveCount(1);
-  const doc = JSON.parse(readFileSync(join(SAMPLES_DIR, `${SAMPLE}.json`), "utf8"));
-  for (const column of doc.datasets.orders.columns) column.sortable = false;
-  leaveUnsorted(doc);
-  await showDocument(page, doc);
-  await expect(select).toHaveCount(0);
 });

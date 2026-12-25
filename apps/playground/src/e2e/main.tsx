@@ -63,8 +63,6 @@ import { type CursorFixture, controlledProps, NO_STATE, readUrlProps } from "./u
 declare global {
   interface Window {
     __distill?: {
-      /** Replaces the shown document without a remount, as a host that passes another `document` does. */
-      showDocument?: (doc: unknown) => void;
       ready: boolean;
       errors: number;
       events: unknown[];
@@ -278,9 +276,6 @@ function App({ loaded }: { loaded: Loaded }) {
   // An applied edit replaces the shown document; the resolvers only depend on the datasets, which an edit leaves alone.
   const [edited, setEdited] = useState<unknown>(undefined);
   const doc = edited ?? baseDoc;
-  useEffect(() => {
-    probe.showDocument = setEdited;
-  }, []);
   const docRef = useRef(doc);
   docRef.current = doc;
   // The host moves docRef to the edited document at once (React re-renders later), so overlapping edits do not drop one.
