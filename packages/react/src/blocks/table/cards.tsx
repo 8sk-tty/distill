@@ -273,6 +273,10 @@ function CardRoot({
 // Sort: there are no headers to click, so a select
 // ---------------------------------------------------------------------------------------
 
+function sameDocument(a: object, b: object | undefined): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 function SortSelect({
   columns,
   sort,
@@ -309,8 +313,9 @@ function SortSelect({
   ];
   // Nothing but the default to choose (no column to sort by and no applied sort to show): no control. It
   // stays after the reader left the last applied sort, which must not take the focused select away, but only in
-  // that document: another one looks the same whatever was shown before it.
-  if (choices.length === 1 && (leftIn === undefined || leftIn !== document)) return null;
+  // that document: another one looks the same whatever was shown before it. By value, because a host may pass
+  // an equal new object on every render (which already costs it a parse each time).
+  if (choices.length === 1 && !(leftIn && sameDocument(leftIn, document))) return null;
   // A sort on a column without an option (not displayed, or a sparkline) shows the default one.
   const current = choices.find(
     (c) => c.sort[0]?.field === first?.field && c.sort[0]?.dir === first?.dir,

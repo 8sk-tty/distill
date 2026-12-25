@@ -178,6 +178,10 @@ test("the card sort select stays and keeps focus when its last sort is left", as
   await expect(select).toBeFocused();
   expect(await axe(page, "orders-table")).toEqual([]);
 
+  // The same document as a new object, as from a host that parses the JSON on every render.
+  await showDocument(page, doc);
+  await expect(select).toBeFocused();
+
   // Another document starts afresh: nothing to sort by and no sort, so no control, as when it is opened directly.
   leaveUnsorted(doc);
   await showDocument(page, doc);
