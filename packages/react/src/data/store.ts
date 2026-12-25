@@ -671,7 +671,7 @@ class Store implements DataStore {
     const ds = this.dataset(datasetId);
     if (!ds) throw new Error(`Dataset "${datasetId}" has no rows to export`);
     if (ds.type === "inline") {
-      // No cap: these rows are already in the page, so none may be missing from the file.
+      // Every row in use, however many: only those the document limits cut are missing (D-6).
       const own = rowsOfReplica(ds.rows, options.replica);
       const { rows } = sortRows(filterRows(own, ds.columns, filters), ds.columns, sort, {
         locale: this.locale,
