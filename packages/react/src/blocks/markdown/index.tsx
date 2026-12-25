@@ -1,4 +1,4 @@
-import { type ComponentProps, type JSX, useEffect, useRef } from "react";
+import { type ComponentProps, type JSX, useContext, useEffect, useMemo, useRef } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { BlockComponentProps, SettleStatus } from "../../types.ts";
@@ -6,7 +6,9 @@ import { Card } from "../../ui/index.tsx";
 import { presentText } from "../present-text.ts";
 import { useBlockEnvironment } from "../../renderer/environment.ts";
 import { isAllowedHref, isWebHref } from "./href.ts";
-import { SettledEmpty } from "../../ui/block-slots.tsx";
+import { BlockSourceContext, SettledEmpty } from "../../ui/block-slots.tsx";
+import { useBlockDiagnostic } from "../diagnostic-path.ts";
+import { MARKDOWN_MAX_CODE_POINTS, remarkTreeLimits, tooHeavyToParse } from "./limits.ts";
 
 interface MarkdownProps {
   content: string;
@@ -242,15 +244,45 @@ const COMPONENTS: Record<"screen" | "print", Record<MarkdownVariant, Components>
   },
 };
 
-const REMARK_PLUGINS = [remarkGfm];
+const REMARK_PLUGINS = [remarkGfm, remarkTreeLimits];
 
 /** `urlTransform` runs before `components`; both apply the same allow-list. */
 const urlTransform = (url: string): string => (isAllowedHref(url) ? url.trim() : "");
 
 /**
+ * The drawn markdown, or nothing when the source is too heavy to parse, its tree is over a limit or it cannot be parsed
+ * (m9.md 3.5). `ReactMarkdown` has no hooks and is called as a function, so that what it throws is
+ * caught here: an error boundary would not catch it in SSR.
+ */
+function format(
+  content: string,
+  variant: MarkdownVariant,
+  target: "screen" | "print",
+): JSX.Element | undefined {
+  if (tooHeavyToParse(content)) return undefined;
+  try {
+    return ReactMarkdown({
+      children: content,
+      remarkPlugins: REMARK_PLUGINS,
+      skipHtml: true,
+      components: COMPONENTS[target][variant],
+      urlTransform,
+      ...(variant === "inlineOnly"
+        ? { allowedElements: INLINE_ELEMENTS as unknown as string[], unwrapDisallowed: true }
+        : {}),
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Draws markdown text without a card or settlement: for blocks that show markdown inside their
  * own chrome (callout, image caption, notes). `variant` picks what may appear (see
  * `MarkdownVariant`); `target` only changes how `pre` and tables fit the page.
+ *
+ * A text over the limits of `limits.ts` (or one the parser throws on) is shown whole as plain
+ * text, and the block it is drawn in reports `markdown_too_complex` once.
  */
 export function MarkdownContent({
   content,
@@ -261,18 +293,29 @@ export function MarkdownContent({
   variant?: MarkdownVariant;
   target?: "screen" | "print";
 }) {
+  const formatted = useMemo(
+    () => format(content, variant, target === "print" ? "print" : "screen"),
+    [content, variant, target],
+  );
+  const plain = formatted === undefined;
+  const blockId = useContext(BlockSourceContext)?.id;
+  const report = useBlockDiagnostic(blockId ?? "");
+  useEffect(() => {
+    if (!plain || blockId === undefined) return;
+    report({
+      code: "markdown_too_complex",
+      // One field for every text of the block, so a block is reported once.
+      field: ["props"],
+      message: `This text is over ${MARKDOWN_MAX_CODE_POINTS} characters, nested too deeply (in a line or as a whole), has too many table cells or links to long addresses, or cannot be parsed, so it is shown without formatting.`,
+    });
+  }, [plain, blockId, report]);
+  if (formatted !== undefined) return formatted;
   return (
-    <ReactMarkdown
-      remarkPlugins={REMARK_PLUGINS}
-      skipHtml
-      components={COMPONENTS[target === "print" ? "print" : "screen"][variant]}
-      urlTransform={urlTransform}
-      {...(variant === "inlineOnly"
-        ? { allowedElements: INLINE_ELEMENTS as unknown as string[], unwrapDisallowed: true }
-        : {})}
+    <span
+      className={`ds:whitespace-pre-wrap ds:wrap-anywhere${variant === "inlineOnly" ? "" : " ds:block"}`}
     >
       {content}
-    </ReactMarkdown>
+    </span>
   );
 }
 

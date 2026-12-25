@@ -1,4 +1,6 @@
-// Estimated height of rendered markdown (classes in `blocks/markdown/index.tsx`).
+// Estimated height of rendered markdown (classes in `blocks/markdown/index.tsx`). A text too heavy to
+// parse (`tooHeavyToParse`) is drawn as plain text there, and is measured as such here.
+import { tooHeavyToParse } from "../../blocks/markdown/limits.ts";
 import {
   BODY_FONT_PX,
   BODY_LINE_PX,
@@ -53,11 +55,16 @@ function partsOf(markdown: string, width: number, style: MarkdownStyle): Part[] 
   const parts: Part[] = [];
   const body = (text: string) => textHeight([text], width, style.fontPx, style.linePx);
   /** The paragraph or list item that following lines continue; one segment per drawn line break. */
-  let open: { part: Part; segments: string[]; broken: boolean } | undefined;
+  let open: { part: Part; segments: string[]; broken: boolean; continued?: boolean } | undefined;
+  /** Measures a continued paragraph once, when nothing more joins it: per line it would be quadratic. */
+  const close = () => {
+    if (open?.continued) open.part.height = open.segments.reduce((sum, s) => sum + body(s), 0);
+    open = undefined;
+  };
   const add = (kind: Part["kind"], height: number, top = 8, bottom = 8) => {
+    close();
     const part = { kind, height, top, bottom };
     parts.push(part);
-    open = undefined;
     return part;
   };
   for (let i = 0; i < lines.length; i++) {
@@ -75,7 +82,7 @@ function partsOf(markdown: string, width: number, style: MarkdownStyle): Part[] 
         height += rowHeight(lines[i]!, width);
       i--;
       add("table", height);
-    } else if (line === "") open = undefined;
+    } else if (line === "") close();
     else if (level) {
       const bottom = level < 3 ? 8 : level === 3 ? 6 : 4;
       add("heading", body(line), level < 3 ? 16 : 12, bottom);
@@ -86,9 +93,10 @@ function partsOf(markdown: string, width: number, style: MarkdownStyle): Part[] 
       if (open.broken) open.segments.push(line);
       else open.segments[open.segments.length - 1] += ` ${line}`;
       open.broken = hard[i]!;
-      open.part.height = open.segments.reduce((sum, s) => sum + body(s), 0);
+      open.continued = true;
     }
   }
+  close();
   return parts;
 }
 
@@ -98,6 +106,9 @@ export function markdownHeight(
   width: number,
   style: MarkdownStyle = BODY,
 ): number {
+  // The parser is not run here, so a text that is too deep or rejected (also drawn plain) is not seen.
+  if (tooHeavyToParse(markdown))
+    return textHeight(markdown.split("\n"), width, style.fontPx, style.linePx);
   const parts = partsOf(markdown, width, style);
   return parts.reduce((sum, part, i) => {
     const prev = parts[i - 1];
